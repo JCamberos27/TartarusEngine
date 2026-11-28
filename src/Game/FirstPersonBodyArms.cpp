@@ -267,15 +267,15 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     // LateUpdate already set this frame's weight (so the eye used it, not last frame's): re-decided here from where it
     // started the frame, with this rig's own state - the same unless LateUpdate's guess at it was off.
     m_ViewModelFovOk = viewModelFov > 0.0f;
-    if (m_ArmsWeightEased) m_ArmsWeight = m_ArmsWeightPrev;
+    if (m_ArmsWeightEased) {
+        m_ArmsWeight = m_ArmsWeightPrev;
+        m_ArmsDrawIn = m_ArmsDrawInPrev;
+        m_ArmsDrawWeight = m_ArmsDrawIn < 0.0f ? 0.0f : FirstPersonBodySmoothStep(m_ArmsDrawIn);
+    }
     m_ArmsWeightEased = false;
     if (follow) m_ArmsWeight = 1.0f;
     else m_ArmsWeight -= m_ArmsWeight * Follow(dt, cfg.ArmsEaseOut);
-    // The eased weight (LateUpdate's, for the body's pose and the world twins) never stays above this one easing out.
-    if (!follow) {
-        m_ArmsDrawWeight = std::min(m_ArmsDrawWeight, m_ArmsWeight);
-        m_ArmsDrawIn = FirstPersonBodyInverseSmoothStep(m_ArmsDrawWeight);
-    }
+    StepArmsDraw(follow, dt, cfg.ArmsEaseIn); // (the body's pose and the world twins: LateUpdate's step, re-decided)
     const bool viewModelArms = follow;
     // Easing off a holstered gun (a weapon swap's holster to draw, or going unarmed) the arms piece is hidden
     // from the camera, below.
