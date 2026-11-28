@@ -238,7 +238,7 @@ private:
     void MakeTwins(World& world);
     // Each twin onto its piece: transform, and the pose as posed so far (one body: the twins differ only in the arms).
     void SyncTwins(World& world);
-    // m_ArmsDrawIn / m_ArmsDrawWeight one step on (`follow`: the arms rig is up) over Arms Ease In each way.
+    // m_ArmsDrawIn / m_ArmsDrawWeight one step on (`follow`: the arms rig is up) or off, over `seconds`.
     void StepArmsDraw(bool follow, float dt, float seconds);
     // Twin k takes piece k's look (SyncLook), copying only what differs.
     void CopyLook(World& world, size_t k);
@@ -378,7 +378,7 @@ private:
     float m_ArmsWeightPrev = 0.0f;   // ... and before LateUpdate eased it (ArmsLateUpdate re-decides from it)
     bool m_ArmsWeightEased = false;  // LateUpdate has eased m_ArmsWeight this frame
     // The body's armed pose and the world twins' arms: eased in over Arms Ease In on a draw (first person takes the rig's
-    // hands and the eye at once, m_ArmsWeight), and out over it once the gun is holstered. Set in LateUpdate (StepArmsDraw).
+    // hands and the eye at once, m_ArmsWeight), and out over Arms Ease Off once the gun is holstered. Set in LateUpdate (StepArmsDraw).
     float m_ArmsDrawIn = -1.0f;      // its linear progress 0..1 (smoothstepped into m_ArmsDrawWeight); < 0 = not run yet
     float m_ArmsDrawInPrev = -1.0f;  // ... before LateUpdate stepped it (ArmsLateUpdate re-decides from it)
     float m_ArmsDrawWeight = 0.0f;

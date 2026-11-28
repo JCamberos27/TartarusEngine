@@ -275,7 +275,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     m_ArmsWeightEased = false;
     if (follow) m_ArmsWeight = 1.0f;
     else m_ArmsWeight -= m_ArmsWeight * Follow(dt, cfg.ArmsEaseOut);
-    StepArmsDraw(follow, dt, cfg.ArmsEaseIn); // (the body's pose and the world twins: LateUpdate's step, re-decided)
+    StepArmsDraw(follow, dt, follow ? cfg.ArmsEaseIn : cfg.ArmsEaseOff); // (the body's pose and the world twins: LateUpdate's step, re-decided)
     const bool viewModelArms = follow;
     // Easing off a holstered gun (a weapon swap's holster to draw, or going unarmed) the arms piece is hidden
     // from the camera, below.

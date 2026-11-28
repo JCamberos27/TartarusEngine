@@ -781,8 +781,9 @@ void FirstPersonBody::TickMotionMatching(World& world, const Player& player, con
     }
 }
 
-// Out the same way as in: smoothstepped over Arms Ease In. Out by m_ArmsWeight (an exponential, fastest on its first frame),
-// the world body's hands left the holstered gun's grip 4-7.5 cm in one frame. A draw partway out starts from where it is.
+// Out the same way as in: smoothstepped, over Arms Ease Off. Out by m_ArmsWeight (an exponential, fastest on its first frame),
+// the world body's hands left the holstered gun's grip 4-7.5 cm in one frame; over Arms Ease In's 0.25 s, the hands' ~70 cm
+// drop to the hang peaked at 8 cm a frame. A draw partway out starts from where it is.
 void FirstPersonBody::StepArmsDraw(bool follow, float dt, float seconds) {
     if (!follow && seconds <= 1e-4f) { // 0 = at once: out with the first-person arms
         m_ArmsDrawWeight = std::min(m_ArmsDrawWeight, m_ArmsWeight);
@@ -835,7 +836,7 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
         // ease in over Arms Ease In instead: taken at once, every view but the player's own saw the body jump from the
         // hang onto the gun in one frame. First person still takes the rig's hands, and the eye, at once (m_ArmsWeight).
         m_ArmsDrawInPrev = m_ArmsDrawIn;
-        StepArmsDraw(follow, dt, cfg.ArmsEaseIn);
+        StepArmsDraw(follow, dt, follow ? cfg.ArmsEaseIn : cfg.ArmsEaseOff);
     }
 
     BodyDebug::Info().ChestPitchClipDeg = ChestPitchDeg();
