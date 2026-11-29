@@ -93,6 +93,11 @@ public:
     // Idle. The runway above doesn't see the gait, so an idle candidate with a long runway can still play straight into a
     // step (MotionSearchParams::MinIdleRunway).
     std::uint16_t IdleRunway(std::uint32_t frame) const { return m_IdleRunway[frame]; }
+    // How many frames from `frame` on its take plays before it settles - the first frame of a stretch of kSettleRun Idle
+    // frames (IdleRunway): 0 on that stretch, 65535 when the take never settles from here. A stop is a frame of a moving take a
+    // few frames short of its settle (MotionSearchParams::MaxSettle: the quick stops search only those that settle soon).
+    static constexpr int kSettleRun = 15;
+    std::uint16_t SettleIn(std::uint32_t frame) const { return m_SettleIn[frame]; }
     // Glitches in the capture: a frame where a stream bone turns more than kGlitchDegrees to the next (at 60 fps; the pack's
     // fastest real motion, its runs' p99.9, is ~30) - twist flips up to 180 degrees on the thighs and feet, a forearm
     // swinging 60 degrees in a frame. Build marks them and kGlitchPad frames either side Excluded: never matched, and
@@ -166,7 +171,7 @@ private:
     MotionFeatureSet m_Feat;
     std::uint32_t m_Frames = 0;
     std::vector<int> m_ClipOf;
-    std::vector<std::uint16_t> m_Runway, m_IdleRunway;
+    std::vector<std::uint16_t> m_Runway, m_IdleRunway, m_SettleIn;
     std::uint32_t m_Glitches = 0, m_ProneApproach = 0;
     std::vector<float> m_Mean, m_Scale, m_QA, m_QB;
     std::vector<Box> m_Small, m_Large;

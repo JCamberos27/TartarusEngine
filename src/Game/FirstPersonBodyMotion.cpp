@@ -685,9 +685,11 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         m_WarpRate = carry->m_WarpRate;
         m_AnimSpeed = carry->m_AnimSpeed;
         m_CapsuleSpeed = carry->m_CapsuleSpeed;
+        m_MoveStyle = carry->m_MoveStyle;
         m_LastOut = carry->m_LastOut;
     } else {
         m_Matcher.Reset(&m_Shared->Db, m_Shared->StartFrame);
+        m_MoveStyle = -1;
     }
     // Experiment knobs (MmTune; keys as named here).
     {
@@ -707,6 +709,8 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         ip.DecayHalflife = MmTune("DecayHalflife", ip.DecayHalflife);
         c.IdleEntryBlendTime = MmTune("IdleEntryBlendTime", c.IdleEntryBlendTime);
         c.CrouchBlendTime = MmTune("CrouchBlendTime", c.CrouchBlendTime);
+        c.QuickStopSeconds = MmTune("QuickStopSeconds", c.QuickStopSeconds);
+        c.QuickStopStyle = MmTune("QuickStopStyle", c.QuickStopStyle ? 1.0f : 0.0f) != 0.0f;
         static const char* const kW[MotionFeature::GroupCount] = {"W.FootPos", "W.FootVel", "W.PelvisVel", "W.TrajPos", "W.TrajDir"};
         const MotionSearchParams defaults;
         for (int g = 0; g < MotionFeature::GroupCount; ++g) m_GroupWeight[g] = MmTune(kW[g], defaults.GroupWeight[g]);
@@ -798,6 +802,7 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
     const bool crouch = in.Crouched;
     const int style = crouch ? (int)MotionLabel::StyleCrouch : std::clamp(in.Style, (int)MotionLabel::StyleStroll, (int)MotionLabel::StyleSprint);
     const int gait = m_Still ? (int)MotionLabel::Idle : -1;
+    if (!m_Still) m_MoveStyle = style;
     MotionSearchParams params;
     for (int g = 0; g < MotionFeature::GroupCount; ++g) params.GroupWeight[g] = m_GroupWeight[g];
     params.DesiredGait = gait;
@@ -927,6 +932,13 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
         m_Matcher.SearchParams.MinRunway = std::max(m_Matcher.SearchParams.MinRunway, Config.IdleRunway);
         m_Matcher.SearchParams.MinIdleRunway = Config.IdleRunway; // ... and it must stay Idle gait that long (not into a step)
         m_Matcher.SearchParams.Require |= MotionLabel::IdleTake;
+    } else if (m_Still && !m_Turning && m_Air == Air::None && in.Grounded && Config.QuickStopSeconds >= 0.0f) {
+        // Stopping: a quick stop of the move's style (Settings::QuickStopSeconds, QuickStopStyle).
+        m_Matcher.SearchParams.MaxSettle = (int)std::lround(Config.QuickStopSeconds * db.Fps());
+        // The move's style only while the posture is the move's: crouched (or stood up) as the move is let go, the crouch
+        // filter refuses every frame of it, and the relax would drop the settle (MaxSettle) before landing on the style.
+        if (Config.QuickStopStyle && m_MoveStyle >= 0 && (m_MoveStyle == (int)MotionLabel::StyleCrouch) == crouch)
+            m_Matcher.SearchParams.DesiredStyle = m_MoveStyle;
     }
     m_Matcher.PlayRate = m_Air == Air::Rising ? m_AirRate : m_Air == Air::None ? m_WarpRate : 1.0f;
     m_Matcher.Update(dt, q);
