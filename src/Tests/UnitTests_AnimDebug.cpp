@@ -377,6 +377,12 @@ void TestRewind() {
     const std::size_t bytes = ring.Bytes();
     for (int i = 0; i < 8; ++i) ring.Push(reg, list); // round again: the storage is reused
     CHECK(ring.Bytes() == bytes);
+    // A frame pushed with no entities (the overlay off: Always Record keeps the readings only) holds no body.
+    CHECK(ring.Recorded(ring.Size() - 1));
+    ring.Push(reg, {});
+    CHECK(ring.Size() == 4 && !ring.Recorded(ring.Size() - 1) && ring.Recorded(ring.Size() - 2));
+    ring.Clear();
+    CHECK(ring.Size() == 0 && !ring.Apply(reg, 0));
 
     // The orbit: yaw turns the camera round the body; pitch is held to kMaxOrbitPitch and never takes it under the ground.
     ThirdPersonCam cam;

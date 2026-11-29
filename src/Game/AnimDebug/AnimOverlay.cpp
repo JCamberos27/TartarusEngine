@@ -106,7 +106,8 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     }
     if (Scrubbing()) { // the rewind's keys: under the header in third person, in the bottom corner in first (the band is on top)
         const std::string keys = "PAUSED   Left / Right frame   Shift 10   Home / End   drag the timeline" +
-                                 std::string(ThirdPerson() ? "   right-drag orbit" : "");
+                                 std::string(ThirdPerson() ? "   right-drag orbit" : "") +
+                                 (CursorHasPose() || m_Back == 0 ? "" : "   (no pose here: the overlay was off)");
         const float kw = P.Width(keys, 0.8f) + pad * 2.0f;
         const float ky = m_Cam == CamMode::FirstPerson ? max.y - pad - px * 1.3f : min.y + pad * 1.6f + px * 2.6f;
         dl->AddRectFilled(ImVec2(min.x + pad, ky), ImVec2(min.x + pad + kw, ky + px * 1.3f), kPanel, px * 0.25f);

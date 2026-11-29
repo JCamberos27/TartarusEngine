@@ -118,6 +118,8 @@ public:
     // The frame shown: an index into Rec() (the newest unless rewound).
     std::size_t Cursor() const { return m_Rec.Empty() ? 0 : m_Rec.Size() - 1 - std::min(m_Back, m_Rec.Size() - 1); }
     const PoseRing& Poses() const { return m_Poses; }
+    // The cursor's frame has the body's pose (recorded while the overlay was on; Always Record alone keeps the readings).
+    bool CursorHasPose() const;
 
     const Recorder& Rec() const { return m_Rec; }
     // The take's name (empty: no database or out of range).
@@ -129,8 +131,10 @@ private:
     void DrawOverlay(ImVec2 min, ImVec2 max) const;
     void StepCursor(long frames);
     Recorder m_Rec;
-    PoseRing m_Poses;                  // the body as drawn, in step with m_Rec
-    std::vector<entt::entity> m_Placed; // Capture's scratch: the entities the pose ring records
+    PoseRing m_Poses;                  // the body as drawn, in step with m_Rec (empty frames while the overlay was off)
+    PoseRing m_Live;                   // the body as it stood when the rewind first put a recorded pose on (put back after)
+    std::vector<entt::entity> m_Placed; // the entities the pose ring records (as of the last capture)
+    const std::vector<entt::entity> m_NoEntities;
     // The rewind.
     static constexpr std::size_t kLive = (std::size_t)-1;
     bool m_Paused = false;
@@ -143,7 +147,7 @@ private:
     mutable float m_TlX0 = 0.0f, m_TlX1 = 0.0f, m_TlY0 = 0.0f, m_TlY1 = 0.0f, m_TlT0 = 0.0f;
     bool m_Overlay = false, m_AlwaysRecord = false, m_Timings = false;
     // The timings (SetTimings): sums and worsts in microseconds since the last print.
-    mutable double m_CaptureUs = 0.0, m_CaptureMaxUs = 0.0, m_DrawUs = 0.0, m_DrawMaxUs = 0.0;
+    mutable double m_PushUs = 0.0, m_CaptureUs = 0.0, m_CaptureMaxUs = 0.0, m_DrawUs = 0.0, m_DrawMaxUs = 0.0;
     mutable int m_CaptureN = 0, m_DrawN = 0;
     CamMode m_Cam = CamMode::FirstPerson;
     ThirdPersonCam m_Tp;

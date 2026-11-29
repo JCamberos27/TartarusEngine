@@ -138,6 +138,7 @@ void Session::BeginPlay() {
     if (m_Poses.Capacity() != m_Rec.Capacity()) m_Poses.Reserve(m_Rec.Capacity());
     m_Rec.Clear();
     m_Poses.Clear();
+    m_Live.Clear();
     m_Paused = m_Dragging = m_Orbiting = false;
     m_Back = 0;
     m_Shown = kLive;
@@ -159,6 +160,8 @@ void Session::EndPlay() {
     m_Paused = m_Dragging = m_Orbiting = false;
     m_Back = 0;
     m_Shown = kLive; // (Stop puts the scene back)
+    m_Poses.Clear(); // (lets go of the body's models)
+    m_Live.Clear();
     m_Db = nullptr; // the shared database may go with Play
 }
 
@@ -180,10 +183,11 @@ void Session::Capture(const World& world, const FirstPersonBody& body, const Fir
     if (++m_CaptureN < kTimingFrames) return;
     const std::size_t newest = m_Poses.Size() ? m_Poses.Size() - 1 : 0;
     std::printf("[AnimDebug] %d frames: capture mean %.1f us, worst %.1f us; draw mean %.1f us, worst %.1f us (%d draws); ring %zu frames, %zu KB; "
-                "poses %zu KB (%zu entities, %zu nodes a frame)\n",
+                "poses %zu KB (%zu entities, %zu nodes a frame, %zu refits) push %.1f us\n",
                 m_CaptureN, m_CaptureUs / m_CaptureN, m_CaptureMaxUs, m_DrawN ? m_DrawUs / m_DrawN : 0.0, m_DrawMaxUs, m_DrawN,
                 m_Rec.Capacity(), m_Rec.Capacity() * sizeof(Frame) / 1024, m_Poses.Bytes() / 1024, m_Poses.Entities(newest),
-                m_Poses.PoseNodes(newest));
+                m_Poses.PoseNodes(newest), m_Poses.Refits(), m_PushUs / m_CaptureN);
+    m_PushUs = 0.0;
     std::fflush(stdout);
     m_CaptureUs = m_CaptureMaxUs = m_DrawUs = m_DrawMaxUs = 0.0;
     m_CaptureN = m_DrawN = 0;
@@ -324,13 +328,16 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     }
     f.Flags = flags;
     m_Rec.Push(f);
-    // The body as drawn, for the rewind: the entities the body places, the arms and both guns.
+    // The body as drawn, for the rewind: the entities the body places, the arms and both guns - while the overlay is on
+    // (~50 us a frame against the recorder's ~10: Always Record alone keeps only the readings, an empty pose frame).
     m_Placed.clear();
     body.PlacedEntities(m_Placed);
     m_Placed.push_back(presentation.ArmsEntity());
     m_Placed.push_back(presentation.WeaponEntity());
     m_Placed.push_back(presentation.WorldWeaponEntity());
-    m_Poses.Push(world.Registry, m_Placed);
+    const auto p0 = std::chrono::steady_clock::now();
+    m_Poses.Push(world.Registry, m_Overlay ? m_Placed : m_NoEntities);
+    if (m_Timings) m_PushUs += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - p0).count();
 }
 
 const Camera* Session::View(const Camera& player, float dt) {
@@ -398,19 +405,28 @@ void Session::Scrub(const ScrubInput& in, float dt) {
         m_ViewEnd = ScrubViewEnd(m_ViewEnd, m_Rec.At(Cursor()).Time, m_Rec.At(0).Time, m_Rec.Latest().Time, kWindow);
 }
 
+bool Session::CursorHasPose() const {
+    return m_Poses.Size() == m_Rec.Size() && !m_Rec.Empty() && m_Poses.Recorded(Cursor());
+}
+
 void Session::SyncPose(World& world, bool simulates) {
-    const bool ringOk = m_Poses.Size() == m_Rec.Size() && m_Poses.Size() > 0;
-    // The frame about to simulate (or the rewind ended) carries on from the live pose, not a rewound one.
-    if (simulates || !Scrubbing() || !ringOk) {
-        if (m_Shown != kLive && ringOk) m_Poses.Apply(world.Registry, m_Poses.Size() - 1);
+    // The live pose comes back (the frame about to simulate carries on from it, or the rewind ended, or the cursor is on a
+    // frame recorded without its pose) from the snapshot taken before the first rewound pose went on.
+    const bool rewound = !simulates && Scrubbing() && m_Back > 0 && CursorHasPose();
+    if (!rewound) {
+        if (m_Shown != kLive) m_Live.Apply(world.Registry, 0);
         m_Shown = kLive;
         if (simulates) m_Back = 0;
         return;
     }
-    const std::size_t want = m_Back == 0 ? kLive : m_Back;
-    if (want == m_Shown) return;
-    m_Poses.Apply(world.Registry, m_Poses.Size() - 1 - m_Back);
-    m_Shown = want;
+    if (m_Back == m_Shown) return;
+    if (m_Shown == kLive) { // (the body as it stands now, to put back)
+        if (m_Live.Capacity() != 1) m_Live.Reserve(1);
+        m_Live.Clear();
+        m_Live.Push(world.Registry, m_Placed);
+    }
+    m_Poses.Apply(world.Registry, Cursor());
+    m_Shown = m_Back;
 }
 
 } // namespace AnimDebug
