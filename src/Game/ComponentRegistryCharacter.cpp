@@ -380,6 +380,9 @@ void RegisterCharacterComponents() {
             { "Eye Ride ADS", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, EyeRideAds), 0.01f,
               "Eye Ride with the sights up, blended in as they come up. 0 = the stabilized sight picture (steady aim); 1 = the\n"
               "shoulders' motion as at the hip. Live in Play.", 0.0f, 1.0f },
+            { "Eye Ride (world)", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, EyeRideWorld), 0.01f,
+              "Armed, seen from outside (every view but the player's own): how much of the shoulders' own motion the world\n"
+              "body's gun and arms ride, whatever Eye Ride is. 1 = the hands keep to the chest as it bobs. Live in Play.", 0.0f, 1.0f },
             { "Walk Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, WalkSpeed), 0.01f,
               "Metres per second asked of the blend tree when walking - the default gait. Match the walk clips (1.53).", 0.0f, 20.0f },
             { "Run Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, RunSpeed), 0.01f,

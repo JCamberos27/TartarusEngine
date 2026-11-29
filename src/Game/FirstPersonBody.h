@@ -193,6 +193,12 @@ public:
     float ShoulderRoll() const { return m_ShoulderRoll; }
     // The sights' blend this frame (0 at the hip, 1 aimed): the armed eye rides Eye Ride ADS by it. Set before LateUpdate.
     void SetAdsBlend(float blend) { m_AdsBlend = blend; }
+    // The view pitch (degrees) the world body's chest takes on top of the first-person view's: Body Motion's nod that the
+    // first-person view leaves out (WeaponProceduralPose::WorldViewNod). Set before LateUpdate.
+    void SetWorldViewNod(float degrees) { m_WorldViewNod = glm::radians(degrees); }
+    // The world body's rig against the first-person one (FirstPersonPresentation::WorldRigCorrection): the world gun goes
+    // on it. Set before LateUpdate.
+    void SetWorldRigCorrection(const glm::mat4& rig, const glm::mat4& bob) { m_WorldRigCorrection = rig; m_WorldBobCorrection = bob; }
 
 private:
     bool FootPoints(const World& world, glm::vec3 (&out)[2]) const; // the feet in the driver's model space (x right, y up, z forward)
@@ -292,6 +298,15 @@ private:
     float m_ShoulderRoll = 0.0f, m_ShoulderRollAvg = 0.0f; // ShoulderRoll; its slow average
     bool m_HaveShoulderRoll = false;
     float m_AdsBlend = 0.0f; // SetAdsBlend
+    float m_WorldViewNod = 0.0f; // SetWorldViewNod (radians)
+    // The share of m_TwinSpineFix that is the nod (radians: the pieces' share of the view's pitch, of it) - the world gun's view
+    // nods already (WorldBobCorrection), so the gun and the shoulders' frame follow the chest without it (m_TwinChestMoveGun).
+    float m_TwinNodFix = 0.0f;
+    glm::mat4 m_TwinChestMoveGun{1.0f};
+    glm::mat4 m_WorldRigCorrection{1.0f}, m_WorldBobCorrection{1.0f}; // SetWorldRigCorrection
+    // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
+    // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.
+    glm::vec3 m_WorldRideShift{0.0f};
     struct EyeClearPoint { size_t Piece; int Mesh; std::uint32_t Vertex; bool Rim; };
     std::vector<EyeClearPoint> m_EyeClearPoints;
     int m_NeckNode = -1, m_HeadRimNode = -1; // the driver's neck_01 / head (the opening's axis, posed)
