@@ -3,9 +3,9 @@
 The world body's arms and gun (third person) are posed from the "arms3p" track; the first-person arms from "arms". This
 tool keeps the arms' walk bob (Weapon Walk) and the jog's lowered carry (Weapon Locomotion's IdleToSprint / Sprint /
 SprintToIdle, entered on Jog) on "arms" only:
-  - Weapon Walk: every state's arms3p (and weapon) motion is its reference state's (an additive of nothing).
-  - Weapon Locomotion: the jog gets its own copies of the carry states ("Jog " + name), whose arms3p (and weapon) motion is
-    the layer's reference state's; the Jog transitions go to them. A sprint (the Sprint parameter) keeps the original
+  - Weapon Walk: no state has an arms3p (or weapon) motion but the reference (an additive of nothing).
+  - Weapon Locomotion: the jog gets its own copies of the carry states ("Jog " + name), with no arms3p (or weapon) motion;
+    the Jog transitions go to them. A sprint (the Sprint parameter) keeps the original
     states, third person included.
 Idempotent. Usage: python tools/weapons/fp_only_locomotion.py <controller>...
 """
@@ -23,12 +23,12 @@ def reference_motions(layer):
 
 
 def world_neutral(state, ref):
+    # No motion on the track: the layer samples its reference pose there (a delta of exactly nothing), and a track no
+    # stacked state has skips the layer. (The reference's own clip would not do: played at the walk's rate, its idle
+    # breathing came back as a delta.)
     motions = state.setdefault("motions", {})
     for track in WORLD_TRACKS:
-        if track in ref:
-            motions[track] = copy.deepcopy(ref[track])
-        else:
-            motions.pop(track, None)
+        motions.pop(track, None)
 
 
 def uses_jog(t):
@@ -42,7 +42,8 @@ def convert(path):
         ref = reference_motions(layer)
         if layer["name"] == "Weapon Walk":
             for s in layer["states"]:
-                world_neutral(s, ref)
+                if s["name"] != layer.get("additiveReferenceState"):
+                    world_neutral(s, ref)
         if layer["name"] != "Weapon Locomotion":
             continue
         names = {s["name"] for s in layer["states"]}

@@ -748,13 +748,16 @@ void TestThirdPersonArmsTrack() {
                 const auto& b = s.MotionFor(third);
                 if (a.Clip.empty()) continue;
                 // First person only (tools/weapons/fp_only_locomotion.py): the walk bob and the jog's carry play on the
-                // first-person arms; third person plays its layer's reference (an additive of nothing).
-                const bool fpOnly = layer.Name == "Weapon Walk" || s.Name.rfind("Jog ", 0) == 0;
+                // first-person arms; third person has no motion there, so the additive layer samples its reference (a delta
+                // of exactly nothing - the reference's own clip, played at the walk's rate, would replay its breathing). The
+                // world gun's parts (the weapon track) likewise.
+                const bool fpOnly = (layer.Name == "Weapon Walk" && s.Name != layer.AdditiveReferenceState) ||
+                                    s.Name.rfind("Jog ", 0) == 0;
                 if (fpOnly) {
-                    const AnimatorController::State* ref = nullptr;
-                    for (const auto& r : layer.States) if (r.Name == layer.AdditiveReferenceState) ref = &r;
-                    CHECK(layer.Mode == AnimatorController::Blending::Additive && ref != nullptr);
-                    if (ref) CHECK(b.Clip == ref->MotionFor(third).Clip);
+                    CHECK(layer.Mode == AnimatorController::Blending::Additive);
+                    CHECK(b.Clip.empty());
+                    const int weaponTrack = ctrl.TrackIndex("weapon");
+                    if (weaponTrack >= 0) CHECK(s.MotionFor(weaponTrack).Clip.empty());
                     continue;
                 }
                 std::string want = a.Clip;

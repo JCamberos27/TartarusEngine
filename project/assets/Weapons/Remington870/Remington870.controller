@@ -1764,14 +1764,6 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_IdleToSprint.fbx",
               "clipGuid": "ec955e725647bbc5"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",
-              "clipGuid": "abfe8981a8954dee"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_Idle.fbx",
-              "clipGuid": "bfd2b692eccf99cb"
             }
           },
           "name": "Jog IdleToSprint",
@@ -1803,14 +1795,6 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Sprint.fbx",
               "clipGuid": "b548d762261e5f5f"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",
-              "clipGuid": "abfe8981a8954dee"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_Idle.fbx",
-              "clipGuid": "bfd2b692eccf99cb"
             }
           },
           "name": "Jog Sprint",
@@ -1830,14 +1814,6 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_SprintToIdle.fbx",
               "clipGuid": "18773d2bc32d2c08"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",
-              "clipGuid": "abfe8981a8954dee"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_Idle.fbx",
-              "clipGuid": "bfd2b692eccf99cb"
             }
           },
           "name": "Jog SprintToIdle",
@@ -2551,14 +2527,6 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Walk.fbx",
               "clipGuid": "804d61b2efd90493"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",
-              "clipGuid": "abfe8981a8954dee"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_Idle.fbx",
-              "clipGuid": "bfd2b692eccf99cb"
             }
           },
           "name": "Walk",

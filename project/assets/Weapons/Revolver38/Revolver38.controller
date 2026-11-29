@@ -1444,14 +1444,6 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_IdleToSprint.fbx",
               "clipGuid": "c9be01a6440f1d42"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
-              "clipGuid": "3377680b2965aead"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_Idle.fbx",
-              "clipGuid": "ffca0296c60e0ab2"
             }
           },
           "name": "Jog IdleToSprint",
@@ -1483,14 +1475,6 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Sprint.fbx",
               "clipGuid": "af4b1ded39a734a4"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
-              "clipGuid": "3377680b2965aead"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_Idle.fbx",
-              "clipGuid": "ffca0296c60e0ab2"
             }
           },
           "name": "Jog Sprint",
@@ -1510,14 +1494,6 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_SprintToIdle.fbx",
               "clipGuid": "6132841c90f2d1e4"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
-              "clipGuid": "3377680b2965aead"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_Idle.fbx",
-              "clipGuid": "ffca0296c60e0ab2"
             }
           },
           "name": "Jog SprintToIdle",
@@ -2231,14 +2207,6 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Walk.fbx",
               "clipGuid": "d906dcdb1322e18b"
-            },
-            "weapon": {
-              "clip": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
-              "clipGuid": "3377680b2965aead"
-            },
-            "arms3p": {
-              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_Idle.fbx",
-              "clipGuid": "ffca0296c60e0ab2"
             }
           },
           "name": "Walk",
