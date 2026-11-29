@@ -326,6 +326,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         PROFILE_SCOPE("FP Body LateUpdate");
         // With the sights up the armed eye rides Eye Ride ADS of the shoulders' motion instead of Eye Ride.
         firstPersonBody.SetAdsBlend(firstPersonPresentation.ProceduralPose().AdsBlend);
+        firstPersonBody.SetWorldViewNod(firstPersonPresentation.ProceduralPose().WorldViewNod);
         firstPersonBody.LateUpdate(world, player.Cam, gameDt, firstPersonPresentation.ArmsEntity(),
                                    firstPersonPresentation.CameraBone()); // camera into the body's head
         }
@@ -340,6 +341,9 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         // A reload's pouch and shells: the world body's free hand held to its chest (FirstPersonBody's hand anchor).
         FirstPersonHandAnchor handAnchor;
         const bool haveAnchor = firstPersonPresentation.IsActive() && firstPersonPresentation.HandAnchor(handAnchor);
+        // The world body's rig: this frame's, as the presentation just placed it (no camera bob, Body Motion's whole trail).
+        firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection(),
+                                              firstPersonPresentation.WorldBobCorrection());
         firstPersonBody.ArmsLateUpdate(world, firstPersonPresentation.ArmsEntity(),
                                        firstPersonPresentation.ViewModelFov(), gameDt, &player.Cam,
                                        firstPersonPresentation.ThirdPersonGunCorrection(),

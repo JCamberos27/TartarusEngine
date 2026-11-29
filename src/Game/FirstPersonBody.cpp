@@ -938,7 +938,9 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     // with the whole view and the chest has to follow for the hands to reach the gun - looking down armed it took 0.9 of
     // the view's pitch, and seen from outside the body folded at the waist (80 deg at -80, past 100 crouched). The twins
     // hold the world gun with their own arm solve, from the capped chest.
-    float twinAim = FirstPersonBodyCappedSpineAim(viewPitch, aimShare, aimCap, 1.0f);
+    // (The twins' view: the first-person one with the nod it leaves out - SetWorldViewNod.)
+    const float twinPitch = viewPitch + m_WorldViewNod;
+    float twinAim = FirstPersonBodyCappedSpineAim(twinPitch, aimShare, aimCap, 1.0f);
     // Motion matching, unarmed: the aim fades out with speed (FirstPersonBodyMmAimFade) - moving, the head looks and the body
     // moves as captured. (Armed, the chest still carries the arms rig's aim.)
     if (m_Mm.Active()) {
@@ -959,7 +961,8 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     BodyDebug::Info().ViewPitchDeg = glm::degrees(viewPitch);
     // The pitch only: the chest's heading (Spine Twist, or the rig's stance) is closed-loop below, measured off the
     // shoulders - the clips' own spine yaw is in it, so an open-loop twist here was only ever a first guess.
-    m_TwinSpineFix = mmLayers && spineAim > 0.0f ? viewPitch * (twinAim - spineAim) : 0.0f; // (0 unarmed: the same cap)
+    m_TwinSpineFix = mmLayers && spineAim > 0.0f ? twinPitch * twinAim - viewPitch * spineAim : 0.0f; // (0 unarmed: the same cap)
+    m_TwinNodFix = mmLayers && spineAim > 0.0f ? m_WorldViewNod * spineAim : 0.0f;
     if (mmLayers && spineAim > 0.0f) {
         // Arm Hang, unarmed (armed, the arms take the rig's pose and reach the gun: ArmsLateUpdate).
         const float hang = 1.0f - std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
@@ -1046,6 +1049,9 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     // stabilized eye's.
     const float eyeRide = glm::mix(std::clamp(cfg.EyeRide, 0.0f, 1.0f), std::clamp(cfg.EyeRideAds, 0.0f, 1.0f),
                                    std::clamp(m_AdsBlend, 0.0f, 1.0f));
+    const float worldRide = glm::mix(std::clamp(cfg.EyeRideWorld, 0.0f, 1.0f), std::clamp(cfg.EyeRideAds, 0.0f, 1.0f),
+                                     std::clamp(m_AdsBlend, 0.0f, 1.0f));
+    m_WorldRideShift = glm::vec3(0.0f);
     m_CameraRide = headRide + eyeRide * armed;
     BodyDebug::Info().CameraRide = m_CameraRide;
     m_Eye = FirstPersonBodyEye(m_RestHead, glm::mix(m_HeadEased, headAnimated, headRide), 1.0f, cfg.CameraOffset);
@@ -1108,6 +1114,9 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
             const glm::vec3 lift = FirstPersonBodyArmedEyeOffset(cfg.ArmedEyeOffset, viewPitch);
             const glm::vec3 rode = glm::mix(m_Shoulders, shouldersAnimated, eyeRide);
             const glm::vec3 fromShoulders = m_Feet + yaw * (t.Scale * (rode + toRest + lift)) - offset;
+            // Seen from outside the gun rides the shoulders by Eye Ride (world): the rest of that, past the eye's ride.
+            m_WorldRideShift = yaw * (t.Scale * (glm::mix(m_Shoulders, shouldersAnimated, worldRide) - rode)) *
+                               std::min(m_ArmsDrawWeight, 1.0f);
             // Remember where this puts the eye against the head's: unarmed the eye keeps that height, or
             // the camera would jump when the gun is holstered. Taken as it is (both eyes are already smoothed),
             // and held from the frame the arms start to ease off.
@@ -1190,9 +1199,11 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     BodyDebug::Info().BodyEye = eyeWorld;
     const glm::vec3 cameraIn = camera.Position;
     camera.Position = eyeWorld + viewKick;
-    // EyeMotion: the eye against the feet, so the walk itself isn't in it; capped (a respawn or a snap is not a motion).
+    // EyeMotion: the eye against the feet, so the walk itself isn't in it; capped (a respawn or a snap is not a motion). The
+    // world body's eye (riding the shoulders by Eye Ride (world)): Body Motion's trail is the world gun's, whatever the
+    // first-person eye rides.
     {
-        const glm::vec3 fromFeet = eyeWorld - m_Feet;
+        const glm::vec3 fromFeet = eyeWorld + m_WorldRideShift - m_Feet;
         m_EyeMotion = m_HaveEyeFromFeet && dt > 1e-5f ? (fromFeet - m_EyeFromFeet) / dt : glm::vec3(0.0f);
         if (const float speed = glm::length(m_EyeMotion); speed > 3.0f) m_EyeMotion *= 3.0f / speed;
         m_EyeFromFeet = fromFeet;

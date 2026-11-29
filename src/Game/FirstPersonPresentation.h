@@ -150,6 +150,11 @@ public:
     // played raw on hidden rigs that mirror the arms' states and times), in the arms rig's model space. The third-person
     // views carry the rig's hands and the gun by it; the first-person view never does. Identity without an arms3p track.
     glm::mat4 ThirdPersonGunCorrection() const;
+    // The world body's rig against the first-person one (world, premultiplied): the camera bob's own dip and roll taken back
+    // out, Body Motion's trail put on in full (the first-person view keeps the bob and takes only View Share of the trail).
+    glm::mat4 WorldRigCorrection() const;
+    // ... the camera bob's part of it alone (world, premultiplied): the frame the world body's shoulders are steadied in.
+    glm::mat4 WorldBobCorrection() const;
     // The arms3p clips' own pose (their hands, elbows and fingers on their gun), null without an arms3p track; and the
     // arms rig's gun socket that both are measured at.
     const Model* ThirdPersonArms() const { return m_ArmsClip3PModel.get(); }
