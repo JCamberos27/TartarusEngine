@@ -97,19 +97,24 @@ Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to) {
     to = std::min(to, r.Size() - 1);
     std::size_t start = 0;
     int frames = 0;
+    float air = 0.0f; // s the run has lasted (its frames' steps: the same at any frame rate)
     auto close = [&](std::size_t last) {
-        if (frames >= 3) {
+        if (air >= kMinFlight - 1e-4f) {
             const float a = r.At(start).Time - r.At(start).Dt, b = r.At(last).Time;
             ++out.Count;
             out.Longest = std::max(out.Longest, b - a);
             out.Spans.push_back({a, b});
         }
         frames = 0;
+        air = 0.0f;
     };
     for (std::size_t i = from; i <= to; ++i) {
         const Frame& f = r.At(i);
-        const bool air = (f.Flags & kMm) && f.Gait == kGaitWalk && (f.Flags & kGrounded) && !f.Planted(0) && !f.Planted(1);
-        if (air) { if (frames++ == 0) start = i; }
+        const bool up = (f.Flags & kMm) && f.Gait == kGaitWalk && (f.Flags & kGrounded) && !f.Planted(0) && !f.Planted(1);
+        if (up) {
+            if (frames++ == 0) start = i;
+            air += f.Dt;
+        }
         else if (frames) close(i - 1);
     }
     if (frames) close(to);
@@ -173,13 +178,17 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
     // (A swinging foot passes within a centimetre of the ground mid-swing: down only while slower than kPlantSpeed.)
     const bool down = speed < kPlantSpeed && (sole < kSoleContact || (sole < kStillHeight && speed < kStillSpeed));
     if (!down) {
-        m_Frames = 0;
+        m_DownTime = 0.0f;
+        m_Planted = false;
         return r;
     }
-    if (++m_Frames < 3) return r; // (the first two frames are the foot coming down)
+    // Down for kSettle s before it counts (the foot coming down; 3 frames at 60 fps, 8 at 144).
+    if ((m_DownTime += dt) < kSettle - 1e-4f) return r;
     r.Planted = true;
-    if (m_Frames == 3 || h < m_Low - 0.001f) { // settling: the slide counts from the foot's lowest point in the plant
-        m_Low = m_Frames == 3 ? h : std::min(h, m_Low);
+    const bool first = !m_Planted;
+    m_Planted = true;
+    if (first || h < m_Low - 0.001f) { // settling: the slide counts from the foot's lowest point in the plant
+        m_Low = first ? h : std::min(h, m_Low);
         m_At = at;
         m_Ball = atBall;
     }

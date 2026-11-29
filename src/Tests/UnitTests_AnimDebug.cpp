@@ -243,38 +243,42 @@ void TestFootContactSole() {
 
     // Two feet half a cycle apart (0.1 s of double support): a foot is always down, one step per foot per stride, the
     // steps even at half the cycle, no walk flights and no re-plants.
-    Recorder rec;
-    rec.Reserve(600);
-    FootContact feet[2];
-    for (int i = 0; i * dt < 6.0f; ++i) {
-        const float t = (float)i * dt;
-        Frame fr;
-        fr.Time = t;
-        fr.Dt = dt;
-        fr.Flags = kMm | kGrounded;
-        fr.Gait = kGaitWalk;
-        fr.Speed = stride / cycle;
-        for (int s = 0; s < 2; ++s) {
-            const RolledFoot f = RollFoot(t + (s ? cycle * 0.5f : 0.0f), cycle, stride);
-            const FootContact::Result r = feet[s].Step(f.Ankle, f.Ball, 0.0f, dt);
-            if (r.Planted) fr.Flags |= s == 0 ? kPlantedL : kPlantedR;
-            if (r.Swinging) fr.Flags |= s == 0 ? kSwingL : kSwingR;
+    // ... at 60 and at 144 fps alike (the thresholds are in seconds: the readings don't depend on the frame rate).
+    for (const float step : {1.0f / 60.0f, 1.0f / 144.0f}) {
+        const float fdt = step;
+        Recorder rec;
+        rec.Reserve(1000);
+        FootContact feet[2];
+        for (int i = 0; i * fdt < 6.0f; ++i) {
+            const float t = (float)i * fdt;
+            Frame fr;
+            fr.Time = t;
+            fr.Dt = fdt;
+            fr.Flags = kMm | kGrounded;
+            fr.Gait = kGaitWalk;
+            fr.Speed = stride / cycle;
+            for (int s = 0; s < 2; ++s) {
+                const RolledFoot f = RollFoot(t + (s ? cycle * 0.5f : 0.0f), cycle, stride);
+                const FootContact::Result r = feet[s].Step(f.Ankle, f.Ball, 0.0f, fdt);
+                if (r.Planted) fr.Flags |= s == 0 ? kPlantedL : kPlantedR;
+                if (r.Swinging) fr.Flags |= s == 0 ? kSwingL : kSwingR;
+            }
+            rec.Push(fr);
         }
-        rec.Push(fr);
+        const std::size_t from = rec.FirstWithin(rec.Size() - 1, 4.0f), to = rec.Size() - 1;
+        CHECK(WalkFlights(rec, from, to).Count == 0);
+        std::vector<Step> replants;
+        const std::vector<Step> st = Steps(rec, from, to, &replants);
+        CHECK(replants.empty());
+        CHECK(st.size() >= 6);
+        const Rhythm rh = StepRhythm(st);
+        CHECK(std::fabs(rh.LeftToRight - cycle * 0.5f) < 0.04f);
+        CHECK(std::fabs(rh.RightToLeft - cycle * 0.5f) < 0.04f);
+        // Each step is half a stride long (0.7 m): not short.
+        const std::vector<Interval> iv = StepIntervals(st, &rec);
+        CHECK(!iv.empty() && std::fabs(iv.back().Meters - stride * 0.5f) < 0.06f);
+        CHECK(FindShortSteps(iv, 0.0f).Count == 0);
     }
-    const std::size_t from = rec.FirstWithin(rec.Size() - 1, 4.0f), to = rec.Size() - 1;
-    CHECK(WalkFlights(rec, from, to).Count == 0);
-    std::vector<Step> replants;
-    const std::vector<Step> st = Steps(rec, from, to, &replants);
-    CHECK(replants.empty());
-    CHECK(st.size() >= 6);
-    const Rhythm rh = StepRhythm(st);
-    CHECK(std::fabs(rh.LeftToRight - cycle * 0.5f) < 0.04f);
-    CHECK(std::fabs(rh.RightToLeft - cycle * 0.5f) < 0.04f);
-    // Each step is half a stride long (0.7 m): not short.
-    const std::vector<Interval> iv = StepIntervals(st, &rec);
-    CHECK(!iv.empty() && std::fabs(iv.back().Meters - stride * 0.5f) < 0.06f);
-    CHECK(FindShortSteps(iv, 0.0f).Count == 0);
 
     // A foot under the ground for a moment (a teleport's body catching up 40 cm below, a crouch's first frames) doesn't
     // teach the flat pose: standing flat again, it's down from the third frame. (It used to read up for 30-40 s.)

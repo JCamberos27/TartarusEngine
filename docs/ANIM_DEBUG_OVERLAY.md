@@ -54,7 +54,9 @@ and re-plants (red, with counts); the worst planted slide in the window, the foo
 2 cm of the ground under it (the capsule's feet plus foot IK's ground offset), the two points carried rigidly on the
 ankle-ball line from the foot's flat pose (its ankle and ball at their lowest). A heel strike (toes up) and a push-off (on
 the toe tip) are down; the ankle and the ball alone read both as up. Also down: low (6 cm) and nearly still (0.3 m/s, a
-jog's forefoot plant). Never down while moving faster than 0.8 m/s (a swing passing low).
+jog's forefoot plant). Never down while moving faster than 0.8 m/s (a swing passing low). It counts once down for 0.05 s
+(3 frames at 60 fps, 8 at 144), and a walk flight once both are up for 0.05 s: every threshold is in seconds, so the
+readings are the same at any frame rate.
 
 **Steps.** A step is a foot coming down after it swung (moved over the ground faster than 1.5 m/s since its last plant):
 heel strike to the other foot's heel strike. A walk's double support (both feet down) doesn't shorten it, and a foot put

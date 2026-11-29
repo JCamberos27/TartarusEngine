@@ -110,7 +110,8 @@ struct Step {
 std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to, std::vector<Step>* replants = nullptr);
 
 // Both feet off the ground while the clip walks (a walk always has a foot down; a jog's flight is its own): each stretch of
-// at least three frames (a jog start labelled walk can lift both feet for a frame or two).
+// at least kMinFlight s (a jog start labelled walk can lift both feet for a frame or two; 3 frames at 60 fps).
+constexpr float kMinFlight = 0.05f;
 struct Flights { int Count = 0; float Longest = 0.0f; std::vector<std::pair<float, float>> Spans; };
 Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to);
 
@@ -149,7 +150,7 @@ ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since); // (R
 // both feet "up" 8-11 frames a step). The heel (kHeelBack behind the ankle) and the toe tip (kToeAhead past the ball) are
 // placed on the ground as the foot stands flat - its ankle and ball at their lowest (each its own floor, creeping up
 // 1 cm/s, learnt only while the foot is over the ground: kFloorAnkleMin, the ball above -kSoleContact) - and ride the ankle-ball line rigidly from there. Down: the lower of the two within kSoleContact of the ground
-// for 3 frames, or low (kStillHeight) and nearly still (kStillSpeed: a jog's forefoot plant); never while the contact point
+// for kSettle s, or low (kStillHeight) and nearly still (kStillSpeed: a jog's forefoot plant); never while the contact point
 // (the lower of the two) moves faster than kPlantSpeed over the ground (a swing passing low). The foot's own speed (the
 // slower of the ankle and the ball) over kSwingSpeed is a swing.
 class FootContact {
@@ -157,6 +158,7 @@ public:
     static constexpr float kHeelBack = 0.03f, kToeAhead = 0.05f, kSoleContact = 0.02f;
     static constexpr float kStillHeight = 0.06f, kStillSpeed = 0.3f;
     static constexpr float kPlantSpeed = 0.8f; // m/s, the contact point (the lower of heel and toe tip): a planted one stays put
+    static constexpr float kSettle = 0.05f;    // s down before it counts as planted (in seconds: any frame rate reads alike)
     static constexpr float kFloorAnkleMin = 0.04f; // m: an ankle lower than this is under the ground, not a flat foot (~7-9 cm)
     struct Result {
         bool Planted = false, Swinging = false;
@@ -175,7 +177,8 @@ private:
     glm::vec2 m_Prev{0.0f}, m_PrevBall{0.0f};
     glm::vec2 m_PrevHeel{0.0f}, m_PrevToe{0.0f}; // last frame's sole points (the contact point's speed)
     bool m_HavePivot = false;
-    int m_Frames = 0;
+    float m_DownTime = 0.0f; // s down without a break
+    bool m_Planted = false;
     float m_Low = 9.0f;
     glm::vec2 m_At{0.0f}, m_Ball{0.0f};
     glm::vec3 m_Heel{0.0f}, m_Toe{0.0f};
