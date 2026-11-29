@@ -106,16 +106,7 @@ private:
     float m_LastYaw = 0.0f;
     // Capture's running state.
     float m_Time = 0.0f;
-    // Each foot's contact (the foot slide meter's rule, followed frame by frame): its floor, frames down, and where it settled.
-    struct Contact {
-        bool Have = false;
-        float Floor = 0.0f, BallFloor = 0.0f, Low = 9.0f;
-        int Frames = 0;
-        glm::vec2 At{0.0f}, Ball{0.0f};
-        glm::vec2 Prev{0.0f}, PrevBall{0.0f}; // last frame's, for the speed
-    };
-    static constexpr float kStillHeight = 0.06f, kStillSpeed = 0.3f; // m, m/s: a foot this low and this still is down
-    Contact m_Contact[2];
+    FootContact m_Contact[2]; // each foot's contact with the ground (its sole: heel and toe tip)
     std::array<int, MotionMatcher::CauseCount> m_PrevSearchesBy{};
     int m_PrevSearches = -1;
     const MotionDatabase* m_Db = nullptr;

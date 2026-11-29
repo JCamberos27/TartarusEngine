@@ -122,7 +122,8 @@ void Session::BeginPlay() {
     if (m_Rec.Capacity() == 0) m_Rec.Reserve(Recorder::kDefaultCapacity);
     m_Rec.Clear();
     m_Time = 0.0f;
-    m_Contact[0] = m_Contact[1] = Contact{};
+    m_Contact[0].Reset();
+    m_Contact[1].Reset();
     m_PrevSearchesBy.fill(0);
     m_PrevSearches = -1;
     m_Jank.Reset();
@@ -204,11 +205,9 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     if (d.Still) flags |= kStill;
     if (d.Turning) flags |= kTurning;
 
-    // The feet as drawn (the bones, world: BodyDebug's DrawnFoot is only filled for the --npc-test slide meter), planted by
-    // the foot slide meter's rule - within ContactHeight of the foot's own lowest height (the ankle's or the ball's), from the contact's third frame (the
-    // foot lock's Locked is when it holds a foot, not when the foot is down). A planted foot's slide is how far it has moved
-    // over the ground since it settled (its lowest point so far in the contact), the lesser of the ankle's and the ball's
-    // (a foot pivoting on its heel or ball turns, it doesn't slide) - the meter's measure, live.
+    // The feet as drawn (the bones, world: BodyDebug's DrawnFoot is only filled for the --npc-test slide meter), each down
+    // when its sole is (FootContact: the heel and the toe tip on the ground under it - the capsule's feet plus foot IK's
+    // ground offset). The foot lock's Locked is when it holds a foot, not when the foot is down.
     glm::vec3 foot[2], ball[2];
     bool haveFeet = true, haveBalls = true;
     for (int s = 0; s < 2; ++s) {
@@ -216,32 +215,15 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
         haveBalls = haveBalls && body.BoneWorld(world, FPBody::kBoneBall[s], ball[s]);
     }
     if (!haveFeet) { foot[0] = d.DrawnFoot[0]; foot[1] = d.DrawnFoot[1]; }
-    const IK::FootSlideMeter probe; // (its contact constants)
     for (int s = 0; s < 2; ++s) {
-        Contact& c = m_Contact[s];
         f.Foot[s] = foot[s];
         f.Lift[s] = d.AnimHeight[s];
         f.Lock[s] = d.FootLock[s];
-        // The ankle's height and the ball's, each over its own lowest: a jog lands on the forefoot, the ankle a few
-        // centimetres up, so either one down is the foot down.
-        const float h = foot[s].y - feet.y, hb = haveBalls ? ball[s].y - feet.y : h;
-        c.Floor = c.Have ? std::min(c.Floor + 0.01f * gameDt, h) : h;
-        c.BallFloor = c.Have ? std::min(c.BallFloor + 0.01f * gameDt, hb) : hb;
-        const glm::vec2 at(foot[s].x, foot[s].z), atBall = haveBalls ? glm::vec2(ball[s].x, ball[s].z) : at;
-        // ... or low (kStillHeight) and nearly still over the ground (kStillSpeed, the ball's or the ankle's): a jog's
-        // forefoot plant stands higher than the walk's flat one the floor remembers.
-        const float speed = c.Have ? std::min(glm::length(at - c.Prev), glm::length(atBall - c.PrevBall)) / gameDt : 1e3f;
-        c.Prev = at;
-        c.PrevBall = atBall;
-        c.Have = true;
-        const bool flat = h - c.Floor < probe.ContactHeight || hb - c.BallFloor < probe.ContactHeight;
-        const bool still = std::min(h - c.Floor, hb - c.BallFloor) < kStillHeight && speed < kStillSpeed;
-        if (speed > kSwingSpeed && speed < 1e2f) flags |= s == 0 ? kSwingL : kSwingR; // (1e3: no last frame)
-        if (!flat && !still) { c.Frames = 0; continue; }
-        if (++c.Frames < 3) continue; // (the first two frames are the heel coming down)
-        flags |= s == 0 ? kPlantedL : kPlantedR;
-        if (c.Frames == 3 || h < c.Low - 0.001f) { c.Low = std::min(h, c.Frames == 3 ? 9.0f : c.Low); c.At = at; c.Ball = atBall; } // settling
-        f.Slide[s] = std::min(glm::length(at - c.At), glm::length(atBall - c.Ball));
+        const glm::vec3 b = haveBalls ? ball[s] : foot[s] + glm::vec3(0.0f, -0.07f, 0.0f); // (no ball bone: a flat foot)
+        const FootContact::Result c = m_Contact[s].Step(foot[s], b, feet.y + d.FootOffset[s], gameDt);
+        if (c.Swinging) flags |= s == 0 ? kSwingL : kSwingR;
+        if (c.Planted) flags |= s == 0 ? kPlantedL : kPlantedR;
+        f.Slide[s] = c.Slide;
     }
     f.StanceWidth = d.FeetGap;
     f.FootWeight = d.FootWeight;

@@ -187,9 +187,114 @@ void TestThirdPersonCamClear() {
     CHECK(std::string(CamModeName(CamMode::Feet)).find("feet") != std::string::npos);
 }
 
+// A rigid foot rolled through a walk's stride, its ankle and ball bones (world, the ground at y 0, walking along +Z). Flat:
+// the ankle 8 cm up, the ball 1.5 cm up and 13 cm ahead; the heel 3 cm behind the ankle and the toe tip 5 cm past the ball on
+// the ground. The stance rolls onto the heel (toes 20 deg up, easing flat over 0.1 s), stays flat, then rolls over the toe
+// tip (the heel up to 40 deg over 0.15 s); the swing carries it a stride on in an 8 cm arc.
+struct RolledFoot { glm::vec3 Ankle, Ball; };
+RolledFoot RollFoot(float t, float cycle, float stride) {
+    const glm::vec2 ankle0(0.0f, 0.08f), ball0(0.13f, 0.015f), heel(-0.03f, 0.0f), toe(0.18f, 0.0f); // (z, y)
+    auto rot = [](glm::vec2 v, glm::vec2 pivot, float a) {
+        const glm::vec2 d = v - pivot;
+        return pivot + glm::vec2(d.x * std::cos(a) - d.y * std::sin(a), d.x * std::sin(a) + d.y * std::cos(a));
+    };
+    const float strike = 0.1f, flat = 0.4f, push = 0.15f, stance = strike + flat + push;
+    const int n = (int)std::floor(t / cycle);
+    const float u = t - (float)n * cycle, base = (float)n * stride;
+    glm::vec2 a, b;
+    if (u < strike) {
+        const float ang = glm::radians(20.0f) * (1.0f - u / strike);
+        a = rot(ankle0, heel, ang); b = rot(ball0, heel, ang);
+    } else if (u < strike + flat) {
+        a = ankle0; b = ball0;
+    } else if (u < stance) {
+        const float ang = -glm::radians(40.0f) * (u - strike - flat) / push;
+        a = rot(ankle0, toe, ang); b = rot(ball0, toe, ang);
+    } else { // the swing: from the push-off's end to the next heel strike, a stride on, in an arc
+        const float w = (u - stance) / (cycle - stance), lift = 0.08f * std::sin(w * 3.14159265f);
+        const glm::vec2 a0 = rot(ankle0, toe, -glm::radians(40.0f)), b0 = rot(ball0, toe, -glm::radians(40.0f));
+        const glm::vec2 a1 = rot(ankle0, heel, glm::radians(20.0f)) + glm::vec2(stride, 0.0f), b1 = rot(ball0, heel, glm::radians(20.0f)) + glm::vec2(stride, 0.0f);
+        a = a0 + (a1 - a0) * w + glm::vec2(0.0f, lift); b = b0 + (b1 - b0) * w + glm::vec2(0.0f, lift);
+    }
+    return {glm::vec3(0.0f, a.y, a.x + base), glm::vec3(0.0f, b.y, b.x + base)};
+}
+
+void TestFootContactSole() {
+    // One foot: down from the heel strike's third frame through the push-off over the toe tip, up through the swing. The
+    // ankle and the ball alone said it was up through both rolls (the heel strike's ankle 2+ cm over flat, the push-off's
+    // ball 4+ cm up).
+    const float dt = 1.0f / 60.0f, cycle = 1.1f, stride = 1.4f;
+    FootContact c;
+    int rollFrames = 0, rollDown = 0, swingDown = 0, swingFrames = 0;
+    float worstSole = 0.0f;
+    for (int i = 0; i * dt < 4.0f; ++i) {
+        const float t = (float)i * dt, u = std::fmod(t, cycle);
+        const RolledFoot f = RollFoot(t, cycle, stride);
+        const FootContact::Result r = c.Step(f.Ankle, f.Ball, 0.0f, dt);
+        if (t < 1.1f) continue; // (the first stride learns the flat pose: the ankle's and the ball's lowest)
+        if (u > 3.0f * dt && u < 0.65f) { ++rollFrames; rollDown += r.Planted ? 1 : 0; worstSole = std::max(worstSole, r.Sole); }
+        if (u > 0.7f && u < 1.05f) { ++swingFrames; swingDown += r.Planted ? 1 : 0; }
+    }
+    CHECK(rollFrames > 0 && rollDown == rollFrames);
+    CHECK(worstSole < 0.005f); // the heel or the toe tip on the ground all through the stance
+    CHECK(swingFrames > 0 && swingDown == 0);
+
+    // Two feet half a cycle apart (0.1 s of double support): a foot is always down, one step per foot per stride, the
+    // steps even at half the cycle, no walk flights and no re-plants.
+    Recorder rec;
+    rec.Reserve(600);
+    FootContact feet[2];
+    for (int i = 0; i * dt < 6.0f; ++i) {
+        const float t = (float)i * dt;
+        Frame fr;
+        fr.Time = t;
+        fr.Dt = dt;
+        fr.Flags = kMm | kGrounded;
+        fr.Gait = kGaitWalk;
+        fr.Speed = stride / cycle;
+        for (int s = 0; s < 2; ++s) {
+            const RolledFoot f = RollFoot(t + (s ? cycle * 0.5f : 0.0f), cycle, stride);
+            const FootContact::Result r = feet[s].Step(f.Ankle, f.Ball, 0.0f, dt);
+            if (r.Planted) fr.Flags |= s == 0 ? kPlantedL : kPlantedR;
+            if (r.Swinging) fr.Flags |= s == 0 ? kSwingL : kSwingR;
+        }
+        rec.Push(fr);
+    }
+    const std::size_t from = rec.FirstWithin(rec.Size() - 1, 4.0f), to = rec.Size() - 1;
+    CHECK(WalkFlights(rec, from, to).Count == 0);
+    std::vector<Step> replants;
+    const std::vector<Step> st = Steps(rec, from, to, &replants);
+    CHECK(replants.empty());
+    CHECK(st.size() >= 6);
+    const Rhythm rh = StepRhythm(st);
+    CHECK(std::fabs(rh.LeftToRight - cycle * 0.5f) < 0.04f);
+    CHECK(std::fabs(rh.RightToLeft - cycle * 0.5f) < 0.04f);
+    // Each step is half a stride long (0.7 m): not short.
+    const std::vector<Interval> iv = StepIntervals(st, &rec);
+    CHECK(!iv.empty() && std::fabs(iv.back().Meters - stride * 0.5f) < 0.06f);
+    CHECK(FindShortSteps(iv, 0.0f).Count == 0);
+}
+
+void TestShortSteps() {
+    // The shuffle S2 found on a straight walk (strafe and transition takes): steps of 15-22 frames against the walk loop's
+    // 34-36 at the same speed - each ~0.35 m against ~0.73. Read as short; the walk's own steps aren't; nor are slow ones.
+    std::vector<Interval> iv;
+    for (int k = 0; k < 6; ++k) iv.push_back({k % 2, 0.58f, 0.6f * (float)k, 1.26f, 0.73f});
+    CHECK(FindShortSteps(iv, 0.0f).Count == 0);
+    iv.push_back({0, 0.3f, 4.0f, 1.26f, 0.378f});
+    iv.push_back({1, 0.28f, 4.3f, 1.26f, 0.353f});
+    const ShortSteps s = FindShortSteps(iv, 0.0f);
+    CHECK(s.Count == 2);
+    CHECK(std::fabs(s.Shortest - 0.353f) < 1e-4f);
+    CHECK(FindShortSteps(iv, 4.2f).Count == 1);                             // (from `since` on)
+    CHECK(FindShortSteps({{0, 0.6f, 0.0f, 0.5f, 0.3f}}, 0.0f).Count == 0); // a slow stroll's short steps are its own
+}
+
 } // namespace
 
 void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"Anim debug: a foot's sole is down through the heel strike and the push-off", TestFootContactSole});
+    tests.push_back({"Anim debug: short steps (a shuffle) against a walk's", TestShortSteps});
     tests.push_back({"Anim debug: the recorder's ring", TestRingWraps});
     tests.push_back({"Anim debug: steps and the step rhythm (even, a skip, a shuffle)", TestStepRhythm});
     tests.push_back({"Anim debug: jumps a second, a flicker, the worst slide", TestJumpsFlickerSlide});

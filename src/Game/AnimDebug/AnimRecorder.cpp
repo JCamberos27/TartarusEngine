@@ -80,7 +80,7 @@ Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to) {
     std::size_t start = 0;
     int frames = 0;
     auto close = [&](std::size_t last) {
-        if (frames >= 2) {
+        if (frames >= 3) {
             const float a = r.At(start).Time - r.At(start).Dt, b = r.At(last).Time;
             ++out.Count;
             out.Longest = std::max(out.Longest, b - a);
@@ -98,13 +98,83 @@ Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to) {
     return out;
 }
 
-std::vector<Interval> StepIntervals(const std::vector<Step>& steps) {
+FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& ball, float ground, float dt) {
+    Result r;
+    const float h = ankle.y - ground, hb = ball.y - ground;
+    m_AnkleFloor = m_Have ? std::min(m_AnkleFloor + 0.01f * dt, h) : h;
+    m_BallFloor = m_Have ? std::min(m_BallFloor + 0.01f * dt, hb) : hb;
+    const glm::vec2 at(ankle.x, ankle.z), atBall(ball.x, ball.z);
+    const float speed = m_Have && dt > 0.0f ? std::min(glm::length(at - m_Prev), glm::length(atBall - m_PrevBall)) / dt : 0.0f;
+    m_Prev = at;
+    m_PrevBall = atBall;
+    m_Have = true;
+    // The sole. Flat, the ankle stands A over the ground and the ball B, the line between them (length L) dropping s = (A-B)/L;
+    // the heel is kHeelBack behind the ankle and the toe tip kToeAhead past the ball, both on the ground. In the line's own
+    // frame - f along it, n perpendicular to it in the vertical plane, toward the ground - those two points have fixed
+    // coordinates, and the foot (a rigid body) carries them round as it rolls onto its heel or its toe.
+    float sole = std::min(h, hb);
+    m_Heel = ankle;
+    m_Toe = ball;
+    const glm::vec3 d = ball - ankle;
+    const float L = glm::length(d);
+    if (L > 0.03f) {
+        const float s = std::clamp((m_AnkleFloor - m_BallFloor) / L, -0.95f, 0.95f), c = std::sqrt(1.0f - s * s);
+        auto coords = [&](const glm::vec2& v) { return glm::vec2(v.x * c - v.y * s, -v.x * s - v.y * c); }; // (along f, along n)
+        const glm::vec2 heel = coords(glm::vec2(-kHeelBack, -m_AnkleFloor)), toe = coords(glm::vec2(L * c + kToeAhead, -m_AnkleFloor));
+        const glm::vec3 f = d / L, down(0.0f, -1.0f, 0.0f);
+        glm::vec3 n = down - glm::dot(down, f) * f;
+        if (glm::length(n) > 1e-3f) {
+            n = glm::normalize(n);
+            m_Heel = ankle + f * heel.x + n * heel.y;
+            m_Toe = ankle + f * toe.x + n * toe.y;
+            sole = std::min(m_Heel.y, m_Toe.y) - ground;
+        }
+    }
+    r.Sole = sole;
+    r.Swinging = speed > kSwingSpeed;
+    const bool down = sole < kSoleContact || (sole < kStillHeight && speed < kStillSpeed);
+    if (!down) {
+        m_Frames = 0;
+        return r;
+    }
+    if (++m_Frames < 3) return r; // (the first two frames are the foot coming down)
+    r.Planted = true;
+    if (m_Frames == 3 || h < m_Low - 0.001f) { // settling: the slide counts from the foot's lowest point in the plant
+        m_Low = m_Frames == 3 ? h : std::min(h, m_Low);
+        m_At = at;
+        m_Ball = atBall;
+    }
+    r.Slide = std::min(glm::length(at - m_At), glm::length(atBall - m_Ball));
+    return r;
+}
+
+ShortSteps FindShortSteps(const std::vector<Interval>& iv, float since) {
+    ShortSteps out;
+    for (const Interval& v : iv) {
+        if (v.Start < since || v.Speed < kShortStepSpeed || v.Meters >= kShortStep) continue;
+        out.Shortest = out.Count ? std::min(out.Shortest, v.Meters) : v.Meters;
+        ++out.Count;
+    }
+    return out;
+}
+
+std::vector<Interval> StepIntervals(const std::vector<Step>& steps, const Recorder* rec) {
     std::vector<Interval> out;
     for (std::size_t i = 0; i + 1 < steps.size(); ++i) {
         // The next plant of the other foot (a foot replanting itself - a shuffle - is not a step of the rhythm).
         for (std::size_t j = i + 1; j < steps.size(); ++j) {
             if (steps[j].Side == steps[i].Side) break;
-            out.push_back({steps[i].Side, steps[j].Time - steps[i].Time});
+            Interval v;
+            v.From = steps[i].Side;
+            v.Seconds = steps[j].Time - steps[i].Time;
+            v.Start = steps[i].Time;
+            if (rec && steps[j].Index > steps[i].Index && steps[j].Index < rec->Size()) {
+                float sum = 0.0f;
+                for (std::size_t k = steps[i].Index + 1; k <= steps[j].Index; ++k) sum += rec->At(k).Speed * rec->At(k).Dt;
+                v.Meters = sum;
+                v.Speed = v.Seconds > 1e-4f ? sum / v.Seconds : 0.0f;
+            }
+            out.push_back(v);
             break;
         }
     }

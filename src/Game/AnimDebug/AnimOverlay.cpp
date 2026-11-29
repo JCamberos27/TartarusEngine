@@ -284,10 +284,19 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     }
     if (!compact) cy += px * 0.2f;
     // The step rhythm: each step's time to the other foot's plant, oldest first, coloured by the foot that came down first.
+    // UNEVEN when the two kinds of step differ (a limp: one foot quick, the other slow) or steps in the window are short
+    // (FindShortSteps: a shuffle of half-length steps, even on both feet).
     const Rhythm rh = StepRhythm(steps);
     const float uneven = rh.Unevenness();
-    line(uneven > 1.25f ? kBad : kText, rh.Pairs >= 2 ? Fmt("steps L>R %.2f  R>L %.2f s", rh.LeftToRight, rh.RightToLeft) : std::string("steps: -"));
-    if (rh.Pairs >= 2 && !compact) line(uneven > 1.25f ? kBad : kDim, uneven > 1.25f ? Fmt("UNEVEN x%.2f (a skip)", uneven) : Fmt("even x%.2f", uneven), 0.8f);
+    std::vector<Interval> iv = StepIntervals(steps, &m_Rec);
+    const ShortSteps shorts = FindShortSteps(iv, t0);
+    const bool bad = uneven > 1.25f || shorts.Count > 0;
+    line(bad ? kBad : kText, rh.Pairs >= 2 ? Fmt("steps L>R %.2f  R>L %.2f s", rh.LeftToRight, rh.RightToLeft) : std::string("steps: -"));
+    if (shorts.Count)
+        line(kBad, "UNEVEN: " + std::to_string(shorts.Count) + (shorts.Count > 1 ? " short steps" : " short step") +
+                       Fmt(" (%.2f m)", shorts.Shortest), 0.85f);
+    else if (rh.Pairs >= 2 && (uneven > 1.25f || !compact))
+        line(uneven > 1.25f ? kBad : kDim, uneven > 1.25f ? Fmt("UNEVEN x%.2f (a limp)", uneven) : Fmt("even x%.2f", uneven), 0.8f);
     // Both feet off the ground in a walk, and feet put down again without a step (WalkFlights, Steps' re-plants), in the
     // timelines' window.
     int replantsShown = 0;
@@ -298,7 +307,6 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         line(kDim, "no walk flight", 0.8f);
     if (replantsShown) line(kBad, "RE-PLANTS x" + std::to_string(replantsShown) + " (down again, no step)", 0.85f);
     if (!compact) {
-        std::vector<Interval> iv = StepIntervals(steps);
         if (iv.size() > 10) iv.erase(iv.begin(), iv.end() - 10);
         const float bh = px * 2.2f, bw = cw / 10.0f;
         float longest = 0.05f;
@@ -306,6 +314,8 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         for (std::size_t k = 0; k < iv.size(); ++k) {
             const float h = iv[k].Seconds / longest * bh, bx = cx + (float)k * bw;
             dl->AddRectFilled(ImVec2(bx + 1.0f, cy + bh - h), ImVec2(bx + bw - 2.0f, cy + bh), kFoot[iv[k].From]);
+            if (iv[k].Speed >= kShortStepSpeed && iv[k].Meters < kShortStep) // a short step: outlined red
+                dl->AddRect(ImVec2(bx + 1.0f, cy + bh - h), ImVec2(bx + bw - 2.0f, cy + bh), kBad, 0.0f, 0, std::max(2.0f, px * 0.12f));
         }
         dl->AddLine(ImVec2(cx, cy + bh), ImVec2(cx + cw, cy + bh), kRule);
         cy += bh + px * 0.35f;

@@ -104,7 +104,7 @@ struct Step {
 std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to, std::vector<Step>* replants = nullptr);
 
 // Both feet off the ground while the clip walks (a walk always has a foot down; a jog's flight is its own): each stretch of
-// at least two frames.
+// at least three frames (a jog start labelled walk can lift both feet for a frame or two).
 struct Flights { int Count = 0; float Longest = 0.0f; std::vector<std::pair<float, float>> Spans; };
 Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to);
 
@@ -119,9 +119,49 @@ struct Rhythm {
 Rhythm StepRhythm(const std::vector<Step>& steps, int count = 6);
 
 // The step intervals themselves, oldest first: each is the time from a plant to the next plant of the other foot, tagged
-// by the foot that came down first (0: left to right).
-struct Interval { int From = 0; float Seconds = 0.0f; };
-std::vector<Interval> StepIntervals(const std::vector<Step>& steps);
+// by the foot that came down first (0: left to right). With the recorder: the capsule's mean speed over it and the step's
+// length (that speed times the time).
+struct Interval { int From = 0; float Seconds = 0.0f, Start = 0.0f, Speed = 0.0f, Meters = 0.0f; };
+std::vector<Interval> StepIntervals(const std::vector<Step>& steps, const Recorder* r = nullptr);
+
+// Short steps: a walk or a jog's step is ~0.65-0.75 m long whatever its speed (the testbed: walk 0.58 s at 1.26 m/s, jog
+// 0.4 s at 1.81); a shuffle's half-length steps (strafe and transition takes on a straight walk, 15-22 frames against the
+// walk loop's 34-36) are under kShortStep. Counted from `since` (s), moving at kShortStepSpeed or more.
+constexpr float kShortStep = 0.45f, kShortStepSpeed = 0.9f;
+struct ShortSteps { int Count = 0; float Shortest = 0.0f; };
+ShortSteps FindShortSteps(const std::vector<Interval>& iv, float since);
+
+// One foot's contact with the ground, frame by frame, from its ankle and ball bones (world) and the ground's height under
+// it. What touches is the sole: a heel strike stands the ankle ~2 cm over its flat height with the toes up, and a push-off
+// rolls onto the toe tip with the ball joint ~4 cm up - an ankle-or-ball rule reads both as off the ground (a walk with
+// both feet "up" 8-11 frames a step). The heel (kHeelBack behind the ankle) and the toe tip (kToeAhead past the ball) are
+// placed on the ground as the foot stands flat - its ankle and ball at their lowest (each its own floor, creeping up
+// 1 cm/s) - and ride the ankle-ball line rigidly from there. Down: the lower of the two within kSoleContact of the ground
+// for 3 frames, or low (kStillHeight) and nearly still (kStillSpeed: a jog's forefoot plant).
+class FootContact {
+public:
+    static constexpr float kHeelBack = 0.03f, kToeAhead = 0.05f, kSoleContact = 0.02f;
+    static constexpr float kStillHeight = 0.06f, kStillSpeed = 0.3f;
+    struct Result {
+        bool Planted = false, Swinging = false;
+        float Sole = 0.0f;  // m: the sole's lowest point (heel or toe tip) over the ground
+        float Slide = 0.0f; // m a planted foot has moved over the ground since it settled (the lesser of ankle and ball)
+    };
+    Result Step(const glm::vec3& ankle, const glm::vec3& ball, float ground, float dt);
+    void Reset() { *this = FootContact{}; }
+    // The heel and the toe tip (world) as of the last Step.
+    glm::vec3 Heel() const { return m_Heel; }
+    glm::vec3 Toe() const { return m_Toe; }
+
+private:
+    bool m_Have = false;
+    float m_AnkleFloor = 0.0f, m_BallFloor = 0.0f; // the ankle's and the ball's lowest over the ground (creeping up)
+    glm::vec2 m_Prev{0.0f}, m_PrevBall{0.0f};
+    int m_Frames = 0;
+    float m_Low = 9.0f;
+    glm::vec2 m_At{0.0f}, m_Ball{0.0f};
+    glm::vec3 m_Heel{0.0f}, m_Toe{0.0f};
+};
 
 // Motion matching's jumps a second over the stretch.
 float JumpsPerSecond(const Recorder& r, std::size_t from, std::size_t to);
