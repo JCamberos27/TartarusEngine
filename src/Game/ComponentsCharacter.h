@@ -156,7 +156,11 @@ struct FirstPersonBodyComponent {
     // Armed: how much of the shoulders' own motion the eye rides (and the arms rig, the hands and the gun with it). 0 = their
     // slow average, within Eye Slack (the stabilized camera, the gun held level while the torso bobs under it); 1 = the
     // shoulders as the clips move them, so the hands ride the chest. The procedural camera bob scales by 1 - the ride.
-    float EyeRide = 1.0f;
+    // 0: the owner, 2026-11-28 - moving armed in first person, riding was "stiff as hell".
+    float EyeRide = 0.0f;
+    // ... the world body's (every view but the player's own): its gun, and the arms holding it, ride the shoulders by this
+    // share whatever Eye Ride is, so the hands keep to its chest seen from outside. With the sights up, Eye Ride ADS.
+    float EyeRideWorld = 1.0f;
     // ... with the sights up (blended in as they come up). 0: the aimed sight picture is the stabilized one, as steady as before.
     float EyeRideAds = 0.0f;
     float WalkSpeed = 1.53f;       // m/s asked of the blend tree when walking - the default gait (the walk clips' speed)

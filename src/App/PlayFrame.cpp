@@ -326,6 +326,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         PROFILE_SCOPE("FP Body LateUpdate");
         // With the sights up the armed eye rides Eye Ride ADS of the shoulders' motion instead of Eye Ride.
         firstPersonBody.SetAdsBlend(firstPersonPresentation.ProceduralPose().AdsBlend);
+        firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection());
         firstPersonBody.LateUpdate(world, player.Cam, gameDt, firstPersonPresentation.ArmsEntity(),
                                    firstPersonPresentation.CameraBone()); // camera into the body's head
         }

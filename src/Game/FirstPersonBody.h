@@ -193,6 +193,9 @@ public:
     float ShoulderRoll() const { return m_ShoulderRoll; }
     // The sights' blend this frame (0 at the hip, 1 aimed): the armed eye rides Eye Ride ADS by it. Set before LateUpdate.
     void SetAdsBlend(float blend) { m_AdsBlend = blend; }
+    // The world body's rig against the first-person one (FirstPersonPresentation::WorldRigCorrection): the world gun goes
+    // on it. Set before LateUpdate.
+    void SetWorldRigCorrection(const glm::mat4& m) { m_WorldRigCorrection = m; }
 
 private:
     bool FootPoints(const World& world, glm::vec3 (&out)[2]) const; // the feet in the driver's model space (x right, y up, z forward)
@@ -292,6 +295,10 @@ private:
     float m_ShoulderRoll = 0.0f, m_ShoulderRollAvg = 0.0f; // ShoulderRoll; its slow average
     bool m_HaveShoulderRoll = false;
     float m_AdsBlend = 0.0f; // SetAdsBlend
+    glm::mat4 m_WorldRigCorrection{1.0f}; // SetWorldRigCorrection
+    // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
+    // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.
+    glm::vec3 m_WorldRideShift{0.0f};
     struct EyeClearPoint { size_t Piece; int Mesh; std::uint32_t Vertex; bool Rim; };
     std::vector<EyeClearPoint> m_EyeClearPoints;
     int m_NeckNode = -1, m_HeadRimNode = -1; // the driver's neck_01 / head (the opening's axis, posed)

@@ -244,6 +244,10 @@ struct WeaponBodyMotionSettings {
     float CameraNod = 0.6f;    // degrees of view pitch per m/s up/down (dropping nods the view down)
     float CameraRoll = 0.08f;  // share of the shoulders' roll the view takes (0..1; the clips' shoulders roll ~10 deg a stride)
     float AdsScale = 0.03f;    // all of it, with the sights up (the aimed sight picture stays as steady as before)
+    // First person's share of it (the gun and the view). The world body's gun takes all of it either way (the pose's
+    // WorldBody*): its arms keep the body's steps. 0 = the first-person gun and view as before Body Motion (the owner,
+    // 2026-11-28: moving armed in first person, "stiff as hell" with it).
+    float ViewShare = 0.0f;
     FirstPersonSpring Spring{5.0f, 0.4f};
     // The view's nod follows on its own spring, critically damped: the body's motion is a frame difference, and a landing
     // or a crouch toggle jumps it in one frame - followed outright, the view stepped.
@@ -424,6 +428,11 @@ struct WeaponProceduralPose {
     // 0..1, eased toward 0 in states tagged OffTag: how much of the procedural motion (and the IK
     // carrying it) applies. IK.Enabled doesn't change it; that picks IK vs whole-view-model.
     float IKWeight = 1.0f;
+    // The world body's gun only (FirstPersonPresentation::WorldRigCorrection): Body Motion's trail (as Position / Rotation,
+    // all of it, whatever its View Share), and the camera bob's own dip (metres along the camera's up) and roll (degrees),
+    // which the world gun leaves out (it rides the body's own motion instead: Eye Ride (world)).
+    glm::vec3 WorldBodyPosition{0.0f}, WorldBodyRotation{0.0f};
+    float CameraBobDip = 0.0f, CameraBobRoll = 0.0f;
     float WalkRate = 1.0f;         // for the controller's WalkRate / SprintRate parameters
     float SprintRate = 1.0f;
 

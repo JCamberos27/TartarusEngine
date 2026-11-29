@@ -281,6 +281,7 @@ json WeaponProceduralSettings::ToJson() const {
         {"enabled", bm.Enabled}, {"lag", bm.Lag}, {"lagPitch", bm.LagPitch}, {"lagRoll", bm.LagRoll}, {"maxLag", bm.MaxLag},
         {"maxAngle", bm.MaxAngle}, {"cameraNod", bm.CameraNod}, {"cameraRoll", bm.CameraRoll}, {"adsScale", bm.AdsScale},
         {"spring", SpringJson(bm.Spring)}, {"nodSpring", SpringJson(bm.NodSpring)}, {"maxNod", bm.MaxNod},
+        {"viewShare", bm.ViewShare},
     };
     const auto& ob = Obstruction;
     j["obstruction"] = {
@@ -400,6 +401,7 @@ bool WeaponProceduralSettings::FromJson(const json& j, WeaponProceduralSettings&
         r.Spring("spring", o.Spring);
         r.Spring("nodSpring", o.NodSpring);
         r.Number("maxNod", o.MaxNod);
+        r.Number("viewShare", o.ViewShare);
     });
     root.Object("obstruction", [&](Reader& r) {
         auto& o = s.Obstruction;
@@ -854,8 +856,10 @@ const WeaponProceduralPose& WeaponProceduralState::Update(const WeaponProcedural
         const glm::vec2 amp = (cm.WalkBob * (1.0f - m_BobSprint) + cm.SprintBob * m_BobSprint) * m_CamBobWeight * camScale *
                               std::clamp(in.CameraBobScale, 0.0f, 1.0f);
         const float tau = glm::two_pi<float>();
-        pose.CameraOffset.y -= amp.x * 0.5f * (1.0f - std::cos(2.0f * tau * m_BobPhase)); // down on each footfall
-        pose.CameraRoll += amp.y * std::sin(tau * m_BobPhase);
+        pose.CameraBobDip = -amp.x * 0.5f * (1.0f - std::cos(2.0f * tau * m_BobPhase)); // down on each footfall
+        pose.CameraBobRoll = amp.y * std::sin(tau * m_BobPhase);
+        pose.CameraOffset.y += pose.CameraBobDip;
+        pose.CameraRoll += pose.CameraBobRoll;
         if (impact >= s.Jump.MinImpact) {
             const float hit = std::min(impact, std::max(s.Jump.MaxImpact, s.Jump.MinImpact));
             const float kick = glm::two_pi<float>() * std::max(cm.Spring.Frequency, 0.01f) * 1.6f;
@@ -885,11 +889,15 @@ const WeaponProceduralPose& WeaponProceduralState::Update(const WeaponProcedural
         const glm::vec3 lagRot(SoftLimit(-v.y * bm.LagPitch, bm.MaxAngle), 0.0f, SoftLimit(-v.x * bm.LagRoll, bm.MaxAngle));
         m_BodyPos.Step(lagPos * bmScale, dt, bm.Spring);
         m_BodyRot.Step(lagRot * bmScale, dt, bm.Spring);
-        pose.Position += m_BodyPos.X;
-        pose.Rotation += m_BodyRot.X;
+        // First person takes View Share of it; the world body's gun all of it (WorldBody*).
+        const float view = std::clamp(bm.ViewShare, 0.0f, 1.0f);
+        pose.Position += m_BodyPos.X * view;
+        pose.Rotation += m_BodyRot.X * view;
+        pose.WorldBodyPosition = m_BodyPos.X;
+        pose.WorldBodyRotation = m_BodyRot.X;
         m_BodyNod.Step(glm::vec3(SoftLimit(v.y * bm.CameraNod, bm.MaxNod) * bmScale, 0.0f, 0.0f), dt, bm.NodSpring);
-        pose.CameraKick.x += m_BodyNod.X.x;
-        pose.CameraRoll += glm::degrees(in.BodyRoll) * std::clamp(bm.CameraRoll, 0.0f, 1.0f) * bmScale;
+        pose.CameraKick.x += m_BodyNod.X.x * view;
+        pose.CameraRoll += glm::degrees(in.BodyRoll) * std::clamp(bm.CameraRoll, 0.0f, 1.0f) * bmScale * view;
     }
 
     // ADS aim offset. (The hip carry, Aim.Hip*, is placed on the whole rig by the presentation:

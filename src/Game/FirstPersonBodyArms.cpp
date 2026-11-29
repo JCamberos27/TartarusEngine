@@ -647,7 +647,10 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     m_WorldGunDelta = glm::mat4(1.0f);
     if (!m_Twins.empty()) {
         PROFILE_SCOPE("FPB arms: twins");
-        m_WorldGunDelta = m_TwinChestMove * rigWorld * thirdPersonGun * glm::inverse(rigWorld);
+        // On the world body's rig (WorldRigCorrection: no camera bob, Body Motion's whole trail), riding the shoulders by
+        // Eye Ride (world).
+        m_WorldGunDelta = glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMove * m_WorldRigCorrection * rigWorld *
+                          thirdPersonGun * glm::inverse(rigWorld);
         ArmTargets hold = firstPerson;
         glm::mat4 first(1.0f), third(1.0f);
         if (thirdPersonRig && !gunSocket.empty() && (int)thirdPersonRig->AppliedLocalPose().size() == thirdPersonRig->NodeCount() &&

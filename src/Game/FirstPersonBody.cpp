@@ -1046,6 +1046,9 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     // stabilized eye's.
     const float eyeRide = glm::mix(std::clamp(cfg.EyeRide, 0.0f, 1.0f), std::clamp(cfg.EyeRideAds, 0.0f, 1.0f),
                                    std::clamp(m_AdsBlend, 0.0f, 1.0f));
+    const float worldRide = glm::mix(std::clamp(cfg.EyeRideWorld, 0.0f, 1.0f), std::clamp(cfg.EyeRideAds, 0.0f, 1.0f),
+                                     std::clamp(m_AdsBlend, 0.0f, 1.0f));
+    m_WorldRideShift = glm::vec3(0.0f);
     m_CameraRide = headRide + eyeRide * armed;
     BodyDebug::Info().CameraRide = m_CameraRide;
     m_Eye = FirstPersonBodyEye(m_RestHead, glm::mix(m_HeadEased, headAnimated, headRide), 1.0f, cfg.CameraOffset);
@@ -1108,6 +1111,9 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
             const glm::vec3 lift = FirstPersonBodyArmedEyeOffset(cfg.ArmedEyeOffset, viewPitch);
             const glm::vec3 rode = glm::mix(m_Shoulders, shouldersAnimated, eyeRide);
             const glm::vec3 fromShoulders = m_Feet + yaw * (t.Scale * (rode + toRest + lift)) - offset;
+            // Seen from outside the gun rides the shoulders by Eye Ride (world): the rest of that, past the eye's ride.
+            m_WorldRideShift = yaw * (t.Scale * (glm::mix(m_Shoulders, shouldersAnimated, worldRide) - rode)) *
+                               std::min(m_ArmsDrawWeight, 1.0f);
             // Remember where this puts the eye against the head's: unarmed the eye keeps that height, or
             // the camera would jump when the gun is holstered. Taken as it is (both eyes are already smoothed),
             // and held from the frame the arms start to ease off.

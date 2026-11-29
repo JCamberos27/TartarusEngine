@@ -408,8 +408,8 @@ void TestAKAdditiveWalking() {
     AnimatorController c;
     std::string error;
     CHECK(AnimatorController::LoadFile(ProjectPaths::Resolve("assets/Weapons/AKS74U/AKS74U.controller"),c,&error));
-    CHECK(c.Layers.size()==2);
-    if(c.Layers.size()!=2) return;
+    CHECK(c.Layers.size()==3);
+    if(c.Layers.size()!=3) return;
     const auto& l=c.Layers[1];
     CHECK(l.Name=="Weapon Locomotion" && l.Mode==AnimatorController::Blending::Additive);
     CHECK(l.AdditiveReferenceState=="Idle");
@@ -426,9 +426,14 @@ void TestAKAdditiveWalking() {
         const int t=c.PickTransition(1,l.FindState(name),phase,p);
         return t<0?std::string():l.Transitions[t].To;
     };
-    // The jog (Shift) stays on the held Walk (the gun's walk motion is the body's); a run clip already playing holds while it is held.
+    // The jog (Shift) takes the locomotion layer's run clip too, without Sprint (the base layer stays ready to fire), and keeps it:
+    // its own copies of the carry, first person only (third person neutral; TestThirdPersonArmsTrack). Sprint from them goes
+    // onto the sprint's own states.
     p[0].Value=0; p[3].Value=1;
-    CHECK(dest("Walk",0.3f).empty() && dest("Sprint",0.3f).empty() && dest("SprintToIdle",0.5f).empty() && dest("SprintToIdle",1)=="Walk");
+    CHECK(dest("Walk",0.3f)=="Jog IdleToSprint" && dest("Jog Sprint",0.3f).empty() && dest("SprintToIdle",0.5f)=="Jog IdleToSprint");
+    CHECK(dest("Jog IdleToSprint",1)=="Jog Sprint" && dest("Jog SprintToIdle",0.5f)=="Jog IdleToSprint");
+    p[0].Value=1;
+    CHECK(dest("Jog Sprint",0.3f)=="Sprint" && dest("Jog IdleToSprint",0.3f)=="IdleToSprint");
     p[0].Value=1; p[3].Value=0;
     CHECK(dest("Idle",0.3f)=="IdleToSprint");
     CHECK(dest("Walk",0.3f)=="IdleToSprint");
@@ -484,41 +489,85 @@ void TestSprintTransitionWalk() {
         UnitTestSupport::Skip("no weapon project data");
         return;
     }
-    // The gun's walk motion is the body's (Eye Ride): no walk clip on top - no Weapon Walk layer, no WalkBlend curve - and the jog
-    // (Shift) stays on the held Walk; only Sprint takes the run clip.
     for (const char* path : {"assets/Weapons/AKS74U/AKS74U.controller", "assets/Weapons/Remington870/Remington870.controller",
                              "assets/Weapons/Revolver38/Revolver38.controller"}) {
         AnimatorController c;
         std::string error;
         CHECK(AnimatorController::LoadFile(ProjectPaths::Resolve(path), c, &error));
-        CHECK(c.Layers.size() == 2);
-        if (c.Layers.size() != 2) continue;
+        CHECK(c.Layers.size() == 3);
+        if (c.Layers.size() != 3) continue;
         const auto& gait = c.Layers[1];
-        CHECK(gait.Name == "Weapon Locomotion" && gait.Mode == AnimatorController::Blending::Additive);
-        for (const auto& L : c.Layers) {
-            CHECK(L.Name != "Weapon Walk");
-            for (const auto& st : L.States)
-                for (const auto& curve : st.Curves) CHECK(curve.Name != "WalkBlend");
-        }
+        const auto& walk = c.Layers[2];
+        CHECK(walk.Name == "Weapon Walk" && walk.Mode == AnimatorController::Blending::Additive);
+        CHECK(walk.AdditiveReferenceState == "Off" && walk.WeightCurve == "WalkBlend" && walk.WeightCurveLayer == gait.Name);
+        CHECK(walk.States[walk.FindState("Walk")].MotionFor(0).Clip.find("Walk.fbx") != std::string::npos);
         CHECK(gait.States[gait.FindState("Walk")].Speed == 0);
         CHECK(gait.States[gait.FindState("Walk")].MotionFor(0).Clip.find("Idle.fbx") != std::string::npos);
-        std::vector<AnimatorParam> p = {{"Sprint", 2, 0}, {"Speed", 0, 4}, {"Equipped", 2, 1}, {"Jog", 2, 1}};
-        const auto dest = [&](const char* name, float phase) {
-            const int t = c.PickTransition(1, gait.FindState(name), phase, p);
-            return t < 0 ? std::string() : gait.Transitions[t].To;
-        };
-        CHECK(dest("Walk", 0.3f).empty() && dest("Idle", 0.3f) == "Walk" && dest("SprintToIdle", 0.5f).empty() &&
-              dest("SprintToIdle", 1) == "Walk"); // the jog: held Walk (a run clip already easing out plays out first)
-        p[0].Value = 1;
-        CHECK(dest("Walk", 0.3f) == "IdleToSprint"); // Sprint still takes the run clip
+        AnimatorController read;
+        CHECK(AnimatorController::FromJsonString(c.ToJsonString(), read, &error));
+        CHECK(read.Layers[2].WeightCurve == walk.WeightCurve && read.Layers[2].WeightCurveLayer == gait.Name);
         AnimatorControllerComponent ac;
-        ac.Layers.resize(2);
+        ac.Layers.resize(3);
+        for (const char* state : {"Walk", "IdleToSprint", "SprintToIdle"}) {
+            ac.Layers[1].Stack = {{gait.FindState(state), 0.5f, 1.0f}};
+            CHECK(AnimatorLayerWeight(c, ac, 2) == 1);
+        }
+        for (const char* state : {"Idle", "Sprint", "Off"}) {
+            ac.Layers[1].Stack = {{gait.FindState(state), 0.5f, 1.0f}};
+            CHECK(AnimatorLayerWeight(c, ac, 2) == 0);
+        }
+        // Walk survives the whole entry/exit clip, and follows the actual eased sprint fade.
+        ac.Layers[1].Stack = {{gait.FindState("IdleToSprint"), 1, 1}, {gait.FindState("Sprint"), 0.1f, 0.25f}};
+        CHECK(std::abs(AnimatorLayerWeight(c, ac, 2) - (1 - AnimatorCrossfadeWeight(0.25f))) < 1e-6f);
+        ac.Layers[1].Stack = {{gait.FindState("Sprint"), 0.3f, 1}, {gait.FindState("SprintToIdle"), 0.1f, 0.5f}};
+        CHECK(std::abs(AnimatorLayerWeight(c, ac, 2) - 0.5f) < 1e-6f);
+        ac.SetFloat("LayerWeight:Weapon Walk", 0.3f);
+        CHECK(std::abs(AnimatorLayerWeight(c, ac, 2) - 0.15f) < 1e-6f);
+        // Nested interruptions retain the exact stack contribution; ADS scales it once.
+        ac.Layers[1].Stack.push_back({gait.FindState("Walk"), 0, 0.5f});
+        CHECK(std::abs(AnimatorLayerWeight(c, ac, 2) - 0.225f) < 1e-6f);
+        c.Layers[2].WeightCurveLayer = "Missing";
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 0);
+        c.Layers[2].WeightCurveLayer = gait.Name;
+        ac = {};
         ac.SetBool("Equipped", true);
         ac.SetFloat("Speed", 4);
-        ac.SetBool("Jog", true);
+        ac.SetFloat("WalkRate", 1);
         const auto length = [](int, int) { return 1.0f; };
-        for (int i = 0; i < 60; ++i) AdvanceAnimator(c, ac, 0.02f, length);
+        const auto advance = [&](int frames) { for (int i = 0; i < frames; ++i) AdvanceAnimator(c, ac, 0.02f, length); };
+        advance(40); // Off -> Idle -> Walk includes the authored entry crossfades.
+        CHECK(walk.States[ac.Layers[2].Stack.back().State].Name == "Walk");
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 1);
+        const float phase = ac.Layers[2].Stack.back().Phase;
+        ac.SetBool("Sprint", true);
+        advance(20);
+        CHECK(gait.States[ac.Layers[1].Stack.back().State].Name == "IdleToSprint");
+        CHECK(std::abs(ac.Layers[2].Stack.back().Phase - phase - 0.4f) < 1e-5f);
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 1);
+        advance(60);
+        CHECK(gait.States[ac.Layers[1].Stack.back().State].Name == "Sprint");
+        CHECK(ac.StateName == "Sprint");
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 0);
+        const float sprintPhase = ac.Layers[2].Stack.back().Phase;
+        ac.SetBool("Sprint", false);
+        advance(20);
+        CHECK(gait.States[ac.Layers[1].Stack.back().State].Name == "SprintToIdle");
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 1);
+        CHECK(std::abs(ac.Layers[2].Stack.back().Phase - sprintPhase - 0.4f) < 1e-5f);
+        advance(60);
         CHECK(gait.States[ac.Layers[1].Stack.back().State].Name == "Walk");
+        CHECK(ac.StateName == "Walk"); // Held base states cannot wait on an exit-time clock.
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 1);
+        ac.SetFloat("Speed", 0);
+        advance(30); // Walk -> Idle keeps the existing 0.4 s fade.
+        CHECK(walk.States[ac.Layers[2].Stack.back().State].Name == "Off");
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 0);
+        ac.SetFloat("Speed", 4);
+        advance(15);
+        ac.SetBool("Equipped", false);
+        advance(15);
+        CHECK(walk.States[ac.Layers[2].Stack.back().State].Name == "Off");
+        CHECK(AnimatorLayerWeight(c, ac, 2) == 0);
     }
 }
 void TestFirstPersonShotgunSet() {
@@ -698,6 +747,16 @@ void TestThirdPersonArmsTrack() {
                 const auto& a = s.MotionFor(arms);
                 const auto& b = s.MotionFor(third);
                 if (a.Clip.empty()) continue;
+                // First person only (tools/weapons/fp_only_locomotion.py): the walk bob and the jog's carry play on the
+                // first-person arms; third person plays its layer's reference (an additive of nothing).
+                const bool fpOnly = layer.Name == "Weapon Walk" || s.Name.rfind("Jog ", 0) == 0;
+                if (fpOnly) {
+                    const AnimatorController::State* ref = nullptr;
+                    for (const auto& r : layer.States) if (r.Name == layer.AdditiveReferenceState) ref = &r;
+                    CHECK(layer.Mode == AnimatorController::Blending::Additive && ref != nullptr);
+                    if (ref) CHECK(b.Clip == ref->MotionFor(third).Clip);
+                    continue;
+                }
                 std::string want = a.Clip;
                 const size_t fp = want.find("/FirstPerson/"), tag = want.find("_A_FP_");
                 CHECK(fp != std::string::npos && tag != std::string::npos);
@@ -1497,6 +1556,20 @@ void TestWeaponProcedural() {
     {
         WeaponProceduralSettings b = s;
         b.CameraMotion.Enabled = b.Jump.Enabled = false;
+        // First person takes none of it by default (View Share 0: the owner, 2026-11-28); the world gun all of it.
+        {
+            WeaponProceduralState still0, s0;
+            const WeaponProceduralPose base0 = run(still0, b, {}, 0.5f);
+            WeaponProceduralInput drop;
+            drop.BodyVelocity = glm::vec3(0.0f, -0.5f, 0.0f);
+            drop.BodyRoll = glm::radians(2.0f);
+            const WeaponProceduralPose p0 = run(s0, b, drop, 0.5f);
+            CHECK(b.BodyMotion.ViewShare == 0.0f);
+            CHECK(glm::length(p0.Position - base0.Position) < 1e-6f && glm::length(p0.Rotation - base0.Rotation) < 1e-5f &&
+                  p0.CameraKick.x == base0.CameraKick.x && p0.CameraRoll == base0.CameraRoll);
+            CHECK(p0.WorldBodyPosition.y > 0.002f && p0.WorldBodyRotation.x > 0.3f);
+        }
+        b.BodyMotion.ViewShare = 1.0f; // the mechanics, on the first-person gun and view
         WeaponProceduralState still;
         const WeaponProceduralPose base = run(still, b, {}, 0.5f);
         WeaponProceduralInput in;
@@ -1542,9 +1615,10 @@ void TestWeaponProcedural() {
               p.CameraKick.x == base.CameraKick.x && p.CameraRoll == base.CameraRoll);
         b.BodyMotion.Lag = 0.02f;
         b.BodyMotion.CameraNod = 0.9f;
+        b.BodyMotion.ViewShare = 0.4f;
         WeaponProceduralSettings back;
         CHECK(WeaponProceduralSettings::FromJson(b.ToJson(), back, &error));
-        CHECK(back.BodyMotion.Lag == 0.02f && back.BodyMotion.CameraNod == 0.9f &&
+        CHECK(back.BodyMotion.Lag == 0.02f && back.BodyMotion.CameraNod == 0.9f && back.BodyMotion.ViewShare == 0.4f &&
               back.BodyMotion.Spring.Frequency == b.BodyMotion.Spring.Frequency && back.BodyMotion.Enabled);
     }
 
