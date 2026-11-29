@@ -595,6 +595,25 @@ void TestFirstPersonBodySmoothStep() {
     }
     CHECK(FirstPersonBodySmoothStep(0.05f) < 0.05f); // eased at the start: slower than linear
     CHECK(FirstPersonBodyInverseSmoothStep(-0.5f) == 0.0f && std::abs(FirstPersonBodyInverseSmoothStep(1.5f) - 1.0f) < 1e-6f);
+    // The body's way on and off the gun (StepArmsDraw): linear progress both ways, so smoothstepped it leaves at rest.
+    CHECK(FirstPersonBodyStepArmsDrawIn(-1.0f, true, 1.0f / 60.0f, 0.25f) == 1.0f); // Play with the gun in hand: there at once
+    CHECK(FirstPersonBodyStepArmsDrawIn(-1.0f, false, 1.0f / 60.0f, 0.25f) == 0.0f);
+    CHECK(std::abs(FirstPersonBodyStepArmsDrawIn(0.5f, true, 0.05f, 0.25f) - 0.7f) < 1e-5f);
+    CHECK(std::abs(FirstPersonBodyStepArmsDrawIn(0.5f, false, 0.05f, 0.25f) - 0.3f) < 1e-5f);
+    CHECK(FirstPersonBodyStepArmsDrawIn(0.9f, true, 0.05f, 0.25f) == 1.0f && FirstPersonBodyStepArmsDrawIn(0.1f, false, 0.05f, 0.25f) == 0.0f);
+    CHECK(FirstPersonBodyStepArmsDrawIn(0.3f, true, 0.05f, 0.0f) == 1.0f && FirstPersonBodyStepArmsDrawIn(0.3f, false, 0.05f, 0.0f) == 0.0f);
+    {
+        // Out from full, 60 Hz: the first frame's step is a sliver of the steepest one (the exponential's first was its steepest).
+        float in = 1.0f, w = 1.0f, first = -1.0f, most = 0.0f;
+        for (int i = 0; i < 20; ++i) {
+            in = FirstPersonBodyStepArmsDrawIn(in, false, 1.0f / 60.0f, 0.25f);
+            const float now = FirstPersonBodySmoothStep(in), step = w - now;
+            if (first < 0.0f) first = step;
+            most = std::max(most, step);
+            w = now;
+        }
+        CHECK(w == 0.0f && first < 0.2f * most);
+    }
 }
 
 // Arm Steadiness's hold: exact to the knee, then eased toward twice it - continuous with a slope of 1 at the knee, never

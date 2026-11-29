@@ -361,3 +361,11 @@ float FirstPersonBodyInverseSmoothStep(float s) {
     return 0.5f - std::sin(std::asin(1.0f - 2.0f * s) / 3.0f);
 }
 
+// The body's way onto a drawn gun (in) or off a holstered one: linear progress, smoothstepped by the caller, so it leaves
+// and arrives at rest. < 0 (not run yet) with the gun in hand = there at once.
+float FirstPersonBodyStepArmsDrawIn(float in, bool armed, float dt, float seconds) {
+    if (seconds <= 1e-4f) return armed ? 1.0f : 0.0f;
+    if (armed) return in < 0.0f ? 1.0f : std::min(1.0f, in + dt / seconds);
+    return std::max(0.0f, std::min(in, 1.0f) - dt / seconds);
+}
+

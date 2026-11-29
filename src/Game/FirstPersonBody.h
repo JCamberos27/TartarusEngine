@@ -238,6 +238,8 @@ private:
     void MakeTwins(World& world);
     // Each twin onto its piece: transform, and the pose as posed so far (one body: the twins differ only in the arms).
     void SyncTwins(World& world);
+    // m_ArmsDrawIn / m_ArmsDrawWeight one step on (`follow`: the arms rig is up) or off, over `seconds`.
+    void StepArmsDraw(bool follow, float dt, float seconds);
     // Twin k takes piece k's look (SyncLook), copying only what differs.
     void CopyLook(World& world, size_t k);
     friend struct FirstPersonBodyTestAccess; // unit tests: twins without motion matching (CI has no licensed assets)
@@ -376,8 +378,9 @@ private:
     float m_ArmsWeightPrev = 0.0f;   // ... and before LateUpdate eased it (ArmsLateUpdate re-decides from it)
     bool m_ArmsWeightEased = false;  // LateUpdate has eased m_ArmsWeight this frame
     // The body's armed pose and the world twins' arms: eased in over Arms Ease In on a draw (first person takes the rig's
-    // hands and the eye at once, m_ArmsWeight). Set in LateUpdate.
+    // hands and the eye at once, m_ArmsWeight), and out over Arms Ease Off once the gun is holstered. Set in LateUpdate (StepArmsDraw).
     float m_ArmsDrawIn = -1.0f;      // its linear progress 0..1 (smoothstepped into m_ArmsDrawWeight); < 0 = not run yet
+    float m_ArmsDrawInPrev = -1.0f;  // ... before LateUpdate stepped it (ArmsLateUpdate re-decides from it)
     float m_ArmsDrawWeight = 0.0f;
     // A weapon swap: the twins' arms cross-fade over Arms Ease In from their pose on the last frame with no gun in hand (the
     // old gun's holster end) onto the new gun's draw. Their weight stays near 1 through a swap's one holstered frame, so the
@@ -464,6 +467,8 @@ void FirstPersonBodyCopyArmShape(const std::vector<FirstPersonArmShapeLink>& lin
 float FirstPersonBodyFollow(float dt, float seconds, float snapBelow = 1e-4f);
 float FirstPersonBodySmoothStep(float t);         // 3t^2 - 2t^3 on [0, 1]
 float FirstPersonBodyInverseSmoothStep(float s);  // the t whose smoothstep is s
+// One step of the body's linear progress onto a drawn gun (`armed`) or off a holstered one, over `seconds` each way.
+float FirstPersonBodyStepArmsDrawIn(float in, bool armed, float dt, float seconds);
 // A rotation's angle, radians (0..pi).
 float FirstPersonBodyAngleOf(const glm::quat& q);
 // The collarbone turned about its inner end so the upper arm heads for `want` (model space), by at most `maxAngle` -

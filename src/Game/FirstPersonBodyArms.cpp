@@ -267,15 +267,15 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     // LateUpdate already set this frame's weight (so the eye used it, not last frame's): re-decided here from where it
     // started the frame, with this rig's own state - the same unless LateUpdate's guess at it was off.
     m_ViewModelFovOk = viewModelFov > 0.0f;
-    if (m_ArmsWeightEased) m_ArmsWeight = m_ArmsWeightPrev;
+    if (m_ArmsWeightEased) {
+        m_ArmsWeight = m_ArmsWeightPrev;
+        m_ArmsDrawIn = m_ArmsDrawInPrev;
+        m_ArmsDrawWeight = m_ArmsDrawIn < 0.0f ? 0.0f : FirstPersonBodySmoothStep(m_ArmsDrawIn);
+    }
     m_ArmsWeightEased = false;
     if (follow) m_ArmsWeight = 1.0f;
     else m_ArmsWeight -= m_ArmsWeight * Follow(dt, cfg.ArmsEaseOut);
-    // The eased weight (LateUpdate's, for the body's pose and the world twins) never stays above this one easing out.
-    if (!follow) {
-        m_ArmsDrawWeight = std::min(m_ArmsDrawWeight, m_ArmsWeight);
-        m_ArmsDrawIn = FirstPersonBodyInverseSmoothStep(m_ArmsDrawWeight);
-    }
+    StepArmsDraw(follow, dt, follow ? cfg.ArmsEaseIn : cfg.ArmsEaseOff); // (the body's pose and the world twins: LateUpdate's step, re-decided)
     // A weapon swap's draw: the gun back in hand after a frame without it, the twins still near full weight on the old gun's
     // hold (a swap is holstered for one frame). Their arms fade from that frame's pose (m_TwinArmsFrom) onto the new gun's.
     if (follow && !m_ArmsFollowPrev && !m_TwinArmsFrom.empty()) m_TwinSwapIn = 0.0f;

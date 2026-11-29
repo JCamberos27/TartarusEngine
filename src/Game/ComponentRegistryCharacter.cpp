@@ -553,6 +553,10 @@ void RegisterCharacterComponents() {
               "shadows) reach it, the gun coming up in the right hand meanwhile, and the view moves onto the armed eye. The\n"
               "first-person arms take the rig's hands at once. 0 = all at once.", 0.0f, 1.0f });
         m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Arms Ease Off", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ArmsEaseOff), 0.005f,
+              "Seconds the body takes to come off a holstered gun, the way Arms Ease In brings it on: the world body's arms let go\n"
+              "of the grip and the view leaves the armed eye, starting and ending at rest. 0 = with Arms Ease Out.", 0.0f, 1.5f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
         m.Fields.push_back({ "Turn End Angle", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, TurnEndAngle), 0.5f,
               "A turn on the spot ends once the body is within this many degrees of the view.", 0.0f, 45.0f });
         m.Fields.back().Group = "Turning (advanced)";
