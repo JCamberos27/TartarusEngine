@@ -152,7 +152,7 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
 ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since) {
     ShortSteps out;
     for (const Interval& v : gaps) {
-        if (v.Start < since || v.Speed < kShortStepSpeed) continue;
+        if (v.Start < since || v.Speed < kShortStepSpeed || v.FromStand) continue;
         out.Repeats += v.Repeat ? 1 : 0;
         if (v.Meters >= kShortStep) continue;
         out.Shortest = out.Count ? std::min(out.Shortest, v.Meters) : v.Meters;
@@ -169,6 +169,10 @@ void Measure(Interval& v, const Step& a, const Step& b, const Recorder* rec) {
     for (std::size_t k = a.Index + 1; k <= b.Index; ++k) sum += rec->At(k).Speed * rec->At(k).Dt;
     v.Meters = sum;
     v.Speed = v.Seconds > 1e-4f ? sum / v.Seconds : 0.0f;
+    for (std::size_t k = a.Index + 1; k-- > 0;) { // a stand within kFromStand before the first step
+        if (rec->At(k).Time < rec->At(a.Index).Time - kFromStand) break;
+        if (rec->At(k).Speed < 0.3f) { v.FromStand = true; break; }
+    }
 }
 } // namespace
 

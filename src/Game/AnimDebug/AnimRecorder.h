@@ -93,9 +93,9 @@ private:
 // --- Readings over a stretch of the ring [from, to] (inclusive) ----------------------------------------------------------
 
 // A step: a foot coming down after it swung (the plant's first frame; heel strike to the other foot's heel strike is one
-// step). A plant counts from kMinPlant s, and a lift under kMinLift s doesn't end one. A foot that comes down again without
+// step). A plant counts from kMinPlant s (a shuffle's taps are down 0.07-0.08 s), and a lift under kMinLift s doesn't end one. A foot that comes down again without
 // having swung since its last plant - lifted and put back - is a re-plant, not a step (`replants`, optional, gets those).
-constexpr float kMinPlant = 0.1f, kMinLift = 0.06f;
+constexpr float kMinPlant = 0.05f, kMinLift = 0.06f;
 struct Step {
     int Side = 0;
     float Time = 0.0f;
@@ -121,7 +121,9 @@ Rhythm StepRhythm(const std::vector<Step>& steps, int count = 6);
 // The step intervals themselves, oldest first: each is the time from a plant to the next plant of the other foot, tagged
 // by the foot that came down first (0: left to right). With the recorder: the capsule's mean speed over it and the step's
 // length (that speed times the time).
-struct Interval { int From = 0; float Seconds = 0.0f, Start = 0.0f, Speed = 0.0f, Meters = 0.0f; bool Repeat = false; };
+// FromStand: the step before came within kFromStand s of a stand (the capsule under 0.3 m/s): a start's first steps are short.
+constexpr float kFromStand = 0.5f;
+struct Interval { int From = 0; float Seconds = 0.0f, Start = 0.0f, Speed = 0.0f, Meters = 0.0f; bool Repeat = false, FromStand = false; };
 std::vector<Interval> StepIntervals(const std::vector<Step>& steps, const Recorder* r = nullptr);
 // Every step's gap from the step before it, whichever foot that was (From: the foot that comes down; Repeat: the same
 // foot as the step before - a double step, the other foot never stepped). A shuffle shows here, where the alternating
@@ -133,7 +135,7 @@ std::vector<Interval> StepGaps(const std::vector<Step>& steps, const Recorder* r
 // walk loop's 34-36) are under kShortStep. Counted from `since` (s), moving at kShortStepSpeed or more.
 constexpr float kShortStep = 0.45f, kShortStepSpeed = 0.9f;
 struct ShortSteps { int Count = 0, Repeats = 0; float Shortest = 0.0f; };
-ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since); // (Repeats: double steps, moving, from `since`)
+ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since); // (Repeats: double steps, moving, from `since`; not FromStand)
 
 // One foot's contact with the ground, frame by frame, from its ankle and ball bones (world) and the ground's height under
 // it. What touches is the sole: a heel strike stands the ankle ~2 cm over its flat height with the toes up, and a push-off

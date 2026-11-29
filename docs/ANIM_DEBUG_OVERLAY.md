@@ -46,9 +46,9 @@ jog's forefoot plant). Never down while moving faster than 0.8 m/s (a swing pass
 
 **Steps.** A step is a foot coming down after it swung (moved over the ground faster than 1.5 m/s since its last plant):
 heel strike to the other foot's heel strike. A walk's double support (both feet down) doesn't shorten it, and a foot put
-back down without a swing is a re-plant, not a step. A plant counts from 0.1 s, and a lift under 0.06 s doesn't end one.
+back down without a swing is a re-plant, not a step. A plant counts from 0.05 s (a shuffle's taps are down 0.07-0.08 s), and a lift under 0.06 s doesn't end one.
 The rhythm is the time from a left step to the next right one and back, the median of each over the last 6 (the first
-step off a stand doesn't count against it). UNEVEN flags a limp (the two over 1.25x apart), short steps (a step's travel
+step off a stand doesn't count against it). UNEVEN (not counting a start's steps, within 0.5 s of a stand) flags a limp (the two over 1.25x apart), short steps (a step's travel
 under 0.45 m moving at 0.9 m/s or more - a walk's or a jog's step is ~0.65-0.8 m) and double steps (the same foot twice in
 a row): a shuffle of half-length steps is even left to right but short and doubled. The bars are the last 10 steps' gaps
 from the step before (whichever foot), coloured by the foot that came down, outlined red when short, a red dot over a
