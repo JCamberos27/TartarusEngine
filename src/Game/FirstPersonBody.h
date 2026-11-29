@@ -131,6 +131,8 @@ public:
     static const Model* SceneDriverModel(const entt::registry& reg);
     // The motion matching database was rebaked while playing (MotionRebake): Restart takes the new one.
     bool MotionStale() const { return m_Mm.Stale(); }
+    // The motion matching pose source, read only (the animation debug overlay reads the matcher's frame and searches).
+    const FirstPersonBodyMotion& Motion() const { return m_Mm; }
     // The rig's name for a standard bone (the Bone Map; the standard name when unmapped).
     const std::string& Bone(const std::string& standard) const { return FPBody::MappedBone(m_BoneMap, standard); }
     void Stop(World& world);

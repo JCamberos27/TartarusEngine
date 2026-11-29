@@ -1,0 +1,75 @@
+# Animation debug overlay
+
+An overlay on the Game view, in editor Play, for seeing why the player's body animates wrong: its feet and step rhythm,
+the clip motion matching plays, and its bounce, over the last few seconds, plus a third-person camera to watch the world
+body from outside. Code: `src/Game/AnimDebug/`.
+
+## Keys
+
+| Key | What |
+|---|---|
+| F10 | Overlay on / off (kept in the editor settings, `animOverlay`) |
+| Shift+F10 | Camera: first person, third person chase, third person feet (`animCamera`) |
+
+Both are in the Shortcuts Manager (`anim.overlay`, `anim.camera`). F7 was taken (Look).
+
+## What it shows
+
+In third person, along the bottom: the last 5 s (seconds ticked), newest on the right. In first person the band is compact
+and at the top (the clip, the feet, the pelvis and the eye), so the hands and the gun stay in sight.
+
+* **CLIP**: one colour per mocap take; a white tick at each motion matching jump, with its search's cause (S start,
+  t timer, V velocity, F facing, f filter, E take end, N no-search tail, X excluded, R refused, I idle refit, ! forced).
+  A flicker between two takes reads as two colours alternating.
+* **L FOOT / R FOOT** (cyan / orange): a bar while the foot is down, the feet read off the drawn bones - the foot slide
+  meter's contact rule (the ankle or the ball within 1.5 cm of its own lowest height), or within 6 cm and moving under
+  0.3 m/s (a jog's forefoot plant). Solid while the foot lock holds it, faint while not. Red under it where the planted
+  foot has slid more than 2 cm since it settled (the lesser of the ankle's and the ball's travel: a pivot on the heel or
+  ball is not a slide). A red tick over a bar: a re-plant - the foot came down again without swinging since its last plant.
+  A red block across both rows: a walk flight - neither foot down while the clip walks (a walk always has one down).
+* **PELVIS**, **EYE** (white: the body's eye over the feet; yellow: the clip's head), **CHEST** (white pitch, yellow roll):
+  each graph scaled to its own range over the window, the range printed under its name.
+* **GRIP** (armed): each hand off the arms rig's (L cyan, R orange) and each world twin's hand off the world gun's grip
+  (faded).
+* Red ticks along the band's foot: frames the first-person jank meter (`FirstPersonJankMeter`) flagged.
+
+On the right: the take playing, its frame, style and gait; jumps a second (red over 2.3, the mmplayer limit); a flicker
+(two takes swapped back and forth within 1 s, at least twice) with both names; the step rhythm and its bars; walk flights
+and re-plants (red, with counts); the worst planted slide in the window, the foot slide meter's worst finished plant (the
+--npc-test scenarios' number), stance width, which feet the lock holds, and foot IK.
+
+**Down.** A foot is down when its sole is: the heel (3 cm behind the ankle) or the toe tip (5 cm past the ball) within
+2 cm of the ground under it (the capsule's feet plus foot IK's ground offset), the two points carried rigidly on the
+ankle-ball line from the foot's flat pose (its ankle and ball at their lowest). A heel strike (toes up) and a push-off (on
+the toe tip) are down; the ankle and the ball alone read both as up. Also down: low (6 cm) and nearly still (0.3 m/s, a
+jog's forefoot plant). Never down while moving faster than 0.8 m/s (a swing passing low). It counts once down for 0.05 s
+(3 frames at 60 fps, 8 at 144), and a walk flight once both are up for 0.05 s: every threshold is in seconds, so the
+readings are the same at any frame rate.
+
+**Steps.** A step is a foot coming down after it swung (moved over the ground faster than 1.5 m/s since its last plant):
+heel strike to the other foot's heel strike. A walk's double support (both feet down) doesn't shorten it, and a foot put
+back down without a swing is a re-plant, not a step. A plant counts from 0.05 s (a shuffle's taps are down 0.07-0.08 s), and a lift under 0.06 s doesn't end one.
+The rhythm is the time from a left step to the next right one and back, the median of each over the last 6 (the first
+step off a stand doesn't count against it). UNEVEN (not counting a start's steps, within 0.5 s of a stand) flags a limp (the two over 1.25x apart), short steps (a step's travel
+under 0.45 m moving at 0.9 m/s or more - a walk's or a jog's step is ~0.65-0.8 m) and double steps (the same foot twice in
+a row): a shuffle of half-length steps is even left to right but short and doubled. The bars are the last 10 steps' gaps
+from the step before (whichever foot), coloured by the foot that came down, outlined red when short, a red dot over a
+double step.
+
+## Third person
+
+The cameras look at the world copy of the body (the world twins and the world gun) as every other view does
+(`ViewPipelineInputs::thirdPersonView`). Chase sits 2.8 m behind the body's heading and 1.7 m up; feet sits low at the
+front right. Both ease after the body. Neither comes within 0.9 m of the capsule's axis: a wall between the body and the
+camera pulls it in, and where that would come closer it rises over the body, looking down.
+
+## Recording and cost
+
+`AnimDebug::Recorder` keeps the last 1440 frames (10 s at 144 fps) of plain data, allocated once; a frame is a copy of
+the numbers `BodyDebug::Info()` already holds plus the matcher's frame and search. With the overlay off nothing is recorded
+or drawn and the game view keeps the player's camera, except that `animAlwaysRecord` (on by default) keeps recording so
+the last 10 s are there when the overlay comes on. The capture costs under 10 us a frame (the testbed course: mean 6.5-10 us,
+worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is 236 KB.
+
+For harness runs: `TARTARUS_ANIM_OVERLAY=on|rec|off` and `TARTARUS_ANIM_CAM=fp|chase|feet` override the settings for the
+run, and with `TARTARUS_ANIM_OVERLAY` set the capture's and the draw's cost print every 1200 frames (`[AnimDebug]`).
