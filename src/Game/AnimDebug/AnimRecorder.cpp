@@ -104,7 +104,9 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
     m_AnkleFloor = m_Have ? std::min(m_AnkleFloor + 0.01f * dt, h) : h;
     m_BallFloor = m_Have ? std::min(m_BallFloor + 0.01f * dt, hb) : hb;
     const glm::vec2 at(ankle.x, ankle.z), atBall(ball.x, ball.z);
-    const float speed = m_Have && dt > 0.0f ? std::min(glm::length(at - m_Prev), glm::length(atBall - m_PrevBall)) / dt : 0.0f;
+    const bool had = m_Have && dt > 0.0f;
+    // The foot's own speed over the ground (the slower of the ankle and the ball): a swing.
+    r.Swinging = had && std::min(glm::length(at - m_Prev), glm::length(atBall - m_PrevBall)) / dt > kSwingSpeed;
     m_Prev = at;
     m_PrevBall = atBall;
     m_Have = true;
@@ -131,7 +133,14 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
         }
     }
     r.Sole = sole;
-    r.Swinging = speed > kSwingSpeed;
+    // The contact point's speed: the lower of the heel and the toe tip, against where that same point was last frame. A foot
+    // rolling over its heel (or its toe) keeps that point still while its ankle and ball move on.
+    const bool heelLow = m_Heel.y <= m_Toe.y;
+    const glm::vec2 pivot = heelLow ? glm::vec2(m_Heel.x, m_Heel.z) : glm::vec2(m_Toe.x, m_Toe.z);
+    const float speed = had && m_HavePivot ? glm::length(pivot - (heelLow ? m_PrevHeel : m_PrevToe)) / dt : 0.0f;
+    m_PrevHeel = glm::vec2(m_Heel.x, m_Heel.z);
+    m_PrevToe = glm::vec2(m_Toe.x, m_Toe.z);
+    m_HavePivot = true;
     // (A swinging foot passes within a centimetre of the ground mid-swing: down only while slower than kPlantSpeed.)
     const bool down = speed < kPlantSpeed && (sole < kSoleContact || (sole < kStillHeight && speed < kStillSpeed));
     if (!down) {
