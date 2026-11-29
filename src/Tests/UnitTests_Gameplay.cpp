@@ -102,6 +102,12 @@ void TestNativeWeaponRules() {
     player.Update(.1f,false);
     CHECK(std::abs(player.Velocity.z+6)<.001f);
     CHECK(std::abs(player.Cam.Position.z+.6f)<.001f);
+    // The player cannot jump unless JumpEnabled (off by default): a Jump press does nothing, and with it on the same press launches.
+    { Player j; j.Cam.Position={0,2,0}; j.ScriptedMove=true; j.ScriptJump=true;
+      CHECK(!j.JumpEnabled);
+      j.Update(.016f,false); CHECK(!j.Jumped && j.Velocity.y<=0.0f);
+      Player k; k.Cam.Position={0,2,0}; k.ScriptedMove=true; k.ScriptJump=true; k.JumpEnabled=true;
+      k.Update(.016f,false); CHECK(k.Jumped && k.Velocity.y>0.0f); }
     // Without physics a fall still ends at KillY: back at the respawn point, at rest.
     Player faller; faller.Cam.Position={0,2,0}; faller.KillY=-5; faller.RespawnFeet={1,1,1};
     for (int i=0;i<200;++i) { faller.Update(.05f,false); if (faller.Velocity==glm::vec3(0)) break; }

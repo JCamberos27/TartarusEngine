@@ -146,6 +146,7 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
     (void)dt;
     (void)npcs;
     player.ScriptedMove = true;
+    player.JumpEnabled = true; // (the harness drives jump legs and cells; the game itself has jumping off)
     player.ScriptMove = glm::vec2(0.0f);
     player.ScriptSprint = false;
     player.ScriptJump = false;

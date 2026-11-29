@@ -246,7 +246,7 @@ void RegisterCharacterComponents() {
     Register<FirstPersonControllerComponent>({
         "First Person Controller", ICON_FA_PERSON_WALKING,
         "Play spawns the first-person player here (feet at this position, facing this object's "
-        "forward) with the settings below. WASD to move, Shift to sprint, Space to jump.",
+        "forward) with the settings below. WASD to move, Shift to sprint. Jumping is off unless Jump Enabled is ticked.",
         "Gameplay",
         {
             { "Primary Weapon Prefab", T::String, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, PrimaryWeaponPrefab), 0.0f,
@@ -259,6 +259,8 @@ void RegisterCharacterComponents() {
               "Walking speed, metres per second.", 0.0f, 100.0f },
             { "Sprint Multiplier", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, SprintMultiplier), 0.01f,
               "Speed multiplier while Shift is held.", 1.0f, 10.0f },
+            { "Jump Enabled", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpEnabled), 0.0f,
+              "Off: the player cannot jump at all and the Jump key does nothing. On: Jump Speed and the times below apply." },
             { "Jump Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpSpeed), 0.05f,
               "Upward launch speed. Jump height is about Jump Speed^2 / (2 x Gravity).", 0.0f, 50.0f },
             { "Jump Buffer Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpBufferTime), 0.005f,

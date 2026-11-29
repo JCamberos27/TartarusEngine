@@ -184,6 +184,7 @@ void PlaySession::Start() {
         m_Player.MoveSpeed = fp.MoveSpeed;
         m_Player.Gravity = -std::abs(fp.Gravity);
         m_Player.SprintMultiplier = fp.SprintMultiplier;
+        m_Player.JumpEnabled = fp.JumpEnabled;
         m_Player.JumpSpeed = fp.JumpSpeed;
         m_Player.JumpBufferTime = fp.JumpBufferTime;
         m_Player.CoyoteTime = fp.CoyoteTime;
