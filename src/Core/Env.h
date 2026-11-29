@@ -65,6 +65,8 @@
     X(CombosCells, "TARTARUS_COMBOS_CELLS", Str, "--npc-test combos: only the cells whose id (weapon/action/state, e.g. ak/reload_tac/walk) matches one of these comma-separated patterns (* wildcards)") \
     X(CombosTrace, "TARTARUS_COMBOS_TRACE", Str, "--npc-test combos: each cell's frames (lead-in and action) as <dir>/<cell>.csv: the matched take, the pose step, the chest, the world gun and hands") \
     X(CombosCam, "TARTARUS_COMBOS_CAM", Str, "--npc-test combos: the recorded world-body view - 'close' (the chest and gun from 1 m); default the whole body from the front right") \
+    X(AnimOverlay, "TARTARUS_ANIM_OVERLAY", Str, "the animation debug overlay (F10) for this run, whatever the editor setting: 'on' (drawn and recording), 'rec' (recording only), 'off'; its timings print every 1200 frames") \
+    X(AnimCam, "TARTARUS_ANIM_CAM", Str, "the animation debug overlay's camera (Shift+F10) for this run: 'fp', 'chase' or 'feet'") \
     X(CombosClips, "TARTARUS_COMBOS_CLIPS", Str, "--npc-test combos: replay each flagged cell recorded every frame into <dir>/<cell>/") \
     X(NpcTestBare, "NPC_TEST_BARE", Flag, "--npc-test: spawn NPCs (and undress the player's body) without outfits")                                   \
     X(NpcTestDoorsOnly, "NPC_TEST_DOORS_ONLY", Str, "--npc-test doors: only doors whose name contains this")          \

@@ -146,6 +146,7 @@ int RunUnitTests(const char* filter) {
     RegisterAnimationTests(tests);
     RegisterMotionMatchingTests(tests); // UnitTests_MotionMatching.cpp
     RegisterMotionMatchingRuntimeTests(tests); // UnitTests_MotionMatchingRuntime.cpp
+    RegisterAnimDebugTests(tests); // UnitTests_AnimDebug.cpp
     RegisterEditorTests(tests);
     RegisterEnhancerTests(tests);
     RegisterRecoilPortTests(tests);

@@ -172,6 +172,9 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("logPhysicsEvents", s.LogPhysicsEvents);
     field("playDebugOverlay", s.PlayDebugOverlay);
     field("fRowOverlay", s.FRowOverlay);
+    field("animOverlay", s.AnimOverlay);
+    field("animCamera", s.AnimCamera);
+    field("animAlwaysRecord", s.AnimAlwaysRecord);
     field("fRowLightDebug", s.FRowLightDebug);
     field("postFxOff", s.PostFxOff);
     field("fRowLook", s.FRowLook);
@@ -376,6 +379,9 @@ void EditorSettings::ResetViewDefaults() {
     PhysicsDebugDrawFlags = d.PhysicsDebugDrawFlags;
     PlayDebugOverlay = d.PlayDebugOverlay;
     FRowOverlay = d.FRowOverlay;
+    AnimOverlay = d.AnimOverlay;
+    AnimCamera = d.AnimCamera;
+    AnimAlwaysRecord = d.AnimAlwaysRecord;
     FRowLightDebug = d.FRowLightDebug;
     PostFxOff = d.PostFxOff;
     FRowLook = d.FRowLook;

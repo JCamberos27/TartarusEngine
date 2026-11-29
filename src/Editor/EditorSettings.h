@@ -274,6 +274,12 @@ struct EditorSettings {
     int      FRowOverlay           = 0;      // F6: 0 Off, 1 Physics, 2 AI, 3 Nav, 4 Hitboxes
     int      FRowLightDebug        = 0;      // F5 light views: 0 Off, 1 Lighting, 2 Albedo, 3 Roughness/Metal, 4 Light complexity, 5 GI only
     bool     PostFxOff             = false;  // no post chain, fog or AO (fkey.postFx, no default key)
+    // The animation debug overlay over the Game view in Play (F10, AnimDebug::Session) and its camera (Shift+F10: 0 first
+    // person, 1 third person chase, 2 third person feet). Always Record: the last 10 s are kept with the overlay off too
+    // (on: the capture is under 10 us a frame, measured on the testbed course).
+    bool     AnimOverlay           = false;
+    int      AnimCamera            = 0;
+    bool     AnimAlwaysRecord      = true;
     // F7 / F8 (PlayerLook.h): the player's look and clothes, put on at every Play. Empty / -1 / 0: the scene's own.
     std::string FRowLook;                    // "Male/European", "Female/Afro", "Male/Skeleton" ...
     int      FRowStyle             = -1;     // the wardrobe's style index; its style count = Bare (no clothes)

@@ -314,6 +314,8 @@ void BuildDefaultTable() {
     Register("fkey.spawnItem",    "F-Row: Drop Item",             Ctx_App, K(ImGuiKey_F11));
     Register("fkey.nextItem",     "F-Row: Next Item",             Ctx_App, Sk(ImGuiKey_F11));
     Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
+    Register("anim.overlay",      "Animation Debug Overlay",      Ctx_App, K(ImGuiKey_F10));
+    Register("anim.camera",       "Animation Debug: Next Camera", Ctx_App, Sk(ImGuiKey_F10));
     // Moved off the F-row: no default key, still in their menus and rebindable.
     Register("window.fullscreen", "Toggle Window Fullscreen",     Ctx_App, Chord{});
     Register("physics.overlay",   "Toggle Physics Debug Overlay", Ctx_App, Chord{});

@@ -22,6 +22,9 @@ hot-reloading the game and editor modules. Everything is native C++.
 [Motion Matching](MOTION_MATCHING.md): how the player's body and the NPC dummies are posed from the mocap database - the
 data, the bake, the runtime, tuning and tests ([implementation notes](MOTION_MATCHING_HANDOFF.md): decisions, what each phase shipped, testing, open issues).
 
+[Animation debug overlay](ANIM_DEBUG_OVERLAY.md): F10 in Play - the body's feet, step rhythm, clip and bounce over the
+last seconds, and a third-person camera (Shift+F10).
+
 ## Related engine systems
 
 * [Project assets](PROJECT_ASSETS.md): folder layout, weapon files, and duplicate consolidation.
