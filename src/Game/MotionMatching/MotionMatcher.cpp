@@ -173,8 +173,9 @@ void MotionMatcher::Update(float dt, const Input& in) {
             m_Last = MotionSearch::Search(db, q, params, (std::int64_t)m_Frame);
             if (m_Last.Switched) ++RelaxedAvoid;
         }
-        if (m_Last.Frame < 0 && (params.MinRunway > 0 || params.MinIdleRunway > 0)) {
+        if (m_Last.Frame < 0 && (params.MinRunway > 0 || params.MinIdleRunway > 0 || params.MaxSettle >= 0)) {
             params.MinRunway = params.MinIdleRunway = 0;
+            params.MaxSettle = -1;
             m_Last = MotionSearch::Search(db, q, params, (std::int64_t)m_Frame);
             if (m_Last.Switched) ++RelaxedRunway;
         }

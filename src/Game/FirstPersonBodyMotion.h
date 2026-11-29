@@ -178,6 +178,13 @@ public:
         // other jump the head fell 0.60 m in 0.08 s crouching (the first-person eye at 114 m/s^2) and rose 0.66 m in 0.10 s
         // standing; at 0.45, 0.28 s and 0.27 s (24 m/s^2).
         float CrouchBlendTime = 0.45f;
+        // Quick stops: once the move is let go (standing still, not turning, on the ground, before the idle plays on) only
+        // frames that settle (MotionDatabase::SettleIn) within this long are searched, so a stop with steps to go is never
+        // picked - with any stop allowed, the body took an extra step or two after the player let go. < 0: any stop.
+        float QuickStopSeconds = 0.3f;
+        // ... and of the move's own style (MotionLabel::Style; a stop's frames are its cruise's): with no style asked for once
+        // still, a walk's stop played a jog strafe's stop - the jog's fists up and a shuffle.
+        bool QuickStopStyle = true;
     };
     struct Input {
         float Dt = 0.0f;
@@ -230,6 +237,8 @@ public:
     bool Still() const { return m_Still; }       // no move asked: the heading holds (turn in place past the threshold)
     bool Turning() const { return m_Turning; }   // a turn on the spot is under way
     bool Airborne() const { return m_Air != Air::None; }
+    // The playing frame is of the sprint style (the legacy jog set stands in for the sprint: FirstPersonBody's foot lock).
+    bool PlayingSprint() const { return m_Shared && m_Shared->Db.Style(m_Matcher.Frame()) == MotionLabel::StyleSprint; }
     float TurnInPlaceRate() const { return m_Shared ? m_Shared->TurnInPlaceRate : 0.0f; }
     const GaitSpeedTable& Gaits() const { return m_Shared ? m_Shared->Gaits : m_NoGaits; }
     const MotionDatabase* Database() const { return m_Shared ? &m_Shared->Db : nullptr; }
@@ -277,6 +286,7 @@ private:
     float m_AirTime = 0.0f, m_LandTimer = 0.0f, m_AirRate = 1.0f;
     std::uint32_t m_AirLast = 0;
     float m_WarpRate = 1.0f, m_AnimSpeed = 0.0f, m_CapsuleSpeed = 0.0f;
+    int m_MoveStyle = -1; // the style of the last move (the quick stops search its stops: Settings::QuickStopStyle)
     MotionPose m_LastOut; // the last update's output pose (the pose-step metric)
     std::vector<float> m_Lines;
     float m_GroupWeight[MotionFeature::GroupCount] = {}; // the search's feature weights (MotionSearchParams' defaults, or MmTune's)

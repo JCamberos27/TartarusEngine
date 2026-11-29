@@ -257,6 +257,13 @@ const TbLeg kTb[] = {
     TbM("M stop after sprint strafe right", 1.5f, {0, 0}, false, false, 90.0f),
     TbMRun("M sprint back", 3.0f, 90.0f, 0.0f, {0, -1}),
     TbM("M stop after sprint back", 1.5f, {0, 0}, false, false, 90.0f),
+    // Stops with the crouch toggled as the move is let go: the quick stops (FirstPersonBodyMotion) keep the move's style only
+    // in its posture - kept across the toggle, the crouch filter refused all of it and the relax dropped the settle.
+    TbM("M settle for crouch stops", 1.0f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart),
+    TbM("M walk before stop into crouch", 2.0f, {0, 1}, false, false, 90.0f),
+    TbM("M stop into crouch", 1.5f, {0, 0}, false, true, 90.0f),
+    TbM("M crouch walk before stop standing", 2.0f, {0, 1}, false, true, 90.0f),
+    TbM("M stop standing up", 1.5f, {0, 0}, false, false, 90.0f),
     // S (mmstress): the motion matching player under abuse.
     TbS("S settle", 1.0f, {0, 0}, false, 90.0f, true, kMStart),
     TbSAlt("S zig-zag walk", 4.0f, {-0.7f, 0.7f}, {0.7f, 0.7f}, 0.4f, false),
@@ -1896,6 +1903,13 @@ void NpcTest::MmPlayerChecks() {
             std::printf("[MmRelax] %-26s avoid %d, runway %d, style %d, none %d\n", kTb[i].Name, q.Relax[0], q.Relax[1], q.Relax[2], q.Relax[3]);
         }
         std::printf("[MmRelax] relaxed searches: %d over %d legs\n", total, legs);
+    }
+    for (const char* name : {"M stop into crouch", "M stop standing up"}) {
+        const TestbedRun::MmStats& q = R.Mm[legIndex(name)];
+        const int sum = q.Relax[0] + q.Relax[1] + q.Relax[2] + q.Relax[3];
+        std::snprintf(b, sizeof b, "%s: the stop with the crouch toggled finds its frames - %d relaxed searches (avoid %d, runway %d, style %d, "
+                                   "none %d; none)", name, sum, q.Relax[0], q.Relax[1], q.Relax[2], q.Relax[3]);
+        Check(sum == 0, b);
     }
     for (const auto& pair : {std::make_pair("M walk looking about", TbPartOn('A') ? "A walk" : "M crouch walk"),
                              std::make_pair("M jog looking about", "M jog")}) {
