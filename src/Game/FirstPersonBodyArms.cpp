@@ -276,6 +276,11 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         m_ArmsDrawWeight = std::min(m_ArmsDrawWeight, m_ArmsWeight);
         m_ArmsDrawIn = FirstPersonBodyInverseSmoothStep(m_ArmsDrawWeight);
     }
+    // A weapon swap's draw: the gun back in hand after a frame without it, the twins still near full weight on the old gun's
+    // hold (a swap is holstered for one frame). Their arms fade from that frame's pose (m_TwinArmsFrom) onto the new gun's.
+    if (follow && !m_ArmsFollowPrev && !m_TwinArmsFrom.empty()) m_TwinSwapIn = 0.0f;
+    else if (!follow) m_TwinSwapIn = 1.0f;
+    m_ArmsFollowPrev = follow;
     const bool viewModelArms = follow;
     // Easing off a holstered gun (a weapon swap's holster to draw, or going unarmed) the arms piece is hidden
     // from the camera, below.
@@ -324,6 +329,8 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         m_WorldHaveShoulderAnchor[0] = m_WorldHaveShoulderAnchor[1] = false;
         m_WorldHaveElbowAim[0] = m_WorldHaveElbowAim[1] = false;
         m_WorldGunDelta = glm::mat4(1.0f);
+        m_TwinArmsFrom.clear(); // (eased all the way off: a draw from here is the draw-in's, from the clips' own arms)
+        m_TwinSwapIn = 1.0f;
         if (!m_Twins.empty()) PlaceHeadAttachedTwins(world);
         // (Unarmed too: what the camera sees of the body doesn't need the rig.)
         if (camera && (BodyDebug::Enabled() || BodyDebug::ProbeRequested())) CameraProbe(world, *camera, viewModelFov, dt);
@@ -657,9 +664,38 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         solveArms(m_TwinModels, m_Twins, hold, m_WorldShoulderAnchor, m_WorldHaveShoulderAnchor, m_WorldElbowAim, m_WorldHaveElbowAim, false,
                   m_ArmsDrawWeight);
         ArmTwist(m_TwinModels);
+        // A swap's draw: each arm (the collarbone and all below it) turned from the pose it had on the last frame with no gun in
+        // hand toward the one just solved, by the fade's smoothstep. Taken at once, the clips' hands jumped from the old gun's
+        // holster end to the new one's draw start in one frame (revolver to 870: the right hand 22 cm, the left 41 cm).
+        bool swapping = false;
+        if (m_TwinSwapIn < 1.0f) {
+            m_TwinSwapIn = cfg.ArmsEaseIn > 1e-4f ? std::min(1.0f, m_TwinSwapIn + dt / cfg.ArmsEaseIn) : 1.0f;
+            swapping = m_TwinSwapIn < 1.0f;
+            const float fade = FirstPersonBodySmoothStep(m_TwinSwapIn);
+            thread_local IK::Pose fadePose;
+            thread_local std::vector<std::uint8_t> inArm;
+            for (size_t k = 0; swapping && k < m_TwinModels.size() && k < m_TwinArmsFrom.size(); ++k) {
+                if (!m_TwinModels[k]) continue;
+                Model& o = *m_TwinModels[k];
+                const IK::Pose& from = m_TwinArmsFrom[k];
+                fadePose = o.AppliedLocalPose();
+                if (fadePose.empty() || fadePose.size() != from.size() || (int)fadePose.size() != o.NodeCount()) continue;
+                const int clav[2] = {o.NodeIndex(Bone(kSides[0].Clavicle)), o.NodeIndex(Bone(kSides[1].Clavicle))};
+                inArm.assign(fadePose.size(), 0);
+                for (int i = 0; i < (int)fadePose.size(); ++i) { // parents first
+                    const int parent = o.NodeParent(i);
+                    inArm[(size_t)i] = i == clav[0] || i == clav[1] || (parent >= 0 && inArm[(size_t)parent]);
+                    if (inArm[(size_t)i]) fadePose[(size_t)i].R = glm::normalize(glm::slerp(from[(size_t)i].R, fadePose[(size_t)i].R, fade));
+                }
+                o.ApplyLocalPose(fadePose);
+            }
+            if (swapping)
+                for (int s = 0; s < 2; ++s) BodyDebug::Info().TwinHandGap[s] = m_TwinHandGap[s] = -1.0f; // on their way by design
+        }
         // Easing in (a draw), the world gun comes up in the right hand: carried by the hand's way from where it is to its grip
-        // (the move it still has to make, shrinking to none at full weight) instead of waiting at the grip for the hands.
-        if (m_ArmsDrawWeight < 1.0f - 1e-4f && hold.Have[1])
+        // (the move it still has to make, shrinking to none at full weight) instead of waiting at the grip for the hands. In a
+        // swap's fade it rides in the hand all the way (the hand reaches the grip as the fade ends).
+        if ((m_ArmsDrawWeight < 1.0f - 1e-4f || swapping) && hold.Have[1])
             for (size_t k = 0; k < m_TwinModels.size() && k < m_Twins.size(); ++k) {
                 if (!m_TwinModels[k] || !reg.valid(m_Twins[k])) continue;
                 const Model& o = *m_TwinModels[k];
@@ -669,13 +705,22 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 const glm::vec3 nowPos(now[3]), gripPos = hold.Pos[1] + hold.Palm[1] * gripInset;
                 const glm::quat nowRot = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(now[0])),
                                                         glm::normalize(glm::vec3(now[1])), glm::normalize(glm::vec3(now[2])))));
-                const float w = std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
+                const float w = swapping ? 0.0f : std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
                 const glm::quat spin = glm::slerp(glm::normalize(nowRot * glm::inverse(hold.Rot[1])), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), w);
                 const glm::vec3 from = glm::mix(nowPos, gripPos, w); // the grip carried to here, turned about it
                 const glm::mat4 carry = glm::translate(glm::mat4(1.0f), from) * glm::mat4_cast(spin) * glm::translate(glm::mat4(1.0f), -gripPos);
                 m_WorldGunDelta = carry * m_WorldGunDelta;
                 break; // one twin's hand is enough: they share the pose
             }
+        // No gun in hand (holstered, easing off): this frame's arms are where a swap's draw fades from.
+        if (!follow) {
+            m_TwinArmsFrom.resize(m_TwinModels.size());
+            for (size_t k = 0; k < m_TwinModels.size(); ++k)
+                if (m_TwinModels[k]) m_TwinArmsFrom[k] = m_TwinModels[k]->AppliedLocalPose();
+                else m_TwinArmsFrom[k].clear();
+        } else if (!swapping) {
+            m_TwinArmsFrom.clear();
+        }
         PlaceHeadAttachedTwins(world);
     }
 
