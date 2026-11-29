@@ -938,7 +938,9 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     // with the whole view and the chest has to follow for the hands to reach the gun - looking down armed it took 0.9 of
     // the view's pitch, and seen from outside the body folded at the waist (80 deg at -80, past 100 crouched). The twins
     // hold the world gun with their own arm solve, from the capped chest.
-    float twinAim = FirstPersonBodyCappedSpineAim(viewPitch, aimShare, aimCap, 1.0f);
+    // (The twins' view: the first-person one with the nod it leaves out - SetWorldViewNod.)
+    const float twinPitch = viewPitch + m_WorldViewNod;
+    float twinAim = FirstPersonBodyCappedSpineAim(twinPitch, aimShare, aimCap, 1.0f);
     // Motion matching, unarmed: the aim fades out with speed (FirstPersonBodyMmAimFade) - moving, the head looks and the body
     // moves as captured. (Armed, the chest still carries the arms rig's aim.)
     if (m_Mm.Active()) {
@@ -959,7 +961,7 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     BodyDebug::Info().ViewPitchDeg = glm::degrees(viewPitch);
     // The pitch only: the chest's heading (Spine Twist, or the rig's stance) is closed-loop below, measured off the
     // shoulders - the clips' own spine yaw is in it, so an open-loop twist here was only ever a first guess.
-    m_TwinSpineFix = mmLayers && spineAim > 0.0f ? viewPitch * (twinAim - spineAim) : 0.0f; // (0 unarmed: the same cap)
+    m_TwinSpineFix = mmLayers && spineAim > 0.0f ? twinPitch * twinAim - viewPitch * spineAim : 0.0f; // (0 unarmed: the same cap)
     if (mmLayers && spineAim > 0.0f) {
         // Arm Hang, unarmed (armed, the arms take the rig's pose and reach the gun: ArmsLateUpdate).
         const float hang = 1.0f - std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);

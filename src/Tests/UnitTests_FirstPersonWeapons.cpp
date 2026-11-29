@@ -1571,6 +1571,7 @@ void TestWeaponProcedural() {
             CHECK(glm::length(p0.Position - base0.Position) < 1e-6f && glm::length(p0.Rotation - base0.Rotation) < 1e-5f &&
                   p0.CameraKick.x == base0.CameraKick.x && p0.CameraRoll == base0.CameraRoll);
             CHECK(p0.WorldBodyPosition.y > 0.002f && p0.WorldBodyRotation.x > 0.3f);
+            CHECK(p0.WorldViewNod < -0.1f && std::fabs(p0.WorldViewRoll - 2.0f * b.BodyMotion.CameraRoll) < 1e-3f); // what the view left out
         }
         b.BodyMotion.ViewShare = 1.0f; // the mechanics, on the first-person gun and view
         WeaponProceduralState still;

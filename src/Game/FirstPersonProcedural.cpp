@@ -896,8 +896,11 @@ const WeaponProceduralPose& WeaponProceduralState::Update(const WeaponProcedural
         pose.WorldBodyPosition = m_BodyPos.X;
         pose.WorldBodyRotation = m_BodyRot.X;
         m_BodyNod.Step(glm::vec3(SoftLimit(v.y * bm.CameraNod, bm.MaxNod) * bmScale, 0.0f, 0.0f), dt, bm.NodSpring);
+        const float roll = glm::degrees(in.BodyRoll) * std::clamp(bm.CameraRoll, 0.0f, 1.0f) * bmScale;
         pose.CameraKick.x += m_BodyNod.X.x * view;
-        pose.CameraRoll += glm::degrees(in.BodyRoll) * std::clamp(bm.CameraRoll, 0.0f, 1.0f) * bmScale * view;
+        pose.CameraRoll += roll * view;
+        pose.WorldViewNod = m_BodyNod.X.x * (1.0f - view);
+        pose.WorldViewRoll = roll * (1.0f - view);
     }
 
     // ADS aim offset. (The hip carry, Aim.Hip*, is placed on the whole rig by the presentation:

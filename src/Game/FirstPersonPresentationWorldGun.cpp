@@ -134,8 +134,11 @@ glm::mat4 FirstPersonPresentation::WorldBobCorrection() const {
     const glm::mat4 bobbed = glm::inverse(m_View); // the camera the rigs were placed on (PlaceRigs), bob and all
     // The camera with its bob taken out: the bob dips along the rolled camera's up, after rolling it about its back axis
     // (Camera: Roll turns right toward up).
+    // ... and given the view nod and roll the first-person view left out (Body Motion's View Share): pitch about the
+    // camera's right (up for +), roll about its back axis.
     const glm::mat4 still = bobbed * glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -p.CameraBobDip, 0.0f)) *
-                            glm::rotate(glm::mat4(1.0f), glm::radians(-p.CameraBobRoll), glm::vec3(0.0f, 0.0f, 1.0f));
+                            glm::rotate(glm::mat4(1.0f), glm::radians(p.WorldViewRoll - p.CameraBobRoll), glm::vec3(0.0f, 0.0f, 1.0f)) *
+                            glm::rotate(glm::mat4(1.0f), glm::radians(p.WorldViewNod), glm::vec3(1.0f, 0.0f, 0.0f));
     return still * m_View;
 }
 glm::mat4 FirstPersonPresentation::WorldRigCorrection() const {

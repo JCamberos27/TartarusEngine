@@ -193,6 +193,9 @@ public:
     float ShoulderRoll() const { return m_ShoulderRoll; }
     // The sights' blend this frame (0 at the hip, 1 aimed): the armed eye rides Eye Ride ADS by it. Set before LateUpdate.
     void SetAdsBlend(float blend) { m_AdsBlend = blend; }
+    // The view pitch (degrees) the world body's chest takes on top of the first-person view's: Body Motion's nod that the
+    // first-person view leaves out (WeaponProceduralPose::WorldViewNod). Set before LateUpdate.
+    void SetWorldViewNod(float degrees) { m_WorldViewNod = glm::radians(degrees); }
     // The world body's rig against the first-person one (FirstPersonPresentation::WorldRigCorrection): the world gun goes
     // on it. Set before LateUpdate.
     void SetWorldRigCorrection(const glm::mat4& rig, const glm::mat4& bob) { m_WorldRigCorrection = rig; m_WorldBobCorrection = bob; }
@@ -295,6 +298,7 @@ private:
     float m_ShoulderRoll = 0.0f, m_ShoulderRollAvg = 0.0f; // ShoulderRoll; its slow average
     bool m_HaveShoulderRoll = false;
     float m_AdsBlend = 0.0f; // SetAdsBlend
+    float m_WorldViewNod = 0.0f; // SetWorldViewNod (radians)
     glm::mat4 m_WorldRigCorrection{1.0f}, m_WorldBobCorrection{1.0f}; // SetWorldRigCorrection
     // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
     // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.

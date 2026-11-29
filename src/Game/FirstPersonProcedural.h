@@ -433,6 +433,9 @@ struct WeaponProceduralPose {
     // which the world gun leaves out (it rides the body's own motion instead: Eye Ride (world)).
     glm::vec3 WorldBodyPosition{0.0f}, WorldBodyRotation{0.0f};
     float CameraBobDip = 0.0f, CameraBobRoll = 0.0f;
+    // ... and Body Motion's view nod and roll (degrees) that the first-person view left out (1 - View Share): the world body
+    // takes them as the view did when it took all of them - its gun on the nodding view, its chest pitched with it.
+    float WorldViewNod = 0.0f, WorldViewRoll = 0.0f;
     float WalkRate = 1.0f;         // for the controller's WalkRate / SprintRate parameters
     float SprintRate = 1.0f;
 
