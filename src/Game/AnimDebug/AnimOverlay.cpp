@@ -258,7 +258,10 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         }
 
     // The readings column.
-    const ImVec2 cMin(max.x - pad - colW, bandMin.y), cMax(max.x - pad, compact ? bandMax.y : max.y - pad);
+    // (At the bottom it is as tall as its readings need - ~18 lines' worth - or the band, whichever is taller: unarmed, the
+    // band has no grip graph.)
+    const ImVec2 cMin(max.x - pad - colW, compact ? bandMin.y : std::min(bandMin.y, max.y - pad - px * 18.5f)),
+                 cMax(max.x - pad, compact ? bandMax.y : max.y - pad);
     dl->AddRectFilled(cMin, cMax, kPanel, px * 0.25f);
     float cy = cMin.y + pad;
     const float cx = cMin.x + pad, cw = colW - pad * 2;
