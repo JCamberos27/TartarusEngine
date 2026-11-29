@@ -299,6 +299,10 @@ private:
     bool m_HaveShoulderRoll = false;
     float m_AdsBlend = 0.0f; // SetAdsBlend
     float m_WorldViewNod = 0.0f; // SetWorldViewNod (radians)
+    // The share of m_TwinSpineFix that is the nod (radians: the pieces' share of the view's pitch, of it) - the world gun's view
+    // nods already (WorldBobCorrection), so the gun and the shoulders' frame follow the chest without it (m_TwinChestMoveGun).
+    float m_TwinNodFix = 0.0f;
+    glm::mat4 m_TwinChestMoveGun{1.0f};
     glm::mat4 m_WorldRigCorrection{1.0f}, m_WorldBobCorrection{1.0f}; // SetWorldRigCorrection
     // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
     // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.

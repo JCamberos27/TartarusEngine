@@ -225,7 +225,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     // ApplySpineAim spreads it; the neck and head take it back, so the world body's head still looks where the view does.
     // The world gun goes with the twins' chest (m_TwinChestMove, below), so their arms hold it as the pieces' hold theirs:
     // left where the pieces' gun is, the support hand came up to 6 cm short of it.
-    m_TwinChestMove = glm::mat4(1.0f);
+    m_TwinChestMove = m_TwinChestMoveGun = glm::mat4(1.0f);
     if (!m_Twins.empty() && std::abs(m_TwinSpineFix) > 1e-4f) {
         const float fix = m_TwinSpineFix;
         const char* const* kSpine = FPBody::kBoneSpine;
@@ -235,7 +235,11 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                     [fix](float n) { return glm::angleAxis(-fix / n, glm::vec3(1.0f, 0.0f, 0.0f)); }, &m_TwinModels, &m_Spine);
         RotateChain({"neck_01", m_HeadBone}, [fix](float n) { return glm::angleAxis(fix / n, glm::vec3(1.0f, 0.0f, 0.0f)); }, &m_TwinModels,
                     nullptr);
-        if (haveChest && BoneWorldMatrix(world, kSpine[4], after, true)) m_TwinChestMove = after * glm::inverse(before);
+        if (haveChest && BoneWorldMatrix(world, kSpine[4], after, true)) {
+            m_TwinChestMove = after * glm::inverse(before);
+            // Less the nod's share: the world gun's view nods it already (WorldBobCorrection).
+            m_TwinChestMoveGun = FirstPersonPartialMove(m_TwinChestMove, before, (fix - m_TwinNodFix) / fix) * glm::inverse(before);
+        }
     }
     BodyDebug::Info().TwinBendDeg = BodyDebug::Info().TorsoBendDeg;
     for (size_t k = 0; k < m_Pieces.size() && k < m_TwinModels.size(); ++k) {
@@ -406,7 +410,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         // and as the world gun is (riding the shoulders by Eye Ride (world), no camera bob): held in the first-person eye's frame,
         // the world shoulders bobbed against the chest by the eye's own ride and bob (up to 7 cm at the elbows).
         const glm::mat4 frame = firstPersonView ? anchorFrame
-                                                : glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMove *
+                                                : glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMoveGun *
                                                       m_WorldBobCorrection * anchorFrame;
         const glm::mat4 frameInverse = glm::inverse(frame);
         size_t source = models.size();
@@ -653,7 +657,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         PROFILE_SCOPE("FPB arms: twins");
         // On the world body's rig (WorldRigCorrection: no camera bob, Body Motion's whole trail), riding the shoulders by
         // Eye Ride (world).
-        m_WorldGunDelta = glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMove * m_WorldRigCorrection * rigWorld *
+        m_WorldGunDelta = glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMoveGun * m_WorldRigCorrection * rigWorld *
                           thirdPersonGun * glm::inverse(rigWorld);
         ArmTargets hold = firstPerson;
         glm::mat4 first(1.0f), third(1.0f);

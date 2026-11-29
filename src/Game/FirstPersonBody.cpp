@@ -962,6 +962,7 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     // The pitch only: the chest's heading (Spine Twist, or the rig's stance) is closed-loop below, measured off the
     // shoulders - the clips' own spine yaw is in it, so an open-loop twist here was only ever a first guess.
     m_TwinSpineFix = mmLayers && spineAim > 0.0f ? twinPitch * twinAim - viewPitch * spineAim : 0.0f; // (0 unarmed: the same cap)
+    m_TwinNodFix = mmLayers && spineAim > 0.0f ? m_WorldViewNod * spineAim : 0.0f;
     if (mmLayers && spineAim > 0.0f) {
         // Arm Hang, unarmed (armed, the arms take the rig's pose and reach the gun: ArmsLateUpdate).
         const float hang = 1.0f - std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
