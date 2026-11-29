@@ -2,6 +2,9 @@
 
 #include "ComponentsRender.h" // RenderableComponent
 #include "Model.h"
+#include "World.h" // ComposeTransform
+
+#include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -19,6 +22,16 @@ inline bool SameTrs(const LocalTRS& a, const LocalTRS& b) {
     return ((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3]) | (x[4] ^ y[4])) == 0;
 }
 } // namespace
+
+glm::mat4 PoseRing::WorldOf(const entt::registry& reg, entt::entity e) {
+    glm::mat4 w(1.0f);
+    for (int depth = 0; depth < 64 && e != entt::null && reg.valid(e); ++depth) { // (capped: a cycle can't spin it)
+        if (const auto* t = reg.try_get<TransformComponent>(e)) w = ComposeTransform(*t) * w;
+        const auto* h = reg.try_get<HierarchyComponent>(e);
+        e = h ? h->Parent : entt::null;
+    }
+    return w;
+}
 
 void PoseRing::Reserve(std::size_t frames) {
     m_Ring.assign(frames, Frame{});
@@ -122,6 +135,10 @@ void PoseRing::Push(const entt::registry& reg, const std::vector<entt::entity>& 
         Item it;
         it.E = e;
         it.T = reg.get<TransformComponent>(e);
+        if (const auto* h = reg.try_get<HierarchyComponent>(e); h && h->Parent != entt::null && reg.valid(h->Parent)) {
+            it.HasParent = true;
+            it.ParentWorld = WorldOf(reg, h->Parent);
+        }
         if (const Model* m = m_Models[i]) {
             const std::vector<LocalTRS>& pose = m->AppliedLocalPose();
             const int ref = m_RefOf[i];
@@ -156,7 +173,24 @@ bool PoseRing::Apply(entt::registry& reg, std::size_t i) {
     for (std::size_t k = 0; k < fr.Items.size(); ++k) {
         const Item& it = fr.Items[k];
         const bool alive = reg.valid(it.E) && reg.all_of<TransformComponent>(it.E);
-        if (alive) reg.get<TransformComponent>(it.E) = it.T;
+        if (alive) {
+            TransformComponent& t = reg.get<TransformComponent>(it.E);
+            t = it.T;
+            const auto* h = reg.try_get<HierarchyComponent>(it.E);
+            const entt::entity parent = h && h->Parent != entt::null && reg.valid(h->Parent) ? h->Parent : entt::null;
+            const glm::mat4 parentNow = parent != entt::null ? WorldOf(reg, parent) : glm::mat4(1.0f);
+            if ((it.HasParent || parent != entt::null) && parentNow != it.ParentWorld) {
+                // Back to the same world place under the parent as it stands now (items go parents first: the pieces'
+                // root was put back already, so they keep their own locals bit for bit).
+                const glm::mat4 local = glm::inverse(parentNow) * it.ParentWorld * ComposeTransform(it.T);
+                const glm::vec3 scale(glm::length(glm::vec3(local[0])), glm::length(glm::vec3(local[1])), glm::length(glm::vec3(local[2])));
+                const glm::mat3 r(glm::vec3(local[0]) / std::max(scale.x, 1e-6f), glm::vec3(local[1]) / std::max(scale.y, 1e-6f),
+                                  glm::vec3(local[2]) / std::max(scale.z, 1e-6f));
+                t.Position = glm::vec3(local[3]);
+                t.Rotation = glm::normalize(glm::quat_cast(r));
+                t.Scale = scale;
+            }
+        }
         if (!it.M) continue;
         // The pose, rebuilt as it was stored: its reference's (by name) or its bind pose, then its own nodes.
         const Model* m = it.M.get();

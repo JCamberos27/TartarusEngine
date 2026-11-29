@@ -52,6 +52,11 @@ private:
     struct Item {
         entt::entity E = entt::null;
         TransformComponent T;
+        // Its parent's world matrix then (identity: none). The body's root hangs off the moving player: put back as a local
+        // under today's parent it would stand where the player is now, so where the parent moved since, T goes back
+        // through it (the same world place).
+        glm::mat4 ParentWorld{1.0f};
+        bool HasParent = false;
         std::shared_ptr<Model> M;                // the posed model (kept: a later item's pose is stored against it)
         int Ref = -1;                            // the item its pose is stored against (-1: its bind pose)
         std::uint32_t NodeAt = 0, NodeCount = 0; // its stored nodes in the frame's Nodes
@@ -65,6 +70,8 @@ private:
         std::vector<Node> Nodes;
     };
     const Frame& Slot(std::size_t i) const { return m_Ring[(m_Head + i) % m_Ring.size()]; }
+    // An entity's world matrix from the registry (its transforms up the hierarchy).
+    static glm::mat4 WorldOf(const entt::registry& reg, entt::entity e);
     // For each node of `m`, the same-named node of `ref` (-1: none, or no ref). Built once per pair. `Identity`: every node
     // is the same index in both (a twin and its piece: one model asset), so a pose compares against the other's straight.
     struct NodeMap {

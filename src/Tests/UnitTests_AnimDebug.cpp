@@ -4,6 +4,7 @@
 
 #include "../Game/AnimDebug/AnimDebugSession.h"
 #include "../Game/AnimDebug/AnimRecorder.h"
+#include "../Game/World.h" // ComposeTransform
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -387,6 +388,33 @@ void TestRewind() {
     CHECK(ring.Size() == 4 && !ring.Recorded(ring.Size() - 1) && ring.Recorded(ring.Size() - 2));
     ring.Clear();
     CHECK(ring.Size() == 0 && !ring.Apply(reg, 0));
+
+    // A body whose root hangs off the moving player (not recorded): put back, the root stands where it stood then - in the
+    // world, not as its old local under the player as it is now - and its piece keeps its own local exactly.
+    {
+        entt::registry r2;
+        const entt::entity player = r2.create(), root = r2.create(), piece = r2.create();
+        r2.emplace<TransformComponent>(player).Position = glm::vec3(0.0f, 0.0f, 0.0f);
+        r2.emplace<TransformComponent>(root).Position = glm::vec3(0.0f, -0.9f, 0.0f);
+        r2.emplace<TransformComponent>(piece).Position = glm::vec3(0.1f, 0.0f, 0.0f);
+        r2.emplace<HierarchyComponent>(root).Parent = player;
+        r2.emplace<HierarchyComponent>(piece).Parent = root;
+        PoseRing body;
+        body.Reserve(4);
+        body.Push(r2, {root, piece});
+        r2.get<TransformComponent>(player).Position = glm::vec3(0.0f, 0.0f, 1.2f); // walked on 1.2 m
+        r2.get<TransformComponent>(root).Rotation = glm::angleAxis(0.3f, glm::vec3(0.0f, 1.0f, 0.0f));
+        CHECK(body.Apply(r2, 0));
+        auto worldPos = [&](entt::entity e) {
+            glm::mat4 w(1.0f);
+            for (entt::entity x = e; x != entt::null; x = r2.all_of<HierarchyComponent>(x) ? r2.get<HierarchyComponent>(x).Parent : entt::null)
+                w = ComposeTransform(r2.get<TransformComponent>(x)) * w;
+            return glm::vec3(w[3]);
+        };
+        CHECK(glm::length(worldPos(root) - glm::vec3(0.0f, -0.9f, 0.0f)) < 1e-5f);
+        CHECK(glm::length(worldPos(piece) - glm::vec3(0.1f, -0.9f, 0.0f)) < 1e-5f);
+        CHECK(r2.get<TransformComponent>(piece).Position == glm::vec3(0.1f, 0.0f, 0.0f));
+    }
 
     // The orbit: yaw turns the camera round the body; pitch is held to kMaxOrbitPitch and never takes it under the ground.
     ThirdPersonCam cam;
