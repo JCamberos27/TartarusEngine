@@ -1196,9 +1196,11 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     BodyDebug::Info().BodyEye = eyeWorld;
     const glm::vec3 cameraIn = camera.Position;
     camera.Position = eyeWorld + viewKick;
-    // EyeMotion: the eye against the feet, so the walk itself isn't in it; capped (a respawn or a snap is not a motion).
+    // EyeMotion: the eye against the feet, so the walk itself isn't in it; capped (a respawn or a snap is not a motion). The
+    // world body's eye (riding the shoulders by Eye Ride (world)): Body Motion's trail is the world gun's, whatever the
+    // first-person eye rides.
     {
-        const glm::vec3 fromFeet = eyeWorld - m_Feet;
+        const glm::vec3 fromFeet = eyeWorld + m_WorldRideShift - m_Feet;
         m_EyeMotion = m_HaveEyeFromFeet && dt > 1e-5f ? (fromFeet - m_EyeFromFeet) / dt : glm::vec3(0.0f);
         if (const float speed = glm::length(m_EyeMotion); speed > 3.0f) m_EyeMotion *= 3.0f / speed;
         m_EyeFromFeet = fromFeet;
