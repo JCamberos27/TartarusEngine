@@ -1,0 +1,165 @@
+// The animation debug overlay (F10, Game/AnimDebug): the recorder's ring, its readings (steps, rhythm, jumps, flicker,
+// slide) on scripted frames, and the third-person camera's placement - never inside the body, walls or not.
+#include "UnitTestSupport.h"
+
+#include "../Game/AnimDebug/AnimDebugSession.h"
+#include "../Game/AnimDebug/AnimRecorder.h"
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace AnimDebug;
+
+// A walk: each foot planted for `stance` s out of every `cycle` s, the right `offset` s after the left; 60 fps.
+Recorder Walk(float seconds, float cycle, float stance, float offset, std::size_t capacity = 2000) {
+    Recorder r;
+    r.Reserve(capacity);
+    const float dt = 1.0f / 60.0f;
+    for (int i = 0; i * dt < seconds; ++i) {
+        Frame f;
+        f.Time = (float)i * dt;
+        f.Dt = dt;
+        const float phase[2] = {std::fmod(f.Time, cycle), std::fmod(f.Time - offset + cycle * 10.0f, cycle)};
+        for (int s = 0; s < 2; ++s)
+            if (phase[s] < stance) f.Flags |= s == 0 ? kPlantedL : kPlantedR;
+        r.Push(f);
+    }
+    return r;
+}
+
+void TestRingWraps() {
+    Recorder r;
+    r.Reserve(4);
+    CHECK(r.Empty());
+    for (int i = 0; i < 6; ++i) {
+        Frame f;
+        f.Time = (float)i;
+        r.Push(f);
+    }
+    CHECK(r.Size() == 4);
+    CHECK(r.Capacity() == 4);
+    CHECK(r.At(0).Time == 2.0f); // the oldest kept
+    CHECK(r.Latest().Time == 5.0f);
+    CHECK(r.FirstWithin(3, 1.5f) == 2); // times 4, 5 are within 1.5 s of 5
+    r.Clear();
+    CHECK(r.Empty());
+    Recorder lazy; // Push before Reserve takes the default capacity
+    lazy.Push(Frame{});
+    CHECK(lazy.Capacity() == Recorder::kDefaultCapacity);
+}
+
+void TestStepRhythm() {
+    // Even: the right plants half a cycle after the left.
+    const Recorder even = Walk(4.0f, 1.0f, 0.6f, 0.5f);
+    const std::vector<Step> s = Steps(even, 0, even.Size() - 1);
+    CHECK(s.size() >= 6);
+    const Rhythm r = StepRhythm(s);
+    CHECK(r.Pairs >= 4);
+    CHECK(std::fabs(r.LeftToRight - 0.5f) < 0.03f);
+    CHECK(std::fabs(r.RightToLeft - 0.5f) < 0.03f);
+    CHECK(r.Unevenness() < 1.1f);
+    // A skip: the right comes down 0.3 s after the left, the left 0.7 s after the right.
+    const Recorder skip = Walk(4.0f, 1.0f, 0.6f, 0.3f);
+    const Rhythm k = StepRhythm(Steps(skip, 0, skip.Size() - 1));
+    CHECK(std::fabs(k.LeftToRight - 0.3f) < 0.03f);
+    CHECK(std::fabs(k.RightToLeft - 0.7f) < 0.03f);
+    CHECK(k.Unevenness() > 2.0f);
+    // The lock's one-frame catches are not steps, and a two-frame let-go doesn't split a plant: the even walk with both added
+    // reads the same.
+    {
+        Recorder noisy;
+        noisy.Reserve(2000);
+        for (std::size_t i = 0; i < even.Size(); ++i) {
+            Frame f = even.At(i);
+            const int fr = (int)i % 60; // the left plants on frames 0-35 of each second, the right on 30-59 and 0-5
+            if (fr == 45) f.Flags |= kPlantedL;                      // a catch mid-swing
+            if (fr == 15 || fr == 16) f.Flags &= ~(std::uint16_t)kPlantedL; // let go for two frames mid-plant
+            noisy.Push(f);
+        }
+        const Rhythm n = StepRhythm(Steps(noisy, 0, noisy.Size() - 1));
+        CHECK(std::fabs(n.LeftToRight - 0.5f) < 0.03f);
+        CHECK(std::fabs(n.RightToLeft - 0.5f) < 0.03f);
+        CHECK(Steps(noisy, 0, noisy.Size() - 1).size() == s.size());
+    }
+    // The first step off a stand (1.2 s) doesn't make an even walk uneven; a gait uneven step after step stays uneven.
+    {
+        std::vector<Step> start = {{1, 0.0f, 0}, {0, 1.2f, 1}, {1, 1.7f, 2}, {0, 2.2f, 3}, {1, 2.7f, 4}, {0, 3.2f, 5}, {1, 3.7f, 6}};
+        CHECK(StepRhythm(start).Unevenness() < 1.05f);
+        std::vector<Step> limp = {{0, 0.0f, 0}, {1, 0.3f, 1}, {0, 1.0f, 2}, {1, 1.3f, 3}, {0, 2.0f, 4}, {1, 2.3f, 5}, {0, 3.0f, 6}};
+        CHECK(StepRhythm(limp).Unevenness() > 2.0f);
+    }
+    // A foot replanting itself (a shuffle) is not an interval.
+    std::vector<Step> shuffle = {{0, 0.0f, 0}, {0, 0.2f, 1}, {1, 0.6f, 2}};
+    const std::vector<Interval> iv = StepIntervals(shuffle);
+    CHECK(iv.size() == 1);
+    CHECK(iv.size() == 1 && iv[0].From == 0 && std::fabs(iv[0].Seconds - 0.4f) < 1e-5f);
+    CHECK(StepRhythm({}).Unevenness() == 0.0f);
+}
+
+void TestJumpsFlickerSlide() {
+    Recorder r;
+    r.Reserve(600);
+    // 4 s at 60 fps: takes 7 and 9 swapped every 0.25 s for the first 2 s (a flicker), then take 3 alone.
+    for (int i = 0; i < 240; ++i) {
+        Frame f;
+        f.Time = (float)i / 60.0f;
+        f.Dt = 1.0f / 60.0f;
+        f.Flags = kMm;
+        f.Clip = i < 120 ? ((i / 15) % 2 ? 9 : 7) : 3;
+        if (i > 0 && i % 15 == 0 && i <= 120) f.Flags |= kJumped;
+        if (i == 200) { f.Flags |= kPlantedR; f.Slide[1] = 0.034f; }
+        r.Push(f);
+    }
+    // 8 jumps (15, 30, ..., 120) over 239 frames' time.
+    CHECK(std::fabs(JumpsPerSecond(r, 0, r.Size() - 1) - 8.0f / (239.0f / 60.0f)) < 1e-3f);
+    const Flicker fl = FindFlicker(r, 0, r.Size() - 1);
+    CHECK(fl.A == 7 && fl.B == 9);
+    CHECK(fl.Returns >= 5);
+    // The last 1.5 s: take 3 alone, no flicker, no jumps.
+    const std::size_t from = r.FirstWithin(r.Size() - 1, 1.5f);
+    CHECK(FindFlicker(r, from, r.Size() - 1).Returns == 0);
+    CHECK(JumpsPerSecond(r, from, r.Size() - 1) == 0.0f);
+    int side = -1;
+    CHECK(std::fabs(WorstSlide(r, 0, r.Size() - 1, &side) - 0.034f) < 1e-6f);
+    CHECK(side == 1);
+    // Slow alternation (2 s apart) is not a flicker.
+    CHECK(FindFlicker(r, 0, r.Size() - 1, 0.1f).Returns == 0);
+}
+
+void TestThirdPersonCamClear() {
+    const glm::vec3 feet(3.0f, 1.0f, -2.0f);
+    for (CamMode m : {CamMode::Chase, CamMode::Feet})
+        for (float yaw = -180.0f; yaw < 180.0f; yaw += 30.0f) {
+            glm::vec3 eye, target;
+            ThirdPersonCam::Placement(m, feet, yaw, eye, target);
+            CHECK(ThirdPersonCam::Clearance(eye, feet) >= ThirdPersonCam::kClearance);
+            // Nothing in the way: unchanged.
+            CHECK(glm::length(ThirdPersonCam::Resolve(eye, target, feet, -1.0f) - eye) < 1e-5f);
+            // A wall close behind the target: pulled in, and never inside the body's clearance.
+            for (float wall : {0.0f, 0.2f, 0.5f, 1.0f, 2.0f}) {
+                const glm::vec3 r = ThirdPersonCam::Resolve(eye, target, feet, wall);
+                CHECK(ThirdPersonCam::Clearance(r, feet) >= ThirdPersonCam::kClearance - 1e-4f);
+            }
+        }
+    // The chase camera is behind the heading: at yaw 0 the body faces +Z, so the camera is at -Z.
+    glm::vec3 eye, target;
+    ThirdPersonCam::Placement(CamMode::Chase, glm::vec3(0.0f), 0.0f, eye, target);
+    CHECK(eye.z < -2.0f);
+    CHECK(eye.y > target.y);
+    // Clearance: off the axis horizontally within the body's height; over its top, the distance to the top.
+    CHECK(std::fabs(ThirdPersonCam::Clearance(glm::vec3(1.0f, 1.0f, 0.0f), glm::vec3(0.0f)) - 1.0f) < 1e-5f);
+    CHECK(std::fabs(ThirdPersonCam::Clearance(glm::vec3(0.0f, ThirdPersonCam::kBodyTop + 0.5f, 0.0f), glm::vec3(0.0f)) - 0.5f) < 1e-5f);
+    CHECK(std::string(CamModeName(CamMode::Feet)).find("feet") != std::string::npos);
+}
+
+} // namespace
+
+void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"Anim debug: the recorder's ring", TestRingWraps});
+    tests.push_back({"Anim debug: steps and the step rhythm (even, a skip, a shuffle)", TestStepRhythm});
+    tests.push_back({"Anim debug: jumps a second, a flicker, the worst slide", TestJumpsFlickerSlide});
+    tests.push_back({"Anim debug: the third-person camera never comes inside the body", TestThirdPersonCamClear});
+}

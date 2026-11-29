@@ -14,6 +14,7 @@
 #include "AI/Npc.h"
 #include "AI/NpcDirector.h"
 #include "AI/NpcTest.h"
+#include "AnimDebug/AnimDebugSession.h"
 #include "AnimationSystem.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
@@ -356,6 +357,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         }
         if (weaponLab) weaponLab->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
         if (npcTest) npcTest->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
+        // F10: the animation debug overlay's recorder takes the pose as drawn (nothing while it is off).
+        AnimDebug::Session::Get().Capture(world, firstPersonBody, firstPersonPresentation, player, gameDt);
         }
         // This frame's rounds, down the bore from the muzzle: a hole where each struck.
         PROFILE_SCOPE("Player Shots + Impacts");

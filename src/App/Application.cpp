@@ -36,6 +36,7 @@
 #include "AppAudioMuter.h"
 #include "EditorTheme.h"   // grid axis colours (GridColors)
 #include "FKeyRow.h"
+#include "AnimDebug/AnimDebugSession.h" // F10: the animation debug overlay and its third-person camera
 #include "Shortcuts.h" // play / window keys route through the Shortcuts Manager (#236 F)
 #include "Model.h"
 #include "SceneSerializer.h"
@@ -1473,6 +1474,42 @@ bool AppSession::Frame() {
     // F5-F8: the F-row's view states (FKeyRow.h), in any mode.
     if (devKeys && !editor.ScriptIDEHasKeyboardFocus()) FKeyRow::PollViews(editor, playing);
     if (playing && playUsesPlayer) playerLook.Update(world, assets, devKeys && !editor.ScriptIDEHasKeyboardFocus());
+    // F10 / Shift+F10: the animation debug overlay and its camera (AnimDebug::Session), editor Play with the player's body.
+    {
+        EditorSettings& es = EditorSettings::Get();
+        const bool animKeys = playing && playUsesPlayer && !playerMode && !editor.ScriptIDEHasKeyboardFocus();
+        if (animKeys && Shortcuts::TriggeredGlfw("anim.overlay")) {
+            es.AnimOverlay = !es.AnimOverlay;
+            EditorSound::Play(es.AnimOverlay ? EditorSound::Event::DebugOn : EditorSound::Event::DebugOff);
+            FKeyRow::Show("F10", "Anim", es.AnimOverlay ? "Overlay on" : "Overlay off");
+            EditorSettings::Save();
+        }
+        if (animKeys && Shortcuts::TriggeredGlfw("anim.camera")) {
+            es.AnimCamera = (std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1) + 1) % (int)AnimDebug::CamMode::Count;
+            FKeyRow::Show("F10", "Camera", AnimDebug::CamModeName((AnimDebug::CamMode)es.AnimCamera), es.AnimCamera,
+                          (int)AnimDebug::CamMode::Count);
+            EditorSettings::Save();
+        }
+        AnimDebug::Session& anim = AnimDebug::Session::Get();
+        static bool animWasPlaying = false;
+        const bool animPlay = playing && playUsesPlayer && !playerMode;
+        if (animPlay && !animWasPlaying) anim.BeginPlay();
+        if (!animPlay && animWasPlaying) anim.EndPlay();
+        animWasPlaying = animPlay;
+        // TARTARUS_ANIM_OVERLAY / TARTARUS_ANIM_CAM: this run's, over the settings (harness runs, the timings).
+        static const std::string envOverlay = Env::IsSet(Env::Var::AnimOverlay) ? Env::Str(Env::Var::AnimOverlay) : std::string();
+        static const std::string envCam = Env::IsSet(Env::Var::AnimCam) ? Env::Str(Env::Var::AnimCam) : std::string();
+        const bool overlayOn = envOverlay.empty() ? es.AnimOverlay : envOverlay == "on";
+        const bool recordOn = envOverlay.empty() ? es.AnimAlwaysRecord : envOverlay == "rec";
+        int camMode = std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1);
+        if (envCam == "fp") camMode = (int)AnimDebug::CamMode::FirstPerson;
+        else if (envCam == "chase") camMode = (int)AnimDebug::CamMode::Chase;
+        else if (envCam == "feet") camMode = (int)AnimDebug::CamMode::Feet;
+        anim.SetOverlay(animPlay && overlayOn);
+        anim.SetAlwaysRecord(animPlay && recordOn);
+        anim.SetTimings(!envOverlay.empty());
+        anim.SetCamMode(animPlay ? (AnimDebug::CamMode)camMode : AnimDebug::CamMode::FirstPerson);
+    }
     // Play with dummies: the dev panel, god mode and the AI debug overlay (DevPanel.h; no default keys).
     if (devKeys && playing && playUsesPlayer && npcDirector.Active()) {
         const bool wasOpen=devPanel.Open,wasGod=playerVitals.GodMode,wasAiOverlay=devPanel.AiOverlay;
@@ -2077,6 +2114,10 @@ bool AppSession::Frame() {
     viewIn.editorCamera = &editorCamera;
     viewIn.playing = &playing;
     viewIn.playUsesPlayer = &playUsesPlayer;
+    // Shift+F10: the Game view through the animation debug overlay's third-person camera (null: the game camera).
+    const Camera* animViewCam = playing ? AnimDebug::Session::Get().View(*gameCam, dt) : nullptr;
+    const Camera* gameViewCam = animViewCam ? animViewCam : gameCam;
+    viewIn.thirdPersonView = animViewCam != nullptr;
     viewIn.dt = dt;
     viewIn.sceneRenderer = &sceneRenderer;
     viewIn.sceneInputs = &sceneInputs;
@@ -2284,6 +2325,7 @@ bool AppSession::Frame() {
         {   // The F-row's pill, over the view the keys are acting on: the game in Play, else the Scene view.
             const ImGuiViewport* mvp = ImGui::GetMainViewport();
             ImVec2 pMin = mvp->Pos, pMax(mvp->Pos.x + mvp->Size.x, mvp->Pos.y + mvp->Size.y);
+            const bool overGame = playing && (!editorUIVisible || gameView.GetViewImageSize().x > 0.0f);
             if (editorUIVisible && playing && gameView.GetViewImageSize().x > 0.0f) {
                 pMin = gameView.GetViewImagePos();
                 pMax = ImVec2(pMin.x + gameView.GetViewImageSize().x, pMin.y + gameView.GetViewImageSize().y);
@@ -2291,6 +2333,7 @@ bool AppSession::Frame() {
                 pMin = ImVec2(editor.ViewportPos().x, editor.ViewportPos().y);
                 pMax = ImVec2(pMin.x + editor.ViewportSize().x, pMin.y + editor.ViewportSize().y);
             }
+            if (overGame) AnimDebug::Session::Get().Draw(pMin, pMax); // F10, over the game (under the F-row's pill)
             FKeyRow::Draw(pMin, pMax);
         }
         if (playing && devKeys && playUsesPlayer && npcDirector.Active() && devPanel.Open) {
@@ -2462,9 +2505,9 @@ bool AppSession::Frame() {
             gvProj = MakePerspective(cc.FovDegrees, gvAspect, cc.NearPlane, cc.FarPlane);
             gvEye = glm::vec3(camModel[3]);
         } else {
-            gvView = gameCam->ViewMatrix();
-            gvProj = gameCam->ProjectionMatrix(gvAspect);
-            gvEye = gameCam->Position;
+            gvView = gameViewCam->ViewMatrix();
+            gvProj = gameViewCam->ProjectionMatrix(gvAspect);
+            gvEye = gameViewCam->Position;
         }
         EditorLayer::RenderStats gvRenderStats;
         viewPipeline.RenderGameFrame(viewIn, gvView, gvProj, gvEye, gvRw, gvRh, gameView.GetFramebuffer().Handle(), gvWidth, gvHeight,
@@ -2631,10 +2674,10 @@ bool AppSession::Frame() {
         int mRw, mRh; // internal 3D resolution
         Upscaler::InternalSize(mw, mh, EditorSettings::Get().RenderHeight, mRw, mRh);
         float aspect = (float)mw / (float)mh;
-        glm::mat4 view = gameCam->ViewMatrix();
-        glm::mat4 proj = gameCam->ProjectionMatrix(aspect);
+        glm::mat4 view = gameViewCam->ViewMatrix();
+        glm::mat4 proj = gameViewCam->ProjectionMatrix(aspect);
         EditorLayer::RenderStats stats;
-        viewPipeline.RenderGameFrame(viewIn, view, proj, gameCam->Position, mRw, mRh, 0, mw, mh, /*overlayInPlayOnly=*/false, stats);
+        viewPipeline.RenderGameFrame(viewIn, view, proj, gameViewCam->Position, mRw, mRh, 0, mw, mh, /*overlayInPlayOnly=*/false, stats);
         editor.SetRenderStats(stats);
         perfMaxShot(0, mw, mh);
     }

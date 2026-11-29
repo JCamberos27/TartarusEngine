@@ -151,14 +151,15 @@ void ViewPipeline::SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, 
     // What the view sees (each view's own copy of a split pose - the player's camera the first-person
     // one), opaque, in the frustum as posed like the main pass; no view-model geometry (see note above).
     VisibilityQuery seen;
-    seen.OwnerView = !editorView;
+    const bool ownerView = !editorView && !in.thirdPersonView;
+    seen.OwnerView = ownerView;
     seen.EditorView = editorView;
     seen.LayerVisibleMask = in.sceneInputs->layerVisibleMask;
     seen.SkipViewModels = true;
     // The player's own body in the camera's view: its shoulders and whatever is within Near
     // Hide are discarded in the main pass, so here they would occlude from nowhere. The main
     // pass gives these pieces no SSAO to match (SceneRenderer, DrawItem::NoSsao).
-    seen.SkipPlayerBody = !editorView;
+    seen.SkipPlayerBody = ownerView;
     seen.SkipTransparent = true;
     seen.Cull = &frustum;
     // Same small-object cull as the main pass (SceneRenderer), so the two agree on what stands in front.
@@ -503,11 +504,11 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     const bool gameWire = gameShading == EditorLayer::ShadingMode::Wireframe;
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     {
-        const bool ownerView = playing && *in.playUsesPlayer;
+        const bool ownerView = playing && *in.playUsesPlayer && !in.thirdPersonView;
         RenderFrameContext gameCtx{ view, drawProj, eye, /*Unlit=*/gameShading == EditorLayer::ShadingMode::Unlit,
                                     /*EditorView=*/false, /*DebugView=*/FKeyRow::DebugViewFor((int)gameShading),
                                     &gameHdr, t.opaque, t.ssao,
-                                    in.viewModelFov(),
+                                    in.thirdPersonView ? -1.0f : in.viewModelFov(),
                                     in.weaponOverlay(view, drawProj, eye, rh),
                                     /*OwnerView=*/ownerView };
         DrawWorld(in, t, gameCtx, gameSsaoFromPrepass, gameTaaOn, &stats);

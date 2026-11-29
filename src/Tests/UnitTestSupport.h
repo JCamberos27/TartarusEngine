@@ -77,6 +77,7 @@ void RegisterCharacterMoverTests(UnitTestSupport::TestList& tests); // UnitTests
 void RegisterLaunchOptionsTests(UnitTestSupport::TestList& tests); // UnitTests_LaunchOptions.cpp
 void RegisterMotionMatchingTests(UnitTestSupport::TestList& tests); // UnitTests_MotionMatching.cpp
 void RegisterMotionMatchingRuntimeTests(UnitTestSupport::TestList& tests); // UnitTests_MotionMatchingRuntime.cpp
+void RegisterAnimDebugTests(UnitTestSupport::TestList& tests); // UnitTests_AnimDebug.cpp
 void RegisterRenderTests(UnitTestSupport::TestList& tests); // UnitTests_Render.cpp
 void RegisterGrassTests(UnitTestSupport::TestList& tests); // UnitTests_Grass.cpp
 void RegisterTerrainTests(UnitTestSupport::TestList& tests); // UnitTests_Terrain.cpp

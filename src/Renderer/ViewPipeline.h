@@ -50,6 +50,9 @@ struct ViewPipelineInputs {
     Camera* editorCamera = nullptr;
     const bool* playing = nullptr;
     const bool* playUsesPlayer = nullptr;
+    // The Game view looks through a third-person camera this frame (the animation debug overlay's, Shift+F10): it sees the
+    // world copy of a split pose (the world twins, the world gun) as every other view does, and no view-model sub-pass.
+    bool thirdPersonView = false;
     float dt = 0.0f;
 
     // The scene draw (drawScene): the renderer, its per-frame inputs and the sun's cascades.
