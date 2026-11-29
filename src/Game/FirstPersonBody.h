@@ -379,6 +379,12 @@ private:
     // hands and the eye at once, m_ArmsWeight). Set in LateUpdate.
     float m_ArmsDrawIn = -1.0f;      // its linear progress 0..1 (smoothstepped into m_ArmsDrawWeight); < 0 = not run yet
     float m_ArmsDrawWeight = 0.0f;
+    // A weapon swap: the twins' arms cross-fade over Arms Ease In from their pose on the last frame with no gun in hand (the
+    // old gun's holster end) onto the new gun's draw. Their weight stays near 1 through a swap's one holstered frame, so the
+    // draw-in above has nothing to ease while the clips' hands jump from one gun's holster end to the other's draw start.
+    std::vector<IK::Pose> m_TwinArmsFrom; // each twin model's local pose then (empty: none to fade from)
+    float m_TwinSwapIn = 1.0f;            // the fade's linear progress 0..1 (1 = none running)
+    bool m_ArmsFollowPrev = false;        // the last ArmsLateUpdate had the gun in hand (the rig followed)
     bool m_ViewModelFovOk = true;    // the last ArmsLateUpdate had a view-model FOV (LateUpdate's guess at the rig)
     glm::vec3 m_GaitFeet[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // the clips' feet before foot IK (driver model space)
     bool m_HaveGaitFeet = false;
