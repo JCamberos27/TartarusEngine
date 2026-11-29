@@ -122,6 +122,7 @@ void TestFirstPersonBodyTuning() {
     auto near = [](float a, float b) { return std::abs(a - b) < 1e-5f; };
     CHECK(near(body.EyeSlack, 0.035f) && near(body.ReachSlack, 0.04f) && near(body.ShrugStart, 0.98f) && near(body.ShrugMax, 0.12f));
     CHECK(near(body.TurnEndAngle, 8.0f));
+    CHECK(near(body.FootLockNarrowRelease, 0.04f)); // (the narrow-feet release: on by default)
     CHECK(near(body.FootLockDrift, 0.25f) && body.FootLockEnabled && near(body.FootLockRelease, 0.2f) && near(body.FootRayUp, 0.5f) && near(body.FootRayLength, 1.0f) &&
           near(body.FootMaxRaise, 0.25f) && near(body.PelvisMaxRaise, 0.0f) && near(body.FootTiltMax, 25.0f) &&
           near(body.StairEase, 0.2f));

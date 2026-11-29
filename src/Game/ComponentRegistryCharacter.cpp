@@ -580,6 +580,9 @@ void RegisterCharacterComponents() {
         m.Fields.push_back({ "Foot Lock Drift", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, FootLockDrift), 0.005f,
               "A planted foot lets go and steps once its leg would need more than 98% of its length to stay on it, or - a safety - when the animation has wandered this far (metres) from it; it then catches up over Foot Lock Release.", 0.01f, 1.0f });
         m.Fields.back().Group = "Foot IK (advanced)";
+        m.Fields.push_back({ "Foot Lock Narrow Release", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, FootLockNarrowRelease), 0.005f,
+              "Standing still with both feet held: when they are this much (metres) closer together than the animation's own feet, both let go and catch up over Foot Lock Release (0 = off). Feet planted in a narrow moment of an idle or a stop's settle otherwise stayed that close for seconds while the animation stood wider.", 0.0f, 0.2f });
+        m.Fields.back().Group = "Foot IK (advanced)";
         m.Fields.push_back({ "Foot Lock Release", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, FootLockRelease), 0.005f,
               "Seconds a let-go foot takes to catch up with its animation (eased, so it never pops).", 0.005f, 1.0f });
         m.Fields.back().Group = "Foot IK (advanced)";
