@@ -32,27 +32,69 @@ std::size_t Recorder::FirstWithin(std::size_t last, float seconds) const {
     return i;
 }
 
-std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to) {
+std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to, std::vector<Step>* replants) {
     std::vector<Step> out;
+    if (replants) replants->clear();
     if (r.Empty() || from > to) return out;
     to = std::min(to, r.Size() - 1);
     for (int s = 0; s < 2; ++s) {
         // The planted runs (the first frame of the window planted: not a step - it came down before), lifts shorter than
         // kMinLift merged into the run they break, then runs shorter than kMinPlant dropped (the lock's one-frame catches).
-        struct Run { std::size_t First; float Start, End; bool Counted; };
+        // Each run remembers whether the foot swung since the last one; before the window's first run that is unknown
+        // unless a swing is seen.
+        struct Run { std::size_t First; float Start, End; bool Counted, Swung, Known; };
         std::vector<Run> runs;
+        bool swung = false, known = false;
         for (std::size_t i = from; i <= to; ++i) {
             const Frame& f = r.At(i);
+            if (f.Swinging(s)) swung = known = true;
             if (!f.Planted(s)) continue;
             const bool continues = i > from && r.At(i - 1).Planted(s);
             if (continues) { runs.back().End = f.Time; continue; }
-            if (!runs.empty() && f.Time - f.Dt - runs.back().End < kMinLift) { runs.back().End = f.Time; continue; }
-            runs.push_back({i, f.Time, f.Time, i > from});
+            if (!runs.empty() && f.Time - f.Dt - runs.back().End < kMinLift && !swung) { runs.back().End = f.Time; continue; }
+            runs.push_back({i, f.Time, f.Time, i > from, swung, known});
+            swung = false;
+            known = true; // (from here on the foot's swings are seen)
         }
-        for (const Run& run : runs)
-            if (run.Counted && run.End - run.Start + r.At(run.First).Dt >= kMinPlant) out.push_back({s, run.Start, run.First});
+        // A dropped run's swing carries to the next (a catch just before the real plant doesn't take the swing with it).
+        bool carry = false;
+        for (const Run& run : runs) {
+            const bool swungBefore = run.Swung || carry;
+            if (run.End - run.Start + r.At(run.First).Dt < kMinPlant) { carry = swungBefore; continue; }
+            carry = false;
+            if (!run.Counted) continue;
+            if (swungBefore) out.push_back({s, run.Start, run.First});
+            else if (run.Known && replants) replants->push_back({s, run.Start, run.First});
+        }
     }
-    std::sort(out.begin(), out.end(), [](const Step& a, const Step& b) { return a.Time < b.Time; });
+    auto byTime = [](const Step& a, const Step& b) { return a.Time < b.Time; };
+    std::sort(out.begin(), out.end(), byTime);
+    if (replants) std::sort(replants->begin(), replants->end(), byTime);
+    return out;
+}
+
+Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to) {
+    Flights out;
+    if (r.Empty() || from > to) return out;
+    to = std::min(to, r.Size() - 1);
+    std::size_t start = 0;
+    int frames = 0;
+    auto close = [&](std::size_t last) {
+        if (frames >= 2) {
+            const float a = r.At(start).Time - r.At(start).Dt, b = r.At(last).Time;
+            ++out.Count;
+            out.Longest = std::max(out.Longest, b - a);
+            out.Spans.push_back({a, b});
+        }
+        frames = 0;
+    };
+    for (std::size_t i = from; i <= to; ++i) {
+        const Frame& f = r.At(i);
+        const bool air = (f.Flags & kMm) && f.Gait == kGaitWalk && (f.Flags & kGrounded) && !f.Planted(0) && !f.Planted(1);
+        if (air) { if (frames++ == 0) start = i; }
+        else if (frames) close(i - 1);
+    }
+    if (frames) close(to);
     return out;
 }
 

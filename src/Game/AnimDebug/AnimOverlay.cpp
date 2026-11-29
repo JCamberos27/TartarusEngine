@@ -118,13 +118,17 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     const Frame& now = m_Rec.At(last);
     const float t1 = now.Time, t0 = t1 - kWindow;
 
-    // The band along the bottom: label column, timelines; the readings column on the right.
+    // The band: along the bottom in third person - label column, timelines; the readings column on the right. In first
+    // person it is compact and at the top, under the header (the clip, the feet, the pelvis and the eye only), so the hands
+    // and the gun at the bottom of the view stay in sight.
+    const bool compact = m_Cam == CamMode::FirstPerson;
     const float colW = std::min(px * 19.0f, W * 0.34f);
     const float labelW = px * 4.6f;
-    const float rowH = px * 1.25f, graphH = px * 2.6f, gap = px * 0.35f;
-    const int graphs = (now.Flags & kArmed) ? 4 : 3;
+    const float rowH = px * 1.25f, graphH = compact ? px * 1.7f : px * 2.6f, gap = px * 0.35f;
+    const int graphs = compact ? 2 : (now.Flags & kArmed) ? 4 : 3;
     const float bandH = pad * 2 + rowH * 3 + gap * 3 + graphH * graphs + gap * (graphs - 1);
-    const ImVec2 bandMin(min.x + pad, max.y - pad - bandH), bandMax(max.x - pad * 2 - colW, max.y - pad);
+    const float bandTop = compact ? min.y + pad * 2 + px * 2.6f : max.y - pad - bandH;
+    const ImVec2 bandMin(min.x + pad, bandTop), bandMax(max.x - pad * 2 - colW, bandTop + bandH);
     dl->AddRectFilled(bandMin, bandMax, kPanel, px * 0.25f);
     const float x0 = bandMin.x + pad + labelW, x1 = bandMax.x - pad;
     auto tx = [&](float t) { return x0 + (t - t0) / kWindow * (x1 - x0); };
@@ -157,8 +161,14 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     }
     y += rowH + gap;
 
+    // Both feet off the ground in a walk (WalkFlights): a red block across both foot rows.
+    const Flights flights = WalkFlights(m_Rec, first, last);
+    for (const auto& [a, b] : flights.Spans)
+        dl->AddRectFilled(ImVec2(tx(a), y), ImVec2(std::max(tx(b), tx(a) + 2.0f), y + rowH * 2.0f + gap), WithAlpha(kBad, 0.55f));
     // Each foot: a bar while planted (solid while the foot lock holds it, faint while not; a rect per run), red where it has
-    // slid over 2 cm since it settled.
+    // slid over 2 cm since it settled; a re-plant (down again without a swing) gets a red tick over its bar.
+    std::vector<Step> replants;
+    const std::vector<Step> steps = Steps(m_Rec, m_Rec.FirstWithin(last, Recorder::kSeconds), last, &replants);
     for (int s = 0; s < 2; ++s) {
         P.Text(ImVec2(bandMin.x + pad, y), kFoot[s], s == 0 ? "L FOOT" : "R FOOT", 0.9f);
         dl->AddLine(ImVec2(x0, y + rowH * 0.5f), ImVec2(x1, y + rowH * 0.5f), kRule);
@@ -177,6 +187,9 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
             }
             i = j + 1;
         }
+        for (const Step& rp : replants)
+            if (rp.Side == s && rp.Time >= t0)
+                dl->AddRectFilled(ImVec2(tx(rp.Time) - 2.0f, y - gap * 0.5f), ImVec2(tx(rp.Time) + 2.0f, y + rowH + gap * 0.5f), kBad);
         y += rowH + gap;
     }
 
@@ -232,8 +245,8 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     const ImU32 white = kText, yellow = kWarn;
     graph("PELVIS", "mm", 1000.0f, false, {{&Frame::PelvisHeight, nullptr, 0, white}});
     graph("EYE", "mm", 1000.0f, false, {{&Frame::EyeHeight, nullptr, 0, white}, {&Frame::HeadHeight, nullptr, 0, WithAlpha(yellow, 0.8f)}});
-    graph("CHEST", "deg", 1.0f, false, {{&Frame::ChestPitchDeg, nullptr, 0, white}, {&Frame::ChestRollDeg, nullptr, 0, WithAlpha(yellow, 0.8f)}});
-    if (now.Flags & kArmed)
+    if (!compact) graph("CHEST", "deg", 1.0f, false, {{&Frame::ChestPitchDeg, nullptr, 0, white}, {&Frame::ChestRollDeg, nullptr, 0, WithAlpha(yellow, 0.8f)}});
+    if (!compact && (now.Flags & kArmed))
         graph("GRIP", "mm", 1000.0f, true, {{nullptr, &Frame::HandGap, 0, kFoot[0]}, {nullptr, &Frame::HandGap, 1, kFoot[1]},
                                       {nullptr, &Frame::TwinHandGap, 0, WithAlpha(kFoot[0], 0.5f)},
                                       {nullptr, &Frame::TwinHandGap, 1, WithAlpha(kFoot[1], 0.5f)}});
@@ -245,14 +258,14 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         }
 
     // The readings column.
-    const ImVec2 cMin(max.x - pad - colW, bandMin.y), cMax(max.x - pad, max.y - pad);
+    const ImVec2 cMin(max.x - pad - colW, bandMin.y), cMax(max.x - pad, compact ? bandMax.y : max.y - pad);
     dl->AddRectFilled(cMin, cMax, kPanel, px * 0.25f);
     float cy = cMin.y + pad;
     const float cx = cMin.x + pad, cw = colW - pad * 2;
     auto line = [&](ImU32 c, const std::string& s, float scale = 0.9f) { P.Text(ImVec2(cx, cy), c, P.Fit(s, cw, scale), scale); cy += px * scale * 1.25f; };
     if (now.Flags & kMm) {
         line(kText, ClipName(now.Clip).empty() ? std::string("take ") + std::to_string(now.Clip) : ClipName(now.Clip), 0.85f);
-        line(kDim, Fmt("frame %.0f", now.MmFrame) + "  " + MotionLabel::StyleName(now.Style) + " / " + MotionLabel::GaitName(now.Gait), 0.8f);
+        if (!compact) line(kDim, Fmt("frame %.0f", now.MmFrame) + "  " + MotionLabel::StyleName(now.Style) + " / " + MotionLabel::GaitName(now.Gait), 0.8f);
     } else {
         line(kDim, "not motion matched");
     }
@@ -263,17 +276,25 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         line(kBad, "FLICKER x" + std::to_string(fl.Returns) + ":", 0.85f);
         line(kBad, "  " + ClipName(fl.A), 0.75f);
         line(kBad, "  " + ClipName(fl.B), 0.75f);
-    } else {
+    } else if (!compact) {
         line(kDim, "no flicker");
     }
-    cy += px * 0.2f;
+    if (!compact) cy += px * 0.2f;
     // The step rhythm: each step's time to the other foot's plant, oldest first, coloured by the foot that came down first.
-    const std::vector<Step> steps = Steps(m_Rec, m_Rec.FirstWithin(last, Recorder::kSeconds), last);
     const Rhythm rh = StepRhythm(steps);
     const float uneven = rh.Unevenness();
     line(uneven > 1.25f ? kBad : kText, rh.Pairs >= 2 ? Fmt("steps L>R %.2f  R>L %.2f s", rh.LeftToRight, rh.RightToLeft) : std::string("steps: -"));
-    if (rh.Pairs >= 2) line(uneven > 1.25f ? kBad : kDim, uneven > 1.25f ? Fmt("UNEVEN x%.2f (a skip)", uneven) : Fmt("even x%.2f", uneven), 0.8f);
-    {
+    if (rh.Pairs >= 2 && !compact) line(uneven > 1.25f ? kBad : kDim, uneven > 1.25f ? Fmt("UNEVEN x%.2f (a skip)", uneven) : Fmt("even x%.2f", uneven), 0.8f);
+    // Both feet off the ground in a walk, and feet put down again without a step (WalkFlights, Steps' re-plants), in the
+    // timelines' window.
+    int replantsShown = 0;
+    for (const Step& rp : replants) replantsShown += rp.Time >= t0 ? 1 : 0;
+    if (flights.Count)
+        line(kBad, "WALK FLIGHT x" + std::to_string(flights.Count) + Fmt(", longest %.2f s", flights.Longest), 0.85f);
+    else if (!compact)
+        line(kDim, "no walk flight", 0.8f);
+    if (replantsShown) line(kBad, "RE-PLANTS x" + std::to_string(replantsShown) + " (down again, no step)", 0.85f);
+    if (!compact) {
         std::vector<Interval> iv = StepIntervals(steps);
         if (iv.size() > 10) iv.erase(iv.begin(), iv.end() - 10);
         const float bh = px * 2.2f, bw = cw / 10.0f;
@@ -292,6 +313,7 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
          Fmt("slide worst %.1f cm", slide * 100.0) + (side < 0 ? "" : side == 0 ? " (L)" : " (R)"));
     float meter = 0.0f;
     for (std::size_t i = first; i <= last; ++i) meter = std::max(meter, m_Rec.At(i).MeterDrift);
+    if (compact) { dl->PopClipRect(); return; }
     line(meter > 0.05f ? kBad : kDim, Fmt("slide meter (plants) %.1f cm", meter * 100.0), 0.8f);
     line(kText, Fmt("stance %.0f cm", now.StanceWidth * 100.0) + "   lock " + (now.Lock[0] > 0.5f ? "L" : "-") + (now.Lock[1] > 0.5f ? "R" : "-"), 0.85f);
     line(kDim, Fmt("foot IK %.2f", now.FootWeight) + ((now.Flags & kArmed) ? "   armed" : "   unarmed"), 0.8f);

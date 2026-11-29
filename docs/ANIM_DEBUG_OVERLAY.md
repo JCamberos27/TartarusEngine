@@ -15,15 +15,18 @@ Both are in the Shortcuts Manager (`anim.overlay`, `anim.camera`). F7 was taken 
 
 ## What it shows
 
-Along the bottom, the last 5 s (seconds ticked), newest on the right:
+In third person, along the bottom: the last 5 s (seconds ticked), newest on the right. In first person the band is compact
+and at the top (the clip, the feet, the pelvis and the eye), so the hands and the gun stay in sight.
 
 * **CLIP**: one colour per mocap take; a white tick at each motion matching jump, with its search's cause (S start,
   t timer, V velocity, F facing, f filter, E take end, N no-search tail, X excluded, R refused, I idle refit, ! forced).
   A flicker between two takes reads as two colours alternating.
-* **L FOOT / R FOOT** (cyan / orange): a bar while the foot is down - the foot slide meter's contact rule (the ankle or the
-  ball within 1.5 cm of its own lowest height), or within 6 cm and moving under 0.3 m/s (a jog's forefoot plant), the feet read off the drawn bones - solid while the foot lock holds it, faint while
-  not. Red under it where the planted foot has slid more than 2 cm since it settled (the lesser of the ankle's and the
-  ball's travel: a pivot on the heel or ball is not a slide).
+* **L FOOT / R FOOT** (cyan / orange): a bar while the foot is down, the feet read off the drawn bones - the foot slide
+  meter's contact rule (the ankle or the ball within 1.5 cm of its own lowest height), or within 6 cm and moving under
+  0.3 m/s (a jog's forefoot plant). Solid while the foot lock holds it, faint while not. Red under it where the planted
+  foot has slid more than 2 cm since it settled (the lesser of the ankle's and the ball's travel: a pivot on the heel or
+  ball is not a slide). A red tick over a bar: a re-plant - the foot came down again without swinging since its last plant.
+  A red block across both rows: a walk flight - neither foot down while the clip walks (a walk always has one down).
 * **PELVIS**, **EYE** (white: the body's eye over the feet; yellow: the clip's head), **CHEST** (white pitch, yellow roll):
   each graph scaled to its own range over the window, the range printed under its name.
 * **GRIP** (armed): each hand off the arms rig's (L cyan, R orange) and each world twin's hand off the world gun's grip
@@ -31,11 +34,16 @@ Along the bottom, the last 5 s (seconds ticked), newest on the right:
 * Red ticks along the band's foot: frames the first-person jank meter (`FirstPersonJankMeter`) flagged.
 
 On the right: the take playing, its frame, style and gait; jumps a second (red over 2.3, the mmplayer limit); a flicker
-(two takes swapped back and forth within 1 s, at least twice) with both names; the step rhythm - the time from a left plant
-to the next right one and back, the median of each over the last 6 steps, flagged UNEVEN past 1.25x (a skip) - and the last 10 step
-intervals as bars coloured by the foot that came down first (a plant counts from 0.1 s, a lift under 0.06 s doesn't end
-one); the worst planted slide in the window, the foot slide meter's worst finished plant (the --npc-test scenarios'
-number), stance width, which feet the lock holds, and foot IK.
+(two takes swapped back and forth within 1 s, at least twice) with both names; the step rhythm and its bars; walk flights
+and re-plants (red, with counts); the worst planted slide in the window, the foot slide meter's worst finished plant (the
+--npc-test scenarios' number), stance width, which feet the lock holds, and foot IK.
+
+**Steps.** A step is a foot coming down after it swung (moved over the ground faster than 1.5 m/s since its last plant):
+heel strike to the other foot's heel strike. A walk's double support (both feet down) doesn't shorten it, and a foot put
+back down without a swing is a re-plant, not a step. A plant counts from 0.1 s, and a lift under 0.06 s doesn't end one.
+The rhythm is the time from a left step to the next right one and back, the median of each over the last 6 (the first
+step off a stand doesn't count against it), flagged UNEVEN past 1.25x (a skip); the bars are the last 10 intervals,
+coloured by the foot that came down first.
 
 ## Third person
 

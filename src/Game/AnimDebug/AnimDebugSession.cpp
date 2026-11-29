@@ -233,6 +233,7 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
         c.Have = true;
         const bool flat = h - c.Floor < probe.ContactHeight || hb - c.BallFloor < probe.ContactHeight;
         const bool still = std::min(h - c.Floor, hb - c.BallFloor) < kStillHeight && speed < kStillSpeed;
+        if (speed > kSwingSpeed && speed < 1e2f) flags |= s == 0 ? kSwingL : kSwingR; // (1e3: no last frame)
         if (!flat && !still) { c.Frames = 0; continue; }
         if (++c.Frames < 3) continue; // (the first two frames are the heel coming down)
         flags |= s == 0 ? kPlantedL : kPlantedR;

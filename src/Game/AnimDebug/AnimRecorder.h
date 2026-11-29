@@ -26,7 +26,11 @@ enum FrameFlag : std::uint16_t {
     kMm = 1 << 9,        // motion matching poses the body (the clip fields are set)
     kPlantedL = 1 << 10, // each foot planted (the foot slide meter's contact rule)
     kPlantedR = 1 << 11,
+    kSwingL = 1 << 12,   // each foot swinging: moving over the ground faster than kSwingSpeed
+    kSwingR = 1 << 13,
 };
+constexpr float kSwingSpeed = 1.5f; // m/s: a step's swing (a walk's swing foot peaks ~3.7, a lifted-and-replanted one ~0.6)
+constexpr std::uint8_t kGaitWalk = 1; // MotionLabel::Walk (the clip's gait)
 
 struct Frame {
     float Time = 0.0f, Dt = 0.0f; // the game clock (s since the recording began) and this step
@@ -61,6 +65,7 @@ struct Frame {
     std::uint8_t Jank = 0; // a bit (1 << FirstPersonJankEvent::Kind) per kind the first-person jank meter flagged this frame
 
     bool Planted(int side) const { return (Flags & (side == 0 ? kPlantedL : kPlantedR)) != 0; }
+    bool Swinging(int side) const { return (Flags & (side == 0 ? kSwingL : kSwingR)) != 0; }
 };
 
 // The last frames, oldest first. Allocated once (Reserve); Push copies one Frame and never allocates.
@@ -87,15 +92,21 @@ private:
 
 // --- Readings over a stretch of the ring [from, to] (inclusive) ----------------------------------------------------------
 
-// A foot coming down: the first planted frame after a lifted one. The foot lock's plant can catch a swinging foot for a frame
-// or two and let a planted one go as briefly: a plant counts from kMinPlant s, and a lift under kMinLift s doesn't end one.
+// A step: a foot coming down after it swung (the plant's first frame; heel strike to the other foot's heel strike is one
+// step). A plant counts from kMinPlant s, and a lift under kMinLift s doesn't end one. A foot that comes down again without
+// having swung since its last plant - lifted and put back - is a re-plant, not a step (`replants`, optional, gets those).
 constexpr float kMinPlant = 0.1f, kMinLift = 0.06f;
 struct Step {
     int Side = 0;
     float Time = 0.0f;
     std::size_t Index = 0;
 };
-std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to);
+std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to, std::vector<Step>* replants = nullptr);
+
+// Both feet off the ground while the clip walks (a walk always has a foot down; a jog's flight is its own): each stretch of
+// at least two frames.
+struct Flights { int Count = 0; float Longest = 0.0f; std::vector<std::pair<float, float>> Spans; };
+Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to);
 
 // The step rhythm: the time from a left plant to the next right one and from a right to the next left (each the median), over the last
 // `count` alternating steps. Even walking has the two equal; a skip makes one short and the other long.

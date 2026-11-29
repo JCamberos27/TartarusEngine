@@ -13,7 +13,8 @@ namespace {
 
 using namespace AnimDebug;
 
-// A walk: each foot planted for `stance` s out of every `cycle` s, the right `offset` s after the left; 60 fps.
+// A walk: each foot planted for `stance` s out of every `cycle` s, the right `offset` s after the left, swinging through
+// the middle of the time between (0.1 s off either end); 60 fps, the clip's gait a walk, grounded.
 Recorder Walk(float seconds, float cycle, float stance, float offset, std::size_t capacity = 2000) {
     Recorder r;
     r.Reserve(capacity);
@@ -22,9 +23,13 @@ Recorder Walk(float seconds, float cycle, float stance, float offset, std::size_
         Frame f;
         f.Time = (float)i * dt;
         f.Dt = dt;
+        f.Flags = kMm | kGrounded;
+        f.Gait = kGaitWalk;
         const float phase[2] = {std::fmod(f.Time, cycle), std::fmod(f.Time - offset + cycle * 10.0f, cycle)};
-        for (int s = 0; s < 2; ++s)
+        for (int s = 0; s < 2; ++s) {
             if (phase[s] < stance) f.Flags |= s == 0 ? kPlantedL : kPlantedR;
+            else if (phase[s] > stance + 0.1f && phase[s] < cycle - 0.1f) f.Flags |= s == 0 ? kSwingL : kSwingR;
+        }
         r.Push(f);
     }
     return r;
@@ -90,6 +95,33 @@ void TestStepRhythm() {
         CHECK(StepRhythm(start).Unevenness() < 1.05f);
         std::vector<Step> limp = {{0, 0.0f, 0}, {1, 0.3f, 1}, {0, 1.0f, 2}, {1, 1.3f, 3}, {0, 2.0f, 4}, {1, 2.3f, 5}, {0, 3.0f, 6}};
         CHECK(StepRhythm(limp).Unevenness() > 2.0f);
+    }
+    // The walk the testbed showed (11-29): the trailing foot let go, lifted a few cm without swinging and put back down as
+    // the leading heel lands - both feet off the ground in between. The put-back is a re-plant, not a step (it read as
+    // steps 0.05 s apart), and the gap is a walk flight.
+    {
+        Recorder hop;
+        hop.Reserve(2000);
+        for (std::size_t i = 0; i < even.Size(); ++i) {
+            Frame f = even.At(i);
+            const int fr = (int)i % 60; // the right is down on 30-59 and 0-5; the left on 0-35 and swings 42-53
+            if (fr >= 56 || fr <= 5) f.Flags &= ~(std::uint16_t)kPlantedR; // the right lets go at 56 ...
+            if (fr >= 56) f.Flags &= ~(std::uint16_t)kPlantedL;             // ... before the left lands (0): a flight 56-59
+            if (fr >= 1 && fr <= 12) f.Flags |= kPlantedR;                  // and the right is put back down 1-12, no swing
+            hop.Push(f);
+        }
+        std::vector<Step> rp;
+        const std::vector<Step> hs = Steps(hop, 0, hop.Size() - 1, &rp);
+        CHECK(rp.size() >= 2);
+        for (const Step& p : rp) CHECK(p.Side == 1);
+        const Rhythm h = StepRhythm(hs);
+        CHECK(std::fabs(h.LeftToRight - 0.5f) < 0.03f);
+        CHECK(std::fabs(h.RightToLeft - 0.5f) < 0.05f);
+        const Flights fl = WalkFlights(hop, 0, hop.Size() - 1);
+        CHECK(fl.Count >= 3);
+        CHECK(fl.Longest > 0.05f && fl.Longest < 0.1f);
+        CHECK(WalkFlights(even, 0, even.Size() - 1).Count == 0); // the even walk always has a foot down
+        CHECK(Steps(even, 0, even.Size() - 1, &rp).size() == s.size() && rp.empty());
     }
     // A foot replanting itself (a shuffle) is not an interval.
     std::vector<Step> shuffle = {{0, 0.0f, 0}, {0, 0.2f, 1}, {1, 0.6f, 2}};
