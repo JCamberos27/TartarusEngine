@@ -180,8 +180,9 @@ bool PoseRing::Apply(entt::registry& reg, std::size_t i) {
             const entt::entity parent = h && h->Parent != entt::null && reg.valid(h->Parent) ? h->Parent : entt::null;
             const glm::mat4 parentNow = parent != entt::null ? WorldOf(reg, parent) : glm::mat4(1.0f);
             if ((it.HasParent || parent != entt::null) && parentNow != it.ParentWorld) {
-                // Back to the same world place under the parent as it stands now (items go parents first: the pieces'
-                // root was put back already, so they keep their own locals bit for bit).
+                // Back to the same world place under the parent as it stands now (items go parents first). A root put
+                // back this way matches "then" only to float precision, so its pieces usually take this path too, off
+                // by well under a micron.
                 const glm::mat4 local = glm::inverse(parentNow) * it.ParentWorld * ComposeTransform(it.T);
                 const glm::vec3 scale(glm::length(glm::vec3(local[0])), glm::length(glm::vec3(local[1])), glm::length(glm::vec3(local[2])));
                 const glm::mat3 r(glm::vec3(local[0]) / std::max(scale.x, 1e-6f), glm::vec3(local[1]) / std::max(scale.y, 1e-6f),
