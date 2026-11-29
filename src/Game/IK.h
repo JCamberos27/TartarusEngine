@@ -168,6 +168,11 @@ struct FootLockSettings {
     float Height = 0.02f;   // m over the foot's own lowest height that still counts as down
     float Lift = 0.045f;    // m over it that lets go (the heel rolling up onto the toe stays planted under this)
     float Speed = 2.0f;     // m/s the animated foot may move over the ground (the body's turn left out) and still plant
+    // ... while the player's body plays the sprint (FirstPersonBody: the legacy jog set stands in for it). Its turn-starts
+    // swing the pivot foot over the ground faster than Speed while it is down: it never planted and slid with the clip (33 cm
+    // from an idle facing away; 6 cm on mmplayer's M sprint turning). Every other style keeps Speed: at 3 m/s the stroll's
+    // and the jog flick's feet planted and dragged (M stroll 1.0 -> 7.9 cm).
+    float SprintSpeed = 3.0f;
     float FlatHeight = 0.008f; // m over its lowest under which a foot the clip slides plants at any speed (the root's under Speed)
     float Reach = 0.98f;    // x the leg's length (hip to held foot) past which a planted foot lets go and steps
     // Overreach lets go one frame early: on the frame the reach would cross the line at its last frame's rise. Let go on

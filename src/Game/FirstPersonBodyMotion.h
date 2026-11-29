@@ -237,6 +237,8 @@ public:
     bool Still() const { return m_Still; }       // no move asked: the heading holds (turn in place past the threshold)
     bool Turning() const { return m_Turning; }   // a turn on the spot is under way
     bool Airborne() const { return m_Air != Air::None; }
+    // The playing frame is of the sprint style (the legacy jog set stands in for the sprint: FirstPersonBody's foot lock).
+    bool PlayingSprint() const { return m_Shared && m_Shared->Db.Style(m_Matcher.Frame()) == MotionLabel::StyleSprint; }
     float TurnInPlaceRate() const { return m_Shared ? m_Shared->TurnInPlaceRate : 0.0f; }
     const GaitSpeedTable& Gaits() const { return m_Shared ? m_Shared->Gaits : m_NoGaits; }
     const MotionDatabase* Database() const { return m_Shared ? &m_Shared->Db : nullptr; }

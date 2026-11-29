@@ -689,6 +689,7 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         m_LastOut = carry->m_LastOut;
     } else {
         m_Matcher.Reset(&m_Shared->Db, m_Shared->StartFrame);
+        m_MoveStyle = -1;
     }
     // Experiment knobs (MmTune; keys as named here).
     {
@@ -934,7 +935,10 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
     } else if (m_Still && !m_Turning && m_Air == Air::None && in.Grounded && Config.QuickStopSeconds >= 0.0f) {
         // Stopping: a quick stop of the move's style (Settings::QuickStopSeconds, QuickStopStyle).
         m_Matcher.SearchParams.MaxSettle = (int)std::lround(Config.QuickStopSeconds * db.Fps());
-        if (Config.QuickStopStyle && m_MoveStyle >= 0) m_Matcher.SearchParams.DesiredStyle = m_MoveStyle;
+        // The move's style only while the posture is the move's: crouched (or stood up) as the move is let go, the crouch
+        // filter refuses every frame of it, and the relax would drop the settle (MaxSettle) before landing on the style.
+        if (Config.QuickStopStyle && m_MoveStyle >= 0 && (m_MoveStyle == (int)MotionLabel::StyleCrouch) == crouch)
+            m_Matcher.SearchParams.DesiredStyle = m_MoveStyle;
     }
     m_Matcher.PlayRate = m_Air == Air::Rising ? m_AirRate : m_Air == Air::None ? m_WarpRate : 1.0f;
     m_Matcher.Update(dt, q);
