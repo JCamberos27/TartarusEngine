@@ -38,12 +38,21 @@ On the right: the take playing, its frame, style and gait; jumps a second (red o
 and re-plants (red, with counts); the worst planted slide in the window, the foot slide meter's worst finished plant (the
 --npc-test scenarios' number), stance width, which feet the lock holds, and foot IK.
 
+**Down.** A foot is down when its sole is: the heel (3 cm behind the ankle) or the toe tip (5 cm past the ball) within
+2 cm of the ground under it (the capsule's feet plus foot IK's ground offset), the two points carried rigidly on the
+ankle-ball line from the foot's flat pose (its ankle and ball at their lowest). A heel strike (toes up) and a push-off (on
+the toe tip) are down; the ankle and the ball alone read both as up. Also down: low (6 cm) and nearly still (0.3 m/s, a
+jog's forefoot plant). Never down while moving faster than 0.8 m/s (a swing passing low).
+
 **Steps.** A step is a foot coming down after it swung (moved over the ground faster than 1.5 m/s since its last plant):
 heel strike to the other foot's heel strike. A walk's double support (both feet down) doesn't shorten it, and a foot put
 back down without a swing is a re-plant, not a step. A plant counts from 0.1 s, and a lift under 0.06 s doesn't end one.
 The rhythm is the time from a left step to the next right one and back, the median of each over the last 6 (the first
-step off a stand doesn't count against it), flagged UNEVEN past 1.25x (a skip); the bars are the last 10 intervals,
-coloured by the foot that came down first.
+step off a stand doesn't count against it). UNEVEN flags a limp (the two over 1.25x apart), short steps (a step's travel
+under 0.45 m moving at 0.9 m/s or more - a walk's or a jog's step is ~0.65-0.8 m) and double steps (the same foot twice in
+a row): a shuffle of half-length steps is even left to right but short and doubled. The bars are the last 10 steps' gaps
+from the step before (whichever foot), coloured by the foot that came down, outlined red when short, a red dot over a
+double step.
 
 ## Third person
 

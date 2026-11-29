@@ -283,18 +283,19 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         line(kDim, "no flicker");
     }
     if (!compact) cy += px * 0.2f;
-    // The step rhythm: each step's time to the other foot's plant, oldest first, coloured by the foot that came down first.
+    // The step rhythm (alternating steps), and the bars: each step's gap from the step before, coloured by the foot that came down.
     // UNEVEN when the two kinds of step differ (a limp: one foot quick, the other slow) or steps in the window are short
     // (FindShortSteps: a shuffle of half-length steps, even on both feet).
     const Rhythm rh = StepRhythm(steps);
     const float uneven = rh.Unevenness();
-    std::vector<Interval> iv = StepIntervals(steps, &m_Rec);
+    std::vector<Interval> iv = StepGaps(steps, &m_Rec);
     const ShortSteps shorts = FindShortSteps(iv, t0);
-    const bool bad = uneven > 1.25f || shorts.Count > 0;
+    const bool bad = uneven > 1.25f || shorts.Count > 0 || shorts.Repeats > 0;
     line(bad ? kBad : kText, rh.Pairs >= 2 ? Fmt("steps L>R %.2f  R>L %.2f s", rh.LeftToRight, rh.RightToLeft) : std::string("steps: -"));
-    if (shorts.Count)
-        line(kBad, "UNEVEN: " + std::to_string(shorts.Count) + (shorts.Count > 1 ? " short steps" : " short step") +
-                       Fmt(" (%.2f m)", shorts.Shortest), 0.85f);
+    if (shorts.Count || shorts.Repeats)
+        line(kBad, "UNEVEN: " + (shorts.Count ? std::to_string(shorts.Count) + " short" + Fmt(" (%.2f m)", shorts.Shortest) : std::string()) +
+                       (shorts.Count && shorts.Repeats ? ", " : "") +
+                       (shorts.Repeats ? std::to_string(shorts.Repeats) + " double" : std::string()), 0.85f);
     else if (rh.Pairs >= 2 && (uneven > 1.25f || !compact))
         line(uneven > 1.25f ? kBad : kDim, uneven > 1.25f ? Fmt("UNEVEN x%.2f (a limp)", uneven) : Fmt("even x%.2f", uneven), 0.8f);
     // Both feet off the ground in a walk, and feet put down again without a step (WalkFlights, Steps' re-plants), in the
@@ -316,6 +317,8 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
             dl->AddRectFilled(ImVec2(bx + 1.0f, cy + bh - h), ImVec2(bx + bw - 2.0f, cy + bh), kFoot[iv[k].From]);
             if (iv[k].Speed >= kShortStepSpeed && iv[k].Meters < kShortStep) // a short step: outlined red
                 dl->AddRect(ImVec2(bx + 1.0f, cy + bh - h), ImVec2(bx + bw - 2.0f, cy + bh), kBad, 0.0f, 0, std::max(2.0f, px * 0.12f));
+            if (iv[k].Repeat) // a double step: a red dot over it
+                dl->AddCircleFilled(ImVec2(bx + bw * 0.5f - 0.5f, cy + bh - h - px * 0.3f), px * 0.18f, kBad);
         }
         dl->AddLine(ImVec2(cx, cy + bh), ImVec2(cx + cw, cy + bh), kRule);
         cy += bh + px * 0.35f;

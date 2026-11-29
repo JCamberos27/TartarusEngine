@@ -121,15 +121,19 @@ Rhythm StepRhythm(const std::vector<Step>& steps, int count = 6);
 // The step intervals themselves, oldest first: each is the time from a plant to the next plant of the other foot, tagged
 // by the foot that came down first (0: left to right). With the recorder: the capsule's mean speed over it and the step's
 // length (that speed times the time).
-struct Interval { int From = 0; float Seconds = 0.0f, Start = 0.0f, Speed = 0.0f, Meters = 0.0f; };
+struct Interval { int From = 0; float Seconds = 0.0f, Start = 0.0f, Speed = 0.0f, Meters = 0.0f; bool Repeat = false; };
 std::vector<Interval> StepIntervals(const std::vector<Step>& steps, const Recorder* r = nullptr);
+// Every step's gap from the step before it, whichever foot that was (From: the foot that comes down; Repeat: the same
+// foot as the step before - a double step, the other foot never stepped). A shuffle shows here, where the alternating
+// intervals above skip it.
+std::vector<Interval> StepGaps(const std::vector<Step>& steps, const Recorder* r = nullptr);
 
 // Short steps: a walk or a jog's step is ~0.65-0.75 m long whatever its speed (the testbed: walk 0.58 s at 1.26 m/s, jog
 // 0.4 s at 1.81); a shuffle's half-length steps (strafe and transition takes on a straight walk, 15-22 frames against the
 // walk loop's 34-36) are under kShortStep. Counted from `since` (s), moving at kShortStepSpeed or more.
 constexpr float kShortStep = 0.45f, kShortStepSpeed = 0.9f;
-struct ShortSteps { int Count = 0; float Shortest = 0.0f; };
-ShortSteps FindShortSteps(const std::vector<Interval>& iv, float since);
+struct ShortSteps { int Count = 0, Repeats = 0; float Shortest = 0.0f; };
+ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since); // (Repeats: double steps, moving, from `since`)
 
 // One foot's contact with the ground, frame by frame, from its ankle and ball bones (world) and the ground's height under
 // it. What touches is the sole: a heel strike stands the ankle ~2 cm over its flat height with the toes up, and a push-off

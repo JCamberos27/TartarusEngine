@@ -288,6 +288,32 @@ void TestShortSteps() {
     CHECK(std::fabs(s.Shortest - 0.353f) < 1e-4f);
     CHECK(FindShortSteps(iv, 4.2f).Count == 1);                             // (from `since` on)
     CHECK(FindShortSteps({{0, 0.6f, 0.0f, 0.5f, 0.3f}}, 0.0f).Count == 0); // a slow stroll's short steps are its own
+
+    // The gaps between every two steps in a row, whichever foot: the shuffle the testbed's SK_walk_870 showed on main
+    // (11-29) - L 4.02, L 4.32, R 4.60, R 4.88, L 5.23 - is two double steps and three short gaps, where the alternating
+    // intervals see one. At 1.26 m/s throughout.
+    Recorder rec;
+    rec.Reserve(600);
+    for (int i = 0; i < 360; ++i) {
+        Frame f;
+        f.Time = (float)i / 60.0f;
+        f.Dt = 1.0f / 60.0f;
+        f.Speed = 1.26f;
+        rec.Push(f);
+    }
+    auto at = [](int side, float t) { return Step{side, t, (std::size_t)std::lround(t * 60.0f)}; };
+    const std::vector<Step> shuffle = {at(0, 1.0f), at(1, 1.58f), at(0, 2.16f), at(0, 2.46f), at(1, 2.74f), at(1, 3.02f), at(0, 3.37f)};
+    const std::vector<Interval> gaps = StepGaps(shuffle, &rec);
+    CHECK(gaps.size() == shuffle.size() - 1);
+    CHECK(std::fabs(gaps[0].Meters - 0.58f * 1.26f) < 0.03f && !gaps[0].Repeat);
+    const ShortSteps g = FindShortSteps(gaps, 0.0f);
+    CHECK(g.Repeats == 2);
+    CHECK(g.Count == 4); // 0.30, 0.28, 0.28 and 0.35 s: 0.38, 0.35, 0.35, 0.44 m
+    CHECK(FindShortSteps(StepIntervals(shuffle, &rec), 0.0f).Count <= 2);
+    // The walk loop's steps (34-38 frames) read even: no short gaps, no double steps.
+    const std::vector<Step> loop = {at(0, 1.0f), at(1, 1.6f), at(0, 2.2f), at(1, 2.8f), at(0, 3.4f), at(1, 4.0f)};
+    const ShortSteps l = FindShortSteps(StepGaps(loop, &rec), 0.0f);
+    CHECK(l.Count == 0 && l.Repeats == 0);
 }
 
 } // namespace

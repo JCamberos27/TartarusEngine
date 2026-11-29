@@ -149,12 +149,39 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
     return r;
 }
 
-ShortSteps FindShortSteps(const std::vector<Interval>& iv, float since) {
+ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since) {
     ShortSteps out;
-    for (const Interval& v : iv) {
-        if (v.Start < since || v.Speed < kShortStepSpeed || v.Meters >= kShortStep) continue;
+    for (const Interval& v : gaps) {
+        if (v.Start < since || v.Speed < kShortStepSpeed) continue;
+        out.Repeats += v.Repeat ? 1 : 0;
+        if (v.Meters >= kShortStep) continue;
         out.Shortest = out.Count ? std::min(out.Shortest, v.Meters) : v.Meters;
         ++out.Count;
+    }
+    return out;
+}
+
+namespace {
+// The capsule's travel over a step (its mean speed times the time), from step a's frame to step b's.
+void Measure(Interval& v, const Step& a, const Step& b, const Recorder* rec) {
+    if (!rec || b.Index <= a.Index || b.Index >= rec->Size()) return;
+    float sum = 0.0f;
+    for (std::size_t k = a.Index + 1; k <= b.Index; ++k) sum += rec->At(k).Speed * rec->At(k).Dt;
+    v.Meters = sum;
+    v.Speed = v.Seconds > 1e-4f ? sum / v.Seconds : 0.0f;
+}
+} // namespace
+
+std::vector<Interval> StepGaps(const std::vector<Step>& steps, const Recorder* rec) {
+    std::vector<Interval> out;
+    for (std::size_t i = 1; i < steps.size(); ++i) {
+        Interval v;
+        v.From = steps[i].Side;
+        v.Seconds = steps[i].Time - steps[i - 1].Time;
+        v.Start = steps[i - 1].Time;
+        v.Repeat = steps[i].Side == steps[i - 1].Side;
+        Measure(v, steps[i - 1], steps[i], rec);
+        out.push_back(v);
     }
     return out;
 }
@@ -169,12 +196,7 @@ std::vector<Interval> StepIntervals(const std::vector<Step>& steps, const Record
             v.From = steps[i].Side;
             v.Seconds = steps[j].Time - steps[i].Time;
             v.Start = steps[i].Time;
-            if (rec && steps[j].Index > steps[i].Index && steps[j].Index < rec->Size()) {
-                float sum = 0.0f;
-                for (std::size_t k = steps[i].Index + 1; k <= steps[j].Index; ++k) sum += rec->At(k).Speed * rec->At(k).Dt;
-                v.Meters = sum;
-                v.Speed = v.Seconds > 1e-4f ? sum / v.Seconds : 0.0f;
-            }
+            Measure(v, steps[i], steps[j], rec);
             out.push_back(v);
             break;
         }
