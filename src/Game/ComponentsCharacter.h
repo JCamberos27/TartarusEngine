@@ -297,6 +297,7 @@ struct FirstPersonBodyComponent {
     float FootLockLift = 0.045f; // Foot Lock Lift (m over the foot's lowest: lets go)
     float FootLockSpeed = 2.0f; // Foot Lock Speed (m/s the animated foot may move over the ground, the body's turn left out, and still plant)
     float FootLockDrift = 0.25f; // Foot Lock Drift (m the animation may wander before the foot lets go: a safety, the leg's reach goes first)
+    float FootLockNarrowRelease = 0.04f; // Foot Lock Narrow Release (m: standing still, both feet held this much closer together than the animation's let go; 0: off)
     float FootLockRelease = 0.2f; // Foot Lock Release (s a let-go foot takes to catch up)
     float FootRayUp = 0.5f; // Foot Ray Up
     float FootRayLength = 1.0f; // Foot Ray Length
