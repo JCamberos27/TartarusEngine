@@ -63,6 +63,9 @@ struct Frame {
     float TwinHandGap[2] = {-1.0f, -1.0f}; // m each world twin's hand off the world gun (-1: none)
     float ArmsWeight = 0.0f;
     std::uint8_t Jank = 0; // a bit (1 << FirstPersonJankEvent::Kind) per kind the first-person jank meter flagged this frame
+    // The player's eye as the arms and the body were placed against it (the rewind views a first-person frame through it).
+    glm::vec3 EyePos{0.0f};
+    float EyeYaw = 0.0f, EyePitch = 0.0f, EyeRoll = 0.0f, EyeFov = 0.0f;
 
     bool Planted(int side) const { return (Flags & (side == 0 ? kPlantedL : kPlantedR)) != 0; }
     bool Swinging(int side) const { return (Flags & (side == 0 ? kSwingL : kSwingR)) != 0; }

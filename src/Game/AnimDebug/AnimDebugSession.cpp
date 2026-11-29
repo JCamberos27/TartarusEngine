@@ -225,6 +225,11 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     f.BodyYawDeg = d.BodyYawDeg;
     f.Speed = glm::length(glm::vec2(player.Velocity.x, player.Velocity.z));
     f.Move = player.MoveInput;
+    f.EyePos = player.Cam.Position;
+    f.EyeYaw = player.Cam.Yaw;
+    f.EyePitch = player.Cam.Pitch;
+    f.EyeRoll = player.Cam.Roll;
+    f.EyeFov = player.Cam.Fov;
     const bool armed = presentation.IsActive() && presentation.IsEquipped();
     std::uint16_t flags = 0;
     if (glm::length(player.MoveInput) > 0.1f) flags |= kMoving;
@@ -341,6 +346,18 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
 }
 
 const Camera* Session::View(const Camera& player, float dt) {
+    // First person, rewound to a frame with its pose: through that frame's eye - the arms, the gun and the body were placed
+    // against it (the live camera would leave them where the eye was then, off screen or floating).
+    if (m_Cam == CamMode::FirstPerson && Scrubbing() && m_Back > 0 && CursorHasPose()) {
+        const Frame& f = m_Rec.At(Cursor());
+        m_FpCam = player;
+        m_FpCam.Position = f.EyePos;
+        m_FpCam.Yaw = f.EyeYaw;
+        m_FpCam.Pitch = f.EyePitch;
+        m_FpCam.Roll = f.EyeRoll;
+        if (f.EyeFov > 0.0f) m_FpCam.Fov = f.EyeFov;
+        return &m_FpCam;
+    }
     if (!ThirdPerson()) return nullptr;
     if (Scrubbing()) { // on the cursor's frame, straight there
         const Frame& f = m_Rec.At(Cursor());

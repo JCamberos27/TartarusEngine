@@ -91,7 +91,8 @@ public:
     // paused (`gameDt` 0).
     void Capture(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& presentation,
                  const Player& player, float gameDt);
-    // The camera the Game view renders through: the third-person one while it is on (null: the player's own).
+    // The camera the Game view renders through: the third-person one while it is on, the cursor frame's eye while a first-
+    // person view is rewound (null: the player's own). ThirdPerson() says which kind of view it is.
     const Camera* View(const Camera& player, float dt);
     bool ThirdPerson() const { return m_Cam != CamMode::FirstPerson && m_HaveBody; }
     // The overlay over the Game view's image rect (ImGui foreground), while on.
@@ -151,6 +152,7 @@ private:
     mutable int m_CaptureN = 0, m_DrawN = 0;
     CamMode m_Cam = CamMode::FirstPerson;
     ThirdPersonCam m_Tp;
+    Camera m_FpCam; // first person, rewound: the cursor frame's eye
     bool m_HaveBody = false;           // the last capture had a body
     glm::vec3 m_LastFeet{0.0f};
     float m_LastYaw = 0.0f;

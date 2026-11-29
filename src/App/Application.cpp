@@ -2153,7 +2153,7 @@ bool AppSession::Frame() {
     // Shift+F10: the Game view through the animation debug overlay's third-person camera (null: the game camera).
     const Camera* animViewCam = playing ? AnimDebug::Session::Get().View(*gameCam, dt) : nullptr;
     const Camera* gameViewCam = animViewCam ? animViewCam : gameCam;
-    viewIn.thirdPersonView = animViewCam != nullptr;
+    viewIn.thirdPersonView = animViewCam != nullptr && AnimDebug::Session::Get().ThirdPerson(); // (a rewound first-person view: the eye)
     viewIn.dt = dt;
     viewIn.sceneRenderer = &sceneRenderer;
     viewIn.sceneInputs = &sceneInputs;
