@@ -494,6 +494,30 @@ bool SharedMotionDatabase::Measure(SharedMotionDatabase& measured, const std::st
         shared->CutFrames = shared->Db.ExcludeFrames(cut);
         std::printf("[MotionMatching] stretches cut by hand: %u frames\n", shared->CutFrames);
     }
+    // Idle takes where the mocap actor's feet pass together (ankle to ankle under kNarrowStance, source units) leave the search,
+    // a quarter second either side too: a stop's settle that landed there (Stand_Idle_LookAround at 34.6 s, the feet 0.4 cm apart)
+    // left the player standing with the feet 6 cm apart for seconds. Stops land in a wider stretch of an idle take instead.
+    {
+        const float kNarrowStance = MmTune("NarrowStance", 0.12f); // (m; 0: no frame is excluded)
+        constexpr float kNarrowPad = 0.25f;
+        const MotionDatabase& d = shared->Db;
+        std::vector<char> narrow(d.FrameCount(), 0), pad(d.FrameCount(), 0);
+        float f[MotionDatabase::kDims];
+        for (std::uint32_t i = 0; i < d.FrameCount(); ++i) {
+            if (!(d.Flags(i) & MotionLabel::IdleTake)) continue;
+            d.Features().Decode(i, f);
+            narrow[i] = std::abs(f[0] - f[3]) < kNarrowStance ? 1 : 0; // (x of the two ankles in the root's space: sideways)
+        }
+        const long padFrames = std::lround(kNarrowPad * d.Fps());
+        for (int c = 0; c < (int)d.Stream().Clips().size(); ++c) {
+            const auto& clip = d.Clip(c);
+            for (std::uint32_t i = 0; i < clip.Count; ++i)
+                if (narrow[clip.First + i])
+                    for (long k = std::max(0L, (long)i - padFrames); k <= std::min((long)clip.Count - 1, (long)i + padFrames); ++k) pad[clip.First + (std::uint32_t)k] = 1;
+        }
+        shared->NarrowStanceFrames = shared->Db.ExcludeFrames(pad);
+        std::printf("[MotionMatching] idle takes with the ankles under %.0f cm: %u frames excluded (pads included)\n", kNarrowStance * 100.0f, shared->NarrowStanceFrames);
+    }
     const MotionDatabase& db = shared->Db;
     shared->Gaits = GaitSpeedTable::Measure(db);
     std::printf("[MotionMatching] %s: %u frames, %u excluded as capture glitches (a bone over %.0f deg in a frame, the head and neck "
