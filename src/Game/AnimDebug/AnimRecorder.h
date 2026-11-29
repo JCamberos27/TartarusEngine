@@ -137,11 +137,13 @@ ShortSteps FindShortSteps(const std::vector<Interval>& iv, float since);
 // both feet "up" 8-11 frames a step). The heel (kHeelBack behind the ankle) and the toe tip (kToeAhead past the ball) are
 // placed on the ground as the foot stands flat - its ankle and ball at their lowest (each its own floor, creeping up
 // 1 cm/s) - and ride the ankle-ball line rigidly from there. Down: the lower of the two within kSoleContact of the ground
-// for 3 frames, or low (kStillHeight) and nearly still (kStillSpeed: a jog's forefoot plant).
+// for 3 frames, or low (kStillHeight) and nearly still (kStillSpeed: a jog's forefoot plant); never while it moves faster
+// than kPlantSpeed (a swing passing low).
 class FootContact {
 public:
     static constexpr float kHeelBack = 0.03f, kToeAhead = 0.05f, kSoleContact = 0.02f;
     static constexpr float kStillHeight = 0.06f, kStillSpeed = 0.3f;
+    static constexpr float kPlantSpeed = 0.8f; // m/s (the slower of the ankle and the ball): a planted foot rolls slower
     struct Result {
         bool Planted = false, Swinging = false;
         float Sole = 0.0f;  // m: the sole's lowest point (heel or toe tip) over the ground

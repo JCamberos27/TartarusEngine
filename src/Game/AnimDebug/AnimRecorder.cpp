@@ -132,7 +132,8 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
     }
     r.Sole = sole;
     r.Swinging = speed > kSwingSpeed;
-    const bool down = sole < kSoleContact || (sole < kStillHeight && speed < kStillSpeed);
+    // (A swinging foot passes within a centimetre of the ground mid-swing: down only while slower than kPlantSpeed.)
+    const bool down = speed < kPlantSpeed && (sole < kSoleContact || (sole < kStillHeight && speed < kStillSpeed));
     if (!down) {
         m_Frames = 0;
         return r;
