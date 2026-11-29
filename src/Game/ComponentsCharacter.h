@@ -64,6 +64,7 @@ struct FirstPersonControllerComponent {
     std::string SidearmWeaponPrefab;
     float MoveSpeed = 6.0f;
     float SprintMultiplier = 1.6f;
+    bool JumpEnabled = false;     // off: the player cannot jump at all (the Jump key does nothing)
     float JumpSpeed = 5.5f;
     float JumpBufferTime = 0.12f; // a jump pressed this long (seconds) before landing still happens on landing
     float CoyoteTime = 0.10f;     // a jump pressed this long after stepping off an edge still counts
