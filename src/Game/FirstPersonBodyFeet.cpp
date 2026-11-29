@@ -89,6 +89,19 @@ void FirstPersonBody::ApplyFootIK(World& world, const FirstPersonBodyComponent& 
     lockSet.StepForTravel = pivot;
     lockSet.RestFloor = MmTune("FootLock.RestFloor", 1.0f) > 0.0f; // (a foot at rest near the ground is down: IK::FootLockSettings)
     const int ballNode[2] = {drv.NodeIndex(Bone(FPBody::kBoneBall[0])), drv.NodeIndex(Bone(FPBody::kBoneBall[1]))};
+    // Standing still with both feet held: a foot planted while the stance was narrow (an idle take's brief moment with the feet
+    // together, a stop's settle) stays there, each only ~4 cm off its animation - far under Drift - while the take stands wider.
+    // Held that much closer together than the animation's own feet (FootLockNarrowRelease), both let go and catch up.
+    if (const float tol = MmTune("FootLock.NarrowRelease", cfg.FootLockNarrowRelease);
+        tol > 0.0f && m_Mm.CapsuleSpeed() < 0.1f && m_Lock.Locked(0) && m_Lock.Locked(1)) {
+        float animX[2], drawnX[2];
+        const glm::quat yawInv = glm::inverse(yaw);
+        for (int s = 0; s < 2; ++s) {
+            animX[s] = scale * IK::Position(globals[footNode[s]]).x;
+            drawnX[s] = (yawInv * (m_Lock.Pinned(s) - m_Feet)).x;
+        }
+        if (std::abs(animX[0] - animX[1]) - std::abs(drawnX[0] - drawnX[1]) > tol) lockSet.MaxDrift = 0.0f;
+    }
     for (int s = 0; s < 2; ++s) {
         const glm::vec3 footLocal = scale * IK::Position(globals[footNode[s]]); // the clip's foot, in the body
         const glm::vec3 footWorld = m_Feet + yaw * footLocal;                   // the animated foot
