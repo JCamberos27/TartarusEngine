@@ -195,7 +195,7 @@ public:
     void SetAdsBlend(float blend) { m_AdsBlend = blend; }
     // The world body's rig against the first-person one (FirstPersonPresentation::WorldRigCorrection): the world gun goes
     // on it. Set before LateUpdate.
-    void SetWorldRigCorrection(const glm::mat4& m) { m_WorldRigCorrection = m; }
+    void SetWorldRigCorrection(const glm::mat4& rig, const glm::mat4& bob) { m_WorldRigCorrection = rig; m_WorldBobCorrection = bob; }
 
 private:
     bool FootPoints(const World& world, glm::vec3 (&out)[2]) const; // the feet in the driver's model space (x right, y up, z forward)
@@ -295,7 +295,7 @@ private:
     float m_ShoulderRoll = 0.0f, m_ShoulderRollAvg = 0.0f; // ShoulderRoll; its slow average
     bool m_HaveShoulderRoll = false;
     float m_AdsBlend = 0.0f; // SetAdsBlend
-    glm::mat4 m_WorldRigCorrection{1.0f}; // SetWorldRigCorrection
+    glm::mat4 m_WorldRigCorrection{1.0f}, m_WorldBobCorrection{1.0f}; // SetWorldRigCorrection
     // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
     // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.
     glm::vec3 m_WorldRideShift{0.0f};

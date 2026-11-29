@@ -402,8 +402,12 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                          bool firstPersonView, float weight) {
         const float steady = steadiness * weight;
         // The frame the shoulders are steadied in: the chest's view; for the twins, moved as their chest was (m_TwinChestMove) -
-        // held in the pieces' frame, a twin chest pitched less than theirs pulled its shoulders off toward it, hands off the gun.
-        const glm::mat4 frame = firstPersonView ? anchorFrame : m_TwinChestMove * anchorFrame;
+        // held in the pieces' frame, a twin chest pitched less than theirs pulled its shoulders off toward it, hands off the gun -
+        // and as the world gun is (riding the shoulders by Eye Ride (world), no camera bob): held in the first-person eye's frame,
+        // the world shoulders bobbed against the chest by the eye's own ride and bob (up to 7 cm at the elbows).
+        const glm::mat4 frame = firstPersonView ? anchorFrame
+                                                : glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMove *
+                                                      m_WorldBobCorrection * anchorFrame;
         const glm::mat4 frameInverse = glm::inverse(frame);
         size_t source = models.size();
         for (size_t k = 0; k < models.size() && k < m_Pieces.size() && source == models.size(); ++k)

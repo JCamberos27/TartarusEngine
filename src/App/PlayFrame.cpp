@@ -341,7 +341,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         FirstPersonHandAnchor handAnchor;
         const bool haveAnchor = firstPersonPresentation.IsActive() && firstPersonPresentation.HandAnchor(handAnchor);
         // The world body's rig: this frame's, as the presentation just placed it (no camera bob, Body Motion's whole trail).
-        firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection());
+        firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection(),
+                                              firstPersonPresentation.WorldBobCorrection());
         firstPersonBody.ArmsLateUpdate(world, firstPersonPresentation.ArmsEntity(),
                                        firstPersonPresentation.ViewModelFov(), gameDt, &player.Cam,
                                        firstPersonPresentation.ThirdPersonGunCorrection(),

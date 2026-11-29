@@ -128,7 +128,7 @@ glm::mat4 FirstPersonPresentation::ThirdPersonGunCorrection() const {
         return glm::mat4(1.0f);
     return third * glm::inverse(first);
 }
-glm::mat4 FirstPersonPresentation::WorldRigCorrection() const {
+glm::mat4 FirstPersonPresentation::WorldBobCorrection() const {
     if (!m_Equipped) return glm::mat4(1.0f);
     const WeaponProceduralPose& p = m_Procedural.Pose();
     const glm::mat4 bobbed = glm::inverse(m_View); // the camera the rigs were placed on (PlaceRigs), bob and all
@@ -136,6 +136,12 @@ glm::mat4 FirstPersonPresentation::WorldRigCorrection() const {
     // (Camera: Roll turns right toward up).
     const glm::mat4 still = bobbed * glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -p.CameraBobDip, 0.0f)) *
                             glm::rotate(glm::mat4(1.0f), glm::radians(-p.CameraBobRoll), glm::vec3(0.0f, 0.0f, 1.0f));
+    return still * m_View;
+}
+glm::mat4 FirstPersonPresentation::WorldRigCorrection() const {
+    if (!m_Equipped) return glm::mat4(1.0f);
+    const WeaponProceduralPose& p = m_Procedural.Pose();
+    const glm::mat4 bobbed = glm::inverse(m_View);
     // Body Motion's trail in the camera's frame, about the gun as the first-person pose turns it (WeaponProceduralPose).
     const float w = std::clamp(p.IKWeight, 0.0f, 1.0f);
     const glm::vec3 r = glm::radians(p.WorldBodyRotation * w);
@@ -144,7 +150,7 @@ glm::mat4 FirstPersonPresentation::WorldRigCorrection() const {
     const glm::vec3 gun(glm::inverse(bobbed) * m_WeaponWorld[3]);
     const glm::mat4 trail = glm::translate(glm::mat4(1.0f), p.WorldBodyPosition * w + gun) * glm::mat4_cast(turn) *
                             glm::translate(glm::mat4(1.0f), -gun);
-    return still * trail * glm::inverse(bobbed);
+    return WorldBobCorrection() * bobbed * trail * m_View;
 }
 bool FirstPersonPresentation::WorldGunInput(FirstPersonWorldGunInput& out) const {
     if (!m_Equipped) return false;
