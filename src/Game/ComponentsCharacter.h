@@ -284,6 +284,7 @@ struct FirstPersonBodyComponent {
     std::string CameraHiddenBones = "clavicle_l, clavicle_r, upperarm_l, upperarm_r"; // Camera Hidden Bones
     float ArmsEaseOut = 0.1f; // Arms Ease Out
     float ArmsEaseIn = 0.25f; // Arms Ease In (the body onto a drawn gun: the world arms and the armed eye; first person's arms at once)
+    float ArmsEaseOff = 0.5f; // Arms Ease Off (the body off a holstered gun, the same way)
     float TurnEndAngle = 8.0f; // Turn End Angle
     // Foot lock (IK::FootLock): a planted foot held in the world; the player body and the soldiers
     bool FootLockEnabled = true; // Foot Lock
