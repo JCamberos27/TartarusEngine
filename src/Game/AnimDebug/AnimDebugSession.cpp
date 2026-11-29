@@ -8,6 +8,7 @@
 #include "MotionMatching/MotionDatabase.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
+#include "World.h"
 
 #include <glm/gtc/constants.hpp>
 
@@ -64,8 +65,13 @@ glm::vec3 ThirdPersonCam::Resolve(const glm::vec3& eye, const glm::vec3& target,
     return feet + glm::vec3(0.0f, kBodyTop + kClearance, 0.0f) + back * 0.35f;
 }
 
-void ThirdPersonCam::Update(CamMode mode, const glm::vec3& feet, float yawDeg, float dt, const Camera& player, bool collide) {
-    if (!m_Have || mode != m_Mode) {
+void ThirdPersonCam::Orbit(float yawDeg, float pitchDeg) {
+    m_OrbitYaw = WrapDeg(m_OrbitYaw + yawDeg);
+    m_OrbitPitch = std::clamp(m_OrbitPitch + pitchDeg, -kMaxOrbitPitch, kMaxOrbitPitch);
+}
+
+void ThirdPersonCam::Update(CamMode mode, const glm::vec3& feet, float yawDeg, float dt, const Camera& player, bool collide, bool snap) {
+    if (!m_Have || mode != m_Mode || snap) {
         m_Yaw = yawDeg;
         m_Feet = feet;
         m_Have = true;
@@ -76,7 +82,16 @@ void ThirdPersonCam::Update(CamMode mode, const glm::vec3& feet, float yawDeg, f
         m_Feet += (feet - m_Feet) * (1.0f - std::exp(-dt / 0.06f));
     }
     glm::vec3 eye, target;
-    Placement(mode, m_Feet, m_Yaw, eye, target);
+    Placement(mode, m_Feet, m_Yaw + m_OrbitYaw, eye, target);
+    if (m_OrbitPitch != 0.0f) { // up or down round the target, keeping the distance (from just over the ground to steeply above)
+        const glm::vec3 d = eye - target;
+        const float len = glm::length(d), flat = glm::length(glm::vec2(d.x, d.z));
+        if (len > 1e-4f && flat > 1e-4f) {
+            const float el = std::clamp(std::atan2(d.y, flat) + glm::radians(m_OrbitPitch), glm::radians(-5.0f), glm::radians(80.0f));
+            const glm::vec2 h = glm::vec2(d.x, d.z) / flat;
+            eye = target + glm::vec3(h.x * std::cos(el), std::sin(el), h.y * std::cos(el)) * len;
+        }
+    }
     // The wall cast (and the pull-in along it) from over the ground under the target: the feet camera looks at a point
     // below the floor, and a cast from there would hit the floor at once.
     const glm::vec3 pivot(target.x, std::max(target.y, m_Feet.y + 0.3f), target.z);
@@ -120,7 +135,12 @@ void Session::SetCamMode(CamMode m) {
 
 void Session::BeginPlay() {
     if (m_Rec.Capacity() == 0) m_Rec.Reserve(Recorder::kDefaultCapacity);
+    if (m_Poses.Capacity() != m_Rec.Capacity()) m_Poses.Reserve(m_Rec.Capacity());
     m_Rec.Clear();
+    m_Poses.Clear();
+    m_Paused = m_Dragging = m_Orbiting = false;
+    m_Back = 0;
+    m_Shown = kLive;
     m_Time = 0.0f;
     m_Contact[0].Reset();
     m_Contact[1].Reset();
@@ -136,6 +156,9 @@ void Session::BeginPlay() {
 
 void Session::EndPlay() {
     m_HaveBody = false;
+    m_Paused = m_Dragging = m_Orbiting = false;
+    m_Back = 0;
+    m_Shown = kLive; // (Stop puts the scene back)
     m_Db = nullptr; // the shared database may go with Play
 }
 
@@ -155,9 +178,12 @@ void Session::Capture(const World& world, const FirstPersonBody& body, const Fir
     m_CaptureUs += us;
     m_CaptureMaxUs = std::max(m_CaptureMaxUs, us);
     if (++m_CaptureN < kTimingFrames) return;
-    std::printf("[AnimDebug] %d frames: capture mean %.1f us, worst %.1f us; draw mean %.1f us, worst %.1f us (%d draws); ring %zu frames, %zu KB\n",
+    const std::size_t newest = m_Poses.Size() ? m_Poses.Size() - 1 : 0;
+    std::printf("[AnimDebug] %d frames: capture mean %.1f us, worst %.1f us; draw mean %.1f us, worst %.1f us (%d draws); ring %zu frames, %zu KB; "
+                "poses %zu KB (%zu entities, %zu nodes a frame)\n",
                 m_CaptureN, m_CaptureUs / m_CaptureN, m_CaptureMaxUs, m_DrawN ? m_DrawUs / m_DrawN : 0.0, m_DrawMaxUs, m_DrawN,
-                m_Rec.Capacity(), m_Rec.Capacity() * sizeof(Frame) / 1024);
+                m_Rec.Capacity(), m_Rec.Capacity() * sizeof(Frame) / 1024, m_Poses.Bytes() / 1024, m_Poses.Entities(newest),
+                m_Poses.PoseNodes(newest));
     std::fflush(stdout);
     m_CaptureUs = m_CaptureMaxUs = m_DrawUs = m_DrawMaxUs = 0.0;
     m_CaptureN = m_DrawN = 0;
@@ -298,13 +324,93 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     }
     f.Flags = flags;
     m_Rec.Push(f);
-    (void)world;
+    // The body as drawn, for the rewind: the entities the body places, the arms and both guns.
+    m_Placed.clear();
+    body.PlacedEntities(m_Placed);
+    m_Placed.push_back(presentation.ArmsEntity());
+    m_Placed.push_back(presentation.WeaponEntity());
+    m_Placed.push_back(presentation.WorldWeaponEntity());
+    m_Poses.Push(world.Registry, m_Placed);
 }
 
 const Camera* Session::View(const Camera& player, float dt) {
     if (!ThirdPerson()) return nullptr;
-    m_Tp.Update(m_Cam, m_LastFeet, m_LastYaw, dt, player, true);
+    if (Scrubbing()) { // on the cursor's frame, straight there
+        const Frame& f = m_Rec.At(Cursor());
+        m_Tp.Update(m_Cam, f.Feet, f.BodyYawDeg, dt, player, true, true);
+    } else {
+        m_Tp.Update(m_Cam, m_LastFeet, m_LastYaw, dt, player, true);
+    }
     return &m_Tp.Cam();
+}
+
+// --- The rewind -----------------------------------------------------------------------------------------------------------
+
+void Session::SetPaused(bool paused) {
+    if (paused && !m_Paused) {
+        m_Back = 0;
+        m_ViewEnd = m_Rec.Empty() ? 0.0f : m_Rec.Latest().Time;
+    }
+    if (!paused && m_Paused) {
+        m_Tp.ResetOrbit();
+        m_Dragging = m_Orbiting = false;
+    }
+    m_Paused = paused;
+}
+
+void Session::StepCursor(long frames) {
+    if (m_Rec.Empty()) return;
+    const long back = std::clamp((long)m_Back - frames, 0L, (long)m_Rec.Size() - 1);
+    m_Back = (std::size_t)back;
+}
+
+void Session::Scrub(const ScrubInput& in, float dt) {
+    if (!Scrubbing()) {
+        m_Dragging = m_Orbiting = false;
+        m_HoldT = m_RepeatT = 0.0f;
+        return;
+    }
+    // The keys: a press steps at once; held, they repeat after kRepeatDelay.
+    long step = (in.Back ? -1 : 0) + (in.Forward ? 1 : 0) + (in.Back10 ? -10 : 0) + (in.Forward10 ? 10 : 0);
+    const long held = (in.BackHeld ? -1 : 0) + (in.ForwardHeld ? 1 : 0) + (in.Back10Held ? -10 : 0) + (in.Forward10Held ? 10 : 0);
+    if (held == 0 || step != 0) {
+        m_HoldT = m_RepeatT = 0.0f;
+    } else if ((m_HoldT += dt) > kRepeatDelay) {
+        for (m_RepeatT += dt; m_RepeatT >= kRepeatEvery; m_RepeatT -= kRepeatEvery) step += held;
+    }
+    if (step) StepCursor(step);
+    if (in.Oldest) m_Back = m_Rec.Size() - 1;
+    if (in.Newest) m_Back = 0;
+    // A drag on the timelines: the cursor follows the mouse, the window holds still under it.
+    if (in.Mouse && in.LeftClicked && in.MousePos.x >= m_TlX0 && in.MousePos.x <= m_TlX1 && in.MousePos.y >= m_TlY0 &&
+        in.MousePos.y <= m_TlY1)
+        m_Dragging = true;
+    if (!in.LeftDown) m_Dragging = false;
+    if (m_Dragging && m_TlX1 > m_TlX0) {
+        const float t = m_TlT0 + std::clamp((in.MousePos.x - m_TlX0) / (m_TlX1 - m_TlX0), 0.0f, 1.0f) * kWindow;
+        m_Back = m_Rec.Size() - 1 - FrameAt(m_Rec, t);
+    }
+    // A right drag over the view, in third person: the camera orbits the body (left and right round it, up and down).
+    if (in.Mouse && in.RightDown && ThirdPerson()) m_Orbiting = true;
+    if (!in.RightDown) m_Orbiting = false;
+    if (m_Orbiting) m_Tp.Orbit(-in.MouseDelta.x * 0.3f, in.MouseDelta.y * 0.3f);
+    if (!m_Dragging)
+        m_ViewEnd = ScrubViewEnd(m_ViewEnd, m_Rec.At(Cursor()).Time, m_Rec.At(0).Time, m_Rec.Latest().Time, kWindow);
+}
+
+void Session::SyncPose(World& world, bool simulates) {
+    const bool ringOk = m_Poses.Size() == m_Rec.Size() && m_Poses.Size() > 0;
+    // The frame about to simulate (or the rewind ended) carries on from the live pose, not a rewound one.
+    if (simulates || !Scrubbing() || !ringOk) {
+        if (m_Shown != kLive && ringOk) m_Poses.Apply(world.Registry, m_Poses.Size() - 1);
+        m_Shown = kLive;
+        if (simulates) m_Back = 0;
+        return;
+    }
+    const std::size_t want = m_Back == 0 ? kLive : m_Back;
+    if (want == m_Shown) return;
+    m_Poses.Apply(world.Registry, m_Poses.Size() - 1 - m_Back);
+    m_Shown = want;
 }
 
 } // namespace AnimDebug

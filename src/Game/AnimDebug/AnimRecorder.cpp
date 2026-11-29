@@ -73,6 +73,24 @@ std::vector<Step> Steps(const Recorder& r, std::size_t from, std::size_t to, std
     return out;
 }
 
+std::size_t FrameAt(const Recorder& r, float t) {
+    if (r.Empty()) return 0;
+    std::size_t lo = 0, hi = r.Size() - 1; // the first frame at or after t
+    if (t >= r.At(hi).Time) return hi;
+    while (lo < hi) {
+        const std::size_t mid = (lo + hi) / 2;
+        if (r.At(mid).Time < t) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo > 0 && t - r.At(lo - 1).Time < r.At(lo).Time - t ? lo - 1 : lo;
+}
+
+float ScrubViewEnd(float prevEnd, float cursor, float oldest, float newest, float window) {
+    float end = std::clamp(prevEnd, cursor + window * 0.25f, cursor + window * 0.75f);
+    end = std::min(end, newest);
+    return std::max(end, std::min(oldest + window, newest));
+}
+
 Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to) {
     Flights out;
     if (r.Empty() || from > to) return out;

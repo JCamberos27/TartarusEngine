@@ -5,6 +5,8 @@
 #include "../Game/AnimDebug/AnimDebugSession.h"
 #include "../Game/AnimDebug/AnimRecorder.h"
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <cmath>
 #include <string>
 #include <vector>
@@ -327,6 +329,71 @@ void TestShortSteps() {
     CHECK(l.Count == 0 && l.Repeats == 0);
 }
 
+void TestRewind() {
+    // FrameAt: the nearest frame, the ends past either side.
+    Recorder r;
+    r.Reserve(8);
+    for (int i = 0; i < 12; ++i) { // wraps: frames 4..11 kept, times 0.4..1.1
+        Frame f;
+        f.Time = 0.1f * (float)i;
+        r.Push(f);
+    }
+    CHECK(FrameAt(r, 0.0f) == 0);
+    CHECK(FrameAt(r, 0.64f) == 2);  // 0.6 nearer than 0.7
+    CHECK(FrameAt(r, 0.66f) == 3);
+    CHECK(FrameAt(r, 5.0f) == r.Size() - 1);
+    CHECK(FrameAt(Recorder{}, 1.0f) == 0);
+
+    // ScrubViewEnd: the cursor stays in the window's middle half; the window stays inside the recording.
+    CHECK(std::fabs(ScrubViewEnd(10.0f, 9.0f, 0.0f, 10.0f, 5.0f) - 10.0f) < 1e-5f);   // 9 in [5, 10]'s middle half: held
+    CHECK(std::fabs(ScrubViewEnd(10.0f, 6.0f, 0.0f, 10.0f, 5.0f) - 9.75f) < 1e-5f);   // back: the end moves the least
+    CHECK(std::fabs(ScrubViewEnd(10.0f, 0.5f, 0.0f, 10.0f, 5.0f) - 5.0f) < 1e-5f);    // the oldest second: the first window
+    CHECK(std::fabs(ScrubViewEnd(5.0f, 9.9f, 0.0f, 10.0f, 5.0f) - 10.0f) < 1e-5f);    // forward: never past the newest
+    CHECK(std::fabs(ScrubViewEnd(3.0f, 1.0f, 0.0f, 3.0f, 5.0f) - 3.0f) < 1e-5f);      // shorter than a window: the newest
+
+    // PoseRing: each frame's transforms come back; the ring wraps; a gone entity is skipped; out of range does nothing.
+    entt::registry reg;
+    const entt::entity a = reg.create(), b = reg.create(), noTransform = reg.create();
+    reg.emplace<TransformComponent>(a);
+    reg.emplace<TransformComponent>(b);
+    PoseRing ring;
+    ring.Reserve(4);
+    const std::vector<entt::entity> list = {a, entt::null, b, noTransform};
+    for (int i = 0; i < 6; ++i) {
+        reg.get<TransformComponent>(a).Position = glm::vec3((float)i, 0.0f, 0.0f);
+        reg.get<TransformComponent>(b).Rotation = glm::angleAxis(glm::radians(10.0f * (float)i), glm::vec3(0.0f, 1.0f, 0.0f));
+        ring.Push(reg, list);
+    }
+    CHECK(ring.Size() == 4 && ring.Entities(0) == 2 && ring.PoseNodes(0) == 0);
+    CHECK(ring.Apply(reg, 0)); // the oldest kept: i = 2
+    CHECK(std::fabs(reg.get<TransformComponent>(a).Position.x - 2.0f) < 1e-6f);
+    CHECK(std::fabs(glm::degrees(glm::angle(reg.get<TransformComponent>(b).Rotation)) - 20.0f) < 1e-3f);
+    CHECK(ring.Apply(reg, 3)); // the newest: i = 5
+    CHECK(std::fabs(reg.get<TransformComponent>(a).Position.x - 5.0f) < 1e-6f);
+    reg.destroy(b);
+    CHECK(ring.Apply(reg, 1)); // b gone: a still comes back
+    CHECK(std::fabs(reg.get<TransformComponent>(a).Position.x - 3.0f) < 1e-6f);
+    CHECK(!ring.Apply(reg, 4));
+    const std::size_t bytes = ring.Bytes();
+    for (int i = 0; i < 8; ++i) ring.Push(reg, list); // round again: the storage is reused
+    CHECK(ring.Bytes() == bytes);
+
+    // The orbit: yaw turns the camera round the body; pitch is held to kMaxOrbitPitch and never takes it under the ground.
+    ThirdPersonCam cam;
+    const Camera player;
+    cam.Update(CamMode::Chase, glm::vec3(0.0f), 0.0f, 0.0f, player, false, true);
+    const glm::vec3 behind = cam.Cam().Position;
+    cam.Orbit(180.0f, 0.0f);
+    cam.Update(CamMode::Chase, glm::vec3(0.0f), 0.0f, 0.0f, player, false, true);
+    CHECK(cam.Cam().Position.z > 1.0f && behind.z < -1.0f); // in front now
+    cam.Orbit(0.0f, -500.0f);
+    cam.Update(CamMode::Chase, glm::vec3(0.0f), 0.0f, 0.0f, player, false, true);
+    CHECK(cam.Cam().Position.y > 0.0f);
+    cam.ResetOrbit();
+    cam.Update(CamMode::Chase, glm::vec3(0.0f), 0.0f, 0.0f, player, false, true);
+    CHECK(glm::length(cam.Cam().Position - behind) < 1e-4f);
+}
+
 } // namespace
 
 void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
@@ -336,4 +403,5 @@ void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Anim debug: steps and the step rhythm (even, a skip, a shuffle)", TestStepRhythm});
     tests.push_back({"Anim debug: jumps a second, a flicker, the worst slide", TestJumpsFlickerSlide});
     tests.push_back({"Anim debug: the third-person camera never comes inside the body", TestThirdPersonCamClear});
+    tests.push_back({"Anim debug: the rewind (the nearest frame, the window, the pose ring, the orbit)", TestRewind});
 }

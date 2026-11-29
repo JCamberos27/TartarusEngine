@@ -18,8 +18,6 @@ namespace AnimDebug {
 
 namespace {
 
-constexpr float kWindow = 5.0f; // seconds the timelines show
-
 const ImU32 kPanel = IM_COL32(4, 6, 8, 196);
 const ImU32 kRule = IM_COL32(60, 64, 66, 255);
 const ImU32 kText = IM_COL32(230, 232, 230, 255);
@@ -106,6 +104,14 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         key(kBad, "slide / jank");
         key(kJump, "clip jump");
     }
+    if (Scrubbing()) { // the rewind's keys: under the header in third person, in the bottom corner in first (the band is on top)
+        const std::string keys = "PAUSED   Left / Right frame   Shift 10   Home / End   drag the timeline" +
+                                 std::string(ThirdPerson() ? "   right-drag orbit" : "");
+        const float kw = P.Width(keys, 0.8f) + pad * 2.0f;
+        const float ky = m_Cam == CamMode::FirstPerson ? max.y - pad - px * 1.3f : min.y + pad * 1.6f + px * 2.6f;
+        dl->AddRectFilled(ImVec2(min.x + pad, ky), ImVec2(min.x + pad + kw, ky + px * 1.3f), kPanel, px * 0.25f);
+        P.Text(ImVec2(min.x + pad * 2, ky + px * 0.2f), kWarn, keys, 0.8f);
+    }
 
     if (m_Rec.Empty()) {
         P.Text(ImVec2(min.x + pad * 2, min.y + px * 3.6f), kWarn, m_HaveBody ? "Recording..." : "No first-person body in this scene");
@@ -113,10 +119,14 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         return;
     }
 
-    const std::size_t last = m_Rec.Size() - 1;
+    // Live, the window ends at the newest frame; rewound, it holds the cursor (ScrubViewEnd) and the readings are the
+    // cursor's frame and the window round it.
+    const bool scrub = Scrubbing();
+    const std::size_t cursor = Cursor();
+    const std::size_t last = scrub ? std::max(FrameAt(m_Rec, m_ViewEnd), cursor) : m_Rec.Size() - 1;
     const std::size_t first = m_Rec.FirstWithin(last, kWindow);
-    const Frame& now = m_Rec.At(last);
-    const float t1 = now.Time, t0 = t1 - kWindow;
+    const Frame& now = m_Rec.At(scrub ? cursor : last);
+    const float t1 = m_Rec.At(last).Time, t0 = t1 - kWindow;
 
     // The band: along the bottom in third person - label column, timelines; the readings column on the right. In first
     // person it is compact and at the top, under the header (the clip, the feet, the pelvis and the eye only), so the hands
@@ -132,6 +142,11 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     dl->AddRectFilled(bandMin, bandMax, kPanel, px * 0.25f);
     const float x0 = bandMin.x + pad + labelW, x1 = bandMax.x - pad;
     auto tx = [&](float t) { return x0 + (t - t0) / kWindow * (x1 - x0); };
+    m_TlX0 = x0;
+    m_TlX1 = x1;
+    m_TlY0 = bandMin.y;
+    m_TlY1 = bandMax.y;
+    m_TlT0 = t0;
     float y = bandMin.y + pad;
 
     // Seconds ticks.
@@ -256,6 +271,17 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
             const float x = tx(m_Rec.At(i).Time);
             dl->AddRectFilled(ImVec2(x - 1.5f, bandMax.y - pad * 0.9f), ImVec2(x + 1.5f, bandMax.y - pad * 0.2f), kBad);
         }
+
+    // Rewound: the cursor, a line down the whole band, and how far back it is.
+    if (scrub) {
+        const float x = tx(now.Time);
+        dl->AddLine(ImVec2(x, bandMin.y + pad * 0.3f), ImVec2(x, bandMax.y - pad * 0.3f), kWarn, std::max(2.0f, px * 0.1f));
+        const std::string tag = Fmt("%.2f s", now.Time - m_Rec.Latest().Time);
+        const float tw = P.Width(tag, 0.75f);
+        const float lx = std::clamp(x - tw * 0.5f, bandMin.x, bandMax.x - tw);
+        dl->AddRectFilled(ImVec2(lx - 3.0f, bandMin.y - px * 1.0f), ImVec2(lx + tw + 3.0f, bandMin.y - px * 0.05f), kPanel, px * 0.15f);
+        P.Text(ImVec2(lx, bandMin.y - px * 0.98f), kWarn, tag, 0.75f);
+    }
 
     // The readings column.
     // (At the bottom it is as tall as its readings need - ~18 lines' worth - or the band, whichever is taller: unarmed, the

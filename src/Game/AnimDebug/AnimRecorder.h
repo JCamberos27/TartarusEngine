@@ -90,6 +90,12 @@ private:
     std::size_t m_Head = 0, m_Count = 0;
 };
 
+// The rewind (paused): the frame nearest time `t` (the oldest / newest past either end; 0 on an empty ring).
+std::size_t FrameAt(const Recorder& r, float t);
+// The timelines' window end (s) while rewound: from `prevEnd`, moved the least that keeps `cursor` in the window's middle
+// half, then held within [oldest + window, newest] (the newest when the recording is shorter than the window).
+float ScrubViewEnd(float prevEnd, float cursor, float oldest, float newest, float window);
+
 // --- Readings over a stretch of the ring [from, to] (inclusive) ----------------------------------------------------------
 
 // A step: a foot coming down after it swung (the plant's first frame; heel strike to the other foot's heel strike is one
