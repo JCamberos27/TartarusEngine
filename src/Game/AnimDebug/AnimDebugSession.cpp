@@ -38,7 +38,7 @@ void ThirdPersonCam::Placement(CamMode mode, const glm::vec3& feet, float yawDeg
     if (mode == CamMode::Feet) {
         // Low, front and to the side: both feet and the ground between them, the steps read left against right.
         eye = feet + fwd * 1.2f + right * 1.15f + up * 0.45f;
-        target = feet + fwd * 0.15f + up * 0.2f;
+        target = feet + fwd * 0.15f - up * 0.15f; // (below the feet: they sit in the frame's upper half, clear of the graphs)
     } else {
         // Behind and above, looking down past the hips: the whole body sits in the top of the frame, clear of the overlay's
         // graphs along the bottom.
@@ -77,19 +77,22 @@ void ThirdPersonCam::Update(CamMode mode, const glm::vec3& feet, float yawDeg, f
     }
     glm::vec3 eye, target;
     Placement(mode, m_Feet, m_Yaw, eye, target);
+    // The wall cast (and the pull-in along it) from over the ground under the target: the feet camera looks at a point
+    // below the floor, and a cast from there would hit the floor at once.
+    const glm::vec3 pivot(target.x, std::max(target.y, m_Feet.y + 0.3f), target.z);
     float wall = -1.0f;
     if (collide) {
-        const glm::vec3 d = eye - target;
+        const glm::vec3 d = eye - pivot;
         const float len = glm::length(d);
         if (len > 1e-4f) {
             const glm::vec3 dir = d / len;
             QueryFilter f;
             f.HitTriggers = 0;
             RaycastHit hit;
-            if (PhysicsWorld::SphereCastSolid(&target.x, &dir.x, 0.12f, len, f, hit) && hit.Hit) wall = hit.Distance;
+            if (PhysicsWorld::SphereCastSolid(&pivot.x, &dir.x, 0.12f, len, f, hit) && hit.Hit) wall = hit.Distance;
         }
     }
-    eye = Resolve(eye, target, feet, wall);
+    eye = Resolve(eye, pivot, feet, wall);
     m_Cam = player;
     m_Cam.Position = eye;
     const glm::vec3 look = glm::normalize(target - eye);

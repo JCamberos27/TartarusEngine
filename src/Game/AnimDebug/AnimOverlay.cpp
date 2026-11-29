@@ -124,7 +124,7 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     const bool compact = m_Cam == CamMode::FirstPerson;
     const float colW = std::min(px * 19.0f, W * 0.34f);
     const float labelW = px * 4.6f;
-    const float rowH = px * 1.25f, graphH = compact ? px * 1.7f : px * 2.6f, gap = px * 0.35f;
+    const float rowH = px * 1.25f, graphH = compact ? px * 1.9f : px * 2.6f, gap = px * 0.35f;
     const int graphs = compact ? 2 : (now.Flags & kArmed) ? 4 : 3;
     const float bandH = pad * 2 + rowH * 3 + gap * 3 + graphH * graphs + gap * (graphs - 1);
     const float bandTop = compact ? min.y + pad * 2 + px * 2.6f : max.y - pad - bandH;
@@ -235,7 +235,7 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
                 pts.push_back(ImVec2(tx(f.Time), g1.y - (v - lo) / span * (graphH - 4.0f) - 2.0f));
             }
             flush();
-            if (!shared || &sr == series.begin()) {
+            if ((!shared && !(compact && &sr != series.begin())) || (shared && &sr == series.begin())) { // (compact: the first range only)
                 P.Text(ImVec2(bandMin.x + pad, ly), shared ? kDim : sr.Color, Fmt(span < 10.0f ? "%.1f" : "%.0f", span) + " " + unit, 0.7f);
                 ly += px * 0.8f;
             }
