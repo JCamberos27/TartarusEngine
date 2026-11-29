@@ -273,6 +273,17 @@ void TestFootContactSole() {
     const std::vector<Interval> iv = StepIntervals(st, &rec);
     CHECK(!iv.empty() && std::fabs(iv.back().Meters - stride * 0.5f) < 0.06f);
     CHECK(FindShortSteps(iv, 0.0f).Count == 0);
+
+    // A foot under the ground for a moment (a teleport's body catching up 40 cm below, a crouch's first frames) doesn't
+    // teach the flat pose: standing flat again, it's down from the third frame. (It used to read up for 30-40 s.)
+    FootContact still;
+    const RolledFoot flat = RollFoot(0.3f, cycle, stride);
+    for (int i = 0; i < 30; ++i) still.Step(flat.Ankle, flat.Ball, 0.0f, dt);
+    for (int i = 0; i < 10; ++i) still.Step(flat.Ankle - glm::vec3(0.0f, 0.4f, 0.0f), flat.Ball - glm::vec3(0.0f, 0.4f, 0.0f), 0.0f, dt);
+    FootContact::Result back;
+    for (int i = 0; i < 3; ++i) back = still.Step(flat.Ankle, flat.Ball, 0.0f, dt);
+    CHECK(back.Planted);
+    CHECK(std::fabs(back.Sole) < 0.005f);
 }
 
 void TestShortSteps() {

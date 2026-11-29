@@ -101,8 +101,19 @@ Flights WalkFlights(const Recorder& r, std::size_t from, std::size_t to) {
 FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& ball, float ground, float dt) {
     Result r;
     const float h = ankle.y - ground, hb = ball.y - ground;
-    m_AnkleFloor = m_Have ? std::min(m_AnkleFloor + 0.01f * dt, h) : h;
-    m_BallFloor = m_Have ? std::min(m_BallFloor + 0.01f * dt, hb) : hb;
+    // The flat pose is learnt only from a foot over the ground: one under it (a crouch's first frames, a teleport's body
+    // catching up, a lower stair) would drag the floors down, and at 1 cm/s they took 30-40 s to come back - every foot
+    // read as up meanwhile.
+    const bool overGround = h > kFloorAnkleMin && hb > -kSoleContact;
+    if (m_HaveFloor) {
+        m_AnkleFloor += 0.01f * dt;
+        m_BallFloor += 0.01f * dt;
+    }
+    if (overGround) {
+        m_AnkleFloor = m_HaveFloor ? std::min(m_AnkleFloor, h) : h;
+        m_BallFloor = m_HaveFloor ? std::min(m_BallFloor, hb) : hb;
+        m_HaveFloor = true;
+    }
     const glm::vec2 at(ankle.x, ankle.z), atBall(ball.x, ball.z);
     const bool had = m_Have && dt > 0.0f;
     // The foot's own speed over the ground (the slower of the ankle and the ball): a swing.
@@ -119,7 +130,7 @@ FootContact::Result FootContact::Step(const glm::vec3& ankle, const glm::vec3& b
     m_Toe = ball;
     const glm::vec3 d = ball - ankle;
     const float L = glm::length(d);
-    if (L > 0.03f) {
+    if (L > 0.03f && m_HaveFloor) {
         const float s = std::clamp((m_AnkleFloor - m_BallFloor) / L, -0.95f, 0.95f), c = std::sqrt(1.0f - s * s);
         auto coords = [&](const glm::vec2& v) { return glm::vec2(v.x * c - v.y * s, -v.x * s - v.y * c); }; // (along f, along n)
         const glm::vec2 heel = coords(glm::vec2(-kHeelBack, -m_AnkleFloor)), toe = coords(glm::vec2(L * c + kToeAhead, -m_AnkleFloor));

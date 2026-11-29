@@ -142,7 +142,7 @@ ShortSteps FindShortSteps(const std::vector<Interval>& gaps, float since); // (R
 // rolls onto the toe tip with the ball joint ~4 cm up - an ankle-or-ball rule reads both as off the ground (a walk with
 // both feet "up" 8-11 frames a step). The heel (kHeelBack behind the ankle) and the toe tip (kToeAhead past the ball) are
 // placed on the ground as the foot stands flat - its ankle and ball at their lowest (each its own floor, creeping up
-// 1 cm/s) - and ride the ankle-ball line rigidly from there. Down: the lower of the two within kSoleContact of the ground
+// 1 cm/s, learnt only while the foot is over the ground: kFloorAnkleMin, the ball above -kSoleContact) - and ride the ankle-ball line rigidly from there. Down: the lower of the two within kSoleContact of the ground
 // for 3 frames, or low (kStillHeight) and nearly still (kStillSpeed: a jog's forefoot plant); never while the contact point
 // (the lower of the two) moves faster than kPlantSpeed over the ground (a swing passing low). The foot's own speed (the
 // slower of the ankle and the ball) over kSwingSpeed is a swing.
@@ -151,6 +151,7 @@ public:
     static constexpr float kHeelBack = 0.03f, kToeAhead = 0.05f, kSoleContact = 0.02f;
     static constexpr float kStillHeight = 0.06f, kStillSpeed = 0.3f;
     static constexpr float kPlantSpeed = 0.8f; // m/s, the contact point (the lower of heel and toe tip): a planted one stays put
+    static constexpr float kFloorAnkleMin = 0.04f; // m: an ankle lower than this is under the ground, not a flat foot (~7-9 cm)
     struct Result {
         bool Planted = false, Swinging = false;
         float Sole = 0.0f;  // m: the sole's lowest point (heel or toe tip) over the ground
@@ -163,7 +164,7 @@ public:
     glm::vec3 Toe() const { return m_Toe; }
 
 private:
-    bool m_Have = false;
+    bool m_Have = false, m_HaveFloor = false;
     float m_AnkleFloor = 0.0f, m_BallFloor = 0.0f; // the ankle's and the ball's lowest over the ground (creeping up)
     glm::vec2 m_Prev{0.0f}, m_PrevBall{0.0f};
     glm::vec2 m_PrevHeel{0.0f}, m_PrevToe{0.0f}; // last frame's sole points (the contact point's speed)
