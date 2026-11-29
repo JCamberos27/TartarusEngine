@@ -11,7 +11,19 @@ body from outside. Code: `src/Game/AnimDebug/`.
 | F10 | Overlay on / off (kept in the editor settings, `animOverlay`) |
 | Shift+F10 | Camera: first person, third person chase, third person feet (`animCamera`) |
 
-Both are in the Shortcuts Manager (`anim.overlay`, `anim.camera`). F7 was taken (Look).
+Paused (the toolbar's Pause), with the overlay on - the rewind:
+
+| Key | What |
+|---|---|
+| Left / Right | One frame back / forward (held, they repeat after 0.35 s, 30 a second) |
+| Shift+Left / Shift+Right | Ten frames |
+| Home / End | The oldest / the newest frame |
+| Drag on the timelines | The cursor follows the mouse |
+| Right drag over the view | Third person: the camera orbits the body (round it, and up and down) |
+
+The keys act while the mouse is over the Game view or the game has the input, so an editor panel keeps its arrows. All
+are in the Shortcuts Manager (`anim.overlay`, `anim.camera`, `anim.back`, `anim.forward`, `anim.back10`, `anim.forward10`,
+`anim.oldest`, `anim.newest`). F7 was taken (Look).
 
 ## What it shows
 
@@ -61,13 +73,29 @@ The cameras look at the world copy of the body (the world twins and the world gu
 front right. Both ease after the body. Neither comes within 0.9 m of the capsule's axis: a wall between the body and the
 camera pulls it in, and where that would come closer it rises over the body, looking down.
 
+## Rewind
+
+Paused, a yellow cursor runs down the band with how far back it is (`-1.17 s`); the window follows it (it stays in the
+window's middle half), the readings on the right are the cursor's frame and the window round it, and the body stands as it
+was drawn then - the pieces, their world twins, the arms and both guns (`AnimDebug::PoseRing`), so the third-person camera
+(which jumps to that frame's feet) shows that frame's pose from any side. Resume or Step and the live pose is put back
+first: the game carries on from where it was paused. A frame recorded while the overlay was off has no pose (the keys row
+says so) and the body stays as it is.
+
+The pose ring keeps each posed model's local pose and each entity's transform for every recorded frame. A body is ~23
+models of ~355 nodes, but only ~80 of a model's nodes move off its bind pose and models on one skeleton share values, so
+each pose is stored as the nodes that differ from a reference (the earlier model sharing the most by node name, or its own
+bind pose): ~450-770 nodes a frame of ~7000, 45-70 MB for 1440 frames.
+
 ## Recording and cost
 
 `AnimDebug::Recorder` keeps the last 1440 frames (10 s at 144 fps) of plain data, allocated once; a frame is a copy of
 the numbers `BodyDebug::Info()` already holds plus the matcher's frame and search. With the overlay off nothing is recorded
 or drawn and the game view keeps the player's camera, except that `animAlwaysRecord` (on by default) keeps recording so
 the last 10 s are there when the overlay comes on. The capture costs under 10 us a frame (the testbed course: mean 6.5-10 us,
-worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is 236 KB.
+worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is 236 KB. The body's poses (the rewind) are
+recorded only while the overlay is on: ~50-60 us a frame more (reading ~23 poses), 45-70 MB.
 
 For harness runs: `TARTARUS_ANIM_OVERLAY=on|rec|off` and `TARTARUS_ANIM_CAM=fp|chase|feet` override the settings for the
-run, and with `TARTARUS_ANIM_OVERLAY` set the capture's and the draw's cost print every 1200 frames (`[AnimDebug]`).
+run, and with `TARTARUS_ANIM_OVERLAY` set the capture's and the draw's cost print every 1200 frames (`[AnimDebug]`, with
+the pose ring's size, nodes a frame and push time).
