@@ -217,6 +217,19 @@ void MotionDatabase::Index() {
             if (Gait(i) != MotionLabel::Idle) continue;
             m_IdleRunway[i] = (std::uint16_t)(k + 1 < clip.Count ? std::min<int>(65535, m_IdleRunway[i + 1] + 1) : 1);
         }
+    // The settle: 0 on a stretch of at least kSettleRun Idle frames (all of it, its last frames too), and back from there
+    // how many frames until one starts.
+    m_SettleIn.assign(n, 65535);
+    for (const auto& clip : m_Stream.Clips()) {
+        for (std::uint32_t k = 0; k < clip.Count; ++k) {
+            const std::uint32_t i = clip.First + k;
+            if (m_IdleRunway[i] >= kSettleRun || (k > 0 && m_IdleRunway[i] > 0 && m_SettleIn[i - 1] == 0)) m_SettleIn[i] = 0;
+        }
+        for (std::uint32_t k = clip.Count; k-- > 1;) {
+            const std::uint32_t i = clip.First + k - 1;
+            if (m_SettleIn[i] != 0 && m_SettleIn[i + 1] < 65535) m_SettleIn[i] = (std::uint16_t)(m_SettleIn[i + 1] + 1);
+        }
+    }
 
 
     // Boxes: blocks of 16 and 64 frames over the whole database (a block may straddle two clips; the bounds stay valid).
@@ -320,5 +333,5 @@ std::array<float, MotionDatabase::kDims> MotionDatabase::Normalized(std::uint32_
 
 size_t MotionDatabase::FeatureBytes() const {
     return m_Feat.Bytes() + (m_Small.size() + m_Large.size()) * sizeof(Box) + m_ClipOf.size() * sizeof(int) +
-           (m_Runway.size() + m_IdleRunway.size()) * sizeof(std::uint16_t);
+           (m_Runway.size() + m_IdleRunway.size() + m_SettleIn.size()) * sizeof(std::uint16_t);
 }

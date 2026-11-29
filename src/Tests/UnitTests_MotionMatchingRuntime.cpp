@@ -1284,6 +1284,39 @@ void TestSearchableDataReportSynthetic() {
     CheckSearchableReport(db, 0);
 }
 
+// The settle (frames until a stretch of kSettleRun Idle frames) and the quick stops' filter on it (runs on CI).
+void TestSettleIn() {
+    std::vector<TakeSpec> takes;
+    takes.push_back({"Walk", "walk", 300, 1.3f});
+    TakeSpec stop{"Walk_Stop", "walk", 400, 1.3f}; // a walk that slows to a stand by its end
+    stop.SpeedEnd = 0.0f;
+    takes.push_back(stop);
+    MotionDatabase db;
+    CHECK(Adopt(db, Build(takes)));
+    const auto& walk = db.Clip(0);
+    const auto& slow = db.Clip(1);
+    // A take that never stands: never settles.
+    bool never = true;
+    for (std::uint32_t k = 0; k < walk.Count; ++k) never = never && db.SettleIn(walk.First + k) == 65535;
+    CHECK(never);
+    // A stop: its standing tail is 0 to the last frame; before it, the frames count down to it.
+    std::uint32_t settle = slow.Count;
+    for (std::uint32_t k = 0; k < slow.Count; ++k)
+        if (db.SettleIn(slow.First + k) == 0) { settle = k; break; }
+    CHECK(settle > 0 && settle + MotionDatabase::kSettleRun <= slow.Count);
+    bool counts = true;
+    for (std::uint32_t k = 0; k < slow.Count; ++k)
+        counts = counts && db.SettleIn(slow.First + k) == (k < settle ? settle - k : 0u);
+    CHECK(counts);
+    // The search honours MaxSettle (the boxes as brute force), the playing frame too: a cruising one doesn't pass.
+    MotionSearchParams p;
+    p.MaxSettle = 18;
+    float q[27];
+    FrameQuery(db, slow.First + 20, q);
+    const MotionSearchResult a = MotionSearch::Search(db, q, p, slow.First + 20), b = MotionSearch::SearchBrute(db, q, p, slow.First + 20);
+    CHECK(a.Frame >= 0 && a.Frame == b.Frame && db.SettleIn((std::uint32_t)a.Frame) <= 18 && a.CurrentCost < 0.0f);
+}
+
 // The idle runway (frames until the gait leaves Idle) and the idle-take check, on takes made for it (runs on CI).
 void TestIdleRunway() {
     std::vector<TakeSpec> takes;
@@ -1942,6 +1975,7 @@ void RegisterMotionMatchingRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Motion matching: cooked database search", TestCookedDatabaseSearch});
     tests.push_back({"Motion matching: searchable data report (synthetic)", TestSearchableDataReportSynthetic});
     tests.push_back({"Motion matching: idle runway", TestIdleRunway});
+    tests.push_back({"Motion matching: settle (quick stops)", TestSettleIn});
     tests.push_back({"Motion matching: searchable data report", TestSearchableDataReport});
     tests.push_back({"Motion matching: glitch scan (|dot| test == angle test)", TestGlitchScanMatchesAngle});
     tests.push_back({"Motion matching: the head and neck's own glitch limit", TestHeadGlitchLimit});

@@ -91,6 +91,10 @@ struct Skip {
     }
 };
 
+inline bool SettlesInTime(const MotionDatabase& db, std::uint32_t i, const MotionSearchParams& p) {
+    return p.MaxSettle < 0 || db.SettleIn(i) <= p.MaxSettle;
+}
+
 MotionSearchResult Start(const MotionDatabase& db, const float* query, const MotionSearchParams& p, std::int64_t current) {
     MotionSearchResult r;
     r.Cost = kInf;
@@ -120,7 +124,7 @@ void MotionSearch::BuildQuery(const MotionDatabase& db, const float* poseRaw15, 
 }
 
 float MotionSearch::Cost(const MotionDatabase& db, const float* query, std::uint32_t frame, const MotionSearchParams& p) {
-    if (frame >= db.FrameCount() || !Passes(db.Flags(frame), p) || !PassesStyle(db.Style(frame), p)) return kInf;
+    if (frame >= db.FrameCount() || !Passes(db.Flags(frame), p) || !PassesStyle(db.Style(frame), p) || !SettlesInTime(db, frame, p)) return kInf;
     const QuantQuery q(db, query, p);
     return Distance(q, db.Quantized(frame), kInf) + GaitCost(p, db.Gait(frame));
 }
@@ -131,7 +135,7 @@ MotionSearchResult MotionSearch::SearchBrute(const MotionDatabase& db, const flo
     const QuantQuery q(db, query, p);
     const Skip skip(db, current, p);
     for (std::uint32_t i = 0; i < db.FrameCount(); ++i) {
-        if (skip(i) || !Passes(db.Flags(i), p) || !PassesStyle(db.Style(i), p) || db.Runway(i) < p.MinRunway || db.IdleRunway(i) < p.MinIdleRunway) continue;
+        if (skip(i) || !Passes(db.Flags(i), p) || !PassesStyle(db.Style(i), p) || db.Runway(i) < p.MinRunway || db.IdleRunway(i) < p.MinIdleRunway || !SettlesInTime(db, i, p)) continue;
         ++r.FramesScored;
         const float c = Distance(q, db.Quantized(i), kInf) + GaitCost(p, db.Gait(i)) + p.TransitionCost;
         if (c < r.Cost) {
@@ -164,7 +168,7 @@ MotionSearchResult MotionSearch::Search(const MotionDatabase& db, const float* q
             const std::uint32_t from = (std::uint32_t)S * MotionDatabase::kSmallBox;
             const std::uint32_t to = std::min(n, from + (std::uint32_t)MotionDatabase::kSmallBox);
             for (std::uint32_t i = from; i < to; ++i) {
-                if (skip(i) || !Passes(db.Flags(i), p) || !PassesStyle(db.Style(i), p) || db.Runway(i) < p.MinRunway || db.IdleRunway(i) < p.MinIdleRunway) continue;
+                if (skip(i) || !Passes(db.Flags(i), p) || !PassesStyle(db.Style(i), p) || db.Runway(i) < p.MinRunway || db.IdleRunway(i) < p.MinIdleRunway || !SettlesInTime(db, i, p)) continue;
                 ++r.FramesScored;
                 const float d = Distance(q, db.Quantized(i), r.Cost);
                 if (d >= r.Cost) continue; // (the extra costs are >= 0)
