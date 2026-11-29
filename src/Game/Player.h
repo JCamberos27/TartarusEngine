@@ -22,6 +22,8 @@ public:
     float EyeHeight = 1.6f;
     float MoveSpeed = 6.0f;
     float SprintMultiplier = 1.6f;
+    // Off: the player cannot jump at all (the Jump key does nothing). The test harness turns it on to drive its jump legs.
+    bool JumpEnabled = false;
     float JumpSpeed = 5.5f;
     float Gravity = -18.0f;
     bool Grounded = false;

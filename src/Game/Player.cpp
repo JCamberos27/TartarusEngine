@@ -32,7 +32,7 @@ void Player::Update(float dt, bool readInput) {
     const bool sprintPressed = !ScriptedMove && readInput && InputMap::GetButtonDown("Sprint");
     const bool crouchKey = ScriptedMove ? ScriptCrouch : (readInput && InputMap::GetButton("Crouch"));
     const bool walkKey = ScriptedMove ? ScriptWalk : (readInput && InputMap::GetButton("Walk"));
-    const bool jumpDown = ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump"));
+    const bool jumpDown = JumpEnabled && (ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump")));
     LookDeltaInput = glm::vec2(0);
     YawDropped = 0.0f;
     if (readInput) {
