@@ -72,10 +72,6 @@ private:
         bool Identity = false;
     };
     const NodeMap& NameMap(const Model* m, const Model* ref);
-    // The values `pose` is stored against: `refPose` itself (an identity map) or the bind pose (no ref), else gathered by
-    // name into `scratch`.
-    static const LocalTRS* Base(const NodeMap& map, const std::vector<LocalTRS>* refPose, const std::vector<LocalTRS>& bind,
-                                std::vector<LocalTRS>& scratch);
     const std::vector<LocalTRS>& Bind(const Model* m);
     // What `m`'s node `n` is stored against: `ref`'s same-named node, else its bind value.
     static const LocalTRS& Expected(int n, const NodeMap& map, const std::vector<LocalTRS>* refPose,
@@ -94,7 +90,6 @@ private:
         }
     };
     std::unordered_map<std::pair<const Model*, const Model*>, NodeMap, PairHash> m_Maps;
-    std::vector<LocalTRS> m_Base; // Push's scratch: a pose's reference values gathered by name
     std::unordered_map<const Model*, std::vector<LocalTRS>> m_Binds;
     std::vector<const Model*> m_Models, m_RefModels; // Push's scratch: this frame's posed models; the list m_RefOf is for
     std::vector<int> m_RefOf, m_ItemOf;

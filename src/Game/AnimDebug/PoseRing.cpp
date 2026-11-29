@@ -49,18 +49,6 @@ const PoseRing::NodeMap& PoseRing::NameMap(const Model* m, const Model* ref) {
     return map;
 }
 
-const LocalTRS* PoseRing::Base(const NodeMap& map, const std::vector<LocalTRS>* refPose, const std::vector<LocalTRS>& bind,
-                               std::vector<LocalTRS>& scratch) {
-    if (!refPose) return bind.data();
-    if (map.Identity && refPose->size() == bind.size()) return refPose->data();
-    scratch.resize(bind.size());
-    for (std::size_t n = 0; n < bind.size(); ++n) {
-        const int p = map.Idx[n];
-        scratch[n] = p >= 0 && p < (int)refPose->size() ? (*refPose)[(std::size_t)p] : bind[n];
-    }
-    return scratch.data();
-}
-
 const std::vector<LocalTRS>& PoseRing::Bind(const Model* m) {
     auto [it, made] = m_Binds.try_emplace(m);
     if (made || it->second.size() != (std::size_t)m->NodeCount()) m->BindLocalPose(it->second);
@@ -192,7 +180,7 @@ bool PoseRing::Apply(entt::registry& reg, std::size_t i) {
 }
 
 std::size_t PoseRing::Bytes() const {
-    std::size_t b = m_Ring.capacity() * sizeof(Frame) + m_Base.capacity() * sizeof(LocalTRS);
+    std::size_t b = m_Ring.capacity() * sizeof(Frame);
     for (const auto& v : m_Recon) b += v.capacity() * sizeof(LocalTRS);
     for (const Frame& f : m_Ring) b += f.Items.capacity() * sizeof(Item) + f.Nodes.capacity() * sizeof(Node);
     for (const auto& [k, v] : m_Maps) b += v.Idx.capacity() * sizeof(int);
