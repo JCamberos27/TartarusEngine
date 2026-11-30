@@ -316,6 +316,13 @@ void BuildDefaultTable() {
     Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
     Register("anim.overlay",      "Animation Debug Overlay",      Ctx_App, K(ImGuiKey_F10));
     Register("anim.camera",       "Animation Debug: Next Camera", Ctx_App, Sk(ImGuiKey_F10));
+    // Paused, with the overlay on: step through the recording (held, they repeat).
+    Register("anim.back",         "Animation Debug: Frame Back",       Ctx_App, K(ImGuiKey_LeftArrow));
+    Register("anim.forward",      "Animation Debug: Frame Forward",    Ctx_App, K(ImGuiKey_RightArrow));
+    Register("anim.back10",       "Animation Debug: 10 Frames Back",   Ctx_App, Sk(ImGuiKey_LeftArrow));
+    Register("anim.forward10",    "Animation Debug: 10 Frames Forward", Ctx_App, Sk(ImGuiKey_RightArrow));
+    Register("anim.oldest",       "Animation Debug: Oldest Frame",     Ctx_App, K(ImGuiKey_Home));
+    Register("anim.newest",       "Animation Debug: Newest Frame",     Ctx_App, K(ImGuiKey_End));
     // Moved off the F-row: no default key, still in their menus and rebindable.
     Register("window.fullscreen", "Toggle Window Fullscreen",     Ctx_App, Chord{});
     Register("physics.overlay",   "Toggle Physics Debug Overlay", Ctx_App, Chord{});
@@ -663,18 +670,23 @@ int GlfwKeyFromImGui(ImGuiKey k) {
 }
 } // namespace
 
-bool TriggeredGlfw(const char* id) {
+namespace {
+bool GlfwChord(const char* id, bool held) {
     Shortcut* s = FindMut(id ? std::string_view(id) : std::string_view());
     if (!s || !s->Current.IsBound()) return false;
     const Chord& c = s->Current; // sequences never reach this path; the prefix half is ignored
     const int gk = GlfwKeyFromImGui(c.Key);
-    if (gk < 0 || !Input::IsKeyPressed(gk)) return false;
+    if (gk < 0 || !(held ? Input::IsKeyDown(gk) : Input::IsKeyPressed(gk))) return false;
     const bool ctrl  = Input::IsKeyDown(GLFW_KEY_LEFT_CONTROL) || Input::IsKeyDown(GLFW_KEY_RIGHT_CONTROL);
     const bool shift = Input::IsKeyDown(GLFW_KEY_LEFT_SHIFT)   || Input::IsKeyDown(GLFW_KEY_RIGHT_SHIFT);
     const bool alt   = Input::IsKeyDown(GLFW_KEY_LEFT_ALT)     || Input::IsKeyDown(GLFW_KEY_RIGHT_ALT);
     const bool super = Input::IsKeyDown(GLFW_KEY_LEFT_SUPER)   || Input::IsKeyDown(GLFW_KEY_RIGHT_SUPER); // #141
     return ctrl == c.Ctrl && shift == c.Shift && alt == c.Alt && super == c.Super;
 }
+} // namespace
+
+bool TriggeredGlfw(const char* id) { return GlfwChord(id, false); }
+bool HeldGlfw(const char* id) { return GlfwChord(id, true); }
 
 bool GlfwCanTrigger(const Chord& c) {
     return !c.HasPrefix() && (!c.IsBound() || GlfwKeyFromImGui(c.Key) >= 0);

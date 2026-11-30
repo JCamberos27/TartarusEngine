@@ -133,6 +133,13 @@ public:
     bool MotionStale() const { return m_Mm.Stale(); }
     // The motion matching pose source, read only (the animation debug overlay reads the matcher's frame and searches).
     const FirstPersonBodyMotion& Motion() const { return m_Mm; }
+    // The entities the body places each frame - its root, its pieces and their world twins - appended to `out`, read only
+    // (the animation debug overlay's rewind records them as drawn and, paused, puts a recorded frame back).
+    void PlacedEntities(std::vector<entt::entity>& out) const {
+        out.push_back(m_Body);
+        out.insert(out.end(), m_Pieces.begin(), m_Pieces.end());
+        out.insert(out.end(), m_Twins.begin(), m_Twins.end());
+    }
     // The rig's name for a standard bone (the Bone Map; the standard name when unmapped).
     const std::string& Bone(const std::string& standard) const { return FPBody::MappedBone(m_BoneMap, standard); }
     void Stop(World& world);
