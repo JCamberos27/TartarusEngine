@@ -236,6 +236,12 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx) : 
         if (opt.npcTestMode && opt.smokeScenesDirArg.empty() && (opt.npcTestScenario == "testbed" || opt.npcTestScenario == "mmplayer" || opt.npcTestScenario == "mmstress" ||
                                                                opt.npcTestScenario == "combos"))
             m_ScenePaths.assign(1, ProjectPaths::Resolve("scenes/AnimTestbed.json"));
+        // animreplay: the saved moment's own scene (none found: no scene, and the run fails below).
+        if (opt.npcTestMode && opt.smokeScenesDirArg.empty() && opt.npcTestScenario == "animreplay") {
+            const std::string scene = NpcTest::AnimReplayScene();
+            if (scene.empty()) m_ScenePaths.clear();
+            else m_ScenePaths.assign(1, scene);
+        }
         if (const std::string scene = Env::Str(Env::Var::NpcTestScene); opt.npcTestMode && !scene.empty()) { // e.g. doors in the Forest
             // A test scene (tests/scenes/) by that name first, else the project's scenes/.
             const std::string test = EnginePaths::Resolve("tests/scenes/" + scene + ".json");

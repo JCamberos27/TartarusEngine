@@ -97,6 +97,10 @@ public:
     bool ThirdPerson() const { return m_Cam != CamMode::FirstPerson && m_HaveBody; }
     // The overlay over the Game view's image rect (ImGui foreground), while on.
     void Draw(ImVec2 min, ImVec2 max) const;
+    // Ctrl+F10: the recording, the input with it, saved to MomentsDir() as MomentFileName(now) (AnimMoment.h) for a session
+    // to replay (--npc-test animreplay). `path` gets the file; false with `error` set when nothing was recorded (the
+    // overlay and Always Record off) or the file couldn't be written.
+    bool SaveMoment(const std::string& scene, const std::string& build, std::string& path, std::string& error) const;
 
     // --- The rewind (paused Play, the overlay on) -------------------------------------------------------------------------
     // What the keys and the mouse did this frame (App fills it before the frame's simulation).

@@ -1,4 +1,5 @@
 #include "AnimDebugSession.h"
+#include "AnimMoment.h"
 
 #include "BodyDebugDraw.h"
 #include "FirstPersonBodyContract.h" // FPBody::kBoneFoot / kBoneBall
@@ -16,6 +17,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
+#include <filesystem>
 
 namespace AnimDebug {
 
@@ -193,6 +196,19 @@ void Session::Capture(const World& world, const FirstPersonBody& body, const Fir
     m_CaptureN = m_DrawN = 0;
 }
 
+bool Session::SaveMoment(const std::string& scene, const std::string& build, std::string& path, std::string& error) const {
+    path.clear();
+    if (m_Rec.Empty()) {
+        error = "nothing recorded (F10 on, or Always Record)";
+        return false;
+    }
+    const std::time_t now = std::time(nullptr);
+    const std::string at = (std::filesystem::u8path(MomentsDir()) / MomentFileName(now)).u8string();
+    if (!AnimDebug::SaveMoment(at, MomentOf(m_Rec, scene, build, now), &error)) return false;
+    path = at;
+    return true;
+}
+
 void Session::Draw(ImVec2 min, ImVec2 max) const {
     if (!m_Timings) { DrawOverlay(min, max); return; }
     const auto t0 = std::chrono::steady_clock::now();
@@ -231,6 +247,16 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     f.EyeRoll = player.Cam.Roll;
     f.EyeFov = player.Cam.Fov;
     const bool armed = presentation.IsActive() && presentation.IsEquipped();
+    // The input (a saved moment replays it).
+    const Player::InputRead& in = player.LastInput;
+    f.InMove = in.Move;
+    f.InYaw = in.Yaw;
+    f.InPitch = in.Pitch;
+    f.InKeys = (std::uint8_t)((in.Sprint ? kKeySprint : 0) | (player.SprintHeld ? kKeyRun : 0) | (in.Crouch ? kKeyCrouch : 0) |
+                              (in.Walk ? kKeyWalk : 0) | (in.Jump ? kKeyJump : 0) | (player.AimHeld ? kKeyAim : 0) |
+                              (armed ? kKeyArmed : 0));
+    f.Velocity = player.Velocity;
+    f.WeaponSlot = presentation.IsActive() ? (std::int8_t)std::clamp(presentation.Slot(), -1, 127) : (std::int8_t)-1;
     std::uint16_t flags = 0;
     if (glm::length(player.MoveInput) > 0.1f) flags |= kMoving;
     if (player.Sprinting) flags |= kSprint;

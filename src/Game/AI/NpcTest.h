@@ -74,6 +74,10 @@ class World;
 //   combos   the weapon combo matrix (NpcTest_Combos.cpp, AnimTestbed.json's open ground): every (weapon, action, movement
 //            state) cell from the fresh body, measured with the first- and third-person jank meters, one "[Combo] ROW" line
 //            each (tools/combo_matrix.py makes the table); TARTARUS_COMBOS / _CELLS pick the cells, _CLIPS records the flagged ones
+//   animreplay a saved moment (the animation debug overlay's Ctrl+F10; TARTARUS_ANIM_REPLAY=<file>) played again in its own
+//            scene (NpcTest_AnimReplay.cpp): the player put where it stood, then fed the recorded input frame by frame at the
+//            recorded steps; prints the recording's readings next to the replay's and how far the replay strays from it.
+//            TARTARUS_ANIM_CAM=chase|feet + NPC_TEST_RECORD: the third-person video (tools/anim_replay.py does both cams)
 class NpcTest {
 public:
     explicit NpcTest(const std::string& scenario);
@@ -101,11 +105,17 @@ public:
     // Where a scenario's trace.csv goes: NPC_TEST_TRACE=<dir> (the trace alone, no frames - fast), else NPC_TEST_RECORD's.
     const std::string& TraceDir() const { return m_TraceDir; }
     int RecordStep() const; // 1: every frame (the muzzle flame, the matcher's poses), else 2
+    // NPC_TEST_RECORD takes this frame at all (animreplay: only the moment's own frames, one image each).
+    bool RecordsThisFrame() const;
     // Where to put the Scene view (false = leave it).
     bool SceneCamera(glm::vec3& pos, float& yaw, float& pitch) const;
     // The player's trigger this frame (the host feeds it to the weapon).
     bool Firing() const { return m_Firing; }
-    bool Aiming() const { return !m_Target.empty(); }   // sights up (rounds go where the view looks)
+    bool Aiming() const { return !m_Target.empty() || m_RpAim; } // sights up (rounds go where the view looks)
+    // The game step this frame (s): 1/60, or the recorded step of the frame a replay (animreplay) feeds next.
+    float StepDt() const;
+    // animreplay: the moment's scene (TARTARUS_ANIM_REPLAY's header; empty: none or unreadable), for the host to load.
+    static std::string AnimReplayScene();
     bool WantsReload() const { return m_Reload; }
     // A weapon action trigger this frame (Inspect, MagCheck, Melee); the host applies it after the weapon's Update.
     const std::string& Action() const { return m_Action; }
@@ -215,6 +225,14 @@ private:
     // table, then a Quantum body driven by MotionMatcher through a scripted walk/jog/run/crouch course with debug draw
     static float MmDbSeconds();
     void MmDbDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    // animreplay (NpcTest_AnimReplay.cpp): a saved moment played again
+    void AnimReplayStart();
+    void AnimReplayDrive(Player& player, FirstPersonPresentation& weapon, float dt);
+    void AnimReplayAfter();
+    void AnimReplayReport();
+    struct AnimReplay;
+    std::shared_ptr<AnimReplay> m_Rp;
+    bool m_RpAim = false; // the recorded frame's sights (Aiming)
     void MmDb(World& world);
     void MmDbOffline();
     void MmDbLines(std::vector<float>& out) const;

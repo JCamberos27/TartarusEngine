@@ -10,6 +10,7 @@ body from outside. Code: `src/Game/AnimDebug/`.
 |---|---|
 | F10 | Overlay on / off (kept in the editor settings, `animOverlay`) |
 | Shift+F10 | Camera: first person, third person chase, third person feet (`animCamera`) |
+| Ctrl+F10 | Save the moment: the last 10 s, with the input, to a file a session can replay (see Saved moments) |
 
 Paused (the toolbar's Pause), with the overlay on - the rewind:
 
@@ -22,8 +23,8 @@ Paused (the toolbar's Pause), with the overlay on - the rewind:
 | Right drag over the view | Third person: the camera orbits the body (round it, and up and down) |
 
 The keys act while the mouse is over the Game view or the game has the input, so an editor panel keeps its arrows. All
-are in the Shortcuts Manager (`anim.overlay`, `anim.camera`, `anim.back`, `anim.forward`, `anim.back10`, `anim.forward10`,
-`anim.oldest`, `anim.newest`). F7 was taken (Look).
+are in the Shortcuts Manager (`anim.overlay`, `anim.camera`, `anim.save`, `anim.back`, `anim.forward`, `anim.back10`,
+`anim.forward10`, `anim.oldest`, `anim.newest`). F7 was taken (Look).
 
 ## What it shows
 
@@ -92,12 +93,46 @@ bind pose): ~450-770 nodes a frame of ~7000, 45-70 MB for 1440 frames.
 ## Recording and cost
 
 `AnimDebug::Recorder` keeps the last 1440 frames (10 s at 144 fps) of plain data, allocated once; a frame is a copy of
-the numbers `BodyDebug::Info()` already holds plus the matcher's frame and search. With the overlay off nothing is recorded
+the numbers `BodyDebug::Info()` already holds plus the matcher's frame and search, and the player's input (below). With the overlay off nothing is recorded
 or drawn and the game view keeps the player's camera, except that `animAlwaysRecord` (on by default) keeps recording so
 the last 10 s are there when the overlay comes on. The capture costs under 10 us a frame (the testbed course: mean 6.5-10 us,
-worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is 236 KB. The body's poses (the rewind) are
+worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is ~290 KB (with the input; 236 KB before it). The body's poses (the rewind) are
 recorded only while the overlay is on: ~50-60 us a frame more (reading ~23 poses), 45-70 MB.
 
 For harness runs: `TARTARUS_ANIM_OVERLAY=on|rec|off` and `TARTARUS_ANIM_CAM=fp|chase|feet` override the settings for the
 run, and with `TARTARUS_ANIM_OVERLAY` set the capture's and the draw's cost print every 1200 frames (`[AnimDebug]`, with
 the pose ring's size, nodes a frame and push time).
+
+## Saved moments
+
+Ctrl+F10 in Play writes the recording's last 10 s to `%LOCALAPPDATA%\TartarusEngine\AnimMoments\moment_YYYYMMDD_HHMMSS.tanim`
+(the key row shows the name; the log prints the path). It works whenever something was recorded - the overlay on, or
+Always Record. Each frame carries, besides the readings, the player's input as `Player::Update` read it (`Player::LastInput`:
+the move axes, Sprint / Crouch / Walk / Jump, the sprint under way, the sights) and the look it ended with before the
+weapon's kick, the capsule's velocity and the gun's slot. The file (`AnimDebug::Moment`, `AnimMoment.h`) is the frames as
+they are in memory behind a header (the scene, when, the build's git describe); a build whose `Frame` differs refuses it
+(version and frame size are checked) instead of misreading it.
+
+A session replays one with
+
+    python tools/anim_replay.py b/Release/TartarusEngine.exe <moment.tanim>
+
+which runs `--npc-test animreplay` (`TARTARUS_ANIM_REPLAY=<file>`) once per camera (chase and feet), hidden and muted,
+in the moment's own scene, and prints:
+
+    [AnimReplay] readings from 1.0 s:
+    [AnimReplay] recorded  steps 17 (L 9 R 8), re-plants 4, walk flights 6 ..., worst slide 1.8 cm (L), jumps 1.80/s, flicker ...
+    [AnimReplay] replayed  steps 17 (L 8 R 9), ...
+    [AnimReplay] apart (from 1.0 s, 539 frames): capsule feet mean 0.0 cm, worst 0.0 cm; foot bones worst ...; same take 55%; ...
+
+and makes one video in the comparison format (`anim_replay/<moment>/<moment>_replay.mp4`: the chase camera over the feet
+camera, labelled, a clock, real speed then 0.25x, 60 fps), with `replay.csv` next to each camera's frames: frame by frame,
+both capsules, both takes, both feet's plants (a run of its own writes it to `NPC_TEST_TRACE` or `NPC_TEST_RECORD`). To compare two builds, replay the same moment with each.
+
+How the replay runs: the player stands 1 s at the moment's first place, then starts there at the recorded speed with the
+body fresh, and every frame after takes the next recorded frame's input at that frame's own step (the host's step follows
+the recording, so a 144 fps moment replays at 144 fps steps). The capsule's path comes back exactly (the testbed's walk and
+jog: 0.0 cm apart). Not replayed: the trigger and the weapon's actions (reloads, inspects), and the motion the body carried
+into the moment - the replay's motion matching starts fresh, so its first search can take the other foot and the steps
+stay a half cycle off the recording's (a read of the same steps, not the same pose). `TARTARUS_ANIM_SAVE_AT=<s>` saves a
+moment once the recording reaches that time, for making one from any harness run.

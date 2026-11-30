@@ -37,6 +37,7 @@
 #include "EditorTheme.h"   // grid axis colours (GridColors)
 #include "FKeyRow.h"
 #include "AnimDebug/AnimDebugSession.h" // F10: the animation debug overlay and its third-person camera
+#include "TartarusVersion.h"            // the git describe a saved moment (Ctrl+F10) carries
 #include "Shortcuts.h" // play / window keys route through the Shortcuts Manager (#236 F)
 #include "Model.h"
 #include "SceneSerializer.h"
@@ -1321,7 +1322,8 @@ bool AppSession::Frame() {
     // (Set late in the frame, read here on the next one: the first loading frame still advances 1/60 s and the first frame
     // after the hold stays frozen. Deterministic either way.)
     static bool outfitHold = false; // set below while an outfit change's loads are in flight (harness runs): time stands still
-    const float gameDt = opt.npcTestMode ? (playing && !(npcTest && npcTest->Frozen()) && !outfitHold ? 1.0f / 60.0f : 0.0f) : Time::DeltaTime();
+    const float gameDt = opt.npcTestMode ? (playing && !(npcTest && npcTest->Frozen()) && !outfitHold ? (npcTest ? npcTest->StepDt() : 1.0f / 60.0f) : 0.0f)
+                                         : Time::DeltaTime();
     if (!playing && sprayCans.Spraying() > 0) sprayCans.Stop(); // Play ended mid-spray: the hiss stops
 
     // #158 — shader hot reload (editor and development builds; the scan itself runs at 1 Hz). Engine
@@ -1491,6 +1493,27 @@ bool AppSession::Frame() {
             EditorSettings::Save();
         }
         AnimDebug::Session& anim = AnimDebug::Session::Get();
+        // Ctrl+F10: save the moment (the last 10 s and the input with it) for a session to replay (--npc-test animreplay).
+        // TARTARUS_ANIM_SAVE_AT=<s>: once, when the recording reaches that time (a harness run's moment).
+        static const float animSaveAt = Env::Float(Env::Var::AnimSaveAt, -1.0f);
+        static bool animSavedAt = false;
+        const bool saveAtNow = animSaveAt > 0.0f && !animSavedAt && !anim.Rec().Empty() && anim.Rec().Latest().Time >= animSaveAt;
+        if (saveAtNow) animSavedAt = true;
+        if (saveAtNow || (animKeys && Shortcuts::TriggeredGlfw("anim.save"))) {
+            std::string path, error;
+            // (a harness run plays the scene it opened, not the editor's)
+            const bool harnessScene = (opt.smokeTestMode || opt.npcTestMode || opt.perfBenchMode) && !smoke.AllDone();
+            const std::string scene = ProjectPaths::Relativize(harnessScene ? smoke.CurrentPath() : editor.CurrentScenePath());
+            if (anim.SaveMoment(scene, TARTARUS_GIT_DESCRIBE, path, error)) {
+                EditorSound::Play(EditorSound::Event::DebugOn);
+                FKeyRow::Show("Ctrl+F10", "Saved", std::filesystem::u8path(path).filename().u8string().c_str());
+                std::printf("[AnimDebug] moment saved: %s\n", path.c_str());
+            } else {
+                EditorSound::Play(EditorSound::Event::DebugOff);
+                FKeyRow::Show("Ctrl+F10", "Not saved", error.c_str());
+                std::printf("[AnimDebug] moment not saved: %s\n", error.c_str());
+            }
+        }
         static bool animWasPlaying = false;
         const bool animPlay = playing && playUsesPlayer && !playerMode;
         if (animPlay && !animWasPlaying) anim.BeginPlay();
@@ -2575,7 +2598,7 @@ bool AppSession::Frame() {
         }
         // NPC_TEST_RECORD=<dir>: both views every other frame (30 fps of the fixed 60 Hz), for a video.
         const std::string recordDir = npcTest ? npcTest->RecordDir() : std::string();
-        if (npcTest && playing && !recordDir.empty()) {
+        if (npcTest && playing && !recordDir.empty() && npcTest->RecordsThisFrame()) {
             static int recordFrame = 0;
             const int recordStep = npcTest->RecordStep();
             if ((recordFrame++ % recordStep) == 0) {

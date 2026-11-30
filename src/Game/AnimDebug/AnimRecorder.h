@@ -29,6 +29,17 @@ enum FrameFlag : std::uint16_t {
     kSwingL = 1 << 12,   // each foot swinging: moving over the ground faster than kSwingSpeed
     kSwingR = 1 << 13,
 };
+// Frame::InKeys: the keys the player held (Sprint, Crouch, Walk, Aim), pressed (Jump), and the sprint under way (Run:
+// Player::SprintHeld - what a script asks for with ScriptRun).
+enum InputKey : std::uint8_t {
+    kKeySprint = 1 << 0,
+    kKeyRun = 1 << 1,
+    kKeyCrouch = 1 << 2,
+    kKeyWalk = 1 << 3,
+    kKeyJump = 1 << 4,
+    kKeyAim = 1 << 5,
+    kKeyArmed = 1 << 6, // the gun is in hand (the replay equips it)
+};
 constexpr float kSwingSpeed = 1.5f; // m/s: a step's swing (a walk's swing foot peaks ~3.7, a lifted-and-replanted one ~0.6)
 constexpr std::uint8_t kGaitWalk = 1; // MotionLabel::Walk (the clip's gait)
 
@@ -66,6 +77,13 @@ struct Frame {
     // The player's eye as the arms and the body were placed against it (the rewind views a first-person frame through it).
     glm::vec3 EyePos{0.0f};
     float EyeYaw = 0.0f, EyePitch = 0.0f, EyeRoll = 0.0f, EyeFov = 0.0f;
+    // The player's input this frame (Player::LastInput), what a saved moment replays (AnimMoment, --npc-test animreplay): the
+    // move axes, the keys (InputKey bits), and the look the player's own update ended with (before the weapon's kick).
+    glm::vec2 InMove{0.0f};
+    std::uint8_t InKeys = 0;
+    float InYaw = 0.0f, InPitch = 0.0f;
+    glm::vec3 Velocity{0.0f}; // the capsule's (world, m/s)
+    std::int8_t WeaponSlot = -1; // the gun's slot (-1: none)
 
     bool Planted(int side) const { return (Flags & (side == 0 ? kPlantedL : kPlantedR)) != 0; }
     bool Swinging(int side) const { return (Flags & (side == 0 ? kSwingL : kSwingR)) != 0; }
