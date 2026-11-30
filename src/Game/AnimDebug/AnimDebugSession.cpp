@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <type_traits>
 
 namespace AnimDebug {
 
@@ -139,6 +140,7 @@ void Session::SetCamMode(CamMode m) {
 void Session::BeginPlay() {
     if (m_Rec.Capacity() == 0) m_Rec.Reserve(Recorder::kDefaultCapacity);
     if (m_Poses.Capacity() != m_Rec.Capacity()) m_Poses.Reserve(m_Rec.Capacity());
+    if (m_Locks.size() != m_Rec.Capacity()) m_Locks.assign(m_Rec.Capacity(), IK::FootLock{});
     m_Rec.Clear();
     m_Poses.Clear();
     m_Live.Clear();
@@ -204,7 +206,14 @@ bool Session::SaveMoment(const std::string& scene, const std::string& build, std
     }
     const std::time_t now = std::time(nullptr);
     const std::string at = (std::filesystem::u8path(MomentsDir()) / MomentFileName(now)).u8string();
-    if (!AnimDebug::SaveMoment(at, MomentOf(m_Rec, scene, build, now), &error)) return false;
+    std::size_t first = 0;
+    Moment m = MomentOf(m_Rec, scene, build, now, &first);
+    if (m_Locks.size() == m_Rec.Capacity()) { // the foot lock the first frame left (the replay starts from it)
+        static_assert(std::is_trivially_copyable_v<IK::FootLock>, "the foot lock is saved as its bytes");
+        const IK::FootLock& lock = LockAt(first);
+        m.BodyLock.assign(reinterpret_cast<const unsigned char*>(&lock), reinterpret_cast<const unsigned char*>(&lock) + sizeof lock);
+    }
+    if (!AnimDebug::SaveMoment(at, m, &error)) return false;
     path = at;
     return true;
 }
@@ -359,6 +368,9 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     }
     f.Flags = flags;
     m_Rec.Push(f);
+    // The foot lock as this frame left it (~0.4 KB, a copy): a saved moment's replay starts the feet held as they were.
+    if (m_Locks.size() != m_Rec.Capacity()) m_Locks.assign(m_Rec.Capacity(), IK::FootLock{});
+    m_Locks[m_Rec.SlotOf(m_Rec.Size() - 1)] = body.FootLockState();
     // The body as drawn, for the rewind: the entities the body places, the arms and both guns - while the overlay is on
     // (~50 us a frame against the recorder's ~10: Always Record alone keeps only the readings, an empty pose frame).
     m_Placed.clear();

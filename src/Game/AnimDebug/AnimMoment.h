@@ -18,16 +18,20 @@ struct Moment {
     std::string Saved;      // when (local time, "2026-11-29 17:30:12")
     std::string Build;      // the build that saved it (free text: the commit when known)
     std::vector<Frame> Frames; // oldest first
+    // The body's foot lock (IK::FootLock, as its bytes) as the first frame left it: the replay starts the feet held as they
+    // were (empty: none; a build whose FootLock differs in size ignores it).
+    std::vector<unsigned char> BodyLock;
 };
 
-// The file's version: bumped with any change to the header or to Frame.
-constexpr std::uint32_t kMomentVersion = 1;
+// The file's version: bumped with any change to the header or to Frame. 2: the foot lock.
+constexpr std::uint32_t kMomentVersion = 2;
 // Where Ctrl+F10 saves (%LOCALAPPDATA%\TartarusEngine\AnimMoments, created on first use) and the name it gives a moment
 // saved at `when`: moment_YYYYMMDD_HHMMSS.tanim.
 std::string MomentsDir();
 std::string MomentFileName(std::time_t when);
-// The recorder's last Recorder::kSeconds of frames (oldest first) as a moment.
-Moment MomentOf(const Recorder& r, const std::string& scene, const std::string& build, std::time_t when);
+// The recorder's last Recorder::kSeconds of frames (oldest first) as a moment; `first` (optional) gets the recorder's
+// index of the moment's first frame.
+Moment MomentOf(const Recorder& r, const std::string& scene, const std::string& build, std::time_t when, std::size_t* first = nullptr);
 
 // False with `error` set when the file can't be written (it is written whole or not at all) or read back.
 bool SaveMoment(const std::string& path, const Moment& m, std::string* error = nullptr);
@@ -41,8 +45,11 @@ struct Divergence {
     int Frames = 0;              // compared
     float FeetMean = 0.0f, FeetMax = 0.0f; // m: the capsule's feet apart
     float FootMax = 0.0f;        // m: the worst foot bone apart (either side; relative to each one's capsule feet)
+    float FootMean = 0.0f;       // m: the frames' worse foot, averaged
     float SameClip = 0.0f;       // 0..1 of the frames where both play the same take (both on motion matching)
-    float FirstApartAt = -1.0f;  // s (the recording's clock from its first frame): the first frame the feet are kApart off (-1 never)
+    // s (the recording's clock from its first frame), -1 never: the first frame the capsules are kApart off, the first a
+    // foot bone is, and the first the takes differ.
+    float FirstApartAt = -1.0f, FirstFootApartAt = -1.0f, FirstOtherTakeAt = -1.0f;
     static constexpr float kApart = 0.05f;
 };
 Divergence Compare(const std::vector<Frame>& recorded, const std::vector<Frame>& replayed, float skip);

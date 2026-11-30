@@ -470,7 +470,10 @@ void TestMoment() {
     tm.tm_isdst = -1;
     const std::time_t when = std::mktime(&tm);
     CHECK(MomentFileName(when) == "moment_20261129_173012.tanim");
-    const Moment m = MomentOf(r, "scenes/AnimTestbed.json", "v-test", when);
+    std::size_t first = 99;
+    Moment m = MomentOf(r, "scenes/AnimTestbed.json", "v-test", when, &first);
+    CHECK(first == 0);
+    m.BodyLock = {1, 2, 3, 250, 0, 7}; // (opaque bytes: the body's foot lock)
     CHECK(m.Saved == "2026-11-29 17:30:12");
     CHECK(m.Frames.size() == r.Size());
     { // a longer recording keeps its last 10 s
@@ -488,6 +491,7 @@ void TestMoment() {
     Moment back;
     CHECK(LoadMoment(path, back, &error));
     CHECK(back.Scene == m.Scene && back.Saved == m.Saved && back.Build == m.Build);
+    CHECK(back.BodyLock == m.BodyLock);
     CHECK(back.Frames.size() == m.Frames.size());
     CHECK(back.Frames.size() == m.Frames.size() && std::memcmp(back.Frames.data(), m.Frames.data(), m.Frames.size() * sizeof(Frame)) == 0);
     Moment header;

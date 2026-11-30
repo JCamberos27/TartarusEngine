@@ -129,10 +129,17 @@ and makes one video in the comparison format (`anim_replay/<moment>/<moment>_rep
 camera, labelled, a clock, real speed then 0.25x, 60 fps), with `replay.csv` next to each camera's frames: frame by frame,
 both capsules, both takes, both feet's plants (a run of its own writes it to `NPC_TEST_TRACE` or `NPC_TEST_RECORD`). To compare two builds, replay the same moment with each.
 
-How the replay runs: the player stands 1 s at the moment's first place, then starts there at the recorded speed with the
-body fresh, and every frame after takes the next recorded frame's input at that frame's own step (the host's step follows
-the recording, so a 144 fps moment replays at 144 fps steps). The capsule's path comes back exactly (the testbed's walk and
-jog: 0.0 cm apart). Not replayed: the trigger and the weapon's actions (reloads, inspects), and the motion the body carried
-into the moment - the replay's motion matching starts fresh, so its first search can take the other foot and the steps
-stay a half cycle off the recording's (a read of the same steps, not the same pose). `TARTARUS_ANIM_SAVE_AT=<s>` saves a
+How the replay runs: the player stands 1 s at the moment's first place, then starts there at the recorded speed, the body
+restarted and seeded as the recording's first frame left it - its motion matching on the recorded clip frame
+(`FirstPersonBodyMotion::SeedForReplay`) and its foot lock's whole state (`FirstPersonBody::SeedFootLockForReplay`; every
+recorded frame keeps a copy, ~0.4 KB) - and every frame after takes the next recorded frame's input at that frame's own
+step (the host's step follows the recording, so a 144 fps moment replays at 144 fps steps). Both seeds are harness only.
+`TARTARUS_ANIM_REPLAY_FRESH=1` starts the body fresh instead (the comparison then from 1 s in).
+
+What comes back: the capsule's path exactly (the testbed's walk and jog: 0.0 cm apart over the 10 s), and the body in step
+until the matcher's first search that goes another way (the testbed moment: 1.2 s, foot bones within 8 cm until then).
+The matcher's own running state - the trajectory's facing springs, the time warp, the reselect history, the blend - is not
+seeded, so a search can pick another take than the recording did and the pose drifts from there (that moment: the same
+take 58% of the time, foot bones mean 7.9 cm, worst 24 cm, back within 6 cm between the stretches). The readings
+(steps, rhythm, slide) still compare. Not replayed: the trigger and the weapon's actions (reloads, inspects). `TARTARUS_ANIM_SAVE_AT=<s>` saves a
 moment once the recording reaches that time, for making one from any harness run.

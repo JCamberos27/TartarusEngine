@@ -127,6 +127,8 @@ public:
     bool CursorHasPose() const;
 
     const Recorder& Rec() const { return m_Rec; }
+    // The body's foot lock as it stood after recorded frame `i` (0 = oldest; a saved moment's replay starts from it).
+    const IK::FootLock& LockAt(std::size_t i) const { return m_Locks[m_Rec.SlotOf(i)]; }
     // The take's name (empty: no database or out of range).
     std::string ClipName(int clip) const;
 
@@ -136,7 +138,8 @@ private:
     void DrawOverlay(ImVec2 min, ImVec2 max) const;
     void StepCursor(long frames);
     Recorder m_Rec;
-    PoseRing m_Poses;                  // the body as drawn, in step with m_Rec (empty frames while the overlay was off)
+    std::vector<IK::FootLock> m_Locks; // the body's foot lock with each frame, in m_Rec's slots (LockAt)
+    PoseRing m_Poses;                 // the body as drawn, in step with m_Rec (empty frames while the overlay was off)
     PoseRing m_Live;                   // the body as it stood when the rewind first put a recorded pose on (put back after)
     std::vector<entt::entity> m_Placed; // the entities the pose ring records (as of the last capture)
     const std::vector<entt::entity> m_NoEntities;

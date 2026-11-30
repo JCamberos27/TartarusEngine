@@ -68,6 +68,7 @@
     X(AnimOverlay, "TARTARUS_ANIM_OVERLAY", Str, "the animation debug overlay (F10) for this run, whatever the editor setting: 'on' (drawn and recording), 'rec' (recording only), 'off'; its timings print every 1200 frames") \
     X(AnimCam, "TARTARUS_ANIM_CAM", Str, "the animation debug overlay's camera (Shift+F10) for this run: 'fp', 'chase' or 'feet'") \
     X(AnimReplay, "TARTARUS_ANIM_REPLAY", Str, "--npc-test animreplay: the saved moment (Ctrl+F10, a .tanim file) to play again") \
+    X(AnimReplayFresh, "TARTARUS_ANIM_REPLAY_FRESH", Str, "--npc-test animreplay: the body's motion matching starts fresh instead of at the recording's frame") \
     X(AnimSaveAt, "TARTARUS_ANIM_SAVE_AT", Float, "save a moment (as Ctrl+F10 does) once the overlay's recording reaches this many seconds (harness runs)") \
     X(CombosClips, "TARTARUS_COMBOS_CLIPS", Str, "--npc-test combos: replay each flagged cell recorded every frame into <dir>/<cell>/") \
     X(NpcTestBare, "NPC_TEST_BARE", Flag, "--npc-test: spawn NPCs (and undress the player's body) without outfits")                                   \

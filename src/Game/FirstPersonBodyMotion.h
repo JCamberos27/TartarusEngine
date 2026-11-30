@@ -226,6 +226,13 @@ public:
     bool Start(const std::vector<std::shared_ptr<Model>>& models, size_t driver, std::string& error,
                const FirstPersonBodyMotion* carry = nullptr);
     void Stop();
+    // Harness only (--npc-test animreplay, a saved moment played again): the fresh matcher starts at database frame
+    // `frame` - the one the recording played - instead of the start frame, so the replay's steps are in step with the
+    // recording's. No logic of its own: the matcher's own Reset, right after Start, before the first Tick. Never called
+    // in play.
+    void SeedForReplay(std::uint32_t frame) {
+        if (m_Shared && frame < m_Shared->Db.FrameCount()) m_Matcher.Reset(&m_Shared->Db, frame);
+    }
     bool Active() const { return m_Shared != nullptr; }
     // The database was rebaked since Start (SharedMotionDatabase::Invalidate): Start again to play the new one.
     bool Stale() const { return m_Shared && m_Generation != SharedMotionDatabase::Generation(); }

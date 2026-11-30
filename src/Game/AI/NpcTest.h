@@ -129,6 +129,10 @@ public:
     // The player's body starts afresh this frame (the host runs FirstPersonBody Stop + Start): the testbed's leg starts
     // (TARTARUS_TESTBED_START). Reading it clears it.
     bool TakeBodyReset() { const bool r = m_BodyReset; m_BodyReset = false; return r; }
+    // animreplay: the motion matching frame the restarted body starts at (the recording's; -1: none). Reading it clears it.
+    std::int64_t TakeMotionSeed() { const std::int64_t s = m_MotionSeed; m_MotionSeed = -1; return s; }
+    // ... and the foot lock it starts with (IK::FootLock's bytes, as recorded; empty: none). Reading it clears it.
+    std::vector<unsigned char> TakeFootLockSeed() { return std::move(m_FootLockSeed); }
     // The blood scenario's view of the blood, filled by the host each frame.
     struct BloodView {
         bool Loaded = false;
@@ -258,6 +262,8 @@ private:
     void CombosPose(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& weapon, const Camera& cam, float dt);
     void CombosAfter(NpcDirector& npcs, const Player& player);
     bool m_BodyReset = false; // TakeBodyReset
+    std::int64_t m_MotionSeed = -1; // TakeMotionSeed
+    std::vector<unsigned char> m_FootLockSeed; // TakeFootLockSeed
     // doors (NpcTest_Doors.cpp)
     struct DoorSpot {
         std::string Name;

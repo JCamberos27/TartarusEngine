@@ -38,6 +38,7 @@ struct NpcTest::AnimReplay {
     float Lead = 0.0f;
     bool Fed = false;        // a frame was fed and its capture not taken yet (After)
     bool FedThisFrame = false; // ... this frame (NPC_TEST_RECORD's images)
+    bool Seeded = false;       // the body's matcher started on the recording's clip frame (SeedForReplay)
     // The frame about to run places the player and feeds the moment's second frame (StepDt and Drive agree on it).
     bool StartsNow() const { return Next == 0 && Lead + kLeadStep >= kLead; }
 };
@@ -133,6 +134,13 @@ void NpcTest::AnimReplayDrive(Player& player, FirstPersonPresentation& weapon, f
         place(F[0], true);
         equip(F[0]);
         m_BodyReset = true;
+        // The body as the recording left it: the clip frame this frame shows (the matcher's first update after a seed holds
+        // it), and the foot lock after the first frame.
+        if (!Env::IsSet(Env::Var::AnimReplayFresh) && (F[1].Flags & kMm)) {
+            m_MotionSeed = F[1].MmFrame;
+            m_FootLockSeed = R.M.BodyLock;
+            R.Seeded = true;
+        }
         R.Next = 1;
         std::printf("[AnimReplay] replaying %zu frames\n", F.size() - 1);
     }
@@ -213,30 +221,37 @@ void PrintReadings(const char* label, const std::vector<AnimDebug::Frame>& frame
 void NpcTest::AnimReplayReport() {
     AnimReplay& R = *m_Rp;
     const std::vector<AnimDebug::Frame> recorded(R.M.Frames.begin() + 1, R.M.Frames.end()); // in step with Got
-    // Both from kSettle s in, as the comparison (the replay's body starts fresh).
+    // Seeded (the body starts on the recording's clip frame): the whole moment. Fresh (TARTARUS_ANIM_REPLAY_FRESH): from
+    // kSettle s in, both the readings and the comparison.
+    const float settle = R.Seeded ? 0.0f : kSettle;
     std::size_t from = 0;
-    while (from < recorded.size() && recorded[from].Time - recorded.front().Time < kSettle) ++from;
-    std::printf("[AnimReplay] readings from %.1f s:\n", kSettle);
+    while (from < recorded.size() && recorded[from].Time - recorded.front().Time < settle) ++from;
+    std::printf("[AnimReplay] the body %s; readings from %.1f s:\n", R.Seeded ? "started on the recording's clip frame" : "started fresh", settle);
     PrintReadings("recorded", recorded, from);
     PrintReadings("replayed", R.Got, from);
-    const AnimDebug::Divergence d = AnimDebug::Compare(recorded, R.Got, kSettle);
-    std::printf("[AnimReplay] apart (from %.1f s, %d frames): capsule feet mean %.1f cm, worst %.1f cm; foot bones worst %.1f cm; "
-                "same take %.0f%%; feet %.0f cm apart first at %s\n",
-                kSettle, d.Frames, d.FeetMean * 100.0f, d.FeetMax * 100.0f, d.FootMax * 100.0f, d.SameClip * 100.0f,
-                AnimDebug::Divergence::kApart * 100.0f, d.FirstApartAt < 0.0f ? "never" : (std::to_string(d.FirstApartAt) + " s").c_str());
+    const AnimDebug::Divergence d = AnimDebug::Compare(recorded, R.Got, settle);
+    auto when = [](float t) { char s[32]; if (t < 0.0f) return std::string("never"); std::snprintf(s, sizeof s, "%.2f s", t); return std::string(s); };
+    std::printf("[AnimReplay] apart (from %.1f s, %d frames): capsule feet mean %.1f cm, worst %.1f cm; foot bones mean %.1f cm, "
+                "worst %.1f cm; same take %.0f%%; first %.0f cm apart: capsule %s, foot bones %s; first other take %s\n",
+                settle, d.Frames, d.FeetMean * 100.0f, d.FeetMax * 100.0f, d.FootMean * 100.0f, d.FootMax * 100.0f,
+                d.SameClip * 100.0f, AnimDebug::Divergence::kApart * 100.0f, when(d.FirstApartAt).c_str(),
+                when(d.FirstFootApartAt).c_str(), when(d.FirstOtherTakeAt).c_str());
     if (!TraceDir().empty()) { // frame by frame, for a closer look
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::u8path(TraceDir()), ec);
         const std::filesystem::path at = std::filesystem::u8path(TraceDir()) / "replay.csv";
         if (std::ofstream csv(at); csv) {
-            csv << "t,rec_x,rec_y,rec_z,rep_x,rep_y,rep_z,rec_clip,rep_clip,rec_mm_frame,rep_mm_frame,rec_plant_l,rec_plant_r,rep_plant_l,rep_plant_r,rep_recorded\n";
+            csv << "t,rec_x,rec_y,rec_z,rep_x,rep_y,rep_z,rec_clip,rep_clip,rec_mm_frame,rep_mm_frame,rec_plant_l,rec_plant_r,rep_plant_l,rep_plant_r,"
+                   "foot_l_apart,foot_r_apart,rec_lock_l,rec_lock_r,rep_lock_l,rep_lock_r,rep_recorded\n";
             const float t0 = recorded.front().Time;
             for (std::size_t i = 0; i < recorded.size() && i < R.Got.size(); ++i) {
                 const AnimDebug::Frame& a = recorded[i];
                 const AnimDebug::Frame& b = R.Got[i];
                 csv << (a.Time - t0) << ',' << a.Feet.x << ',' << a.Feet.y << ',' << a.Feet.z << ',' << b.Feet.x << ',' << b.Feet.y << ','
                     << b.Feet.z << ',' << a.Clip << ',' << b.Clip << ',' << a.MmFrame << ',' << b.MmFrame << ',' << a.Planted(0) << ','
-                    << a.Planted(1) << ',' << b.Planted(0) << ',' << b.Planted(1) << ',' << (b.Time >= 0.0f) << '\n';
+                    << a.Planted(1) << ',' << b.Planted(0) << ',' << b.Planted(1) << ','
+                    << glm::length((a.Foot[0] - a.Feet) - (b.Foot[0] - b.Feet)) << ',' << glm::length((a.Foot[1] - a.Feet) - (b.Foot[1] - b.Feet))
+                    << ',' << a.Lock[0] << ',' << a.Lock[1] << ',' << b.Lock[0] << ',' << b.Lock[1] << ',' << (b.Time >= 0.0f) << '\n';
             }
             std::printf("[AnimReplay] frames: %s\n", at.u8string().c_str());
         }

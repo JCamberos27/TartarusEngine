@@ -60,7 +60,7 @@ std::string MomentFileName(std::time_t when) {
     return name;
 }
 
-Moment MomentOf(const Recorder& r, const std::string& scene, const std::string& build, std::time_t when) {
+Moment MomentOf(const Recorder& r, const std::string& scene, const std::string& build, std::time_t when, std::size_t* first) {
     Moment m;
     m.Scene = scene;
     m.Build = build;
@@ -72,6 +72,7 @@ Moment MomentOf(const Recorder& r, const std::string& scene, const std::string& 
     if (r.Empty()) return m;
     // The last kSeconds (the ring holds more frames than that at a low frame rate).
     const std::size_t from = r.FirstWithin(r.Size() - 1, Recorder::kSeconds);
+    if (first) *first = from;
     m.Frames.reserve(r.Size() - from);
     for (std::size_t i = from; i < r.Size(); ++i) m.Frames.push_back(r.At(i));
     return m;
@@ -88,6 +89,8 @@ bool SaveMoment(const std::string& path, const Moment& m, std::string* error) {
     PutString(out, m.Build);
     PutU32(out, (std::uint32_t)m.Frames.size());
     if (!m.Frames.empty()) out.append(reinterpret_cast<const char*>(m.Frames.data()), m.Frames.size() * sizeof(Frame));
+    PutU32(out, (std::uint32_t)m.BodyLock.size());
+    if (!m.BodyLock.empty()) out.append(reinterpret_cast<const char*>(m.BodyLock.data()), m.BodyLock.size());
     if (!AtomicFile::WriteBytes(std::filesystem::u8path(path), out, /*binary=*/true)) return Fail(error, "can't write " + path);
     return true;
 }
@@ -110,6 +113,10 @@ bool LoadMoment(const std::string& path, Moment& out, std::string* error, bool h
         if ((std::size_t)count > (bytes.size() - r.At) / sizeof(Frame)) return Fail(error, path + ": the frames are cut short");
         m.Frames.resize(count);
         if (count > 0 && !r.Get(m.Frames.data(), (std::size_t)count * sizeof(Frame))) return Fail(error, path + ": the frames are cut short");
+        std::uint32_t lockBytes = 0;
+        if (!r.U32(lockBytes) || lockBytes > bytes.size() - r.At) return Fail(error, path + ": the foot lock is cut short");
+        m.BodyLock.resize(lockBytes);
+        if (lockBytes > 0) r.Get(m.BodyLock.data(), lockBytes);
     }
     out = std::move(m);
     return true;
@@ -120,7 +127,7 @@ Divergence Compare(const std::vector<Frame>& recorded, const std::vector<Frame>&
     const std::size_t n = std::min(recorded.size(), replayed.size());
     if (n == 0) return d;
     const float t0 = recorded.front().Time;
-    double feetSum = 0.0;
+    double feetSum = 0.0, footSum = 0.0;
     int bothMm = 0, sameClip = 0;
     for (std::size_t i = 0; i < n; ++i) {
         const Frame& a = recorded[i];
@@ -131,14 +138,22 @@ Divergence Compare(const std::vector<Frame>& recorded, const std::vector<Frame>&
         if (feet >= Divergence::kApart && d.FirstApartAt < 0.0f) d.FirstApartAt = t;
         feetSum += feet;
         d.FeetMax = std::max(d.FeetMax, feet);
-        for (int s = 0; s < 2; ++s) d.FootMax = std::max(d.FootMax, glm::length((a.Foot[s] - a.Feet) - (b.Foot[s] - b.Feet)));
+        float foot = 0.0f;
+        for (int s = 0; s < 2; ++s) foot = std::max(foot, glm::length((a.Foot[s] - a.Feet) - (b.Foot[s] - b.Feet)));
+        d.FootMax = std::max(d.FootMax, foot);
+        footSum += foot;
+        if (foot >= Divergence::kApart && d.FirstFootApartAt < 0.0f) d.FirstFootApartAt = t;
         if ((a.Flags & kMm) && (b.Flags & kMm)) {
             ++bothMm;
             if (a.Clip == b.Clip) ++sameClip;
+            else if (d.FirstOtherTakeAt < 0.0f) d.FirstOtherTakeAt = t;
         }
         ++d.Frames;
     }
-    if (d.Frames > 0) d.FeetMean = (float)(feetSum / d.Frames);
+    if (d.Frames > 0) {
+        d.FeetMean = (float)(feetSum / d.Frames);
+        d.FootMean = (float)(footSum / d.Frames);
+    }
     d.SameClip = bothMm > 0 ? (float)sameClip / (float)bothMm : 0.0f;
     return d;
 }

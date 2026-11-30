@@ -103,6 +103,8 @@ public:
     bool Empty() const { return m_Count == 0; }
     const Frame& At(std::size_t i) const { return m_Ring[(m_Head + i) % m_Ring.size()]; } // 0 = oldest
     const Frame& Latest() const { return At(m_Count - 1); }
+    // Where frame `i` (0 = oldest) sits in the ring's storage: a parallel array of Capacity() keeps its own data in step.
+    std::size_t SlotOf(std::size_t i) const { return (m_Head + i) % m_Ring.size(); }
     // The first frame within `seconds` of frame `last` (inclusive).
     std::size_t FirstWithin(std::size_t last, float seconds) const;
 
