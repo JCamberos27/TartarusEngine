@@ -178,11 +178,11 @@ static void Test_FxHud_SettingsDrivePureHelpers() {
 // The dev panel's reset.
 static void Test_DevPanelReset() {
     DevPanel panel;
-    panel.Open = panel.InfiniteAmmo = panel.AiOverlay = true;
+    panel.Open = panel.InfiniteAmmo = true;
     PlayerVitals vitals;
     vitals.GodMode = true;
     panel.Reset(vitals);
-    CHECK(!panel.Open && !panel.InfiniteAmmo && !panel.AiOverlay);
+    CHECK(!panel.Open && !panel.InfiniteAmmo);
     CHECK(!vitals.GodMode);
 }
 

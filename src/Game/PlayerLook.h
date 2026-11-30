@@ -12,10 +12,10 @@ namespace OutfitSystem { struct Catalog; }
 class World;
 class AssetLibrary;
 
-// F7 / F8 in Play (FKeyRow.h): the player's own body. F7 steps through every look the wardrobe has - each body's races
-// (Male European ... Female Young), then the Skeleton - and Shift+F7 steps back. F8 dresses the player in a new random
-// outfit of the current style, keeping the look; Shift+F8 moves to the next style (Casual, Sport ... then Bare, no
-// clothes) and dresses in it. The choice is kept (EditorSettings FRowLook / FRowStyle / FRowOutfitSeed) and put on again
+// F7 in Play (FKeyRow.h): the player's own body. F7 dresses the player in a new random outfit of the current style,
+// keeping the look; Ctrl+F7 moves to the next style (Casual, Sport ... then Bare, no clothes) and dresses in it; Shift+F7
+// steps through every look the wardrobe has - each body's races (Male European ... Female Young), then the Skeleton (the
+// step back: fkey.lookBack, no default key). The choice is kept (EditorSettings FRowLook / FRowStyle / FRowOutfitSeed) and put on again
 // at the start of every Play. To keep the swaps quick, the whole wardrobe starts loading in the background when Play
 // starts, and each press already loads what the next press of each key will put on (the next outfit is drawn ahead);
 // while a swap still waits on loads, the pill counts them.
