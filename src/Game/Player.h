@@ -110,6 +110,13 @@ public:
     // gaps": the sprint).
     bool ScriptRun = false;
     bool ScriptJump = false;   // ... and a Jump press (this frame)
+    // Out, per Update: the input it read (the move axes and keys, scripted or not) and the look it ended with, before the
+    // weapon's kick goes back on - what a saved moment replays (the animation debug overlay's Ctrl+F10, --npc-test animreplay).
+    struct InputRead {
+        glm::vec2 Move{0.0f};
+        bool Sprint = false, Crouch = false, Walk = false, Jump = false;
+        float Yaw = 0.0f, Pitch = 0.0f;
+    } LastInput;
 
     // readInput == false keeps the body simulating (gravity, collision, resting on geometry)
     // but ignores mouse-look / WASD / jump — used while the game runs inside the docked Game

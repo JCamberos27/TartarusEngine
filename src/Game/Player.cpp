@@ -58,6 +58,7 @@ void Player::Update(float dt, bool readInput) {
     }
     // A body's look-down limit, whatever turned the view (the mouse, the stick, a script).
     Cam.Pitch = std::max(Cam.Pitch, std::max(MinPitch, -89.0f));
+    LastInput = {move, sprintKey, crouchKey, walkKey, jumpDown, Cam.Yaw, Cam.Pitch};
     const float yaw = glm::radians(Cam.Yaw);
     const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
     glm::vec3 wish = right * move.x + forward * move.y;

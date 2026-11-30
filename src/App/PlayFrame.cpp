@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -193,6 +195,14 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (npcTest && npcTest->TakeBodyReset()) { // a testbed leg starting from the fresh body (no motion carried over)
             firstPersonBody.Stop(world);
             firstPersonBody.Start(world, player);
+            // --npc-test animreplay: the body starts as the recording's first frame left it (its clip frame, its feet held).
+            if (const std::int64_t seed = npcTest->TakeMotionSeed(); seed >= 0) firstPersonBody.SeedMotionForReplay((std::uint32_t)seed);
+            if (const std::vector<unsigned char> lock = npcTest->TakeFootLockSeed(); lock.size() == sizeof(IK::FootLock)) {
+                static_assert(std::is_trivially_copyable_v<IK::FootLock>, "the foot lock is saved as its bytes");
+                IK::FootLock seeded;
+                std::memcpy(&seeded, lock.data(), sizeof seeded);
+                firstPersonBody.SeedFootLockForReplay(seeded);
+            }
         } else if (firstPersonBody.OutfitChanged(world) || firstPersonBody.MotionStale()) {
             firstPersonBody.Restart(world, player);
         } else if (firstPersonBody.OutfitLookChanged(world)) { // only a colourway: the twins take it, no rebuild
@@ -359,6 +369,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (npcTest) npcTest->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
         // F10: the animation debug overlay's recorder takes the pose as drawn (nothing while it is off).
         AnimDebug::Session::Get().Capture(world, firstPersonBody, firstPersonPresentation, player, gameDt);
+        AnimDebug::Session::Get().Playback(world, firstPersonBody); // (--npc-test animreplay: the recorded pose, after the capture)
         }
         // This frame's rounds, down the bore from the muzzle: a hole where each struck.
         PROFILE_SCOPE("Player Shots + Impacts");
