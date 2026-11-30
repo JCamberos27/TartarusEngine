@@ -174,6 +174,13 @@ struct FootLockSettings {
     // and the jog flick's feet planted and dragged (M stroll 1.0 -> 7.9 cm).
     float SprintSpeed = 3.0f;
     float FlatHeight = 0.008f; // m over its lowest under which a foot the clip slides plants at any speed (the root's under Speed)
+    // With the ball (Step's `ball`): until the ball is down too, a foot planted on its heel rolls onto its sole as the clip
+    // has it - the hold moves with the clip's foot over the ground (the body's turn left out) and only holds from the ball. The ankle travels ~4-8 cm
+    // forward over the heel through a walk's landing (heel strike to foot flat, ~0.1-0.15 s, the heel itself still): held
+    // at the ankle from the strike, that was lag the stance leg ran out of reach for mid-stride, and Overreach stepped the
+    // foot - lifted while the other foot swung (the owner's "skipping" walk, 2026-11-30).
+    bool HeelRolls = true;
+    static constexpr float kHeelRollTime = 0.15f; // s from the strike the roll is followed (a walk's heel strike to foot flat)
     float Reach = 0.98f;    // x the leg's length (hip to held foot) past which a planted foot lets go and steps
     // Overreach lets go one frame early: on the frame the reach would cross the line at its last frame's rise. Let go on
     // the crossing frame itself, the lock's shift is still applied that frame and the reach clamp drags the foot by the
@@ -235,6 +242,7 @@ public:
     glm::vec3 Pinned(int s) const { return m_Foot[s].Pin; }
     float LockedTime(int s) const { return m_Foot[s].Time; }
     glm::vec3 Offset(int s) const { return m_Foot[s].Offset; }
+    float StepLift(int s) const { return m_Foot[s].Lift; } // the current step's arc height (0: none)
 private:
     struct Foot {
         bool Have = false, Locked = false;
@@ -251,6 +259,7 @@ private:
         float Lift = 0.0f;         // a step's arc height (m; 0 = the foot lifted on its own)
         float AnimSpeed = 0.0f;    // m/s the animated foot moves over the ground, the body's turn included (last Step)
         bool OnBall = false;       // held at the ball (Step's `ball`), not the heel
+        bool Stepping = false;     // let go flat to step (StepMax 0): it catches up before it plants again, as an arc does
         glm::vec3 BallPin{0.0f};   // where the ball is held
         float BallFloor = 0.0f;    // the ball's lowest height (creeping up, as Floor)
         bool HaveBall = false;

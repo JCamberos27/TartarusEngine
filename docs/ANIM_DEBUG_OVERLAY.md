@@ -99,6 +99,10 @@ the last 10 s are there when the overlay comes on. The capture costs under 10 us
 worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is 334 KB (232-byte frames with the input), plus the foot lock's copies (352 bytes a frame, 507 KB). The body's poses (the rewind) are
 recorded only while the overlay is on: ~50-60 us a frame more (reading ~23 poses), 45-70 MB.
 
+`--npc-test mmplayer` records (`rec`) unless told otherwise, and prints each moving leg's gait readings (`[MmGait]`: steps,
+re-plants, walk flights with their times, the rhythm, short and double steps, jumps); `M walk long` and `M walk long armed`
+are checked on them.
+
 For harness runs: `TARTARUS_ANIM_OVERLAY=on|rec|off` and `TARTARUS_ANIM_CAM=fp|chase|feet` override the settings for the
 run, and with `TARTARUS_ANIM_OVERLAY` set the capture's and the draw's cost print every 1200 frames (`[AnimDebug]`, with
 the pose ring's size, nodes a frame and push time).

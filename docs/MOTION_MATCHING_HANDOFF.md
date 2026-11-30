@@ -198,7 +198,9 @@ The pack doesn't have these. They are not faked:
 - **Tuning without a rebuild:** `TARTARUS_MM_TUNE="Key=value,..."` overrides at startup (`MmTune` in
   `FirstPersonBodyMotion.cpp`, logged `[MmTune]`). Keys include `MinWarp MaxWarp SimFacingHalflife CharacterFacingHalflife
   MaxFacingOffset TransitionCost MinRunway ForcedPoseWeight SprintCharacterFacingHalflife SprintTrajPosWeight BlendTime DecayHalflife IdleEntryBlendTime CrouchBlendTime QuickStopSeconds QuickStopStyle` and
-  `FootLock.{Height,Lift,Speed,SprintSpeed,Reach,MaxDrift,Release,StepHeight,StepMax,LiftFirst,RestFloor}`. A new knob is one more
+  `FootLock.{Height,Lift,Speed,SprintSpeed,Reach,MaxDrift,Release,StepHeight,StepMax,LiftFirst,RestFloor,HeelRolls,WalkOnTurn,WalkOnSteady}`,
+  and `FootLock.Log=1` (every lock and let-go, with why) or `=2` (every held frame too: the clip's foot over the ground, the clip root
+  against the capsule). A new knob is one more
   `MmTune("Key", default)` call in a .cpp.
 - **Code experiments side by side:** `tools\mm_exp.ps1 -Name <exp>` copies the runnable build to `work\exp\<exp>\`.
 - **Slow rebuilds:** the widely included headers (`IK.h`, `FirstPersonBody.h`, `FirstPersonBodyMotion.h`, `MotionSearch.h`,
@@ -271,6 +273,21 @@ weights bring it under). Still red and not locked: `M jog looking about`. No oth
   red (its fix is a long looped jog straight), never a new lock.
 
 Fixed, and kept here only as outcomes:
+- **The skipping walk** (the owner's play test, 2026-11-30: a straight walk hitched every step; the F10 overlay showed a walk
+  flight every ~0.6 s, re-plants, a lopsided rhythm). Reproduced by `M walk long` / `M walk long armed` (8 s straight, scored
+  with the overlay's own gait readings: `[MmGait]`): 12 walk flights and 11 re-plants in 7 s. The cause was the foot lock:
+  it held a heel strike at the ankle while the clip rolled the foot flat (the ankle travels ~8 cm over the heel in ~0.15 s),
+  so the stance leg ran out of reach mid-stride and `Overreach` stepped the foot - lifted with the step's arc while the other
+  foot swung. Fixed by `FootLockSettings::HeelRolls` (the hold follows the clip's foot over the ground, the body's turn left
+  out, until the ball is down, for `kHeelRollTime`) and, at full stretch on the ball with the other foot in its swing, a
+  flat let-go (no arc; `FootLock::Foot::Stepping` keeps it from planting until it has caught up). Both only while walking on
+  steadily (a walk gait, the body turning under 0.15 rad/s eased, for 1 s: `FirstPersonBody::m_WalkingOn`); turns keep the
+  old hold. Now 0 flights and 0 re-plants at 60 Hz; at 144 Hz (`TARTARUS_NPC_STEP_HZ=144`) the armed walk 0, the unarmed one
+  walk flight of 0.08 s. The walk's speed is now the walk takes' own cruise (1.16 m/s, was 1.27: `GaitSpeedTable::kWalkTakes`):
+  at 1.27 a straight walk matched the run and acceleration takes' walk-backs as well as the walk takes (Run_CardLong,
+  AccelerationDeceleration in the owner's recording); jumps on the long walk 1.15 -> 0.72 a second. Still red:
+  `M walk long armed`'s rhythm on the course (0.67 / 0.52 s, 1.29 against 1.25; 1.01-1.12 from a fresh start) - the matcher
+  loops one stretch of Walk_Card_noStops_Freestyle_Take002 back to the same frame every 1.2 s, and the seam shortens a step.
 - `M crouch strafe right` jump rate (2.5, limit 2.3, locked at 2.8): the crouch strafes baked mirrored as well, 2026-11-27 (the
   walk's mirrors had shifted the then-derived normalization; it is frozen now, `featureNorm` in `Manny.mmconfig`). Now 2.0,
   lock off.
@@ -290,7 +307,8 @@ Still open, not yet checked against a limit or a fix:
 - **The dummies' spot turn.** Its first match is a jog take's standing frame, and `walk left` / `walk right` plant 3.5-4.2 cm
   against 0.6-1.3 without turn-first. Standing-only takes and a rate-limited facing were tried and dropped (they drag
   a foot on other legs).
-- **No harness run exercises a variable frame time.** `--npc-test` is pinned to 1/60 s (`src/App/Application.cpp`). The dead
+- **No harness run exercises a variable frame time.** `--npc-test` is pinned to 1/60 s (`src/App/Application.cpp`), or to
+  another fixed rate with `TARTARUS_NPC_STEP_HZ` (e.g. 144, as the editor steps; the per-frame limits were set at 60). The dead
   blend's frame-time bug it hid is fixed and unit-tested. A jittered-dt mode would need the per-frame thresholds made
   per-second first.
 - **The root keeps most of the stride's side-to-side sway.** Sigma 0.10 s passes about 82 % of a 1 Hz sway

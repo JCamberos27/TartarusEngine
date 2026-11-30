@@ -356,6 +356,9 @@ private:
     bool m_HaveCapsule = false;
     glm::vec3 m_GroundVelocity{0.0f};           // the capsule's horizontal velocity
     IK::FootLock m_Lock;                        // planted feet held in the world
+    float m_WalkingOn = 0.0f;                   // s the body has walked on without turning (ApplyFootIK: a step at full stretch lets go flat)
+    float m_MovingFor = 0.0f;                   // s the capsule has moved on (ApplyFootIK: the single-support slack)
+    float m_WalkTurn = 0.0f;                    // the body's turn rate (rad/s, its size) eased over 0.2 s: walking on (ApplyFootIK)
     float m_FootOffset[2] = {0.0f, 0.0f};                 // ground under each foot minus the capsule's, smoothed
     glm::vec3 m_FootNormal[2] = {glm::vec3(0, 1, 0), glm::vec3(0, 1, 0)};
     float m_MoveTime = 0.0f;       // seconds moving in a row (BodyDebug)

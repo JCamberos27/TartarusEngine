@@ -71,6 +71,8 @@ NpcTest::NpcTest(const std::string& scenario) : m_Scenario(scenario.empty() ? "l
     if (m_Scenario == "mmplayer" || m_Scenario == "mmstress") {
         // The testbed's player parts.
         Env::Set(Env::Var::TestbedParts, m_Scenario == "mmstress" ? "S" : "ACM");
+        // The F10 overlay records (not drawn), so each leg gets its gait readings (MmGaitReadings).
+        if (m_Scenario == "mmplayer" && !Env::IsSet(Env::Var::AnimOverlay)) Env::Set(Env::Var::AnimOverlay, "rec");
     }
     if (m_Scenario == "testbed" || m_Scenario == "mmplayer" || m_Scenario == "mmstress") {
         m_Duration = TestbedSeconds();

@@ -35,8 +35,8 @@ struct Moment {
 };
 
 // The file's version: bumped with any change to the header, to Frame or to IK::FootLock. 2: the foot lock. 3: the
-// database's counts. 4: the poses.
-constexpr std::uint32_t kMomentVersion = 4;
+// database's counts. 4: the poses. 5: the foot lock's Stepping.
+constexpr std::uint32_t kMomentVersion = 5;
 // Where Ctrl+F10 saves (%LOCALAPPDATA%\TartarusEngine\AnimMoments, created on first use) and the name it gives a moment
 // saved at `when`: moment_YYYYMMDD_HHMMSS.tanim.
 std::string MomentsDir();

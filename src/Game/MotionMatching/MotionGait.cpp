@@ -51,6 +51,10 @@ GaitSpeedTable GaitSpeedTable::Measure(const MotionDatabase& db) {
     for (const auto& clip : db.Stream().Clips()) {
         const int n = (int)clip.Count;
         if (n < 2 * w + minLeg) continue;
+        // The walk forward is the walk takes' own cruise (kWalkTakes; its strafes and backs as before): the run, acceleration and transition takes' walk-labelled
+        // stretches are their walk-backs and ramps (faster: the run takes' p25 1.26 m/s), and a capsule at their pace made
+        // their frames match a straight walk as well as the walk takes' (the owner's "skipping" walk, 2026-11-30).
+        const bool walkTake = clip.Name.rfind(kWalkTakes, 0) == 0;
         for (int g = 0; g < kGroups; ++g) {
         const int style = StyleOf(g);
         std::vector<float> speed((size_t)n, 0.0f);
@@ -65,7 +69,7 @@ GaitSpeedTable GaitSpeedTable::Measure(const MotionDatabase& db) {
             const std::uint8_t f = db.Flags(at);
             const bool crouched = (f & MotionLabel::Crouch) != 0;
             const bool base = rate < maxRate && speed[(size_t)i] > 0.5f && !(f & MotionLabel::Airborne) && crouched == (g == 3);
-            ok[(size_t)i] = base && !(f & MotionLabel::Strafe);
+            ok[(size_t)i] = base && !(f & MotionLabel::Strafe) && (g != 0 || walkTake); // (the walk forward: the walk takes only)
             glm::vec3 travel = root(i + h).Position - root(i - h).Position;
             travel.y = 0.0f;
             const bool backwards = glm::length(travel) > 1e-5f && glm::dot(glm::normalize(travel), MotionMath::YawDir(root(i).Yaw)) <= backCos;
@@ -86,6 +90,8 @@ GaitSpeedTable GaitSpeedTable::Measure(const MotionDatabase& db) {
                     if (k - i >= win) sum -= speed[(size_t)(k - win)];
                     if (k - i + 1 >= win) best = std::max(best, sum / (float)win);
                 }
+                // The walk: the leg's median speed (its cruise), not its best window (a step's surge on top).
+                if (g == 0 && out == plateaus) best = Percentile(std::vector<float>(speed.begin() + i, speed.begin() + j), 0.5f);
                 out[g].push_back(best);
             }
             i = j;
