@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
 #include <utility>
 
@@ -14,11 +15,12 @@ void Recorder::Reserve(std::size_t frames) {
 
 void Recorder::Push(const Frame& f) {
     if (m_Ring.empty()) Reserve(kDefaultCapacity);
+    // Byte copies (Frame is plain data): the padding goes with it, as the capture zeroed it (a saved moment is the bytes).
     if (m_Count < m_Ring.size()) {
-        m_Ring[(m_Head + m_Count) % m_Ring.size()] = f;
+        std::memcpy(&m_Ring[(m_Head + m_Count) % m_Ring.size()], &f, sizeof(Frame));
         ++m_Count;
     } else {
-        m_Ring[m_Head] = f;
+        std::memcpy(&m_Ring[m_Head], &f, sizeof(Frame));
         m_Head = (m_Head + 1) % m_Ring.size();
     }
 }

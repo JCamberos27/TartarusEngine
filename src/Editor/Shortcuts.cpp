@@ -316,6 +316,7 @@ void BuildDefaultTable() {
     Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
     Register("anim.overlay",      "Animation Debug Overlay",      Ctx_App, K(ImGuiKey_F10));
     Register("anim.camera",       "Animation Debug: Next Camera", Ctx_App, Sk(ImGuiKey_F10));
+    Register("anim.save",         "Animation Debug: Save Moment", Ctx_App, Ck(ImGuiKey_F10));
     // Paused, with the overlay on: step through the recording (held, they repeat).
     Register("anim.back",         "Animation Debug: Frame Back",       Ctx_App, K(ImGuiKey_LeftArrow));
     Register("anim.forward",      "Animation Debug: Frame Forward",    Ctx_App, K(ImGuiKey_RightArrow));

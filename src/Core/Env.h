@@ -67,6 +67,9 @@
     X(CombosCam, "TARTARUS_COMBOS_CAM", Str, "--npc-test combos: the recorded world-body view - 'close' (the chest and gun from 1 m); default the whole body from the front right") \
     X(AnimOverlay, "TARTARUS_ANIM_OVERLAY", Str, "the animation debug overlay (F10) for this run, whatever the editor setting: 'on' (drawn and recording), 'rec' (recording only), 'off'; its timings print every 1200 frames") \
     X(AnimCam, "TARTARUS_ANIM_CAM", Str, "the animation debug overlay's camera (Shift+F10) for this run: 'fp', 'chase' or 'feet'") \
+    X(AnimReplay, "TARTARUS_ANIM_REPLAY", Str, "--npc-test animreplay: the saved moment (Ctrl+F10, a .tanim file) to play again") \
+    X(AnimReplayMode, "TARTARUS_ANIM_REPLAY_MODE", Str, "--npc-test animreplay: 'playback' (the recorded poses, what was seen; the default when the moment has them), 'resim' (the body simulated again from the recorded input, seeded; the default without poses) or 'fresh' (resim from a fresh body)") \
+    X(AnimSaveAt, "TARTARUS_ANIM_SAVE_AT", Float, "save a moment (as Ctrl+F10 does) once the overlay's recording reaches this many seconds (harness runs)") \
     X(CombosClips, "TARTARUS_COMBOS_CLIPS", Str, "--npc-test combos: replay each flagged cell recorded every frame into <dir>/<cell>/") \
     X(NpcTestBare, "NPC_TEST_BARE", Flag, "--npc-test: spawn NPCs (and undress the player's body) without outfits")                                   \
     X(NpcTestDoorsOnly, "NPC_TEST_DOORS_ONLY", Str, "--npc-test doors: only doors whose name contains this")          \

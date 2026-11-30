@@ -40,7 +40,7 @@ constexpr ScenarioTraits kScenarios[] = {
     {"mmview", 0.0f, true, true, true},      {"mmdb", 0.0f, true, true, true},         {"flame", 14.0f, true, false, false},
     {"revolver", 116.0f, false, true, true}, {"blood", 44.0f, false, false, true},     {"decals", 52.0f, false, true, true},
     {"doors", 300.0f, false, true, true},    {"roam", 420.0f, false, true, true},      {"ragdoll", 240.0f, false, false, true},
-    {"combos", 0.0f, true, true, true},
+    {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},
 };
 const ScenarioTraits& TraitsOf(const std::string& name) {
     static constexpr ScenarioTraits kNone{"", 0.0f, false, false, false};
@@ -82,6 +82,7 @@ NpcTest::NpcTest(const std::string& scenario) : m_Scenario(scenario.empty() ? "l
     if (m_Scenario == "combos") m_Duration = CombosSeconds();
     if (m_Scenario == "mmview") m_Duration = MmViewSeconds();
     if (m_Scenario == "mmdb") m_Duration = MmDbSeconds();
+    if (m_Scenario == "animreplay") AnimReplayStart(); // (sets m_Duration from the moment)
     if (Env::IsSet(Env::Var::NpcTestSeconds)) m_Duration = std::max(5.0f, Env::Float(Env::Var::NpcTestSeconds, 0.0f));
     if (Env::IsSet(Env::Var::NpcTestRecord)) m_RecordDir = Env::Str(Env::Var::NpcTestRecord);
     m_TraceDir = Env::IsSet(Env::Var::NpcTestTrace) ? Env::Str(Env::Var::NpcTestTrace) : m_RecordDir;
@@ -153,6 +154,10 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
     vitals.GodMode = true;
     m_Firing = false;
     if (vitals.IsDead()) return;
+    if (m_Scenario == "animreplay") { // the recorded look, not the turn toward a target below
+        AnimReplayDrive(player, weapon, dt);
+        return;
+    }
     // Default: look north over the arena.
     float wantYaw = -90.0f, wantPitch = -3.0f;
     if (m_Scenario == "ragdoll") { wantYaw = m_RViewYaw; wantPitch = -10.0f; } // over the bodies (then away from them)
@@ -221,6 +226,10 @@ void NpcTest::After(World& world, NpcDirector& npcs, const PlayerVitals& vitals,
     m_Shot.clear();
     if (m_Scenario == "combos") {
         CombosAfter(npcs, player);
+        return;
+    }
+    if (m_Scenario == "animreplay") {
+        AnimReplayAfter();
         return;
     }
     if (m_Scenario == "deaths") {
