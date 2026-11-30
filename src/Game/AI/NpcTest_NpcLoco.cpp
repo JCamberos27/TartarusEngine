@@ -62,6 +62,7 @@ struct NLegStats {
 };
 NLegStats g_N[kNLegCount];
 bool g_Mm = false;
+static float g_SideCost = -1.0f; // the dummy's StraightSideCost (the player's own cost is not the dummies')
 int g_MmUpdates = 0;
 
 float Flat(const glm::vec3& a, const glm::vec3& b) { return glm::length(glm::vec2(a.x - b.x, a.z - b.z)); }
@@ -115,6 +116,7 @@ void NpcTest::NpcLoco(World& world, NpcDirector& npcs, float now) {
     const float speed = glm::length(glm::vec2(n.Velocity.x, n.Velocity.z));
     if (m_NLArrived < 0.0f) s.TopSpeed = std::max(s.TopSpeed, speed);
     g_Mm = n.Body.MotionMatching();
+    g_SideCost = n.Body.Motion().Config.StraightSideCost;
     const bool moving = m_NLArrived < 0.0f && speed > 0.3f;
     if (moving && s.MoveStart < 0.0f) s.MoveStart = now;
     const bool cruising = moving && s.Pace > 0.0f && speed >= 0.9f * s.Pace && now - s.MoveStart >= 0.5f;
@@ -165,6 +167,7 @@ void NpcTest::NpcLocoReport() {
     for (int i = 0; i < kNLegCount; ++i) std::printf("[NpcLoco] %-28s top speed %.2f m/s\n", kNLegs[i].Name, speed(i));
     Check(m_NLLeg >= kNLegCount, "the dummy went through every leg");
     Check(g_Mm, "the dummy's pose is motion matching's (the database baked)");
+    Check(g_SideCost == 0.0f, "the dummy keeps the straight-ahead side-take cost off (the player's only)");
     {
         // Motion matching (Phase 5): the clip checks became the matcher's. The limits are mmplayer's, against the player's own walk
         // on the same database (`A walk`, measured at 1.2 jumps a second, pose step p99 7.75 deg): jumps while

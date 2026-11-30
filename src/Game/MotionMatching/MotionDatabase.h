@@ -78,6 +78,9 @@ public:
     std::uint32_t FrameCount() const { return m_Frames; }
     float Fps() const { return m_Stream.Fps(); }
     int ClipOf(std::uint32_t frame) const { return m_ClipOf[frame]; }
+    // A frame of a strafe, transition or with-stops take (tag "strafe", "transition" or "stops"): sideways, changing-direction or
+    // slowing footwork, which a straight walk should not drop into (MotionSearchParams::SideTakeCost).
+    bool SideTake(std::uint32_t frame) const { return m_SideClip[(size_t)m_ClipOf[frame]] != 0; }
     const MotionClipStream::Clip& Clip(int c) const { return m_Stream.Clips()[(size_t)c]; }
     // The last frame of `frame`'s clip.
     std::uint32_t ClipEnd(std::uint32_t frame) const;
@@ -171,6 +174,7 @@ private:
     MotionFeatureSet m_Feat;
     std::uint32_t m_Frames = 0;
     std::vector<int> m_ClipOf;
+    std::vector<std::uint8_t> m_SideClip; // per clip: SideTake
     std::vector<std::uint16_t> m_Runway, m_IdleRunway, m_SettleIn;
     std::uint32_t m_Glitches = 0, m_ProneApproach = 0;
     std::vector<float> m_Mean, m_Scale, m_QA, m_QB;
