@@ -1509,6 +1509,40 @@ bool AppSession::Frame() {
         anim.SetAlwaysRecord(animPlay && recordOn);
         anim.SetTimings(!envOverlay.empty());
         anim.SetCamMode(animPlay ? (AnimDebug::CamMode)camMode : AnimDebug::CamMode::FirstPerson);
+        // Paused: the rewind - the arrows (Shift: 10 frames), Home / End, a drag on the timelines, a right drag to orbit.
+        // The keys act while the mouse is over the Game view or the game has the input (an editor panel keeps its arrows);
+        // the mouse while it is free over the view. (ImGui's mouse state is last frame's: the frame hasn't begun.)
+        anim.SetPaused(animPlay && paused);
+        AnimDebug::Session::ScrubInput scrub;
+        if (anim.Scrubbing() && animKeys) {
+            const ImGuiIO& io = ImGui::GetIO();
+            const bool maximizedView = playMaximized || !editorUIVisible;
+            const ImGuiViewport* mvp = ImGui::GetMainViewport();
+            const ImVec2 vMin = maximizedView ? mvp->Pos : gameView.GetViewImagePos();
+            const ImVec2 vSize = maximizedView ? mvp->Size : gameView.GetViewImageSize();
+            const bool overView = vSize.x > 0.0f && io.MousePos.x >= vMin.x && io.MousePos.y >= vMin.y &&
+                                  io.MousePos.x < vMin.x + vSize.x && io.MousePos.y < vMin.y + vSize.y;
+            const bool gameOwnsInput = playMaximized ? window.IsCursorLocked() : gameInputEngaged;
+            if (!io.WantTextInput && (overView || gameOwnsInput)) {
+                scrub.Back = Shortcuts::TriggeredGlfw("anim.back");
+                scrub.Forward = Shortcuts::TriggeredGlfw("anim.forward");
+                scrub.Back10 = Shortcuts::TriggeredGlfw("anim.back10");
+                scrub.Forward10 = Shortcuts::TriggeredGlfw("anim.forward10");
+                scrub.BackHeld = Shortcuts::HeldGlfw("anim.back");
+                scrub.ForwardHeld = Shortcuts::HeldGlfw("anim.forward");
+                scrub.Back10Held = Shortcuts::HeldGlfw("anim.back10");
+                scrub.Forward10Held = Shortcuts::HeldGlfw("anim.forward10");
+                scrub.Oldest = Shortcuts::TriggeredGlfw("anim.oldest");
+                scrub.Newest = Shortcuts::TriggeredGlfw("anim.newest");
+            }
+            scrub.Mouse = overView && !gameOwnsInput;
+            scrub.MousePos = io.MousePos;
+            scrub.MouseDelta = io.MouseDelta;
+            scrub.LeftClicked = io.MouseClicked[ImGuiMouseButton_Left];
+            scrub.LeftDown = io.MouseDown[ImGuiMouseButton_Left];
+            scrub.RightDown = io.MouseDown[ImGuiMouseButton_Right];
+        }
+        anim.Scrub(scrub, dt);
     }
     // Play with dummies: the dev panel, god mode and the AI debug overlay (DevPanel.h; no default keys).
     if (devKeys && playing && playUsesPlayer && npcDirector.Active()) {
@@ -1778,6 +1812,8 @@ bool AppSession::Frame() {
     playIn.bulletHoles = &bulletHoles;
     playIn.shellCasings = &shellCasings;
     playIn.sprayCans = &sprayCans;
+    // F10's rewind: a frame about to simulate starts from the live pose; paused, the body takes the cursor's frame.
+    if (playing) AnimDebug::Session::Get().SyncPose(world, simThisFrame);
     if (simThisFrame) playFrame.Simulate(playIn);
 
     playFrame.Advance(playIn);
@@ -2117,7 +2153,7 @@ bool AppSession::Frame() {
     // Shift+F10: the Game view through the animation debug overlay's third-person camera (null: the game camera).
     const Camera* animViewCam = playing ? AnimDebug::Session::Get().View(*gameCam, dt) : nullptr;
     const Camera* gameViewCam = animViewCam ? animViewCam : gameCam;
-    viewIn.thirdPersonView = animViewCam != nullptr;
+    viewIn.thirdPersonView = animViewCam != nullptr && AnimDebug::Session::Get().ThirdPerson(); // (a rewound first-person view: the eye)
     viewIn.dt = dt;
     viewIn.sceneRenderer = &sceneRenderer;
     viewIn.sceneInputs = &sceneInputs;
@@ -2626,7 +2662,8 @@ bool AppSession::Frame() {
         // Click inside the running Game view (while it doesn't yet own input) captures
         // the cursor for the player. Esc / Stop release it (handled above / in stopPlay). Not in a smoke / npc /
         // perf run: its input is scripted (Input::SetIgnoreDevices), so a click there would only trap the cursor.
-        if (playing && !playMaximized && gameView.ConsumeEngageClick() && !opt.smokeTestMode) {
+        // (Not while F10's rewind is up: a click there drags the timelines or orbits the camera.)
+        if (playing && !playMaximized && gameView.ConsumeEngageClick() && !opt.smokeTestMode && !AnimDebug::Session::Get().Scrubbing()) {
             gameInputEngaged = true;
             setPlayCursorLocked(true);
         }

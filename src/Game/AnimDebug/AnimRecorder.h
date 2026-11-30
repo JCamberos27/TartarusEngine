@@ -63,6 +63,9 @@ struct Frame {
     float TwinHandGap[2] = {-1.0f, -1.0f}; // m each world twin's hand off the world gun (-1: none)
     float ArmsWeight = 0.0f;
     std::uint8_t Jank = 0; // a bit (1 << FirstPersonJankEvent::Kind) per kind the first-person jank meter flagged this frame
+    // The player's eye as the arms and the body were placed against it (the rewind views a first-person frame through it).
+    glm::vec3 EyePos{0.0f};
+    float EyeYaw = 0.0f, EyePitch = 0.0f, EyeRoll = 0.0f, EyeFov = 0.0f;
 
     bool Planted(int side) const { return (Flags & (side == 0 ? kPlantedL : kPlantedR)) != 0; }
     bool Swinging(int side) const { return (Flags & (side == 0 ? kSwingL : kSwingR)) != 0; }
@@ -89,6 +92,12 @@ private:
     std::vector<Frame> m_Ring;
     std::size_t m_Head = 0, m_Count = 0;
 };
+
+// The rewind (paused): the frame nearest time `t` (the oldest / newest past either end; 0 on an empty ring).
+std::size_t FrameAt(const Recorder& r, float t);
+// The timelines' window end (s) while rewound: from `prevEnd`, moved the least that keeps `cursor` in the window's middle
+// half, then held within [oldest + window, newest] (the newest when the recording is shorter than the window).
+float ScrubViewEnd(float prevEnd, float cursor, float oldest, float newest, float window);
 
 // --- Readings over a stretch of the ring [from, to] (inclusive) ----------------------------------------------------------
 

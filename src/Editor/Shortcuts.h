@@ -94,6 +94,8 @@ bool Pressed(const char* id);
 // exists (F1-F4 play controls, F11 fullscreen). Polls Input:: directly; edge-triggered via
 // Input::IsKeyPressed. Single-chord only — a sequence's prefix is ignored here.
 bool TriggeredGlfw(const char* id);
+// ... and held: true every frame its key is down with exactly its modifiers (a key that repeats while held).
+bool HeldGlfw(const char* id);
 
 // #141 — false for a chord TriggeredGlfw can never fire: a two-key sequence, or a key with no
 // GLFW equivalent. The Shortcuts editor refuses such bindings for Ctx_App actions.

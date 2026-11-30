@@ -5,9 +5,11 @@
 #include "FirstPersonJankMeter.h"
 #include "IK.h"
 #include "MotionMatching/MotionMatcher.h"
+#include "PoseRing.h"
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -20,7 +22,9 @@ class World;
 
 // The animation debug overlay (F10) over the Game view while playing: the player's body - its feet and step rhythm, the
 // clip motion matching plays, its bounce - recorded for the last Recorder::kSeconds, and a third-person camera (Shift+F10)
-// to watch the world body from outside. Off by default: with the overlay off nothing is recorded or drawn (unless Always
+// to watch the world body from outside. Paused, the recording rewinds: the arrows, Home / End or a drag on the timelines
+// move a cursor through it and the body stands as it did at that frame (PoseRing), the readings with it; in third person a
+// right drag orbits the camera round the body. Off by default: with the overlay off nothing is recorded or drawn (unless Always
 // Record is on), and the game view keeps the player's camera. Editor Play only (App wires it; a player build never does).
 namespace AnimDebug {
 
@@ -46,9 +50,14 @@ public:
     // within the clearance, puts it over the body looking down at the target.
     static glm::vec3 Resolve(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& feet, float wallDistance);
 
-    // This frame's camera. `collide`: cast against the world (Play); `player` gives the near / far planes.
-    void Update(CamMode mode, const glm::vec3& feet, float yawDeg, float dt, const Camera& player, bool collide);
-    void Reset() { m_Have = false; }
+    // This frame's camera. `collide`: cast against the world (Play); `player` gives the near / far planes. `snap`: straight
+    // onto `feet` and `yawDeg` (a paused rewind jumps from frame to frame).
+    void Update(CamMode mode, const glm::vec3& feet, float yawDeg, float dt, const Camera& player, bool collide, bool snap = false);
+    void Reset() { m_Have = false; m_OrbitYaw = m_OrbitPitch = 0.0f; }
+    // Turns the camera round the body by these degrees (a paused right drag): yaw about the vertical, pitch up and down.
+    void Orbit(float yawDeg, float pitchDeg);
+    void ResetOrbit() { m_OrbitYaw = m_OrbitPitch = 0.0f; }
+    static constexpr float kMaxOrbitPitch = 60.0f;
     const Camera& Cam() const { return m_Cam; }
 
 private:
@@ -57,6 +66,7 @@ private:
     float m_Yaw = 0.0f;      // the eased heading the camera follows (deg)
     glm::vec3 m_Feet{0.0f};  // ... and the eased feet
     CamMode m_Mode = CamMode::FirstPerson;
+    float m_OrbitYaw = 0.0f, m_OrbitPitch = 0.0f; // deg (Orbit)
 };
 
 class Session {
@@ -70,6 +80,7 @@ public:
     // Print Capture's and Draw's cost (mean and worst, microseconds) every kTimingFrames captures (TARTARUS_ANIM_OVERLAY).
     void SetTimings(bool on) { m_Timings = on; }
     static constexpr int kTimingFrames = 1200;
+    static constexpr float kWindow = 5.0f; // seconds the timelines show
     bool OverlayOn() const { return m_Overlay; }
     CamMode Mode() const { return m_Cam; }
     bool Recording() const { return m_Overlay || m_AlwaysRecord; }
@@ -80,11 +91,36 @@ public:
     // paused (`gameDt` 0).
     void Capture(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& presentation,
                  const Player& player, float gameDt);
-    // The camera the Game view renders through: the third-person one while it is on (null: the player's own).
+    // The camera the Game view renders through: the third-person one while it is on, the cursor frame's eye while a first-
+    // person view is rewound (null: the player's own). ThirdPerson() says which kind of view it is.
     const Camera* View(const Camera& player, float dt);
     bool ThirdPerson() const { return m_Cam != CamMode::FirstPerson && m_HaveBody; }
     // The overlay over the Game view's image rect (ImGui foreground), while on.
     void Draw(ImVec2 min, ImVec2 max) const;
+
+    // --- The rewind (paused Play, the overlay on) -------------------------------------------------------------------------
+    // What the keys and the mouse did this frame (App fills it before the frame's simulation).
+    struct ScrubInput {
+        bool Back = false, Forward = false, Back10 = false, Forward10 = false; // went down this frame
+        bool BackHeld = false, ForwardHeld = false, Back10Held = false, Forward10Held = false;
+        bool Oldest = false, Newest = false;
+        bool Mouse = false;            // the mouse is over the Game view and free (no text input, the game doesn't own it)
+        ImVec2 MousePos{0.0f, 0.0f}, MouseDelta{0.0f, 0.0f};
+        bool LeftClicked = false, LeftDown = false, RightDown = false;
+    };
+    void SetPaused(bool paused);
+    bool Scrubbing() const { return m_Paused && m_Overlay && !m_Rec.Empty(); }
+    // A held key steps after kRepeatDelay s, then every kRepeatEvery s.
+    static constexpr float kRepeatDelay = 0.35f, kRepeatEvery = 1.0f / 30.0f;
+    void Scrub(const ScrubInput& in, float dt);
+    // Before the frame's simulation: a frame that simulates (Play, or a Step) gets the live pose back first and the cursor
+    // goes to the newest frame; paused, the cursor's frame is put on the body.
+    void SyncPose(World& world, bool simulates);
+    // The frame shown: an index into Rec() (the newest unless rewound).
+    std::size_t Cursor() const { return m_Rec.Empty() ? 0 : m_Rec.Size() - 1 - std::min(m_Back, m_Rec.Size() - 1); }
+    const PoseRing& Poses() const { return m_Poses; }
+    // The cursor's frame has the body's pose (recorded while the overlay was on; Always Record alone keeps the readings).
+    bool CursorHasPose() const;
 
     const Recorder& Rec() const { return m_Rec; }
     // The take's name (empty: no database or out of range).
@@ -94,13 +130,29 @@ private:
     void CaptureFrame(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& presentation,
                       const Player& player, float gameDt);
     void DrawOverlay(ImVec2 min, ImVec2 max) const;
+    void StepCursor(long frames);
     Recorder m_Rec;
+    PoseRing m_Poses;                  // the body as drawn, in step with m_Rec (empty frames while the overlay was off)
+    PoseRing m_Live;                   // the body as it stood when the rewind first put a recorded pose on (put back after)
+    std::vector<entt::entity> m_Placed; // the entities the pose ring records (as of the last capture)
+    const std::vector<entt::entity> m_NoEntities;
+    // The rewind.
+    static constexpr std::size_t kLive = (std::size_t)-1;
+    bool m_Paused = false;
+    std::size_t m_Back = 0;            // frames back from the newest the cursor is
+    std::size_t m_Shown = kLive;       // frames back of the pose put on the body (kLive: the body's own)
+    float m_HoldT = 0.0f, m_RepeatT = 0.0f;
+    bool m_Dragging = false, m_Orbiting = false;
+    float m_ViewEnd = 0.0f;            // the timelines' window end (s) while rewound
+    // The timelines' span on screen as last drawn (x0..x1 over y0..y1) and their window's start time: a drag maps through it.
+    mutable float m_TlX0 = 0.0f, m_TlX1 = 0.0f, m_TlY0 = 0.0f, m_TlY1 = 0.0f, m_TlT0 = 0.0f;
     bool m_Overlay = false, m_AlwaysRecord = false, m_Timings = false;
     // The timings (SetTimings): sums and worsts in microseconds since the last print.
-    mutable double m_CaptureUs = 0.0, m_CaptureMaxUs = 0.0, m_DrawUs = 0.0, m_DrawMaxUs = 0.0;
+    mutable double m_PushUs = 0.0, m_CaptureUs = 0.0, m_CaptureMaxUs = 0.0, m_DrawUs = 0.0, m_DrawMaxUs = 0.0;
     mutable int m_CaptureN = 0, m_DrawN = 0;
     CamMode m_Cam = CamMode::FirstPerson;
     ThirdPersonCam m_Tp;
+    Camera m_FpCam; // first person, rewound: the cursor frame's eye
     bool m_HaveBody = false;           // the last capture had a body
     glm::vec3 m_LastFeet{0.0f};
     float m_LastYaw = 0.0f;
