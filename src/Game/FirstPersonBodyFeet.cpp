@@ -73,6 +73,10 @@ void FirstPersonBody::ApplyFootIK(World& world, const FirstPersonBodyComponent& 
     // the clip turns: the facing's pull toward the view) swivels it on its ball, as a foot pivots, instead of sweeping its
     // toes over the floor; and a foot let go steps clear over the way the turn carries it (FootLockSettings::StepForTravel).
     IK::FootLockSettings lockSet = IK::FootLockFrom(cfg);
+    // MmTune FootLock.Log=1: every lock and let-go, with why (a diagnosis aid).
+    static const bool lockLog = MmTune("FootLock.Log", 0.0f) > 0.0f;
+    static float lockClock = 0.0f;
+    lockClock += dt;
     // Experiment knobs (MmTune: FootLock.<field>).
     lockSet.Height = MmTune("FootLock.Height", lockSet.Height);
     lockSet.Lift = MmTune("FootLock.Lift", lockSet.Lift);
@@ -84,10 +88,26 @@ void FirstPersonBody::ApplyFootIK(World& world, const FirstPersonBodyComponent& 
     lockSet.StepMax = MmTune("FootLock.StepMax", lockSet.StepMax);
     lockSet.LiftFirst = MmTune("FootLock.LiftFirst", lockSet.LiftFirst);
     lockSet.SprintSpeed = MmTune("FootLock.SprintSpeed", lockSet.SprintSpeed);
+    // A walk lands on its heel and rolls onto its sole (FootLockSettings::HeelRolls); a jog and a run land on the forefoot.
+    // ... and only walking on: a body turning over a landing foot (a look-about, a flick) holds it from the strike, as before.
+    static const float kWalkOnTurn = MmTune("FootLock.WalkOnTurn", 0.15f); // rad/s (~9 deg/s) the body may turn and still be walking on
+    // (Eased: the turn rate is last step's yaw over its dt, and at a high frame rate a straight walk's own sway crossed the
+    // line frame to frame.)
+    m_WalkTurn += (std::fabs(m_Mm.YawRate()) - m_WalkTurn) * Follow(dt, 0.2f);
+    const bool walkingOn = m_Mm.PlayingWalkGait() && !m_Mm.Turning() && m_WalkTurn < kWalkOnTurn;
+    m_WalkingOn = walkingOn ? m_WalkingOn + dt : 0.0f;
+    m_MovingFor = m_Mm.CapsuleSpeed() > 0.5f ? m_MovingFor + dt : 0.0f;
+    static const float kWalkOnSteady = MmTune("FootLock.WalkOnSteady", 1.0f); // s of walkingOn before the heel rolls and a step at full stretch lets go flat (below): not a turn's lull
+    lockSet.HeelRolls = MmTune("FootLock.HeelRolls", lockSet.HeelRolls ? 1.0f : 0.0f) > 0.0f && m_WalkingOn >= kWalkOnSteady;
+
     if (m_Mm.PlayingSprint()) lockSet.Speed = std::max(lockSet.Speed, lockSet.SprintSpeed); // (FootLockSettings::SprintSpeed)
     const bool pivot = true; // (motion matching: a planted foot pivots with the body's turn)
     lockSet.StepForTravel = pivot;
-    lockSet.RestFloor = MmTune("FootLock.RestFloor", 1.0f) > 0.0f; // (a foot at rest near the ground is down: IK::FootLockSettings)
+    // (A foot at rest near the ground is down: IK::FootLockSettings. Standing only, under kRestFloorSpeed: walking on, a
+    // stance foot rolling onto its toe "rests" too, its floor rose with it, and the lock then took a foot passing low in its
+    // swing as landed - held 25 cm off its animation, stepped with the arc as the other foot lifted: both feet up.)
+    constexpr float kRestFloorSpeed = 0.3f; // m/s, the capsule's
+    lockSet.RestFloor = MmTune("FootLock.RestFloor", 1.0f) > 0.0f && m_Mm.CapsuleSpeed() < kRestFloorSpeed;
     const int ballNode[2] = {drv.NodeIndex(Bone(FPBody::kBoneBall[0])), drv.NodeIndex(Bone(FPBody::kBoneBall[1]))};
     // Standing still with both feet held: a foot planted while the stance was narrow (an idle take's brief moment with the feet
     // together, a stop's settle) stays there, each only ~4 cm off its animation - far under Drift - while the take stands wider.
@@ -117,7 +137,22 @@ void FirstPersonBody::ApplyFootIK(World& world, const FirstPersonBodyComponent& 
         const float ballHeight = ball ? (m_Feet + yaw * ballLocal).y - m_Feet.y : 0.0f;
         IK::FootLockSettings footSet = lockSet;
         if (s == narrowRelease) footSet.MaxDrift = 0.0f;
+        const bool wasLocked = m_Lock.Locked(s);
+        static glm::vec3 prevAnim[2];
+        if (lockLog && MmTune("FootLock.Log", 0.0f) > 1.5f && wasLocked) { // (FootLock.Log=2: every held frame)
+            const glm::vec2 v = glm::vec2(footWorld.x - prevAnim[s].x, footWorld.z - prevAnim[s].z) / std::max(dt, 1e-4f);
+            const glm::vec3 fwd = yaw * glm::vec3(0.0f, 0.0f, 1.0f);
+            std::printf("[FootLockFrame] %7.3f %c anim foot %+.2f fwd %+.2f side m/s, held %.2f s, capsule %.2f, clip root %.2f x rate %.2f = %.2f, h %.1f cm\n",
+                        lockClock, s ? 'R' : 'L', glm::dot(v, glm::vec2(fwd.x, fwd.z)), glm::dot(v, glm::vec2(fwd.z, -fwd.x)), m_Lock.LockedTime(s),
+                        m_Mm.CapsuleSpeed(), m_Mm.AnimSpeed(), m_Mm.PlayRate(), m_Mm.AnimSpeed() * m_Mm.PlayRate(), animHeight[s] * 100.0f);
+        }
+        prevAnim[s] = footWorld;
         const glm::vec3 held = m_Lock.Step(s, footSet, m_Feet, yaw, footLocal, animHeight[s], dt, ball ? &ballLocal : nullptr, ballHeight);
+        if (lockLog && wasLocked != m_Lock.Locked(s))
+            std::printf("[FootLockLog] %7.3f %c %s%s lag %.1f cm, anim h %.1f cm, other %s, capsule %.2f m/s, rate %.2f\n", lockClock, s ? 'R' : 'L',
+                        wasLocked ? "let go: " : "lock", wasLocked ? (m_Lock.StepLift(s) > 0.0f ? "drift (step)" : "lift") : "",
+                        glm::length(glm::vec2(held.x, held.z)) * 100.0f, animHeight[s] * 100.0f, m_Lock.Locked(1 - s) ? "locked" : "free",
+                        m_Mm.CapsuleSpeed(), m_Mm.PlayRate());
         lockShift[s] = held * m_FootWeight;
         const glm::vec3 drawn = footWorld + held; // the ground is read under the foot as drawn
         float offset = 0.0f, ground = 0.0f; // the ground off the body's base, and off the capsule's
@@ -190,7 +225,31 @@ void FirstPersonBody::ApplyFootIK(World& world, const FirstPersonBodyComponent& 
         const float leg = glm::length(knee - hip) + glm::length(foot - knee);
         if (leg <= 1e-5f) continue;
         const glm::vec3 own = foot + glm::vec3(0.0f, legOffset[s] * m_FootWeight / scale, 0.0f); // the clip's foot on the ground
-        m_Lock.Overreach(s, lockSet, glm::length(own + yawInverse * lockShift[s] / scale - hip) / leg, glm::length(own - hip) / leg);
+        const glm::vec3 shift = yawInverse * lockShift[s] / scale;
+        const float reachNow = glm::length(own + shift - hip) / leg, ownNow = glm::length(own - hip) / leg;
+        // The only foot down in a walk (the other in its swing; it counts as down once held kOtherSettled - the lock takes a
+        // landing foot ~2-3 cm up): never lifted by the step's arc, which had both feet up a moment (a walk never has; the
+        // owner's "skipping" walk, 2026-11-30 - walking on and looking about alike). Its leg may stretch kSingleSlack further
+        // (the reach clamp takes it) while the other foot comes down, and the step goes then, both feet down; and walking on
+        // steadily (kWalkOnSteady) a step at full stretch lets go flat, the clip's own toe-off lifting it as its lag eases out.
+        // (Not while turning: let go flat, the foot can't plant again until its lag has eased out, and it skated.)
+        IK::FootLockSettings reachSet = lockSet;
+        constexpr float kOtherSettled = 0.15f;
+        static const float kSingleSlack = MmTune("FootLock.SingleSlack", 0.03f);
+        static const int kSingleFlat = (int)MmTune("FootLock.SingleFlat", 1.0f); // 0 never, 1 walking on steadily, 2 any walk
+        const bool otherDown = m_Lock.Locked(1 - s) && m_Lock.LockedTime(1 - s) >= kOtherSettled;
+        if (!otherDown && m_Mm.PlayingWalkGait()) {
+            const bool steady = m_WalkingOn >= kWalkOnSteady;
+            // (The slack once under way (kSlackAfter) and not walking on steadily - looking about as it walks: straight on, the
+            // flat let-go does; and setting off it had the reach clamp drag a foot 1.2-2.8 cm on the straight, the stairs, the ramp.)
+            constexpr float kSlackAfter = 1.0f; // s moving
+            if (!steady && m_MovingFor >= kSlackAfter) reachSet.Reach = std::max(lockSet.Reach, std::min(ownNow + 0.01f, 1.0f)) + kSingleSlack;
+            if (kSingleFlat == 2 || (kSingleFlat == 1 && steady)) reachSet.StepMax = 0.0f;
+        }
+        if (m_Lock.Overreach(s, reachSet, reachNow, ownNow) && lockLog)
+            std::printf("[FootLockLog] %7.3f %c let go: reach %.3f (own %.3f) lag %.1f cm, step lift %.1f cm, other %s, held %.2f s\n", lockClock,
+                        s ? 'R' : 'L', reachNow, ownNow, glm::length(glm::vec2(lockShift[s].x, lockShift[s].z)) * 100.0f, m_Lock.StepLift(s) * 100.0f,
+                        m_Lock.Locked(1 - s) ? "locked" : "free", m_Lock.LockedTime(s));
     }
     // The legs' solve on one piece; `solved[s]` says which legs it re-posed.
     auto solveLegs = [&](Model& m, bool (&solved)[2]) {

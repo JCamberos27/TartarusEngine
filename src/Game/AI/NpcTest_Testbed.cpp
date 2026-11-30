@@ -28,6 +28,8 @@
 #include "GameModuleAPI.h" // QueryFilter, RaycastHit (the wall clearance cast)
 #include "IK.h"
 #include "MotionMatching/MotionDataReport.h"
+#include "AnimDebug/AnimDebugSession.h"
+#include "AnimDebug/AnimRecorder.h"
 #include "NpcDirector.h"
 #include "Npc/NpcRagdoll.h"
 #include "PhysicsWorld.h"
@@ -264,6 +266,18 @@ const TbLeg kTb[] = {
     TbM("M stop into crouch", 1.5f, {0, 0}, false, true, 90.0f),
     TbM("M crouch walk before stop standing", 2.0f, {0, 1}, false, true, 90.0f),
     TbM("M stop standing up", 1.5f, {0, 0}, false, false, 90.0f),
+    // A long straight walk at the default gait, unarmed and armed (the owner's play test, 2026-11-30: the walk "skips" - both
+    // feet up every step, feet put down again, a lopsided rhythm). Scored with the F10 overlay's own gait readings
+    // (MmGaitReadings): no walk flights, no re-plants, an even rhythm, no short or double steps.
+    TbM("M settle for long walk", 1.0f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart),
+    TbM("M walk long", 8.0f, {0, 1}, false, false, 90.0f),
+    TbM("M stop after long walk", 1.5f, {0, 0}, false, false, 90.0f),
+    [] { TbLeg l = TbM("M settle armed for long walk", 1.5f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart); l.Equip = 1; return l; }(),
+    [] { TbLeg l = TbM("M walk long armed", 8.0f, {0, 1}, false, false, 90.0f); l.Equip = 1; return l; }(),
+    // ... and armed with the view wandering as a player's mouse does walking on (yaw +-8 deg, pitch +-5).
+    [] { TbLeg l = TbM("M settle for long walk glancing", 1.5f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart); l.Equip = 1; return l; }(),
+    [] { TbLeg l = TbMWander("M walk long glancing", 8.0f, false, 8.0f, 5.0f); l.Equip = 1; return l; }(),
+    [] { TbLeg l = TbM("M holster after long walk", 1.5f, {0, 0}, false, false, 90.0f); l.Equip = 0; return l; }(),
     // S (mmstress): the motion matching player under abuse.
     TbS("S settle", 1.0f, {0, 0}, false, 90.0f, true, kMStart),
     TbSAlt("S zig-zag walk", 4.0f, {-0.7f, 0.7f}, {0.7f, 0.7f}, 0.4f, false),
@@ -654,6 +668,10 @@ struct NpcTest::TestbedRun {
         bool EndAirborne = false, EndLocked = false;
         float EndYawOff = 0.0f;
         float FootHMin[2] = {9.0f, 9.0f}, FootHMax[2] = {-9.0f, -9.0f};
+        // The F10 overlay's frames over the leg (AnimDebug::Session's recorder: TARTARUS_ANIM_OVERLAY=rec, set by the
+        // NpcTest constructor for mmplayer), for its gait readings (MmGaitReadings).
+        std::vector<AnimDebug::Frame> Anim;
+        float AnimLast = -1.0f;
     };
     MmStats Mm[kTbMaxLegs];
     int MmCrossLogs = 0;
@@ -768,7 +786,8 @@ void NpcTest::TestbedDrive(Player& player, FirstPersonPresentation& weapon, floa
         }
         if (L.Equip == 0) weapon.SetEquipped(false);
         if (L.Equip == 1) weapon.SetEquipped(true);
-        if (m_Scenario == "mmplayer" || m_Scenario == "mmstress") weapon.SetEquipped(false); // Phase 4 is verified unarmed
+        // Phase 4 is verified unarmed; a leg that draws (Equip 1: the armed long walk) keeps the gun.
+        if ((m_Scenario == "mmplayer" || m_Scenario == "mmstress") && L.Equip != 1) weapon.SetEquipped(false);
     }
     R.PrevStep = R.Step = step;
     R.Leg = S.Index;
@@ -921,7 +940,7 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
             ++s.BendFrames;
             s.TwinBendMax = std::max(s.TwinBendMax, bd.TwinBendDeg);
         }
-        if ((L.Of == TbPart::C || L.Of == TbPart::A) && L.Moving()) {
+        if ((L.Of == TbPart::C || L.Of == TbPart::A || (L.Of == TbPart::M && std::strncmp(L.Name, "M walk long", 11) == 0)) && L.Moving()) {
             s.HaveReach = true;
             s.LegReachMax = std::max({s.LegReachMax, reachL, reachR});
             s.ClampPullMax = std::max({s.ClampPullMax, bd.ClampPull[0], bd.ClampPull[1]});
@@ -1101,7 +1120,8 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
         }
         // The legs: foot IK never asks for much more than the leg has (the lock lets go by reach), so the reach clamp
         // never has to drag a foot visibly off where it should be.
-        for (const char* name : {"A walk", "A jog", "C climb normal stairs", "C climb steep stairs", "C walk down 15deg ramp"}) {
+        for (const char* name : {"A walk", "A jog", "C climb normal stairs", "C climb steep stairs", "C walk down 15deg ramp", "M walk long",
+                                 "M walk long armed"}) {
             if (!TbPartOn(name[0])) continue;
             const TestbedRun::LegStats& s = R.Legs[legIndex(name)];
             if (!s.HaveReach) { skip(std::string(name) + ": the reach clamp moves no foot more than 1 cm", "BodyDebug::Snapshot::ClampPull"); continue; }
@@ -1419,6 +1439,10 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     TestbedRun::MmStats& q = R.Mm[leg];
     ++q.Frames;
     ++R.MmFrames;
+    if (const AnimDebug::Recorder& rec = AnimDebug::Session::Get().Rec(); !rec.Empty() && rec.Latest().Time != q.AnimLast) {
+        q.AnimLast = rec.Latest().Time;
+        q.Anim.push_back(rec.Latest());
+    }
     if (bd.Valid && bd.AnimatorState == FPBody::kStateMotionMatching) ++R.MmPosed;
     // The torso's bend.
     if (R.Into >= 0.5f && player.Grounded && bd.Valid) {
@@ -1714,6 +1738,72 @@ void NpcTest::MmPlayerChecks() {
                     100.0f * q.StrafeFlag / n, 100.0f * q.CrouchFlag / n, 100.0f * q.GaitAtLeast[1] / n, 100.0f * q.GaitAtLeast[2] / n,
                     100.0f * q.GaitAtLeast[3] / n, NpcTestCommon::Percentile(q.RawRatio, 0.5f), q.Steady ? q.RateMin : 0.0f, q.Steady ? q.RateMax : 0.0f, mean(q.Speed),
                     q.AirFrames);
+    }
+    // The F10 overlay's gait readings per moving leg, from 1 s in (a start's steps left out): steps, re-plants (a foot put
+    // down again without a swing), walk flights (both feet up while the clip walks), the rhythm left->right / right->left,
+    // short and double steps, the matcher's jumps a second.
+    struct GaitReading {
+        bool Have = false;
+        int Steps = 0, Replants = 0, Flights = 0, Short = 0, Doubles = 0;
+        float Longest = 0, LR = 0, RL = 0, Uneven = 0, Jumps = 0, Seconds = 0;
+        std::vector<std::pair<float, float>> Spans; // the walk flights (the recorder's clock)
+        std::vector<float> ReplantAt;
+    };
+    auto gaitOf = [&](int i) {
+        GaitReading g;
+        const std::vector<AnimDebug::Frame>& all = R.Mm[i].Anim;
+        if (all.size() < 30) return g;
+        AnimDebug::Recorder r;
+        r.Reserve(all.size());
+        for (const AnimDebug::Frame& f : all)
+            if (f.Time >= all.front().Time + 1.0f) r.Push(f);
+        if (r.Size() < 30) return g;
+        using namespace AnimDebug;
+        const std::size_t last = r.Size() - 1;
+        std::vector<Step> replants;
+        const std::vector<Step> steps = Steps(r, 0, last, &replants);
+        const Flights fl = WalkFlights(r, 0, last);
+        const Rhythm rh = StepRhythm(steps, 12);
+        const ShortSteps sh = FindShortSteps(StepGaps(steps, &r), r.At(0).Time);
+        g.Have = true;
+        g.Steps = (int)steps.size();
+        g.Replants = (int)replants.size();
+        g.Flights = fl.Count;
+        g.Longest = fl.Longest;
+        g.LR = rh.LeftToRight;
+        g.RL = rh.RightToLeft;
+        g.Uneven = rh.Unevenness();
+        g.Short = sh.Count;
+        g.Doubles = sh.Repeats;
+        g.Jumps = JumpsPerSecond(r, 0, last);
+        g.Seconds = r.Latest().Time - r.At(0).Time;
+        g.Spans = fl.Spans;
+        for (const Step& st : replants) g.ReplantAt.push_back(st.Time);
+        return g;
+    };
+    std::printf("[MmGait] %-30s %5s %5s %8s %8s %13s %6s %5s %6s %6s\n", "leg", "steps", "re-pl", "flights", "longest", "rhythm L>R/R>L",
+                "uneven", "short", "double", "jumps");
+    for (int i = 0; i < kWatchLeg; ++i) {
+        if (!TbLegOn(i) || !kTb[i].Moving()) continue;
+        const GaitReading g = gaitOf(i);
+        if (!g.Have) continue;
+        std::printf("[MmGait] %-30s %5d %5d %8d %7.2fs %6.2f/%5.2fs %6.2f %5d %6d %5.2f/s\n", kTb[i].Name, g.Steps, g.Replants, g.Flights, g.Longest,
+                    g.LR, g.RL, g.Uneven, g.Short, g.Doubles, g.Jumps);
+        for (const auto& [from, to] : g.Spans) std::printf("[MmGait] %-30s   walk flight %.2f-%.2f s\n", kTb[i].Name, from, to);
+        for (float at : g.ReplantAt) std::printf("[MmGait] %-30s   re-plant at %.2f s\n", kTb[i].Name, at);
+    }
+    // The long straight walks: a walk that flows - never both feet up, no foot put back down, left and right alike, full steps,
+    // and the matcher mostly staying on its take.
+    for (const char* name : {"M walk long", "M walk long armed", "M walk long glancing"}) {
+        const int i = legIndex(name);
+        if (!TbLegOn(i)) continue;
+        const GaitReading g = gaitOf(i);
+        std::snprintf(b, sizeof b, "%s: the walk flows - %d steps in %.1f s, walk flights %d (longest %.2f s; 0), re-plants %d (<= 1), "
+                                   "rhythm %.2f/%.2f s uneven %.2f (<= 1.25), short steps %d and double steps %d (0), jumps %.2f/s (<= 1.5)",
+                      name, g.Steps, g.Seconds, g.Flights, g.Longest, g.Replants, g.LR, g.RL, g.Uneven, g.Short, g.Doubles, g.Jumps);
+        Check(g.Have && g.Steps >= 8 && g.Flights == 0 && g.Replants <= 1 && g.Uneven > 0.0f && g.Uneven <= 1.25f && g.Short == 0 &&
+                  g.Doubles == 0 && g.Jumps <= 1.5f,
+              b);
     }
     Check(R.MmFrames > 0 && R.MmPosed == R.MmFrames, "mmplayer: motion matching poses the body every frame (" + std::to_string(R.MmPosed) + " of " +
                                                          std::to_string(R.MmFrames) + ")");
