@@ -149,6 +149,8 @@ bool NpcBody::Start(World& world, entt::entity root) {
         if (auto* ac = reg.try_get<AnimatorControllerComponent>(e)) ac->SkipUpdate = true;
     if (m_Mm.Start(m_Models, (size_t)m_DriverIndex, error)) {
         m_MmActive = true;
+        // The straight-ahead side-take cost is the player's (a dummy's turn from its spawn reads as straight ahead and slid).
+        m_Mm.Config.StraightSideCost = 0.0f;
     } else {
         static bool warned = false;
         if (!warned) Log::Warn("Dummies: " + error + " - they stand in their bind pose.");
