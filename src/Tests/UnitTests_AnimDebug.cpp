@@ -474,6 +474,8 @@ void TestMoment() {
     Moment m = MomentOf(r, "scenes/AnimTestbed.json", "v-test", when, &first);
     CHECK(first == 0);
     m.BodyLock = {1, 2, 3, 250, 0, 7}; // (opaque bytes: the body's foot lock)
+    m.DbFrames = 512345;
+    m.DbClips = 131;
     CHECK(m.Saved == "2026-11-29 17:30:12");
     CHECK(m.Frames.size() == r.Size());
     { // a longer recording keeps its last 10 s
@@ -492,6 +494,7 @@ void TestMoment() {
     CHECK(LoadMoment(path, back, &error));
     CHECK(back.Scene == m.Scene && back.Saved == m.Saved && back.Build == m.Build);
     CHECK(back.BodyLock == m.BodyLock);
+    CHECK(back.DbFrames == 512345 && back.DbClips == 131);
     CHECK(back.Frames.size() == m.Frames.size());
     CHECK(back.Frames.size() == m.Frames.size() && std::memcmp(back.Frames.data(), m.Frames.data(), m.Frames.size() * sizeof(Frame)) == 0);
     Moment header;

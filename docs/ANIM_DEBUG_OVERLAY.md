@@ -96,7 +96,7 @@ bind pose): ~450-770 nodes a frame of ~7000, 45-70 MB for 1440 frames.
 the numbers `BodyDebug::Info()` already holds plus the matcher's frame and search, and the player's input (below). With the overlay off nothing is recorded
 or drawn and the game view keeps the player's camera, except that `animAlwaysRecord` (on by default) keeps recording so
 the last 10 s are there when the overlay comes on. The capture costs under 10 us a frame (the testbed course: mean 6.5-10 us,
-worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is ~290 KB (with the input; 236 KB before it). The body's poses (the rewind) are
+worst 39 us); the overlay's drawing ~0.2-0.3 ms while it is on; the ring is 334 KB (232-byte frames with the input), plus the foot lock's copies (352 bytes a frame, 507 KB). The body's poses (the rewind) are
 recorded only while the overlay is on: ~50-60 us a frame more (reading ~23 poses), 45-70 MB.
 
 For harness runs: `TARTARUS_ANIM_OVERLAY=on|rec|off` and `TARTARUS_ANIM_CAM=fp|chase|feet` override the settings for the
@@ -141,5 +141,12 @@ until the matcher's first search that goes another way (the testbed moment: 1.2 
 The matcher's own running state - the trajectory's facing springs, the time warp, the reselect history, the blend - is not
 seeded, so a search can pick another take than the recording did and the pose drifts from there (that moment: the same
 take 58% of the time, foot bones mean 7.9 cm, worst 24 cm, back within 6 cm between the stretches). The readings
-(steps, rhythm, slide) still compare. Not replayed: the trigger and the weapon's actions (reloads, inspects). `TARTARUS_ANIM_SAVE_AT=<s>` saves a
+(steps, rhythm, slide) still compare. Not replayed: the trigger and the weapon's actions (reloads, inspects). Of the
+player itself only the capsule's place and velocity are put back: a moment that starts in the air, or halfway into or out
+of a crouch (the lead-in holds the crouch key, so a settled crouch is fine), parts from its first frame for that reason,
+not the body's.
+
+The moment also records the motion database it indexes (its frame and take counts). Replayed on a rebaked database
+(other counts) the clip frame isn't seeded and takes aren't compared by index; the replay says so
+(`[AnimReplay] WARNING: the motion database differs ...`, same take `n/a`). `TARTARUS_ANIM_SAVE_AT=<s>` saves a
 moment once the recording reaches that time, for making one from any harness run.

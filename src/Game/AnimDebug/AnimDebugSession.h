@@ -131,6 +131,8 @@ public:
     const IK::FootLock& LockAt(std::size_t i) const { return m_Locks[m_Rec.SlotOf(i)]; }
     // The take's name (empty: no database or out of range).
     std::string ClipName(int clip) const;
+    // The motion database the recording's clip indices are into: its frames and takes (false: none seen yet).
+    bool DbShape(std::uint32_t& frames, std::uint32_t& clips) const;
 
 private:
     void CaptureFrame(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& presentation,

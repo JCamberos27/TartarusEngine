@@ -17,14 +17,17 @@ struct Moment {
     std::string Scene;      // the scene played (as the editor had it: absolute, or relative to the project)
     std::string Saved;      // when (local time, "2026-11-29 17:30:12")
     std::string Build;      // the build that saved it (free text: the commit when known)
+    // The motion database the frames' Clip and MmFrame index (its frames and takes; 0: none): a replay on a rebaked
+    // database (other counts) can't seed the clip frame or compare takes by index.
+    std::uint32_t DbFrames = 0, DbClips = 0;
     std::vector<Frame> Frames; // oldest first
     // The body's foot lock (IK::FootLock, as its bytes) as the first frame left it: the replay starts the feet held as they
     // were (empty: none; a build whose FootLock differs in size ignores it).
     std::vector<unsigned char> BodyLock;
 };
 
-// The file's version: bumped with any change to the header or to Frame. 2: the foot lock.
-constexpr std::uint32_t kMomentVersion = 2;
+// The file's version: bumped with any change to the header or to Frame. 2: the foot lock. 3: the database's counts.
+constexpr std::uint32_t kMomentVersion = 3;
 // Where Ctrl+F10 saves (%LOCALAPPDATA%\TartarusEngine\AnimMoments, created on first use) and the name it gives a moment
 // saved at `when`: moment_YYYYMMDD_HHMMSS.tanim.
 std::string MomentsDir();

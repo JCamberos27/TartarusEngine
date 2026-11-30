@@ -17,8 +17,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <new>
 #include <type_traits>
 
 namespace AnimDebug {
@@ -198,6 +200,14 @@ void Session::Capture(const World& world, const FirstPersonBody& body, const Fir
     m_CaptureN = m_DrawN = 0;
 }
 
+bool Session::DbShape(std::uint32_t& frames, std::uint32_t& clips) const {
+    frames = clips = 0;
+    if (!m_Db) return false;
+    frames = m_Db->FrameCount();
+    clips = (std::uint32_t)m_Db->Stream().Clips().size();
+    return true;
+}
+
 bool Session::SaveMoment(const std::string& scene, const std::string& build, std::string& path, std::string& error) const {
     path.clear();
     if (m_Rec.Empty()) {
@@ -208,6 +218,7 @@ bool Session::SaveMoment(const std::string& scene, const std::string& build, std
     const std::string at = (std::filesystem::u8path(MomentsDir()) / MomentFileName(now)).u8string();
     std::size_t first = 0;
     Moment m = MomentOf(m_Rec, scene, build, now, &first);
+    DbShape(m.DbFrames, m.DbClips);
     if (m_Locks.size() == m_Rec.Capacity()) { // the foot lock the first frame left (the replay starts from it)
         static_assert(std::is_trivially_copyable_v<IK::FootLock>, "the foot lock is saved as its bytes");
         const IK::FootLock& lock = LockAt(first);
@@ -243,7 +254,10 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
     if (!record || gameDt <= 0.0f) return;
 
     m_Time += gameDt;
-    Frame f;
+    // Zeroed first, padding too (a saved moment is the frames' bytes: no stack leftovers in the file), then the defaults.
+    alignas(Frame) unsigned char storage[sizeof(Frame)];
+    std::memset(storage, 0, sizeof storage);
+    Frame& f = *new (storage) Frame;
     f.Time = m_Time;
     f.Dt = gameDt;
     f.Feet = feet;

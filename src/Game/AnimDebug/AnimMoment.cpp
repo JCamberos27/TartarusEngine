@@ -73,8 +73,9 @@ Moment MomentOf(const Recorder& r, const std::string& scene, const std::string& 
     // The last kSeconds (the ring holds more frames than that at a low frame rate).
     const std::size_t from = r.FirstWithin(r.Size() - 1, Recorder::kSeconds);
     if (first) *first = from;
-    m.Frames.reserve(r.Size() - from);
-    for (std::size_t i = from; i < r.Size(); ++i) m.Frames.push_back(r.At(i));
+    // Byte copies: the frames' padding stays as recorded (zeroed by the capture), so the file has no leftovers in it.
+    m.Frames.resize(r.Size() - from);
+    for (std::size_t i = from; i < r.Size(); ++i) std::memcpy(&m.Frames[i - from], &r.At(i), sizeof(Frame));
     return m;
 }
 
@@ -87,6 +88,8 @@ bool SaveMoment(const std::string& path, const Moment& m, std::string* error) {
     PutString(out, m.Scene);
     PutString(out, m.Saved);
     PutString(out, m.Build);
+    PutU32(out, m.DbFrames);
+    PutU32(out, m.DbClips);
     PutU32(out, (std::uint32_t)m.Frames.size());
     if (!m.Frames.empty()) out.append(reinterpret_cast<const char*>(m.Frames.data()), m.Frames.size() * sizeof(Frame));
     PutU32(out, (std::uint32_t)m.BodyLock.size());
@@ -108,7 +111,8 @@ bool LoadMoment(const std::string& path, Moment& out, std::string* error, bool h
     if (!r.U32(frameSize) || frameSize != sizeof(Frame))
         return Fail(error, path + ": frames of " + std::to_string(frameSize) + " bytes, this build's are " + std::to_string(sizeof(Frame)));
     Moment m;
-    if (!r.String(m.Scene) || !r.String(m.Saved) || !r.String(m.Build) || !r.U32(count)) return Fail(error, path + ": the header is cut short");
+    if (!r.String(m.Scene) || !r.String(m.Saved) || !r.String(m.Build) || !r.U32(m.DbFrames) || !r.U32(m.DbClips) || !r.U32(count))
+        return Fail(error, path + ": the header is cut short");
     if (!headerOnly) {
         if ((std::size_t)count > (bytes.size() - r.At) / sizeof(Frame)) return Fail(error, path + ": the frames are cut short");
         m.Frames.resize(count);

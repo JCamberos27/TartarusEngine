@@ -39,6 +39,7 @@ struct NpcTest::AnimReplay {
     bool Fed = false;        // a frame was fed and its capture not taken yet (After)
     bool FedThisFrame = false; // ... this frame (NPC_TEST_RECORD's images)
     bool Seeded = false;       // the body's matcher started on the recording's clip frame (SeedForReplay)
+    bool DbDiffers = false;    // the motion database isn't the recording's (rebaked): takes not compared
     // The frame about to run places the player and feeds the moment's second frame (StepDt and Drive agree on it).
     bool StartsNow() const { return Next == 0 && Lead + kLeadStep >= kLead; }
 };
@@ -136,10 +137,20 @@ void NpcTest::AnimReplayDrive(Player& player, FirstPersonPresentation& weapon, f
         m_BodyReset = true;
         // The body as the recording left it: the clip frame this frame shows (the matcher's first update after a seed holds
         // it), and the foot lock after the first frame.
-        if (!Env::IsSet(Env::Var::AnimReplayFresh) && (F[1].Flags & kMm)) {
-            m_MotionSeed = F[1].MmFrame;
+        // A rebaked database (other frame or take counts) numbers its frames differently: no clip frame to seed, and no
+        // takes to compare by index.
+        std::uint32_t dbFrames = 0, dbClips = 0;
+        if (AnimDebug::Session::Get().DbShape(dbFrames, dbClips) && (dbFrames != R.M.DbFrames || dbClips != R.M.DbClips)) {
+            R.DbDiffers = true;
+            std::printf("[AnimReplay] WARNING: the motion database differs from the recording's (%u frames, %u takes; recorded on %u, %u) - "
+                        "the clip frame isn't seeded and takes aren't compared\n", dbFrames, dbClips, R.M.DbFrames, R.M.DbClips);
+        }
+        if (!Env::IsSet(Env::Var::AnimReplayFresh)) {
             m_FootLockSeed = R.M.BodyLock;
-            R.Seeded = true;
+            if ((F[1].Flags & kMm) && !R.DbDiffers) {
+                m_MotionSeed = F[1].MmFrame;
+                R.Seeded = true;
+            }
         }
         R.Next = 1;
         std::printf("[AnimReplay] replaying %zu frames\n", F.size() - 1);
@@ -231,11 +242,14 @@ void NpcTest::AnimReplayReport() {
     PrintReadings("replayed", R.Got, from);
     const AnimDebug::Divergence d = AnimDebug::Compare(recorded, R.Got, settle);
     auto when = [](float t) { char s[32]; if (t < 0.0f) return std::string("never"); std::snprintf(s, sizeof s, "%.2f s", t); return std::string(s); };
+    char sameTake[48];
+    if (R.DbDiffers) std::snprintf(sameTake, sizeof sameTake, "n/a (another database)");
+    else std::snprintf(sameTake, sizeof sameTake, "%.0f%%", d.SameClip * 100.0f);
     std::printf("[AnimReplay] apart (from %.1f s, %d frames): capsule feet mean %.1f cm, worst %.1f cm; foot bones mean %.1f cm, "
-                "worst %.1f cm; same take %.0f%%; first %.0f cm apart: capsule %s, foot bones %s; first other take %s\n",
-                settle, d.Frames, d.FeetMean * 100.0f, d.FeetMax * 100.0f, d.FootMean * 100.0f, d.FootMax * 100.0f,
-                d.SameClip * 100.0f, AnimDebug::Divergence::kApart * 100.0f, when(d.FirstApartAt).c_str(),
-                when(d.FirstFootApartAt).c_str(), when(d.FirstOtherTakeAt).c_str());
+                "worst %.1f cm; same take %s; first %.0f cm apart: capsule %s, foot bones %s; first other take %s\n",
+                settle, d.Frames, d.FeetMean * 100.0f, d.FeetMax * 100.0f, d.FootMean * 100.0f, d.FootMax * 100.0f, sameTake,
+                AnimDebug::Divergence::kApart * 100.0f, when(d.FirstApartAt).c_str(), when(d.FirstFootApartAt).c_str(),
+                R.DbDiffers ? "n/a" : when(d.FirstOtherTakeAt).c_str());
     if (!TraceDir().empty()) { // frame by frame, for a closer look
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::u8path(TraceDir()), ec);
