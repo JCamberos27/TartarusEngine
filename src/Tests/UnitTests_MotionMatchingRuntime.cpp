@@ -1317,6 +1317,34 @@ void TestSettleIn() {
     CHECK(a.Frame >= 0 && a.Frame == b.Frame && db.SettleIn((std::uint32_t)a.Frame) <= 18 && a.CurrentCost < 0.0f);
 }
 
+// The straight-ahead side-take cost: on by default for the player; a strafe, transition or with-stops take is a "side take" and
+// costs SideTakeCost more, so a query taken from a strafe frame leaves the strafe takes when the cost is up.
+void TestStraightSideCost() {
+    CHECK(std::fabs(FirstPersonBodyMotion::Settings{}.StraightSideCost - 0.5f) < 1e-6f);
+    MotionDatabase db;
+    CHECK(Adopt(db, Build(StandardTakes())));
+    if (!db.Loaded()) return;
+    int strafeClip = -1, walkClip = -1;
+    for (int c = 0; c < (int)db.Stream().Clips().size(); ++c) {
+        if (db.Clip(c).Name == "Walk_StrafeLeft") strafeClip = c;
+        if (db.Clip(c).Name == "Walk_Straight") walkClip = c;
+    }
+    CHECK(strafeClip >= 0 && walkClip >= 0);
+    if (strafeClip < 0 || walkClip < 0) return;
+    CHECK(db.SideTake(db.Clip(strafeClip).First + 40));
+    CHECK(!db.SideTake(db.Clip(walkClip).First + 40));
+    float q[27];
+    FrameQuery(db, db.Clip(strafeClip).First + 40, q);
+    MotionSearchParams p;
+    const MotionSearchResult plain = MotionSearch::Search(db, q, p, -1);
+    CHECK(plain.Frame >= 0 && db.SideTake((std::uint32_t)plain.Frame)); // the strafe frame itself matches best
+    p.SideTakeCost = 1000.0f;
+    const MotionSearchResult costly = MotionSearch::Search(db, q, p, -1);
+    CHECK(costly.Frame >= 0 && !db.SideTake((std::uint32_t)costly.Frame));
+    const MotionSearchResult brute = MotionSearch::SearchBrute(db, q, p, -1);
+    CHECK(brute.Frame == costly.Frame && brute.Cost == costly.Cost); // the boxes still bound it
+}
+
 // The idle runway (frames until the gait leaves Idle) and the idle-take check, on takes made for it (runs on CI).
 void TestIdleRunway() {
     std::vector<TakeSpec> takes;
@@ -1975,6 +2003,7 @@ void RegisterMotionMatchingRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Motion matching: cooked database search", TestCookedDatabaseSearch});
     tests.push_back({"Motion matching: searchable data report (synthetic)", TestSearchableDataReportSynthetic});
     tests.push_back({"Motion matching: idle runway", TestIdleRunway});
+    tests.push_back({"Motion matching: straight-ahead side-take cost", TestStraightSideCost});
     tests.push_back({"Motion matching: settle (quick stops)", TestSettleIn});
     tests.push_back({"Motion matching: searchable data report", TestSearchableDataReport});
     tests.push_back({"Motion matching: glitch scan (|dot| test == angle test)", TestGlitchScanMatchesAngle});

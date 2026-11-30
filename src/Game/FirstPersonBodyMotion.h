@@ -159,6 +159,7 @@ public:
         float LandSeconds = 0.25f;             // ... and plays this far past its last before searching again
         float AirDelay = 0.12f;                // s off the ground (no jump) before a fall plays the segment
         float TransitionCost = 0.25f;          // a candidate must beat the playing frame by this much (typical costs 0.6-1.0)
+        float StraightSideCost = 0.5f;         // moving straight ahead (within 20 deg of the view): extra cost of a strafe, transition or with-stops take (0: off)
         int MinRunway = 8;                     // frames a candidate must play before its labels change (no dead ends)
         float ForcedPoseWeight = 0.25f;        // MotionMatcher::ForcedPoseWeight (Stage 3: at 1.0 the stops jumped 46.3 / s against 40.7, the crouch 5.1 against 4.9)
         // Standing idle (MotionMatcher::Idle): below this capsule speed (m/s) on an Idle frame, the take plays on while its

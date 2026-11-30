@@ -726,6 +726,7 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         c.SprintTrajPosWeight = MmTune("SprintTrajPosWeight", c.SprintTrajPosWeight);
         c.MaxFacingOffset = MmTune("MaxFacingOffset", c.MaxFacingOffset);
         c.TransitionCost = MmTune("TransitionCost", c.TransitionCost);
+        c.StraightSideCost = MmTune("StraightSideCost", c.StraightSideCost);
         c.MinRunway = (int)MmTune("MinRunway", (float)c.MinRunway);
         c.ForcedPoseWeight = MmTune("ForcedPoseWeight", c.ForcedPoseWeight);
         auto& ip = m_Matcher.Inertializer.Params;
@@ -832,6 +833,10 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
     params.DesiredGait = gait;
     params.DesiredStyle = m_Still ? -1 : style;
     params.TransitionCost = Config.TransitionCost;
+    // Straight ahead, the strafe and transition takes' footwork (short sideways steps, the hips turned) reads as a skip in a
+    // walk: they must beat the forward takes by more.
+    if (wishSpeed > 0.1f && std::fabs(Wrap(MotionMath::YawOf(wish) - in.ViewYaw)) < 20.0f * kPi / 180.0f)
+        params.SideTakeCost = Config.StraightSideCost;
     // No dead ends: crouched, the jumps' deep landings (a few frames of Crouch before the actor stands) won the search,
     // played into a standing frame at once and forced another search - every frame (the crouch legs, 30-50 jumps a second).
     params.MinRunway = Config.MinRunway;

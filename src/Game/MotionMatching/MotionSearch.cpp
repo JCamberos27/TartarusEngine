@@ -123,6 +123,11 @@ void MotionSearch::BuildQuery(const MotionDatabase& db, const float* poseRaw15, 
     db.Normalize(raw, out);
 }
 
+// A candidate's extra cost for a strafe or transition take (>= 0, so the boxes' bounds stay lower bounds).
+static float SideCost(const MotionDatabase& db, std::uint32_t frame, const MotionSearchParams& p) {
+    return p.SideTakeCost > 0.0f && db.SideTake(frame) ? p.SideTakeCost : 0.0f;
+}
+
 float MotionSearch::Cost(const MotionDatabase& db, const float* query, std::uint32_t frame, const MotionSearchParams& p) {
     if (frame >= db.FrameCount() || !Passes(db.Flags(frame), p) || !PassesStyle(db.Style(frame), p) || !SettlesInTime(db, frame, p)) return kInf;
     const QuantQuery q(db, query, p);
@@ -137,7 +142,7 @@ MotionSearchResult MotionSearch::SearchBrute(const MotionDatabase& db, const flo
     for (std::uint32_t i = 0; i < db.FrameCount(); ++i) {
         if (skip(i) || !Passes(db.Flags(i), p) || !PassesStyle(db.Style(i), p) || db.Runway(i) < p.MinRunway || db.IdleRunway(i) < p.MinIdleRunway || !SettlesInTime(db, i, p)) continue;
         ++r.FramesScored;
-        const float c = Distance(q, db.Quantized(i), kInf) + GaitCost(p, db.Gait(i)) + p.TransitionCost;
+        const float c = Distance(q, db.Quantized(i), kInf) + GaitCost(p, db.Gait(i)) + p.TransitionCost + SideCost(db, i, p);
         if (c < r.Cost) {
             r.Cost = c;
             r.Frame = i;
@@ -172,7 +177,7 @@ MotionSearchResult MotionSearch::Search(const MotionDatabase& db, const float* q
                 ++r.FramesScored;
                 const float d = Distance(q, db.Quantized(i), r.Cost);
                 if (d >= r.Cost) continue; // (the extra costs are >= 0)
-                const float c = d + GaitCost(p, db.Gait(i)) + p.TransitionCost;
+                const float c = d + GaitCost(p, db.Gait(i)) + p.TransitionCost + SideCost(db, i, p);
                 if (c < r.Cost) {
                     r.Cost = c;
                     r.Frame = i;
