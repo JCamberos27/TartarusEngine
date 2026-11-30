@@ -548,6 +548,7 @@ void FootLock::LetGo(Foot& f, const FootLockSettings& set, bool step) {
     f.ReleaseTime = 0.0f;
     const float travel = glm::length(f.ReleaseFrom) + (set.StepForTravel ? f.AnimSpeed * set.Release : 0.0f);
     f.Lift = step ? std::min(set.StepHeight * travel, set.StepMax) : 0.0f;
+    f.Stepping = step && set.StepMax <= 0.0f; // (let go flat - StepMax 0 - it plants again only once it has caught up, as a step does)
     // LiftFirst: the arc's rise to it (at most half the arc's height) is the hold, where the foot was drawn.
     f.Hold = f.Lift > 0.0f && set.LiftFirst > 0.0f ? std::asin(std::min(set.LiftFirst / f.Lift, 0.5f)) / 3.14159265f * set.Release : 0.0f;
     f.HoldAt = f.Prev + f.Offset;
@@ -593,7 +594,7 @@ glm::vec3 FootLock::Step(int s, const FootLockSettings& set, const glm::vec3& ro
     f.PrevFacing = facing;
     f.PrevLocal = local;
     f.Have = true;
-    const bool stepping = f.Lift > 0.0f && f.ReleaseTime < set.Release; // a step plants again only once it is over
+    const bool stepping = (f.Lift > 0.0f || f.Stepping) && f.ReleaseTime < set.Release; // a step plants again only once it is over
     if (!set.Enabled) {
         if (f.Locked) LetGo(f, set, false);
     } else if (!f.Locked) {
@@ -618,6 +619,13 @@ glm::vec3 FootLock::Step(int s, const FootLockSettings& set, const glm::vec3& ro
         if (ball && !f.OnBall && ballUp < set.Height) {
             f.OnBall = true;
             f.BallPin = glm::vec3(animBall.x + f.Offset.x, animBall.y, animBall.z + f.Offset.z);
+        }
+        // Rolling onto the sole (FootLockSettings::HeelRolls): the hold moves as the clip moves the foot over the ground, the
+        // body's own turn left out (`moved`) - a body swinging round over a landing foot doesn't carry its heel round with it -
+        // for a landing's length (kHeelRollTime): a foot left on its heel longer (a pivot, a blend) is held as before.
+        if (set.HeelRolls && ball && !f.OnBall && f.Time < FootLockSettings::kHeelRollTime) {
+            f.Pin.x += moved.x;
+            f.Pin.z += moved.z;
         }
         const float drift = f.OnBall ? glm::length(glm::vec2(f.BallPin.x - animBall.x, f.BallPin.z - animBall.z))
                                      : glm::length(glm::vec2(f.Pin.x - anim.x, f.Pin.z - anim.z));

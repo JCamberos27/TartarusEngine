@@ -1139,6 +1139,75 @@ void TestFootLockHeelThenBall() {
     CHECK(tiptoe.Locked(0) && tiptoe.OnBall(0));
 }
 
+// HeelRolls: a foot down on its heel (the ball still up) rolls onto its sole as the clip has it - the ankle travelling
+// forward over the heel moves the hold with it, no lag - for kHeelRollTime; a body turning over it doesn't carry it round;
+// once the ball is down it is held. Off (as before), the roll is all lag.
+void TestFootLockHeelRolls() {
+    const float dt = 1.0f / 60.0f;
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    for (int k = 0; k < 2; ++k) {
+        IK::FootLockSettings set;
+        set.HeelRolls = k == 1;
+        IK::FootLock lock;
+        glm::vec3 root(0.0f), ankle(0.1f, 0.08f, 0.0f), ball(0.1f, 0.09f, 0.14f); // the toe 3 cm up at the strike
+        const glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+        lock.Step(0, set, root, q, ankle, ankle.y, dt, &ball, 0.06f); // (the ball's floor 6 cm)
+        lock.Step(0, set, root, q, ankle, ankle.y, dt, &ball, ball.y);
+        CHECK(lock.Locked(0) && !lock.OnBall(0));
+        // The roll: the ankle travels 4 cm forward over the heel in 0.1 s (the body still; the ball still up).
+        for (int i = 0; i < 6; ++i) {
+            ankle.z += 0.04f / 6.0f;
+            ball.z += 0.04f / 6.0f;
+            lock.Step(0, set, root, q, ankle, ankle.y, dt, &ball, ball.y);
+        }
+        const float lag = glm::length(lock.Offset(0));
+        std::printf("[UnitTest] heel rolls %s: lag after the roll %.1f cm\n", k ? "on" : "off", lag * 100.0f);
+        CHECK(lock.Locked(0) && !lock.OnBall(0));
+        if (k == 1) CHECK(lag < 1e-4f);
+        else CHECK(std::fabs(lag - 0.04f) < 1e-3f);
+        if (k == 0) continue;
+        // The body turning 10 degrees over the heel (the clip's foot still in it): the heel is not carried round.
+        const glm::vec3 drawnBefore = q * ankle + lock.Offset(0);
+        const glm::quat turned = glm::angleAxis(glm::radians(10.0f), up);
+        const glm::vec3 o = lock.Step(0, set, root, turned, ankle, ankle.y, dt, &ball, ball.y);
+        const glm::vec3 drawnAfter = turned * ankle + o;
+        CHECK(glm::length(glm::vec2(drawnAfter.x - drawnBefore.x, drawnAfter.z - drawnBefore.z)) < 1e-4f);
+        // Past kHeelRollTime on its heel, the clip's foot moving on is held (lag), as before.
+        for (int i = 0; i < 6; ++i) lock.Step(0, set, root, turned, ankle, ankle.y, dt, &ball, ball.y);
+        const glm::vec3 before = lock.Offset(0);
+        ankle.z += 0.02f;
+        lock.Step(0, set, root, turned, ankle, ankle.y, dt, &ball, ball.y);
+        CHECK(lock.Locked(0) && glm::length(lock.Offset(0) - before) > 0.019f); // the 2 cm is lag: held
+    }
+}
+
+// A step let go flat (StepMax 0: FirstPersonBody's full stretch on the only foot down, walking on) doesn't lift, and the
+// foot, still down and still, doesn't plant again until it has caught up (Release) - else it planted the next frame and
+// let go again, frame after frame, its lag never easing out.
+void TestFootLockFlatStep() {
+    const float dt = 1.0f / 60.0f;
+    IK::FootLockSettings set;
+    set.StepMax = 0.0f;
+    IK::FootLock lock;
+    glm::vec3 root(0.0f);
+    const glm::vec3 local(0.1f, 0.08f, 0.0f);
+    const glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < 3; ++i) lock.Step(0, set, root, q, local, local.y, dt);
+    for (int i = 0; i < 4; ++i) { root.x += 0.01f; lock.Step(0, set, root, q, local, local.y, dt); } // a 4 cm lag
+    CHECK(lock.Locked(0));
+    lock.Release(0, set);
+    int frames = 0;
+    bool flat = true;
+    while (!lock.Locked(0) && frames < 60) {
+        const glm::vec3 o = lock.Step(0, set, root, q, local, local.y, dt);
+        flat = flat && o.y == 0.0f;
+        ++frames;
+    }
+    std::printf("[UnitTest] flat step: planted again after %d frames, %s\n", frames, flat ? "never lifted" : "LIFTED");
+    CHECK(flat && frames >= (int)(set.Release / dt) - 1 && frames <= (int)(set.Release / dt) + 2);
+    CHECK(glm::length(lock.Offset(0)) < 1e-3f); // caught up when it plants
+}
+
 void TestAdsReloadPreservesAdditiveLocomotion() {
     IK::Pose reload(2),aim(2),reference(2),walk(2);
     reload[0].T=glm::vec3(0,0,0.4f);
@@ -2134,6 +2203,8 @@ void RegisterAnimationTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Foot lock steps clear over the way a turn carries the foot", TestFootLockStepsForTravel});
     tests.push_back({"Foot lock lifts a step before it moves it", TestFootLockLiftsFirst});
     tests.push_back({"Foot lock holds the heel, then pivots on the ball", TestFootLockHeelThenBall});
+    tests.push_back({"Foot lock lets a heel strike roll onto the sole", TestFootLockHeelRolls});
+    tests.push_back({"Foot lock's flat step catches up before it plants again", TestFootLockFlatStep});
     tests.push_back({"AnimatorController", TestAnimatorController});
     tests.push_back({"RootMotion", TestRootMotion});
     tests.push_back({"ClipTrim", TestClipTrim});
