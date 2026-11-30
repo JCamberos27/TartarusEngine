@@ -70,6 +70,14 @@ bool MotionDatabase::Build(std::string* error) {
     }
     for (std::uint32_t i = 0; i < n; ++i)
         if (m_ClipOf[i] < 0) return fail("frame " + std::to_string(i) + " is in no clip");
+    m_SideClip.assign(m_Stream.Clips().size(), 0);
+    for (size_t c = 0; c < m_Stream.Clips().size(); ++c) {
+        std::string tags = m_Stream.Clips()[c].Tags + ";";
+        for (size_t at = 0, semi; (semi = tags.find(';', at)) != std::string::npos; at = semi + 1) {
+            const std::string t = tags.substr(at, semi - at);
+            if (t == "strafe" || t == "transition" || t == "stops") m_SideClip[c] = 1;
+        }
+    }
     // The approach to prone (kProneApproachSeconds), then glitches (kGlitchDegrees): excluded before the runway and the
     // boxes see the flags.
     m_ProneApproach = 0;

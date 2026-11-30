@@ -38,6 +38,7 @@ struct MotionSearchParams {
     float GroupWeight[MotionFeature::GroupCount] = {0.75f, 1.0f, 1.0f, 1.0f, 1.5f}; // footPos footVel pelvisVel trajPos trajDir
     float GaitWeight = 0.5f;     // per gait step away from the desired one
     float TransitionCost = 0.0f; // added to every candidate but the frame playing
+    float SideTakeCost = 0.0f;   // added to every candidate in a strafe or transition take (MotionDatabase::SideTake)
     int IgnoreNear = 20;         // frames of the playing clip within this many of the playing frame are not candidates
     int MinRunway = 0;           // candidates (not the playing frame) need this many frames under the same labels (Runway)
     int MinIdleRunway = 0;       // ... and this many frames of the Idle gait from there on (IdleRunway; the standing idle search)
