@@ -726,7 +726,7 @@ private:
         in.Height = h;
         in.ViewProj = p * v;
         in.CamPos = player.Cam.Position;
-        in.AiOverlay = devPanel.AiOverlay || FKeyRow::CurrentOverlay() == FKeyRow::OverlayAi;
+        in.AiOverlay = FKeyRow::CurrentOverlay() == FKeyRow::OverlayAi; // (F6)
         // F6 Nav / Hitboxes: world lines the HUD projects like the AI overlay's.
         static std::vector<float> fRowLines;
         fRowLines.clear();
@@ -1447,33 +1447,16 @@ bool AppSession::Frame() {
     // Mirrors the toolbar's Fullscreen/Restore button — maximize the Game view over
     // the editor panels (only meaningful while playing; setMaximized no-ops otherwise).
     if (playing && !playerMode && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.maximize")) setMaximized(!playMaximized, true);
-    // F12: a screenshot of the Game view into <project>/screenshots (taken below, before SwapBuffers).
+    // Ctrl+F12: a screenshot of the Game view into <project>/screenshots (taken below, before SwapBuffers).
     if (!playerMode && !headless && Shortcuts::TriggeredGlfw("view.screenshot")) screenshotPending = true;
 
-    // F6 toggles the Physics debug panel from anywhere — the Window menu that also does it
+    // The Physics debug panel from anywhere (no default key) - the Window menu that also does it
     // is hidden during maximized play (#185).
     if (devKeys && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("physics.panel")) {
         EditorSettings::Get().ShowPhysicsPanel = !EditorSettings::Get().ShowPhysicsPanel;
         EditorSettings::Save();
     }
-    // F5 toggles the physics debug rendering over the game view (works in maximized play,
-    // where the Scene-viewport overlay isn't drawn). Turning it on with nothing selected
-    // enables a sensible default set so there's immediately something to see (#185).
-    // (F3 is Step One Frame; F6 is the Physics panel.)
-    if (devKeys && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("physics.overlay")) {
-        EditorSettings& es = EditorSettings::Get();
-        es.PlayDebugOverlay = !es.PlayDebugOverlay;
-        if (es.PlayDebugOverlay) {
-            es.ShowColliders = true;
-            if (es.PhysicsDebugDrawFlags == 0u)
-                es.PhysicsDebugDrawFlags = PhysicsWorld::PDD_Contacts |
-                                           PhysicsWorld::PDD_Raycasts |
-                                           PhysicsWorld::PDD_Velocity;
-        }
-        EditorSound::Play(es.PlayDebugOverlay ? EditorSound::Event::DebugOn : EditorSound::Event::DebugOff);
-        EditorSettings::Save();
-    }
-    // F5-F8: the F-row's view states (FKeyRow.h), in any mode.
+    // F5-F6 (and Ctrl+F2 in Play): the F-row's view states (FKeyRow.h), in any mode.
     if (devKeys && !editor.ScriptIDEHasKeyboardFocus()) FKeyRow::PollViews(editor, playing);
     if (playing && playUsesPlayer) playerLook.Update(world, assets, devKeys && !editor.ScriptIDEHasKeyboardFocus());
     // F10 / Shift+F10: the animation debug overlay and its camera (AnimDebug::Session), editor Play with the player's body.
@@ -1570,12 +1553,11 @@ bool AppSession::Frame() {
         }
         anim.Scrub(scrub, dt);
     }
-    // Play with dummies: the dev panel, god mode and the AI debug overlay (DevPanel.h; no default keys).
-    if (devKeys && playing && playUsesPlayer && npcDirector.Active()) {
-        const bool wasOpen=devPanel.Open,wasGod=playerVitals.GodMode,wasAiOverlay=devPanel.AiOverlay;
+    // Play: the Dev panel (F8) and god mode (no default key) (DevPanel.h; its dummy buttons only while there are dummies).
+    if (devKeys && playing && playUsesPlayer) {
+        const bool wasOpen=devPanel.Open,wasGod=playerVitals.GodMode;
         if (Shortcuts::TriggeredGlfw("dev.panel")) devPanel.Open = !devPanel.Open;
         if (Shortcuts::TriggeredGlfw("dev.godMode")) playerVitals.GodMode = !playerVitals.GodMode;
-        if (Shortcuts::TriggeredGlfw("dev.aiOverlay")) devPanel.AiOverlay = !devPanel.AiOverlay;
         if(!wasOpen && devPanel.Open && playMaximized)setPlayCursorLocked(false);
         // Centred DebugOn / DebugOff, a step higher per key so F7 / F8 / F9 tell apart (only the keys: Reset clears the flags too).
         auto devToggleSound = [](bool devWas, bool devNow, float devPitch) {
@@ -1583,7 +1565,6 @@ bool AppSession::Frame() {
         };
         devToggleSound(wasOpen, devPanel.Open, 1.06f);
         devToggleSound(wasGod, playerVitals.GodMode, 1.12f);
-        devToggleSound(wasAiOverlay, devPanel.AiOverlay, 1.19f);
     }
 
     // #154: fullscreen style + display from Preferences, applied at the moment of switching.
@@ -2398,15 +2379,15 @@ bool AppSession::Frame() {
             if (overGame) AnimDebug::Session::Get().Draw(pMin, pMax); // F10, over the game (under the F-row's pill)
             FKeyRow::Draw(pMin, pMax);
         }
-        if (playing && devKeys && playUsesPlayer && npcDirector.Active() && devPanel.Open) {
+        if (playing && devKeys && playUsesPlayer && devPanel.Open) {
             DevPanel::Context ctx;
             ctx.WorldPtr = &world;
             ctx.Assets = &assets;
-            ctx.Npcs = &npcDirector;
+            ctx.Npcs = npcDirector.Active() ? &npcDirector : nullptr; // (no dummies: the panel without their buttons)
             ctx.Vitals = &playerVitals;
             ctx.Weapon = &firstPersonPresentation;
             ctx.BloodLab = &bloodLab.Open;
-            devPanel.Draw(ctx); // the F7 dev panel (an ImGui window over docked or maximized play)
+            devPanel.Draw(ctx); // the F8 Dev panel (an ImGui window over docked or maximized play)
         }
         if (playing && devKeys && playUsesPlayer && bloodLab.Open) {
             BloodLab::Stats st;

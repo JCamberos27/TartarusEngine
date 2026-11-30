@@ -24,7 +24,7 @@ Paused (the toolbar's Pause), with the overlay on - the rewind:
 
 The keys act while the mouse is over the Game view or the game has the input, so an editor panel keeps its arrows. All
 are in the Shortcuts Manager (`anim.overlay`, `anim.camera`, `anim.save`, `anim.back`, `anim.forward`, `anim.back10`,
-`anim.forward10`, `anim.oldest`, `anim.newest`). F7 was taken (Look).
+`anim.forward10`, `anim.oldest`, `anim.newest`). The whole F-row: [docs/README.md](README.md).
 
 ## What it shows
 

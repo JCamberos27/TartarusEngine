@@ -296,24 +296,30 @@ void BuildDefaultTable() {
     // rename (edit mode only; F2 pauses in Play) ---
     Register("play.toggle",       "Play / Stop",             Ctx_App, K(ImGuiKey_F1));
     Register("play.pause",        "Pause / Resume",          Ctx_App, K(ImGuiKey_F2));
+    Register("play.timeScale",    "Time Scale: Next (1x, 1/2, 1/4, 1/10)", Ctx_App, Ck(ImGuiKey_F2));
     Register("play.step",         "Step One Frame",          Ctx_App, K(ImGuiKey_F3));
     Register("play.maximize",     "Maximize / Restore Game", Ctx_App, K(ImGuiKey_F4));
-    // The F-row (FKeyRow.h): F5-F6 cycle views everywhere, F7-F8 your look and clothes, F9-F12 spawn in Play. Shift steps back /
-    // picks the next variant. The keys these replaced keep their actions with no default key.
+    // The F-row (FKeyRow.h): F1-F4 play (Ctrl+F2 the time scale), F5-F6 cycle views everywhere (Ctrl resets to off), F7 your
+    // clothes and look, F8 the Dev panel, F9-F12 spawn in Play, F10 the animation debug. Shift steps back / picks the next
+    // variant. The keys these replaced keep their actions with no default key.
     Register("fkey.drawMode",     "F-Row: Next Draw Mode",        Ctx_App, K(ImGuiKey_F5));
     Register("fkey.drawModeBack", "F-Row: Previous Draw Mode",    Ctx_App, Sk(ImGuiKey_F5));
     Register("fkey.overlay",      "F-Row: Next Debug Overlay",    Ctx_App, K(ImGuiKey_F6));
     Register("fkey.overlayBack",  "F-Row: Previous Debug Overlay", Ctx_App, Sk(ImGuiKey_F6));
-    Register("fkey.look",         "F-Row: Next Look (Body + Race)", Ctx_App, K(ImGuiKey_F7));
-    Register("fkey.lookBack",     "F-Row: Previous Look",         Ctx_App, Sk(ImGuiKey_F7));
-    Register("fkey.outfit",       "F-Row: New Random Outfit",     Ctx_App, K(ImGuiKey_F8));
-    Register("fkey.outfitStyle",  "F-Row: Next Outfit Style",     Ctx_App, Sk(ImGuiKey_F8));
+    Register("fkey.drawModeOff",  "F-Row: Draw Mode Off (Shaded)", Ctx_App, Ck(ImGuiKey_F5));
+    Register("fkey.overlayOff",   "F-Row: Debug Overlay Off",     Ctx_App, Ck(ImGuiKey_F6));
+    Register("fkey.outfit",       "F-Row: New Random Outfit",     Ctx_App, K(ImGuiKey_F7));
+    Register("fkey.look",         "F-Row: Next Look (Body + Race)", Ctx_App, Sk(ImGuiKey_F7));
+    Register("fkey.outfitStyle",  "F-Row: Next Outfit Style",     Ctx_App, Ck(ImGuiKey_F7));
+    Register("fkey.lookBack",     "F-Row: Previous Look",         Ctx_App, Chord{});
     Register("fkey.postFx",       "Post FX On / Off",             Ctx_App, Chord{});
     Register("fkey.spawnNpc",     "F-Row: Spawn NPC",             Ctx_App, K(ImGuiKey_F9));
     Register("fkey.nextNpc",      "F-Row: Next NPC Variant",      Ctx_App, Sk(ImGuiKey_F9));
     Register("fkey.spawnItem",    "F-Row: Drop Item",             Ctx_App, K(ImGuiKey_F11));
     Register("fkey.nextItem",     "F-Row: Next Item",             Ctx_App, Sk(ImGuiKey_F11));
     Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
+    Register("view.screenshot",   "Screenshot Game View",         Ctx_App, Ck(ImGuiKey_F12));
+    Register("dev.panel",         "Dev Panel",                    Ctx_App, K(ImGuiKey_F8));
     Register("anim.overlay",      "Animation Debug Overlay",      Ctx_App, K(ImGuiKey_F10));
     Register("anim.camera",       "Animation Debug: Next Camera", Ctx_App, Sk(ImGuiKey_F10));
     Register("anim.save",         "Animation Debug: Save Moment", Ctx_App, Ck(ImGuiKey_F10));
@@ -326,12 +332,8 @@ void BuildDefaultTable() {
     Register("anim.newest",       "Animation Debug: Newest Frame",     Ctx_App, K(ImGuiKey_End));
     // Moved off the F-row: no default key, still in their menus and rebindable.
     Register("window.fullscreen", "Toggle Window Fullscreen",     Ctx_App, Chord{});
-    Register("physics.overlay",   "Toggle Physics Debug Overlay", Ctx_App, Chord{});
     Register("physics.panel",     "Toggle Physics Debug Panel",   Ctx_App, Chord{});
-    Register("view.screenshot",   "Screenshot Game View",         Ctx_App, Chord{});
-    Register("dev.panel",         "Dev Panel",                    Ctx_App, Chord{});
     Register("dev.godMode",       "God Mode",                     Ctx_App, Chord{});
-    Register("dev.aiOverlay",     "AI Debug Overlay",             Ctx_App, Chord{});
     Register("dev.sprayCan",      "Spray Can",                    Ctx_App, Chord{});
 }
 
