@@ -4,17 +4,18 @@
 
 class EditorLayer;
 
-// The F-row: F1-F4 play controls (Shortcuts' play.*), F5-F6 view states that cycle, F7-F8 the player's look and
-// clothes (PlayerLook), F9-F12 Play-only spawns (DevSpawner). Every key is one action or one state you flip through - no
-// menus. The view states live in EditorSettings (FRowOverlay / FRowLightDebug, plus the editor's own shading mode for
+// The F-row: F1-F4 play controls (Shortcuts' play.*; Ctrl+F2 the time scale), F5-F6 view states that cycle (Ctrl: back to
+// off), F7 the player's clothes and look (PlayerLook: Shift the look, Ctrl the style), F8 the Dev panel, F9 / F11 / F12
+// Play-only spawns (DevSpawner; Ctrl+F12 a screenshot), F10 the animation debug overlay. Every key is one action or one
+// state you flip through - no menus. The view states live in EditorSettings (FRowOverlay / FRowLightDebug, plus the editor's own shading mode for
 // F5), so they survive Play and restarts. Each press says what it did in a glass pill over the view (Show / Draw).
 namespace FKeyRow {
 
 enum Overlay : int { OverlayOff = 0, OverlayPhysics, OverlayAi, OverlayNav, OverlayHitboxes, OverlayCount };
 enum LightView : int { LightOff = 0, LightLighting, LightAlbedo, LightRoughMetal, LightComplexity, LightGI, LightCount };
 
-// F5-F6 (and Shift+F5-F6 back), from the main loop through Shortcuts::TriggeredGlfw, in any mode. Outside Play F6
-// skips AI and Hitboxes (they need living NPCs).
+// F5-F6 (Shift back, Ctrl off), from the main loop through Shortcuts::TriggeredGlfw, in any mode, and Ctrl+F2 in Play.
+// Outside Play F6 skips AI and Hitboxes (they need living NPCs).
 void PollViews(EditorLayer& editor, bool playing);
 
 int  CurrentOverlay();

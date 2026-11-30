@@ -4,10 +4,12 @@
 #include "EditorSound.h"
 #include "Shortcuts.h"
 #include "PhysicsWorld.h"
+#include "TimeService.h"
 #include "Glass/GlassMotion.h"
 #include "Glass/GlassTokens.h"
 #include <imgui_internal.h>
 #include <algorithm>
+#include <cmath>
 
 namespace FKeyRow {
 namespace {
@@ -74,7 +76,16 @@ void PollViews(EditorLayer& editor, bool playing) {
         CycleSound(i, back);
         Show("F5", "View", lightView ? kLightNames[es.FRowLightDebug] : kDrawNames[i], i, kDrawCount + LightCount - 1);
     }
+    // Ctrl+F5: straight back to Shaded (the cycle is long).
+    if (Shortcuts::TriggeredGlfw("fkey.drawModeOff") && (editor.ShadingModeIndex() != 0 || es.FRowLightDebug != LightOff)) {
+        editor.SetShadingModeIndex(0);
+        es.FRowLightDebug = LightOff;
+        EditorSettings::Save();
+        CycleSound(0, true);
+        Show("Ctrl+F5", "View", kDrawNames[0], 0, kDrawCount + LightCount - 1);
+    }
     i = Step("fkey.overlay", "fkey.overlayBack", std::clamp(es.FRowOverlay, 0, OverlayCount - 1), OverlayCount, back);
+    if (i < 0 && Shortcuts::TriggeredGlfw("fkey.overlayOff") && es.FRowOverlay != OverlayOff) i = OverlayOff; // Ctrl+F6: off
     // Editing: Off > Physics > Nav (AI and Hitboxes need living NPCs).
     while (i >= 0 && !playing && (i == OverlayAi || i == OverlayHitboxes)) i = Wrap(i + (back ? -1 : 1), OverlayCount);
     if (i >= 0) {
@@ -83,6 +94,19 @@ void PollViews(EditorLayer& editor, bool playing) {
         EditorSettings::Save();
         CycleSound(i, back);
         Show("F6", "Overlay", kOverlayNames[i], i, OverlayCount);
+    }
+    // Ctrl+F2 (Play): the time scale, 1x > 1/2 > 1/4 > 1/10 > 1x - slow motion to watch a step, a blend, a hit.
+    if (playing && Shortcuts::TriggeredGlfw("play.timeScale")) {
+        static const float kScales[] = {1.0f, 0.5f, 0.25f, 0.1f};
+        static const char* const kScaleNames[] = {"1x", "1/2x", "1/4x", "1/10x"};
+        constexpr int n = (int)(sizeof(kScales) / sizeof(kScales[0]));
+        int at = 0; // the nearest step to the scale now (the Dev panel's slider may have set another)
+        for (int k = 1; k < n; ++k)
+            if (std::fabs(Time::TimeScale() - kScales[k]) < std::fabs(Time::TimeScale() - kScales[at])) at = k;
+        at = Wrap(at + 1, n);
+        Time::SetTimeScale(kScales[at]);
+        CycleSound(at, false);
+        Show("Ctrl+F2", "Time", kScaleNames[at], at, n);
     }
     // Post FX on / off: no default key any more (fkey.postFx, rebindable).
     if (Shortcuts::TriggeredGlfw("fkey.postFx")) {

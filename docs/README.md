@@ -25,6 +25,24 @@ data, the bake, the runtime, tuning and tests ([implementation notes](MOTION_MAT
 [Animation debug overlay](ANIM_DEBUG_OVERLAY.md): F10 in Play - the body's feet, step rhythm, clip and bounce over the
 last seconds, and a third-person camera (Shift+F10).
 
+**The F-row** (`src/Editor/FKeyRow.h`, every key rebindable in the Shortcuts Manager). Shift steps back or picks the next
+variant; Ctrl is the key's second action.
+
+| Key | Shift | Ctrl |
+|---|---|---|
+| F1 Play / Stop | | |
+| F2 Pause | | time scale 1x > 1/2 > 1/4 > 1/10 (Play) |
+| F3 Step one frame (paused) | | |
+| F4 Maximize the Game view | | |
+| F5 View: draw modes, then the light views | back | back to Shaded |
+| F6 Overlay: Physics, AI, Nav, Hitboxes | back | off |
+| F7 New random outfit (Play) | next look (body + race) | next outfit style |
+| F8 Dev panel: god mode, infinite ammo, time scale, Blood Lab, the dummies (Play) | | |
+| F9 Spawn a dummy (Play) | next variant | |
+| F10 Animation debug overlay (Play) | its camera | save the moment |
+| F11 Drop an item (Play) | next item | |
+| F12 Clear what F9 / F11 spawned (Play) | | screenshot of the Game view |
+
 ## Related engine systems
 
 * [Project assets](PROJECT_ASSETS.md): folder layout, weapon files, and duplicate consolidation.
