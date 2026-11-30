@@ -71,7 +71,17 @@ std::string NpcTest::AnimReplayScene() {
 bool NpcTest::RecordsThisFrame() const { return m_Scenario != "animreplay" || (m_Rp && m_Rp->FedThisFrame); }
 
 float NpcTest::StepDt() const {
-    if (!m_Rp || !m_Rp->Loaded) return kLeadStep;
+    if (!m_Rp || !m_Rp->Loaded) { // (not a replay: the harness's step, TARTARUS_NPC_STEP_HZ - 60 unless set)
+        static const float hz = Env::Float(Env::Var::NpcStepHz, 60.0f);
+        static const float hitch = Env::Float(Env::Var::NpcStepHitch, 0.0f);
+        const float step = hz >= 10.0f && hz <= 1000.0f ? 1.0f / hz : kLeadStep;
+        if (hitch > 0.0f) { // (deterministic: every 0.25 s of steps, one long one)
+            static float since = 0.0f;
+            since += step;
+            if (since >= 0.25f) { since = 0.0f; return std::min(hitch, 0.1f); }
+        }
+        return step;
+    }
     const std::vector<AnimDebug::Frame>& F = m_Rp->M.Frames;
     const std::size_t next = m_Rp->Next > 0 ? m_Rp->Next : m_Rp->StartsNow() ? 1 : 0;
     if (next == 0 || next >= F.size()) return kLeadStep;

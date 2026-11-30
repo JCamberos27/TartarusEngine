@@ -25,7 +25,7 @@ class MotionDatabase;
 struct GaitSpeedTable {
     // Per group: 0 walk, 1 jog, 2 run, 3 crouch, 4 stroll, 5 sprint (the order the table always had, stroll and sprint added).
     static constexpr int kGroups = 6;
-    float Walk = 1.27f, Jog = 1.85f, Run = 3.91f, CrouchWalk = 0.79f, Stroll = 0.69f, Sprint = 3.26f; // m/s
+    float Walk = 1.16f, Jog = 1.85f, Run = 3.91f, CrouchWalk = 0.79f, Stroll = 0.69f, Sprint = 3.26f; // m/s
     int Legs[kGroups] = {0, 0, 0, 0, 0, 0};
     float P25[kGroups] = {}, P50[kGroups] = {}, P75[kGroups] = {}, Max[kGroups] = {};
     float Strafe[kGroups] = {}; // m/s, median sideways strafe-leg plateau per group (0: none measured)
@@ -37,6 +37,8 @@ struct GaitSpeedTable {
     static constexpr float kLegSeconds = 1.0f;
     static constexpr float kLegYawRateDeg = 20.0f; // over +-0.25 s
     static constexpr float kWindowSeconds = 0.5f;
+    // The walk's legs: only the walk takes' (clip names starting so), each at its median speed.
+    static constexpr const char* kWalkTakes = "Walk";
 
     // The group of a style (-1 for Stand), and back.
     static int GroupOf(int style);
