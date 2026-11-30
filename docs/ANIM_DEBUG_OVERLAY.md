@@ -10,7 +10,7 @@ body from outside. Code: `src/Game/AnimDebug/`.
 |---|---|
 | F10 | Overlay on / off (kept in the editor settings, `animOverlay`) |
 | Shift+F10 | Camera: first person, third person chase, third person feet (`animCamera`) |
-| Ctrl+F10 | Save the moment: the last 10 s, with the input, to a file a session can replay (see Saved moments) |
+| Ctrl+F10 | Save the moment: the last 10 s, with the input, to a file a session can replay (see Saved moments). With the overlay on it keeps the poses too: ~20 MB at 60 fps, ~47 MB at 144 fps |
 
 Paused (the toolbar's Pause), with the overlay on - the rewind:
 
@@ -155,7 +155,9 @@ recorded frame keeps a copy, ~0.4 KB) - and every frame after takes the next rec
 step (the host's step follows the recording, so a 144 fps moment replays at 144 fps steps). Both seeds are harness only
 (`fresh` skips them; the comparison then from 1 s in). Playback seeds too, then puts each recorded pose on the body after
 the frame's capture (`Session::Playback`, by place in the body's list; another outfit or gun - a list that doesn't fit, or
-a model with another node count - fails the frame and the run says which).
+a model with another node count - fails the frame and the run says which). The overlay's own recording in a replay (its
+readings, the rewind's pose ring) is the body as simulated underneath - it is captured before the played pose goes on - so
+pausing a playback replay and scrubbing shows the resim body, not the played one.
 
 What a resim brings back: the capsule's path exactly (the testbed's walk and jog: 0.0 cm apart over the 10 s), and the body in step
 until the matcher's first search that goes another way (the testbed moment: 1.2 s, foot bones within 8 cm until then).

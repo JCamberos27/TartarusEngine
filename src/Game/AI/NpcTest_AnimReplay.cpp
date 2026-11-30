@@ -257,7 +257,7 @@ void PrintReadings(const char* label, const std::vector<AnimDebug::Frame>& frame
 void NpcTest::AnimReplayReport() {
     AnimReplay& R = *m_Rp;
     const std::vector<AnimDebug::Frame> recorded(R.M.Frames.begin() + 1, R.M.Frames.end()); // in step with Got
-    // Seeded (the body starts on the recording's clip frame): the whole moment. Fresh (TARTARUS_ANIM_REPLAY_FRESH): from
+    // Seeded (the body starts on the recording's clip frame): the whole moment. Fresh (TARTARUS_ANIM_REPLAY_MODE=fresh): from
     // kSettle s in, both the readings and the comparison.
     const float settle = R.Seeded ? 0.0f : kSettle;
     if (R.Mode == AnimReplay::Mode::Playback) {
