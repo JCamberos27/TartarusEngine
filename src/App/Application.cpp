@@ -1504,10 +1504,13 @@ bool AppSession::Frame() {
             // (a harness run plays the scene it opened, not the editor's)
             const bool harnessScene = (opt.smokeTestMode || opt.npcTestMode || opt.perfBenchMode) && !smoke.AllDone();
             const std::string scene = ProjectPaths::Relativize(harnessScene ? smoke.CurrentPath() : editor.CurrentScenePath());
+            const double saveStart = glfwGetTime();
             if (anim.SaveMoment(scene, TARTARUS_GIT_DESCRIBE, path, error)) {
                 EditorSound::Play(EditorSound::Event::DebugOn);
                 FKeyRow::Show("Ctrl+F10", "Saved", std::filesystem::u8path(path).filename().u8string().c_str());
-                std::printf("[AnimDebug] moment saved: %s\n", path.c_str());
+                std::error_code sizeEc;
+                const double mb = (double)std::filesystem::file_size(std::filesystem::u8path(path), sizeEc) / (1024.0 * 1024.0);
+                std::printf("[AnimDebug] moment saved: %s (%.1f MB, %.0f ms)\n", path.c_str(), sizeEc ? 0.0 : mb, (glfwGetTime() - saveStart) * 1000.0);
             } else {
                 EditorSound::Play(EditorSound::Event::DebugOff);
                 FKeyRow::Show("Ctrl+F10", "Not saved", error.c_str());

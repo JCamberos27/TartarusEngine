@@ -146,6 +146,10 @@ void Session::BeginPlay() {
     m_Rec.Clear();
     m_Poses.Clear();
     m_Live.Clear();
+    m_PlayRing.Clear();
+    m_Played = PlaybackStats{};
+    m_PlayPose = nullptr;
+    m_PlayFrame = m_PlayedFrame = nullptr;
     m_Paused = m_Dragging = m_Orbiting = false;
     m_Back = 0;
     m_Shown = kLive;
@@ -169,6 +173,9 @@ void Session::EndPlay() {
     m_Shown = kLive; // (Stop puts the scene back)
     m_Poses.Clear(); // (lets go of the body's models)
     m_Live.Clear();
+    m_PlayRing.Clear();
+    m_PlayPose = nullptr;
+    m_PlayFrame = m_PlayedFrame = nullptr;
     m_Db = nullptr; // the shared database may go with Play
 }
 
@@ -219,8 +226,14 @@ bool Session::SaveMoment(const std::string& scene, const std::string& build, std
     std::size_t first = 0;
     Moment m = MomentOf(m_Rec, scene, build, now, &first);
     DbShape(m.DbFrames, m.DbClips);
+    // The body as drawn, where the overlay was on (the replay plays these back).
+    m.Poses.resize(m.Frames.size());
+    for (std::size_t i = first; i < m_Rec.Size(); ++i) m_Poses.Save(i, m.Poses[i - first]);
+    if (!m.HasPoses()) m.Poses.clear();
     if (m_Locks.size() == m_Rec.Capacity()) { // the foot lock the first frame left (the replay starts from it)
         static_assert(std::is_trivially_copyable_v<IK::FootLock>, "the foot lock is saved as its bytes");
+        // Its bytes go in the file: any change to IK::FootLock must bump AnimDebug::kMomentVersion (a same-size reorder too).
+        static_assert(sizeof(IK::FootLock) == 352, "IK::FootLock changed: bump AnimDebug::kMomentVersion, then this size");
         const IK::FootLock& lock = LockAt(first);
         m.BodyLock.assign(reinterpret_cast<const unsigned char*>(&lock), reinterpret_cast<const unsigned char*>(&lock) + sizeof lock);
     }
@@ -400,8 +413,10 @@ void Session::CaptureFrame(const World& world, const FirstPersonBody& body, cons
 const Camera* Session::View(const Camera& player, float dt) {
     // First person, rewound to a frame with its pose: through that frame's eye - the arms, the gun and the body were placed
     // against it (the live camera would leave them where the eye was then, off screen or floating).
-    if (m_Cam == CamMode::FirstPerson && Scrubbing() && m_Back > 0 && CursorHasPose()) {
-        const Frame& f = m_Rec.At(Cursor());
+    // ... and so does a played-back frame (--npc-test animreplay): the arms and the gun stand as placed against its eye.
+    const bool playedEye = m_Cam == CamMode::FirstPerson && m_PlayedFrame;
+    if (playedEye || (m_Cam == CamMode::FirstPerson && Scrubbing() && m_Back > 0 && CursorHasPose())) {
+        const Frame& f = playedEye ? *m_PlayedFrame : m_Rec.At(Cursor());
         m_FpCam = player;
         m_FpCam.Position = f.EyePos;
         m_FpCam.Yaw = f.EyeYaw;
@@ -418,6 +433,42 @@ const Camera* Session::View(const Camera& player, float dt) {
         m_Tp.Update(m_Cam, m_LastFeet, m_LastYaw, dt, player, true);
     }
     return &m_Tp.Cam();
+}
+
+// --- The playback (--npc-test animreplay) ---------------------------------------------------------------------------------
+
+void Session::SetPlayback(const std::vector<unsigned char>* pose, const Frame* recorded) {
+    m_PlayPose = pose;
+    m_PlayFrame = recorded;
+}
+
+void Session::Playback(World& world, const FirstPersonBody& body) {
+    m_PlayedFrame = nullptr;
+    if (!m_PlayFrame) return;
+    const Frame& f = *m_PlayFrame;
+    m_PlayFrame = nullptr;
+    // The cameras follow the recording: the third-person one its feet and heading, the first-person one its eye (View).
+    m_LastFeet = f.Feet;
+    m_LastYaw = f.BodyYawDeg;
+    m_PlayedFrame = &f;
+    if (!m_PlayPose || m_PlayPose->empty()) { // (a frame recorded with the overlay off: no pose, the body as simulated)
+        ++m_Played.NoPose;
+        return;
+    }
+    std::string error;
+    if (!m_PlayRing.ApplySaved(world.Registry, m_Placed, *m_PlayPose, &error)) {
+        ++m_Played.Failed;
+        if (m_Played.Error.empty()) m_Played.Error = error;
+        return;
+    }
+    ++m_Played.Shown;
+    // The check: the feet the body shows now against the feet the recording read off the same bones.
+    for (int s = 0; s < 2; ++s) {
+        glm::vec3 foot;
+        if (!body.BoneWorld(world, FPBody::kBoneFoot[s], foot)) continue;
+        m_Played.FootErr = std::max(m_Played.FootErr, glm::length(foot - f.Foot[s]));
+        ++m_Played.FeetChecked;
+    }
 }
 
 // --- The rewind -----------------------------------------------------------------------------------------------------------

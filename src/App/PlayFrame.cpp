@@ -369,6 +369,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (npcTest) npcTest->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
         // F10: the animation debug overlay's recorder takes the pose as drawn (nothing while it is off).
         AnimDebug::Session::Get().Capture(world, firstPersonBody, firstPersonPresentation, player, gameDt);
+        AnimDebug::Session::Get().Playback(world, firstPersonBody); // (--npc-test animreplay: the recorded pose, after the capture)
         }
         // This frame's rounds, down the bore from the muzzle: a hole where each struck.
         PROFILE_SCOPE("Player Shots + Impacts");

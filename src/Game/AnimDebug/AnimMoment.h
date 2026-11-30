@@ -24,10 +24,19 @@ struct Moment {
     // The body's foot lock (IK::FootLock, as its bytes) as the first frame left it: the replay starts the feet held as they
     // were (empty: none; a build whose FootLock differs in size ignores it).
     std::vector<unsigned char> BodyLock;
+    // The body as drawn, frame by frame (PoseRing::Save's bytes; empty: that frame has none - the overlay was off). A
+    // replay with them plays them back (what was seen) instead of simulating the body again.
+    std::vector<std::vector<unsigned char>> Poses;
+    bool HasPoses() const {
+        for (const auto& p : Poses)
+            if (!p.empty()) return true;
+        return false;
+    }
 };
 
-// The file's version: bumped with any change to the header or to Frame. 2: the foot lock. 3: the database's counts.
-constexpr std::uint32_t kMomentVersion = 3;
+// The file's version: bumped with any change to the header, to Frame or to IK::FootLock. 2: the foot lock. 3: the
+// database's counts. 4: the poses.
+constexpr std::uint32_t kMomentVersion = 4;
 // Where Ctrl+F10 saves (%LOCALAPPDATA%\TartarusEngine\AnimMoments, created on first use) and the name it gives a moment
 // saved at `when`: moment_YYYYMMDD_HHMMSS.tanim.
 std::string MomentsDir();

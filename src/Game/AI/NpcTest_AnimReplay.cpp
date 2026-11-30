@@ -1,11 +1,15 @@
 // --npc-test animreplay: a saved moment (the animation debug overlay's Ctrl+F10, AnimDebug::Moment) played again.
 // TARTARUS_ANIM_REPLAY=<file.tanim> names it; the host loads the moment's scene (AnimReplayScene). The player stands at the
-// moment's first place for kLead s (the body and the scene settle), then starts there at the recorded speed with the body
-// fresh, and each frame after takes the next recorded frame's input - the move axes, the keys, the look - at that frame's
-// own step (StepDt). The overlay records the replay as it records play; at the end the recording's readings print next
-// to the replay's, with how far apart the two are (AnimDebug::Compare). What isn't replayed: the trigger and the weapon's
-// actions (reloads, inspects), and the motion the body carried into the moment - the replay's body starts fresh, so its
-// first steps differ (the comparison starts kSettle s in).
+// moment's first place for kLead s (the body and the scene settle), then starts there at the recorded speed, and each
+// frame after takes the next recorded frame's input - the move axes, the keys, the look - at that frame's own step
+// (StepDt), so the capsule goes the recorded way. The body, by TARTARUS_ANIM_REPLAY_MODE:
+//   playback  (the default when the moment has poses - F10 was on) each frame shows the recorded pose (PoseRing::ApplySaved)
+//             and the cameras follow the recording: what was seen, bit for bit. The readings are the recording's.
+//   resim     (the default without poses) the body is simulated again, started as the recording left it (its clip frame,
+//             its foot lock); its takes can part from the recording's (the matcher's running state isn't saved), so the
+//             report leads with how far apart they are.
+//   fresh     resim from a fresh body (the comparison from kSettle s in).
+// Not replayed: the trigger and the weapon's actions (reloads, inspects).
 #include "NpcTest.h"
 
 #include "AnimDebug/AnimDebugSession.h"
@@ -13,6 +17,7 @@
 #include "Core/Env.h"
 #include "Core/Paths.h"
 #include "FirstPersonPresentation.h"
+#include "IK.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
 
@@ -40,6 +45,7 @@ struct NpcTest::AnimReplay {
     bool FedThisFrame = false; // ... this frame (NPC_TEST_RECORD's images)
     bool Seeded = false;       // the body's matcher started on the recording's clip frame (SeedForReplay)
     bool DbDiffers = false;    // the motion database isn't the recording's (rebaked): takes not compared
+    enum class Mode { Playback, Resim, Fresh } Mode = Mode::Resim;
     // The frame about to run places the player and feeds the moment's second frame (StepDt and Drive agree on it).
     bool StartsNow() const { return Next == 0 && Lead + kLeadStep >= kLead; }
 };
@@ -96,6 +102,22 @@ void NpcTest::AnimReplayStart() {
     std::printf("[AnimReplay] %s: scene '%s', saved %s by %s, %zu frames over %.2f s (step %.2f ms)\n", R.Path.c_str(), R.M.Scene.c_str(),
                 R.M.Saved.c_str(), R.M.Build.c_str(), R.M.Frames.size(), span,
                 1000.0f * span / (float)std::max<std::size_t>(1, R.M.Frames.size() - 1));
+    const std::string mode = Env::IsSet(Env::Var::AnimReplayMode) ? Env::Str(Env::Var::AnimReplayMode) : std::string();
+    const bool poses = R.M.HasPoses();
+    R.Mode = mode == "resim" ? AnimReplay::Mode::Resim : mode == "fresh" ? AnimReplay::Mode::Fresh
+           : mode == "playback" || (mode.empty() && poses) ? AnimReplay::Mode::Playback : AnimReplay::Mode::Resim;
+    if (R.Mode == AnimReplay::Mode::Playback && !poses) {
+        std::printf("[AnimReplay] WARNING: playback asked, but the moment has no poses (F10 was off when it was saved) - resim\n");
+        R.Mode = AnimReplay::Mode::Resim;
+    }
+    if (!mode.empty() && mode != "playback" && mode != "resim" && mode != "fresh")
+        std::printf("[AnimReplay] WARNING: TARTARUS_ANIM_REPLAY_MODE '%s' isn't playback, resim or fresh\n", mode.c_str());
+    std::printf("[AnimReplay] mode %s\n", R.Mode == AnimReplay::Mode::Playback ? "PLAYBACK (the recorded poses: what was seen)"
+                                          : R.Mode == AnimReplay::Mode::Resim  ? "RESIM (the body simulated again, seeded)"
+                                                                               : "FRESH (the body simulated again from scratch)");
+    if (!R.M.BodyLock.empty() && R.M.BodyLock.size() != sizeof(IK::FootLock))
+        std::printf("[AnimReplay] WARNING: the moment's foot lock is %zu bytes, this build's %zu - not seeded\n", R.M.BodyLock.size(),
+                    sizeof(IK::FootLock));
 }
 
 void NpcTest::AnimReplayDrive(Player& player, FirstPersonPresentation& weapon, float dt) {
@@ -145,7 +167,7 @@ void NpcTest::AnimReplayDrive(Player& player, FirstPersonPresentation& weapon, f
             std::printf("[AnimReplay] WARNING: the motion database differs from the recording's (%u frames, %u takes; recorded on %u, %u) - "
                         "the clip frame isn't seeded and takes aren't compared\n", dbFrames, dbClips, R.M.DbFrames, R.M.DbClips);
         }
-        if (!Env::IsSet(Env::Var::AnimReplayFresh)) {
+        if (R.Mode != AnimReplay::Mode::Fresh) { // (playback seeds too: the body under the shown poses stays near them)
             m_FootLockSeed = R.M.BodyLock;
             if ((F[1].Flags & kMm) && !R.DbDiffers) {
                 m_MotionSeed = F[1].MmFrame;
@@ -156,7 +178,10 @@ void NpcTest::AnimReplayDrive(Player& player, FirstPersonPresentation& weapon, f
         std::printf("[AnimReplay] replaying %zu frames\n", F.size() - 1);
     }
     if (R.Next >= F.size()) return;
-    const Frame& f = F[R.Next++];
+    const std::size_t k = R.Next++;
+    const Frame& f = F[k];
+    // Playback: once this frame is captured, the body shows the frame's recorded pose and the cameras follow the recording.
+    if (R.Mode == AnimReplay::Mode::Playback) AnimDebug::Session::Get().SetPlayback(k < R.M.Poses.size() ? &R.M.Poses[k] : nullptr, &f);
     player.ScriptMove = f.InMove;
     player.ScriptSprint = (f.InKeys & kKeySprint) != 0;
     player.ScriptRun = (f.InKeys & kKeyRun) != 0;
@@ -235,9 +260,28 @@ void NpcTest::AnimReplayReport() {
     // Seeded (the body starts on the recording's clip frame): the whole moment. Fresh (TARTARUS_ANIM_REPLAY_FRESH): from
     // kSettle s in, both the readings and the comparison.
     const float settle = R.Seeded ? 0.0f : kSettle;
+    if (R.Mode == AnimReplay::Mode::Playback) {
+        // What was seen: the recording's own poses and readings. (The body simulated under them is only the stage.)
+        const AnimDebug::Session::PlaybackStats& p = AnimDebug::Session::Get().Played();
+        std::printf("[AnimReplay] PLAYBACK: the body showed the recorded poses on %d of %zu frames (%d recorded with the overlay off: "
+                    "the body as simulated there); foot bones off the recording: worst %.3f mm over %d\n",
+                    p.Shown, recorded.size(), p.NoPose, p.FootErr * 1000.0f, p.FeetChecked);
+        if (p.Failed > 0) std::printf("[AnimReplay] ERROR: %d frame(s) couldn't be shown: %s\n", p.Failed, p.Error.c_str());
+        std::printf("[AnimReplay] readings (the recording's):\n");
+        PrintReadings("recorded", recorded, 0);
+        Check(p.Failed == 0, "every recorded pose went on this body (" + std::to_string(p.Failed) + " failed" +
+                                 (p.Error.empty() ? std::string() : ": " + p.Error) + ")");
+        Check(p.Shown == 0 || (p.FeetChecked == 2 * p.Shown && p.FootErr < 0.001f),
+              "the shown feet are the recorded ones (" + std::to_string(p.FeetChecked) + " checked, worst " + std::to_string(p.FootErr * 1000.0f) + " mm)");
+        Check(R.Got.size() == recorded.size(), "every recorded frame was played (" + std::to_string(R.Got.size()) + " of " +
+                                                   std::to_string(recorded.size()) + ")");
+        return;
+    }
     std::size_t from = 0;
     while (from < recorded.size() && recorded[from].Time - recorded.front().Time < settle) ++from;
-    std::printf("[AnimReplay] the body %s; readings from %.1f s:\n", R.Seeded ? "started on the recording's clip frame" : "started fresh", settle);
+    std::printf("[AnimReplay] RESIM: the body was simulated again (%s) - its takes can part from what was seen; read 'apart' "
+                "before taking a replayed take for the recording's. Readings from %.1f s:\n",
+                R.Seeded ? "started on the recording's clip frame and foot lock" : "started fresh", settle);
     PrintReadings("recorded", recorded, from);
     PrintReadings("replayed", R.Got, from);
     const AnimDebug::Divergence d = AnimDebug::Compare(recorded, R.Got, settle);

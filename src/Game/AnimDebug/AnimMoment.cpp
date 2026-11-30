@@ -94,6 +94,11 @@ bool SaveMoment(const std::string& path, const Moment& m, std::string* error) {
     if (!m.Frames.empty()) out.append(reinterpret_cast<const char*>(m.Frames.data()), m.Frames.size() * sizeof(Frame));
     PutU32(out, (std::uint32_t)m.BodyLock.size());
     if (!m.BodyLock.empty()) out.append(reinterpret_cast<const char*>(m.BodyLock.data()), m.BodyLock.size());
+    PutU32(out, (std::uint32_t)m.Poses.size());
+    for (const auto& p : m.Poses) {
+        PutU32(out, (std::uint32_t)p.size());
+        if (!p.empty()) out.append(reinterpret_cast<const char*>(p.data()), p.size());
+    }
     if (!AtomicFile::WriteBytes(std::filesystem::u8path(path), out, /*binary=*/true)) return Fail(error, "can't write " + path);
     return true;
 }
@@ -121,6 +126,15 @@ bool LoadMoment(const std::string& path, Moment& out, std::string* error, bool h
         if (!r.U32(lockBytes) || lockBytes > bytes.size() - r.At) return Fail(error, path + ": the foot lock is cut short");
         m.BodyLock.resize(lockBytes);
         if (lockBytes > 0) r.Get(m.BodyLock.data(), lockBytes);
+        std::uint32_t poses = 0;
+        if (!r.U32(poses) || poses > count) return Fail(error, path + ": the poses are cut short");
+        m.Poses.resize(poses);
+        for (auto& p : m.Poses) {
+            std::uint32_t n = 0;
+            if (!r.U32(n) || n > bytes.size() - r.At) return Fail(error, path + ": the poses are cut short");
+            p.resize(n);
+            if (n > 0) r.Get(p.data(), n);
+        }
     }
     out = std::move(m);
     return true;

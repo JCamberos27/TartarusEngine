@@ -109,8 +109,12 @@ Ctrl+F10 in Play writes the recording's last 10 s to `%LOCALAPPDATA%\TartarusEng
 (the key row shows the name; the log prints the path). It works whenever something was recorded - the overlay on, or
 Always Record. Each frame carries, besides the readings, the player's input as `Player::Update` read it (`Player::LastInput`:
 the move axes, Sprint / Crouch / Walk / Jump, the sprint under way, the sights) and the look it ended with before the
-weapon's kick, the capsule's velocity and the gun's slot. The file (`AnimDebug::Moment`, `AnimMoment.h`) is the frames as
-they are in memory behind a header (the scene, when, the build's git describe); a build whose `Frame` differs refuses it
+weapon's kick, the capsule's velocity and the gun's slot. Saved with the overlay on, the moment also holds the body as
+drawn on every frame (the rewind's pose ring, `PoseRing::Save`: each entity by its place in the body's list, its transform,
+its pose's stored nodes) - ~21 MB for 10 s at 60 fps, ~50 MB at 144 fps; with only Always Record, ~0.2 MB and no poses.
+The save is written on the spot: one hitch (71 ms for 21 MB; the log line gives each save's size and time). The
+file (`AnimDebug::Moment`, `AnimMoment.h`) is the frames as they are in memory (zeroed first: no leftovers) behind a header
+(the scene, when, the build's git describe, the motion database's counts); a build whose `Frame` differs refuses it
 (version and frame size are checked) instead of misreading it.
 
 A session replays one with
@@ -118,25 +122,42 @@ A session replays one with
     python tools/anim_replay.py b/Release/TartarusEngine.exe <moment.tanim>
 
 which runs `--npc-test animreplay` (`TARTARUS_ANIM_REPLAY=<file>`) once per camera (chase and feet), hidden and muted,
-in the moment's own scene, and prints:
+in the moment's own scene. The capsule always goes the recorded way (the input, frame by frame); the body, by
+`TARTARUS_ANIM_REPLAY_MODE`:
 
-    [AnimReplay] readings from 1.0 s:
+| Mode | The body | Use it for |
+|---|---|---|
+| `playback` (the default when the moment has poses) | the recorded pose on every frame, the cameras on the recording's feet, heading and eye: what was seen, bit for bit (the foot bones are checked against the recording's: 0.000 mm) | looking at what went wrong from any camera |
+| `resim` (the default without poses) | simulated again from the input, started as the recording left it | trying a change on the same input - with the caveat below |
+| `fresh` | simulated again from a fresh body | a build's own start |
+
+Playback prints the recording's readings:
+
+    [AnimReplay] mode PLAYBACK (the recorded poses: what was seen)
+    [AnimReplay] PLAYBACK: the body showed the recorded poses on 600 of 600 frames ...; foot bones off the recording: worst 0.000 mm over 1200
     [AnimReplay] recorded  steps 17 (L 9 R 8), re-plants 4, walk flights 6 ..., worst slide 1.8 cm (L), jumps 1.80/s, flicker ...
-    [AnimReplay] replayed  steps 17 (L 8 R 9), ...
-    [AnimReplay] apart (from 1.0 s, 539 frames): capsule feet mean 0.0 cm, worst 0.0 cm; foot bones worst ...; same take 55%; ...
 
-and makes one video in the comparison format (`anim_replay/<moment>/<moment>_replay.mp4`: the chase camera over the feet
-camera, labelled, a clock, real speed then 0.25x, 60 fps), with `replay.csv` next to each camera's frames: frame by frame,
+and a resim leads with how far its body strayed, so a drifted take isn't read as the recording's:
+
+    [AnimReplay] RESIM: the body was simulated again (...) - its takes can part from what was seen; read 'apart' ...
+    [AnimReplay] recorded  steps 17 ...
+    [AnimReplay] replayed  steps 17 ...
+    [AnimReplay] apart (from 0.0 s, 600 frames): capsule feet ... 0.0 cm; foot bones mean 7.9 cm, worst 24.3 cm; same take 58%; ...
+
+The script makes one video in the comparison format (`anim_replay/<moment>/<moment>_replay.mp4`: the chase camera over the feet
+camera, labelled with the mode, a clock, real speed then 0.25x, 60 fps), with `replay.csv` next to each camera's frames: frame by frame,
 both capsules, both takes, both feet's plants (a run of its own writes it to `NPC_TEST_TRACE` or `NPC_TEST_RECORD`). To compare two builds, replay the same moment with each.
 
 How the replay runs: the player stands 1 s at the moment's first place, then starts there at the recorded speed, the body
 restarted and seeded as the recording's first frame left it - its motion matching on the recorded clip frame
 (`FirstPersonBodyMotion::SeedForReplay`) and its foot lock's whole state (`FirstPersonBody::SeedFootLockForReplay`; every
 recorded frame keeps a copy, ~0.4 KB) - and every frame after takes the next recorded frame's input at that frame's own
-step (the host's step follows the recording, so a 144 fps moment replays at 144 fps steps). Both seeds are harness only.
-`TARTARUS_ANIM_REPLAY_FRESH=1` starts the body fresh instead (the comparison then from 1 s in).
+step (the host's step follows the recording, so a 144 fps moment replays at 144 fps steps). Both seeds are harness only
+(`fresh` skips them; the comparison then from 1 s in). Playback seeds too, then puts each recorded pose on the body after
+the frame's capture (`Session::Playback`, by place in the body's list; another outfit or gun - a list that doesn't fit, or
+a model with another node count - fails the frame and the run says which).
 
-What comes back: the capsule's path exactly (the testbed's walk and jog: 0.0 cm apart over the 10 s), and the body in step
+What a resim brings back: the capsule's path exactly (the testbed's walk and jog: 0.0 cm apart over the 10 s), and the body in step
 until the matcher's first search that goes another way (the testbed moment: 1.2 s, foot bones within 8 cm until then).
 The matcher's own running state - the trajectory's facing springs, the time warp, the reselect history, the blend - is not
 seeded, so a search can pick another take than the recording did and the pose drifts from there (that moment: the same

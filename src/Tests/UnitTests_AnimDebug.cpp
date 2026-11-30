@@ -558,6 +558,39 @@ void TestMoment() {
     d = Compare(m.Frames, gap, 1.0f);
     CHECK(d.Frames == 119 && d.FeetMax == 0.0f);
     std::filesystem::remove_all(dir, ec);
+
+    // The poses: a frame saved from one registry goes on another's entities by place in the list (a replay's body has
+    // other ids), and is refused - nothing changed - where the list doesn't fit.
+    {
+        entt::registry was;
+        const entt::entity a = was.create(), b = was.create();
+        was.emplace<TransformComponent>(a).Position = glm::vec3(1.0f, 2.0f, 3.0f);
+        was.emplace<TransformComponent>(b).Rotation = glm::angleAxis(0.5f, glm::vec3(0.0f, 1.0f, 0.0f));
+        PoseRing ring;
+        ring.Reserve(2);
+        ring.Push(was, {a, entt::null, b});
+        std::vector<unsigned char> saved;
+        CHECK(ring.Save(0, saved) && !saved.empty());
+        ring.Push(was, {});
+        std::vector<unsigned char> empty{1};
+        CHECK(!ring.Save(1, empty) && empty.empty()); // (no body that frame)
+
+        entt::registry now;
+        const entt::entity other = now.create(); // (other ids)
+        const entt::entity x = now.create(), y = now.create();
+        CHECK(other != x);
+        now.emplace<TransformComponent>(x);
+        now.emplace<TransformComponent>(y);
+        PoseRing play;
+        CHECK(play.ApplySaved(now, {x, entt::null, y}, saved, &error));
+        CHECK(now.get<TransformComponent>(x).Position == glm::vec3(1.0f, 2.0f, 3.0f));
+        CHECK(std::fabs(glm::angle(now.get<TransformComponent>(y).Rotation) - 0.5f) < 1e-5f);
+        now.get<TransformComponent>(x).Position = glm::vec3(0.0f);
+        CHECK(!play.ApplySaved(now, {x, entt::null}, saved, &error) && error.find("place 2") != std::string::npos);
+        CHECK(now.get<TransformComponent>(x).Position == glm::vec3(0.0f)); // (nothing put on)
+        std::vector<unsigned char> cut(saved.begin(), saved.end() - 5);
+        CHECK(!play.ApplySaved(now, {x, entt::null, y}, cut, &error) && error.find("cut short") != std::string::npos);
+    }
 }
 
 } // namespace

@@ -1,5 +1,6 @@
 # Replays a saved moment (the animation debug overlay's Ctrl+F10, a .tanim file in %LOCALAPPDATA%\TartarusEngine\AnimMoments)
-# in third person and prints the analysis: the recording's readings next to the replay's, and how far apart they are.
+# in third person and prints the analysis. A moment saved with F10 on plays back its recorded poses (what was seen); one
+# without, or TARTARUS_ANIM_REPLAY_MODE=resim, simulates the body again and says how far it strays from the recording.
 #   python tools/anim_replay.py <engine exe> <moment.tanim> [--out DIR] [--cams chase,feet] [--no-video] [--label TEXT]
 # One --npc-test animreplay run per camera (TARTARUS_ANIM_CAM), hidden and muted, each recording its frames (NPC_TEST_RECORD,
 # one image per recorded frame); then one video in the comparison format: the chase camera over the feet camera, labelled,
@@ -95,7 +96,7 @@ def main():
         print(f'== {cam} ({os.path.join(out_dir, cam + ".log")})')
         for l in lines:
             # The analysis once (the first run); each run's own checks and its distance from the recording.
-            if l.startswith('[AnimReplay]') and (i == 0 or ' apart ' in l or 'ERROR' in l):
+            if l.startswith('[AnimReplay]') and (i == 0 or ' apart ' in l or 'PLAYBACK:' in l or 'ERROR' in l):
                 print('  ' + l)
             if l.startswith('[NpcTest] FAIL'):
                 print('  ' + l)
@@ -111,7 +112,8 @@ def main():
     if m and float(m.group(2)) > 0:
         fps = (int(m.group(1)) - 1) / float(m.group(2))  # the moment's own frame rate: one image per recorded frame
     build = next((l.split(' by ', 1)[1].split(',')[0] for l in results[0][2] if l.startswith('[AnimReplay]') and ' by ' in l), '')
-    label = a.label or f'{stem}  (saved by {build})  replayed'
+    mode = next((l.split(' mode ', 1)[1].split(' ', 1)[0] for l in results[0][2] if l.startswith('[AnimReplay] mode ')), 'REPLAY')
+    label = a.label or f'{stem}  (saved by {build})  {mode}'
     out = os.path.join(out_dir, f'{stem}_replay.mp4')
     video(ffmpeg_path(), [(cam, frames_dir) for cam, frames_dir, _ in results], fps, out, label)
     print(f'video: {out} ({fps:.1f} fps recorded)')
