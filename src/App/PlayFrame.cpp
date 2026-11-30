@@ -296,8 +296,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             playerSnap.Forward = player.Cam.Front();
         }
         npcDirector.Think(world, assets, gameDt, playerSnap);
-        if (devPanel.InfiniteAmmo && firstPersonPresentation.IsActive()) firstPersonPresentation.SetAmmo(firstPersonPresentation.MagazineSize());
     }
+    if (devPanel.InfiniteAmmo && firstPersonPresentation.IsActive()) firstPersonPresentation.SetAmmo(firstPersonPresentation.MagazineSize()); // (F8's Dev panel, with dummies or not)
     // The Play-mode camera is the ears: positional sources (#201) attenuate and pan
     // against wherever the player is looking from, updated after the move so the
     // listener matches the frame that's about to be rendered.

@@ -77,8 +77,8 @@ int NextStyle(const Wardrobe::Wardrobe& w, int style, Wardrobe::Gender sex) {
 
 } // namespace
 
-// What the next press of each key puts on, loading now: F8's next outfit (its seed drawn now), Shift+F8's next style,
-// F7's next look.
+// What the next press of each key puts on, loading now: F7's next outfit (its seed drawn now), Ctrl+F7's next style,
+// Shift+F7's next look.
 void PlayerLook::LoadAhead(World& world, AssetLibrary& assets, entt::entity root, int step) {
     auto& outfit = world.Registry.get<CharacterOutfitComponent>(root);
     if (!m_Catalog) return;
@@ -162,7 +162,7 @@ void PlayerLook::Update(World& world, AssetLibrary& assets, bool keys) {
         m_HeldDone = done;
         m_HeldTotal = total;
         m_HoldText = "Loading " + std::to_string(done) + "/" + std::to_string(total);
-        GameShell::FRowHold(m_LookSwap ? "F7" : "F8", m_LookSwap ? "Look" : "Outfit", m_HoldText);
+        GameShell::FRowHold(m_LookSwap ? "Shift+F7" : "F7", m_LookSwap ? "Look" : "Outfit", m_HoldText);
     }
     if (m_Dressing && !pending) { m_Dressing = false; m_HeldDone = m_HeldTotal = -1; GameShell::FRowRelease("Ready"); }
     if (m_Ahead && !pending) {
@@ -170,7 +170,7 @@ void PlayerLook::Update(World& world, AssetLibrary& assets, bool keys) {
         if (++m_AheadStep > 2) { m_Ahead = false; m_AheadStep = 0; }
     }
 
-    // F7 / Shift+F7: the next / previous look.
+    // Shift+F7: the next look (the previous: no default key).
     if (next || prev) {
         int cur = -1;
         for (int i = 0; i < (int)looks.size(); ++i)
@@ -184,12 +184,12 @@ void PlayerLook::Update(World& world, AssetLibrary& assets, bool keys) {
         es.FRowLook = Key(l);
         GameShell::SaveLook(es);
         GameShell::PlaySound(next ? GameShell::Sound::FKeyCycle : GameShell::Sound::FKeyCycleBack, -1.0f, 1.0f + 0.04f * (float)i);
-        GameShell::FRowShow("F7", "Look", Label(l), i, n);
+        GameShell::FRowShow("Shift+F7", "Look", Label(l), i, n);
         m_Dressing = m_Ahead = m_LookSwap = true;
         m_AheadStep = 0;
     }
 
-    // F8: a new random outfit in the current style. Shift+F8: the next style, dressed in it.
+    // F7: a new random outfit in the current style. Ctrl+F7: the next style, dressed in it.
     if (fresh || restyle) {
         const Wardrobe::Gender sex = (Wardrobe::Gender)outfit.Gender;
         if (restyle) es.FRowStyle = NextStyle(w, es.FRowStyle, sex);
@@ -198,8 +198,8 @@ void PlayerLook::Update(World& world, AssetLibrary& assets, bool keys) {
         GameShell::SaveLook(es);
         const std::string style = es.FRowStyle < 0 ? std::string("Any style") : es.FRowStyle >= bare ? std::string("Bare") : w.Styles[(size_t)es.FRowStyle].Name;
         GameShell::PlaySound(GameShell::Sound::SpawnItem, -1.0f, restyle ? 1.12f : 1.0f);
-        if (restyle) GameShell::FRowShow("F8", "Style", style, std::max(es.FRowStyle, 0), bare + 1);
-        else GameShell::FRowShow("F8", "Outfit", "New " + style + " outfit");
+        if (restyle) GameShell::FRowShow("Ctrl+F7", "Style", style, std::max(es.FRowStyle, 0), bare + 1);
+        else GameShell::FRowShow("F7", "Outfit", "New " + style + " outfit");
         m_Dressing = m_Ahead = true;
         m_AheadStep = 0;
         m_LookSwap = false;

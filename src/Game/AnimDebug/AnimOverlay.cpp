@@ -1,7 +1,8 @@
 // The animation debug overlay's drawing (AnimDebug::Session::Draw): over the Game view's image, a band of timelines and
 // graphs along the bottom (the clip, each foot, the bounce) over the last kWindow seconds, and a column of readings on the
 // right (the take, jumps a second, a flicker, the step rhythm, stance and slide). Dark panels, white text, the left foot
-// cyan and the right orange throughout; sized off the view's height so it reads from 1080p up.
+// cyan and the right orange throughout; sized off the view's height (text 1.5% of it, 12-20 px: the band about a fifth
+// of a 1080p view).
 #include "AnimDebugSession.h"
 
 #include "FirstPersonJankMeter.h"
@@ -83,7 +84,7 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     if (W < 200.0f || H < 150.0f) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     dl->PushClipRect(min, max, true);
-    const Painter P{dl, ImGui::GetFont(), std::clamp(H * 0.022f, 15.0f, 30.0f)};
+    const Painter P{dl, ImGui::GetFont(), std::clamp(H * 0.015f, 12.0f, 20.0f)};
     const float px = P.Px, pad = px * 0.5f;
 
     // The header: what this is, the keys, the camera, the legend.
@@ -133,9 +134,9 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
     // person it is compact and at the top, under the header (the clip, the feet, the pelvis and the eye only), so the hands
     // and the gun at the bottom of the view stay in sight.
     const bool compact = m_Cam == CamMode::FirstPerson;
-    const float colW = std::min(px * 19.0f, W * 0.34f);
+    const float colW = std::min(px * 17.0f, W * 0.28f);
     const float labelW = px * 4.6f;
-    const float rowH = px * 1.25f, graphH = compact ? px * 1.9f : px * 2.6f, gap = px * 0.35f;
+    const float rowH = px * 1.1f, graphH = compact ? px * 1.6f : px * 2.0f, gap = px * 0.3f;
     const int graphs = compact ? 2 : (now.Flags & kArmed) ? 4 : 3;
     const float bandH = pad * 2 + rowH * 3 + gap * 3 + graphH * graphs + gap * (graphs - 1);
     const float bandTop = compact ? min.y + pad * 2 + px * 2.6f : max.y - pad - bandH;
