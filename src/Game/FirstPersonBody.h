@@ -139,7 +139,7 @@ public:
     // moment's replay can start with the feet held where they were. Harness only: SeedFootLockForReplay puts one back
     // right after Start (no logic of its own; never called in play).
     const IK::FootLock& FootLockState() const { return m_Lock; }
-    void SeedFootLockForReplay(const IK::FootLock& lock) { m_Lock = lock; }
+    void SeedFootLockForReplay(const IK::FootLock& lock) { m_Lock = lock; m_LockPrev.Have = false; }
     // The entities the body places each frame - its root, its pieces and their world twins - appended to `out`, read only
     // (the animation debug overlay's rewind records them as drawn and, paused, puts a recorded frame back).
     void PlacedEntities(std::vector<entt::entity>& out) const {
@@ -362,6 +362,14 @@ private:
     bool m_HaveCapsule = false;
     glm::vec3 m_GroundVelocity{0.0f};           // the capsule's horizontal velocity
     IK::FootLock m_Lock;                        // planted feet held in the world
+    // Last frame's foot-lock inputs and the legs' ground offsets (ApplyFootIK sub-steps a frame over 1/60 s through them:
+    // IK::FootLockSubStep). `Have` false: none (the lock off or reset, a replay seeded) - the frame is one step.
+    struct FootLockPrev {
+        bool Have = false;
+        IK::FootLockPose Pose;
+        float LegOffset[2] = {0.0f, 0.0f};
+    };
+    FootLockPrev m_LockPrev;
     float m_WalkingOn = 0.0f;                   // s the body has walked on without turning (ApplyFootIK: a step at full stretch lets go flat)
     float m_MovingFor = 0.0f;                   // s the capsule has moved on (ApplyFootIK: the single-support slack)
     float m_WalkTurn = 0.0f;                    // the body's turn rate (rad/s, its size) eased over 0.2 s: walking on (ApplyFootIK)

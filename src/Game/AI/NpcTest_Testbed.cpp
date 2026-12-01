@@ -571,6 +571,7 @@ float WrapDeg(float d) { return std::remainder(d, 360.0f); }
 struct NpcTest::TestbedRun {
     // Drive -> After, this frame
     float Clock = 0.0f;
+    float Dt = 1.0f / 60.0f; // this frame's game step (Drive's)
     int Step = 0, PrevStep = -1; // TbPlan's
     int Leg = -1;                // the course leg measured (-1: a start or a lead-in, nothing measured)
     const TbLeg* Driving = nullptr;
@@ -632,16 +633,19 @@ struct NpcTest::TestbedRun {
     // mmplayer (part M and every leg under motion matching), per leg: steady frames (from 0.5 s in, grounded), the matched
     // frames' labels, the play rate and the raw (unwarped) clip speed against the capsule's, the body's root off the capsule.
     struct MmStats {
-        int Frames = 0, Steady = 0, StrafeFlag = 0, Sideways = 0, CrouchFlag = 0, GaitAtLeast[4] = {0, 0, 0, 0};
-        int Styles[MotionLabel::StyleCount] = {}; // the matched frames' style (steady)
-        int Cruising = 0;                        // steady frames whose matched frame cruises (|root accel| <= 1 m/s^2 over +-0.5 s)
+        // Frame counts below are in 60 Hz frames (F60): each frame adds its step over 1/60 s - 1 at the harness's pinned step -
+        // so shares and minimums mean the same game time whatever the frame time (TARTARUS_NPC_STEP_JITTER). Frames: real frames.
+        int Frames = 0;
+        float Steady = 0, StrafeFlag = 0, Sideways = 0, CrouchFlag = 0, GaitAtLeast[4] = {0, 0, 0, 0};
+        float Styles[MotionLabel::StyleCount] = {}; // the matched frames' style (steady)
+        float Cruising = 0;                        // steady frames whose matched frame cruises (|root accel| <= 1 m/s^2 over +-0.5 s)
         std::vector<float> RawRatio, Speed;
         // The pose step on frames over 0.25 s from the last jump (past the dead blend): the motion as it plays, the reference a
         // leg's pops are measured against at any speed.
         std::vector<float> PoseStepPlaying;
         float SinceJump = 9.0f;
         float RateMin = 9.0f, RateMax = 0.0f, YawRateMax = 0.0f, RootOffsetMax = 0.0f;
-        int AirFrames = 0, AirLocked = 0, AirFlagged = 0;
+        float AirFrames = 0, AirLocked = 0, AirFlagged = 0;
         int Jumps = 0;                       // the matcher's jumps in the leg
         int Searches0 = -1, ByInput0 = 0, ByEnd0 = 0, Searches = 0, ByInput = 0, ByEnd = 0; // the schedule over the leg
         // The matcher's searches and jumps by cause over the leg (MotionMatcher::Cause), and the counts at its start.
@@ -658,17 +662,18 @@ struct NpcTest::TestbedRun {
         // its roll; the head's pitch against the chest; the higher hand over its shoulder (m); frames with a hand in the
         // view, with a hand over its shoulder, with the feet crossed; the narrowest feet gap (m); the body's yaw rate (deg/s).
         std::vector<float> ChestClip, ChestStable, Chest, ChestRoll, Head, HeadWorld, HandOver, HandEye, YawRate, Pelvis, PelvisClip;
-        int HandPushFrames = 0; float HandPushMax = 0.0f; // KeepHandsFromEye: frames it moved a hand, the most (m)
+        float HandPushFrames = 0; float HandPushMax = 0.0f; // KeepHandsFromEye: frames it moved a hand, the most (m)
         std::vector<float> TrunkClip[9], Trunk[9]; // BodyDebug's trunk angles (pelvis, chest, chest vs pelvis), clip and drawn
         std::vector<std::vector<float>> Layer;      // per stream bone, BodyDebug::LayerDeg over the steady part
         // Play test 4: rewinds (a jump back to a frame shown in the last second), the longest stretch of one take without a
         // jump (s), steady frames in idle mode, idle refits over the leg, steady frames with the play rate pinned at the
         // warp's floor, the capsule's slowest, the view's and the body's turn rates (deg/s).
-        int Rewinds = 0, IdleFrames = 0, RatePinned = 0;
+        int Rewinds = 0;
+        float IdleFrames = 0, RatePinned = 0;
         float RunNow = 0.0f, RunLongest = 0.0f, SpeedMin = 99.0f;
         int IdleRefits0 = -1, IdleRefits = 0, Excl0 = 0, Excl = 0; // ... and searches forced by an excluded frame
         std::vector<float> ViewRate;
-        int HandView = 0, HandHigh = 0, Crossed = 0;
+        float HandView = 0, HandHigh = 0, Crossed = 0;
         std::vector<float> StepAll; // mmstress: the worst bone's turn every frame (deg), the leg's whole length
         int NonFinite = 0;          // frames whose pose step wasn't a number
         // Moving into a wall (mmstress): the head's clearance to it (m, a 0.12 m sphere; reported), the leg's
@@ -681,10 +686,12 @@ struct NpcTest::TestbedRun {
         float FeetGapMin = 9.0f;
         // Looking down (legs pitched 50+ deg down, the camera probe on; the steady part): per frame, the camera pass's hides
         // inside the view (BodyDebug::ProbeCut*: cuts in the body you can see into) - frames with any, and the worst counts.
-        int LookFrames = 0, CutFrames = 0, CutNearMax = 0, CutCollarMax = 0, CutBonesMax = 0, CutHeadMax = 0;
+        float LookFrames = 0, CutFrames = 0;
+        int CutNearMax = 0, CutCollarMax = 0, CutBonesMax = 0, CutHeadMax = 0;
         float ProbeDepthMin = 9.0f, NearPlane = 0.0f, EyePushMax = 0.0f;
-        int RayFrames = 0, InsideFrames = 0, InsideMax = 0, HitsMax = 0; // the ray grid: frames with rays seeing the inside
-        int ArmedFrames = 0; // look-down frames with the body's arms on the weapon rig (ArmsWeight > 0)
+        float RayFrames = 0, InsideFrames = 0;
+        int InsideMax = 0, HitsMax = 0; // the ray grid: frames with rays seeing the inside
+        float ArmedFrames = 0; // look-down frames with the body's arms on the weapon rig (ArmsWeight > 0)
         std::string InsideWhat;
         std::vector<float> EyeH, HeadH, CamH; // steady: the eye's, the clip head's and the camera's height over the capsule's feet (m)
         float PitchMin = 0.0f, LimitMax = -89.0f; // the view's steepest pitch (deg) and the look-down limit's highest
@@ -782,6 +789,7 @@ void NpcTest::TestbedDrive(Player& player, FirstPersonPresentation& weapon, floa
     TestbedRun& R = *m_Tb;
     R.Weapon = &weapon;
     R.Clock += dt;
+    R.Dt = dt;
     float into = 0.0f;
     const int step = TbStepAt(R.Clock, into);
     const TbStep& S = TbPlan().Steps[(size_t)step];
@@ -1481,6 +1489,7 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     const MmPlayerDebug::Snapshot& mm = MmPlayerDebug::Info();
     const BodyDebug::Snapshot& bd = BodyDebug::Info();
     TestbedRun::MmStats& q = R.Mm[leg];
+    const float w = R.Dt / (1.0f / 60.0f); // this frame in 60 Hz frames (MmStats' F60 counts): 1 at the pinned step
     ++q.Frames;
     ++R.MmFrames;
     if (const AnimDebug::Recorder& rec = AnimDebug::Session::Get().Rec(); !rec.Empty() && rec.Latest().Time != q.AnimLast) {
@@ -1510,7 +1519,7 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
         q.HandEye.push_back(std::min(bd.HandToEye[0], bd.HandToEye[1]));
         {
             const float push = std::max(bd.HandEyePush[0], bd.HandEyePush[1]);
-            q.HandPushFrames += push > 0.001f ? 1 : 0;
+            q.HandPushFrames += push > 0.001f ? w : 0.0f;
             q.HandPushMax = std::max(q.HandPushMax, push);
         }
         q.EyeH.push_back(bd.BodyEye.y - foot[1]);
@@ -1521,9 +1530,9 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
         q.HeadH.push_back(bd.HeadHeight);
         q.HandOver.push_back(std::max(bd.HandOverShoulder[0], bd.HandOverShoulder[1]));
         q.YawRate.push_back(std::fabs(bd.BodyYawRateDeg));
-        if (bd.HandInView[0] || bd.HandInView[1]) ++q.HandView;
-        if (bd.HandOverShoulder[0] > 0.0f || bd.HandOverShoulder[1] > 0.0f) ++q.HandHigh;
-        if (bd.FeetGap < 0.0f) ++q.Crossed;
+        if (bd.HandInView[0] || bd.HandInView[1]) q.HandView += w;
+        if (bd.HandOverShoulder[0] > 0.0f || bd.HandOverShoulder[1] > 0.0f) q.HandHigh += w;
+        if (bd.FeetGap < 0.0f) q.Crossed += w;
         q.FeetGapMin = std::min(q.FeetGapMin, bd.FeetGap);
         if (bd.FeetGap < -0.05f && std::string(kTb[leg].Name).find("flick") != std::string::npos && ++R.MmCrossLogs <= 24)
             std::printf("[MmPosture] %6.2f s %-20s feet crossed %.2f m: playing %s @ %u (gait %d), body yaw rate %.0f deg/s, view off %.0f, planted %d/%d\n",
@@ -1533,20 +1542,20 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     // The camera probe on the look-down legs (it costs ~4.5 ms a frame): set here for the next frame.
     const bool lookDown = kTb[leg].Pitch <= -50.0f;
     if (lookDown && R.Into >= 0.5f && BodyDebug::ProbeRequested() && bd.Valid) {
-        ++q.LookFrames;
-        if (bd.ProbeCutNear + bd.ProbeCutCollar + bd.ProbeCutBones + bd.ProbeCutHead > 0) ++q.CutFrames;
+        q.LookFrames += w;
+        if (bd.ProbeCutNear + bd.ProbeCutCollar + bd.ProbeCutBones + bd.ProbeCutHead > 0) q.CutFrames += w;
         q.CutNearMax = std::max(q.CutNearMax, bd.ProbeCutNear);
         q.CutCollarMax = std::max(q.CutCollarMax, bd.ProbeCutCollar);
         q.CutBonesMax = std::max(q.CutBonesMax, bd.ProbeCutBones);
         q.CutHeadMax = std::max(q.CutHeadMax, bd.ProbeCutHead);
         if (bd.ProbeDepth > 0.0f) q.ProbeDepthMin = std::min(q.ProbeDepthMin, bd.ProbeDepth);
         q.NearPlane = bd.NearPlane;
-        if (bd.ArmsWeight > 1e-3f) ++q.ArmedFrames;
+        if (bd.ArmsWeight > 1e-3f) q.ArmedFrames += w;
         R.NeckRimPoints = bd.NeckRimPoints;
         if (bd.ProbeRays > 0) {
-            ++q.RayFrames;
+            q.RayFrames += w;
             q.HitsMax = std::max(q.HitsMax, bd.ProbeRayHits);
-            if (bd.ProbeInsideRays > 0) ++q.InsideFrames;
+            if (bd.ProbeInsideRays > 0) q.InsideFrames += w;
             if (bd.ProbeInsideRays > q.InsideMax) {
                 q.InsideMax = bd.ProbeInsideRays;
                 char at[64];
@@ -1562,9 +1571,9 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     if (!mm.Locked && crouchFlag != mm.Crouch) ++R.MmCrouchWrong;
     if (!mm.Locked && (mm.Flags & MotionLabel::Airborne)) ++R.MmAirborneGround;
     if (mm.Airborne) {
-        ++q.AirFrames;
-        if (mm.Locked) ++q.AirLocked;
-        if (mm.Flags & MotionLabel::Airborne) ++q.AirFlagged;
+        q.AirFrames += w;
+        if (mm.Locked) q.AirLocked += w;
+        if (mm.Flags & MotionLabel::Airborne) q.AirFlagged += w;
     }
     // Into a wall: when the capsule is blocked, when a stop plays, and the head's clearance (a cast from the capsule's axis at
     // the eye's height along the heading, minus how far the eye is ahead of it).
@@ -1589,7 +1598,7 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     q.FacingOffMax = std::max(q.FacingOffMax, std::fabs(glm::degrees(mm.FacingOffset)));
     q.YawStepMax = std::max(q.YawStepMax, std::fabs(glm::degrees(mm.YawRate)) / 60.0f);
     if (mm.Jumped) ++q.Jumps;
-    q.SinceJump = mm.Jumped ? 0.0f : q.SinceJump + 1.0f / 60.0f;
+    q.SinceJump = mm.Jumped ? 0.0f : q.SinceJump + R.Dt;
     if (mm.Searched) q.TrajErr.push_back(mm.TrajErr);
     // Rewinds: a jump to within 2 frames of a frame shown in the last second.
     if (mm.Jumped)
@@ -1604,7 +1613,7 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     size_t old = 0;
     while (old < R.MmShown.size() && R.Clock - R.MmShown[old].second > 1.0f) ++old;
     R.MmShown.erase(R.MmShown.begin(), R.MmShown.begin() + (std::ptrdiff_t)old);
-    q.RunNow = mm.Jumped ? 0.0f : q.RunNow + 1.0f / 60.0f;
+    q.RunNow = mm.Jumped ? 0.0f : q.RunNow + R.Dt;
     q.RunLongest = std::max(q.RunLongest, q.RunNow);
     if (q.IdleRefits0 < 0) { q.IdleRefits0 = mm.IdleRefits; q.Excl0 = mm.ForcedByExcluded; }
     q.IdleRefits = mm.IdleRefits - q.IdleRefits0;
@@ -1613,7 +1622,7 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
         const float yaw = player.Cam.Yaw;
         if (R.MmHaveViewYaw) {
             float d = std::fmod(yaw - R.MmPrevViewYaw + 540.0f, 360.0f) - 180.0f;
-            q.ViewRate.push_back(std::fabs(d) * 60.0f);
+            q.ViewRate.push_back(std::fabs(d) * 60.0f / w); // deg/s
         }
         R.MmPrevViewYaw = yaw;
         R.MmHaveViewYaw = true;
@@ -1656,8 +1665,8 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
         q.RootOffsetMax = std::max(q.RootOffsetMax, std::hypot(at.x - foot[0], at.z - foot[2]));
     }
     if (R.Into >= 0.5f && player.Grounded && !mm.Airborne) {
-        ++q.Steady;
-        if (mm.Flags & MotionLabel::Strafe) ++q.StrafeFlag;
+        q.Steady += w;
+        if (mm.Flags & MotionLabel::Strafe) q.StrafeFlag += w;
         if (mm.Crouch && bd.Valid) {
             q.EyeBody.push_back(bd.BodyEye.y - foot[1]);
             const float crouchShare = player.CrouchHeight > 0.0f ? std::clamp(player.CrouchHeight / std::max(0.1f, player.Size.y), 0.0f, 1.0f) : 1.0f;
@@ -1669,18 +1678,18 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
             std::printf("[MmPlayer] %6.2f s %-24s pose step %.1f deg on %s, playing %s @ frame %u (rate %.2f%s)\n", R.Clock, kTb[leg].Name,
                         mm.PoseStepDeg, mm.PoseStepBone.c_str(), mm.Clip.c_str(), mm.Frame, mm.PlayRate, mm.Jumped ? ", a jump" : "");
         q.ViewOffMax = std::max(q.ViewOffMax, std::fabs(bd.ViewOffsetDeg));
-        if (mm.MatchedTravel > 0.2f && mm.MatchedTravelDeg > 50.0f) ++q.Sideways;
-        if (crouchFlag) ++q.CrouchFlag;
-        for (int g = 0; g <= std::min<int>(mm.Gait, 3); ++g) ++q.GaitAtLeast[g];
-        ++q.Styles[std::min<int>(mm.Style, MotionLabel::StyleCount - 1)];
-        q.Cruising += std::fabs(mm.MatchedAccel) <= 1.0f ? 1 : 0;
+        if (mm.MatchedTravel > 0.2f && mm.MatchedTravelDeg > 50.0f) q.Sideways += w;
+        if (crouchFlag) q.CrouchFlag += w;
+        for (int g = 0; g <= std::min<int>(mm.Gait, 3); ++g) q.GaitAtLeast[g] += w;
+        q.Styles[std::min<int>(mm.Style, MotionLabel::StyleCount - 1)] += w;
+        q.Cruising += std::fabs(mm.MatchedAccel) <= 1.0f ? w : 0.0f;
         if (mm.CapsuleSpeed > 0.3f && mm.AnimSpeed > 0.05f) q.RawRatio.push_back(mm.AnimSpeed / mm.CapsuleSpeed);
         q.Speed.push_back(mm.CapsuleSpeed);
         q.RateMin = std::min(q.RateMin, mm.PlayRate);
         q.RateMax = std::max(q.RateMax, mm.PlayRate);
-        if (mm.PlayRate <= 0.801f) ++q.RatePinned;
+        if (mm.PlayRate <= 0.801f) q.RatePinned += w;
         q.SpeedMin = std::min(q.SpeedMin, mm.CapsuleSpeed);
-        if (mm.Idle) ++q.IdleFrames;
+        if (mm.Idle) q.IdleFrames += w;
         if (bd.LayerBones && bd.LayerDeg.size() == bd.LayerBones->size()) {
             q.Layer.resize(bd.LayerDeg.size());
             for (size_t k = 0; k < bd.LayerDeg.size(); ++k) q.Layer[k].push_back(bd.LayerDeg[k]);
@@ -1777,8 +1786,8 @@ void NpcTest::MmPlayerChecks() {
     for (int i = 0; i < kWatchLeg; ++i) {
         if (!TbLegOn(i)) continue;
         const TestbedRun::MmStats& q = R.Mm[i];
-        const float n = (float)std::max(1, q.Steady);
-        std::printf("[MmPlayer] %-26s %6d %6d %7.0f %7.0f %4.0f/%3.0f/%3.0f %9.2f %4.2f-%4.2f %5.2f %5d\n", kTb[i].Name, q.Frames, q.Steady,
+        const float n = std::max(1.0f, q.Steady);
+        std::printf("[MmPlayer] %-26s %6d %6.0f %7.0f %7.0f %4.0f/%3.0f/%3.0f %9.2f %4.2f-%4.2f %5.2f %5.0f\n", kTb[i].Name, q.Frames, q.Steady,
                     100.0f * q.StrafeFlag / n, 100.0f * q.CrouchFlag / n, 100.0f * q.GaitAtLeast[1] / n, 100.0f * q.GaitAtLeast[2] / n,
                     100.0f * q.GaitAtLeast[3] / n, NpcTestCommon::Percentile(q.RawRatio, 0.5f), q.Steady ? q.RateMin : 0.0f, q.Steady ? q.RateMax : 0.0f, mean(q.Speed),
                     q.AirFrames);
@@ -1892,7 +1901,7 @@ void NpcTest::MmPlayerChecks() {
     for (const char* name : {"M strafe right (walk)", "M strafe left (walk)", "M walk back", "M crouch strafe right", "M jog strafe left"}) {
         const TestbedRun::MmStats& q = R.Mm[legIndex(name)];
         const float share = q.Steady ? (float)q.Sideways / (float)q.Steady : 0.0f;
-        std::snprintf(b, sizeof b, "%s: strafing frames matched - travelling over 50 deg off their facing (%.0f %% of %d steady frames, >= 50 %%; "
+        std::snprintf(b, sizeof b, "%s: strafing frames matched - travelling over 50 deg off their facing (%.0f %% of %.0f steady frames, >= 50 %%; "
                                    "Strafe-labelled %.0f %%)", name, 100.0f * share, q.Steady, q.Steady ? 100.0f * q.StrafeFlag / q.Steady : 0.0f);
         Check(q.Steady > 20 && share >= 0.5f, b);
     }
@@ -1925,7 +1934,7 @@ void NpcTest::MmPlayerChecks() {
         const TestbedRun::MmStats& q = R.Mm[legIndex(name)];
         const float jog = styleShare(q, MotionLabel::StyleJog);
         const float jumps = q.Jumps / std::max(0.1f, kTb[legIndex(name)].Seconds), p99 = NpcTestCommon::Percentile(q.PoseStep, 0.99f);
-        std::snprintf(b, sizeof b, "%s: Shift plays the jog - jog frames %.0f %% of %d steady (>= 80 %%) at %.2f m/s; %.1f jumps a second (%s %.1f: "
+        std::snprintf(b, sizeof b, "%s: Shift plays the jog - jog frames %.0f %% of %.0f steady (>= 80 %%) at %.2f m/s; %.1f jumps a second (%s %.1f: "
                                    "within 1.5x + 0.5); pose step p99 %.2f deg (%s %.2f: within 1.5x + 1)", name, 100.0f * jog, q.Steady,
                       mean(q.Speed), jumps, walkRef, walkJumps, p99, walkRef, walkP99);
         Check(q.Steady > 20 && jog >= 0.8f && jumps <= std::max(1.5f * walkJumps + 0.5f, lockedJumps(name)) && p99 <= 1.5f * walkP99 + 1.0f, b);
@@ -1944,7 +1953,7 @@ void NpcTest::MmPlayerChecks() {
         for (const auto& s : kStyleLegs) {
             const TestbedRun::MmStats& q = R.Mm[legIndex(s.Leg)];
             const float share = styleShare(q, s.Style);
-            std::snprintf(b, sizeof b, "%s: the %s takes play - %s frames %.0f %% of %d steady (>= 80 %%; walk %.0f, jog %.0f, stroll %.0f, sprint %.0f, "
+            std::snprintf(b, sizeof b, "%s: the %s takes play - %s frames %.0f %% of %.0f steady (>= 80 %%; walk %.0f, jog %.0f, stroll %.0f, sprint %.0f, "
                                        "stand %.0f %%) at %.2f m/s", s.Leg, MotionLabel::StyleName(s.Style), MotionLabel::StyleName(s.Style), 100.0f * share,
                           q.Steady, 100.0f * styleShare(q, MotionLabel::StyleWalk), 100.0f * styleShare(q, MotionLabel::StyleJog),
                           100.0f * styleShare(q, MotionLabel::StyleStroll), 100.0f * styleShare(q, MotionLabel::StyleSprint),
@@ -1974,10 +1983,10 @@ void NpcTest::MmPlayerChecks() {
     for (const char* name : {"M crouch walk", "M crouch strafe right", "M crouch idle"}) {
         const TestbedRun::MmStats& q = R.Mm[legIndex(name)];
         const float jumps = q.Jumps / std::max(0.1f, kTb[legIndex(name)].Seconds);
-        std::printf("[MmCrouch] %-24s crouch frames %.0f %% of %d steady, %.2f m/s, %.1f jumps/s; eye body %.3f / capsule %.3f m (body - capsule %+.3f)\n",
+        std::printf("[MmCrouch] %-24s crouch frames %.0f %% of %.0f steady, %.2f m/s, %.1f jumps/s; eye body %.3f / capsule %.3f m (body - capsule %+.3f)\n",
                     name, q.Steady ? 100.0f * q.CrouchFlag / q.Steady : 0.0f, q.Steady, mean(q.Speed), jumps, NpcTestCommon::Percentile(q.EyeBody, 0.5f),
                     NpcTestCommon::Percentile(q.EyeCapsule, 0.5f), NpcTestCommon::Percentile(q.EyeBody, 0.5f) - NpcTestCommon::Percentile(q.EyeCapsule, 0.5f));
-        std::snprintf(b, sizeof b, "%s: the pack's crouch plays - crouch frames %.0f %% of %d steady (>= 95 %%), %.1f jumps a second (%s %.1f: "
+        std::snprintf(b, sizeof b, "%s: the pack's crouch plays - crouch frames %.0f %% of %.0f steady (>= 95 %%), %.1f jumps a second (%s %.1f: "
                                    "within 1.5x + 0.5)", name, q.Steady ? 100.0f * q.CrouchFlag / q.Steady : 0.0f, q.Steady, jumps, walkRef, walkJumps);
         Check(q.Steady > 20 && q.CrouchFlag >= 0.95f * q.Steady && jumps <= std::max(1.5f * walkJumps + 0.5f, lockedJumps(name)), b);
     }
@@ -2103,9 +2112,9 @@ void NpcTest::MmPlayerChecks() {
     for (int i = 0; i < kWatchLeg; ++i) {
         if (!TbLegOn(i) || R.Mm[i].LookFrames == 0) continue;
         const TestbedRun::MmStats& q = R.Mm[i];
-        std::printf("[MmLookDown] %-28s %6d %7.0f %8d %8d %8d %8d %10.1f %9.1f %10.1f\n", kTb[i].Name, q.LookFrames, 100.0f * q.CutFrames / q.LookFrames,
+        std::printf("[MmLookDown] %-28s %6.0f %7.0f %8d %8d %8d %8d %10.1f %9.1f %10.1f\n", kTb[i].Name, q.LookFrames, 100.0f * q.CutFrames / q.LookFrames,
                     q.CutNearMax, q.CutCollarMax, q.CutBonesMax, q.CutHeadMax, q.ProbeDepthMin * 100.0f, q.NearPlane * 100.0f, q.EyePushMax * 100.0f);
-        std::printf("[MmLookDown] %-28s rays: %d frames, the inside seen on %d (%.0f %%), at most %d of 336 rays (of %d hitting the body) - mostly %s; armed on %d of %d frames\n",
+        std::printf("[MmLookDown] %-28s rays: %.0f frames, the inside seen on %.0f (%.0f %%), at most %d of 336 rays (of %d hitting the body) - mostly %s; armed on %.0f of %.0f frames\n",
                     kTb[i].Name, q.RayFrames, q.InsideFrames, q.RayFrames ? 100.0f * q.InsideFrames / q.RayFrames : 0.0f, q.InsideMax, q.HitsMax,
                     q.InsideWhat.empty() ? "-" : q.InsideWhat.c_str(), q.ArmedFrames, q.LookFrames);
         std::printf("[MmLookDown] %-28s the view looked down to %.1f deg (asked %.0f; steady p50 %.1f, p95 %.1f); the look-down limit p50 %.1f, "
@@ -2188,7 +2197,7 @@ void NpcTest::MmPlayerChecks() {
         // take held over a second; and nowhere does a jump go back to what was shown in the last second.
         if (TbPartOn('M')) {
             const TestbedRun::MmStats& q = R.Mm[legIndex("M idle")];
-            const float n = (float)std::max(1, q.Steady), jumps = q.Jumps / kTb[legIndex("M idle")].Seconds;
+            const float n = std::max(1.0f, q.Steady), jumps = q.Jumps / kTb[legIndex("M idle")].Seconds;
             std::snprintf(b, sizeof b, "M idle: the idle plays on - idle mode %.0f %% of the leg (>= 80), %.2f jumps/s (<= 0.3), %d rewinds, "
                                        "the longest stretch of one take %.1f s (>= 1)", 100.0f * q.IdleFrames / n, jumps, q.Rewinds, q.RunLongest);
             Check(q.Steady > 100 && q.IdleFrames >= 0.8f * n && jumps <= 0.3f && q.Rewinds == 0 && q.RunLongest >= 1.0f, b);
@@ -2234,7 +2243,8 @@ void NpcTest::MmPlayerChecks() {
         }
         // (Logged: how often KeepHandsFromEye still moves a hand - Stage 3 keeps it only if it engages.)
         {
-            int frames = 0, pushed = 0;
+            int frames = 0;
+            float pushed = 0;
             float most = 0.0f;
             std::string where;
             for (int i = 0; i < kWatchLeg; ++i) {
@@ -2245,11 +2255,11 @@ void NpcTest::MmPlayerChecks() {
                 most = std::max(most, q.HandPushMax);
                 if (q.HandPushFrames > 0) {
                     char s[96];
-                    std::snprintf(s, sizeof s, " %s %d (%.1f cm)", kTb[i].Name, q.HandPushFrames, 100.0f * q.HandPushMax);
+                    std::snprintf(s, sizeof s, " %s %.0f (%.1f cm)", kTb[i].Name, q.HandPushFrames, 100.0f * q.HandPushMax);
                     where += s;
                 }
             }
-            std::printf("[MmHands] KeepHandsFromEye moved a hand on %d of %d steady frames, at most %.1f cm;%s\n", pushed, frames, 100.0f * most,
+            std::printf("[MmHands] KeepHandsFromEye moved a hand on %.0f of %d steady frames, at most %.1f cm;%s\n", pushed, frames, 100.0f * most,
                         where.empty() ? " no leg" : where.c_str());
         }
         std::snprintf(b, sizeof b, "mmplayer: a hand over its shoulder on at most %.0f %% of a leg's frames (%s), <= 5 %%", 100.0f * worstHigh,
@@ -2284,7 +2294,7 @@ void NpcTest::MmPlayerChecks() {
             const TestbedRun::MmStats& q = R.Mm[legIndex(name)];
             const float crossed = q.Chest.empty() ? 0.0f : (float)q.Crossed / (float)q.Chest.size();
             std::snprintf(b, sizeof b, "%s: the body turns by the animation - at most %.1f deg in a frame (<= 30; %.0f deg/s), hands over the "
-                                       "shoulders %d frames; feet crossed on %.0f %% by at most %.2f m (reported)", name, q.YawStepMax,
+                                       "shoulders %.0f frames; feet crossed on %.0f %% by at most %.2f m (reported)", name, q.YawStepMax,
                           NpcTestCommon::Percentile(q.YawRate, 1.0f), q.HandHigh, 100.0f * crossed, -q.FeetGapMin);
             Check(q.Chest.size() > 20 && q.YawStepMax <= 30.0f && q.HandHigh == 0, b);
         }
@@ -2359,7 +2369,7 @@ void NpcTest::MmPlayerChecks() {
     // Jumps: the airborne segment plays locked, then matching takes over.
     for (const char* name : {"M jump standing", "M jog and jump"}) {
         const TestbedRun::MmStats& q = R.Mm[legIndex(name)];
-        std::snprintf(b, sizeof b, "%s: the airborne segment plays label-locked (%d airborne frames, %d locked, %d on airborne-labelled frames) "
+        std::snprintf(b, sizeof b, "%s: the airborne segment plays label-locked (%.0f airborne frames, %.0f locked, %.0f on airborne-labelled frames) "
                                    "and matching resumes after the landing (%s)", name, q.AirFrames, q.AirLocked, q.AirFlagged,
                       !q.EndAirborne && !q.EndLocked ? "yes" : "no");
         Check(q.AirFrames > 10 && q.AirLocked > 10 && q.AirFlagged > 0 && !q.EndAirborne && !q.EndLocked, b);
