@@ -9,7 +9,10 @@ locomotion graphs, its decisions, what each phase shipped and the open issues, i
 ## The data
 
 - **The source:** the Quantum Stage "Make Movement Feel Real" mocap pack (139 takes, 2.98 h, 60 fps, UE5 Manny skeleton). The
-  exaggerated `_S` takes and the dodges are left out (`tools/mm/takes.csv`).
+  exaggerated `_S` takes and the dodges are left out (`tools/mm/takes.csv`). Each take is trimmed past the capture's setup
+  pose (T- or A-pose) at both ends (`gen_takes.py` SETUP_POSE / SETUP_POSE_END, measured with `TARTARUS_MM_POSE_DUMP`).
+- **The straight jog loop:** one gait cycle of a straight jog (`Jog_Straight_Loop`), baked repeated as its own take
+  (`takes.csv` `loop`, `loop_from`, `loop_to`), so a held straight jog has a long stretch to stay on.
 - **The sprint:** the old locomotion's jog set (`assets/Animations/Mocap/RootMotion/Locomotion_V2/AM_Jog/`), baked in as the
   `sprint` style, because the pack has no sustained run. Keep that folder.
 - **The bake:** `TartarusEngine.exe --bake-motion assets/Animations/MotionMatching/Manny.mmconfig`, with
