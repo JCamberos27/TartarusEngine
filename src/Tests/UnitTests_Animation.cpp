@@ -908,6 +908,104 @@ void TestFootLockPredictsReach() {
     CHECK(!late.Overreach(0, off, 0.95f, 0.90f));
     CHECK(!late.Overreach(0, off, 0.975f, 0.90f));
     CHECK(late.Overreach(0, off, 0.985f, 0.90f));
+    // The lookahead is a time (FootLockSettings::kReachAhead), not a frame: at 144 fps the same rise a second (0.0042 a
+    // 1/144 s step, 0.01 a 1/60 s one) lets go where 60 fps does, and a 60 Hz step is the old one-frame rule exactly.
+    IK::FootLock fast;
+    CHECK(held(set, fast));
+    const float s144 = 1.0f / 144.0f;
+    CHECK(!fast.Overreach(0, set, 0.9620f, 0.90f, s144));
+    CHECK(!fast.Overreach(0, set, 0.9662f, 0.90f, s144)); // 0.9662 + 0.01 (a 60 Hz frame's rise): within 0.98
+    CHECK(fast.Overreach(0, set, 0.9725f, 0.90f, s144));  // + 0.0151 over 1/60 s: past 0.98 (one 144 fps frame ahead: 0.9788, held)
+    IK::FootLock sixty;
+    CHECK(held(set, sixty));
+    CHECK(!sixty.Overreach(0, set, 0.95f, 0.90f, 1.0f / 60.0f));
+    CHECK(!sixty.Overreach(0, set, 0.96f, 0.90f, 1.0f / 60.0f));
+    CHECK(sixty.Overreach(0, set, 0.975f, 0.90f, 1.0f / 60.0f));
+}
+
+// A frame over 1/60 s (30 fps, a spike) runs the lock and its reach test in sub-steps (IK::FootLockSubStep, as
+// FirstPersonBody::ApplyFootIK does). A held foot in single stance (the slack: Reach 1.01), the hips walking on at 1.2 m/s,
+// one 1/30 s step after 1/60 s ones with the reach crossing within it: the foot lets go within the step, and the foot as
+// drawn (after the reach clamp) moves at most one 60 Hz frame of the hips' travel. In one step it was held to the step's
+// end, and the clamp dragged it most of the way the hips went.
+void TestFootLockSubStepsLongFrame() {
+    CHECK(IK::FootLockSubSteps(1.0f / 144.0f) == 1);
+    CHECK(IK::FootLockSubSteps(1.0f / 60.0f) == 1);
+    CHECK(IK::FootLockSubSteps(1.0f / 30.0f) == 2);
+    CHECK(IK::FootLockSubSteps(0.05f) == 3);
+    CHECK(IK::FootLockSubSteps(1.0f) == IK::kFootLockMaxSubSteps);
+    const float speed = 1.2f, f60 = 1.0f / 60.0f;
+    const glm::vec3 hip(0.0f, 0.88f, 0.0f); // the body's hip: a 0.88 m leg over the clip's foot, 8 cm up
+    const float leg = 0.88f;
+    IK::FootLockSettings set;
+    set.Reach = 1.01f; // the single-stance slack (ApplyFootIK)
+    const IK::FootLockSettings sets[2] = {set, set};
+    auto poseAt = [&](float z) {
+        IK::FootLockPose p;
+        p.Root = glm::vec3(0.0f, 0.0f, z);
+        p.Local[0] = glm::vec3(0.0f, 0.08f, 0.0f); // the stance foot: down and still in the body
+        p.Local[1] = glm::vec3(0.2f, 0.3f, 0.0f);  // the other in its swing
+        return p;
+    };
+    auto drawn = [&](const IK::FootLockPose& p, const glm::vec3& held) { // world, after the reach clamp
+        return p.Root + IK::ClampReach(hip, p.Local[0] + held, leg);
+    };
+    auto reachTest = [&](IK::FootLock& lock, int s, const IK::FootLockPose& p, const glm::vec3& held, float h) {
+        if (s != 0 || !lock.Locked(0)) return;
+        lock.Overreach(0, set, glm::length(p.Local[0] + held - hip) / leg, glm::length(p.Local[0] - hip) / leg, h);
+    };
+    // One frame as ApplyFootIK runs it: the sub-steps (`subStep`), then the frame's own Step and reach test.
+    auto frame = [&](IK::FootLock& lock, const IK::FootLockPose& prev, const IK::FootLockPose& cur, float dt, bool subStep) {
+        const float h = subStep ? IK::FootLockSubStep(lock, sets, prev, cur, dt,
+                                                      [&](int s, const IK::FootLockPose& p, const glm::vec3& held, float hs, int, int) {
+                                                          reachTest(lock, s, p, held, hs);
+                                                      })
+                                : dt;
+        glm::vec3 held[2];
+        for (int s = 0; s < 2; ++s) held[s] = lock.Step(s, set, cur.Root, cur.Facing, cur.Local[s], cur.Local[s].y, h);
+        reachTest(lock, 0, cur, held[0], h);
+        return held[0];
+    };
+    // At 60 Hz throughout: the frame it lets go.
+    int letGo = -1;
+    {
+        IK::FootLock lock;
+        IK::FootLockPose p = poseAt(0.0f);
+        frame(lock, p, p, f60, true);
+        for (int k = 1; k < 120 && letGo < 0; ++k) {
+            const IK::FootLockPose next = poseAt((float)k * speed * f60);
+            frame(lock, p, next, f60, true);
+            if (k == 1) CHECK(lock.Locked(0));
+            p = next;
+            if (!lock.Locked(0)) letGo = k;
+        }
+    }
+    CHECK(letGo > 10);
+    // The same walk, with frames letGo and letGo + 1 one 1/30 s step.
+    auto longStep = [&](bool subStep, float& moved) {
+        IK::FootLock lock;
+        IK::FootLockPose p = poseAt(0.0f);
+        glm::vec3 held = frame(lock, p, p, f60, subStep);
+        for (int k = 1; k < letGo; ++k) {
+            const IK::FootLockPose next = poseAt((float)k * speed * f60);
+            held = frame(lock, p, next, f60, subStep);
+            p = next;
+        }
+        CHECK(lock.Locked(0));
+        const glm::vec3 before = drawn(p, held);
+        const IK::FootLockPose next = poseAt((float)(letGo + 1) * speed * f60);
+        held = frame(lock, p, next, 2.0f * f60, subStep);
+        const glm::vec3 after = drawn(next, held);
+        moved = glm::length(glm::vec2(after.x - before.x, after.z - before.z));
+        return !lock.Locked(0);
+    };
+    float moved = 0.0f, movedOneStep = 0.0f;
+    CHECK(longStep(true, moved));
+    CHECK(moved <= speed * f60 + 1e-4f);
+    longStep(false, movedOneStep);
+    std::printf("[anim] foot lock, one 1/30 s step over the let-go: the drawn foot moved %.1f cm sub-stepped, %.1f cm in one step\n",
+                moved * 100.0f, movedOneStep * 100.0f);
+    CHECK(movedOneStep > speed * f60); // (the defect this guards: one step dragged the foot further)
 }
 
 void TestClampReachNeverStretchesTheLeg() {
@@ -2196,6 +2294,7 @@ void RegisterAnimationTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Foot lock plants a still clip foot while the body turns 180 deg/s", TestFootLockPlantsWhileTheBodyTurns});
     tests.push_back({"Foot lock lets go and steps past 0.98 of the leg", TestFootLockLetsGoAtReach});
     tests.push_back({"Foot lock lets go a frame before a rising reach crosses the line", TestFootLockPredictsReach});
+    tests.push_back({"Foot lock sub-steps a long frame: lets go within it, no drag", TestFootLockSubStepsLongFrame});
     tests.push_back({"Clamp reach never asks a leg for more than 0.995 of it", TestClampReachNeverStretchesTheLeg});
     tests.push_back({"Foot slide meter counts plants and their drift", TestFootSlideMeterCountsPlants});
     tests.push_back({"Foot slide meter: a pivot on the ball is not a slide", TestFootSlideMeterContactPoint});

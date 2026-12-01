@@ -1,6 +1,7 @@
 #include "FirstPersonBody.h"
 #include "FirstPersonBodyInternal.h"
 #include "Profiler.h"
+#include "Core/Env.h"
 #include "BodyDebugDraw.h"
 #include "AnimatorController.h"
 #include "FirstPersonBodyContract.h"
@@ -563,11 +564,11 @@ void FirstPersonBody::BeforePlayerMove(Player& player, Camera& camera) {
         player.RootMotionVelocity = glm::vec3(0.0f);
         player.RootMotionWeight = 0.0f;
         player.GaitSpeeds = m_MmSpeeds;
-        if (m_Still && m_TurnThreshold > 0.0f) {
-            // Turning on the spot: the view turns no faster than the database's turn-in-place clips do (and Max Turn Rate,
-            // when set) beyond the threshold, as with the controller's turn clips.
-            float rate = glm::degrees(m_Mm.TurnInPlaceRate());
-            if (m_MaxTurnRate > 0.0f) rate = rate > 0.0f ? std::min(rate, m_MaxTurnRate) : m_MaxTurnRate;
+        // Turning on the spot: the view turns no faster than the database's turn-in-place clips do (and Max Turn Rate,
+        // when set) beyond the threshold, as with the controller's turn clips - the rest of the mouse's turn is dropped.
+        // MM Body Catch-Up: never held back; the body catches up (FirstPersonBodyMotion: the turn on the spot plays faster).
+        const float rate = FirstPersonBodyStandingYawLimit(m_CatchUp, m_Still, m_TurnThreshold, glm::degrees(m_Mm.TurnInPlaceRate()), m_MaxTurnRate);
+        if (rate > 0.0f) {
             player.MaxYawRate = rate;
             player.YawFreeCenter = 90.0f - glm::degrees(m_Yaw);
             player.YawFreeRange = m_TurnThreshold;
@@ -711,6 +712,10 @@ void FirstPersonBody::TickMotionMatching(World& world, const Player& player, con
     in.Gravity = player.Gravity;
     in.TurnThreshold = glm::radians(std::max(cfg.TurnThreshold, 0.0f));
     in.TurnEndAngle = glm::radians(std::max(cfg.TurnEndAngle, 0.0f));
+    // The A/B switch (FirstPersonBodyComponent::MmBodyCatchUp; TARTARUS_MM_CATCHUP overrides it for a run).
+    static const std::string s_CatchUp = Env::Str(Env::Var::MmCatchUp);
+    m_CatchUp = s_CatchUp.empty() ? cfg.MmBodyCatchUp : s_CatchUp != "0";
+    in.CatchUp = m_CatchUp;
     // The predicted trajectory moves as the capsule does: PlayerApproachVelocity's ease (time constant GroundAccelTime
     // speeding up, GroundDecelTime slowing down; in the air AirAccelTime both ways) and its arrive, then the move by the new
     // velocity each frame. (A spring with the same halflife ends the same, but on the way a stop ran up to 5 cm ahead of
@@ -760,6 +765,7 @@ void FirstPersonBody::TickMotionMatching(World& world, const Player& player, con
     d.AnimatorState = FPBody::kStateMotionMatching;
     d.StateTime = 0.0f;
     d.Turning = m_Turning;
+    d.CatchUp = m_CatchUp;
     d.BodyYawDeg = glm::degrees(m_Yaw);
     d.ViewOffsetDeg = glm::degrees(FirstPersonBodyWrapAngle(m_ViewYaw - m_Yaw));
     d.TwistDeg = glm::degrees(m_Twist);
@@ -1051,7 +1057,7 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
                                    std::clamp(m_AdsBlend, 0.0f, 1.0f));
     const float worldRide = glm::mix(std::clamp(cfg.EyeRideWorld, 0.0f, 1.0f), std::clamp(cfg.EyeRideAds, 0.0f, 1.0f),
                                      std::clamp(m_AdsBlend, 0.0f, 1.0f));
-    m_WorldRideShift = glm::vec3(0.0f);
+    m_WorldRideShift = m_WorldRideFull = glm::vec3(0.0f);
     m_CameraRide = headRide + eyeRide * armed;
     BodyDebug::Info().CameraRide = m_CameraRide;
     m_Eye = FirstPersonBodyEye(m_RestHead, glm::mix(m_HeadEased, headAnimated, headRide), 1.0f, cfg.CameraOffset);
@@ -1115,8 +1121,8 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
             const glm::vec3 rode = glm::mix(m_Shoulders, shouldersAnimated, eyeRide);
             const glm::vec3 fromShoulders = m_Feet + yaw * (t.Scale * (rode + toRest + lift)) - offset;
             // Seen from outside the gun rides the shoulders by Eye Ride (world): the rest of that, past the eye's ride.
-            m_WorldRideShift = yaw * (t.Scale * (glm::mix(m_Shoulders, shouldersAnimated, worldRide) - rode)) *
-                               std::min(m_ArmsDrawWeight, 1.0f);
+            m_WorldRideFull = yaw * (t.Scale * (glm::mix(m_Shoulders, shouldersAnimated, worldRide) - rode));
+            m_WorldRideShift = m_WorldRideFull * std::min(m_ArmsDrawWeight, 1.0f);
             // Remember where this puts the eye against the head's: unarmed the eye keeps that height, or
             // the camera would jump when the gun is holstered. Taken as it is (both eyes are already smoothed),
             // and held from the frame the arms start to ease off.

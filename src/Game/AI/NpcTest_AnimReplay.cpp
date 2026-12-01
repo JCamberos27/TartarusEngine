@@ -22,6 +22,8 @@
 #include "Player.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -30,6 +32,61 @@ namespace {
 constexpr float kLeadStep = 1.0f / 60.0f; // the host's step before the moment starts
 constexpr float kLead = 1.0f;             // s standing at the first place
 constexpr float kSettle = 1.0f;           // s into the moment the comparison starts
+// TARTARUS_NPC_STEP_JITTER=<seed>: the harness's game step varies frame to frame as a player's frames do, the same steps
+// every run for one seed (splitmix64). The run is cut into stretches of 0.3-1.2 s of game time, each one of
+//   steady     a rate drawn between 30 and 144 fps (log-uniform), each step +-10 % around it (60 % of stretches)
+//   uneven     every step drawn anew between 1/144 and 1/30 s (25 %)
+//   alternate  1/144 and 1/30 s by turns: the hardest case for anything that compares a frame with the last (15 %)
+// and in any of them about one step in 90 is a spike of 50-100 ms (a hitch). The scenario still runs its own game seconds -
+// its legs and its end are timed on the game clock - so only the number of frames changes (mmplayer, seeds 1-3: 0.95-1.01x
+// the pinned count, mean step 16.5-17.5 ms).
+struct StepJitter {
+    std::uint64_t State = 0;
+    enum class Kind { Steady, Uneven, Alternate } K = Kind::Steady;
+    float Rate = 60.0f, Left = 0.0f;
+    bool Odd = false;
+    long long Steps = 0, Spikes = 0;
+    double Sum = 0.0;
+    float Min = 1.0f, Max = 0.0f;
+    std::uint64_t Next() {
+        std::uint64_t z = (State += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    float Uniform() { return (float)((double)(Next() >> 40) * (1.0 / 16777216.0)); } // [0, 1)
+    float Step() {
+        constexpr float kMin = 1.0f / 144.0f, kMax = 1.0f / 30.0f;
+        if (Left <= 0.0f) {
+            const float u = Uniform();
+            K = u < 0.6f ? Kind::Steady : u < 0.85f ? Kind::Uneven : Kind::Alternate;
+            Rate = 30.0f * std::pow(144.0f / 30.0f, Uniform());
+            Left = 0.3f + 0.9f * Uniform();
+        }
+        float dt;
+        if (Uniform() < 1.0f / 90.0f) {
+            dt = 0.05f + 0.05f * Uniform();
+            ++Spikes;
+        } else if (K == Kind::Steady) {
+            dt = std::clamp((0.9f + 0.2f * Uniform()) / Rate, kMin, kMax);
+        } else if (K == Kind::Uneven) {
+            dt = kMin + (kMax - kMin) * Uniform();
+        } else {
+            Odd = !Odd;
+            dt = Odd ? kMin : kMax;
+        }
+        Left -= dt;
+        ++Steps;
+        Sum += dt;
+        Min = std::min(Min, dt);
+        Max = std::max(Max, dt);
+        return dt;
+    }
+};
+StepJitter& Jitter() {
+    static StepJitter j;
+    return j;
+}
 } // namespace
 
 struct NpcTest::AnimReplay {
@@ -70,8 +127,36 @@ std::string NpcTest::AnimReplayScene() {
 
 bool NpcTest::RecordsThisFrame() const { return m_Scenario != "animreplay" || (m_Rp && m_Rp->FedThisFrame); }
 
+bool NpcTest::StepJittered() {
+    static const int seed = Env::Int(Env::Var::NpcStepJitter, 0);
+    static const bool on = [] {
+        if (seed == 0) return false;
+        Jitter().State = (std::uint64_t)(std::int64_t)seed * 0x2545F4914F6CDD1Dull;
+        std::printf("[NpcTest] jittered game step: seed %d (1/144 - 1/30 s, 50-100 ms spikes)\n", seed);
+        return true;
+    }();
+    return on;
+}
+
+float NpcTest::StepsPerSecondMax() {
+    if (StepJittered()) return 144.0f;
+    const float hz = Env::Float(Env::Var::NpcStepHz, 60.0f);
+    return hz >= 10.0f && hz <= 1000.0f ? std::max(hz, 60.0f) : 60.0f;
+}
+
+std::string NpcTest::StepSummary() {
+    if (!StepJittered()) return {};
+    const StepJitter& j = Jitter();
+    char b[200];
+    std::snprintf(b, sizeof b, "%lld steps over %.2f s: mean %.2f ms (%.1f fps), min %.2f, max %.2f ms, %lld spikes", j.Steps, j.Sum,
+                  j.Steps ? 1000.0 * j.Sum / (double)j.Steps : 0.0, j.Sum > 0.0 ? (double)j.Steps / j.Sum : 0.0, 1000.0f * j.Min,
+                  1000.0f * j.Max, j.Spikes);
+    return b;
+}
+
 float NpcTest::StepDt() const {
     if (!m_Rp || !m_Rp->Loaded) { // (not a replay: the harness's step, TARTARUS_NPC_STEP_HZ - 60 unless set)
+        if (StepJittered()) return Jitter().Step();
         static const float hz = Env::Float(Env::Var::NpcStepHz, 60.0f);
         static const float hitch = Env::Float(Env::Var::NpcStepHitch, 0.0f);
         const float step = hz >= 10.0f && hz <= 1000.0f ? 1.0f / hz : kLeadStep;

@@ -370,6 +370,10 @@ void RegisterCharacterComponents() {
             { "MM Post Layers", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, MmPostLayers), 0.0f,
               "Temporary A/B switch (motion matching): off draws the matcher's pose with foot IK only - no Spine Aim /\n"
               "Twist, arm hang or hands-from-eye. Flip it in Play.", 0.0f, 0.0f },
+            { "MM Body Catch-Up", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, MmBodyCatchUp), 0.0f,
+              "A/B switch (motion matching), off by default: standing still, the view turns exactly as the mouse does and the\n"
+              "body catches up - the chest twists toward the view, the turn on the spot plays faster to meet it. Off, past the\n"
+              "Turn Threshold the view turns no faster than the turn clips (Max Turn Rate). Flip it in Play.", 0.0f, 0.0f },
             { "MM Head Ride", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, MmHeadRide), 0.01f,
               "Motion matching, unarmed: how much of the mocap head's own motion the camera rides. 0 = its slow average\n"
               "(the stabilized camera, within Eye Slack); 1 = the head as captured (the jog's bob and sway). Live in Play.", 0.0f, 1.0f },
@@ -520,6 +524,10 @@ void RegisterCharacterComponents() {
         m.Fields.back().Group = "Camera & Arms (advanced)";
         m.Fields.push_back({ "Arm Steady Max", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ArmSteadyMax), 0.005f,
               "Metres a shoulder is held off where the body's pose puts it in full; past this the hold eases off toward twice it (it never stops dead).", 0.0f, 0.3f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Arm Steady Ride", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ArmSteadyRide), 0.01f,
+              "First person: how much of the chest's up-and-down bounce the steadied shoulders ride. 1 = they rise and fall with the\n"
+              "torso (the sideways sway stays held); 0 = held to the camera, standing still while the torso bounces under them.", 0.0f, 1.0f });
         m.Fields.back().Group = "Camera & Arms (advanced)";
         m.Fields.push_back({ "Look Down Push", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, LookDownPush), 0.005f,
               "Looking down, the eye comes this far (metres) forward over the chest. It moves the gun with it, away from the shoulders,\n"

@@ -17,6 +17,7 @@ struct Snapshot {
     std::string AnimatorState;
     float StateTime = 0.0f;       // normalized time in the driver's current state
     bool Turning = false;
+    bool CatchUp = false; // MM Body Catch-Up on (FirstPersonBodyComponent::MmBodyCatchUp): standing, the view is never held back
     float ViewOffsetDeg = 0.0f;   // the view's angle off the body's heading (+ = to the left)
     float TwistDeg = 0.0f;        // the chest's twist toward the view
     bool Still = false;
@@ -80,6 +81,13 @@ struct Snapshot {
     float ReachLean = 0.0f;           // degrees the chest leans toward an out-of-reach hand (Reach Lean Max)
     float ShrugShift[2] = {0, 0};     // m each shoulder shrugs toward an out-of-reach hand (Shrug Start / Max)
     float ArmSteadyShift[2] = {0, 0}; // m each shoulder is held off the gait's sway (Arm Steadiness: in full to Arm Steady Max, eased toward twice it)
+    // The world twins' (the third-person body's) shoulders against their chest, this frame (valid when their arms were solved):
+    // world heights of the top spine bone, and of each upper arm as the body's clip had it and as drawn after the arms' solve.
+    bool TwinShoulderValid = false;
+    float TwinChestY = 0.0f, TwinShoulderRawY[2] = {0, 0}, TwinShoulderY[2] = {0, 0};
+    // ... and the same for the first-person pieces (what the player's own camera sees of the shoulders).
+    bool FpShoulderValid = false;
+    float FpChestY = 0.0f, FpShoulderRawY[2] = {0, 0}, FpShoulderY[2] = {0, 0};
     // How close each upper arm (shoulder to elbow bone line) comes to the eye - the arms rig's and the body's.
     // The mesh is a few cm thicker than the bone line.
     float EyeToUpperArmRig[2] = {0, 0}, EyeToUpperArmBody[2] = {0, 0};

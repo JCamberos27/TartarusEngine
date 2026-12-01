@@ -512,8 +512,8 @@ void SmokeHarness::BeginFrame() {
     if (m_SceneActive && m_Ctx.npcTest) {
         if (m_FramesRendered == 20 && !m_Ctx.playing) { std::cout << "[NpcTest] -> Play" << std::endl; m_Ctx.togglePlay(); }
         // A scenario longer than the 6 min budget (the testbed's canonical starts) gets its own length plus 10 s (the game
-        // steps a fixed 1/60 s under --npc-test).
-        m_FrameBudget = std::max(m_FrameBudget, 20 + (int)std::ceil(m_Ctx.npcTest->Seconds() * 60.0f) + 600);
+        // steps a fixed 1/60 s under --npc-test; at most 144 steps a second under TARTARUS_NPC_STEP_HZ or _JITTER).
+        m_FrameBudget = std::max(m_FrameBudget, 20 + (int)std::ceil(m_Ctx.npcTest->Seconds() * NpcTest::StepsPerSecondMax()) + 600);
         if (m_Ctx.npcTest->Done()) m_FramesRendered = std::max(m_FramesRendered, m_FrameBudget - 1);
     }
     if (m_SceneActive && m_PlayScene) {
@@ -1029,6 +1029,7 @@ void SmokeHarness::ScoreScene() {
         if (npcTest->Failures() > 0)
             cause += std::to_string(npcTest->Failures()) + " of " + std::to_string(npcTest->Checks()) + " npc check(s) failed; ";
         std::cout << "[NpcTest] " << npcTest->Checks() << " checks, " << npcTest->Failures() << " failure(s)" << std::endl;
+        if (const std::string steps = NpcTest::StepSummary(); !steps.empty()) std::cout << "[NpcTest] jittered steps: " << steps << std::endl;
     }
     if (newErrors > 0)       cause += std::to_string(newErrors) + " new GL error(s); ";
     if (drawCalls <= 0)      cause += "zero draw calls; ";

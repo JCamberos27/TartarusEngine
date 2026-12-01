@@ -151,6 +151,10 @@ struct FirstPersonBodyComponent {
     // Motion matching A/B switches (for judging the pose in Play):
     // MmPostLayers off draws the matcher's pose with foot IK only - no Spine Aim / Twist, arm hang or hands-from-eye.
     bool MmPostLayers = true;
+    // MmBodyCatchUp (A/B, off by default): standing still, the view turns exactly as the mouse does and the body catches up
+    // (the chest twists toward the view, the turn on the spot plays faster to meet it) - off, past the Turn Threshold the view
+    // turns no faster than the turn clips (Max Turn Rate) and the rest of the mouse's turn is dropped.
+    bool MmBodyCatchUp = false;
     // Motion matching, unarmed: how much of the mocap head's own motion the eye rides (0 = its slow average, within Eye Slack -
     // the stabilized camera; 1 = the head as captured: the jog's bob and sway). Armed: Eye Ride.
     float MmHeadRide = 1.0f;
@@ -266,6 +270,10 @@ struct FirstPersonBodyComponent {
     float ArmSteadiness = 1.0f; // Arm Steadiness
     float ArmSteadyTime = 0.5f; // Arm Steady Time
     float ArmSteadyMax = 0.04f; // Arm Steady Max
+    // How much of the chest's own up-and-down bounce the steadied shoulders still ride, first person (0..1). The steadiness
+    // frame moves with the camera, which barely bounces (Eye Ride 0): held there in full, the shoulders stood still while the
+    // torso bounced under them - out of step with the jog. 1: they rise and fall with the chest; the sideways sway stays held.
+    float ArmSteadyRide = 1.0f; // Arm Steady Ride
     // Looking down, the eye moves this far (metres) forward over the chest, eased in from Look Down Start
     // degrees below level to straight down - the head pitching at the neck. Keeps the camera out of the torso.
     float LookDownPush = 0.0f; // Look Down Push

@@ -1313,17 +1313,22 @@ bool AppSession::Frame() {
     // every run (a before/after pixel diff of a GPU change). The timings of such a run aren't the measurement.
     // --npc-test: 1/60 s, its game step (gameDt below), so what reads Time's clocks - the recoil's unscaled shot
     // timing among them - repeats run to run too, instead of following how long each frame really took.
-    Time::SetFixedStep(opt.perfBenchMode && !opt.smokeShotsDir.empty() ? 1.0 / 120.0 : opt.npcTestMode || opt.giTourMode ? 1.0 / 60.0 : 0.0);
-    Time::BeginFrame();
-    const auto frameWorkStart = std::chrono::steady_clock::now(); // to SwapBuffers: this frame's own work
-    const float dt = Time::UnscaledDeltaTime();
     // --npc-test runs on a fixed step, so its timings don't depend on the machine.
     // (--npc-test ragdoll stops time for a few frames to shoot one moment from four sides.)
     // (Set late in the frame, read here on the next one: the first loading frame still advances 1/60 s and the first frame
     // after the hold stays frozen. Deterministic either way.)
     static bool outfitHold = false; // set below while an outfit change's loads are in flight (harness runs): time stands still
-    const float gameDt = opt.npcTestMode ? (playing && !(npcTest && npcTest->Frozen()) && !outfitHold ? (npcTest ? npcTest->StepDt() : 1.0f / 60.0f) : 0.0f)
-                                         : Time::DeltaTime();
+    // The harness's game step this frame, drawn once (TARTARUS_NPC_STEP_JITTER varies it frame to frame, and Time's clocks
+    // then follow it, so nothing reads a pinned 1/60 s while the game steps another).
+    const float npcStep = opt.npcTestMode && playing && !(npcTest && npcTest->Frozen()) && !outfitHold
+                              ? (npcTest ? npcTest->StepDt() : 1.0f / 60.0f) : 0.0f;
+    Time::SetFixedStep(opt.perfBenchMode && !opt.smokeShotsDir.empty() ? 1.0 / 120.0
+                       : opt.npcTestMode && npcStep > 0.0f && NpcTest::StepJittered() ? (double)npcStep
+                       : opt.npcTestMode || opt.giTourMode ? 1.0 / 60.0 : 0.0);
+    Time::BeginFrame();
+    const auto frameWorkStart = std::chrono::steady_clock::now(); // to SwapBuffers: this frame's own work
+    const float dt = Time::UnscaledDeltaTime();
+    const float gameDt = opt.npcTestMode ? npcStep : Time::DeltaTime();
     if (!playing && sprayCans.Spraying() > 0) sprayCans.Stop(); // Play ended mid-spray: the hiss stops
 
     // #158 — shader hot reload (editor and development builds; the scan itself runs at 1 Hz). Engine
@@ -1511,6 +1516,9 @@ bool AppSession::Frame() {
         const bool overlayOn = envOverlay.empty() ? es.AnimOverlay : envOverlay == "on";
         const bool recordOn = envOverlay.empty() ? es.AnimAlwaysRecord : envOverlay == "rec";
         int camMode = std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1);
+        // Harness runs don't take the editor's saved camera: a Chase left on from a session turned every recorded
+        // "first-person" frame into a third-person one. Only TARTARUS_ANIM_CAM picks it there.
+        if (opt.smokeTestMode || opt.npcTestMode || opt.perfBenchMode) camMode = (int)AnimDebug::CamMode::FirstPerson;
         if (envCam == "fp") camMode = (int)AnimDebug::CamMode::FirstPerson;
         else if (envCam == "chase") camMode = (int)AnimDebug::CamMode::Chase;
         else if (envCam == "feet") camMode = (int)AnimDebug::CamMode::Feet;

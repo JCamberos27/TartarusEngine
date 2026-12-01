@@ -23,6 +23,8 @@
 # -Parallel N (default 3): up to N engine runs at once (the unit tests, the smoke scenes and the npc scenarios are independent;
 #   a run's results don't depend on what else runs - its game steps a fixed 1/60 s). The timing checks run alone: `mmdb`, `npcperf`
 #   (search time) and the perf bench. -Parallel 1 runs everything one at a time, in order.
+# Frame time: set TARTARUS_NPC_STEP_JITTER=<seed> before running to vary the game step frame to frame (1/144-1/30 s and spikes,
+#   deterministic per seed; docs/MOTION_MATCHING_HANDOFF.md, "Test protocol"). Unset, every step is 1/60 s.
 #
 # Builds Release, then runs:
 #   1. --unit-tests [UnitFilter]

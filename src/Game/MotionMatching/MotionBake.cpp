@@ -248,6 +248,8 @@ bool ReadTakes(const std::string& csvPath, std::vector<MotionTake>& out, std::st
         if (t.Name.empty()) continue;
         t.Source = col("source");
         t.Loop = std::atoi(col("loop").c_str());
+        t.LoopFrom = (float)std::atof(col("loop_from").c_str());
+        t.LoopTo = (float)std::atof(col("loop_to").c_str());
         if (t.Source == t.Name) t.Source.clear();
         t.Include = col("include") == "1";
         t.TrimStart = (float)std::atof(col("trim_start").c_str());
@@ -691,7 +693,15 @@ TakeResult BakeTake(const BakeContext& ctx, const MotionTake& take, bool wantSta
     const float fps = cfg.Fps;
     const float clipLen = m.AnimationLength(0);
     const int loops = std::max(1, take.Loop);
-    const float len = clipLen * (float)loops; // a loop's cycles back to back
+    const bool stretch = take.LoopsStretch();
+    if (stretch && (take.RootMotion() || take.LoopFrom < MotionTake::kStretchSeam || take.LoopTo > clipLen ||
+                    take.LoopTo - take.LoopFrom < 3.0f * MotionTake::kStretchSeam)) {
+        r.Error = "loop_from / loop_to: a stretch inside the take, at least " + std::to_string(MotionTake::kStretchSeam) +
+                  " s in and three seams long, without root motion";
+        return r;
+    }
+    const float cycleLen = stretch ? take.LoopTo - take.LoopFrom : clipLen;
+    const float len = cycleLen * (float)loops; // a loop's cycles back to back
     const int total = (int)std::floor(len * fps + 1e-3f) + 1;
     const int first = std::clamp((int)std::lround(take.TrimStart * fps), 0, total - 1);
     const int last = take.TrimEnd > 0.0f ? std::clamp((int)std::lround(take.TrimEnd * fps), first, total - 1) : total - 1;
@@ -704,8 +714,8 @@ TakeResult BakeTake(const BakeContext& ctx, const MotionTake& take, bool wantSta
     r.TakeSeconds = len;
     // Where in the clip, and which cycle, a time of the (looped) take is.
     const auto clipTime = [&](float t, int& cycle) {
-        cycle = loops > 1 ? std::min(loops - 1, (int)std::floor(t / clipLen)) : 0;
-        return std::clamp(t - (float)cycle * clipLen, 0.0f, clipLen);
+        cycle = loops > 1 ? std::min(loops - 1, (int)std::floor(t / cycleLen)) : 0;
+        return std::clamp(t - (float)cycle * cycleLen, 0.0f, cycleLen) + (stretch ? take.LoopFrom : 0.0f);
     };
 
     const int root = m.NodeIndex("root"), pelvis = m.NodeIndex("pelvis");
@@ -769,6 +779,48 @@ TakeResult BakeTake(const BakeContext& ctx, const MotionTake& take, bool wantSta
     for (int f = 0; f < ne; ++f)
         m.SampleLocalPose(0, clipTime(std::min(len, (float)(extFirst + f) / fps), cycleOf[(size_t)f]), AnimationWrapMode::ClampForever,
                           poses[(size_t)f]);
+    if (stretch) {
+        // A stretch's cycle carries the pelvis on by its ground travel from LoopFrom to LoopTo (engine axes, Y up), as a transform
+        // of the pelvis's place under `root` (the source's axes, ctx.C between them). The travel only, not the turn: the loop runs
+        // straight along the stretch's own line, and the stretch's small turn (its ends' heading apart by a degree or two) is
+        // taken back in each seam's blend - carried, it bent the loop into a wide circle (1.5 deg a cycle: 26 deg in 15 s).
+        std::vector<LocalTRS> pa, pb, lead;
+        std::vector<glm::mat4> ga, gb;
+        m.SampleLocalPose(0, take.LoopFrom, AnimationWrapMode::ClampForever, pa);
+        m.SampleLocalPose(0, take.LoopTo, AnimationWrapMode::ClampForever, pb);
+        RootSpaceGlobals(m, pa, root, ga);
+        RootSpaceGlobals(m, pb, root, gb);
+        glm::vec3 travel = glm::vec3(ctx.C * gb[(size_t)pelvis][3]) - glm::vec3(ctx.C * ga[(size_t)pelvis][3]);
+        travel.y = 0.0f;
+        const glm::mat4 K = ctx.CInv * glm::translate(glm::mat4(1.0f), travel) * ctx.C;
+        std::vector<glm::mat4> carried((size_t)loops + 1, glm::mat4(1.0f));
+        for (int k = 1; k <= loops; ++k) carried[(size_t)k] = carried[(size_t)k - 1] * K;
+        const auto carry = [&](std::vector<LocalTRS>& p, int k) {
+            LocalTRS& l = p[(size_t)pelvis];
+            const glm::mat4 x = carried[(size_t)k] * l.ToMatrix();
+            l.T = glm::vec3(x[3]);
+            l.R = RotationOf(x);
+        };
+        // The seam: a cycle's last kStretchSeam seconds blend (smoothstep) into the frames that lead into LoopFrom, carried as
+        // the next cycle - which then starts where they arrive.
+        const float seam = MotionTake::kStretchSeam;
+        for (int f = 0; f < ne; ++f) {
+            const int k = cycleOf[(size_t)f];
+            const float u = std::clamp(std::min(len, (float)(extFirst + f) / fps) - (float)k * cycleLen, 0.0f, cycleLen);
+            carry(poses[(size_t)f], k);
+            if (u <= cycleLen - seam) continue;
+            m.SampleLocalPose(0, take.LoopFrom + u - cycleLen, AnimationWrapMode::ClampForever, lead);
+            carry(lead, k + 1);
+            float w = (u - (cycleLen - seam)) / seam;
+            w = w * w * (3.0f - 2.0f * w);
+            std::vector<LocalTRS>& p = poses[(size_t)f];
+            for (size_t i = 0; i < p.size() && i < lead.size(); ++i) {
+                const glm::quat to = glm::dot(p[i].R, lead[i].R) < 0.0f ? -lead[i].R : lead[i].R;
+                p[i].R = glm::normalize(glm::slerp(p[i].R, to, w));
+                p[i].T = glm::mix(p[i].T, lead[i].T, w);
+            }
+        }
+    }
     // Root motion: the root bone's place against its place at the clip's start (model space, from each frame's own pose), and its
     // travel over one cycle - a loop's later cycles carry on from where the earlier ones left it.
     std::vector<glm::mat4> rootFromStart((size_t)ne, glm::mat4(1.0f));

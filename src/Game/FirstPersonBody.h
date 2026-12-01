@@ -139,7 +139,7 @@ public:
     // moment's replay can start with the feet held where they were. Harness only: SeedFootLockForReplay puts one back
     // right after Start (no logic of its own; never called in play).
     const IK::FootLock& FootLockState() const { return m_Lock; }
-    void SeedFootLockForReplay(const IK::FootLock& lock) { m_Lock = lock; }
+    void SeedFootLockForReplay(const IK::FootLock& lock) { m_Lock = lock; m_LockPrev.Have = false; }
     // The entities the body places each frame - its root, its pieces and their world twins - appended to `out`, read only
     // (the animation debug overlay's rewind records them as drawn and, paused, puts a recorded frame back).
     void PlacedEntities(std::vector<entt::entity>& out) const {
@@ -185,6 +185,9 @@ public:
     // Where the world gun is off the first-person one this frame (rigid, world): the third-person hold. Identity with no
     // split.
     const glm::mat4& WorldGunDelta() const { return m_WorldGunDelta; }
+    // The body's own motion in that: the shoulders' ride past the steadied eye that the world gun is given (Eye Ride (world)
+    // against Eye Ride; world, m), as the hold asks for it - before a draw or holster eases it in or out.
+    const glm::vec3& WorldRideFull() const { return m_WorldRideFull; }
     float TwinHandGap(int side) const { return m_TwinHandGap[side & 1]; }
 
     // A standard bone's world position as last posed - from the arms
@@ -280,6 +283,8 @@ private:
     bool m_HaveShoulders = false;
     glm::vec3 m_ShoulderAnchor[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // Arm Steadiness: each upper arm in m_ChestView's frame (slow)
     bool m_HaveShoulderAnchor[2] = {false, false};
+    glm::vec3 m_ChestRideAnchor{0.0f}; // Arm Steady Ride: the chest in m_ChestView's frame (slow, as the shoulder anchors)
+    bool m_HaveChestRideAnchor = false;
     glm::vec3 m_ElbowAim[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // Weapon Arms: where each elbow heads, in m_ChestView's frame (eased)
     bool m_HaveElbowAim[2] = {false, false};
     glm::mat4 m_ChestView{1.0f};     // LateUpdate's camera (eye + view punch), facing the view's heading at the chest's pitch (columns: right, up, front, camera)
@@ -323,6 +328,7 @@ private:
     // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
     // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.
     glm::vec3 m_WorldRideShift{0.0f};
+    glm::vec3 m_WorldRideFull{0.0f}; // m_WorldRideShift before the arms' draw weight (WorldRideFull)
     struct EyeClearPoint { size_t Piece; int Mesh; std::uint32_t Vertex; bool Rim; };
     std::vector<EyeClearPoint> m_EyeClearPoints;
     int m_NeckNode = -1, m_HeadRimNode = -1; // the driver's neck_01 / head (the opening's axis, posed)
@@ -356,6 +362,14 @@ private:
     bool m_HaveCapsule = false;
     glm::vec3 m_GroundVelocity{0.0f};           // the capsule's horizontal velocity
     IK::FootLock m_Lock;                        // planted feet held in the world
+    // Last frame's foot-lock inputs and the legs' ground offsets (ApplyFootIK sub-steps a frame over 1/60 s through them:
+    // IK::FootLockSubStep). `Have` false: none (the lock off or reset, a replay seeded) - the frame is one step.
+    struct FootLockPrev {
+        bool Have = false;
+        IK::FootLockPose Pose;
+        float LegOffset[2] = {0.0f, 0.0f};
+    };
+    FootLockPrev m_LockPrev;
     float m_WalkingOn = 0.0f;                   // s the body has walked on without turning (ApplyFootIK: a step at full stretch lets go flat)
     float m_MovingFor = 0.0f;                   // s the capsule has moved on (ApplyFootIK: the single-support slack)
     float m_WalkTurn = 0.0f;                    // the body's turn rate (rad/s, its size) eased over 0.2 s: walking on (ApplyFootIK)
@@ -366,6 +380,7 @@ private:
     float m_MaxTurnRate = 0.0f;    // the component's, from the last Tick
     float m_TurnThreshold = 0.0f;
     bool m_Turning = false;        // a turn-in-place clip is carrying the body round
+    bool m_CatchUp = false;        // MM Body Catch-Up, from the last Tick (the component's, or TARTARUS_MM_CATCHUP)
     float m_Twist = 0.0f;          // view heading minus body heading, radians, wrapped
     float m_TwistEased = 0.0f;     // the unarmed chest's twist as drawn (FirstPersonBodyEaseTwist; 0 while not drawn)
     int m_HeadNode = -1;
@@ -446,6 +461,10 @@ float FirstPersonBodyWrapAngle(float radians);
 // longer slams the chest round in a frame or two, and a flick past straight behind - where the wrapped offset changes sign
 // and the capped target jumps from one side to the other - swings the chest across over the half-life, not in a frame.
 float FirstPersonBodyEaseTwist(float eased, float twist, float limit, float halflife, float dt);
+// Standing still, the most the view may turn past the Turn Threshold (Player::MaxYawRate, degrees a second; 0 = no limit):
+// the turn clips' rate (`turnInPlaceRate`, capped by `maxTurnRate` when that is set) - or none with the body catching up
+// (`catchUp`: the view turns as the mouse does and the body follows it), moving, or with no Turn Threshold.
+float FirstPersonBodyStandingYawLimit(bool catchUp, bool still, float turnThreshold, float turnInPlaceRate, float maxTurnRate);
 // A world velocity in the frame of a body at heading `yaw`: x = to its right, y = forward.
 glm::vec2 FirstPersonBodyLocalMove(const glm::vec3& worldVelocity, float yaw);
 // The eye in model space: the head's standing position, plus `bob` of the head's motion away
