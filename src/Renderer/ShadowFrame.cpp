@@ -446,6 +446,7 @@ void ShadowFrame::FillSunCaster(World& world, const VisibleRenderable& v, SunCas
     // As posed (Model::PosedBounds), the bounds the main pass culls with.
     sc.bounded = v.Bounded;
     sc.bounds = AABB{v.WorldMin, v.WorldMax};
+    sc.fade = r.Dissolve;
 }
 
 // G4-d: the held far layers a caster that moved or re-posed since its last gather reaches (CasterReachesSlice, what
@@ -687,7 +688,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
                 if (!(mask & (1u << c))) { ++c; continue; }
                 int end = c;
                 while (end + 1 < cascadeCount && (mask & (1u << (end + 1)))) ++end;
-                m_Draws.push_back({sc.model, sc.materials, sc.visible, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot});
+                m_Draws.push_back({sc.model, sc.materials, sc.visible, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot, sc.fade});
                 c = end + 1;
             }
         }
@@ -740,7 +741,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
             m_Draws.clear();
             for (const SunCaster& sc : m_SunCasters)
                 if (castsInto(sc, c, cascadeFrustum))
-                    m_Draws.push_back({sc.model, sc.materials, sc.visible, &sc.xform, sc.twoSided, 0, 1, sc.slot});
+                    m_Draws.push_back({sc.model, sc.materials, sc.visible, &sc.xform, sc.twoSided, 0, 1, sc.slot, sc.fade});
             DrawDepthCasters(shadowShader, m_Draws, -1, m_SceneWorld);
         }
     }
@@ -1069,6 +1070,7 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         lc.id = static_cast<std::uint32_t>(entity);
         lc.twoSided = r.CastShadows == RenderableComponent::ShadowCasting::TwoSided;
         lc.player = world.Registry.any_of<HiddenFromOwnerTag, PlayerBodyTag>(entity);
+        lc.fade = r.Dissolve;
         // Skinned, not "has its own clips": a character whose clips live in other files (every NPC and outfit piece)
         // animates too, and its shadow must follow. First seen counts as settled (unsigned wrap keeps that true on
         // early frames).
@@ -1089,6 +1091,11 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         lc.bounded = v.Bounded; // as posed, like the main pass
         lc.bounds = AABB{v.WorldMin, v.WorldMax};
         lc.hash = LocalCasterHash(lc.id, lc.model, *lc.materials, lc.xform, lc.visible ? lc.visible->Id() : 0u, lc.twoSided);
+        if (lc.fade != 0.0f) { // a dissolve under way redraws a held local shadow each step (its pose and place may not move)
+            std::uint32_t bits;
+            std::memcpy(&bits, &lc.fade, sizeof bits);
+            lc.hash = HashWord(lc.hash, bits);
+        }
     }
     // Drop the records of casters gone for a while so the map doesn't grow across scene loads.
     if ((now & 255) == 0)
@@ -1151,7 +1158,7 @@ void ShadowFrame::DrawLocalCasters(Shader& shader, bool animatedOnes, const Frus
         const LocalCaster* c = m_Visible[vi];
         if ((m_VisibleDynamic[vi] != 0) != animatedOnes) continue;
         if (clip && c->bounded && !clip->Intersects(c->bounds)) continue;
-        m_Draws.push_back({c->model, c->materials, c->visible, &c->xform, c->twoSided, 0, 1, c->slot});
+        m_Draws.push_back({c->model, c->materials, c->visible, &c->xform, c->twoSided, 0, 1, c->slot, c->fade});
     }
     m_Stats.CasterDraws += (int)m_Draws.size();
     if (m_CountingStatic) m_Stats.StaticCasterDraws += (int)m_Draws.size();

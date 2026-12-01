@@ -1125,16 +1125,7 @@
       90.0,
       180.0
     ],
-    "grabOffset": [
-      0.045,
-      0.004,
-      -0.135
-    ],
-    "reach": 0.38,
-    "bring": 0.9,
-    "stow": 0.95,
-    "release": 0.45,
-    "support": 0.3
+    "dissolve": 0.25
   },
   "viewRotation": [
     0.0,

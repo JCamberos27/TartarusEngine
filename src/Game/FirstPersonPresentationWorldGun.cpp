@@ -188,7 +188,7 @@ bool FirstPersonPresentation::WorldGunInput(FirstPersonWorldGunInput& out) const
     return true;
 }
 void FirstPersonPresentation::PlaceWorldWeapon(World& world, bool split, const glm::mat4& worldFromFirstPerson,
-                                               const glm::mat4* holdingHand, bool inHand) {
+                                               const glm::mat4* holdingHand) {
     auto& reg = world.Registry;
     // The free hand's grip at rest (weapon space), for HandAnchor's Off.
     if (const std::string& st = CurrentState(); !HoldsOnBody() && (st == "Idle" || st == "Walk" || st == "Aim"))
@@ -239,9 +239,16 @@ void FirstPersonPresentation::PlaceWorldWeapon(World& world, bool split, const g
     if (m_WorldWeaponModel) PoseWorldWeapon(world, holdingHand);
     if (reg.valid(m_WeaponParticles) && reg.valid(m_WorldWeaponParticles))
         reg.get<TransformComponent>(m_WorldWeaponParticles) = reg.get<TransformComponent>(m_WeaponParticles);
-    // Hidden (holstered, unarmed) with the first-person gun - and, for a gun with a place on the body, whenever the world
-    // body has it there (its stowed copy shows it: PlaceStowedGuns).
-    const bool hidden = reg.any_of<InactiveTag, DeactivatedTag>(m_Weapon) || (m_Set.Stow.Enabled && !inHand);
+    // Hidden (holstered, unarmed) with the first-person gun. One with a place on the body is drawn only as much as it is
+    // in the hand (the rest of it is on the body: PlaceStowedGuns), and not at all with none of it there.
+    bool hidden = reg.any_of<InactiveTag, DeactivatedTag>(m_Weapon);
+    float dissolve = 0.0f;
+    if (m_Set.Stow.Enabled) {
+        const FirstPersonStowDissolve d = FirstPersonStowDissolve::For(StowShown());
+        hidden = hidden || !d.InHand;
+        dissolve = d.InHandDissolve;
+    }
+    reg.get<RenderableComponent>(m_WorldWeapon).Dissolve = dissolve;
     if (hidden != reg.all_of<DeactivatedTag>(m_WorldWeapon)) {
         if (hidden) {
             reg.emplace_or_replace<DeactivatedTag>(m_WorldWeapon);
@@ -251,27 +258,37 @@ void FirstPersonPresentation::PlaceWorldWeapon(World& world, bool split, const g
         }
     }
 }
-bool FirstPersonPresentation::StowInput(FirstPersonStowInput& out) const {
-    out = FirstPersonStowInput{};
-    const FirstPersonStowSettings& st = m_Set.Stow;
+void FirstPersonPresentation::UpdateStowDissolve(float dt) {
     const auto* ac = Animator();
-    if (!IsActive() || !st.Enabled || !ac || m_Weapon == entt::null) return false;
-    out.Active = true;
-    out.Bone = st.Bone;
-    out.GunOnBone = glm::translate(glm::mat4(1.0f), st.Position) * glm::mat4_cast(QuaternionFromEulerYXZ(st.Rotation));
-    out.GrabOffset = st.GrabOffset;
-    out.GunFrame = glm::mat4_cast(IK::Rotation(m_WeaponWorld));
-    out.GunFrame[3] = m_WeaponWorld[3];
+    if (!IsActive() || !ac || m_Weapon == entt::null || !m_World || !m_World->Registry.valid(m_Weapon)) return;
     const std::string& state = ac->StateName;
-    using P = FirstPersonStowInput::Phase;
-    out.State = state == "Draw" ? P::Draw : state == "Holster" ? P::Holster : state == "Holstered" ? P::Holstered : P::Held;
-    out.T = std::clamp(ac->StateTime, 0.0f, 1.0f);
-    out.Reach = st.Reach;
-    out.Bring = st.Bring;
-    out.Stow = st.Stow;
-    out.Release = st.Release;
-    out.Support = st.Support;
-    return true;
+    const float t = std::clamp(ac->StateTime, 0.0f, 1.0f);
+    const bool changed = state != m_StowState;
+    const float before = changed ? 0.0f : m_StowStateTime;
+    const std::string was = m_StowState;
+    m_StowState = state;
+    m_StowStateTime = t;
+    const bool inHand = !m_World->Registry.any_of<InactiveTag, DeactivatedTag>(m_Weapon);
+    const FirstPersonStowSettings& st = m_Set.Stow;
+    if (!st.Enabled) {
+        m_StowShown = inHand ? 1.0f : 0.0f;
+        return;
+    }
+    // Into the hand over the draw's first Dissolve seconds; out over the holster's last, timed off its rate (normalized
+    // time a second), with a frame and a half to spare so it is gone before the holster ends (a swap's next draw starts
+    // the frame after). Anything else held is in hand; holstered, on the body.
+    float target = inHand ? 1.0f : 0.0f;
+    if (state == "Holster") {
+        target = 1.0f;
+        const float rate = !changed && dt > 0.0f ? (t - before) / dt : 0.0f;
+        if (rate > 1e-4f && (1.0f - t) / rate <= st.Dissolve + 1.5f * dt) target = 0.0f;
+        if (t >= 1.0f) target = 0.0f;
+    }
+    if (m_StowShown < 0.0f) m_StowShown = target; // (the first frame: as it stands)
+    // A draw from holstered (a swap's new gun, a set started holstered) starts with all of the gun on the body; one that
+    // cuts a holster short goes on from wherever that holster had got to.
+    if (state == "Draw" && changed && (was.empty() || was == "Holstered")) m_StowShown = 0.0f;
+    m_StowShown = FirstPersonStowDissolve::Step(m_StowShown, target, dt, st.Dissolve);
 }
 void FirstPersonPresentation::DestroyStowedGuns(World& world) {
     for (StowedGun& g : m_Stowed)
@@ -301,11 +318,17 @@ void FirstPersonPresentation::PlaceStowedGuns(World& world, const FirstPersonBod
             }
         }
         if (!g.Stow.Enabled || g.Model.empty()) continue;
-        // In the world hand (the slot drawn, the world body holding it): the world copy shows it.
-        const bool inHand = (int)i == m_Slot && body.WorldGunInHand() && m_Weapon != entt::null && reg.valid(m_Weapon) &&
-                            !reg.any_of<InactiveTag, DeactivatedTag>(m_Weapon);
+        // The slot in hand: on the body only as much as it isn't in the hand (UpdateStowDissolve), in the other half of the
+        // in-hand gun's dither. Every other slot: whole, on the body.
+        bool onBody = true;
+        float dissolve = 0.0f;
+        if ((int)i == m_Slot) {
+            const FirstPersonStowDissolve d = FirstPersonStowDissolve::For(StowShown());
+            onBody = d.OnBody;
+            dissolve = d.OnBodyDissolve;
+        }
         glm::mat4 frame(1.0f);
-        const bool placed = !inHand && body.StowFrame(world, g.Stow.Bone, frame);
+        const bool placed = onBody && body.StowFrame(world, g.Stow.Bone, frame);
         if (g.Entity == entt::null || !reg.valid(g.Entity)) {
             if (!placed) continue;
             std::shared_ptr<Model> model = m_SlotAssets->InstantiateModel(ProjectPaths::Resolve(g.Model));
@@ -337,6 +360,7 @@ void FirstPersonPresentation::PlaceStowedGuns(World& world, const FirstPersonBod
             reg.emplace_or_replace<HiddenFromOwnerTag>(g.Entity); // every view but the player's own
         }
         if (placed) {
+            reg.get<RenderableComponent>(g.Entity).Dissolve = dissolve;
             const glm::mat4 gun = frame * glm::translate(glm::mat4(1.0f), g.Stow.Position) *
                                   glm::mat4_cast(QuaternionFromEulerYXZ(g.Stow.Rotation));
             world.SetWorldPose(g.Entity, glm::vec3(gun[3]), glm::normalize(IK::Rotation(gun)));
