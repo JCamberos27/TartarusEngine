@@ -132,6 +132,8 @@ struct SharedMotionDatabase {
     // turn on the spot and the start frame. `go` (the prefetch worker) is asked along the way: false stops it (false out).
     static bool Measure(SharedMotionDatabase& db, const std::string& base, const RigShape* rig, const std::function<bool()>& go = {});
     static bool SameShape(const RigShape& a, const RigShape& b);
+    // TARTARUS_MM_POSE_DUMP (Measure): each frame's arm pose and exclusions as CSV.
+    static void DumpArmPose(const MotionDatabase& db, const RigShape& rig, const std::vector<char>& handsUp, const std::string& path);
     static std::vector<float> HandOverShoulder(const MotionDatabase& db, const RigShape& rig, std::vector<float>* chestTilt = nullptr,
                                                const std::function<bool()>& go = {});
 };
