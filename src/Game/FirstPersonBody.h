@@ -185,6 +185,9 @@ public:
     // Where the world gun is off the first-person one this frame (rigid, world): the third-person hold. Identity with no
     // split.
     const glm::mat4& WorldGunDelta() const { return m_WorldGunDelta; }
+    // The body's own motion in that: the shoulders' ride past the steadied eye that the world gun is given (Eye Ride (world)
+    // against Eye Ride; world, m), as the hold asks for it - before a draw or holster eases it in or out.
+    const glm::vec3& WorldRideFull() const { return m_WorldRideFull; }
     float TwinHandGap(int side) const { return m_TwinHandGap[side & 1]; }
 
     // A standard bone's world position as last posed - from the arms
@@ -323,6 +326,7 @@ private:
     // The world body's gun against the first-person eye's (world): the shoulders' motion Eye Ride (world) rides past Eye
     // Ride. LateUpdate; ArmsLateUpdate moves the world gun by it.
     glm::vec3 m_WorldRideShift{0.0f};
+    glm::vec3 m_WorldRideFull{0.0f}; // m_WorldRideShift before the arms' draw weight (WorldRideFull)
     struct EyeClearPoint { size_t Piece; int Mesh; std::uint32_t Vertex; bool Rim; };
     std::vector<EyeClearPoint> m_EyeClearPoints;
     int m_NeckNode = -1, m_HeadRimNode = -1; // the driver's neck_01 / head (the opening's axis, posed)
