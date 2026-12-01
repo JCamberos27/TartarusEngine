@@ -723,6 +723,39 @@ void TestWeaponJankMeter() {
     CHECK(drawn.size() == 1 && drawn[0].What == WeaponJankEvent::Kind::HandPop && drawn[0].Side == 1 && drawn[0].Size > 30.0f);
     auto unread = run([](int) { return glm::vec3(0.0f); }, draw(false));
     CHECK(unread.empty());
+
+    // Jogging (WeaponJankClipGun): the eye glides on at 3 m/s; the shoulders bounce 2.5 cm with a sharp catch at each
+    // footfall (|sin|, 2.4 steps a second) and the world gun rides them. Against the clips' gun on the eye alone that bounce
+    // read as a pop at every step; carried by the body's ride it is quiet, and a one-frame 1 cm jump of the world gun on
+    // the body is one pop of about 1 cm.
+    auto jog = [](bool rideBody, bool jump) {
+        WeaponJankMeter m;
+        for (int i = 0; i < 180; ++i) {
+            const float t = i / 60.0f;
+            const glm::vec3 eye(0.0f, 1.6f, -3.0f * t);
+            const glm::vec3 ride(0.0f, 0.025f * std::abs(std::sin(glm::pi<float>() * 2.4f * t)), 0.0f);
+            const glm::mat4 clipGunOnEye = glm::translate(glm::mat4(1.0f), eye + glm::vec3(0.2f, -0.3f, -0.4f));
+            glm::mat4 gunWorld = glm::translate(glm::mat4(1.0f), ride) * clipGunOnEye;
+            if (jump && i >= 90) gunWorld = glm::translate(glm::mat4(1.0f), glm::vec3(0.01f, 0.0f, 0.0f)) * gunWorld;
+            const glm::mat4 r = glm::inverse(WeaponJankClipGun(clipGunOnEye, rideBody ? ride : glm::vec3(0.0f))) * gunWorld;
+            WeaponJankFrame f;
+            f.Dt = 1.0f / 60.0f;
+            f.State = "Walk";
+            f.Resting = true;
+            f.Speed = 3.0f;
+            f.GunPos = glm::vec3(r[3]);
+            m.Push(f);
+        }
+        int pops = 0;
+        float size = 0.0f;
+        for (const WeaponJankEvent& e : m.Events())
+            if (e.What == WeaponJankEvent::Kind::GunPop && !e.Turn) { ++pops; size = std::max(size, e.Size); }
+        return std::make_pair(pops, size);
+    };
+    CHECK(jog(false, false).first >= 4);   // on the eye: the footfalls (7 in the 3 s) are pops
+    CHECK(jog(true, false).first == 0);    // riding the body: none
+    const auto injected = jog(true, true); // ... and the injected jump is caught, at its size
+    CHECK(injected.first == 1 && injected.second > 0.9f && injected.second < 1.2f);
 }
 
 // The third-person hold (FirstPersonPresentation::ThirdPersonGunCorrection): each weapon's controller plays an

@@ -13,8 +13,8 @@ class World;
 struct GLFWwindow;
 
 // This frame's third-person weapon pose for WeaponJankMeter: the world gun and the world hands with the third-person
-// clips' own motion taken out (the clips' gun - the arms3p rig on the arms' place - against the world gun, and each world
-// hand on the world gun against the clips' hand on theirs). Used by the Weapon Lab.
+// clips' own motion taken out (the clips' gun - the arms3p rig on the arms' place, carried by the body's ride (WorldRideFull) -
+// against the world gun, and each world hand on the world gun against the clips' hand on theirs). Used by the Weapon Lab.
 WeaponJankFrame WeaponJankFrameFor(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& p, float dt,
                                    const std::string& label);
 
