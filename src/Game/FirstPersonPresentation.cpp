@@ -257,6 +257,7 @@ void FirstPersonPresentation::WarmEjectAssets(AssetLibrary& assets, const FirstP
 
 void FirstPersonPresentation::Stop(World& world) {
     StopSet(world);
+    DestroyStowedGuns(world);
     m_SlotSets.clear();
     m_SlotPrefabs.clear();m_SlotMuzzles.clear();m_SlotPrefabTimes.clear();m_SlotConfigured.clear();
     m_SlotAmmo.clear();

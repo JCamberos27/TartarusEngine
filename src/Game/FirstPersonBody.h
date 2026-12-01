@@ -189,6 +189,9 @@ public:
     // against Eye Ride; world, m), as the hold asks for it - before a draw or holster eases it in or out.
     const glm::vec3& WorldRideFull() const { return m_WorldRideFull; }
     float TwinHandGap(int side) const { return m_TwinHandGap[side & 1]; }
+    // A body bone's socket frame (world, rigid): the bone's place, the body's model axes turned as the bone has turned from
+    // its bind pose. The world twins' when poses are split.
+    bool StowFrame(const World& world, const std::string& standard, glm::mat4& out) const;
 
     // A standard bone's world position as last posed - from the arms
     // piece when it has the bone (the arms after ArmsLateUpdate), else the driver. The world twins' (what every
@@ -415,6 +418,7 @@ private:
     FirstPersonArmTwist m_ArmTwist;
     void ArmTwist(const std::vector<std::shared_ptr<Model>>& models);
     glm::mat4 m_WorldGunDelta{1.0f};
+    mutable std::map<std::pair<const Model*, int>, glm::quat> m_BindRotation; // StowFrame: a bone's bind rotation (model space)
     // The twins' own Arm Steadiness / elbow state (the pieces' is m_ShoulderAnchor ... m_ElbowAim).
     glm::vec3 m_WorldShoulderAnchor[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
     bool m_WorldHaveShoulderAnchor[2] = {false, false};

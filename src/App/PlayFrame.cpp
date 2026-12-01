@@ -362,8 +362,11 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (firstPersonPresentation.IsActive()) {
             glm::mat4 holdingHand(1.0f);
             const bool haveHolding = haveAnchor && firstPersonBody.BoneWorldMatrix(world, handAnchor.Hand, holdingHand);
+            // A gun with a place on the body: how much of it is in the hand this frame (dissolving in on a draw, out on a holster).
+            firstPersonPresentation.UpdateStowDissolve(gameDt);
             firstPersonPresentation.PlaceWorldWeapon(world, firstPersonBody.SplitPoses(), firstPersonBody.WorldGunDelta(),
                                                      haveHolding ? &holdingHand : nullptr);
+            firstPersonPresentation.PlaceStowedGuns(world, firstPersonBody, firstPersonBody.SplitPoses());
         }
         if (weaponLab) weaponLab->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
         if (npcTest) npcTest->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
