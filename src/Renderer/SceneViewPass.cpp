@@ -409,6 +409,7 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
                 item.DoubleSided = clothing;
                 item.LayerPull = layerPull;
                 item.LodFade = world.LodFadeOf(entity);
+                if (item.LodFade == 0.0f) item.LodFade = renderable.Dissolve; // (the same dither: RenderableComponent::Dissolve)
                 if (outfitHide && outfitHide->Visible) {
                     item.Visible = outfitHide->Visible.get();
                     item.Tris = (int)item.Visible->Triangles();

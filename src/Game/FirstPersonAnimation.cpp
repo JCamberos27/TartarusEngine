@@ -311,6 +311,24 @@ bool FirstPersonAnimationSet::FromJsonString(const std::string& text, FirstPerso
         clampNum("headTilt", sl.HeadTilt, 0.0f, 60.0f);
         clampNum("blendTime", sl.BlendTime, 0.0f, 2.0f);
     }
+    if (const auto s = root.find("thirdPersonStow"); s != root.end() && s->is_object()) {
+        FirstPersonStowSettings& st = parsed.Stow;
+        st.Enabled = Bool(*s, "enabled", true);
+        if (const std::string b = String(*s, "bone"); !b.empty()) st.Bone = b;
+        for (auto [key, dst] : {std::pair{"position", &st.Position}, std::pair{"rotation", &st.Rotation}}) {
+            if (const auto it = s->find(key); it != s->end() &&
+                (!it->is_array() || it->size() != 3 || !(*it)[0].is_number() || !(*it)[1].is_number() || !(*it)[2].is_number()))
+                return Fail(error, std::string("'thirdPersonStow.") + key + "' must be three finite numbers");
+            const glm::vec3 v = Vec3(*s, key, *dst);
+            if (!Finite(v)) return Fail(error, std::string("'thirdPersonStow.") + key + "' must be three finite numbers");
+            *dst = v;
+        }
+        auto clampNum = [&](const char* key, float& v, float lo, float hi) {
+            const float x = Number(*s, key, v);
+            if (std::isfinite(x)) v = std::clamp(x, lo, hi);
+        };
+        clampNum("dissolve", st.Dissolve, 0.0f, 1.0f);
+    }
     if (const auto l = root.find("laser"); l != root.end() && l->is_object()) {
         FirstPersonLaserSettings& ls = parsed.Laser;
         ls.Enabled = Bool(*l, "enabled", ls.Enabled);
@@ -454,6 +472,9 @@ std::string FirstPersonAnimationSet::ToJsonString() const {
                       {"neckRadius", StockLock.NeckRadius}, {"headRadius", StockLock.HeadRadius}, {"gunLength", StockLock.GunLength},
                       {"meshClearance", StockLock.MeshClearance}, {"releaseStart", StockLock.ReleaseStart},
                       {"releaseEnd", StockLock.ReleaseEnd}};
+    if (Stow.Enabled)
+        j["thirdPersonStow"] = {{"enabled", true}, {"bone", Stow.Bone}, {"position", vec3(Stow.Position)},
+                                {"rotation", vec3(Stow.Rotation)}, {"dissolve", Stow.Dissolve}};
     j["laser"] = {{"enabled", Laser.Enabled},
                   {"color", vec3(Laser.Color)},
                   {"beamBrightness", Laser.BeamBrightness},

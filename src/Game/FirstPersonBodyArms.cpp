@@ -738,26 +738,9 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             if (swapping)
                 for (int s = 0; s < 2; ++s) BodyDebug::Info().TwinHandGap[s] = m_TwinHandGap[s] = -1.0f; // on their way by design
         }
-        // Easing in (a draw), the world gun comes up in the right hand: carried by the hand's way from where it is to its grip
-        // (the move it still has to make, shrinking to none at full weight) instead of waiting at the grip for the hands. In a
-        // swap's fade it rides in the hand all the way (the hand reaches the grip as the fade ends).
-        if ((m_ArmsDrawWeight < 1.0f - 1e-4f || swapping) && hold.Have[1])
-            for (size_t k = 0; k < m_TwinModels.size() && k < m_Twins.size(); ++k) {
-                if (!m_TwinModels[k] || !reg.valid(m_Twins[k])) continue;
-                const Model& o = *m_TwinModels[k];
-                const int hand = o.NodeIndex(Bone(kSides[1].Hand));
-                if (hand < 0 || (int)o.AppliedLocalPose().size() != o.NodeCount()) continue;
-                const glm::mat4 now = world.ComposeWorldTransform(m_Twins[k]) * o.PoseNodeModelSpace(o.AppliedLocalPose(), hand);
-                const glm::vec3 nowPos(now[3]), gripPos = hold.Pos[1] + hold.Palm[1] * gripInset;
-                const glm::quat nowRot = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(now[0])),
-                                                        glm::normalize(glm::vec3(now[1])), glm::normalize(glm::vec3(now[2])))));
-                const float w = swapping ? 0.0f : std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
-                const glm::quat spin = glm::slerp(glm::normalize(nowRot * glm::inverse(hold.Rot[1])), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), w);
-                const glm::vec3 from = glm::mix(nowPos, gripPos, w); // the grip carried to here, turned about it
-                const glm::mat4 carry = glm::translate(glm::mat4(1.0f), from) * glm::mat4_cast(spin) * glm::translate(glm::mat4(1.0f), -gripPos);
-                m_WorldGunDelta = carry * m_WorldGunDelta;
-                break; // one twin's hand is enough: they share the pose
-            }
+        // Drawn, the world gun rides the 3P clips' grip from its first frame (it dissolves in there:
+        // FirstPersonPresentation::PlaceStowedGuns), as the hands ease onto it. Carried instead by the hands' own way in
+        // from the hang, it snapped from the thigh up to the hold as the ease ran out.
         // No gun in hand (holstered, easing off): this frame's arms are where a swap's draw fades from.
         if (!follow) {
             m_TwinArmsFrom.resize(m_TwinModels.size());

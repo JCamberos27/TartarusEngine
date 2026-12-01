@@ -244,7 +244,17 @@ public:
     // the first-person sights' anchor.
     // `holdingHand` (world), when given: the world body's free hand as solved - a part in it goes with that hand, held as
     // the first-person clips hold it, wherever the third-person clips (or the arm's reach) put the hand.
+    // A gun with a place on the body ("thirdPersonStow") is drawn here only as much as UpdateStowDissolve has it in hand
+    // (dissolved in at the start of a draw, out at the end of a holster); PlaceStowedGuns shows the rest of it on the body.
     void PlaceWorldWeapon(World& world, bool split, const glm::mat4& worldFromFirstPerson, const glm::mat4* holdingHand = nullptr);
+    // The stow's cross-dissolve, once a frame before PlaceWorldWeapon: how much of the gun is in the hand (0 on the body
+    // .. 1 in hand), stepped toward the hand over the first Dissolve seconds of the draw and back over the last of the
+    // holster (FirstPersonStowSettings). 1 for a gun with no place on the body.
+    void UpdateStowDissolve(float dt);
+    float StowShown() const { return m_StowShown < 0.0f ? 1.0f : m_StowShown; }
+    // Every slot's gun that has a place on the body, drawn there (every view but the player's own) while it isn't in the world
+    // body's hand: the others always, the one in hand while `body` has it on the body. Split poses only.
+    void PlaceStowedGuns(World& world, const FirstPersonBody& body, bool split);
     // The barrel and sight line found this Play (the muzzle, and the sights' measurement while aiming).
     const FirstPersonBarrelReport& BarrelReport() const { return m_Barrel; }
     // Where rounds leave from this frame, world space: the muzzle and the (zeroed) bore.
@@ -460,6 +470,22 @@ private:
     bool ClipHandInWeapon(glm::mat4& out) const;
     glm::mat4 m_ArmsWorld{1.0f}, m_WeaponWorld{1.0f}, m_View{1.0f}; // PlaceRigs': the arms entity's pose and the camera's view
     entt::entity m_WorldWeapon = entt::null; // split poses: the gun every other view sees
+    // PlaceStowedGuns: each slot's gun on the world body (index = slot; Entity null until placed).
+    struct StowedGun {
+        bool Loaded = false;                // its set read (Stow and the model below)
+        FirstPersonStowSettings Stow;
+        std::string Model;                  // the weapon model (.fbx), its materials
+        std::vector<std::pair<std::string, std::string>> Materials;
+        std::vector<std::string> HiddenBones; // the spare magazine (out of the pouch only in a reload)
+        entt::entity Entity = entt::null;
+    };
+    std::vector<StowedGun> m_Stowed;
+    void DestroyStowedGuns(World& world);
+    // UpdateStowDissolve: how much of the gun is in the hand (< 0: not yet decided), and the controller state and its
+    // normalized time last frame (the holster's remaining time is read off its rate).
+    float m_StowShown = -1.0f;
+    std::string m_StowState;
+    float m_StowStateTime = 0.0f;
     glm::mat4 m_WorldWeaponDelta{1.0f};      // ... placed this far off the first-person one
     mutable std::vector<std::pair<int, int>> m_StockVerts; // StockWorld's butt vertices (mesh, vertex), found once per model
     mutable const Model* m_StockModel = nullptr;

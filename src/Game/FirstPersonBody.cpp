@@ -1289,6 +1289,37 @@ bool FirstPersonBody::BoneWorldMatrix(const World& world, const std::string& sta
     return false;
 }
 
+bool FirstPersonBody::StowFrame(const World& world, const std::string& standard, glm::mat4& out) const {
+    if (!IsActive() || !world.Registry.valid(m_Body)) return false;
+    const auto& reg = world.Registry;
+    const bool twins = !m_Twins.empty();
+    const auto& ents = twins ? m_Twins : m_Pieces;
+    const auto& models = twins ? m_TwinModels : m_Models;
+    for (size_t k = 0; k < m_Pieces.size() && k < models.size() && k < ents.size(); ++k) {
+        if (m_Pieces[k] != m_Driver || !models[k] || !reg.valid(ents[k])) continue;
+        const Model& m = *models[k];
+        const int node = m.NodeIndex(Bone(standard));
+        glm::mat4 now(1.0f);
+        if (node < 0 || !m.NodeTransform(Bone(standard), now)) return false;
+        auto bind = m_BindRotation.find({&m, node});
+        if (bind == m_BindRotation.end()) {
+            IK::Pose pose;
+            m.BindLocalPose(pose);
+            if ((int)pose.size() != m.NodeCount()) return false;
+            std::vector<int> parents(pose.size());
+            for (int i = 0; i < (int)pose.size(); ++i) parents[i] = m.NodeParent(i);
+            std::vector<glm::mat4> globals;
+            IK::ComputeGlobals(pose, parents, globals);
+            bind = m_BindRotation.emplace(std::make_pair(&m, node), IK::Rotation(globals[(size_t)node])).first;
+        }
+        const glm::mat4 piece = world.ComposeWorldTransform(ents[k]);
+        const glm::quat turn = glm::normalize(IK::Rotation(piece) * IK::Rotation(now) * glm::inverse(bind->second));
+        out = glm::translate(glm::mat4(1.0f), glm::vec3(piece * now[3])) * glm::mat4_cast(turn);
+        return true;
+    }
+    return false;
+}
+
 const Model* FirstPersonBody::DriverModel() const {
     for (size_t k = 0; k < m_Pieces.size() && k < m_Models.size(); ++k)
         if (m_Pieces[k] == m_Driver) return m_Models[k].get();

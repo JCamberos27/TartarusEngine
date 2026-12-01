@@ -105,6 +105,45 @@ struct FirstPersonStockLockSettings {
     float ReleaseEnd = -70.0f;
 };
 
+// Where the world body carries the gun while it isn't in hand ("thirdPersonStow"): slung on the back, in a holster on
+// the hip. Every view but the player's own shows it there. On a draw it dissolves off the body as it dissolves into the
+// hand (the 3P Draw clip's grip), and the reverse at the end of a holster (FirstPersonPresentation::PlaceStowedGuns).
+// First person is untouched.
+struct FirstPersonStowSettings {
+    bool Enabled = false;
+    // The body bone it rides (a standard name: spine_03 for the back, pelvis for the hip). Its frame is the bone's place
+    // with the body's model axes (+X the body's left, +Y up, +Z forward), turned as the bone turns from its bind pose.
+    std::string Bone = "spine_03";
+    glm::vec3 Position{0.0f};   // the gun model's origin in that frame (metres)
+    glm::vec3 Rotation{0.0f};   // the gun model's turn in that frame (Y-X-Z degrees)
+    // Seconds the cross-dissolve takes: the first of the draw, the last of the holster (it finishes inside the holster:
+    // a swap's next draw starts as soon as the holster ends).
+    float Dissolve = 0.25f;
+};
+
+// The stow's cross-dissolve between the gun in the hand and its copy on the body, from `shown`: how much of it is in the
+// hand (0 all on the body .. 1 all in hand). Each copy is drawn or not, and dissolved (RenderableComponent::Dissolve) in
+// the complementary half of the same dither: every pixel of the gun is on exactly one of them, so the two together are
+// always one whole gun and neither ever appears or vanishes at once.
+struct FirstPersonStowDissolve {
+    bool InHand = false, OnBody = false;             // drawn at all
+    float InHandDissolve = 0.0f, OnBodyDissolve = 0.0f; // RenderableComponent::Dissolve
+    static FirstPersonStowDissolve For(float shown) {
+        FirstPersonStowDissolve d;
+        const float s = shown < 0.0f ? 0.0f : shown > 1.0f ? 1.0f : shown;
+        d.InHand = s > 0.0f;
+        d.OnBody = s < 1.0f;
+        d.InHandDissolve = d.InHand && s < 1.0f ? s : 0.0f;   // drawn where the dither is under s
+        d.OnBodyDissolve = d.OnBody && s > 0.0f ? -s : 0.0f;  // drawn where it is s or over
+        return d;
+    }
+    // `shown` moved toward `target` (0 or 1) by dt / seconds.
+    static float Step(float shown, float target, float dt, float seconds) {
+        const float step = seconds > 1e-4f ? dt / seconds : 1.0f;
+        return shown < target ? (shown + step < target ? shown + step : target) : (shown - step > target ? shown - step : target);
+    }
+};
+
 // What Play found for a weapon's barrel and sights, kept per weapon definition (by file path)
 // after Play stops so the weapon Inspector can show it and save it.
 struct FirstPersonBarrelReport {
@@ -231,6 +270,7 @@ struct FirstPersonAnimationSet {
     FirstPersonEjectSettings Eject;
     FirstPersonLaserSettings Laser;
     FirstPersonStockLockSettings StockLock;
+    FirstPersonStowSettings Stow;
     // Recoil, sway, bob, breathing, aim, per-state offsets, lean and IK (FirstPersonProcedural.h).
     // Files from before it existed load their old gameplay.recoil / adsBob numbers into it.
     WeaponProceduralSettings Procedural = WeaponProceduralSettings::Defaults();
