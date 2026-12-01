@@ -277,6 +277,51 @@ private:
     Foot m_Foot[2];
 };
 
+// A frame longer than 1/60 s, sub-stepped (FootLockSubSteps). The lock and its reach test only act at the steps they are
+// given: one 33 ms frame (30 fps, or a spike) in single stance carried the hips past the held leg's reach before Overreach
+// could see it coming, and the reach clamp dragged the planted foot 3-4 cm (mmplayer under a jittered step).
+// One frame's inputs to FootLock::Step, both feet: the body's root on the ground and its heading (world), each clip foot
+// and its ball in the body (metres). Their heights are read over the root, as FirstPersonBody::ApplyFootIK reads them.
+struct FootLockPose {
+    glm::vec3 Root{0.0f};
+    glm::quat Facing{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 Local[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+    glm::vec3 Ball[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+    bool HaveBall[2] = {false, false};
+};
+// How many steps a frame of `dt` takes: 1 up to 1/60 s, else ceil(dt x 60) (at most kFootLockMaxSubSteps), dt / n each.
+constexpr int kFootLockMaxSubSteps = 12;
+int FootLockSubSteps(float dt);
+// Runs `lock` through every sub-step of a `dt` frame from `prev` (last frame's inputs) to `cur` but the last, which is the
+// caller's own (FootLock::Step at `cur`, then Overreach, with the returned step): the pose interpolated (the root and the
+// locals lerped, the heading slerped), both feet Stepped (`set[s]`), then `reach(s, pose, held, h, i, n)` for each foot -
+// `held` its Step's offset - which runs the reach test for a held foot (FootLock::Overreach with step `h`). A foot let go
+// in sub-step i starts its release there. Returns the sub-step `h` (= dt at 1/60 s or less: nothing run here).
+template <class ReachTest>
+float FootLockSubStep(FootLock& lock, const FootLockSettings (&set)[2], const FootLockPose& prev, const FootLockPose& cur, float dt,
+                      ReachTest&& reach) {
+    const int n = FootLockSubSteps(dt);
+    if (n <= 1) return dt;
+    const float h = dt / (float)n;
+    for (int i = 0; i + 1 < n; ++i) {
+        const float t = (float)(i + 1) / (float)n;
+        FootLockPose p;
+        p.Root = glm::mix(prev.Root, cur.Root, t);
+        p.Facing = glm::slerp(prev.Facing, cur.Facing, t);
+        glm::vec3 held[2];
+        for (int s = 0; s < 2; ++s) {
+            p.Local[s] = glm::mix(prev.Local[s], cur.Local[s], t);
+            p.HaveBall[s] = cur.HaveBall[s];
+            p.Ball[s] = prev.HaveBall[s] ? glm::mix(prev.Ball[s], cur.Ball[s], t) : cur.Ball[s];
+            const float height = (p.Root + p.Facing * p.Local[s]).y - p.Root.y;
+            const float ballHeight = p.HaveBall[s] ? (p.Root + p.Facing * p.Ball[s]).y - p.Root.y : 0.0f;
+            held[s] = lock.Step(s, set[s], p.Root, p.Facing, p.Local[s], height, h, p.HaveBall[s] ? &p.Ball[s] : nullptr, ballHeight);
+        }
+        for (int s = 0; s < 2; ++s) reach(s, p, held[s], h, i, n);
+    }
+    return h;
+}
+
 // The foot slide the eye sees: each frame the FINAL feet (after every IK pass, in the world) are watched; a foot within
 // ContactHeight of its own lowest height is on the ground, and every centimetre it moves sideways while there is slide.
 // It runs in every state - turns on the spot, starts, stops, crossfades - and never changes the pose.

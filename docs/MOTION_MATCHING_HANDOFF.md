@@ -323,7 +323,11 @@ Still open, not yet checked against a limit or a fix:
   against 0.6-1.3 without turn-first. Standing-only takes and a rate-limited facing were tried and dropped (they drag
   a foot on other legs).
 - **Variable frame time** is exercised by `TARTARUS_NPC_STEP_JITTER` (see the test protocol); the per-frame measurements and
-  the foot lock's reach lookahead are per-second now. What still differs under jitter is in `work/tp_audit/REPORT_variable_dt.md`.
+  the foot lock's reach lookahead are per-second now. A frame over 1/60 s runs the player's foot lock and its reach test in
+  1/60 s sub-steps (`IK::FootLockSubStep`, from `FirstPersonBody::ApplyFootIK`): a held foot lets go within a long frame
+  instead of at its end, with the reach clamp dragging it the whole frame's overshoot. At 1/60 s or less it is one step, as
+  before. The NPCs' foot pass (`NpcBody`) still steps once a frame. What still differs under jitter is in
+  `work/tp_audit/REPORT_variable_dt.md`.
 - **The root keeps most of the stride's side-to-side sway.** Sigma 0.10 s passes about 82 % of a 1 Hz sway
   (`RootValidation::PathWobble`: walk 4.5, jog 6.3, run 10.5 cm). If trajectory features look noisy, raise `posSigma` per tag
   in `Manny.mmconfig` and rebake.
