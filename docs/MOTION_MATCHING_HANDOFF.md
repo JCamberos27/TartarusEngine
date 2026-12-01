@@ -155,6 +155,21 @@ The pack doesn't have these. They are not faked:
 - Harness runs are hidden by default. Set `TARTARUS_SHOW=1` (or `-Show` on `mm_smoke.ps1`) to watch one.
 - Runs use unlocked FPS (`TARTARUS_UNLOCKED_FPS=1`) and a fixed 1/60 s game step (`--npc-test` mode), so results don't depend
   on frame rate. Runs are deterministic: the same legs alone or alongside others give identical logs.
+- **Jittered frame time:** `TARTARUS_NPC_STEP_JITTER=<seed>` (any non-zero integer; off by default) varies the game step frame
+  to frame, the same steps every run for one seed (`NpcTest::StepDt`). The run is cut into stretches of 0.3-1.2 s of game
+  time: a steady rate between 30 and 144 fps (+-10 % per step; 60 % of stretches), every step drawn anew between 1/144 and
+  1/30 s (25 %), or 1/144 and 1/30 s by turns (15 %); about one step in 90 is a 50-100 ms spike. Time's clocks follow the
+  step. The scenario keeps its own game seconds (legs and the end are timed on the game clock); only the frame count changes
+  (seed 1 on mmplayer: 16,738 steps over 281.6 s, mean 16.8 ms, 182 spikes - printed as `[NpcTest] jittered steps:`).
+  `TARTARUS_NPC_STEP_HZ` (a fixed other rate) and `TARTARUS_NPC_STEP_HITCH` still work; the jitter overrides both.
+  Run it as `$env:TARTARUS_NPC_STEP_JITTER='1'; tools\mm_smoke.ps1 mmplayer -SkipUnit -SkipSmoke` (and seeds 2, 3).
+  - Everything the checks count is in game time: frame counts in `MmStats` are 60 Hz frames (each frame adds its step over
+    1/60 s), the pose step is scaled to a 60 Hz frame (`MmPlayerDebug::Snapshot::PoseStepDeg`), the slide meter's heel-down
+    filter is 1/30 s, and the jank meters' pops compare each frame with the path the last two put it on over their own steps.
+    At the pinned 1/60 s each of these is exactly what it was (the pinned logs are bit-identical).
+  - Expect individual legs to differ: the matcher's choices are discrete, so a different step sequence can pick another take
+    (as an upstream change does on the course). Compare across seeds; a check red on every seed, or on legs that match the
+    same takes as the pinned run, is a frame-time defect.
 - Run as little as answers the question. Don't re-run a failure whose cause is known. Diagnose first, repeat only to check
   for flakiness.
 - Results appear as `[SmokeTest] PASS|FAIL` and `[NpcTest] PASS|FAIL` lines. Engine `[error]` lines go to stderr.
@@ -307,10 +322,8 @@ Still open, not yet checked against a limit or a fix:
 - **The dummies' spot turn.** Its first match is a jog take's standing frame, and `walk left` / `walk right` plant 3.5-4.2 cm
   against 0.6-1.3 without turn-first. Standing-only takes and a rate-limited facing were tried and dropped (they drag
   a foot on other legs).
-- **No harness run exercises a variable frame time.** `--npc-test` is pinned to 1/60 s (`src/App/Application.cpp`), or to
-  another fixed rate with `TARTARUS_NPC_STEP_HZ` (e.g. 144, as the editor steps; the per-frame limits were set at 60). The dead
-  blend's frame-time bug it hid is fixed and unit-tested. A jittered-dt mode would need the per-frame thresholds made
-  per-second first.
+- **Variable frame time** is exercised by `TARTARUS_NPC_STEP_JITTER` (see the test protocol); the per-frame measurements and
+  the foot lock's reach lookahead are per-second now. What still differs under jitter is in `work/tp_audit/REPORT_variable_dt.md`.
 - **The root keeps most of the stride's side-to-side sway.** Sigma 0.10 s passes about 82 % of a 1 Hz sway
   (`RootValidation::PathWobble`: walk 4.5, jog 6.3, run 10.5 cm). If trajectory features look noisy, raise `posSigma` per tag
   in `Manny.mmconfig` and rebake.

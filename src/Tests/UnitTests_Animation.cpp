@@ -908,6 +908,19 @@ void TestFootLockPredictsReach() {
     CHECK(!late.Overreach(0, off, 0.95f, 0.90f));
     CHECK(!late.Overreach(0, off, 0.975f, 0.90f));
     CHECK(late.Overreach(0, off, 0.985f, 0.90f));
+    // The lookahead is a time (FootLockSettings::kReachAhead), not a frame: at 144 fps the same rise a second (0.0042 a
+    // 1/144 s step, 0.01 a 1/60 s one) lets go where 60 fps does, and a 60 Hz step is the old one-frame rule exactly.
+    IK::FootLock fast;
+    CHECK(held(set, fast));
+    const float s144 = 1.0f / 144.0f;
+    CHECK(!fast.Overreach(0, set, 0.9620f, 0.90f, s144));
+    CHECK(!fast.Overreach(0, set, 0.9662f, 0.90f, s144)); // 0.9662 + 0.01 (a 60 Hz frame's rise): within 0.98
+    CHECK(fast.Overreach(0, set, 0.9725f, 0.90f, s144));  // + 0.0151 over 1/60 s: past 0.98 (one 144 fps frame ahead: 0.9788, held)
+    IK::FootLock sixty;
+    CHECK(held(set, sixty));
+    CHECK(!sixty.Overreach(0, set, 0.95f, 0.90f, 1.0f / 60.0f));
+    CHECK(!sixty.Overreach(0, set, 0.96f, 0.90f, 1.0f / 60.0f));
+    CHECK(sixty.Overreach(0, set, 0.975f, 0.90f, 1.0f / 60.0f));
 }
 
 void TestClampReachNeverStretchesTheLeg() {

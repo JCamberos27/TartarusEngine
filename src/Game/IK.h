@@ -182,10 +182,12 @@ struct FootLockSettings {
     bool HeelRolls = true;
     static constexpr float kHeelRollTime = 0.15f; // s from the strike the roll is followed (a walk's heel strike to foot flat)
     float Reach = 0.98f;    // x the leg's length (hip to held foot) past which a planted foot lets go and steps
-    // Overreach lets go one frame early: on the frame the reach would cross the line at its last frame's rise. Let go on
-    // the crossing frame itself, the lock's shift is still applied that frame and the reach clamp drags the foot by the
-    // overshoot (up to ~1 cm at a jog, whose hips move ~3 cm a frame).
+    // Overreach lets go early: when the reach would cross the line within kReachAhead (or this frame's step, if longer) at
+    // the rate it rose over this frame. Let go on the crossing frame itself, the lock's shift is still applied that frame
+    // and the reach clamp drags the foot by the overshoot (up to ~1 cm at a jog, whose hips move ~3 cm a 60 Hz frame).
+    // (A time, not a frame: one frame ahead was 7 ms at 144 fps and 33 ms at 30 - tuned at 60 Hz, where the two agree.)
     bool PredictReach = true;
+    static constexpr float kReachAhead = 1.0f / 60.0f; // s
     float MaxDrift = 0.25f; // m the animation may wander from a planted foot before it lets go (a safety: Reach goes first)
     float Release = 0.2f;   // s a released foot takes to catch up with the animation
     float StepHeight = 0.3f; // a let-go foot that was still down lifts this much per metre it has to go...
@@ -235,7 +237,8 @@ public:
     // (the clip's own), both x the leg's length, the hip where it stands after the pelvis has dropped. Past Reach - and
     // past what the clip itself asks, so a leg the clip has near straight is not let go for nothing - a planted foot lets
     // go and steps (its lag eased out from the next Step). Returns whether it let go.
-    bool Overreach(int s, const FootLockSettings& set, float reach, float own);
+    // `dt`: this frame's step, the time the reach rose over since the last call (PredictReach; 0: taken as 1/60 s).
+    bool Overreach(int s, const FootLockSettings& set, float reach, float own, float dt = 0.0f);
     // Lets a planted foot go now (it steps to catch up): the body turning faster than the lock can follow.
     void Release(int s, const FootLockSettings& set) { if (m_Foot[s].Locked) LetGo(m_Foot[s], set, true); }
     bool Locked(int s) const { return m_Foot[s].Locked; }
@@ -302,10 +305,10 @@ public:
 private:
     bool m_Have = false;
     float m_Floor[2] = {0.0f, 0.0f};
-    int m_Frames[2] = {0, 0};      // frames on the ground this contact
+    float m_Age[2] = {0.0f, 0.0f}; // s on the ground this contact (this frame included)
     float m_Time[2] = {0.0f, 0.0f};
     struct RunFrame { glm::vec2 At, Ball; float H; };
-    std::vector<RunFrame> m_Run[2]; // this contact's frames from the third
+    std::vector<RunFrame> m_Run[2]; // this contact's frames once the heel is down (its first 1/30 s left out)
     bool m_Balls = false;
 };
 // The meters the --npc-test scenarios read (one per body: "player", or an NPC's name). Only fed while a test asks for them.

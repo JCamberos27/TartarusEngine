@@ -32,7 +32,7 @@ void FirstPersonJankMeter::Reset() {
     m_PrevPhase = -1.0f;
     m_Lo[0] = m_Lo[1] = 1e9f;
     m_Hi[0] = m_Hi[1] = -1e9f;
-    m_CycleFrames = 0;
+    m_CycleTime = 0.0f;
     m_CycleFast = true;
     m_CycleClean = true;
     m_LastCycleMm = -1.0f;
@@ -68,7 +68,7 @@ void FirstPersonJankMeter::Flag(FirstPersonJankEvent::Kind kind, float size, int
 
 void FirstPersonJankMeter::EndCycle() {
     // A cycle counts when it ran moving, in one state, with no shot in it, and long enough to be a stride.
-    if (m_CycleClean && m_CycleFrames >= 8) {
+    if (m_CycleClean && m_CycleTime >= 7.5f / 60.0f) { // (8 frames at 60 Hz)
         float mm = 0.0f;
         for (int h = 0; h < 2; ++h)
             if (m_Hi[h] > m_Lo[h]) mm = std::max(mm, (m_Hi[h] - m_Lo[h]) * 1000.0f);
@@ -78,7 +78,7 @@ void FirstPersonJankMeter::EndCycle() {
     }
     m_Lo[0] = m_Lo[1] = 1e9f;
     m_Hi[0] = m_Hi[1] = -1e9f;
-    m_CycleFrames = 0;
+    m_CycleTime = 0.0f;
     m_CycleFast = true;
     m_CycleClean = true;
 }
@@ -98,7 +98,7 @@ void FirstPersonJankMeter::Push(const FirstPersonJankSample& f) {
         m_PrevPhase = -1.0f;
         m_Lo[0] = m_Lo[1] = 1e9f;
         m_Hi[0] = m_Hi[1] = -1e9f;
-        m_CycleFrames = 0;
+        m_CycleTime = 0.0f;
         m_CycleFast = true;
         m_CycleClean = true;
         m_Prev.push_back(f);
@@ -117,14 +117,14 @@ void FirstPersonJankMeter::Push(const FirstPersonJankSample& f) {
         m_PrevPhase = -1.0f;
         m_Lo[0] = m_Lo[1] = 1e9f;
         m_Hi[0] = m_Hi[1] = -1e9f;
-        m_CycleFrames = 0;
+        m_CycleTime = 0.0f;
         m_CycleFast = true;
         m_CycleClean = true;
     } else {
         if (m_PrevPhase >= 0.0f && f.GaitPhase < m_PrevPhase - 0.5f) EndCycle(); // wrapped
         m_PrevPhase = f.GaitPhase;
         if (f.Recoil) m_CycleClean = false;
-        ++m_CycleFrames;
+        m_CycleTime += f.Dt;
         m_CycleFast = m_CycleFast && f.FastGait;
         for (int h = 0; h < 2; ++h) {
             m_Lo[h] = std::min(m_Lo[h], f.Hand[h].y);
@@ -135,11 +135,13 @@ void FirstPersonJankMeter::Push(const FirstPersonJankSample& f) {
     if (m_Prev.size() == 2) {
         const FirstPersonJankSample& a = m_Prev[0];
         const FirstPersonJankSample& b = m_Prev[1];
-        // The jump past a smooth path: this frame against where the last two put it (constant velocity), scaled to a 60 Hz
-        // frame so the threshold does not depend on the step.
-        const float scale = (1.0f / 60.0f) * (1.0f / 60.0f) / std::max(f.Dt * f.Dt, 1e-8f);
+        // The jump past a smooth path: this frame against where the last two put it (constant velocity over their own steps:
+        // b.Dt from a to b, f.Dt from b to here), scaled to a 60 Hz frame so the threshold does not depend on the step.
+        // (The extra term is 0 for equal steps: then the plain second difference, as before.)
+        const float k = f.Dt / std::max(b.Dt, 1e-6f);
+        const float scale = (1.0f / 60.0f) * (1.0f / 60.0f) / std::max(f.Dt * ((b.Dt + f.Dt) * 0.5f), 1e-8f);
         for (int s = 0; s < 2; ++s) {
-            const float h = glm::length(f.Hand[s] - 2.0f * b.Hand[s] + a.Hand[s]) * 100.0f * scale;
+            const float h = glm::length(f.Hand[s] - 2.0f * b.Hand[s] + a.Hand[s] + (b.Hand[s] - a.Hand[s]) * (1.0f - k)) * 100.0f * scale;
             if (h > PopCm) Flag(FirstPersonJankEvent::Kind::HandPop, h, s);
         }
     }

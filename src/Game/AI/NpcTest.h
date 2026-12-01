@@ -112,8 +112,16 @@ public:
     // The player's trigger this frame (the host feeds it to the weapon).
     bool Firing() const { return m_Firing; }
     bool Aiming() const { return !m_Target.empty() || m_RpAim; } // sights up (rounds go where the view looks)
-    // The game step this frame (s): 1/60, or the recorded step of the frame a replay (animreplay) feeds next.
+    // The game step this frame (s): 1/60 (TARTARUS_NPC_STEP_HZ, _HITCH, _JITTER vary it), or the recorded step of the frame a
+    // replay (animreplay) feeds next.
     float StepDt() const;
+    // TARTARUS_NPC_STEP_JITTER set (not 0): StepDt varies frame to frame (seeded; see NpcTest_AnimReplay.cpp). Call StepDt once a
+    // stepped frame: each call draws the next step.
+    static bool StepJittered();
+    // The most steps a game second can take (the host's frame budget): 144 jittered, else the fixed rate (at least 60).
+    static float StepsPerSecondMax();
+    // The jittered steps so far, for the log ("" when not jittered).
+    static std::string StepSummary();
     // animreplay: the moment's scene (TARTARUS_ANIM_REPLAY's header; empty: none or unreadable), for the host to load.
     static std::string AnimReplayScene();
     bool WantsReload() const { return m_Reload; }

@@ -246,7 +246,7 @@ void FirstPersonBody::ApplyFootIK(World& world, const FirstPersonBodyComponent& 
             if (!steady && m_MovingFor >= kSlackAfter) reachSet.Reach = std::max(lockSet.Reach, std::min(ownNow + 0.01f, 1.0f)) + kSingleSlack;
             if (kSingleFlat == 2 || (kSingleFlat == 1 && steady)) reachSet.StepMax = 0.0f;
         }
-        if (m_Lock.Overreach(s, reachSet, reachNow, ownNow) && lockLog)
+        if (m_Lock.Overreach(s, reachSet, reachNow, ownNow, dt) && lockLog)
             std::printf("[FootLockLog] %7.3f %c let go: reach %.3f (own %.3f) lag %.1f cm, step lift %.1f cm, other %s, held %.2f s\n", lockClock,
                         s ? 'R' : 'L', reachNow, ownNow, glm::length(glm::vec2(lockShift[s].x, lockShift[s].z)) * 100.0f, m_Lock.StepLift(s) * 100.0f,
                         m_Lock.Locked(1 - s) ? "locked" : "free", m_Lock.LockedTime(s));
