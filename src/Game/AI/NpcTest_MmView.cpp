@@ -425,7 +425,12 @@ void NpcTest::MmView(World& world) {
 void NpcTest::DebugLines(std::vector<float>& out) const {
     if (m_Mm) out.insert(out.end(), m_Mm->Lines.begin(), m_Mm->Lines.end());
     MmDbLines(out); // NpcTest_MmDb.cpp
-    if (m_Scenario == "mmplayer" || m_Scenario == "mmstress") { // the player's matcher (FirstPersonBodyMotion)
+    // The player's matcher (FirstPersonBodyMotion): its trajectories, character and feet, over the first-person view. Not while
+    // the Game view is a third-person body camera (TARTARUS_ANIM_CAM chase / feet): there the lines, drawn over everything,
+    // ran up the screen from the feet along the path ahead and sat on the right leg, changing every frame - the recorded jog
+    // read as that leg shaking (2026-12-01), on any database.
+    static const std::string animCam = Env::IsSet(Env::Var::AnimCam) ? Env::Str(Env::Var::AnimCam) : std::string();
+    if ((m_Scenario == "mmplayer" || m_Scenario == "mmstress") && animCam != "chase" && animCam != "feet") {
         const auto& lines = MmPlayerDebug::Info().Lines;
         out.insert(out.end(), lines.begin(), lines.end());
     }
