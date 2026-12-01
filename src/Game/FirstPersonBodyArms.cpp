@@ -327,6 +327,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             m_ArmsEasedOut.erase(saved);
         }
     }
+    BodyDebug::Info().TwinShoulderValid = false;
     if (m_ArmsWeight < 1e-3f || !haveRig) {
         m_HaveShoulderAnchor[0] = m_HaveShoulderAnchor[1] = false;
         m_HaveElbowAim[0] = m_HaveElbowAim[1] = false;
@@ -606,6 +607,17 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                     BodyDebug::Info().TwinHandGap[s] = m_TwinHandGap[s];
                 }
             }
+        // The third-person body's shoulders against its chest (the trace's: whether they ride the torso's bounce in phase).
+        if (!firstPersonView && chest >= 0) {
+            BodyDebug::Snapshot& info = BodyDebug::Info();
+            info.TwinChestY = (pieceWorld * glm::vec4(IK::Position(globals[chest]), 1.0f)).y;
+            for (int s = 0; s < 2; ++s)
+                if (const int u = m.NodeIndex(Bone(kSides[s].Upper)); u >= 0) {
+                    info.TwinShoulderRawY[s] = ownShoulder[s].y;
+                    info.TwinShoulderY[s] = (pieceWorld * glm::vec4(IK::Position(globals[u]), 1.0f)).y;
+                }
+            info.TwinShoulderValid = true;
+        }
         m.ApplyLocalPose(pose);
 
         // The rest of the pieces: the rig's arm shape and fingers (what the solve leaves alone), then the solved bones.
