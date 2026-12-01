@@ -7,6 +7,7 @@
 #include "Combat/CombatFx.h"
 #include "Combat/PlayerVitals.h"
 #include "FirstPersonBody.h"
+#include "FirstPersonBodyMotion.h"
 #include "FirstPersonPresentation.h"
 #include "GameModuleAPI.h"
 #include "NpcDirector.h"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 
 
@@ -208,8 +210,40 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
     player.Cam.Pitch += std::clamp(dp, -step, step);
 }
 
+NpcTest::~NpcTest() {
+    if (m_LegsTrace) std::fclose(m_LegsTrace);
+}
+
 void NpcTest::AfterPose(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& weapon, const Camera& cam, float dt) {
     if (m_Scenario == "combos") CombosPose(world, body, weapon, cam, dt);
+    if ((m_Scenario == "testbed" || m_Scenario == "mmplayer") && !TraceDir().empty()) LegsTrace(world, body, dt);
+}
+
+// legs.csv (beside trace.csv): each leg's hip, knee, ankle and ball as drawn (world), the world twins' (what every other view
+// shows) and the first-person pieces', and the frame motion matching played - the knee's path is in no other column.
+void NpcTest::LegsTrace(const World& world, const FirstPersonBody& body, float dt) {
+    static const char* const kBones[4] = {"thigh", "calf", "foot", "ball"};
+    if (!m_LegsTrace) {
+        std::error_code ec;
+        std::filesystem::create_directories(TraceDir(), ec);
+        if (fopen_s(&m_LegsTrace, (std::filesystem::path(TraceDir()) / "legs.csv").string().c_str(), "w") != 0) m_LegsTrace = nullptr;
+        if (!m_LegsTrace) return;
+        std::fprintf(m_LegsTrace, "frame,t,dt,mm_clip,mm_frame");
+        for (const char* view : {"tw", "fp"})
+            for (const char* side : {"l", "r"})
+                for (const char* b : kBones) std::fprintf(m_LegsTrace, ",%s_%s_%s_x,%s_%s_%s_y,%s_%s_%s_z", view, b, side, view, b, side, view, b, side);
+        std::fputc('\n', m_LegsTrace);
+    }
+    const MmPlayerDebug::Snapshot& mm = MmPlayerDebug::Info();
+    std::fprintf(m_LegsTrace, "%d,%.4f,%.5f,%s,%u", m_LegsFrame++, m_Time, dt, mm.Clip.c_str(), mm.Frame);
+    for (const bool twins : {true, false})
+        for (const char* side : {"l", "r"})
+            for (const char* b : kBones) {
+                glm::vec3 p(0.0f);
+                body.BoneWorld(world, std::string(b) + "_" + side, p, twins);
+                std::fprintf(m_LegsTrace, ",%.5f,%.5f,%.5f", p.x, p.y, p.z);
+            }
+    std::fputc('\n', m_LegsTrace);
 }
 
 bool NpcTest::SceneCamera(glm::vec3& pos, float& yaw, float& pitch) const {
