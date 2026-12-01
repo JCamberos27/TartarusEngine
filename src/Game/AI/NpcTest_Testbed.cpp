@@ -66,6 +66,9 @@ struct TbLeg {
     float SweepDeg = 0.0f;            // M: the view sweeps this many degrees either side of Yaw (a player looking about) ...
     float SweepHz = 0.0f;             // ... this many times a second
     float FlickAt = -1.0f;            // M: the view flicks 180 degrees (in 0.15 s) this many seconds into the leg (-1: none)
+    // M: the flick goes through the player's look input (Player::ScriptLookYaw: MaxYawRate's limit and the camera's clamps), as a
+    // mouse's turn does - not the view set directly. Standing, the leg's foot slide is measured as a moving leg's is.
+    bool MouseLook = false;
     // M: the view wanders like a player's mouse - yaw and pitch (degrees, amplitude) driven by sums of incommensurate sines
     // (0.3-2.7 Hz; deterministic). Yaw 25 peaks near 150 deg/s (the owner sprints moving the mouse everywhere).
     float WanderYaw = 0.0f, WanderPitch = 0.0f;
@@ -76,6 +79,7 @@ struct TbLeg {
     // M: an armed leg measured as part A's are (the hands on the gun, the world body's bend): part A runs unarmed in mmplayer.
     bool ArmedProbe = false;
     bool Moving() const { return Move.x != 0.0f || Move.y != 0.0f; }
+    bool SlideMeasured() const { return Moving() || MouseLook; }
 };
 // Part M (--npc-test mmplayer only): motion matching's own legs, behind the lane's start (z < 0: open ground).
 TbLeg TbM(const char* name, float seconds, glm::vec2 move, bool sprint, bool crouch, float yaw, float viewTurn = 0.0f, float jumpAt = -1.0f,
@@ -303,6 +307,13 @@ const TbLeg kTb[] = {
     TbMArmed("M armed stand up", 1.0f, {0, 0}, false, false, -3.0f),
     TbMArmed("M armed aim looking down", 2.5f, {0, 0}, false, false, -80.0f, true),
     [] { TbLeg l = TbM("M holster after long walk", 1.5f, {0, 0}, false, false, 90.0f); l.Equip = 0; return l; }(),
+    // Standing, a fast mouse flick (180 deg in 0.15 s through the player's look input, unarmed and armed): with MM Body Catch-Up
+    // the view turns exactly as the mouse does and the body catches up; without it, past the Turn Threshold the view turns no
+    // faster than the turn clips and the rest of the mouse's turn is dropped. After the armed legs: no earlier leg's start moves.
+    TbM("M settle for mouse flick", 1.5f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart),
+    [] { TbLeg l = TbM("M mouse flick standing", 3.0f, {0, 0}, false, false, 90.0f); l.FlickAt = 0.5f; l.MouseLook = true; return l; }(),
+    [] { TbLeg l = TbM("M settle armed for mouse flick", 1.5f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart); l.Equip = 1; return l; }(),
+    [] { TbLeg l = TbM("M mouse flick standing armed", 3.0f, {0, 0}, false, false, 90.0f); l.FlickAt = 0.5f; l.MouseLook = true; l.Equip = 1; return l; }(),
     // S (mmstress): the motion matching player under abuse.
     TbS("S settle", 1.0f, {0, 0}, false, 90.0f, true, kMStart),
     TbSAlt("S zig-zag walk", 4.0f, {-0.7f, 0.7f}, {0.7f, 0.7f}, 0.4f, false),
@@ -576,6 +587,7 @@ struct NpcTest::TestbedRun {
     int Leg = -1;                // the course leg measured (-1: a start or a lead-in, nothing measured)
     const TbLeg* Driving = nullptr;
     float Into = 0.0f;
+    float MouseSent = 0.0f, MouseLastYaw = 0.0f; // a MouseLook leg's flick sent so far, the view's yaw at the last Drive (deg)
     const FirstPersonPresentation* Weapon = nullptr;
     int Frame = 0;
     std::FILE* Trace = nullptr;
@@ -656,6 +668,11 @@ struct NpcTest::TestbedRun {
         std::vector<float> PoseStep;         // the output pose's worst bone turn per frame (deg), the steady part
         std::vector<float> TrajErr;          // per search: the matched frame's root 1 s on off the wanted one (m)
         float ViewOffMax = 0.0f;             // the body's heading off the view, at most (deg), the steady part
+        // A MouseLook leg: the mouse's turn sent, the view's own turn and the turn MaxYawRate dropped (deg); MM Body Catch-Up on;
+        // how long after the flick began the body's heading came within 30 deg of the view (s; -1: never); the view off the body
+        // at most (deg, the whole leg).
+        float MouseYaw = 0.0f, MouseView = 0.0f, MouseDropped = 0.0f, CaughtUpAt = -1.0f, MouseOffMax = 0.0f;
+        bool CatchUp = false;
         std::vector<float> Bend, ClipBend, Pitch; // the torso's bend as drawn and as posed, the view's pitch (deg), steady
         std::vector<float> ArmAim, Arm;            // the upper arms off straight down: as the aim left them, as drawn (deg)
         // Posture (BodyDebug, the steady part): the chest's pitch as the clip has it, before the aim ("Stable") and drawn;
@@ -798,9 +815,9 @@ void NpcTest::TestbedDrive(Player& player, FirstPersonPresentation& weapon, floa
     IK::SetFootSlideMeterOn(true);
     if (entered && R.PrevStep >= 0) {
         const TbStep& before = TbPlan().Steps[(size_t)R.PrevStep];
-        if (before.Index >= 0 && before.Leg.Moving()) SlideLeg(before.Leg.Name);
+        if (before.Index >= 0 && before.Leg.SlideMeasured()) SlideLeg(before.Leg.Name);
     }
-    if (entered && L.Moving()) IK::FootSlideMeterFor("player").TakeTotals(); // the leg's own plants only
+    if (entered && L.SlideMeasured()) IK::FootSlideMeterFor("player").TakeTotals(); // the leg's own plants only
     if (entered) {
         if (S.Index >= 0) std::printf("[Testbed] %6.2f s  %s\n", R.Clock, L.Name);
         else std::printf("[Testbed] %6.2f s  (%s) %s\n", R.Clock, S.Reset ? "start" : "lead-in", L.Name);
@@ -853,6 +870,25 @@ void NpcTest::TestbedDrive(Player& player, FirstPersonPresentation& weapon, floa
     const float wanderYaw = L.WanderYaw * (0.55f * std::sin(tau * 0.43f * into + 0.3f) + 0.30f * std::sin(tau * 1.1f * into + 1.7f) +
                                            0.15f * std::sin(tau * 2.7f * into + 4.1f));
     const float wanderPitch = L.WanderPitch * (0.6f * std::sin(tau * 0.31f * into + 2.0f) + 0.4f * std::sin(tau * 0.9f * into + 0.5f));
+    if (L.MouseLook) {
+        // The flick as mouse turns: this frame's share of it, through Player::Update's limits. The view's own turn (what the last
+        // Update made of the turns sent) is summed against the turns sent.
+        if (entered) {
+            R.MouseSent = 0.0f;
+            R.MouseLastYaw = player.Cam.Yaw;
+        } else if (S.Index >= 0) {
+            TestbedRun::MmStats& q = R.Mm[S.Index];
+            q.MouseView += std::remainder(player.Cam.Yaw - R.MouseLastYaw, 360.0f);
+            q.MouseDropped += player.YawDropped;
+            q.MouseYaw = R.MouseSent;
+            R.MouseLastYaw = player.Cam.Yaw;
+        }
+        player.ScriptLookYaw = flick - R.MouseSent;
+        R.MouseSent = flick;
+        wantYaw = player.Cam.Yaw;
+        wantPitch = L.Pitch + wanderPitch;
+        return;
+    }
     wantYaw = player.Cam.Yaw = L.Yaw + L.ViewTurn * into + L.SweepDeg * std::sin(tau * L.SweepHz * into) + flick + wanderYaw;
     wantPitch = L.Pitch + wanderPitch;
 }
@@ -1594,6 +1630,12 @@ void NpcTest::MmPlayerFrame(World& world, const Player& player, int leg, const f
     q.EndAirborne = mm.Airborne;
     q.EndLocked = mm.Locked;
     q.EndYawOff = std::fabs(bd.ViewOffsetDeg);
+    if (kTb[leg].MouseLook) {
+        const TbLeg& L = kTb[leg];
+        q.CatchUp = bd.CatchUp;
+        q.MouseOffMax = std::max(q.MouseOffMax, std::fabs(bd.ViewOffsetDeg));
+        if (q.CaughtUpAt < 0.0f && R.Into > L.FlickAt + 0.15f && std::fabs(bd.ViewOffsetDeg) < 30.0f) q.CaughtUpAt = R.Into - L.FlickAt;
+    }
     q.YawRateMax = std::max(q.YawRateMax, std::fabs(mm.YawRate));
     q.FacingOffMax = std::max(q.FacingOffMax, std::fabs(glm::degrees(mm.FacingOffset)));
     q.YawStepMax = std::max(q.YawStepMax, std::fabs(glm::degrees(mm.YawRate)) / 60.0f);
@@ -1998,6 +2040,24 @@ void NpcTest::MmPlayerChecks() {
                                    "rate %.0f deg/s feeds MaxYawRate) and ends %.1f deg off the view (< 20)",
                       glm::degrees(t.YawRateMax), glm::degrees(mm.TurnInPlaceRate), e.EndYawOff);
         Check(t.YawRateMax > glm::radians(30.0f) && e.EndYawOff < 20.0f && mm.TurnInPlaceRate > glm::radians(30.0f), b);
+    }
+    // Standing, a mouse flick: the view turns exactly as the mouse does - with MM Body Catch-Up (off, the view is held to the
+    // turn clips' rate past the Turn Threshold and the rest dropped: reported, not checked). The body's catch-up, its feet and its
+    // jumps are reported here and in the tables below.
+    for (const char* name : {"M mouse flick standing", "M mouse flick standing armed"}) {
+        const int i = legIndex(name);
+        if (!TbLegOn(i)) continue;
+        const TestbedRun::MmStats& q = R.Mm[i];
+        const auto slide = m_SlideContactPlayer.find(name);
+        std::printf("[MmFlick] %-30s catch-up %s: mouse %.1f deg, view %.1f (dropped %.1f); body within 30 deg of the view %.2f s after the "
+                    "flick, at most %.0f deg off it, %.0f deg/s at most; %.1f jumps/s; feet: worst plant drift %.1f cm\n", name,
+                    q.CatchUp ? "on" : "off", q.MouseYaw, q.MouseView, q.MouseDropped, q.CaughtUpAt, q.MouseOffMax, glm::degrees(q.YawRateMax),
+                    q.Jumps / std::max(0.1f, kTb[i].Seconds), slide != m_SlideContactPlayer.end() ? slide->second * 100.0f : -1.0f);
+        if (!q.CatchUp) continue;
+        std::snprintf(b, sizeof b, "%s: standing flick - the view turns as the mouse does (mouse %.1f deg, view %.1f, %.1f dropped; within 0.5) "
+                                   "and the body catches up (within 30 deg of the view %.2f s after the flick; < 2.5)",
+                      name, q.MouseYaw, q.MouseView, q.MouseDropped, q.CaughtUpAt);
+        Check(q.MouseYaw > 179.0f && std::fabs(q.MouseView - q.MouseYaw) <= 0.5f && q.CaughtUpAt >= 0.0f && q.CaughtUpAt < 2.5f, b);
     }
     // Looking about on the move: the pose stays as steady as walking straight - the worst bone's frame-to-frame turn
     // (p99) within 1.5x the straight leg's plus 1 degree, and the matcher jumps no more often (1.5x + 1 a second).

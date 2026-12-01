@@ -380,6 +380,7 @@ private:
     float m_MaxTurnRate = 0.0f;    // the component's, from the last Tick
     float m_TurnThreshold = 0.0f;
     bool m_Turning = false;        // a turn-in-place clip is carrying the body round
+    bool m_CatchUp = false;        // MM Body Catch-Up, from the last Tick (the component's, or TARTARUS_MM_CATCHUP)
     float m_Twist = 0.0f;          // view heading minus body heading, radians, wrapped
     float m_TwistEased = 0.0f;     // the unarmed chest's twist as drawn (FirstPersonBodyEaseTwist; 0 while not drawn)
     int m_HeadNode = -1;
@@ -460,6 +461,10 @@ float FirstPersonBodyWrapAngle(float radians);
 // longer slams the chest round in a frame or two, and a flick past straight behind - where the wrapped offset changes sign
 // and the capped target jumps from one side to the other - swings the chest across over the half-life, not in a frame.
 float FirstPersonBodyEaseTwist(float eased, float twist, float limit, float halflife, float dt);
+// Standing still, the most the view may turn past the Turn Threshold (Player::MaxYawRate, degrees a second; 0 = no limit):
+// the turn clips' rate (`turnInPlaceRate`, capped by `maxTurnRate` when that is set) - or none with the body catching up
+// (`catchUp`: the view turns as the mouse does and the body follows it), moving, or with no Turn Threshold.
+float FirstPersonBodyStandingYawLimit(bool catchUp, bool still, float turnThreshold, float turnInPlaceRate, float maxTurnRate);
 // A world velocity in the frame of a body at heading `yaw`: x = to its right, y = forward.
 glm::vec2 FirstPersonBodyLocalMove(const glm::vec3& worldVelocity, float yaw);
 // The eye in model space: the head's standing position, plus `bob` of the head's motion away
