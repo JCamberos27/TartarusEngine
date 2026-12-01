@@ -521,6 +521,10 @@ void RegisterCharacterComponents() {
         m.Fields.push_back({ "Arm Steady Max", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ArmSteadyMax), 0.005f,
               "Metres a shoulder is held off where the body's pose puts it in full; past this the hold eases off toward twice it (it never stops dead).", 0.0f, 0.3f });
         m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Arm Steady Ride", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ArmSteadyRide), 0.01f,
+              "First person: how much of the chest's up-and-down bounce the steadied shoulders ride. 1 = they rise and fall with the\n"
+              "torso (the sideways sway stays held); 0 = held to the camera, standing still while the torso bounces under them.", 0.0f, 1.0f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
         m.Fields.push_back({ "Look Down Push", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, LookDownPush), 0.005f,
               "Looking down, the eye comes this far (metres) forward over the chest. It moves the gun with it, away from the shoulders,\n"
               "so it costs the arms their reach - prefer Spine Aim Down. Straight down gets all of it. 0 = off.", 0.0f, 0.4f });

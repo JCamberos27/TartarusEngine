@@ -327,9 +327,10 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             m_ArmsEasedOut.erase(saved);
         }
     }
-    BodyDebug::Info().TwinShoulderValid = false;
+    BodyDebug::Info().TwinShoulderValid = BodyDebug::Info().FpShoulderValid = false;
     if (m_ArmsWeight < 1e-3f || !haveRig) {
         m_HaveShoulderAnchor[0] = m_HaveShoulderAnchor[1] = false;
+        m_HaveChestRideAnchor = false;
         m_HaveElbowAim[0] = m_HaveElbowAim[1] = false;
         m_WorldHaveShoulderAnchor[0] = m_WorldHaveShoulderAnchor[1] = false;
         m_WorldHaveElbowAim[0] = m_WorldHaveElbowAim[1] = false;
@@ -441,6 +442,24 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         for (int s = 0; s < 2; ++s)
             if (const int u = m.NodeIndex(Bone(kSides[s].Upper)); u >= 0)
                 ownShoulder[s] = glm::vec3(pieceWorld * glm::vec4(IK::Position(globals[u]), 1.0f));
+        // Arm Steady Ride (first person): the chest's up-and-down bounce off its slow average in the steadiness frame. The
+        // shoulders are held in that frame, which moves with the camera; with the camera stabilized (Eye Ride 0) they stood
+        // still while the torso bounced under them - out of step with the jog. Added back to the hold, they ride the bounce.
+        glm::vec3 ride(0.0f);
+        if (firstPersonView && steady > 0.0f && cfg.ArmSteadyRide > 0.0f) {
+            int top = -1;
+            for (int b = 4; b >= 0 && top < 0; --b) top = m.NodeIndex(Bone(FPBody::kBoneSpine[b]));
+            if (top >= 0) {
+                const glm::vec3 chestIn = glm::vec3(frameInverse * (pieceWorld * glm::vec4(IK::Position(globals[top]), 1.0f)));
+                if (!m_HaveChestRideAnchor) { m_ChestRideAnchor = chestIn; m_HaveChestRideAnchor = true; }
+                m_ChestRideAnchor += (chestIn - m_ChestRideAnchor) * Follow(dt, cfg.ArmSteadyTime);
+                // The world's up, not the frame's: the frame pitches with the chest, and looking down its "up" leans so far
+                // forward that the bounce barely showed in it (walking looking down kept 17 mm out of step).
+                const glm::vec3 up(0.0f, 1.0f, 0.0f);
+                const glm::vec3 bounce = glm::vec3(frame * glm::vec4(chestIn - m_ChestRideAnchor, 0.0f));
+                ride = up * glm::dot(bounce, up) * std::clamp(cfg.ArmSteadyRide, 0.0f, 1.0f);
+            }
+        }
 
         // The rig's arm shapes first, so the elbows bend the way the animation has them; the solve then only fixes the hands.
         CopyArmShapeCached(m, *t.Shape, weight, pose, parents, cfg.ClavicleFollow);
@@ -501,7 +520,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                     shift *= len > 1e-6f ? most / len : 0.0f;
                     anchor[s] = glm::vec3(frameInverse * glm::vec4(shoulderWorld + shift, 1.0f));
                 }
-                shift = FirstPersonBodySteadyHold(shift, knee);
+                shift = FirstPersonBodySteadyHold(shift, knee) + ride; // (the ride after the hold's limit: never clipped)
                 // The hand comes first: the hold is only as much as keeps the hand within the arm's reach (Shrug Start). Held in
                 // full, the sway filter spent the collarbone's turn and left the shrug too little - a swap from the revolver
                 // left the pump 3 cm off the hand at full stretch.
@@ -607,16 +626,20 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                     BodyDebug::Info().TwinHandGap[s] = m_TwinHandGap[s];
                 }
             }
-        // The third-person body's shoulders against its chest (the trace's: whether they ride the torso's bounce in phase).
-        if (!firstPersonView && chest >= 0) {
+        // Each body's shoulders against its chest (the trace's: whether they ride the torso's bounce in phase) - the
+        // third-person twins' and the first-person pieces'.
+        if (chest >= 0) {
             BodyDebug::Snapshot& info = BodyDebug::Info();
-            info.TwinChestY = (pieceWorld * glm::vec4(IK::Position(globals[chest]), 1.0f)).y;
+            float& chestY = firstPersonView ? info.FpChestY : info.TwinChestY;
+            float* rawY = firstPersonView ? info.FpShoulderRawY : info.TwinShoulderRawY;
+            float* drawnY = firstPersonView ? info.FpShoulderY : info.TwinShoulderY;
+            chestY = (pieceWorld * glm::vec4(IK::Position(globals[chest]), 1.0f)).y;
             for (int s = 0; s < 2; ++s)
                 if (const int u = m.NodeIndex(Bone(kSides[s].Upper)); u >= 0) {
-                    info.TwinShoulderRawY[s] = ownShoulder[s].y;
-                    info.TwinShoulderY[s] = (pieceWorld * glm::vec4(IK::Position(globals[u]), 1.0f)).y;
+                    rawY[s] = ownShoulder[s].y;
+                    drawnY[s] = (pieceWorld * glm::vec4(IK::Position(globals[u]), 1.0f)).y;
                 }
-            info.TwinShoulderValid = true;
+            (firstPersonView ? info.FpShoulderValid : info.TwinShoulderValid) = true;
         }
         m.ApplyLocalPose(pose);
 

@@ -30,15 +30,17 @@ void TestCombosMatch() {
 
 void TestCombosCells() {
     const std::vector<std::string> ak = Combos::CellIds("", "");
-    CHECK(ak.size() == 121); // 13 actions (fire_hold: full auto) x 8 states, 2 swaps; + 3 changes x (reload_tac, aim_in, the first swap)
+    CHECK(ak.size() == 239); // 14 rows (13 actions, fire_hold: full auto, and 2 swaps) x 16 states; + 5 changes x (reload_tac, aim_in, the first swap)
     CHECK(Combos::CellIds("ak", "") == ak);
     CHECK(!ak.empty() && ak.front() == "ak/hold/idle"); // state by state, the hold row first
     CHECK(Has(ak, "ak/fire_hold/sprint") && Has(ak, "ak/swap_870/jog") && Has(ak, "ak/swap_rev/jog"));
     CHECK(Has(ak, "ak/swap_870/idle>crouch") && !Has(ak, "ak/swap_rev/idle>crouch")); // the change: the first swap only
     CHECK(Has(ak, "ak/reload_tac/walk>idle") && !Has(ak, "ak/reload_empty/walk>idle"));
+    CHECK(Has(ak, "ak/fire/jog_strafe_l") && Has(ak, "ak/reload_tac/idle>jog") && !Has(ak, "ak/fire/idle>jog"));
     CHECK(std::none_of(ak.begin(), ak.end(), [](const std::string& id) { return id.rfind("ak/", 0) != 0; }));
     // Every hold row comes before the other rows of its state.
-    for (const char* state : {"/idle", "/walk", "/jog", "/sprint", "/crouch_idle", "/crouch_walk", "/turn", "/jump"}) {
+    for (const char* state : {"/idle", "/walk", "/jog", "/sprint", "/crouch_idle", "/crouch_walk", "/turn", "/jump", "/strafe_l", "/strafe_r",
+                              "/back", "/jog_strafe_l", "/jog_strafe_r", "/crouch_strafe", "/walk_turn", "/jog_turn"}) {
         size_t hold = ak.size(), first = ak.size();
         for (size_t i = 0; i < ak.size(); ++i) {
             const bool ofState = ak[i].size() > std::string(state).size() && ak[i].compare(ak[i].size() - std::string(state).size(), std::string::npos, state) == 0;
@@ -49,12 +51,12 @@ void TestCombosCells() {
         CHECK(hold < first);
     }
     const std::vector<std::string> rev = Combos::CellIds("rev", "");
-    CHECK(rev.size() == 113); // no full auto: 8 fewer
+    CHECK(rev.size() == 223); // no full auto: 16 fewer
     CHECK(!Has(rev, "rev/fire_hold/idle") && Has(rev, "rev/swap_ak/idle") && Has(rev, "rev/swap_870/idle"));
-    CHECK(Combos::CellIds("ak, rev", "").size() == 121 + 113);
-    CHECK(Combos::CellIds("ak,nope", "").size() == 121); // an unknown weapon is skipped
+    CHECK(Combos::CellIds("ak, rev", "").size() == 239 + 223);
+    CHECK(Combos::CellIds("ak,nope", "").size() == 239); // an unknown weapon is skipped
     const std::vector<std::string> some = Combos::CellIds("ak,870", "*/reload_tac/walk, ak/melee/*");
-    CHECK(some.size() == 2 + 8);
+    CHECK(some.size() == 2 + 16);
     CHECK(Has(some, "ak/reload_tac/walk") && Has(some, "870/reload_tac/walk") && Has(some, "ak/melee/jump"));
     CHECK(Combos::CellIds("ak", "nothing/like/this").empty());
 }
