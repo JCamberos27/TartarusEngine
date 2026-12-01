@@ -1112,6 +1112,30 @@
     "releaseStart": -40.0,
     "releaseEnd": -70.0
   },
+  "thirdPersonStow": {
+    "enabled": true,
+    "bone": "spine_03",
+    "position": [
+      -0.059,
+      0.118,
+      -0.2
+    ],
+    "rotation": [
+      60.0,
+      90.0,
+      180.0
+    ],
+    "grabOffset": [
+      0.045,
+      0.004,
+      -0.135
+    ],
+    "reach": 0.38,
+    "bring": 0.9,
+    "stow": 0.95,
+    "release": 0.45,
+    "support": 0.3
+  },
   "viewRotation": [
     0.0,
     180.0,

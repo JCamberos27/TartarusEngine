@@ -355,6 +355,12 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         // The world body's rig: this frame's, as the presentation just placed it (no camera bob, Body Motion's whole trail).
         firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection(),
                                               firstPersonPresentation.WorldBobCorrection());
+        // The gun's place on the world body, and where its draw or holster is (the world hand carries it between the two).
+        {
+            FirstPersonStowInput stow;
+            firstPersonPresentation.StowInput(stow);
+            firstPersonBody.SetStowInput(stow);
+        }
         firstPersonBody.ArmsLateUpdate(world, firstPersonPresentation.ArmsEntity(),
                                        firstPersonPresentation.ViewModelFov(), gameDt, &player.Cam,
                                        firstPersonPresentation.ThirdPersonGunCorrection(),
@@ -363,7 +369,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             glm::mat4 holdingHand(1.0f);
             const bool haveHolding = haveAnchor && firstPersonBody.BoneWorldMatrix(world, handAnchor.Hand, holdingHand);
             firstPersonPresentation.PlaceWorldWeapon(world, firstPersonBody.SplitPoses(), firstPersonBody.WorldGunDelta(),
-                                                     haveHolding ? &holdingHand : nullptr);
+                                                     haveHolding ? &holdingHand : nullptr, firstPersonBody.WorldGunInHand());
+            firstPersonPresentation.PlaceStowedGuns(world, firstPersonBody, firstPersonBody.SplitPoses());
         }
         if (weaponLab) weaponLab->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
         if (npcTest) npcTest->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);

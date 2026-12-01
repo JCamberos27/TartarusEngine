@@ -641,7 +641,14 @@ void NpcTest::CombosAfter(NpcDirector& npcs, const Player& player) {
     const glm::vec3 front(std::cos(yaw), 0.0f, std::sin(yaw)), up(0.0f, 1.0f, 0.0f);
     const glm::vec3 right = glm::normalize(glm::cross(front, up));
     // TARTARUS_COMBOS_CAM=close: on the chest and the gun from 1 m (small moves of the hands and the gun read).
-    static const bool close = Env::IsSet(Env::Var::CombosCam) && Env::Str(Env::Var::CombosCam) == "close";
+    static const std::string cam = Env::IsSet(Env::Var::CombosCam) ? Env::Str(Env::Var::CombosCam) : std::string();
+    static const bool close = cam == "close";
+    // TARTARUS_COMBOS_CAM=back: the whole body from behind, a little to its right (a gun slung on the back, the reach for it).
+    if (cam == "back") {
+        m_CamPos = feet - front * 1.35f + right * 0.3f + up * 1.45f;
+        LookAt(feet + up * 1.2f);
+        return;
+    }
     if (close) {
         m_CamPos = feet + front * 0.85f + right * 0.55f + up * 1.45f;
         LookAt(feet + up * 1.25f);

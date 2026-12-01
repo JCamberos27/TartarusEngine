@@ -570,6 +570,45 @@ void TestSprintTransitionWalk() {
         CHECK(AnimatorLayerWeight(c, ac, 2) == 0);
     }
 }
+// The gun's place on the world body (FirstPersonStowSettings, "thirdPersonStow"): off unless the file has one, read and
+// clamped, written back; the three shipped weapons have theirs (the rifle and the shotgun on the back, the revolver on the hip).
+void TestThirdPersonStow() {
+    FirstPersonAnimationSet set;
+    std::string error;
+    CHECK(FirstPersonAnimationSet::FromJsonString(R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller"})", set, &error));
+    CHECK(!set.Stow.Enabled);
+    CHECK(set.ToJsonString().find("thirdPersonStow") == std::string::npos);
+    CHECK(FirstPersonAnimationSet::FromJsonString(
+        R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller",
+            "thirdPersonStow":{"bone":"pelvis","position":[-0.19,-0.08,0.0],"rotation":[90,0,0],"grabOffset":[0,0.05,-0.1],
+                               "reach":0.3,"bring":0.2,"stow":7,"release":0.4,"support":0.3}})", set, &error));
+    CHECK(set.Stow.Enabled && set.Stow.Bone == "pelvis");
+    CHECK(std::abs(set.Stow.Position.x + 0.19f) < 1e-6f && std::abs(set.Stow.Rotation.x - 90.0f) < 1e-5f);
+    CHECK(std::abs(set.Stow.GrabOffset.z + 0.1f) < 1e-6f);
+    CHECK(std::abs(set.Stow.Bring - 0.35f) < 1e-5f); // never before the hand has it (Reach + 0.05 s)
+    CHECK(set.Stow.Stow == 1.0f);                    // inside the holster
+    FirstPersonAnimationSet back;
+    CHECK(FirstPersonAnimationSet::FromJsonString(set.ToJsonString(), back, &error));
+    CHECK(back.Stow.Enabled && back.Stow.Bone == "pelvis" && std::abs(back.Stow.Release - 0.4f) < 1e-5f);
+    CHECK(std::abs(back.Stow.Position.y + 0.08f) < 1e-6f && std::abs(back.Stow.Support - 0.3f) < 1e-5f);
+    CHECK(!FirstPersonAnimationSet::FromJsonString(
+        R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller","thirdPersonStow":{"position":[0,"x",0]}})", set, &error));
+
+    const std::pair<const char*, const char*> shipped[] = {{"assets/Weapons/AKS74U/AKS74U.fpsanim", "spine_03"},
+                                                           {"assets/Weapons/Remington870/Remington870.fpsanim", "spine_03"},
+                                                           {"assets/Weapons/Revolver38/Revolver38.fpsanim", "pelvis"}};
+    for (const auto& [rel, bone] : shipped) {
+        const std::string path = ProjectPaths::Resolve(rel);
+        if (!std::filesystem::exists(path)) {
+            UnitTestSupport::Skip("no " + path);
+            continue;
+        }
+        FirstPersonAnimationSet w;
+        CHECK(FirstPersonAnimationSet::LoadFile(path, w, &error));
+        CHECK(w.Stow.Enabled && w.Stow.Bone == bone);
+        CHECK(w.Stow.Reach < w.Stow.Bring && w.Stow.Stow <= 1.0f);
+    }
+}
 void TestFirstPersonShotgunSet() {
     using G = FirstPersonWeaponGameplay;
     FirstPersonAnimationSet set;
@@ -2064,6 +2103,7 @@ void RegisterFirstPersonWeaponsTests(UnitTestSupport::TestList& tests) {
         {"FirstPersonHandAnchor", TestFirstPersonHandAnchor},
         {"WeaponJankMeter", TestWeaponJankMeter},
         {"ThirdPersonArmsTrack", TestThirdPersonArmsTrack},
+        {"ThirdPersonStow", TestThirdPersonStow},
         {"RemingtonController", TestRemingtonController},
         {"Weapon controllers: trigger and one-shot actions", TestWeaponControllersTriggerAndActions},
         {"Revolver38Assets", TestRevolver38Assets},
