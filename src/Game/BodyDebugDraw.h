@@ -17,6 +17,7 @@ struct Snapshot {
     std::string AnimatorState;
     float StateTime = 0.0f;       // normalized time in the driver's current state
     bool Turning = false;
+    bool CatchUp = false; // MM Body Catch-Up on (FirstPersonBodyComponent::MmBodyCatchUp): standing, the view is never held back
     float ViewOffsetDeg = 0.0f;   // the view's angle off the body's heading (+ = to the left)
     float TwistDeg = 0.0f;        // the chest's twist toward the view
     bool Still = false;

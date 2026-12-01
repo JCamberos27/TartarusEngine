@@ -189,6 +189,10 @@ public:
         // ... and of the move's own style (MotionLabel::Style; a stop's frames are its cruise's): with no style asked for once
         // still, a walk's stop played a jog strafe's stop - the jog's fists up and a shuffle.
         bool QuickStopStyle = true;
+        // The body catching up (Input::CatchUp): turning on the spot, the turn clip plays up to this many times its speed while
+        // the simulation facing turns faster than the clip does - the feet step round faster rather than the heading being
+        // pulled round over them (the pull's turn is the slide). 1: off.
+        float TurnCatchUpWarp = 1.6f;
     };
     struct Input {
         float Dt = 0.0f;
@@ -201,6 +205,9 @@ public:
         float JumpSpeed = 5.5f, Gravity = -18.0f;
         float TurnThreshold = 0.0f; // radians: standing still, the heading holds within this of the view (0: always faces it)
         float TurnEndAngle = 0.0f;  // radians: a turn on the spot ends this close to the view
+        // The body catches up (FirstPersonBodyComponent::MmBodyCatchUp): standing, the view is never held back, so a turn on
+        // the spot can trail it further than the turn clips turn - they play faster to meet it (Settings::TurnCatchUpWarp).
+        bool CatchUp = false;
         float VelocityHalflife = 0.2f; // s: how the capsule's speed follows the wish (the predictor's spring)
         // The capsule's own law, when it has one (TrajectoryParams::CapsuleLaw): the predictor eases the velocity as the
         // capsule does - time constants up to speed / down from it (s; 0 = at once), the arrive and stop snaps (m/s), each

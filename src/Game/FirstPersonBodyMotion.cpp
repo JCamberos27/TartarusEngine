@@ -791,6 +791,7 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         c.CrouchBlendTime = MmTune("CrouchBlendTime", c.CrouchBlendTime);
         c.QuickStopSeconds = MmTune("QuickStopSeconds", c.QuickStopSeconds);
         c.QuickStopStyle = MmTune("QuickStopStyle", c.QuickStopStyle ? 1.0f : 0.0f) != 0.0f;
+        c.TurnCatchUpWarp = MmTune("TurnCatchUpWarp", c.TurnCatchUpWarp);
         static const char* const kW[MotionFeature::GroupCount] = {"W.FootPos", "W.FootVel", "W.PelvisVel", "W.TrajPos", "W.TrajDir"};
         const MotionSearchParams defaults;
         for (int g = 0; g < MotionFeature::GroupCount; ++g) m_GroupWeight[g] = MmTune(kW[g], defaults.GroupWeight[g]);
@@ -997,6 +998,13 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
     m_AnimSpeed = RootSpeed(db, m_Matcher.Frame());
     float rate = 1.0f;
     if (m_AnimSpeed > 0.3f && m_CapsuleSpeed > 0.3f) rate = std::clamp(m_CapsuleSpeed / m_AnimSpeed, Config.MinWarp, Config.MaxWarp);
+    // The body catching up, turning on the spot: the turn clip plays as fast as the simulation facing turns (up to
+    // TurnCatchUpWarp) - the clip turning the way the facing does, and turning at all (a clip turning under 20 deg/s isn't a turn).
+    if (in.CatchUp && m_Still && m_Turning && m_Air == Air::None && in.Grounded && Config.TurnCatchUpWarp > 1.0f) {
+        const float clipRate = RootYawRate(db, m_Matcher.Frame());
+        if (std::fabs(clipRate) > 20.0f * kPi / 180.0f && clipRate * m_SimYawRate > 0.0f)
+            rate = std::clamp(std::fabs(m_SimYawRate) / std::fabs(clipRate), 1.0f, Config.TurnCatchUpWarp);
+    }
     m_WarpRate += (rate - m_WarpRate) * Toward(dt, 0.08f);
     m_Matcher.SearchParams = params;
     m_Matcher.ForcedPoseWeight = Config.ForcedPoseWeight;

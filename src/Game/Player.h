@@ -110,6 +110,9 @@ public:
     // gaps": the sprint).
     bool ScriptRun = false;
     bool ScriptJump = false;   // ... and a Jump press (this frame)
+    // A script's look turn for the next Update (yaw, degrees): taken as a mouse turn is - through MaxYawRate and the camera's
+    // clamps - then cleared. (Setting Cam.Yaw directly skips those clamps.)
+    float ScriptLookYaw = 0.0f;
     // Out, per Update: the input it read (the move axes and keys, scripted or not) and the look it ended with, before the
     // weapon's kick goes back on - what a saved moment replays (the animation debug overlay's Ctrl+F10, --npc-test animreplay).
     struct InputRead {
@@ -135,4 +138,8 @@ glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& targ
 float PlayerGaitSpeed(const Player::DirectionalSpeeds& s, const glm::vec2& local, int gait);
 
 // Sprint travel follows input speed in every direction, independent of clip root distance.
+// The view's yaw (Camera::Yaw degrees) after a look turn from `before` to `wanted`, with a body turning on the spot behind it
+// (Player::MaxYawRate): free within `freeRange` degrees of `center`, and back toward it; past that the view goes on at most
+// `maxRate` degrees a second. `dropped` (out) is the turn held back (degrees). maxRate <= 0: `wanted`, nothing dropped.
+float PlayerLimitYaw(float before, float wanted, float center, float freeRange, float maxRate, float dt, float& dropped);
 glm::vec3 PlayerMovementTarget(const glm::vec3& wish, const glm::vec3& rootVelocity, float rootWeight, bool sprint);

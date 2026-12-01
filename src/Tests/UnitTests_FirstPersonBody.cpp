@@ -364,6 +364,46 @@ void TestBlendTree2D() {
 
 // The player's clothing around the camera (#480): its Near Hide survives the per-frame refresh and reaches
 // the shoulders to the sides, and a garment's collar is found by where it sits in the bind pose.
+// Standing still, a fast mouse flick (180 deg in 0.15 s: 9 frames at 60 Hz) through Player::Update's look input, under the
+// limit the body sets (FirstPersonBodyStandingYawLimit: the turn clips' ~99 deg/s past a 30 deg Turn Threshold, the body still
+// at the flick's start heading). With the body catching up (MM Body Catch-Up) the view turns exactly as the mouse did;
+// without it the view stops at the threshold plus the clips' turn and the rest of the mouse's turn is dropped.
+void TestFirstPersonBodyStandingFlick() {
+    const float dt = 1.0f / 60.0f, threshold = 30.0f, clipRate = 99.0f;
+    CHECK(FirstPersonBodyStandingYawLimit(false, true, threshold, clipRate, 0.0f) == clipRate);
+    CHECK(FirstPersonBodyStandingYawLimit(false, true, threshold, clipRate, 60.0f) == 60.0f); // Max Turn Rate, under the clips'
+    CHECK(FirstPersonBodyStandingYawLimit(true, true, threshold, clipRate, 0.0f) == 0.0f);   // catching up: no limit
+    CHECK(FirstPersonBodyStandingYawLimit(false, false, threshold, clipRate, 0.0f) == 0.0f); // moving
+    CHECK(FirstPersonBodyStandingYawLimit(false, true, 0.0f, clipRate, 0.0f) == 0.0f);       // no Turn Threshold
+    float dropped = 0.0f;
+    auto flick = [&](bool catchUp) {
+        Player p;
+        p.ScriptedMove = true;
+        p.Cam.Yaw = 90.0f;
+        float sent = 0.0f, turned = 0.0f;
+        dropped = 0.0f;
+        for (int i = 1; i <= 30; ++i) {
+            const float u = std::min(1.0f, i / 9.0f), want = 180.0f * u * u * (3.0f - 2.0f * u);
+            p.MaxYawRate = FirstPersonBodyStandingYawLimit(catchUp, true, threshold, clipRate, 0.0f);
+            p.YawFreeCenter = 90.0f;
+            p.YawFreeRange = threshold;
+            p.ScriptLookYaw = want - sent;
+            sent = want;
+            const float before = p.Cam.Yaw;
+            p.Update(dt, false);
+            turned += std::remainder(p.Cam.Yaw - before, 360.0f);
+            dropped += p.YawDropped;
+            CHECK(p.ScriptLookYaw == 0.0f); // taken once
+        }
+        return turned;
+    };
+    const float on = flick(true);
+    CHECK(std::abs(on - 180.0f) < 1e-3f && dropped == 0.0f);
+    const float off = flick(false);
+    std::printf("  [StandingFlick] mouse 180 deg: catch-up on, the view turns %.2f deg; off, %.2f deg (%.2f dropped)\n", on, off, dropped);
+    CHECK(off > threshold && off <= threshold + clipRate * 9.0f * dt + 1e-3f && std::abs(off + dropped - 180.0f) < 1e-2f);
+}
+
 void TestFirstPersonBodyClothingHide() {
     auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
     // The body keeps the component's Near Hide; clothing at least Clothing Near Hide - never less than the body's.
@@ -647,6 +687,7 @@ void RegisterFirstPersonBodyTests(UnitTestSupport::TestList& tests) {
         {"FirstPersonBodyBoneMap", TestFirstPersonBodyBoneMap},
         {"FirstPersonBodyTuning", TestFirstPersonBodyTuning},
         {"BlendTree2D", TestBlendTree2D},
+        {"FirstPersonBodyStandingFlick", TestFirstPersonBodyStandingFlick},
         {"FirstPersonBodyClothingHide", TestFirstPersonBodyClothingHide},
         {"FirstPersonBodyValidate", TestFirstPersonBodyValidate},
         {"FirstPersonBodyLookOnlyKeepsTwins", TestFirstPersonBodyLookOnlyKeepsTwins},
