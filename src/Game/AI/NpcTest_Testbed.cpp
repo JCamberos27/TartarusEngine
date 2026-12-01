@@ -73,6 +73,8 @@ struct TbLeg {
     // JumpEvery s (0: none).
     glm::vec2 Move2 = glm::vec2(0.0f);
     float AltPeriod = 0.0f, CrouchPeriod = 0.0f, JumpEvery = 0.0f;
+    // M: an armed leg measured as part A's are (the hands on the gun, the world body's bend): part A runs unarmed in mmplayer.
+    bool ArmedProbe = false;
     bool Moving() const { return Move.x != 0.0f || Move.y != 0.0f; }
 };
 // Part M (--npc-test mmplayer only): motion matching's own legs, behind the lane's start (z < 0: open ground).
@@ -109,6 +111,15 @@ TbLeg TbMWander(const char* name, float seconds, bool sprint, float wanderYaw, f
     TbLeg l = TbM(name, seconds, {0, 1}, sprint, false, 90.0f);
     l.WanderYaw = wanderYaw;
     l.WanderPitch = wanderPitch;
+    return l;
+}
+// An armed leg of part M, measured as part A's are: the hands on the gun and the world body's bend.
+TbLeg TbMArmed(const char* name, float seconds, glm::vec2 move, bool sprint, bool crouch, float pitch, bool aim = false) {
+    TbLeg l = TbM(name, seconds, move, sprint, crouch, 90.0f);
+    l.Pitch = pitch;
+    l.Aim = aim;
+    l.Equip = 1;
+    l.ArmedProbe = true;
     return l;
 }
 TbLeg TbMFlick(const char* name, float seconds, bool sprint, float yaw, float flickAt) {
@@ -277,6 +288,20 @@ const TbLeg kTb[] = {
     // ... and armed with the view wandering as a player's mouse does walking on (yaw +-8 deg, pitch +-5).
     [] { TbLeg l = TbM("M settle for long walk glancing", 1.5f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart); l.Equip = 1; return l; }(),
     [] { TbLeg l = TbMWander("M walk long glancing", 8.0f, false, 8.0f, 5.0f); l.Equip = 1; return l; }(),
+    // Armed on motion matching (part A's armed checks, which mmplayer runs unarmed): the hands on the gun walking, jogging,
+    // strafing and crouched, and the world body's bend looking down. Last in the course, so no earlier leg's start moves.
+    [] { TbLeg l = TbM("M settle armed", 1.5f, {0, 0}, false, false, 90.0f, 0.0f, -1.0f, true, kMStart); l.Equip = 1; return l; }(),
+    TbMArmed("M armed walk", 3.0f, {0, 1}, false, false, -3.0f),
+    TbMArmed("M armed jog", 3.0f, {0, 1}, true, false, -3.0f),
+    TbMArmed("M armed strafe right (walk)", 2.5f, {1, 0}, false, false, -3.0f),
+    TbMArmed("M armed strafe left (walk)", 2.5f, {-1, 0}, false, false, -3.0f),
+    TbMArmed("M armed crouch walk", 2.5f, {0, 1}, false, true, -3.0f),
+    TbMArmed("M armed stop", 1.5f, {0, 0}, false, false, -3.0f),
+    TbMArmed("M armed look down standing", 2.5f, {0, 0}, false, false, -80.0f),
+    TbMArmed("M armed walk looking down", 2.5f, {0, 1}, false, false, -75.0f),
+    TbMArmed("M armed crouch looking down", 3.0f, {0, 0}, false, true, -80.0f),
+    TbMArmed("M armed stand up", 1.0f, {0, 0}, false, false, -3.0f),
+    TbMArmed("M armed aim looking down", 2.5f, {0, 0}, false, false, -80.0f, true),
     [] { TbLeg l = TbM("M holster after long walk", 1.5f, {0, 0}, false, false, 90.0f); l.Equip = 0; return l; }(),
     // S (mmstress): the motion matching player under abuse.
     TbS("S settle", 1.0f, {0, 0}, false, 90.0f, true, kMStart),
@@ -314,7 +339,7 @@ const TbLeg kTb[] = {
 };
 constexpr int kTbCount = (int)(sizeof(kTb) / sizeof(kTb[0]));
 constexpr int kWatchLeg = kTbCount - 1;
-constexpr int kTbMaxLegs = 160; // the per-leg arrays
+constexpr int kTbMaxLegs = 176; // the per-leg arrays
 static_assert(kTbCount <= kTbMaxLegs, "per-leg arrays");
 constexpr float kNpcBudget = 40.0f; // seconds the dummies' part may take
 
@@ -927,7 +952,7 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
         }
         s.CamRelMax = std::max(s.CamRelMax, camRelY);
         // Armed through the walk, the jog and the corner peek: both bodies' hands on their guns.
-        if (((L.Of == TbPart::A && L.Moving()) || L.Aim) && bd.ArmsWeight > 0.99f) {
+        if ((((L.Of == TbPart::A || L.ArmedProbe) && L.Moving()) || L.Aim) && bd.ArmsWeight > 0.99f) {
             ++s.HandFrames;
             s.HandGapMax = std::max({s.HandGapMax, bd.HandGap[0], bd.HandGap[1]});
             s.PieceGapMax = std::max(s.PieceGapMax, bd.PieceHandGap);
@@ -936,7 +961,7 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                 s.TwinGapMax = std::max({s.TwinGapMax, bd.TwinHandGap[0], bd.TwinHandGap[1]});
             }
         }
-        if (L.Of == TbPart::A && R.Into >= 1.0f && bd.ArmsWeight > 0.99f) {
+        if ((L.Of == TbPart::A || L.ArmedProbe) && R.Into >= 1.0f && bd.ArmsWeight > 0.99f) {
             ++s.BendFrames;
             s.TwinBendMax = std::max(s.TwinBendMax, bd.TwinBendDeg);
         }
@@ -1069,8 +1094,10 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                         std::sqrt(s.KickJ2 / n) * 1000.0, s.KickJMax * 1000.0f, std::sqrt(s.EyeJ2 / n) * 1000.0, s.EyeJMax * 1000.0f);
         }
         }
-        // A, B: armed, the player's hands on the rig's (< 1 cm) and the world twin's on the world gun's grip (< 2 cm).
-        for (const char* name : {"A walk", "A jog", "B aim (corner peek)"}) {
+        // A, B (and M's armed legs, mmplayer's armed motion matching): armed, the player's hands on the rig's (< 1 cm) and the
+        // world twin's on the world gun's grip (< 2 cm).
+        for (const char* name : {"A walk", "A jog", "B aim (corner peek)", "M armed walk", "M armed jog", "M armed strafe right (walk)",
+                                 "M armed strafe left (walk)", "M armed crouch walk", "M armed walk looking down", "M armed aim looking down"}) {
             if (!TbPartOn(name[0])) continue;
             const TestbedRun::LegStats& s = R.Legs[legIndex(name)];
             std::printf("[Testbed] %-20s hands (%d armed frames): player %.2f mm, other pieces %.2f mm, world twin %s at worst\n", name,
@@ -1090,11 +1117,20 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
         }
         // A: armed and looking down, the world body bends no more than 1.5x #1304's (13 / 12 / 13 deg; crouched 40, under the old fold): it folded at the
         // waist (28 / 26 / 47 / 27) while its spine took the uncapped aim. (Crouch walking stays out: still 61 deg.)
-        if (TbPartOn('A')) {
-            for (const auto& [name, cap] : {std::make_pair("A look down standing", 19.5f), std::make_pair("A walk looking down", 18.0f),
-                                            std::make_pair("A crouch looking down", 40.0f), std::make_pair("A aim looking down", 19.5f)}) {
+        // mmplayer runs part A unarmed (its references are unarmed): there M's armed legs carry the same limits on motion matching.
+        {
+            const std::pair<const char*, float> kBend[] = {
+                {"A look down standing", 19.5f},   {"A walk looking down", 18.0f},   {"A crouch looking down", 40.0f},
+                {"A aim looking down", 19.5f},     {"M armed look down standing", 19.5f}, {"M armed walk looking down", 18.0f},
+                {"M armed crouch looking down", 40.0f}, {"M armed aim looking down", 19.5f}};
+            for (const auto& [name, cap] : kBend) {
+                if (!TbPartOn(name[0])) continue;
                 const TestbedRun::LegStats& s = R.Legs[legIndex(name)];
-                std::printf("[Testbed] %-22s world body's bend %.1f deg at most (%d armed frames)\n", name, s.TwinBendMax, s.BendFrames);
+                std::printf("[Testbed] %-27s world body's bend %.1f deg at most (%d armed frames)\n", name, s.TwinBendMax, s.BendFrames);
+                if (name[0] == 'A' && s.BendFrames == 0 && TbPartOn('M')) {
+                    skip(std::string(name) + ": the world body's bend armed", "part A armed (mmplayer runs it unarmed; M armed legs check it)");
+                    continue;
+                }
                 Check(s.BendFrames > 20 && s.TwinBendMax <= cap, std::string(name) + ": the world body bends " + std::to_string(s.TwinBendMax) +
                                                                      " deg at most (<= " + std::to_string(cap) + ", " +
                                                                      std::to_string(s.BendFrames) + " armed frames)");
@@ -1353,7 +1389,8 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                                   "proc_cam_off_y,hand_gap_l,hand_gap_r,arms_weight,leg_reach_ok,leg_reach_l,leg_reach_r,weapon_state,"
                                   "npc_stage,npc_yaw,npc_speed,npc_state,piece_hand_gap,twin_hand_gap_l,twin_hand_gap_r,body_eye_x,body_eye_y,body_eye_z,"
                                   "foot_off_l,foot_off_r,step_off,planted_l,planted_r,lock_shift_l,lock_shift_r,reach_free_l,reach_free_r,"
-                                  "clamp_pull_l,clamp_pull_r,anim_h_l,anim_h_r,body_yaw,drawn_lx,drawn_ly,drawn_lz,drawn_rx,drawn_ry,drawn_rz\n");
+                                  "clamp_pull_l,clamp_pull_r,anim_h_l,anim_h_r,body_yaw,drawn_lx,drawn_ly,drawn_lz,drawn_rx,drawn_ry,drawn_rz,"
+                                  "pelvis_h,twin_sh_ok,twin_chest_y,twin_sh_raw_l_y,twin_sh_raw_r_y,twin_sh_l_y,twin_sh_r_y\n");
     }
     if (R.Trace) {
         float npcYaw = 0.0f, npcSpeed = 0.0f;
@@ -1370,10 +1407,13 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                      bodyEye.z);
         // The foot IK behind the leg checks: each foot's ground off the body's base, the body's off the capsule's, the lock
         // (planted, how far it moves the foot), the reach asked without the lock, the clamp's pull, the clip's foot height.
-        std::fprintf(R.Trace, "%.5f,%.5f,%.5f,%d,%d,%.5f,%.5f,%.4f,%.4f,%.5f,%.5f,%.4f,%.4f,%.2f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n", bd.FootOffset[0], bd.FootOffset[1], bd.StepOffset,
+        std::fprintf(R.Trace, "%.5f,%.5f,%.5f,%d,%d,%.5f,%.5f,%.4f,%.4f,%.5f,%.5f,%.4f,%.4f,%.2f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,", bd.FootOffset[0], bd.FootOffset[1], bd.StepOffset,
                      (int)bd.FootPlanted[0], (int)bd.FootPlanted[1], bd.LockShift[0], bd.LockShift[1], bd.ReachFree[0], bd.ReachFree[1],
                      bd.ClampPull[0], bd.ClampPull[1], bd.AnimHeight[0], bd.AnimHeight[1], bd.BodyYawDeg,
                      bd.DrawnFoot[0].x, bd.DrawnFoot[0].y, bd.DrawnFoot[0].z, bd.DrawnFoot[1].x, bd.DrawnFoot[1].y, bd.DrawnFoot[1].z);
+        // The third-person body's shoulders against its chest (D-013: the shoulders' bounce against the torso's).
+        std::fprintf(R.Trace, "%.5f,%d,%.5f,%.5f,%.5f,%.5f,%.5f\n", bd.PelvisHeight, (int)bd.TwinShoulderValid, bd.TwinChestY,
+                     bd.TwinShoulderRawY[0], bd.TwinShoulderRawY[1], bd.TwinShoulderY[0], bd.TwinShoulderY[1]);
     }
 
     // --- the Scene view: off the player's front quarter on its legs; side on to the standing dummy for E and F ---
