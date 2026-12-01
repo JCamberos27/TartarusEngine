@@ -48,6 +48,21 @@ struct FirstPersonWorldGunInput {
     float Action = 0.0f;           // 0..1: a reload / inspect / mag check / melee off the sights - the world gun takes less of the view pitch
 };
 
+// The gun's place on the world body while it isn't in hand (FirstPersonPresentation::StowInput, the weapon's
+// "thirdPersonStow"), and where the weapon's draw or holster is: the world twins' right hand reaches to it and carries the
+// gun between it and the hold (ArmsLateUpdate). First person is untouched.
+struct FirstPersonStowInput {
+    bool Active = false;            // the gun in hand has a place on the body
+    std::string Bone;               // the body bone it rides (a standard name)
+    glm::mat4 GunOnBone{1.0f};      // the gun model's frame in the bone's socket frame (StowFrame), rigid
+    glm::vec3 GrabOffset{0.0f};     // where the hand takes it, off its grip, in the gun model's frame (m)
+    glm::mat4 GunFrame{1.0f};       // the first-person gun model's frame (world, rigid): the world gun's delta is taken off it
+    enum class Phase { Held, Draw, Holster, Holstered };
+    Phase State = Phase::Held;      // the weapon controller's base state, as far as the stow goes
+    float T = 0.0f;                 // ... and its normalized time
+    float Reach = 0.3f, Bring = 0.85f, Stow = 0.9f, Release = 0.35f, Support = 0.3f; // FirstPersonStowSettings
+};
+
 // The weapon's hand anchor (FirstPersonPresentation::HandAnchor), for the world body: the free hand's trip off the gun
 // - the pouch, the shells - goes where it is on the body rather than with the gun.
 struct FirstPersonHandAnchor {
@@ -186,6 +201,13 @@ public:
     // split.
     const glm::mat4& WorldGunDelta() const { return m_WorldGunDelta; }
     float TwinHandGap(int side) const { return m_TwinHandGap[side & 1]; }
+    // The stow (FirstPersonStowInput): set before ArmsLateUpdate. Whether the world gun is in the world hand this frame
+    // (false: on the body, where the presentation's stowed copy shows it).
+    void SetStowInput(const FirstPersonStowInput& in) { m_Stow = in; }
+    bool WorldGunInHand() const { return m_StowGunInHand; }
+    // A body bone's socket frame (world, rigid): the bone's place, the body's model axes turned as the bone has turned from
+    // its bind pose. The world twins' when poses are split.
+    bool StowFrame(const World& world, const std::string& standard, glm::mat4& out) const;
 
     // A standard bone's world position as last posed - from the arms
     // piece when it has the bone (the arms after ArmsLateUpdate), else the driver. The world twins' (what every
@@ -400,6 +422,18 @@ private:
     FirstPersonArmTwist m_ArmTwist;
     void ArmTwist(const std::vector<std::shared_ptr<Model>>& models);
     glm::mat4 m_WorldGunDelta{1.0f};
+    // The stow (ArmsLateUpdate): what the world twins' right hand is doing with a gun that has a place on the body.
+    enum class StowPhase { Held, Reach, Bring, Carry, Release, Stowed };
+    FirstPersonStowInput m_Stow;
+    StowPhase m_StowPhase = StowPhase::Held;
+    bool m_StowGunInHand = true;
+    float m_StowClock = 0.0f;                // seconds into the release
+    glm::mat4 m_StowRel{1.0f};               // the right hand on the gun when it takes it (or starts to put it away), gun frame
+    glm::mat4 m_StowFrom{1.0f};              // the right hand's target as a reach began (driver model space) ...
+    float m_StowFromWeight = 0.0f;           // ... and its weight then
+    glm::mat4 m_StowLast{1.0f};              // the right hand's stow target last frame (driver model space) ...
+    float m_StowLastWeight = 0.0f;           // ... and its weight (0: none)
+    mutable std::map<std::pair<const Model*, int>, glm::quat> m_BindRotation; // StowFrame: a bone's bind rotation (model space)
     // The twins' own Arm Steadiness / elbow state (the pieces' is m_ShoulderAnchor ... m_ElbowAim).
     glm::vec3 m_WorldShoulderAnchor[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
     bool m_WorldHaveShoulderAnchor[2] = {false, false};

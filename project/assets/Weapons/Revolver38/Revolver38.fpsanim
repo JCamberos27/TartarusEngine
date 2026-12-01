@@ -1125,6 +1125,30 @@
     "releaseStart": -40.0,
     "releaseEnd": -70.0
   },
+  "thirdPersonStow": {
+    "enabled": true,
+    "bone": "pelvis",
+    "position": [
+      -0.19,
+      -0.083,
+      0.003
+    ],
+    "rotation": [
+      90.0,
+      0.0,
+      0.0
+    ],
+    "grabOffset": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "reach": 0.3,
+    "bring": 0.75,
+    "stow": 0.95,
+    "release": 0.4,
+    "support": 0.3
+  },
   "viewRotation": [
     0.0,
     180.0,

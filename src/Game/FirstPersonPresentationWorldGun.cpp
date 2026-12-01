@@ -188,7 +188,7 @@ bool FirstPersonPresentation::WorldGunInput(FirstPersonWorldGunInput& out) const
     return true;
 }
 void FirstPersonPresentation::PlaceWorldWeapon(World& world, bool split, const glm::mat4& worldFromFirstPerson,
-                                               const glm::mat4* holdingHand) {
+                                               const glm::mat4* holdingHand, bool inHand) {
     auto& reg = world.Registry;
     // The free hand's grip at rest (weapon space), for HandAnchor's Off.
     if (const std::string& st = CurrentState(); !HoldsOnBody() && (st == "Idle" || st == "Walk" || st == "Aim"))
@@ -239,14 +239,117 @@ void FirstPersonPresentation::PlaceWorldWeapon(World& world, bool split, const g
     if (m_WorldWeaponModel) PoseWorldWeapon(world, holdingHand);
     if (reg.valid(m_WeaponParticles) && reg.valid(m_WorldWeaponParticles))
         reg.get<TransformComponent>(m_WorldWeaponParticles) = reg.get<TransformComponent>(m_WeaponParticles);
-    // Hidden (holstered, unarmed) with the first-person gun.
-    const bool hidden = reg.any_of<InactiveTag, DeactivatedTag>(m_Weapon);
+    // Hidden (holstered, unarmed) with the first-person gun - and, for a gun with a place on the body, whenever the world
+    // body has it there (its stowed copy shows it: PlaceStowedGuns).
+    const bool hidden = reg.any_of<InactiveTag, DeactivatedTag>(m_Weapon) || (m_Set.Stow.Enabled && !inHand);
     if (hidden != reg.all_of<DeactivatedTag>(m_WorldWeapon)) {
         if (hidden) {
             reg.emplace_or_replace<DeactivatedTag>(m_WorldWeapon);
             reg.emplace_or_replace<InactiveTag>(m_WorldWeapon);
         } else {
             reg.remove<DeactivatedTag, InactiveTag>(m_WorldWeapon);
+        }
+    }
+}
+bool FirstPersonPresentation::StowInput(FirstPersonStowInput& out) const {
+    out = FirstPersonStowInput{};
+    const FirstPersonStowSettings& st = m_Set.Stow;
+    const auto* ac = Animator();
+    if (!IsActive() || !st.Enabled || !ac || m_Weapon == entt::null) return false;
+    out.Active = true;
+    out.Bone = st.Bone;
+    out.GunOnBone = glm::translate(glm::mat4(1.0f), st.Position) * glm::mat4_cast(QuaternionFromEulerYXZ(st.Rotation));
+    out.GrabOffset = st.GrabOffset;
+    out.GunFrame = glm::mat4_cast(IK::Rotation(m_WeaponWorld));
+    out.GunFrame[3] = m_WeaponWorld[3];
+    const std::string& state = ac->StateName;
+    using P = FirstPersonStowInput::Phase;
+    out.State = state == "Draw" ? P::Draw : state == "Holster" ? P::Holster : state == "Holstered" ? P::Holstered : P::Held;
+    out.T = std::clamp(ac->StateTime, 0.0f, 1.0f);
+    out.Reach = st.Reach;
+    out.Bring = st.Bring;
+    out.Stow = st.Stow;
+    out.Release = st.Release;
+    out.Support = st.Support;
+    return true;
+}
+void FirstPersonPresentation::DestroyStowedGuns(World& world) {
+    for (StowedGun& g : m_Stowed)
+        if (g.Entity != entt::null && world.Registry.valid(g.Entity)) world.DestroyEntityAndChildren(g.Entity);
+    m_Stowed.clear();
+}
+void FirstPersonPresentation::PlaceStowedGuns(World& world, const FirstPersonBody& body, bool split) {
+    auto& reg = world.Registry;
+    if (!split || !IsActive() || !m_SlotAssets) {
+        DestroyStowedGuns(world);
+        return;
+    }
+    if (m_Stowed.size() != m_SlotSets.size()) {
+        DestroyStowedGuns(world);
+        m_Stowed.resize(m_SlotSets.size());
+    }
+    for (size_t i = 0; i < m_Stowed.size(); ++i) {
+        StowedGun& g = m_Stowed[i];
+        if (!g.Loaded) {
+            g.Loaded = true;
+            FirstPersonAnimationSet set;
+            if (FirstPersonAnimationSet::LoadFile(ProjectPaths::Resolve(m_SlotSets[i]), set, nullptr)) {
+                g.Stow = set.Stow;
+                g.Model = set.WeaponModel;
+                g.Materials = set.WeaponMaterials;
+                g.HiddenBones = set.SpareMagazineBones;
+            }
+        }
+        if (!g.Stow.Enabled || g.Model.empty()) continue;
+        // In the world hand (the slot drawn, the world body holding it): the world copy shows it.
+        const bool inHand = (int)i == m_Slot && body.WorldGunInHand() && m_Weapon != entt::null && reg.valid(m_Weapon) &&
+                            !reg.any_of<InactiveTag, DeactivatedTag>(m_Weapon);
+        glm::mat4 frame(1.0f);
+        const bool placed = !inHand && body.StowFrame(world, g.Stow.Bone, frame);
+        if (g.Entity == entt::null || !reg.valid(g.Entity)) {
+            if (!placed) continue;
+            std::shared_ptr<Model> model = m_SlotAssets->InstantiateModel(ProjectPaths::Resolve(g.Model));
+            if (!model) { g.Stow.Enabled = false; continue; }
+            // Its bind pose, applied (so hidden nodes take): the spare magazine stays in its pouch, out of sight.
+            std::vector<LocalTRS> pose;
+            model->BindLocalPose(pose);
+            model->ApplyLocalPose(pose);
+            std::vector<int> hide;
+            for (const std::string& b : g.HiddenBones)
+                for (int n = 0; n < model->NodeCount(); ++n)
+                    for (int a = n; a >= 0; a = model->NodeParent(a))
+                        if (model->NodeName(a) == b) { hide.push_back(n); break; }
+            if (!hide.empty()) model->SetHiddenNodes(hide);
+            g.Entity = world.CreateModelEntity(model, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(m_Scale),
+                                               "[Runtime] First Person Weapon (stowed)");
+            auto& rc = reg.get<RenderableComponent>(g.Entity);
+            for (const auto& [name, matPath] : g.Materials) {
+                auto mat = m_SlotAssets->LoadMaterial(ProjectPaths::Resolve(matPath));
+                if (!mat || mat->Missing) continue;
+                for (int k = 0; k < rc.ModelRef->MeshCount(); ++k)
+                    if (rc.ModelRef->MeshMaterial(k).Name == name) {
+                        if (k >= (int)rc.Materials.size()) rc.Materials.resize(k + 1);
+                        rc.Materials[k] = mat;
+                    }
+            }
+            rc.CastShadows = RenderableComponent::ShadowCasting::On;
+            rc.ReceiveShadows = true;
+            reg.emplace_or_replace<HiddenFromOwnerTag>(g.Entity); // every view but the player's own
+        }
+        if (placed) {
+            const glm::mat4 gun = frame * glm::translate(glm::mat4(1.0f), g.Stow.Position) *
+                                  glm::mat4_cast(QuaternionFromEulerYXZ(g.Stow.Rotation));
+            world.SetWorldPose(g.Entity, glm::vec3(gun[3]), glm::normalize(IK::Rotation(gun)));
+            reg.get<TransformComponent>(g.Entity).Scale = glm::vec3(m_Scale);
+        }
+        const bool hide = !placed;
+        if (hide != reg.all_of<DeactivatedTag>(g.Entity)) {
+            if (hide) {
+                reg.emplace_or_replace<DeactivatedTag>(g.Entity);
+                reg.emplace_or_replace<InactiveTag>(g.Entity);
+            } else {
+                reg.remove<DeactivatedTag, InactiveTag>(g.Entity);
+            }
         }
     }
 }
