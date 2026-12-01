@@ -81,6 +81,9 @@ class World;
 class NpcTest {
 public:
     explicit NpcTest(const std::string& scenario);
+    ~NpcTest();
+    NpcTest(const NpcTest&) = delete;
+    NpcTest& operator=(const NpcTest&) = delete;
 
     // Before Player::Update: the move keys (ScriptedMove), the view, the trigger.
     void Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector& npcs, PlayerVitals& vitals, float dt);
@@ -268,6 +271,7 @@ private:
     static float CombosSeconds();
     void CombosDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
     void CombosPose(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& weapon, const Camera& cam, float dt);
+    void LegsTrace(const World& world, const FirstPersonBody& body, float dt);
     void CombosAfter(NpcDirector& npcs, const Player& player);
     bool m_BodyReset = false; // TakeBodyReset
     std::int64_t m_MotionSeed = -1; // TakeMotionSeed
@@ -384,6 +388,8 @@ private:
     bool m_CamOrbit = false;
     void LookAt(const glm::vec3& target); // the Scene view at m_CamPos, turned to `target` (m_CamYaw / m_CamPitch, m_HaveCam)
     std::string m_RecordDir, m_TraceDir;
+    std::FILE* m_LegsTrace = nullptr; // testbed / mmplayer: legs.csv, each leg's bones as drawn (AfterPose)
+    int m_LegsFrame = 0;
     bool m_Firing = false;
     float m_FireHold = 0.0f;
     bool m_Reload = false;
