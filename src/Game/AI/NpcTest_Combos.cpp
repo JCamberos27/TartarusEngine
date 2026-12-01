@@ -10,7 +10,9 @@
 //   actions  hold (nothing: the state's own control row), draw, holster, swap_<other>, aim_in, aim_out, fire, fire_hold (the
 //            AK, full auto), reload_tac (half a magazine), reload_empty, inspect, magcheck, melee
 //   states   idle, walk, jog, sprint, crouch_idle, crouch_walk, turn (in place, 90 deg/s), jump (pressed as the action starts),
-//            and a change 0.3 s into the action - idle>walk, walk>idle, idle>crouch - for reload_tac, aim_in and the first swap
+//            strafe_l / strafe_r / back (walking), jog_strafe_l / jog_strafe_r, crouch_strafe (right), walk_turn / jog_turn
+//            (moving on with the view turning 60 deg/s), and a change 0.3 s into the action - idle>walk, walk>idle,
+//            idle>crouch, idle>jog, jog>idle - for reload_tac, aim_in and the first swap
 // TARTARUS_COMBOS_CELLS=<patterns> runs only the cells whose id (weapon/action/state, e.g. ak/reload_tac/walk) matches one of
 // the comma-separated patterns (* wildcards). TARTARUS_COMBOS_CLIPS=<dir>: each flagged cell is played again at once from the
 // same fresh body, recorded every frame into <dir>/<cell>/ (game_ = the player's view, scene_ = the world body from its front
@@ -41,7 +43,11 @@
 
 namespace {
 enum class CbAct : unsigned char { Hold, Draw, Holster, Swap, AimIn, AimOut, Fire, FireHold, ReloadTac, ReloadEmpty, Inspect, MagCheck, Melee };
-enum class CbMove : unsigned char { Idle, Walk, Jog, Sprint, CrouchIdle, CrouchWalk, Turn, Jump, IdleToWalk, WalkToIdle, IdleToCrouch };
+enum class CbMove : unsigned char {
+    Idle, Walk, Jog, Sprint, CrouchIdle, CrouchWalk, Turn, Jump,
+    StrafeL, StrafeR, Back, JogStrafeL, JogStrafeR, CrouchStrafe, WalkTurn, JogTurn,
+    IdleToWalk, WalkToIdle, IdleToCrouch, IdleToJog, JogToIdle
+};
 struct CbStateDef {
     const char* Name;
     CbMove Move;
@@ -52,10 +58,17 @@ const CbStateDef kCbStates[] = {
     {"jog", CbMove::Jog, 1.2f},            {"sprint", CbMove::Sprint, 1.5f},
     {"crouch_idle", CbMove::CrouchIdle, 1.0f}, {"crouch_walk", CbMove::CrouchWalk, 1.4f},
     {"turn", CbMove::Turn, 0.6f},          {"jump", CbMove::Jump, 0.4f},
+    // Strafes, backwards, and turning on the move (the view turning 60 deg/s, as the testbed's "M jog turning").
+    {"strafe_l", CbMove::StrafeL, 1.2f},   {"strafe_r", CbMove::StrafeR, 1.2f},
+    {"back", CbMove::Back, 1.2f},          {"jog_strafe_l", CbMove::JogStrafeL, 1.2f},
+    {"jog_strafe_r", CbMove::JogStrafeR, 1.2f}, {"crouch_strafe", CbMove::CrouchStrafe, 1.4f},
+    {"walk_turn", CbMove::WalkTurn, 1.2f}, {"jog_turn", CbMove::JogTurn, 1.2f},
     {"idle>walk", CbMove::IdleToWalk, 0.5f}, {"walk>idle", CbMove::WalkToIdle, 1.2f},
     {"idle>crouch", CbMove::IdleToCrouch, 0.5f},
+    // A start and a stop at the jog, mid-action.
+    {"idle>jog", CbMove::IdleToJog, 0.5f}, {"jog>idle", CbMove::JogToIdle, 1.2f},
 };
-constexpr int kCbSteadyStates = 8; // the first eight: every action; the rest (a change mid-action) for a few
+constexpr int kCbSteadyStates = 16; // the first sixteen: every action; the rest (a change mid-action) for a few
 constexpr float kCbChangeAt = 0.3f; // s into the action the mid-action change comes
 struct CbWeapon {
     const char* Name;
@@ -463,18 +476,28 @@ void NpcTest::CombosDrive(Player& player, FirstPersonPresentation& weapon, float
     glm::vec2 move(0.0f);
     switch (S.Move) {
     case CbMove::Walk: case CbMove::Jog: case CbMove::Sprint: case CbMove::CrouchWalk: move = {0.0f, 1.0f}; break;
-    case CbMove::IdleToWalk: if (changed) move = {0.0f, 1.0f}; break;
-    case CbMove::WalkToIdle: if (!changed) move = {0.0f, 1.0f}; break;
+    case CbMove::WalkTurn: case CbMove::JogTurn: move = {0.0f, 1.0f}; break;
+    case CbMove::StrafeL: case CbMove::JogStrafeL: move = {-1.0f, 0.0f}; break;
+    case CbMove::StrafeR: case CbMove::JogStrafeR: case CbMove::CrouchStrafe: move = {1.0f, 0.0f}; break;
+    case CbMove::Back: move = {0.0f, -1.0f}; break;
+    case CbMove::IdleToWalk: case CbMove::IdleToJog: if (changed) move = {0.0f, 1.0f}; break;
+    case CbMove::WalkToIdle: case CbMove::JogToIdle: if (!changed) move = {0.0f, 1.0f}; break;
     default: break;
     }
     player.ScriptMove = move;
-    player.ScriptSprint = S.Move == CbMove::Jog || S.Move == CbMove::Sprint;
+    player.ScriptSprint = S.Move == CbMove::Jog || S.Move == CbMove::Sprint || S.Move == CbMove::JogStrafeL || S.Move == CbMove::JogStrafeR ||
+                          S.Move == CbMove::JogTurn || S.Move == CbMove::IdleToJog || S.Move == CbMove::JogToIdle;
     player.ScriptRun = S.Move == CbMove::Sprint;
     R.FastGait = player.ScriptSprint;
-    player.ScriptCrouch = S.Move == CbMove::CrouchIdle || S.Move == CbMove::CrouchWalk || (S.Move == CbMove::IdleToCrouch && changed);
+    player.ScriptCrouch = S.Move == CbMove::CrouchIdle || S.Move == CbMove::CrouchWalk || S.Move == CbMove::CrouchStrafe ||
+                          (S.Move == CbMove::IdleToCrouch && changed);
     if (S.Move == CbMove::Turn) {
         R.TurnT += dt;
         wantYaw = player.Cam.Yaw = kCbYaw + 90.0f * R.TurnT;
+    }
+    if (S.Move == CbMove::WalkTurn || S.Move == CbMove::JogTurn) {
+        R.TurnT += dt;
+        wantYaw = player.Cam.Yaw = kCbYaw + 60.0f * R.TurnT;
     }
     if (S.Move == CbMove::Jump && inWindow && !R.Jumped) { player.ScriptJump = true; R.Jumped = true; }
 
