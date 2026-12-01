@@ -84,6 +84,9 @@ struct Snapshot {
     // world heights of the top spine bone, and of each upper arm as the body's clip had it and as drawn after the arms' solve.
     bool TwinShoulderValid = false;
     float TwinChestY = 0.0f, TwinShoulderRawY[2] = {0, 0}, TwinShoulderY[2] = {0, 0};
+    // ... and the same for the first-person pieces (what the player's own camera sees of the shoulders).
+    bool FpShoulderValid = false;
+    float FpChestY = 0.0f, FpShoulderRawY[2] = {0, 0}, FpShoulderY[2] = {0, 0};
     // How close each upper arm (shoulder to elbow bone line) comes to the eye - the arms rig's and the body's.
     // The mesh is a few cm thicker than the bone line.
     float EyeToUpperArmRig[2] = {0, 0}, EyeToUpperArmBody[2] = {0, 0};

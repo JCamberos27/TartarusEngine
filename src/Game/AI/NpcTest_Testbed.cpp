@@ -1390,7 +1390,8 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                                   "npc_stage,npc_yaw,npc_speed,npc_state,piece_hand_gap,twin_hand_gap_l,twin_hand_gap_r,body_eye_x,body_eye_y,body_eye_z,"
                                   "foot_off_l,foot_off_r,step_off,planted_l,planted_r,lock_shift_l,lock_shift_r,reach_free_l,reach_free_r,"
                                   "clamp_pull_l,clamp_pull_r,anim_h_l,anim_h_r,body_yaw,drawn_lx,drawn_ly,drawn_lz,drawn_rx,drawn_ry,drawn_rz,"
-                                  "pelvis_h,twin_sh_ok,twin_chest_y,twin_sh_raw_l_y,twin_sh_raw_r_y,twin_sh_l_y,twin_sh_r_y\n");
+                                  "pelvis_h,twin_sh_ok,twin_chest_y,twin_sh_raw_l_y,twin_sh_raw_r_y,twin_sh_l_y,twin_sh_r_y,"
+                                  "fp_sh_ok,fp_chest_y,fp_sh_raw_l_y,fp_sh_raw_r_y,fp_sh_l_y,fp_sh_r_y,cam_world_y\n");
     }
     if (R.Trace) {
         float npcYaw = 0.0f, npcSpeed = 0.0f;
@@ -1412,8 +1413,11 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                      bd.ClampPull[0], bd.ClampPull[1], bd.AnimHeight[0], bd.AnimHeight[1], bd.BodyYawDeg,
                      bd.DrawnFoot[0].x, bd.DrawnFoot[0].y, bd.DrawnFoot[0].z, bd.DrawnFoot[1].x, bd.DrawnFoot[1].y, bd.DrawnFoot[1].z);
         // The third-person body's shoulders against its chest (D-013: the shoulders' bounce against the torso's).
-        std::fprintf(R.Trace, "%.5f,%d,%.5f,%.5f,%.5f,%.5f,%.5f\n", bd.PelvisHeight, (int)bd.TwinShoulderValid, bd.TwinChestY,
+        std::fprintf(R.Trace, "%.5f,%d,%.5f,%.5f,%.5f,%.5f,%.5f,", bd.PelvisHeight, (int)bd.TwinShoulderValid, bd.TwinChestY,
                      bd.TwinShoulderRawY[0], bd.TwinShoulderRawY[1], bd.TwinShoulderY[0], bd.TwinShoulderY[1]);
+        // ... and the first-person pieces' (what the player's camera sees), with the camera's own height.
+        std::fprintf(R.Trace, "%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n", (int)bd.FpShoulderValid, bd.FpChestY, bd.FpShoulderRawY[0],
+                     bd.FpShoulderRawY[1], bd.FpShoulderY[0], bd.FpShoulderY[1], cam.y);
     }
 
     // --- the Scene view: off the player's front quarter on its legs; side on to the standing dummy for E and F ---

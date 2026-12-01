@@ -280,6 +280,8 @@ private:
     bool m_HaveShoulders = false;
     glm::vec3 m_ShoulderAnchor[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // Arm Steadiness: each upper arm in m_ChestView's frame (slow)
     bool m_HaveShoulderAnchor[2] = {false, false};
+    glm::vec3 m_ChestRideAnchor{0.0f}; // Arm Steady Ride: the chest in m_ChestView's frame (slow, as the shoulder anchors)
+    bool m_HaveChestRideAnchor = false;
     glm::vec3 m_ElbowAim[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // Weapon Arms: where each elbow heads, in m_ChestView's frame (eased)
     bool m_HaveElbowAim[2] = {false, false};
     glm::mat4 m_ChestView{1.0f};     // LateUpdate's camera (eye + view punch), facing the view's heading at the chest's pitch (columns: right, up, front, camera)
