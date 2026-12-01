@@ -49,6 +49,7 @@ Jog_Strafe_Star_Take001,,Jog,Jog_Strafe_Star,1,62.833,3770,1,1.900,61.833,0,0.00
 Jog_Strafe_Star_Take001_Mirror,Jog_Strafe_Star_Take001,Jog,Jog_Strafe_Star,1,62.833,3770,1,1.900,61.833,0,0.000,0.000,jog;strafe;mirrored,mirrored: the audit found the jog strafes lopsided
 Jog_Strafe_Star_Take002,,Jog,Jog_Strafe_Star,2,41.067,2464,1,2.000,40.067,0,0.000,0.000,jog;strafe,trimmed past the setup pose
 Jog_Strafe_Star_Take002_Mirror,Jog_Strafe_Star_Take002,Jog,Jog_Strafe_Star,2,41.067,2464,1,2.000,40.067,0,0.000,0.000,jog;strafe;mirrored,mirrored: the audit found the jog strafes lopsided
+Jog_Straight_Loop,Jog_Card_noStops_Freestyle_Take001,Jog,Jog_Straight_Loop,1,15.300,0,1,0.000,0.000,17,12.600,13.500,jog;loop;forward;looped,the straight jog: Jog_Card_noStops_Freestyle_Take001 12.600-13.500 s looped
 Run_CardLong_noStops_Take001,,Run,Run_CardLong_noStops,1,88.117,5287,1,1.500,87.117,0,0.000,0.000,run;card,trimmed past the setup pose
 Run_CardLong_noStops_Take002,,Run,Run_CardLong_noStops,2,71.233,4274,1,1.000,70.233,0,0.000,0.000,run;card,
 Run_CardLong_noStops_Take003,,Run,Run_CardLong_noStops,3,57.317,3439,1,1.500,56.317,0,0.000,0.000,run;card,trimmed past the setup pose

@@ -112,10 +112,13 @@ SETUP_POSE_END = {
 
 # The straight jog, looped (2026-11-30): the pack's jog takes run straight for a second or two at a time, so a held straight jog
 # re-searched every few tenths of a second (2.6 jumps a second). One seam-clean stretch - its pose, pelvis height and speed at
-# the end match its start, straight ahead (work: jog_loop_seams.py) - is baked as its own take, played JOG_LOOP['loops'] times
-# over (MotionTake::LoopFrom / LoopTo: each cycle carries on from where the last left the body, the seam blended).
+# the end match its start, straight ahead - is baked as its own take, played JOG_LOOP['loops'] times over (MotionTake::LoopFrom /
+# LoopTo: each cycle carries on from where the last left the body, the seam blended). The stretch is one gait cycle of the
+# frames the held straight jog already played most (Freestyle_Take001 12.2-12.8 s): 1.80 m/s (the jog's 1.81), the bones'
+# mean turn between its ends 2.5 deg, the heading 1.5 deg apart, the yaw rate under 8 deg/s. (A stretch the jog never
+# played - 78.6-79.9 s of the same take - was looped first and never chosen.)
 # Straight-line jog only: the jog's turns stay as captured.
-JOG_LOOP = dict(name='Jog_Straight_Loop', source='', loop_from=0.0, loop_to=0.0, loops=12)
+JOG_LOOP = dict(name='Jog_Straight_Loop', source='Jog_Card_noStops_Freestyle_Take001', loop_from=12.6, loop_to=13.5, loops=17)
 
 # The intent of the takes whose group doesn't name one style (MotionClipIntent): pattern regex -> the styles they hold.
 STYLE_RULES = [
