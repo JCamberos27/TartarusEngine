@@ -777,7 +777,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             float Weight[2] = {0.0f, 0.0f};
             glm::mat4 Socket{1.0f};    // the gun on the body (world, rigid)
             glm::mat4 GunInHand{1.0f}; // carried: the gun off the right hand
-            float ToSocket = 0.0f;     // carried: how much it is still (or already) held to the body instead
+            float ToSocket = 0.0f;     // carried: how much it keeps its planned place (Target * GunInHand) over the hand's actual one
         };
         auto stepStow = [&](const ArmTargets& h) {
             StowStep out;
@@ -838,6 +838,14 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 } else if (m_StowPhase == StowPhase::Release) {
                     m_StowClock = 0.0f;
                 }
+                // The hold the carry starts from (holster) or heads for (draw), as it is now: the carry's turns are taken
+                // between it and the gun on the body, fixed for the carry, and the hold's own move since only as a small
+                // correction. Taken against the live hold, a turn near half a circle could go either way from one frame to
+                // the next (the crouched holster turned the gun 171 degrees in a frame).
+                if (m_StowPhase == StowPhase::Bring || m_StowPhase == StowPhase::Carry) {
+                    m_StowHoldHand = glm::inverse(driverWorld) * handHold[1];
+                    m_StowHoldOnGun = onGun[1];
+                }
             }
             if (m_StowPhase == StowPhase::Held) {
                 m_StowLastWeight = 0.0f;
@@ -848,6 +856,12 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             const glm::mat4 grab = out.Socket * slide * m_StowRel;
             const glm::mat4 grabOnGun = glm::inverse(slide * m_StowRel); // the gun off the grabbing hand
             const float support = std::clamp(m_Stow.Support, 0.0f, 0.95f);
+            // The carry's fixed hold (see above) and the live hold's move off it: the hand's, and the gun's off the hand.
+            const glm::mat4 none(1.0f);
+            const glm::mat4 holdFrozen = driverWorld * m_StowHoldHand;
+            const glm::mat4 drift = glm::inverse(holdFrozen) * handHold[1];
+            const glm::mat4 gunOnHand = glm::inverse(m_StowHoldOnGun);
+            const glm::mat4 gunDrift = m_StowHoldOnGun * glm::inverse(onGun[1]);
             out.Solve = true;
             switch (m_StowPhase) {
             case StowPhase::Reach: {
@@ -860,26 +874,24 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             case StowPhase::Bring: {
                 const float bl = std::clamp((m_StowClock - m_Stow.Reach) / std::max(m_Stow.Bring - m_Stow.Reach, 1e-3f), 0.0f, 1.0f);
                 const float b = EaseQuad(bl);
-                out.Target[1] = RigidMix(grab, handHold[1], b);
+                out.Target[1] = RigidMix(grab, holdFrozen, b) * RigidMix(none, drift, b);
                 out.Weight[1] = 1.0f;
                 out.Carry = true;
-                out.GunInHand = RigidMix(grabOnGun, glm::inverse(onGun[1]), b);
-                out.ToSocket = 1.0f - Smooth01(bl / 0.5f); // the gun leaves the body with the hand that has it (what the hand is short of the grab, taken up over the first half)
-                const glm::mat4 gun = RigidMix(out.Target[1] * out.GunInHand, out.Socket, out.ToSocket);
-                out.Target[0] = gun * onGun[0];
+                out.GunInHand = RigidMix(grabOnGun, gunOnHand, b) * RigidMix(none, gunDrift, b);
+                out.ToSocket = 1.0f - Smooth01(bl / 0.5f); // what the hand is short of its target, taken up over the first half
+                out.Target[0] = out.Target[1] * out.GunInHand * onGun[0];
                 out.Weight[0] = Smooth01((bl - support) / (1.0f - support)); // (on the clock: the gun's ease would bunch it up)
                 break;
             }
             case StowPhase::Carry: {
                 const float cl = std::clamp(t / std::max(m_Stow.Stow, 1e-3f), 0.0f, 1.0f);
                 const float c = EaseQuad(cl);
-                out.Target[1] = RigidMix(handHold[1], grab, c);
+                out.Target[1] = RigidMix(holdFrozen, grab, c) * RigidMix(none, drift, 1.0f - c);
                 out.Weight[1] = 1.0f;
                 out.Carry = true;
-                out.GunInHand = RigidMix(glm::inverse(onGun[1]), grabOnGun, c);
-                out.ToSocket = Smooth01((cl - 0.5f) / 0.5f); // onto the body as the hand gets there (over the second half)
-                const glm::mat4 gun = RigidMix(out.Target[1] * out.GunInHand, out.Socket, out.ToSocket);
-                out.Target[0] = gun * onGun[0];
+                out.GunInHand = RigidMix(gunOnHand, grabOnGun, c) * RigidMix(none, gunDrift, 1.0f - c);
+                out.ToSocket = Smooth01((cl - 0.5f) / 0.5f); // onto its place as the hand gets there (over the second half)
+                out.Target[0] = out.Target[1] * out.GunInHand * onGun[0];
                 out.Weight[0] = 1.0f - EaseQuad(cl); // (on the clock, over the whole carry: the free hand has furthest to go)
                 break;
             }
@@ -926,7 +938,10 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             glm::mat4 gun = stow.Socket;
             if (stow.Carry) {
                 glm::mat4 hand(1.0f);
-                if (twinHandWorld(world, kSides[1].Hand, hand)) gun = RigidMix(Rigid(hand) * stow.GunInHand, stow.Socket, stow.ToSocket);
+                // (Toward its planned place - the socket itself at either end of the carry - by ToSocket: what the hand is short
+                // of its target. Never across the carry's own turn.)
+                gun = stow.Target[1] * stow.GunInHand;
+                if (twinHandWorld(world, kSides[1].Hand, hand)) gun = RigidMix(Rigid(hand) * stow.GunInHand, gun, stow.ToSocket);
             }
             m_WorldGunDelta = gun * glm::inverse(m_Stow.GunFrame);
             if (!stow.Carry) BodyDebug::Info().TwinHandGap[0] = BodyDebug::Info().TwinHandGap[1] = m_TwinHandGap[0] = m_TwinHandGap[1] = -1.0f;
