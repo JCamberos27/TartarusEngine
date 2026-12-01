@@ -1,6 +1,7 @@
 #include "FirstPersonBody.h"
 #include "FirstPersonBodyInternal.h"
 #include "Profiler.h"
+#include "Core/Env.h"
 #include "BodyDebugDraw.h"
 #include "AnimatorController.h"
 #include "FirstPersonBodyContract.h"
@@ -563,11 +564,11 @@ void FirstPersonBody::BeforePlayerMove(Player& player, Camera& camera) {
         player.RootMotionVelocity = glm::vec3(0.0f);
         player.RootMotionWeight = 0.0f;
         player.GaitSpeeds = m_MmSpeeds;
-        if (m_Still && m_TurnThreshold > 0.0f) {
-            // Turning on the spot: the view turns no faster than the database's turn-in-place clips do (and Max Turn Rate,
-            // when set) beyond the threshold, as with the controller's turn clips.
-            float rate = glm::degrees(m_Mm.TurnInPlaceRate());
-            if (m_MaxTurnRate > 0.0f) rate = rate > 0.0f ? std::min(rate, m_MaxTurnRate) : m_MaxTurnRate;
+        // Turning on the spot: the view turns no faster than the database's turn-in-place clips do (and Max Turn Rate,
+        // when set) beyond the threshold, as with the controller's turn clips - the rest of the mouse's turn is dropped.
+        // MM Body Catch-Up: never held back; the body catches up (FirstPersonBodyMotion: the turn on the spot plays faster).
+        const float rate = FirstPersonBodyStandingYawLimit(m_CatchUp, m_Still, m_TurnThreshold, glm::degrees(m_Mm.TurnInPlaceRate()), m_MaxTurnRate);
+        if (rate > 0.0f) {
             player.MaxYawRate = rate;
             player.YawFreeCenter = 90.0f - glm::degrees(m_Yaw);
             player.YawFreeRange = m_TurnThreshold;
@@ -711,6 +712,10 @@ void FirstPersonBody::TickMotionMatching(World& world, const Player& player, con
     in.Gravity = player.Gravity;
     in.TurnThreshold = glm::radians(std::max(cfg.TurnThreshold, 0.0f));
     in.TurnEndAngle = glm::radians(std::max(cfg.TurnEndAngle, 0.0f));
+    // The A/B switch (FirstPersonBodyComponent::MmBodyCatchUp; TARTARUS_MM_CATCHUP overrides it for a run).
+    static const std::string s_CatchUp = Env::Str(Env::Var::MmCatchUp);
+    m_CatchUp = s_CatchUp.empty() ? cfg.MmBodyCatchUp : s_CatchUp != "0";
+    in.CatchUp = m_CatchUp;
     // The predicted trajectory moves as the capsule does: PlayerApproachVelocity's ease (time constant GroundAccelTime
     // speeding up, GroundDecelTime slowing down; in the air AirAccelTime both ways) and its arrive, then the move by the new
     // velocity each frame. (A spring with the same halflife ends the same, but on the way a stop ran up to 5 cm ahead of
@@ -760,6 +765,7 @@ void FirstPersonBody::TickMotionMatching(World& world, const Player& player, con
     d.AnimatorState = FPBody::kStateMotionMatching;
     d.StateTime = 0.0f;
     d.Turning = m_Turning;
+    d.CatchUp = m_CatchUp;
     d.BodyYawDeg = glm::degrees(m_Yaw);
     d.ViewOffsetDeg = glm::degrees(FirstPersonBodyWrapAngle(m_ViewYaw - m_Yaw));
     d.TwistDeg = glm::degrees(m_Twist);
