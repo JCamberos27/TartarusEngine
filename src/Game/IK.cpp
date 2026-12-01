@@ -331,7 +331,8 @@ void ApplyAdditivePose(Pose& pose,const Pose& layer,const Pose& reference,const 
     }
 }
 
-void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const Pose* gripPose,bool holdAlreadyApplied) {
+void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const Pose* gripPose,bool holdAlreadyApplied,
+              const Pose* gripFrom, float gripWeight) {
     const float w = std::clamp(rig.Weight, 0.0f, 1.0f);
     if (!rig.Enabled || w <= 0.0f || pose.empty() || (int)pose.size() != model.NodeCount()) return;
 
@@ -343,10 +344,13 @@ void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const P
     // The held pose goes in first; the grips of limbs that aren't held are read from the pose
     // as animated (or the grip pose), before it.
     const bool hold = rig.HoldPose.size() == pose.size() && rig.HoldWeights.size() == pose.size();
-    thread_local std::vector<glm::mat4> animated;
-    thread_local std::vector<glm::mat4> heldGripGlobals;
+    const bool easeGrip = gripFrom && gripFrom->size() == pose.size() && gripPose && gripPose->size() == pose.size() &&
+                          gripWeight < 1.0f;
+    thread_local std::vector<glm::mat4> animated, animatedFrom;
+    thread_local std::vector<glm::mat4> heldGripGlobals, heldGripFromGlobals;
     if (hold) {
         ComputeGlobals(gripPose && gripPose->size() == pose.size() ? *gripPose : pose, parents, animated);
+        if (easeGrip) ComputeGlobals(*gripFrom, parents, animatedFrom);
         if (rig.PreserveBaseGrip) {
             // Held and free grips must share the same pre-locomotion reference.
             // Reading the held grip from the final blend would reintroduce hand drift.
@@ -354,6 +358,11 @@ void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const P
             heldGripPose = gripPose && gripPose->size() == pose.size() ? *gripPose : pose;
             ApplyHeldPose(heldGripPose,rig.HoldPose,rig.HoldWeights);
             ComputeGlobals(heldGripPose,parents,heldGripGlobals);
+            if (easeGrip) {
+                heldGripPose = *gripFrom;
+                ApplyHeldPose(heldGripPose,rig.HoldPose,rig.HoldWeights);
+                ComputeGlobals(heldGripPose,parents,heldGripFromGlobals);
+            }
         }
         if(!holdAlreadyApplied) ApplyHeldPose(pose,rig.HoldPose,rig.HoldWeights);
     }
@@ -367,6 +376,12 @@ void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const P
     const bool ownGrip = gripPose && gripPose->size() == pose.size();
     if (ownGrip) ComputeGlobals(*gripPose, parents, gripGlobals);
     const std::vector<glm::mat4>& grip = ownGrip ? gripGlobals : globals;
+    thread_local std::vector<glm::mat4> gripFromGlobals;
+    if (easeGrip) ComputeGlobals(*gripFrom, parents, gripFromGlobals);
+    auto mixGrip = [](const glm::mat4& a, const glm::mat4& b, float t) {
+        return glm::translate(glm::mat4(1.0f), glm::mix(Position(a), Position(b), t)) *
+               glm::mat4_cast(glm::slerp(Rotation(a), Rotation(b), t));
+    };
 
     // Limbs that keep their animated grip remember where the end sat relative to its target
     // BEFORE any offset moves the target.
@@ -386,14 +401,22 @@ void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const P
         if (l->KeepAnimatedOffset) {
             limb.Carried = glm::inverse(globals[limb.Target]) * globals[limb.End];
             limb.Relative = glm::inverse(grip[limb.Target]) * grip[limb.End];
+            if (easeGrip)
+                limb.Relative = mixGrip(glm::inverse(gripFromGlobals[limb.Target]) * gripFromGlobals[limb.End], limb.Relative,
+                                        std::clamp(gripWeight, 0.0f, 1.0f));
             if (hold) {
                 // Held hand: the held pose's grip; free hand: its animated grip; in between, a mix.
                 const float h = std::clamp(rig.HoldWeights[limb.End], 0.0f, 1.0f);
-                const glm::mat4 free = glm::inverse(animated[limb.Target]) * animated[limb.End];
+                glm::mat4 free = glm::inverse(animated[limb.Target]) * animated[limb.End];
                 const auto& heldGlobals = rig.PreserveBaseGrip ? heldGripGlobals : globals;
-                const glm::mat4 held = glm::inverse(heldGlobals[limb.Target]) * heldGlobals[limb.End];
-                const glm::quat r = glm::slerp(Rotation(free), Rotation(held), h);
-                limb.Relative = glm::translate(glm::mat4(1.0f), glm::mix(Position(free), Position(held), h)) * glm::mat4_cast(r);
+                glm::mat4 held = glm::inverse(heldGlobals[limb.Target]) * heldGlobals[limb.End];
+                if (easeGrip) {
+                    const float t = std::clamp(gripWeight, 0.0f, 1.0f);
+                    free = mixGrip(glm::inverse(animatedFrom[limb.Target]) * animatedFrom[limb.End], free, t);
+                    if (rig.PreserveBaseGrip)
+                        held = mixGrip(glm::inverse(heldGripFromGlobals[limb.Target]) * heldGripFromGlobals[limb.End], held, t);
+                }
+                limb.Relative = mixGrip(free, held, h);
             }
         }
         limbs[limbCount++] = limb;
