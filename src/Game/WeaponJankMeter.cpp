@@ -95,9 +95,20 @@ void WeaponJankMeter::Push(const WeaponJankFrame& f) {
         const WeaponJankFrame& b = m_PrevHands[1];
         const float k = f.Dt / std::max(b.Dt, 1e-6f), scale = PopScale(b.Dt, f.Dt); // (as the gun's, below)
         for (int s = 0; s < 2; ++s) {
-            const float h = glm::length(f.Hand[s] - 2.0f * b.Hand[s] + a.Hand[s] + (b.Hand[s] - a.Hand[s]) * (1.0f - k)) * 100.0f * scale;
-            const float c = glm::length(f.HandClip[s] - 2.0f * b.HandClip[s] + a.HandClip[s] + (b.HandClip[s] - a.HandClip[s]) * (1.0f - k)) * 100.0f * scale;
-            if (h - c > PopCm * 1.5f) Flag(WeaponJankEvent::Kind::HandPop, h - c, s);
+            // The frame's jump off a straight path, frame times allowed to differ (as the gun's, below).
+            auto jerk = [k](const glm::vec3& x2, const glm::vec3& x1, const glm::vec3& x0) { return x2 - 2.0f * x1 + x0 + (x1 - x0) * (1.0f - k); };
+            float jump = 0.0f;
+            if (a.HandOnClip[s] && b.HandOnClip[s] && f.HandOnClip[s]) {
+                // Held: the world hand's path off the clips' own (both on the body, the same axes), a jump in the difference.
+                auto off = [s](const WeaponJankFrame& x) { return x.Hand[s] - x.HandClip[s]; };
+                jump = glm::length(jerk(off(f), off(b), off(a))) * 100.0f * scale;
+            } else {
+                // Easing onto the gun: its own jump past what the clips' hand does on their gun.
+                const float h = glm::length(jerk(f.Hand[s], b.Hand[s], a.Hand[s])) * 100.0f * scale;
+                const float c = glm::length(jerk(f.HandClipOnGun[s], b.HandClipOnGun[s], a.HandClipOnGun[s])) * 100.0f * scale;
+                jump = h - c;
+            }
+            if (jump > PopCm * 1.5f) Flag(WeaponJankEvent::Kind::HandPop, jump, s);
         }
     }
     if (hands) {
@@ -115,7 +126,7 @@ void WeaponJankMeter::Push(const WeaponJankFrame& f) {
     // under the view as it should), and out of a shot's recovery.
     if (!m_Prev.empty()) {
         const float turn = TurnDegrees(f.View, m_Prev.back().View) / f.Dt;
-        m_Still = f.Speed < 0.15f && turn < 5.0f && f.SinceShot > 1.5f ? m_Still + f.Dt : 0.0f;
+        m_Still = f.Speed < 0.15f && !f.Airborne && turn < 5.0f && f.SinceShot > 1.5f ? m_Still + f.Dt : 0.0f;
     }
     if (m_Prev.size() == 2) {
         const WeaponJankFrame& a = m_Prev[0];

@@ -259,6 +259,7 @@ public:
     const FirstPersonBarrelReport& BarrelReport() const { return m_Barrel; }
     // Where rounds leave from this frame, world space: the muzzle and the (zeroed) bore.
     float PlanarSpeed() const { return m_PlanarSpeed; } // the player's, from the last Tick (m/s)
+    bool Grounded() const { return m_Grounded; }        // ... and whether they were on the ground
     // The spare magazine / shell (FirstPersonAnimationSet::SpareMagazineBones): the nearest one's distance to the left hand
     // (model metres, -1 = none), and whether one shows (in the hand) this frame.
     float SpareMagazineGap() const { return m_SpareMagGap; }
@@ -435,6 +436,7 @@ private:
     glm::vec3 m_SightOrigin{0.0f}, m_SightDirection{0.0f, 0.0f, -1.0f};
     float m_SinceShot = 1e3f;     // seconds since a round left
     float m_PlanarSpeed = 0.0f;   // the player's, from the last Tick
+    bool m_Grounded = true;       // ... and whether they were on the ground
     bool m_Jogging = false;       // SetJogging
     bool m_HaveGait = false;      // SetGaitPhase
     float m_CameraBobScale = 1.0f; // SetCameraBobScale
