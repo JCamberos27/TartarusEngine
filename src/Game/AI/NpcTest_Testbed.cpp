@@ -1456,7 +1456,7 @@ void NpcTest::Testbed(World& world, NpcDirector& npcs, const Player& player, flo
                      (int)bd.FootPlanted[0], (int)bd.FootPlanted[1], bd.LockShift[0], bd.LockShift[1], bd.ReachFree[0], bd.ReachFree[1],
                      bd.ClampPull[0], bd.ClampPull[1], bd.AnimHeight[0], bd.AnimHeight[1], bd.BodyYawDeg,
                      bd.DrawnFoot[0].x, bd.DrawnFoot[0].y, bd.DrawnFoot[0].z, bd.DrawnFoot[1].x, bd.DrawnFoot[1].y, bd.DrawnFoot[1].z);
-        // The third-person body's shoulders against its chest (D-013: the shoulders' bounce against the torso's).
+        // The third-person body's shoulders against its chest (the shoulders' bounce against the torso's).
         std::fprintf(R.Trace, "%.5f,%d,%.5f,%.5f,%.5f,%.5f,%.5f,", bd.PelvisHeight, (int)bd.TwinShoulderValid, bd.TwinChestY,
                      bd.TwinShoulderRawY[0], bd.TwinShoulderRawY[1], bd.TwinShoulderY[0], bd.TwinShoulderY[1]);
         // ... and the first-person pieces' (what the player's camera sees), with the camera's own height.
