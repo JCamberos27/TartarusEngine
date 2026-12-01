@@ -1,10 +1,18 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <string>
 #include <vector>
+
+// What the world gun is measured against (WeaponJankFrameFor): the third-person clips' gun where the arms rig holds it (on
+// the steadied first-person eye; rigid, world), carried by the body's ride past that eye - the shoulders' motion the world
+// gun rides too (FirstPersonBody::WorldRideFull). The body's own bounce is then not the gun popping.
+inline glm::mat4 WeaponJankClipGun(const glm::mat4& clipGunOnEye, const glm::vec3& bodyRide) {
+    return glm::translate(glm::mat4(1.0f), bodyRide) * clipGunOnEye;
+}
 
 // The third-person weapon animations' smoothness, frame by frame (the Weapon Lab panel).
 // It is fed the world gun and the world hands with the third-person clips' own motion taken out, so what is left is what
@@ -27,8 +35,9 @@ struct WeaponJankFrame {
     float Speed = 0.0f;          // the player's planar speed (m/s): a settle needs the player still ...
     glm::quat View{1.0f, 0.0f, 0.0f, 0.0f}; // ... and the view (the clips' gun rides it: turning, the body turns under it)
     bool Resting = false;        // a held state (idle, walk, aim, sprint): the gun should be still past its start
-    glm::vec3 GunPos{0.0f};      // the world gun, the clips' gun taken out (m, the clips' gun frame)
+    glm::vec3 GunPos{0.0f};      // the world gun, the clips' gun taken out (m, the clips' gun frame, riding the body)
     glm::quat GunRot{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 GunPosOnEye{0.0f}; // (traces only) the same against the clips' gun on the first-person eye (no ride: the body's bounce in it)
     glm::vec3 Hand[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};     // each world hand off the chest (the chest's own axes, m)
     glm::vec3 HandClip[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // ... and the clips' hand on their gun (m)
     float HandGap[2] = {0.0f, 0.0f}; // each world hand off where the hold put it (m)

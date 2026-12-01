@@ -461,7 +461,7 @@ void NpcTest::CombosDrive(Player& player, FirstPersonPresentation& weapon, float
                 if (R.Trace)
                     std::fprintf(R.Trace, "t,window,state,mm_clip,mm_frame,airborne,locked,pose_step_deg,pose_step_bone,chest_x,chest_y,chest_z,"
                                           "gun_x,gun_y,gun_z,gun_deg,handL_x,handL_y,handL_z,handR_x,handR_y,handR_z,gapL,gapR,"
-                                          "fp_handL_x,fp_handL_y,fp_handL_z\n");
+                                          "fp_handL_x,fp_handL_y,fp_handL_z,gun_eye_x,gun_eye_y,gun_eye_z\n");
             }
         } else if (R.PhaseT >= kCbSettleCap) {
             finishCell(true);
@@ -619,11 +619,13 @@ void NpcTest::CombosPose(const World& world, const FirstPersonBody& body, const 
         glm::vec3 chest(0.0f);
         body.BoneWorld(world, "spine_05", chest);
         const float gunDeg = glm::degrees(2.0f * std::acos(std::clamp(std::abs(tf.GunRot.w), 0.0f, 1.0f)));
-        std::fprintf(R.Trace, "%.4f,%d,%s,%s,%u,%d,%d,%.2f,%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+        std::fprintf(R.Trace, "%.4f,%d,%s,%s,%u,%d,%d,%.2f,%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,"
+                     "%.4f,%.4f,%.4f\n",
                      R.InWindow ? R.Fp.Time() - R.FpFrom : R.Fp.Time() - 1e3f, R.InWindow ? 1 : 0, s.State.c_str(), mm.Clip.c_str(), mm.Frame,
                      mm.Airborne ? 1 : 0, mm.Locked ? 1 : 0, mm.PoseStepDeg, mm.PoseStepBone.c_str(), chest.x, chest.y, chest.z,
                      tf.GunPos.x, tf.GunPos.y, tf.GunPos.z, gunDeg, tf.Hand[0].x, tf.Hand[0].y, tf.Hand[0].z, tf.Hand[1].x, tf.Hand[1].y,
-                     tf.Hand[1].z, tf.HandGap[0], tf.HandGap[1], s.Hand[0].x, s.Hand[0].y, s.Hand[0].z);
+                     tf.Hand[1].z, tf.HandGap[0], tf.HandGap[1], s.Hand[0].x, s.Hand[0].y, s.Hand[0].z, tf.GunPosOnEye.x,
+                     tf.GunPosOnEye.y, tf.GunPosOnEye.z);
     }
     if (R.Fp.Time() > R.FpFrom && s.Valid) {
         R.SupGripFp = std::max(R.SupGripFp, s.HandGap[0]);
