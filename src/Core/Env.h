@@ -57,6 +57,7 @@
     X(NpcTestRecord, "NPC_TEST_RECORD", Str, "--npc-test: record frames to this folder")                              \
     X(NpcTestTrace, "NPC_TEST_TRACE", Str, "--npc-test: write trace.csv to this folder (no frames; NPC_TEST_RECORD writes both)") \
     X(MmViewClips, "TARTARUS_MMVIEW_CLIPS", Str, "--npc-test mmview: the takes to play, 'Name[@start s];...'")          \
+    X(MmViewOrbit, "TARTARUS_MMVIEW_ORBIT", Flag, "--npc-test mmview: the Scene view goes once round the body per take")  \
     X(TestbedParts, "TESTBED_PARTS", Str, "--npc-test testbed: only these parts (letters A-F, e.g. C or AC)")       \
     X(MmTune, "TARTARUS_MM_TUNE", Str, "motion matching experiments: tuning overrides read at startup, 'Key=value,...' (MmTune in FirstPersonBodyMotion.cpp lists the keys) - no rebuild") \
     X(TestbedLegs, "TARTARUS_TESTBED_LEGS", Str, "--npc-test testbed/mmplayer/mmstress: only the legs matching these comma-separated names (* wildcards), each from its part's last placement leg; checks naming a leg that didn't run are skipped") \

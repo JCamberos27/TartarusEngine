@@ -363,6 +363,13 @@ void NpcTest::MmView(World& world) {
     {
         const glm::vec3 look = offset + rs.Position + glm::vec3(0.0f, 0.75f, 0.0f);
         m_CamPos = look + glm::vec3(-3.0f, 1.9f, -3.2f);
+        // TARTARUS_MMVIEW_ORBIT=1: once round the body per take (from behind-left, the same 4.4 m off and 1.9 m up), so a
+        // recording sees every take from every side.
+        static const bool orbit = Env::Flag(Env::Var::MmViewOrbit);
+        if (orbit) {
+            const float a = glm::radians(225.0f) + glm::two_pi<float>() * std::clamp((r.Clock - (float)item * kClipSeconds) / kClipSeconds, 0.0f, 1.0f);
+            m_CamPos = look + glm::vec3(4.4f * std::cos(a), 1.9f, 4.4f * std::sin(a));
+        }
         const glm::vec3 d = glm::normalize(look - m_CamPos);
         m_CamYaw = glm::degrees(std::atan2(d.z, d.x));
         m_CamPitch = glm::degrees(std::asin(std::clamp(d.y, -1.0f, 1.0f)));
