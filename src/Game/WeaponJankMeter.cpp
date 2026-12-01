@@ -39,6 +39,12 @@ void WeaponJankMeter::Reset() {
     for (auto& k : m_LastFlag) k[0] = k[1] = -1.0f;
 }
 
+namespace {
+// A pop's scale to a 60 Hz frame: the jump past the constant-velocity path is half the acceleration times dt2 (dt1 + dt2)
+// - dt^2 for equal steps - so it is divided by that and multiplied by (1/60)^2.
+float PopScale(float dt1, float dt2) { return (1.0f / 60.0f) * (1.0f / 60.0f) / std::max(dt2 * ((dt1 + dt2) * 0.5f), 1e-8f); }
+} // namespace
+
 void WeaponJankMeter::Flag(WeaponJankEvent::Kind kind, float size, int side, bool turn) {
     const int k = (int)kind, s = std::max(side, 0);
     // A run of frames (within a tenth of a second of the last) in the same state and kind is one event, at its worst.
@@ -87,10 +93,10 @@ void WeaponJankMeter::Push(const WeaponJankFrame& f) {
     if (hands && m_PrevHands.size() == 2 && !f.Recoil) {
         const WeaponJankFrame& a = m_PrevHands[0];
         const WeaponJankFrame& b = m_PrevHands[1];
-        const float scale = (1.0f / 60.0f) * (1.0f / 60.0f) / std::max(f.Dt * f.Dt, 1e-8f); // (as the gun's, below)
+        const float k = f.Dt / std::max(b.Dt, 1e-6f), scale = PopScale(b.Dt, f.Dt); // (as the gun's, below)
         for (int s = 0; s < 2; ++s) {
-            const float h = glm::length(f.Hand[s] - 2.0f * b.Hand[s] + a.Hand[s]) * 100.0f * scale;
-            const float c = glm::length(f.HandClip[s] - 2.0f * b.HandClip[s] + a.HandClip[s]) * 100.0f * scale;
+            const float h = glm::length(f.Hand[s] - 2.0f * b.Hand[s] + a.Hand[s] + (b.Hand[s] - a.Hand[s]) * (1.0f - k)) * 100.0f * scale;
+            const float c = glm::length(f.HandClip[s] - 2.0f * b.HandClip[s] + a.HandClip[s] + (b.HandClip[s] - a.HandClip[s]) * (1.0f - k)) * 100.0f * scale;
             if (h - c > PopCm * 1.5f) Flag(WeaponJankEvent::Kind::HandPop, h - c, s);
         }
     }
@@ -114,14 +120,16 @@ void WeaponJankMeter::Push(const WeaponJankFrame& f) {
     if (m_Prev.size() == 2) {
         const WeaponJankFrame& a = m_Prev[0];
         const WeaponJankFrame& b = m_Prev[1];
-        // The jump past a smooth path: this frame against where the last two put it (constant velocity), scaled to a
-        // 60 Hz frame so the thresholds don't depend on the step.
-        const float scale = (1.0f / 60.0f) * (1.0f / 60.0f) / std::max(f.Dt * f.Dt, 1e-8f);
+        // The jump past a smooth path: this frame against where the last two put it (constant velocity over their own
+        // steps: b.Dt from a to b, f.Dt from b to here), scaled to a 60 Hz frame so the thresholds don't depend on the step.
+        // (Equal steps: the plain second difference - the extra term is 0 - and the last turn carried on whole.)
+        const float k = f.Dt / std::max(b.Dt, 1e-6f), scale = PopScale(b.Dt, f.Dt);
         if (!f.Recoil) {
-            const float jump = glm::length(f.GunPos - 2.0f * b.GunPos + a.GunPos) * 100.0f * scale;
+            const float jump = glm::length(f.GunPos - 2.0f * b.GunPos + a.GunPos + (b.GunPos - a.GunPos) * (1.0f - k)) * 100.0f * scale;
             if (jump > PopCm) Flag(WeaponJankEvent::Kind::GunPop, jump);
-            // Rotations: this frame's turn against the last one's, carried on.
-            const glm::quat step = b.GunRot * glm::inverse(a.GunRot);
+            // Rotations: this frame's turn against the last one's, carried on for this frame's step.
+            glm::quat step = b.GunRot * glm::inverse(a.GunRot);
+            if (k != 1.0f) step = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), step.w < 0.0f ? -step : step, k);
             const float turnJump = TurnDegrees(f.GunRot, step * b.GunRot) * scale;
             if (turnJump > PopDeg) Flag(WeaponJankEvent::Kind::GunPop, turnJump, -1, true);
         }

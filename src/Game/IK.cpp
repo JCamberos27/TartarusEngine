@@ -488,14 +488,18 @@ void FootSlideMeter::Step(const glm::vec3 (&foot)[2], float ground, float dt, co
         const glm::vec2 at(foot[s].x, foot[s].z);
         if (contact) {
             const glm::vec2 ballAt = ball ? glm::vec2((*ball)[s].x, (*ball)[s].z) : at;
-            if (++m_Frames[s] == 3) { m_Time[s] = 0.0f; m_Run[s].clear(); }
-            if (m_Frames[s] >= 3) { // (the first two frames are the heel coming down)
+            // The contact's first 1/30 s is the heel coming down (two frames at 60 Hz): measured from the frame that ends past it.
+            constexpr float kHeelDown = 2.5f / 60.0f;
+            const bool started = m_Age[s] > kHeelDown;
+            m_Age[s] += dt;
+            if (!started && m_Age[s] > kHeelDown) { m_Time[s] = 0.0f; m_Run[s].clear(); }
+            if (m_Age[s] > kHeelDown) {
                 m_Run[s].push_back({at, ballAt, h});
                 m_Time[s] += dt;
                 Total.ContactTime += dt;
             }
         } else {
-            if (m_Frames[s] >= 3 && m_Time[s] >= 0.1f) {
+            if (m_Age[s] > 2.5f / 60.0f && m_Time[s] >= 0.1f) {
                 // The plant is judged from where it settles: the first frame within SettleHeight of the contact's lowest. The
                 // foot can enter the contact band still coming down - the floor creeps up from an earlier, higher plant (another
                 // take's stance), and the swing's last 0.1-0.2 s (2.3-3.5 m/s, 1.7-2.5 cm over where it lands) read as up to
@@ -525,7 +529,7 @@ void FootSlideMeter::Step(const glm::vec3 (&foot)[2], float ground, float dt, co
                     }
                 }
             }
-            m_Frames[s] = 0;
+            m_Age[s] = 0.0f;
         }
     }
     m_Have = true;
@@ -652,17 +656,25 @@ glm::vec3 FootLock::Step(int s, const FootLockSettings& set, const glm::vec3& ro
     return f.Offset;
 }
 
-bool FootLock::Overreach(int s, const FootLockSettings& set, float reach, float own) {
+bool FootLock::Overreach(int s, const FootLockSettings& set, float reach, float own, float dt) {
     Foot& f = m_Foot[s];
     // (A hundredth over the clip's own: a held foot that has not moved off its animation is not what stretches the leg -
     // but never past the whole leg, where the reach clamp would have to drag it.)
     if (!f.Locked) return false;
-    // PredictReach: this frame's reach plus its rise since last frame - let go the frame before it crosses.
-    const float rise = set.PredictReach && f.LastReach >= 0.0f ? std::max(reach - f.LastReach, 0.0f) : 0.0f;
+    // PredictReach: this frame's reach plus its rise since last frame, carried over kReachAhead (at least this frame's step) -
+    // let go before it crosses. (The scale is 1 at a 60 Hz step, or with no step known.)
+    float rise = set.PredictReach && f.LastReach >= 0.0f ? std::max(reach - f.LastReach, 0.0f) : 0.0f;
+    if (rise > 0.0f && dt > 0.0f) rise *= std::max(FootLockSettings::kReachAhead / dt, 1.0f);
     f.LastReach = reach;
     if (reach + rise <= std::max(set.Reach, std::min(own + 0.01f, 1.0f))) return false;
     LetGo(f, set, true);
     return true;
+}
+
+int FootLockSubSteps(float dt) {
+    constexpr float kStep = 1.0f / 60.0f;
+    if (!(dt > kStep + 1e-6f)) return 1;
+    return std::min((int)std::ceil(dt / kStep - 1e-4f), kFootLockMaxSubSteps);
 }
 
 glm::vec3 ClampReach(const glm::vec3& root, const glm::vec3& target, float length, float knee, float most) {

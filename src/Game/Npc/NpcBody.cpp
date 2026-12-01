@@ -307,7 +307,7 @@ void NpcBody::FootPass(float dt, const PoseKick& kick) {
             const float leg = glm::length(IK::Position(m_Globals[(size_t)calf]) - hip) +
                               glm::length(IK::Position(m_Globals[(size_t)foot]) - IK::Position(m_Globals[(size_t)calf]));
             if (leg > 1e-5f) {
-                m_Lock.Overreach(s, m_Set.FootLock, glm::length(target - hip) / leg, glm::length(own - hip) / leg);
+                m_Lock.Overreach(s, m_Set.FootLock, glm::length(target - hip) / leg, glm::length(own - hip) / leg, dt);
                 target = IK::ClampReach(hip, target, leg);
             }
         }
