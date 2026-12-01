@@ -1511,6 +1511,9 @@ bool AppSession::Frame() {
         const bool overlayOn = envOverlay.empty() ? es.AnimOverlay : envOverlay == "on";
         const bool recordOn = envOverlay.empty() ? es.AnimAlwaysRecord : envOverlay == "rec";
         int camMode = std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1);
+        // Harness runs don't take the editor's saved camera: a Chase left on from a session turned every recorded
+        // "first-person" frame into a third-person one. Only TARTARUS_ANIM_CAM picks it there.
+        if (opt.smokeTestMode || opt.npcTestMode || opt.perfBenchMode) camMode = (int)AnimDebug::CamMode::FirstPerson;
         if (envCam == "fp") camMode = (int)AnimDebug::CamMode::FirstPerson;
         else if (envCam == "chase") camMode = (int)AnimDebug::CamMode::Chase;
         else if (envCam == "feet") camMode = (int)AnimDebug::CamMode::Feet;
