@@ -1044,9 +1044,13 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
         const std::uint32_t b = std::min(clip.First + clip.Count - 1, m.Frame() + half);
         d.MatchedAccel = b > a ? (RootSpeed(db, b) - RootSpeed(db, a)) * db.Fps() / (float)(b - a) : 0.0f;
     }
+    // Scaled to a 60 Hz frame (the turn over this update times 1/60 s over its dt), so the reading and the limits on it
+    // don't depend on the frame time: at 144 fps a bone turns 0.42x as far a frame, at 30 fps 2x. (Exactly the turn itself
+    // at the harness's pinned 1/60 s: the scale is then 1.)
     d.PoseStepDeg = 0.0f;
+    const float per60 = (1.0f / 60.0f) / dt;
     for (size_t i = 0; i < m.Pose().Rot.size() && i < m_LastOut.Rot.size(); ++i) {
-        const float a = MotionMath::QuatAngle(m.Pose().Rot[i], m_LastOut.Rot[i]) * 180.0f / kPi;
+        const float a = MotionMath::QuatAngle(m.Pose().Rot[i], m_LastOut.Rot[i]) * 180.0f / kPi * per60;
         if (a > d.PoseStepDeg) {
             d.PoseStepDeg = a;
             d.PoseStepBone = db.Stream().Bones()[i];

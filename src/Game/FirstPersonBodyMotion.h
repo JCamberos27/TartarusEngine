@@ -331,7 +331,7 @@ struct Snapshot {
     float FacingOffset = 0.0f; // the character facing off the simulation's (radians, wrapped)
     float ClipTurn = 0.0f;     // the matched clip's own root turn this update (radians)
     float TrajErr = 0.0f;   // the last search: the matched frame's root at +1 s off the wanted one (m)
-    float PoseStepDeg = 0.0f; // the worst stream bone's turn between this output pose and the last (deg) ...
+    float PoseStepDeg = 0.0f; // the worst stream bone's turn between this output pose and the last, per 60 Hz frame (deg) ...
     std::string PoseStepBone; // ... and which bone
     float Query[27] = {}, Matched[27] = {}; // the last search's raw query and the matched frame's raw features
     float MatchedTravel = 0.0f, MatchedTravelDeg = 0.0f; // the matched frame's root 1 s on: how far, and how far off ahead (deg)
