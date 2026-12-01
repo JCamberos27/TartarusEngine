@@ -27,8 +27,9 @@ struct WeaponJankFrame {
     float Speed = 0.0f;          // the player's planar speed (m/s): a settle needs the player still ...
     glm::quat View{1.0f, 0.0f, 0.0f, 0.0f}; // ... and the view (the clips' gun rides it: turning, the body turns under it)
     bool Resting = false;        // a held state (idle, walk, aim, sprint): the gun should be still past its start
-    glm::vec3 GunPos{0.0f};      // the world gun, the clips' gun taken out (m, the clips' gun frame)
+    glm::vec3 GunPos{0.0f};      // the world gun, the clips' gun taken out (m, the clips' gun frame, riding the body)
     glm::quat GunRot{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 GunPosOnEye{0.0f}; // (traces only) the same against the clips' gun on the first-person eye (no ride: the body's bounce in it)
     glm::vec3 Hand[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};     // each world hand off the chest (the chest's own axes, m)
     glm::vec3 HandClip[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // ... and the clips' hand on their gun (m)
     float HandGap[2] = {0.0f, 0.0f}; // each world hand off where the hold put it (m)

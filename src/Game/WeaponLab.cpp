@@ -49,12 +49,18 @@ WeaponJankFrame WeaponJankFrameFor(const World& world, const FirstPersonBody& bo
     f.Valid = haveClips && gun != entt::null && world.Registry.valid(gun) && !world.Registry.any_of<InactiveTag, DeactivatedTag>(gun);
     if (!haveClips) return f;
     // No gun in hand (holstered, between guns): the hands are still read (HandsOnly), so the draw's first frame is measured.
-    const glm::mat4 clipGun = rigid(p.ArmsWorld() * socket);
+    // The clips' gun rides the body as the world gun does: the arms' place is the steadied first-person eye, and the world
+    // gun rides the shoulders past it (Eye Ride (world): the body's own motion, WorldRideFull). Against the eye alone, a
+    // jog's footfalls (the shoulders' 2-3 cm bounce, as sharp as a foot landing) read as the gun popping every step. What is
+    // left is what the hold adds on the body - a draw or holster easing that ride in or out included.
+    const glm::mat4 clipGunOnEye = rigid(p.ArmsWorld() * socket);
+    const glm::mat4 clipGun = glm::translate(glm::mat4(1.0f), body.WorldRideFull()) * clipGunOnEye;
     if (f.Valid) {
         const glm::mat4 gunWorld = rigid(world.ComposeWorldTransform(gun));
         const glm::mat4 r = glm::inverse(clipGun) * gunWorld;
         f.GunPos = glm::vec3(r[3]);
         f.GunRot = glm::normalize(glm::quat_cast(glm::mat3(r)));
+        f.GunPosOnEye = glm::vec3((glm::inverse(clipGunOnEye) * gunWorld)[3]);
     }
     const WeaponIKSettings& ik = p.Set().Procedural.IK;
     const std::string clipHand[2] = {ik.LeftHand, ik.RightHand};
@@ -73,7 +79,7 @@ WeaponJankFrame WeaponJankFrameFor(const World& world, const FirstPersonBody& bo
         glm::mat4 ch(1.0f);
         if (body.BoneWorld(world, h ? "hand_r" : "hand_l", w) && clips->NodeTransform(clipHand[h], ch)) {
             f.Hand[h] = chestAxes * (w - chest);
-            f.HandClip[h] = glm::vec3(glm::inverse(clipGun) * p.ArmsWorld() * ch[3]);
+            f.HandClip[h] = glm::vec3(glm::inverse(clipGunOnEye) * p.ArmsWorld() * ch[3]); // (both on the eye: the clips' own)
         } else {
             handsRead = false;
         }
