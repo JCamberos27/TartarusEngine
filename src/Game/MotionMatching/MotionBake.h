@@ -67,6 +67,13 @@ struct MotionTake {
     // bone's place at the clip's start, not its moving one (whose travel the pack's takes don't have).
     bool RootMotion() const { return HasTag("rootmotion"); }
     int Loop = 0; // > 1: a loop clip, played this many times over (its root's travel carried from cycle to cycle)
+    // ... of this stretch of the take (seconds; LoopTo > LoopFrom), not the whole clip: a pack take's seam-clean stretch baked
+    // repeated as its own take. Each cycle carries on from where the one before left the pelvis (its ground travel from
+    // LoopFrom to LoopTo: the loop runs straight), and the last kStretchSeam seconds of each cycle blend into the frames that lead into
+    // LoopFrom, so the seam is the take's own motion. Not with root motion (the pack's takes have none).
+    float LoopFrom = 0.0f, LoopTo = 0.0f;
+    bool LoopsStretch() const { return Loop > 1 && LoopTo > LoopFrom; }
+    static constexpr float kStretchSeam = 0.25f;
     bool Include = false;
     float TrimStart = 0.0f, TrimEnd = 0.0f; // seconds into the take; TrimEnd <= 0 = the take's end
     std::vector<std::string> Tags;

@@ -346,12 +346,65 @@ void SharedMotionDatabase::Invalidate(const std::string& base) {
 
 std::uint64_t SharedMotionDatabase::Generation() { return s_SharedGeneration.load(); }
 
+// TARTARUS_MM_POSE_DUMP: per frame, the arm pose from FK on the rig and what excludes the frame. `abd`: an upper arm's
+// angle out from the body's side, toward its own end of the shoulder line (deg: 0 hanging down or swinging fore and aft,
+// 90 straight out - the capture's T-pose; an A-pose is about 45); `elbow`: the elbow's bend (deg, 0 straight). For
+// finding the capture's setup pose in the takes and checking what the load's exclusions do with it.
+void SharedMotionDatabase::DumpArmPose(const MotionDatabase& db, const RigShape& rig, const std::vector<char>& handsUp, const std::string& path) {
+    const int hand[2] = {rig.Hand[0], rig.Hand[1]}, upper[2] = {rig.Upper[0], rig.Upper[1]};
+    if (hand[0] < 0 || hand[1] < 0 || upper[0] < 0 || upper[1] < 0) return;
+    const int lower[2] = {rig.Parents[(size_t)hand[0]], rig.Parents[(size_t)hand[1]]};
+    FILE* out = nullptr;
+#ifdef _MSC_VER
+    if (fopen_s(&out, path.c_str(), "wb") != 0) out = nullptr;
+#else
+    out = std::fopen(path.c_str(), "wb");
+#endif
+    if (!out) { std::printf("[MotionMatching] pose dump: cannot write %s\n", path.c_str()); return; }
+    const MotionClipStream& stream = db.Stream();
+    const auto binding = stream.BindNames(rig.Names, rig.Pelvis, 0.0f);
+    std::vector<int> streamBone((size_t)rig.NodeCount(), -1);
+    for (size_t b = 0; b < binding.Nodes.size(); ++b)
+        if (binding.Nodes[b] >= 0) streamBone[(size_t)binding.Nodes[b]] = (int)b;
+    std::vector<int> nodes;
+    std::vector<char> in((size_t)rig.NodeCount(), 0);
+    for (int h : hand)
+        for (int i = h; i >= 0 && !in[(size_t)i]; i = rig.Parents[(size_t)i]) in[(size_t)i] = 1;
+    for (int i = 0; i < rig.NodeCount(); ++i)
+        if (in[(size_t)i]) nodes.push_back(i);
+    std::vector<glm::mat4> pose = rig.Globals;
+    std::fprintf(out, "clip,frame,sec,abd_l,abd_r,elbow_l,elbow_r,hands_up,excluded,nosearch,airborne\n");
+    for (std::uint32_t f = 0; f < db.FrameCount(); ++f) {
+        for (int i : nodes) {
+            LocalTRS l = rig.Bind[(size_t)i];
+            if (streamBone[(size_t)i] >= 0) l.R = stream.Rotation(f, streamBone[(size_t)i]);
+            const int p = rig.Parents[(size_t)i];
+            pose[(size_t)i] = p >= 0 ? pose[(size_t)p] * l.ToMatrix() : l.ToMatrix();
+        }
+        const auto at = [&](int i) { return glm::vec3(pose[(size_t)i][3]); };
+        const glm::vec3 line = glm::normalize(at(upper[0]) - at(upper[1])); // right shoulder to left
+        float abd[2], elbow[2];
+        for (int s = 0; s < 2; ++s) {
+            const glm::vec3 arm = glm::normalize(at(lower[s]) - at(upper[s])), fore = glm::normalize(at(hand[s]) - at(lower[s]));
+            abd[s] = glm::degrees(std::asin(std::clamp(glm::dot(arm, s == 0 ? line : -line), -1.0f, 1.0f)));
+            elbow[s] = glm::degrees(std::acos(std::clamp(glm::dot(arm, fore), -1.0f, 1.0f)));
+        }
+        const std::uint8_t fl = db.Flags(f);
+        std::fprintf(out, "%s,%u,%.4f,%.1f,%.1f,%.1f,%.1f,%d,%d,%d,%d\n", db.Clip(db.ClipOf(f)).Name.c_str(), f - db.Clip(db.ClipOf(f)).First,
+                     db.SecondsInClip(f), abd[0], abd[1], elbow[0], elbow[1], f < handsUp.size() && handsUp[f] ? 1 : 0,
+                     (fl & MotionLabel::Excluded) ? 1 : 0, (fl & MotionLabel::NoSearch) ? 1 : 0, (fl & MotionLabel::Airborne) ? 1 : 0);
+    }
+    std::fclose(out);
+    std::printf("[MotionMatching] pose dump: %u frames -> %s\n", db.FrameCount(), path.c_str());
+}
+
 // The rest of a first Get after the files are read and built: the rig's exclusions (with a rig), the gaits, the turn on
 // the spot and the start frame. `go` (the worker) is asked between the steps: false stops it (the load is then thrown away).
 bool SharedMotionDatabase::Measure(SharedMotionDatabase& measured, const std::string& base, const RigShape* rig,
                                    const std::function<bool()>& go) {
     SharedMotionDatabase* shared = &measured;
     std::vector<float> tilt;
+    std::vector<char> handsUp; // (the dump below: the hands-up / bent-over exclusion, pads and gestures included)
     if (rig) {
         const std::vector<float> over = HandOverShoulder(shared->Db, *rig, &tilt, go);
         if (over.size() != shared->Db.FrameCount()) return false; // cancelled
@@ -469,6 +522,7 @@ bool SharedMotionDatabase::Measure(SharedMotionDatabase& measured, const std::st
             if (!line.empty()) std::printf("[MotionMatching]   %s (%.1f s):%s\n", clip.Name.c_str(), clip.Count / d.Fps(), line.c_str());
         }
         shared->HandsUpFrames = shared->Db.ExcludeFrames(bad);
+        handsUp = bad;
         std::printf("[MotionMatching] hands over the shoulders or bent over: %d of %d searchable frames (%u bent over %.0f deg; %u excluded with the pads); "
                     "share over -0.15/-0.10/-0.05/0/+0.05 m: %.1f/%.1f/%.1f/%.1f/%.1f %%\n", raw, searchable, shared->BentOverFrames, kBentOverDeg,
                     shared->HandsUpFrames, 100.0f * hist[0] / std::max(1, searchable), 100.0f * hist[1] / std::max(1, searchable),
@@ -536,6 +590,7 @@ bool SharedMotionDatabase::Measure(SharedMotionDatabase& measured, const std::st
         std::sort(rates.begin(), rates.end());
         shared->TurnInPlaceRate = rates[(size_t)(0.75f * (float)(rates.size() - 1))];
     }
+    if (rig && Env::IsSet(Env::Var::MmPoseDump)) DumpArmPose(db, *rig, handsUp, Env::Str(Env::Var::MmPoseDump));
     // The start: the first searchable standing frame of an idle take (MotionLabel::IdleTake), as captured.
     for (std::uint32_t f = 0; f < db.FrameCount(); ++f) {
         const std::uint8_t fl = db.Flags(f);
