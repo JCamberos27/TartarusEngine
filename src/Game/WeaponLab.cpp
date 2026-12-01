@@ -54,7 +54,7 @@ WeaponJankFrame WeaponJankFrameFor(const World& world, const FirstPersonBody& bo
     // jog's footfalls (the shoulders' 2-3 cm bounce, as sharp as a foot landing) read as the gun popping every step. What is
     // left is what the hold adds on the body - a draw or holster easing that ride in or out included.
     const glm::mat4 clipGunOnEye = rigid(p.ArmsWorld() * socket);
-    const glm::mat4 clipGun = glm::translate(glm::mat4(1.0f), body.WorldRideFull()) * clipGunOnEye;
+    const glm::mat4 clipGun = WeaponJankClipGun(clipGunOnEye, body.WorldRideFull());
     if (f.Valid) {
         const glm::mat4 gunWorld = rigid(world.ComposeWorldTransform(gun));
         const glm::mat4 r = glm::inverse(clipGun) * gunWorld;

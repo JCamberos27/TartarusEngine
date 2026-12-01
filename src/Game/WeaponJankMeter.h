@@ -1,10 +1,18 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <string>
 #include <vector>
+
+// What the world gun is measured against (WeaponJankFrameFor): the third-person clips' gun where the arms rig holds it (on
+// the steadied first-person eye; rigid, world), carried by the body's ride past that eye - the shoulders' motion the world
+// gun rides too (FirstPersonBody::WorldRideFull). The body's own bounce is then not the gun popping.
+inline glm::mat4 WeaponJankClipGun(const glm::mat4& clipGunOnEye, const glm::vec3& bodyRide) {
+    return glm::translate(glm::mat4(1.0f), bodyRide) * clipGunOnEye;
+}
 
 // The third-person weapon animations' smoothness, frame by frame (the Weapon Lab panel).
 // It is fed the world gun and the world hands with the third-person clips' own motion taken out, so what is left is what
