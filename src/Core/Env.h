@@ -60,6 +60,7 @@
     X(MmViewOrbit, "TARTARUS_MMVIEW_ORBIT", Flag, "--npc-test mmview: the Scene view goes once round the body per take")  \
     X(TestbedParts, "TESTBED_PARTS", Str, "--npc-test testbed: only these parts (letters A-F, e.g. C or AC)")       \
     X(MmTune, "TARTARUS_MM_TUNE", Str, "motion matching experiments: tuning overrides read at startup, 'Key=value,...' (MmTune in FirstPersonBodyMotion.cpp lists the keys) - no rebuild") \
+    X(MmCatchUp, "TARTARUS_MM_CATCHUP", Str, "motion matching: '1' turns the First Person Body's MM Body Catch-Up on, '0' off, for this run (unset: the component's)") \
     X(MmPoseDump, "TARTARUS_MM_POSE_DUMP", Str, "motion matching: when the database loads with a rig, write each frame's arm pose (upper arms out from the shoulder line, elbows bent; from FK on the rig) and its exclusions to this CSV") \
     X(TestbedLegs, "TARTARUS_TESTBED_LEGS", Str, "--npc-test testbed/mmplayer/mmstress: only the legs matching these comma-separated names (* wildcards), each from its part's last placement leg; checks naming a leg that didn't run are skipped") \
     X(TestbedStart, "TARTARUS_TESTBED_START", Str, "--npc-test testbed/mmplayer/mmstress: where legs start - 'canonical' (every leg from the fresh, settled body plus its one leg before) or 'leg=from;...' (from: leg names joined by +, or state:gait[,move=x/y][,view=deg][,secs=s]); only those legs run") \

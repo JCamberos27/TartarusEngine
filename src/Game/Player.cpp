@@ -21,6 +21,16 @@ void SetCharacterFeet(const glm::vec3& f) { PhysicsWorld::SetCharacterFootPositi
 unsigned MoveCharacter(const glm::vec3& d, float dt, bool snap = false) { return PhysicsWorld::MoveCharacter(&d.x, dt, snap); }
 }
 
+float PlayerLimitYaw(float before, float wanted, float center, float freeRange, float maxRate, float dt, float& dropped) {
+    dropped = 0.0f;
+    if (!(maxRate > 0.0f) || !(dt > 0.0f)) return wanted;
+    const float reach = std::max(std::abs(WrapDeg(before - center)), freeRange) + maxRate * dt;
+    const float after = WrapDeg(wanted - center);
+    if (std::abs(after) <= reach) return wanted;
+    dropped = std::abs(after) - reach;
+    return center + std::copysign(reach, after);
+}
+
 void Player::Update(float dt, bool readInput) {
     dt = std::max(0.0f, dt);
     glm::vec2 move(ScriptedMove ? ScriptMove.x : (readInput ? InputMap::GetAxis("Horizontal") : 0.0f),
@@ -35,6 +45,8 @@ void Player::Update(float dt, bool readInput) {
     const bool jumpDown = JumpEnabled && (ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump")));
     LookDeltaInput = glm::vec2(0);
     YawDropped = 0.0f;
+    const float scriptYaw = ScriptLookYaw; // (taken once)
+    ScriptLookYaw = 0.0f;
     if (readInput) {
         const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity;
         const float stickPitch = -Input::GetGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y) * (InvertY ? -1.0f : 1.0f) * StickLookDegPerSec * dt;
@@ -45,16 +57,14 @@ void Player::Update(float dt, bool readInput) {
         static const float s_PerfTurn = Env::Float(Env::Var::PerfTurn, 0.0f);
         const float lookYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity +
                               Input::GetGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X) * StickLookDegPerSec * dt + s_PerfTurn * dt;
-        LookDeltaInput = {mousePitch + stickPitch, lookYaw};
+        LookDeltaInput = {mousePitch + stickPitch, lookYaw + scriptYaw};
         const float before = Cam.Yaw;
-        Cam.Yaw += lookYaw;
         Cam.Pitch = std::clamp(Cam.Pitch + lookPitch, -89.0f, 89.0f);
         // The body can only turn so fast: beyond the free range, view turn past MaxYawRate is dropped.
-        if (MaxYawRate > 0.0f && dt > 0.0f) {
-            const float reach = std::max(std::abs(WrapDeg(before - YawFreeCenter)), YawFreeRange) + MaxYawRate * dt;
-            const float after = WrapDeg(Cam.Yaw - YawFreeCenter);
-            if (std::abs(after) > reach) { YawDropped = std::abs(after) - reach; Cam.Yaw = YawFreeCenter + std::copysign(reach, after); }
-        }
+        Cam.Yaw = PlayerLimitYaw(before, before + lookYaw + scriptYaw, YawFreeCenter, YawFreeRange, MaxYawRate, dt, YawDropped);
+    } else if (scriptYaw != 0.0f) {
+        LookDeltaInput = {0.0f, scriptYaw};
+        Cam.Yaw = PlayerLimitYaw(Cam.Yaw, Cam.Yaw + scriptYaw, YawFreeCenter, YawFreeRange, MaxYawRate, dt, YawDropped);
     }
     // A body's look-down limit, whatever turned the view (the mouse, the stick, a script).
     Cam.Pitch = std::max(Cam.Pitch, std::max(MinPitch, -89.0f));

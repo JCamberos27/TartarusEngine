@@ -204,6 +204,11 @@ float FirstPersonBodyMmAimFade(float speed, float from, float to) {
     if (!(to > from)) return speed <= from ? 1.0f : 0.0f;
     return 1.0f - glm::smoothstep(from, to, speed);
 }
+float FirstPersonBodyStandingYawLimit(bool catchUp, bool still, float turnThreshold, float turnInPlaceRate, float maxTurnRate) {
+    if (catchUp || !still || !(turnThreshold > 0.0f)) return 0.0f;
+    return maxTurnRate > 0.0f ? (turnInPlaceRate > 0.0f ? std::min(turnInPlaceRate, maxTurnRate) : maxTurnRate) : turnInPlaceRate;
+}
+
 float FirstPersonBodyWrapAngle(float radians) {
     const float twoPi = 6.28318530718f;
     radians = std::fmod(radians, twoPi);

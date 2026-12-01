@@ -151,6 +151,10 @@ struct FirstPersonBodyComponent {
     // Motion matching A/B switches (for judging the pose in Play):
     // MmPostLayers off draws the matcher's pose with foot IK only - no Spine Aim / Twist, arm hang or hands-from-eye.
     bool MmPostLayers = true;
+    // MmBodyCatchUp (A/B, off by default): standing still, the view turns exactly as the mouse does and the body catches up
+    // (the chest twists toward the view, the turn on the spot plays faster to meet it) - off, past the Turn Threshold the view
+    // turns no faster than the turn clips (Max Turn Rate) and the rest of the mouse's turn is dropped.
+    bool MmBodyCatchUp = false;
     // Motion matching, unarmed: how much of the mocap head's own motion the eye rides (0 = its slow average, within Eye Slack -
     // the stabilized camera; 1 = the head as captured: the jog's bob and sway). Armed: Eye Ride.
     float MmHeadRide = 1.0f;
