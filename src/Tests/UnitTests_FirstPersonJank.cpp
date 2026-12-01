@@ -265,10 +265,32 @@ void TestFirstPersonBodyBridgeSteps() {
 
 } // namespace
 
+// Uneven steps (1/144 and 1/30 s by turns, as a jittered frame time): a hand moving at a steady 0.5 m/s is no pop - each
+// frame is judged against the path the last two put it on over their own steps - and a 2 cm jump still is one.
+void TestFirstPersonJankMeterUnevenSteps() {
+    auto run = [](float jump) {
+        FirstPersonJankMeter m;
+        float t = 0.0f;
+        for (int i = 0; i < 120; ++i) {
+            FirstPersonJankSample s;
+            s.Dt = (i % 2) ? 1.0f / 30.0f : 1.0f / 144.0f;
+            t += s.Dt;
+            s.State = "Reload";
+            s.Hand[1].x = 0.5f * t + (i >= 60 ? jump : 0.0f);
+            m.Push(s);
+        }
+        return m;
+    };
+    CHECK(run(0.0f).Events().empty());
+    const FirstPersonJankMeter jumped = run(0.02f);
+    CHECK(!jumped.Events().empty() && jumped.Events()[0].What == Kind::HandPop);
+}
+
 void RegisterFirstPersonJankTests(UnitTestSupport::TestList& tests) {
     tests.insert(tests.end(), {
         {"FirstPersonJankMeterBounce", TestFirstPersonJankMeterBounce},
         {"FirstPersonJankMeterEvents", TestFirstPersonJankMeterEvents},
+        {"FirstPersonJankMeterUnevenSteps", TestFirstPersonJankMeterUnevenSteps},
         {"FirstPersonBodyBridgeSteps", TestFirstPersonBodyBridgeSteps},
     });
 }

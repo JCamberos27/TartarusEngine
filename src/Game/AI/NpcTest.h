@@ -81,6 +81,9 @@ class World;
 class NpcTest {
 public:
     explicit NpcTest(const std::string& scenario);
+    ~NpcTest();
+    NpcTest(const NpcTest&) = delete;
+    NpcTest& operator=(const NpcTest&) = delete;
 
     // Before Player::Update: the move keys (ScriptedMove), the view, the trigger.
     void Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector& npcs, PlayerVitals& vitals, float dt);
@@ -112,8 +115,16 @@ public:
     // The player's trigger this frame (the host feeds it to the weapon).
     bool Firing() const { return m_Firing; }
     bool Aiming() const { return !m_Target.empty() || m_RpAim; } // sights up (rounds go where the view looks)
-    // The game step this frame (s): 1/60, or the recorded step of the frame a replay (animreplay) feeds next.
+    // The game step this frame (s): 1/60 (TARTARUS_NPC_STEP_HZ, _HITCH, _JITTER vary it), or the recorded step of the frame a
+    // replay (animreplay) feeds next.
     float StepDt() const;
+    // TARTARUS_NPC_STEP_JITTER set (not 0): StepDt varies frame to frame (seeded; see NpcTest_AnimReplay.cpp). Call StepDt once a
+    // stepped frame: each call draws the next step.
+    static bool StepJittered();
+    // The most steps a game second can take (the host's frame budget): 144 jittered, else the fixed rate (at least 60).
+    static float StepsPerSecondMax();
+    // The jittered steps so far, for the log ("" when not jittered).
+    static std::string StepSummary();
     // animreplay: the moment's scene (TARTARUS_ANIM_REPLAY's header; empty: none or unreadable), for the host to load.
     static std::string AnimReplayScene();
     bool WantsReload() const { return m_Reload; }
@@ -260,6 +271,7 @@ private:
     static float CombosSeconds();
     void CombosDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
     void CombosPose(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& weapon, const Camera& cam, float dt);
+    void LegsTrace(const World& world, const FirstPersonBody& body, float dt);
     void CombosAfter(NpcDirector& npcs, const Player& player);
     bool m_BodyReset = false; // TakeBodyReset
     std::int64_t m_MotionSeed = -1; // TakeMotionSeed
@@ -376,6 +388,8 @@ private:
     bool m_CamOrbit = false;
     void LookAt(const glm::vec3& target); // the Scene view at m_CamPos, turned to `target` (m_CamYaw / m_CamPitch, m_HaveCam)
     std::string m_RecordDir, m_TraceDir;
+    std::FILE* m_LegsTrace = nullptr; // testbed / mmplayer: legs.csv, each leg's bones as drawn (AfterPose)
+    int m_LegsFrame = 0;
     bool m_Firing = false;
     float m_FireHold = 0.0f;
     bool m_Reload = false;

@@ -78,7 +78,7 @@ private:
     float m_LastFlag[5][3] = {{-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}}; // by kind, then side + 1 (-1 both / none)
     // The gait cycle being measured: each hand's vertical range since the phase last wrapped.
     float m_PrevPhase = -1.0f, m_Lo[2] = {1e9f, 1e9f}, m_Hi[2] = {-1e9f, -1e9f};
-    int m_CycleFrames = 0;
+    float m_CycleTime = 0.0f;   // s of the cycle measured so far
     bool m_CycleFast = true;   // every frame of the cycle in a fast gait
     bool m_CycleClean = true; // moving, not recoiling, one state throughout
     float m_LastCycleMm = -1.0f;

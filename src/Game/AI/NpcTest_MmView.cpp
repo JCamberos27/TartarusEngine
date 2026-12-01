@@ -363,6 +363,13 @@ void NpcTest::MmView(World& world) {
     {
         const glm::vec3 look = offset + rs.Position + glm::vec3(0.0f, 0.75f, 0.0f);
         m_CamPos = look + glm::vec3(-3.0f, 1.9f, -3.2f);
+        // TARTARUS_MMVIEW_ORBIT=1: once round the body per take, from behind-left, 2.6 m off at eye height, so a recording
+        // sees every take from every side, the body large in the frame.
+        static const bool orbit = Env::Flag(Env::Var::MmViewOrbit);
+        if (orbit) {
+            const float a = glm::radians(225.0f) + glm::two_pi<float>() * std::clamp((r.Clock - (float)item * kClipSeconds) / kClipSeconds, 0.0f, 1.0f);
+            m_CamPos = look + glm::vec3(2.6f * std::cos(a), 0.85f, 2.6f * std::sin(a));
+        }
         const glm::vec3 d = glm::normalize(look - m_CamPos);
         m_CamYaw = glm::degrees(std::atan2(d.z, d.x));
         m_CamPitch = glm::degrees(std::asin(std::clamp(d.y, -1.0f, 1.0f)));
@@ -418,7 +425,12 @@ void NpcTest::MmView(World& world) {
 void NpcTest::DebugLines(std::vector<float>& out) const {
     if (m_Mm) out.insert(out.end(), m_Mm->Lines.begin(), m_Mm->Lines.end());
     MmDbLines(out); // NpcTest_MmDb.cpp
-    if (m_Scenario == "mmplayer" || m_Scenario == "mmstress") { // the player's matcher (FirstPersonBodyMotion)
+    // The player's matcher (FirstPersonBodyMotion): its trajectories, character and feet, over the first-person view. Not while
+    // the Game view is a third-person body camera (TARTARUS_ANIM_CAM chase / feet): there the lines, drawn over everything,
+    // ran up the screen from the feet along the path ahead and sat on the right leg, changing every frame - the recorded jog
+    // read as that leg shaking (2026-12-01), on any database.
+    static const std::string animCam = Env::IsSet(Env::Var::AnimCam) ? Env::Str(Env::Var::AnimCam) : std::string();
+    if ((m_Scenario == "mmplayer" || m_Scenario == "mmstress") && animCam != "chase" && animCam != "feet") {
         const auto& lines = MmPlayerDebug::Info().Lines;
         out.insert(out.end(), lines.begin(), lines.end());
     }

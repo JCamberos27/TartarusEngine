@@ -132,6 +132,8 @@ struct SharedMotionDatabase {
     // turn on the spot and the start frame. `go` (the prefetch worker) is asked along the way: false stops it (false out).
     static bool Measure(SharedMotionDatabase& db, const std::string& base, const RigShape* rig, const std::function<bool()>& go = {});
     static bool SameShape(const RigShape& a, const RigShape& b);
+    // TARTARUS_MM_POSE_DUMP (Measure): each frame's arm pose and exclusions as CSV.
+    static void DumpArmPose(const MotionDatabase& db, const RigShape& rig, const std::vector<char>& handsUp, const std::string& path);
     static std::vector<float> HandOverShoulder(const MotionDatabase& db, const RigShape& rig, std::vector<float>* chestTilt = nullptr,
                                                const std::function<bool()>& go = {});
 };
@@ -187,6 +189,10 @@ public:
         // ... and of the move's own style (MotionLabel::Style; a stop's frames are its cruise's): with no style asked for once
         // still, a walk's stop played a jog strafe's stop - the jog's fists up and a shuffle.
         bool QuickStopStyle = true;
+        // The body catching up (Input::CatchUp): turning on the spot, the turn clip plays up to this many times its speed while
+        // the simulation facing turns faster than the clip does - the feet step round faster rather than the heading being
+        // pulled round over them (the pull's turn is the slide). 1: off.
+        float TurnCatchUpWarp = 1.6f;
     };
     struct Input {
         float Dt = 0.0f;
@@ -199,6 +205,9 @@ public:
         float JumpSpeed = 5.5f, Gravity = -18.0f;
         float TurnThreshold = 0.0f; // radians: standing still, the heading holds within this of the view (0: always faces it)
         float TurnEndAngle = 0.0f;  // radians: a turn on the spot ends this close to the view
+        // The body catches up (FirstPersonBodyComponent::MmBodyCatchUp): standing, the view is never held back, so a turn on
+        // the spot can trail it further than the turn clips turn - they play faster to meet it (Settings::TurnCatchUpWarp).
+        bool CatchUp = false;
         float VelocityHalflife = 0.2f; // s: how the capsule's speed follows the wish (the predictor's spring)
         // The capsule's own law, when it has one (TrajectoryParams::CapsuleLaw): the predictor eases the velocity as the
         // capsule does - time constants up to speed / down from it (s; 0 = at once), the arrive and stop snaps (m/s), each
@@ -331,7 +340,7 @@ struct Snapshot {
     float FacingOffset = 0.0f; // the character facing off the simulation's (radians, wrapped)
     float ClipTurn = 0.0f;     // the matched clip's own root turn this update (radians)
     float TrajErr = 0.0f;   // the last search: the matched frame's root at +1 s off the wanted one (m)
-    float PoseStepDeg = 0.0f; // the worst stream bone's turn between this output pose and the last (deg) ...
+    float PoseStepDeg = 0.0f; // the worst stream bone's turn between this output pose and the last, per 60 Hz frame (deg) ...
     std::string PoseStepBone; // ... and which bone
     float Query[27] = {}, Matched[27] = {}; // the last search's raw query and the matched frame's raw features
     float MatchedTravel = 0.0f, MatchedTravelDeg = 0.0f; // the matched frame's root 1 s on: how far, and how far off ahead (deg)
