@@ -244,13 +244,14 @@ public:
     // the first-person sights' anchor.
     // `holdingHand` (world), when given: the world body's free hand as solved - a part in it goes with that hand, held as
     // the first-person clips hold it, wherever the third-person clips (or the arm's reach) put the hand.
-    // `inHand` false: the world body has the gun on its back or hip (FirstPersonBody::WorldGunInHand), where
-    // PlaceStowedGuns shows it - the world copy is hidden.
-    void PlaceWorldWeapon(World& world, bool split, const glm::mat4& worldFromFirstPerson, const glm::mat4* holdingHand = nullptr,
-                          bool inHand = true);
-    // The stow ("thirdPersonStow"): the gun in hand's place on the world body and where its draw or holster is, for
-    // FirstPersonBody::SetStowInput. False (Active off) for a gun with no place on the body.
-    bool StowInput(FirstPersonStowInput& out) const;
+    // A gun with a place on the body ("thirdPersonStow") is drawn here only as much as UpdateStowDissolve has it in hand
+    // (dissolved in at the start of a draw, out at the end of a holster); PlaceStowedGuns shows the rest of it on the body.
+    void PlaceWorldWeapon(World& world, bool split, const glm::mat4& worldFromFirstPerson, const glm::mat4* holdingHand = nullptr);
+    // The stow's cross-dissolve, once a frame before PlaceWorldWeapon: how much of the gun is in the hand (0 on the body
+    // .. 1 in hand), stepped toward the hand over the first Dissolve seconds of the draw and back over the last of the
+    // holster (FirstPersonStowSettings). 1 for a gun with no place on the body.
+    void UpdateStowDissolve(float dt);
+    float StowShown() const { return m_StowShown < 0.0f ? 1.0f : m_StowShown; }
     // Every slot's gun that has a place on the body, drawn there (every view but the player's own) while it isn't in the world
     // body's hand: the others always, the one in hand while `body` has it on the body. Split poses only.
     void PlaceStowedGuns(World& world, const FirstPersonBody& body, bool split);
@@ -480,6 +481,11 @@ private:
     };
     std::vector<StowedGun> m_Stowed;
     void DestroyStowedGuns(World& world);
+    // UpdateStowDissolve: how much of the gun is in the hand (< 0: not yet decided), and the controller state and its
+    // normalized time last frame (the holster's remaining time is read off its rate).
+    float m_StowShown = -1.0f;
+    std::string m_StowState;
+    float m_StowStateTime = 0.0f;
     glm::mat4 m_WorldWeaponDelta{1.0f};      // ... placed this far off the first-person one
     mutable std::vector<std::pair<int, int>> m_StockVerts; // StockWorld's butt vertices (mesh, vertex), found once per model
     mutable const Model* m_StockModel = nullptr;

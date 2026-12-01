@@ -580,17 +580,14 @@ void TestThirdPersonStow() {
     CHECK(set.ToJsonString().find("thirdPersonStow") == std::string::npos);
     CHECK(FirstPersonAnimationSet::FromJsonString(
         R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller",
-            "thirdPersonStow":{"bone":"pelvis","position":[-0.19,-0.08,0.0],"rotation":[90,0,0],"grabOffset":[0,0.05,-0.1],
-                               "reach":0.3,"bring":0.2,"stow":7,"release":0.4,"support":0.3}})", set, &error));
+            "thirdPersonStow":{"bone":"pelvis","position":[-0.19,-0.08,0.0],"rotation":[90,0,0],"dissolve":7}})", set, &error));
     CHECK(set.Stow.Enabled && set.Stow.Bone == "pelvis");
     CHECK(std::abs(set.Stow.Position.x + 0.19f) < 1e-6f && std::abs(set.Stow.Rotation.x - 90.0f) < 1e-5f);
-    CHECK(std::abs(set.Stow.GrabOffset.z + 0.1f) < 1e-6f);
-    CHECK(std::abs(set.Stow.Bring - 0.35f) < 1e-5f); // never before the hand has it (Reach + 0.05 s)
-    CHECK(set.Stow.Stow == 1.0f);                    // inside the holster
+    CHECK(set.Stow.Dissolve == 1.0f); // clamped: at most a second
     FirstPersonAnimationSet back;
     CHECK(FirstPersonAnimationSet::FromJsonString(set.ToJsonString(), back, &error));
-    CHECK(back.Stow.Enabled && back.Stow.Bone == "pelvis" && std::abs(back.Stow.Release - 0.4f) < 1e-5f);
-    CHECK(std::abs(back.Stow.Position.y + 0.08f) < 1e-6f && std::abs(back.Stow.Support - 0.3f) < 1e-5f);
+    CHECK(back.Stow.Enabled && back.Stow.Bone == "pelvis" && back.Stow.Dissolve == 1.0f);
+    CHECK(std::abs(back.Stow.Position.y + 0.08f) < 1e-6f);
     CHECK(!FirstPersonAnimationSet::FromJsonString(
         R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller","thirdPersonStow":{"position":[0,"x",0]}})", set, &error));
 
@@ -606,8 +603,59 @@ void TestThirdPersonStow() {
         FirstPersonAnimationSet w;
         CHECK(FirstPersonAnimationSet::LoadFile(path, w, &error));
         CHECK(w.Stow.Enabled && w.Stow.Bone == bone);
-        CHECK(w.Stow.Reach < w.Stow.Bring && w.Stow.Stow <= 1.0f);
+        CHECK(std::abs(w.Stow.Dissolve - 0.25f) < 1e-5f);
     }
+}
+// The stow's cross-dissolve (FirstPersonStowDissolve): at every step of it, every pixel of the gun is drawn on exactly
+// one of the two copies (the one in the hand, the one on the body) - together always one whole gun, never neither and
+// never both - and a draw or holster moves it by no more than a frame's share of the dissolve, so nothing pops.
+void TestThirdPersonStowDissolve() {
+    // A copy's coverage of one pixel, as ModelFragment / ShadowDepth draw it (uLodFade: + drawn under the dither, - at or over).
+    auto drawn = [](bool shown, float dissolve, float n) {
+        if (!shown) return false;
+        if (dissolve == 0.0f) return true;
+        return dissolve > 0.0f ? n < dissolve : n >= -dissolve;
+    };
+    for (int i = 0; i <= 200; ++i) {
+        const float s = (float)i / 200.0f;
+        const FirstPersonStowDissolve d = FirstPersonStowDissolve::For(s);
+        int both = 0, neither = 0, inHand = 0;
+        for (int k = 0; k < 1000; ++k) {
+            const float n = (k + 0.5f) / 1000.0f;
+            const bool h = drawn(d.InHand, d.InHandDissolve, n), b = drawn(d.OnBody, d.OnBodyDissolve, n);
+            both += h && b;
+            neither += !h && !b;
+            inHand += h;
+        }
+        CHECK(both == 0 && neither == 0);
+        CHECK(std::abs(inHand / 1000.0f - s) <= 0.0015f); // the hand's share is `shown`, the body's the rest
+    }
+    // The ends: all on the body (the hand's copy not drawn at all), all in the hand (the body's not drawn), each whole.
+    CHECK(!FirstPersonStowDissolve::For(0.0f).InHand && FirstPersonStowDissolve::For(0.0f).OnBody &&
+          FirstPersonStowDissolve::For(0.0f).OnBodyDissolve == 0.0f);
+    CHECK(FirstPersonStowDissolve::For(1.0f).InHand && !FirstPersonStowDissolve::For(1.0f).OnBody &&
+          FirstPersonStowDissolve::For(1.0f).InHandDissolve == 0.0f);
+    // Stepping: a 0.25 s dissolve at 60 Hz takes 15 frames each way, each a fifteenth, and stops at the target.
+    float s = 0.0f;
+    int frames = 0;
+    while (s < 1.0f && frames < 100) {
+        const float next = FirstPersonStowDissolve::Step(s, 1.0f, 1.0f / 60.0f, 0.25f);
+        CHECK(next > s && next - s <= 1.0f / 15.0f + 1e-5f);
+        s = next;
+        ++frames;
+    }
+    CHECK(frames == 15 && s == 1.0f);
+    CHECK(FirstPersonStowDissolve::Step(1.0f, 1.0f, 1.0f / 60.0f, 0.25f) == 1.0f);
+    CHECK(std::abs(FirstPersonStowDissolve::Step(1.0f, 0.0f, 1.0f / 60.0f, 0.25f) - (1.0f - 1.0f / 15.0f)) < 1e-5f);
+    CHECK(FirstPersonStowDissolve::Step(0.3f, 0.0f, 1.0f, 0.25f) == 0.0f);
+
+    // Runtime only: a renderable's Dissolve is never written to a scene or prefab.
+    World world;
+    const entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "gun");
+    world.Registry.emplace<RenderableComponent>(e).Dissolve = 0.5f;
+    const std::string saved = SceneSerializer::SaveEntitiesToString(world, {e});
+    CHECK(!saved.empty());
+    CHECK(saved.find("issolve") == std::string::npos);
 }
 void TestFirstPersonShotgunSet() {
     using G = FirstPersonWeaponGameplay;
@@ -2104,6 +2152,7 @@ void RegisterFirstPersonWeaponsTests(UnitTestSupport::TestList& tests) {
         {"WeaponJankMeter", TestWeaponJankMeter},
         {"ThirdPersonArmsTrack", TestThirdPersonArmsTrack},
         {"ThirdPersonStow", TestThirdPersonStow},
+        {"ThirdPersonStowDissolve", TestThirdPersonStowDissolve},
         {"RemingtonController", TestRemingtonController},
         {"Weapon controllers: trigger and one-shot actions", TestWeaponControllersTriggerAndActions},
         {"Revolver38Assets", TestRevolver38Assets},

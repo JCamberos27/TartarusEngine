@@ -57,54 +57,6 @@ void CopyArmShape(const Model& m, const Model& rig, float weight, IK::Pose& pose
     }
 }
 
-// The same with each arm's own weight (the stow: one hand reaches for the gun on the body, the other keeps the body's
-// own arm). `weights[0]` the left arm (_l), `[1]` the right.
-void CopyArmShapeSides(const Model& m, const Model& rig, const float (&weights)[2], IK::Pose& pose, const std::vector<int>& parents,
-                       const std::map<std::string, std::string>& boneMap, float clavicleWeight) {
-    const IK::Pose& rigPose = rig.AppliedLocalPose();
-    if ((int)rigPose.size() != rig.NodeCount() || pose.size() != parents.size()) return;
-    std::vector<signed char> side(pose.size(), -1);
-    std::vector<char> clavicle(pose.size(), 0);
-    for (int s = 0; s < 2; ++s)
-        if (const int c = m.NodeIndex(FPBody::MappedBone(boneMap, FPBody::kBoneClavicle[s])); c >= 0 && c < (int)pose.size()) {
-            side[(size_t)c] = (signed char)s;
-            clavicle[(size_t)c] = 1;
-        }
-    const float follow = std::clamp(clavicleWeight, 0.0f, 1.0f);
-    for (int i = 0; i < (int)pose.size(); ++i) {
-        if (side[(size_t)i] < 0 && parents[(size_t)i] >= 0) side[(size_t)i] = side[(size_t)parents[(size_t)i]];
-        if (side[(size_t)i] < 0) continue;
-        const int r = rig.NodeIndex(m.NodeName(i));
-        if (r < 0) continue;
-        const float w = std::clamp(weights[(size_t)side[(size_t)i]], 0.0f, 1.0f) * (clavicle[(size_t)i] ? follow : 1.0f);
-        if (w > 0.0f) pose[(size_t)i].R = glm::normalize(glm::slerp(pose[(size_t)i].R, rigPose[(size_t)r].R, w));
-    }
-}
-
-// Rigid frames: `a` toward `b` by `t` (the places mixed, the turns slerped).
-glm::mat4 RigidMix(const glm::mat4& a, const glm::mat4& b, float t) {
-    const glm::quat r = glm::slerp(IK::Rotation(a), IK::Rotation(b), std::clamp(t, 0.0f, 1.0f));
-    glm::mat4 out = glm::mat4_cast(glm::normalize(r));
-    out[3] = glm::vec4(glm::mix(glm::vec3(a[3]), glm::vec3(b[3]), std::clamp(t, 0.0f, 1.0f)), 1.0f);
-    return out;
-}
-glm::mat4 Rigid(const glm::mat4& m) {
-    glm::mat4 out = glm::mat4_cast(IK::Rotation(m));
-    out[3] = glm::vec4(glm::vec3(m[3]), 1.0f);
-    return out;
-}
-float Smooth01(float x) {
-    x = std::clamp(x, 0.0f, 1.0f);
-    return x * x * (3.0f - 2.0f * x);
-}
-// 0..1 at a constant acceleration, then the same deceleration: of the eases with no jump in speed, the one whose
-// largest acceleration is least (4 against smoothstep's 6, times the distance over the time squared) - what a carry
-// the size of a gun off the back can afford in half a second.
-float EaseQuad(float x) {
-    x = std::clamp(x, 0.0f, 1.0f);
-    return x < 0.5f ? 2.0f * x * x : 1.0f - 2.0f * (1.0f - x) * (1.0f - x);
-}
-
 } // namespace
 
 void FirstPersonBody::CopyArmShapeCached(const Model& m, const Model& rig, float weight, std::vector<LocalTRS>& pose,
@@ -376,16 +328,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         }
     }
     BodyDebug::Info().TwinShoulderValid = false;
-    // A gun going back onto the body keeps the world twins' arm solve running until the empty hand is back (the stow's
-    // release), past the arms rig being put away.
-    const bool stowing = m_Stow.Active && !m_Twins.empty() && (m_StowPhase == StowPhase::Carry || m_StowPhase == StowPhase::Release);
-    if ((m_ArmsWeight < 1e-3f && !stowing) || !haveRig) {
-        // On the body (or no gun at all): the world gun isn't in hand.
-        m_StowGunInHand = !m_Stow.Active;
-        if (m_Stow.Active) {
-            m_StowPhase = StowPhase::Stowed;
-            m_StowLastWeight = 0.0f;
-        }
+    if (m_ArmsWeight < 1e-3f || !haveRig) {
         m_HaveShoulderAnchor[0] = m_HaveShoulderAnchor[1] = false;
         m_HaveElbowAim[0] = m_HaveElbowAim[1] = false;
         m_WorldHaveShoulderAnchor[0] = m_WorldHaveShoulderAnchor[1] = false;
@@ -461,18 +404,8 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     const float leanMax = glm::radians(std::clamp(cfg.ReachLeanMax, 0.0f, 60.0f));
     auto solveArms = [&](const std::vector<std::shared_ptr<Model>>& models, const std::vector<entt::entity>& ents, const ArmTargets& t,
                          glm::vec3 (&anchor)[2], bool (&haveAnchor)[2], glm::vec3 (&elbowAim)[2], bool (&haveElbowAim)[2],
-                         bool firstPersonView, float weight, const float* sideWeight = nullptr, const glm::vec3 (*leanPos)[2] = nullptr) {
+                         bool firstPersonView, float weight) {
         const float steady = steadiness * weight;
-        auto weightOf = [&](int s) { return sideWeight ? std::clamp(sideWeight[s], 0.0f, 1.0f) : weight; };
-        // Each arm's own weight (the stow) copies each arm's shape by it; else both by `weight`.
-        auto copyShape = [&](const Model& body, IK::Pose& p, const std::vector<int>& ps) {
-            if (sideWeight) {
-                const float w[2] = {weightOf(0), weightOf(1)};
-                CopyArmShapeSides(body, *t.Shape, w, p, ps, m_BoneMap, cfg.ClavicleFollow);
-            } else {
-                CopyArmShapeCached(body, *t.Shape, weight, p, ps, cfg.ClavicleFollow);
-            }
-        };
         // The frame the shoulders are steadied in: the chest's view; for the twins, moved as their chest was (m_TwinChestMove) -
         // held in the pieces' frame, a twin chest pitched less than theirs pulled its shoulders off toward it, hands off the gun -
         // and as the world gun is (riding the shoulders by Eye Ride (world), no camera bob): held in the first-person eye's frame,
@@ -510,7 +443,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 ownShoulder[s] = glm::vec3(pieceWorld * glm::vec4(IK::Position(globals[u]), 1.0f));
 
         // The rig's arm shapes first, so the elbows bend the way the animation has them; the solve then only fixes the hands.
-        copyShape(m, pose, parents);
+        CopyArmShapeCached(m, *t.Shape, weight, pose, parents, cfg.ClavicleFollow);
         FirstPersonBodyCurlFingers(m, pose, fingerCurl * weight);
         IK::ComputeGlobals(pose, parents, globals);
 
@@ -527,10 +460,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 hand[s] = m.NodeIndex(Bone(kSides[s].Hand));
                 clav[s] = m.NodeIndex(Bone(kSides[s].Clavicle));
             }
-            const glm::vec3 leanAt[2] = {leanPos ? (*leanPos)[0] : t.Pos[0], leanPos ? (*leanPos)[1] : t.Pos[1]};
-            // (The stow's own lean targets: each hand's hold blended toward its stow target by its weight, so a hand with none
-            // doesn't pull the chest after a target it isn't going to.)
-            if (glm::quat q; FirstPersonBodyReachLean(globals, upper, lower, hand, clav, t.Have, leanAt, toModel, chest, shoulderMax, leanMax,
+            if (glm::quat q; FirstPersonBodyReachLean(globals, upper, lower, hand, clav, t.Have, t.Pos, toModel, chest, shoulderMax, leanMax,
                                                       weight, q)) {
                 IK::OffsetBone(pose, parents, globals, chest, glm::vec3(0.0f), q, IK::Position(globals[chest]));
                 leaned = true;
@@ -542,8 +472,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             const int upper = m.NodeIndex(Bone(kSides[s].Upper)), lower = m.NodeIndex(Bone(kSides[s].Lower)),
                       hand = m.NodeIndex(Bone(kSides[s].Hand));
             if (upper < 0 || lower < 0 || hand < 0) continue;
-            const float ws = weightOf(s), steadyS = sideWeight ? steadiness * ws : steady;
-            const glm::vec3 target = glm::vec3(toModel * glm::vec4(t.Pos[s] + t.Palm[s] * gripInset * ws, 1.0f));
+            const glm::vec3 target = glm::vec3(toModel * glm::vec4(t.Pos[s] + t.Palm[s] * gripInset * weight, 1.0f));
             const glm::quat rot = glm::normalize(toModelRot * t.Rot[s]);
             const int clav = m.NodeIndex(Bone(kSides[s].Clavicle));
             if (firstPersonView) {
@@ -559,7 +488,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             // twice it (FirstPersonBodySteadyHold) - cut off at the limit, the jog's sway past it came through at a kink
             // every step. The shoulders move by turning each clavicle about its root (the collarbone's inner end) - never
             // by sliding it, which stretched the skin between the neck and the shoulder into a hunch.
-            if (steadyS > 0.0f && clav >= 0) {
+            if (steady > 0.0f && clav >= 0) {
                 const glm::vec3 shoulderWorld = ownShoulder[s];
                 const glm::vec3 inFrame = glm::vec3(frameInverse * glm::vec4(shoulderWorld, 1.0f));
                 if (!haveAnchor[s]) { anchor[s] = inFrame; haveAnchor[s] = true; }
@@ -577,7 +506,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 // full, the sway filter spent the collarbone's turn and left the shrug too little - a swap from the revolver
                 // left the pump 3 cm off the hand at full stretch.
                 const glm::vec3 a0 = IK::Position(globals[upper]);
-                const glm::vec3 held = glm::mat3(toModel) * shift * steadyS;
+                const glm::vec3 held = glm::mat3(toModel) * shift * steady;
                 const float reachLimit = cfg.ShrugStart * (glm::length(IK::Position(globals[lower]) - a0) +
                                                            glm::length(IK::Position(globals[hand]) - IK::Position(globals[lower])));
                 float k = 1.0f;
@@ -602,7 +531,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 const float dist = glm::length(toTarget);
                 const float excess = std::min(dist - armLen * cfg.ShrugStart, cfg.ShrugMax);
                 if (excess > 1e-4f && dist > 1e-5f) {
-                    FirstPersonBodyTurnClavicle(pose, parents, globals, clav, upper, a + toTarget / dist * excess * ws, shoulderMax - turned);
+                    FirstPersonBodyTurnClavicle(pose, parents, globals, clav, upper, a + toTarget / dist * excess * weight, shoulderMax - turned);
                     if (firstPersonView) BodyDebug::Info().ShrugShift[s] = glm::length(glm::mat3(pieceWorld) * (IK::Position(globals[upper]) - a));
                 }
             }
@@ -610,9 +539,9 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             // has, and that shape is the rig's relative to the body's chest - so the chest's sway, and the pitch Spine Aim
             // leaves out, swung the elbow about the shoulder-hand line. Measured in the view's frame, the rig's plane holds still.
             IK::TwoBoneHint hint;
-            if (steadyS > 0.0f && t.HaveElbow[s]) {
+            if (steady > 0.0f && t.HaveElbow[s]) {
                 const glm::vec3 a = IK::Position(globals[upper]), b = IK::Position(globals[lower]), c = IK::Position(globals[hand]);
-                const glm::vec3 line = glm::mix(c, target, ws) - a; // the solve's own target, from the shoulder
+                const glm::vec3 line = glm::mix(c, target, std::clamp(weight, 0.0f, 1.0f)) - a; // the solve's own target, from the shoulder
                 const float lab = glm::length(b - a), lcb = glm::length(c - b);
                 if (glm::dot(line, line) > 1e-8f && lab > 1e-6f && lcb > 1e-6f) {
                     const glm::vec3 axis = glm::normalize(line);
@@ -656,13 +585,13 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                     const float cosAtShoulder = std::clamp((lab * lab + lat * lat - lcb * lcb) / (2.0f * lab * lat), -1.0f, 1.0f);
                     const float bodyTrust = glm::smoothstep(0.02f, 0.08f, std::sqrt(std::max(0.0f, 1.0f - cosAtShoulder * cosAtShoulder)));
                     if (bodyTrust > 0.0f && glm::dot(aim, aim) > 1e-8f) {
-                        hint.HintWeight = steadyS * bodyTrust;
+                        hint.HintWeight = steady * bodyTrust;
                         hint.Pole = a + aim;
                         hint.HavePole = true;
                     }
                 }
             }
-            IK::SolveTwoBone(pose, parents, globals, upper, lower, hand, target, &rot, ws, 0.0f,
+            IK::SolveTwoBone(pose, parents, globals, upper, lower, hand, target, &rot, weight, 0.0f,
                              hint.HintWeight > 0.0f ? &hint : nullptr);
         }
         // How far each of the hands ended up from its target (off the gun, when the arm can't reach).
@@ -674,7 +603,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 } else {
                     // Easing onto a drawn gun the hands are on their way by design (the gun comes up in the right one):
                     // no gap to score until they are there.
-                    m_TwinHandGap[s] = weightOf(s) < 1.0f - 1e-4f ? -1.0f : gap;
+                    m_TwinHandGap[s] = weight < 1.0f - 1e-4f ? -1.0f : gap;
                     BodyDebug::Info().TwinHandGap[s] = m_TwinHandGap[s];
                 }
             }
@@ -709,7 +638,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             if (other.empty() || (int)other.size() != o.NodeCount()) continue;
             parents.resize(other.size());
             for (int i = 0; i < (int)other.size(); ++i) parents[i] = o.NodeParent(i);
-            copyShape(o, other, parents);
+            CopyArmShapeCached(o, *t.Shape, weight, other, parents, cfg.ClavicleFollow);
             FirstPersonBodyCurlFingers(o, other, fingerCurl * weight);
             for (const std::string& name : solved)
                 if (const int from = m.NodeIndex(name), to = o.NodeIndex(name); from >= 0 && to >= 0) other[to].R = pose[from].R;
@@ -726,10 +655,8 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     };
     {
     PROFILE_SCOPE("FPB arms: pieces");
-    if (m_ArmsWeight >= 1e-3f) { // (all the way off, only the world twins' stow is still running)
-        solveArms(m_Models, m_Pieces, firstPerson, m_ShoulderAnchor, m_HaveShoulderAnchor, m_ElbowAim, m_HaveElbowAim, true, m_ArmsWeight);
-        ArmTwist(m_Models);
-    }
+    solveArms(m_Models, m_Pieces, firstPerson, m_ShoulderAnchor, m_HaveShoulderAnchor, m_ElbowAim, m_HaveElbowAim, true, m_ArmsWeight);
+    ArmTwist(m_Models);
     }
 
     // The world twins (every view but the player's own, and the shadows): the same body and the same solve, onto the world
@@ -757,200 +684,13 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             hold.Shoulder[s] = glm::vec3(m_WorldGunDelta * glm::vec4(hold.Shoulder[s], 1.0f));
             hold.Elbow[s] = glm::vec3(m_WorldGunDelta * glm::vec4(hold.Elbow[s], 1.0f));
         }
-        // The driver twin's world placement and a twin bone's world matrix (the twins share one pose).
-        size_t driverTwin = m_Twins.size();
-        for (size_t k = 0; k < m_Twins.size() && k < m_Pieces.size() && k < m_TwinModels.size(); ++k)
-            if (m_Pieces[k] == m_Driver && m_TwinModels[k] && reg.valid(m_Twins[k])) driverTwin = k;
-        auto twinHandWorld = [&](World& w, const char* bone, glm::mat4& out) {
-            if (driverTwin >= m_Twins.size()) return false;
-            const Model& o = *m_TwinModels[driverTwin];
-            const int node = o.NodeIndex(Bone(bone));
-            if (node < 0 || (int)o.AppliedLocalPose().size() != o.NodeCount()) return false;
-            out = w.ComposeWorldTransform(m_Twins[driverTwin]) * o.PoseNodeModelSpace(o.AppliedLocalPose(), node);
-            return true;
-        };
-        // The stow's step this frame: the phase, each hand's target (world, the hand bone with Grip Inset in) and weight, and
-        // where the gun is to go.
-        struct StowStep {
-            bool Active = false, Solve = false, Carry = false;
-            glm::mat4 Target[2] = {glm::mat4(1.0f), glm::mat4(1.0f)};
-            float Weight[2] = {0.0f, 0.0f};
-            glm::mat4 Socket{1.0f};    // the gun on the body (world, rigid)
-            glm::mat4 GunInHand{1.0f}; // carried: the gun off the right hand
-            float ToSocket = 0.0f;     // carried: how much it keeps its planned place (Target * GunInHand) over the hand's actual one
-        };
-        auto stepStow = [&](const ArmTargets& h) {
-            StowStep out;
-            m_StowGunInHand = true;
-            glm::mat4 frame(1.0f);
-            if (!m_Stow.Active || !h.Have[0] || !h.Have[1] || driverTwin >= m_Twins.size() || !StowFrame(world, m_Stow.Bone, frame)) {
-                m_StowPhase = StowPhase::Held;
-                m_StowLastWeight = 0.0f;
-                return out;
-            }
-            out.Active = true;
-            out.Socket = frame * m_Stow.GunOnBone;
-            const glm::mat4 driverWorld = world.ComposeWorldTransform(m_Twins[driverTwin]);
-            // The hold this frame: each hand on the gun as the 3P clips hold it (the hand bone, Grip Inset in).
-            const glm::mat4 gunHold = Rigid(m_WorldGunDelta * m_Stow.GunFrame);
-            glm::mat4 handHold[2], onGun[2];
-            for (int s = 0; s < 2; ++s) {
-                handHold[s] = glm::translate(glm::mat4(1.0f), h.Pos[s] + h.Palm[s] * gripInset) * glm::mat4_cast(h.Rot[s]);
-                onGun[s] = glm::inverse(gunHold) * handHold[s];
-            }
-            using P = FirstPersonStowInput::Phase;
-            const float t = std::clamp(m_Stow.T, 0.0f, 1.0f);
-            const StowPhase was = m_StowPhase;
-            switch (m_Stow.State) {
-            case P::Held:
-                // The draw's bring may run on past the first-person draw (a gun off the back takes longer than one out of
-                // the view's bottom edge); anything else is the hold.
-                if (m_StowPhase != StowPhase::Bring && m_StowPhase != StowPhase::Reach) m_StowPhase = StowPhase::Held;
-                break;
-            case P::Draw:
-                if (m_StowPhase == StowPhase::Carry) m_StowPhase = StowPhase::Bring; // a holster cut short: the gun is still in hand
-                else if (m_StowPhase != StowPhase::Reach && m_StowPhase != StowPhase::Bring) m_StowPhase = StowPhase::Reach;
-                break;
-            case P::Holster:
-                if (m_StowPhase == StowPhase::Held || m_StowPhase == StowPhase::Bring) m_StowPhase = StowPhase::Carry;
-                else if (m_StowPhase == StowPhase::Reach) m_StowPhase = StowPhase::Release; // still on the body: just let go
-                if (m_StowPhase == StowPhase::Carry && t >= m_Stow.Stow) m_StowPhase = StowPhase::Release;
-                break;
-            case P::Holstered:
-                if (m_StowPhase != StowPhase::Release && m_StowPhase != StowPhase::Stowed) m_StowPhase = StowPhase::Release;
-                break;
-            }
-            // The draw's clock (seconds since it began): it reaches the gun by Reach, has it in the hold by Bring.
-            if (m_StowPhase == StowPhase::Reach || m_StowPhase == StowPhase::Bring) {
-                if (m_StowPhase != was && was != StowPhase::Reach) m_StowClock = was == StowPhase::Carry ? m_Stow.Reach : 0.0f;
-                else m_StowClock += dt;
-                if (m_StowPhase == StowPhase::Reach && m_StowClock >= m_Stow.Reach) m_StowPhase = StowPhase::Bring;
-                if (m_StowPhase == StowPhase::Bring && m_StowClock >= m_Stow.Bring && m_Stow.State != P::Draw) m_StowPhase = StowPhase::Held;
-            }
-            if (m_StowPhase != was) {
-                if (m_StowPhase == StowPhase::Reach) {
-                    // From the hand's last stow target (a swap: the old gun's release), else from the body's own arm.
-                    m_StowFrom = m_StowLast;
-                    m_StowFromWeight = m_StowLastWeight;
-                    m_StowRel = onGun[1];
-                } else if (m_StowPhase == StowPhase::Carry) {
-                    m_StowRel = onGun[1];
-                } else if (m_StowPhase == StowPhase::Release) {
-                    m_StowClock = 0.0f;
-                }
-                // The hold the carry starts from (holster) or heads for (draw), as it is now: the carry's turns are taken
-                // between it and the gun on the body, fixed for the carry, and the hold's own move since only as a small
-                // correction. Taken against the live hold, a turn near half a circle could go either way from one frame to
-                // the next (the crouched holster turned the gun 171 degrees in a frame).
-                if (m_StowPhase == StowPhase::Bring || m_StowPhase == StowPhase::Carry) {
-                    m_StowHoldHand = glm::inverse(driverWorld) * handHold[1];
-                    m_StowHoldOnGun = onGun[1];
-                }
-            }
-            if (m_StowPhase == StowPhase::Held) {
-                m_StowLastWeight = 0.0f;
-                return out;
-            }
-            // The right hand on the gun on the body: as it holds it, moved by the grab offset (the gun's own frame).
-            const glm::mat4 slide = glm::translate(glm::mat4(1.0f), m_Stow.GrabOffset);
-            const glm::mat4 grab = out.Socket * slide * m_StowRel;
-            const glm::mat4 grabOnGun = glm::inverse(slide * m_StowRel); // the gun off the grabbing hand
-            const float support = std::clamp(m_Stow.Support, 0.0f, 0.95f);
-            // The carry's fixed hold (see above) and the live hold's move off it: the hand's, and the gun's off the hand.
-            const glm::mat4 none(1.0f);
-            const glm::mat4 holdFrozen = driverWorld * m_StowHoldHand;
-            const glm::mat4 drift = glm::inverse(holdFrozen) * handHold[1];
-            const glm::mat4 gunOnHand = glm::inverse(m_StowHoldOnGun);
-            const glm::mat4 gunDrift = m_StowHoldOnGun * glm::inverse(onGun[1]);
-            out.Solve = true;
-            switch (m_StowPhase) {
-            case StowPhase::Reach: {
-                const float a = EaseQuad(m_StowClock / std::max(m_Stow.Reach, 1e-3f));
-                out.Target[1] = m_StowFromWeight > 0.0f ? RigidMix(driverWorld * m_StowFrom, grab, a) : grab;
-                out.Weight[1] = glm::mix(m_StowFromWeight, 1.0f, a);
-                m_StowGunInHand = false;
-                break;
-            }
-            case StowPhase::Bring: {
-                const float bl = std::clamp((m_StowClock - m_Stow.Reach) / std::max(m_Stow.Bring - m_Stow.Reach, 1e-3f), 0.0f, 1.0f);
-                const float b = EaseQuad(bl);
-                out.Target[1] = RigidMix(grab, holdFrozen, b) * RigidMix(none, drift, b);
-                out.Weight[1] = 1.0f;
-                out.Carry = true;
-                out.GunInHand = RigidMix(grabOnGun, gunOnHand, b) * RigidMix(none, gunDrift, b);
-                out.ToSocket = 1.0f - Smooth01(bl / 0.5f); // what the hand is short of its target, taken up over the first half
-                out.Target[0] = out.Target[1] * out.GunInHand * onGun[0];
-                out.Weight[0] = Smooth01((bl - support) / (1.0f - support)); // (on the clock: the gun's ease would bunch it up)
-                break;
-            }
-            case StowPhase::Carry: {
-                const float cl = std::clamp(t / std::max(m_Stow.Stow, 1e-3f), 0.0f, 1.0f);
-                const float c = EaseQuad(cl);
-                out.Target[1] = RigidMix(holdFrozen, grab, c) * RigidMix(none, drift, 1.0f - c);
-                out.Weight[1] = 1.0f;
-                out.Carry = true;
-                out.GunInHand = RigidMix(gunOnHand, grabOnGun, c) * RigidMix(none, gunDrift, 1.0f - c);
-                out.ToSocket = Smooth01((cl - 0.5f) / 0.5f); // onto its place as the hand gets there (over the second half)
-                out.Target[0] = out.Target[1] * out.GunInHand * onGun[0];
-                out.Weight[0] = 1.0f - EaseQuad(cl); // (on the clock, over the whole carry: the free hand has furthest to go)
-                break;
-            }
-            case StowPhase::Release: {
-                m_StowClock += dt;
-                out.Target[1] = grab;
-                out.Weight[1] = 1.0f - EaseQuad(m_StowClock / std::max(m_Stow.Release, 1e-3f));
-                if (out.Weight[1] <= 0.0f) m_StowPhase = StowPhase::Stowed;
-                m_StowGunInHand = false;
-                break;
-            }
-            default:
-                m_StowGunInHand = false;
-                break;
-            }
-            m_StowLast = glm::inverse(driverWorld) * out.Target[1];
-            m_StowLastWeight = out.Weight[1];
-            return out;
-        };
-        // The stow (FirstPersonStowInput): a gun with a place on the body. The draw's right hand reaches to it there, takes
-        // it and carries it to the hold, the free hand coming onto it on the way; the holster carries it back and lets go.
-        // The hands' targets are this frame's hold (the 3P clips) and the gun on the body, so the gun never leaves a hand
-        // or the body: it is on the body until the hand that has reached it takes it, and in that hand until it is back.
-        const StowStep stow = stepStow(hold);
-        if (stow.Solve) {
-            ArmTargets reach = hold;
-            for (int s = 0; s < 2; ++s) {
-                const glm::quat to = IK::Rotation(stow.Target[s]);
-                reach.Palm[s] = to * glm::inverse(hold.Rot[s]) * hold.Palm[s];
-                reach.Rot[s] = to;
-                reach.Pos[s] = glm::vec3(stow.Target[s][3]) - reach.Palm[s] * gripInset * stow.Weight[s];
-            }
-            glm::vec3 lean[2];
-            for (int s = 0; s < 2; ++s) lean[s] = glm::mix(hold.Pos[s], reach.Pos[s], stow.Weight[s]);
-            solveArms(m_TwinModels, m_Twins, reach, m_WorldShoulderAnchor, m_WorldHaveShoulderAnchor, m_WorldElbowAim, m_WorldHaveElbowAim,
-                      false, std::max(stow.Weight[0], stow.Weight[1]), stow.Weight, &lean);
-        } else {
-            solveArms(m_TwinModels, m_Twins, hold, m_WorldShoulderAnchor, m_WorldHaveShoulderAnchor, m_WorldElbowAim, m_WorldHaveElbowAim, false,
-                      m_ArmsDrawWeight);
-        }
+        solveArms(m_TwinModels, m_Twins, hold, m_WorldShoulderAnchor, m_WorldHaveShoulderAnchor, m_WorldElbowAim, m_WorldHaveElbowAim, false,
+                  m_ArmsDrawWeight);
         ArmTwist(m_TwinModels);
-        if (stow.Solve) {
-            // Where the gun is now: on the body, or in the right hand as it ended up (its grip sliding from the grab to the hold).
-            glm::mat4 gun = stow.Socket;
-            if (stow.Carry) {
-                glm::mat4 hand(1.0f);
-                // (Toward its planned place - the socket itself at either end of the carry - by ToSocket: what the hand is short
-                // of its target. Never across the carry's own turn.)
-                gun = stow.Target[1] * stow.GunInHand;
-                if (twinHandWorld(world, kSides[1].Hand, hand)) gun = RigidMix(Rigid(hand) * stow.GunInHand, gun, stow.ToSocket);
-            }
-            m_WorldGunDelta = gun * glm::inverse(m_Stow.GunFrame);
-            if (!stow.Carry) BodyDebug::Info().TwinHandGap[0] = BodyDebug::Info().TwinHandGap[1] = m_TwinHandGap[0] = m_TwinHandGap[1] = -1.0f;
-        }
         // A swap's draw: each arm (the collarbone and all below it) turned from the pose it had on the last frame with no gun in
         // hand toward the one just solved, by the fade's smoothstep. Taken at once, the clips' hands jumped from the old gun's
         // holster end to the new one's draw start in one frame (revolver to 870: the right hand 22 cm, the left 41 cm).
         bool swapping = false;
-        if (stow.Active) m_TwinSwapIn = 1.0f; // (the stow's reach starts from the hand as it is)
         if (m_TwinSwapIn < 1.0f) {
             m_TwinSwapIn = cfg.ArmsEaseIn > 1e-4f ? std::min(1.0f, m_TwinSwapIn + dt / cfg.ArmsEaseIn) : 1.0f;
             swapping = m_TwinSwapIn < 1.0f;
@@ -975,26 +715,9 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             if (swapping)
                 for (int s = 0; s < 2; ++s) BodyDebug::Info().TwinHandGap[s] = m_TwinHandGap[s] = -1.0f; // on their way by design
         }
-        // Easing in (a draw), the world gun comes up in the right hand: carried by the hand's way from where it is to its grip
-        // (the move it still has to make, shrinking to none at full weight) instead of waiting at the grip for the hands. In a
-        // swap's fade it rides in the hand all the way (the hand reaches the grip as the fade ends).
-        if ((m_ArmsDrawWeight < 1.0f - 1e-4f || swapping) && hold.Have[1] && !stow.Active)
-            for (size_t k = 0; k < m_TwinModels.size() && k < m_Twins.size(); ++k) {
-                if (!m_TwinModels[k] || !reg.valid(m_Twins[k])) continue;
-                const Model& o = *m_TwinModels[k];
-                const int hand = o.NodeIndex(Bone(kSides[1].Hand));
-                if (hand < 0 || (int)o.AppliedLocalPose().size() != o.NodeCount()) continue;
-                const glm::mat4 now = world.ComposeWorldTransform(m_Twins[k]) * o.PoseNodeModelSpace(o.AppliedLocalPose(), hand);
-                const glm::vec3 nowPos(now[3]), gripPos = hold.Pos[1] + hold.Palm[1] * gripInset;
-                const glm::quat nowRot = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(now[0])),
-                                                        glm::normalize(glm::vec3(now[1])), glm::normalize(glm::vec3(now[2])))));
-                const float w = swapping ? 0.0f : std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
-                const glm::quat spin = glm::slerp(glm::normalize(nowRot * glm::inverse(hold.Rot[1])), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), w);
-                const glm::vec3 from = glm::mix(nowPos, gripPos, w); // the grip carried to here, turned about it
-                const glm::mat4 carry = glm::translate(glm::mat4(1.0f), from) * glm::mat4_cast(spin) * glm::translate(glm::mat4(1.0f), -gripPos);
-                m_WorldGunDelta = carry * m_WorldGunDelta;
-                break; // one twin's hand is enough: they share the pose
-            }
+        // Drawn, the world gun rides the 3P clips' grip from its first frame (it dissolves in there:
+        // FirstPersonPresentation::PlaceStowedGuns), as the hands ease onto it. Carried instead by the hands' own way in
+        // from the hang, it snapped from the thigh up to the hold as the ease ran out.
         // No gun in hand (holstered, easing off): this frame's arms are where a swap's draw fades from.
         if (!follow) {
             m_TwinArmsFrom.resize(m_TwinModels.size());

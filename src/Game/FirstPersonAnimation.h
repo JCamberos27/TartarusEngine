@@ -106,29 +106,42 @@ struct FirstPersonStockLockSettings {
 };
 
 // Where the world body carries the gun while it isn't in hand ("thirdPersonStow"): slung on the back, in a holster on
-// the hip. Every view but the player's own shows it there; the world body's draw reaches for it, takes it and brings it
-// to the hold, and its holster carries it back (FirstPersonBody::ArmsLateUpdate). First person is untouched.
+// the hip. Every view but the player's own shows it there. On a draw it dissolves off the body as it dissolves into the
+// hand (the 3P Draw clip's grip), and the reverse at the end of a holster (FirstPersonPresentation::PlaceStowedGuns).
+// First person is untouched.
 struct FirstPersonStowSettings {
     bool Enabled = false;
-    // The body bone it rides (a standard name: spine_03 for the back, pelvis or thigh_r for the hip). Its frame is the
-    // bone's place with the body's model axes (+X the body's left, +Y up, +Z forward), turned as the bone turns from
-    // its bind pose.
+    // The body bone it rides (a standard name: spine_03 for the back, pelvis for the hip). Its frame is the bone's place
+    // with the body's model axes (+X the body's left, +Y up, +Z forward), turned as the bone turns from its bind pose.
     std::string Bone = "spine_03";
     glm::vec3 Position{0.0f};   // the gun model's origin in that frame (metres)
     glm::vec3 Rotation{0.0f};   // the gun model's turn in that frame (Y-X-Z degrees)
-    // Where the hand takes it: off the grip it holds it by, in the gun model's own frame (metres). A long gun on the
-    // back is taken further up than its grip; the hand slides to the grip on the way to the hold.
-    glm::vec3 GrabOffset{0.0f};
-    // The draw, in seconds from its start: the hand has the gun by Reach and the gun is in the hold by Bring (which may be
-    // past the end of the first-person draw: a gun off the back takes longer than one up from under the view).
-    float Reach = 0.3f;
-    float Bring = 0.85f;
-    // The holster's normalized time by which the gun is back on the body. It finishes inside the holster: a swap's next
-    // draw starts as soon as the holster ends.
-    float Stow = 0.9f;
-    float Release = 0.35f; // seconds the empty hand takes to go back to the body's own arm
-    // The free hand comes onto the gun from this share of the bring on (on the holster it lets go over the whole carry).
-    float Support = 0.3f;
+    // Seconds the cross-dissolve takes: the first of the draw, the last of the holster (it finishes inside the holster:
+    // a swap's next draw starts as soon as the holster ends).
+    float Dissolve = 0.25f;
+};
+
+// The stow's cross-dissolve between the gun in the hand and its copy on the body, from `shown`: how much of it is in the
+// hand (0 all on the body .. 1 all in hand). Each copy is drawn or not, and dissolved (RenderableComponent::Dissolve) in
+// the complementary half of the same dither: every pixel of the gun is on exactly one of them, so the two together are
+// always one whole gun and neither ever appears or vanishes at once.
+struct FirstPersonStowDissolve {
+    bool InHand = false, OnBody = false;             // drawn at all
+    float InHandDissolve = 0.0f, OnBodyDissolve = 0.0f; // RenderableComponent::Dissolve
+    static FirstPersonStowDissolve For(float shown) {
+        FirstPersonStowDissolve d;
+        const float s = shown < 0.0f ? 0.0f : shown > 1.0f ? 1.0f : shown;
+        d.InHand = s > 0.0f;
+        d.OnBody = s < 1.0f;
+        d.InHandDissolve = d.InHand && s < 1.0f ? s : 0.0f;   // drawn where the dither is under s
+        d.OnBodyDissolve = d.OnBody && s > 0.0f ? -s : 0.0f;  // drawn where it is s or over
+        return d;
+    }
+    // `shown` moved toward `target` (0 or 1) by dt / seconds.
+    static float Step(float shown, float target, float dt, float seconds) {
+        const float step = seconds > 1e-4f ? dt / seconds : 1.0f;
+        return shown < target ? (shown + step < target ? shown + step : target) : (shown - step > target ? shown - step : target);
+    }
 };
 
 // What Play found for a weapon's barrel and sights, kept per weapon definition (by file path)

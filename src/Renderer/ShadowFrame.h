@@ -197,6 +197,7 @@ private:
         AABB bounds;
         bool bounded, twoSided;
         std::uint32_t slot; // VisibleRenderable::Slot (the GPU scene)
+        float fade = 0.0f;  // RenderableComponent::Dissolve
     };
     struct LocalCaster {
         Model* model;
@@ -211,6 +212,7 @@ private:
         bool settling;             // stopped moving / animating within the last kSettleFrames (see DynamicFor)
         std::uint64_t settleStart; // the frame it stopped counting as moving / animated
         bool player;               // the player's own body and gun (world copies): no shadow in their own flashlight
+        float fade = 0.0f;         // RenderableComponent::Dissolve
         std::uint64_t hash;        // id, model, materials, transform and twoSided folded once (see HashCaster)
     };
     // Per caster, its transform and when it last changed; drives LocalCaster::moving. A skinned caster counts as
