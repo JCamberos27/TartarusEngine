@@ -6,7 +6,8 @@ The pack folder (anims/, rig/, manifest.json) comes from --source or TARTARUS_MM
 Only the manifest is read (names and lengths), so this runs in a second.
 
 Curation (docs/MOTION_MATCHING_HANDOFF.md, decision 4 and decision 6; the measurements in docs/mm_audit.md):
-- Every take of the pack is baked whole (less TRIM seconds at each end, the actor settling in and out), except:
+- Every take of the pack is baked whole (less TRIM seconds at each end, the actor settling in and out - more at the start
+  where the capture's setup pose lasts longer, SETUP_POSE), except:
   - the exaggerated takes (`_S`, and one the info sheet names), kept for later as a style variant, tagged `exaggerated`;
   - the dodges, left out by the owner's choice, tagged `dodge`.
   (Until 2026-11-17 each pattern had a budget of seconds that kept a take's start and cut its tail - Run_Loop_Take002
@@ -18,6 +19,8 @@ Curation (docs/MOTION_MATCHING_HANDOFF.md, decision 4 and decision 6; the measur
   `M strafe right (walk)`'s clips at 0.72 of the capsule's pace), and the crouch's (2026-11-27: `M crouch strafe right`
   jumped 2.5 a second over its 2.3 limit) are baked a second time, mirrored left for right (a row
   named `<take>_Mirror`, `source` the take, tagged `mirrored`; MotionBake::MirrorPose).
+- The straight jog, looped (JOG_LOOP): one seam-clean stretch of a jog take baked again as its own take, played over and over
+  (columns loop, loop_from, loop_to; MotionTake::LoopFrom / LoopTo).
 Per-frame labels (gait, style, crouch, strafe, airborne, prone) are computed by the bake, not here; the tags here are per
 take: the group, the pattern's kind (idle, turn, jump, start, strafe, loop, circles, snakes, card, stops, transition,
 accel), `forward` (takes that walk forward along curves: loop, circles, snakes - the root's facing is checked on these),
@@ -55,6 +58,64 @@ LEGACY_ONE_SHOTS = ['Fwd_Start', 'Fwd_Stop', 'Bwd_Start', 'Bwd_Stop', 'Left_Star
 # Mirrored (2026-11-17, measured): the side loops run at different speeds - Left 2.30 m/s, Right 2.96 - so a strafe either way
 # finds one of them out of its warp range (0.8-1.25). Each is baked a second time, mirrored: both sides get both speeds.
 LEGACY_MIRROR = {'Left', 'Right'}
+
+# The capture's setup pose (the actor in a T- or A-pose, both arms out) runs past the TRIM in these takes - at the start (SETUP_POSE:
+# take -> where the take starts, seconds) and at the end, the actor going back into it (SETUP_POSE_END: take -> where it ends).
+# Measured 2026-11-30 on the baked frames (FK on the rig, TARTARUS_MM_POSE_DUMP): both upper arms over 40 deg out from the side
+# (the T-pose 65-80, walking and jogging under 30) from the take's first frame, to the first frame after with both under 25 deg,
+# plus 0.25 s; at the end, the last frame with both under 25 deg before arms out to the take's end (reaching 60 deg), less 0.25 s.
+# The load's hands-over-the-shoulder exclusion kept most of these frames out of the search, not all: the A-poses (hands under
+# the shoulders) and the arms' way down stayed searchable, and a take played through to its end went into the closing one.
+# A mirror row takes its take's trims.
+SETUP_POSE = {
+    'AccelerationDeceleration_Take001': 3.35, 'AccelerationDeceleration_Take002': 2, 'AccelerationDeceleration_Take003': 2.15,
+    'AccelerationDeceleration_Take004': 1.9, 'Crouch_Card_noStops_Take001': 2.5, 'Crouch_Card_withStops_Take001': 1.6,
+    'Crouch_Loop_Take001': 1.7, 'Crouch_Repositions_Star_Take001': 1.7, 'Crouch_Strafe_Diamond_Take001': 1.85,
+    'Crouch_Strafe_Square_Take001': 1.9, 'Crouch_Strafe_Star_Take001': 2.05,
+    'Crouch_to_CrouchWalk_Interrupted_360_Take001': 1.75, 'Crouch_to_CrouchWalk_Interrupted_360_Take002': 3.5,
+    'Jog_Card_noStops_Take001': 2.3, 'Jog_Card_noStops_Take002': 1.9, 'Jog_Card_noStops_Take003': 2,
+    'Jog_Card_noStops_Freestyle_Take001': 3, 'Jog_Card_noStops_Freestyle_Take002': 1.95,
+    'Jog_Card_noStops_Freestyle_Take003': 1.85, 'Jogg_Card_withStops_Take001': 2.15, 'Jog_Card_withStops_Take002': 2.05,
+    'Jog_Card_withStops_Take003': 2.4, 'Jog_Circles_Take001': 1.4, 'Jog_Loop_Take001': 1.4, 'Jog_Snakes_Take001': 3.3,
+    'Jog_Snakes_Take002': 3.25, 'Jog_Snakes_Take003': 1.8, 'Jog_Strafe_Diamond_Take001': 1.95,
+    'Jog_Strafe_Diamond_Take002': 2.1, 'Jog_Strafe_Square_Take001': 1.65, 'Jog_Strafe_Square_Take002': 1.7,
+    'Jog_Strafe_Star_Take001': 1.9, 'Jog_Strafe_Star_Take002': 2, 'Run_CardLong_noStops_Take001': 1.5,
+    'Run_CardLong_noStops_Take003': 1.5, 'Run_Card_withStops_Take001': 2.65, 'Run_Circles_Take001': 4.65,
+    'Run_Circles_Take002': 1.5, 'Run_Snakes_Take001': 2.1, 'Stand_Idle_Fidgets_Take001': 2.35,
+    'Stand_Idle_LookAround_Take001': 1.5, 'Stand_Idle_Neutral_Take001': 1.7, 'Stand_Idle_Neutral_FO_Take001': 1.75,
+    'Stand_Idle_Neutral_FO_Take002': 1.8, 'Stand_Idle_Variations_FO_Take001': 2.2, 'Stand_Jump_360_Take001': 1.5,
+    'Stand_Jump_InPlace_Take001': 1.75, 'Stand_Repositions_Star_Take001': 1.8, 'Stand_Step_Fixed_360_Take002': 1.45,
+    'Stand_Step_Turned_360_Take001': 1.45, 'Stand_Turn_360_Take001': 2.9, 'Stand_to_Jog_360_Take001': 1.55,
+    'Stand_to_Jog_360_Fixed_Take001': 1.5, 'Stand_to_Jog_Interrupted_360_Take001': 1.6,
+    'Stand_to_Jog_Interrupted_360_Take002': 1.5, 'Stand_to_Run_360_Fixed_Take001': 1.5, 'Stand_to_Run_360_Fixed_Take002': 1.65,
+    'Stand_to_Run_Interrupted_360_Take001': 1.85, 'Stand_to_Run_Interrupted_360_Take002': 1.4,
+    'Stand_to_Walk_Fixed_Take001': 1.6, 'Stand_to_Walk_Interrupted_360_Take001': 1.7,
+    'Stand_to_Walk_Interrupted_360_Take002': 1.5, 'Stroll_Card_noStops_Take001': 2.2,
+    'Stroll_Card_noStops_Freestyle_Take001': 4.65, 'Stroll_Card_noStops_Freestyle_Take003': 2.25,
+    'Stroll_Card_withStops_Take001': 1.7, 'Stroll_Card_withStops_Take002': 2.1, 'Stroll_Strafe_Diamond_Take001': 2.5,
+    'Stroll_Strafe_Square_Take001': 1.8, 'Stroll_Strafe_Star_Take001': 1.8, 'Transitions_Movement_Take001': 2.95,
+    'Transitions_Movement_Take002': 1.9, 'Transitions_stationary_Take001': 7.25, 'Walk_Card_noStops_Take001': 2,
+    'Walk_Card_noStops_Take002': 1.65, 'Walk_Card_noStops_Freestyle_Take001': 1.9, 'Walk_Card_noStops_Freestyle_Take002': 1.6,
+    'Walk_Card_withStops_Take001': 1.8, 'Walk_Card_withStops_Take002': 2.95, 'Walk_Circles_Take002': 1.75,
+    'Walk_Loop_Take001': 1.4, 'Walk_Snakes_Take001': 1.7, 'Walk_Snakes_Take002': 1.6, 'Walk_Snakes_Take003': 1.9,
+    'Walk_Snakes_Take004': 1.75, 'Walk_Snakes_Take005': 2.05, 'Walk_Strafe_Diamond_Take001': 1.85,
+    'Walk_Strafe_Square_Take001': 2.1, 'Walk_Strafe_Square_L_Take001': 3.55, 'Walk_Strafe_Square_R_Take001': 1.9,
+    'Walk_Strafe_Star_Take001': 3.6, 'Walk_Strafe_Star_Take002': 1.85,
+}
+SETUP_POSE_END = {
+    'Crouch_Idles_Take001': 80.4, 'Jog_Card_noStops_Freestyle_Take003': 69.75, 'Jog_Strafe_Diamond_Take002': 23.15,
+    'Jog_Strafe_Square_Take002': 29.75, 'Stand_Repositions_Star_Take001': 91.15, 'Stand_Step_Fixed_360_Take003': 56.3,
+    'Stand_Step_Turned_360_Take001': 91, 'Stand_to_Run_360_Fixed_Take002': 133.9, 'Stand_to_Run_360_Fixed_Take003': 24.25,
+    'Stand_to_Walk_Take001': 63.95, 'Stroll_Strafe_Square_Take001': 60.8, 'Transitions_Movement_Take001': 31,
+    'Walk_Card_withStops_Take001': 54.2, 'Walk_Strafe_Star_Take001': 58.2, 'Walk_Strafe_Star_Take002': 64.75,
+}
+
+# The straight jog, looped (2026-11-30): the pack's jog takes run straight for a second or two at a time, so a held straight jog
+# re-searched every few tenths of a second (2.6 jumps a second). One seam-clean stretch - its pose, pelvis height and speed at
+# the end match its start, straight ahead (work: jog_loop_seams.py) - is baked as its own take, played JOG_LOOP['loops'] times
+# over (MotionTake::LoopFrom / LoopTo: each cycle carries on from where the last left the body, the seam blended).
+# Straight-line jog only: the jog's turns stay as captured.
+JOG_LOOP = dict(name='Jog_Straight_Loop', source='', loop_from=0.0, loop_to=0.0, loops=12)
 
 # The intent of the takes whose group doesn't name one style (MotionClipIntent): pattern regex -> the styles they hold.
 STYLE_RULES = [
@@ -133,6 +194,9 @@ def main():
     mirrored = []
     for r in rows:
         r['include'], r['trim_start'], r['trim_end'], r['notes'], r['source'] = 0, TRIM, round(r['seconds'] - TRIM, 3), '', ''
+        setup = SETUP_POSE.get(r['name'], 0.0) > TRIM or r['name'] in SETUP_POSE_END
+        r['trim_start'] = max(TRIM, SETUP_POSE.get(r['name'], 0.0))
+        r['trim_end'] = min(r['trim_end'], SETUP_POSE_END.get(r['name'], r['trim_end']))
         sheet_note = SHEET.get(r['name'], (False, ''))[1]
         if r['trim_end'] <= r['trim_start']:  # under 2 x TRIM: nothing left between the trims
             r['notes'] = f"left out: {r['seconds']:.2f} s, under the {2 * TRIM:.0f} s of trims"
@@ -146,7 +210,7 @@ def main():
         if 'dodge' in r['tags']:
             r['notes'] = "left out (the owner's choice)"
             continue
-        r['notes'] = sheet_note
+        r['notes'] = '; '.join(x for x in (sheet_note, 'trimmed past the setup pose' if setup else '') if x)
         r['include'] = 1
         if r['group'] in MIRROR_GROUPS and 'strafe' in r['tags']:
             m = dict(r, name=r['name'] + '_Mirror', source=r['name'], tags=r['tags'] + ['mirrored'],
@@ -155,6 +219,14 @@ def main():
                      else 'mirrored: the audit found the ' + r['group'].lower() + ' strafes lopsided')
             mirrored.append(m)
     rows += mirrored
+    if not a.audit and JOG_LOOP['source']:
+        src = next(r for r in rows if r['name'] == JOG_LOOP['source'])
+        cycle = JOG_LOOP['loop_to'] - JOG_LOOP['loop_from']
+        rows.append(dict(name=JOG_LOOP['name'], source=JOG_LOOP['source'], group='Jog', pattern=JOG_LOOP['name'], take=1,
+                         seconds=round(cycle * JOG_LOOP['loops'], 3), frames=0, exaggerated=False,
+                         tags=['jog', 'loop', 'forward', 'looped'], include=1, trim_start=0.0, trim_end=0.0, loop=JOG_LOOP['loops'],
+                         loop_from=JOG_LOOP['loop_from'], loop_to=JOG_LOOP['loop_to'],
+                         notes=f"the straight jog: {src['name']} {JOG_LOOP['loop_from']:.3f}-{JOG_LOOP['loop_to']:.3f} s looped"))
     rows.sort(key=lambda r: (r['group'], r['pattern'], r['exaggerated'], r['take'], r['name']))
     if not a.audit:
         for clip in LEGACY_LOOP_CLIPS + LEGACY_ONE_SHOTS:
@@ -171,13 +243,15 @@ def main():
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    cols = ['name', 'source', 'group', 'pattern', 'take', 'seconds', 'frames', 'include', 'trim_start', 'trim_end', 'loop', 'tags', 'notes']
+    cols = ['name', 'source', 'group', 'pattern', 'take', 'seconds', 'frames', 'include', 'trim_start', 'trim_end', 'loop', 'loop_from',
+            'loop_to', 'tags', 'notes']
     with out.open('w', encoding='utf-8', newline='\n') as f:
         f.write('# Generated by tools/mm/gen_takes.py from the pack manifest - edit the script, not this file.\n')
         f.write(','.join(cols) + '\n')
         for r in rows:
             vals = dict(r, tags=';'.join(r['tags']), seconds=f"{r['seconds']:.3f}", trim_start=f"{r['trim_start']:.3f}",
-                        trim_end=f"{r['trim_end']:.3f}", loop=r.get('loop', 0))
+                        trim_end=f"{r['trim_end']:.3f}", loop=r.get('loop', 0), loop_from=f"{r.get('loop_from', 0.0):.3f}",
+                        loop_to=f"{r.get('loop_to', 0.0):.3f}")
             f.write(','.join(str(vals[c]).replace(',', ' ') for c in cols) + '\n')
     inc = [r for r in rows if r['include']]
     secs = sum(r['trim_end'] - r['trim_start'] for r in inc)
