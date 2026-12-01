@@ -671,6 +671,12 @@ bool FootLock::Overreach(int s, const FootLockSettings& set, float reach, float 
     return true;
 }
 
+int FootLockSubSteps(float dt) {
+    constexpr float kStep = 1.0f / 60.0f;
+    if (!(dt > kStep + 1e-6f)) return 1;
+    return std::min((int)std::ceil(dt / kStep - 1e-4f), kFootLockMaxSubSteps);
+}
+
 glm::vec3 ClampReach(const glm::vec3& root, const glm::vec3& target, float length, float knee, float most) {
     const glm::vec3 d = target - root;
     const float len = glm::length(d);
