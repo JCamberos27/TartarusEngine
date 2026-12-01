@@ -912,6 +912,7 @@
           "exitTime": 1.0,
           "fromAny": true,
           "hasExitTime": false,
+          "offset": 0.0299,
           "respectPriority": true,
           "to": "Melee",
           "trackDurations": {
