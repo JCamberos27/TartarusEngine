@@ -37,6 +37,9 @@ class World;
 //            every ejection and the cases' sleep counted), inspect, mag check, melee, walk and sprint, then the AK and
 //            the 870 fired and reloaded (one case per shot / pump), each slot's ammo kept, one scroll notch; both views
 //            shot at fixed moments, close on the gun and on the floor
+//   attach   the AK's attachments in tests/scenes/WeaponLab.json (NpcTest_Attach.cpp): stock, then the PBS-4, TF-74 + LLM-2
+//            and HS-1 on (J / K / L), the module's modes (T) from the hip and on the sights, two suppressed rounds, and back
+//            to stock; both views shot at each step (TARTARUS_ANIM_CAM=chase: the Game view from behind)
 //   feet     foot IK: a dummy's feet measured over the ground on the flat, then across and up the Arena's ramp
 //   blood    the volumetric blood (tests/scenes/BloodTest.json): a wound, a chest kill against a wall, a head kill and a
 //            corpse shot, each watched from the side in shots through the spray's flight
@@ -356,6 +359,8 @@ private:
     std::shared_ptr<RevolverRun> m_Rev;
     void RevolverDrive(Player& player, FirstPersonPresentation& weapon, float dt);
     void RevolverAfter(const Player& player);
+    void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt);
+    void AttachAfter(const Player& player);
     // feet
     std::string m_FProbe;
     int m_FStage = 0, m_FMeasured = 0;

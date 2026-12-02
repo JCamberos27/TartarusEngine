@@ -107,13 +107,16 @@ void RegisterGameplayComponents() {
             {"Muzzle Transform", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, MuzzleTransform), 0.0f, "Path to the muzzle transform below this object. Its local -Z axis is the bore direction."},
             {"Muzzle Flash", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, MuzzleFlash), 0.0f, "Path to the muzzle flash Particle System below this object. Its Texture supplies the flash asset."},
             {"Firing Sounds", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FiringSounds), 0.0f, "Audio assets for the firing sound; variants alternate per shot. Empty uses the gun's layered audio."},
-            {"Firing Sound Profile", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FiringSoundProfile), 0.0f, "Layered firing sound profile (empty, ak, 870 or revolver38), used when Firing Sounds is empty."},
+            {"Firing Sound Profile", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FiringSoundProfile), 0.0f, "Layered firing sound profile (empty, ak, ak_suppressed, 870, revolver38 or revolver38_suppressed), used when Firing Sounds is empty."},
+            {"Flash Scale", T::Float, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FlashScale), 0.01f, "Scales the weapon's own muzzle flash, flame, sparks and light (a suppressor: well under 1).", 0.0f, 1.0f},
+            {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
         }
     });
     Register<GripAttachmentComponent>({
         "Grip Attachment", ICON_FA_HAND, "A weapon prefab child: one grip. One grip attachment is active at a time.", "Gameplay",
         {
             {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(GripAttachmentComponent, Enabled), 0.0f, "Off: the weapon ignores this attachment."},
+            {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(GripAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
         }
     });
     Register<OpticAttachmentComponent>({
@@ -123,6 +126,31 @@ void RegisterGameplayComponents() {
             {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, Enabled), 0.0f, "Off: the weapon ignores this attachment."},
             {"Aim Point", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, AimPoint), 0.0f, "Path to the aim point below this object. Its local -Z axis points along the sight line."},
             {"Default Optic", T::Bool, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, DefaultOptic), 0.0f, "Marks the iron-sight aim point as the reference for the weapon's existing ADS animation."},
+            {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
+        }
+    });
+    Register<TacticalDeviceComponent>({
+        "Tactical Device", ICON_FA_LIGHTBULB,
+        "A laser-light module on a weapon attachment: a visible laser and a white light from their own emitters below this\n"
+        "object (local -Z out of the aperture). Device Mode (T) steps off, laser, light, both. The laser converges on the\n"
+        "weapon's zero distance.", "Gameplay",
+        {
+            {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, Enabled), 0.0f, "Off: the weapon ignores this device."},
+            {"Laser Emitter", T::String, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LaserEmitter), 0.0f, "Path to the laser aperture below this object (local -Z = the beam)."},
+            {"Light Emitter", T::String, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightEmitter), 0.0f, "Path to the light's lens below this object (local -Z = the light's axis)."},
+            {"Default Mode", T::Int, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, DefaultMode), 1.0f, "0 off, 1 laser, 2 light, 3 both: the mode the device starts in.", 0.0f, 3.0f},
+            {"Laser Color", T::Color, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LaserColor), 0.0f, "The laser's hue (linear)."},
+            {"Beam Brightness", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, BeamBrightness), 0.05f, "The beam, times the hue.", 0.0f, 20.0f},
+            {"Spot Brightness", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpotBrightness), 0.1f, "The dot, times the hue.", 0.0f, 100.0f},
+            {"Light Color", T::Color, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightColor), 0.0f, "The light's colour (linear)."},
+            {"Light Intensity", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightIntensity), 0.1f, "The hotspot cone.", 0.0f, 200.0f},
+            {"Light Range", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightRange), 0.1f, "The hotspot's reach, metres.", 0.0f, 200.0f},
+            {"Light Outer Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightOuterDeg), 0.1f, "The hotspot's edge, degrees.", 1.0f, 80.0f},
+            {"Light Inner Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightInnerDeg), 0.1f, "Full strength inside this, degrees.", 0.0f, 80.0f},
+            {"Spill Intensity", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillIntensity), 0.05f, "The wide, faint ring round the hotspot.", 0.0f, 50.0f},
+            {"Spill Range", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillRange), 0.1f, "The spill's reach, metres.", 0.0f, 100.0f},
+            {"Spill Outer Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillOuterDeg), 0.1f, "The spill's edge, degrees.", 1.0f, 85.0f},
+            {"Spill Inner Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillInnerDeg), 0.1f, "The spill at full strength inside this, degrees.", 0.0f, 85.0f},
         }
     });
     Register<HealthComponent>({

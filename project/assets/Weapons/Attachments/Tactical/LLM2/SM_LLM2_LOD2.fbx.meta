@@ -1,0 +1,9 @@
+{
+  "folder": "assets/Weapons/Attachments/Tactical/LLM2",
+  "guid": "902e358953fd487b",
+  "materialRemap": {
+    "M_LLM2": "assets/Weapons/Attachments/Tactical/LLM2/Materials/M_LLM2.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}

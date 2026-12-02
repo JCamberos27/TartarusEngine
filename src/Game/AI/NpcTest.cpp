@@ -42,7 +42,7 @@ constexpr ScenarioTraits kScenarios[] = {
     {"mmview", 0.0f, true, true, true},      {"mmdb", 0.0f, true, true, true},         {"flame", 14.0f, true, false, false},
     {"revolver", 116.0f, false, true, true}, {"blood", 44.0f, false, false, true},     {"decals", 52.0f, false, true, true},
     {"doors", 300.0f, false, true, true},    {"roam", 420.0f, false, true, true},      {"ragdoll", 240.0f, false, false, true},
-    {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},
+    {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},   {"attach", 24.0f, false, true, true},
 };
 const ScenarioTraits& TraitsOf(const std::string& name) {
     static constexpr ScenarioTraits kNone{"", 0.0f, false, false, false};
@@ -196,6 +196,7 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
         }
         m_Reload = weapon.Ammo() == 0;
     }
+    if (m_Scenario == "attach") AttachDrive(player, weapon, dt);
     if (m_Scenario == "revolver") {
         RevolverDrive(player, weapon, dt);
         wantYaw += m_RevLook.x;
@@ -326,6 +327,10 @@ void NpcTest::After(World& world, NpcDirector& npcs, const PlayerVitals& vitals,
     }
     if (m_Scenario == "revolver") {
         RevolverAfter(player);
+        return;
+    }
+    if (m_Scenario == "attach") {
+        AttachAfter(player);
         return;
     }
     if (m_Scenario == "flame") {

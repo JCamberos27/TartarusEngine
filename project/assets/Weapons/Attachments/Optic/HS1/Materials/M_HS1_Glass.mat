@@ -1,0 +1,33 @@
+{
+  "factorsScaleMaps": true,
+  "matVersion": 2,
+  "name": "M_HS1_Glass",
+  "opacity": 0.12,
+  "properties": {
+    "_AOMap": "",
+    "_AlbedoMap": "",
+    "_BaseColor": [
+      0.62,
+      0.78,
+      0.74
+    ],
+    "_DoubleSided": true,
+    "_EmissiveColor": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "_EmissiveMap": "",
+    "_EmissiveStrength": 1.0,
+    "_Metallic": 0.0,
+    "_MetallicMap": "",
+    "_MetallicRoughnessMap": "",
+    "_NormalMap": "",
+    "_Roughness": 0.04,
+    "_RoughnessMap": "",
+    "_Triplanar": false,
+    "_TriplanarScale": 1.0
+  },
+  "renderQueue": 2,
+  "shader": "engine://Standard.shader"
+}

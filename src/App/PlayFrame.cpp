@@ -242,6 +242,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             }
             if (weaponInput) {
                 if (InputMap::GetButtonDown("FireMode")) firstPersonPresentation.ToggleFireMode();
+                if (InputMap::GetButtonDown("CycleMuzzle")) firstPersonPresentation.CycleAttachment(Gameplay::AttachmentKind::Muzzle);
+                if (InputMap::GetButtonDown("CycleGrip")) firstPersonPresentation.CycleAttachment(Gameplay::AttachmentKind::Grip);
+                if (InputMap::GetButtonDown("CycleOptic")) firstPersonPresentation.CycleAttachment(Gameplay::AttachmentKind::Optic);
+                if (InputMap::GetButtonDown("DeviceMode")) firstPersonPresentation.CycleDeviceMode();
                 firstPersonPresentation.UpdateTrigger(InputMap::GetButtonDown("Fire1"),
                                                       InputMap::GetButton("Fire1"));
                 // R is tap-to-reload, hold-to-check-the-magazine.

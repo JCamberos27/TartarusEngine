@@ -1,0 +1,10 @@
+{
+  "folder": "assets/Weapons/Attachments/Optic/HS1",
+  "guid": "99aec585eea8847d",
+  "materialRemap": {
+    "M_HS1": "assets/Weapons/Attachments/Optic/HS1/Materials/M_HS1.mat",
+    "M_HS1_Glass": "assets/Weapons/Attachments/Optic/HS1/Materials/M_HS1_Glass.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}

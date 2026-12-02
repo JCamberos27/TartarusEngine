@@ -101,6 +101,12 @@ std::vector<Action> Defaults() {
         act("Weapon3",  GLFW_KEY_3, kNone, kNone, kNone, kNone, kNone, false),
         act("Weapon4",  GLFW_KEY_4, kNone, kNone, kNone, kNone, kNone, false),
         act("Flashlight", GLFW_KEY_F, kNone, kNone, kNone, kNone, kNone, false),
+        // The gun in hand's attachments, each its next one (the prefab's Muzzle / Grip / Optic Attachments), and a
+        // mounted laser-light module's mode (off -> laser -> light -> both).
+        act("CycleMuzzle", GLFW_KEY_J, kNone, kNone, kNone, kNone, kNone, false),
+        act("CycleGrip",   GLFW_KEY_K, kNone, kNone, kNone, kNone, kNone, false),
+        act("CycleOptic",  GLFW_KEY_L, kNone, kNone, kNone, kNone, kNone, false),
+        act("DeviceMode",  GLFW_KEY_T, kNone, kNone, kNone, GLFW_GAMEPAD_BUTTON_DPAD_LEFT, kNone, false),
     };
 }
 

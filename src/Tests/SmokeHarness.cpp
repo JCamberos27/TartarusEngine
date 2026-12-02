@@ -228,7 +228,7 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx) : 
                                                               ? "tests/scenes/LocomotionLab.json" // (npcloco, stopsteps: out of the apartments, 2026-11-18)
                                                           : opt.npcTestScenario == "blood" ? "tests/scenes/BloodTest.json"
                                                           : opt.npcTestScenario == "ragdoll" ? "tests/scenes/RagdollTest.json"
-                                                          : opt.npcTestScenario == "revolver" ? "tests/scenes/WeaponLab.json"
+                                                          : opt.npcTestScenario == "revolver" || opt.npcTestScenario == "attach" ? "tests/scenes/WeaponLab.json"
                                                           : opt.npcTestScenario == "decals" || opt.npcTestScenario == "doors" || opt.npcTestScenario == "roam"
                                                               ? "tests/scenes/DoorsLab.json" // (out of the apartments too, 2026-11-18: tools/scenes/build_doors_lab.py)
                                                                                        : "tests/scenes/Arena.json")); // (deaths, feet, flame: the Arena)

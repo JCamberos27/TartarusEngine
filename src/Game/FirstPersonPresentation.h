@@ -101,6 +101,21 @@ public:
     // press and then every 60/rpm seconds while held.
     void UpdateTrigger(bool pressed, bool held);
     void ToggleFireMode(); // logs the new mode to the Console (there is no weapon HUD yet)
+    // The gun in hand's next attachment of a kind (the prefab's Muzzle / Grip / Optic Attachments, in order); the
+    // pick is kept per weapon slot for the rest of Play. Logs it to the Console (no weapon HUD yet).
+    void CycleAttachment(Gameplay::AttachmentKind kind);
+    // Device Mode (T): the mounted laser-light module's next mode, off -> laser -> light -> both. False: none mounted.
+    bool CycleDeviceMode();
+    Gameplay::DeviceMode DeviceModeNow() const { return m_DeviceMode; }
+    // The mounted module's light while it is on and the gun is out, in world space (the gun the world sees: the
+    // light is a world light). Spot cone settings come from its Tactical Device.
+    struct WeaponLight {
+        glm::vec3 Position{0.0f}, Aim{0.0f, 0.0f, -1.0f};
+        glm::vec3 Color{1.0f};
+        float HotIntensity = 0.0f, HotRange = 0.0f, HotOuterDeg = 0.0f, HotInnerDeg = 0.0f;
+        float SpillIntensity = 0.0f, SpillRange = 0.0f, SpillOuterDeg = 0.0f, SpillInnerDeg = 0.0f;
+    };
+    bool WeaponLightOn(WeaponLight& out) const;
     bool IsFullAuto() const { return m_FullAuto; }
     void SetPlayerLookInput(glm::vec2 pitchYaw) { m_RawLookInput=pitchYaw; m_HaveRawLookInput=true; }
     void SetPlayerMoveInput(glm::vec2 rightForward) { m_SwayMoveInput=rightForward; m_HaveSwayMoveInput=true; }
@@ -196,6 +211,9 @@ public:
         glm::vec3 BeamColor{1.1f, 0.025f, 0.015f}, SpotColor{9.0f, 0.2f, 0.12f};
     };
     bool LaserBeam(Laser& out) const;
+    // The same laser as any other view sees it: from the world gun's emitter (the third-person body's gun) down its
+    // own zeroed line, to what that line meets. The player's own view keeps LaserBeam (the view model's barrel).
+    bool WorldLaserBeam(Laser& out) const;
     // Where the rounds fired since the last call struck (down the bore from the muzzle), oldest
     // first. The caller leaves the holes; the list empties.
     struct ShotHit {
@@ -325,6 +343,16 @@ private:
     void UpdateSpareMagazine(const glm::vec3& armsPos, const glm::quat& armsRot, const glm::vec3& weaponPos,
                              const glm::quat& weaponRot);
     std::vector<int> m_SpareMagHidden; // weapon nodes currently collapsed (the world copy's own model too)
+    std::vector<int> m_AttachmentHidden; // the stock parts the selected attachments replace (Hide Weapon Nodes)
+    void RefreshAttachmentState();       // after the attachments change: the hidden parts and the device
+    void MeasureDeviceLaser(const glm::mat4& seen); // the module's laser, from the final placement (seen: as drawn)
+    glm::vec3 m_ZeroPoint{0.0f};         // where the zeroed bore crosses the sight line (world, as drawn)
+    bool m_HaveZeroPoint = false;
+    Gameplay::DeviceMode m_DeviceMode = Gameplay::DeviceMode::Off;
+    entt::entity m_DeviceEntity = entt::null; // the device m_DeviceMode belongs to (a new one starts in its Default Mode)
+    // The laser from the mounted module, measured each final placement like the bore's aim (m_AimPoint).
+    bool m_DeviceLaserValid = false, m_DeviceLaserHit = false;
+    glm::vec3 m_DeviceLaserFrom{0.0f}, m_DeviceLaserTo{0.0f}, m_DeviceLaserNormal{0.0f, 1.0f, 0.0f};
     float m_SpareMagGap = -1.0f;       // the nearest spare bone's distance to the left hand (model metres), -1 = none
 
     World* m_World = nullptr;
@@ -401,6 +429,7 @@ private:
     std::vector<std::string> m_SlotPrefabs;
     std::vector<int> m_SlotConfigured; // per slot: 0 primary, 1 secondary, 2 sidearm
     std::vector<MuzzleEffectSettings> m_SlotMuzzles;
+    std::vector<MuzzleEffectSettings> m_SlotMuzzleBase; // each slot's prefab settings, before the muzzle device's Flash Scale
     std::vector<std::filesystem::file_time_type> m_SlotPrefabTimes;
     std::vector<int> m_SlotAmmo;
     int m_Slot = 0;
