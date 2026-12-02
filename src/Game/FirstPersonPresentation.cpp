@@ -186,7 +186,7 @@ bool FirstPersonPresentation::Start(World& world, AssetLibrary& assets,
             }
         }
         if(!set.empty()) {
-            m_SlotSets.push_back(set);m_SlotPrefabs.push_back(*slot.first);m_SlotMuzzles.push_back(muzzle);m_SlotConfigured.push_back(configured);
+            m_SlotSets.push_back(set);m_SlotPrefabs.push_back(*slot.first);m_SlotMuzzles.push_back(muzzle);m_SlotMuzzleBase.push_back(muzzle);m_SlotConfigured.push_back(configured);
             std::error_code ec;
             m_SlotPrefabTimes.push_back(slot.first->empty()?std::filesystem::file_time_type{}:
                 std::filesystem::last_write_time(std::filesystem::u8path(ProjectPaths::Resolve(*slot.first)),ec));
@@ -259,7 +259,7 @@ void FirstPersonPresentation::Stop(World& world) {
     StopSet(world);
     DestroyStowedGuns(world);
     m_SlotSets.clear();
-    m_SlotPrefabs.clear();m_SlotMuzzles.clear();m_SlotPrefabTimes.clear();m_SlotConfigured.clear();
+    m_SlotPrefabs.clear();m_SlotMuzzles.clear();m_SlotMuzzleBase.clear();m_SlotPrefabTimes.clear();m_SlotConfigured.clear();
     m_SlotAmmo.clear();
     m_SlotAttachmentSelections.clear();
     m_Slot = 0;
@@ -560,6 +560,7 @@ void FirstPersonPresentation::SetupWeaponParticles() {
     m_Attachments.Load(world, m_WeaponParticles, m_SlotAttachmentSelections[m_Slot]);
     m_SlotAttachmentSelections[m_Slot] = m_Attachments.Indices();
     ApplyMuzzleAttachment();
+    RefreshAttachmentState();
     std::vector<entt::entity> descendants{m_WeaponParticles};
     for (size_t i = 0; i < descendants.size(); ++i) {
         const auto e = descendants[i];
@@ -597,6 +598,17 @@ void FirstPersonPresentation::ApplyMuzzleAttachment() {
     if (!m_World || m_Slot < 0 || m_Slot >= (int)m_SlotMuzzles.size()) return;
     auto& fx = m_SlotMuzzles[m_Slot];
     const auto* muzzle = m_Attachments.Selected(Gameplay::AttachmentKind::Muzzle);
+    // The weapon's own flash (light, flame, sparks, side jets) through the muzzle device: a suppressor keeps a
+    // fraction of it. Always from the prefab's settings, so changing back restores them.
+    fx = m_SlotMuzzleBase[m_Slot];
+    if (const float k = muzzle ? muzzle->FlashScale : 1.0f; k < 1.0f) {
+        fx.LightIntensity *= k; fx.FlashIntensity *= k; fx.FlameGlow *= k;
+        fx.FlashSizeMin *= std::sqrt(k); fx.FlashSizeMax *= std::sqrt(k);
+        fx.FlameLengthMin *= k; fx.FlameLengthMax *= k; fx.FlameWidthMin *= std::sqrt(k); fx.FlameWidthMax *= std::sqrt(k);
+        fx.SparkCount = (int)std::lround(fx.SparkCount * k);
+        fx.SideJets = fx.SideJets && k >= 0.5f;
+        fx.CoreGlow = fx.CoreGlow && k >= 0.25f;
+    }
     fx.FiringSounds = muzzle ? muzzle->FiringSounds : std::string{};
     fx.FiringSoundProfile = muzzle ? muzzle->FiringSoundProfile : std::string{};
     glm::mat4 pose(1);
@@ -835,7 +847,7 @@ void FirstPersonPresentation::ReloadIfChanged(float dt) {
             if (Gameplay::ResolveWeaponPrefab(m_SlotPrefabs[m_Slot], set, why, &muzzle)) {
                 std::string gameplayError;
                 if(!Gameplay::ResolveWeaponGameplay(m_SlotPrefabs[m_Slot],m_Set.Gameplay,gameplayError))Log::Warn(gameplayError);
-                m_SlotMuzzles[m_Slot] = muzzle; m_SlotPrefabTimes[m_Slot] = time;
+                m_SlotMuzzles[m_Slot] = m_SlotMuzzleBase[m_Slot] = muzzle; m_SlotPrefabTimes[m_Slot] = time;
                 SetupWeaponParticles();
             } else Log::Warn("Weapon particle systems: " + why);
         }

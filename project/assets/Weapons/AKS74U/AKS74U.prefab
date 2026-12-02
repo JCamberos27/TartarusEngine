@@ -546,6 +546,586 @@
         0.9999999403953552,
         0.9999999403953552
       ]
+    },
+    {
+      "id": 20,
+      "name": "PBS-4 Suppressor",
+      "order": 20,
+      "parentId": 0,
+      "position": [
+        0,
+        0,
+        0.2884
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "active": false,
+      "Muzzle Attachment": {
+        "Firing Sound Profile": "ak_suppressed",
+        "Firing Sounds": "",
+        "Muzzle Flash": "Muzzle Flash",
+        "Muzzle Transform": "Muzzle Flash",
+        "Flash Scale": 0.12,
+        "Hide Weapon Nodes": "booster"
+      }
+    },
+    {
+      "id": 21,
+      "name": "PBS-4 Mesh",
+      "order": 21,
+      "parentId": 20,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "LOD Group": {
+        "LOD 0": 0.1,
+        "LOD 1": 0.04,
+        "LOD 2": 0.012,
+        "LOD 3": 0.0,
+        "Size": 0.219
+      }
+    },
+    {
+      "id": 25,
+      "name": "Muzzle Flash",
+      "order": 25,
+      "parentId": 20,
+      "position": [
+        0,
+        0,
+        0.2166
+      ],
+      "rotation": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "Particle System": {
+        "Acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Alignment": "Billboard",
+        "Alpha Curve": "[[0,1,0,0],[0.2,0.9,0,0],[0.55,0.4,0,0],[1,0,0,0]]",
+        "Angular Velocity Max": 0.0,
+        "Angular Velocity Min": 0.0,
+        "Blend Frames": false,
+        "Blend Mode": "Additive",
+        "Bounce": 0.30000001192092896,
+        "Burst Count": 1,
+        "Burst Interval": 0.0,
+        "Collision": "Off",
+        "Collision Friction": 0.10000000149011612,
+        "Collision Life Loss": 0.0,
+        "Collision Plane Y": 0.0,
+        "Collision Radius": 0.009999999776482582,
+        "Curve Editor ID": "f2c158e9f66475fd",
+        "Drag": 0.0,
+        "Duration": 0.10000000149011612,
+        "Emission Curve": "[[0,1,0,0],[1,1,0,0]]",
+        "Emitting": false,
+        "End Alpha": 1.0,
+        "End Color": [
+          0.9,
+          0.2,
+          0.03
+        ],
+        "End Size": 0.045,
+        "Gravity Modifier": 0.0,
+        "Intensity": 4.5,
+        "Lifetime": 0.03,
+        "Lifetime Randomness": 0.11999999731779099,
+        "Local Space": true,
+        "Looping": false,
+        "Max Bounces": 4,
+        "Max Particles": 8,
+        "Pivot X": 0.0,
+        "Pivot Y": 0.0,
+        "Random Start Frame": false,
+        "Rate": 0.0,
+        "Rate Over Distance": 0.0,
+        "Rotation Max": 360.0,
+        "Rotation Min": 0.0,
+        "Shader": "Default",
+        "Shape": "Point",
+        "Shape Box": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Shape Length": 1.0,
+        "Shape Radius": 0.5,
+        "Shape Surface": false,
+        "Sheet Columns": 1,
+        "Sheet FPS": 0.0,
+        "Sheet Rows": 1,
+        "Size Curve": "[[0,1,0,0],[1,1,0,0]]",
+        "Size Randomness": 0.2199999988079071,
+        "Smoke Density": 1.7999999523162842,
+        "Smoke Evolution": 0.6499999761581421,
+        "Smoke Noise Scale": 3.0,
+        "Smoke Softness": 0.6499999761581421,
+        "Smoke Turbulence": 0.3499999940395355,
+        "Speed Curve": "[[0,1,0,0],[1,1,0,0]]",
+        "Speed Randomness": 0.0,
+        "Spread": 0.0,
+        "Start Alpha": 0.35,
+        "Start Color": [
+          1.0,
+          0.55,
+          0.18
+        ],
+        "Start Delay": 0.0,
+        "Start Size": 0.03,
+        "Start Speed": 0.0,
+        "Texture": {
+          "path": "assets/Textures/7.png",
+          "pathGuid": "b20104dfa670b695"
+        },
+        "Texture Channels": "Red Mask",
+        "Velocity Over Life": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Velocity Stretch": 0.10000000149011612
+      }
+    },
+    {
+      "id": 26,
+      "name": "Muzzle Smoke",
+      "order": 26,
+      "parentId": 25,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        -0.7071067690849304,
+        0.0,
+        0.0,
+        0.7071067690849304
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "Particle System": {
+        "Acceleration": [
+          0.0,
+          0.05999999865889549,
+          0.0
+        ],
+        "Alignment": "Billboard",
+        "Alpha Curve": "[[0,0,0,0],[0.08,1,0,0],[0.45,0.8,0,0],[1,0,0,0]]",
+        "Angular Velocity Max": 20.0,
+        "Angular Velocity Min": -20.0,
+        "Blend Frames": true,
+        "Blend Mode": "Alpha Blended",
+        "Bounce": 0.30000001192092896,
+        "Burst Count": 1,
+        "Burst Interval": 0.0,
+        "Collision": "Off",
+        "Collision Friction": 0.10000000149011612,
+        "Collision Life Loss": 0.0,
+        "Collision Plane Y": 0.0,
+        "Collision Radius": 0.009999999776482582,
+        "Curve Editor ID": "",
+        "Drag": 2.4000000953674316,
+        "Duration": 1.0,
+        "Emission Curve": "[[0,1,0,0],[1,1,0,0]]",
+        "Emitting": false,
+        "End Alpha": 0.0,
+        "End Color": [
+          0.550000011920929,
+          0.550000011920929,
+          0.550000011920929
+        ],
+        "End Size": 0.2800000011920929,
+        "Gravity Modifier": 0.0,
+        "Intensity": 1.0,
+        "Lifetime": 1.4,
+        "Lifetime Randomness": 0.18000000715255737,
+        "Local Space": false,
+        "Looping": false,
+        "Max Bounces": 4,
+        "Max Particles": 32,
+        "Pivot X": 0.0,
+        "Pivot Y": 0.0,
+        "Random Start Frame": false,
+        "Rate": 0.0,
+        "Rate Over Distance": 0.0,
+        "Rotation Max": 360.0,
+        "Rotation Min": 0.0,
+        "Shader": "Procedural Smoke",
+        "Shape": "Point",
+        "Shape Box": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Shape Length": 1.0,
+        "Shape Radius": 0.5,
+        "Shape Surface": false,
+        "Sheet Columns": 1,
+        "Sheet FPS": 0.0,
+        "Sheet Rows": 1,
+        "Size Curve": "[[0,1,0,0],[1,1,0,0]]",
+        "Size Randomness": 0.18000000715255737,
+        "Smoke Density": 0.9700000286102295,
+        "Smoke Evolution": 0.6499999761581421,
+        "Smoke Noise Scale": 3.0,
+        "Smoke Softness": 0.6499999761581421,
+        "Smoke Turbulence": 0.550000011920929,
+        "Speed Curve": "[[0,1,0,0],[1,1,0,0]]",
+        "Speed Randomness": 0.25,
+        "Spread": 12.0,
+        "Start Alpha": 0.08,
+        "Start Color": [
+          0.6200000047683716,
+          0.6000000238418579,
+          0.5799999833106995
+        ],
+        "Start Delay": 0.0,
+        "Start Size": 0.05,
+        "Start Speed": 0.35,
+        "Texture": "",
+        "Texture Channels": "RGBA",
+        "Velocity Over Life": [
+          0.0,
+          0.07999999821186066,
+          0.0
+        ],
+        "Velocity Stretch": 0.10000000149011612
+      }
+    },
+    {
+      "id": 27,
+      "name": "TF-74 Handguard",
+      "order": 27,
+      "parentId": 0,
+      "position": [
+        0,
+        0,
+        0.1262
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "active": false,
+      "Grip Attachment": {
+        "Hide Weapon Nodes": "handguard_lower"
+      }
+    },
+    {
+      "id": 28,
+      "name": "TF-74 Mesh",
+      "order": 28,
+      "parentId": 27,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "LOD Group": {
+        "LOD 0": 0.1,
+        "LOD 1": 0.04,
+        "LOD 2": 0.012,
+        "LOD 3": 0.0,
+        "Size": 0.137
+      }
+    },
+    {
+      "id": 32,
+      "name": "TF-74 + LLM-2",
+      "order": 32,
+      "parentId": 0,
+      "position": [
+        0,
+        0,
+        0.1262
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "active": false,
+      "Grip Attachment": {
+        "Hide Weapon Nodes": "handguard_lower"
+      },
+      "Tactical Device": {
+        "Default Mode": 0,
+        "Laser Emitter": "Laser Emitter",
+        "Light Emitter": "Light Emitter"
+      }
+    },
+    {
+      "id": 33,
+      "name": "TF-74 Mesh",
+      "order": 33,
+      "parentId": 32,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "LOD Group": {
+        "LOD 0": 0.1,
+        "LOD 1": 0.04,
+        "LOD 2": 0.012,
+        "LOD 3": 0.0,
+        "Size": 0.137
+      }
+    },
+    {
+      "id": 37,
+      "name": "LLM-2 Mesh",
+      "order": 37,
+      "parentId": 32,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "LOD Group": {
+        "LOD 0": 0.1,
+        "LOD 1": 0.04,
+        "LOD 2": 0.012,
+        "LOD 3": 0.0,
+        "Size": 0.131
+      }
+    },
+    {
+      "id": 41,
+      "name": "Laser Emitter",
+      "order": 41,
+      "parentId": 32,
+      "position": [
+        -0.05106,
+        -0.01646,
+        0.1305
+      ],
+      "rotation": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Light Emitter",
+      "order": 42,
+      "parentId": 32,
+      "position": [
+        -0.05656,
+        0.01334,
+        0.131
+      ],
+      "rotation": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": 43,
+      "name": "HS-1 Holographic",
+      "order": 43,
+      "parentId": 0,
+      "position": [
+        0,
+        0,
+        0.0475
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "active": false,
+      "Optic Attachment": {
+        "Aim Point": "AimPoint_HS1",
+        "Aim Blend Time": 0.2,
+        "Default Optic": false,
+        "Hide Weapon Nodes": "rear_sight"
+      }
+    },
+    {
+      "id": 44,
+      "name": "Top Rail Mesh",
+      "order": 44,
+      "parentId": 43,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "LOD Group": {
+        "LOD 0": 0.1,
+        "LOD 1": 0.04,
+        "LOD 2": 0.012,
+        "LOD 3": 0.0,
+        "Size": 0.074
+      }
+    },
+    {
+      "id": 48,
+      "name": "HS-1 Mesh",
+      "order": 48,
+      "parentId": 43,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "LOD Group": {
+        "LOD 0": 0.1,
+        "LOD 1": 0.04,
+        "LOD 2": 0.012,
+        "LOD 3": 0.0,
+        "Size": 0.102
+      }
+    },
+    {
+      "id": 53,
+      "name": "AimPoint_HS1",
+      "order": 53,
+      "parentId": 43,
+      "position": [
+        0,
+        0.1016,
+        -0.1961
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ],
   "formatVersion": 4,
@@ -671,6 +1251,470 @@
           -0.00393,
           -0.000798
         ]
+      }
+    },
+    {
+      "id": 22,
+      "name": "PBS-4 LOD0",
+      "order": 22,
+      "parentId": 21,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4.fbx",
+      "pathGuid": "9c68132a1fd7d221"
+    },
+    {
+      "id": 23,
+      "name": "PBS-4 LOD1",
+      "order": 23,
+      "parentId": 21,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4_LOD1.fbx",
+      "pathGuid": "55d6d6fd0aae39aa"
+    },
+    {
+      "id": 24,
+      "name": "PBS-4 LOD2",
+      "order": 24,
+      "parentId": 21,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4_LOD2.fbx",
+      "pathGuid": "dba5bac29cfac8a6"
+    },
+    {
+      "id": 29,
+      "name": "TF-74 LOD0",
+      "order": 29,
+      "parentId": 28,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Handguard/TF74/SM_TF74.fbx",
+      "pathGuid": "6c56efcac4d89db5"
+    },
+    {
+      "id": 30,
+      "name": "TF-74 LOD1",
+      "order": 30,
+      "parentId": 28,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Handguard/TF74/SM_TF74_LOD1.fbx",
+      "pathGuid": "05ab2bb06cbe4c41"
+    },
+    {
+      "id": 31,
+      "name": "TF-74 LOD2",
+      "order": 31,
+      "parentId": 28,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Handguard/TF74/SM_TF74_LOD2.fbx",
+      "pathGuid": "db640a3b05d9dbe2"
+    },
+    {
+      "id": 34,
+      "name": "TF-74 LOD0",
+      "order": 34,
+      "parentId": 33,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Handguard/TF74/SM_TF74.fbx",
+      "pathGuid": "6c56efcac4d89db5"
+    },
+    {
+      "id": 35,
+      "name": "TF-74 LOD1",
+      "order": 35,
+      "parentId": 33,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Handguard/TF74/SM_TF74_LOD1.fbx",
+      "pathGuid": "05ab2bb06cbe4c41"
+    },
+    {
+      "id": 36,
+      "name": "TF-74 LOD2",
+      "order": 36,
+      "parentId": 33,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Handguard/TF74/SM_TF74_LOD2.fbx",
+      "pathGuid": "db640a3b05d9dbe2"
+    },
+    {
+      "id": 38,
+      "name": "LLM-2 LOD0",
+      "order": 38,
+      "parentId": 37,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Tactical/LLM2/SM_LLM2.fbx",
+      "pathGuid": "ed9e3e7ed2acbf0d"
+    },
+    {
+      "id": 39,
+      "name": "LLM-2 LOD1",
+      "order": 39,
+      "parentId": 37,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Tactical/LLM2/SM_LLM2_LOD1.fbx",
+      "pathGuid": "3029f092fbc4f8d4"
+    },
+    {
+      "id": 40,
+      "name": "LLM-2 LOD2",
+      "order": 40,
+      "parentId": 37,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Tactical/LLM2/SM_LLM2_LOD2.fbx",
+      "pathGuid": "902e358953fd487b"
+    },
+    {
+      "id": 45,
+      "name": "Top Rail LOD0",
+      "order": 45,
+      "parentId": 44,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_AK_TopRail.fbx",
+      "pathGuid": "db75d107aededf4f"
+    },
+    {
+      "id": 46,
+      "name": "Top Rail LOD1",
+      "order": 46,
+      "parentId": 44,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_AK_TopRail_LOD1.fbx",
+      "pathGuid": "0edee4ee2b576aab"
+    },
+    {
+      "id": 47,
+      "name": "Top Rail LOD2",
+      "order": 47,
+      "parentId": 44,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_AK_TopRail_LOD2.fbx",
+      "pathGuid": "c09eda61f517b308"
+    },
+    {
+      "id": 49,
+      "name": "HS-1 LOD0",
+      "order": 49,
+      "parentId": 48,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_HS1.fbx",
+      "pathGuid": "1ff8696091e3a571"
+    },
+    {
+      "id": 50,
+      "name": "HS-1 LOD1",
+      "order": 50,
+      "parentId": 48,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_HS1_LOD1.fbx",
+      "pathGuid": "94b9b4b21bcd6856"
+    },
+    {
+      "id": 51,
+      "name": "HS-1 LOD2",
+      "order": 51,
+      "parentId": 48,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_HS1_LOD2.fbx",
+      "pathGuid": "99aec585eea8847d"
+    },
+    {
+      "id": 52,
+      "name": "HS-1 Glass",
+      "order": 52,
+      "parentId": 43,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "path": "assets/Weapons/Attachments/Optic/HS1/SM_HS1_Glass.fbx",
+      "pathGuid": "77baffcce685f432",
+      "castShadows": false,
+      "Holo Sight": {
+        "Enabled": true,
+        "Setting": 10,
+        "Steps": 12,
+        "Night Vision Steps": 4,
+        "Aim Point": ""
       }
     }
   ]

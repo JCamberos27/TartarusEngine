@@ -1,0 +1,39 @@
+{
+  "factorsScaleMaps": true,
+  "matVersion": 2,
+  "name": "M_LLM2",
+  "properties": {
+    "_AOMap": "assets/Weapons/Attachments/Tactical/LLM2/Textures/T_LLM2_AO.png",
+    "_AlbedoMap": "assets/Weapons/Attachments/Tactical/LLM2/Textures/T_LLM2_BaseColor.png",
+    "_BaseColor": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "_DoubleSided": false,
+    "_EmissiveColor": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "_EmissiveMap": "",
+    "_EmissiveStrength": 1.0,
+    "_Metallic": 1.0,
+    "_MetallicMap": "assets/Weapons/Attachments/Tactical/LLM2/Textures/T_LLM2_Metallic.png",
+    "_MetallicRoughnessMap": "",
+    "_NormalFlipY": false,
+    "_NormalMap": "assets/Weapons/Attachments/Tactical/LLM2/Textures/T_LLM2_Normal.png",
+    "_Roughness": 1.0,
+    "_RoughnessMap": "assets/Weapons/Attachments/Tactical/LLM2/Textures/T_LLM2_Roughness.png",
+    "_Triplanar": false,
+    "_TriplanarScale": 1.0
+  },
+  "shader": "engine://Standard.shader",
+  "textureGuids": {
+    "_AOMap": "0324dec5559a2d98",
+    "_AlbedoMap": "4382febe7a5044ec",
+    "_MetallicMap": "b377bc5c19624e31",
+    "_NormalMap": "589190294a4d83bb",
+    "_RoughnessMap": "f80d97d5e6672457"
+  }
+}

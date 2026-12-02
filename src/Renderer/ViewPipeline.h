@@ -95,7 +95,8 @@ struct ViewPipelineInputs {
     Upscaler* upscaler = nullptr;
     std::function<float()> viewModelFov; // FirstPersonPresentation::ViewModelFov
     // The weapon's world effects for one view (RenderFrameContext::WorldOverlay); empty = none.
-    std::function<std::function<void()>(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye, int h)> weaponOverlay;
+    // ownerView: the player's own camera (the laser leaves the view model's barrel); false: the world gun's.
+    std::function<std::function<void()>(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye, int h, bool ownerView)> weaponOverlay;
     // Into the HDR target after the world (the gravity gun's throw arc), and over the finished frame (the combat HUD).
     std::function<void(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye)> worldExtras;
     std::function<void(unsigned fbo, int w, int h, const glm::mat4& view, const glm::mat4& proj)> hud;

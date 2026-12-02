@@ -228,7 +228,7 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx) : 
                                                               ? "tests/scenes/LocomotionLab.json" // (npcloco, stopsteps: out of the apartments, 2026-11-18)
                                                           : opt.npcTestScenario == "blood" ? "tests/scenes/BloodTest.json"
                                                           : opt.npcTestScenario == "ragdoll" ? "tests/scenes/RagdollTest.json"
-                                                          : opt.npcTestScenario == "revolver" ? "tests/scenes/WeaponLab.json"
+                                                          : opt.npcTestScenario == "revolver" || opt.npcTestScenario == "attach" ? "tests/scenes/WeaponLab.json"
                                                           : opt.npcTestScenario == "decals" || opt.npcTestScenario == "doors" || opt.npcTestScenario == "roam"
                                                               ? "tests/scenes/DoorsLab.json" // (out of the apartments too, 2026-11-18: tools/scenes/build_doors_lab.py)
                                                                                        : "tests/scenes/Arena.json")); // (deaths, feet, flame: the Arena)
@@ -375,6 +375,12 @@ void SmokeHarness::BeginFrame() {
     if (m_SceneActive && m_FramesRendered == 15 &&
         path.find("smoke_project_sync") != std::string::npos) {
         SmokeChecks::ProjectSync(m_Ctx.editor, world, m_Ctx.assets);
+    }
+
+    // smoke_holo_sight*: the holographic sight reticle measured on a test window (Tests/SmokeHoloSight.cpp).
+    if (m_SceneActive && m_FramesRendered == 15 &&
+        path.find("smoke_holo_sight") != std::string::npos) {
+        SmokeChecks::HoloSight(world);
     }
 
     // #107 - a smoke_materials* scene: every material through the material preview (Tests/SmokeChecks.cpp).
@@ -1118,6 +1124,7 @@ void SmokeHarness::EndFrame() {
             editorCamera.Position = p;
             editorCamera.Yaw = yaw;
             editorCamera.Pitch = pitch;
+            if (const float fov = npcTest->SceneCameraFov(); fov > 0.0f) editorCamera.Fov = fov;
         }
     }
     // --npc-test --perf-sample: a CPU profile of the scripted run itself.

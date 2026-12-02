@@ -127,8 +127,10 @@ nlohmann::json ParticleFragment(const nlohmann::json& prefab) {
     for (int id : ordered) {
         const auto& source = nodes.at(id);
         Json node;
+        // (Holo Sight: an optic's window glass, its reticle's brightness steps and sight line.)
+        // (an attachment's LOD Group too: without it every level of the attachment would draw at once)
         for (const char* key : {"id", "order", "parentId", "name", "position", "rotation", "scale", "active", "Particle System", "C# Script",
-                                "Muzzle Attachment", "Grip Attachment", "Optic Attachment"})
+                                "Muzzle Attachment", "Grip Attachment", "Optic Attachment", "Tactical Device", "LOD Group", "Holo Sight"})
             if (source.contains(key)) node[key] = source.at(key);
         if (rendered.count(id) && source.contains("path")) {
             for (const char* key : {"path", "pathGuid", "materials", "visible", "castShadows"})
@@ -174,26 +176,48 @@ void WeaponAttachments::Load(World& world, entt::entity root, std::array<int, 3>
         const auto* bo = world.Registry.try_get<OrderComponent>(b);
         return (ao ? ao->Value : (int)entt::to_integral(a)) < (bo ? bo->Value : (int)entt::to_integral(b));
     });
-    auto add = [&](entt::entity e, int kind, const std::string& point, const std::string& flash) {
+    auto add = [&](entt::entity e, int kind, const std::string& point, const std::string& flash, const std::string& hide) {
         WeaponAttachment a; a.Entity = e;
         a.Point = Reference(world, e, point);
         a.Flash = Reference(world, e, flash);
         // An attachment cannot accidentally reference another category's objects.
         if (!Below(world, a.Point, e)) a.Point = entt::null;
         if (!Below(world, a.Flash, e)) a.Flash = entt::null;
+        std::string node;
+        for (size_t i = 0; i <= hide.size(); ++i) {
+            if (i == hide.size() || hide[i] == ',') {
+                const size_t b = node.find_first_not_of(" \t"), en = node.find_last_not_of(" \t");
+                if (b != std::string::npos) a.HideNodes.push_back(node.substr(b, en - b + 1));
+                node.clear();
+            } else node += hide[i];
+        }
+        // Its Tactical Device: on the attachment itself or anything below it.
+        std::vector<entt::entity> walk{e};
+        for (size_t i = 0; i < walk.size() && a.Device == entt::null; ++i) {
+            if (const auto* d = world.Registry.try_get<TacticalDeviceComponent>(walk[i]); d && d->Enabled) {
+                a.Device = walk[i];
+                a.Laser = Reference(world, walk[i], d->LaserEmitter);
+                a.Light = Reference(world, walk[i], d->LightEmitter);
+                if (!Below(world, a.Laser, e)) a.Laser = entt::null;
+                if (!Below(world, a.Light, e)) a.Light = entt::null;
+            }
+            if (const auto* h = world.Registry.try_get<HierarchyComponent>(walk[i]))
+                walk.insert(walk.end(), h->Children.begin(), h->Children.end());
+        }
         if (m_Selected[kind] < 0 && !world.Registry.all_of<DeactivatedTag>(e)) m_Selected[kind] = (int)m_Items[kind].size();
         m_Items[kind].push_back(std::move(a));
         return &m_Items[kind].back();
     };
     for (auto e : ordered) {
         if (const auto* m = world.Registry.try_get<MuzzleAttachmentComponent>(e); m && m->Enabled) {
-            auto* a = add(e, 0, m->MuzzleTransform, m->MuzzleFlash);
+            auto* a = add(e, 0, m->MuzzleTransform, m->MuzzleFlash, m->HideWeaponNodes);
             a->FiringSounds = m->FiringSounds;
             a->FiringSoundProfile = m->FiringSoundProfile;
+            a->FlashScale = std::clamp(m->FlashScale, 0.0f, 1.0f);
         }
-        if (const auto* g = world.Registry.try_get<GripAttachmentComponent>(e); g && g->Enabled) add(e, 1, "", "");
+        if (const auto* g = world.Registry.try_get<GripAttachmentComponent>(e); g && g->Enabled) add(e, 1, "", "", g->HideWeaponNodes);
         if (const auto* o = world.Registry.try_get<OpticAttachmentComponent>(e); o && o->Enabled) {
-            auto* a = add(e, 2, o->AimPoint, "");
+            auto* a = add(e, 2, o->AimPoint, "", o->HideWeaponNodes);
             a->DefaultOptic = o->DefaultOptic;
         }
     }
@@ -218,6 +242,24 @@ bool WeaponAttachments::Pose(const World& world, entt::entity root, AttachmentKi
     const auto* a = Selected(kind);
     if (!a || !world.Registry.valid(a->Point) || !world.Registry.valid(root)) return false;
     out = glm::inverse(world.ComposeWorldTransform(root)) * world.ComposeWorldTransform(a->Point);
+    return true;
+}
+std::vector<std::string> WeaponAttachments::HiddenWeaponNodes() const {
+    std::vector<std::string> out;
+    for (int k = 0; k < 3; ++k)
+        if (const auto* a = Selected((AttachmentKind)k))
+            for (const std::string& n : a->HideNodes)
+                if (std::find(out.begin(), out.end(), n) == out.end()) out.push_back(n);
+    return out;
+}
+const WeaponAttachment* WeaponAttachments::Device() const {
+    for (int k = 0; k < 3; ++k)
+        if (const auto* a = Selected((AttachmentKind)k); a && a->Device != entt::null) return a;
+    return nullptr;
+}
+bool WeaponAttachments::EmitterPose(const World& world, entt::entity root, entt::entity emitter, glm::mat4& out) const {
+    if (!world.Registry.valid(emitter) || !world.Registry.valid(root)) return false;
+    out = glm::inverse(world.ComposeWorldTransform(root)) * world.ComposeWorldTransform(emitter);
     return true;
 }
 bool WeaponAttachments::OwnsEmitter(const World& world, entt::entity emitter) const {

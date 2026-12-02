@@ -26,17 +26,32 @@
         "close": 0.0,
         "sub": -2.0,
         "mech": -2.0
+      },
+      "_doc_suppressed": "The suppressed profiles (2026-12-02), picked when a can is on (Muzzle Attachment Firing Sound Profile). ak_suppressed: the report ~9 dB under the open AK with the action left at full level (through a can the bolt is what you hear). revolver38_suppressed: only ~6 dB down: a revolver vents at the cylinder gap, so a sharp crack stays.",
+      "ak_suppressed": {
+        "close": -9.0,
+        "sub": -8.0,
+        "mech": 0.0
+      },
+      "revolver38_suppressed": {
+        "close": -6.0,
+        "sub": -7.0,
+        "mech": -2.0
       }
     },
     "gun_tail_db": {
       "_doc": "dB on a gun's tails (fire_tail, fire_tail_<space>) over levels.shot.tail: the 12-gauge's recorded tails ring longer than the carbine's (user, 2026-10-03: 'a huge trail anywhere you go').",
       "ak": 0.0,
       "870": -3.0,
-      "revolver38": -2.8
+      "revolver38": -2.8,
+      "ak_suppressed": -9.0,
+      "revolver38_suppressed": -7.0
     },
     "gun_far_db": {
       "_doc": "dB on a gun's distant report (fire_far) over levels.shot.far. The .38 (2026-11-10): tail -2.8 / far -3.3 put its tail 11.5 dB and its far 17 dB under its close layer, the approved AE showcase balance (tail -3.5 / far -6 re their loudness targets, close 0).",
-      "revolver38": -3.3
+      "revolver38": -3.3,
+      "ak_suppressed": -12.0,
+      "revolver38_suppressed": -9.0
     },
     "short_key_max_s": 0.9,
     "layer_peak_headroom_db": {

@@ -526,8 +526,11 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
             if (!full && was == active) continue;
             if (full) {
                 st.Active = (std::int8_t)active;
-                for (int i = 0; i < levels; ++i)
-                    if (i != active) tagSubtree(st.Kids[i]);
+                // An inactive group (kLodSkipped) tags nothing, as the incremental pass assumes when it comes back on:
+                // tagging its levels here left LOD 0 hidden for good (a weapon attachment switched on in Play).
+                if (active >= -1)
+                    for (int i = 0; i < levels; ++i)
+                        if (i != active) tagSubtree(st.Kids[i]);
                 continue;
             }
             changeLevel(st, was, active, culledFromAbove(g));

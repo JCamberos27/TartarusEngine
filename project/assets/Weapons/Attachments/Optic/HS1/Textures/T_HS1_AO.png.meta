@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Weapons/Attachments/Optic/HS1/Textures",
+  "guid": "47fc8cc1161cfd6c",
+  "importer": {
+    "anisoLevel": 16,
+    "compression": 2,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": false,
+    "maxTextureSize": 4096,
+    "textureType": 0,
+    "wrapMode": 0
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

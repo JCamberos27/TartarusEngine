@@ -27,7 +27,7 @@ SHOT_LAYERS = ("close", "sub", "mech")
 TOLERANCE_DB = 0.1
 PEAK_CAP_DB = -0.5        # a file's true peak + its mix_db (before the engine's Player Gain) never passes this
 REFERENCE_GUNS = ("ak", "870")            # the 0 dB shot is measured over these only: a new gun never moves the rest of the mix
-GUNS = REFERENCE_GUNS + ("revolver38",)
+GUNS = REFERENCE_GUNS + ("revolver38", "ak_suppressed", "revolver38_suppressed")
 _GUN_RE = "(" + "|".join(GUNS) + ")"
 
 
