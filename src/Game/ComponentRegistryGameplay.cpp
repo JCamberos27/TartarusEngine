@@ -310,6 +310,27 @@ void RegisterGameplayComponents() {
         m.Fields[0].EnumCount = 8;
         Register<OpenableComponent>(std::move(m));
     }
+
+    {
+        ReflectComponent m;
+        m.Name = "Storage Container"; m.Icon = ICON_FA_BOX_ARCHIVE; m.Category = "Gameplay";
+        m.Tooltip = "Items inside this drawer, door or lid (it needs an Openable on the same object, as a child of "
+                    "its body). Interact (E) on it while it stands open takes one item; on an empty one, Interact "
+                    "puts one of the player's items in.";
+        m.Fields = {
+            { "Contents", T::String, TARTARUS_REFLECT_FIELD(StorageContainerComponent, Contents), 0.0f,
+              "What it starts holding: stacks split by ';', each an item id with an optional count - "
+              "\"bandage=2; medkit=1\" (no count = 1). Item ids are free-form labels; the engine keeps no item "
+              "list, the game content names its own." },
+            { "Capacity", T::Int, TARTARUS_REFLECT_FIELD(StorageContainerComponent, Capacity), 1.0f,
+              "Most items it holds in total, across stacks. 0 = no limit.", 0.0f, 10000.0f },
+            { "Take Sound", T::String, TARTARUS_REFLECT_FIELD(StorageContainerComponent, TakeSound), 0.0f,
+              "Audio assets played when the player takes an item; ';'-separated variants. Empty = silent." },
+            { "Put Sound", T::String, TARTARUS_REFLECT_FIELD(StorageContainerComponent, PutSound), 0.0f,
+              "Audio assets played when the player puts an item in; ';'-separated variants. Empty = silent." },
+        };
+        Register<StorageContainerComponent>(std::move(m));
+    }
 }
 
 } // namespace ComponentRegistry

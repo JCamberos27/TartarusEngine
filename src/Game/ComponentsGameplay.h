@@ -80,6 +80,39 @@ struct OpenableComponent {
     glm::vec3 PoseMin{0.0f}, PoseMax{0.0f}; // the box it turns about: its box collider, else the model's bounds
 };
 
+// One kind of thing in a storage container or in the player's hands: an item id and how many of it. Item ids
+// are free-form labels ("bandage", "ammo_9x18") - the engine keeps no item database; the game content that
+// cares about an item names it.
+struct StorageItem {
+    std::string Item;
+    int Count = 0;
+};
+
+// A drawer, door or lid that holds things (Game/FurnitureStorage.h), on the same object as its Openable: the
+// Openable opens it, this holds what's inside. The contents are authored as one string ("bandage=2; medkit=1":
+// stacks split by ';', a count after '='), the shape the engine already uses for its lists (an Openable's
+// sounds are ';'-separated too). Play only: Interact (E) on the part while it stands open takes one item; on
+// an empty open part it puts one of the player's items in; on an empty part with the player empty-handed the
+// press is Openable's and just shuts it. Play -> Stop reloads the authored scene, so everything comes back as
+// authored.
+struct StorageContainerComponent {
+    std::string Contents;  // what it starts holding: "bandage=2; medkit=1" (a stack with no "=n" counts 1)
+    int Capacity = 12;     // most items it holds in total, across stacks (0 = no limit)
+    std::string TakeSound; // audio assets, ';'-separated variants, played at the part when the player takes an item
+    std::string PutSound;  // ... and when one goes in. Empty = silent.
+
+    // Runtime, never serialized.
+    bool Started = false;
+    std::vector<StorageItem> Items; // Contents, parsed when Play starts it; the transfers move these
+};
+
+// What the player is carrying, on the First Person Controller object (Game/FurnitureStorage.h). Runtime only:
+// FurnitureStorage attaches it the first time Play needs it and Play -> Stop takes it away with the rest of the
+// reloaded scene, so it is deliberately not registered - see tools/component_registration_allowlist.txt.
+struct PlayerInventoryComponent {
+    std::vector<StorageItem> Items;
+};
+
 // A light, a fitting or a lamp on a circuit (Game/LightSwitch.h): every Light on the circuit goes dark and every model
 // on it loses its glow (its materials' emission) when the circuit is off. Play only; Play -> Stop restores the scene.
 struct LightCircuitComponent {
