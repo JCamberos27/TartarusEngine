@@ -77,6 +77,9 @@ class World;
 //   combos   the weapon combo matrix (NpcTest_Combos.cpp, AnimTestbed.json's open ground): every (weapon, action, movement
 //            state) cell from the fresh body, measured with the first- and third-person jank meters, one "[Combo] ROW" line
 //            each (tools/combo_matrix.py makes the table); TARTARUS_COMBOS / _CELLS pick the cells, _CLIPS records the flagged ones
+//   holosight the first weapon's holographic sight (NpcTest_HoloSight.cpp, the Arena): hip, the sights, strafing on the sights;
+//            the Scene view down the third-person copy's sight line, centred and with the eye off to each side (no
+//            parallax), and off the axis (no reticle); the brightness steps. SKIPs without a selected holographic sight
 //   animreplay a saved moment (the animation debug overlay's Ctrl+F10; TARTARUS_ANIM_REPLAY=<file>) played again in its own
 //            scene (NpcTest_AnimReplay.cpp): the player put where it stood, then fed the recorded input frame by frame at the
 //            recorded steps; prints the recording's readings next to the replay's and how far the replay strays from it.
@@ -115,6 +118,8 @@ public:
     bool RecordsThisFrame() const;
     // Where to put the Scene view (false = leave it).
     bool SceneCamera(glm::vec3& pos, float& yaw, float& pitch) const;
+    // ... and its vertical FOV (degrees; 0 = leave it).
+    float SceneCameraFov() const { return m_HaveCam ? m_CamFov : 0.0f; }
     // The player's trigger this frame (the host feeds it to the weapon).
     bool Firing() const { return m_Firing; }
     bool Aiming() const { return !m_Target.empty() || m_RpAim; } // sights up (rounds go where the view looks)
@@ -362,6 +367,12 @@ private:
     void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
     float m_AttachYaw = 0.0f; bool m_AttachYawSet = false; // the attach scenario's view: down the longest open line
     void AttachAfter(const Player& player);
+    // holosight (NpcTest_HoloSight.cpp)
+    void HoloSightDrive(Player& player, float dt);
+    void HoloSightAfter(World& world, const Player& player);
+    bool m_HoloStarted = false, m_HoloSeen = false, m_HoloResolved = false;
+    int m_HoloStep = 0, m_HoloDefault = 0;
+    float m_HoloAdsOffDeg = -1.0f; // on the sights at rest: the first-person sight line's angle off the view's centre
     // feet
     std::string m_FProbe;
     int m_FStage = 0, m_FMeasured = 0;
@@ -387,6 +398,7 @@ private:
     int m_ShotIndex = 0;
     glm::vec3 m_CamPos{0.0f};
     float m_CamYaw = 0.0f, m_CamPitch = 0.0f;
+    float m_CamFov = 0.0f; // the Scene view's FOV (0: leave it)
     bool m_HaveCam = false;
     // The follow camera on the player's legs: it orbits a smoothed point at the player's feet (angle smoothed, not position).
     glm::vec3 m_CamCenter{0.0f};

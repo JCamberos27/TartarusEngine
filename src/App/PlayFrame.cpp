@@ -38,6 +38,7 @@
 #include "DevSpawner.h"
 #include "EditorLayer.h"
 #include "EditorSettings.h"
+#include "HoloSight.h"
 #include "FirstPersonBody.h"
 #include "FirstPersonPresentation.h"
 #include "Flashlight.h"
@@ -252,6 +253,11 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                 firstPersonPresentation.UpdateReloadKey(InputMap::GetButton("Reload"), gameDt);
                 if (InputMap::GetButtonDown("Inspect")) firstPersonPresentation.TriggerAction("Inspect");
                 if (InputMap::GetButtonDown("Melee")) firstPersonPresentation.TriggerAction("Melee");
+                if (const InputMap::Action* a = InputMap::Find("ReticleBrightness")) {
+                    const int step = (InputMap::GetButtonDown("ReticleBrightness") ? 1 : 0) -
+                                     (InputMap::GetBindingDown(a->Negative) || InputMap::GetBindingDown(a->AltNegative) ? 1 : 0);
+                    if (step != 0) HoloSight::StepPlayerSights(world, step);
+                }
             } else {
                 firstPersonPresentation.ResetReloadKey(); // focus lost mid-press: never resolve it as a tap
             }
@@ -557,6 +563,9 @@ void PlayFrame::Advance(const PlayFrameInputs& in) {
         PROFILE_SCOPE("Game Module Tick");
         gameModule.Tick(world, gameDt, dt, simThisFrame);
     }
+
+    // Holographic sight reticles: each one's sight line and brightness step for the renderer, editing too.
+    HoloSight::Update(world);
 
     // #177 - particles run while editing too (real time) so an emitter can be tuned live;
     // in Play they follow the game clock and freeze while paused.

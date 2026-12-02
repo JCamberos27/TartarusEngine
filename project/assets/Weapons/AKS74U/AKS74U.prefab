@@ -1708,7 +1708,14 @@
       ],
       "path": "assets/Weapons/Attachments/Optic/HS1/SM_HS1_Glass.fbx",
       "pathGuid": "77baffcce685f432",
-      "castShadows": false
+      "castShadows": false,
+      "Holo Sight": {
+        "Enabled": true,
+        "Setting": 10,
+        "Steps": 12,
+        "Night Vision Steps": 4,
+        "Aim Point": ""
+      }
     }
   ]
 }

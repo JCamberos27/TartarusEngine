@@ -127,9 +127,10 @@ nlohmann::json ParticleFragment(const nlohmann::json& prefab) {
     for (int id : ordered) {
         const auto& source = nodes.at(id);
         Json node;
+        // (Holo Sight: an optic's window glass, its reticle's brightness steps and sight line.)
         // (an attachment's LOD Group too: without it every level of the attachment would draw at once)
         for (const char* key : {"id", "order", "parentId", "name", "position", "rotation", "scale", "active", "Particle System", "C# Script",
-                                "Muzzle Attachment", "Grip Attachment", "Optic Attachment", "Tactical Device", "LOD Group"})
+                                "Muzzle Attachment", "Grip Attachment", "Optic Attachment", "Tactical Device", "LOD Group", "Holo Sight"})
             if (source.contains(key)) node[key] = source.at(key);
         if (rendered.count(id) && source.contains("path")) {
             for (const char* key : {"path", "pathGuid", "materials", "visible", "castShadows"})

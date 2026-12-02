@@ -1,33 +1,24 @@
 {
-  "factorsScaleMaps": true,
   "matVersion": 2,
   "name": "M_HS1_Glass",
-  "opacity": 0.12,
+  "_comment": "HS-1 window glass: engine://HoloSight.shader. The reticle (68 MOA ring + 1 MOA dot) is collimated along the sight line of the Holo Sight component on the glass's object; without one, along Sight Line (the asset's bore axis, +Z).",
+  "opacity": 1.0,
   "properties": {
-    "_AOMap": "",
-    "_AlbedoMap": "",
-    "_BaseColor": [
-      0.62,
-      0.78,
-      0.74
-    ],
     "_DoubleSided": true,
-    "_EmissiveColor": [
-      0.0,
-      0.0,
-      0.0
-    ],
-    "_EmissiveMap": "",
-    "_EmissiveStrength": 1.0,
-    "_Metallic": 0.0,
-    "_MetallicMap": "",
-    "_MetallicRoughnessMap": "",
-    "_NormalMap": "",
-    "_Roughness": 0.04,
-    "_RoughnessMap": "",
-    "_Triplanar": false,
-    "_TriplanarScale": 1.0
+    "_ReticleColor": [1.0, 0.05, 0.03],
+    "_ReticleBrightness": 4.0,
+    "_RingDiameterMOA": 68.0,
+    "_RingWidthMOA": 1.0,
+    "_DotDiameterMOA": 1.0,
+    "_ReticleGlow": 0.05,
+    "_OpticalAxis": [0.0, 0.0, 1.0],
+    "_GlassTint": [0.62, 0.78, 0.74],
+    "_GlassAbsorption": 0.07,
+    "_GlassHaze": 0.012,
+    "_Reflectance": 0.025,
+    "_GlassRoughness": 0.04,
+    "_CoatingTint": [0.8, 0.7, 1.0]
   },
   "renderQueue": 2,
-  "shader": "engine://Standard.shader"
+  "shader": "engine://HoloSight.shader"
 }
