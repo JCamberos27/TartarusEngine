@@ -883,7 +883,6 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
     program.SetMat4("uView", ctx.View);
     program.SetMat4("uProj", ctx.Proj);
     program.SetVec3("uViewPos", ctx.ViewPos);
-    program.SetFloat("uViewModelStretch", fs.viewModelStretch); // HoloSight.frag.glsl
     program.SetInt("uDebugView", ctx.DebugView); // #236 R2 scene-view debug modes
     // TAA motion vectors (TemporalAA.h) and rain wetness (ModelFragment.glsl ApplyWetness).
     program.SetInt("uTaaVelocity", ctx.TaaVelocity ? 1 : 0);

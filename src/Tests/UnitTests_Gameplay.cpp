@@ -147,37 +147,25 @@ void TestWeaponPrefabsAndComponents() {
         CHECK(world.Registry.valid(particleRoot) && !emitters.empty());
         Gameplay::WeaponAttachments attachments; attachments.Load(world,particleRoot);
         const bool ak=std::string(name)=="AKS74U";
-        // The AK: stock or PBS-4 muzzle; stock, TF-74 or TF-74 + LLM-2 handguard; irons or the HS-1.
+        // The AK: stock or PBS-4 muzzle (its only attachment).
         CHECK(attachments.Count(Gameplay::AttachmentKind::Muzzle)==(ak?2:1));
-        CHECK(attachments.Count(Gameplay::AttachmentKind::Grip)==(ak?3:1));
-        // The stock parts are the ones selected, with nothing hidden and no laser-light module.
-        CHECK(attachments.HiddenWeaponNodes().empty() && !attachments.Device());
+        CHECK(attachments.Count(Gameplay::AttachmentKind::Grip)==1);
+        // The stock parts are the ones selected, with nothing hidden.
+        CHECK(attachments.HiddenWeaponNodes().empty());
         glm::mat4 attachmentPose(1);
         CHECK(attachments.Pose(world,particleRoot,Gameplay::AttachmentKind::Muzzle,attachmentPose));
         if(std::string(name)=="AKS74U") {
             // Iron sights only (the red dot came off): the selected optic is the reference one.
-            CHECK(attachments.Count(Gameplay::AttachmentKind::Optic)==2);
+            CHECK(attachments.Count(Gameplay::AttachmentKind::Optic)==1);
             CHECK(attachments.Pose(world,particleRoot,Gameplay::AttachmentKind::Optic,attachmentPose));
             const glm::vec3 selectedAim(attachmentPose[3]);
             CHECK(attachments.ReferenceOpticPose(world,particleRoot,attachmentPose));
             CHECK(glm::length(glm::vec3(attachmentPose[3])-selectedAim)<.01f);
-            // Everything fitted: each part hides the stock piece it replaces, the HS-1 sits higher, the module is found.
-            attachments.Load(world,particleRoot,{{1,2,1}});
-            auto hidden=attachments.HiddenWeaponNodes(); std::sort(hidden.begin(),hidden.end());
-            CHECK((hidden==std::vector<std::string>{"booster","handguard_lower","rear_sight"}));
+            // The PBS-4 on: it hides the booster it replaces, cuts the flash and fires the suppressed profile.
+            attachments.Load(world,particleRoot,{{1,0,0}});
+            CHECK((attachments.HiddenWeaponNodes()==std::vector<std::string>{"booster"}));
             CHECK(attachments.Selected(Gameplay::AttachmentKind::Muzzle)->FlashScale<.5f);
             CHECK(attachments.Selected(Gameplay::AttachmentKind::Muzzle)->FiringSoundProfile=="ak_suppressed");
-            CHECK(attachments.Pose(world,particleRoot,Gameplay::AttachmentKind::Optic,attachmentPose));
-            CHECK(attachmentPose[3].y>selectedAim.y+.04f && std::abs(attachmentPose[3].x)<1e-4f);
-            const auto* device=attachments.Device();
-            CHECK(device && world.Registry.valid(device->Laser) && world.Registry.valid(device->Light));
-            glm::mat4 emitter(1);
-            if(device) {
-                // Both apertures point down the bore, from the right-hand rail ahead of the receiver.
-                CHECK(attachments.EmitterPose(world,particleRoot,device->Laser,emitter));
-                CHECK(emitter[3].x<-.03f && emitter[3].z>.2f && glm::dot(glm::vec3(emitter*glm::vec4(0,0,-1,0)),glm::vec3(0,0,1))>.99f);
-                CHECK(attachments.EmitterPose(world,particleRoot,device->Light,emitter));
-            }
             attachments.Load(world,particleRoot,{{0,0,0}}); // back to the stock parts
         }
         for (auto emitter : emitters) {
@@ -387,39 +375,22 @@ void TestWeaponAttachments() {
     CHECK(mirrored.Pose(clone,cloneRoot,AttachmentKind::Optic,pose));
     CHECK(glm::length(glm::vec3(pose[3])-glm::vec3(0,.2f,-.1f))<1e-5f);
 
-    // Hide Weapon Nodes and a laser-light module (Tactical Device) below a handguard.
+    // Hide Weapon Nodes: every selected attachment's, once each and trimmed.
     world.Registry.get<MuzzleAttachmentComponent>(otherMuzzle).HideWeaponNodes=" booster ,flash_hider";
     world.Registry.get<MuzzleAttachmentComponent>(otherMuzzle).FlashScale=3.0f; // clamped to 1
     world.Registry.get<OpticAttachmentComponent>(optic).HideWeaponNodes="rear_sight,booster";
     auto railGrip=child(root,"Rail handguard"); world.Registry.emplace<GripAttachmentComponent>(railGrip).HideWeaponNodes="handguard_lower";
-    auto module=child(railGrip,"Module",{-.05f,0,.1f});
-    auto& device=world.Registry.emplace<TacticalDeviceComponent>(module);
-    auto laser=child(module,"Laser Emitter",{0,-.02f,.03f}), light=child(module,"Light Emitter",{0,.01f,.03f});
     world.Registry.emplace<DeactivatedTag>(railGrip);
     attachments.Load(world,root);
-    CHECK(attachments.Count(AttachmentKind::Grip)==2 && !attachments.Device());
+    CHECK(attachments.Count(AttachmentKind::Grip)==2);
     attachments.Load(world,root,{{1,1,first[2]}});
     auto hidden=attachments.HiddenWeaponNodes(); std::sort(hidden.begin(),hidden.end());
     CHECK((hidden==std::vector<std::string>{"booster","flash_hider","handguard_lower","rear_sight"})); // once each, trimmed
     CHECK(attachments.Selected(AttachmentKind::Muzzle)->FlashScale==1.0f);
-    const WeaponAttachment* found=attachments.Device();
-    CHECK(found && found->Device==module && found->Laser==laser && found->Light==light);
-    CHECK(attachments.EmitterPose(world,root,laser,pose));
-    CHECK(glm::length(glm::vec3(pose[3])-glm::vec3(-.05f,-.02f,.13f))<1e-5f);
-    // A disabled device, or one whose emitter paths miss, gives no module / no emitter.
-    device.Enabled=false; attachments.Load(world,root,attachments.Indices());
-    CHECK(!attachments.Device());
-    device.Enabled=true; device.LightEmitter="Nope"; attachments.Load(world,root,attachments.Indices());
-    CHECK(attachments.Device() && attachments.Device()->Light==entt::null && !attachments.EmitterPose(world,root,entt::null,pose));
-    // The device and the new fields survive a save and load.
-    const auto withDevice=SceneSerializer::SaveEntitiesToString(world,{root});
+    // The new fields survive a save and load.
+    const auto withHide=SceneSerializer::SaveEntitiesToString(world,{root});
     World clone2; created.clear();
-    CHECK(SceneSerializer::AppendEntitiesFromString(clone2,assets,withDevice,created));
-    int devices=0;
-    for(auto e:created) if(const auto* d=clone2.Registry.try_get<TacticalDeviceComponent>(e)) {
-        ++devices; CHECK(d->LightEmitter=="Nope" && d->LaserEmitter=="Laser Emitter");
-    }
-    CHECK(devices==1);
+    CHECK(SceneSerializer::AppendEntitiesFromString(clone2,assets,withHide,created));
     bool sawHide=false;
     for(auto e:created) if(const auto* g=clone2.Registry.try_get<GripAttachmentComponent>(e)) sawHide|=g->HideWeaponNodes=="handguard_lower";
     CHECK(sawHide);

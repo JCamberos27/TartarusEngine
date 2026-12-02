@@ -1,9 +1,0 @@
-{
-  "folder": "assets/Weapons/Attachments/Optic/HS1",
-  "guid": "0edee4ee2b576aab",
-  "materialRemap": {
-    "M_AK_TopRail": "assets/Weapons/Attachments/Optic/HS1/Materials/M_AK_TopRail.mat"
-  },
-  "metaVersion": 1,
-  "type": "model"
-}

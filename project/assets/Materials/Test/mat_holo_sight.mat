@@ -1,8 +1,0 @@
-{
-  "matVersion": 2,
-  "name": "Fixture Holo Sight Glass",
-  "_comment": "A holographic sight window on engine://HoloSight.shader (the HS-1's glass uses the same shader). Drawn by tests/smoke-scenes/smoke_holo_sight.json.",
-  "shader": "engine://HoloSight.shader",
-  "renderQueue": 2,
-  "properties": {}
-}

@@ -739,14 +739,11 @@ private:
     // The weapon's world effects for one view, drawn inside the scene pass (after the world,
     // before the arms and gun, so they cover the beam where it leaves the muzzle): the laser
     // (this Play's bullet holes are clustered decals, BulletHoleList::Submit). Empty (nothing drawn) outside first-person Play.
-    std::function<void()> weaponOverlay(bool on, bool ownerView, const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h) {
+    std::function<void()> weaponOverlay(bool on, const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h) {
         if (!on) return {};
-        return [&, ownerView, v, p, eye, h] {
+        return [&, v, p, eye, h] {
             FirstPersonPresentation::Laser laser;
-            // The player's own view: from the view model's barrel as seen. Any other view (the third-person camera):
-            // from the world gun the body holds.
-            if (firstPersonPresentation.IsActive() &&
-                (ownerView ? firstPersonPresentation.LaserBeam(laser) : firstPersonPresentation.WorldLaserBeam(laser))) {
+            if (firstPersonPresentation.IsActive() && firstPersonPresentation.LaserBeam(laser)) {
                 // Already from the barrel as seen (FirstPersonPresentation aims from the view
                 // model's on-screen barrel), so the beam is a straight line.
                 weaponFx.AddBeam(laser.From, laser.To, laser.BeamColor, 1.0f);
@@ -1936,19 +1933,7 @@ bool AppSession::Frame() {
     FrameLights frameLights;
     {
         TorchLight torch;
-        // A weapon-mounted light that is on (the laser-light module's Device Mode) is the torch: it takes the
-        // flashlight's shadowed slot, from the gun's lens.
-        FirstPersonPresentation::WeaponLight gunLight;
-        const bool gunLit = playing && playUsesPlayer && firstPersonPresentation.IsActive() &&
-                            firstPersonPresentation.WeaponLightOn(gunLight);
-        if (gunLit) {
-            torch.Position = gunLight.Position; torch.Aim = gunLight.Aim; torch.Color = gunLight.Color;
-            torch.HotIntensity = gunLight.HotIntensity; torch.HotRange = gunLight.HotRange;
-            torch.HotOuterDeg = gunLight.HotOuterDeg; torch.HotInnerDeg = gunLight.HotInnerDeg;
-            torch.SpillIntensity = gunLight.SpillIntensity; torch.SpillRange = gunLight.SpillRange;
-            torch.SpillOuterDeg = gunLight.SpillOuterDeg; torch.SpillInnerDeg = gunLight.SpillInnerDeg;
-            torch.ShadowNear = 0.05f; // from the lens: the player's own body and gun cast none in it
-        } else if (torchLit) {
+        if (torchLit) {
             torch.Position = flashlight.Position; torch.Aim = flashlight.Aim; torch.Color = flashlight.Color;
             torch.HotIntensity = flashlight.HotIntensity; torch.HotRange = flashlight.HotRange;
             torch.HotOuterDeg = flashlight.HotOuterDeg; torch.HotInnerDeg = flashlight.HotInnerDeg;
@@ -1969,7 +1954,7 @@ bool AppSession::Frame() {
         lightIn.dt = dt; // real time: the shadow fades run while paused too, like the editor camera
         // The bake's probes see every shadow at full strength. (Scene loads and camera cuts LightGather sees itself.)
         lightIn.snapShadowFades = giBakeMode;
-        lightIn.torch = (torchLit || gunLit) ? &torch : nullptr;
+        lightIn.torch = torchLit ? &torch : nullptr;
         // Lights panel solo/mute is an editing aid only - Play renders every light (#140).
         if (!playing) lightIn.suppressed = [&](entt::entity e) { return editor.IsLightSuppressed(world, e); };
         lightGather.Gather(lightIn, frameLights);
@@ -2217,8 +2202,8 @@ bool AppSession::Frame() {
     viewIn.gameLdr = &gameLdr;
     viewIn.upscaler = &upscaler;
     viewIn.viewModelFov = [&] { return firstPersonPresentation.ViewModelFov(); };
-    viewIn.weaponOverlay = [&](const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h, bool ownerView) {
-        return weaponOverlay(playing && playUsesPlayer, ownerView, v, p, eye, h);
+    viewIn.weaponOverlay = [&](const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h) {
+        return weaponOverlay(playing && playUsesPlayer, v, p, eye, h);
     };
     viewIn.worldExtras = [&](const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye) {
         if (playing && playUsesPlayer && gravityGunLive() && gravityGun.IsCharging())

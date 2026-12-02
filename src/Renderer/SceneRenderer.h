@@ -244,9 +244,6 @@ struct FrameState {
     int  vp[4] = {0, 0, 0, 0};
     int  decalCount = 0; // decals visible in this view (uDecalCount); 0 without clustering
     unsigned int ssrTex = 0; // puddle SSR result (PuddleSsr) the opaque pass reads on unit 18; 0 = none this view
-    // The view-model sub-pass: tan(worldFov/2) / tan(viewModelFov/2), the stretch its projection puts on the world's
-    // (uViewModelStretch - a holographic sight's reticle aims through it). 1 for every other pass.
-    float viewModelStretch = 1.0f;
 };
 
 // The scene-draw pass. The host (App/Application, through ViewPipeline) owns lifecycle, the

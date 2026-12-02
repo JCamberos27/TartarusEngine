@@ -127,10 +127,9 @@ nlohmann::json ParticleFragment(const nlohmann::json& prefab) {
     for (int id : ordered) {
         const auto& source = nodes.at(id);
         Json node;
-        // (Holo Sight: an optic's window glass, its reticle's brightness steps and sight line.)
         // (an attachment's LOD Group too: without it every level of the attachment would draw at once)
         for (const char* key : {"id", "order", "parentId", "name", "position", "rotation", "scale", "active", "Particle System", "C# Script",
-                                "Muzzle Attachment", "Grip Attachment", "Optic Attachment", "Tactical Device", "LOD Group", "Holo Sight"})
+                                "Muzzle Attachment", "Grip Attachment", "Optic Attachment", "LOD Group"})
             if (source.contains(key)) node[key] = source.at(key);
         if (rendered.count(id) && source.contains("path")) {
             for (const char* key : {"path", "pathGuid", "materials", "visible", "castShadows"})
@@ -191,19 +190,6 @@ void WeaponAttachments::Load(World& world, entt::entity root, std::array<int, 3>
                 node.clear();
             } else node += hide[i];
         }
-        // Its Tactical Device: on the attachment itself or anything below it.
-        std::vector<entt::entity> walk{e};
-        for (size_t i = 0; i < walk.size() && a.Device == entt::null; ++i) {
-            if (const auto* d = world.Registry.try_get<TacticalDeviceComponent>(walk[i]); d && d->Enabled) {
-                a.Device = walk[i];
-                a.Laser = Reference(world, walk[i], d->LaserEmitter);
-                a.Light = Reference(world, walk[i], d->LightEmitter);
-                if (!Below(world, a.Laser, e)) a.Laser = entt::null;
-                if (!Below(world, a.Light, e)) a.Light = entt::null;
-            }
-            if (const auto* h = world.Registry.try_get<HierarchyComponent>(walk[i]))
-                walk.insert(walk.end(), h->Children.begin(), h->Children.end());
-        }
         if (m_Selected[kind] < 0 && !world.Registry.all_of<DeactivatedTag>(e)) m_Selected[kind] = (int)m_Items[kind].size();
         m_Items[kind].push_back(std::move(a));
         return &m_Items[kind].back();
@@ -251,16 +237,6 @@ std::vector<std::string> WeaponAttachments::HiddenWeaponNodes() const {
             for (const std::string& n : a->HideNodes)
                 if (std::find(out.begin(), out.end(), n) == out.end()) out.push_back(n);
     return out;
-}
-const WeaponAttachment* WeaponAttachments::Device() const {
-    for (int k = 0; k < 3; ++k)
-        if (const auto* a = Selected((AttachmentKind)k); a && a->Device != entt::null) return a;
-    return nullptr;
-}
-bool WeaponAttachments::EmitterPose(const World& world, entt::entity root, entt::entity emitter, glm::mat4& out) const {
-    if (!world.Registry.valid(emitter) || !world.Registry.valid(root)) return false;
-    out = glm::inverse(world.ComposeWorldTransform(root)) * world.ComposeWorldTransform(emitter);
-    return true;
 }
 bool WeaponAttachments::OwnsEmitter(const World& world, entt::entity emitter) const {
     if (world.Registry.all_of<InactiveTag>(emitter)) return false;

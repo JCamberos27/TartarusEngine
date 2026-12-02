@@ -56,24 +56,9 @@ void GearSound(const std::filesystem::path& setFile, bool equip) {
 
 bool FirstPersonPresentation::LaserBeam(Laser& out) const {
     const auto* ac = Animator();
-    if (!ac || !m_Equipped || ac->HasTag(K::kTagHidden)) return false;
+    if (!m_Set.Laser.Enabled || !m_AimPointValid || !ac || !m_Equipped || ac->HasTag(K::kTagHidden)) return false;
     // A draw starts with the gun low: its beam would curl across the bottom of the view.
     if (m_SinceUnhidden < 0.35f) return false;
-    // A mounted laser-light module's laser (Device Mode) takes the place of the gun's own.
-    if (m_DeviceLaserValid && m_World) {
-        const auto* device = m_Attachments.Device();
-        const auto* d = device ? m_World->Registry.try_get<TacticalDeviceComponent>(device->Device) : nullptr;
-        if (d) {
-            out.BeamColor = d->LaserColor * d->BeamBrightness;
-            out.SpotColor = d->LaserColor * d->SpotBrightness;
-            out.From = m_DeviceLaserFrom;
-            out.To = m_DeviceLaserTo;
-            out.Normal = m_DeviceLaserNormal;
-            out.Hit = m_DeviceLaserHit;
-            return true;
-        }
-    }
-    if (!m_Set.Laser.Enabled || !m_AimPointValid) return false;
     out.BeamColor = m_Set.Laser.Color * m_Set.Laser.BeamBrightness;
     out.SpotColor = m_Set.Laser.Color * m_Set.Laser.SpotBrightness;
     out.From = m_Muzzle;

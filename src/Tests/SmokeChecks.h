@@ -39,10 +39,5 @@ void PlayProbe(World& world, const Camera& playCamera, bool playUsesPlayer);
 // unit - that fails each draw through it with GL_INVALID_OPERATION. The scene renders with SSAO off, where uSSAOMap
 // once sat on unit 0 beside the impostor atlas; the harness's zero-GL-error rule covers the frames themselves.
 void SamplerUnits();
-// smoke_holo_sight*: the holographic sight shader on a test window, measured in pixels (SmokeHoloSight.cpp) - the dot holds
-// on the sight line as the eye moves, the ring is 68 MOA (through the view model's FOV stretch too), no reticle off the
-// sight line or from the front, a drifting sub-pixel dot keeps its light, a night-vision step dims it. The scene's own
-// window must have its sight line resolved.
-void HoloSight(World& world);
 
 } // namespace SmokeChecks
