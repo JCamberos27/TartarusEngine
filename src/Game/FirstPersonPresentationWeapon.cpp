@@ -208,7 +208,7 @@ void FirstPersonPresentation::FireShot() {
                 if ((emitters == &m_WeaponEmitters ? m_Attachments : m_WorldAttachments).OwnsEmitter(*m_World, e))
                 if (const auto* ps = m_World->Registry.try_get<ParticleSystemComponent>(e))
                     EmitParticleBurst(*m_World, e, ps->BurstCount);
-    glm::vec3 line = m_BoreDir;
+    glm::vec3 line = m_ShotDir;
     // A shotgun's round is several pellets, each down its own line inside the spread cone; the
     // round's shove is shared between them.
     const float spread = HasTag(K::kTagAds) ? g.SpreadAds : g.SpreadHip;
