@@ -3164,6 +3164,29 @@ void TestLodGroupSwitchedOnLater() {
           world.Registry.all_of<LodCulledTag>(lv[2]));
     world.ApplyLod(glm::vec3(0.0f, 0.0f, 2.0f), proj); // and on to LOD 1 as usual
     CHECK(world.Registry.all_of<LodCulledTag>(lv[0]) && !world.Registry.all_of<LodCulledTag>(lv[1]));
+
+    // Off and on again with smooth LOD (Play's default): switching off starts no fade, so nothing is tagged once a fade
+    // would have ended, and LOD 0 shows when it comes back - the silencer put back on stayed invisible.
+    world.LodSmooth = true;
+    world.LodClockOverride = 10.0;
+    auto apply = [&](float z, double advance) {
+        world.LodClockOverride += advance;
+        world.RebuildWorldTransformCache();
+        world.ApplyLod(glm::vec3(0.0f, 0.0f, z), proj);
+    };
+    apply(1.0f, 0.0);                          // LOD 1 -> 0, fading
+    apply(1.0f, World::kLodFadeSeconds + 0.1); // settled on LOD 0
+    CHECK(!world.Registry.all_of<LodCulledTag>(lv[0]) && world.Registry.all_of<LodCulledTag>(lv[1]));
+    world.Registry.emplace<DeactivatedTag>(owner);
+    world.SyncActiveInHierarchy();
+    apply(1.0f, 1.0);                          // off
+    apply(1.0f, World::kLodFadeSeconds + 0.1); // long after: still nothing tagged
+    for (int i = 0; i < 3; ++i) CHECK(!world.Registry.all_of<LodCulledTag>(lv[i]));
+    world.Registry.remove<DeactivatedTag>(owner);
+    world.SyncActiveInHierarchy();
+    apply(1.0f, 1.0); // on again: LOD 0 shown
+    CHECK(!world.Registry.all_of<LodCulledTag>(lv[0]) && world.Registry.all_of<LodCulledTag>(lv[1]) &&
+          world.Registry.all_of<LodCulledTag>(lv[2]));
 }
 
 // The asset cost table's LOD level of a renderer: the index of the LOD Group child it sits under (at any depth), -1

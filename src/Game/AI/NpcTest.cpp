@@ -42,7 +42,7 @@ constexpr ScenarioTraits kScenarios[] = {
     {"mmview", 0.0f, true, true, true},      {"mmdb", 0.0f, true, true, true},         {"flame", 14.0f, true, false, false},
     {"revolver", 116.0f, false, true, true}, {"blood", 44.0f, false, false, true},     {"decals", 52.0f, false, true, true},
     {"doors", 300.0f, false, true, true},    {"roam", 420.0f, false, true, true},      {"ragdoll", 240.0f, false, false, true},
-    {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},   {"attach", 14.0f, false, true, true},
+    {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},   {"attach", 16.0f, false, true, true},
 };
 const ScenarioTraits& TraitsOf(const std::string& name) {
     static constexpr ScenarioTraits kNone{"", 0.0f, false, false, false};

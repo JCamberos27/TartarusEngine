@@ -260,7 +260,11 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
         // every flip never finished - its leaves stayed dithered for as long as both views were up. Those switch at once.
         const bool settled = now - st.LastChange >= kLodFadeSeconds;
         if (LodSmooth) st.LastChange = now;
-        const bool fade = LodSmooth && settled && ((was >= 0 && was < levels) || was == kLodImpostor) && was != active;
+        // Never into kLodSkipped (the group switched off): nothing of it is drawn, and the fade's end would tag the level
+        // it faded out of - a skipped group must tag nothing, or that level stays hidden when the group comes back on
+        // (a weapon's silencer taken off and put back on in Play).
+        const bool fade = LodSmooth && settled && active != kLodSkipped &&
+                          ((was >= 0 && was < levels) || was == kLodImpostor) && was != active;
         for (int i = 0; i < levels; ++i) {
             const bool wasTagged = was >= -1 && i != was;
             const bool nowTagged = active >= -1 && i != active && !(fade && i == was);
