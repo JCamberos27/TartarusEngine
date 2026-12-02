@@ -452,11 +452,7 @@ private:
     float m_GaitPhase = 0.0f;
     float m_JogHold = 0.0f;       // s the jog arms stay off after a shot
     glm::vec3 m_Muzzle{0.0f}, m_BoreDir{0.0f, 0.0f, -1.0f}; // world, from the last PlaceRigs
-    // Where rounds go, world: the zeroed bore as the gun rests, not as the shot's kick throws it (the .38 flips ~14
-    // degrees, and its next round left that high). Rest bores in the camera's frame, the hip's and the sights', kept
-    // while the gun is settled and held through each kick.
-    glm::vec3 m_ShotDir{0.0f, 0.0f, -1.0f};
-    glm::vec3 m_RestBoreHip{0.0f}, m_RestBoreAds{0.0f};
+    glm::vec3 m_ShotDir{0.0f, 0.0f, -1.0f}; // where rounds go, world: muzzle to the crosshair's zero point
     // Actions carried onto the sights while aiming (FirstPersonAdsCarry.h).
     AdsCarryResult m_AdsCarry;
     // The hand anchor: the free (not held) limb (0 = LimbA, 1 = LimbB, -1 = none), the gun mesh's
