@@ -17,7 +17,11 @@
 inline constexpr const char* kDefaultGunId = "ak";
 inline constexpr const char* kShotgunGunId = "870";
 inline constexpr const char* kRevolverGunId = "revolver38";
-inline constexpr const char* kBuiltInGunIds[] = {kDefaultGunId, kShotgunGunId, kRevolverGunId};
+// The suppressed profiles a Muzzle Attachment picks by its Firing Sound Profile (a can on the AK / the .38): their own fire layers,
+// cooked by tools/audio/build_fire.py into assets/Audio/Weapons/<gun folder>_Suppressed.
+inline constexpr const char* kSuppressedAkGunId = "ak_suppressed";
+inline constexpr const char* kSuppressedRevolverGunId = "revolver38_suppressed";
+inline constexpr const char* kBuiltInGunIds[] = {kDefaultGunId, kShotgunGunId, kRevolverGunId, kSuppressedAkGunId, kSuppressedRevolverGunId};
 
 // One playable sound: its variants and how it is played.
 struct SoundSet {

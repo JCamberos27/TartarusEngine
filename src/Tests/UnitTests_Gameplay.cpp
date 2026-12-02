@@ -170,6 +170,37 @@ void TestWeaponPrefabsAndComponents() {
         }
         if (world.Registry.valid(particleRoot)) world.DestroyEntityAndChildren(particleRoot);
     }
+    // The .38's PBS-9: a second muzzle attachment (can + threaded adapter, LOD Group), the stock muzzle selected by default.
+    if(std::filesystem::exists(ProjectPaths::Resolve("assets/Weapons/Revolver38/Revolver38.prefab"))) {
+        std::vector<entt::entity> emitters;
+        const auto root = Gameplay::InstantiateWeaponParticles(world,assets,"assets/Weapons/Revolver38/Revolver38.prefab",emitters,error,false);
+        CHECK(world.Registry.valid(root));
+        Gameplay::WeaponAttachments attachments; attachments.Load(world,root);
+        CHECK(attachments.Count(Gameplay::AttachmentKind::Muzzle)==2);
+        const auto* stock=attachments.Selected(Gameplay::AttachmentKind::Muzzle);
+        CHECK(stock && stock->FiringSoundProfile=="revolver38");
+        bool lodGroup=false;
+        for(auto lod:world.Registry.view<LODGroupComponent>()) {
+            for(auto p=lod; world.Registry.valid(p); ) {
+                if(p==root) { lodGroup=true; break; }
+                const auto* h=world.Registry.try_get<HierarchyComponent>(p); p=h?h->Parent:entt::null;
+            }
+        }
+        CHECK(lodGroup); // (the runtime copy keeps the attachment's LOD Group, or every level would draw at once)
+        attachments.Load(world,root,{{1,-1,-1}});
+        const auto* can=attachments.Selected(Gameplay::AttachmentKind::Muzzle);
+        CHECK(can && can->FiringSoundProfile=="revolver38_suppressed");
+        glm::mat4 muzzlePose(1);
+        CHECK(attachments.Pose(world,root,Gameplay::AttachmentKind::Muzzle,muzzlePose));
+        CHECK(std::abs(muzzlePose[3].z-.2262f)<.002f && std::abs(muzzlePose[3].y-.0464f)<.002f); // the can's tip, on the bore
+        int owned=0; bool gapFlash=false;
+        for(auto emitter:emitters) if(attachments.OwnsEmitter(world,emitter)) {
+            ++owned;
+            gapFlash|=world.Registry.get<NameComponent>(emitter).Name=="Cylinder Gap Flash";
+        }
+        CHECK(owned==4 && gapFlash);
+        world.DestroyEntityAndChildren(root);
+    }
 }
 void TestScriptDefinitionConversion() {
     using Json=nlohmann::json;
