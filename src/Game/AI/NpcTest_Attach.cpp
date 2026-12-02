@@ -3,17 +3,37 @@
 #include "NpcTest.h"
 
 #include "FirstPersonPresentation.h"
+#include "GameModuleAPI.h"
+#include "PhysicsWorld.h"
 #include "Player.h"
 #include "WeaponAttachments.h"
 
+#include <cmath>
 #include <cstdio>
 
 namespace {
 bool Once(float t, float at, float dt) { return t >= at && t - dt < at; }
 } // namespace
 
-void NpcTest::AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt) {
-    (void)player;
+void NpcTest::AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch) {
+    // Look down the longest open line from where the player stands (a spawn facing a wall shows neither the beam nor
+    // the light), level.
+    if (!m_AttachYawSet) {
+        float best = -1.0f;
+        for (int i = 0; i < 16; ++i) {
+            const float yaw = wantYaw + 22.5f * (float)i; // from the default view (-90)
+            const glm::vec3 d(std::cos(glm::radians(yaw)), 0.0f, std::sin(glm::radians(yaw)));
+            const float o[3] = {player.Cam.Position.x, player.Cam.Position.y - 0.2f, player.Cam.Position.z}, dv[3] = {d.x, d.y, d.z};
+            QueryFilter filter;
+            filter.HitTriggers = 0;
+            RaycastHit hit;
+            const float reach = PhysicsWorld::RaycastFiltered(o, dv, 60.0f, filter, hit) && hit.Hit ? hit.Distance : 60.0f;
+            if (reach > best + 0.5f) { best = reach; m_AttachYaw = yaw; }
+        }
+        m_AttachYawSet = true;
+    }
+    wantYaw = m_AttachYaw;
+    wantPitch = -2.0f;
     using Gameplay::AttachmentKind;
     using Gameplay::DeviceMode;
     m_FireHold += dt;
@@ -48,7 +68,7 @@ void NpcTest::AttachDrive(Player& player, FirstPersonPresentation& weapon, float
     }
     if (Once(t, 11.8f, dt)) {
         const bool fp = weapon.LaserBeam(laser);
-        Check(fp && glm::length(laser.To - laser.From) > 0.5f, "laser mode: the beam leaves the module (the lab's floor ends short of where it lands)");
+        Check(fp && glm::length(laser.To - laser.From) > 0.5f, "laser mode: the beam leaves the module and reaches out");
         Check(weapon.WorldLaserBeam(laser), "laser mode: the world gun (third person) has a beam too");
         Check(!weapon.WeaponLightOn(light), "laser mode: the light is off");
     }

@@ -196,7 +196,7 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
         }
         m_Reload = weapon.Ammo() == 0;
     }
-    if (m_Scenario == "attach") AttachDrive(player, weapon, dt);
+    if (m_Scenario == "attach") AttachDrive(player, weapon, dt, wantYaw, wantPitch);
     if (m_Scenario == "revolver") {
         RevolverDrive(player, weapon, dt);
         wantYaw += m_RevLook.x;

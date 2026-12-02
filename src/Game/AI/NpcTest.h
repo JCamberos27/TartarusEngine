@@ -359,7 +359,8 @@ private:
     std::shared_ptr<RevolverRun> m_Rev;
     void RevolverDrive(Player& player, FirstPersonPresentation& weapon, float dt);
     void RevolverAfter(const Player& player);
-    void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt);
+    void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    float m_AttachYaw = 0.0f; bool m_AttachYawSet = false; // the attach scenario's view: down the longest open line
     void AttachAfter(const Player& player);
     // feet
     std::string m_FProbe;
