@@ -1,6 +1,7 @@
-"""Build the gunfire layers of every gun from recipes/ak_fire.json, recipes/remington870_fire.json and recipes/revolver38_fire.json.
+"""Build the gunfire layers of every gun from recipes/ak_fire.json, recipes/remington870_fire.json, recipes/revolver38_fire.json and
+the suppressed profiles recipes/ak_suppressed_fire.json and recipes/revolver38_suppressed_fire.json.
 
-  uv run --with numpy --with scipy --with soundfile --with pedalboard --with pyloudnorm python tools/audio/build_fire.py [ak|870|revolver38]
+  uv run --with numpy --with scipy --with soundfile --with pedalboard --with pyloudnorm python tools/audio/build_fire.py [ak|870|revolver38|ak_suppressed|revolver38_suppressed]
 
 Per gun and layer (close / mech / sub / tail / far) writes <dir>/fire_<layer>_<n>.wav. Every layer is timelined from the
 shot instant, so the engine just starts them together; tails and far carry their own leading silence / delay.
@@ -232,15 +233,17 @@ LAYER_NAMES = ("close", "sub", "mech", "tail", "far")
 
 
 def main():
-    """build_fire.py [ak|870|revolver38] [layer ...]   -- e.g.  build_fire.py ak sub   rebuilds only the AK sub layer."""
+    """build_fire.py [ak|870|revolver38|ak_suppressed|revolver38_suppressed] [layer ...]   -- e.g.  build_fire.py ak sub   rebuilds only the AK sub layer."""
     only = sys.argv[1] if len(sys.argv) > 1 else None
     layers = sys.argv[2:] or None
-    if only not in (None, "ak", "870", "revolver38"):
-        sys.exit(f"unknown gun {only!r} (ak, 870 or revolver38)")
+    guns = (("ak", "ak_fire.json"), ("870", "remington870_fire.json"), ("revolver38", "revolver38_fire.json"),
+            ("ak_suppressed", "ak_suppressed_fire.json"), ("revolver38_suppressed", "revolver38_suppressed_fire.json"))
+    if only not in (None,) + tuple(g for g, _ in guns):
+        sys.exit(f"unknown gun {only!r} ({', '.join(g for g, _ in guns)})")
     if layers and set(layers) - set(LAYER_NAMES):
         sys.exit(f"unknown layer(s) {sorted(set(layers) - set(LAYER_NAMES))} (one of {', '.join(LAYER_NAMES)})")
     allent, prefixes = [], []
-    for name, path in (("ak", "ak_fire.json"), ("870", "remington870_fire.json"), ("revolver38", "revolver38_fire.json")):
+    for name, path in guns:
         if only and only != name:
             continue
         e, p = build(os.path.join(abuild.HERE, "recipes", path), layers)
