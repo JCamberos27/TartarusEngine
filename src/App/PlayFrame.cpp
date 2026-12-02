@@ -50,6 +50,7 @@
 #include "Model.h"
 #include "Openable.h"
 #include "LightSwitch.h"
+#include "FurnitureStorage.h"
 #include "ParticleSystem.h"
 #include "PhysicsWorld.h"
 #include "PlaySession.h"
@@ -136,17 +137,22 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         };
         if (playUsesPlayer) devSpawner.Update(dc);
     }
-    // Doors, drawers and lids (Openable) and light switches / lamps (LightSwitch): Interact works whichever of them is
-    // nearest under the crosshair; the openables all move.
+    // Doors, drawers and lids (Openable), light switches / lamps (LightSwitch) and open storage (FurnitureStorage):
+    // Interact works whichever of them is nearest under the crosshair; the openables all move. A storage part only
+    // picks while it stands open, so the press that opens a drawer is Openable's; once it stands open, the same
+    // part is nearer to FurnitureStorage than to Openable (the tie goes to storage), and the presses take or put
+    // items until it stands empty with the player empty-handed - then the press is Openable's again and shuts it.
     {
         const bool interact = gameHasInput && playUsesPlayer && !playerVitals.IsDead() && InputMap::GetButtonDown("Interact");
-        float doorAt = 1e30f, switchAt = 1e30f;
+        float doorAt = 1e30f, switchAt = 1e30f, storageAt = 1e30f;
         if (interact) {
             if (Openable::Pick(world, player.Cam.Position, player.Cam.Front(), &doorAt) == entt::null) doorAt = 1e30f;
             if (LightSwitch::Pick(world, player.Cam.Position, player.Cam.Front(), &switchAt) == entt::null) switchAt = 1e30f;
+            if (FurnitureStorage::Pick(world, player.Cam.Position, player.Cam.Front(), &storageAt) == entt::null) storageAt = 1e30f;
         }
-        Openable::Update(world, player.Cam.Position, player.Cam.Front(), interact && doorAt <= switchAt, gameDt);
-        LightSwitch::Update(world, player.Cam.Position, player.Cam.Front(), interact && switchAt < doorAt);
+        Openable::Update(world, player.Cam.Position, player.Cam.Front(), interact && doorAt <= switchAt && doorAt < storageAt, gameDt);
+        LightSwitch::Update(world, player.Cam.Position, player.Cam.Front(), interact && switchAt < doorAt && switchAt < storageAt);
+        FurnitureStorage::Update(world, player.Cam.Position, player.Cam.Front(), interact && storageAt <= doorAt && storageAt <= switchAt);
     }
     // G = explosion shockwave at the player. A separate physics *debug/test* tool
     // (not part of the gravity gun above) — stays behind Gizmos > Physics debug input.
