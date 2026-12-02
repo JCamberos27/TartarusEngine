@@ -46,6 +46,7 @@ struct BlendCurve {
 struct WeaponAudioProfile {
     std::string Gun = kDefaultGunId;             // key prefix, snd.<Gun>.<element>
     bool Enabled = true;
+    bool Dry = false;                      // a suppressed gun: no tail, no far report, no reverb send on the shot (no echo trail)
     float Volume = 1.0f;                   // master gain for this gun
     float PlayerGain = 0.75f;              // the 2D (first-person) report's gain: the rifle is in your hands, not across a field
     float ShotPitchMin = 0.96f, ShotPitchMax = 1.04f; // one pitch per shot, shared by its layers so they stay coherent

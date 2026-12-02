@@ -1488,6 +1488,40 @@ void TestReverbSendRoutingByCategory() {
     wa.Stop();
 }
 
+// A suppressed gun is dry: the close / mech / sub play with no reverb send, and the tail and the far report never start.
+void TestSuppressedShotsDry() {
+    FakeBackend be;
+    WeaponAudio& wa = WeaponAudio::Get();
+    wa.StartForTest("", &be);
+    const ReverbBusComponent& b = wa.Bus();
+    CHECK(b.SendShot > 0.0f);
+    for (const char* gun : {kSuppressedAkGunId, kSuppressedRevolverGunId}) {
+        const std::string k = std::string("snd.") + gun + ".";
+        CHECK(wa.Profile(gun) && wa.Profile(gun)->Dry);
+        CHECK(wa.SendFor(k + "fire_close") == 0.0f && wa.SendFor(k + "fire_mech") == 0.0f && wa.SendFor(k + "fire_sub") == 0.0f);
+    }
+    CHECK(!wa.Profile("ak")->Dry && !wa.Profile(kRevolverGunId)->Dry && wa.SendFor("snd.ak.fire_close") == b.SendShot);
+    WeaponAudioProfile* p = wa.Profile(kSuppressedAkGunId);
+    p->Close.Set.Files = {"close.wav"};
+    p->Tail.Set.Files = {"tail.wav"};
+    p->Far.Set.Files = {"far.wav"};
+    for (WeaponAudioProfile::Layer& l : p->TailClass) l.Set.Files = {"tail_class.wav"};
+    p->Tail.Every = p->Far.Every = 1;
+    p->Far.Curve = {0.0f, 1.0f, 1.0f, 1.0f}; // the far report at full weight everywhere
+    wa.Update(1.0f);
+    wa.Shot(kSuppressedAkGunId, glm::vec3(0.0f), true);
+    wa.Shot(kSuppressedAkGunId, glm::vec3(30.0f, 0.0f, 0.0f), false, 7u);
+    CHECK(be.Started("close.wav") == 2 && be.Started("tail.wav") == 0 && be.Started("far.wav") == 0 && be.Started("tail_class.wav") == 0);
+    for (const auto& v : be.Voices) CHECK(v.Voice.ReverbSend == 0.0f);
+    // The json carries the flag both ways.
+    WeaponAudioProfile q = WeaponAudioProfile::Default("ak");
+    q.ApplyJson(p->ToJson());
+    CHECK(q.Dry);
+    q.ApplyJson(R"({"dry":false})");
+    CHECK(!q.Dry);
+    wa.Stop();
+}
+
 void TestOcclusionLowPass() {
     FakeBackend be;
     WeaponAudio& wa = WeaponAudio::Get();
@@ -3673,6 +3707,7 @@ void RegisterAudioTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"ReverbZoneContainmentPriorityAndBlend", TestReverbZoneContainmentPriorityAndBlend});
     tests.push_back({"EnvironmentZonesBeatTheProbe", TestEnvironmentZonesBeatTheProbe});
     tests.push_back({"ReverbSendRoutingByCategory", TestReverbSendRoutingByCategory});
+    tests.push_back({"SuppressedShotsDry", TestSuppressedShotsDry});
     tests.push_back({"FoleyDisabledStillReportsSteps", TestFoleyDisabledStillReportsSteps});
     tests.push_back({"ReverbZoneNamesAndClaimCap", TestReverbZoneNamesAndClaimCap});
     tests.push_back({"WeaponShooterBurstsUnknownGunAndDistances", TestWeaponShooterBurstsUnknownGunAndDistances});
