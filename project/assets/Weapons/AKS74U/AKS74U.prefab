@@ -927,6 +927,7 @@
         "Smoke Scale": 1.0,
         "Spark Count": 9,
         "Magazine": 30,
+        "Caliber": "5.45x39",
         "Rounds Per Minute": 700.0,
         "Allow Full Auto": true,
         "Burst Rounds": 0,

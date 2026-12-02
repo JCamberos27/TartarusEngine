@@ -7,6 +7,8 @@
 // Per-weapon gameplay numbers, authored on the weapon prefab's Weapon Definition. Defaults are the AKS-74U's.
 struct FirstPersonWeaponGameplay {
     int Magazine = 30;
+    // The cartridge it takes ("5.45x39"): an ammo box refills only the guns whose Caliber matches its own.
+    std::string Caliber;
     float RoundsPerMinute = 700.0f;  // full-auto cadence
     bool AllowFullAuto = true;       // false: B does nothing (semi-only weapon)
     int BurstRounds = 0; // >1: a semi trigger schedules this many rounds; release interrupts it

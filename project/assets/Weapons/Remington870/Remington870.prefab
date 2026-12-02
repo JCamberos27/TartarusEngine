@@ -357,6 +357,7 @@
           "pathGuid": "4e3925bded078f9a"
         },
         "Magazine": 6,
+        "Caliber": "12 Gauge",
         "Rounds Per Minute": 70.0,
         "Allow Full Auto": false,
         "Burst Rounds": 0,

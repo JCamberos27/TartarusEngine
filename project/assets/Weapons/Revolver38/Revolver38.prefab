@@ -1018,6 +1018,7 @@
           "pathGuid": "0f90a3dcb9db04dd"
         },
         "Magazine": 6,
+        "Caliber": ".38 Special",
         "Rounds Per Minute": 200.0,
         "Allow Full Auto": false,
         "Burst Rounds": 0,
