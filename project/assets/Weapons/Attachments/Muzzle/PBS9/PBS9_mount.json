@@ -1,0 +1,52 @@
+{
+  "units": "metres",
+  "can": {
+    "length": 0.1041,
+    "outerDiameter": 0.033,
+    "threadSocketDepth": 0.0149,
+    "threadSocketDiameter": 0.0127,
+    "boreDiameter": 0.0093,
+    "origin": "rear (mount) face on the bore axis",
+    "boreDirection": "engine +Z (Blender -Y)",
+    "up": "engine +Y",
+    "engravingFaces": "+X (gun's left side)"
+  },
+  "revolver38": {
+    "frame": "engine model space of Revolver38_A_W_Idle.fbx (Blender rest pose (x, z, -y))",
+    "boreAxisEngine": [
+      0.0,
+      0.04642
+    ],
+    "barrel": {
+      "outerDiameter": 0.01869,
+      "boreDiameter": 0.01006,
+      "crownEngineZ": 0.11405,
+      "exposedLength": 0.04455,
+      "frontSightBaseWidth": 0.0084,
+      "ejectorHeadEngineZ": 0.09319
+    },
+    "adapter": {
+      "sleeveBore": 0.01871,
+      "sleeveOD": 0.0244,
+      "sleeveBackEngineZ": 0.0937,
+      "endWall": 0.003,
+      "slotWidth": 0.0092,
+      "thread": "1/2-28 UNEF, major 12.60 mm, pitch 0.907 mm",
+      "threadLength": 0.0196,
+      "lockRingOD": 0.022,
+      "lockRingThickness": 0.005
+    },
+    "mountPointEngine": [
+      0.0,
+      0.04642,
+      0.12205
+    ],
+    "muzzleExitEngine": [
+      0.0,
+      0.04642,
+      0.22615
+    ],
+    "addedLength": 0.1121,
+    "adapterModel": "SM_PBS9_Adapter38 (same origin as the can: its rear face on the bore axis)"
+  }
+}

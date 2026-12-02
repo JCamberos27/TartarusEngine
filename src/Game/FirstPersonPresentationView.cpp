@@ -175,20 +175,22 @@ void FirstPersonPresentation::UpdateCornerPeek(const Camera& camera) {
 void FirstPersonPresentation::UpdateSpareMagazine(const glm::vec3& armsPos, const glm::quat& armsRot,
                                                   const glm::vec3& weaponPos, const glm::quat& weaponRot) {
     m_SpareMagGap = -1.0f; // none this frame unless measured below
-    if (!m_ArmsModel || !m_WeaponModel || m_Set.SpareMagazineBones.empty()) return;
+    if (!m_WeaponModel) return;
+    // The stock parts the attachments replace are always hidden; the spare magazine unless the hand holds it.
+    std::vector<int> hide = m_AttachmentHidden;
     glm::mat4 hand(1.0f);
-    if (!m_ArmsModel->NodeTransform(m_Set.Procedural.IK.LeftHand, hand)) return;
-    const glm::vec3 handWorld = armsPos + armsRot * (m_Scale * glm::vec3(hand[3]));
-    const float scale = std::max(m_Scale, 1e-6f);
-    std::vector<int> hide;
-    for (const std::string& bone : m_Set.SpareMagazineBones) {
-        glm::mat4 g(1.0f);
-        const int n = m_WeaponModel->NodeIndex(bone);
-        if (n < 0 || !m_WeaponModel->NodeTransform(bone, g)) continue; // a collapsed node keeps its pivot
-        const glm::vec3 w = weaponPos + weaponRot * (m_Scale * glm::vec3(g[3]));
-        const float gap = glm::length(w - handWorld) / scale;
-        m_SpareMagGap = m_SpareMagGap < 0.0f ? gap : std::min(m_SpareMagGap, gap);
-        if (gap > m_Set.SpareMagazineGrabDistance) hide.push_back(n);
+    if (m_ArmsModel && !m_Set.SpareMagazineBones.empty() && m_ArmsModel->NodeTransform(m_Set.Procedural.IK.LeftHand, hand)) {
+        const glm::vec3 handWorld = armsPos + armsRot * (m_Scale * glm::vec3(hand[3]));
+        const float scale = std::max(m_Scale, 1e-6f);
+        for (const std::string& bone : m_Set.SpareMagazineBones) {
+            glm::mat4 g(1.0f);
+            const int n = m_WeaponModel->NodeIndex(bone);
+            if (n < 0 || !m_WeaponModel->NodeTransform(bone, g)) continue; // a collapsed node keeps its pivot
+            const glm::vec3 w = weaponPos + weaponRot * (m_Scale * glm::vec3(g[3]));
+            const float gap = glm::length(w - handWorld) / scale;
+            m_SpareMagGap = m_SpareMagGap < 0.0f ? gap : std::min(m_SpareMagGap, gap);
+            if (gap > m_Set.SpareMagazineGrabDistance && std::find(hide.begin(), hide.end(), n) == hide.end()) hide.push_back(n);
+        }
     }
     if (hide == m_SpareMagHidden) return;
     m_SpareMagHidden = hide;
@@ -420,11 +422,14 @@ void FirstPersonPresentation::PlaceRigs(World& world, const Camera& camera,const
         }
         // Zeroed: from the muzzle to the point ZeroDistance metres down the sight line.
         glm::vec3 dir = bore;
+        m_HaveZeroPoint = false;
         if (gp.ZeroDistance > 0.0f && (gp.HasSightLine || m_SightMeasured)) {
             const glm::vec3 so = glm::vec3(SW * glm::vec4(gp.HasSightLine ? gp.SightOrigin : m_SightOrigin, 1.0f));
             const glm::vec3 sd = glm::normalize(glm::mat3(SW) * (gp.HasSightLine ? gp.SightDirection : m_SightDirection));
             const glm::vec3 zeroAt = so + sd * gp.ZeroDistance;
             if (glm::length(zeroAt - muzzle) > 1e-3f) dir = glm::normalize(zeroAt - muzzle);
+            m_ZeroPoint = zeroAt;
+            m_HaveZeroPoint = true;
         }
         constexpr float kRange = 300.0f;
         const float o[3] = {muzzle.x, muzzle.y, muzzle.z}, d[3] = {dir.x, dir.y, dir.z};
@@ -442,5 +447,6 @@ void FirstPersonPresentation::PlaceRigs(World& world, const Camera& camera,const
         m_Muzzle = muzzle;
         m_BoreDir = dir;
         m_AimPointValid = true;
+        MeasureDeviceLaser(SW);
     }
 }

@@ -3134,6 +3134,38 @@ void TestLodGroup() {
     CHECK(world.Registry.view<LodCulledTag>().empty());
 }
 
+// A group that is inactive at a full pass tags nothing, so switched on later (a weapon attachment picked in Play: no
+// structure change, the incremental pass) it shows its level - its LOD 0 used to stay tagged for good.
+void TestLodGroupSwitchedOnLater() {
+    World world;
+    const glm::vec3 zero(0.0f), one(1.0f);
+    const entt::entity owner = world.CreateEmptyEntity(zero, zero, one, "Attachment");
+    const entt::entity group = world.CreateEmptyEntity(zero, zero, one, "Group");
+    CHECK(world.SetParent(group, owner));
+    world.Registry.emplace<LODGroupComponent>(group).Size = 2.0f;
+    entt::entity lv[3];
+    for (int i = 0; i < 3; ++i) {
+        lv[i] = world.CreateEmptyEntity(zero, zero, one, "LOD" + std::to_string(i));
+        world.Registry.emplace<RenderableComponent>(lv[i]);
+        CHECK(world.SetParent(lv[i], group));
+    }
+    const glm::mat4 proj = glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 1000.0f);
+    world.Registry.emplace<DeactivatedTag>(owner);
+    world.SyncActiveInHierarchy();
+    world.RebuildWorldTransformCache();
+    const std::uint64_t fullBefore = world.LodFullPasses();
+    world.ApplyLod(glm::vec3(0.0f, 0.0f, 1.0f), proj); // full: the group is off
+    CHECK(world.LodFullPasses() == fullBefore + 1);
+    for (int i = 0; i < 3; ++i) CHECK(!world.Registry.all_of<LodCulledTag>(lv[i]));
+    world.Registry.remove<DeactivatedTag>(owner);
+    world.SyncActiveInHierarchy();
+    world.ApplyLod(glm::vec3(0.0f, 0.0f, 1.0f), proj); // on again, near: LOD 0
+    CHECK(!world.Registry.all_of<LodCulledTag>(lv[0]) && world.Registry.all_of<LodCulledTag>(lv[1]) &&
+          world.Registry.all_of<LodCulledTag>(lv[2]));
+    world.ApplyLod(glm::vec3(0.0f, 0.0f, 2.0f), proj); // and on to LOD 1 as usual
+    CHECK(world.Registry.all_of<LodCulledTag>(lv[0]) && !world.Registry.all_of<LodCulledTag>(lv[1]));
+}
+
 // The asset cost table's LOD level of a renderer: the index of the LOD Group child it sits under (at any depth), -1
 // outside a group or under a fifth child or later; the nearest group wins when they nest.
 void TestAssetCostLodLevel() {
@@ -4198,6 +4230,7 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Fur: material properties round-trip through a .mat and the accessors", FurMaterialRoundTrip});
     tests.push_back({"Materials: built-in property table - default keys, v1/v2 round-trip, accessors and bind resolver", MaterialBuiltinTable});
     tests.push_back({"LodGroup", TestLodGroup});
+    tests.push_back({"LodGroupSwitchedOnLater", TestLodGroupSwitchedOnLater});
     tests.push_back({"AssetCostLodLevel", TestAssetCostLodLevel});
     tests.push_back({"AssetCostModelFreedBeforeWrite", TestAssetCostModelFreedBeforeWrite});
     tests.push_back({"LodStructurePatch", TestLodStructurePatch});

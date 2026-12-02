@@ -157,6 +157,7 @@ int RunUnitTests(const char* filter) {
     RegisterWorldTextTests(tests); // UnitTests_WorldText.cpp
     RegisterOpenableTests(tests); // UnitTests_Openable.cpp
     RegisterLightSwitchTests(tests); // UnitTests_LightSwitch.cpp
+    RegisterHoloSightTests(tests); // UnitTests_HoloSight.cpp
     RegisterCinematicTests(tests); // UnitTests_Cinematic.cpp
     RegisterGiTourTests(tests); // UnitTests_GiTour.cpp
     RegisterFirstPersonWeaponsTests(tests); // UnitTests_FirstPersonWeapons.cpp

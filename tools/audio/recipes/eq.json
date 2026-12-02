@@ -14,7 +14,7 @@
     },
     {
       "name": "gun close",
-      "match": "^snd\\.[a-z0-9]+\\.fire_close$",
+      "match": "^snd\\.[a-z0-9_]+\\.fire_close$",
       "hp": 25,
       "bands": [
         {
@@ -39,17 +39,17 @@
     },
     {
       "name": "gun sub",
-      "match": "^snd\\.[a-z0-9]+\\.fire_sub$",
+      "match": "^snd\\.[a-z0-9_]+\\.fire_sub$",
       "hp": 25
     },
     {
       "name": "gun tail / far",
-      "match": "^snd\\.[a-z0-9]+\\.fire_(tail|far)",
+      "match": "^snd\\.[a-z0-9_]+\\.fire_(tail|far)",
       "hp": 30
     },
     {
       "name": "gun mechanism",
-      "match": "^snd\\.[a-z0-9]+\\.fire_mech$",
+      "match": "^snd\\.[a-z0-9_]+\\.fire_mech$",
       "hp": 120,
       "gate": true
     },

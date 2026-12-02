@@ -94,6 +94,8 @@ std::vector<Action> Defaults() {
         act("Inspect",  GLFW_KEY_I, kNone, kNone, kNone, kNone, kNone, false),
         act("Melee",    GLFW_KEY_Q, kNone, kNone, kNone, kNone, kNone, false),
         act("Holster",  GLFW_KEY_H, kNone, kNone, kNone, kNone, kNone, false),
+        // A holographic sight's reticle (HoloSight.h): Positive one step brighter, Negative one step dimmer.
+        act("ReticleBrightness", GLFW_KEY_N, GLFW_KEY_M, kNone, kNone, kNone, kNone, false),
         // Weapon slots: 1 = the controller's Animation Set (the AK), 2 = its Secondary Animation Set (the
         // Remington 870), 3 = its Sidearm (the .38 revolver), 4 = unarmed. The scroll wheel steps through them too.
         act("Weapon1",  GLFW_KEY_1, kNone, kNone, kNone, kNone, kNone, false),
@@ -101,6 +103,12 @@ std::vector<Action> Defaults() {
         act("Weapon3",  GLFW_KEY_3, kNone, kNone, kNone, kNone, kNone, false),
         act("Weapon4",  GLFW_KEY_4, kNone, kNone, kNone, kNone, kNone, false),
         act("Flashlight", GLFW_KEY_F, kNone, kNone, kNone, kNone, kNone, false),
+        // The gun in hand's attachments, each its next one (the prefab's Muzzle / Grip / Optic Attachments), and a
+        // mounted laser-light module's mode (off -> laser -> light -> both).
+        act("CycleMuzzle", GLFW_KEY_J, kNone, kNone, kNone, kNone, kNone, false),
+        act("CycleGrip",   GLFW_KEY_K, kNone, kNone, kNone, kNone, kNone, false),
+        act("CycleOptic",  GLFW_KEY_L, kNone, kNone, kNone, kNone, kNone, false),
+        act("DeviceMode",  GLFW_KEY_T, kNone, kNone, kNone, GLFW_GAMEPAD_BUTTON_DPAD_LEFT, kNone, false),
     };
 }
 

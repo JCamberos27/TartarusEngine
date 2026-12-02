@@ -84,6 +84,7 @@ void RegisterTerrainTests(UnitTestSupport::TestList& tests); // UnitTests_Terrai
 void RegisterWorldTextTests(UnitTestSupport::TestList& tests); // UnitTests_WorldText.cpp
 void RegisterOpenableTests(UnitTestSupport::TestList& tests); // UnitTests_Openable.cpp
 void RegisterLightSwitchTests(UnitTestSupport::TestList& tests); // UnitTests_LightSwitch.cpp
+void RegisterHoloSightTests(UnitTestSupport::TestList& tests); // UnitTests_HoloSight.cpp
 void RegisterCinematicTests(UnitTestSupport::TestList& tests); // UnitTests_Cinematic.cpp
 void RegisterGiTourTests(UnitTestSupport::TestList& tests); // UnitTests_GiTour.cpp
 void RegisterGameplayTests(UnitTestSupport::TestList& tests);

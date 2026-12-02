@@ -155,6 +155,7 @@ private:
     Shader* SelectProgram(const MaterialAsset* ma);
     std::uint32_t FrameVariantBits() const;
     void PerDraw(Shader& prog);
+    void SetHoloSight(Shader& prog, const DrawItem& it);
     bool Prepassed(const DrawItem& it) const;
     bool Batchable(const DrawItem& it) const;
     std::uint32_t ProbeKey(std::uint32_t i) const;
@@ -219,4 +220,8 @@ private:
     std::vector<Shader*> m_SlotStatePrograms;
     void BindInstanceXforms(bool scene);
     bool m_VelocityOut = false;
+    // Holographic sights (HoloSight.shader): the last program the hook looked their uniforms up on, and where they are
+    // in it (-1: not a holographic sight program).
+    const Shader* m_HoloLocProg = nullptr;
+    int m_HoloLocs[3] = {-1, -1, -1};
 };

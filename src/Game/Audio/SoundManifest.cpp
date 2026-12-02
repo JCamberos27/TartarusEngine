@@ -84,8 +84,12 @@ struct GunLayout {
     const char* Folder;
     const char* PathWord;
 };
+// (the suppressed profiles come after their guns: a weapon asset path names the gun, never "_suppressed", so the open gun
+// keeps its id)
 constexpr GunLayout kGuns[] = {{kDefaultGunId, "AKS74U", "aks74u"}, {kShotgunGunId, "Remington870", "remington870"},
-                               {kRevolverGunId, "Revolver38", "revolver38"}};
+                               {kRevolverGunId, "Revolver38", "revolver38"},
+                               {kSuppressedAkGunId, "AKS74U_Suppressed", "aks74u_suppressed"},
+                               {kSuppressedRevolverGunId, "Revolver38_Suppressed", "revolver38_suppressed"}};
 
 } // namespace
 
