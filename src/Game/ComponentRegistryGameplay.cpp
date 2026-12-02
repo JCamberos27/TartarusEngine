@@ -61,6 +61,7 @@ void RegisterGameplayComponents() {
 #define WEAPON_GAMEPLAY(Member) [](void* p) -> void* { return &static_cast<WeaponDefinitionComponent*>(p)->Gameplay.Member; }
         auto add = [](ReflectField f, const char* group) { f.Group = group; Storage().back().Meta.Fields.push_back(f); };
         add({"Magazine", T::Int, WEAPON_GAMEPLAY(Magazine), 1.0f, "Rounds in a full magazine.", 1.0f, 10000.0f}, "Gameplay");
+        add({"Caliber", T::String, WEAPON_GAMEPLAY(Caliber), 0.0f, "The cartridge it takes, e.g. 5.45x39. An ammo box refills only the guns that take its caliber."}, "Gameplay");
         add({"Rounds Per Minute", T::Float, WEAPON_GAMEPLAY(RoundsPerMinute), 1.0f, "Full-auto cadence.", 1.0f, 100000.0f}, "Gameplay");
         add({"Allow Full Auto", T::Bool, WEAPON_GAMEPLAY(AllowFullAuto), 0.0f, "Off: a semi-only weapon (B does nothing)."}, "Gameplay");
         add({"Burst Rounds", T::Int, WEAPON_GAMEPLAY(BurstRounds), 1.0f, "Above 1: a semi trigger fires this many rounds; letting go interrupts it.", 0.0f, 32.0f}, "Gameplay");

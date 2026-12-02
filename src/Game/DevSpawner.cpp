@@ -22,7 +22,15 @@ namespace {
 
 struct NpcVariant { const char* Name; bool Roam; };
 const NpcVariant kNpcs[] = {{"Dummy", true}, {"Dummy (Standing)", false}};
-const char* kItems[] = {"Ammo Box", "Physics Crate"};
+// F11's items. An ammo box is picked up with Interact and refills the guns that take its Caliber (none yet for 9x18); the
+// present is a physics prop to shove and shoot. Size (metres, Y up) is the stand-in cube's in a checkout without the
+// Drive's models.
+struct ItemVariant { const char* Name; const char* Model; glm::vec3 Size; float Mass; const char* Caliber; bool Pickup; };
+const ItemVariant kItems[] = {
+    {"Volkov 5.45x39 Ammo", "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545.fbx", {0.124f, 0.062f, 0.032f}, 0.45f, "5.45x39", true},
+    {"Volkov 9x18 Ammo", "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918.fbx", {0.12f, 0.06f, 0.03f}, 0.4f, "9x18", true},
+    {"Christmas Present", "assets/Props/Christmas_Present/Models/SM_ChristmasPresent.fbx", {0.171f, 0.197f, 0.15f}, 1.5f, "", false},
+};
 constexpr int kNpcCount = (int)(sizeof(kNpcs) / sizeof(kNpcs[0]));
 constexpr int kItemCount = (int)(sizeof(kItems) / sizeof(kItems[0]));
 
@@ -41,6 +49,22 @@ entt::entity Box(World& world, AssetLibrary& assets, const glm::vec3& at, const 
     world.Registry.emplace_or_replace<ColliderComponent>(e, col);
     RigidbodyComponent rb;
     rb.Mass = mass;
+    world.Registry.emplace_or_replace<RigidbodyComponent>(e, rb);
+    return e;
+}
+
+// An item's model as a dynamic body facing `yawDeg`; the stand-in cube when the model isn't on disk.
+entt::entity Item(World& world, AssetLibrary& assets, const ItemVariant& v, const glm::vec3& at, float yawDeg) {
+    const std::string name = std::string("[Runtime] ") + v.Name;
+    const std::string path = ProjectPaths::Resolve(v.Model);
+    std::error_code ec;
+    std::shared_ptr<Model> model =
+        std::filesystem::exists(std::filesystem::u8path(path), ec) ? assets.LoadModel(path) : nullptr;
+    if (!model) return Box(world, assets, at, v.Size, v.Mass, name.c_str());
+    const entt::entity e = world.CreateModelEntity(model, at, glm::vec3(0.0f, yawDeg, 0.0f), glm::vec3(1.0f), name);
+    world.Registry.emplace_or_replace<ColliderComponent>(e, ColliderComponent{}); // zero extents: fit the render bounds
+    RigidbodyComponent rb;
+    rb.Mass = v.Mass;
     world.Registry.emplace_or_replace<RigidbodyComponent>(e, rb);
     return e;
 }
@@ -105,7 +129,9 @@ void DevSpawner::Update(const Context& c) {
         static const char* npcNames[kNpcCount];
         for (int i = 0; i < kNpcCount; ++i) npcNames[i] = kNpcs[i].Name;
         if (GameShell::ShortcutTriggered("fkey.nextNpc")) variant(m_Npc, kNpcCount, "F9", "Dummy", npcNames);
-        if (GameShell::ShortcutTriggered("fkey.nextItem")) variant(m_Item, kItemCount, "F11", "Item", kItems);
+        static const char* itemNames[kItemCount];
+        for (int i = 0; i < kItemCount; ++i) itemNames[i] = kItems[i].Name;
+        if (GameShell::ShortcutTriggered("fkey.nextItem")) variant(m_Item, kItemCount, "F11", "Item", itemNames);
         if (GameShell::ShortcutTriggered("fkey.spawnNpc")) SpawnNpc(c);
         if (GameShell::ShortcutTriggered("fkey.spawnItem")) SpawnItem(c);
         if (GameShell::ShortcutTriggered("fkey.clearSpawns")) Clear(c);
@@ -147,11 +173,12 @@ void DevSpawner::SpawnItem(const Context& c) {
     glm::vec3 at;
     float yaw = 0.0f;
     Place(c, at, yaw);
-    const glm::vec3 drop = at + glm::vec3(0.0f, 0.35f, 0.0f);
-    if (m_Item == 0) m_Pickups.push_back(Box(world, *c.Assets, drop, glm::vec3(0.35f, 0.2f, 0.25f), 4.0f, "[Runtime] Ammo Box"));
-    else m_Props.push_back(Box(world, *c.Assets, at + glm::vec3(0.0f, 0.5f, 0.0f), glm::vec3(0.8f), 25.0f, "[Runtime] Physics Crate"));
+    const ItemVariant& v = kItems[m_Item];
+    const entt::entity e = Item(world, *c.Assets, v, at + glm::vec3(0.0f, v.Size.y * 0.5f + 0.25f, 0.0f), yaw);
+    if (v.Pickup) m_Pickups.push_back({e, v.Caliber, v.Name});
+    else m_Props.push_back(e);
     GameShell::PlaySound(GameShell::Sound::SpawnItem);
-    GameShell::FRowShow("F11", "Item", kItems[m_Item], m_Item, kItemCount);
+    GameShell::FRowShow("F11", "Item", v.Name, m_Item, kItemCount);
 }
 
 void DevSpawner::Pickups(const Context& c) {
@@ -162,7 +189,7 @@ void DevSpawner::Pickups(const Context& c) {
     int best = -1;
     float bestOff = 0.45f;
     for (int i = 0; i < (int)m_Pickups.size(); ++i) {
-        const entt::entity p = m_Pickups[(size_t)i];
+        const entt::entity p = m_Pickups[(size_t)i].Entity;
         glm::vec3 pos;
         if (const auto* t = world.Registry.valid(p) ? world.Registry.try_get<TransformComponent>(p) : nullptr) pos = t->Position;
         else continue;
@@ -172,12 +199,16 @@ void DevSpawner::Pickups(const Context& c) {
         if (off < bestOff) { bestOff = off; best = i; }
     }
     if (best < 0) return;
-    const entt::entity p = m_Pickups[(size_t)best];
-    if (c.Gun && c.Gun->IsActive()) c.Gun->RefillAmmo();
-    if (world.Registry.valid(p)) world.DestroyEntityAndChildren(p);
+    const Pickup picked = m_Pickups[(size_t)best];
+    int filled = 0;
+    if (c.Gun && c.Gun->IsActive()) {
+        if (picked.Caliber.empty()) { c.Gun->RefillAmmo(); filled = 1; }
+        else filled = c.Gun->RefillCaliber(picked.Caliber);
+    }
+    if (world.Registry.valid(picked.Entity)) world.DestroyEntityAndChildren(picked.Entity);
     m_Pickups.erase(m_Pickups.begin() + best);
     GameShell::PlaySound(GameShell::Sound::SpawnItem, -1.0f, 1.25f);
-    GameShell::FRowShow("E", "Picked up", "Ammo");
+    GameShell::FRowShow("E", "Picked up", filled > 0 ? picked.Name : picked.Name + " (no gun takes it)");
 }
 
 void DevSpawner::Clear(const Context& c) {
@@ -194,8 +225,8 @@ void DevSpawner::Clear(const Context& c) {
 void DevSpawner::Stop(World& world) {
     m_NpcIds.clear();
     m_WaitSquad = false;
-    for (entt::entity p : m_Pickups)
-        if (world.Registry.valid(p)) world.DestroyEntityAndChildren(p);
+    for (const Pickup& p : m_Pickups)
+        if (world.Registry.valid(p.Entity)) world.DestroyEntityAndChildren(p.Entity);
     m_Pickups.clear();
     for (entt::entity e : m_Props)
         if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);

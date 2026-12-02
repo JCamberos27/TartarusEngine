@@ -271,6 +271,9 @@ void TestScriptDefinitionConversion() {
     if(std::filesystem::exists(ProjectPaths::Resolve("assets/Weapons/Remington870/Remington870.prefab"))) {
         CHECK(ResolveWeaponGameplay("assets/Weapons/Remington870/Remington870.prefab",weaponStats,statsError));
         CHECK(weaponStats.Magazine==6 && weaponStats.Pellets==8 && weaponStats.Reload==FirstPersonWeaponGameplay::ReloadMode::PerRound);
+        CHECK(weaponStats.Caliber=="12 Gauge");
+        // The F11 Volkov 5.45x39 box refills the AK by this.
+        CHECK(ResolveWeaponGameplay("assets/Weapons/AKS74U/AKS74U.prefab",weaponStats,statsError) && weaponStats.Caliber=="5.45x39");
         FirstPersonAnimationSet animation;
         CHECK(FirstPersonAnimationSet::LoadFile(ProjectPaths::Resolve("assets/Weapons/Remington870/Remington870.fpsanim"),animation,&statsError));
         CHECK(!nlohmann::json::parse(animation.ToJsonString()).contains("gameplay"));

@@ -1,0 +1,10 @@
+{
+  "folder": "assets/Props/Ammo_Volkov/Models",
+  "guid": "b832e402ccde5d28",
+  "materialRemap": {
+    "M_AmmoBox_Volkov545_Print": "assets/Props/Ammo_Volkov/Materials/M_AmmoBox_Volkov545_Print.mat",
+    "M_AmmoBox_Volkov545_Front": "assets/Props/Ammo_Volkov/Materials/M_AmmoBox_Volkov545_Front.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}
