@@ -2,6 +2,7 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 #include <functional>
+#include <string>
 #include <vector>
 
 class World;
@@ -11,7 +12,8 @@ class FirstPersonPresentation;
 
 // F9-F12 in Play (FKeyRow.h): F9 a training dummy, F11 an item, each at the crosshair and facing the player; Shift
 // picks the next variant without spawning. F12 takes away everything they made, corpses included. The items are real
-// things on the floor: a gun or an ammo box the player picks up with Interact (E), or a physics crate.
+// things on the floor: a Volkov ammo box the player picks up with Interact (E), which refills the guns of its caliber,
+// or a Christmas present to knock about.
 class DevSpawner {
 public:
     struct Context {
@@ -45,5 +47,10 @@ private:
     bool m_WaitSquad = false; // started the dummies this press: spawn once their navmesh is up
     std::vector<int> m_NpcIds;
     std::vector<entt::entity> m_Props;
-    std::vector<entt::entity> m_Pickups; // ammo boxes, picked up with Interact
+    struct Pickup {
+        entt::entity Entity = entt::null;
+        std::string Caliber; // what it refills (empty: every gun)
+        std::string Name;
+    };
+    std::vector<Pickup> m_Pickups; // ammo boxes, picked up with Interact
 };

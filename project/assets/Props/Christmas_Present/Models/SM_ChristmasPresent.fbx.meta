@@ -1,0 +1,9 @@
+{
+  "folder": "assets/Props/Christmas_Present/Models",
+  "guid": "ff3ebfd289dbcc11",
+  "materialRemap": {
+    "M_ChristmasPresent": "assets/Props/Christmas_Present/Materials/M_ChristmasPresent.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}

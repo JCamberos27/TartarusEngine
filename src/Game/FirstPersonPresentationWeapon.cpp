@@ -29,6 +29,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -257,6 +258,28 @@ Gameplay::WeaponLoadoutFrame FirstPersonPresentation::RunLoadout(int operation,i
     return f;
 }
 void FirstPersonPresentation::RefillAmmo(){RunLoadout(3);}
+int FirstPersonPresentation::RefillCaliber(const std::string& caliber) {
+    const auto same = [](const std::string& a, const std::string& b) {
+        return !a.empty() && a.size() == b.size() &&
+               std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::tolower((unsigned char)x) == std::tolower((unsigned char)y); });
+    };
+    int filled = 0;
+    for (int i = 0; i < (int)m_SlotPrefabs.size(); ++i) {
+        FirstPersonWeaponGameplay g;
+        std::string why;
+        if (m_SlotPrefabs[i].empty() || !Gameplay::ResolveWeaponGameplay(m_SlotPrefabs[i], g, why) || !same(g.Caliber, caliber)) continue;
+        ++filled;
+        if (i == m_Slot && IsActive()) { // what RunLoadout(3) does for the gun in hand
+            m_Ammo = m_Set.Gameplay.Magazine;
+            m_Chambered = true;
+            m_CycleWait = 0.0f;
+            if (auto* ac = Animator()) ac->SetInt(K::kAmmo, m_Ammo);
+        } else if (i < (int)m_SlotAmmo.size()) {
+            m_SlotAmmo[i] = -1; // -1 = a full magazine when the slot is drawn
+        }
+    }
+    return filled;
+}
 int FirstPersonPresentation::SlotForKey(int configured) const {
     for (size_t i = 0; i < m_SlotConfigured.size(); ++i)
         if (m_SlotConfigured[i] == configured) return (int)i;

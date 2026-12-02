@@ -134,6 +134,9 @@ public:
     void SetAmmo(int rounds) { m_Ammo = rounds < 0 ? 0 : rounds; } // tests: a part-empty magazine to reload
     // Every slot's magazine full again, the one in hand chambered (a respawn).
     void RefillAmmo();
+    // An ammo box of `caliber`: only the slots whose weapon prefab takes that caliber (Weapon Definition > Caliber,
+    // case-insensitive) are filled - the one in hand at once and chambered, the others when drawn. Returns how many.
+    int RefillCaliber(const std::string& caliber);
     // In a reload state (the controller's Reload tag).
     bool IsReloading() const { return HasTag("Reload"); }
     // A reload, mag check, inspect or melee - accepted, or still in the base-layer fade - suspends sprint: the
