@@ -74,6 +74,7 @@ WeaponAudioProfile WeaponAudioProfile::Default(const std::string& gun) {
     p.Far.Player2D = false;
     p.Tail.Every = 2; // full auto: close / sub / mech every shot, tail every 2nd, far every 3rd (S1's mix policy)
     p.Far.Every = 3;
+    p.Dry = gun == kSuppressedAkGunId || gun == kSuppressedRevolverGunId; // the can: a thump and the action, no trail
     for (int c = 0; c < kSpaceClassCount; ++c) { // the tail by space: the same set of rules, its own files
         p.TailClass[c] = p.Tail;
         p.TailClass[c].Set.Key = k + "tail_" + SpaceClassName((SpaceClass)c);
@@ -141,6 +142,8 @@ void WeaponAudioProfile::ApplyComponent(const WeaponAudioComponent& c) {
 void WeaponAudioProfile::ApplyJson(const std::string& text) {
     const json j = json::parse(text, nullptr, false);
     if (!j.is_object()) return;
+    Dry = Flag(j, "dry", Dry);
+    DrySend = std::max(0.0f, Num(j, "drySend", DrySend));
     TailMinInterval = Num(j, "tailMinInterval", TailMinInterval);
     TailDuckPerVoice = Num(j, "tailDuckPerVoice", TailDuckPerVoice);
     BurstGap = Num(j, "burstGap", BurstGap);
@@ -186,6 +189,8 @@ void WeaponAudioProfile::ApplyJson(const std::string& text) {
 std::string WeaponAudioProfile::ToJson() const {
     json j;
     j["gun"] = Gun;
+    j["dry"] = Dry;
+    j["drySend"] = DrySend;
     j["tailMinInterval"] = TailMinInterval;
     j["tailDuckPerVoice"] = TailDuckPerVoice;
     j["burstGap"] = BurstGap;
@@ -497,7 +502,11 @@ float WeaponAudio::SendFor(const std::string& key) const {
     if (key.rfind("snd.", 0) == 0) {
         const size_t dot = key.find('.', 4);
         const std::string el = dot == std::string::npos ? std::string() : key.substr(dot + 1);
-        if (el == "fire_close" || el == "fire_mech" || el == "fire_sub") return ClampSend(b.SendShot);
+        if (el == "fire_close" || el == "fire_mech" || el == "fire_sub") {
+            const auto it = m_Profiles.find(key.substr(4, dot - 4));
+            const bool dry = it != m_Profiles.end() && it->second.Dry; // a dry (suppressed) shot: only a touch of the room
+            return ClampSend(dry ? b.SendShot * it->second.DrySend : b.SendShot);
+        }
         if (el.rfind("fire_tail", 0) == 0 || el == "fire_far") return ClampSend(b.SendTail);
         return ClampSend(b.SendActions);
     }
@@ -579,6 +588,7 @@ int WeaponAudio::Shot(const std::string& gun, const glm::vec3& pos, bool at2D, s
     burst.Last = m_Player.Now();
     for (WeaponAudioProfile::Layer* l : {&p->Close, &p->Mech, &p->Sub, &p->Far, &p->Tail}) {
         if (at2D && !l->Player2D) continue;
+        if (p->Dry && (l == &p->Tail || l == &p->Far)) continue; // dry: no recorded echo trail
         if (l->Every > 1 && shotNumber % l->Every != 0) continue;
         const float w = at2D ? 1.0f : l->Curve.Weight(d);
         if (w < 0.01f) continue;
