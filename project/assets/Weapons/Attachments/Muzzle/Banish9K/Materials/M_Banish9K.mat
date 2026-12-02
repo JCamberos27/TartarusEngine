@@ -1,0 +1,39 @@
+{
+  "factorsScaleMaps": true,
+  "matVersion": 2,
+  "name": "Banish 9K Suppressor",
+  "properties": {
+    "_AOMap": "assets/Weapons/Attachments/Muzzle/Banish9K/Textures/T_Banish9K_AO.png",
+    "_AlbedoMap": "assets/Weapons/Attachments/Muzzle/Banish9K/Textures/T_Banish9K_BaseColor.png",
+    "_BaseColor": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "_DoubleSided": false,
+    "_EmissiveColor": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "_EmissiveMap": "",
+    "_EmissiveStrength": 1.0,
+    "_Metallic": 1.0,
+    "_MetallicMap": "assets/Weapons/Attachments/Muzzle/Banish9K/Textures/T_Banish9K_Metallic.png",
+    "_MetallicRoughnessMap": "",
+    "_NormalFlipY": false,
+    "_NormalMap": "assets/Weapons/Attachments/Muzzle/Banish9K/Textures/T_Banish9K_Normal.png",
+    "_Roughness": 1.0,
+    "_RoughnessMap": "assets/Weapons/Attachments/Muzzle/Banish9K/Textures/T_Banish9K_Roughness.png",
+    "_Triplanar": false,
+    "_TriplanarScale": 1.0
+  },
+  "shader": "engine://Standard.shader",
+  "textureGuids": {
+    "_AOMap": "9d796640b5d8d616",
+    "_AlbedoMap": "86669ab71544503d",
+    "_MetallicMap": "d766f23917ecc8c6",
+    "_NormalMap": "f3b46cb0fce57ac9",
+    "_RoughnessMap": "386c305ed264f44a"
+  }
+}

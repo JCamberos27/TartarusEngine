@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Weapons/Attachments/Muzzle/Banish9K/Textures",
+  "guid": "386c305ed264f44a",
+  "importer": {
+    "anisoLevel": 16,
+    "compression": 2,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": false,
+    "maxTextureSize": 4096,
+    "textureType": 0,
+    "wrapMode": 0
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

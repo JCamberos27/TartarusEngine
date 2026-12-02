@@ -1,0 +1,33 @@
+{
+  "units": "metres",
+  "can": {
+    "length": 0.1041,
+    "outerDiameter": 0.033,
+    "threadSocketDepth": 0.0149,
+    "threadSocketDiameter": 0.0127,
+    "boreDiameter": 0.0093,
+    "origin": "rear (mount) face on the bore axis",
+    "boreDirection": "engine +Z (Blender -Y)",
+    "up": "engine +Y",
+    "engravingFaces": "+X (gun's left side)"
+  },
+  "makarovPM": {
+    "boreAxisEngine": [
+      0.0,
+      0.01825
+    ],
+    "mountPointEngine": [
+      0.0,
+      0.01825,
+      0.08761
+    ],
+    "muzzleExitEngine": [
+      0.0,
+      0.01825,
+      0.19171
+    ],
+    "gapSlideToCan": 0.003,
+    "barrelCrownStock": 0.0856,
+    "canTopAboveBoreAxis": 0.0165
+  }
+}

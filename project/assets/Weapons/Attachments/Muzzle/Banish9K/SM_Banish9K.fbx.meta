@@ -1,0 +1,9 @@
+{
+  "folder": "assets/Weapons/Attachments/Muzzle/Banish9K",
+  "guid": "7049df9959c0a11a",
+  "materialRemap": {
+    "M_Banish9K": "assets/Weapons/Attachments/Muzzle/Banish9K/Materials/M_Banish9K.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}
