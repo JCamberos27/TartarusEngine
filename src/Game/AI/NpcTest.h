@@ -368,7 +368,7 @@ private:
     float m_AttachYaw = 0.0f; bool m_AttachYawSet = false; // the attach scenario's view: down the longest open line
     void AttachAfter(const Player& player);
     // holosight (NpcTest_HoloSight.cpp)
-    void HoloSightDrive(Player& player, float dt);
+    void HoloSightDrive(Player& player, FirstPersonPresentation& weapon, float dt);
     void HoloSightAfter(World& world, const Player& player);
     bool m_HoloStarted = false, m_HoloSeen = false, m_HoloResolved = false;
     int m_HoloStep = 0, m_HoloDefault = 0;

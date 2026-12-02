@@ -106,6 +106,8 @@ public:
     void CycleAttachment(Gameplay::AttachmentKind kind);
     // Device Mode (T): the mounted laser-light module's next mode, off -> laser -> light -> both. False: none mounted.
     bool CycleDeviceMode();
+    // The gun in hand's attachments (the first-person copy's).
+    const Gameplay::WeaponAttachments& Attachments() const { return m_Attachments; }
     Gameplay::DeviceMode DeviceModeNow() const { return m_DeviceMode; }
     // The mounted module's light while it is on and the gun is out, in world space (the gun the world sees: the
     // light is a world light). Spot cone settings come from its Tactical Device.

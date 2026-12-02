@@ -7,11 +7,12 @@
 // night-vision step and the brightest, and back. With --smoke-shots <dir>, both views at each moment (holo_NN_name).
 // Checked: both sights found and resolved to their aim point; on the sights, the view's centre inside the ring; the
 // brightness steps. The first weapon must carry a holographic sight (an enabled Optic Attachment with a Holo Sight on
-// its window glass, selected): without one the run SKIPs.
+// its window glass): one that starts on its iron sights is switched to its next optic first (L); without one the run SKIPs.
 #include "NpcTest.h"
 #include "NpcTest_Common.h"
 
 #include "Components.h"
+#include "FirstPersonPresentation.h"
 #include "HoloSight.h"
 #include "Player.h"
 #include "World.h"
@@ -38,9 +39,15 @@ constexpr HoloShot kHoloShots[] = {
 constexpr float kAimFrom = 3.0f, kAimTo = 11.5f;
 } // namespace
 
-void NpcTest::HoloSightDrive(Player& player, float dt) {
+void NpcTest::HoloSightDrive(Player& player, FirstPersonPresentation& weapon, float dt) {
     m_FireHold += dt;
     const float t = m_FireHold;
+    // A gun that starts on its iron sights (the AK): its next optic, as the player would pick it.
+    if (t >= 0.6f && t - dt < 0.6f) {
+        const auto* optic = weapon.Attachments().Selected(Gameplay::AttachmentKind::Optic);
+        if (optic && optic->DefaultOptic && weapon.Attachments().Count(Gameplay::AttachmentKind::Optic) > 1)
+            weapon.CycleAttachment(Gameplay::AttachmentKind::Optic);
+    }
     if (t >= kAimFrom && t < kAimTo) m_Target = "holo"; // sights up
     else m_Target.clear();
     if (t >= 9.4f && t < 10.4f) player.ScriptMove = glm::vec2(-1.0f, 0.0f);
