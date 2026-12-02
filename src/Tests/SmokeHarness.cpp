@@ -377,6 +377,12 @@ void SmokeHarness::BeginFrame() {
         SmokeChecks::ProjectSync(m_Ctx.editor, world, m_Ctx.assets);
     }
 
+    // smoke_holo_sight*: the holographic sight reticle measured on a test window (Tests/SmokeHoloSight.cpp).
+    if (m_SceneActive && m_FramesRendered == 15 &&
+        path.find("smoke_holo_sight") != std::string::npos) {
+        SmokeChecks::HoloSight(world);
+    }
+
     // #107 - a smoke_materials* scene: every material through the material preview (Tests/SmokeChecks.cpp).
     if (m_SceneActive && m_FramesRendered == 15 &&
         path.find("smoke_materials") != std::string::npos) {
@@ -1118,6 +1124,7 @@ void SmokeHarness::EndFrame() {
             editorCamera.Position = p;
             editorCamera.Yaw = yaw;
             editorCamera.Pitch = pitch;
+            if (const float fov = npcTest->SceneCameraFov(); fov > 0.0f) editorCamera.Fov = fov;
         }
     }
     // --npc-test --perf-sample: a CPU profile of the scripted run itself.

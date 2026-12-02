@@ -8,6 +8,7 @@
 
 #include "World.h"
 #include "Components.h"
+#include "HoloSight.h"
 #include "Sky.h"
 #include "SkyAtmosphere.h"
 #include "VolumetricFog.h"
@@ -525,6 +526,7 @@ void SceneRenderer::ViewPass::ReportTris() const {
 // position, which gave every object in view the same two probes and made reflections pop as the camera moved. Only
 // when the scene has probes at all. #163 - and Receive Shadows is per object too; both go through this per-draw hook.
 void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
+    SetHoloSight(prog, *m_ProbeItem);
     if (m_PerDrawKeyed) {
         if (&prog == m_LastPerDrawProg && m_PerDrawKey == m_LastPerDrawKey) return;
         m_LastPerDrawProg = &prog;
@@ -581,6 +583,24 @@ void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
         prog.SetVec4("uBloodFresh", fresh);
         prog.SetVec4("uBloodDried", dried);
     }
+}
+
+// A holographic sight's window (HoloSight.shader): the sight line and brightness step of its entity's HoloSightComponent
+// (HoloSight::Update), or the material's own values without one. Every other program: one pointer compare per draw.
+void SceneRenderer::ViewPass::SetHoloSight(Shader& prog, const DrawItem& it) {
+    if (&prog != m_HoloLocProg) {
+        m_HoloLocProg = &prog;
+        m_HoloLocs[0] = prog.Loc("uHoloState");
+        m_HoloLocs[1] = m_HoloLocs[0] >= 0 ? prog.Loc("uHoloAxis") : -1;
+        m_HoloLocs[2] = m_HoloLocs[0] >= 0 ? prog.Loc("uHoloBrightness") : -1;
+    }
+    if (m_HoloLocs[0] < 0) return;
+    const auto e = (entt::entity)it.SortId; // the entity drawn, for every item (Entity is opaque-only)
+    const auto* s = m_World.Registry.valid(e) ? m_World.Registry.try_get<HoloSightDrawState>(e) : nullptr;
+    prog.SetInt(m_HoloLocs[0], s ? (s->HasAxis ? 2 : 1) : 0);
+    if (!s) return;
+    prog.SetVec3(m_HoloLocs[1], s->Axis);
+    prog.SetFloat(m_HoloLocs[2], s->Brightness);
 }
 
 // Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing skinned or moving (Dynamic),
@@ -1223,10 +1243,17 @@ void SceneRenderer::ViewPass::DrawTransparentList(std::vector<DrawItem>& list) {
     glDepthMask(GL_FALSE);
     glBlendFuncSeparate(GL_SRC_ALPHA,  GL_ONE_MINUS_SRC_ALPHA,
                         0x0001/*GL_ONE*/, GL_ONE_MINUS_SRC_ALPHA);
+    // TAA: a holographic sight's reticle on the view model moves with the camera, so where it shows its window writes
+    // zero motion (HoloSight.frag.glsl's second output) - with the world's motion under it the reticle smeared.
+    const bool holoMotion = m_VelocityOut && m_ActiveFs != &m_Fs && !m_World.Registry.storage<HoloSightDrawState>().empty();
     for (const DrawItem& it : list) {
         m_ProbeItem = &it;
+        const bool motion = holoMotion && m_World.Registry.valid((entt::entity)it.SortId) &&
+                            m_World.Registry.all_of<HoloSightDrawState>((entt::entity)it.SortId);
+        if (motion) m_Ctx.TxHdr->SetVelocityWrites(true);
         // Opacity comes from each transparent submesh's own slot (#112).
         it.Ref->DrawSelected(m_ModelShader, it.Xform, *it.Slots, m_Select, 1.0f, m_PerDraw, it.Pass, it.DoubleSided, it.Visible);
+        if (motion) m_Ctx.TxHdr->SetVelocityWrites(false);
         CountDraw(it);
     }
     glDepthMask(GL_TRUE);
@@ -1285,6 +1312,7 @@ void SceneRenderer::ViewPass::DrawViewModel() {
     vmCtx.TaaVelocity = false; // unjittered, and it moves with the eye: zero motion (written below)
     FrameState vmFs = m_R.GatherFrameState(m_World, vmCtx, in);
     vmFs.ssrTex = 0; // traced for the world's projection, not the arms'
+    vmFs.viewModelStretch = std::abs(ctx.Proj[1][1]) > 1e-6f ? m_VmProj[1][1] / ctx.Proj[1][1] : 1.0f;
     // The SSAO map was built from the world's depth pre-pass, which skips the view model, so
     // sampling it here stamps whatever stands behind the gun (a character, a wall) onto it as
     // occlusion - the weapon read as see-through. The view model gets no screen-space AO.

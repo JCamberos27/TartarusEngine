@@ -1,6 +1,7 @@
 #include "ComponentRegistryInternal.h"
 
 #include "Components.h"
+#include "HoloSight.h"
 #include "ReflectAttributes.h" // vInspector attributes (Attr)
 
 #include <IconsFontAwesome6.h>
@@ -304,6 +305,35 @@ void RegisterGameplayComponents() {
         m.Fields[0].EnumLabels = "Hinge Left\0Hinge Right\0Lid\0Flap Down\0Flap Up\0Slide Out\0Slide Left\0Slide Right\0";
         m.Fields[0].EnumCount = 8;
         Register<OpenableComponent>(std::move(m));
+    }
+    {
+        ReflectComponent m{
+            "Holo Sight", ICON_FA_EYE,
+            "A holographic sight's reticle. Put it on the object that draws the window glass (a material on\n"
+            "HoloSight.shader): the reticle is collimated along the sight line at infinity, so it holds on the point of\n"
+            "aim as the eye moves, and shows only through the window. The ReticleBrightness action (N / M) steps it.",
+            "Gameplay",
+            {
+                { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(HoloSightComponent, Enabled), 0.0f, "Off: no reticle; the glass still draws." },
+                { "Setting", T::Int, TARTARUS_REFLECT_FIELD(HoloSightComponent, Setting), 1.0f,
+                  "The selected brightness step, 1 (the dimmest) to Steps. The player's sights follow the step last chosen in Play.", 1.0f, 64.0f },
+                { "Steps", T::Int, TARTARUS_REFLECT_FIELD(HoloSightComponent, Steps), 1.0f,
+                  "Brightness steps, spaced evenly in stops from Min to Max Brightness.", 1.0f, 64.0f },
+                { "Night Vision Steps", T::Int, TARTARUS_REFLECT_FIELD(HoloSightComponent, NightVisionSteps), 1.0f,
+                  "How many of the dimmest steps are night-vision settings (too faint to see by eye at night).", 0.0f, 64.0f },
+                { "Min Brightness", T::Float, TARTARUS_REFLECT_FIELD(HoloSightComponent, MinBrightness), 0.0001f,
+                  "Reticle radiance at step 1 (linear HDR, the scene lights' units).", 0.0f, 1.0f },
+                { "Max Brightness", T::Float, TARTARUS_REFLECT_FIELD(HoloSightComponent, MaxBrightness), 0.1f,
+                  "Reticle radiance at the top step: holds against a sunlit sky.", 0.0f, 1000.0f },
+                { "Aim Point", T::String, TARTARUS_REFLECT_FIELD(HoloSightComponent, AimPoint), 0.0f,
+                  "Path to the object whose local Z axis is the sight line, relative to this object. Empty: the enclosing Optic Attachment's Aim Point." },
+                { "Aim Facing", T::Enum, TARTARUS_REFLECT_FIELD(HoloSightComponent, AimFacing), 0.0f,
+                  "Which way along its Z the Aim Point looks downrange: +Z for an aim point with the gun's own axes (the weapon prefabs'), -Z for a camera-style one." },
+            },
+        };
+        m.Fields.back().EnumLabels = "+Z\0-Z\0";
+        m.Fields.back().EnumCount = 2;
+        Register<HoloSightComponent>(std::move(m));
     }
 }
 

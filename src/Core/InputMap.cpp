@@ -94,6 +94,8 @@ std::vector<Action> Defaults() {
         act("Inspect",  GLFW_KEY_I, kNone, kNone, kNone, kNone, kNone, false),
         act("Melee",    GLFW_KEY_Q, kNone, kNone, kNone, kNone, kNone, false),
         act("Holster",  GLFW_KEY_H, kNone, kNone, kNone, kNone, kNone, false),
+        // A holographic sight's reticle (HoloSight.h): Positive one step brighter, Negative one step dimmer.
+        act("ReticleBrightness", GLFW_KEY_N, GLFW_KEY_M, kNone, kNone, kNone, kNone, false),
         // Weapon slots: 1 = the controller's Animation Set (the AK), 2 = its Secondary Animation Set (the
         // Remington 870), 3 = its Sidearm (the .38 revolver), 4 = unarmed. The scroll wheel steps through them too.
         act("Weapon1",  GLFW_KEY_1, kNone, kNone, kNone, kNone, kNone, false),
