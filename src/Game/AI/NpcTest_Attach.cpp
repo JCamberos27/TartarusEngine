@@ -37,13 +37,21 @@ void NpcTest::AttachDrive(Player& player, FirstPersonPresentation& weapon, float
     using Gameplay::AttachmentKind;
     m_FireHold += dt;
     const float t = m_FireHold;
-    // The PBS-4 goes on, two suppressed rounds, and back to the stock muzzle.
-    if (Once(t, 2.4f, dt)) weapon.CycleAttachment(AttachmentKind::Muzzle);
-    if (Once(t, 11.0f, dt)) weapon.CycleAttachment(AttachmentKind::Muzzle);
+    // The PBS-4 goes on, two suppressed rounds, back to the stock muzzle, and on again (a can put back on works like the
+    // first time: suppressed sound, small flash, the can shown), one more round.
+    auto cycle = [&](const char* want) {
+        weapon.CycleAttachment(AttachmentKind::Muzzle);
+        const auto* fx = weapon.MuzzleEffects();
+        const std::string got = fx ? fx->FiringSoundProfile : std::string("(none)");
+        Check(got == want, std::string("J: the muzzle's firing profile is ") + want + " (got " + got + ")");
+    };
+    if (Once(t, 2.4f, dt)) cycle("ak_suppressed");
+    if (Once(t, 11.0f, dt)) cycle("ak");
+    if (Once(t, 13.0f, dt)) cycle("ak_suppressed");
     const bool aim = t >= 5.5f && t < 9.8f;
     if (aim) m_Target = "attach";
     else m_Target.clear();
-    m_Firing = (t >= 9.0f && t < 9.05f) || (t >= 9.5f && t < 9.55f);
+    m_Firing = (t >= 9.0f && t < 9.05f) || (t >= 9.5f && t < 9.55f) || (t >= 14.5f && t < 14.55f);
     m_Reload = false;
 }
 
@@ -57,7 +65,7 @@ void NpcTest::AttachAfter(const Player& player) {
     const float t = m_FireHold;
     static const struct { float At; const char* Name; } kShots[] = {
         {2.0f, "stock_hip"}, {5.0f, "pbs4_hip"}, {7.8f, "pbs4_ads"}, {9.02f, "fire_flash"}, {9.3f, "fire_after"},
-        {12.5f, "stock_again"}};
+        {12.5f, "stock_again"}, {14.0f, "pbs4_again"}, {14.52f, "fire_again"}};
     if (m_ShotIndex < (int)(sizeof kShots / sizeof kShots[0]) && t >= kShots[m_ShotIndex].At) {
         char name[64];
         std::snprintf(name, sizeof name, "attach_%02d_%s", m_ShotIndex, kShots[m_ShotIndex].Name);
