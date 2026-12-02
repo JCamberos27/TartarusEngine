@@ -6,10 +6,13 @@
 #include "../Renderer/HoloSightMath.h"
 #include "../Core/InputMap.h"
 #include "AssetLibrary.h"
+#include "WeaponPrefab.h"
 #include <GLFW/glfw3.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <json.hpp>
 
 // The HS-1 holographic sight's reticle (HoloSight.shader / HoloSightMath.h) and its component (HoloSight.h). The
@@ -260,6 +263,34 @@ void HoloSightInputAction() {
     CHECK(found == 1);
 }
 
+// The weapon prefab's attachments come into Play with the gun (WeaponPrefab's fragment), the window glass's Holo Sight
+// with them: without it the player's sight would draw on the material's own values and the action would step nothing.
+void HoloSightWeaponPrefab() {
+    using Json = nlohmann::json;
+    const auto path = std::filesystem::temp_directory_path() / "tartarus-holo-sight-test.prefab";
+    const Json data = {{"formatVersion", 4}, {"models", Json::array()}, {"empties", Json::array({
+        {{"id", 0}, {"parentId", -1}, {"name", "Weapon"}, {"Weapon Definition", {{"Animation Set", "test.fpsanim"}}}},
+        {{"id", 1}, {"parentId", 0}, {"name", "Holo"}, {"Optic Attachment", {{"Aim Point", "Aim"}}}},
+        {{"id", 2}, {"parentId", 1}, {"name", "Aim"}, {"position", {0, 0.1, -0.2}}},
+        {{"id", 3}, {"parentId", 1}, {"name", "Glass"}, {"Holo Sight", {{"Setting", 3}, {"Steps", 8}}}},
+    })}};
+    { std::ofstream file(path); file << data.dump(); }
+    World world; AssetLibrary assets;
+    std::vector<entt::entity> emitters;
+    std::string error;
+    const auto root = Gameplay::InstantiateWeaponParticles(world, assets, path.u8string(), emitters, error, false);
+    std::filesystem::remove(path);
+    CHECK(error.empty() && world.Registry.valid(root));
+    auto sights = world.Registry.view<HoloSightComponent>();
+    CHECK(sights.size() == 1);
+    for (auto e : sights) {
+        const auto& c = sights.get<HoloSightComponent>(e);
+        CHECK(c.Setting == 3 && c.Steps == 8);
+        glm::vec3 axis(0.0f);
+        CHECK(HoloSight::ResolveAxis(world, e, c, axis) && glm::length(axis - glm::vec3(0, 0, 1)) < 1e-5f);
+    }
+}
+
 } // namespace
 
 void RegisterHoloSightTests(UnitTestSupport::TestList& tests) {
@@ -271,4 +302,5 @@ void RegisterHoloSightTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"HoloSight: the component resolves the sight line and brightness, saves and loads", HoloSightComponentUpdate});
     tests.push_back({"HoloSight: the action steps the player's sights together and sticks", HoloSightPlayerStepping});
     tests.push_back({"HoloSight: ReticleBrightness is N / M and no other default uses them", HoloSightInputAction});
+    tests.push_back({"HoloSight: a weapon prefab's sight comes into Play with the gun", HoloSightWeaponPrefab});
 }

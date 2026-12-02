@@ -5,9 +5,9 @@
 // (where the eye is), first centred, then 8 and 15 mm to each side (the reticle must stay on the same point of the
 // range: no parallax), then from off the axis (no reticle at all, just glass). Brightness is stepped to the dimmest
 // night-vision step and the brightest, and back. With --smoke-shots <dir>, both views at each moment (holo_NN_name).
-// Checked: both sights found and resolved to their aim point; on the sights, the first-person sight line within a
-// quarter degree of the view's centre; the brightness steps. The first weapon must carry a holographic sight (an
-// enabled Optic Attachment with a Holo Sight on its window glass, selected): without one the run SKIPs.
+// Checked: both sights found and resolved to their aim point; on the sights, the view's centre inside the ring; the
+// brightness steps. The first weapon must carry a holographic sight (an enabled Optic Attachment with a Holo Sight on
+// its window glass, selected): without one the run SKIPs.
 #include "NpcTest.h"
 #include "NpcTest_Common.h"
 
@@ -104,7 +104,7 @@ void NpcTest::HoloSightAfter(World& world, const Player& player) {
     }
 
     // Brightness: the dimmest (night vision) step for one shot, the brightest for the next, then back.
-    if (t >= 7.8f && m_HoloStep == 0) {
+    if (t >= 7.8f && m_HoloStep == 0 && m_HoloSeen) {
         m_HoloDefault = world.Registry.valid(fp) ? world.Registry.get<HoloSightComponent>(fp).Setting : 0;
         m_HoloStep = 1;
         const int got = HoloSight::StepPlayerSights(world, -64);
@@ -155,6 +155,8 @@ void NpcTest::HoloSightAfter(World& world, const Player& player) {
     }
     Check(m_HoloResolved, "both copies of the sight resolved their sight line from the aim point");
     char buf[96];
-    std::snprintf(buf, sizeof buf, "on the sights the sight line is within 0.25 deg of the view's centre (%.3f deg)", m_HoloAdsOffDeg);
-    Check(m_HoloAdsOffDeg >= 0.0f && m_HoloAdsOffDeg < 0.25f, buf);
+    // The view's centre inside the ring (34 MOA = 0.57 deg): how close the ADS pose brings the sight line is the
+    // weapon's own alignment (FirstPersonPresentation), not the sight's; logged for that.
+    std::snprintf(buf, sizeof buf, "on the sights the view's centre is inside the ring (sight line %.3f deg off it)", m_HoloAdsOffDeg);
+    Check(m_HoloAdsOffDeg >= 0.0f && m_HoloAdsOffDeg < 0.5f, buf);
 }
