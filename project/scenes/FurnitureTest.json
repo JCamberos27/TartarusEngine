@@ -1,0 +1,712 @@
+{
+ "autoExposure": false,
+ "autoExposureMaxEV": 4.0,
+ "autoExposureMinEV": -4.0,
+ "autoExposureSpeedDown": 1.0,
+ "autoExposureSpeedUp": 2.0,
+ "bloomEnabled": true,
+ "bloomIntensity": 0.11999999731779099,
+ "bloomKnee": 0.5,
+ "bloomThreshold": 1.2000000476837158,
+ "depthOfField": false,
+ "dofMaxBlur": 8.0,
+ "exposureEV": 0.0,
+ "focusDistance": 10.0,
+ "focusRange": 3.0,
+ "fogBaseHeight": 0.0,
+ "fogColor": [
+  0.6600000262260437,
+  0.7300000190734863,
+  0.8199999928474426
+ ],
+ "fogDensity": 0.0044999998062849045,
+ "fogEnabled": false,
+ "fogEnd": 300.0,
+ "fogHeightFalloff": 0.05999999865889549,
+ "fogMode": 2,
+ "fogStart": 10.0,
+ "formatVersion": 4,
+ "fxaa": false,
+ "gradeColorFilter": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "gradeContrast": 8.0,
+ "gradeSaturation": 6.0,
+ "gradeTemperature": -6.0,
+ "gradeTint": 0.0,
+ "maxPointShadows": 2,
+ "maxSpotShadows": 4,
+ "msaaSamples": 4,
+ "shadowCascades": 4,
+ "shadowDistance": 150.0,
+ "shadowResolution": 4096,
+ "shadowsEnabled": true,
+ "sky": {
+  "aerialPerspectiveScale": 6.0,
+  "altitudeOffsetMeters": 0.0,
+  "animateInEditor": false,
+  "atmosphereHeightKm": 100.0,
+  "atmosphereTintsSun": true,
+  "cirrusAltitudeMeters": 9000.0,
+  "cirrusCoverage": 0.3499999940395355,
+  "cirrusScale": 1.0,
+  "cloudAmbient": 1.0,
+  "cloudBaseMeters": 1500.0,
+  "cloudCoverage": 0.3799999952316284,
+  "cloudDensity": 1.0,
+  "cloudDetail": 0.44999998807907104,
+  "cloudForwardScattering": 0.800000011920929,
+  "cloudHorizonHaze": 0.019999999552965164,
+  "cloudMultiScattering": 1.0,
+  "cloudPowder": 0.3499999940395355,
+  "cloudQuality": 1,
+  "cloudScale": 1.0,
+  "cloudSeed": 0.0,
+  "cloudShadowStrength": 0.6000000238418579,
+  "cloudShadows": true,
+  "cloudThicknessMeters": 3000.0,
+  "cloudType": 0.44999998807907104,
+  "cloudWindDirection": 45.0,
+  "cloudWindShear": 0.6000000238418579,
+  "cloudWindSpeed": 8.0,
+  "clouds": true,
+  "dayLengthMinutes": 0.0,
+  "dayOfYear": 200.0,
+  "groundAlbedo": [
+   0.30000001192092896,
+   0.30000001192092896,
+   0.30000001192092896
+  ],
+  "latitude": 38.0,
+  "mieAbsorption": 1.0,
+  "mieAnisotropy": 0.800000011920929,
+  "mieHeightKm": 1.2000000476837158,
+  "mieScale": 1.0,
+  "moon": true,
+  "moonBrightness": 0.004000000189989805,
+  "moonDiscScale": 1.7999999523162842,
+  "moonPhaseOffset": 0.0,
+  "multipleScattering": 1.0,
+  "nightBrightness": 5.0,
+  "nightGlow": 0.019999999552965164,
+  "northOffset": 0.0,
+  "ozoneScale": 1.0,
+  "planetRadiusKm": 6360.0,
+  "rayleighHeightKm": 8.0,
+  "rayleighScale": 1.0,
+  "rayleighTint": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "seaLevel": 0.0,
+  "skyIntensity": 1.0,
+  "starsBrightness": 1.0,
+  "sunDiscBrightness": 1.0,
+  "sunDiscScale": 0.44999998807907104,
+  "timeOfDay": true,
+  "timeOfDayHours": 16.0
+ },
+ "skyAmbientIntensity": 1.0,
+ "skyHdriPath": "assets/sky/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+ "skyHorizonColor": [
+  0.699999988079071,
+  0.7599999904632568,
+  0.8399999737739563
+ ],
+ "skyRotationDegrees": 90.69999694824219,
+ "skySource": 2,
+ "skyZenithColor": [
+  0.2199999988079071,
+  0.41999998688697815,
+  0.7400000095367432
+ ],
+ "ssaoBias": 0.02500000037252903,
+ "ssaoEnabled": true,
+ "ssaoIntensity": 1.0,
+ "ssaoRadius": 0.5,
+ "tonemapOperator": 1,
+ "libraryMaterials": [],
+ "libraryPrefabs": [],
+ "librarySounds": [],
+ "libraryTextures": [],
+ "libraryModels": [
+  {
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Body.gltf",
+   "pathGuid": "34481dc471e3832d"
+  },
+  {
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a"
+  }
+ ],
+ "boxes": [
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    0.36,
+    0.36,
+    0.38
+   ],
+   "id": 0,
+   "name": "Floor",
+   "order": 0,
+   "parentId": -1,
+   "position": [
+    0,
+    -0.25,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    9,
+    0.5,
+    9
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    0.42,
+    0.4,
+    0.38
+   ],
+   "id": 1,
+   "name": "Wall Back",
+   "order": 1,
+   "parentId": -1,
+   "position": [
+    0,
+    1.5,
+    -2.75
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    9,
+    3,
+    0.5
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    0.4,
+    0.4,
+    0.42
+   ],
+   "id": 2,
+   "name": "Wall Left",
+   "order": 2,
+   "parentId": -1,
+   "position": [
+    -3.25,
+    1.5,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    0.5,
+    3,
+    6
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    0.4,
+    0.4,
+    0.42
+   ],
+   "id": 3,
+   "name": "Wall Right",
+   "order": 3,
+   "parentId": -1,
+   "position": [
+    3.25,
+    1.5,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    0.5,
+    3,
+    6
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    0.42,
+    0.4,
+    0.38
+   ],
+   "id": 4,
+   "name": "Wall Front",
+   "order": 4,
+   "parentId": -1,
+   "position": [
+    0,
+    1.5,
+    3.25
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    9,
+    3,
+    0.5
+   ]
+  }
+ ],
+ "empties": [
+  {
+   "id": 10,
+   "name": "Player Spawn",
+   "order": 0,
+   "parentId": -1,
+   "position": [
+    0,
+    0.05,
+    1.6
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "First Person Controller": {
+    "Air Accel Time": 0.0,
+    "Animation Set": {
+     "path": "assets/Weapons/AKS74U/AKS74U.fpsanim",
+     "pathGuid": "c0ff631aac421f76"
+    },
+    "Assist Cone Deg": 7.0,
+    "Assist Range": 30.0,
+    "Camera Bone": "head",
+    "Capsule Height": 1.850000023841858,
+    "Capsule Radius": 0.30000001192092896,
+    "Coyote Time": 0.10000000149011612,
+    "Eye Height": 1.7000000476837158,
+    "Eye Radius": 0.11999999731779099,
+    "Grab Range": 100.0,
+    "Gravity": 18.0,
+    "Gravity Gun": true,
+    "Ground Accel Time": 0.08,
+    "Ground Decel Time": 0.1,
+    "Invert Y": false,
+    "Jump Buffer Time": 0.11999999731779099,
+    "Jump Speed": 5.5,
+    "Kill Height": -20.0,
+    "Max Health": 100.0,
+    "Max Throw Speed": 16.0,
+    "Min Throw Speed": 3.5,
+    "Mouse Sensitivity": 0.05000000074505806,
+    "Move Speed": 4.0,
+    "Regen Delay": 5.0,
+    "Regen Rate": 30.0,
+    "Respawn Delay": 3.0,
+    "Scroll Turn Deg": 15.0,
+    "Secondary Animation Set": {
+     "path": "assets/Weapons/Remington870/Remington870.fpsanim",
+     "pathGuid": "4e3925bded078f9a"
+    },
+    "Spawn Protection": 2.0,
+    "Sprint Multiplier": 1.600000023841858,
+    "Stick Look Deg/Sec": 180.0,
+    "Throw Backspin": 2.0,
+    "Throw Charge Time": 1.100000023841858,
+    "View Model FOV": 50.0,
+    "View Model Offset": [
+     0.05620000138878822,
+     -0.03200000151991844,
+     0.0
+    ],
+    "View Model Rotation": [
+     -0.23999999463558197,
+     0.38999998569488525,
+     0.0
+    ],
+    "View Model Scale": 1.0,
+    "Primary Weapon Prefab": {
+     "path": "assets/Weapons/AKS74U/AKS74U.prefab",
+     "pathGuid": "b19271e02ef840f1"
+    },
+    "Secondary Weapon Prefab": {
+     "path": "assets/Weapons/Remington870/Remington870.prefab",
+     "pathGuid": "cf1fec9edad348ec"
+    },
+    "Sidearm Animation Set": {
+     "path": "assets/Weapons/Revolver38/Revolver38.fpsanim",
+     "pathGuid": "0f90a3dcb9db04dd"
+    },
+    "Sidearm Weapon Prefab": {
+     "path": "assets/Weapons/Revolver38/Revolver38.prefab",
+     "pathGuid": "6c10f2fcf9d4e6a9"
+    },
+    "Field of View": 90.0
+   }
+  },
+  {
+   "Light": {
+    "Angular Size": 1.2000000476837158,
+    "Cast Shadows": true,
+    "Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "ColorTempK": 0.0,
+    "Culling Mask": -1,
+    "Intensity": 3.0,
+    "Range": 200.0,
+    "Shadow Bias": 1.0,
+    "Shadow Near Plane": 0.05000000074505806,
+    "Shadow Normal Bias": 1.0,
+    "Shadow Resolution": "Follow global",
+    "Shadow Softness": 0.3499999940395355,
+    "Shadow Update Mode": "Dynamic",
+    "Spot Angle": 35.0,
+    "Type": "Directional"
+   },
+   "id": 11,
+   "name": "Sun",
+   "order": 1,
+   "parentId": -1,
+   "position": [
+    0.0,
+    30.0,
+    0.0
+   ],
+   "rotation": [
+    -0.38715118169784546,
+    -0.27481505274772644,
+    -0.12206829339265823,
+    0.8716019988059998
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  }
+ ],
+ "models": [
+  {
+   "id": 20,
+   "name": "Dresser_A",
+   "order": 0,
+   "parentId": -1,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Body.gltf",
+   "pathGuid": "34481dc471e3832d",
+   "position": [
+    0,
+    0,
+    -1.55
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "id": 21,
+   "name": "Dresser_A_Drawer_L1",
+   "order": 1,
+   "parentId": 20,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a",
+   "position": [
+    -0.4161539077758789,
+    0.44440072774887085,
+    0.041285574436187744
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "Openable": {
+    "Amount": 0.0,
+    "Close Sound": "",
+    "Latch Sound": "",
+    "Motion": "Slide Out",
+    "Open Sound": "",
+    "Open Time": 0.4,
+    "Start Ajar": 0.0,
+    "Start Open": true,
+    "Swing Back": false
+   },
+   "Storage Container": {
+    "Capacity": 12,
+    "Contents": "bandage=2; medkit=1",
+    "Put Sound": "",
+    "Take Sound": ""
+   }
+  },
+  {
+   "id": 22,
+   "name": "Dresser_A_Drawer_R1",
+   "order": 2,
+   "parentId": 20,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a",
+   "position": [
+    0.4161539077758789,
+    0.44440072774887085,
+    0.041285574436187744
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "Openable": {
+    "Amount": 0.0,
+    "Close Sound": "",
+    "Latch Sound": "",
+    "Motion": "Slide Out",
+    "Open Sound": "",
+    "Open Time": 0.4,
+    "Start Ajar": 0.0,
+    "Start Open": false,
+    "Swing Back": false
+   },
+   "Storage Container": {
+    "Capacity": 12,
+    "Contents": "ammo_9x18=24",
+    "Put Sound": "",
+    "Take Sound": ""
+   }
+  },
+  {
+   "id": 23,
+   "name": "Dresser_A_Drawer_L2",
+   "order": 3,
+   "parentId": 20,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a",
+   "position": [
+    -0.4161539077758789,
+    0.2754007577896118,
+    0.041285574436187744
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "Openable": {
+    "Amount": 0.0,
+    "Close Sound": "",
+    "Latch Sound": "",
+    "Motion": "Slide Out",
+    "Open Sound": "",
+    "Open Time": 0.4,
+    "Start Ajar": 0.0,
+    "Start Open": false,
+    "Swing Back": false
+   },
+   "Storage Container": {
+    "Capacity": 12,
+    "Contents": "canned_food=3",
+    "Put Sound": "",
+    "Take Sound": ""
+   }
+  },
+  {
+   "id": 24,
+   "name": "Dresser_A_Drawer_R2",
+   "order": 4,
+   "parentId": 20,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a",
+   "position": [
+    0.4161539077758789,
+    0.2754007577896118,
+    0.041285574436187744
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "Openable": {
+    "Amount": 0.0,
+    "Close Sound": "",
+    "Latch Sound": "",
+    "Motion": "Slide Out",
+    "Open Sound": "",
+    "Open Time": 0.4,
+    "Start Ajar": 0.0,
+    "Start Open": false,
+    "Swing Back": false
+   },
+   "Storage Container": {
+    "Capacity": 12,
+    "Contents": "",
+    "Put Sound": "",
+    "Take Sound": ""
+   }
+  },
+  {
+   "id": 25,
+   "name": "Dresser_A_Drawer_L3",
+   "order": 5,
+   "parentId": 20,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a",
+   "position": [
+    -0.4161539077758789,
+    0.1064007431268692,
+    0.041285574436187744
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "Openable": {
+    "Amount": 0.0,
+    "Close Sound": "",
+    "Latch Sound": "",
+    "Motion": "Slide Out",
+    "Open Sound": "",
+    "Open Time": 0.4,
+    "Start Ajar": 0.0,
+    "Start Open": false,
+    "Swing Back": false
+   },
+   "Storage Container": {
+    "Capacity": 12,
+    "Contents": "flashlight=1; battery=2",
+    "Put Sound": "",
+    "Take Sound": ""
+   }
+  },
+  {
+   "id": 26,
+   "name": "Dresser_A_Drawer_R3",
+   "order": 6,
+   "parentId": 20,
+   "path": "assets/Furniture/Dresser_A/Dresser_A_Drawer.gltf",
+   "pathGuid": "777c8b4511c0220a",
+   "position": [
+    0.4161539077758789,
+    0.1064007431268692,
+    0.041285574436187744
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "Openable": {
+    "Amount": 0.0,
+    "Close Sound": "",
+    "Latch Sound": "",
+    "Motion": "Slide Out",
+    "Open Sound": "",
+    "Open Time": 0.4,
+    "Start Ajar": 0.0,
+    "Start Open": false,
+    "Swing Back": false
+   },
+   "Storage Container": {
+    "Capacity": 12,
+    "Contents": "",
+    "Put Sound": "",
+    "Take Sound": ""
+   }
+  }
+ ]
+}
