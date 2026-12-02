@@ -272,6 +272,7 @@ void FirstPersonPresentation::Stop(World& world) {
 bool FirstPersonPresentation::StartSet(World& world, AssetLibrary& assets, int slot, bool holstered) {
     StopSet(world);
     m_LastError.clear();
+    m_RestBoreHip = m_RestBoreAds = glm::vec3(0.0f); // the last gun's rest aim isn't this one's
     const FirstPersonControllerComponent& config = *m_Config;
     const std::string& animationSet = m_SlotSets[slot];
     m_Slot = slot;

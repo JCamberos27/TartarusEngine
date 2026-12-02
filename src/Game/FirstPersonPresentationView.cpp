@@ -443,6 +443,24 @@ void FirstPersonPresentation::PlaceRigs(World& world, const Camera& camera,const
         if (struck) m_AimNormal = glm::vec3(hit.Normal[0], hit.Normal[1], hit.Normal[2]);
         m_Muzzle = muzzle;
         m_BoreDir = dir;
+        // The round's line: the rest bore in the camera's frame, captured while the gun is settled (no kick for
+        // kRestHold seconds) at the hip or on the sights, and used through the kick - the view's own climb still
+        // carries it, as the other guns' rounds ride theirs.
+        {
+            constexpr float kRestHold = 0.6f;
+            const glm::vec3 local = glm::inverse(cameraRotation) * dir;
+            const float zoom = std::clamp(m_Zoom, 0.0f, 1.0f);
+            glm::vec3 shot = local;
+            if (m_SinceShot >= kRestHold) {
+                if (zoom <= 0.02f) m_RestBoreHip = local;
+                if (zoom >= 0.98f) m_RestBoreAds = local;
+            } else {
+                const glm::vec3 restHip = m_RestBoreHip == glm::vec3(0.0f) ? local : m_RestBoreHip;
+                const glm::vec3 restAds = m_RestBoreAds == glm::vec3(0.0f) ? local : m_RestBoreAds;
+                shot = glm::normalize(glm::mix(restHip, restAds, zoom));
+            }
+            m_ShotDir = glm::normalize(cameraRotation * shot);
+        }
         m_AimPointValid = true;
     }
 }
