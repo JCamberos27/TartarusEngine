@@ -509,8 +509,8 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
                                     /*EditorView=*/false, /*DebugView=*/FKeyRow::DebugViewFor((int)gameShading),
                                     &gameHdr, t.opaque, t.ssao,
                                     in.thirdPersonView ? -1.0f : in.viewModelFov(),
-                                    // (third person: the laser leaves the world gun the body holds)
-                                    in.weaponOverlay(view, drawProj, eye, rh, !in.thirdPersonView),
+                                    // (third person: the laser starts at the view model's barrel, the eye - none)
+                                    in.thirdPersonView ? std::function<void()>() : in.weaponOverlay(view, drawProj, eye, rh),
                                     /*OwnerView=*/ownerView };
         DrawWorld(in, t, gameCtx, gameSsaoFromPrepass, gameTaaOn, &stats);
     }

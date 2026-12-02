@@ -1,7 +1,6 @@
 #include "ComponentRegistryInternal.h"
 
 #include "Components.h"
-#include "HoloSight.h"
 #include "ReflectAttributes.h" // vInspector attributes (Attr)
 
 #include <IconsFontAwesome6.h>
@@ -128,30 +127,6 @@ void RegisterGameplayComponents() {
             {"Aim Point", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, AimPoint), 0.0f, "Path to the aim point below this object. Its local -Z axis points along the sight line."},
             {"Default Optic", T::Bool, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, DefaultOptic), 0.0f, "Marks the iron-sight aim point as the reference for the weapon's existing ADS animation."},
             {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
-        }
-    });
-    Register<TacticalDeviceComponent>({
-        "Tactical Device", ICON_FA_LIGHTBULB,
-        "A laser-light module on a weapon attachment: a visible laser and a white light from their own emitters below this\n"
-        "object (local -Z out of the aperture). Device Mode (T) steps off, laser, light, both. The laser converges on the\n"
-        "weapon's zero distance.", "Gameplay",
-        {
-            {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, Enabled), 0.0f, "Off: the weapon ignores this device."},
-            {"Laser Emitter", T::String, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LaserEmitter), 0.0f, "Path to the laser aperture below this object (local -Z = the beam)."},
-            {"Light Emitter", T::String, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightEmitter), 0.0f, "Path to the light's lens below this object (local -Z = the light's axis)."},
-            {"Default Mode", T::Int, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, DefaultMode), 1.0f, "0 off, 1 laser, 2 light, 3 both: the mode the device starts in.", 0.0f, 3.0f},
-            {"Laser Color", T::Color, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LaserColor), 0.0f, "The laser's hue (linear)."},
-            {"Beam Brightness", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, BeamBrightness), 0.05f, "The beam, times the hue.", 0.0f, 20.0f},
-            {"Spot Brightness", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpotBrightness), 0.1f, "The dot, times the hue.", 0.0f, 100.0f},
-            {"Light Color", T::Color, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightColor), 0.0f, "The light's colour (linear)."},
-            {"Light Intensity", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightIntensity), 0.1f, "The hotspot cone.", 0.0f, 200.0f},
-            {"Light Range", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightRange), 0.1f, "The hotspot's reach, metres.", 0.0f, 200.0f},
-            {"Light Outer Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightOuterDeg), 0.1f, "The hotspot's edge, degrees.", 1.0f, 80.0f},
-            {"Light Inner Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, LightInnerDeg), 0.1f, "Full strength inside this, degrees.", 0.0f, 80.0f},
-            {"Spill Intensity", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillIntensity), 0.05f, "The wide, faint ring round the hotspot.", 0.0f, 50.0f},
-            {"Spill Range", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillRange), 0.1f, "The spill's reach, metres.", 0.0f, 100.0f},
-            {"Spill Outer Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillOuterDeg), 0.1f, "The spill's edge, degrees.", 1.0f, 85.0f},
-            {"Spill Inner Angle", T::Float, TARTARUS_REFLECT_FIELD(TacticalDeviceComponent, SpillInnerDeg), 0.1f, "The spill at full strength inside this, degrees.", 0.0f, 85.0f},
         }
     });
     Register<HealthComponent>({
@@ -333,35 +308,6 @@ void RegisterGameplayComponents() {
         m.Fields[0].EnumLabels = "Hinge Left\0Hinge Right\0Lid\0Flap Down\0Flap Up\0Slide Out\0Slide Left\0Slide Right\0";
         m.Fields[0].EnumCount = 8;
         Register<OpenableComponent>(std::move(m));
-    }
-    {
-        ReflectComponent m{
-            "Holo Sight", ICON_FA_EYE,
-            "A holographic sight's reticle. Put it on the object that draws the window glass (a material on\n"
-            "HoloSight.shader): the reticle is collimated along the sight line at infinity, so it holds on the point of\n"
-            "aim as the eye moves, and shows only through the window. The ReticleBrightness action (N / M) steps it.",
-            "Gameplay",
-            {
-                { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(HoloSightComponent, Enabled), 0.0f, "Off: no reticle; the glass still draws." },
-                { "Setting", T::Int, TARTARUS_REFLECT_FIELD(HoloSightComponent, Setting), 1.0f,
-                  "The selected brightness step, 1 (the dimmest) to Steps. The player's sights follow the step last chosen in Play.", 1.0f, 64.0f },
-                { "Steps", T::Int, TARTARUS_REFLECT_FIELD(HoloSightComponent, Steps), 1.0f,
-                  "Brightness steps, spaced evenly in stops from Min to Max Brightness.", 1.0f, 64.0f },
-                { "Night Vision Steps", T::Int, TARTARUS_REFLECT_FIELD(HoloSightComponent, NightVisionSteps), 1.0f,
-                  "How many of the dimmest steps are night-vision settings (too faint to see by eye at night).", 0.0f, 64.0f },
-                { "Min Brightness", T::Float, TARTARUS_REFLECT_FIELD(HoloSightComponent, MinBrightness), 0.0001f,
-                  "Reticle radiance at step 1 (linear HDR, the scene lights' units).", 0.0f, 1.0f },
-                { "Max Brightness", T::Float, TARTARUS_REFLECT_FIELD(HoloSightComponent, MaxBrightness), 0.1f,
-                  "Reticle radiance at the top step: holds against a sunlit sky.", 0.0f, 1000.0f },
-                { "Aim Point", T::String, TARTARUS_REFLECT_FIELD(HoloSightComponent, AimPoint), 0.0f,
-                  "Path to the object whose local Z axis is the sight line, relative to this object. Empty: the enclosing Optic Attachment's Aim Point." },
-                { "Aim Facing", T::Enum, TARTARUS_REFLECT_FIELD(HoloSightComponent, AimFacing), 0.0f,
-                  "Which way along its Z the Aim Point looks downrange: +Z for an aim point with the gun's own axes (the weapon prefabs'), -Z for a camera-style one." },
-            },
-        };
-        m.Fields.back().EnumLabels = "+Z\0-Z\0";
-        m.Fields.back().EnumCount = 2;
-        Register<HoloSightComponent>(std::move(m));
     }
 }
 

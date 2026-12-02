@@ -37,9 +37,9 @@ class World;
 //            every ejection and the cases' sleep counted), inspect, mag check, melee, walk and sprint, then the AK and
 //            the 870 fired and reloaded (one case per shot / pump), each slot's ammo kept, one scroll notch; both views
 //            shot at fixed moments, close on the gun and on the floor
-//   attach   the AK's attachments in tests/scenes/WeaponLab.json (NpcTest_Attach.cpp): stock, then the PBS-4, TF-74 + LLM-2
-//            and HS-1 on (J / K / L), the module's modes (T) from the hip and on the sights, two suppressed rounds, and back
-//            to stock; both views shot at each step (TARTARUS_ANIM_CAM=chase: the Game view from behind)
+//   attach   the AK's PBS-4 in tests/scenes/WeaponLab.json (NpcTest_Attach.cpp): stock, then the can on (J) from the hip
+//            and on the sights, two suppressed rounds, and back to stock; both views shot at each step
+//            (TARTARUS_ANIM_CAM=chase: the Game view from behind)
 //   feet     foot IK: a dummy's feet measured over the ground on the flat, then across and up the Arena's ramp
 //   blood    the volumetric blood (tests/scenes/BloodTest.json): a wound, a chest kill against a wall, a head kill and a
 //            corpse shot, each watched from the side in shots through the spray's flight
@@ -77,9 +77,6 @@ class World;
 //   combos   the weapon combo matrix (NpcTest_Combos.cpp, AnimTestbed.json's open ground): every (weapon, action, movement
 //            state) cell from the fresh body, measured with the first- and third-person jank meters, one "[Combo] ROW" line
 //            each (tools/combo_matrix.py makes the table); TARTARUS_COMBOS / _CELLS pick the cells, _CLIPS records the flagged ones
-//   holosight the first weapon's holographic sight (NpcTest_HoloSight.cpp, the Arena): hip, the sights, strafing on the sights;
-//            the Scene view down the third-person copy's sight line, centred and with the eye off to each side (no
-//            parallax), and off the axis (no reticle); the brightness steps. SKIPs without a selected holographic sight
 //   animreplay a saved moment (the animation debug overlay's Ctrl+F10; TARTARUS_ANIM_REPLAY=<file>) played again in its own
 //            scene (NpcTest_AnimReplay.cpp): the player put where it stood, then fed the recorded input frame by frame at the
 //            recorded steps; prints the recording's readings next to the replay's and how far the replay strays from it.
@@ -118,8 +115,6 @@ public:
     bool RecordsThisFrame() const;
     // Where to put the Scene view (false = leave it).
     bool SceneCamera(glm::vec3& pos, float& yaw, float& pitch) const;
-    // ... and its vertical FOV (degrees; 0 = leave it).
-    float SceneCameraFov() const { return m_HaveCam ? m_CamFov : 0.0f; }
     // The player's trigger this frame (the host feeds it to the weapon).
     bool Firing() const { return m_Firing; }
     bool Aiming() const { return !m_Target.empty() || m_RpAim; } // sights up (rounds go where the view looks)
@@ -367,12 +362,6 @@ private:
     void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
     float m_AttachYaw = 0.0f; bool m_AttachYawSet = false; // the attach scenario's view: down the longest open line
     void AttachAfter(const Player& player);
-    // holosight (NpcTest_HoloSight.cpp)
-    void HoloSightDrive(Player& player, FirstPersonPresentation& weapon, float dt);
-    void HoloSightAfter(World& world, const Player& player);
-    bool m_HoloStarted = false, m_HoloSeen = false, m_HoloResolved = false;
-    int m_HoloStep = 0, m_HoloDefault = 0;
-    float m_HoloAdsOffDeg = -1.0f; // on the sights at rest: the first-person sight line's angle off the view's centre
     // feet
     std::string m_FProbe;
     int m_FStage = 0, m_FMeasured = 0;
@@ -398,7 +387,6 @@ private:
     int m_ShotIndex = 0;
     glm::vec3 m_CamPos{0.0f};
     float m_CamYaw = 0.0f, m_CamPitch = 0.0f;
-    float m_CamFov = 0.0f; // the Scene view's FOV (0: leave it)
     bool m_HaveCam = false;
     // The follow camera on the player's legs: it orbits a smoothed point at the player's feet (angle smoothed, not position).
     glm::vec3 m_CamCenter{0.0f};

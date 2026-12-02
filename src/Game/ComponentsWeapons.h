@@ -41,19 +41,3 @@ struct OpticAttachmentComponent {
     bool DefaultOptic = false;          // the iron-sight aim point the weapon's ADS animation was made for
     std::string HideWeaponNodes;
 };
-
-// A laser-light module on an attachment (the LLM-2 on a rail handguard): a visible laser and a white light, each from
-// its own emitter below the attachment (local -Z = out of the aperture). Device Mode (T) steps off -> laser -> light
-// -> both. The laser converges on the weapon's zero, so its dot sits on the round's impact there.
-struct TacticalDeviceComponent {
-    bool Enabled = true;
-    std::string LaserEmitter = "Laser Emitter";
-    std::string LightEmitter = "Light Emitter";
-    int DefaultMode = 0;                                   // 0 off, 1 laser, 2 light, 3 both
-    glm::vec3 LaserColor{1.0f, 0.0227f, 0.0136f};          // linear hue (a 635 nm red)
-    float BeamBrightness = 1.1f;
-    float SpotBrightness = 9.0f;
-    glm::vec3 LightColor{0.80f, 0.88f, 1.0f};              // ~6500 K LED
-    float LightIntensity = 16.0f, LightRange = 30.0f, LightOuterDeg = 14.0f, LightInnerDeg = 6.0f;
-    float SpillIntensity = 1.6f, SpillRange = 12.0f, SpillOuterDeg = 34.0f, SpillInnerDeg = 14.0f;
-};

@@ -143,6 +143,7 @@ void WeaponAudioProfile::ApplyJson(const std::string& text) {
     const json j = json::parse(text, nullptr, false);
     if (!j.is_object()) return;
     Dry = Flag(j, "dry", Dry);
+    DrySend = std::max(0.0f, Num(j, "drySend", DrySend));
     TailMinInterval = Num(j, "tailMinInterval", TailMinInterval);
     TailDuckPerVoice = Num(j, "tailDuckPerVoice", TailDuckPerVoice);
     BurstGap = Num(j, "burstGap", BurstGap);
@@ -189,6 +190,7 @@ std::string WeaponAudioProfile::ToJson() const {
     json j;
     j["gun"] = Gun;
     j["dry"] = Dry;
+    j["drySend"] = DrySend;
     j["tailMinInterval"] = TailMinInterval;
     j["tailDuckPerVoice"] = TailDuckPerVoice;
     j["burstGap"] = BurstGap;
@@ -502,7 +504,8 @@ float WeaponAudio::SendFor(const std::string& key) const {
         const std::string el = dot == std::string::npos ? std::string() : key.substr(dot + 1);
         if (el == "fire_close" || el == "fire_mech" || el == "fire_sub") {
             const auto it = m_Profiles.find(key.substr(4, dot - 4));
-            return it != m_Profiles.end() && it->second.Dry ? 0.0f : ClampSend(b.SendShot); // a dry (suppressed) shot: no room echo
+            const bool dry = it != m_Profiles.end() && it->second.Dry; // a dry (suppressed) shot: only a touch of the room
+            return ClampSend(dry ? b.SendShot * it->second.DrySend : b.SendShot);
         }
         if (el.rfind("fire_tail", 0) == 0 || el == "fire_far") return ClampSend(b.SendTail);
         return ClampSend(b.SendActions);

@@ -1,9 +1,0 @@
-{
-  "folder": "assets/Weapons/Attachments/Handguard/TF74",
-  "guid": "6c56efcac4d89db5",
-  "materialRemap": {
-    "M_TF74": "assets/Weapons/Attachments/Handguard/TF74/Materials/M_TF74.mat"
-  },
-  "metaVersion": 1,
-  "type": "model"
-}

@@ -1488,17 +1488,19 @@ void TestReverbSendRoutingByCategory() {
     wa.Stop();
 }
 
-// A suppressed gun is dry: the close / mech / sub play with no reverb send, and the tail and the far report never start.
+// A suppressed gun is dry: the close / mech / sub play with a touch of reverb send (DrySend of the shot's), and the tail and the
+// far report never start.
 void TestSuppressedShotsDry() {
     FakeBackend be;
     WeaponAudio& wa = WeaponAudio::Get();
     wa.StartForTest("", &be);
     const ReverbBusComponent& b = wa.Bus();
     CHECK(b.SendShot > 0.0f);
+    const float drySend = b.SendShot * 0.25f;
     for (const char* gun : {kSuppressedAkGunId, kSuppressedRevolverGunId}) {
         const std::string k = std::string("snd.") + gun + ".";
-        CHECK(wa.Profile(gun) && wa.Profile(gun)->Dry);
-        CHECK(wa.SendFor(k + "fire_close") == 0.0f && wa.SendFor(k + "fire_mech") == 0.0f && wa.SendFor(k + "fire_sub") == 0.0f);
+        CHECK(wa.Profile(gun) && wa.Profile(gun)->Dry && wa.Profile(gun)->DrySend == 0.25f);
+        CHECK(wa.SendFor(k + "fire_close") == drySend && wa.SendFor(k + "fire_mech") == drySend && wa.SendFor(k + "fire_sub") == drySend);
     }
     CHECK(!wa.Profile("ak")->Dry && !wa.Profile(kRevolverGunId)->Dry && wa.SendFor("snd.ak.fire_close") == b.SendShot);
     WeaponAudioProfile* p = wa.Profile(kSuppressedAkGunId);
@@ -1512,11 +1514,13 @@ void TestSuppressedShotsDry() {
     wa.Shot(kSuppressedAkGunId, glm::vec3(0.0f), true);
     wa.Shot(kSuppressedAkGunId, glm::vec3(30.0f, 0.0f, 0.0f), false, 7u);
     CHECK(be.Started("close.wav") == 2 && be.Started("tail.wav") == 0 && be.Started("far.wav") == 0 && be.Started("tail_class.wav") == 0);
-    for (const auto& v : be.Voices) CHECK(v.Voice.ReverbSend == 0.0f);
-    // The json carries the flag both ways.
+    for (const auto& v : be.Voices) CHECK(v.Voice.ReverbSend == drySend);
+    // The json carries the flag and the amount both ways.
+    p->DrySend = 0.4f;
     WeaponAudioProfile q = WeaponAudioProfile::Default("ak");
     q.ApplyJson(p->ToJson());
-    CHECK(q.Dry);
+    CHECK(q.Dry && q.DrySend == 0.4f);
+    CHECK(wa.SendFor("snd.ak_suppressed.fire_close") == b.SendShot * 0.4f);
     q.ApplyJson(R"({"dry":false})");
     CHECK(!q.Dry);
     wa.Stop();

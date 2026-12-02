@@ -422,14 +422,11 @@ void FirstPersonPresentation::PlaceRigs(World& world, const Camera& camera,const
         }
         // Zeroed: from the muzzle to the point ZeroDistance metres down the sight line.
         glm::vec3 dir = bore;
-        m_HaveZeroPoint = false;
         if (gp.ZeroDistance > 0.0f && (gp.HasSightLine || m_SightMeasured)) {
             const glm::vec3 so = glm::vec3(SW * glm::vec4(gp.HasSightLine ? gp.SightOrigin : m_SightOrigin, 1.0f));
             const glm::vec3 sd = glm::normalize(glm::mat3(SW) * (gp.HasSightLine ? gp.SightDirection : m_SightDirection));
             const glm::vec3 zeroAt = so + sd * gp.ZeroDistance;
             if (glm::length(zeroAt - muzzle) > 1e-3f) dir = glm::normalize(zeroAt - muzzle);
-            m_ZeroPoint = zeroAt;
-            m_HaveZeroPoint = true;
         }
         constexpr float kRange = 300.0f;
         const float o[3] = {muzzle.x, muzzle.y, muzzle.z}, d[3] = {dir.x, dir.y, dir.z};
@@ -447,6 +444,5 @@ void FirstPersonPresentation::PlaceRigs(World& world, const Camera& camera,const
         m_Muzzle = muzzle;
         m_BoreDir = dir;
         m_AimPointValid = true;
-        MeasureDeviceLaser(SW);
     }
 }
