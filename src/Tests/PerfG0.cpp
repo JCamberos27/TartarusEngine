@@ -12,7 +12,7 @@ namespace {
 // The render CPU scopes the P-48 ranking reads (SceneViewPass, ShadowFrame, SceneRenderer). Nested in Game View Render.
 const char* const kP48Scopes[] = {
     "Game View Render", "Gather Visible", "Scene Draw", "Scene: Classify Visible", "Scene: Depth Pre-pass",
-    "Scene: Group Instances", "Scene: Build Batches", "Scene: Opaque", "Decal Prepare", "View Model Draw",
+    "Scene: Group Instances", "Scene: Build Batches", "Scene: Opaque", "Decal Prepare",
     "Sun Shadow Pass", "Sun: Fit + Gather", "Sun: Sort + Masks", "Sun: Draw Casters", "Sun: Grass",
     "Local Shadow Gather", "Spot Shadow Pass", "Point Shadow Pass",
 };

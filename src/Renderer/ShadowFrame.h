@@ -187,7 +187,6 @@ private:
         AABB bounds;
         bool bounded, twoSided;
         std::uint32_t slot; // VisibleRenderable::Slot (the GPU scene)
-        float fade = 0.0f;  // RenderableComponent::Dissolve
     };
     struct LocalCaster {
         Model* model;
@@ -200,7 +199,6 @@ private:
         bool moving;               // moved within the last kMovingFrames (a rolling ball, a door)
         bool settling;             // stopped moving within the last kSettleFrames (see DynamicFor)
         std::uint64_t settleStart; // the frame it stopped counting as moving
-        float fade = 0.0f;         // RenderableComponent::Dissolve
         std::uint64_t hash;        // id, model, materials, transform and twoSided folded once (see HashCaster)
     };
     // Per caster, its transform and when it last changed; drives LocalCaster::moving.

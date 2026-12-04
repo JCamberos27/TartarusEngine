@@ -322,11 +322,6 @@ inline PxTransform PlatformPose(const PhysicsState& s, const PxRigidDynamic* bod
 
 void CollectPlayerTriggers(std::set<std::uint32_t>& out);
 
-// The gravity gun's servo, run before every substep: the body's velocity becomes the hold
-// point's own velocity (feed-forward: walking or turning with it doesn't leave it trailing) plus
-// a correction closing the remaining gap with a ~1/12 s time constant; its angular velocity
-// turns it toward the hold orientation the same way.
-
 // #185 debug — reject a NaN/inf simulated pose instead of poisoning the TransformComponent
 // (which then spreads through the world-transform cache and the renderer). Freezes the body.
 bool PoseIsFinite(const PxTransform& p);

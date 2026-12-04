@@ -4,7 +4,7 @@
 
 #include <vector>
 
-// The characters' collide-and-slide (the player's and the soldiers'): a capsule swept through the world in a few slides,
+// The player's collide-and-slide: a capsule swept through the world in a few slides,
 // creases between two walls followed, steps climbed only as high as the room over them allows, ledges only stood on
 // while the capsule's axis is over them, and the floor followed down slopes and steps. It knows the world only through
 // IMoverWorld's sweeps, so the unit tests can run it against any world; PhysicsWorld runs it against the PhysX scene.

@@ -9,8 +9,8 @@
 // In Play the player spawns at this entity's position (feet) facing its forward (-Z), with these
 // settings. Without one, Play drops a default player in at the editor camera.
 struct FirstPersonControllerComponent {
-    float MoveSpeed = 6.0f;
-    float SprintMultiplier = 1.6f;
+    float MoveSpeed = 1.8f;   // walking, metres per second
+    float SprintSpeed = 3.5f; // with Sprint held, metres per second
     bool JumpEnabled = false;     // off: the player cannot jump at all (the Jump key does nothing)
     float JumpSpeed = 5.5f;
     float JumpBufferTime = 0.12f; // a jump pressed this long (seconds) before landing still happens on landing

@@ -79,7 +79,7 @@ void PlaySession::Start() {
         const auto& fp = m_World.Registry.get<FirstPersonControllerComponent>(ctrl);
         m_Player.MoveSpeed = fp.MoveSpeed;
         m_Player.Gravity = -std::abs(fp.Gravity);
-        m_Player.SprintMultiplier = fp.SprintMultiplier;
+        m_Player.SprintSpeed = fp.SprintSpeed;
         m_Player.JumpEnabled = fp.JumpEnabled;
         m_Player.JumpSpeed = fp.JumpSpeed;
         m_Player.JumpBufferTime = fp.JumpBufferTime;

@@ -57,7 +57,7 @@ void Player::Update(float dt, bool readInput) {
     const float eye = EyeHeight * (1.0f - CrouchBlend * (1.0f - std::clamp(CrouchHeight / std::max(0.1f, Size.y), 0.0f, 1.0f)) * (CrouchHeight > 0.0f ? 1.0f : 0.0f));
     const bool sprint = !Crouched && sprintKey;
     Sprinting = sprint;
-    const glm::vec3 target = wish * (MoveSpeed * (sprint ? SprintMultiplier : 1.0f) * (Crouched ? CrouchSpeedMultiplier : 1.0f));
+    const glm::vec3 target = wish * ((sprint ? SprintSpeed : MoveSpeed) * (Crouched ? CrouchSpeedMultiplier : 1.0f));
     const glm::vec3 horizontal = PlayerApproachVelocity(glm::vec3(Velocity.x, 0.0f, Velocity.z), target, dt,
                                                         Grounded ? GroundAccelTime : AirAccelTime, Grounded ? GroundDecelTime : AirAccelTime);
     Velocity.x = horizontal.x; Velocity.z = horizontal.z;

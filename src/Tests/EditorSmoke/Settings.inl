@@ -349,7 +349,7 @@ void RegisterSettingsTests() {
                  if (ec) { Fail("couldn't copy the model: " + ec.message()); return; }
                  std::ofstream(fs::u8path(model() + ".meta"), std::ios::binary)
                      << "{\n  \"guid\": \"5e0a7c1d2b3f4a69\",\n  \"importer\": {\n    \"excludeNodes\": [],\n    \"globalScale\": 0.10000000149011612,\n"
-                        "    \"importAnimations\": false,\n    \"importNormals\": true,\n    \"importSkeleton\": false,\n"
+                        "    \"importNormals\": true,\n"
                         "    \"materialImportMode\": 1,\n    \"optimizeGraph\": true,\n"
                         "    \"pivotOffset\": [\n      -0.0055,\n      -1.619,\n      -0.001\n    ]\n  },\n"
                         "  \"metaVersion\": 1,\n  \"type\": \"model\"\n}\n";

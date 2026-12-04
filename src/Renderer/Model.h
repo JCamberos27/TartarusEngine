@@ -50,7 +50,7 @@ struct ModelImportSettings {
     // The up axis the geometry was modelled in. Z stands a Z-up export upright (rotates the root
     // into the engine's Y-up frame: up +Z, front -Y); NegZ is the opposite turn (up -Z, front +Y),
     // for a piece exported lying on its face. Explicit rather than read from the FBX's own UpAxis:
-    // exporters often record Z-up for geometry that is already Y-up (the UE5 mocap clips).
+    // exporters often record Z-up for geometry that is already Y-up.
     enum class UpAxis { Y, Z, NegZ };
     UpAxis SourceUpAxis = UpAxis::Y;
     // Moves the whole model (meters, after scale and up axis) so its pivot sits where it is useful -

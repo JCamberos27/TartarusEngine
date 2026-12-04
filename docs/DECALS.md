@@ -38,8 +38,8 @@ views; previews have no froxels and get no decals), `RenderScene`:
 lighting. The fragment walks its froxel's list bottom to top:
 
 - **Receivers.** The decal's layer mask against the object's `uObjectLayerBit` (lighting layer),
-  and Affect Static / Dynamic against `uDecalStatic` (static = `StaticTag`, or nothing skinned and
-  no rigidbody). A material can opt out with **Receive Decals** (Standard shaders).
+  and Affect Static / Dynamic against `uDecalStatic` (static = `StaticTag`, or no
+  rigidbody). A material can opt out with **Receive Decals** (Standard shaders).
 - **Projection.** World -> box through the 3x4 `WorldToBox`; outside the unit box is skipped. The
   uv gradients come from `dFdx/dFdy(vWorldPos)` taken before the loop (implicit derivatives are
   undefined in a loop that skips per fragment) and are chain-ruled through the box, so

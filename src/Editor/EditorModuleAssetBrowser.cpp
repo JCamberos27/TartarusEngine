@@ -230,7 +230,7 @@ void DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildren& tree,
         for (const char* type : {"ASSET_MODEL_PATH", "ASSET_TEXTURE_PATH",
                                  "ASSET_SOUND_PATH", "ASSET_PREFAB_PATH",
                                  "ASSET_MATERIAL_PATH", // #184 - materials were missing
-                                 "ASSET_FILE_PATH",     // controllers, weapon definitions, scripts
+                                 "ASSET_FILE_PATH",     // scripts and other project files
                                  "ASSET_DECAL_PATH"}) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(type)) {
                 if (host.MoveAssetToFolderUndoable)

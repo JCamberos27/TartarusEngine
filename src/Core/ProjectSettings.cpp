@@ -185,9 +185,8 @@ void Load() {
 
     // #145 - Input Manager actions. A missing or empty list means the defaults; a non-empty one
     // keeps its own entries but is topped up with any default it predates (see MergeDefaults) -
-    // otherwise an action added after the file was written silently never registers. That is
-    // what made the EmptyReload debug binding dead on arrival: Defaults() had it, the saved
-    // project/settings.json did not, and the list wholesale replaced the defaults.
+    // otherwise an action added after the file was written silently never registers. (A saved
+    // list used to replace the defaults wholesale, so a new default never reached an older project.)
     {
         std::vector<InputMap::Action> actions;
         if (const auto it = root.find("input"); it != root.end()) actions = InputMap::FromJson(*it);

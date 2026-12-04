@@ -31,7 +31,7 @@ struct MaterialProp {
 // corresponding scalar factor is used uniformly across the surface.
 struct Material {
     // The source file's material name (FBX/glTF), set on import. Lets a data file pick submeshes
-    // by material instead of by submesh index (e.g. .fpsanim "weaponMaterials"). Not saved.
+    // by material instead of by submesh index. Not saved.
     std::string Name;
 
     glm::vec3 BaseColor{1.0f};

@@ -202,7 +202,7 @@ void World::RebuildWorldTransformCache() {
     m_ActiveSignatureValid = true;
 }
 
-// SyncActiveInHierarchy for a small structure change (an outfit piece created, attached or destroyed: ~1 ms over the
+// SyncActiveInHierarchy for a small structure change (a few entities created, re-parented or destroyed: ~1 ms over the
 // forest each time): only the subtrees the transform cache lists as new or re-parented are walked, each from what its
 // parent chain says. Returns false, having changed nothing, when the full sync is needed: the delta doesn't cover the
 // change (the full walk ran), a Deactivated or InactiveTag set changed since the last sync (someone else's edits), or the
@@ -477,7 +477,7 @@ void World::EnsureTransformSlots(size_t n) {
 // The common frame: the hierarchy is as the last rebuild left it and the same entities have transforms, so each
 // slot's recorded parent still holds. One linear pass over the transforms finds the ones whose local values moved;
 // only those and their descendants are recomposed (parents first), everything else keeps its matrix.
-// A frame whose structure changed by a few entities (an outfit piece landing: created, attached, a piece destroyed)
+// A frame whose structure changed by a few entities (created, re-parented or destroyed)
 // takes the same pass, which then also finds the entities new to the cache and the ones whose parent changed; the
 // cache drops what left it and recomposes only those subtrees, instead of walking every entity (2-5 ms on the forest,
 // on each of the landing frames). Returns false, having changed nothing, when the full walk is needed instead.

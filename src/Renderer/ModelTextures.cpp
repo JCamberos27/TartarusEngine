@@ -26,8 +26,8 @@ std::shared_ptr<Texture> Model::LoadCachedTexture(const std::string& fullPath, T
     auto it = m_D->TextureCache.find(key);
     if (it != m_D->TextureCache.end()) return it->second;
 
-    // Shared between models while any of them holds it: a weapon's animation files each carry its whole mesh and
-    // material, so every clip file decoded and uploaded the same 4096^2 maps again (5-10 ms of GL upload per map on
+    // Shared between models while any of them holds it: several FBX files of one asset can each carry its whole mesh
+    // and material, so every file decoded and uploaded the same 4096^2 maps again (5-10 ms of GL upload per map on
     // the main thread, and ~85 MB of VRAM per copy). Keyed on the file's write time too, so a changed file is
     // read anew. A hit is returned as is: another thread may be uploading it, so its state isn't looked at.
     static std::mutex sharedMutex;

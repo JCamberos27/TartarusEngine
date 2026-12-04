@@ -77,14 +77,11 @@ struct ViewPipelineInputs {
     TintOverlayRenderer* tintOverlay = nullptr;
     Grid* grid = nullptr;
     SelectionOutline* selectionOutline = nullptr;
-    bool harnessCleanViews = false; // --npc-test shots: no grid or collider overlay
 
     // The game camera (docked Game view and maximized Play)
     ViewTargets game;
     Framebuffer* gameLdr = nullptr; // the internal-resolution tonemap target the upscaler scales from
     Upscaler* upscaler = nullptr;
-    // Into the HDR target after the world (the gravity gun's throw arc).
-    std::function<void(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye)> worldExtras;
 };
 
 // The Scene view and game camera render paths: one pipeline both views call (HDR target set-up, the SSAO depth

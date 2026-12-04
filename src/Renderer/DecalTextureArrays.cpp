@@ -438,11 +438,6 @@ void DecalTextureArrays::Drop(const Source& src) {
     m_Pending.erase(std::remove(m_Pending.begin(), m_Pending.end(), key), m_Pending.end());
 }
 
-bool DecalTextureArrays::Resident(const Source& src) const {
-    const auto it = m_Slots.find(src.Key ? src.Key : KeyOf(src));
-    return it != m_Slots.end() && it->second->S.Ready;
-}
-
 bool DecalTextureArrays::AllocateWithEviction(int size, DecalPageAllocator::Alloc& out) {
     out = m_Alloc.Allocate(size);
     if (out.Valid()) return true;

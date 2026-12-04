@@ -471,7 +471,7 @@ void TestFrameLoads() {
 
 } // namespace
 
-// The world transform cache across small structure changes (what an outfit piece landing does: create + attach,
+// The world transform cache across small structure changes (what a prefab instance landing does: create + attach,
 // re-parent, destroy a subtree, a destroy straight through the registry (also with a create the same frame), a
 // transform removed and added back): every
 // frame's cached matrices match a fresh compose, each moved or new one is reported changed, membership changes are

@@ -119,7 +119,7 @@ public:
     struct CacheKeys { std::set<std::string> Models, Materials, Textures; };
     CacheKeys SnapshotCacheKeys() const;
     // `keepModels`: model paths a live entity instantiates from (their cached original must stay, InstantiateModel re-imports without it).
-    // Only assets that an earlier scene load brought in are eligible - startup assets (player, weapons) never are.
+    // Only assets that an earlier scene load brought in are eligible - startup assets never are.
     int ReleaseUnreferenced(const CacheKeys& before, const std::set<std::string>& keepModels); // returns how many assets were dropped
     // Removes an asset from the browser/cache only — safe to call even while placed objects
     // still reference it, since they hold their own shared_ptr (Model/Texture) or plain path
@@ -204,7 +204,7 @@ public:
     // True when the folder path is a directory in the project (derived, never saved).
     static bool IsDiskFolder(const std::string& folderPath);
 
-    // An asset whose .meta never chose a folder (loaded by a scene or a weapon file rather than
+    // An asset whose .meta never chose a folder (loaded by a scene or a data file rather than
     // imported through the Asset Browser) is filed under its folder on disk, so it doesn't land
     // loose in the root. Reuses a registered folder of the same name in any case, and registers
     // the rest. In memory only; a folder chosen in the browser (even the root) always wins.
@@ -282,15 +282,13 @@ public:
     // Uploads finished work for about `budgetMs` (at least one step, so it always progresses)
     // and completes tickets. Call once per frame. Returns how many loads are still in flight.
     int PumpAsync(double budgetMs = 3.0);
-    // The pump's share of a frame. Editing, or a change waiting on its loads (an outfit swap), gets the full 3 ms; in
-    // Play otherwise (the wardrobe warm-up, prefetches) only what the last frame's work left of a 120 Hz frame, at
-    // least a quarter millisecond so the loads keep moving.
-    static double PumpBudgetMs(bool playing, bool urgent, double lastFrameWorkMs);
+    // The pump's share of a frame. Editing gets the full 3 ms; in Play only what the last frame's
+    // work left of a 120 Hz frame, at least a quarter millisecond so the loads keep moving.
+    static double PumpBudgetMs(bool playing, double lastFrameWorkMs);
     int AsyncInFlight() const;
 
     // --- Play scope ----------------------------------------------------------------------------
-    // Play loads assets the edit-mode scene never asked for (PlayerLook warms the whole wardrobe,
-    // DevSpawner its prefabs). The Play snapshot holds entities only, so without this they stayed
+    // Play can load assets the edit-mode scene never asked for. The Play snapshot holds entities only, so without this they stayed
     // in the library after Stop - and the library lists are part of what a scene save writes, so
     // Play + Stop + Save wrote every warmed texture into the scene file. BeginPlayScope (at Play)
     // remembers what is loaded; EndPlayScope (at Stop, before the snapshot reload) forgets what
@@ -320,7 +318,7 @@ private:
     bool HasMaterial(const std::string& path);
 
     // #132 any-spelling lookups: each cache's entries by AssetDatabase::PathKey, so a miss is one hash
-    // lookup instead of keying every entry (with a few hundred assets loaded, an outfit change's
+    // lookup instead of keying every entry (with a few hundred assets loaded, a model swap's
     // misses cost ~25 ms of that). Rebuilt when the cache's size changes or m_KeyEpoch moves
     // (renames and removals, which can swap keys without changing the size).
     struct KeyIndex {

@@ -405,7 +405,7 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
         const bool hasSlot = i < (int)slots.size() && slots[i];
         const bool transparent = hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent;
         if ((pass == MeshPass::Opaque && transparent) || (pass == MeshPass::Transparent && !transparent)) continue;
-        // A blended surface at Opacity 0 adds nothing (the Quantum heads' eye overlay and saliva) - unless
+        // A blended surface at Opacity 0 adds nothing (an eye overlay, a hidden film) - unless
         // its shader's own state blends or writes depth some other way.
         if (transparent && slots[i]->Opacity <= 0.0f) {
             const ShaderRenderState* st = SlotRenderState(slots, i);

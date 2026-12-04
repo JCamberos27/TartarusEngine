@@ -21,8 +21,8 @@ void PrefabMode(EditorLayer& editor, World& world, AssetLibrary& assets);
 // Run once on every scene right after it loads (a smoke_min* one gets the triangle raycast check too): the undo
 // snapshot round-trip and the shared model data.
 void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path);
-// smoke_play*: what a Play cycle left behind, printed at its end - the bodies, animations, the camera Play ran through,
-// the filtered physics queries (and a deactivated collider leaving the PhysX scene), animators and particles.
+// smoke_play*: what a Play cycle left behind, printed at its end - the bodies, the camera Play ran through,
+// the filtered physics queries (and a deactivated collider leaving the PhysX scene).
 void PlayProbe(World& world, const Camera& playCamera, bool playUsesPlayer);
 // smoke_ssao_off*: no linked program (every live one, plus ImpostorLit built here) has two sampler types on one texture
 // unit - that fails each draw through it with GL_INVALID_OPERATION. The scene renders with SSAO off, where uSSAOMap

@@ -1,5 +1,5 @@
 #include "EditorRestart.h"
-#include "GameModuleBuild.h"
+#include "EditorModuleBuild.h"
 #include "Env.h"
 #include "Log.h"
 #include "Paths.h"
@@ -22,7 +22,7 @@ bool g_Succeeded = false, g_Ready = false;
 std::string g_Log;
 std::vector<fs::path> g_Moved; // the files Request moved to <file>.old (main thread only)
 
-using GameModuleBuild::ExePath;
+using EditorModuleBuild::ExePath;
 // TARTARUS_RESTART_FAKE_BUILD=ok|fail (the hotreload smoke case): no CMake, the exe is never moved, and
 // Relaunch starts nothing (the state file stays for the test to read).
 std::string FakeBuild() { return Env::Str(Env::Var::RestartFakeBuild); }
@@ -32,8 +32,8 @@ void Run(fs::path exe) {
     bool ok = false;
     const std::string fake = FakeBuild();
     if (fake.empty()) {
-        ok = GameModuleBuild::RunCMakeBuild(L"TartarusEngine TartarusEditor",
-                                            GameModuleBuild::BinaryRoot() / "TartarusRestart.build.log", log);
+        ok = EditorModuleBuild::RunCMakeBuild(L"TartarusEngine TartarusEditor",
+                                            EditorModuleBuild::BinaryRoot() / "TartarusRestart.build.log", log);
     } else {
         ok = fake == "ok";
         log = ok ? "Fake build: ok." : "Fake build: failed.";
@@ -93,12 +93,12 @@ bool FillMissing(const std::vector<fs::path>& moved) {
 bool Available() { return UnavailableReason().empty(); }
 
 // Same rule as the module rebuild: both build into the exe's own build tree.
-std::string UnavailableReason() { return GameModuleBuild::RebuildUnavailableReason(); }
+std::string UnavailableReason() { return EditorModuleBuild::RebuildUnavailableReason(); }
 
 bool Request() {
     if (g_Building) return false;
     if (!Available()) { Log::Warn("Rebuild & Restart: " + UnavailableReason()); return false; }
-    if (GameModuleBuild::Running()) {
+    if (EditorModuleBuild::Running()) {
         Log::Warn("Rebuild & Restart: the module build is still running; try again when it finishes.");
         return false;
     }
@@ -115,7 +115,7 @@ bool Request() {
         }
     }
     g_Ready = false; g_Finished = false; g_Building = true;
-    GameModuleBuild::Hold(true); // one cmake at a time on the build tree
+    EditorModuleBuild::Hold(true); // one cmake at a time on the build tree
     Log::Info("Rebuild & Restart: building the editor; it restarts on the same scene when the build finishes.");
     g_Worker = std::thread(Run, exe);
     return true;
@@ -137,13 +137,13 @@ void Poll() {
     }
     PutBack(g_Moved);
     g_Moved.clear();
-    GameModuleBuild::Hold(false);
+    EditorModuleBuild::Hold(false);
     Log::Error("Rebuild & Restart: the build failed; the editor keeps running. Log: " +
-               (GameModuleBuild::BinaryRoot() / "TartarusRestart.build.log").u8string());
+               (EditorModuleBuild::BinaryRoot() / "TartarusRestart.build.log").u8string());
 }
 
 bool ReadyToRelaunch() { return g_Ready; }
-void Cancel() { g_Ready = false; GameModuleBuild::Hold(false); }
+void Cancel() { g_Ready = false; EditorModuleBuild::Hold(false); }
 std::string LastLog() { std::lock_guard<std::mutex> lock(g_Mutex); return g_Log; }
 
 std::wstring QuoteArg(const std::wstring& arg) {
@@ -179,7 +179,7 @@ bool Relaunch(const fs::path& stateFile) {
     const fs::path exe = ExePath();
     if (!FakeBuild().empty()) {
         Log::Warn("Rebuild & Restart: fake build, no relaunch; the editor keeps running.");
-        GameModuleBuild::Hold(false);
+        EditorModuleBuild::Hold(false);
         return false;
     }
     int argc = 0;
@@ -198,7 +198,7 @@ bool Relaunch(const fs::path& stateFile) {
         Log::Error("Rebuild & Restart: couldn't start the new editor (error " + std::to_string(GetLastError()) + "); this one keeps running.");
         std::error_code ec;
         fs::remove(stateFile, ec);
-        GameModuleBuild::Hold(false);
+        EditorModuleBuild::Hold(false);
         return false;
     }
     CloseHandle(process.hThread);

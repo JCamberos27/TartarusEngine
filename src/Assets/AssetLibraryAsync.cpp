@@ -1,6 +1,6 @@
 // AssetLibrary's async loading (RequestModelAsync / RequestMaterialAsync / RequestTextureAsync /
 // PumpAsync). Loading an asset used to stall the main thread for the whole Assimp import and every
-// texture decode - a Character Outfit change (a few FBX files, a dozen 4K PNGs) froze the editor
+// texture decode - a model change (a few FBX files, a dozen 4K PNGs) froze the editor
 // for seconds. The CPU work now runs on worker threads, and the main thread only does the GL
 // uploads, a few milliseconds' worth per frame.
 //
@@ -335,9 +335,9 @@ AssetLibrary::AsyncHandle AssetLibrary::RequestMaterialAsync(const std::string& 
     return ticket;
 }
 
-double AssetLibrary::PumpBudgetMs(bool playing, bool urgent, double lastFrameWorkMs) {
+double AssetLibrary::PumpBudgetMs(bool playing, double lastFrameWorkMs) {
     constexpr double kFull = 3.0, kFloor = 0.25, kFrameMs = 1000.0 / 120.0;
-    if (!playing || urgent) return kFull;
+    if (!playing) return kFull;
     return std::clamp(kFrameMs - lastFrameWorkMs, kFloor, kFull);
 }
 
@@ -460,7 +460,7 @@ int AssetLibrary::PumpAsync(double budgetMs) {
     }
 
     // Tickets whose jobs are all in: a material now loads from warm caches (no decode, no GL), but still 1.5-3 ms
-    // each (an outfit lands 3-6 at once), so they share the budget. One always loads per pump: a queue that keeps the
+    // each (a model change lands 3-6 at once), so they share the budget. One always loads per pump: a queue that keeps the
     // job loop over budget can't hold every material back.
     int materialsLoaded = 0;
     for (auto it = a.Tickets.begin(); it != a.Tickets.end();) {

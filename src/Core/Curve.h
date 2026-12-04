@@ -5,7 +5,7 @@
 #include <vector>
 
 // A 1D animation curve: cubic Hermite tangents plus linear/constant segments, like Unity's
-// AnimationCurve. Used for procedural animation (recoil, bob, breathing, blend easing).
+// AnimationCurve. Used for eased values in the editor and gameplay.
 //
 // Outside the key range the curve holds its first/last value. An empty curve evaluates to 0.
 enum class CurveInterpolation { Cubic = 0, Linear = 1, Constant = 2 };
@@ -43,6 +43,4 @@ struct Curve {
     static Curve Line(float t0, float v0, float t1, float v1);
     // 0 -> 1 over 0..1 with flat ends (smoothstep-like).
     static Curve EaseInOut();
-    // A kick: rises to 1 by `peak`, then settles smoothly back to 0 at 1 (recoil-shaped).
-    static Curve Kick(float peak = 0.12f);
 };

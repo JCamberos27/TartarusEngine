@@ -17,7 +17,7 @@ bool PrepareEditorTestsProfile(const LaunchOptions& opt);
 // (window placement, layout, last scene): TartarusEngine-Shot, or TartarusEngine-Shot-<instance>.
 bool PrepareEditorShotProfile();
 
-// --smoke-test / --perf-bench / --npc-test: with TARTARUS_EDITOR_TEST_INSTANCE set, a copy of the user's prefs and
+// --smoke-test / --perf-bench: with TARTARUS_EDITOR_TEST_INSTANCE set, a copy of the user's prefs and
 // layout in its own scratch folder (TartarusEngine-Smoke-<name>), so parallel runs from different checkouts never write
 // the same prefs; unset, the run uses the real user folder as before.
 bool PrepareSmokeProfile();

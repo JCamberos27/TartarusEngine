@@ -128,7 +128,7 @@ void SceneRenderer::ViewPass::PrepareView() {
     // program that reads the froxel lists is bound.
     if (fs.clusterOn) {
         PROFILE_GPU_SCOPE("Cluster Cull");
-        // The cull reads the lights at binding 0: this frame's, not whatever an editor preview (the outfit or material
+        // The cull reads the lights at binding 0: this frame's, not whatever an editor preview (the material
         // preview, lit by its own fixed lights) left bound there - binned from those, every lamp went dark.
         in.lightBuffer->Bind(0);
         in.clusterGrid->Cull(*in.clusterBuildShader, *in.clusterCullShader, ctx.View, ctx.Proj,
@@ -285,7 +285,6 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
                 if (const auto* openable = world.Registry.try_get<OpenableComponent>(entity)) item.GIFlatL1 = openable->IsLeaf();
                 item.SortId = (std::uint32_t)entt::to_integral(entity);
                 item.LodFade = world.LodFadeOf(entity);
-                if (item.LodFade == 0.0f) item.LodFade = renderable.Dissolve; // (the same dither: RenderableComponent::Dissolve)
                 return item;
             };
             if (anyTransparent) {
@@ -506,7 +505,10 @@ void SceneRenderer::ViewPass::DepthPrepass() {
             depth.Bind();
         }
     }
-    depth.SetInt("uSplitViewProj", 0); // the shadow passes share this program
+    // The shadow passes share this program. Bind it first: the SSAO copy above left the model shader current, and a
+    // uniform set by the depth program's location then landed on whatever the model program keeps there.
+    depth.Bind();
+    depth.SetInt("uSplitViewProj", 0);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     GLStateCache::Invalidate();
     // GPU occlusion culling (HiZCuller.h) tests against SSAO's copy (the pre-pass plus what it left out, all of

@@ -279,7 +279,7 @@ void PatchMovedCandidates(World& world, CandidateCache& cache) {
     }
 }
 
-// One rebuild on from the last build, with tags, models or the set of renderables changed (an outfit landing: pieces
+// One rebuild on from the last build, with tags, models or the set of renderables changed (pieces
 // created and destroyed, hiding tags moved): every candidate re-reads its flags, layer and component (a destroy moves
 // another renderer's component in the pool) across the cores; the ones that left are flagged out where they stand,
 // the transform cache's new entities join the trailing Always cell, and the moved ones are patched as usual - instead
@@ -423,7 +423,7 @@ const CandidateCache& Candidates(World& world) {
     if (sameSet && cache.Stamp == world.TransformCacheStamp()) return cache;
     auto& reg = world.Registry;
     const std::uint64_t flags = FlagSignature(world);
-    // A renderable given another model (Inspector, outfits) brings other bounds, which its cell may not hold. Read
+    // A renderable given another model (Inspector) brings other bounds, which its cell may not hold. Read
     // straight from the component pool, across the cores: one pass over a forest's 150k renderables touches ~10 MB
     // and took half a millisecond a frame on one thread.
     const auto& pool = reg.storage<RenderableComponent>();
@@ -999,9 +999,7 @@ void SceneRenderer::BindFrameResources(const FrameState& fs) const {
     else SkyAtmosphere::BindDisabledTextures();
 
     // The light SSBO (binding 0) is built once per frame by main.cpp: just (re)bind it. Then the cluster lists, and
-    // the clustered decals: their list (SSBO 11) and texture arrays on units 22-25 (the bullet holes among them). The
-    // FX sprites bind their own arrays over 22-24 after the opaque and
-    // transparent passes; every program that draws after them comes through here.
+    // the clustered decals: their list (SSBO 11) and texture arrays on units 22-25.
     in.lightBuffer->Bind(0);
     if (fs.clusterOn) in.clusterGrid->BindForShading();
     if (in.decals) in.decals->BindForShading();
@@ -1020,7 +1018,7 @@ int WarmMaterials(const RenderableComponent& rc, WarmedVariants& done) {
     for (const auto& ma : rc.Materials) {
         if (!ma || !ma->Shader) continue;
         // The scene draw adds the engine bits (ShaderVariant.h): a game view (no debug mode) with and without point or
-        // spot lights and decals - a flashlight or the first bullet hole must not compile a program mid-fight.
+        // spot lights and decals - a flashlight or the first decal in view must not compile a program mid-Play.
         const bool engine = EngineVariantsEnabled();
         const ShaderVariantKey own = ShaderVariantKeyFor(ma->Mat, *ma->Shader) |
                                      (engine ? ShaderVariantEngineBits(ma->Mat) | kVariantNoDebugView : 0u);

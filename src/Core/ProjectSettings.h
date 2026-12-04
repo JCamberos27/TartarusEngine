@@ -34,7 +34,7 @@ struct PhysicsSettings {
     float PlayerPushStrength = 2.0f; // impulse the walking Player imparts to a dynamic body it hits
     int   PlayerLayer        = 0;    // collision-matrix layer the Player capsule is on (0-31)
 
-    // The characters' own collide-and-slide (CharacterMover), which moves the Player and the soldiers.
+    // The characters' own collide-and-slide (CharacterMover), which moves the Player.
     float CharacterSkinWidth        = 0.02f; // kept between a character's capsule and what it touches
     float CharacterStepHeight       = 0.35f; // climbed without a jump (no higher than the room above allows)
     float CharacterWalkableSlopeDeg = 50.0f; // the steepest floor stood on
@@ -64,7 +64,7 @@ struct TimeSettings {
     // physics / gameplay take one huge step. Unity's "Maximum Allowed Timestep" (default 1/3 s;
     // this engine has always used 0.1 s).
     float MaximumDeltaTime = 0.1f;
-    // Time.timeScale when Play starts (the game module can change it while playing).
+    // Time.timeScale when Play starts (gameplay code can change it while playing).
     float TimeScale = 1.0f;
 };
 
