@@ -375,6 +375,14 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         FirstPersonHandAnchor handAnchor;
         const bool haveAnchor = firstPersonPresentation.IsActive() && firstPersonPresentation.HandAnchor(handAnchor);
         // The world body's rig: this frame's, as the presentation just placed it (no camera bob, Body Motion's whole trail).
+        {
+            // Third person: the world gun's bore onto the shot line with the sights up, or for a moment after a hip shot.
+            const float glide = in.thirdPersonView && in.thirdPersonView->HasAimTarget() ? ThirdPersonView::Ease(in.thirdPersonView->Glide()) : 0.0f;
+            const float since = firstPersonPresentation.SinceShot();
+            const float shot = since < 0.45f ? 1.0f : since < 0.9f ? 1.0f - (since - 0.45f) / 0.45f : 0.0f;
+            firstPersonBody.SetThirdPersonBoreLift(glide, firstPersonPresentation.ShotDir(), firstPersonPresentation.BoreDir(),
+                                                   std::max(firstPersonPresentation.ProceduralPose().AdsBlend, shot));
+        }
         firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection(),
                                               firstPersonPresentation.WorldBobCorrection());
         firstPersonBody.ArmsLateUpdate(world, firstPersonPresentation.ArmsEntity(),

@@ -37,9 +37,12 @@ import mathutils as M
 # (right, up, forward cm) moves it off the face as far as the clip has it out of the hold (0 at the hold, all of it at
 # the clip's furthest).
 GROUPS = {
-    "hip":    {"move": (4.2, -5.1, -0.4), "pitch": 8.0},
+    # Hip: a low ready, the muzzle ~16 degrees under the view (the engine lifts the bore onto the shot line for a hip shot).
+    "hip":    {"move": (4.2, -5.1, -0.4), "pitch": 13.0},
     "aim":    {"move": (9.4, -4.7, 2.6), "pitch": 0.0},
-    "sprint": {"move": (4.2, -5.1, -0.4), "pitch": 0.0},
+    # Sprint (and the jog, which plays these clips in third person): a low-ready carry, muzzle down and in across the
+    # body. The first-person sprint's own gun (offset only) stood the rifle upright in front of the face from outside.
+    "sprint": {"carry": True, "base": "hip", "pitch": 20.0, "yaw": 15.0, "move": (0.0, -2.0, 0.0), "motion": 0.4},
     "inspect": {"damp": 0.75, "base": "hip", "away": (0.0, -6.0, 10.0)},
     "magcheck": {"damp": 0.8, "base": "hip", "away": (0.0, -4.0, 6.0)},
     "melee": {"damp": 0.6, "base": "hip", "away": (0.0, -4.0, 10.0)},
@@ -96,7 +99,7 @@ REMINGTON = {
     # and hip (-4.5, -2, +3.5), from the shoulder joint (right, up, forward cm).
     # Its sprint arms are the AK's keys, which with the longer gun carried it across the face: low ready instead.
     "groups": {
-        "hip": {"move": (0.5, -6.3, -3.5), "pitch": 8.0},
+        "hip": {"move": (0.5, -6.3, -3.5), "pitch": 13.0},
         "aim": {"move": (7.8, -12.8, -3.2), "pitch": 0.0},
         # The sprint's body leans ~25 deg forward on top of this: 15 here (23 with the hip's) reads as low ready.
         "sprint": {"carry": True, "base": "hip", "pitch": 15.0, "yaw": 15.0, "move": (0.0, -2.0, 0.0), "motion": 0.4},
@@ -152,7 +155,9 @@ REVOLVER = {
     # the 1P gun sits on the view's centreline; sprint - muzzle-down low ready.
     "groups": {
         "hip": {"move": (6.0, -10.0, -4.0), "pitch": 10.0},
-        "aim": {"move": (6.0, -5.0, 0.0), "pitch": 0.0},
+        # Aim: an isosceles - both arms out, elbows soft (the grip ~55 cm out, in toward the centreline, at the chin).
+        # At (6, -5, 0) the grip sat 42 cm out with the elbows at 90 degrees, a cramped push.
+        "aim": {"move": (2.0, -1.0, 12.0), "pitch": 0.0},
         "sprint": {"carry": True, "base": "hip", "pitch": 35.0, "yaw": 10.0, "move": (0.0, -4.0, 0.0), "motion": 0.4},
         # Inspect: the 1P clip lifts the gun to the camera; from outside that put it out at arm's length. Kept nearer
         # the chest: less of the clip's swing, drawn down and only a little out (drawn in 8 cm, the arms crossed into the chest
@@ -163,7 +168,8 @@ REVOLVER = {
     # from outside, a hand hanging at the hip. It stays on the grip (its f0 hold) and eases onto the crane by f240;
     # after the crane shuts it drops out of view again (f324-354): straight back to the grip instead.
     "fx": {
-        "Inspect": {"hand": [(0, 200, "hold_to", 240), (318, 360, "bridge")]},
+        # (The bridge from f276: from f282 the clip's hand swings 55 cm out to the left hip before the crane shuts.)
+        "Inspect": {"hand": [(0, 200, "hold_to", 240), (276, 360, "bridge")]},
         # The reload: for each pair of rounds the left hand drops 75 cm off the gun, out of the 1P view (f66-126, f156-204,
         # f234-282), and swings 42 cm out after slapping the crane shut (f300-348) - from outside, back through the hip and
         # the side of the body. The same trips, a third as far (a half for the slap): down by the belt in front of the hip.

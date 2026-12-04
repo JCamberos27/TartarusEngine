@@ -4,9 +4,9 @@ The world body's arms and gun (third person) are posed from the "arms3p" track; 
 tool keeps the arms' walk bob (Weapon Walk) and the jog's lowered carry (Weapon Locomotion's IdleToSprint / Sprint /
 SprintToIdle, entered on Jog) on "arms" only:
   - Weapon Walk: no state has an arms3p (or weapon) motion but the reference (an additive of nothing).
-  - Weapon Locomotion: the jog gets its own copies of the carry states ("Jog " + name), with no arms3p (or weapon) motion;
-    the Jog transitions go to them. A sprint (the Sprint parameter) keeps the original
-    states, third person included.
+  - Weapon Locomotion: the jog gets its own copies of the carry states ("Jog " + name), with no weapon motion; the Jog
+    transitions go to them. Third person keeps the original's arms3p carry (the world body's jog: muzzle down, not the
+    standing hold). A sprint (the Sprint parameter) keeps the original states.
 Idempotent. Usage: python tools/weapons/fp_only_locomotion.py <controller>...
 """
 import copy
@@ -31,6 +31,13 @@ def world_neutral(state, ref):
         motions.pop(track, None)
 
 
+def jog_world(state, original):
+    # The jog's copy: no weapon motion (the gun's own clip stays first person's), third person's carry as the original's.
+    world_neutral(state, None)
+    if "arms3p" in original.get("motions", {}):
+        state["motions"]["arms3p"] = original["motions"]["arms3p"]
+
+
 def uses_jog(t):
     return any(c.get("param") == "Jog" and c.get("mode") == "if" for c in t.get("conditions", []))
 
@@ -51,14 +58,15 @@ def convert(path):
             continue
         jog = {n: "Jog " + n for n in CARRY}
         for n in CARRY:
-            if jog[n] in names: # (a generated controller re-pointed it: third person neutral again)
-                world_neutral(next(s for s in layer["states"] if s["name"] == jog[n]), ref)
+            original = next(s for s in layer["states"] if s["name"] == n)
+            if jog[n] in names: # (a generated controller re-pointed it: its world tracks set again)
+                jog_world(next(s for s in layer["states"] if s["name"] == jog[n]), original)
                 continue
             s = copy.deepcopy(next(s for s in layer["states"] if s["name"] == n))
             s["name"] = jog[n]
             if "position" in s:
                 s["position"] = [s["position"][0], s["position"][1] + 280.0]
-            world_neutral(s, ref)
+            jog_world(s, original)
             layer["states"].append(s)
         transitions = layer["transitions"]
         # The Jog entries go to the jog's copies.

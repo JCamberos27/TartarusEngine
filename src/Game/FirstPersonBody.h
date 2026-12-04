@@ -215,6 +215,13 @@ public:
     float ShoulderRoll() const { return m_ShoulderRoll; }
     // The sights' blend this frame (0 at the hip, 1 aimed): the armed eye rides Eye Ride ADS by it. Set before LateUpdate.
     void SetAdsBlend(float blend) { m_AdsBlend = blend; }
+    // Third person: how far the view is out over the shoulder (0 the player's own eye .. 1 there), and the world gun's
+    // bore lift onto the shot line - `shotDir` where rounds go, `firstPersonBore` the first-person gun's bore (world), by
+    // `weight` (the sights' blend, or a hip shot just fired). Set before ArmsLateUpdate. 0 leaves the world gun as the
+    // clips hold it, as in every frame the player's own view draws (its shadows included).
+    void SetThirdPersonBoreLift(float glide, const glm::vec3& shotDir, const glm::vec3& firstPersonBore, float weight) {
+        m_TpGlide = glide; m_TpShotDir = shotDir; m_TpFpBore = firstPersonBore; m_TpLiftWant = weight;
+    }
     // The view pitch (degrees) the world body's chest takes on top of the first-person view's: Body Motion's nod that the
     // first-person view leaves out (WeaponProceduralPose::WorldViewNod). Set before LateUpdate.
     void SetWorldViewNod(float degrees) { m_WorldViewNod = glm::radians(degrees); }
@@ -322,6 +329,8 @@ private:
     float m_ShoulderRoll = 0.0f, m_ShoulderRollAvg = 0.0f; // ShoulderRoll; its slow average
     bool m_HaveShoulderRoll = false;
     float m_AdsBlend = 0.0f; // SetAdsBlend
+    float m_TpGlide = 0.0f, m_TpLiftWant = 0.0f, m_TpLift = 0.0f; // SetThirdPersonBoreLift; m_TpLift eased
+    glm::vec3 m_TpShotDir{0.0f, 0.0f, -1.0f}, m_TpFpBore{0.0f, 0.0f, -1.0f};
     float m_WorldViewNod = 0.0f; // SetWorldViewNod (radians)
     // The share of m_TwinSpineFix that is the nod (radians: the pieces' share of the view's pitch, of it) - the world gun's view
     // nods already (WorldBobCorrection), so the gun and the shoulders' frame follow the chest without it (m_TwinChestMoveGun).
@@ -506,6 +515,9 @@ float FirstPersonAnchorWeight(float distance, float nearDist, float farDist);
 // `m` (any frame, scale kept) moved `weight` of the way by the rigid world move `move`: its origin along the straight line,
 // its turn by slerp. 0 = `m`, 1 = `move` * `m`.
 glm::mat4 FirstPersonPartialMove(const glm::mat4& move, const glm::mat4& m, float weight);
+// Third Person Bore On View: `move` (a rigid world move) with `weight` of its turn taken back out about `pivot`, where
+// `pivot` still goes as `move` takes it. 1 = a pure carry of the pivot; 0 = `move` itself.
+glm::mat4 FirstPersonBodyBoreOnView(const glm::mat4& move, const glm::vec3& pivot, float weight);
 // Grip Inset's direction: the way `rig`'s hand on `side` (0 left, 1 right) closes, world - from its knuckle toward its
 // curled middle fingertip, across the hand's length. Zero when the rig has no such bones or the hand is open.
 glm::vec3 FirstPersonBodyPalmDirection(const Model& rig, const glm::mat4& rigWorld, int side);

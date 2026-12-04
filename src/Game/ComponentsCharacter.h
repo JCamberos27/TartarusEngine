@@ -298,6 +298,17 @@ struct FirstPersonBodyComponent {
     float ArmsEaseOut = 0.1f; // Arms Ease Out
     float ArmsEaseIn = 0.25f; // Arms Ease In (the body onto a drawn gun: the world arms and the armed eye; first person's arms at once)
     float ArmsEaseOff = 0.5f; // Arms Ease Off (the body off a holstered gun, the same way)
+    // Third person only (the world body): how much of the chest's capped aim the world gun turns back out of, about the
+    // right shoulder, so its bore stays on the view's pitch while its butt rides the shoulder. 0 = the gun turns with the
+    // chest (looking 60 up or down the barrel sat ~9 degrees off the shot line). Never touches the first-person pieces.
+    float ThirdPersonBoreOnView = 1.0f;
+    // Third person only: how much of the way onto the shot line the world gun's bore turns (about the right shoulder) with
+    // the sights up or a hip shot just fired - the hip's ready hold points under it. 0 = as the clips hold it.
+    float ThirdPersonBoreLift = 1.0f;
+    // Third person only, armed: degrees the world body's chest leans forward over the gun (weight forward), and with the
+    // sights up the head's cant onto the stock toward the right shoulder (the cheek weld).
+    float ThirdPersonLean = 6.0f;
+    float ThirdPersonHeadTilt = 8.0f;
     float TurnEndAngle = 8.0f; // Turn End Angle
     // Foot lock (IK::FootLock): a planted foot held in the world; the player body and the soldiers
     bool FootLockEnabled = true; // Foot Lock

@@ -8,6 +8,7 @@
 #include "FirstPersonAnimation.h" // FirstPersonAnimatorContract::kTagHidden: the arms rig hidden (unarmed)
 
 #include "Camera.h"
+#include <glm/gtx/quaternion.hpp> // glm::rotation
 #include "Components.h"
 #include "GameModuleAPI.h"
 #include "IK.h"
@@ -208,6 +209,11 @@ glm::mat4 FirstPersonPartialMove(const glm::mat4& move, const glm::mat4& m, floa
     for (int c = 0; c < 3; ++c) out[c] *= scale[c];
     return out;
 }
+glm::mat4 FirstPersonBodyBoreOnView(const glm::mat4& move, const glm::vec3& pivot, float weight) {
+    const glm::vec3 to(move * glm::vec4(pivot, 1.0f));
+    const glm::quat keep = glm::slerp(IK::Rotation(move), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), std::clamp(weight, 0.0f, 1.0f));
+    return glm::translate(glm::mat4(1.0f), to) * glm::mat4_cast(glm::normalize(keep)) * glm::translate(glm::mat4(1.0f), -pivot);
+}
 void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, float viewModelFov, float dt, const Camera* camera,
                                      const glm::mat4& thirdPersonGun, const Model* thirdPersonRig, const std::string& gunSocket) {
     if (!IsActive()) return;
@@ -227,19 +233,34 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     // The world gun goes with the twins' chest (m_TwinChestMove, below), so their arms hold it as the pieces' hold theirs:
     // left where the pieces' gun is, the support hand came up to 6 cm short of it.
     m_TwinChestMove = m_TwinChestMoveGun = glm::mat4(1.0f);
-    if (!m_Twins.empty() && std::abs(m_TwinSpineFix) > 1e-4f) {
-        const float fix = m_TwinSpineFix;
+    // Third person, armed: the chest leans Third Person Lean forward over the gun (weight forward, as a shooter stands), in
+    // the same turn - the head takes it back and the gun rides it as it rides the cap. None in the player's own view.
+    const float tpArmed = std::clamp(m_TpGlide, 0.0f, 1.0f) * std::clamp(m_ArmsDrawWeight, 0.0f, 1.0f);
+    const float lean = glm::radians(std::max(cfg.ThirdPersonLean, 0.0f)) * tpArmed;
+    if (!m_Twins.empty() && std::abs(m_TwinSpineFix - lean) > 1e-4f) {
+        const float fix = m_TwinSpineFix - lean;
         const char* const* kSpine = FPBody::kBoneSpine;
-        glm::mat4 before(1.0f), after(1.0f);
+        glm::mat4 before(1.0f), after(1.0f), shoulder(1.0f);
         const bool haveChest = BoneWorldMatrix(world, kSpine[4], before, true);
+        const bool haveShoulder = BoneWorldMatrix(world, FPBody::kBoneUpperArm[1], shoulder, true);
         RotateChain({kSpine[0], kSpine[1], kSpine[2], kSpine[3], kSpine[4]},
                     [fix](float n) { return glm::angleAxis(-fix / n, glm::vec3(1.0f, 0.0f, 0.0f)); }, &m_TwinModels, &m_Spine);
         RotateChain({"neck_01", m_HeadBone}, [fix](float n) { return glm::angleAxis(fix / n, glm::vec3(1.0f, 0.0f, 0.0f)); }, &m_TwinModels,
                     nullptr);
+        // Third Person Head Tilt: with the sights up the head cants onto the stock, toward the right shoulder (the cheek
+        // weld), its eye down the sights.
+        const float tilt = glm::radians(cfg.ThirdPersonHeadTilt) * tpArmed * std::clamp(m_AdsBlend, 0.0f, 1.0f);
+        if (std::abs(tilt) > 1e-4f)
+            RotateChain({m_HeadBone}, [tilt](float n) { return glm::angleAxis(tilt / n, glm::vec3(0.0f, 0.0f, 1.0f)); }, &m_TwinModels, nullptr);
         if (haveChest && BoneWorldMatrix(world, kSpine[4], after, true)) {
             m_TwinChestMove = after * glm::inverse(before);
             // Less the nod's share: the world gun's view nods it already (WorldBobCorrection).
             m_TwinChestMoveGun = FirstPersonPartialMove(m_TwinChestMove, before, (fix - m_TwinNodFix) / fix) * glm::inverse(before);
+            // Third Person Bore On View: the gun keeps the chest move's carry of the right shoulder (the stock stays in it)
+            // but turns back out of its pitch about that shoulder, so the bore stays on the view's.
+            const float onView = std::clamp(cfg.ThirdPersonBoreOnView, 0.0f, 1.0f) * std::clamp(m_TpGlide, 0.0f, 1.0f);
+            if (haveShoulder && onView > 1e-4f)
+                m_TwinChestMoveGun = FirstPersonBodyBoreOnView(m_TwinChestMoveGun, glm::vec3(shoulder[3]), onView);
         }
     }
     BodyDebug::Info().TwinBendDeg = BodyDebug::Info().TorsoBendDeg;
@@ -698,6 +719,24 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         // Eye Ride (world).
         m_WorldGunDelta = glm::translate(glm::mat4(1.0f), m_WorldRideShift) * m_TwinChestMoveGun * m_WorldRigCorrection * rigWorld *
                           thirdPersonGun * glm::inverse(rigWorld);
+        // Third Person Bore Lift: over the shoulder, with the sights up or a hip shot just fired, the gun turns about the
+        // right shoulder until its bore is on the shot line (the hip's ready hold points ~8 degrees under it, and the
+        // rounds leave its muzzle). Up fast, down slow; none in the player's own view.
+        {
+            const float want = std::clamp(cfg.ThirdPersonBoreLift, 0.0f, 1.0f) * std::clamp(m_TpGlide, 0.0f, 1.0f) *
+                               std::clamp(m_TpLiftWant, 0.0f, 1.0f);
+            m_TpLift += (want - m_TpLift) * Follow(dt, want > m_TpLift ? 0.04f : 0.18f);
+            glm::mat4 shoulder(1.0f);
+            const glm::vec3 bore = glm::mat3(m_WorldGunDelta) * m_TpFpBore;
+            if (m_TpLift > 1e-3f && glm::length(bore) > 1e-4f && glm::length(m_TpShotDir) > 1e-4f &&
+                BoneWorldMatrix(world, FPBody::kBoneUpperArm[1], shoulder, true)) {
+                const glm::quat onto = glm::rotation(glm::normalize(bore), glm::normalize(m_TpShotDir));
+                const glm::quat lift = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), onto, m_TpLift);
+                const glm::vec3 p(shoulder[3]);
+                m_WorldGunDelta = glm::translate(glm::mat4(1.0f), p) * glm::mat4_cast(lift) * glm::translate(glm::mat4(1.0f), -p) *
+                                  m_WorldGunDelta;
+            }
+        }
         ArmTargets hold = firstPerson;
         glm::mat4 first(1.0f), third(1.0f);
         if (thirdPersonRig && !gunSocket.empty() && (int)thirdPersonRig->AppliedLocalPose().size() == thirdPersonRig->NodeCount() &&

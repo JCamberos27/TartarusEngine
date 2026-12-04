@@ -276,6 +276,12 @@ public:
         m_AimOverride = on;
         m_AimOverrideTarget = target;
     }
+    // Where this frame's rounds leave and go (the world gun's muzzle in third person), and the first-person gun's move
+    // onto the world gun (PlaceWorldWeapon): read-only, for the pose checks.
+    const glm::vec3& ShotFrom() const { return m_ShotFrom; }
+    const glm::vec3& ShotDir() const { return m_ShotDir; }
+    const glm::vec3& BoreDir() const { return m_BoreDir; } // the first-person gun's bore, world (last PlaceRigs)
+    const glm::mat4& WorldWeaponDelta() const { return m_WorldWeaponDelta; }
     bool MuzzleRay(glm::vec3& origin, glm::vec3& direction) const {
         origin = m_Muzzle;
         direction = m_BoreDir;
