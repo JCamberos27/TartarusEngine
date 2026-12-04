@@ -375,6 +375,22 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         FirstPersonHandAnchor handAnchor;
         const bool haveAnchor = firstPersonPresentation.IsActive() && firstPersonPresentation.HandAnchor(handAnchor);
         // The world body's rig: this frame's, as the presentation just placed it (no camera bob, Body Motion's whole trail).
+        {
+            // Third person: the world gun's bore onto the shot line with the sights up, or for a moment after a hip shot.
+            const float glide = in.thirdPersonView && in.thirdPersonView->HasAimTarget() ? ThirdPersonView::Ease(in.thirdPersonView->Glide()) : 0.0f;
+            const float since = firstPersonPresentation.SinceShot();
+            const float shot = since < 0.45f ? 1.0f : since < 0.9f ? 1.0f - (since - 0.45f) / 0.45f : 0.0f;
+            firstPersonBody.SetThirdPersonBoreLift(glide, firstPersonPresentation.ShotDir(), firstPersonPresentation.BoreDir(),
+                                                   std::max(firstPersonPresentation.ProceduralPose().AdsBlend, shot));
+        }
+        {   // A gun with a place on the body: how much of it is in the hand (a draw, a holster), carried between the two.
+            if (firstPersonPresentation.IsActive()) firstPersonPresentation.UpdateStowDissolve(gameDt);
+            glm::mat4 stowGun(1.0f), firstPersonGun(1.0f), stowFrame(1.0f);
+            float travel = 0.0f;
+            if (!firstPersonPresentation.StowTravel(world, firstPersonBody, stowGun, firstPersonGun, stowFrame, travel)) travel = -1.0f;
+            firstPersonBody.SetStowTravel(stowGun, firstPersonGun, stowFrame, travel);
+            firstPersonBody.SetThirdPersonWorkLook(firstPersonPresentation.IsActive() && firstPersonPresentation.HoldsOnBody());
+        }
         firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection(),
                                               firstPersonPresentation.WorldBobCorrection());
         firstPersonBody.ArmsLateUpdate(world, firstPersonPresentation.ArmsEntity(),
@@ -384,8 +400,6 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (firstPersonPresentation.IsActive()) {
             glm::mat4 holdingHand(1.0f);
             const bool haveHolding = haveAnchor && firstPersonBody.BoneWorldMatrix(world, handAnchor.Hand, holdingHand);
-            // A gun with a place on the body: how much of it is in the hand this frame (dissolving in on a draw, out on a holster).
-            firstPersonPresentation.UpdateStowDissolve(gameDt);
             firstPersonPresentation.PlaceWorldWeapon(world, firstPersonBody.SplitPoses(), firstPersonBody.WorldGunDelta(),
                                                      haveHolding ? &holdingHand : nullptr);
             firstPersonPresentation.PlaceStowedGuns(world, firstPersonBody, firstPersonBody.SplitPoses());

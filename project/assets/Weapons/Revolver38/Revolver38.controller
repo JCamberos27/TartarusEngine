@@ -1445,6 +1445,10 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_IdleToSprint.fbx",
               "clipGuid": "c9be01a6440f1d42"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_IdleToSprint.fbx",
+              "clipGuid": "9b10be8f854233ab"
             }
           },
           "name": "Jog IdleToSprint",
@@ -1476,6 +1480,10 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Sprint.fbx",
               "clipGuid": "af4b1ded39a734a4"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_Sprint.fbx",
+              "clipGuid": "fb3494f54234a12d"
             }
           },
           "name": "Jog Sprint",
@@ -1495,6 +1503,10 @@
             "arms": {
               "clip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_SprintToIdle.fbx",
               "clipGuid": "6132841c90f2d1e4"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/Revolver38/ThirdPerson/Revolver38_A_3P_SprintToIdle.fbx",
+              "clipGuid": "68342622c4314ee6"
             }
           },
           "name": "Jog SprintToIdle",

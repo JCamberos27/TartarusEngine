@@ -1431,6 +1431,10 @@
             "arms": {
               "clip": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_IdleToSprint.fbx",
               "clipGuid": "e9c31ac6116dfd06"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/AKS74U/ThirdPerson/AKS-74U_A_3P_IdleToSprint.fbx",
+              "clipGuid": "f74352523d622f93"
             }
           },
           "name": "Jog IdleToSprint",
@@ -1462,6 +1466,10 @@
             "arms": {
               "clip": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Sprint.fbx",
               "clipGuid": "3862c30a005b6f45"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/AKS74U/ThirdPerson/AKS-74U_A_3P_Sprint.fbx",
+              "clipGuid": "1ae31bca1a2d569e"
             }
           },
           "name": "Jog Sprint",
@@ -1481,6 +1489,10 @@
             "arms": {
               "clip": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_SprintToIdle.fbx",
               "clipGuid": "b1146b87d6885ed2"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/AKS74U/ThirdPerson/AKS-74U_A_3P_SprintToIdle.fbx",
+              "clipGuid": "a2e2fc83e78d3d43"
             }
           },
           "name": "Jog SprintToIdle",

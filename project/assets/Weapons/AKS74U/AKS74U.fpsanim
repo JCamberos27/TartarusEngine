@@ -2577,15 +2577,15 @@
     ]
   },
   "thirdPersonStow": {
-    "enabled": true,
+    "enabled": false,
     "bone": "spine_03",
     "position": [
       -0.042,
-      0.158,
+      0.06,
       -0.15
     ],
     "rotation": [
-      56.63,
+      45.0,
       90.0,
       180.0
     ],

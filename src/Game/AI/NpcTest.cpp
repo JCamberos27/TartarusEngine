@@ -43,7 +43,7 @@ constexpr ScenarioTraits kScenarios[] = {
     {"revolver", 116.0f, false, true, true}, {"blood", 44.0f, false, false, true},     {"decals", 52.0f, false, true, true},
     {"doors", 300.0f, false, true, true},    {"roam", 420.0f, false, true, true},      {"ragdoll", 240.0f, false, false, true},
     {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},   {"attach", 16.0f, false, true, true},
-    {"tpview", 23.0f, false, true, true},    {"decide", 19.0f, true, true, true},
+    {"tpview", 23.0f, false, true, true},    {"decide", 19.0f, true, true, true},    {"tpposes", 0.0f, false, true, true},
 };
 const ScenarioTraits& TraitsOf(const std::string& name) {
     static constexpr ScenarioTraits kNone{"", 0.0f, false, false, false};
@@ -85,6 +85,7 @@ NpcTest::NpcTest(const std::string& scenario) : m_Scenario(scenario.empty() ? "l
                         Env::Str(Env::Var::TestbedStart).c_str(), m_SkipLegs.size());
     }
     if (m_Scenario == "combos") m_Duration = CombosSeconds();
+    if (m_Scenario == "tpposes") m_Duration = TpPosesSeconds();
     if (m_Scenario == "mmview") m_Duration = MmViewSeconds();
     if (m_Scenario == "mmdb") m_Duration = MmDbSeconds();
     if (m_Scenario == "animreplay") AnimReplayStart(); // (sets m_Duration from the moment)
@@ -200,6 +201,7 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
     if (m_Scenario == "attach") AttachDrive(player, weapon, dt, wantYaw, wantPitch);
     if (m_Scenario == "tpview") TpViewDrive(player, weapon, dt, wantYaw, wantPitch);
     if (m_Scenario == "decide") DecideDrive(player, weapon, dt, wantYaw, wantPitch);
+    if (m_Scenario == "tpposes") TpPosesDrive(player, weapon, dt, wantYaw, wantPitch);
     if (m_Scenario == "revolver") {
         RevolverDrive(player, weapon, dt);
         wantYaw += m_RevLook.x;
@@ -216,10 +218,12 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
 
 NpcTest::~NpcTest() {
     if (m_LegsTrace) std::fclose(m_LegsTrace);
+    if (m_PosesTrace) std::fclose(m_PosesTrace);
 }
 
 void NpcTest::AfterPose(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& weapon, const Camera& cam, float dt) {
     if (m_Scenario == "combos") CombosPose(world, body, weapon, cam, dt);
+    if (m_Scenario == "tpposes") TpPosesPose(world, body, weapon);
     if ((m_Scenario == "testbed" || m_Scenario == "mmplayer") && !TraceDir().empty()) LegsTrace(world, body, dt);
 }
 
@@ -264,6 +268,10 @@ void NpcTest::After(World& world, NpcDirector& npcs, const PlayerVitals& vitals,
     const float now = npcs.Now();
     m_Time = now;
     m_Shot.clear();
+    if (m_Scenario == "tpposes") {
+        TpPosesAfter(player);
+        return;
+    }
     if (m_Scenario == "tpview" || m_Scenario == "decide") { // their own clock (m_FireHold): the director's stands still
         if (m_FireHold >= m_Duration && !m_Done) m_Done = true;
         return;

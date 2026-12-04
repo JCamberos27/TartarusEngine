@@ -65,6 +65,8 @@
     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     X(Decide, "TARTARUS_DECIDE", Str, "--npc-test decide: the take - 'ride' (first person, armed walk and jog), 'accel' (starts and stops) or 'catchup' (standing 180 flicks)") \
     X(DecideView, "TARTARUS_DECIDE_VIEW", Str, "--npc-test decide: 'tp' records the third-person view, else first person") \
+    X(PosesWeapon, "TARTARUS_POSES_WEAPON", Str, "--npc-test tpposes: the weapon - 'ak', '870' or 'rev'") \
+    X(PosesView, "TARTARUS_POSES_VIEW", Str, "--npc-test tpposes: 'fp' records the eye, else the third-person shoulder") \
     X(MmPoseDump, "TARTARUS_MM_POSE_DUMP", Str, "motion matching: when the database loads with a rig, write each frame's arm pose (upper arms out from the shoulder line, elbows bent; from FK on the rig) and its exclusions to this CSV") \
     X(TestbedLegs, "TARTARUS_TESTBED_LEGS", Str, "--npc-test testbed/mmplayer/mmstress: only the legs matching these comma-separated names (* wildcards), each from its part's last placement leg; checks naming a leg that didn't run are skipped") \
     X(TestbedStart, "TARTARUS_TESTBED_START", Str, "--npc-test testbed/mmplayer/mmstress: where legs start - 'canonical' (every leg from the fresh, settled body plus its one leg before) or 'leg=from;...' (from: leg names joined by +, or state:gait[,move=x/y][,view=deg][,secs=s]); only those legs run") \

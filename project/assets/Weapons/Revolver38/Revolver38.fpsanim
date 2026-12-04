@@ -1126,7 +1126,7 @@
     "releaseEnd": -70.0
   },
   "thirdPersonStow": {
-    "enabled": true,
+    "enabled": false,
     "bone": "pelvis",
     "position": [
       -0.19,
