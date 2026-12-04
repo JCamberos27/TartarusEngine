@@ -7,9 +7,7 @@ struct GLFWwindow;
 
 class Window {
 public:
-    // `seeThrough`: a per-pixel transparent framebuffer with the desktop blurred behind it (Black
-    // Glass's see-through window). Only a request: SeeThrough() says whether the OS granted it.
-    Window(int width, int height, const std::string& title, bool seeThrough = false);
+    Window(int width, int height, const std::string& title);
     ~Window();
 
     bool ShouldClose() const;
@@ -35,12 +33,6 @@ public:
     // Un-maximizes / un-minimizes to the normal rect. A KeepHidden window stays hidden and inactive.
     void Restore();
 
-    // #174 - replaces the window/taskbar icon with a PNG at runtime, for a built game whose
-    // product icon is not the one compiled into the exe's resources. Returns false (leaving
-    // the exe's own icon in place) when the file is missing or cannot be decoded; a built
-    // game should still run with the default icon rather than refuse to start.
-    bool SetIconFromFile(const std::string& pngPath);
-
     // #143: the window's restored ("normal") rect plus whether it is maximized, so the editor
     // can reopen where the user left it. Coordinates are OS workspace pixels on Windows
     // (GetWindowPlacement's own space, so a save/restore round-trip is exact); elsewhere they
@@ -62,9 +54,6 @@ public:
     // cursor is over the toolbar's empty area — that region acts as the drag handle
     // (double-click to maximize/restore). No-op off Windows.
     void SetTitleBarDragActive(bool active) { m_TitleBarDragActive = active; }
-    // #174 - a windowed built game has no editor toolbar to drag by: put the normal OS title bar
-    // back. (Fullscreen players keep the custom frame, which borderless fullscreen relies on.)
-    void UseStandardFrame();
     bool TitleBarDragActive() const { return m_TitleBarDragActive; }
 
     // Swap-interval control for the current GL context. mode: 0 = off, 1 = on (sync to
@@ -99,9 +88,6 @@ public:
     void SetFullscreen(bool fullscreen);
     void ToggleFullscreen() { SetFullscreen(!m_IsFullscreen); }
     bool IsFullscreen() const { return m_IsFullscreen; }
-    // True when the window was created see-through: whatever the frame leaves at alpha < 1 shows
-    // the blurred desktop behind the window.
-    bool SeeThrough() const { return m_SeeThrough; }
     // Connected monitor names, in glfwGetMonitors() order (for the Preferences picker).
     static std::vector<std::string> MonitorNames();
 
@@ -124,7 +110,6 @@ private:
 
     int m_VSyncMode = 1;
     bool m_IsFullscreen = false;
-    bool m_SeeThrough = false;
     FullscreenMode m_FsMode = FullscreenMode::Borderless;
     int m_FsMonitor = -1;
     FullscreenMode m_ActiveFsMode = FullscreenMode::Borderless; // how the current fullscreen was entered

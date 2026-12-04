@@ -1673,8 +1673,6 @@ std::vector<std::string> AnimatorControllerClipFiles(const AnimatorController& c
 
 void PrefetchAnimatorClips(World& world, AssetLibrary& assets) {
     // Twice a second is plenty: a controller or rig that appears is picked up well before Play is pressed.
-    static const bool s_Off = Env::Flag(Env::Var::NoAnimPrefetch); // A/B switch for timing runs
-    if (s_Off) return;
     static std::chrono::steady_clock::time_point s_Next;
     const auto now = std::chrono::steady_clock::now();
     if (now < s_Next) return;

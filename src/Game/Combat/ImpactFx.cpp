@@ -1,6 +1,5 @@
 #include "ImpactFx.h"
 
-#include "Audio/SurfaceLookup.h"
 #include "Components.h"
 #include "FxSprites.h"
 #include "GameModuleAPI.h" // RaycastHit, QueryFilter
@@ -9,19 +8,70 @@
 #include "World.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <vector>
 
 namespace {
-const SurfaceLookup& HoleSurfaces() {
-    static const SurfaceLookup lookup;
-    return lookup;
+std::string Lower(std::string s) {
+    for (char& c : s) c = (char)std::tolower((unsigned char)c);
+    return s;
+}
+
+struct SurfaceWords {
+    std::string Surface;
+    std::vector<std::string> Words; // lower case, trimmed
+};
+
+// kSurfaceTable ("surface=word,word;..."), parsed once.
+const std::vector<SurfaceWords>& HoleSurfaces() {
+    static const std::vector<SurfaceWords> entries = [] {
+        std::vector<SurfaceWords> out;
+        const std::string table = ImpactFx::kSurfaceTable;
+        size_t pos = 0;
+        while (pos < table.size()) {
+            size_t end = table.find(';', pos);
+            if (end == std::string::npos) end = table.size();
+            const std::string entry = table.substr(pos, end - pos);
+            pos = end + 1;
+            const size_t eq = entry.find('=');
+            if (eq == std::string::npos || eq == 0) continue;
+            SurfaceWords e;
+            e.Surface = entry.substr(0, eq);
+            size_t w = eq + 1;
+            while (w <= entry.size()) {
+                size_t we = entry.find(',', w);
+                if (we == std::string::npos) we = entry.size();
+                std::string word = Lower(entry.substr(w, we - w));
+                while (!word.empty() && word.front() == ' ') word.erase(word.begin());
+                while (!word.empty() && word.back() == ' ') word.pop_back();
+                if (!word.empty()) e.Words.push_back(std::move(word));
+                w = we + 1;
+            }
+            out.push_back(std::move(e));
+        }
+        return out;
+    }();
+    return entries;
 }
 } // namespace
 
-std::string ImpactFx::SurfaceFromName(const std::string& name) { return HoleSurfaces().FromName(kSurfaceTable, name, "concrete"); }
+std::string ImpactFx::SurfaceFromName(const std::string& name) {
+    const std::string hay = Lower(name);
+    for (const SurfaceWords& e : HoleSurfaces())
+        for (const std::string& word : e.Words)
+            if (hay.find(word) != std::string::npos) return e.Surface;
+    return "concrete";
+}
 
 std::string ImpactFx::SurfaceOf(const World& world, std::uint32_t entity) const {
-    return HoleSurfaces().FromEntity(world, entity, kSurfaceTable, "concrete");
+    const auto e = static_cast<entt::entity>(entity);
+    if (entity == 0xFFFFFFFFu || !world.Registry.valid(e)) return "concrete";
+    std::string name;
+    if (const auto* c = world.Registry.try_get<ColliderComponent>(e)) name += c->Material + " ";
+    if (const auto* t = world.Registry.try_get<TagComponent>(e)) name += t->Tag + " ";
+    if (const auto* n = world.Registry.try_get<NameComponent>(e)) name += n->Name;
+    return SurfaceFromName(name);
 }
 
 bool ImpactFx::IsStatic(const World& world, std::uint32_t entity) {

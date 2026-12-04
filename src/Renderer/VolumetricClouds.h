@@ -46,7 +46,7 @@ public:
     VolumetricClouds(const VolumetricClouds&) = delete;
     VolumetricClouds& operator=(const VolumetricClouds&) = delete;
 
-    // Advances the wind (weather drift, shape evolution, cirrus) by dt seconds.
+    // Advances the wind (weather drift, shape evolution) by dt seconds.
     void Tick(const SkySettings& s, float dt);
 
     // Uploads the cloud uniform block and binds it at binding 3. Needs the lighting resolved
@@ -96,6 +96,5 @@ private:
 
     glm::vec2 m_WeatherOffset{0.0f}; // km
     glm::vec2 m_ShapeOffset{0.0f};   // km
-    glm::vec2 m_CirrusOffset{0.0f};  // km
     glm::vec4 m_ShadowParams{0.0f};
 };

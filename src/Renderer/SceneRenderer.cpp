@@ -10,12 +10,9 @@
 
 #include "World.h"
 #include "Components.h"
-#include "Sky.h"
 #include "SkyAtmosphere.h"
 #include "VolumetricFog.h"
-#include "PuddleSsr.h"
 #include "Shader.h"
-#include "Cubemap.h"
 #include "CascadedShadowMap.h"
 #include "SpotShadowMap.h"
 #include "PointShadowMap.h"
@@ -26,7 +23,6 @@
 #include "ClusterGrid.h"
 #include "DecalSystem.h"
 #include "HdrTarget.h"
-#include "OpaqueColorCopy.h"
 #include "Ssao.h"
 #include "SkinHideBuffer.h"
 #include "Model.h"
@@ -39,17 +35,13 @@
 #include "ProjectSettings.h"
 #include "Camera.h"    // MakePerspective — the view-model sub-pass's one projection switch
 #include "ParticleRenderer.h"
-#include "BloodRenderer.h"
-#include "FurRenderer.h"
 #include "GrassRenderer.h"
 #include "ImpostorRenderer.h"
 #include "FxSpriteRenderer.h"
-#include "WorldText.h"
 #include "GLStateCache.h"
 #include "HiZCuller.h"
 #include "gl.h"
 #include "Core/Profiler.h"
-#include "Core/Env.h"
 #include "TimeService.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -105,17 +97,15 @@ FrameState SceneRenderer::GatherFrameState(World& world, const RenderFrameContex
         fs.clusterNearZ = std::abs(ctx.Proj[3][2] / (ctx.Proj[2][2] - 1.0f));
         fs.clusterFarZ  = std::abs(ctx.Proj[3][2] / (ctx.Proj[2][2] + 1.0f));
     }
-    fs.fogOn = !in.postFxOff;
-    fs.volOn = fs.fogOn && !ctx.ProbeCapture && VolumetricFog::WantedFor(world, ctx, fs.vp);
+    fs.volOn = !in.postFxOff && !ctx.ProbeCapture && VolumetricFog::WantedFor(world, ctx, fs.vp);
     return fs;
 }
 
 SceneRenderer::SceneRenderer()
-    : m_Volumetrics(std::make_unique<VolumetricFog>()), m_Ssr(std::make_unique<PuddleSsr>()),
-      m_Scratch(std::make_unique<SceneViewScratch>()) {}
+    : m_Volumetrics(std::make_unique<VolumetricFog>()), m_Scratch(std::make_unique<SceneViewScratch>()) {}
 SceneRenderer::~SceneRenderer() = default;
 
-void SceneRenderer::WarmUpVolumetrics() { m_Volumetrics->WarmUp(); m_Ssr->WarmUp(); }
+void SceneRenderer::WarmUpVolumetrics() { m_Volumetrics->WarmUp(); }
 
 namespace {
 // What GatherVisible needs of each renderable, read from the registry once per frame instead of once per view and
@@ -884,15 +874,6 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
     program.SetMat4("uProj", ctx.Proj);
     program.SetVec3("uViewPos", ctx.ViewPos);
     program.SetInt("uDebugView", ctx.DebugView); // #236 R2 scene-view debug modes
-    // TAA motion vectors (TemporalAA.h) and rain wetness (ModelFragment.glsl ApplyWetness).
-    program.SetInt("uTaaVelocity", ctx.TaaVelocity ? 1 : 0);
-    if (ctx.TaaVelocity) {
-        program.SetMat4("uPrevViewProj", ctx.TaaPrevViewProj);
-        program.SetVec2("uTaaJitter", ctx.TaaJitterNdc);
-    }
-    program.SetFloat("uWetness", fs.world ? fs.world->Render.Wetness : 0.0f);
-    program.SetFloat("uPuddleAmount", fs.world ? fs.world->Render.PuddleAmount : 0.0f);
-    program.SetFloat("uPuddleScale", fs.world ? fs.world->Render.PuddleScale : 4.0f);
 
     // Cascaded-shadow uniforms + the depth array on unit 8 (material maps use 1..7).
     program.SetInt("uShadowEnabled", fs.sunShadowsOn ? 1 : 0);
@@ -946,11 +927,9 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
         program.SetFloatArray("uPointShadowBias[0]",       fs.pointCountForView, in.pointShadowBias);
         program.SetFloatArray("uPointShadowNormalBias[0]", fs.pointCountForView, in.pointShadowNormalBias);
         // S2: the PCF radius in cube texels per slot (PointShadowMap::KernelTexels), 0 = the hard single compare.
-        // TARTARUS_EXP_POINT_PCF_OFF: every slot hard (the tent PCF's cost, A/B only).
-        static const bool pcfOff = Env::Flag(Env::Var::ExpPointPcfOff);
         std::array<float, PointShadowMap::kMaxPoints> kernel{};
         for (int i = 0; i < fs.pointCountForView && i < PointShadowMap::kMaxPoints; ++i)
-            kernel[i] = in.pointShadowSoftness && !pcfOff ? PointShadowMap::KernelTexels(in.pointShadowSoftness[i]) : 0.0f;
+            kernel[i] = in.pointShadowSoftness ? PointShadowMap::KernelTexels(in.pointShadowSoftness[i]) : 0.0f;
         program.SetFloatArray("uPointShadowSoftness[0]",   fs.pointCountForView, kernel.data());
         program.SetFloatArray("uPointShadowWeight[0]",     fs.pointCountForView, ShadowWeightsOrFull(in.pointShadowWeight));
     }
@@ -975,21 +954,6 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
         SkyAtmosphere::SetDisabledUniforms(program);
     // Froxel volumetric fog (unit 27): this view's volume, built in RenderScene, or off.
     m_Volumetrics->SetProgramUniforms(program, ctx.TxHdr, fs.volOn);
-
-    // #162 - fog.
-    program.SetInt("uFogMode", fs.fogOn && fs.world && fs.world->Render.FogEnabled ? std::clamp(fs.world->Render.FogMode, 1, 3) : 0);
-    if (fs.fogOn && fs.world && fs.world->Render.FogEnabled) {
-        const World& w = *fs.world;
-        {
-            program.SetVec3("uFogColor", glm::max(w.Render.FogColor, glm::vec3(0.0f)));
-            program.SetFloat("uFogDensity", std::max(w.Render.FogDensity, 0.0f));
-            program.SetFloat("uFogStart", w.Render.FogStart);
-            program.SetFloat("uFogEnd", w.Render.FogEnd);
-            program.SetFloat("uFogHeightFalloff", std::max(w.Render.FogHeightFalloff, 0.0f));
-            program.SetFloat("uFogBaseHeight", w.Render.FogBaseHeight);
-        }
-    }
-    program.SetInt("uSsrEnabled", fs.ssrTex ? 1 : 0);
 
     // PR14: nearest 2 reflection probes for parallax box projection — no-op (uProbeCount=0 or the
     // uniforms absent) when the shader lacks the _REFLECTION_PROBES keyword / the scene has none.
@@ -1051,12 +1015,10 @@ void SceneRenderer::BindFrameResources(const FrameState& fs) const {
     // sampler is never backed by texture 0 either.
     glBindTextureUnit(15, fs.ssaoOn ? ctx.SsaoSrc->OcclusionTexture() : DefaultTextures::White());
 
-    // Captured room probes (ReflectionProbeCapture) on unit 26, the puddle SSR (PuddleSsr) on unit 29: units 1-7 and
-    // 16-20 are material maps (ShaderAsset::BuildBindings) - a 2D map and the cube array sharing a unit made draws
-    // fail, and the SSR read a material's white default. Never texture 0 either.
+    // Captured room probes (ReflectionProbeCapture) on unit 26: units 1-7 and 16-20 are material maps
+    // (ShaderAsset::BuildBindings) - a 2D map and the cube array sharing a unit made draws fail. Never texture 0 either.
     const unsigned int probeTex = in.probeArray->CubeArray();
     glBindTextureUnit(26, probeTex ? probeTex : DefaultTextures::BlackCubeArray());
-    glBindTextureUnit(29, fs.ssrTex ? fs.ssrTex : DefaultTextures::Black());
     m_Volumetrics->BindTexture(ctx.TxHdr, fs.volOn); // unit 27
     if (in.giVolumes && !ctx.Unlit) in.giVolumes->BindResources(); // unit 28 + UBO binding 4
     else glBindTextureUnit(28, DefaultTextures::Volume());
@@ -1064,8 +1026,8 @@ void SceneRenderer::BindFrameResources(const FrameState& fs) const {
     else SkyAtmosphere::BindDisabledTextures();
 
     // The light SSBO (binding 0) is built once per frame by main.cpp: just (re)bind it. Then the cluster lists, and
-    // the clustered decals: their list (SSBO 11) and texture arrays on units 22-25 (the blood stains and bullet holes
-    // among them, and the blood splats' maps). The FX sprites bind their own arrays over 22-24 after the opaque and
+    // the clustered decals: their list (SSBO 11) and texture arrays on units 22-25 (the bullet holes among them). The
+    // FX sprites bind their own arrays over 22-24 after the opaque and
     // transparent passes; every program that draws after them comes through here.
     in.lightBuffer->Bind(0);
     if (fs.clusterOn) in.clusterGrid->BindForShading();
@@ -1076,8 +1038,6 @@ void SceneRenderer::BindFrameResources(const FrameState& fs) const {
 void SceneRenderer::WarmEffects(const World& world) {
     SceneParticles()->WarmUp(world);
     FxSpriteRenderer::Get().WarmUp();
-    BloodRenderer::Get().WarmUp();
-    WorldTextRenderer::Get().WarmUp();
     GrassRenderer::Get().WarmUp();
     ImpostorRenderer::Get().WarmUp();
 }

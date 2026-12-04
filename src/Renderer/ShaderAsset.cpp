@@ -378,9 +378,8 @@ static_assert(SkyAtmosphere::kAerialUnit == TextureUnits::Aerial && SkyAtmospher
 void ShaderAsset::BuildBindings() {
     m_Bindings.clear();
     // Material texture units (TextureUnits.h): 1..7, then 16..20, then 37 and up. 0 is the depth-prepass
-    // albedo, 8-15 and 21-31 the engine's frame state, decals and sky, 32-36 puddle SSR's compute pass and
-    // the cover layer. #207 opened 16+ for the Standard shader's clear-coat / thickness maps (#206), and
-    // Standard / StandardAdvanced use exactly 1-7 and 16-20. GL units are one pool of
+    // albedo, 8-15 and 21-31 the engine's frame state, decals and sky, 34-36 the cover
+    // layer. #207 opened 16+ for the Standard shader's thickness maps (#206), and Standard uses exactly 1-7 and 16-20. GL units are one pool of
     // GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS (>= 96 on GL 4.3+); GL_MAX_TEXTURE_IMAGE_UNITS only caps how many
     // samplers one fragment stage reads, so units past 31 are fine and nothing has to share a unit any more.
     static int s_MaxUnits = 0, s_MaxExtended = 0;
@@ -393,9 +392,6 @@ void ShaderAsset::BuildBindings() {
     }
     int unit = TextureUnits::MaterialFirst;
     for (int i = 0; i < (int)m_Props.size(); ++i) {
-        // Shell fur is FurRenderer's to bind: the surface program reads none of it, and the mask would take a
-        // material texture unit the Standard shaders have no room for.
-        if (MaterialAsset::IsFurProp(m_Props[i].Name)) continue;
         PropertyBinding b;
         b.Type      = m_Props[i].Type;
         b.PropIndex = i;
@@ -430,8 +426,7 @@ void ShaderAsset::BuildBindings() {
 }
 
 bool ShaderAsset::IsBuiltinKeyword(const std::string& k) {
-    return k == "_CLEARCOAT" || k == "_ANISO" || k == "_SHEEN" || k == "_SUBSURFACE" ||
-           k == "_TRANSMISSION" || k == "_REFLECTION_PROBES" || k == "_COVER";
+    return k == "_ANISO" || k == "_SUBSURFACE" || k == "_REFLECTION_PROBES" || k == "_COVER";
 }
 
 bool ShaderAsset::CollectSourceFiles(std::vector<std::string>& files, std::string& problem) const {
@@ -526,7 +521,7 @@ void ShaderAsset::CompileVariant(ShaderVariantKey key) {
         else
             m_Variants[key] = std::make_unique<Shader>(vertSrc, fragSrc, debugName.c_str());
         // A material shader on ModelVertex.glsl reads its transforms per instance; one whose fragment stage reads
-        // uModel itself (RedDot's projection) would see only the batch's first copy, so it draws one by one.
+        // uModel itself would see only the batch's first copy, so it draws one by one.
         if (m_Variants[key] && !fragSrc.empty())
             m_Variants[key]->SetInstancing(vertSrc.find("uInstanced") != std::string::npos &&
                                            fragSrc.find("uModel") == std::string::npos);

@@ -3,9 +3,8 @@
 #include <string>
 
 #include "App/LaunchOptions.h"
-#include "PlayerConfig.h"
 
-// The engine's run, from the parsed command line to the process exit code: scratch profiles and crash tests, the paths,
+// The engine's run, from the parsed command line to the process exit code: scratch profiles, the paths,
 // the window and GL context, the scene and editor, the frame loop and shutdown. main() builds one and calls Run().
 class Application {
 public:
@@ -22,7 +21,5 @@ private:
 
     const LaunchOptions& m_Opt;
     const char* m_Argv0 = nullptr;
-    bool m_Headless = false;     // --smoke-test / --editor-tests: no splash, no modal dialogs
-    bool m_PlayerMode = false;   // a player.json next to the exe: this is the built game
-    PlayerConfig m_PlayerCfg;
+    bool m_Headless = false;     // --smoke-test / --editor-tests: no modal dialogs
 };

@@ -124,7 +124,7 @@ public:
     const std::vector<ShaderProperty>& Properties() const { return m_Props; }
     const std::vector<std::string>&    Keywords()   const { return m_Keywords; }
     // #104 — whether a keyword is driven by the engine from the material's own settings (the
-    // Standard lobes: _CLEARCOAT, _ANISO, ...) rather than toggled by the user. Anything else a
+    // Standard lobes: _ANISO, _SUBSURFACE, ...) rather than toggled by the user. Anything else a
     // shader declares is a custom keyword, switched per material (MaterialAsset::Keywords).
     static bool IsBuiltinKeyword(const std::string& keyword);
     const std::string&                 Path()       const { return m_Path; }

@@ -71,7 +71,7 @@ std::size_t RingFit(std::size_t capacity, std::size_t head, std::size_t tail, bo
 // renderers' per-frame instance / chunk uploads. Created on the first Take; lives (mapped) for the program's run.
 class MappedRing {
 public:
-    MappedRing(std::size_t bytes, const char* name, std::uint64_t safeFrames = 16) : m_Bytes(bytes), m_Name(name), m_SafeFrames(safeFrames) {}
+    MappedRing(std::size_t bytes, std::uint64_t safeFrames = 16) : m_Bytes(bytes), m_SafeFrames(safeFrames) {}
     MappedRing(const MappedRing&) = delete;
     MappedRing& operator=(const MappedRing&) = delete;
     // The offset of a `size`-byte span (256-aligned, so it binds as an SSBO range), or ~0 when the ring can't take it
@@ -83,7 +83,6 @@ public:
 private:
     struct Span { std::size_t Start; std::uint64_t Frame; };
     std::size_t m_Bytes;
-    const char* m_Name;
     std::uint64_t m_SafeFrames;
     unsigned m_Buffer = 0;
     unsigned char* m_Base = nullptr;

@@ -1,12 +1,9 @@
 #include "UnitTestSupport.h"
 #include "WeaponPrefab.h"
 #include "FirstPersonAnimation.h"
-#include "ProjectComponentMigration.h"
 #include "GameFrames.h"
 #include "../Game/WeaponRules.h"
 #include "WeaponAttachments.h"
-#include "MaterialAsset.h"
-#include "ShaderLibrary.h"
 #include "ComponentRegistry.h"
 #include "SceneReferences.h"
 #include "Core/Paths.h"
@@ -46,15 +43,8 @@ void TestSceneReferences() {
     CHECK(SceneReferencePath(world,muzzle,flash)==std::optional<std::string>("Muzzle Flash"));
     CHECK(ResolveSceneReference(world,muzzle,"Muzzle Flash")==flash);
     CHECK(ResolveSceneReference(world,muzzle,"")==entt::null);
-    CHECK(AcceptsSceneReference(world,muzzle,flash,"Particle System",true));
-    CHECK(!AcceptsSceneReference(world,muzzle,muzzle,"Particle System",true));
-    CHECK(AcceptsSceneReference(world,muzzle,muzzle,"Transform",true));
     CHECK(SceneReferencePath(world,muzzle,muzzle)==std::optional<std::string>("."));
-    CHECK(!AcceptsSceneReference(world,muzzle,optic,"Transform",true));
-    CHECK(AcceptsSceneReference(world,muzzle,optic,"Transform",false));
     CHECK(SceneReferencePath(world,muzzle,optic)==std::optional<std::string>("../Optic"));
-    const auto unrelated=world.CreateEmptyEntity({}, {}, {1,1,1}, "Other weapon");
-    CHECK(!AcceptsSceneReference(world,muzzle,unrelated,"Transform",false));
     // Resolve the saved reference in another instance, with different entity IDs.
     const auto clone=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Attachment");
     const auto cloneFlash=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Flash");
@@ -161,11 +151,10 @@ void TestWeaponPrefabsAndComponents() {
             const glm::vec3 selectedAim(attachmentPose[3]);
             CHECK(attachments.ReferenceOpticPose(world,particleRoot,attachmentPose));
             CHECK(glm::length(glm::vec3(attachmentPose[3])-selectedAim)<.01f);
-            // The PBS-4 on: it hides the booster it replaces, cuts the flash and fires the suppressed profile.
+            // The PBS-4 on: it hides the booster it replaces and cuts the flash.
             attachments.Load(world,particleRoot,{{1,0,0}});
             CHECK((attachments.HiddenWeaponNodes()==std::vector<std::string>{"booster"}));
             CHECK(attachments.Selected(Gameplay::AttachmentKind::Muzzle)->FlashScale<.5f);
-            CHECK(attachments.Selected(Gameplay::AttachmentKind::Muzzle)->FiringSoundProfile=="ak_suppressed");
             attachments.Load(world,particleRoot,{{0,0,0}}); // back to the stock parts
         }
         for (auto emitter : emitters) {
@@ -194,7 +183,7 @@ void TestWeaponPrefabsAndComponents() {
         Gameplay::WeaponAttachments attachments; attachments.Load(world,root);
         CHECK(attachments.Count(Gameplay::AttachmentKind::Muzzle)==2);
         const auto* stock=attachments.Selected(Gameplay::AttachmentKind::Muzzle);
-        CHECK(stock && stock->FiringSoundProfile=="revolver38");
+        CHECK(stock != nullptr);
         bool lodGroup=false;
         for(auto lod:world.Registry.view<LODGroupComponent>()) {
             for(auto p=lod; world.Registry.valid(p); ) {
@@ -205,7 +194,7 @@ void TestWeaponPrefabsAndComponents() {
         CHECK(lodGroup); // (the runtime copy keeps the attachment's LOD Group, or every level would draw at once)
         attachments.Load(world,root,{{1,-1,-1}});
         const auto* can=attachments.Selected(Gameplay::AttachmentKind::Muzzle);
-        CHECK(can && can->FiringSoundProfile=="revolver38_suppressed");
+        CHECK(can != nullptr);
         glm::mat4 muzzlePose(1);
         CHECK(attachments.Pose(world,root,Gameplay::AttachmentKind::Muzzle,muzzlePose));
         CHECK(std::abs(muzzlePose[3].z-.2262f)<.002f && std::abs(muzzlePose[3].y-.0464f)<.002f); // the can's tip, on the bore
@@ -216,61 +205,6 @@ void TestWeaponPrefabsAndComponents() {
         }
         CHECK(owned==4 && gapFlash);
         world.DestroyEntityAndChildren(root);
-    }
-}
-void TestScriptDefinitionConversion() {
-    using Json=nlohmann::json;
-    using namespace Gameplay;
-    bool registered=false;
-    for(const auto& component:ComponentRegistry::All())registered|=std::string(component.Meta.Name)=="Weapon Definition";
-    CHECK(registered);
-    const std::string guid="123456789abcdef0";
-    const Json weaponFields={{"Description","Authored description"},{"AnimationSet",{{"path","old.fpsanim"},{"pathGuid",guid}}},
-        {"LightColor",{{"X",.2},{"Y",.4},{"Z",.6}}},{"LightIntensity",27},{"FlameGlow",99},{"Smoke",false},{"Magazine",6},{"Reload",1}};
-    Json node={{"id",0},{"name","Legacy weapon"},
-        {"C# Script",{{"Class","Tartarus.Gameplay.Bob"},{"Fields JSON","{\"Height\":0.75}"},
-            {"Scripts",Json::array({
-                {{"id",9},{"class","Tartarus.Gameplay.OpticAttachment"},{"fields",{{"AimPoint","Sight"},{"AimBlendTime",.3}}},{"enabled",true}},
-                {{"id",10},{"class","Tartarus.Gameplay.GripAttachment"},{"fields",Json::object()},{"enabled",false}},
-                {{"id",11},{"class","Tartarus.Gameplay.WeaponDefinition"},{"fields",weaponFields},{"enabled",true}},
-                {{"id",12},{"class","Tartarus.Gameplay.Unrelated"},{"fields",Json::object()},{"enabled",true}}}).dump()},
-            {"Next Script ID",13}}}};
-    CHECK(ConvertScriptDefinitions(node));CHECK(!ConvertScriptDefinitions(node));
-    // Ordinary scripts stay where they were; only the definitions leave the C# component.
-    const auto& script=node.at("C# Script");
-    CHECK(script.at("Class")=="Tartarus.Gameplay.Bob" && script.at("Fields JSON")=="{\"Height\":0.75}");
-    const auto extra=Json::parse(script.at("Scripts").get<std::string>());
-    CHECK(extra.size()==1 && extra[0].at("id")==12);
-    const auto& weapon=node.at("Weapon Definition");
-    CHECK(weapon.at("Description")=="Authored description" && weapon.at("Animation Set").at("pathGuid")==guid);
-    CHECK(weapon.at("Light Color")==Json::array({.2,.4,.6}) && weapon.at("Light Intensity")==27 && weapon.at("Smoke")==false);
-    CHECK(node.at("Optic Attachment").at("Aim Point")=="Sight" && node.at("Grip Attachment").at("Enabled")==false);
-    // Older snapshots convert on read and save as native components.
-    Json legacy=node;legacy.erase("Weapon Definition");legacy.erase("Optic Attachment");legacy.erase("Grip Attachment");
-    legacy["C# Script"]["Scripts"]=Json::array({{{"id",11},{"class","Tartarus.Gameplay.WeaponDefinition"},{"fields",weaponFields},{"enabled",true}}}).dump();
-    World world;AssetLibrary assets;
-    CHECK(SceneSerializer::LoadFromString(world,assets,Json{{"formatVersion",4},{"empties",Json::array({legacy})}}.dump()));
-    auto loaded=world.Registry.view<WeaponDefinitionComponent>();
-    CHECK(loaded.begin()!=loaded.end());
-    if(loaded.begin()!=loaded.end()) {
-        const auto& w=loaded.get<WeaponDefinitionComponent>(loaded.front());
-        CHECK(w.Description=="Authored description" && w.AnimationSet=="old.fpsanim" && w.Muzzle.LightIntensity==27 && !w.Muzzle.Smoke);
-        CHECK(std::abs(w.Muzzle.LightColor.y-.4f)<1e-6f && w.Gameplay.Magazine==6 && w.Gameplay.Reload==FirstPersonWeaponGameplay::ReloadMode::PerRound);
-    }
-    const auto saved=Json::parse(SceneSerializer::SaveToString(world));
-    CHECK(saved.at("empties").at(0).at("Weapon Definition").at("Description")=="Authored description");
-    CHECK(!saved.at("empties").at(0).contains("C# Script")); // the leftover C# behaviour has no runtime any more
-    FirstPersonWeaponGameplay weaponStats;
-    std::string statsError;
-    if(std::filesystem::exists(ProjectPaths::Resolve("assets/Weapons/Remington870/Remington870.prefab"))) {
-        CHECK(ResolveWeaponGameplay("assets/Weapons/Remington870/Remington870.prefab",weaponStats,statsError));
-        CHECK(weaponStats.Magazine==6 && weaponStats.Pellets==8 && weaponStats.Reload==FirstPersonWeaponGameplay::ReloadMode::PerRound);
-        CHECK(weaponStats.Caliber=="12 Gauge");
-        // The F11 Volkov 5.45x39 box refills the AK by this.
-        CHECK(ResolveWeaponGameplay("assets/Weapons/AKS74U/AKS74U.prefab",weaponStats,statsError) && weaponStats.Caliber=="5.45x39");
-        FirstPersonAnimationSet animation;
-        CHECK(FirstPersonAnimationSet::LoadFile(ProjectPaths::Resolve("assets/Weapons/Remington870/Remington870.fpsanim"),animation,&statsError));
-        CHECK(!nlohmann::json::parse(animation.ToJsonString()).contains("gameplay"));
     }
 }
 void TestWeaponPrefabParticles() {
@@ -319,9 +253,9 @@ void TestWeaponAttachments() {
         auto e=world.CreateEmptyEntity(position,{0,0,0},{1,1,1},name);
         world.AttachChildRaw(e,parent); return e;
     };
-    auto muzzleAttachment=[&](entt::entity owner,const char* sounds,const char* profile) {
+    auto muzzleAttachment=[&](entt::entity owner,float flashScale) {
         auto& m=world.Registry.emplace<MuzzleAttachmentComponent>(owner);
-        m.MuzzleTransform="Flash"; m.MuzzleFlash="Flash"; m.FiringSounds=sounds; m.FiringSoundProfile=profile;
+        m.MuzzleTransform="Flash"; m.MuzzleFlash="Flash"; m.FlashScale=flashScale;
     };
     auto opticAttachment=[&](entt::entity owner,bool reference) -> OpticAttachmentComponent& {
         auto& o=world.Registry.emplace<OpticAttachmentComponent>(owner);
@@ -331,8 +265,8 @@ void TestWeaponAttachments() {
     auto flash=child(muzzle,"Flash",{0,0,-.7f}), otherFlash=child(otherMuzzle,"Flash",{0,0,-.9f});
     world.Registry.emplace<ParticleSystemComponent>(flash);
     world.Registry.emplace<ParticleSystemComponent>(otherFlash);
-    muzzleAttachment(muzzle,"","ak");
-    muzzleAttachment(otherMuzzle,"quiet1.wav;quiet2.wav","");
+    muzzleAttachment(muzzle,1.0f);
+    muzzleAttachment(otherMuzzle,0.25f);
     world.Registry.emplace<DeactivatedTag>(otherMuzzle);
     auto grip=child(root,"Grip"); world.Registry.emplace<GripAttachmentComponent>(grip);
     auto irons=child(root,"Irons"), optic=child(root,"Red dot");
@@ -355,11 +289,11 @@ void TestWeaponAttachments() {
     // A slot's saved selection (Load's `preferred`) picks those and switches the rest off.
     const std::array<int,3> first=attachments.Indices();
     attachments.Load(world,root,{{1-first[0],-1,1-first[2]}});
-    CHECK(attachments.Selected(AttachmentKind::Muzzle)->FiringSounds=="quiet1.wav;quiet2.wav");
+    CHECK(attachments.Selected(AttachmentKind::Muzzle)->FlashScale==0.25f);
     CHECK(!attachments.OwnsEmitter(world,flash) && attachments.OwnsEmitter(world,otherFlash));
     CHECK(world.Registry.all_of<InactiveTag>(optic) && !world.Registry.all_of<InactiveTag>(irons));
     attachments.Load(world,root,first);
-    CHECK(attachments.Selected(AttachmentKind::Muzzle)->FiringSoundProfile=="ak");
+    CHECK(attachments.Selected(AttachmentKind::Muzzle)->FlashScale==1.0f);
     CHECK(attachments.Indices()==first);
     CHECK(attachments.Selected(AttachmentKind::Optic)->Entity==optic);
     const auto saved=SceneSerializer::SaveEntitiesToString(world,{root});
@@ -392,52 +326,11 @@ void TestWeaponAttachments() {
     for(auto e:created) if(const auto* g=clone2.Registry.try_get<GripAttachmentComponent>(e)) sawHide|=g->HideWeaponNodes=="handguard_lower";
     CHECK(sawHide);
 }
-
-void TestMaterialShaderSelection() {
-    // Descriptor parsing and property preservation do not require a GL context.
-    wchar_t executable[32768]{}; GetModuleFileNameW(nullptr,executable,32768);
-    ShaderLibrary::Init((std::filesystem::path(executable).parent_path()/"assets/shaders").u8string());
-    AssetLibrary assets; MaterialAsset material;
-    material.Mat.BaseColor={.2f,.4f,.6f}; material.Mat.Roughness=.65f;
-    CHECK(material.SetShader("engine://RedDot.shader",assets));
-    CHECK(material.RenderQueue==MaterialAsset::Queue::Transparent && material.QueueIndex==3000);
-    CHECK(material.Mat.ExtraProps.at("_ReticleBrightness").F==5);
-    CHECK(material.Mat.ExtraProps.at("_BlurSamples").I==8);
-    CHECK(!material.Mat.ExtraProps.at("_UseTextureColor").B);
-    material.Mat.ExtraProps.at("_ReticleBrightness").F=7;
-    CHECK(material.SetShader("",assets));
-    CHECK(material.ShaderPath=="engine://Standard.shader" && material.RenderQueue==MaterialAsset::Queue::Opaque);
-    CHECK(material.SetShader("engine://RedDot.shader",assets));
-    CHECK(material.Mat.ExtraProps.at("_ReticleBrightness").F==7);
-    CHECK(material.Mat.BaseColor==glm::vec3(.2f,.4f,.6f) && material.Mat.Roughness==.65f);
-    CHECK(!material.SetShader("engine://MissingShader.shader",assets));
-    CHECK(material.ShaderPath=="engine://RedDot.shader");
-}
-
 void TestProjectWeaponLoadout(){
     using namespace Gameplay;
     int ammo[2]={3,7};WeaponLoadoutFrame loadout;loadout.Operation=3;loadout.Count=2;loadout.SlotAmmo=reinterpret_cast<std::uintptr_t>(ammo);loadout.Active=1;loadout.Magazine=30;loadout.CycleWait=2;WeaponRules::UpdateLoadout(loadout);CHECK(ammo[0]==-1 && ammo[1]==-1 && loadout.Ammo==30 && loadout.Chambered && loadout.CycleWait==0);
     loadout.Operation=0;loadout.Slot=0;loadout.Pending=-1;loadout.Value=1;loadout.Equipped=1;WeaponRules::UpdateLoadout(loadout);CHECK(loadout.Pending==1 && !loadout.Equipped && loadout.Commands==12);
     loadout.Operation=2;loadout.Requested=0;loadout.Burst=3;WeaponRules::UpdateLoadout(loadout);CHECK(loadout.Pending==-1 && loadout.Burst==0 && loadout.Commands==6);
-}
-void TestLightFlickerMigration() {
-    using namespace Gameplay;using Json=nlohmann::json;
-    // The C# LightFlicker script became the native Light Flicker component.
-    Json node={{"id",0},{"name","Tube"},{"C# Script",{{"Class","Tartarus.Gameplay.LightFlicker"},{"Source","assets/Scripts/LightFlicker.cs"},
-        {"Fields JSON",R"({"Mode":2,"MinInterval":0.5,"Depth":0.25,"Seed":4})"},{"Enabled",true},{"Scripts","[]"}}}};
-    Json converted=node;
-    CHECK(ConvertScriptDefinitions(converted));CHECK(!converted.contains("C# Script"));
-    const auto& block=converted.at("Light Flicker");
-    CHECK(block.at("Mode")==2 && block.at("Min Interval")==0.5 && block.at("Depth")==0.25 && block.at("Seed")==4);
-    World world;AssetLibrary assets;
-    CHECK(SceneSerializer::LoadFromString(world,assets,Json{{"formatVersion",4},{"empties",Json::array({node})}}.dump()));
-    auto flickers=world.Registry.view<LightFlickerComponent>();CHECK(flickers.size()==1);
-    if(flickers.size()==1) {
-        const auto& f=flickers.get<LightFlickerComponent>(flickers.front());
-        CHECK(f.Mode==2 && f.MinInterval==.5f && f.MaxInterval==15.0f && f.Depth==.25f && f.Seed==4);
-    }
-    const auto saved=SceneSerializer::SaveToString(world);
-    CHECK(saved.find("Light Flicker")!=std::string::npos && saved.find("C# Script")==std::string::npos);
 }
 }
 // The host calls a loaded game module's weapon/body rules only when the module was built against
@@ -544,12 +437,9 @@ void RegisterGameplayTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Scene: a non-finite float field saves and loads",TestSceneNonFiniteFloat);
     tests.emplace_back("Game module weapon/body rules dispatch",TestGameRulesDispatch);
     tests.emplace_back("Native weapon loadout rules",TestProjectWeaponLoadout);
-    tests.emplace_back("LightFlicker script becomes the native Light Flicker",TestLightFlickerMigration);
     tests.emplace_back("Prefab-relative draggable script references",TestSceneReferences);
     tests.emplace_back("Native weapon rules, fire modes and pump",TestNativeWeaponRules);
     tests.emplace_back("Weapon prefabs, attachments and component round trip",TestWeaponPrefabsAndComponents);
-    tests.emplace_back("C# definition slots convert to native components",TestScriptDefinitionConversion);
     tests.emplace_back("Weapon prefab particle systems",TestWeaponPrefabParticles);
     tests.emplace_back("Weapon attachment selection, poses and world clone",TestWeaponAttachments);
-    tests.emplace_back("Material shader selection and red-dot defaults",TestMaterialShaderSelection);
 }

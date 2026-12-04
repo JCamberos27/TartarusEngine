@@ -1,6 +1,5 @@
 #include "GpuScene.h"
 #include "SceneRenderer.h"
-#include "GpuMemTrack.h"
 #include "InstanceBatch.h"
 #include "gl.h"
 #include "World.h"
@@ -235,7 +234,6 @@ bool GpuScene::EnsureCapacity(std::uint32_t count) {
     m_Bounds = buffers[1];
     m_Capacity = cap;
     m_GpuStale = true; // a new store: everything goes up
-    GpuMemTrack::Set("GpuScene xforms + bounds", (std::size_t)cap * (kXformBytes + kBoundsBytes));
     return true;
 }
 
@@ -308,7 +306,6 @@ bool GpuScene::UploadObjectState() {
         m_StateBuffer = buffer;
         m_StateCapacity = cap;
         whole = true; // a new store: everything goes up
-        GpuMemTrack::Set("GpuScene object state", (std::size_t)cap * sizeof(ObjectState));
     }
     m_StateRuns.clear();
     if (whole) {
@@ -329,17 +326,13 @@ bool GpuScene::UploadObjectState() {
 }
 
 void GpuScene::Release() {
-    if (m_StateBuffer) {
-        glDeleteBuffers(1, &m_StateBuffer);
-        GpuMemTrack::Set("GpuScene object state", 0);
-    }
+    if (m_StateBuffer) glDeleteBuffers(1, &m_StateBuffer);
     m_StateBuffer = 0;
     m_StateCapacity = 0;
     m_StateDirty.clear();
     if (m_Xforms || m_Bounds) {
         const unsigned old[2] = {m_Xforms, m_Bounds};
         glDeleteBuffers(2, old);
-        GpuMemTrack::Set("GpuScene xforms + bounds", 0);
     }
     if (m_SlotFallback) glDeleteBuffers(1, &m_SlotFallback);
     m_SlotFallback = 0;

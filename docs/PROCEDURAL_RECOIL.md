@@ -71,14 +71,11 @@ It maps legacy rates into the new fields; the old spring/summed-shot motion is r
 Unity solver, so migrated profiles can need tuning. Embedded legacy weapon definitions remain
 compatible.
 
-## Curve editor
+## Curve keys
 
-Double-click a preview or click **Edit Curve** to open its own shared curve editor window.
-The channel list opens other recoil axes; windows remain editable after selecting another asset.
-See [Curve editor](CURVE_EDITOR.md) for selection, clipboard, snapping, transforms, interpolation,
-tangent, playback and numeric tools. View end sets the initial editable range in seconds.
-Edits save on commit and use global Undo/Redo. Recoil key/tangent precision is preserved without
-decimal rounding; curve data stays in the asset, never imgui.ini.
+Each recoil axis (X, Y, Z) lists its keys as time (s) / value rows: drag to edit, **x** removes a
+key, **+ Key** adds one after the last. Tangents are recomputed when a key changes. Edits save on
+commit and use global Undo/Redo; curve data stays in the asset.
 
 ## Firing, bolt and validation
 

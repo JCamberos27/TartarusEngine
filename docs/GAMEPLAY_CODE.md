@@ -44,8 +44,7 @@ Two DLLs are rebuilt and reloaded while the editor runs:
   legacy locomotion: motion matching poses the body, API v14.)
 * **TartarusEditor**: editor panels and tools (`src/Editor/EditorModule*.cpp`).
 
-Edit their sources in the [Script IDE](SCRIPT_IDE.md) or any other editor, then save in the IDE,
-press F6, or use **Rebuild Game & Editor Modules**. The host notices the new DLL, loads a copy
+Edit their sources in any editor, then use **Rebuild Game & Editor Modules**. The host notices the new DLL, loads a copy
 of it and swaps it in. A failed build leaves the running modules alone. Both modules compile with
 `/W4 /WX`, so warnings fail the build.
 
@@ -57,7 +56,7 @@ frames.
 To add a reloadable system: write `UpdateMySystem(World&, float)` in its own `.cpp`, add it to
 `TARTARUS_GAME_MODULE_ONLY_SOURCES` in `CMakeLists.txt` and call it from `GameModule.cpp`'s
 `Update`. CMake also writes that list to `TartarusModules.sources` in the build folder, which is
-how the Script IDE knows saving the file (or the header beside it) should rebuild the modules.
+how Rebuild & Restart knows which files the modules are built from.
 Keep its state in components, since the module's globals are lost on reload. The module links
 only glm and EnTT, so a system that needs the renderer, physics or audio goes through the host
 callbacks in `GameModuleAPI.h`.

@@ -24,7 +24,7 @@ struct MaterialLocs {
     // SetSurfaceOptions / SetFoliageUniforms and the per-draw uniforms of the multi-program draw: resolved here too, so
     // a material bind does no name lookups at all (a forest binds a few thousand a frame).
     int normalStrength, normalFlipY, doubleSided, useVertexColor, noSpecularHighlights, noGlossyReflections;
-    int parallaxScale, detailTiling, grungeStrength, grungeScale, receiveDecals, noWetness, foliageSurface;
+    int parallaxScale, detailTiling, grungeStrength, grungeScale, receiveDecals, foliageSurface;
     int materialSubstrate, foliage, windVertexMask, translucency, windStrength, windFrequency, windFlutter, windHeight;
     int opacity, hideVertBase, clothInterior, model, normalMatrix;
 };

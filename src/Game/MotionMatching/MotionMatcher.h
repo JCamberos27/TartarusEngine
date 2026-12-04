@@ -95,7 +95,6 @@ public:
     // when the timer was due too. Jumps also count ForceFrame's (the airborne segment's entry and exit) as Forced.
     enum Cause { CauseStart, CauseTimer, CauseVelocity, CauseFacing, CauseFilter, CauseTakeEnd, CauseNoSearch, CauseExcluded,
                  CauseRefused, CauseIdleRefit, CauseForced, CauseCount };
-    static const char* CauseName(int cause);
     std::array<int, CauseCount> SearchesBy{}, JumpsBy{};
     // Searches where no frame passed the filter and it had to be relaxed (Update): landed once the reselect history was
     // dropped, then MinRunway, then the style (counted only when it moves to another frame); SearchFailed: nothing even

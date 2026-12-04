@@ -1,6 +1,5 @@
 #include "AssetLibraryIndex.h"
 
-#include "Enhancers/EnhancerCore.h" // GlobMatch
 #include "Log.h"
 #include "Core/Paths.h"
 
@@ -9,6 +8,24 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+
+namespace {
+// Case-insensitive wildcard match ('*' any run, '?' one char) with single-star backtracking.
+char LowerAscii(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
+bool GlobMatch(const char* pattern, const char* text) {
+    if (!pattern || !text) return false;
+    const char* p = pattern; const char* t = text;
+    const char* starP = nullptr; const char* starT = nullptr;
+    while (*t) {
+        if (*p == '*') { starP = ++p; starT = t; continue; }
+        if (*p && (*p == '?' || LowerAscii(*p) == LowerAscii(*t))) { ++p; ++t; continue; }
+        if (starP) { p = starP; t = ++starT; continue; }
+        return false;
+    }
+    while (*p == '*') ++p;
+    return *p == '\0';
+}
+} // namespace
 
 std::vector<std::string>& AssetLibraryView::Folders() {
     static std::vector<std::string> folders;
@@ -52,7 +69,7 @@ void AssetLibraryIndex::LoadFromText(const std::string& text) {
 const std::string& AssetLibraryIndex::CategoryOf(const std::string& path) const {
     static const std::string kOther = "other";
     for (const auto& [glob, id] : m_Rules)
-        if (Enhancers::GlobMatch(glob.c_str(), path.c_str())) return id;
+        if (GlobMatch(glob.c_str(), path.c_str())) return id;
     return kOther;
 }
 

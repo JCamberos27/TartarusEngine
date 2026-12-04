@@ -1,7 +1,6 @@
 #pragma once
 #include <glm/glm.hpp>
 #include "LayerRegistry.h"
-#include "PlayerConfig.h"
 #include <string>
 #include <vector>
 
@@ -105,23 +104,6 @@ struct QualitySettings {
 const QualitySettings& Quality();
 QualitySettings&       MutableQuality();
 
-// #171 - Unity's Audio Mixer, as a fixed set of buses (AudioEngine::Bus order: SFX, Music,
-// Ambient, UI, Voice) plus a master volume. Pushed into AudioEngine by ApplyAudio().
-struct AudioSettings {
-    float MasterVolume = 1.0f;
-    float BusVolume[5] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-};
-const AudioSettings& Audio();
-AudioSettings&       MutableAudio();
-
-// #174 - Build Settings + the Player settings a build bakes into player.json.
-// The player-facing fields (product name, scenes, window, branding) are shared with player.json.
-struct BuildSettings : PlayerBuildFields {
-    std::string OutputDir; // empty = <folder above the project>/Builds/<ProductName>
-};
-const BuildSettings& Build();
-BuildSettings&       MutableBuild();
-
 // User-managed tag vocabulary. Additive to the free-text Tag field: the Inspector's Tag
 // dropdown unions this list with whatever tags are actually in use in the open scene, so a tag
 // defined here shows up even before anything wears it. Order is preserved; duplicates and blank
@@ -137,7 +119,7 @@ void RemoveTag(const std::string& name);
 const std::vector<std::string>& AssetFolders();
 void SetAssetFolders(std::vector<std::string> folders);
 
-// Project-relative editor startup scene; empty opens a blank scene. Build scenes take precedence.
+// Project-relative editor startup scene; empty opens a blank scene.
 const std::string& StartupScene();
 void SetStartupScene(std::string scene);
 

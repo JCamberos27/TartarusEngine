@@ -30,7 +30,7 @@
 // Opt-outs: ReflectComponent::GenericSerialize / GenericInspector (both default true) let a
 // registered component keep a hand-written JSON block and/or Inspector section for state that
 // isn't plain reflected fields. Use sparingly. Current users: Mesh Renderer (both — see its
-// registration in ComponentRegistryScene.cpp), Collider and Joint (GenericSerialize only; their bespoke fields are
+// registration in ComponentRegistryScene.cpp), Collider (GenericSerialize only; its bespoke fields are
 // EditorHidden and drawn by DrawReflectedComponentExtra).
 // ---------------------------------------------------------------------------------------------
 
@@ -49,21 +49,17 @@ void RegisterEngineComponents() {
     RegisterGameplayComponents();
     RegisterCharacterComponents();
     RegisterSceneComponents();
-    RegisterAudioComponents();
 
     // #132 - String fields that hold asset paths: tracked by GUID so renaming or moving the file
     // outside the editor keeps the reference (see ReflectField::AssetPath).
     const std::pair<const char*, const char*> kAssetPathFields[] = {
-        {"Animation", "Clip"},
         {"Animator Controller", "Controller"},
-        {"Transform Controller", "Script Path"},
         {"First Person Controller", "Animation Set"},
         {"First Person Controller", "Secondary Animation Set"},
         {"First Person Controller", "Primary Weapon Prefab"},
         {"First Person Controller", "Secondary Weapon Prefab"},
         {"First Person Controller", "Sidearm Animation Set"},
         {"First Person Controller", "Sidearm Weapon Prefab"},
-        {"Weapon Audio", "Data File"},
     };
     for (const auto& [component, field] : kAssetPathFields)
         for (RegisteredComponent& rc : Storage())

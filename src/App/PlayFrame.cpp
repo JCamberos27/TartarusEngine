@@ -11,23 +11,18 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "AnimDebug/AnimDebugSession.h"
 #include "AnimationSystem.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
-#include "Audio/FoleyAudio.h"
-#include "AudioEngine.h"
-#include "BloodRenderer.h"
 #include "BulletHoles.h"
 #include "Camera.h"
-#include "Combat/BloodFx.h"
 #include "Combat/CombatFx.h"
 #include "Combat/FxSprites.h"
 #include "CombatWiring.h"
 #include "Components.h"
+#include "DecalSystem.h"
 #include "Core/Env.h"
 #include "DevSpawner.h"
-#include "EditorLayer.h"
 #include "EditorSettings.h"
 #include "FirstPersonBody.h"
 #include "FirstPersonPresentation.h"
@@ -35,7 +30,6 @@
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
 #include "GameModuleAPI.h" // kPlayerEntity
-#include "GravityGun.h"
 #include "HotReloadGameModule.h"
 #include "Input.h"
 #include "InputMap.h"
@@ -52,34 +46,25 @@
 #include "Window.h"
 #include "World.h"
 
-bool PlayFrame::GravityGunLive(const PlayFrameInputs& in) {
-    return in.play->GravityGun && !(in.firstPersonPresentation->IsActive() && in.firstPersonPresentation->IsEquipped());
-}
-
 void PlayFrame::Simulate(const PlayFrameInputs& in) {
     // main's names for what the step reads, so the step reads as it did there.
     World& world = *in.world;
     AssetLibrary& assets = *in.assets;
-    EditorLayer& editor = *in.editor;
     HotReloadGameModule& gameModule = *in.gameModule;
     Player& player = *in.player;
     FirstPersonPresentation& firstPersonPresentation = *in.firstPersonPresentation;
     FirstPersonBody& firstPersonBody = *in.firstPersonBody;
-    GravityGun& gravityGun = *in.gravityGun;
     Flashlight& flashlight = *in.flashlight;
     DevSpawner& devSpawner = *in.devSpawner;
     CombatFx& combatFx = *in.combatFx;
-    BloodFx& bloodFx = *in.bloodFx;
     FxSprites& fxSprites = *in.fxSprites;
     BulletHoleList& bulletHoles = *in.bulletHoles;
     ShellCasings& shellCasings = *in.shellCasings;
-    Camera* const gameCam = in.gameCam;
     const float gameDt = in.gameDt;
     const bool gameHasInput = in.gameHasInput;
     const bool devKeys = in.devKeys;
     PlayState& play = *in.play;
     const bool playUsesPlayer = play.UsesPlayer;
-    const bool playGravityGun = play.GravityGun;
     const float playBaseFov = play.BaseFov;
     const float playBaseSensitivity = play.BaseSensitivity;
     const entt::entity playControllerEntity = play.ControllerEntity;
@@ -87,11 +72,6 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     auto worldImpact = [&combat](std::uint32_t entity, const glm::vec3& point, const glm::vec3& normal, const glm::vec3& dir,
                                  float radius) { combat.WorldImpact(entity, point, normal, dir, radius); };
 
-    // The gravity gun (#185, promoted off its old debug harness) is a normal part of
-    // Play mode, not a debug tool — always live whenever the game has input focus.
-    if (gameHasInput && playUsesPlayer && GravityGunLive(in)) {
-        gravityGun.Update(gameDt, player);
-    }
     // F9-F12 (DevSpawner.h) and the items they drop, picked up with Interact.
     {
         DevSpawner::Context dc;
@@ -101,7 +81,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         dc.Eye = player.Cam.Position;
         dc.Front = player.Cam.Front();
         dc.Dt = gameDt;
-        dc.Keys = devKeys && playUsesPlayer && !editor.ScriptIDEHasKeyboardFocus();
+        dc.Keys = devKeys && playUsesPlayer;
         dc.Interact = gameHasInput && playUsesPlayer && InputMap::GetButtonDown("Interact");
         if (playUsesPlayer) devSpawner.Update(dc);
     }
@@ -117,8 +97,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         Openable::Update(world, player.Cam.Position, player.Cam.Front(), interact && doorAt <= switchAt, gameDt);
         LightSwitch::Update(world, player.Cam.Position, player.Cam.Front(), interact && switchAt < doorAt);
     }
-    // G = explosion shockwave at the player. A separate physics *debug/test* tool
-    // (not part of the gravity gun above) — stays behind Gizmos > Physics debug input.
+    // G = explosion shockwave at the player. A physics debug/test tool, behind Gizmos > Physics debug input.
     if (gameHasInput && playUsesPlayer && EditorSettings::Get().PhysicsDebugInput) {
         if (Input::IsKeyPressed(GLFW_KEY_G)) {
             const float c[3] = {player.Cam.Position.x,
@@ -170,31 +149,22 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             firstPersonPresentation.SetPlayerMoveInput(player.MoveInput);
             firstPersonPresentation.Update(world, player.Cam);
             firstPersonPresentation.SetCrouch(player.CrouchBlend); // the crouched ADS pose eases in with the eye height
-            // The weapon owns Fire1/Fire2/FireMode/Reload/Inspect/Melee while it's in
-            // hand. With the gravity gun on the controller, holstering hands the mouse
-            // to it instead (gravityGunLive), so the two never read the same frame.
-            // Weapon1..Weapon4/Holster always switch between them; F is the flashlight.
-            const bool weaponInput = gameHasInput && !GravityGunLive(in);
+            // The weapon owns Fire1/Fire2/FireMode/Reload/Inspect/Melee while it's in hand.
+            // Weapon1..Weapon4/Holster switch between the guns; F is the flashlight.
+            const bool weaponInput = gameHasInput;
             if (gameHasInput) {
-                const bool wasEquipped = firstPersonPresentation.IsEquipped();
-                // 1 = the Animation Set, 2 = the secondary, 3 = the sidearm, 4 = unarmed (the gravity gun).
+                // 1 = the Animation Set, 2 = the secondary, 3 = the sidearm, 4 = unarmed.
                 static constexpr const char* kSlotKeys[] = {"Weapon1", "Weapon2", "Weapon3"};
                 for (int key = 0; key < 3; ++key)
                     if (const int slot = firstPersonPresentation.SlotForKey(key); slot >= 0 && InputMap::GetButtonDown(kSlotKeys[key]))
                         firstPersonPresentation.SelectSlot(slot);
                 if (InputMap::GetButtonDown("Weapon4")) firstPersonPresentation.SetEquipped(false);
-                if (InputMap::GetButtonDown("Flashlight")) flashlight.Toggle(player.Cam.Position);
-                // The wheel is the gravity gun's hold distance, so it only switches without one:
-                // through the weapons, then unarmed.
-                if (!playGravityGun && Input::GetScrollDeltaY() != 0.0)
+                if (InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
+                // The wheel switches through the weapons, then unarmed.
+                if (Input::GetScrollDeltaY() != 0.0)
                     firstPersonPresentation.CycleSlot(Input::GetScrollDeltaY() < 0.0 ? 1 : -1);
                 if (InputMap::GetButtonDown("Holster"))
                     firstPersonPresentation.SetEquipped(!firstPersonPresentation.IsEquipped());
-                // Drawing the weapon drops whatever the gravity gun was holding.
-                if (playGravityGun && !wasEquipped && firstPersonPresentation.IsEquipped()) {
-                    if (PhysicsWorld::IsGrabbing()) PhysicsWorld::ReleaseBody(false, nullptr);
-                    gravityGun.Reset();
-                }
             }
             if (weaponInput) {
                 if (InputMap::GetButtonDown("FireMode")) firstPersonPresentation.ToggleFireMode();
@@ -230,32 +200,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         }
         player.Cam.Fov = firstPersonPresentation.WorldFov(playBaseFov);
     }
-    // The Play-mode camera is the ears: positional sources (#201) attenuate and pan
-    // against wherever the player is looking from, updated after the move so the
-    // listener matches the frame that's about to be rendered.
-    // #171 - or from an Audio Listener entity, when the scene has one.
     {
-        PROFILE_SCOPE("Audio Listener");
-        const entt::entity listener = FindActiveAudioListener(world);
-        glm::vec3 earPos = gameCam->Position;
-        if (listener != entt::null) {
-            const glm::mat4 lm = world.ComposeWorldTransform(listener);
-            earPos = glm::vec3(lm[3]);
-            const glm::vec3 fwd = -glm::vec3(lm[2]), up = glm::vec3(lm[1]);
-            AudioEngine::SetListener(glm::vec3(lm[3]),
-                                     glm::length(fwd) > 1e-6f ? glm::normalize(fwd) : glm::vec3(0, 0, -1),
-                                     glm::length(up) > 1e-6f ? glm::normalize(up) : glm::vec3(0, 1, 0));
-        } else {
-            AudioEngine::SetListener(gameCam->Position, gameCam->Front(), gameCam->Up());
-        }
-        editor.UpdatePlayModeAudio(world, gameDt, earPos);
-    }
-    // Procedural spin/orbit/bob/light-hue. Play-only: edit mode keeps the authored
-    // pose, and the play-mode snapshot restores everything this touched on Stop.
-    UpdateAnimators(world, gameDt);
-    {
-    PROFILE_SCOPE("Animators");
-    UpdateSkeletalAnimations(world, assets, gameDt); // #175 — Animation components drive their models' clips
     PROFILE_SCOPE("Animator Controllers");
     UpdateAnimatorControllers(world, assets, gameDt); // #175 Part B — state machines
     }
@@ -326,13 +271,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                                      haveHolding ? &holdingHand : nullptr);
             firstPersonPresentation.PlaceStowedGuns(world, firstPersonBody, firstPersonBody.SplitPoses());
         }
-        // F10: the animation debug overlay's recorder takes the pose as drawn (nothing while it is off).
-        AnimDebug::Session::Get().Capture(world, firstPersonBody, firstPersonPresentation, player, gameDt);
         }
         // This frame's rounds, down the bore from the muzzle: a hole where each struck.
         PROFILE_SCOPE("Player Shots + Impacts");
         for (const FirstPersonPresentation::ShotHit& hit : firstPersonPresentation.TakeShotHits()) {
-            combatFx.Impact(world, hit.Entity, glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]));
             worldImpact(hit.Entity, hit.Point, hit.Normal, glm::vec3(hit.Direction[0], hit.Direction[1], hit.Direction[2]), hit.HoleRadius);
         }
         // Every pellet's line: the report.
@@ -352,38 +294,15 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         shellCasings.Update(world, gameDt, player.Cam, player.Cam.Position);
         }
     }
-    combatFx.SetListener(player.Cam.Position, player.Cam.Front());
     {
-    PROFILE_SCOPE("Combat FX + Foley");
+    PROFILE_SCOPE("Combat FX");
     combatFx.Update(world, gameDt); // (a no-op until Start)
-    if (playUsesPlayer && combatFx.Active()) {
-        FoleyPlayerInput fi;
-        fi.Velocity = player.Velocity;
-        fi.Feet = player.Cam.Position - glm::vec3(0.0f, player.EyeHeight, 0.0f);
-        if (float foot[3], r = 0.3f, cyl = 0.6f; PhysicsWorld::HasCharacter()) {
-            PhysicsWorld::GetCharacterCapsule(foot, &r, &cyl);
-            fi.Feet = glm::vec3(foot[0], foot[1], foot[2]);
-        }
-        fi.Grounded = player.Grounded;
-        fi.Sprinting = !player.Crouched && gameHasInput && InputMap::GetButton("Sprint"); // the jog's steps
-        fi.Crouched = player.Crouched;
-        fi.Jumped = player.Jumped;
-        fi.HaveFootHeights = firstPersonBody.FootHeights(world, fi.FootHeight); // steps on the body's touch-downs
-        if (firstPersonPresentation.IsActive()) {
-            fi.WalkStride = firstPersonPresentation.Set().Procedural.Bob.WalkStride;
-            fi.SprintStride = firstPersonPresentation.Set().Procedural.Bob.SprintStride;
-        }
-        FoleyAudio::Get().UpdatePlayer(world, gameDt, fi);
-    }
     }
     {
-        PROFILE_SCOPE("Blood");
-        bloodFx.SetViewer(player.Cam.Position, player.Cam.Front()); // stains leave only out of view
-        bloodFx.Update(gameDt);
+        PROFILE_SCOPE("Impact FX");
         fxSprites.Update(gameDt);
-        BloodRenderer::Get().BeginFrame();
-        bloodFx.Submit(BloodRenderer::Get());
-        bulletHoles.Submit(world); // every hole a clustered decal, following what it's in (after the blood's BeginFrame)
+        if (DecalSystem* ds = DecalSystem::Current()) ds->BeginRuntimeFrame(); // this game frame's runtime decals
+        bulletHoles.Submit(world); // every hole a clustered decal, following what it's in
         FxSpriteRenderer::Get().BeginFrame();
         fxSprites.Submit(FxSpriteRenderer::Get());
     }

@@ -20,8 +20,8 @@ layout(std140, binding = 3) uniform CloudBlock {
     vec4 uCloudLightDir;   // xyz toward the light that lights the clouds; w = cloud type 0..1
     vec4 uCloudLightIllum; // rgb that light's illuminance above the atmosphere; w = forward-scatter g
     vec4 uCloudAmbient;    // x ambient strength, y powder strength, z weather frequency (1/km), w multi-scatter strength
-    vec4 uCloudMisc;       // x max march distance (km), y cirrus coverage, z cirrus altitude (km above ground), w cirrus frequency (1/km)
-    vec4 uCloudMisc2;      // xy cirrus offset (km), z wind shear (km of lean over the layer), w seed offset
+    vec4 uCloudMisc;       // x max march distance (km), yzw unused
+    vec4 uCloudMisc2;      // xy unused, z wind shear (km of lean over the layer), w seed offset
     vec4 uCloudWindDir;    // xy unit wind direction (x, z); z = anvil bulge, w = horizon haze strength
 };
 
@@ -215,41 +215,6 @@ void CloudAmbientColors(out vec3 top, out vec3 bottom) {
     float c = uCloudLayer.w;
     top = mix(top, vec3(dot(top, vec3(0.2126, 0.7152, 0.0722))), c * 0.6);
     bottom = mix(bottom, vec3(dot(bottom, vec3(0.2126, 0.7152, 0.0722))), c * 0.6) * mix(1.0, 0.55, c * c);
-}
-
-// High-altitude cirrus: a thin 2D sheet at its own altitude, streaked along the wind.
-// `pixelAngle` (radians) picks the weather map's mip at the sheet's distance.
-vec4 CirrusLayer(vec3 ro, vec3 rd, vec3 lightRadianceTop, vec3 ambientTop, float pixelAngle) {
-    if (uCloudMisc.y <= 0.001) return vec4(0.0, 0.0, 0.0, 1.0);
-    float radius = uAtmRadii.x + uCloudMisc.z;
-    float t0, t1;
-    if (!RaySphere(ro, rd, radius, t0, t1)) return vec4(0.0, 0.0, 0.0, 1.0);
-    float t = t0 > 0.0 ? t0 : t1;
-    if (t <= 0.0 || t > uCloudMisc.x * 2.0) return vec4(0.0, 0.0, 0.0, 1.0);
-    vec3 p = ro + rd * t;
-    // Rotate into the wind frame so the streaks run along it.
-    vec2 w = uCloudWindDir.xy;
-    vec2 q = vec2(dot(p.xz, w), dot(p.xz, vec2(-w.y, w.x))) + uCloudMisc2.xy;
-    // The sheet is seen at a grazing angle toward the horizon, which stretches a pixel's footprint.
-    float footprint = t * pixelAngle / max(abs(dot(rd, normalize(p))), 0.05);
-    float lod = log2(max(footprint * uCloudMisc.w * kWeatherTexels, 1.0));
-    vec4 wm = textureLod(uCloudWeather, q * uCloudMisc.w, lod);
-    vec4 wm2 = textureLod(uCloudWeather, q * uCloudMisc.w * 3.1 + 0.37, lod + log2(3.1));
-    float field = wm.b * 0.7 + wm2.a * 0.3;
-    float cov = uCloudMisc.y;
-    float density = Saturate(Remap(field, 1.0 - cov, 1.0, 0.0, 1.0));
-    density *= Saturate(Remap(wm2.b, 0.2, 0.8, 0.4, 1.0));
-    if (density <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
-    // Thin ice: optical thickness below one, strongly forward scattering.
-    float tau = density * 0.9;
-    float T = exp(-tau);
-    float c = dot(rd, uCloudLightDir.xyz);
-    vec3 toLight = TransmittanceToSpace(ClampToAtmosphere(p), uCloudLightDir.xyz);
-    float phase = mix(HenyeyGreenstein(0.7, c), HenyeyGreenstein(-0.1, c), 0.4);
-    vec3 L = (lightRadianceTop * toLight * phase + ambientTop) * (1.0 - T);
-    // Distant cirrus fades into the horizon haze.
-    float fade = Saturate(Remap(dot(rd, normalize(ro)), 0.0, 0.08, 0.0, 1.0));
-    return vec4(L * fade, mix(1.0, T, fade));
 }
 
 // March the cloud layer along ro + rd. `baseSteps` sets the quality; `jitter` in [0,1) offsets

@@ -44,44 +44,6 @@ struct DetachedMeshComponent {
     std::shared_ptr<Model> ModelRef;
 };
 
-// #162 / #203 - Unity's post-processing Volume. A Global volume applies everywhere; a local one
-// applies inside its box (Size, in the object's local units, scaled by its transform) and fades
-// in over Blend Distance outside it. Each ticked override pulls that setting toward its value by
-// the volume's weight; volumes apply in Priority order (higher wins), on top of the scene's own
-// Lighting > Post-processing values.
-struct PostProcessVolumeComponent {
-    bool      Global = false;
-    glm::vec3 Size{10.0f};
-    float     BlendDistance = 2.0f;
-    float     Weight = 1.0f;
-    int       Priority = 0;
-    bool OverrideExposure = false;    float ExposureEV = 0.0f;
-    bool OverrideTemperature = false; float Temperature = 0.0f;
-    bool OverrideTint = false;        float Tint = 0.0f;
-    bool OverrideContrast = false;    float Contrast = 0.0f;
-    bool OverrideSaturation = false;  float Saturation = 0.0f;
-    bool OverrideBloom = false;       float BloomIntensity = 0.1f;
-};
-
-// A text label in the world (WorldText.h draws it): signage, measurements on a prototype course. Crisp at any
-// distance (a signed-distance font atlas), white and faintly glowing by default, faded out between Fade Start
-// and Cull Distance and not drawn past it. Fixed text lies in the entity's local XY plane, read from +Z; scale
-// the entity to stretch it.
-struct WorldTextComponent {
-    enum Facing : int { Fixed = 0, Billboard = 1, Upright = 2 }; // Upright: turns about world up only
-    enum AlignMode : int { Left = 0, Center = 1, Right = 2 };
-    std::string Text = "Text";
-    float     Size = 0.25f;                // line height, metres
-    glm::vec3 Color{1.0f};
-    float     Brightness = 1.5f;           // on-screen brightness at the scene's fixed exposure; > 1 glows (bloom)
-    int       Face = Fixed;
-    int       Align = Center;
-    float     Outline = 0.0f;              // dark rim, 0..0.4 of the glyph edge band
-    float     FadeStart = 25.0f;           // metres from the camera
-    float     CullDistance = 35.0f;
-    bool      OnTop = false;               // drawn through geometry (no depth test)
-};
-
 // #163 - Unity's LOD Group. The entity's direct children are its levels, in order: child 0 is
 // LOD 0 (full detail), child 1 is LOD 1, and so on (up to 4; any further children are ignored
 // by LOD and always drawn). Each level is used while the group's height on screen, as a fraction
@@ -179,17 +141,6 @@ struct LightComponent {
         float Softness   = 1.0f;    // x the PCF radius
         float NearPlane  = 0.05f;   // perspective near for spot/point depth
     } Shadow;
-};
-
-// A game camera placed in the scene. The Game view renders through the first active one of
-// these (in creation order) while editing, so you can frame a shot without walking there.
-// In Play (#165) it's also the game camera, unless the scene has a First Person Controller.
-// Absent == the Game view falls back to the editor camera and shows a "No camera in scene"
-// hint (#36 B10).
-struct CameraComponent {
-    float FovDegrees = 60.0f;
-    float NearPlane = 0.1f;
-    float FarPlane = 1000.0f;
 };
 
 // #177 - a basic Unity-style Particle System: emits camera-facing soft sprites from the entity's
@@ -399,22 +350,4 @@ struct DecalComponent {
 struct DecalGradingComponent {
     float Age = 0.0f;  // 0..1
     float Wear = 0.0f; // 0..1
-};
-
-// The volumetric blood (Game/Combat/BloodFx): on any object in the scene (the first one counts);
-// without one Play uses these same defaults. Copied into BloodFx::Settings when Play starts.
-struct BloodSettingsComponent {
-    bool Enabled = true;
-    float Size = 1.0f;            // x every spray's size (and its playback time, by sqrt: gravity stays right)
-    int MaxSprays = 24;           // airborne sprays at once; the oldest is dropped past this
-    int MaxStains = 1024;         // stains on the world; past this the farthest small one out of view goes
-    float StainLifetime = 0.0f;   // seconds a stain stays (it only ever leaves out of view); 0 = for good
-    float DrySeconds = 1800.0f;   // fresh and wet to dried dark and matte, counted out of view only (pools 2.5x, cloth 1.5x)
-    float Speed = 2.0f;           // x how fast sprays play and blood lands (1 = the packs' cinematic timing)
-    bool Pools = true;            // a pool spreads under each corpse
-    bool BodySplats = true;       // blood on bodies, ragdolls and props
-    bool GearSpatter = true;      // point-blank blood on the player's gun and hands, and their own wounds
-    float EnergyScale = 1.0f;     // x every hit's energy: spray reach and speed, mist, whether rounds exit
-    bool ImpactPuffs = true;      // the flipbook burst, mist and droplets the frame a round goes in (Knife packs)
-    int Gore = 1;                 // 0 off (no sprays or stains), 1 on
 };

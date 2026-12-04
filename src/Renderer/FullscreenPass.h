@@ -1,6 +1,6 @@
 #pragma once
 
-// The pieces every fullscreen post pass (tonemap, bloom, SSAO, TAA, upscale, modal blur, opaque copy) used to
+// The pieces every fullscreen post pass (tonemap, bloom, SSAO, upscale) used to
 // spell out for itself: a colour texture with its framebuffer, and the GL state around a fullscreen-triangle draw.
 
 // One 2D colour texture (immutable storage, clamp-to-edge) and the framebuffer that renders into it. Owned:

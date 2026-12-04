@@ -7,7 +7,7 @@
 // so the unit tests drive them against scratch folders.
 namespace AssetImport {
 
-// "model" / "texture" / "sound" / "prefab" for a file the importer loads, "" otherwise. A
+// "model" / "texture" / "prefab" for a file the importer loads, "" otherwise. A
 // dropped folder queues only these; everything else in it (.bin, .mtl, .mat, readmes) is copied
 // along as companion data.
 std::string ImportKind(const std::string& path);

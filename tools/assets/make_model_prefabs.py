@@ -5,29 +5,21 @@ never touched) this writes <stem>.prefab beside the model: one model entity poin
 Materials are not written: the model's own .meta materialRemap (import_model_library.py) already binds them, so the
 prefab instance gets the same ones.
 
-Bounds: the model payloads (FBX/PNG) are gitignored, so they are read from --payload-root (a checkout that has them)
-with the engine's own `TartarusEngine.exe --model-report`. It reports min/max in metres with the .meta's scale and pivot
-applied, exactly the space the prefab entity draws the model in. No extra FBX reader needed.
+Colliders (same JSON shape unity_prefabs.py writes): a triangle mesh (shape 4) for everything under Architecture/
+except doors. Everything else gets no collider: a fitted box needs the model's bounds, which the engine no longer
+reports, so add one in the editor where it matters.
 
-Colliders (same JSON shape unity_prefabs.py writes): a box fitted to the bounds; a triangle mesh (shape 4) for
-everything under Architecture/ except doors, which stay boxes (openables.py's Openable component belongs to scene
-generators, so these prefabs do not carry one). A box flat on an axis becomes a 4 cm slab on the -side, as
-unity_prefabs.THIN_BOX does for floors.
-
-  python tools/assets/make_model_prefabs.py [--payload-root <checkout>] [--exe <TartarusEngine.exe>] [--dry] [--force]
+  python tools/assets/make_model_prefabs.py [--dry] [--force]
 """
 import argparse
 import collections
 import json
 import os
-import sys
 
-import model_report
 from import_model_library import write_json, write_meta
 
 ROOTS = ['Furniture', 'Architecture', 'Props', 'Environments/Apartment']
 MODEL_EXT = ('.fbx', '.obj', '.glb', '.gltf')
-THIN = 0.04
 
 
 def models(assets):
@@ -42,51 +34,28 @@ def models(assets):
     return out
 
 
-def bounds(exe, payload_assets, rels):
-    """{rel: (min, max)} from the engine, one call per folder."""
-    folders = sorted({os.path.dirname(r) for r in rels})
-    found = {}
-    for folder in folders:
-        rows, _, _ = model_report.run(exe, [os.path.join(payload_assets, *folder.split('/'))])
-        base = model_report.key(payload_assets)
-        for path, r in rows.items():
-            found[path[len(base) + 1:].replace(os.sep, '/').lower()] = (r['min'], r['max'])
-    return found
-
-
-def collider(rel, lo, hi):
+def collider(rel):
     if rel.startswith('Architecture/') and 'door' not in os.path.basename(rel).lower():
         return {'friction': 0.6, 'isTrigger': False, 'shape': 4}
-    centre = [(a + b) / 2 for a, b in zip(lo, hi)]
-    half = [(b - a) / 2 for a, b in zip(lo, hi)]
-    for i in range(3):
-        if half[i] < 0.005 and max(half) > 0.025:
-            centre[i] -= (THIN - 2 * half[i]) / 2
-            half[i] = THIN / 2
-    return {'center': [round(c, 6) for c in centre], 'friction': 0.6, 'halfExtents': [round(h, 6) for h in half],
-            'isTrigger': False, 'shape': 0}
+    return None
 
 
 def prefab(rel, guid, col):
-    entity = {'collider': col, 'id': 0, 'name': os.path.splitext(os.path.basename(rel))[0], 'order': 0, 'parentId': -1,
+    entity = {'id': 0, 'name': os.path.splitext(os.path.basename(rel))[0], 'order': 0, 'parentId': -1,
               'path': 'assets/' + rel, 'pathGuid': guid, 'position': [0.0, 0.0, 0.0], 'rotation': [0.0, 0.0, 0.0, 1.0],
               'scale': [1.0, 1.0, 1.0], 'static': True}
+    if col is not None:
+        entity['collider'] = col
     return {'boxes': [], 'empties': [], 'formatVersion': 4, 'models': [entity]}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--repo', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-    ap.add_argument('--payload-root', help='the checkout that holds the Drive payloads and the built exe (default: --repo)')
-    ap.add_argument('--exe')
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--force', action='store_true')
     args = ap.parse_args()
     assets = os.path.abspath(os.path.join(args.repo, 'project', 'assets'))
-    if not args.payload_root:
-        args.payload_root = args.repo
-    payload_assets = os.path.join(args.payload_root, 'project', 'assets')
-    exe = args.exe or os.path.join(args.payload_root, 'build', 'Release', 'TartarusEngine.exe')
 
     todo, counts = [], collections.Counter()
     for rel, path in models(assets):
@@ -102,17 +71,14 @@ def main():
         for top, n in sorted(collections.Counter(t for _, _, t in todo).items()):
             print(f'{top}: {n} to write')
         return
-    found = bounds(exe, payload_assets, [r for r, _, _ in todo])
     for rel, path, top in todo:
-        b = found.get(rel.lower())
-        if not b:
-            counts[top, 'no bounds (skipped)'] += 1
-            print('no bounds for', rel, file=sys.stderr)
-            continue
         with open(path + '.meta', encoding='utf-8') as f:
             guid = json.load(f)['guid']
         out = os.path.splitext(path)[0] + '.prefab'
-        write_json(out, prefab(rel, guid, collider(rel, *b)))
+        col = collider(rel)
+        if col is None:
+            counts[top, 'without a collider'] += 1
+        write_json(out, prefab(rel, guid, col))
         write_meta(out, 'assets/' + os.path.dirname(rel), 'prefab')
         counts[top, 'written'] += 1
     for (top, what), n in sorted(counts.items()):

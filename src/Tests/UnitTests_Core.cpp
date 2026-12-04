@@ -16,7 +16,6 @@
 #include "FirstPersonAnimation.h"
 #include "WeaponPrefab.h"
 #include "FirstPersonAdsCarry.h"
-#include "AudioEngine.h"
 #include <set>
 #include <map>
 #include "Log.h" // #178 stack traces
@@ -38,10 +37,8 @@
 #include "AssetLibrary.h" // #178 preset apply
 #include "MaterialAsset.h"
 #include "PhysicMaterialAsset.h"
-#include "PlayerConfig.h" // #174 - player.json round-trip
 #include "ProjectSettings.h"
 #include "Player.h"
-#include "PostProcessVolume.h"
 #include "Tonemapper.h"
 #include "Core/Paths.h"
 #include "ProjectWatcher.h"
@@ -105,19 +102,14 @@ namespace {
 using UnitTestSupport::TempDir;
 using UnitTestSupport::ReadAll;
 
-// #145 - Input Manager actions: keys give full tilt, the stick adds its analog value, Alt keys
-// count like primaries, and the JSON round trip keeps bindings while dropping malformed entries.
+// #145 - Input Manager actions: keys give full tilt, Alt keys count like primaries, and the JSON
+// round trip keeps bindings while dropping malformed entries.
 void TestInputMap() {
     InputMap::Action a;
     a.Name = "Vertical";
-    a.Positive = 87; a.Negative = 83; a.AltPositive = 265; a.GamepadAxis = 1; a.InvertGamepadAxis = true;
+    a.Positive = 87; a.Negative = 83; a.AltPositive = 265;
     std::set<int> down;
-    float stick = 0.0f;
-    InputMap::Source src{
-        [&](int code) { return down.count(code) > 0; },
-        [](int) { return false; },
-        [&](int) { return stick; },
-    };
+    InputMap::Source src{[&](int code) { return down.count(code) > 0; }};
     CHECK(InputMap::Evaluate(a, src) == 0.0f);
     down = {87};
     CHECK(InputMap::Evaluate(a, src) == 1.0f && InputMap::EvaluateButton(a, src));
@@ -127,11 +119,6 @@ void TestInputMap() {
     CHECK(InputMap::Evaluate(a, src) == 0.0f);
     down = {265};
     CHECK(InputMap::Evaluate(a, src) == 1.0f);
-    down.clear();
-    stick = -0.5f; // stick pushed up halfway (GLFW: up is negative), inverted
-    CHECK(std::abs(InputMap::Evaluate(a, src) - 0.5f) < 1e-6f);
-    down = {87};
-    CHECK(InputMap::Evaluate(a, src) == 1.0f); // clamped
 
     nlohmann::json j = InputMap::ToJson({a});
     j.push_back({{"name", 5}});                        // wrong type: dropped
@@ -140,16 +127,10 @@ void TestInputMap() {
     CHECK(back.size() == 2);
     if (back.size() == 2) {
         CHECK(back[0].Name == "Vertical" && back[0].Positive == 87 && back[0].Negative == 83 &&
-              back[0].AltPositive == 265 && back[0].GamepadAxis == 1 && back[0].InvertGamepadAxis);
+              back[0].AltPositive == 265);
         CHECK(back[1].Name == "Bad" && back[1].Positive == InputMap::kNone);
     }
     CHECK(InputMap::FromJson(nlohmann::json::object()).empty());
-    const auto migrated = InputMap::FromJson(nlohmann::json::array({
-        {{"name", "MuzzleAttachment"}, {"positive", 71}}, {{"name", "GripAttachment"}, {"positive", 72}}, {{"name", "OpticAttachment"}, {"positive", 73}}}));
-    CHECK(migrated.size() == 3);
-    CHECK(migrated[0].Name == "Weapon1" && migrated[0].Positive == 71);
-    CHECK(migrated[1].Name == "Weapon2" && migrated[1].Positive == 72);
-    CHECK(migrated[2].Name == "Weapon3" && migrated[2].Positive == 73);
     CHECK(InputMap::BindingName(InputMap::kMouseBase + 1) == "Mouse 1" && InputMap::BindingName(87) == "W");
 
     // A saved action list must not be able to LOSE a default. project/settings.json only holds
@@ -267,77 +248,6 @@ void TestFramePacing() {
     unpaced = 0.0;
     const double stall = Time::PaceDelta(0.0, p, unpaced) + Time::PaceDelta(0.1 + 0.4 * p, p, unpaced);
     CHECK(std::abs(stall + unpaced - (0.1 + 0.4 * p)) < 1e-9);
-}
-
-// --- #174: player.json keeps every field it was given -------------------------------------
-// player.json is the ONLY thing a built game is configured by, and nothing in the editor reads
-// it back, so a field dropped in Save() or missed in Load() is invisible until someone ships a
-// build and finds their icon or splash gone. Values are spot-checked individually rather than
-// by comparing the two structs wholesale: a field dropped symmetrically (never written, never
-// read) would compare equal and pass, which is exactly how the scene round-trip test could have
-// been fooled (#356).
-void TestPlayerConfigRoundTrip() {
-    const std::filesystem::path path = TempDir() / "player_roundtrip.json";
-
-    PlayerConfig out;
-    out.ProductName      = "Round Trip";
-    out.Scenes           = {"scenes/First.json", "scenes/Second.json"};
-    out.Width            = 1600;
-    out.Height           = 900;
-    out.Fullscreen       = false;
-    out.VSync            = false;
-    out.DevelopmentBuild = true;
-    out.IconPath         = "assets/branding/player_icon.png";
-    out.SplashPath       = "assets/branding/player_splash.png";
-    CHECK(out.Save(path.string()));
-
-    PlayerConfig in;
-    CHECK(PlayerConfig::Load(path.string(), in));
-    CHECK(in.ProductName == "Round Trip");
-    CHECK(in.Scenes.size() == 2);
-    CHECK(in.Scenes.size() == 2 && in.Scenes[0] == "scenes/First.json");
-    CHECK(in.Scenes.size() == 2 && in.Scenes[1] == "scenes/Second.json");
-    CHECK(in.Width == 1600 && in.Height == 900);
-    CHECK(!in.Fullscreen && !in.VSync);
-    CHECK(in.DevelopmentBuild);
-    CHECK(in.IconPath == "assets/branding/player_icon.png");
-    CHECK(in.SplashPath == "assets/branding/player_splash.png");
-
-    // A player.json written before branding existed must still load, leaving both empty so the
-    // game keeps the engine icon and shows no splash rather than chasing a missing file.
-    const std::filesystem::path old = TempDir() / "player_old.json";
-    {
-        std::ofstream f(old);
-        f << R"({"productName":"Old Build","scenes":["scenes/Only.json"],"width":800,"height":600})";
-    }
-    PlayerConfig legacy;
-    CHECK(PlayerConfig::Load(old.string(), legacy));
-    CHECK(legacy.ProductName == "Old Build");
-    CHECK(legacy.IconPath.empty() && legacy.SplashPath.empty());
-    CHECK(legacy.Fullscreen); // untouched keys keep their defaults
-
-    // A missing file is a "run as the editor" signal, not an error.
-    CHECK(!PlayerConfig::Load((TempDir() / "definitely_absent.json").string(), legacy));
-
-    // The player's user folder name, and Build Settings handing its fields to the player.
-    PlayerConfig named;
-    named.ProductName = "My/Game: 2";
-    CHECK(named.UserFolderName() == "My_Game_ 2");
-    named.ProductName.clear();
-    CHECK(named.UserFolderName() == "TartarusGame");
-    ProjectSettings::BuildSettings bs;
-    bs.ProductName = "Handed Over";
-    bs.Scenes = {"scenes/A.json"};
-    bs.Width = 1024;
-    bs.OutputDir = "D:/Out";
-    PlayerConfig handed;
-    static_cast<PlayerBuildFields&>(handed) = bs;
-    CHECK(handed.ProductName == "Handed Over" && handed.Width == 1024);
-    CHECK(handed.Scenes.size() == 1 && handed.Scenes[0] == "scenes/A.json");
-
-    std::error_code ec;
-    std::filesystem::remove(path, ec);
-    std::filesystem::remove(old, ec);
 }
 
 // A hitch past the fixed step's catch-up cap is dropped, not carried: the hitch frame runs the cap's steps and the
@@ -779,7 +689,6 @@ void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"InputMap", TestInputMap});
     tests.push_back({"LogStackTrace", TestLogStackTrace});
     tests.push_back({"FramePacing", TestFramePacing});
-    tests.push_back({"PlayerConfigRoundTrip", TestPlayerConfigRoundTrip});
     tests.push_back({"AtomicFile", TestAtomicFile});
     tests.push_back({"Utf8Truncate", TestUtf8Truncate});
     tests.push_back({"FrameLoads", TestFrameLoads});

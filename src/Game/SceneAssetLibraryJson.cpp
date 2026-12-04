@@ -65,7 +65,7 @@ json BuildAssetMetaJson(const AssetLibrary& assets) {
     return meta;
 }
 
-// Writes the library lists: materials, sounds and prefabs in every scene file; models and textures only in
+// Writes the library lists: materials and prefabs in every scene file; models and textures only in
 // the undo snapshot (see below). Per-asset data (folder,
 // display name, labels, import settings) is NOT written here: it lives in the asset's .meta
 // sidecar, and the folder list lives in project/settings.json (#121).
@@ -94,11 +94,6 @@ void AppendAssetLibraryJson(json& root, const AssetLibrary& assets, bool include
         root["libraryMaterials"] = arr;
     }
 
-    {
-        json arr = json::array();
-        for (const auto& p : assets.Sounds()) arr.push_back(PathRef(p));
-        root["librarySounds"] = arr;
-    }
     {
         json arr = json::array();
         for (const auto& p : assets.Prefabs()) arr.push_back(PathRef(p));
@@ -273,12 +268,6 @@ void ApplyAssetLibraryJson(AssetLibrary& assets, const json& root, bool fromUndo
                 auto a = assets.LoadMaterial(path);
                 if (hold && a) hold->push_back(a);
             }
-        }
-    }
-    if (root.contains("librarySounds")) {
-        for (const auto& p : root["librarySounds"]) {
-            std::string path = ResolveAssetRef(p);
-            if (!path.empty()) assets.RegisterSound(path);
         }
     }
     if (root.contains("libraryPrefabs")) {

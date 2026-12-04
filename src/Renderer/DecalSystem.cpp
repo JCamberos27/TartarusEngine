@@ -586,11 +586,6 @@ void DecalSystem::SetReveal(uint32_t entity, const std::string& aux, float thres
 
 // ---- runtime decals -------------------------------------------------------------------------------
 
-void DecalSystem::PushRuntime(const DecalInstance& d) {
-    m_Runtime.push_back(d);
-    m_RuntimeDirty = true;
-}
-
 void DecalSystem::BeginRuntimeFrame() {
     m_Runtime.clear();
     m_RuntimeDecals.clear();

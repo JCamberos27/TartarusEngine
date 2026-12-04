@@ -237,7 +237,7 @@ void RegisterPrefabsTests() {
             if (pi->InstanceEntities.size() != 2) return "instance has " + std::to_string(pi->InstanceEntities.size()) + " objects";
             const entt::entity g = ChildOf(c.W, "Beta Copy", "Gamma");
             if (g == entt::null) return std::string("no Gamma child");
-            if (!c.W.Registry.all_of<LightComponent, AudioSourceComponent>(r)) return std::string("root lost its components");
+            if (!c.W.Registry.all_of<LightComponent>(r)) return std::string("root lost its Light");
             const auto& l = c.W.Registry.get<LightComponent>(g);
             return l.Intensity == 1.0f ? std::string() : "child light " + std::to_string(l.Intensity);
         }),

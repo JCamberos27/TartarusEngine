@@ -19,8 +19,6 @@
 #include "AssetDatabase.h"
 #include "AssetGuid.h"
 #include "Core/Paths.h"
-#include "GameShell.h"
-#include "ProjectComponentMigration.h"
 
 #include "Log.h"
 #include "SpotShadowMap.h"
@@ -61,9 +59,7 @@ namespace SceneDetail {
 // "written by version 0".
 // v3 (#9, Phase M item 1): post-processing/shadow settings move from editor_prefs.json onto the
 // scene itself (see World.h's ExposureEV et al.) — they're scene-authored content, not per-user
-// editor prefs. One-way: a pre-v3 file has its values migrated forward from editor_prefs.json on
-// load (see ApplySceneJson's MigratePostProcessSettingsFromPrefs call) and is immediately
-// re-saved by SceneSerializer::Load(), after writing a ".bak" of the original.
+// editor prefs. A pre-v3 file loads with the default values.
 // v4 (#123): every entity "rotation" changes from YXZ Euler degrees [x,y,z] to a normalized
 // quaternion [x,y,z,w]. Older scenes are converted on load and immediately re-saved.
 constexpr int kSceneFormatVersion = 4;
@@ -132,21 +128,18 @@ void WriteRendererFlags(json& obj, const RenderableComponent& rc);
 void ReadRendererFlags(const json& obj, RenderableComponent& rc);
 void ReadMaterialSlots(AssetLibrary& assets, const json& obj, RenderableComponent& rc);
 json ReflectFieldToJson(const ReflectField& f, const void* fp);
-void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v, AssetLibrary* assets);
+void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v);
 bool ReflectJsonNearlyEqual(ReflectFieldType t, const json& a, const json& b);
-json HierStyleToJson(const HierarchyStyleComponent& st);
-void ReadHierStyle(const json& j, World& world, entt::entity entity);
 void WriteCommonComponents(json& j, const World& world, entt::entity entity);
 ColliderComponent ColliderFromJson(const json& c);
-JointComponent JointFromJson(const json& jc);
-void ReadCommonComponents(const json& j, World& world, AssetLibrary& assets, entt::entity entity);
+void ReadCommonComponents(const json& j, World& world, entt::entity entity);
 void UpgradeLegacyBoxKeys(json& root);
 std::vector<const json*> PrefabEntityObjects(const json& prefab);
 void DiffPrefabEntity(const World& world, entt::entity live, const json& pristine,
                       int localIndex, bool isRoot,
                       const std::function<TransformComponent(entt::entity)>& effectiveTransform,
                       json& outOverrides);
-void ApplyPrefabOverride(World& world, AssetLibrary& assets, entt::entity e,
+void ApplyPrefabOverride(World& world, entt::entity e,
                          const std::string& comp, const std::string& field, const json& v);
 SkySettings SkySettingsFromJson(const json& j);
 json BuildSceneJson(const World& world, const std::set<entt::entity>* only = nullptr,

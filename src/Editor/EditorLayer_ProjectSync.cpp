@@ -20,13 +20,10 @@
 #include "AssetChangeHooks.h"
 #include "AssetDatabase.h"
 #include "AssetLibrary.h"
-#include "AudioEngine.h"
 #include "AtomicFile.h"
 #include "ComponentRegistry.h"
-#include "Enhancers/EnhancerUserState.h" // renamed assets keep their favorites / bookmarks
 #include "Components.h"
 #include "EditorSettings.h"
-#include "EditorSound.h"
 #include "Log.h"
 #include "Model.h"
 #include "MotionRebake.h"
@@ -95,7 +92,6 @@ int RetargetSceneReferences(World& world, const std::string& oldPath, const std:
     for (auto [e, rend] : reg.view<RenderableComponent>().each())
         if (rend.ModelRef && SameFile(AbsoluteOf(rend.ModelRef->Path()), oldPath)) { rend.ModelRef->SetPath(newPath); ++n; }
     for (auto [e, pi] : reg.view<PrefabInstanceComponent>().each()) n += Retarget(pi.SourcePath, oldPath, newPath) ? 1 : 0;
-    n += Retarget(world.Render.SkyHdriPath, oldPath, newPath) ? 1 : 0;
     return n;
 }
 
@@ -158,8 +154,6 @@ void EditorLayer::SyncProjectChanges(World& world, AssetLibrary& assets) {
         if (c.Type == K::Modified) {
             const std::string changed = fs::path(c.Path).lexically_normal().string();
             m_AssetThumbs.Invalidate(changed);
-            m_SoundWaveforms.Invalidate(changed);
-            m_SoundWaveforms.Invalidate(ProjectPaths::Relativize(changed));
         }
         else if (ChangesAssetIndex(c.Path) || (c.Type == K::Renamed && ChangesAssetIndex(c.OldPath)))
             InvalidateProjectAssetIndex(); // the Asset Browser's list of files on disk
@@ -190,7 +184,6 @@ void EditorLayer::SyncProjectChanges(World& world, AssetLibrary& assets) {
     if (RefreshPrefabInstances(world, assets) > 0) ++s_SyncApplied; // queued by the "prefab" hook above
     if (!external) return;
     ++m_ExternalSyncs;
-    if (s_SyncApplied > 0) EditorSound::Play(EditorSound::Event::SyncDone); // heard from the background too
     // Refresh after external library/reference mutations - now, not at the next EnsureUndoScene:
     // anything changing the scene in between (later this frame) would be folded into it (#15).
     m_CurrentUndoScene.clear();
@@ -310,10 +303,6 @@ int EditorLayer::ApplyAssetMove(World& world, AssetLibrary& assets, const std::s
             EditorSettings::Get().LastScenePath = newPath;
             EditorSettings::Save();
         }
-        bool buildChanged = false;
-        for (std::string& sc : ProjectSettings::MutableBuild().Scenes)
-            if (SameFile(ProjectPaths::Resolve(sc), oldPath)) { sc = ProjectPaths::Relativize(newPath); buildChanged = true; }
-        if (buildChanged) ProjectSettings::Save();
         InvalidateScenesListing();
     }
     if (type == "prefab") SceneSerializer::ClearPrefabPristineCache();
@@ -351,24 +340,7 @@ bool EditorLayer::RenameAssetFile(World& world, AssetLibrary& assets, const std:
     assets.RenamePath(oldKey, newKey);
     bool listed = false;
     const int refs = ApplyAssetMove(world, assets, oldAbs, newAbs, listed);
-    // Editor Enhancers: favorites, Inspector bookmarks and Inspector tabs follow the file.
-    {
-        auto& us = Enhancers::EnhancerUserState::Get();
-        bool changed = false;
-        auto rekey = [&](std::vector<Enhancers::EditorRef>& refs) {
-            bool any = false;
-            for (auto& r : refs)
-                if (r.Kind == Enhancers::RefKind::Asset && r.Path == oldKey) { r.Path = newKey; r.Label = fs::path(newKey).filename().string(); any = true; }
-            return any;
-        };
-        for (auto& page : us.FavoritePages) changed |= rekey(page.Items);
-        changed |= rekey(us.InspectorBookmarks);
-        if (changed) us.MarkDirty();
-        auto& ts = Enhancers::TabState::Get();
-        if (rekey(ts.Inspector.Tabs) | rekey(ts.Inspector.Closed) | rekey(ts.Starred)) ts.MarkDirty();
-    }
     m_AssetThumbs.Invalidate(oldKey);
-    m_SoundWaveforms.Invalidate(oldKey);
     InvalidateProjectAssetIndex();
     InvalidateScenesListing();
     Log::Info("Renamed '" + fs::path(oldAbs).filename().string() + "' to '" + fs::path(newAbs).filename().string() + "'" +
@@ -387,7 +359,6 @@ void EditorLayer::OnExternalAdd(World& world, AssetLibrary& assets, const std::s
     bool imported = true;
     if (type == "texture") assets.LoadTexture(path);
     else if (type == "model") assets.LoadModel(path);
-    else if (type == "audio") assets.RegisterSound(path);
     else if (type == "prefab") assets.RegisterPrefab(path);
     else if (type == "material") assets.LoadMaterial(path);
     else imported = false; // scenes, shaders, controllers, scripts, HDRIs: listed from disk / by reference
@@ -477,7 +448,6 @@ void EditorLayer::OnExternalModify(World& world, AssetLibrary& assets, const std
     }
     else if (type == "material" && !listed.empty()) reloaded = assets.ReloadMaterial(listed);
     else if (type == "prefab") reloaded = !listed.empty(); // its instances: the "prefab" hook
-    else if (type == "audio") reloaded = AudioEngine::Reload(path); // preloaded clips; streamed ones re-read on play
     else if (type == "scene") {
         InvalidateScenesListing();
         if (SameFile(m_CurrentScenePath, path))

@@ -5,8 +5,7 @@
 #include <vector>
 
 // A 1D animation curve: cubic Hermite tangents plus linear/constant segments, like Unity's
-// AnimationCurve. Used for procedural animation (recoil, bob, breathing, blend easing) and
-// edited in dedicated curve windows (src/Editor/CurveEditor.h).
+// AnimationCurve. Used for procedural animation (recoil, bob, breathing, blend easing).
 //
 // Outside the key range the curve holds its first/last value. An empty curve evaluates to 0.
 enum class CurveInterpolation { Cubic = 0, Linear = 1, Constant = 2 };

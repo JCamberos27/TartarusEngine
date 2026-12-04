@@ -25,7 +25,6 @@ std::string ImportKind(const std::string& path) {
     // The AssetDatabase's extension table decides what a file is (one list for both).
     const std::string type = AssetDatabase::AssetType(path);
     if (type == "model" || type == "texture" || type == "prefab") return type;
-    if (type == "audio") return "sound";
     return {};
 }
 

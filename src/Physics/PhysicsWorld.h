@@ -33,7 +33,7 @@ namespace PhysicsWorld {
 // intervening Destroy() is a no-op. Called from EditorLayer::OnEnterPlayMode.
 void Create(const World& world);
 
-// Tear down the Play session's scene, actors, joints and character. Idempotent — safe to call
+// Tear down the Play session's scene, actors and character. Idempotent — safe to call
 // when nothing is active, which is why the exit-while-playing path (AppSession::Finish) can call it
 // unconditionally via OnExitPlayMode. Called from EditorLayer::OnExitPlayMode. PxPhysics, the
 // dispatcher, materials and cooked meshes stay up for the next Play (#167).
@@ -54,10 +54,6 @@ bool ApplySettings();
 // A .physicmaterial file (absolute path) changed: every active collider in the running world that uses it gets the
 // material as the file now reads. Returns how many colliders changed; 0 when nothing is active.
 int RefreshPhysicMaterial(const World& world, const std::string& absPath);
-// Tests: the running scene's gravity, and the static / dynamic friction on the first shape of `entity`'s actor. False when
-// nothing is running (or the entity has no actor).
-bool SceneGravity(float outGravity[3]);
-bool ColliderFriction(unsigned entity, float* outStatic, float* outDynamic);
 
 // Advance the simulation by `dt` game seconds (already time-scaled, see Core/Time.h),
 // accumulated into fixed Time::FixedDeltaTime() sub-steps (at most 4 per call, so a long hitch
@@ -196,7 +192,6 @@ struct PhysicsDebugStats {
     int   AwakeBodies = 0, AsleepBodies = 0;
     int   ContactsThisFrame = 0;
     int   TriggerOverlaps = 0;
-    int   Joints = 0, BrokenJoints = 0;
     float Gravity[3] = {0, 0, 0};
     float FixedStep = 1.0f / 60.0f;
     unsigned FrameIndex = 0;
@@ -215,7 +210,7 @@ enum PhysicsDebugDrawFlag : unsigned {
 void     SetDebugDrawFlags(unsigned flags);
 unsigned GetDebugDrawFlags();
 
-// #169 - whether trigger enter/exit, solid hits and joint breaks are written to the Console.
+// #169 - whether trigger enter/exit, solid hits are written to the Console.
 // Off by default: in physics-heavy Play they flooded the log and cost frame time.
 void SetEventLogging(bool enabled);
 
@@ -241,22 +236,6 @@ bool GetQueryRecording();
 // Rotation is a normalized quaternion in x,y,z,w order.
 void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXYZW[4], bool zeroVelocity);
 
-// --- Gravity gun (#185 hardening) ---------------------------------------------------
-// Drives the gravity gun (GravityGun.cpp). GrabBody latches a dynamic body and suspends its
-// gravity; UpdateGrab sets the hold point (world space), how fast that point is moving (the
-// player walking / turning - fed forward so the body doesn't trail behind) and optionally the
-// orientation to hold it at (quaternion xyzw; null = no spin). The body is servoed toward them
-// every physics substep, so it moves smoothly whatever the frame rate. ReleaseBody restores it,
-// applying `impulse` as a velocity change when `launch` is true. All no-ops outside Play or on a
-// non-dynamic entity.
-void GrabBody(unsigned entity);
-void UpdateGrab(const float target[3], const float targetVelocity[3], const float targetRotation[4]);
-// `backspinRadPerSec` > 0 also spins a round (sphere-collider) body backwards about the axis
-// across the throw, the way a shot ball leaves the hand.
-void ReleaseBody(bool launch, const float impulse[3], float backspinRadPerSec = 0.0f);
-bool IsGrabbing();
-// The entity the gravity gun holds, or 0xFFFFFFFF.
-unsigned GrabbedEntity();
 // World position of the PhysX actor built for `entity` (dynamic, kinematic or static, triggers
 // included). False outside Play or for an entity without one.
 bool GetActorPosition(unsigned entity, float out[3]);

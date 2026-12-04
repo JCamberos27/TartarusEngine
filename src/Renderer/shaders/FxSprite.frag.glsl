@@ -1,8 +1,5 @@
 #version 460 core
-// Flipbook particles. Three looks, all output premultiplied (dst = src + dst * (1 - a)):
-//   0 blood    - Knife's "Liquid Blood Errosion": the cell's white shape thresholded by an erosion that
-//                rises over the life, so a burst breaks into droplets and thins away; the colour is the
-//                tint, glossy (the entry's smoothness) and normal-mapped, lit like the meshes.
+// Flipbook particles. Two looks, both output premultiplied (dst = src + dst * (1 - a)):
 //   1 lit      - smoke, dust and debris: the cell's colour x tint, lit soft (half-Lambert sun and sky).
 //   2 additive - muzzle flashes and sparks: shape x colour, no coverage.
 // Soft against the scene's depth so nothing cuts a hard line where it meets a surface.
@@ -63,9 +60,7 @@ void main() {
         }
     }
 
-    float alpha;
-    if (mode == 0) alpha = clamp((tex.a - s.Params.x) / s.Params.y, 0.0, 1.0) * s.Color.a;
-    else alpha = tex.a * s.Color.a;
+    float alpha = tex.a * s.Color.a;
 
     float soft = 1.0;
     if (uSoft == 1) {
@@ -79,7 +74,7 @@ void main() {
     vec3 V = normalize(uViewPos - vWorld);
     if (mode == 2) {
         vec3 glow = s.Color.rgb * tex.rgb * alpha;
-        float keep = (ApplyFog(vec3(1.0)) - ApplyFog(vec3(0.0))).r * VolumetricFogAt(vWorldPos).a;
+        float keep = VolumetricFogAt(vWorldPos).a;
         FragColor = vec4(glow * keep, 0.0);
         return;
     }
@@ -92,18 +87,16 @@ void main() {
         N = normalize(vRight * nxy.x + vUp * nxy.y + F * nz);
     }
     vec3 texColor = (s.Info.w & 2) != 0 ? pow(tex.rgb, vec3(2.2)) : tex.rgb; // an albedo entry is authored sRGB
-    vec3 albedo = mode == 0 ? s.Color.rgb : texColor * s.Color.rgb;
+    vec3 albedo = texColor * s.Color.rgb;
     float rough = clamp(1.0 - s.Extra.x, 0.04, 1.0);
     vec3 lit = vec3(0.0);
-    if (mode == 0 || hasNormal) {
-        // Glossy liquid (or a normal-mapped chip of debris): the meshes' own lighting.
-        vec3 F0 = vec3(mode == 0 ? 0.02 : 0.04);
+    if (hasNormal) {
+        // A normal-mapped chip of debris: the meshes' own lighting.
+        vec3 F0 = vec3(0.04);
         for (uint i = 0u; i < uDirectionalCount; ++i) {
             vec3 L = normalize(-uLights[i].DirCutoff.xyz);
             vec3 radiance = uLights[i].ColorRange.rgb * (uLights[i].Params.y >= 0.0 ? SunShadow(vWorld, F, L) * CloudShadow(vWorld) : 1.0);
             lit += ShadeLight(N, V, L, radiance, albedo, F0, 0.0, rough);
-            if (mode == 0) // thin blood glows red with the light behind it
-                lit += radiance * albedo * 1.5 * pow(clamp(dot(-V, L), 0.0, 1.0), 4.0);
         }
         if (uClusterEnabled == 1) {
             uint cl = clusterIndex();
@@ -142,6 +135,6 @@ void main() {
         }
         lit += albedo * (uIBLEnabled == 1 ? texture(uIrradianceMap, vec3(0.0, 1.0, 0.0)).rgb * uIBLIntensity : vec3(0.05));
     }
-    vec3 c = ApplyVolumetricFog(ApplyAerialPerspective(ApplyFog(lit)));
+    vec3 c = ApplyVolumetricFog(ApplyAerialPerspective(lit));
     FragColor = vec4(c * alpha, alpha);
 }

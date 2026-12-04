@@ -6,9 +6,9 @@
 # with the same pivot as the body: dropped at the body's spot (a child at its origin) each closes it, and the engine's
 # Openable component moves it. kit_parts.json lists each body's parts and how each opens (tools/assets/openables.py).
 #
-#   python tools/assets/assemble_kits.py <repo> [--blender <blender.exe>] [--exe <TartarusEngine.exe>]
-# runs itself inside Blender to build the files, then re-centres each one's pivot (bottom centre) from the engine's
-# own --model-report, so the exe must be built.
+#   python tools/assets/assemble_kits.py <repo> [--blender <blender.exe>]
+# runs itself inside Blender to build the files. Each keeps the original's pivot offset (the engine no longer reports
+# bounds to re-centre it from).
 import glob
 import json
 import math
@@ -452,12 +452,11 @@ def build():
 def main():
     import argparse
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from import_model_library import BLENDER_SCRIPT_ARGS, find_blender, model_report, write_json
+    from import_model_library import BLENDER_SCRIPT_ARGS, find_blender, write_json
     ap = argparse.ArgumentParser()
     ap.add_argument('repo')
     ap.add_argument('only', nargs='*')
     ap.add_argument('--blender', default=find_blender())
-    ap.add_argument('--exe')
     args = ap.parse_args()
     repo = os.path.abspath(args.repo)
     out = subprocess.run([args.blender, *BLENDER_SCRIPT_ARGS, os.path.abspath(__file__), '--', repo,
@@ -472,21 +471,12 @@ def main():
             parts = []
     if out.returncode or not kits:
         sys.exit('assemble_kits: Blender failed:\n' + out.stdout[-3000:] + out.stderr[-3000:])
-    # Pivot: bottom centre of the assembled piece, its parts included (the original's pivot was for its loose layout);
-    # the parts take the body's, so each lines up at its origin.
-    exe = args.exe or os.path.join(repo, 'build', 'Release', 'TartarusEngine.exe')
+    # Pivot: the parts take the body's, so each lines up at its origin.
     os.chdir(repo)
-    report = model_report(exe, [f for body, ps in kits for f in [body] + ps])
     for body, ps in kits:
-        rs = [report[os.path.normcase(os.path.normpath(f))] for f in [body] + ps]
-        lo = [min(r['min'][i] for r in rs) for i in range(3)]
-        hi = [max(r['max'][i] for r in rs) for i in range(3)]
         with open(body + '.meta', encoding='utf-8') as f:
-            old = json.load(f)['importer'].get('pivotOffset', [0.0, 0.0, 0.0])
-        # hanging fixtures hang from their top; everything else stands on its bottom centre
-        pivot = [round(old[0] - (lo[0] + hi[0]) / 2, 4), round(old[1] - (hi[1] if 'Chandelier' in body else lo[1]), 4),
-                 round(old[2] - (lo[2] + hi[2]) / 2, 4)]
-        for f in [body] + ps:
+            pivot = json.load(f)['importer'].get('pivotOffset', [0.0, 0.0, 0.0])
+        for f in ps:
             with open(f + '.meta', encoding='utf-8') as fh:
                 meta = json.load(fh)
             meta['importer']['pivotOffset'] = pivot

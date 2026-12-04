@@ -1,5 +1,4 @@
 #include "MeshArena.h"
-#include "GpuMemTrack.h"
 #include "ModelVertex.h"
 #include "gl.h"
 #include "Core/Env.h"
@@ -77,9 +76,7 @@ bool CreatePageBuffers(Page& p, std::uint32_t verts, std::uint32_t indices) {
     glCreateBuffers(1, &p.Ebo);
     glNamedBufferStorage(p.Vbo, (GLsizeiptr)verts * (GLsizeiptr)sizeof(ModelVertex), nullptr, GL_DYNAMIC_STORAGE_BIT);
     glNamedBufferStorage(p.Ebo, (GLsizeiptr)indices * (GLsizeiptr)sizeof(std::uint32_t), nullptr, GL_DYNAMIC_STORAGE_BIT);
-    if (glGetError() == GL_NO_ERROR) { // the page's capacity (MemReport's meshGpuMiB counts what meshes use of it)
-        GpuMemTrack::Set(GpuMemTrack::Key("MeshArena page", &p),
-                         (std::size_t)verts * sizeof(ModelVertex) + (std::size_t)indices * sizeof(std::uint32_t));
+    if (glGetError() == GL_NO_ERROR) {
         return true;
     }
     glDeleteBuffers(1, &p.Vbo);
@@ -148,7 +145,6 @@ public:
         if (p.Dedicated) {
             glDeleteBuffers(1, &p.Vbo);
             glDeleteBuffers(1, &p.Ebo);
-            GpuMemTrack::Set(GpuMemTrack::Key("MeshArena page", &p), 0);
             if (m_WithVao) glDeleteVertexArrays(1, &p.Vao);
             p.Vao = p.Vbo = p.Ebo = 0;
             p.Verts.Reset(0);
@@ -282,10 +278,6 @@ void SkinnedPlayEnd() {
     g_InPlay = false;
     g_LastPlayVaosTaken = g_VaosTaken - g_PlayVaosAtBegin;
 }
-
-std::size_t SpareVaos() { return g_SpareVaos.size(); }
-std::size_t VaosTaken() { return g_VaosTaken; }
-std::size_t LastPlayVaosTaken() { return g_LastPlayVaosTaken; }
 
 void WarmSkinned() {
     if (!SkinEnabled()) return;

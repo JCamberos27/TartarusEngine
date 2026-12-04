@@ -42,7 +42,6 @@ void FirstPersonPresentation::CycleAttachment(Gameplay::AttachmentKind kind) {
     m_WorldAttachments.Load(*m_World, m_WorldWeaponParticles, m_Attachments.Indices());
     ApplyMuzzleAttachment();
     RefreshAttachmentState();
-    WeaponSound(m_SetFile, "firemode"); // the click of a part going on (no attach take of its own yet)
     const auto* a = m_Attachments.Selected(kind);
     const auto* name = a && m_World->Registry.valid(a->Entity) ? m_World->Registry.try_get<NameComponent>(a->Entity) : nullptr;
     Log::Info(std::string(KindName(kind)) + ": " + (name ? name->Name : std::string("?")));

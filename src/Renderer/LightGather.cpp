@@ -74,13 +74,11 @@ void LightGather::AssignShadowSlots(const LightGatherInputs& in, FrameLights& ou
         m_PointSlots.Reset();
         m_PrevShadowed.clear();
     }
-    // A cut: nothing on screen continues from last frame, so there is nothing to fade from. Asked for (RequestSnap: the
-    // --gi-tour's waypoint jumps), another view camera (Play start / stop), or a move faster than anyone walks or flies
+    // A cut: nothing on screen continues from last frame, so there is nothing to fade from. Another view camera (Play start / stop), or a move faster than anyone walks or flies
     // (a teleport; a hitch at walking speed moves the view far but slowly, and isn't one).
     const float moved = glm::length(viewPos - m_LastViewPos);
-    const bool cut = m_SnapRequested || in.viewCam != m_LastViewCam ||
+    const bool cut = in.viewCam != m_LastViewCam ||
                      moved > std::max(kCutDistance, kCutSpeed * std::max(in.dt, 0.0f));
-    m_SnapRequested = false;
     m_LastViewCam = in.viewCam;
     m_LastViewPos = viewPos;
     if (sceneLoaded || cut) m_Rooms.Reset(); // no sticky room across a cut

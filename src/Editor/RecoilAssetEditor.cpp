@@ -1,6 +1,6 @@
 #include "RecoilAssetEditor.h"
 #include "EditorPropertyRows.h"
-#include "CurveEditor.h"
+#include "EditorUIPrimitives.h"
 #include "FirstPersonProcedural.h"
 #include <algorithm>
 #include <cfloat>
@@ -35,16 +35,26 @@ void RecoilAssetEditor::Draw(PropertyRows& r, WeaponRecoilSettings& settings, fl
     const auto curves=[&](const char* id,RecoilVectorCurve& c) {
         if (!Tree(id,true)) return;
         ImGui::PushID(id);
-        float end=ImGui::GetStateStorage()->GetFloat(ImGui::GetID("end"),std::max(c.Length(),1.0f));
-        ImGui::SetNextItemWidth(ImGui::GetFontSize()*6);
-        ImGui::DragFloat("View end (s)",&end,0.01f,0.01f,60,"%.3f");
-        end=std::clamp(end,0.01f,60.0f); ImGui::GetStateStorage()->SetFloat(ImGui::GetID("end"),end);
-        CurveEditor::Options o; o.TimeMax=end; o.ValueFormat="%.3f";o.TimeInSeconds=true;
+        // Plain key rows (time s, value); tangents are recomputed when a key changes.
         const char* names[]={"X","Y","Z"}; Curve* axes[]={&c.X,&c.Y,&c.Z};
         for (int i=0;i<3;++i) {
+            ImGui::PushID(i);
             ImGui::TextUnformatted(names[i]);
-            o.Title=names[i];
-            if(CurveEditor::Draw(names[i],*axes[i],{0,ImGui::GetFontSize()*6},o))r.MarkChanged();
+            Curve& cv=*axes[i];
+            bool changed=false; int remove=-1;
+            for (int k=0;k<(int)cv.Keys.size();++k) {
+                ImGui::PushID(k);
+                float tv[2]={cv.Keys[k].Time,cv.Keys[k].Value};
+                ImGui::SetNextItemWidth(ImGui::GetFontSize()*12);
+                if (ImGui::DragFloat2("##key",tv,0.001f,0.0f,0.0f,"%.3f")) { cv.Keys[k].Time=std::max(tv[0],0.0f); cv.Keys[k].Value=tv[1]; changed=true; }
+                ImGui::SameLine();
+                if (EditorUIPrimitives::SecondaryButton("x")) remove=k;
+                ImGui::PopID();
+            }
+            if (remove>=0) { cv.Keys.erase(cv.Keys.begin()+remove); changed=true; }
+            if (EditorUIPrimitives::SecondaryButton("+ Key")) { cv.AddKey(cv.Keys.empty()?0.0f:cv.EndTime()+0.05f); changed=true; }
+            if (changed) { cv.Sort(); cv.AutoTangents(); r.MarkChanged(); }
+            ImGui::PopID();
         }
         ImGui::PopID(); ImGui::TreePop();
     };

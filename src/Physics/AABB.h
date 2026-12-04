@@ -8,11 +8,6 @@ struct AABB {
     glm::vec3 Min;
     glm::vec3 Max;
 
-    static AABB FromCenterSize(const glm::vec3& center, const glm::vec3& size) {
-        glm::vec3 h = size * 0.5f;
-        return AABB{center - h, center + h};
-    }
-
     bool Intersects(const AABB& other) const {
         return Min.x <= other.Max.x && Max.x >= other.Min.x &&
                Min.y <= other.Max.y && Max.y >= other.Min.y &&

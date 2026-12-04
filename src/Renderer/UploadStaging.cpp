@@ -1,5 +1,4 @@
 #include "UploadStaging.h"
-#include "GpuMemTrack.h"
 #include "gl.h"
 #include "ProjectSettings.h"
 #include "Core/Env.h"
@@ -87,7 +86,6 @@ bool EnsureRing() {
     glCreateBuffers(1, &r.Buffer);
     glNamedBufferStorage(r.Buffer, (GLsizeiptr)kCapacity, nullptr, flags);
     r.Base = static_cast<unsigned char*>(glMapNamedBufferRange(r.Buffer, 0, (GLsizeiptr)kCapacity, flags));
-    if (r.Base) GpuMemTrack::Set("UploadStaging ring (pinned system memory)", kCapacity);
     if (!r.Base) {
         std::fprintf(stderr, "[UploadStaging] could not map the staging ring - uploading from memory as before\n");
         glDeleteBuffers(1, &r.Buffer);
@@ -218,7 +216,6 @@ std::size_t MappedRing::Take(std::size_t size) {
             m_Failed = true;
             return kNone;
         }
-        GpuMemTrack::Set(GpuMemTrack::Key(m_Name, this), m_Bytes);
     }
     const std::uint64_t frame = Time::FrameCount();
     std::size_t old = 0;

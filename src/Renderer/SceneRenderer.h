@@ -137,10 +137,8 @@ bool RenderableBounds(World& world, glm::vec3& outMin, glm::vec3& outMax);
 bool TooSmallOnScreen(const glm::vec3& worldMin, const glm::vec3& worldMax, const glm::vec3& eye, float projScaleY,
                       float minScreenHeight);
 
-class Sky;
 class SkyAtmosphere;
 class Shader;
-class Cubemap;
 class CascadedShadowMap;
 class SpotShadowMap;
 class PointShadowMap;
@@ -152,7 +150,6 @@ class ClusterGrid;
 class DecalSystem;
 struct RenderFrameContext;
 class VolumetricFog;
-class PuddleSsr;
 
 // Engine resources + this frame's light/shadow state that the scene-draw pass needs, gathered
 // into one explicit value. Pointers to the stable subsystems are the same every frame; the scalars
@@ -162,7 +159,6 @@ class PuddleSsr;
 // entries are read.
 struct SceneRenderInputs {
     // --- stable engine resources ---
-    Sky*                 sky            = nullptr;
     SkyAtmosphere*       skyAtmosphere  = nullptr; // non-null => the physical sky draws and lights this frame
     Shader*              modelShader    = nullptr;
     // ShadowDepth: the opaque pass's depth pre-pass (Project Settings > Quality > Depth pre-pass); null skips it.
@@ -183,7 +179,6 @@ struct SceneRenderInputs {
     Shader*              decalCullShader = nullptr;
 
     // --- this frame's environment / light state ---
-    const Cubemap* hdriCube = nullptr; // non-null => draw the HDRI sky instead of the gradient
     bool  sunShadowsReady   = false;   // the once-per-frame cascade pass actually ran
     int   frameLightCount   = 0;       // entries in lightBuffer this frame (incl. the sun)
 
@@ -192,7 +187,7 @@ struct SceneRenderInputs {
     bool     shadowsEnabled   = true;
     bool     ssaoEnabled      = false;
     float    ssaoIntensity    = 1.0f;  // #160 — occlusion exponent (World::SsaoIntensity)
-    bool     postFxOff        = false; // F8: no SSAO, no fog (distance or volumetric) in any view
+    bool     postFxOff        = false; // F8: no SSAO, no volumetric fog in any view
     unsigned layerVisibleMask = 0xFFFFFFFFu;
 
     // sun shadow tuning (from the active directional light this frame)
@@ -236,14 +231,12 @@ struct FrameState {
 
     bool shadowsOn = false, sunShadowsOn = false;
     bool iblOn = false, ssaoOn = false, clusterOn = false;
-    bool fogOn = true;  // distance fog (F8 Post FX off clears it)
     bool volOn = false; // this view builds and applies the volumetric fog (VolumetricFog::WantedFor)
     float ssaoIntensity = 1.0f; // #160
     int  spotCountForView = 0, pointCountForView = 0;
     float clusterNearZ = 0.0f, clusterFarZ = 0.0f;
     int  vp[4] = {0, 0, 0, 0};
     int  decalCount = 0; // decals visible in this view (uDecalCount); 0 without clustering
-    unsigned int ssrTex = 0; // puddle SSR result (PuddleSsr) the opaque pass reads on unit 18; 0 = none this view
 };
 
 // The scene-draw pass. The host (App/Application, through ViewPipeline) owns lifecycle, the
@@ -264,7 +257,7 @@ public:
     // The same for one entity and everything under it: a body built mid-play (an NPC spawn, a new outfit
     // piece) would otherwise compile its new variants on the frame that first draws it.
     static int WarmShaderVariants(World& world, entt::entity root);
-    // The combat effects' programs (particles, FX sprites, blood sprays and decals) compiled now: each used to compile
+    // The combat effects' programs (particles, FX sprites, grass, impostors) compiled now: each used to compile
     // on its first use, mid-fight. The scene's particle textures start decoding too.
     static void WarmEffects(const World& world);
 
@@ -291,8 +284,6 @@ private:
 
     // Froxel volumetric fog: per-view volumes, built in RenderScene before the opaque pass.
     std::unique_ptr<VolumetricFog> m_Volumetrics;
-    // Puddle screen-space reflections: per-view half-res traces, between the depth pre-pass and the opaque pass.
-    std::unique_ptr<PuddleSsr> m_Ssr;
     // RenderScene's stages and the lists they reuse across views and frames (SceneViewPass.h).
     class ViewPass;
     std::unique_ptr<SceneViewScratch> m_Scratch;

@@ -1,4 +1,3 @@
-#include "GpuMemTrack.h"
 #include "CubeFaces.h"
 #include "ReflectionProbeCapture.h"
 #include "HdrTarget.h"
@@ -40,11 +39,9 @@ ReflectionProbeCapture::~ReflectionProbeCapture() { Release(); }
 
 void ReflectionProbeCapture::Release() {
     if (m_Array) { glDeleteTextures(1, &m_Array); m_Array = 0; }
-    GpuMemTrack::Set(GpuMemTrack::Key("ReflectionProbeCapture array", this), 0);
     for (int i = 0; i < 2; ++i) {
         unsigned int& c = m_CaptureCube[i];
         if (c) { glDeleteTextures(1, &c); c = 0; }
-        GpuMemTrack::Set(GpuMemTrack::Key("ReflectionProbeCapture cube " + std::to_string(i), this), 0);
     }
     m_ArrayLayers = 0;
     m_Slots.clear();
@@ -84,10 +81,6 @@ void ReflectionProbeCapture::EnsureArray(int layers) {
     if (m_Array) glDeleteTextures(1, &m_Array);
     m_ArrayLayers = std::max(4, (layers + 3) / 4 * 4); // room to add a few probes without a reallocation
     m_Array = IblProbe::CreateSpecularCubeArray(m_ArrayLayers);
-    {   // R11G11B10F (4 bytes/texel), the mip chain adds about a third
-        const size_t face = (size_t)IblProbe::kSpecularSize * IblProbe::kSpecularSize * 4;
-        GpuMemTrack::Set(GpuMemTrack::Key("ReflectionProbeCapture array", this), face * 6 * m_ArrayLayers * 4 / 3);
-    }
     // A new array holds nothing: every slot captures again.
     m_Cap = {};
     m_Pre = {};
@@ -106,7 +99,6 @@ void ReflectionProbeCapture::EnsureCaptureCubes() {
         while ((kFaceSize >> mips) > 0) ++mips; // the prefilter reads well down the chain (like IblProbe's env cube)
         glCreateTextures(GL_TEXTURE_CUBE_MAP, 1, &c);
         glTextureStorage2D(c, mips, GL_RGBA16F, kFaceSize, kFaceSize);
-        GpuMemTrack::Set(GpuMemTrack::Key("ReflectionProbeCapture cube " + std::to_string(i), this), (size_t)kFaceSize * kFaceSize * 6 * 8 * 4 / 3);
         glTextureParameteri(c, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTextureParameteri(c, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTextureParameteri(c, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

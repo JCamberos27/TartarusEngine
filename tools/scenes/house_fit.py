@@ -188,9 +188,10 @@ def rest_lift(lo, hi, rot, scale=(1.0, 1.0, 1.0)):
     return -b.ylo()
 
 
-# Prefab folders from outside the house pack that the house is dressed with (the store room, the squatter's corner).
-EXTRA_PREFAB_DIRS = ['assets/Environments/ModularCityAlleyPack/Prefabs/Prefabs_Props', 'assets/Furniture/Bedroom/Models']
-EXTRA_PREFABS = ('Bed_Mattress.prefab', 'Bed_Pillow_A.prefab')     # of those, the ones it uses
+# Prefab folders from outside the house pack that the house is dressed with, and of those the ones it uses (none
+# since the Alley mattress was cut, 12-04).
+EXTRA_PREFAB_DIRS = []
+EXTRA_PREFABS = ()
 
 
 def measure(repo, exe=None):

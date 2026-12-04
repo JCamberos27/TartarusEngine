@@ -20,7 +20,7 @@ constexpr int PointShadow    = 10;
 constexpr int Irradiance     = 11;
 constexpr int Prefiltered    = 12;
 constexpr int BrdfLut        = 13;
-constexpr int OpaqueColor    = 14;
+// 14: free (was the opaque colour copy)
 constexpr int Ssao           = 15;
 constexpr int MaterialResume = 16; // ... then 16..20
 constexpr int Grunge         = 21; // Decals::UNIT_GRUNGE
@@ -28,13 +28,12 @@ constexpr int DecalAlbedo    = 22; // Decals::UNIT_ALBEDO .. UNIT_AUX = 22..25
 constexpr int ProbeCubes     = 26;
 constexpr int VolumeFog      = 27;
 constexpr int GIAtlas        = 28; // GIVolumes: the baked GI bricks (GIVolumes.glsl)
-constexpr int PuddleSsr      = 29;
+// 29: free (was the puddle SSR)
 constexpr int Aerial         = 30; // SkyAtmosphere::kAerialUnit
 constexpr int CloudShadow    = 31; // SkyAtmosphere::kCloudShadowUnit
 
 // 32+: the extended range.
-constexpr int SsrDepth       = 32; // PuddleSsr.comp only (raw binds, cache invalidated after)
-constexpr int SsrPrevColor   = 33; // PuddleSsr.comp only
+// 32, 33: free (were the puddle SSR's).
 constexpr int CoverAlbedo    = 34; // ModelShading.glsl _COVER layout(binding = 34/35/36)
 constexpr int CoverNormal    = 35;
 constexpr int CoverMask      = 36;

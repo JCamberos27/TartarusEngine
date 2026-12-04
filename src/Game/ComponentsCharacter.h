@@ -89,26 +89,10 @@ struct FirstPersonControllerComponent {
         const float h = glm::radians(std::clamp(FieldOfView, 1.0f, 179.0f));
         return glm::degrees(2.0f * std::atan(std::tan(0.5f * h) * (9.0f / 16.0f)));
     }
-    // Gamepad right stick look speed (turn rate, not a delta)
-    float StickLookDegPerSec = 180.0f;  // degrees per second; Gamepad Input group
     // Camera lean collision: the sphere radius used for wall-detection during camera lean
     float EyeRadius = 0.12f;            // metres; keeps the near plane off the wall; Camera group
     float KillY = -20.0f;           // falling below this respawns at the spawn point
-    bool  GravityGun = true;        // the built-in pick-up/throw tool (right/left mouse)
     float Gravity = 18.0f;          // m/s^2 pulling the player down - game feel, separate from the physics world's
-    // Gravity gun throw: hold left mouse to charge from Min to Max Throw Speed over Charge Time.
-    float MinThrowSpeed = 4.0f;     // m/s, a tap
-    float MaxThrowSpeed = 18.0f;    // m/s, fully charged
-    float ThrowChargeTime = 1.0f;   // seconds to full power
-    float ThrowBackspin = 2.0f;     // revolutions per second given to a thrown ball (round bodies only)
-    // Gravity gun grab: aiming distance for the primary pick-up ray
-    float GrabRange = 100.0f;       // metres; Gravity Gun group
-    // Gravity gun aim assist: search radius when no object is under the exact crosshair
-    float AssistRange = 30.0f;      // metres; Gravity Gun group
-    // Gravity gun assist cone: within this many degrees of the crosshair
-    float AssistConeDeg = 7.0f;     // degrees; Gravity Gun group
-    // Gravity gun scroll-wheel tuning: rotation applied per scroll notch while holding an object
-    float ScrollTurnDeg = 15.0f;    // degrees per notch; Gravity Gun group
 
     // Optional camera-bound arms + weapon presentation. The .fpsanim asset defines paired clips;
     // leaving this empty preserves the existing controller exactly (including Sandbox gravity gun

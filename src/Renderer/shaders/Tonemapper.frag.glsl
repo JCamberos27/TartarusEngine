@@ -5,8 +5,6 @@ out vec4 FragColor;
 uniform sampler2D uHdr;
 uniform float uExposure;      // linear multiplier (already 2^EV on the CPU)
 uniform int uOperator;        // 0 Reinhard, 1 ACES, 2 AgX
-uniform int uAutoExposure;    // #162 - 1 = also divide by the adapted scene EV below
-uniform sampler2D uAdaptedEv; // 1x1 R32F from AutoExposureAdapt
 
 // PR16 — bloom: blurred half-res glow added to linear HDR before the tone curve.
 uniform sampler2D uBloom;
@@ -84,12 +82,10 @@ vec3 TonemapAgX(vec3 val) {
 }
 
 void main() {
-    float exposure = uExposure;
-    if (uAutoExposure != 0) exposure *= exp2(-texelFetch(uAdaptedEv, ivec2(0), 0).r);
     vec3 hdr = texture(uHdr, vUV).rgb;
-    hdr *= exposure;
+    hdr *= uExposure;
     if (uBloomEnabled != 0)
-        hdr += texture(uBloom, vUV).rgb * uBloomIntensity * (exposure / uExposure);
+        hdr += texture(uBloom, vUV).rgb * uBloomIntensity;
 
     hdr = Grade(hdr);
 

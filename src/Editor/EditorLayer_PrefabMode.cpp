@@ -6,7 +6,6 @@
 // Auto Save), restores the scene snapshot and history - and because a scene stores prefab
 // instances as links, every instance of the edited prefab comes back with the changes.
 #include "EditorLayer.h"
-#include "EditorSound.h"
 #include "EditorTheme.h"
 #include "EditorLayerInternal.h"
 #include "EditorUIHelpers.h"
@@ -52,7 +51,6 @@ entt::entity FindPrefabRoot(const World& world, int* rootCount) {
 void EditorLayer::EnterPrefabMode(World& world, AssetLibrary& assets, const std::string& path) {
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before opening a prefab.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
     if (InPrefabMode()) {
@@ -67,7 +65,6 @@ void EditorLayer::EnterPrefabMode(World& world, AssetLibrary& assets, const std:
     }
     FinishGlobalUndo(world,true);
     JournalUnrecordedChange(world); // #15 - Back to Scene drops the baseline; keep that change a step
-    CancelEyedropper();
     m_PrefabModeSceneSnapshot = SceneSerializer::SaveToString(world);
     m_PrePrefabHistory = { m_UndoStack, m_RedoStack, m_UndoBaseJson.Text(), m_RedoBaseJson.Text(),
                            m_ContentDepth, m_SavedUndoDepth, true };
@@ -93,10 +90,7 @@ void EditorLayer::EnterPrefabMode(World& world, AssetLibrary& assets, const std:
     world.Registry.remove<PrefabInstanceComponent>(root);
     // Preview environment belongs to the isolated world, not to the prefab hierarchy.
     // SavePrefab writes only the root and descendants, and Exit restores the scene's sky.
-    world.Render.SkySourceMode = World::SkySource::Atmosphere;
     ApplySkyPreset(world.Render.Sky, SkyPreset::ClearDay);
-    world.Render.Sky.DayLengthMinutes = 0.0f;
-    world.Render.Sky.AnimateInEditor = false;
     world.Render.Sky.CloudsEnabled = false;
     world.Render.Sky.CloudShadows = false;
     world.Render.Sky.AerialPerspectiveScale = 0.0f;
@@ -108,7 +102,6 @@ void EditorLayer::EnterPrefabMode(World& world, AssetLibrary& assets, const std:
     m_EditPushedThisFrame = true; // selecting the root is part of opening, not a "Select" undo step
     EnsureUndoScene(world);
     if (m_EditorCameraPtr) FrameSceneBounds(world, *m_EditorCameraPtr);
-    EditorSound::Play(EditorSound::Event::PrefabEnter);
     Log::Info("Opened prefab " + ProjectPaths::Relativize(path) + " - Back to Scene saves it.");
 }
 
@@ -138,7 +131,6 @@ bool EditorLayer::SavePrefabMode(World& world) {
     SceneSerializer::ClearPrefabPristineCache(); // instances diff their overrides against the new file
     m_Dirty = false;
     m_SavedUndoDepth = m_ContentDepth;
-    if (!m_QuietPrefabSave) EditorSound::Play(EditorSound::Event::Save);
     return true;
 }
 
@@ -160,10 +152,7 @@ void EditorLayer::RestorePrePrefabHistory() {
 
 void EditorLayer::ExitPrefabMode(World& world, AssetLibrary& assets, bool save) {
     if (!InPrefabMode()) return;
-    CancelEyedropper();
-    m_QuietPrefabSave = true; // leaving sounds as PrefabExit, not as a Save
     const bool saved = !save || SavePrefabMode(world);
-    m_QuietPrefabSave = false;
     if (!saved) {
         Log::Error("Prefab Mode: couldn't save the prefab. Your edits remain open.");
         return;
@@ -181,7 +170,6 @@ void EditorLayer::ExitPrefabMode(World& world, AssetLibrary& assets, bool save) 
     EnsureUndoScene(world);
     const std::string was = m_PrefabModePath;
     m_PrefabModePath.clear();
-    EditorSound::Play(EditorSound::Event::PrefabExit);
     Log::Info("Back to the scene from prefab " + ProjectPaths::Relativize(was) + ".");
 }
 

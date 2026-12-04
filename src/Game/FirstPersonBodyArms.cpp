@@ -368,8 +368,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         m_TwinSwapIn = 1.0f;
         if (!m_Twins.empty()) PlaceHeadAttachedTwins(world);
         // (Unarmed too: what the camera sees of the body doesn't need the rig.)
-        if (camera && (BodyDebug::Enabled() || BodyDebug::ProbeRequested())) CameraProbe(world, *camera, viewModelFov, dt);
-        if (camera && BodyDebug::ProbeRequested()) InsideProbe(world, *camera);
+        if (camera && BodyDebug::Enabled()) CameraProbe(world, *camera, viewModelFov, dt);
         return;
     }
 
@@ -890,7 +889,6 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 for (int j = 0; j < 3; ++j) BodyDebug::Line(p[j], p[j + 1], glm::vec4(1.0f, 0.3f, 0.9f, 1.0f)); // the body's
             }
         }
-        if (BodyDebug::Enabled() || BodyDebug::ProbeRequested()) CameraProbe(world, *camera, viewModelFov, dt);
-        if (BodyDebug::ProbeRequested()) InsideProbe(world, *camera);
+        if (BodyDebug::Enabled()) CameraProbe(world, *camera, viewModelFov, dt);
     }
 }

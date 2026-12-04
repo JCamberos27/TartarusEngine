@@ -14,7 +14,6 @@
 #include "LightBuffer.h"
 #include "DefaultTextures.h"
 #include "gl.h"
-#include "Core/Env.h"
 
 #include <algorithm>
 #include <cmath>
@@ -288,7 +287,7 @@ void VolumetricFog::Render(const FrameState& fs) {
     integrate.Bind();
     integrate.SetVec4("uProjParams", projParams);
     integrate.SetVec4("uSliceParams", sliceParams);
-    integrate.SetFloat("uInscatterCap", std::max(Env::Float(Env::Var::VolInscatterCap, kInscatterCap), 0.0f));
+    integrate.SetFloat("uInscatterCap", kInscatterCap);
     glBindTextureUnit(6, vs.Scatter[cur]);
     glBindImageTexture(0, vs.Integrated, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA16F);
     integrate.DispatchCompute(Groups(q.W, 8), Groups(q.H, 8), 1);

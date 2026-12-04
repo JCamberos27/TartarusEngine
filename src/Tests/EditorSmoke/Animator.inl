@@ -5,7 +5,7 @@
 // and the selection panel. The graph draws its nodes and arrows straight onto the draw list, so the
 // tests work out where a state or an arrow is from the window's pan / zoom and the canvas's own
 // InvisibleButton, then click there like a user.
-//  - project/assets/AI/Spider.controller is opened, framed, browsed (states selected, every
+//  - a real controller (Revolver38.controller) is opened, framed, browsed (states selected, every
 //    left tab shown) and shot, but never edited: the window saves every edit straight to the file,
 //    so the test checks the file is byte-for-byte unchanged afterwards (and puts it back if not).
 //  - a scratch controller (a copy of what Assets > Create Animator Controller writes) gets the
@@ -27,7 +27,7 @@ namespace fs = std::filesystem;
 using AA = EditorSmokeAccess_Animator;
 
 const char* kAnimator = "###Animator";
-const char* kSpiderRel = "assets/Characters/Spider/Spider.controller"; // a real controller, read-only
+const char* kRealRel = "assets/Weapons/Revolver38/Revolver38.controller"; // a real controller, read-only
 const char* kScratchRel = "editor-smoke-scratch-animator/Smoke.controller";
 std::string ScratchDir() { return ProjectPaths::Resolve("editor-smoke-scratch-animator"); }
 
@@ -195,17 +195,17 @@ Step UntilLoaded(std::string rel) {
 void RegisterAnimatorTests() {
     using namespace smoke_animator;
 
-    // ---------------------------------------------------------------- Spider.controller, read-only
+    // ---------------------------------------------------------------- Revolver38.controller, read-only
     {
         auto original = std::make_shared<std::string>();
-        Add("animator: Spider.controller opens, frames, selects, shows its tabs; the file is untouched", Cat({
+        Add("animator: a real controller opens, frames, selects, shows its tabs; the file is untouched", Cat({
             {FreshScene(), Wait(2),
              Do("note the file", [original](Ctx&) {
-                 *original = ReadFileText(ProjectPaths::Resolve(kSpiderRel));
-                 if (original->empty()) Fail(std::string("can't read ") + kSpiderRel);
+                 *original = ReadFileText(ProjectPaths::Resolve(kRealRel));
+                 if (original->empty()) Fail(std::string("can't read ") + kRealRel);
              }),
-             Do("open it in the Animator", [](Ctx& c) { AA::Open(c.E, kSpiderRel); }),
-             UntilLoaded(kSpiderRel), Wait(3),
+             Do("open it in the Animator", [](Ctx& c) { AA::Open(c.E, kRealRel); }),
+             UntilLoaded(kRealRel), Wait(3),
              Expect("it has states", [](Ctx& c) { return StateCount(c) > 0 ? std::string() : std::string("no states in layer 0"); }),
              Shot("graph", {kAnimator}),
              Click(WinButton(ICON_FA_EXPAND)), Wait(3),
@@ -231,13 +231,13 @@ void RegisterAnimatorTests() {
              Shot("layers", {kAnimator}),
              Key(ImGuiKey_Escape), Wait(2),
              Expect("the file is byte-for-byte unchanged", [original](Ctx&) {
-                 return ReadFileText(ProjectPaths::Resolve(kSpiderRel)) == *original
-                     ? std::string() : std::string("the Animator rewrote Spider.controller (restored)");
+                 return ReadFileText(ProjectPaths::Resolve(kRealRel)) == *original
+                     ? std::string() : std::string("the Animator rewrote Revolver38.controller (restored)");
              })},
         }), [original](Ctx&) {
             // Put a tracked project file back whichever step failed.
-            if (!original->empty() && ReadFileText(ProjectPaths::Resolve(kSpiderRel)) != *original)
-                std::ofstream(fs::u8path(ProjectPaths::Resolve(kSpiderRel)), std::ios::binary) << *original;
+            if (!original->empty() && ReadFileText(ProjectPaths::Resolve(kRealRel)) != *original)
+                std::ofstream(fs::u8path(ProjectPaths::Resolve(kRealRel)), std::ios::binary) << *original;
         });
     }
 

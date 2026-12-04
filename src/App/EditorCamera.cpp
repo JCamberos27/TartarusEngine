@@ -2,7 +2,6 @@
 
 #include "Camera.h"
 #include "EditorSettings.h"
-#include "EditorSound.h"
 #include "Input.h"
 
 #include <GLFW/glfw3.h>
@@ -27,11 +26,7 @@ bool EditorCamera::Update(Camera& cam, float dt, bool allowLook, bool gizmoDragg
     bool flySpeedChanged = false;
     auto trimFlySpeed = [&](double notches) {
         float& fs = EditorSettings::Get().SceneCameraFlySpeed;
-        const float prevFlySpeed = fs;
         fs = std::clamp(fs * std::pow(1.15f, (float)notches), 0.5f, 200.0f);
-        // Pitched by speed (0.85 at 0.5 up to 1.15 at 200); silent against the clamp, where nothing changed.
-        if (fs != prevFlySpeed)
-            EditorSound::Play(EditorSound::Event::FlySpeed, -1.0f, 0.85f + 0.3f * std::log(fs / 0.5f) / std::log(400.0f));
         m_FlySpeedDirtySince = glfwGetTime();
         flySpeedChanged = true;
     };

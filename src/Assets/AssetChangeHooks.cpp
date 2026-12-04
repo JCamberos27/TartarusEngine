@@ -1,7 +1,6 @@
 #include "AssetChangeHooks.h"
 #include "AssetDatabase.h"
 #include "Core/Paths.h"
-#include "ProjectWatcher.h"
 
 #include <filesystem>
 #include <vector>
@@ -76,6 +75,5 @@ int Dispatch(const Event& e) {
     return applied;
 }
 
-bool Watching() { return ProjectWatcher::IsRunning(); }
 
 } // namespace AssetChangeHooks

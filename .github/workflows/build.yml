@@ -76,13 +76,6 @@ jobs:
       - name: Asset export regression
         run: python -m unittest discover -s tools/assets -p 'test_*.py'
 
-      # The Quantum Casual Bundle importer's tests (map rows, refs, metas, materials, textures). The
-      # texture code uses Pillow; tests that need the real export skip themselves on a runner.
-      - name: Quantum importer regression
-        run: |
-          python -m pip install --quiet --disable-pip-version-check pillow==11.3.0
-          python -m unittest discover -s tools/quantum/casual_bundle -t tools/quantum -p 'test_*.py'
-
       # The offline GI audit's pure parts (.gi parsing, GridDims, box fade, filled-probe detection, shadow-slot score).
       - name: GI audit tool tests
         run: python -m unittest discover -s tools/gi -p 'test_*.py'
@@ -196,7 +189,7 @@ jobs:
 
       # The editor tests (~17 min of work, split in two shards) are skipped only when a PR touches nothing the
       # editor can load or link: docs, tools (not the build's .cmake scripts or patches), Markdown, the unit tests and the git metadata. Anything else
-      # (renderer, game, physics, audio, resources, extern, scenes) can break the editor, so it runs them.
+      # (renderer, game, physics, resources, extern, scenes) can break the editor, so it runs them.
       # Pushes to main, tags and manual runs always do.
       - name: Does this change touch the editor?
         id: scope

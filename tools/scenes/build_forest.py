@@ -14,7 +14,7 @@
 #   - cedars from the SeedMesh pack's full LOD prefabs, packed in clumps with thinner glades between them (spacing
 #     from a noise field), in a 120 x 120 m playable square and a wall of more trees round it to the horizon;
 #     most of them with the moss, fern and vine cover the pack grew up that variant's trunk;
-#   - the Apartment Hallway's night sky, moon and player, and volumetric fog for depth;
+#   - the committed Forest's night sky, moon and player, and volumetric fog for depth;
 #   - a 4 m precast concrete wall round the playable square (posts every 6 m), dressed in places with spalled
 #     concrete, soot, old paint patches, rust and water streaks and a grime band, under sodium wall lamps: the decal
 #     test surface (bullet holes are the runtime ones: shoot it). Trees and ground pieces keep clear of it.
@@ -487,7 +487,6 @@ def up_to(n):
 # scattered piece WALL_CLEAR, so nothing pokes through it or hides its decals.
 WALLS = {'N': ('z', -1.0), 'S': ('z', 1.0), 'W': ('x', -1.0), 'E': ('x', 1.0)}
 WALL_H, WALL_T = 4.0, 0.4
-WALL_TINT = (1.3, 1.28, 1.24)    # the floor-concrete maps are dark for a wall
 POST_EVERY, POST_W, POST_D, POST_H = 6.0, 0.5, 0.9, 4.3
 WALL_CLEAR_TREE, WALL_CLEAR = 2.2, 1.2
 DEAD_LAMPS, FLICKER_LAMPS = {('E', 14)}, {('N', 14)}   # (side, panel): one blown lamp, one failing (Fluorescent flicker)
@@ -500,12 +499,18 @@ WALL_SITES = [('N', 9, 'patched'), ('N', 4, 'firefight'), ('N', 14, 'stained'), 
 # A dead cedar fallen onto the west wall: its foot WALL_LEAN_FOOT m in from the wall, tipped so the trunk rests on
 # the wall's top edge, the crown hanging over the far side.
 WALL_LEAN_FOOT, WALL_HEIGHT_REST = 5.7, 4.0
-_CONCRETE = 'assets/Architecture/Building/Textures/Floor_Concrete/Floor_Concrete_'   # Wall_Concrete's sheet has trim bands
-CONCRETE = tuple(_CONCRETE + m + '.png' for m in ('Base_Color', 'Normal', 'Roughness', 'AO'))
+# The boundary wall and its posts: the house pack's concrete plates, triplanar at 1.2 tiles/m (its 1K maps at the
+# texel density the old 2K model-library concrete had at 0.6), so the 120 m walls don't stretch.
+CONCRETE_MAT = 'assets/Environments/SuburbNeighborhoodHousePack/Materials/M_Floor_ConcretePlates.mat'
+
+
+def concrete_mat(repo):
+    return k.from_mat(repo, CONCRETE_MAT, triplanar=True, triplanarScale=1.2, emissive_strength=0.0)
+
+
 D = 'assets/Decals/'
 STAIN = D + 'Stains/Splatters/DA_Stain_{:03d}.decal'
 SPLAT = D + 'Stains/LiquidSplatter/DA_LiquidSplatter_{:03d}.decal'
-PEEL = D + 'Grime/PeelingPaint/DA_PeelingPaint_{:03d}.decal'
 RUST, GRIME, SPALL, SOOT = [0.3, 0.14, 0.06], [0.08, 0.08, 0.05], [0.07, 0.065, 0.06], [0.02, 0.02, 0.02]
 MAX_WALL_DECALS, MAX_WALL_MAPS = 300, 12     # unique maps: 2K slots of the decal texture budget (docs/DECALS.md)
 
@@ -532,11 +537,9 @@ class WallDecals:
         return ((d, y, -u), 90.0) if sign < 0 else ((d, y, u), -90.0)
 
     def put(self, asset, side, u, y, w, h, seed, sort, opacity=1.0, tint=None, spin=0.0, jitter=(0.0, 0.0),
-            flip=False, substrate=False):
+            flip=False):
         pos, yaw = self.face(side, u, y)
         dc = k.decal(asset, (w, h, 0.25), seed, sort, opacity, tint, jitter, flip)
-        if substrate:
-            dc.update({'Substrate': 'Preset', 'Substrate Preset': D + 'Substrates/SB_Wall_Concrete.substrate'})
         self.n += 1
         self.s.empty(f'Wall Decal {self.n:03d}', self.parent, pos, yaw=yaw, **{'Decal': dc})
         if spin:
@@ -555,7 +558,7 @@ def dress_walls(s, root, repo):
     """The posts, the decals and the lamps on the boundary wall, on a random stream of its own so the forest's
     doesn't move. Returns (decals, lamps)."""
     rng = random.Random(4242)
-    concrete = k.textured(repo, *CONCRETE, base=WALL_TINT, triplanar_scale=0.6, roughness=0.9)
+    concrete = concrete_mat(repo)
     grp = s.empty('Concrete Wall', root, (0, 0, 0), static=True)
     posts = s.empty('Posts', grp, (0, 0, 0), static=True)
     n = int(round(2 * HALF / POST_EVERY))
@@ -606,9 +609,9 @@ def dress_walls(s, root, repo):
             w.put(STAIN.format(595), side, u - 0.3, 1.2, 1.8, 1.8, next(seed), 2, 0.6, SOOT,
                   spin=round(rng.uniform(0, 360), 1))
         elif kind == 'patched':
-            # an old grey paint patch, flaking back to the concrete, with grime runs and a few chips
-            w.put(PEEL.format(rng.choice((7, 13))), side, u, 1.6, 4.0, 2.2, next(seed), 2, 0.75, [0.55, 0.55, 0.53],
-                  substrate=True)
+            # grime runs and a few chips (the peeling-paint patch was cut 12-04; its rng/seed draws stay so the
+            # rest of the wall's layout doesn't move)
+            rng.choice((7, 13)), next(seed)
             streaks(side, u, 2, GRIME)
             chips(side, u + 1.5, 2.4, 0.45, 4)
         elif kind == 'stained':
@@ -636,7 +639,9 @@ def dress_walls(s, root, repo):
 
 
 def build(repo):
-    with open(os.path.join(repo, 'tests', 'scenes', 'Apartment Hallway.json'), encoding='utf-8') as f:
+    # The base (render settings, the Moon and the Player Spawn) is the committed Forest itself: the builder overrides
+    # the settings it owns below and rebuilds everything else.
+    with open(os.path.join(repo, 'project', 'scenes', 'Forest.json'), encoding='utf-8') as f:
         base = json.load(f)
     s = Forest(base, repo)
     s.keep_from(base, {'Moon', 'Player Spawn'})
@@ -649,13 +654,11 @@ def build(repo):
                      'cloudShadows': False, 'cloudWindSpeed': 4.0, 'moonBrightness': 0.0164, 'nightBrightness': 4.4,
                      'skyIntensity': 0.15})
     # Volumetric fog for the depth between the trunks: uniform, dense and dark (outdoors only - the rule is no fog
-    # indoors; a low-lying mist was tried in #745 and the uniform look kept). The distance fog's settings stay for
-    # when it's switched back on. The scene is kept dark (sky 0.15, sky ambient 0.08, a dim moon) so the moonlit fog
+    # indoors; a low-lying mist was tried in #745 and the uniform look kept). The scene is kept dark (sky 0.15, sky ambient 0.08, a dim moon) so the moonlit fog
     # glows against black trunks; the brighter fill of #741 is gone.
     # Moon shadows out to 70 m over 4 cascades, so trunks across the clearing still cast; a slight cool grade for
     # the moonlight (the sodium lamps stay warm against it).
-    d.update({'shadowDistance': 70.0, 'shadowCascades': 4, 'gradeTemperature': -6.0, 'maxSpotShadows': 8, 'fogEnabled': False, 'fogMode': 3, 'fogDensity': 0.02,
-              'fogColor': [0.03, 0.038, 0.052], 'fogHeightFalloff': 0.06, 'fogBaseHeight': 0.0,
+    d.update({'shadowDistance': 70.0, 'shadowCascades': 4, 'gradeTemperature': -6.0, 'maxSpotShadows': 8,
               'volumetricEnabled': True, 'volDensity': 0.02, 'volBaseHeight': 0.0, 'volHeightFalloff': 0.0,
               'volAnisotropy': 0.6, 'volAlbedo': [0.9, 0.9, 0.9], 'skyAmbientIntensity': 0.08})
     rng = random.Random(11)
@@ -666,7 +669,7 @@ def build(repo):
     ground = k.from_mat(repo, GROUND, triplanar=True, triplanarScale=0.4, triplanarBreakup=1.0)   # (#753: no tiling)
     H = Terrain()
     H.entity(s, root, ground)
-    concrete = k.textured(repo, *CONCRETE, base=WALL_TINT, triplanar_scale=0.6, roughness=0.9)
+    concrete = concrete_mat(repo)
     for side, (axis, sign) in WALLS.items():
         c = (0.0, WALL_H / 2, sign * HALF) if axis == 'z' else (sign * HALF, WALL_H / 2, 0.0)
         size = (2 * HALF, WALL_H, WALL_T) if axis == 'z' else (WALL_T, WALL_H, 2 * HALF)

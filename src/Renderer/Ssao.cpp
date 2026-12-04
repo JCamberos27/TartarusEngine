@@ -1,4 +1,3 @@
-#include "GpuMemTrack.h"
 #include "Ssao.h"
 #include "GLStateCache.h"
 #include "GLFramebufferCheck.h"
@@ -17,7 +16,6 @@
 Ssao::~Ssao() { Release(); }
 
 void Ssao::Release() {
-    GpuMemTrack::Set(GpuMemTrack::Key("Ssao depth copy", this), 0);
     if (m_DepthFbo) { glDeleteFramebuffers(1, &m_DepthFbo); m_DepthFbo = 0; }
     if (m_DepthTex) { glDeleteTextures(1, &m_DepthTex);     m_DepthTex = 0; }
     m_Raw.Release();
@@ -66,7 +64,6 @@ void Ssao::Create(int width, int height) {
     // Depth pre-pass: depth-only FBO, no color attachment
     glCreateTextures(GL_TEXTURE_2D, 1, &m_DepthTex);
     glTextureStorage2D(m_DepthTex, 1, GL_DEPTH_COMPONENT32F, width, height);
-    GpuMemTrack::Set(GpuMemTrack::Key("Ssao depth copy", this), (size_t)width * height * 4);
     glTextureParameteri(m_DepthTex, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTextureParameteri(m_DepthTex, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTextureParameteri(m_DepthTex, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

@@ -14,10 +14,8 @@
 #include "Camera.h"
 #include "DebugLineRenderer.h"
 #include "Components.h"
-#include "Core/Env.h"
 #include "EditorSettings.h"
 #include "EditorTheme.h" // grid axis colours (GridColors)
-#include "FKeyRow.h"
 #include "Framebuffer.h"
 #include "Frustum.h"
 #include "GLStateCache.h"
@@ -25,7 +23,6 @@
 #include "Grid.h"
 #include "HdrTarget.h"
 #include "Model.h"
-#include "PostProcessVolume.h"
 #include "Profiler.h"
 #include "ProjectSettings.h"
 #include "RenderFrameContext.h"
@@ -33,13 +30,24 @@
 #include "ShadowFrame.h"
 #include "Shader.h"
 #include "Ssao.h"
-#include "TemporalAA.h"
 #include "TintOverlayRenderer.h"
 #include "Upscaler.h"
 #include "Window.h"
 #include "World.h"
 
 namespace {
+
+// F8 (EditorSettings::PostFxOff): no post chain, fog or AO.
+bool PostFxOff() { return EditorSettings::Get().PostFxOff; }
+
+// The model shader's uDebugView for a view drawn with `shading`: F7's light views (EditorSettings::FRowLightDebug:
+// 1 Lighting, 2 Albedo, 3 Roughness / Metal, 4 Light complexity -> 4..7, 5 GI only -> 8) override Normals (1).
+int DebugViewFor(EditorLayer::ShadingMode shading) {
+    const int light = std::clamp(EditorSettings::Get().FRowLightDebug, 0, 5);
+    if (light == 5) return 8;
+    if (light != 0) return 3 + light;
+    return shading == EditorLayer::ShadingMode::Normals ? 1 : 0;
+}
 
 // The collider overlay's line list, rebuilt per draw (single GL thread); kept to reuse its capacity.
 std::vector<float> s_DebugLineVerts;
@@ -51,14 +59,11 @@ void DrawDebugLines(const ViewPipelineInputs& in, const World& world, const glm:
     in.debugLines->Draw(proj * view, s_DebugLineVerts.data(), s_DebugLineVerts.size());
 }
 // #162 - the scene's post settings for the final tonemap pass.
-PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float bloomIntensity,
-                              float dt, int exposureSlot, const glm::vec3& cameraPos) {
+PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float bloomIntensity) {
     PostSettings p;
     p.ExposureEV = world.Render.ExposureEV;
     p.Operator = world.Render.TonemapOperator;
-    p.DeltaTime = dt;
-    p.ExposureSlot = exposureSlot;
-    if (FKeyRow::PostFxOff()) return p; // F8: exposure and the tonemap only - no bloom, grade, lens or auto exposure
+    if (PostFxOff()) return p; // F8: exposure and the tonemap only - no bloom or grade
     p.BloomTexture = bloomTex;
     p.BloomIntensity = bloomIntensity;
     p.Temperature = world.Render.GradeTemperature;
@@ -66,34 +71,9 @@ PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float b
     p.Contrast = world.Render.GradeContrast;
     p.Saturation = world.Render.GradeSaturation;
     for (int i = 0; i < 3; ++i) p.ColorFilter[i] = world.Render.GradeColorFilter[i];
-    p.FocusDistance = world.Render.FocusDistance;
-    p.FocusRange = world.Render.FocusRange;
-    p.MaxBlur = world.Render.DofMaxBlur;
-    p.Fxaa = world.Render.EffectiveFxaa(); // TAA replaces it
-    p.AutoExposure = world.Render.AutoExposure;
-    p.AutoExposureMinEV = world.Render.AutoExposureMinEV;
-    p.AutoExposureMaxEV = world.Render.AutoExposureMaxEV;
-    p.AutoExposureSpeedUp = world.Render.AutoExposureSpeedUp;
-    p.AutoExposureSpeedDown = world.Render.AutoExposureSpeedDown;
-    ApplyPostProcessVolumes(world, cameraPos, p); // #162 / #203 - local and global volumes
     return p;
 }
 } // namespace
-
-// #162 - depth of field reads the view's resolved depth (requested only when DOF is on, so the
-// depth resolve stays off otherwise, #206) and its projection. Game views only: blurring the
-// Scene view would just get in the way of editing.
-PostSettings ViewPipeline::WithDepthEffects(PostSettings p, const World& world, const HdrTarget& hdr,
-                                            const glm::mat4& proj) {
-    if (world.Render.DepthOfField) {
-        p.DepthOfField = true;
-        p.ProjA = proj[2][2];
-        p.ProjB = proj[3][2];
-        p.Ortho = proj[2][3] == 0.0f;
-    }
-    if (p.DepthOfField) p.DepthTexture = hdr.ResolvedDepthTexture();
-    return p;
-}
 
 // Shared by the Scene view, the game camera and the probe captures, so they can never silently
 // diverge. Editor-only visualization (selection outline/highlight, drag-preview
@@ -105,11 +85,8 @@ PostSettings ViewPipeline::WithDepthEffects(PostSettings p, const World& world, 
 void ViewPipeline::DrawScene(const ViewPipelineInputs& in, const RenderFrameContext& ctx,
                              EditorLayer::RenderStats* outStats) {
     World& world = *in.world;
-    // TAA: LOD picks and the sun's cascade fit see the unjittered projection, or the cascades would
-    // re-fit (and shimmer) with every sub-pixel step.
-    const glm::mat4 steadyProj = ctx.TaaVelocity ? TemporalAA::JitterProjection(ctx.Proj, -ctx.TaaJitterNdc) : ctx.Proj;
-    { PROFILE_SCOPE("LOD Select"); world.LodSmooth = !(ctx.GIBake && ctx.GIBakePinClocks); world.ApplyLod(ctx.ViewPos, steadyProj); } // #163 - this view's LOD levels (sun shadows too)
-    in.sceneInputs->sunShadowsReady = in.shadowFrame->RenderSun(*in.shadowIn, ctx.View, steadyProj); // #109
+    { PROFILE_SCOPE("LOD Select"); world.LodSmooth = !(ctx.GIBake && ctx.GIBakePinClocks); world.ApplyLod(ctx.ViewPos, ctx.Proj); } // #163 - this view's LOD levels (sun shadows too)
+    in.sceneInputs->sunShadowsReady = in.shadowFrame->RenderSun(*in.shadowIn, ctx.View, ctx.Proj); // #109
     in.sceneRenderer->RenderScene(world, ctx, *in.sceneInputs, outStats);
 }
 
@@ -183,23 +160,13 @@ void ViewPipeline::SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, 
     SsaoCompute(in, target, proj);
 }
 
-// The view's HDR target sized, cleared and bound, TAA's velocity attachment and jitter set up. Returns the projection
-// the world pass draws through (jittered under TAA); picking, gizmos, the grid and outlines keep `proj`.
-glm::mat4 ViewPipeline::BeginView(const ViewPipelineInputs& in, const ViewTargets& t, int w, int h,
-                                  const glm::mat4& view, const glm::mat4& proj, bool& taaOn) {
+// The view's HDR target sized, cleared and bound.
+void ViewPipeline::BeginView(const ViewPipelineInputs& in, const ViewTargets& t, int w, int h) {
     HdrTarget& hdr = *t.hdr;
-    hdr.Resize(w, h, in.world->Render.EffectiveMsaaSamples());
-    // TAA: a velocity attachment and the resolved depth for the resolve; jitter goes on below.
-    taaOn = in.world->Render.TaaEnabled() && hdr.IsValid();
-    hdr.SetVelocityEnabled(taaOn);
-    if (taaOn) hdr.ResolvedDepthTexture(); // provisioned before this frame's ResolveTo
-    else t.taa->Reset();
-    const glm::mat4 drawProj = taaOn ? t.taa->BeginFrame(view, proj, w, h) : proj;
+    hdr.Resize(w, h, in.world->Render.MsaaSamples);
     hdr.BindForRender();
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    if (taaOn) hdr.ClearVelocity(TemporalAA::kVelocityUnknown);
-    return drawProj;
 }
 
 // PR15: SSAO depth pre-pass — runs before the world draw so the occlusion map is ready.
@@ -208,39 +175,29 @@ glm::mat4 ViewPipeline::BeginView(const ViewPipelineInputs& in, const ViewTarget
 // (the scene just renders without ambient occlusion) instead of drawing into a
 // zero/invalid framebuffer. True = SSAO takes the depth pre-pass's depth instead (RenderFrameContext::SsaoFromPrepass).
 bool ViewPipeline::SsaoPrepass(const ViewPipelineInputs& in, const ViewTargets& t, bool ssaoOn, int w, int h,
-                               const glm::mat4& view, const glm::mat4& drawProj, bool editorView, const char* scope) {
+                               const glm::mat4& view, const glm::mat4& proj, bool editorView, const char* scope) {
     Ssao& ssao = *t.ssao;
     if (ssaoOn) ssao.Resize(w, h);
     const bool fromPrepass = ssaoOn && ssao.IsValid() && ProjectSettings::Quality().DepthPrepass;
     if (ssaoOn && ssao.IsValid() && !fromPrepass) {
         PROFILE_SCOPE(scope);
         PROFILE_GPU_SCOPE(scope);
-        SsaoDepthPrepass(in, ssao, w, h, view, drawProj, editorView);
+        SsaoDepthPrepass(in, ssao, w, h, view, proj, editorView);
 
         t.hdr->BindForRender(); // restore for the main scene draw
     }
     return fromPrepass;
 }
 
-// The world pass into the view's HDR target: ctx carries the view; this adds SSAO-from-prepass and TAA's motion vectors.
+// The world pass into the view's HDR target: ctx carries the view; this adds SSAO-from-prepass.
 void ViewPipeline::DrawWorld(const ViewPipelineInputs& in, const ViewTargets& t, RenderFrameContext& ctx,
-                             bool ssaoFromPrepass, bool taaOn, EditorLayer::RenderStats* stats) {
+                             bool ssaoFromPrepass, EditorLayer::RenderStats* stats) {
     if (ssaoFromPrepass) {
         Ssao* ssao = t.ssao;
         const glm::mat4 proj = ctx.Proj;
         ctx.SsaoFromPrepass = [this, &in, ssao, proj] { SsaoCompute(in, *ssao, proj); };
     }
-    ctx.TaaVelocity = taaOn;
-    ctx.TaaJitterNdc = t.taa->JitterNdc();
-    ctx.TaaPrevViewProj = t.taa->PrevViewProj();
     DrawScene(in, ctx, stats);
-}
-
-unsigned int ViewPipeline::ResolveTaa(const ViewPipelineInputs& in, const ViewTargets& t, unsigned int colorTex,
-                                      const char* scope) {
-    PROFILE_SCOPE(scope);
-    PROFILE_GPU_SCOPE(scope);
-    return t.taa->Resolve(colorTex, t.hdr->ResolvedDepthTexture(), t.hdr->VelocityTexture(), in.world->Render.TaaSharpness);
 }
 
 // PR16: Bloom — soft-knee threshold + mip-pyramid blur before tonemapping.
@@ -250,7 +207,7 @@ void ViewPipeline::ComputeBloom(const ViewPipelineInputs& in, const ViewTargets&
     World& world = *in.world;
     glowTex = 0u;
     glowIntensity = 0.0f;
-    if (!world.Render.BloomEnabled || FKeyRow::PostFxOff()) return; // F8 off: no bloom
+    if (!world.Render.BloomEnabled || PostFxOff()) return; // F8 off: no bloom
     PROFILE_GPU_SCOPE(scope);
     Bloom& bloom = *t.bloom;
     bloom.Resize(w, h);
@@ -289,40 +246,29 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
     }
     int scW = std::max((int)available.x, 1);
     int scH = std::max((int)available.y, 1);
-    // TARTARUS_SHOT_SIZE=WxH: the harness's shots and cinematics render the Scene view at that size, whatever the
-    // (hidden) window's layout leaves it
-    static const glm::ivec2 shotSize = [] {
-        int w = 0, h = 0;
-        const std::string s = Env::Str(Env::Var::ShotSize);
-        return !s.empty() && sscanf_s(s.c_str(), "%dx%d", &w, &h) == 2 && w > 0 && h > 0 ? glm::ivec2(w, h) : glm::ivec2(0);
-    }();
-    if (shotSize.x > 0) { scW = shotSize.x; scH = shotSize.y; }
-    if (in.harnessSceneSize.x > 0) { scW = in.harnessSceneSize.x; scH = in.harnessSceneSize.y; }
 
     sceneFramebuffer.Resize(scW, scH);
     float sceneAspect = (float)scW / (float)scH;
     glm::mat4 sceneViewMat = editorCamera.ViewMatrix();
     glm::mat4 sceneProjMat = editorCamera.ProjectionMatrix(sceneAspect);
-    // The world pass draws through the jittered projection; picking, gizmos, the grid and outlines keep sceneProjMat.
-    bool sceneTaaOn = false;
-    const glm::mat4 sceneDrawProj = BeginView(in, t, scW, scH, sceneViewMat, sceneProjMat, sceneTaaOn);
+    BeginView(in, t, scW, scH);
 
     EditorLayer::ShadingMode shading = editor.GetShadingMode();
     bool sceneWireframe = shading == EditorLayer::ShadingMode::Wireframe;
     bool sceneUnlit = shading == EditorLayer::ShadingMode::Unlit;
-    const int sceneDebugView = FKeyRow::DebugViewFor((int)shading); // model shader uDebugView (FKeyRow.h)
+    const int sceneDebugView = DebugViewFor(shading); // model shader uDebugView
     if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 
     // Skipped in unlit/wireframe modes where SSAO has no visual effect.
     const bool sceneSsaoFromPrepass = SsaoPrepass(in, t, world.Render.SsaoEnabled && !sceneUnlit && !sceneWireframe, scW, scH, sceneViewMat,
-                                                  sceneDrawProj, /*editorView=*/true, "SSAO Depth Pre-pass");
+                                                  sceneProjMat, /*editorView=*/true, "SSAO Depth Pre-pass");
 
     EditorLayer::RenderStats sceneStats;
     {
-        RenderFrameContext sceneCtx{ sceneViewMat, sceneDrawProj, editorCamera.Position,
+        RenderFrameContext sceneCtx{ sceneViewMat, sceneProjMat, editorCamera.Position,
                                      sceneUnlit, /*EditorView=*/true, /*DebugView=*/sceneDebugView,
-                                     &sceneHdr, t.opaque, t.ssao };
-        DrawWorld(in, t, sceneCtx, sceneSsaoFromPrepass, sceneTaaOn, &sceneStats);
+                                     &sceneHdr, t.ssao };
+        DrawWorld(in, t, sceneCtx, sceneSsaoFromPrepass, &sceneStats);
     }
 
     editor.SetRenderStats(sceneStats);
@@ -359,8 +305,7 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
             editor.UpdateHoverPick(world, editorCamera);
             outlineIn.hovered = editor.HoveredEntity();
         }
-        outlineIn.color = editor.SelectionOutlineColor(); // theme-driven: near-white on Glass
-        outlineIn.reveal = editor.SelectionOutlineReveal();
+        outlineIn.color = editor.SelectionOutlineColor(); // theme-driven
         outlineIn.maskShader = in.outlineModelShader;
         outlineIn.dilateShader = in.outlineDilateShader;
         outlineIn.fsQuadVao = in.fsQuadVao;
@@ -437,11 +382,10 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
     if (overlayDrawn) { PROFILE_GPU_SCOPE("MSAA Resolve"); sceneHdr.ResolveTo(); }
     unsigned int sceneColorTex = sceneHdr.ResolvedColorTexture();
     {
-    FullscreenPass post; // TAA + tonemap: one state save/restore for the chain
-    if (sceneTaaOn) sceneColorTex = ResolveTaa(in, t, sceneColorTex, "TAA");
+    FullscreenPass post;
     PROFILE_GPU_SCOPE("Tonemap");
     in.tonemapper->Apply(sceneColorTex, sceneFramebuffer.Handle(), scW, scH,
-                         MakePostSettings(world, bloomGlowTex, bloomIntensity, in.dt, 0, editorCamera.Position));
+                         MakePostSettings(world, bloomGlowTex, bloomIntensity));
     }
 
     // Grid / axis lines — drawn AFTER the tonemap, straight into the LDR image the Scene
@@ -478,7 +422,7 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
     }
 
     Framebuffer::BindDefault(windowW, windowH);
-    editor.SetSceneTexture(sceneFramebuffer.ColorTexture(), sceneFramebuffer.Width(), sceneFramebuffer.Height());
+    editor.SetSceneTexture(sceneFramebuffer.ColorTexture());
 }
 
 void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4& view, const glm::mat4& proj,
@@ -489,30 +433,27 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     HdrTarget& gameHdr = *t.hdr;
     const bool playing = *in.playing;
     const bool scaled = rw != outW || rh != outH;
-    // TAA: the world pass (and its SSAO pre-pass) draws jittered; the view-model sub-pass builds its own
-    // unjittered projection (SceneRenderer), and the overlays below keep `proj`.
-    bool gameTaaOn = false;
-    const glm::mat4 drawProj = BeginView(in, t, rw, rh, view, proj, gameTaaOn);
+    BeginView(in, t, rw, rh);
     // SSAO depth pre-pass - the Game view's own Ssao instance/resolution, apart from the Scene view's (see the
     // gameSsao declaration). The two callers are mutually exclusive per frame, so no resize thrash.
-    const bool gameSsaoOn = world.Render.SsaoEnabled && !FKeyRow::PostFxOff(); // F8
-    const bool gameSsaoFromPrepass = SsaoPrepass(in, t, gameSsaoOn, rw, rh, view, drawProj, /*editorView=*/false,
+    const bool gameSsaoOn = world.Render.SsaoEnabled && !PostFxOff(); // F8
+    const bool gameSsaoFromPrepass = SsaoPrepass(in, t, gameSsaoOn, rw, rh, view, proj, /*editorView=*/false,
                                                  "SSAO Depth Pre-pass (Game)");
 
-    // F5's draw mode and F7's light view reach the game camera too (FKeyRow.h).
+    // F5's draw mode and F7's light view reach the game camera too.
     const EditorLayer::ShadingMode gameShading = in.editor->GetShadingMode();
     const bool gameWire = gameShading == EditorLayer::ShadingMode::Wireframe;
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     {
         const bool ownerView = playing && *in.playUsesPlayer && !in.thirdPersonView;
-        RenderFrameContext gameCtx{ view, drawProj, eye, /*Unlit=*/gameShading == EditorLayer::ShadingMode::Unlit,
-                                    /*EditorView=*/false, /*DebugView=*/FKeyRow::DebugViewFor((int)gameShading),
-                                    &gameHdr, t.opaque, t.ssao,
+        RenderFrameContext gameCtx{ view, proj, eye, /*Unlit=*/gameShading == EditorLayer::ShadingMode::Unlit,
+                                    /*EditorView=*/false, /*DebugView=*/DebugViewFor(gameShading),
+                                    &gameHdr, t.ssao,
                                     in.thirdPersonView ? -1.0f : in.viewModelFov(),
                                     // (third person: the laser starts at the view model's barrel, the eye - none)
-                                    in.thirdPersonView ? std::function<void()>() : in.weaponOverlay(view, drawProj, eye, rh),
+                                    in.thirdPersonView ? std::function<void()>() : in.weaponOverlay(view, proj, eye, rh),
                                     /*OwnerView=*/ownerView };
-        DrawWorld(in, t, gameCtx, gameSsaoFromPrepass, gameTaaOn, &stats);
+        DrawWorld(in, t, gameCtx, gameSsaoFromPrepass, &stats);
     }
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
@@ -526,9 +467,8 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
 
     gameHdr.ResolveTo();
     {
-    FullscreenPass postChain; // TAA, bloom, tonemap, upscale: one state save/restore for the chain
+    FullscreenPass postChain; // bloom, tonemap, upscale: one state save/restore for the chain
     unsigned int gameColorTex = gameHdr.ResolvedColorTexture();
-    if (gameTaaOn) gameColorTex = ResolveTaa(in, t, gameColorTex, "TAA (Game)");
 
     // PR16: Bloom for the Game view - own Bloom instance (see gameBloom declaration).
     unsigned int bloomGlowTex   = 0u;
@@ -536,7 +476,7 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     ComputeBloom(in, t, gameColorTex, rw, rh, "Bloom (Game)", bloomGlowTex, bloomGlowIntensity);
     {
     PROFILE_GPU_SCOPE("Tonemap");
-    const PostSettings post = WithDepthEffects(MakePostSettings(world, bloomGlowTex, bloomGlowIntensity, in.dt, 1, eye), world, gameHdr, proj);
+    const PostSettings post = MakePostSettings(world, bloomGlowTex, bloomGlowIntensity);
     if (scaled) {
         in.gameLdr->Resize(rw, rh);
         in.tonemapper->Apply(gameColorTex, in.gameLdr->Handle(), rw, rh, post);

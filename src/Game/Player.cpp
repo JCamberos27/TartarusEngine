@@ -49,15 +49,12 @@ void Player::Update(float dt, bool readInput) {
     ScriptLookYaw = 0.0f;
     if (readInput) {
         const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity;
-        const float stickPitch = -Input::GetGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y) * (InvertY ? -1.0f : 1.0f) * StickLookDegPerSec * dt;
-        // The camera clamps the mouse pass and the stick pass separately; these are their combined angles.
-        const float lookPitch = std::clamp(std::clamp(Cam.Pitch + mousePitch, -89.0f, 89.0f) + stickPitch, -89.0f, 89.0f) - Cam.Pitch;
+        const float lookPitch = std::clamp(Cam.Pitch + mousePitch, -89.0f, 89.0f) - Cam.Pitch;
         // TARTARUS_PERF_TURN: a steady turn, so --perf-bench measures a turning view (the worst case for anything
         // cached across frames) rather than a still one.
         static const float s_PerfTurn = Env::Float(Env::Var::PerfTurn, 0.0f);
-        const float lookYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity +
-                              Input::GetGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X) * StickLookDegPerSec * dt + s_PerfTurn * dt;
-        LookDeltaInput = {mousePitch + stickPitch, lookYaw + scriptYaw};
+        const float lookYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity + s_PerfTurn * dt;
+        LookDeltaInput = {mousePitch, lookYaw + scriptYaw};
         const float before = Cam.Yaw;
         Cam.Pitch = std::clamp(Cam.Pitch + lookPitch, -89.0f, 89.0f);
         // The body can only turn so fast: beyond the free range, view turn past MaxYawRate is dropped.
@@ -66,7 +63,7 @@ void Player::Update(float dt, bool readInput) {
         LookDeltaInput = {0.0f, scriptYaw};
         Cam.Yaw = PlayerLimitYaw(Cam.Yaw, Cam.Yaw + scriptYaw, YawFreeCenter, YawFreeRange, MaxYawRate, dt, YawDropped);
     }
-    // A body's look-down limit, whatever turned the view (the mouse, the stick, a script).
+    // A body's look-down limit, whatever turned the view (the mouse, a script).
     Cam.Pitch = std::max(Cam.Pitch, std::max(MinPitch, -89.0f));
     LastInput = {move, sprintKey, crouchKey, walkKey, jumpDown, Cam.Yaw, Cam.Pitch};
     const float yaw = glm::radians(Cam.Yaw);

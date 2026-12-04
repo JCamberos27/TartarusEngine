@@ -15,7 +15,6 @@ These are checked into the repo directly, so their license terms travel with the
 
 | Component | Version | License | Upstream |
 |---|---|---|---|
-| miniaudio | 0.11.25 | Public domain (Unlicense) **or** MIT-0, at your option — see the license statements at the end of `extern/miniaudio.h` | https://github.com/mackron/miniaudio |
 | stb_image | 2.30 | Public domain (Unlicense) **or** MIT, at your option | https://github.com/nothings/stb |
 | stb_dxt | 1.12 | Public domain (Unlicense) **or** MIT, at your option | https://github.com/nothings/stb |
 | stb_image_write | 1.16 | Public domain (Unlicense) **or** MIT, at your option | https://github.com/nothings/stb |
@@ -51,15 +50,6 @@ timestamp prefix actually lines up, and copied next to the executable at build t
 the faces above. SIL OFL 1.1 — see `extern/fonts/JetBrainsMono-OFL.txt`. Copyright 2020 The
 JetBrains Mono Project Authors. Upstream: <https://github.com/JetBrains/JetBrainsMono>
 
-### Editor UI sounds
-
-`resources/EditorSounds/*.wav` (copied next to the exe as `assets/editor_sounds/`) are adaptations, cut, pitched, reversed,
-filtered and levelled by `tools/audio/build_editor_ui.py`, of two desktop sound themes. Each file keeps its source's
-license. The per-file sources and changes are in `resources/EditorSounds/LICENSE.md`.
-
-- **KDE Ocean Sound Theme** by Guilherme Marçal Silva (KDE), CC BY-SA 4.0: <https://invent.kde.org/plasma/ocean-sound-theme>
-- **WoodenBeaver / Touch-Remix** by madsrh, via Ubuntu Yaru, CC BY-SA 3.0: <https://github.com/ubuntu/yaru>
-
 ---
 
 ## Fetched at configure time (CMake `FetchContent`)
@@ -76,7 +66,6 @@ Engine means complying with these licenses even though no source is redistribute
 | EnTT | 3.13.2 | MIT | https://github.com/skypjack/entt |
 | Dear ImGui | `docking` branch | MIT | https://github.com/ocornut/imgui |
 | ImGuizmo | `master` | MIT | https://github.com/CedricGuillemet/ImGuizmo |
-| ImAnim | `main` (`1ea19a5`) | MIT | https://github.com/soufianekhiat/ImAnim |
 | meshoptimizer | 1.3 (vertex cache optimizer only) | MIT | https://github.com/zeux/meshoptimizer |
 | NVIDIA PhysX | `107.3-physx-5.6.1` (built from source) | BSD 3-Clause | https://github.com/NVIDIA-Omniverse/PhysX |
 
@@ -90,17 +79,6 @@ values and function signatures it declares come from the Khronos OpenGL Registry
 
 Branding assets under `extern/branding/` (the Tartarus Engine wordmark, monogram, and icons)
 are project assets and are **not** covered by the project's source-code license.
-
-## Curve editor
-
-The shared curve editor vendors ImCurve at commit `8cc8dc3a971593c6ce5aa8f418776545b2dbc3bb`
-under `extern/imcurve`. Its Unlicense text is retained in `extern/imcurve/LICENSE.txt` and staged
-as `assets/licenses/ImCurve.txt`; integration changes are documented in `extern/imcurve/README.md`.
-Upstream: https://github.com/jsoulier/imcurve.
-
-## Embedded Script IDE
-
-ImGuiColorTextEdit, commit ca2f9f1462e3b60e56351bc466acda448c5ea50d, is vendored under `extern/ImGuiColorTextEdit` with local integration patches. Copyright (c) 2017 BalazsJako; MIT license, reproduced in `extern/ImGuiColorTextEdit/LICENSE` and staged as `assets/licenses/ImGuiColorTextEdit.txt`. Upstream: https://github.com/BalazsJako/ImGuiColorTextEdit.
 
 ---
 

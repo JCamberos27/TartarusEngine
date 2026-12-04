@@ -3,8 +3,8 @@
 // so its layout and chrome hot-reload while the editor stays open with its scene loaded. Ported in
 // behaviour from EditorLayer::DrawTopToolbar / DrawWindowControls (EditorLayer_Toolbar.cpp).
 //
-// Phase 3 item 3 moved the tool-selection cluster (Hand/Translate/Rotate/.../Universal, Measure,
-// Duplicate Array, Local/World, Pivot/Center) and the view-state cluster (draw mode, ortho/persp)
+// Phase 3 item 3 moved the tool-selection cluster (Hand/Translate/Rotate/.../Universal,
+// Local/World, Pivot/Center) and the view-state cluster (draw mode, ortho/persp)
 // out of this strip entirely, into the Scene viewport's own left-edge tool palette and top-right
 // chips (EditorLayer_ToolPalette.cpp) — the audit's "retire the 25-icon top strip". A later pass
 // finished the job: the one-click icon row that used to live below this menu bar (document strip,

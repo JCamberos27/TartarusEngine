@@ -199,7 +199,7 @@ namespace {
 // The keys SaveToString(world, assets) adds on top of the scene: its own marker and every key
 // AppendAssetLibraryJson writes.
 constexpr const char* kLibraryKeys[] = {"hasAssetLibrarySnapshot", "libraryModels", "libraryTextures", "libraryMaterials",
-                                        "librarySounds", "libraryPrefabs", "assetFolders", "removedDiskFolders", "assetMeta"};
+                                        "libraryPrefabs", "assetFolders", "removedDiskFolders", "assetMeta"};
 // A JSON object's top-level members as (key, value) slices of its text, without parsing the values: what
 // SameSceneContent compares before it parses both snapshots (~20 MB each in the Forest, ~0.9 s). False when the text
 // isn't one object it can split (the caller parses then).
@@ -578,7 +578,6 @@ bool SceneSerializer::LoadFromJson(World& world, AssetLibrary& assets, const jso
         for (const auto& m : assets.Materials()) liveMaterials.push_back(m->Path);
         std::set<std::string> keepModels = keepSet("libraryModels", liveModels);
         std::set<std::string> keepTextures = keepSet("libraryTextures", liveTextures);
-        std::set<std::string> keepSounds = keepSet("librarySounds", assets.Sounds());
         std::set<std::string> keepPrefabs = keepSet("libraryPrefabs", assets.Prefabs());
         std::set<std::string> keepMaterials = keepSet("libraryMaterials", liveMaterials);
         // #121 - an undo snapshot still carries the folder list, so undoing a folder create /
@@ -592,7 +591,7 @@ bool SceneSerializer::LoadFromJson(World& world, AssetLibrary& assets, const jso
             // snapshot with no folder list kept nothing and PruneToKeepSet dropped every folder.
             keepFolders.insert(assets.Folders().begin(), assets.Folders().end());
         }
-        assets.PruneToKeepSet(keepModels, keepTextures, keepSounds, keepPrefabs, keepFolders, keepMaterials);
+        assets.PruneToKeepSet(keepModels, keepTextures, keepPrefabs, keepFolders, keepMaterials);
         try { ApplyAssetLibraryJson(assets, root, /*fromUndoSnapshot=*/true); }
         catch (const std::exception& e) {
             Log::Error(std::string("Scene: snapshot asset library data is malformed: ") + e.what()); // #83

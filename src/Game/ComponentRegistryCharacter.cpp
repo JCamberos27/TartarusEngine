@@ -31,59 +31,9 @@ void SetupRootMotionFields(ReflectComponent& m, size_t first) {
 }
 } // namespace
 
-// Animation (the legacy Animation component, the Animator Controller, IK rigs, the procedural Animator), the camera, the first-person controller and body, outfits.
+// Animation (the Animator Controller, IK rigs), the first-person controller and body, outfits.
 void RegisterCharacterComponents() {
     using T = ReflectFieldType;
-
-    // Migrated from hand-coded serialization/Inspector code onto reflection (#184) — the third
-    // such migration. Unlike Camera/Audio/Collider (all ruled out: they carry multi-select
-    // and/or custom widgets the generic path doesn't support), Animator was plain fields only,
-    // so this is a pure move with no functional loss besides the sub-heading grouping the old
-    // hand-written section had (see the field-naming note on AnimatorComponent in Components.h).
-    // Runtime-only scratch fields (Initialized, Base*, BaseColor, Elapsed) are not reflected.
-    // #175 / #113 — skeletal clip playback. Clip is drawn by a custom combo (the model's clip
-    // names) in DrawReflectedComponentExtra, so it's EditorHidden here but still serialized.
-    {
-        static const char* kWrapLabels = "Once\0Loop\0Ping Pong\0Clamp Forever\0";
-        ReflectComponent m;
-        m.Name = "Animation"; m.Icon = ICON_FA_FILM; m.Category = "Rendering";
-        m.Tooltip = "Plays one of this object's model animation clips in Play mode. Game code can switch the clip "
-                    "(it crossfades) or stop / start it.";
-        // No Key: this component serializes generically under its Name ("Animation"). A Key of
-        // "animation" here made the prefab override helpers (which look components up by
-        // ReflectComponentKey) search for a block the serializer never writes.
-        m.Fields = {
-            { "Clip", T::String, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, Clip), 0.0f,
-              "Which clip to play (empty = the model's first clip)." },
-            { "Play Automatically", T::Bool, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, PlayAutomatically), 0.0f,
-              "Start playing as soon as Play mode begins." },
-            { "Wrap Mode", T::Enum, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, WrapMode), 0.0f,
-              "Once: play to the end, then stop. Loop: repeat. Ping Pong: forwards then backwards.\n"
-              "Clamp Forever: play to the end and hold the last frame." },
-            { "Speed", T::Float, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, Speed), 0.01f,
-              "Playback rate (1 = authored speed; negative plays backwards).", -10.0f, 10.0f },
-            { "Cross Fade", T::Float, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, CrossFade), 0.01f,
-              "Seconds to blend when the clip changes while playing.", 0.0f, 5.0f },
-            { "Root Motion", T::Enum, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, RootMotion.Mode), 0.0f,
-              "What happens to the travel the clips author on the root bone.\n"
-              "Off: the clips play as authored (a walk drags the mesh away and snaps back each loop).\n"
-              "Apply: the travel moves this object instead, and the pose stays in place.\n"
-              "In Place: the pose stays in place and the object doesn't move - game code reads the\n"
-              "motion and moves it (e.g. through a character controller)." },
-            { "Root Motion Bone", T::String, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, RootMotion.Bone), 0.0f,
-              "The bone whose travel is the character's (empty = auto: \"root\", else the hips / pelvis)." },
-            { "Root Motion Rotation", T::Bool, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, RootMotion.Rotation), 0.0f,
-              "Turns in the clips turn the object. Off: the turn stays in the pose." },
-            { "Root Motion Vertical", T::Bool, TARTARUS_REFLECT_FIELD(SkeletalAnimationComponent, RootMotion.Vertical), 0.0f,
-              "Height changes in the clips move the object up and down. Off (usual): jumps and crouches\n"
-              "stay in the pose, and the object keeps to the ground." },
-        };
-        m.Fields[0].EditorHidden = true;
-        m.Fields[2].EnumLabels = kWrapLabels;
-        m.Fields[2].EnumCount = 4;
-        SetupRootMotionFields(m, 5);
-        Register<SkeletalAnimationComponent>(std::move(m));
-    }
 
     // #175 Part B - the Animator Controller state machine. Controller is an EditorHidden string:
     // the Inspector draws a picker of the project's .controller files plus the controller's
@@ -196,53 +146,6 @@ void RegisterCharacterComponents() {
         Register<IKRigComponent>(std::move(m));
     }
 
-    Register<AnimatorComponent>({
-        "Animator", ICON_FA_PERSON_RUNNING,
-        "Procedural motion driven every frame in Play mode - continuous spin, orbit around an "
-        "axis, vertical bob, and light hue-cycling. All fields are additive and reversible "
-        "(turning a rate back to 0 undoes its contribution).",
-        "Scripts",
-        {
-            { "Spin Deg/Sec", T::Vec3, TARTARUS_REFLECT_FIELD(AnimatorComponent, SpinDegPerSec), 1.0f,
-              "Continuous local rotation: the object turns about this vector's own direction at its length in degrees per second, so (0,90,0) is a yaw at 90 deg/s and (1,1,0) a spin about that diagonal." },
-            { "Orbit Axis", T::Vec3, TARTARUS_REFLECT_FIELD(AnimatorComponent, OrbitAxis), 0.01f,
-              "Axis this object revolves around, relative to its base position." },
-            { "Orbit Speed", T::Float, TARTARUS_REFLECT_FIELD(AnimatorComponent, OrbitDegPerSec), 0.5f,
-              "Revolution rate around the orbit axis, in degrees/second." },
-            { "Orbit Radius", T::Float, TARTARUS_REFLECT_FIELD(AnimatorComponent, OrbitRadius), 0.05f,
-              "Distance from the base position while orbiting, in world units." },
-            { "Bob Amplitude", T::Float, TARTARUS_REFLECT_FIELD(AnimatorComponent, BobAmplitude), 0.01f,
-              "Vertical sine offset from the base position, in world units." },
-            { "Bob Frequency Hz", T::Float, TARTARUS_REFLECT_FIELD(AnimatorComponent, BobFreqHz), 0.02f,
-              "Bob rate in Hz (cycles/second)." },
-            { "Color Cycle Hz", T::Float, TARTARUS_REFLECT_FIELD(AnimatorComponent, ColorCycleHzPerSec), 0.01f,
-              "Hue revolutions/second for this object's Light color. 0 leaves the color alone. "
-              "Has no effect without a Light component." },
-        },
-    });
-
-    // Migrated from hand-coded serialization/Inspector code onto reflection (#302 Wave 1a). The
-    // three clip-plane / FOV fields are plain floats and multi-select already works generically
-    // (#235); the one Camera-specific control, the "Align to View" button (it reads the editor
-    // camera and writes this entity's TransformComponent), stays editor-side as a registered
-    // inspector-extra keyed "Camera" (EditorLayer_Inspector.cpp), since reflection describes data
-    // only and the editor camera isn't visible from TartarusGame.dll.
-    Register<CameraComponent>({
-        "Camera", ICON_FA_VIDEO,
-        "The Game view renders through this camera while editing, so you can frame a shot "
-        "without walking there. In Play it's the game camera too, unless the scene has a "
-        "First Person Controller.",
-        "Rendering",
-        {
-            { "Field of View", T::Float, TARTARUS_REFLECT_FIELD(CameraComponent, FovDegrees), 0.25f,
-              "Vertical field of view, in degrees.", 1.0f, 179.0f },
-            { "Near", T::Float, TARTARUS_REFLECT_FIELD(CameraComponent, NearPlane), 0.01f,
-              "Closest distance the camera renders.", 0.001f, 100.0f },
-            { "Far", T::Float, TARTARUS_REFLECT_FIELD(CameraComponent, FarPlane), 1.0f,
-              "Farthest distance the camera renders.", 0.1f, 100000.0f },
-        },
-    });
-
     Register<FirstPersonControllerComponent>({
         "First Person Controller", ICON_FA_PERSON_WALKING,
         "Play spawns the first-person player here (feet at this position, facing this object's "
@@ -290,8 +193,6 @@ void RegisterCharacterComponents() {
               "Degrees of turn per pixel of mouse movement.", 0.01f, 1.0f },
             { "Invert Y", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, InvertY), 0.0f,
               "Moving the mouse up looks down." },
-            { "Stick Look Deg/Sec", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, StickLookDegPerSec), 5.0f,
-              "Gamepad right stick: turn rate in degrees per second (not a delta).", 1.0f, 720.0f },
             { "Eye Radius", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, EyeRadius), 0.001f,
               "Camera lean collision: sphere radius used for wall detection, metres (keeps the near plane off the wall).", 0.01f, 1.0f },
             { "Field of View", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, FieldOfView), 0.25f,
@@ -303,25 +204,6 @@ void RegisterCharacterComponents() {
               "How hard the player falls, m/s\xC2\xB2. Separate from the physics world's gravity (Project\n"
               "Settings > Physics, Earth's 9.81 by default): most games give the player a heavier,\n"
               "snappier fall than real life. Jump height is about Jump Speed\xC2\xB2 / (2 x Gravity).", 0.0f, 200.0f },
-            { "Gravity Gun", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GravityGun), 0.0f,
-              "The built-in tool: right mouse picks up a rigidbody, left mouse throws it." },
-            { "Min Throw Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MinThrowSpeed), 0.1f,
-              "Gravity gun: launch speed (m/s) of a quick click. Hold left mouse to charge up.", 0.0f, 200.0f },
-            { "Max Throw Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MaxThrowSpeed), 0.1f,
-              "Gravity gun: launch speed (m/s) when fully charged.", 0.0f, 200.0f },
-            { "Throw Charge Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, ThrowChargeTime), 0.01f,
-              "Gravity gun: seconds of holding left mouse to reach Max Throw Speed.", 0.05f, 10.0f },
-            { "Throw Backspin", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, ThrowBackspin), 0.05f,
-              "Gravity gun: backspin (revolutions per second) put on a thrown ball, like a real shot.\n"
-              "Only round (sphere collider) bodies get it.", 0.0f, 20.0f },
-            { "Grab Range", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GrabRange), 1.0f,
-              "Gravity gun: aiming distance for the primary pick-up ray, metres.", 10.0f, 1000.0f },
-            { "Assist Range", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, AssistRange), 1.0f,
-              "Gravity gun: search radius when no object is under the exact crosshair, metres.", 1.0f, 500.0f },
-            { "Assist Cone Deg", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, AssistConeDeg), 0.5f,
-              "Gravity gun: within this many degrees of the crosshair during aim assist, degrees.", 1.0f, 45.0f },
-            { "Scroll Turn Deg", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, ScrollTurnDeg), 0.5f,
-              "Gravity gun: rotation applied per scroll notch while holding an object, degrees.", 1.0f, 90.0f },
             { "Animation Set", T::String, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, AnimationSet), 0.0f,
               "Optional .fpsanim asset for a camera-bound first-person arms and weapon presentation." },
             { "Secondary Animation Set", T::String, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, SecondaryAnimationSet), 0.0f,

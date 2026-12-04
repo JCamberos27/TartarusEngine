@@ -222,7 +222,7 @@ void BuildActors(PhysicsState& s, const World& world, const std::unordered_set<s
             a->userData = EntityToUserData(e);
             shape->release();
             s.scene->addActor(*a);
-            s.staticByEntity[entt::to_integral(e)] = a; // #185 hardening — joints can target statics
+            s.staticByEntity[entt::to_integral(e)] = a; // #185 hardening — ActorFor finds statics
             ++statics;
             continue;
         }
@@ -271,7 +271,7 @@ void BuildActors(PhysicsState& s, const World& world, const std::unordered_set<s
 } // namespace PhysicsWorld::detail
 
 namespace {
-// #166 / #201 - drops one entity's actor (and every joint attached to it) from the scene, with
+// #166 / #201 - drops one entity's actor from the scene, with
 // all the per-body bookkeeping that points at it.
 void RemoveActor(PhysicsState& s, std::uint32_t id) {
     PxRigidActor* actor = nullptr;
@@ -288,26 +288,12 @@ void RemoveActor(PhysicsState& s, std::uint32_t id) {
         s.settled.erase(b);
         s.kinematicFramePose.Erase(b);
         s.preStepVel.Erase(b);
-        s.jointed.erase(b);
-        if (s.grabbed == b) { s.grabbed = nullptr; s.grabHasTarget = false; s.grabHasRotation = false; }
-        if (s.spunBody == b) s.spunBody = nullptr;
         if (s.playerGround == b) s.playerGround = nullptr;
     } else if (auto st = s.staticByEntity.find(id); st != s.staticByEntity.end()) {
         actor = st->second;
         s.staticByEntity.erase(st);
     }
     if (!actor) return;
-    for (PxJoint*& j : s.joints) {
-        if (!j) continue;
-        PxRigidActor *a0 = nullptr, *a1 = nullptr;
-        j->getActors(a0, a1);
-        if (a0 == actor || a1 == actor) {
-            s.jointOwner.erase(j);
-            j->release();
-            j = nullptr;
-        }
-    }
-    s.joints.erase(std::remove(s.joints.begin(), s.joints.end(), nullptr), s.joints.end());
     // The game still hears about the pairs that end because an actor went away.
     for (auto it = s.triggerOverlaps.begin(); it != s.triggerOverlaps.end();) {
         if (it->first == id || it->second == id) {
@@ -329,9 +315,6 @@ namespace PhysicsWorld::detail {
 // were spawned, re-activated or given a Collider. (Before, Play-enter was the only sync, so a
 // deleted or deactivated object left an invisible collider behind and a duplicated one fell
 // through nothing.)
-// Joints are not re-made here: BuildJoints walks every JointComponent at Play-enter and would
-// duplicate the existing ones, so an entity that gains a collider mid-Play gets an actor but no
-// joint. Nothing can spawn one yet; revisit with Instantiate (#166).
 void SyncEntities(PhysicsState& s, const World& world) {
     std::vector<std::uint32_t> gone;
     for (std::uint32_t id : s.attempted) {
@@ -351,123 +334,11 @@ void SyncEntities(PhysicsState& s, const World& world) {
 }
 } // namespace PhysicsWorld::detail
 
-namespace {
-// --- Joints (#185 PR 11) ---------------------------------------------------------------
-
-// Rotate a joint's default axis (local X) onto `axis`.
-PxQuat AxisToLocalFrame(const glm::vec3& axis) {
-    glm::vec3 a = axis;
-    if (glm::dot(a, a) < 1e-8f) a = glm::vec3(1, 0, 0);
-    a = glm::normalize(a);
-    return PxShortestRotation(PxVec3(1, 0, 0), PxVec3(a.x, a.y, a.z));
-}
-
-void ApplyJointLimits(PxJoint* joint, const JointComponent& j, const PxTolerancesScale& scale) {
-    if (!j.UseLimit) return;
-    const float lo = std::min(j.LimitLower, j.LimitUpper);
-    const float hi = std::max(j.LimitLower, j.LimitUpper);
-    switch (j.Kind) {
-        case JointComponent::Type::Hinge: {
-            auto* r = static_cast<PxRevoluteJoint*>(joint);
-            r->setLimit(PxJointAngularLimitPair(glm::radians(lo), glm::radians(hi)));
-            r->setRevoluteJointFlag(PxRevoluteJointFlag::eLIMIT_ENABLED, true);
-            break;
-        }
-        case JointComponent::Type::Slider: {
-            auto* p = static_cast<PxPrismaticJoint*>(joint);
-            p->setLimit(PxJointLinearLimitPair(scale, lo, hi));
-            p->setPrismaticJointFlag(PxPrismaticJointFlag::eLIMIT_ENABLED, true);
-            break;
-        }
-        case JointComponent::Type::Distance: {
-            auto* d = static_cast<PxDistanceJoint*>(joint);
-            d->setMinDistance(std::max(0.0f, lo));
-            d->setMaxDistance(std::max(std::max(0.0f, lo), hi));
-            d->setDistanceJointFlag(PxDistanceJointFlag::eMIN_DISTANCE_ENABLED, true);
-            d->setDistanceJointFlag(PxDistanceJointFlag::eMAX_DISTANCE_ENABLED, true);
-            break;
-        }
-        default: break; // Fixed / Ball — no limit
-    }
-}
-} // namespace
-
 namespace PhysicsWorld::detail {
 PxRigidActor* ActorFor(const PhysicsState& s, std::uint32_t entity) {
     if (auto it = s.bodyByEntity.find(entity); it != s.bodyByEntity.end()) return it->second;
     if (auto st = s.staticByEntity.find(entity); st != s.staticByEntity.end()) return st->second;
     return nullptr;
-}
-
-void BuildJoints(PhysicsState& s, const World& world) {
-    auto jointView = world.Registry.view<const JointComponent, const TransformComponent>(entt::exclude<InactiveTag>);
-    if (jointView.begin() == jointView.end()) return;
-
-    // Resolve the "other end" by OrderComponent value — over dynamic/kinematic bodies AND
-    // static collider actors, so a joint can hinge onto a wall (#185 hardening).
-    std::unordered_map<int, PxRigidActor*> byOrder;
-    for (entt::entity e : world.Registry.view<const OrderComponent>()) {
-        const int ord = world.Registry.get<const OrderComponent>(e).Value;
-        const std::uint32_t id = entt::to_integral(e);
-        if (PxRigidActor* a = ActorFor(s, id)) byOrder[ord] = a;
-    }
-
-    int made = 0, skipped = 0;
-    for (entt::entity e : jointView) {
-        const auto& j = jointView.get<const JointComponent>(e);
-        const std::string tag = EntityLogRef(world.Registry, e);
-
-        auto self = s.bodyByEntity.find(entt::to_integral(e));
-        if (self == s.bodyByEntity.end()) {
-            Log::Warn("PhysX: " + tag + " has a Joint but no Rigidbody — skipped.", EntityLogContext(world.Registry, e)); ++skipped; continue;
-        }
-        PxRigidActor* a0 = self->second;
-        PxRigidActor* a1 = nullptr;
-        if (j.ConnectedOrder >= 0) {
-            auto o = byOrder.find(j.ConnectedOrder);
-            if (o == byOrder.end()) {
-                Log::Warn("PhysX: Joint on " + tag + " — connected actor (order " +
-                          std::to_string(j.ConnectedOrder) + ") has no body/collider — skipped.");
-                ++skipped; continue;
-            }
-            a1 = o->second;
-        }
-
-        const PxTransform f0(ToPx(j.Anchor), AxisToLocalFrame(j.Axis));
-        const PxTransform worldFrame = a0->getGlobalPose() * f0;
-        const PxTransform f1 = a1 ? (a1->getGlobalPose().getInverse() * worldFrame) : worldFrame;
-
-        PxJoint* joint = nullptr;
-        switch (j.Kind) {
-            case JointComponent::Type::Fixed:    joint = PxFixedJointCreate(*s.physics, a0, f0, a1, f1); break;
-            case JointComponent::Type::Hinge:    joint = PxRevoluteJointCreate(*s.physics, a0, f0, a1, f1); break;
-            case JointComponent::Type::Ball:     joint = PxSphericalJointCreate(*s.physics, a0, f0, a1, f1); break;
-            case JointComponent::Type::Slider:   joint = PxPrismaticJointCreate(*s.physics, a0, f0, a1, f1); break;
-            case JointComponent::Type::Distance: joint = PxDistanceJointCreate(*s.physics, a0, f0, a1, f1); break;
-        }
-        if (!joint) { ++skipped; continue; }
-        ApplyJointLimits(joint, j, s.physics->getTolerancesScale());
-        if (j.BreakForce > 0.0f)
-            joint->setBreakForce(j.BreakForce, j.BreakTorque > 0.0f ? j.BreakTorque : PX_MAX_F32);
-        s.joints.push_back(joint);
-        s.jointOwner[joint] = entt::to_integral(e);
-        // Chains and ragdolls: the project's solver iteration count (8 by default) leaves a
-        // chain of joints visibly stretching and jittering - worst with a heavy body on light
-        // links, like the Sandbox wrecking ball. Joined bodies get at least 32 position / 4
-        // velocity iterations; unjointed bodies keep the project setting.
-        for (PxRigidActor* a : {a0, a1}) {
-            PxRigidDynamic* d = a ? a->is<PxRigidDynamic>() : nullptr;
-            if (!d) continue;
-            PxU32 pos = 0, vel = 0;
-            d->getSolverIterationCounts(pos, vel);
-            d->setSolverIterationCounts(std::max<PxU32>(pos, 32), std::max<PxU32>(vel, 4));
-            s.jointed.insert(d);
-        }
-        ++made;
-    }
-    if (made || skipped)
-        Log::Info("PhysX: " + std::to_string(made) + " joint(s)" +
-                  (skipped ? ", " + std::to_string(skipped) + " skipped" : "") + ".");
 }
 
 // --- Forces & read-back (#185 PR 7) --------------------------------------------------------
@@ -626,25 +497,5 @@ int RefreshPhysicMaterial(const World& world, const std::string& absPath) {
     }
     if (n) Log::Info("Physic Material re-applied to " + std::to_string(n) + " collider(s) in the running world: " + absPath);
     return n;
-}
-
-bool SceneGravity(float out[3]) {
-    if (!g_State || !g_State->scene) return false;
-    const PxVec3 g = g_State->scene->getGravity();
-    out[0] = g.x; out[1] = g.y; out[2] = g.z;
-    return true;
-}
-
-bool ColliderFriction(unsigned entity, float* outStatic, float* outDynamic) {
-    if (!g_State) return false;
-    PxRigidActor* a = detail::ActorFor(*g_State, entity);
-    if (!a || a->getNbShapes() == 0) return false;
-    PxShape* sh = nullptr;
-    a->getShapes(&sh, 1);
-    PxMaterial* m = nullptr;
-    if (!sh || sh->getMaterials(&m, 1) == 0 || !m) return false;
-    if (outStatic) *outStatic = m->getStaticFriction();
-    if (outDynamic) *outDynamic = m->getDynamicFriction();
-    return true;
 }
 } // namespace PhysicsWorld

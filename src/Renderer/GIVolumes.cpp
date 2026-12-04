@@ -2,10 +2,8 @@
 
 #include "Shader.h"
 #include "DefaultTextures.h"
-#include "GpuMemTrack.h"
 #include "gl.h"
 #include "Log.h"
-#include "Core/Env.h"
 #include "Core/Paths.h"
 #include "../Game/World.h"
 #include "../Game/Components.h"
@@ -49,10 +47,7 @@ GIVolumes::GIVolumes() = default;
 GIVolumes::~GIVolumes() { Release(); }
 
 void GIVolumes::Release() {
-    if (m_Atlas) {
-        GpuMemTrack::Set(GpuMemTrack::Key("GI atlas", this), 0);
-        glDeleteTextures(1, &m_Atlas);
-    }
+    if (m_Atlas) glDeleteTextures(1, &m_Atlas);
     if (m_Ubo) glDeleteBuffers(1, &m_Ubo);
     m_Atlas = m_Ubo = 0;
     m_AtlasKey.clear();
@@ -146,10 +141,9 @@ void GIVolumes::Gather(const World& world) {
         v.Spacing = gv.Spacing;
         v.Dims = GI::GridDims(v.Bounds.Half, gv.Spacing);
         v.Fade = std::max(gv.Fade, 0.0f);
-        static const bool fadeAOff = Env::Flag(Env::Var::ExpGiFadeAOff); // TARTARUS_EXP_GI_FADE_A_OFF: A/B only
         for (int a = 0; a < 3; ++a) { // a face without its own fade takes the volume's
-            v.FadeLo[a] = gv.FadeMin[a] > 0.0f && !fadeAOff ? gv.FadeMin[a] : v.Fade;
-            v.FadeHi[a] = gv.FadeMax[a] > 0.0f && !fadeAOff ? gv.FadeMax[a] : v.Fade;
+            v.FadeLo[a] = gv.FadeMin[a] > 0.0f ? gv.FadeMin[a] : v.Fade;
+            v.FadeHi[a] = gv.FadeMax[a] > 0.0f ? gv.FadeMax[a] : v.Fade;
         }
         v.Intensity = std::max(gv.Intensity, 0.0f);
         v.File = m_Override ? m_Override
@@ -214,7 +208,6 @@ std::uint64_t GIVolumes::MaskFor(const glm::vec3& mn, const glm::vec3& mx) const
 
 void GIVolumes::Rebuild() {
     if (m_Atlas) {
-        GpuMemTrack::Set(GpuMemTrack::Key("GI atlas", this), 0);
         glDeleteTextures(1, &m_Atlas);
         m_Atlas = 0;
     }
@@ -240,7 +233,6 @@ void GIVolumes::Rebuild() {
         return;
     }
     m_Mixed.assign(m_Volumes.size(), {});
-    const std::size_t texelCount = (std::size_t)m_AtlasSize.x * m_AtlasSize.y * m_AtlasSize.z;
     glCreateTextures(GL_TEXTURE_3D, 1, &m_Atlas);
     glTextureStorage3D(m_Atlas, 1, GL_RGBA16F, m_AtlasSize.x, m_AtlasSize.y, m_AtlasSize.z);
     glTextureParameteri(m_Atlas, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -248,7 +240,6 @@ void GIVolumes::Rebuild() {
     glTextureParameteri(m_Atlas, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTextureParameteri(m_Atlas, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTextureParameteri(m_Atlas, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    GpuMemTrack::Set(GpuMemTrack::Key("GI atlas", this), texelCount * 4 * sizeof(std::uint16_t));
     Log::Info("[GI] atlas " + std::to_string(m_AtlasSize.x) + "x" + std::to_string(m_AtlasSize.y) + "x" +
               std::to_string(m_AtlasSize.z) + ", " + std::to_string(m_Volumes.size()) + " volumes");
 }

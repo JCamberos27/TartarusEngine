@@ -3,7 +3,6 @@
 #include "App/LaunchOptions.h"
 #include "Core/Env.h"
 #include "Core/Paths.h"
-#include "ScriptIDE.h"
 #include "imgui.h"
 #include "Tests/EditorUiTests.h" // --editor-tests
 
@@ -78,7 +77,7 @@ void ForceShadedPrefs(const char* what, const std::filesystem::path& prefs) {
 
 // Copies the prefs and layout the user sees into the scratch folder this run may freely rewrite (window placement,
 // layout, last scene). UserPaths::Root() pins on first use, so the real folder comes from BaseDir() instead.
-bool CopyUserPrefsToScratch(const char* what, const std::string& base, bool dropLayout) {
+bool CopyUserPrefsToScratch(const char* what, const std::string& base) {
     namespace fs = std::filesystem;
     fs::path real;
     if (const std::string appData = UserPaths::BaseDir(); !appData.empty()) real = fs::path(appData) / "TartarusEngine";
@@ -92,7 +91,6 @@ bool CopyUserPrefsToScratch(const char* what, const std::string& base, bool drop
     std::error_code ec;
     for (const char* f : {"imgui.ini", "editor_prefs.json", "shortcuts.json"})
         fs::copy_file(real / f, scratch / f, fs::copy_options::overwrite_existing, ec);
-    if (dropLayout) fs::remove(scratch / "imgui.ini", ec);
     ForceShadedPrefs(what, scratch / "editor_prefs.json");
     return true;
 }
@@ -106,20 +104,17 @@ bool PrepareEditorTestsProfile(const LaunchOptions& opt) {
     if (!InstanceNameOk("--editor-tests") || !UseScratchFolder("--editor-tests", "TartarusEngine-Test")) return false;
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(UserPaths::Root(), ec)) fs::remove_all(entry.path(), ec);
-    // The Script IDE's session (open tabs, unsaved buffers) lives in the project; this run's goes
-    // in the scratch folder instead, so it starts with no tabs and leaves the user's alone.
-    ScriptIDE::SetSessionDirectory(UserPaths::Resolve("IDE"));
     EditorUiTests::Configure(opt.editorTestsFilter);
     return true;
 }
 
-bool PrepareEditorShotProfile(const LaunchOptions& opt) {
+bool PrepareEditorShotProfile() {
     return InstanceNameOk("--editor-shot") &&
-           CopyUserPrefsToScratch("--editor-shot", "TartarusEngine-Shot", opt.editorShotDefaultLayout);
+           CopyUserPrefsToScratch("--editor-shot", "TartarusEngine-Shot");
 }
 
 bool PrepareRestoreCheckProfile() {
-    // Plain editor mode writes prefs, layout, log and the Script IDE session on exit: all of it goes to a fresh
+    // Plain editor mode writes prefs, layout and log on exit: all of it goes to a fresh
     // scratch folder, and only for a named instance, so the check can never write the user's own files.
     namespace fs = std::filesystem;
     if (!InstanceNameOk("--restore-check")) return false;
@@ -131,7 +126,6 @@ bool PrepareRestoreCheckProfile() {
     if (!UseScratchFolder("--restore-check", "TartarusEngine-Restart")) return false;
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(UserPaths::Root(), ec)) fs::remove_all(entry.path(), ec);
-    ScriptIDE::SetSessionDirectory(UserPaths::Resolve("IDE"));
     return true;
 }
 
@@ -139,7 +133,7 @@ bool PrepareSmokeProfile() {
     // Without an instance name the run keeps using the real user folder, as before.
     if (!InstanceNameOk("--smoke-test")) return false;
     if (ScratchInstanceName().empty()) return true;
-    return CopyUserPrefsToScratch("--smoke-test", "TartarusEngine-Smoke", /*dropLayout=*/false);
+    return CopyUserPrefsToScratch("--smoke-test", "TartarusEngine-Smoke");
 }
 
 void UsePrivateClipboardForInstance() {

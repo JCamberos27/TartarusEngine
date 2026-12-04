@@ -33,17 +33,17 @@ struct SkyLighting {
     glm::vec3 CloudLightDir{0.0f, 1.0f, 0.0f};
     glm::vec3 CloudLightIlluminance{0.0f};
 
-    float ClockHours = 0.0f; // the time of day actually shown (authored + running clock)
+    float ClockHours = 0.0f; // the time of day shown (the authored one, wrapped to 0..24)
     // 2^NightBrightnessStops: applied to the sky's radiance and to LightRadiance.
     float NightBoost = 1.0f;
 };
 
-// The physical sky (World::SkySource::Atmosphere): a Hillaire-2020 atmosphere, volumetric
+// The physical sky (the only sky): a Hillaire-2020 atmosphere, volumetric
 // clouds, sun/moon/stars, the time-of-day clock, aerial perspective on the scene, cloud shadows,
 // and the environment cube the IBL probes are baked from. main.cpp owns one for the process.
 //
 // Per frame, in order:
-//   1. Tick()             - clock and wind.
+//   1. Tick()             - wind.
 //   2. ResolveLighting()  - sun/moon directions, the directional light's colour and aim.
 //   3. PrepareFrame()     - LUTs when the atmosphere changed, the cloud shadow map, and the
 //                           environment capture when the sky has changed enough to re-bake.
@@ -66,9 +66,8 @@ public:
     SkyAtmosphere(const SkyAtmosphere&) = delete;
     SkyAtmosphere& operator=(const SkyAtmosphere&) = delete;
 
-    // Advances the clock (while Play runs, or always with AnimateInEditor) and the wind.
-    // Leaving Play resets the clock to the authored time.
-    void Tick(const SkySettings& s, float dt, bool playing);
+    // Advances the wind (the time of day is fixed: SkySettings::TimeOfDayHours).
+    void Tick(const SkySettings& s, float dt);
 
     // `authoredAim` = the scene's directional light's travel direction (its -Z), used as the sun
     // when the clock is off; `sunIlluminance` = its colour * intensity (the sun above the
@@ -94,7 +93,7 @@ public:
     bool EnvironmentUrgent() const { return m_EnvUrgent; }
     void ForceEnvironmentCapture() { m_ForceCapture = true; }
     // --bake-gi: the sky holds still for the whole run, so every capture sees the same sky whatever the wall clock
-    // did. The clouds don't drift, the time of day stays the authored one, the stars don't twinkle, the sky and
+    // did. The clouds don't drift, the stars don't twinkle, the sky and
     // cloud dither use one fixed frame, and the clouds keep no temporal history between views.
     void SetBakeClock(bool on) { m_BakeClock = on; }
     bool BakeClock() const { return m_BakeClock; }
@@ -139,7 +138,6 @@ public:
     void WarmUp(bool clouds);
 
     const VolumetricClouds& Clouds() const { return m_Clouds; }
-    float ClockOffsetHours() const { return m_ClockOffsetHours; }
 
 private:
     // What BindTextures binds, or 0 when that effect is off (a neutral texture goes on the unit).
@@ -220,7 +218,5 @@ private:
     glm::vec3 m_CapturedSunDir{0.0f}, m_CapturedMoonDir{0.0f};
     glm::vec3 m_CapturedLightIllum{0.0f};
 
-    float m_ClockOffsetHours = 0.0f;
-    bool m_WasPlaying = false;
     bool m_BakeClock = false; // SetBakeClock
 };

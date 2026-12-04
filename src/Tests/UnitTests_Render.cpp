@@ -10,7 +10,6 @@
 #include "../Renderer/UploadStaging.h"
 #include "../Renderer/MeshArena.h"
 #include "../Renderer/HiZCuller.h"
-#include "../Renderer/GpuCull.h"
 #include "../Physics/Frustum.h"
 #include "../Renderer/GpuScene.h"
 #include "../Renderer/ShaderLibrary.h"
@@ -20,7 +19,6 @@
 #include "../Renderer/Texture.h"
 #include "../Core/PngWrite.h"
 #include "../Renderer/ImpostorLibrary.h"
-#include "../Renderer/AssetCost.h"
 #include "../Renderer/SkyAtmosphere.h"
 #include "../Renderer/ProgramBinaryCache.h"
 #include "../Renderer/Material.h"
@@ -30,7 +28,6 @@
 #include "../Game/SkySettings.h"
 #include "../Core/AtomicFile.h"
 #include "../Assets/AssetDatabase.h"
-#include "../Renderer/FurRenderer.h"
 #include "../Renderer/VolumetricFog.h"
 #include "../Renderer/LightBuffer.h"
 #include "../Renderer/PointShadowMap.h"
@@ -39,7 +36,6 @@
 #include "../Game/ComponentsCharacter.h"
 #include "../Renderer/DecalTypes.h"
 #include "../Renderer/ClusterGrid.h"
-#include "../Renderer/TemporalAA.h"
 #include "../Renderer/ReflectionProbeCapture.h"
 #include "../Renderer/GIData.h"
 #include "../Renderer/GIVolumes.h"
@@ -1645,68 +1641,6 @@ void MeshArenaPlayVaoReserve() {
     CHECK(MeshArena::SkinnedPlayVaoReserve(1000) == 1000 + MeshArena::kPlayVaoMargin);
 }
 
-// GpuCull (G-2): stage A's CPU reference gives GatherVisible's answer for every slot - the same flag tests, Frustum::
-// Intersects, the Within box and TooSmallOnScreen - over random boxes, flags, layers and queries (camera, owner view,
-// editor view with a layer mask, shadow casters with a Within box). Slots are packed by GpuScene::Pack, so the GPU
-// scene's layout is what is tested. The compute is held to this reference.
-void GpuCullStageAMatchesCpu() {
-    std::mt19937 rng(1225);
-    std::uniform_real_distribution<float> pos(-60.0f, 60.0f), size(0.001f, 6.0f), unit(0.0f, 1.0f);
-    const glm::mat4 proj = glm::perspective(glm::radians(70.0f), 16.0f / 9.0f, 0.1f, 200.0f);
-    const glm::vec3 eye(1.0f, 1.7f, 2.0f);
-    const glm::mat4 view = glm::lookAt(eye, eye + glm::vec3(0.3f, -0.1f, -1.0f), glm::vec3(0, 1, 0));
-    const Frustum frustum = Frustum::FromViewProj(proj * view);
-    const AABB within{glm::vec3(-20.0f, -5.0f, -20.0f), glm::vec3(20.0f, 10.0f, 20.0f)};
-    constexpr std::uint16_t kSettingBits[] = {kSlotFlagCastOff, kSlotFlagShadowsOnly, kSlotFlagTransparent};
-    int mismatches = 0, kept = 0, total = 0;
-    for (int qi = 0; qi < 4; ++qi) {
-        VisibilityQuery q;
-        q.Cull = &frustum;
-        if (qi == 0) { q.OwnerView = true; q.SizeCullEye = &eye; q.SizeCullProjScale = proj[1][1]; q.MinScreenHeight = 0.01f; }
-        if (qi == 1) { q.SkipViewModels = true; q.SkipPlayerBody = true; q.SkipTransparent = true; }
-        if (qi == 2) { q.EditorView = true; q.LayerVisibleMask = 0x0000FF0Fu; }
-        if (qi == 3) { q.ShadowCasters = true; q.Within = &within; q.Cull = nullptr; }
-        const GpuCull::ViewQuery gq = GpuCull::MakeQuery(q);
-        for (int i = 0; i < 6000; ++i) {
-            SceneSlot s;
-            const glm::vec3 c(pos(rng), pos(rng) * 0.2f, pos(rng)), h(size(rng), size(rng), size(rng));
-            s.WorldMin = c - h * 0.5f;
-            s.WorldMax = c + h * 0.5f;
-            s.Bounded = unit(rng) < 0.9f;
-            s.Alive = unit(rng) < 0.95f;
-            for (std::uint32_t bit = 0; bit < 8; ++bit)
-                if (unit(rng) < 0.06f) s.Flags |= (std::uint16_t)(1u << bit);
-            for (std::uint16_t bit : kSettingBits)
-                if (unit(rng) < 0.06f) s.Flags |= bit;
-            s.Layer = (int)(unit(rng) * 34.0f) - 1; // -1..32: out-of-range layers are never hidden
-            const bool lod = unit(rng) < 0.05f;
-            glm::mat4 xf[2];
-            glm::vec4 bounds[2];
-            GpuScene::Pack(s, xf, bounds);
-            // GatherVisible's consider(), restated on the slot.
-            bool cpu = s.Alive && !(s.Flags & (GpuCull::kSlotInactive | GpuCull::kSlotPoseSource)) && !lod;
-            if (cpu && (s.Flags & ((q.ShadowCasters || !q.OwnerView) ? GpuCull::kSlotOwnerViewOnly : GpuCull::kSlotHiddenFromOwner))) cpu = false;
-            if (cpu && q.SkipViewModels && (s.Flags & GpuCull::kSlotViewModel)) cpu = false;
-            if (cpu && q.SkipPlayerBody && (s.Flags & GpuCull::kSlotPlayerBody)) cpu = false;
-            if (cpu && q.EditorView && ((s.Flags & GpuCull::kSlotHiddenInScene) ||
-                                        (s.Layer >= 0 && s.Layer < 32 && !((q.LayerVisibleMask >> s.Layer) & 1u)))) cpu = false;
-            if (cpu && (s.Flags & (q.ShadowCasters ? kSlotFlagCastOff : kSlotFlagShadowsOnly))) cpu = false;
-            if (cpu && q.SkipTransparent && (s.Flags & kSlotFlagTransparent)) cpu = false;
-            if (cpu && s.Bounded) {
-                if (q.Cull && !q.Cull->Intersects(AABB{s.WorldMin, s.WorldMax})) cpu = false;
-                if (cpu && q.Within && !q.Within->Intersects(AABB{s.WorldMin, s.WorldMax})) cpu = false;
-                if (cpu && q.SizeCullEye && TooSmallOnScreen(s.WorldMin, s.WorldMax, *q.SizeCullEye, q.SizeCullProjScale, q.MinScreenHeight)) cpu = false;
-            }
-            const bool gpu = GpuCull::PassesStageA(bounds, gq, lod);
-            mismatches += cpu != gpu;
-            kept += gpu;
-            ++total;
-        }
-    }
-    CHECK(mismatches == 0);
-    CHECK(kept > total / 20 && kept < total); // the cases are mixed: some kept, some not
-}
-
 // G4-d: the far sun cascades render every FarRefresh() frames, staggered (never both in one frame), and are sampled
 // with the matrix they were rendered with while held; a sun turn or a camera jump past the hold margin renders them
 // now, ForceRender adds a layer (sampled with this frame's fit), and a second plan in one frame renders everything.
@@ -1792,73 +1726,6 @@ void SunFarCascadesRefreshSchedule() {
     csm.MarkRendered(mask, f);
     // A second plan in the same frame (another view) renders every cascade.
     CHECK(csm.PlanRender(f) == 0b1111u);
-}
-
-// GpuCull caster mode (G4-a): the per-cascade test's CPU twin gives ShadowFrame's castsInto answer for every slot and
-// cascade - the cascade's frustum (Frustum::Intersects) then CascadedShadowMap::CasterReachesSlice, gated by the
-// render mask - over a fitted 4-cascade map, a held cascade, unbounded slots and boxes along the cascades' reach. The
-// slice data goes through CasterSliceOf (what the compute reads), so the upload is what is tested; the compute is
-// held to this twin (plus its slack) by the verify mode and the smoke_min check.
-void GpuCullCasterCascadesMatchCpu() {
-    CascadedShadowMap csm;
-    const glm::vec3 eye(3.0f, 1.7f, -2.0f);
-    const glm::mat4 view = glm::lookAt(eye, glm::vec3(10.0f, 1.0f, 20.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    const glm::mat4 proj = glm::perspective(glm::radians(70.0f), 16.0f / 9.0f, 0.05f, 500.0f);
-    const glm::vec3 casterMin(-150.0f, -5.0f, -150.0f), casterMax(150.0f, 40.0f, 150.0f);
-    csm.Update(view, proj, glm::normalize(glm::vec3(-0.4f, -0.8f, 0.3f)), 150.0f, &casterMin, &casterMax);
-    CHECK(csm.Count() == 4);
-    Frustum cells[CascadedShadowMap::kMaxCascades];
-    for (int c = 0; c < csm.Count(); ++c) cells[c] = Frustum::FromViewProj(csm.LightViewProj(c));
-    std::mt19937 rng(4401);
-    std::uniform_real_distribution<float> along(-0.2f, 1.0f), side(-1.0f, 1.0f), size(0.02f, 8.0f), unit(0.0f, 1.0f);
-    const glm::vec3 fwd = glm::normalize(glm::vec3(7.0f, -0.7f, 22.0f)), right = glm::normalize(glm::cross(fwd, glm::vec3(0, 1, 0)));
-    int mismatches = 0, twinMismatches = 0, pairs = 0, total = 0;
-    unsigned seen = 0;
-    for (const unsigned renderMask : {0xFu, 0xBu, 0x7u}) { // all, cascade 2 held, cascade 3 held
-        for (const float kernel : {0.0f, 2.5f}) {
-            const float bias = kernel > 0.0f ? 1.0f : 0.0f;
-            const GpuCull::SunCasterBlock block = GpuCull::MakeSunCasterBlock(csm, cells, renderMask, kernel, bias);
-            for (int c = 0; c < csm.Count(); ++c) CHECK(((block.Info.x >> c) & 1u) == ((renderMask >> c) & 1u));
-            for (int i = 0; i < 4000; ++i) {
-                // Boxes spread along the view out past the shadow distance, near the slices and well off to the sides.
-                const float d = along(rng) * 200.0f;
-                const glm::vec3 c = eye + fwd * d + right * side(rng) * (10.0f + 0.8f * std::abs(d)) +
-                                    glm::vec3(0.0f, side(rng) * 15.0f, 0.0f);
-                const glm::vec3 h(size(rng), size(rng), size(rng));
-                SceneSlot s;
-                s.WorldMin = c - h * 0.5f;
-                s.WorldMax = c + h * 0.5f;
-                s.Bounded = unit(rng) < 0.97f;
-                s.Alive = true;
-                glm::mat4 xf[2];
-                glm::vec4 bounds[2];
-                GpuScene::Pack(s, xf, bounds);
-                // castsInto, restated on the slot.
-                unsigned cpu = 0;
-                for (int k = 0; k < csm.Count(); ++k) {
-                    if (!((renderMask >> k) & 1u)) continue;
-                    if (!s.Bounded || (cells[k].Intersects(AABB{s.WorldMin, s.WorldMax}) &&
-                                       csm.CasterReachesSlice(k, s.WorldMin, s.WorldMax, kernel, bias)))
-                        cpu |= 1u << k;
-                    // The flat slice alone, bit for bit what CasterReachesSlice answers.
-                    twinMismatches += CascadedShadowMap::ReachesSlice(block.Cascades[k].Slice, s.WorldMin, s.WorldMax) !=
-                                      csm.CasterReachesSlice(k, s.WorldMin, s.WorldMax, kernel, bias);
-                }
-                const unsigned gpu = GpuCull::CasterCascades(bounds, block);
-                mismatches += cpu != gpu;
-                for (unsigned m = gpu; m; m &= m - 1) ++pairs;
-                seen |= gpu;
-                ++total;
-            }
-        }
-    }
-    CHECK(mismatches == 0);
-    CHECK(twinMismatches == 0);
-    CHECK(seen == 0xFu);                          // every cascade gets casters
-    CHECK(pairs > total / 4 && pairs < total * 3); // and the cases are mixed: in some cascades, not all
-    // The remap word: a slot and its cascade share one uint.
-    CHECK(GpuCull::kSlotMask == 0x3FFFFFFFu);
-    CHECK(((7u | (3u << GpuCull::kCascadeShift)) & GpuCull::kSlotMask) == 7u);
 }
 
 // HiZCuller: the occlusion boxes are padded past the object, and swaying foliage pads them further.
@@ -2015,59 +1882,11 @@ void VolumetricBlueNoise() {
     CHECK(adjacent == 0);
 }
 
-// TAA mode and rain wetness save and load; an older scene (no keys) keeps its MSAA / FXAA mode and stays dry, and
-// a scene that never touches them doesn't gain the keys. Also: the TAA jitter is Halton (2,3) and un-jitters exactly.
-void TaaAndWetnessRoundTrip() {
-    AssetLibrary assets;
-    World world;
-    world.Render.AntiAliasing = World::AntiAliasingMode::Taa;
-    world.Render.TaaSharpness = 0.6f;
-    world.Render.Wetness = 0.8f;
-    world.Render.PuddleAmount = 0.4f;
-    world.Render.PuddleScale = 7.5f;
-    const std::string saved = SceneSerializer::SaveToString(world);
-    {
-        World reloaded;
-        CHECK(SceneSerializer::LoadFromString(reloaded, assets, saved));
-        CHECK(reloaded.Render.AntiAliasing == World::AntiAliasingMode::Taa && reloaded.Render.TaaSharpness == 0.6f);
-        CHECK(reloaded.Render.TaaEnabled() && reloaded.Render.EffectiveMsaaSamples() == World::kTaaMsaaSamples && !reloaded.Render.EffectiveFxaa());
-        CHECK(reloaded.Render.Wetness == 0.8f && reloaded.Render.PuddleAmount == 0.4f && reloaded.Render.PuddleScale == 7.5f);
-        CHECK(reloaded.Render.MsaaSamples == world.Render.MsaaSamples); // kept for switching back
-    }
-    nlohmann::json j = nlohmann::json::parse(saved);
-    for (const char* k : {"antiAliasing", "taaSharpness", "wetness", "puddleAmount", "puddleScale"}) CHECK(j.erase(k) == 1);
-    j["fxaa"] = true;
-    {
-        World old;
-        CHECK(SceneSerializer::LoadFromString(old, assets, j.dump()));
-        CHECK(old.Render.AntiAliasing == World::AntiAliasingMode::Fxaa && old.Render.EffectiveFxaa() && !old.Render.TaaEnabled());
-        CHECK(old.Render.EffectiveMsaaSamples() == old.Render.MsaaSamples);
-        CHECK(old.Render.Wetness == 0.0f && old.Render.PuddleAmount == 0.0f && old.Render.PuddleScale == 4.0f && old.Render.TaaSharpness == 0.35f);
-    }
-    {
-        const World plain;
-        CHECK(plain.Render.AntiAliasing == World::AntiAliasingMode::Msaa && plain.Render.EffectiveMsaaSamples() == plain.Render.MsaaSamples);
-        const nlohmann::json pj = nlohmann::json::parse(SceneSerializer::SaveToString(plain));
-        CHECK(!pj.contains("antiAliasing") && !pj.contains("wetness") && !pj.contains("puddleAmount"));
-    }
-    CHECK(TemporalAA::HaltonJitter(1) == glm::vec2(0.0f, 1.0f / 3.0f - 0.5f));
-    const glm::mat4 proj = glm::perspective(glm::radians(60.0f), 16.0f / 9.0f, 0.1f, 500.0f);
-    const glm::vec2 j2(0.001f, -0.002f);
-    const glm::mat4 jp = TemporalAA::JitterProjection(proj, j2);
-    const glm::vec4 p(1.0f, 2.0f, -7.0f, 1.0f);
-    const glm::vec4 a = proj * p, b = jp * p;
-    CHECK(std::abs(b.x / b.w - (a.x / a.w + j2.x)) < 1e-5f && std::abs(b.y / b.w - (a.y / a.w + j2.y)) < 1e-5f);
-    const glm::mat4 back = TemporalAA::JitterProjection(jp, -j2);
-    for (int c = 0; c < 4; ++c)
-        for (int r = 0; r < 4; ++r) CHECK(std::abs(back[c][r] - proj[c][r]) < 1e-6f);
-}
-
 // The scene's one wind (SkySettings Wind*): the settings round-trip, an older scene gets the defaults, plants and clouds
 // share the bearing convention (toward the bearing; north = -Z), and the culling margin grows with the scene strength.
 void SceneWindSettings() {
     AssetLibrary assets;
     World world;
-    world.Render.SkySourceMode = World::SkySource::Atmosphere;
     world.Render.Sky.CloudWindDirectionDegrees = 120.0f;
     world.Render.Sky.WindStrength = 0.6f;
     world.Render.Sky.WindGustiness = 0.3f;
@@ -2159,88 +1978,6 @@ void VolumetricSettingsRoundTrip() {
     }
 }
 
-// FurRenderer::ShellCount: the shells follow the hair's height on screen - more up close, fewer far away, none
-// once a hair is under a pixel - within the material's maximum.
-void FurShellLod() {
-    const float proj = 1.732f, h = 1080.0f, len = 0.015f; // 60-degree vertical field of view
-    CHECK(FurRenderer::ShellCount(16, len, 0.5f, proj, h) == 16); // up close: the material's maximum
-    const int at1 = FurRenderer::ShellCount(16, len, 1.0f, proj, h);
-    const int at3 = FurRenderer::ShellCount(16, len, 3.0f, proj, h);
-    const int at8 = FurRenderer::ShellCount(16, len, 8.0f, proj, h);
-    CHECK(at1 >= at3 && at3 >= at8 && at1 > at8);
-    CHECK(at8 >= FurRenderer::kMinShells); // still drawn: thinned to the floor, not to a single floating layer
-    CHECK(FurRenderer::ShellCount(16, len, 40.0f, proj, h) == 0); // under a pixel: none
-    // Monotonic all the way out.
-    int last = 1 << 30;
-    for (float d = 0.1f; d < 60.0f; d *= 1.1f) {
-        const int n = FurRenderer::ShellCount(16, len, d, proj, h);
-        CHECK(n <= last && n >= 0 && n <= 16);
-        last = n;
-    }
-    // A smaller view needs fewer; a lower maximum caps it, below the floor too.
-    CHECK(FurRenderer::ShellCount(16, len, 3.0f, proj, 540.0f) <= at3);
-    CHECK(FurRenderer::ShellCount(6, len, 0.5f, proj, h) == 6);
-    CHECK(FurRenderer::ShellCount(2, len, 8.0f, proj, h) == 2);
-    // Off: no shells, no length, no view.
-    CHECK(FurRenderer::ShellCount(0, len, 0.5f, proj, h) == 0);
-    CHECK(FurRenderer::ShellCount(16, 0.0f, 0.5f, proj, h) == 0);
-    CHECK(FurRenderer::ShellCount(16, len, 0.5f, proj, 0.0f) == 0);
-    CHECK(FurRenderer::ShellCount(16, len, 0.0f, proj, h) == 16); // the eye at the surface: clamped, not inf
-}
-
-// The shell-fur properties save to a .mat and load back; a material without fur writes none of them, and the
-// property accessors (the Inspector's path) reach the same fields.
-void FurMaterialRoundTrip() {
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / UnitTestSupport::TempName("tartarus_fur_test");
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    MaterialAsset ma;
-    ma.Path = (dir / "M_Fur.mat").string();
-    ma.Name = "M_Fur";
-    ma.ShaderPath = "engine://Standard.shader";
-    ma.Mat.Fur.Enabled = true;
-    ma.Mat.Fur.Length = 0.018f;
-    ma.Mat.Fur.Density = 300.0f;
-    ma.Mat.Fur.Shells = 12;
-    ma.Mat.Fur.Gravity = 0.5f;
-    ma.Mat.Fur.Tint = glm::vec3(0.9f, 0.8f, 0.7f);
-    ma.Mat.Fur.Rim = 0.6f;
-    ma.FurMaskPath = "assets/Textures/T_Fur_Mask.png"; // any path: only the string round-trips
-    CHECK(ma.Save());
-    const auto back = MaterialAsset::Load(ma.Path);
-    CHECK(back != nullptr);
-    if (back) {
-        const Material::FurDesc& f = back->Mat.Fur;
-        CHECK(f.Enabled && f.Length == 0.018f && f.Density == 300.0f && f.Shells == 12 && f.Gravity == 0.5f &&
-              f.Tint == glm::vec3(0.9f, 0.8f, 0.7f) && f.Rim == 0.6f);
-        CHECK(back->FurMaskPath == ma.FurMaskPath);
-    }
-    // No fur: none of its keys in the file, and the defaults back.
-    MaterialAsset plain;
-    plain.Path = (dir / "M_Plain.mat").string();
-    plain.Name = "M_Plain";
-    plain.ShaderPath = "engine://Standard.shader";
-    CHECK(plain.Save());
-    {
-        std::ifstream in(plain.Path);
-        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        CHECK(text.find("_Fur") == std::string::npos);
-    }
-    const auto plainBack = MaterialAsset::Load(plain.Path);
-    CHECK(plainBack && plainBack->Mat.Fur == Material::FurDesc{});
-    // The Inspector's accessors: built-in, kept off the surface program's bindings, clamped like the loader.
-    Material m;
-    CHECK(MaterialAsset::IsBuiltinProp("_FurMask") && MaterialAsset::IsFurProp("_FurShells") && !MaterialAsset::IsFurProp("_Sheen"));
-    MaterialAsset::SetBool(m, "_FurEnabled", true);
-    MaterialAsset::SetFloat(m, "_FurLength", 0.02f);
-    MaterialAsset::SetInt(m, "_FurShells", 99);
-    MaterialAsset::SetColor(m, "_FurTint", glm::vec3(0.5f));
-    CHECK(MaterialAsset::GetBool(m, "_FurEnabled") && MaterialAsset::GetFloat(m, "_FurLength") == 0.02f);
-    CHECK(MaterialAsset::GetInt(m, "_FurShells") == Material::kMaxFurShells);
-    CHECK(MaterialAsset::GetColor(m, "_FurTint") == glm::vec3(0.5f));
-    std::filesystem::remove_all(dir, ec);
-}
-
 // The built-in property table: a default material writes only the core keys (v2 and v1 names); every field
 // round-trips through both formats; the accessors and the bind resolver agree on kinds, clamps and the emissive
 // pre-multiply.
@@ -2268,7 +2005,7 @@ void MaterialBuiltinTable() {
     defV1.Path = (dir / "M_DefaultV1.mat").string();
     CHECK(defV1.Save());
     const nlohmann::json dj1 = readJson(defV1.Path);
-    CHECK(dj1.contains("baseColor") && dj1.contains("emissiveMap") && !dj1.contains("transmission") && !dj1.contains("furEnabled"));
+    CHECK(dj1.contains("baseColor") && dj1.contains("emissiveMap") && !dj1.contains("subsurface") && !dj1.contains("anisotropy"));
 
     // Every field away from its default, through v2 and v1.
     for (const bool v2 : {true, false}) {
@@ -2279,20 +2016,19 @@ void MaterialBuiltinTable() {
         m.BaseColor = {0.1f, 0.2f, 0.3f}; m.Metallic = 0.7f; m.Roughness = 0.2f;
         m.EmissiveColor = {0.5f, 0.25f, 0.0f}; m.EmissiveStrength = 3.0f;
         m.Triplanar = true; m.TriplanarScale = 2.0f; m.TriplanarBreakup = 0.4f;
-        m.ClearCoat = 0.6f; m.ClearCoatRoughness = 0.1f; m.Anisotropy = -0.5f; m.AnisotropyRotation = 0.25f;
-        m.Sheen = {0.2f, 0.2f, 0.4f}; m.SheenRoughness = 0.3f; m.SubsurfaceColor = {0.9f, 0.1f, 0.1f}; m.Thickness = 0.8f;
-        m.TransmissionStrength = 0.5f; m.IOR = 1.33f; m.SubsurfaceEnabled = true; m.ReflectionProbes = true;
-        m.GrungeStrength = 0.5f; m.GrungeScale = 2.0f; m.ReceiveDecals = false; m.NoWetness = true; m.Foliage = true;
+        m.Anisotropy = -0.5f; m.AnisotropyRotation = 0.25f;
+        m.SubsurfaceColor = {0.9f, 0.1f, 0.1f}; m.Thickness = 0.8f;
+        m.SubsurfaceEnabled = true; m.ReflectionProbes = true;
+        m.GrungeStrength = 0.5f; m.GrungeScale = 2.0f; m.ReceiveDecals = false; m.Foliage = true;
         m.WindStrength = 0.3f; m.WindFrequency = 2.0f; m.WindFlutter = 0.1f; m.WindHeight = 3.0f; m.Translucency = 0.2f;
         m.UVTiling = {2.0f, 3.0f}; m.UVOffset = {0.5f, 0.25f}; m.DetailTiling = {8.0f, 6.0f};
         m.NormalStrength = 0.5f; m.NormalFlipY = true; m.DoubleSided = true; m.UseVertexColor = true;
         m.SpecularHighlights = false; m.GlossyReflections = false; m.ParallaxScale = 0.05f;
-        m.Fur.Enabled = true; m.Fur.Shells = 8; m.Fur.Tint = glm::vec3(0.5f);
-        ma.AlbedoMapPath = "a.png"; ma.ThicknessMapPath = "t.png"; ma.GrungeMapPath = "g.png"; ma.FurMaskPath = "f.png";
+        ma.AlbedoMapPath = "a.png"; ma.ThicknessMapPath = "t.png"; ma.GrungeMapPath = "g.png";
         CHECK(ma.Save());
         if (!v2) {
             const nlohmann::json j1 = readJson(ma.Path);
-            CHECK(j1.contains("transmission") && j1.contains("subsurface") && j1.contains("vertexColors") && j1["furShells"].is_number_integer());
+            CHECK(j1.contains("anisotropy") && j1.contains("subsurface") && j1.contains("vertexColors"));
         }
         const auto back = MaterialAsset::Load(ma.Path);
         CHECK(back != nullptr);
@@ -2301,16 +2037,15 @@ void MaterialBuiltinTable() {
         CHECK(b.BaseColor == m.BaseColor && b.Metallic == m.Metallic && b.Roughness == m.Roughness);
         CHECK(b.EmissiveColor == m.EmissiveColor && b.EmissiveStrength == m.EmissiveStrength);
         CHECK(b.Triplanar && b.TriplanarScale == 2.0f && b.TriplanarBreakup == 0.4f);
-        CHECK(b.ClearCoat == 0.6f && b.ClearCoatRoughness == 0.1f && b.Anisotropy == -0.5f && b.AnisotropyRotation == 0.25f);
-        CHECK(b.Sheen == m.Sheen && b.SheenRoughness == 0.3f && b.SubsurfaceColor == m.SubsurfaceColor && b.Thickness == 0.8f);
-        CHECK(b.TransmissionStrength == 0.5f && b.IOR == 1.33f && b.SubsurfaceEnabled && b.ReflectionProbes);
-        CHECK(b.GrungeStrength == 0.5f && b.GrungeScale == 2.0f && !b.ReceiveDecals && b.NoWetness && b.Foliage);
+        CHECK(b.Anisotropy == -0.5f && b.AnisotropyRotation == 0.25f);
+        CHECK(b.SubsurfaceColor == m.SubsurfaceColor && b.Thickness == 0.8f);
+        CHECK(b.SubsurfaceEnabled && b.ReflectionProbes);
+        CHECK(b.GrungeStrength == 0.5f && b.GrungeScale == 2.0f && !b.ReceiveDecals && b.Foliage);
         CHECK(b.WindStrength == 0.3f && b.WindFrequency == 2.0f && b.WindFlutter == 0.1f && b.WindHeight == 3.0f && b.Translucency == 0.2f);
         CHECK(b.UVTiling == m.UVTiling && b.UVOffset == m.UVOffset && b.DetailTiling == m.DetailTiling);
         CHECK(b.NormalStrength == 0.5f && b.NormalFlipY && b.DoubleSided && b.UseVertexColor);
         CHECK(!b.SpecularHighlights && !b.GlossyReflections && b.ParallaxScale == 0.05f);
-        CHECK(b.Fur.Enabled && b.Fur.Shells == 8 && b.Fur.Tint == glm::vec3(0.5f));
-        CHECK(back->AlbedoMapPath == "a.png" && back->ThicknessMapPath == "t.png" && back->GrungeMapPath == "g.png" && back->FurMaskPath == "f.png");
+        CHECK(back->AlbedoMapPath == "a.png" && back->ThicknessMapPath == "t.png" && back->GrungeMapPath == "g.png");
         CHECK(back->NormalMapPath.empty());
     }
 
@@ -2321,10 +2056,8 @@ void MaterialBuiltinTable() {
     CHECK(MaterialAsset::GetColor(m, "_EmissiveColor") == glm::vec3(2.0f));
     CHECK(MaterialAsset::GetAuthoredColor(m, "_EmissiveColor") == glm::vec3(0.5f));
     CHECK(!MaterialAsset::IsBuiltinProp("_SubsurfaceEnabled") && !MaterialAsset::IsBuiltinProp("_CoverStrength"));
-    MaterialAsset::SetFloat(m, "_FurShells", 7.6f);
-    CHECK(m.Fur.Shells == 8 && MaterialAsset::GetFloat(m, "_FurShells") == 8.0f);
-    MaterialAsset::SetFloat(m, "_FurDensity", 0.0f);
-    CHECK(m.Fur.Density == 1.0f);
+    MaterialAsset::SetFloat(m, "_Thickness", 0.25f);
+    CHECK(m.Thickness == 0.25f && MaterialAsset::GetFloat(m, "_Thickness") == 0.25f);
     MaterialAsset::SetVec(m, "_UVTiling", glm::vec4(3.0f, 4.0f, 9.0f, 9.0f));
     CHECK(m.UVTiling == glm::vec2(3.0f, 4.0f) && MaterialAsset::GetVec(m, "_UVTiling") == glm::vec4(3.0f, 4.0f, 0.0f, 0.0f));
     MaterialAsset::SetFloat(m, "_BaseColor", 9.0f); // wrong kind: ignored
@@ -2333,8 +2066,8 @@ void MaterialBuiltinTable() {
     glm::vec4 (*val)(const Material&) = nullptr;
     MaterialAsset::ResolveBuiltin("_EmissiveColor", ShaderPropType::Color, tex, val);
     CHECK(!tex && val && glm::vec3(val(m)) == glm::vec3(2.0f));
-    MaterialAsset::ResolveBuiltin("_FurShells", ShaderPropType::Int, tex, val);
-    CHECK(val && val(m).x == 8.0f);
+    MaterialAsset::ResolveBuiltin("_Thickness", ShaderPropType::Float, tex, val);
+    CHECK(val && val(m).x == 0.25f);
     MaterialAsset::ResolveBuiltin("_NormalFlipY", ShaderPropType::Bool, tex, val);
     m.NormalFlipY = true;
     CHECK(val && val(m).x == 1.0f);
@@ -2346,9 +2079,8 @@ void MaterialBuiltinTable() {
 }
 
 // Reflection probe room captures: each cube face's view looks down its GL face axis and is a pure rotation (culling
-// holds); only probes whose volume changed are queued again. Puddle SSR: off by default, saved only when on, and a
-// probe's Capture Scene defaults on and survives a save.
-void ProbeCaptureAndPuddleSsr() {
+// holds); only probes whose volume changed are queued again. A probe's Capture Scene defaults on and survives a save.
+void ProbeCapture() {
     static const glm::vec3 kAxis[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     const glm::vec3 pos(1.0f, 2.0f, 3.0f);
     for (int f = 0; f < 6; ++f) {
@@ -2368,17 +2100,13 @@ void ProbeCaptureAndPuddleSsr() {
 
     AssetLibrary assets;
     World world;
-    CHECK(!world.Render.PuddleSsr);
     const entt::entity probe = world.Registry.create();
     world.Registry.emplace<TransformComponent>(probe);
     CHECK(world.Registry.emplace<ReflectionProbeComponent>(probe).CaptureScene);
-    CHECK(!nlohmann::json::parse(SceneSerializer::SaveToString(world)).contains("puddleSsr"));
-    world.Render.PuddleSsr = true;
     world.Registry.get<ReflectionProbeComponent>(probe).CaptureScene = false;
     const std::string saved = SceneSerializer::SaveToString(world);
     World reloaded;
     CHECK(SceneSerializer::LoadFromString(reloaded, assets, saved));
-    CHECK(reloaded.Render.PuddleSsr);
     int probes = 0;
     for (auto [e, rp] : reloaded.Registry.view<const ReflectionProbeComponent>().each()) { ++probes; CHECK(!rp.CaptureScene); }
     CHECK(probes == 1);
@@ -3189,65 +2917,6 @@ void TestLodGroupSwitchedOnLater() {
           world.Registry.all_of<LodCulledTag>(lv[2]));
 }
 
-// The asset cost table's LOD level of a renderer: the index of the LOD Group child it sits under (at any depth), -1
-// outside a group or under a fifth child or later; the nearest group wins when they nest.
-void TestAssetCostLodLevel() {
-    World world;
-    const glm::vec3 zero(0.0f), one(1.0f);
-    auto make = [&](const char* name, entt::entity parent) {
-        const entt::entity e = world.CreateEmptyEntity(zero, zero, one, name);
-        if (parent != entt::null) CHECK(world.SetParent(e, parent));
-        return e;
-    };
-    auto lod = [&](entt::entity e) { return AssetCost::LodLevelOf(world, (unsigned)entt::to_integral(e)); };
-    const entt::entity loose = make("Loose", entt::null);
-    const entt::entity group = make("Group", entt::null);
-    world.Registry.emplace<LODGroupComponent>(group);
-    entt::entity lv[5];
-    for (int i = 0; i < 5; ++i) lv[i] = make("LOD", group);
-    const entt::entity deep = make("Deep", make("Mid", lv[2]));
-    const entt::entity inner = make("Inner", lv[1]);
-    world.Registry.emplace<LODGroupComponent>(inner);
-    const entt::entity innerLv0 = make("InnerLOD0", inner);
-    const entt::entity innerLv1 = make("InnerLOD1", inner);
-    CHECK(lod(loose) == -1);
-    CHECK(lod(group) == -1);
-    CHECK(lod(lv[0]) == 0);
-    CHECK(lod(lv[3]) == 3);
-    CHECK(lod(lv[4]) == -1); // a fifth child: always drawn, not a level
-    CHECK(lod(deep) == 2);
-    CHECK(lod(inner) == 1);
-    CHECK(lod(innerLv0) == 0); // the nearest group decides
-    CHECK(lod(innerLv1) == 1);
-}
-
-// A model drawn during a phase and unloaded before the phase is written (Forest's play phase streams outfits) still
-// gets its row: the table keeps what it measured at draw time, never a pointer to the model.
-void TestAssetCostModelFreedBeforeWrite() {
-    const std::filesystem::path csv = UnitTestSupport::TempDir("AssetCost") / "asset_cost_freed.csv";
-    std::error_code ec;
-    std::filesystem::remove(csv, ec);
-    CHECK(_putenv_s("TARTARUS_ASSET_COST", csv.string().c_str()) == 0);
-    World world;
-    auto model = std::make_unique<Model>("no/such/AssetCostFreed.fbx");
-    SceneDrawItem item{};
-    item.Ref = model.get();
-    item.Tris = 12;
-    item.SortId = 0xFFFFFFFFu;
-    const std::vector<SceneDrawItem> list{item};
-    AssetCost::NoteView(world, false, {&list});
-    model.reset();
-    AssetCost::WritePhase("freed.json", "play-max");
-    CHECK(_putenv_s("TARTARUS_ASSET_COST", "") == 0);
-    std::ifstream in(csv);
-    std::string line, row;
-    while (std::getline(in, line))
-        if (line.find("AssetCostFreed.fbx") != std::string::npos) row = line;
-    in.close();
-    CHECK(row.find("\"freed.json\",play-max,game-view,model,") == 0);
-    CHECK(row.find(",-1,1,12.0,12,1.00,12,0.000,") != std::string::npos);
-    std::filesystem::remove(csv, ec);
-}
 } // namespace
 // Reads World's LOD records for the structure-patch test's oracle (outside the unnamed namespace: World's friend).
 struct WorldLodTestAccess {
@@ -3735,28 +3404,11 @@ void TestCameraFrustumValidation() {
         // framed tighter than the scene behind it, not stretched to match it.
         CHECK(vm[1][1] > worldProj[1][1]);
     }
-
-    // And a scene carrying an unusable CameraComponent is corrected on load, not just tolerated.
-    World world;
-    AssetLibrary assets;
-    const std::string sceneJson = R"({"formatVersion":3,"empties":[{"name":"Cam","id":1,"parentId":-1,)"
-        R"("position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1],)"
-        R"("Camera":{"Field of View":0.0,"Near":0.0,"Far":-5.0}}]})";
-    CHECK(SceneSerializer::LoadFromString(world, assets, sceneJson));
-    int cams = 0;
-    for (entt::entity e : world.Registry.view<CameraComponent>()) {
-        ++cams;
-        const auto& cc = world.Registry.get<CameraComponent>(e);
-        CHECK(cc.NearPlane > 0.0f);
-        CHECK(cc.FarPlane > cc.NearPlane);
-        CHECK(cc.FovDegrees > 0.0f && cc.FovDegrees < 180.0f);
-    }
-    CHECK(cams == 1);
 }
 
 // The serializer is the one place where a silent mistake costs authored work: a field dropped on
 // load, an unstable entity order, a component written but not read. None of that shows up as a
-// The physical sky (World::SkySource::Atmosphere): the clock's sun/moon/star placement, the
+// The physical sky: the clock's sun/moon/star placement, the
 // CPU transmittance the directional light is filtered by, the day/night light hand-off, the
 // presets, and the scene file round trip. All CPU-side - the GPU passes are covered by the
 // smoke_sky_* scenes.
@@ -3848,7 +3500,7 @@ void TestPhysicalSky() {
         glm::vec2 prev = windSky.Clouds().WeatherOffset();
         float travelled = 0.0f, worstStep = 0.0f;
         for (int i = 0; i < 2400; ++i) { // 10 s at 240 fps
-            windSky.Tick(w, 1.0f / 240.0f, false);
+            windSky.Tick(w, 1.0f / 240.0f);
             const glm::vec2 cur = windSky.Clouds().WeatherOffset();
             glm::vec2 step = cur - prev;
             step -= glm::round(step / tile) * tile; // wrapping by a whole tile is invisible
@@ -3861,16 +3513,14 @@ void TestPhysicalSky() {
     }
 
     // --bake-gi pins the clocks a GI capture sees (SkyAtmosphere::SetBakeClock, Material::PinWindTime,
-    // RenderFrameContext::GIBakePinClocks). All three are OFF by default, so Play, the editor and --gi-tour keep their
-    // drifting clouds, running clock and swaying leaves; ON, a second of frames moves nothing.
+    // RenderFrameContext::GIBakePinClocks). All three are OFF by default, so Play and the editor keep their drifting
+    // clouds and swaying leaves; ON, a second of frames moves nothing. The time of day is the authored one either way.
     {
         SkySettings w;
         w.CloudWindSpeed = 4.0f;
         w.TimeOfDayHours = 18.8f;
-        w.DayLengthMinutes = 1.0f; // 24 h a minute: 1 s moves the clock 0.4 h
-        w.AnimateInEditor = true;
         auto run = [&](SkyAtmosphere& sky) {
-            for (int i = 0; i < 60; ++i) sky.Tick(w, 1.0f / 60.0f, false);
+            for (int i = 0; i < 60; ++i) sky.Tick(w, 1.0f / 60.0f);
             return sky.ResolveLighting(w, glm::vec3(0, -1, 0), glm::vec3(5.0f), 0.53f, glm::vec3(0.0f)).ClockHours;
         };
         SkyAtmosphere live;
@@ -3878,7 +3528,7 @@ void TestPhysicalSky() {
         const glm::vec2 liveStart = live.Clouds().WeatherOffset();
         const float liveHours = run(live);
         CHECK(glm::length(live.Clouds().WeatherOffset() - liveStart) > 1e-3f); // 4 m/s for 1 s = 0.004 km
-        CHECK(near(liveHours, 19.2f, 1e-3f));
+        CHECK(near(liveHours, 18.8f, 1e-5f));
         SkyAtmosphere baking;
         baking.SetBakeClock(true);
         const glm::vec2 bakeStart = baking.Clouds().WeatherOffset();
@@ -3891,7 +3541,7 @@ void TestPhysicalSky() {
         CHECK(Material::WindTime() == (float)Time::UnscaledTimeSinceStartup());
         Material::PinWindTime(true);
         Material::NextHashFrame();
-        CHECK(Material::WindTime() == 0.0f && Material::PrevWindTime() == 0.0f);
+        CHECK(Material::WindTime() == 0.0f);
         Material::PinWindTime(false);
         Material::NextHashFrame();
         CHECK(Material::WindTime() == (float)Time::UnscaledTimeSinceStartup());
@@ -3916,7 +3566,6 @@ void TestPhysicalSky() {
 
     // Scene files: every field round-trips, old scenes load the defaults, bad values clamp.
     World w;
-    w.Render.SkySourceMode = World::SkySource::Atmosphere;
     w.Render.Sky.CloudCoverage = 0.77f;
     w.Render.Sky.RayleighTint = glm::vec3(0.5f, 1.0f, 0.625f);
     w.Render.Sky.CloudQuality = 2;
@@ -3928,17 +3577,15 @@ void TestPhysicalSky() {
     World r;
     AssetLibrary assets2;
     CHECK(SceneSerializer::LoadFromString(r, assets2, saved));
-    CHECK(r.Render.SkySourceMode == World::SkySource::Atmosphere);
     CHECK(r.Render.Sky == w.Render.Sky);
     World old;
     AssetLibrary assets3;
     CHECK(SceneSerializer::LoadFromString(old, assets3, R"({"formatVersion":4,"skySource":2})"));
-    CHECK(old.Render.SkySourceMode == World::SkySource::Atmosphere && old.Render.Sky == SkySettings{});
+    CHECK(old.Render.Sky == SkySettings{});
     World clamped;
     AssetLibrary assets4;
     CHECK(SceneSerializer::LoadFromString(clamped, assets4,
         R"({"formatVersion":4,"skySource":9,"sky":{"cloudCoverage":7,"cloudQuality":9,"latitude":-400,"clouds":"yes"}})"));
-    CHECK(clamped.Render.SkySourceMode == World::SkySource::Atmosphere);
     CHECK(clamped.Render.Sky.CloudCoverage == 1.0f && clamped.Render.Sky.CloudQuality == 3 && clamped.Render.Sky.LatitudeDegrees == -90.0f);
     CHECK(clamped.Render.Sky.CloudsEnabled); // a non-boolean is ignored, keeping the default
 }
@@ -4208,7 +3855,7 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"GI: L1 SH projection of known environments", GISphericalHarmonics});
     tests.push_back({"GI: volume lookup, bake file, weights follow circuits", GIVolumeLookup});
     tests.push_back({"Shader constants match their C++ sources", ShaderConstantsMatch});
-    tests.push_back({"Reflection probe captures + puddle SSR setting", ProbeCaptureAndPuddleSsr});
+    tests.push_back({"Reflection probe captures", ProbeCapture});
     tests.push_back({"Small-object cull: projected bounding-sphere height", SmallObjectCull});
     tests.push_back({"Light distance fade: by projected size, smooth, then dropped", LightDistanceFade});
     tests.push_back({"Light bounds: per-face fade (Bounds Fade - / +), uniform = the old single fade", LightBoundsFaceFade});
@@ -4240,22 +3887,15 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"GPU-driven draws: mesh arena free list is first-fit and coalesces", MeshArenaFreeList});
     tests.push_back({"Mesh arena: Play entry's skinned VAO reserve (P-56)", MeshArenaPlayVaoReserve});
     tests.push_back({"GPU occlusion culling: box padding", HiZPieces});
-    tests.push_back({"GPU culling: stage A matches the CPU gather", GpuCullStageAMatchesCpu});
-    tests.push_back({"GPU culling: sun caster cascades match the CPU", GpuCullCasterCascadesMatchCpu});
     tests.push_back({"Sun shadows: far cascades refresh every FarRefresh frames, staggered, held as rendered", SunFarCascadesRefreshSchedule});
     tests.push_back({"Scene wind: settings round-trip, old-scene defaults, one bearing convention", SceneWindSettings});
     tests.push_back({"GPU instancing: placed copies share one import id", InstanceImportId});
     tests.push_back({"Volumetric fog: blue-noise jitter ranks are a permutation, evenly spread", VolumetricBlueNoise});
     tests.push_back({"Volumetric fog: the in-scatter soft cap is identity below the knee, monotone and bounded", VolumetricInscatterCap});
     tests.push_back({"Volumetric fog: settings and Volumetric Intensity round-trip; old scenes default off / 1", VolumetricSettingsRoundTrip});
-    tests.push_back({"TAA mode + rain wetness round-trip; old scenes keep MSAA/FXAA and stay dry; jitter un-jitters", TaaAndWetnessRoundTrip});
-    tests.push_back({"Fur: shell count follows the hair's size on screen", FurShellLod});
-    tests.push_back({"Fur: material properties round-trip through a .mat and the accessors", FurMaterialRoundTrip});
     tests.push_back({"Materials: built-in property table - default keys, v1/v2 round-trip, accessors and bind resolver", MaterialBuiltinTable});
     tests.push_back({"LodGroup", TestLodGroup});
     tests.push_back({"LodGroupSwitchedOnLater", TestLodGroupSwitchedOnLater});
-    tests.push_back({"AssetCostLodLevel", TestAssetCostLodLevel});
-    tests.push_back({"AssetCostModelFreedBeforeWrite", TestAssetCostModelFreedBeforeWrite});
     tests.push_back({"LodStructurePatch", TestLodStructurePatch});
     tests.push_back({"LodImpostor", TestLodImpostor});
     tests.push_back({"LodImpostorSceneSwitch", TestLodImpostorSceneSwitch});

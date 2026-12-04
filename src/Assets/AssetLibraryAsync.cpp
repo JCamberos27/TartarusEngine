@@ -129,7 +129,7 @@ void ReadMaterialMaps(AsyncJob& job) {
         {&ma->AlbedoMapPath, Use::Color},           {&ma->NormalMapPath, Use::Normal},
         {&ma->MetallicRoughnessMapPath, Use::Data}, {&ma->MetallicMapPath, Use::Data},
         {&ma->RoughnessMapPath, Use::Data},         {&ma->AOMapPath, Use::Data},
-        {&ma->EmissiveMapPath, Use::Color},         {&ma->ClearCoatMapPath, Use::Data},
+        {&ma->EmissiveMapPath, Use::Color},
         {&ma->ThicknessMapPath, Use::Data},         {&ma->HeightMapPath, Use::Data},
         {&ma->DetailAlbedoMapPath, Use::Color},     {&ma->DetailNormalMapPath, Use::Normal},
         {&ma->GrungeMapPath, Use::Color},
@@ -562,7 +562,6 @@ void AssetLibrary::BeginPlayScope() {
     for (const auto& [k, v] : m_ModelCache) m.Models.insert(k);
     for (const auto& [k, v] : m_TextureCache) m.Textures.insert(k);
     for (const auto& [k, v] : m_MaterialCache) m.Materials.insert(k);
-    m.Sounds.insert(m_Sounds.begin(), m_Sounds.end());
     m.Prefabs.insert(m_Prefabs.begin(), m_Prefabs.end());
     m.Folders.insert(m_Folders.begin(), m_Folders.end());
     for (const auto& [k, v] : m_AssetFolder) m.FolderKeys.insert(k);
@@ -593,15 +592,13 @@ int AssetLibrary::EndPlayScope() {
         if (!m.Models.count(mo->Path())) { RemoveModel(mo); ++forgot; }
     for (const auto& ma : std::vector<std::shared_ptr<MaterialAsset>>(m_MaterialList))
         if (!m.Materials.count(ma->Path)) { RemoveMaterial(ma); ++forgot; }
-    for (const auto& s : std::vector<std::string>(m_Sounds))
-        if (!m.Sounds.count(s)) { RemoveSound(s); ++forgot; }
     for (const auto& p : std::vector<std::string>(m_Prefabs))
         if (!m.Prefabs.count(p)) { RemovePrefab(p); ++forgot; }
 
     // Metadata Play's loads read in (or that requests still in flight prepared). A key new since
     // Play on an asset loaded before it is an Asset Browser edit, already in its .meta: kept.
     std::set<std::string> loaded;
-    for (const auto* set : {&m.Models, &m.Textures, &m.Materials, &m.Sounds, &m.Prefabs})
+    for (const auto* set : {&m.Models, &m.Textures, &m.Materials, &m.Prefabs})
         for (const auto& p : *set) loaded.insert(AssetDatabase::PathKey(p));
     auto prune = [&](auto& map, const std::set<std::string>& before) {
         for (auto it = map.begin(); it != map.end();) {

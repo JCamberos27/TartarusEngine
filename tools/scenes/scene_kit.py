@@ -1,5 +1,4 @@
-# Helpers for scene generators: the model index (path, guid and engine-measured bounds of every imported model)
-# and the scene-JSON pieces (empties, models, boxes, lights) in the format SceneSerializer reads.
+# Helpers for scene generators: the scene-JSON pieces (empties, models, boxes, lights) in the format SceneSerializer reads.
 import argparse
 import json
 import math
@@ -8,34 +7,9 @@ import secrets
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'assets'))
-from import_model_library import model_report, write_json  # noqa: E402
+from import_model_library import write_json  # noqa: E402
 
-ROOTS = ['assets/Architecture', 'assets/Furniture', 'assets/Props']
 SCENE_FORMAT_VERSION = 4   # = kSceneFormatVersion (src/Game/SceneSerializerInternal.h): bump both together
-
-
-def model_index(repo, exe=None):
-    """stem -> {'path', 'guid', 'min', 'max'}; bounds are after the .meta's scale / axis / pivot. Exits if the engine
-    could not read a model (a stem missing from the index would only fail later, as a KeyError)."""
-    project = os.path.join(repo, 'project')
-    exe = exe or find_exe(repo)
-    report = model_report(exe, [os.path.join(project, *r.split('/')) for r in ROOTS])   # exits on a failed model
-    index = {}
-    for root in ROOTS:
-        for folder, _, files in os.walk(os.path.join(project, *root.split('/'))):
-            for name in files:
-                if not name.lower().endswith('.fbx'):
-                    continue
-                full = os.path.join(folder, name)
-                r = report.get(os.path.normcase(os.path.normpath(full)))   # the report's keys: its paths, normcased
-                if not r:
-                    sys.exit(f'scene_kit.model_index: --model-report has no row for {full}')
-                with open(full + '.meta', encoding='utf-8') as f:
-                    g = json.load(f)['guid']
-                rel = os.path.relpath(full, project).replace(os.sep, '/')
-                index[os.path.splitext(name)[0]] = {'path': rel, 'guid': g, 'min': r['min'], 'max': r['max'],
-                                                    'meshes': r['meshes']}
-    return index
 
 
 # --- quaternions ([x, y, z, w]) ----------------------------------------------------------------------------------
@@ -151,7 +125,7 @@ def first(it, what):
 
 class Scene:
     def __init__(self, base):
-        skip = {'boxes', 'empties', 'models', 'libraryMaterials', 'libraryModels', 'libraryPrefabs', 'librarySounds',
+        skip = {'boxes', 'empties', 'models', 'libraryMaterials', 'libraryModels', 'libraryPrefabs',
                 'libraryTextures'}
         self.data = {k: v for k, v in base.items() if k not in skip}
         self.data['formatVersion'] = SCENE_FORMAT_VERSION

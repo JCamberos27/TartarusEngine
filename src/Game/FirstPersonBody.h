@@ -29,25 +29,6 @@ struct LocalTRS;
 // One body node's arm-shape link to the arms rig (FirstPersonBodyArmShapeLinksFrom).
 struct FirstPersonArmShapeLink { int Body, Rig; bool Clavicle; };
 
-// The world gun this frame (FirstPersonPresentation::WorldGunInput): the first-person gun's butt and
-// bore (world), and how the world copy is placed off it - its butt into the body's right shoulder
-// pocket while shouldered, and always clear of the neck and head (see ArmsLateUpdate).
-struct FirstPersonWorldGunInput {
-    glm::vec3 ButtWorld{0.0f};
-    glm::vec3 ForwardWorld{0.0f, 0.0f, -1.0f};
-    float Shouldered = 0.0f;       // 0..1 (eased): the pocket lock's weight
-    glm::vec3 Pocket{0.0f};        // from the right upper arm, chest frame (x right, y up, z forward), m
-    float MaxShift = 0.3f;         // the most the world gun is moved off the first-person one, m
-    float HeadTiltDegrees = 0.0f;  // the world head's tilt over the stock, at most
-    float NeckRadius = 0.09f;      // keep-outs around the neck and head bones, m
-    float HeadRadius = 0.14f;
-    float GunLength = 0.45f;       // how much of the gun, from the butt forward, is kept clear, m
-    float MeshClearance = 0.05f;   // ... and how far from the drawn head / neck / hood vertices, m (0 = off)
-    float TorsoKeepOut = 0.0f;     // 0..1: how much the gun also keeps MeshClearance from the drawn torso (1 - Shouldered)
-    float CheekWeld = 0.0f;        // 0..1 (eased): the head's tilt over the stock - on the sights only
-    float Action = 0.0f;           // 0..1: a reload / inspect / mag check / melee off the sights - the world gun takes less of the view pitch
-};
-
 // The weapon's hand anchor (FirstPersonPresentation::HandAnchor), for the world body: the free hand's trip off the gun
 // - the pouch, the shells - goes where it is on the body rather than with the gun.
 struct FirstPersonHandAnchor {
@@ -312,9 +293,6 @@ private:
     std::vector<entt::entity> m_ArmsTagged;       // pieces given the ViewModelTag
     float m_ProbeLogTimer = 0.0f, m_ProbeLogged = 1e9f; // CameraProbe's log throttle
     void CameraProbe(World& world, const Camera& camera, float viewModelFov, float dt);
-    // The probe's ray grid (BodyDebug::ProbeInsideRays): the world pass's drawn body triangles, the view's rays.
-    void InsideProbe(World& world, const Camera& camera);
-    int m_InsideProbeTick = 0;
     // Looking down, the eye moves forward (along `flat`, the view's flat forward; 5 mm steps up to kEyeBodyPushMax) as far as
     // it takes for the body not to be seen open: the torso's neck opening (its open border round the neck - the head is a
     // Hidden Part) out of the view while the eye is above it, and the drawn upper torso (vertices on spine_03..neck_01) at

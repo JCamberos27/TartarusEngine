@@ -4,45 +4,6 @@
 namespace SceneDetail {
 
 
-// #9, Phase M item 1 — a pre-v3 scene carries no post-processing/shadow keys of its own; those
-// values lived in editor_prefs.json. Read them straight off that file on disk (EditorSettings no
-// longer declares these fields, so Get() can't provide them) and copy the user's real authored
-// values onto World, rather than silently resetting to compiled defaults.
-void MigratePostProcessSettingsFromPrefs(World& world) {
-    std::ifstream in(std::filesystem::u8path(GameShell::PrefsFilePath()));
-    // Starts as an object, not null: with no editor_prefs.json (a fresh machine, or a built game,
-    // which has its own user folder) json::value() on a null threw type_error 306 and the whole
-    // pre-v3 scene failed to load. Wrong-typed values fall back to the defaults the same way.
-    json prefs = json::object();
-    if (in.is_open()) {
-        try { in >> prefs; } catch (const std::exception&) { prefs = json::object(); }
-        if (!prefs.is_object()) prefs = json::object();
-    }
-    auto num = [&prefs](const char* key, auto fallback) {
-        const auto it = prefs.find(key);
-        return (it != prefs.end() && it->is_number()) ? it->get<decltype(fallback)>() : fallback;
-    };
-    auto flag = [&prefs](const char* key, bool fallback) {
-        const auto it = prefs.find(key);
-        return (it != prefs.end() && it->is_boolean()) ? it->get<bool>() : fallback;
-    };
-    world.Render.ExposureEV       = num("exposureEV", 0.0f);
-    world.Render.TonemapOperator  = num("tonemapOperator", 1);
-    world.Render.MsaaSamples      = num("msaaSamples", 4);
-    world.Render.SsaoEnabled      = flag("ssaoEnabled", false);
-    world.Render.BloomEnabled     = flag("bloomEnabled", false);
-    world.Render.BloomThreshold   = num("bloomThreshold", 1.0f);
-    world.Render.BloomKnee        = num("bloomKnee", 0.5f);
-    world.Render.BloomIntensity   = num("bloomIntensity", 0.25f);
-    world.Render.ShadowsEnabled   = flag("shadowsEnabled", true);
-    world.Render.ShadowResolution = num("shadowResolution", 4096);
-    world.Render.ShadowCascades   = num("shadowCascades", 4);
-    world.Render.ShadowDistance   = num("shadowDistance", 500.0f);
-    g_MigrationLog.push_back("post-processing/shadow settings (exposure=" +
-        std::to_string(world.Render.ExposureEV) + ", bloom=" + (world.Render.BloomEnabled ? "on" : "off") +
-        ", ssao=" + (world.Render.SsaoEnabled ? "on" : "off") + ") migrated from editor_prefs.json");
-}
-
 // Guards ApplySceneJson against runaway recursion when a prefab instance stub expands another
 // scene fragment (#236 A2). A flattened .prefab never contains a "prefabInstances" key, so in
 // normal use this only ever reaches depth 2; the cap just stops a hand-broken / cyclic file
@@ -109,40 +70,16 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     }
 
     if (clearFirst) { world.Registry.clear(); g_prefabPristineCache.clear(); ++world.SceneLoads; } // #302 Part B
-    if (!clearFirst) {
-        // A fragment carries no environment settings (BuildSceneJson omits them for subsets),
-        // and must not disturb the scene's own.
-    } else
-    if (root.contains("skyHorizonColor") || root.contains("skyZenithColor")) {
-        world.Render.SkyHorizonColor = JsonToVec3(root.value("skyHorizonColor", json::array({0.53f, 0.72f, 0.86f})), glm::vec3(0.53f, 0.72f, 0.86f));
-        world.Render.SkyZenithColor = JsonToVec3(root.value("skyZenithColor", json::array({0.20f, 0.40f, 0.75f})), glm::vec3(0.20f, 0.40f, 0.75f));
-    } else if (root.contains("skyColor")) {
-        // Migrate scenes saved before the sky became a horizon/zenith gradient — keep the old
-        // flat color as the horizon and fall back to the default zenith blue above it.
-        world.Render.SkyHorizonColor = JsonToVec3(root["skyColor"], glm::vec3(0.53f, 0.72f, 0.86f));
-        world.Render.SkyZenithColor = glm::vec3(0.20f, 0.40f, 0.75f);
-    } else {
-        world.Render.SkyHorizonColor = glm::vec3(0.53f, 0.72f, 0.86f);
-        world.Render.SkyZenithColor = glm::vec3(0.20f, 0.40f, 0.75f);
-    }
     // #196: scenes saved before IBL existed carry no ambient intensity — 1.0 (the physically
     // consistent value) is the right default for them, same as a brand-new scene.
     if (clearFirst) {
         world.Render.SkyAmbientIntensity    = root.value("skyAmbientIntensity",    1.0f);
-        // PR13: HDRI sky source fields (absent in old scenes → Procedural defaults)
-        world.Render.SkySourceMode          = (World::SkySource)std::clamp(root.value("skySource", 0), 0, 2); // #122
         world.Render.Sky                    = SkySettingsFromJson(root.value("sky", json::object()));
-        world.Render.SkyHdriPath            = ResolveAssetRef(root, "skyHdriPath", "skyHdriGuid"); // audit #364, #132
-        world.Render.SkyRotationDegrees     = root.value("skyRotationDegrees",     0.0f);
-        world.Render.SkyHdriSun             = (World::HdriSunMode)std::clamp(root.value("skyHdriSun", 0), 0, 2); // #277
-        world.Render.SkyHdriSunThreshold    = std::max(1.0f, root.value("skyHdriSunThreshold", 50.0f));
         // #110 - local-light shadow budgets; absent in older scenes -> the old fixed caps.
         world.Render.MaxSpotShadows  = std::clamp(root.value("maxSpotShadows", 4), 0, SpotShadowMap::kMaxSpots);
         world.Render.MaxPointShadows = std::clamp(root.value("maxPointShadows", 2), 0, PointShadowMap::kMaxPoints);
 
-        // #9, Phase M item 1 — v3+ scenes own these directly; a pre-v3 file has none of these
-        // keys (BuildSceneJson only started writing them at v3), which is exactly the signal to
-        // migrate the user's real values forward from editor_prefs.json instead of defaulting.
+        // v3+ scenes own these directly; a pre-v3 file has none of these keys and keeps the defaults.
         if (root.contains("exposureEV")) {
             world.Render.ExposureEV       = root.value("exposureEV", 0.0f);
             world.Render.TonemapOperator  = root.value("tonemapOperator", 1);
@@ -155,13 +92,6 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
             world.Render.BloomThreshold   = root.value("bloomThreshold", 1.0f);
             world.Render.BloomKnee        = root.value("bloomKnee", 0.5f);
             world.Render.BloomIntensity   = root.value("bloomIntensity", 0.25f);
-            // #162 - absent in older scenes: neutral.
-            world.Render.FxaaEnabled        = root.value("fxaa", false);
-            world.Render.AutoExposure       = root.value("autoExposure", false);
-            world.Render.AutoExposureMinEV  = std::clamp(root.value("autoExposureMinEV", -4.0f), -12.0f, 12.0f);
-            world.Render.AutoExposureMaxEV  = std::clamp(root.value("autoExposureMaxEV", 4.0f), -12.0f, 12.0f);
-            world.Render.AutoExposureSpeedUp   = std::clamp(root.value("autoExposureSpeedUp", 2.0f), 0.0f, 20.0f);
-            world.Render.AutoExposureSpeedDown = std::clamp(root.value("autoExposureSpeedDown", 1.0f), 0.0f, 20.0f);
             world.Render.GradeTemperature   = std::clamp(root.value("gradeTemperature", 0.0f), -100.0f, 100.0f);
             world.Render.GradeTint          = std::clamp(root.value("gradeTint", 0.0f), -100.0f, 100.0f);
             world.Render.GradeContrast      = std::clamp(root.value("gradeContrast", 0.0f), -100.0f, 100.0f);
@@ -184,43 +114,11 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
                 world.Render.VolumetricAlbedo[i] = std::clamp(root["volAlbedo"][i].get<float>(), 0.0f, 1.0f);
     world.Render.VolumetricDistance      = std::clamp(root.value("volDistance", 64.0f), 4.0f, 1000.0f);
     world.Render.VolumetricQuality       = std::clamp(root.value("volQuality", 1), 0, 2);
-    world.Render.DepthOfField  = root.value("depthOfField", false);
-    world.Render.FocusDistance = std::clamp(root.value("focusDistance", 10.0f), 0.0f, 10000.0f);
-    // Absent: the mode the older msaaSamples / fxaa fields already describe (never TAA).
-    world.Render.AntiAliasing = World::LegacyAntiAliasing(world.Render.MsaaSamples, world.Render.FxaaEnabled);
-    if (const auto aa = root.find("antiAliasing"); aa != root.end() && aa->is_string()) {
-        const std::string v = aa->get<std::string>();
-        if (v == "Off") world.Render.AntiAliasing = World::AntiAliasingMode::Off;
-        else if (v == "FXAA") world.Render.AntiAliasing = World::AntiAliasingMode::Fxaa;
-        else if (v == "MSAA") world.Render.AntiAliasing = World::AntiAliasingMode::Msaa;
-        else if (v == "TAA") world.Render.AntiAliasing = World::AntiAliasingMode::Taa;
-    }
-    world.Render.TaaSharpness = std::clamp(root.value("taaSharpness", 0.35f), 0.0f, 1.0f);
-    world.Render.Wetness      = std::clamp(root.value("wetness", 0.0f), 0.0f, 1.0f);
-    world.Render.PuddleAmount = std::clamp(root.value("puddleAmount", 0.0f), 0.0f, 1.0f);
-    world.Render.PuddleScale  = std::clamp(root.value("puddleScale", 4.0f), 0.25f, 100.0f);
-    world.Render.PuddleSsr    = root.value("puddleSsr", false);
-    world.Render.FocusRange    = std::clamp(root.value("focusRange", 3.0f), 0.01f, 10000.0f);
-    world.Render.DofMaxBlur    = std::clamp(root.value("dofMaxBlur", 8.0f), 0.0f, 32.0f);
-            world.Render.FogEnabled       = root.value("fogEnabled", false);
-            world.Render.FogMode          = std::clamp(root.value("fogMode", 2), 1, 3);
-            world.Render.FogColor         = glm::vec3(0.55f, 0.62f, 0.72f);
-            if (root.contains("fogColor") && root["fogColor"].is_array() && root["fogColor"].size() == 3)
-                for (int i = 0; i < 3; ++i)
-                    if (root["fogColor"][i].is_number())
-                        world.Render.FogColor[i] = std::max(0.0f, root["fogColor"][i].get<float>());
-            world.Render.FogDensity       = std::max(0.0f, root.value("fogDensity", 0.01f));
-            world.Render.FogStart         = root.value("fogStart", 10.0f);
-            world.Render.FogEnd           = root.value("fogEnd", 300.0f);
-            world.Render.FogHeightFalloff = std::max(0.0f, root.value("fogHeightFalloff", 0.0f));
-            world.Render.FogBaseHeight    = root.value("fogBaseHeight", 0.0f);
             world.Render.ShadowsEnabled   = root.value("shadowsEnabled", true);
             world.Render.ShadowResolution = root.value("shadowResolution", 4096);
             world.Render.ShadowCascades   = root.value("shadowCascades", 4);
             world.Render.ShadowDistance   = root.value("shadowDistance", 500.0f);
             world.Render.ShadowCascadeSplit = std::clamp(root.value("shadowCascadeSplit", 0.75f), 0.0f, 0.98f);
-        } else {
-            MigratePostProcessSettingsFromPrefs(world);
         }
     }
 
@@ -247,8 +145,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     // get sequential file-order values here, matching the old boxes->models->empties behaviour.
     int fallbackOrder = 0;
     int maxLoadedOrder = -1;
-    // #119 — append mode: the fragment's own order values -> the new copies, used below to
-    // repoint intra-fragment joint references and handed back to the caller.
+    // #119 — append mode: the fragment's own order values -> the new copies, handed back to the caller.
     std::unordered_map<int, entt::entity> sourceOrder;
     auto applyOrder = [&](entt::entity e, const json& j) {
         if (!clearFirst) {
@@ -289,7 +186,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
             applyRotation(world.Registry.get<TransformComponent>(e), b);
             ReadMaterialSlots(assets, b, world.Registry.get<RenderableComponent>(e)); // #120
             ReadRendererFlags(b, world.Registry.get<RenderableComponent>(e)); // #163
-            ReadCommonComponents(b, world, assets, e);
+            ReadCommonComponents(b, world, e);
             applyOrder(e, b);
             created(e);
 
@@ -322,7 +219,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
             if (rc.ModelRef) assets.ApplyMaterialRemap(*rc.ModelRef, rc.Materials);
             NoteRenderSettingsChanged(); // existing entities too (undo, reload)
             ReadRendererFlags(m, rc); // #163
-            ReadCommonComponents(m, world, assets, e); // handles the "Audio Source" block + the legacy "sound*" shim
+            ReadCommonComponents(m, world, e);
             applyOrder(e, m);
             created(e);
 
@@ -340,7 +237,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
             entt::entity e = world.CreateEmptyEntity(position, glm::vec3(0.0f), scale,
                 en.value("name", std::string("Empty")));
             applyRotation(world.Registry.get<TransformComponent>(e), en);
-            ReadCommonComponents(en, world, assets, e);
+            ReadCommonComponents(en, world, e);
             applyOrder(e, en);
             created(e);
 
@@ -394,7 +291,6 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
                 world.Registry.emplace_or_replace<TagComponent>(rootE, s["tag"].get<std::string>());
             if (s.value("sceneHidden", false)) world.Registry.emplace_or_replace<HiddenInSceneTag>(rootE); // #122
             if (s.value("sceneLocked", false)) world.Registry.emplace_or_replace<SceneLockedTag>(rootE);
-            ReadHierStyle(s, world, rootE);
 
             // #302 Part B — overrides: replay onto the freshly rebuilt subtree, by prefab-local
             // index into instCreated (== the .prefab file's entity order). Two passes so a field
@@ -423,7 +319,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
                     if (ov.contains("op") || !ov.contains("v")) continue;
                     entt::entity e = entityFor(ov);
                     if (e == entt::null) continue;
-                    ApplyPrefabOverride(world, assets, e,
+                    ApplyPrefabOverride(world, e,
                                         ov.value("c", std::string()), ov.value("f", std::string()), ov["v"]);
                 }
             }
@@ -456,38 +352,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     // next frame's Sync, collide with the real surface.
     TerrainSystem::Sync(world);
 
-    // #202 - clip planes are the one camera field where a bad value is fatal rather than ugly:
-    // far == near divides by zero and a non-positive near makes the perspective divide
-    // meaningless, so the whole view goes black. The Inspector already clamps them, but nothing
-    // did on load, and a reflected float is read straight out of the JSON (a registry Min/Max is
-    // a drag limit for the widget, not a load-time constraint). Correct it here and say so,
-    // rather than leaving a scene that silently renders nothing.
-    for (entt::entity e : world.Registry.view<CameraComponent>()) {
-        auto& cam = world.Registry.get<CameraComponent>(e);
-        const float near0 = cam.NearPlane, far0 = cam.FarPlane, fov0 = cam.FovDegrees;
-        if (!(cam.NearPlane > 0.0f)) cam.NearPlane = 0.1f;                       // also catches NaN
-        if (!(cam.FarPlane > cam.NearPlane)) cam.FarPlane = cam.NearPlane + 1000.0f;
-        if (!(cam.FovDegrees > 0.0f) || cam.FovDegrees >= 180.0f) cam.FovDegrees = 60.0f;
-        if (cam.NearPlane != near0 || cam.FarPlane != far0 || cam.FovDegrees != fov0)
-            Log::Warn("Camera: " + EntityLogRef(world.Registry, e) + " had an unusable frustum "
-                      "(near " + std::to_string(near0) + ", far " + std::to_string(far0) +
-                      ", fov " + std::to_string(fov0) + ") - corrected on load.",
-                      EntityLogContext(world.Registry, e));
-    }
-
-    // #119 — a copied joint whose partner was copied with it must connect to the partner's copy,
-    // not the original (a partner outside the fragment keeps the original reference).
-    if (!clearFirst) {
-        for (const auto& [oldOrder, e] : sourceOrder) {
-            auto* joint = world.Registry.try_get<JointComponent>(e);
-            if (!joint || joint->ConnectedOrder < 0) continue;
-            auto partner = sourceOrder.find(joint->ConnectedOrder);
-            if (partner == sourceOrder.end()) continue;
-            if (const auto* o = world.Registry.try_get<OrderComponent>(partner->second))
-                joint->ConnectedOrder = o->Value;
-        }
-        if (outSourceOrder) *outSourceOrder = std::move(sourceOrder);
-    }
+    if (!clearFirst && outSourceOrder) *outSourceOrder = std::move(sourceOrder);
 
     // Even an empty v3 scene must advance to v4 on disk; otherwise it would be treated as a
     // migration candidate on every open forever. A scene with rotations sets the same message

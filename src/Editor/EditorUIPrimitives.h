@@ -29,7 +29,6 @@
 #include <imgui_internal.h> // ImMax (kept for callers of this header that need glyph metrics)
 #include <IconsFontAwesome6.h>
 
-#include "EditorSoundEvents.h"
 #include "EditorTheme.h"
 
 #include <algorithm>
@@ -58,70 +57,10 @@ inline ImVec4 InfoColor()    { return EditorTheme::Info; }
 inline ImVec4 FlatHover()   { return ImVec4(1.0f, 1.0f, 1.0f, 0.07f); }
 inline ImVec4 FlatPressed() { return ImVec4(1.0f, 1.0f, 1.0f, 0.12f); }
 
-// --- Control sounds (EditorSound, through this binary's EditorSoundEvents slot) -------------------
-// The click of the item just submitted, panned towards where it sits across the window. Nothing while a
-// ScopedClickSilence is alive (a control whose action plays its own sound: Save, Undo, Pause...). The controls call
-// it on the press (ImGui::IsItemActivated: mouse-down or keyboard / gamepad activation), not on the release, so the
-// tick lands with the finger; the press is noted so a press dragged off and let go elsewhere is taken back softly.
-inline void ClickSound(EditorSoundEvents::Event e) {
-    if (EditorSoundEvents::SuppressDepth() > 0 || !EditorSoundEvents::PlaySlot()) return;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    float x = -1.0f;
-    if (vp && vp->Size.x > 0.0f)
-        x = std::clamp(((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f - vp->Pos.x) / vp->Size.x, 0.0f, 1.0f);
-    EditorSoundEvents::PlayViaSlot(e, x);
-    EditorSoundEvents::NotePress(ImGui::GetItemID());
-}
-// The toggle sound for a press: the state the control will switch to, read from the state before it (a keyboard
-// activation flips the value on the same frame, so the value after the widget call can already be the new one).
-inline EditorSoundEvents::Event TogglePressEvent(bool onBefore) {
-    return onBefore ? EditorSoundEvents::Event::ToggleOff : EditorSoundEvents::Event::ToggleOn;
-}
-// A text button's meaning from its first word: Cancel / Close / Discard / No fall, Delete / Remove are destructive.
-inline EditorSoundEvents::Event LabelClickEvent(const char* label) {
-    using EditorSoundEvents::Event;
-    if (!label) return Event::Click;
-    auto first = [label](const char* w) {
-        size_t i = 0;
-        for (; w[i]; ++i)
-            if (std::tolower((unsigned char)label[i]) != w[i]) return false;
-        return !std::isalnum((unsigned char)label[i]); // the whole word: "No" but not "Normal"
-    };
-    for (const char* w : {"cancel", "close", "discard", "dismiss", "no", "don't"})
-        if (first(w)) return Event::ClickCancel;
-    for (const char* w : {"delete", "remove"})
-        if (first(w)) return Event::ClickDestructive;
-    return Event::Click;
-}
-
-// --- Control motion (Glass category 5, through EditorTheme::Motion*) -------------------------------
-// The press squash: while the last item is held its vertices (everything drawn since `vtxStart`)
-// shrink toward its centre, and spring back on release with a small overshoot. The hit rect is
-// the item's rest rect, which always contains the drawn one, so a press never slips off.
-constexpr float kPressScale = 0.97f; // Glass::PressScale
-inline int PressBegin() { return ImGui::GetWindowDrawList()->VtxBuffer.Size; }
-inline void PressEnd(int vtxStart) {
-    const ImGuiID id = ImGui::GetItemID();
-    if (id == 0) return;
-    const float v = EditorTheme::MotionAnimate(id ^ 0x50E55ED1u, ImGui::IsItemActive() ? 1.0f : 0.0f, 0.0f,
-                                               EditorMotionToken::Press);
-    if (std::fabs(v) < 1e-4f) return;
-    const float s = 1.0f - (1.0f - kPressScale) * v;
-    const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-    const ImVec2 c((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    for (int i = vtxStart; i < dl->VtxBuffer.Size; ++i) {
-        ImVec2& p = dl->VtxBuffer[i].pos;
-        p = ImVec2(c.x + (p.x - c.x) * s, c.y + (p.y - c.y) * s);
-    }
-}
-
-// The 1 px focus ring of a field: fades in as it takes focus and out as it lets go. `id` is the
-// field's item id; draws over `mn`..`mx`.
-inline void FocusRing(ImGuiID id, ImVec2 mn, ImVec2 mx, bool focused) {
-    const float a = EditorTheme::MotionAnimate(id ^ 0xF0C05A11u, focused ? 1.0f : 0.0f, 0.0f, EditorMotionToken::Focus);
-    if (a <= 0.004f) return;
-    ImGui::GetWindowDrawList()->AddRect(mn, mx, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.55f * a)),
+// The 1 px focus ring of a field while it has focus; draws over `mn`..`mx`.
+inline void FocusRing(ImVec2 mn, ImVec2 mx, bool focused) {
+    if (!focused) return;
+    ImGui::GetWindowDrawList()->AddRect(mn, mx, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.55f)),
                                         ImGui::GetStyle().FrameRounding, 0, 1.0f);
 }
 
@@ -162,9 +101,7 @@ inline bool ActionButton(const char* icon, const char* tooltip, TooltipFn toolti
     // Button() folds its label into its ID, so two buttons showing the same glyph would collide;
     // scope the ID to the (unique) tooltip string instead.
     ImGui::PushID(tooltip);
-    const int vtx = PressBegin();
     const bool clicked = ImGui::Button(icon, size);
-    const bool pressed = ImGui::IsItemActivated();
     ImGui::PopID();
     ImGui::PopStyleVar();
     if (active) {
@@ -173,10 +110,8 @@ inline bool ActionButton(const char* icon, const char* tooltip, TooltipFn toolti
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(mn.x + k * 1.5f, mx.y - k), ImVec2(mx.x - k * 1.5f, mx.y),
                                                   EditorTheme::U32(acc), k * 0.5f);
     }
-    PressEnd(vtx);
     ImGui::PopStyleColor(4);
     if (tooltipFn && ImGui::IsItemHovered()) tooltipFn(tooltip);
-    if (pressed) ClickSound(active ? EditorSoundEvents::Event::ToggleOff : EditorSoundEvents::Event::Click);
     return clicked;
 }
 
@@ -198,15 +133,11 @@ inline bool DangerIconButton(const char* icon, const char* tooltip, TooltipFn to
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(danger.x, danger.y, danger.z, 0.26f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     ImGui::PushID(tooltip);
-    const int vtx = PressBegin();
     const bool clicked = ImGui::Button(icon, size);
-    const bool pressed = ImGui::IsItemActivated();
-    PressEnd(vtx);
     ImGui::PopID();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(4);
     if (tooltipFn && ImGui::IsItemHovered()) tooltipFn(tooltip);
-    if (pressed) ClickSound(EditorSoundEvents::Event::ClickDestructive);
     return clicked;
 }
 
@@ -218,29 +149,19 @@ inline bool Checkbox(const char* label, bool* v) {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     const bool mixed = (g.CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0; // ImGui draws its own dash
     const ImVec4 tick = ImGui::GetStyleColorVec4(ImGuiCol_CheckMark);
-    const int vtx = PressBegin();
     if (!mixed) ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0, 0, 0, 0));
-    const bool before = *v;
     const bool changed = ImGui::Checkbox(label, v);
-    const bool pressed = ImGui::IsItemActivated();
     if (!mixed) ImGui::PopStyleColor();
     const ImVec2 mn = ImGui::GetItemRectMin();
     const float sz = ImGui::GetFrameHeight();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float t = mixed ? (*v ? 1.0f : 0.0f) : EditorTheme::MotionToggle(ImGui::GetItemID() ^ 0xC4EC4B01u, *v, EditorMotionToken::Check);
-    if (!mixed && t > 0.0f) {
+    const float t = *v ? 1.0f : 0.0f;
+    if (!mixed && *v) {
         const float pad = std::max(1.0f, std::floor(sz / 5.0f));
-        const float thick = std::max(1.0f, sz / 7.0f);
-        const EditorMotionHooks* h = EditorTheme::MotionHooks();
-        if (h && h->DrawCheckmark)
-            h->DrawCheckmark(dl, mn.x + pad, mn.y + pad, sz - pad * 2.0f, t, EditorTheme::U32(tick), thick);
-        else if (*v)
-            ImGui::RenderCheckMark(dl, ImVec2(mn.x + pad, mn.y + pad), EditorTheme::U32(tick), sz - pad * 2.0f);
+        ImGui::RenderCheckMark(dl, ImVec2(mn.x + pad, mn.y + pad), EditorTheme::U32(tick), sz - pad * 2.0f);
     }
     dl->AddRect(mn, ImVec2(mn.x + sz, mn.y + sz),
         EditorTheme::U32(EditorTheme::Mix(EditorTheme::Strong, EditorTheme::AccentDeep, t)), ImGui::GetStyle().FrameRounding, 0, 1.0f);
-    PressEnd(vtx);
-    if (pressed) ClickSound(TogglePressEvent(before));
     return changed;
 }
 
@@ -250,47 +171,21 @@ inline bool SecondaryButton(const char* label, ImVec2 size = ImVec2(0, 0)) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::Hover);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  EditorTheme::Pressed);
     ImGui::PushStyleColor(ImGuiCol_Border,        EditorTheme::Strong);
-    const int vtx = PressBegin();
     const bool clicked = ImGui::Button(label, size);
-    const bool pressed = ImGui::IsItemActivated();
-    PressEnd(vtx);
     ImGui::PopStyleColor(4);
-    if (pressed) ClickSound(LabelClickEvent(label));
     return clicked;
 }
 
 // The one filled treatment: a white body with black text, for a dialog's confirming action (Save,
 // Create, Apply, Restore...). Rare by design, so it always reads as "the" action.
-// Motion v2 (Gradients): under the cursor its body settles a shade down and a white glow follows the
-// pointer across it, the light pooling where you're about to click. The label is drawn after the
-// glow so it stays crisp black.
 inline bool PrimaryButton(const char* label, ImVec2 size = ImVec2(0, 0)) {
-    const bool glow = EditorTheme::MotionCategoryOn(EditorTheme::MotionCat::Gradients);
     ImGui::PushStyleColor(ImGuiCol_Button,        EditorTheme::Accent);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, glow ? EditorTheme::Mix(EditorTheme::Accent, EditorTheme::AccentDeep, 0.35f)
-                                                       : EditorTheme::AccentBright);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::AccentBright);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  EditorTheme::AccentDeep);
     ImGui::PushStyleColor(ImGuiCol_Border,        EditorTheme::AccentDeep);
-    ImGui::PushStyleColor(ImGuiCol_Text,          glow ? ImVec4(0, 0, 0, 0) : EditorTheme::OnAccent);
-    const int vtx = PressBegin();
+    ImGui::PushStyleColor(ImGuiCol_Text,          EditorTheme::OnAccent);
     const bool clicked = ImGui::Button(label, size);
-    const bool pressed = ImGui::IsItemActivated();
-    if (glow) {
-        const ImGuiID id = ImGui::GetItemID();
-        const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-        const float t = EditorTheme::MotionHover(id ^ 0x6C0E61A5u, ImGui::IsItemHovered() && !ImGui::IsItemActive());
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (t > 0.0f) EditorTheme::MotionCursorGlow(dl, mn, mx, ImGui::GetIO().MousePos, 3.0f * t);
-        const ImVec2 pad = ImGui::GetStyle().FramePadding;
-        const ImVec2 ts = ImGui::CalcTextSize(label, nullptr, true);
-        ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::OnAccent);
-        ImGui::RenderTextClipped(ImVec2(mn.x + pad.x, mn.y + pad.y), ImVec2(mx.x - pad.x, mx.y - pad.y), label, nullptr,
-                                 &ts, ImGui::GetStyle().ButtonTextAlign, nullptr);
-        ImGui::PopStyleColor();
-    }
-    PressEnd(vtx);
     ImGui::PopStyleColor(5);
-    if (pressed) ClickSound(EditorSoundEvents::Event::ClickConfirm);
     return clicked;
 }
 
@@ -303,45 +198,17 @@ inline bool Segmented(const char* id, int* current, const char* const* labels, i
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, ImGui::GetStyle().ItemSpacing.y));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
     const ImVec2 start = ImGui::GetCursorScreenPos();
-    // The selection is one accent pill that glides from segment to segment. Segment rects are known
-    // before the buttons are submitted (same sizing as Button), so the pill is drawn first, under
-    // them, and the chosen button itself stays transparent. A right-aligned width (< 0) can't be
-    // measured up front: those strips keep the static per-button fill.
-    const bool glide = itemWidth >= 0.0f && *current >= 0 && *current < count;
-    if (glide) {
-        const ImVec2 pad = ImGui::GetStyle().FramePadding;
-        float x = start.x, selX = start.x, selW = 0.0f;
-        for (int i = 0; i < count; ++i) {
-            const float w = itemWidth > 0.0f ? itemWidth : ImGui::CalcTextSize(labels[i], nullptr, true).x + pad.x * 2.0f;
-            if (i == *current) { selX = x; selW = w; }
-            x += w;
-        }
-        const ImGuiID pid = ImGui::GetID("##glide");
-        // Glide only when the choice changes; a reflow (resize, theme, font) just moves with it.
-        ImGuiStorage* st = ImGui::GetStateStorage();
-        const bool switched = st->GetInt(pid ^ 0x51u, *current) != *current;
-        st->SetInt(pid ^ 0x51u, *current);
-        const float gx = EditorTheme::MotionFollow(pid, selX - start.x, EditorMotionToken::Glide, !switched) + start.x;
-        const float gw = EditorTheme::MotionFollow(pid ^ 0x9E3779B9u, selW, EditorMotionToken::Glide, !switched);
-        const float h = ImGui::GetFrameHeight();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        // The strip's body first (the buttons go transparent), so the pill shows through every
-        // segment it crosses.
-        dl->AddRectFilled(start, ImVec2(x, start.y + h), EditorTheme::U32(EditorTheme::Field));
-        dl->AddRectFilled(ImVec2(gx, start.y), ImVec2(gx + gw, start.y + h), EditorTheme::U32(EditorTheme::AccentWash));
-    }
     for (int i = 0; i < count; ++i) {
         if (i > 0) ImGui::SameLine();
         const bool on = *current == i;
-        const ImVec4 body = glide ? ImVec4(0, 0, 0, 0) : (on ? EditorTheme::AccentWash : EditorTheme::Field);
+        const ImVec4 body = on ? EditorTheme::AccentWash : EditorTheme::Field;
         ImGui::PushStyleColor(ImGuiCol_Button,        body);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? EditorTheme::WithAlpha(EditorTheme::Accent, glide ? 0.08f : 0.20f) : EditorTheme::Hover);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  on ? EditorTheme::WithAlpha(EditorTheme::Accent, glide ? 0.14f : 0.28f) : EditorTheme::Pressed);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? EditorTheme::WithAlpha(EditorTheme::Accent, 0.20f) : EditorTheme::Hover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  on ? EditorTheme::WithAlpha(EditorTheme::Accent, 0.28f) : EditorTheme::Pressed);
         ImGui::PushStyleColor(ImGuiCol_Text,          on ? EditorTheme::AccentBright : EditorTheme::Secondary);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
         ImGui::PushID(i);
         const bool clicked = ImGui::Button(labels[i], ImVec2(itemWidth, 0.0f));
-        if (ImGui::IsItemActivated() && !on) ClickSound(EditorSoundEvents::Event::TabSelect); // on the press
         if (clicked && !on) {
             *current = i;
             changed = true;
@@ -433,7 +300,7 @@ inline bool SearchField(const char* id, char* buf, size_t bufSize, const char* h
     dl->AddText(ImVec2(mn.x + pad.x + (iconW - gsz.x) * 0.35f, (mn.y + mx.y - gsz.y) * 0.5f),
                 EditorTheme::U32(focused || buf[0] ? EditorTheme::Accent : EditorTheme::Dim), ICON_FA_MAGNIFYING_GLASS);
     EditorTheme::PopFont();
-    FocusRing(ImGui::GetItemID(), mn, mx, focused);
+    FocusRing(mn, mx, focused);
     if (buf[0]) {
         // The clear button, inside the field's right end.
         const float h = mx.y - mn.y;
@@ -457,10 +324,6 @@ inline bool SearchField(const char* id, char* buf, size_t bufSize, const char* h
             // that back into `buf` next frame: the x "cleared" a focused search and the text came
             // straight back. Drop the saved copy so the clear sticks.
             ImGui::GetCurrentContext()->InputTextDeactivatedState.ClearFreeMemory();
-            const ImGuiViewport* vp = ImGui::GetMainViewport();
-            const float sx = vp && vp->Size.x > 0.0f
-                ? std::clamp(((bmin.x + bmax.x) * 0.5f - vp->Pos.x) / vp->Size.x, 0.0f, 1.0f) : -1.0f;
-            EditorSoundEvents::PlayViaSlot(EditorSoundEvents::Event::SearchClear, sx);
         }
     }
     ImGui::PopID();
@@ -516,16 +379,8 @@ inline void EmptyState(const char* icon, const char* text, const char* hint = nu
         y += isz.y + gap;
     }
     {
-        // The headline's characters fade and rise in the first time the empty state shows.
-        const EditorMotionHooks* h = EditorTheme::MotionHooks();
         const ImVec2 at(cx - tsz.x * 0.5f, y);
-        if (h && h->StaggeredHeadline) {
-            EditorTheme::PushBody();
-            h->StaggeredHeadline(ImGui::GetID(text), text, at.x, at.y, EditorTheme::U32(EditorTheme::Secondary));
-            EditorTheme::PopFont();
-        } else {
-            dl->AddText(EditorTheme::UiFont(), EditorTheme::BodySize(), at, EditorTheme::U32(EditorTheme::Secondary), text);
-        }
+        dl->AddText(EditorTheme::UiFont(), EditorTheme::BodySize(), at, EditorTheme::U32(EditorTheme::Secondary), text);
     }
     y += tsz.y;
     if (hint) {
@@ -686,7 +541,7 @@ inline bool FramedFoldout(const char* label, ImGuiTreeNodeFlags flags = 0) {
     const float fs = ImGui::GetFontSize();
     const float cy = std::floor((mn.y + mx.y) * 0.5f);
     const bool hov = ImGui::IsItemHovered();
-    const float t = EditorTheme::MotionToggle(ImGui::GetItemID() ^ 0x5F01D0E7u, open, EditorMotionToken::Chevron);
+    const float t = open ? 1.0f : 0.0f;
     DrawChevron(dl, ImVec2(std::floor(x0 + style.FramePadding.x + fs * 0.5f) + 0.5f, cy + 0.5f), EditorTheme::Px(8.0f),
                 t * 1.5707963f, EditorTheme::U32(hov ? EditorTheme::Secondary : EditorTheme::Dim));
     const char* end = ImGui::FindRenderedTextEnd(label);
@@ -720,101 +575,13 @@ inline ImVec2 StatusPillSize(const char* text) {
     return ImVec2(ts.x + EditorTheme::Px(10.0f), ts.y + EditorTheme::Px(3.0f));
 }
 
-// A user colour's mark at a row's or tile's left edge: a slim rounded bar.
-inline void DrawColorStripe(ImDrawList* dl, float x, float y0, float y1, ImU32 col) {
-    const float w = EditorTheme::UserStripeW();
-    dl->AddRectFilled(ImVec2(x, y0), ImVec2(x + w, y1), col | IM_COL32_A_MASK, w * 0.5f);
-}
-
-// A clickable pill: page chips, variant chips, "+N". `selected` reads as an accent wash with bright
-// text; hover eases in. `tint` (a packed user colour, or 0) adds a small dot before the label.
-// The label is cut with an ellipsis past `maxW` (0 = no limit). Returns true when clicked.
-inline bool Pill(const char* id, const char* icon, const char* label, bool selected, float maxW = 0.0f,
-                 unsigned tint = 0, bool dim = false, bool* hoveredOut = nullptr) {
-    EditorTheme::PushSmall();
-    const float padX = EditorTheme::Px(9.0f);
-    const float dot = tint ? EditorTheme::Px(12.0f) : 0.0f;
-    const ImVec2 is = icon ? ImGui::CalcTextSize(icon) : ImVec2(0, 0);
-    const float iconGap = icon ? EditorTheme::Px(6.0f) : 0.0f;
-    const ImVec2 ls = ImGui::CalcTextSize(label, nullptr, true);
-    const float h = ImGui::GetFrameHeight() - EditorTheme::Px(4.0f);
-    float w = padX * 2.0f + dot + is.x + iconGap + ls.x;
-    if (maxW > 0.0f && w > maxW) w = maxW;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const ImVec2 mn(p.x, p.y + EditorTheme::Px(2.0f));
-    ImGui::SetCursorScreenPos(mn);
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h));
-    const bool pressed = ImGui::IsItemActivated();
-    const bool hov = ImGui::IsItemHovered();
-    const bool held = ImGui::IsItemActive();
-    if (hoveredOut) *hoveredOut = hov;
-    const float ht = EditorTheme::MotionHover(ImGui::GetItemID(), hov || held);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 mx(mn.x + w, mn.y + h);
-    ImVec4 bg = selected ? EditorTheme::AccentWash : EditorTheme::Raised;
-    bg = EditorTheme::Mix(bg, selected ? EditorTheme::WithAlpha(EditorTheme::Accent, 0.20f) : EditorTheme::Hover, ht);
-    if (held) bg = selected ? EditorTheme::WithAlpha(EditorTheme::Accent, 0.28f) : EditorTheme::Pressed;
-    dl->AddRectFilled(mn, mx, EditorTheme::U32(bg), h * 0.5f);
-    if (selected) dl->AddRect(mn, mx, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.35f)), h * 0.5f, 0, 1.0f);
-    const ImVec4 tc = dim ? EditorTheme::Dim
-                    : selected ? EditorTheme::AccentBright : EditorTheme::Mix(EditorTheme::Secondary, EditorTheme::Text, ht);
-    float x = mn.x + padX;
-    const float cy = (mn.y + mx.y) * 0.5f;
-    if (tint) {
-        const float r = EditorTheme::Px(3.0f);
-        dl->AddCircleFilled(ImVec2(x + r, cy), r, EditorTheme::U32(EditorTheme::UserGlyphColor(tint)), 12);
-        x += dot;
-    }
-    if (icon) { dl->AddText(ImVec2(x, cy - is.y * 0.5f), EditorTheme::U32(tc), icon); x += is.x + iconGap; }
-    TextEllipsis(dl, ImVec2(x, cy - ls.y * 0.5f), mx.x - padX * 0.6f, EditorTheme::U32(tc), label);
-    EditorTheme::PopFont();
-    if (pressed) ClickSound(EditorSoundEvents::Event::Click);
-    return clicked;
-}
-
-// A keyboard hint drawn as a key: a small raised cap with a hairline edge and the key's name in the
-// mono face. An item, so it lays out with SameLine like text.
-inline void KeyCap(const char* key) {
-    EditorTheme::PushMonoSmall();
-    const ImVec2 ts = ImGui::CalcTextSize(key);
-    const ImVec2 pad(EditorTheme::Px(5.0f), EditorTheme::Px(1.5f));
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const ImVec2 mx(p.x + ts.x + pad.x * 2.0f, p.y + ts.y + pad.y * 2.0f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float r = EditorTheme::Px(3.0f);
-    dl->AddRectFilled(p, mx, EditorTheme::U32(EditorTheme::Raised), r);
-    dl->AddRect(p, mx, EditorTheme::U32(EditorTheme::Hairline), r, 0, 1.0f);
-    dl->AddLine(ImVec2(p.x + r, mx.y - 0.5f), ImVec2(mx.x - r, mx.y - 0.5f), EditorTheme::U32(EditorTheme::Strong), 1.0f);
-    dl->AddText(ImVec2(p.x + pad.x, p.y + pad.y), EditorTheme::U32(EditorTheme::Secondary), key);
-    ImGui::Dummy(ImVec2(mx.x - p.x, mx.y - p.y));
-    EditorTheme::PopFont();
-}
-
-// The background of a styled tree row (Hierarchy, folder tree): the user colour as a stripe at the
-// row's indent and a faint wash, then hover and selection over it, so a selected row always reads
-// as selected whatever its colour. `fill`: 0 = icon only (no stripe, no wash), 1 = flat, 2 = gradient.
-// `selT` / `hovT` are 0..1 fades (EditorTheme::AnimT); the wash eases back as the row is selected.
-inline void DrawStyledRowBackground(ImDrawList* dl, ImVec2 rowMin, ImVec2 rowMax, float colorX, unsigned color,
-                                    int fill, float selT, float hovT) {
-    color = EditorTheme::UserPacked(color);
-    if (color && fill != 0) {
-        const ImU32 rgb = color & 0x00FFFFFFu;
-        const float washK = 1.0f - 0.65f * selT;
-        if (fill == 1) {
-            dl->AddRectFilled(ImVec2(colorX, rowMin.y), rowMax, rgb | ((ImU32)(EditorTheme::UserFlatAlpha * washK * 255.0f) << 24));
-        } else {
-            const float x1 = colorX + (rowMax.x - colorX) * 0.6f;
-            const ImU32 a = rgb | ((ImU32)(EditorTheme::UserWashAlpha * washK * 255.0f) << 24);
-            dl->AddRectFilledMultiColor(ImVec2(colorX, rowMin.y), ImVec2(x1, rowMax.y), a, rgb, rgb, a);
-        }
-        DrawColorStripe(dl, colorX, rowMin.y + EditorTheme::Px(3.0f), rowMax.y - EditorTheme::Px(3.0f), color);
-    }
-    if (hovT > 0.0f && selT < 1.0f)
-        dl->AddRectFilled(rowMin, rowMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Hover, hovT * (1.0f - selT) * 0.9f)));
-    if (selT > 0.0f) {
-        dl->AddRectFilled(rowMin, rowMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.14f * selT)));
-        dl->AddRectFilled(rowMin, ImVec2(rowMin.x + EditorTheme::Px(2.0f), rowMax.y),
-                          EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, selT)));
+// The background of a tree row (Hierarchy, folder tree): hover and selection.
+inline void DrawRowBackground(ImDrawList* dl, ImVec2 rowMin, ImVec2 rowMax, bool selected, bool hovered) {
+    if (hovered && !selected)
+        dl->AddRectFilled(rowMin, rowMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Hover, 0.9f)));
+    if (selected) {
+        dl->AddRectFilled(rowMin, rowMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.14f)));
+        dl->AddRectFilled(rowMin, ImVec2(rowMin.x + EditorTheme::Px(2.0f), rowMax.y), EditorTheme::U32(EditorTheme::Accent));
     }
 }
 

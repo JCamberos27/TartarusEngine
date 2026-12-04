@@ -365,7 +365,7 @@ bool FirstPersonBody::Start(World& world, Player& player, const FirstPersonBodyM
                 m_MmSpeeds.Strafe[k] = g.StyleStrafe(slotStyle[k]);
                 m_MmSpeeds.Back[k] = g.StyleBack(slotStyle[k]);
             }
-            // The stroll: the Walk action, or a partial stick (Player::StrollStick).
+            // The stroll: the Walk action, or a partial scripted move (Player::StrollStick).
             m_MmSpeeds.Forward[3] = g.Legs[4] > 0 ? g.Stroll : 0.0f;
             m_MmSpeeds.Strafe[3] = g.Legs[4] > 0 ? g.StyleStrafe(MotionLabel::StyleStroll) : 0.0f;
             m_MmSpeeds.Back[3] = g.Legs[4] > 0 ? g.StyleBack(MotionLabel::StyleStroll) : 0.0f;
@@ -856,22 +856,6 @@ void FirstPersonBody::LateUpdate(World& world, Camera& camera, float dt, entt::e
     {
     PROFILE_SCOPE("FPB foot IK");
     ApplyFootIK(world, cfg, dt); // the pelvis and legs first: everything after reads the final pose
-    }
-    if (IK::FootSlideMeterOn()) { // the feet as drawn (a visible piece that has them), for the --npc-test slide meter
-        const float scale = std::max(reg.get<TransformComponent>(m_Body).Scale.y, 1e-3f);
-        for (const auto& mp : m_Models) {
-            glm::mat4 n0(1.0f), n1(1.0f), b0(1.0f), b1(1.0f);
-            if (!mp || !mp->NodeTransform(Bone(FPBody::kBoneFoot[0]), n0) || !mp->NodeTransform(Bone(FPBody::kBoneFoot[1]), n1)) continue;
-            const glm::quat yaw = YawRotation(m_Yaw);
-            const glm::vec3 feet[2] = {m_Feet + yaw * (scale * glm::vec3(n0[3])), m_Feet + yaw * (scale * glm::vec3(n1[3]))};
-            // The balls too: a foot pivoting on its ball (or heel) is turning, not sliding (FootSlideMeterTotals::MaxContactDrift).
-            const bool balls = mp->NodeTransform(Bone(FPBody::kBoneBall[0]), b0) && mp->NodeTransform(Bone(FPBody::kBoneBall[1]), b1);
-            const glm::vec3 ball[2] = {m_Feet + yaw * (scale * glm::vec3(b0[3])), m_Feet + yaw * (scale * glm::vec3(b1[3]))};
-            IK::FootSlideMeterFor("player").Step(feet, m_Feet.y, dt, balls ? &ball : nullptr);
-            BodyDebug::Info().DrawnFoot[0] = feet[0];
-            BodyDebug::Info().DrawnFoot[1] = feet[1];
-            break;
-        }
     }
     PROFILE_SCOPE("FPB spine + shoulders");
 

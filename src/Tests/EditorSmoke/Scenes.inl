@@ -143,9 +143,9 @@ Step ClickRowIfAny(int nth) {
     };
     return click;
 }
-// The unified viewport showing the game (the Play dissolve finished).
+// The unified viewport showing the game.
 bool GameShown(Ctx& c) {
-    return c.E.GetViewportMode() == EditorLayer::ViewportMode::Game && !c.E.ViewFadeActive() && ChromeUi::Shown(EditorPanels::Scene);
+    return c.E.GetViewportMode() == EditorLayer::ViewportMode::Game && ChromeUi::Shown(EditorPanels::Scene);
 }
 } // namespace smoke_scenes
 

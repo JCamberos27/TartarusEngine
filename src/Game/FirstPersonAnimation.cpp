@@ -157,45 +157,6 @@ bool FirstPersonAnimationSet::FromJsonString(const std::string& text, FirstPerso
         }
     }
 
-    parsed.HasLegacyGameplay=root.contains("gameplay");
-    parsed.Gameplay=FirstPersonWeaponGameplay{};
-    if (const auto g = root.find("gameplay"); g != root.end() && g->is_object()) {
-        std::string why;
-        if(!Gameplay::ImportLegacyWeaponGameplay(*g,parsed.Gameplay,why))return Fail(error,why);
-        // Older presentation-only ADS fields remain a read compatibility path.
-        parsed.Ads.Zoom=Number(*g,"adsZoom",parsed.Ads.Zoom);
-        parsed.Ads.ViewModelZoom=Number(*g,"adsViewModelZoom",parsed.Ads.ViewModelZoom);
-        parsed.Ads.ZoomTime=Number(*g,"adsZoomTime",parsed.Ads.ZoomTime);
-
-        // Before the procedural block existed, ADS recoil was one pitch + offset kick (linear
-        // rise, exponential settle) and the ADS bob a sine figure-eight. Carried over as curves
-        // of the same shape, so an old weapon keeps its feel until someone retunes it.
-        if (!root.contains("procedural")) {
-            WeaponProceduralSettings& p = parsed.Procedural;
-            if (const auto r = g->find("recoil"); r != g->end() && r->is_object()) {
-                const float pitch = Number(*r, "pitch", 1.2f);
-                const glm::vec3 offset = Vec3(*r, "offset", glm::vec3(0.0f, 0.002f, 0.014f));
-                const float rise = Number(*r, "rise", 0.035f), settle = Number(*r, "settle", 0.08f);
-                if (!(rise > 0.0f) || !(settle > 0.0f) || !Finite(offset) || !std::isfinite(pitch))
-                    return Fail(error, "'gameplay.recoil' needs positive rise/settle and finite pitch/offset");
-                LegacyRecoilSettings legacy = LegacyRecoilSettings::Defaults();
-                legacy.Duration = rise + 5.0f * settle;
-                const float peak = rise / legacy.Duration, tau = settle / legacy.Duration;
-                legacy.Rotation = {FirstPersonKickCurve(pitch, peak, tau), {}, {}};
-                legacy.Position = {FirstPersonKickCurve(offset.x, peak, tau), FirstPersonKickCurve(offset.y, peak, tau),
-                                   FirstPersonKickCurve(offset.z, peak, tau)};
-                legacy.PitchRange = legacy.UpRange = legacy.KickRange = legacy.SideRange = glm::vec2(1.0f);
-                legacy.HipScale = 0.0f; // it used to kick in ADS only
-                p.Recoil.Unity = RecoilAnimData::FromLegacy(legacy);
-            }
-            if (const auto b = g->find("adsBob"); b != g->end() && b->is_object()) {
-                const float stride = Number(*b, "stride", 2.4f);
-                if (!(stride > 0.0f)) return Fail(error, "'gameplay.adsBob' stride must be positive");
-                p.Bob.WalkStride = stride; // (its curves were the gun bob, retired: the stride and ease still clock the camera bob)
-                p.Bob.Ease = Number(*b, "ease", p.Bob.Ease);
-            }
-        }
-    }
     if (const auto a = root.find("ads"); a != root.end() && a->is_object()) {
         FirstPersonAdsSettings& ads = parsed.Ads;
         ads.Zoom = Number(*a, "zoom", ads.Zoom);
@@ -379,7 +340,6 @@ bool FirstPersonAnimationSet::LoadFile(const std::string& path, FirstPersonAnima
 
 std::string FirstPersonAnimationSet::ToJsonString() const {
     auto vec3 = [](const glm::vec3& v) { return json::array({v.x, v.y, v.z}); };
-    const FirstPersonWeaponGameplay& gp = Gameplay;
     json j;
     j["armsModel"] = ArmsModel;
     j["weaponModel"] = WeaponModel;
@@ -414,32 +374,6 @@ std::string FirstPersonAnimationSet::ToJsonString() const {
         for (const auto& [name, mat] : *src) m[name] = mat;
         j[key] = std::move(m);
     }
-    j["gameplay"] = {
-        {"magazine", gp.Magazine},
-        {"rpm", gp.RoundsPerMinute},
-        {"allowFullAuto", gp.AllowFullAuto},
-        {"burstRounds", gp.BurstRounds},
-        {"reloadHoldSeconds", gp.ReloadHoldSeconds},
-        {"regripMin", gp.RegripMin},
-        {"regripMax", gp.RegripMax},
-        {"impactImpulse", gp.ImpactImpulse},
-        {"impactMaxSpeed", gp.ImpactMaxSpeed},
-        {"zeroDistance", gp.ZeroDistance},
-        {"bulletHoleRadius", gp.BulletHoleRadius},
-    };
-    // The shotgun fields only when they're not the plain rifle's, so an AK file round-trips as it was.
-    if (gp.Pellets != 1 || gp.SpreadHip != 0.0f || gp.SpreadAds != 0.0f) {
-        j["gameplay"]["pellets"] = gp.Pellets;
-        j["gameplay"]["spread"] = {{"hip", gp.SpreadHip}, {"ads", gp.SpreadAds}};
-    }
-    if (gp.Reload == FirstPersonWeaponGameplay::ReloadMode::PerRound) j["gameplay"]["reload"] = "perRound";
-    if (gp.CycleAfterShot) j["gameplay"]["cycle"] = {{"enabled", true}, {"delay", gp.CycleDelay}};
-    j["gameplay"]["damage"] = {{"base", gp.Damage}, {"head", gp.HeadMultiplier}, {"limb", gp.LimbMultiplier},
-                               {"falloffStart", gp.FalloffStart}, {"falloffEnd", gp.FalloffEnd},
-                               {"falloffMin", gp.FalloffMin}};
-    if (gp.HasSightLine)
-        j["gameplay"]["sightLine"] = {{"origin", vec3(gp.SightOrigin)}, {"direction", vec3(gp.SightDirection)}};
-    if(!HasLegacyGameplay)j.erase("gameplay");
     j["ads"] = {
         {"zoom", Ads.Zoom},
         {"viewModelZoom", Ads.ViewModelZoom},

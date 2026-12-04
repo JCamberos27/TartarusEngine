@@ -1,4 +1,3 @@
-#include "GpuMemTrack.h"
 #include "DecalTextureArrays.h"
 #include "Texture.h"
 #include "Log.h"
@@ -407,12 +406,6 @@ std::size_t DecalTextureArrays::GpuBytes() const {
     return bytes;
 }
 
-int DecalTextureArrays::ResidentCount() const {
-    int n = 0;
-    for (const auto& [key, e] : m_Slots) n += e->S.Ready ? 1 : 0;
-    return n;
-}
-
 void DecalTextureArrays::ReleaseEntry(Entry& e) {
     // A decode in flight is left to finish on its worker and thrown away: its task owns copies of everything it reads
     // and its result goes only to this future (a packaged_task's, which doesn't block when dropped). Waiting for it
@@ -504,7 +497,6 @@ bool DecalTextureArrays::EnsureGpu(int layers, const bool want[kKinds]) {
         unsigned int tex = 0;
         glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &tex);
         glTextureStorage3D(tex, kArrayLevels, kFormat[k], Decals::PAGE_SIZE, Decals::PAGE_SIZE, layers);
-        { size_t lv = 0; for (int l = 0; l < kArrayLevels; ++l) lv += LevelBytes(k, l); GpuMemTrack::Set("DecalTextureArrays kind " + std::to_string(k), lv * (size_t)layers); }
         glTextureParameteri(tex, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTextureParameteri(tex, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTextureParameteri(tex, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

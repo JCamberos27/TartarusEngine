@@ -12,7 +12,7 @@
 
 namespace ComponentRegistry {
 
-// Particles, lights, audio sources and the listener, LOD groups, post-process volumes, world text, rigidbodies, grass, terrain, reflection probes, GI volumes, decals, spray paint, colliders, joints, the mesh renderer, FX & HUD and blood settings.
+// Particles, lights, LOD groups, rigidbodies, grass, terrain, reflection probes, GI volumes, decals, colliders, the mesh renderer, FX & HUD settings.
 void RegisterSceneComponents() {
     using T = ReflectFieldType;
 
@@ -147,8 +147,8 @@ void RegisterSceneComponents() {
     // first component to use every widget hint the reflection layer has (Enum, Color, sliders,
     // log scale, format strings, per-Kind VisibleIf, the "Shadows" TreeNode group). Kind values
     // must stay Point=0 / Spot=1 / Directional=2 to match LightComponent::Type and the VisibleIf
-    // gates below. ColorTempK is reflected (so it serializes) but EditorHidden — the Kelvin bar,
-    // eyedropper and Look-through / Drop-to-surface buttons are editor-only and live in
+    // gates below. ColorTempK is reflected (so it serializes) but EditorHidden — the Kelvin bar
+    // and Look-through / Drop-to-surface buttons are editor-only and live in
     // EditorLayer::DrawReflectedComponentExtra / ...ExtraMulti keyed "Light".
     {
         ReflectComponent m;
@@ -210,7 +210,7 @@ void RegisterSceneComponents() {
         };
         F("Type").EnumLabels = "Point\0Spot\0Directional\0"; F("Type").EnumCount = 3;
         // Colour + temperature share one control (RGB swatch OR a Kelvin bar, mutually
-        // exclusive), plus an eyedropper — all editor-only, so both fields serialize but the
+        // exclusive) — editor-only, so both fields serialize but the
         // widget lives in DrawReflectedComponentExtra / ...ExtraMulti ("Light").
         F("Color").EditorHidden = true;
         F("ColorTempK").EditorHidden = true;
@@ -238,52 +238,6 @@ void RegisterSceneComponents() {
         Register<LightComponent>(std::move(m));
     }
 
-    // Migrated from hand-coded serialization/Inspector code onto reflection (#302 Wave 3) — first
-    // user of ReflectFieldType::AssetRef (the Clip field picks from AssetLibrary::Sounds()). The
-    // "Preview" button is editor-only and lives in DrawReflectedComponentExtra keyed "Audio Source".
-    {
-        ReflectComponent m;
-        m.Name = "Audio Source"; m.Icon = ICON_FA_VOLUME_HIGH; m.Category = "Audio";
-        m.Tooltip = "A sound clip that can be played from this object.";
-        m.Fields = {
-            { "Clip", T::AssetRef, TARTARUS_REFLECT_FIELD(AudioSourceComponent, SoundPath), 0.0f,
-              "Which imported sound this object plays.\nImport sounds via File > Import, or the Asset Browser." },
-            { "Volume", T::Float, TARTARUS_REFLECT_FIELD(AudioSourceComponent, Volume), 0.01f,
-              "Playback volume - 1 is unattenuated.", 0.0f, 1.0f },
-            { "Loop", T::Bool, TARTARUS_REFLECT_FIELD(AudioSourceComponent, Loop), 0.0f,
-              "Restart the clip automatically when it finishes." },
-            { "Play On Start", T::Bool, TARTARUS_REFLECT_FIELD(AudioSourceComponent, PlayOnStart), 0.0f,
-              "Plays this clip automatically the instant Play mode is entered." },
-            { "Output", T::Enum, TARTARUS_REFLECT_FIELD(AudioSourceComponent, Output), 0.0f,
-              "Mixer bus this source plays through. Each bus has its own volume in\n"
-              "Project Settings > Audio (on top of the Master volume)." },
-            { "3D Sound", T::Bool, TARTARUS_REFLECT_FIELD(AudioSourceComponent, Spatial), 0.0f,
-              "On: heard from this object's position - panned left/right and quieter with distance.\n"
-              "Off: plain 2D, the same everywhere (music, UI sounds)." },
-            { "Volume Rolloff", T::Enum, TARTARUS_REFLECT_FIELD(AudioSourceComponent, Rolloff), 0.0f,
-              "How volume falls off with distance.\nLogarithmic: realistic, loud up close, long quiet tail.\n"
-              "Linear: fades evenly and is silent at Max Distance." },
-            { "Min Distance", T::Float, TARTARUS_REFLECT_FIELD(AudioSourceComponent, MinDistance), 0.05f,
-              "Within this many metres the sound plays at full volume.", 0.01f, 10000.0f },
-            { "Max Distance", T::Float, TARTARUS_REFLECT_FIELD(AudioSourceComponent, MaxDistance), 0.5f,
-              "Beyond this the volume stops dropping (Logarithmic) or is silent (Linear).", 0.02f, 10000.0f },
-            { "Doppler Level", T::Float, TARTARUS_REFLECT_FIELD(AudioSourceComponent, DopplerLevel), 0.01f,
-              "How much the pitch rises as this source and the listener approach each other and\n"
-              "falls as they separate. 0 = off, 1 = physically correct (3D sounds only).", 0.0f, 5.0f },
-        };
-        m.Fields[0].AssetKind = ReflectAssetKind::Sound;
-        m.Fields[1].Slider = true; m.Fields[1].Format = "%.2f";
-        m.Fields[4].EnumLabels = "SFX\0Music\0Ambient\0UI\0Voice\0"; // #171 - AudioEngine::Bus order
-        m.Fields[4].EnumCount = 5;
-        m.Fields[6].EnumLabels = "Logarithmic\0Linear\0";
-        m.Fields[6].EnumCount = 2;
-        // vInspector: the distance settings only matter for a 3D sound - greyed out otherwise.
-        for (const char* n : {"Volume Rolloff", "Min Distance", "Max Distance", "Doppler Level"})
-            Attr(m, n).EnableIf("3D Sound", 1);
-        Register<AudioSourceComponent>(std::move(m));
-    }
-
-    // #171 - Unity's Audio Listener.
     Register<LODGroupComponent>({
         "LOD Group", ICON_FA_LAYER_GROUP,
         "Swaps between simpler versions of an object as it gets smaller on screen.\n"
@@ -305,98 +259,6 @@ void RegisterSceneComponents() {
               "0 = automatic (the size of the first child's meshes).", 0.0f, 10000.0f },
         },
     });
-    // #162 / #203 - Unity's post-processing Volume.
-    {
-        ReflectComponent m{
-            "Post-process Volume", ICON_FA_WAND_MAGIC_SPARKLES,
-            "Changes the look (exposure, colour, bloom) while the camera is\n"
-            "inside this box, fading in over Blend Distance - or everywhere, when Global. Tick an\n"
-            "override to take that setting over from Lighting > Post-processing.",
-            "Rendering",
-            {
-                { "Global", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Global), 0.0f,
-                  "Applies everywhere, not just inside the box." },
-                { "Size", T::Vec3, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Size), 0.1f,
-                  "Box size in this object's local units (scaled by its Scale)." },
-                { "Blend Distance", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, BlendDistance), 0.05f,
-                  "Metres outside the box over which the effect fades in. 0 = hard edge.", 0.0f, 1000.0f },
-                { "Weight", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Weight), 0.01f,
-                  "How strongly the overrides apply at full effect.", 0.0f, 1.0f },
-                { "Priority", T::Int, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Priority), 0.1f,
-                  "Where volumes overlap, higher priority is applied last and wins." },
-                { "Override Exposure", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, OverrideExposure), 0.0f, "" },
-                { "Exposure", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, ExposureEV), 0.05f,
-                  "Exposure compensation in stops.", -10.0f, 10.0f },
-                { "Override Temperature", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, OverrideTemperature), 0.0f, "" },
-                { "Temperature", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Temperature), 0.5f,
-                  "White balance: negative = cooler / bluer, positive = warmer.", -100.0f, 100.0f },
-                { "Override Tint", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, OverrideTint), 0.0f, "" },
-                { "Tint", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Tint), 0.5f,
-                  "White balance: negative = green, positive = magenta.", -100.0f, 100.0f },
-                { "Override Contrast", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, OverrideContrast), 0.0f, "" },
-                { "Contrast", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Contrast), 0.5f, "", -100.0f, 100.0f },
-                { "Override Saturation", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, OverrideSaturation), 0.0f, "" },
-                { "Saturation", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, Saturation), 0.5f,
-                  "-100 = greyscale.", -100.0f, 100.0f },
-                { "Override Bloom", T::Bool, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, OverrideBloom), 0.0f,
-                  "Needs bloom enabled in Lighting > Post-processing." },
-                { "Bloom Intensity", T::Float, TARTARUS_REFLECT_FIELD(PostProcessVolumeComponent, BloomIntensity), 0.005f, "", 0.0f, 2.0f },
-            },
-        };
-        for (auto& f : m.Fields)
-            if (f.Type == T::Float && std::strcmp(f.Name, "Blend Distance") != 0) { f.Slider = true; f.Format = "%.2f"; }
-        Register<PostProcessVolumeComponent>(std::move(m));
-    }
-    Register<AudioListenerComponent>({
-        "Audio Listener", ICON_FA_HEADPHONES,
-        "In Play, 3D sounds are heard from this object (its position and facing) instead of from "
-        "the game camera - e.g. put it on the player's head in a third-person game.",
-        "Audio",
-        {
-            { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(AudioListenerComponent, Enabled), 0.0f,
-              "When off, the game camera is the listener again." },
-        },
-    });
-
-    // A text label in the world - signage and measurements (WorldText.h).
-    {
-        ReflectComponent m{
-            "World Text", ICON_FA_FONT,
-            "A label drawn in the world: crisp at any distance, faintly glowing, faded out with distance.\n"
-            "Fixed text lies in this object's XY plane, read from its +Z side.",
-            "Rendering",
-            {
-                { "Text", T::String, TARTARUS_REFLECT_FIELD(WorldTextComponent, Text), 0.0f,
-                  "What it says. A line break starts a new line; UTF-8, with the degree, times and plus-minus signs." },
-                { "Size", T::Float, TARTARUS_REFLECT_FIELD(WorldTextComponent, Size), 0.005f,
-                  "Line height in metres (before this object's scale).", 0.001f, 100.0f },
-                { "Color", T::Color, TARTARUS_REFLECT_FIELD(WorldTextComponent, Color), 0.0f, "" },
-                { "Brightness", T::Float, TARTARUS_REFLECT_FIELD(WorldTextComponent, Brightness), 0.01f,
-                  "How bright it reads on screen at the scene's exposure: 1 = plain white,\n"
-                  "above 1 glows where bloom is on.", 0.0f, 20.0f },
-                { "Facing", T::Enum, TARTARUS_REFLECT_FIELD(WorldTextComponent, Face), 0.0f,
-                  "Fixed: lies in this object's plane (a floor marking, a wall sign).\n"
-                  "Billboard: always faces the camera. Upright: faces it but stays level." },
-                { "Align", T::Enum, TARTARUS_REFLECT_FIELD(WorldTextComponent, Align), 0.0f,
-                  "Which end of each line sits on this object's position." },
-                { "Outline", T::Float, TARTARUS_REFLECT_FIELD(WorldTextComponent, Outline), 0.005f,
-                  "A dark rim so the text reads over bright lines and surfaces.", 0.0f, 0.4f },
-                { "Fade Start", T::Float, TARTARUS_REFLECT_FIELD(WorldTextComponent, FadeStart), 0.1f,
-                  "Begins to fade this far from the camera (metres).", 0.0f, 10000.0f },
-                { "Cull Distance", T::Float, TARTARUS_REFLECT_FIELD(WorldTextComponent, CullDistance), 0.1f,
-                  "Gone, and not drawn at all, past this distance.", 0.0f, 10000.0f },
-                { "On Top", T::Bool, TARTARUS_REFLECT_FIELD(WorldTextComponent, OnTop), 0.0f,
-                  "Drawn through walls and objects." },
-            },
-        };
-        m.Fields[4].EnumLabels = "Fixed\0Billboard\0Upright\0";
-        m.Fields[4].EnumCount = 3;
-        m.Fields[5].EnumLabels = "Left\0Center\0Right\0";
-        m.Fields[5].EnumCount = 3;
-        m.Fields[3].Slider = true; m.Fields[3].Format = "%.2f";
-        m.Fields[6].Slider = true; m.Fields[6].Format = "%.2f";
-        Register<WorldTextComponent>(std::move(m));
-    }
 
     // #185 PR 4 — Rigidbody. Plain reflected fields; the shape comes from the sibling
     // ColliderComponent (hand-written, PR 2) and PhysicsWorld reads both on Play-enter.
@@ -764,46 +626,6 @@ void RegisterSceneComponents() {
         Register<ColliderComponent>(std::move(m));
     }
 
-    // Phase 4 (#6) item 1 — Joint. Same GenericSerialize = false reasoning as Collider (a
-    // dedicated hand-written "joint" JSON pass predates this, #185 PR 11). ConnectedOrder needs a
-    // custom entity picker (enumerates every OrderComponent in the scene, not a fixed asset/enum
-    // list); Axis is only meaningful for Hinge/Slider and UseLimit/LimitLower/LimitUpper only for
-    // Hinge/Slider/Distance — VisibleIfField only expresses "equals" or "not-equals" ONE sibling
-    // value, not membership in a set of two, so these stay EditorHidden and hand-coded together in
-    // DrawReflectedComponentExtra("Joint", Bottom) rather than stretching the reflection schema
-    // for one component (see the schema note if a second component ever needs this).
-    {
-        ReflectComponent m;
-        m.Name = "Joint"; m.Icon = ICON_FA_LINK; m.Category = "Physics";
-        m.Tooltip = "Constrains this body to another (or the world) while playing. Needs a Rigidbody\n"
-                    "on this object and, unless connected to the world, on the target too.";
-        m.GenericSerialize = false;
-        m.Key = "joint"; // matches the hand-written SceneSerializer JSON key (#185 PR 11) — see ReflectComponent::Key
-        m.Fields = {
-            { "Type", T::Enum, TARTARUS_REFLECT_FIELD(JointComponent, Kind), 0.0f,
-              "Fixed weld; Hinge/Slider use the Axis; Ball is a point pivot; Distance is a leash." },
-            { "Anchor", T::Vec3, TARTARUS_REFLECT_FIELD(JointComponent, Anchor), 0.05f,
-              "Joint point in this object's local space." },
-            { "Break Force", T::Float, TARTARUS_REFLECT_FIELD(JointComponent, BreakForce), 1.0f,
-              "Force (N) that snaps the joint. 0 = unbreakable.", 0.0f, 1.0e6f, false, false, "%.0f" },
-            { "Break Torque", T::Float, TARTARUS_REFLECT_FIELD(JointComponent, BreakTorque), 1.0f,
-              "Torque (N\xC2\xB7m) that snaps the joint. 0 = unbreakable.", 0.0f, 1.0e6f, false, false, "%.0f" },
-            { "ConnectedOrder", T::Int, TARTARUS_REFLECT_FIELD(JointComponent, ConnectedOrder) },
-            { "Axis", T::Vec3, TARTARUS_REFLECT_FIELD(JointComponent, Axis), 0.02f },
-            { "UseLimit", T::Bool, TARTARUS_REFLECT_FIELD(JointComponent, UseLimit) },
-            { "LimitLower", T::Float, TARTARUS_REFLECT_FIELD(JointComponent, LimitLower), 0.5f },
-            { "LimitUpper", T::Float, TARTARUS_REFLECT_FIELD(JointComponent, LimitUpper), 0.5f },
-        };
-        auto F = [&](const char* name) -> ReflectField& {
-            for (auto& f : m.Fields) if (std::strcmp(f.Name, name) == 0) return f;
-            return m.Fields[0];
-        };
-        F("Type").EnumLabels = "Fixed\0Hinge\0Ball\0Slider\0Distance\0"; F("Type").EnumCount = 5;
-        for (const char* h : { "ConnectedOrder", "Axis", "UseLimit", "LimitLower", "LimitUpper" })
-            F(h).EditorHidden = true;
-        Register<JointComponent>(std::move(m));
-    }
-
     // #315 — Mesh Renderer. Registered so the component-registration guard rail counts it and
     // its Icon/Category live here, but BOTH generic paths are opted out: RenderableComponent
     // holds a shared_ptr<Model> (no reflectable fields), its scene form is the box "color/size"
@@ -854,41 +676,6 @@ void RegisterSceneComponents() {
         },
     });
     for(size_t i=0;i<5;++i)Storage().back().Meta.Fields[i].EditorHidden=true;
-
-    Register<BloodSettingsComponent>({
-        "Blood Settings", ICON_FA_DROPLET,
-        "The volumetric blood (the first Blood Settings in the scene counts): how big the sprays are,\n"
-        "how many stains stay and for how long, and what blood lands on.",
-        "Gameplay",
-        {
-            { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, Enabled), 0.0f,
-              "Blood at all." },
-            { "Size", T::Float, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, Size), 0.05f,
-              "x every spray's size; its fall time follows (by the square root), so gravity stays right.", 0.2f, 3.0f },
-            { "Max Sprays", T::Int, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, MaxSprays), 1.0f,
-              "Airborne sprays at once; past this the oldest is dropped.", 1.0f, 128.0f },
-            { "Max Stains", T::Int, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, MaxStains), 1.0f,
-              "Stains on the world at once; past this the farthest one out of view goes.", 8.0f, 2048.0f },
-            { "Stain Lifetime", T::Float, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, StainLifetime), 1.0f,
-              "Seconds a stain stays; it only ever leaves out of view (behind you or far off). 0 = for good.", 0.0f, 3600.0f },
-            { "Dry Seconds", T::Float, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, DrySeconds), 1.0f,
-              "Seconds for fresh, wet blood to dry dark and matte, counted only while it's out of view (pools take 2.5x, cloth 1.5x).", 5.0f, 7200.0f },
-            { "Speed", T::Float, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, Speed), 0.05f,
-              "x how fast the sprays play and the blood lands (1 = the packs' cinematic timing; 2 = the default).", 0.5f, 3.0f },
-            { "Pools", T::Bool, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, Pools), 0.0f,
-              "A pool spreads under each corpse." },
-            { "Body Splats", T::Bool, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, BodySplats), 0.0f,
-              "Blood on bodies, ragdolls and loose props." },
-            { "Gear Spatter", T::Bool, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, GearSpatter), 0.0f,
-              "Point-blank blood on the player's gun and hands, and their own wounds." },
-            { "Energy Scale", T::Float, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, EnergyScale), 0.05f,
-              "x every hit's energy: how far and fast the spray is thrown, how much mist, whether rounds come out the far side.", 0.2f, 3.0f },
-            { "Impact Puffs", T::Bool, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, ImpactPuffs), 0.0f,
-              "The burst, mist and droplets on the frame a round goes in (needs the Knife effects data in assets/Effects/Knife)." },
-            { "Gore", T::Int, TARTARUS_REFLECT_FIELD(BloodSettingsComponent, Gore), 1.0f,
-              "0 off (no sprays or stains), 1 on.", 0.0f, 1.0f },
-        },
-    });
 }
 
 } // namespace ComponentRegistry

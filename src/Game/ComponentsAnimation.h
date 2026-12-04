@@ -1,5 +1,5 @@
 #pragma once
-// Skeletal animation, animator controllers, root motion and IK rigs.
+// Animator controllers, root motion and IK rigs.
 // Part of the component set; Components.h includes every part.
 
 #include <memory>
@@ -35,23 +35,6 @@ struct RootMotionOptions {
     float Speed = 0.0f;            // horizontal m/s, for readouts and game code
     float TurnRate = 0.0f;         // degrees / s
     int ResolvedBone = -1;         // node index on the model, -1 = not found
-};
-
-// #175 / #113 — Unity's (legacy) Animation component: plays one of the entity's model clips in
-// Play mode. Serialized fields are the authored setup; game code drives it at runtime by
-// changing Clip (crossfades to it) or IsPlaying. SkeletalAnimationSystem applies it each frame.
-struct SkeletalAnimationComponent {
-    std::string Clip;                // clip name; empty = the model's first clip
-    bool PlayAutomatically = true;   // start when Play begins
-    int  WrapMode = 1;               // AnimationWrapMode: 0 Once, 1 Loop, 2 PingPong, 3 ClampForever
-    float Speed = 1.0f;              // playback rate; negative plays backwards
-    float CrossFade = 0.25f;         // seconds to blend when the clip changes
-    RootMotionOptions RootMotion;
-
-    // --- runtime (not serialized) ---
-    bool Started = false;            // PlayAutomatically has been applied this run
-    bool IsPlaying = false;          // set by the system at start; game code may set it
-    std::string PlayingClip;         // what the system last asked the model for
 };
 
 // #175 Part B - one Animator Controller parameter's live value (Type matches
@@ -115,7 +98,6 @@ struct AnimatorControllerComponent {
     }
     const std::string& CurrentState() const { return StateName; }
     // Base-layer queries, valid after the controller's first update.
-    bool InState(const std::string& name) const { return StateName == name; }
     bool HasTag(const std::string& tag) const {
         for (const auto& t : StateTags) if (t == tag) return true;
         return false;
@@ -237,36 +219,4 @@ struct IKRigComponent {
     // Keep a contact action's authored hand-vs-target grip before upper layers add
     // locomotion. The finished target still moves; the hand and held object move with it.
     bool PreserveBaseGrip = false;
-};
-
-// Procedural runtime animation: spin, orbit, bob, and (for a LightComponent entity) hue
-// cycling. Applied only while the scene is playing — edit mode always shows the authored
-// pose. All parameters are authored/serialized; the Base* fields and Initialized are runtime
-// scratch, captured from the entity's authored transform the first frame play runs and never
-// written to the scene file, so Play -> Stop restores everything cleanly.
-// Registered via ComponentRegistry (#184) rather than hand-coded serializer/Inspector code — the
-// third such migration. Reflected fields are addressed by pointer-to-member
-// (ComponentReflection.h); the runtime-scratch tail (Initialized, Base*, Elapsed) is left out of
-// the reflected field list, same as it was left out of the old hand-written serializer. The flat
-// reflected Inspector list loses the old section's "Spin"/"Orbit"/"Bob"/"Light Color Cycle"
-// sub-headers, so field names below are qualified (e.g. "Orbit Speed", not "Speed") to stay
-// unambiguous without them.
-struct AnimatorComponent {
-    glm::vec3 SpinDegPerSec{0.0f};   // continuous local rotation: angular velocity, degrees/second, about this vector's own direction
-
-    glm::vec3 OrbitAxis{0.0f, 1.0f, 0.0f};
-    float OrbitDegPerSec = 0.0f;     // revolve around Base position on this axis
-    float OrbitRadius = 0.0f;
-
-    float BobAmplitude = 0.0f;       // vertical sine offset from Base position, world units
-    float BobFreqHz = 0.0f;
-
-    float ColorCycleHzPerSec = 0.0f; // LightComponent hue revolutions/second (0 = leave color alone)
-
-    // --- runtime scratch (not serialized) ---
-    bool Initialized = false;
-    glm::vec3 BasePosition{0.0f};
-    glm::quat BaseRotation{1.0f, 0.0f, 0.0f, 0.0f}; // authored orientation, so spin is reversible like orbit/bob (#109)
-    glm::vec3 BaseColor{1.0f};
-    float Elapsed = 0.0f;
 };

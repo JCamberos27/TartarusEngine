@@ -64,7 +64,7 @@ def main() -> int:
     }, indent=2), encoding="utf-8")
     report = work / "report.json"
 
-    env = dict(os.environ, TARTARUS_EDITOR_TEST_INSTANCE=args.instance, TARTARUS_MUTE="1")
+    env = dict(os.environ, TARTARUS_EDITOR_TEST_INSTANCE=args.instance)
     cmd = [str(args.exe.resolve()), "--restore-state", str(state), "--restore-check", str(report)]
     print("restore_state_check: " + " ".join(cmd))
     try:

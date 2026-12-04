@@ -57,17 +57,16 @@ def arch_class(pack_name, e):
     return bool(ARCH_PROP_RE[pack_name].match(name))
 
 
-def arch_rescale(pack, out, prefab, unscaled=False):
+def arch_rescale(pack, out, prefab):
     """Lay out an emitted prefab or scene for ARCH_SCALE, given that the building meshes already carry it. The result is
     what scaling each top-level building entity by the factor would give (its children shrink with it, a scene's
     top-level positions scale about the origin, props keep their size), with entity scales left at 1 wherever the mesh's
     own scale covers it: an entity only gets a residual scale where it and its asset disagree (a box, a prop nested under
-    a building piece, a building mesh placed as a free-standing prop). unscaled=True instead undoes the meshes' scale, for
-    the --scene-bounds read of the scene as Unity laid it out."""
+    a building piece, a building mesh placed as a free-standing prop)."""
     s = ARCH_SCALE.get(pack.name)
     if s is None:
         return
-    g = 1.0 if unscaled else s
+    g = s
     ents = out['boxes'] + out['empties'] + out['models']
     ids = {e['id']: e for e in ents}
     boxes = {id(e) for e in out['boxes']}   # by identity: a list test compared whole dicts, entity by entity
@@ -108,7 +107,7 @@ def arch_rescale(pack, out, prefab, unscaled=False):
             op = e.get('Openable') or {}
             if op.get('Motion', '').startswith('Slide') and op.get('Amount', 0) > 0:
                 op['Amount'] = round(op['Amount'] * asset, 3)
-        if kind is not None and not prefab and top and not rig and not unscaled:
+        if kind is not None and not prefab and top and not rig:
             pack.counts[f'architecture scaled x{s}' if kind else 'free-standing props kept at 1.0'] += 1
         for k in kids[e['id']]:
             walk(k, need, applied_par * own, rig)

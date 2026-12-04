@@ -43,15 +43,13 @@ public:
 
 private:
     void EnsureResources(int width, int height);
-    void DrawBackdrop(bool checker, bool tonemap, int width, int height);
+    void DrawBackdrop(bool checker, int width, int height);
 
     static constexpr int kSupersample = 2;
     unsigned int m_FBO = 0, m_ColorTex = 0, m_DepthRBO = 0; // internal, kSupersample x the output
     unsigned int m_OutFBO = 0, m_OutTex = 0;                // the requested size
-    unsigned int m_BackdropFBO = 0, m_BackdropTex = 0; // linear HDR backdrop, mipped: refraction source
     unsigned int m_EmptyVAO = 0;
     int m_W = 0, m_H = 0;
-    int m_BackdropChecker = -1; // what m_BackdropTex holds (-1 = nothing yet)
 
     std::unique_ptr<Shader> m_Fallback; // built-in model shader, for materials without a ShaderAsset
     std::unique_ptr<Shader> m_Backdrop;

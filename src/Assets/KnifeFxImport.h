@@ -3,15 +3,12 @@
 #include <string>
 #include <vector>
 
-// Knife Entertainment packs import. Converts the chosen textures of the
-// "Real Blood" and "PRO Effects FPS Muzzle Flashes & Impacts" Unity packs (extracted to plain files
-// under one folder) into the engine's runtime texture libraries under project/assets/Effects/Knife/.
-// The output is git-ignored (the packs can't be redistributed).
+// The Knife effect libraries' file format (.kfx), read at runtime by KnifeFxLibrary from the git-ignored
+// project/assets/Effects/Knife/ (made from the Knife Entertainment packs, which can't be redistributed).
 //
 // Each library is one texture array: every layer a square image holding a grid of cells (variants
 // of a decal, or the frames of a flipbook), pre-compressed with full mips - colour as BC3 (RGBA),
-// normals as BC5 (the normal's x, y; z is rebuilt). The catalogue of what goes where lives in
-// KnifeFxImport.cpp; the game asks for entries by name (KnifeFxLibrary).
+// normals as BC5 (the normal's x, y; z is rebuilt). The game asks for entries by name (KnifeFxLibrary).
 namespace KnifeFxImport {
 
 enum class Library : std::uint32_t {
@@ -65,25 +62,6 @@ struct LibraryData {
 };
 // Bytes of one layer's mip chain (BC3 and BC5 are both 16 bytes per 4x4 block).
 std::size_t LayerBytes(int size, int mips);
-int MipCount(int size); // down to 4 x 4
-bool WriteLibrary(const std::string& path, const LibraryData& lib);
 bool ReadLibrary(const std::string& path, LibraryData& lib, std::string* error = nullptr);
-
-// --- image helpers (exposed for the unit tests) ---------------------------------------------------
-struct Image {
-    int W = 0, H = 0;
-    std::vector<std::uint8_t> Px; // RGBA8
-};
-// Area-averages (or bilinearly enlarges) the source rect [x0, x1) x [y0, y1) into `dst` at (dx, dy) of
-// size dw x dh. `alphaWeighted` averages colour by coverage so transparent texels don't bleed in.
-void Blit(const Image& src, float x0, float y0, float x1, float y1, Image& dst, int dx, int dy, int dw, int dh, bool alphaWeighted);
-Image HalfSize(const Image& src, bool alphaWeighted);
-// 4x4-block compression of a whole image (width and height multiples of 4) appended to `out`.
-void CompressBC3(const Image& img, std::vector<std::uint8_t>& out);
-void CompressBC5(const Image& img, std::vector<std::uint8_t>& out); // from the image's r, g
-
-// Both packs into `outDir`. `assetsDir` holds "Knife Real Blood" and "Knife PRO Effects FPS Muzzle
-// Flashes Impacts" as extracted. Logs a line per library; false on any failure.
-bool ImportPacks(const std::string& assetsDir, const std::string& outDir);
 
 } // namespace KnifeFxImport

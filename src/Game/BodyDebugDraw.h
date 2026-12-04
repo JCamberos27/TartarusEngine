@@ -71,7 +71,6 @@ struct Snapshot {
     float LockShift[2] = {0, 0};  // m the foot lock moves each foot sideways off its animation
     float AnimHeight[2] = {0, 0}; // m each animated foot stands over the body's base
     float BodyYawDeg = 0.0f;      // the body's heading (degrees)
-    glm::vec3 DrawnFoot[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // world: each foot as drawn after foot IK
     float Reach[2] = {0, 0};          // each hand's distance from its shoulder, of the arm's length (before any shoulder move)
     float HandGap[2] = {0, 0};        // m each of the body's hands ends up from the rig's (off the gun when > ~1 cm)
     float PieceHandGap = 0.0f;        // m the worst hand of the other pieces (the arms' solve copied onto them) from the rig's
@@ -105,12 +104,6 @@ struct Snapshot {
     // cut in the body you can see into - the Near Hide (body / clothing), the collar mask, a Camera Hidden Bone's collapse
     // point, the hidden head (Head Bones, or a Hidden Part's vertices).
     int ProbeCutNear = 0, ProbeCutCollar = 0, ProbeCutBones = 0, ProbeCutHead = 0;
-    // ... and (ProbeRequested only) a grid of view rays cast at the drawn body's triangles: how many there are, how many hit
-    // the body, and how many hit a back face first - the inside of the body, seen through an opening ("see through my
-    // body"); the piece and bone most of those hit. -1: not measured this frame.
-    int ProbeRays = -1, ProbeRayHits = 0, ProbeInsideRays = 0;
-    std::string ProbeInsideWhat;
-    glm::vec2 ProbeInsideAt{0.0f}; // ... and where on the screen, on average (-1..1, + right / up)
     std::string LastTrigger;      // the last start / stop / crouch / jump trigger the body fired
     float LastTriggerAgo = 0.0f;  // seconds since
 };
@@ -122,8 +115,6 @@ inline Snapshot& Info() { static Snapshot s; return s; }
 // The Scene viewport's overlay toggle (set every frame from the editor settings while playing).
 inline void SetEnabled(bool on) { EnabledFlag() = on; if (!on) Verts().clear(); }
 inline bool Enabled() { return EnabledFlag(); }
-// The camera probe alone, without the overlay (--npc-test measures with it): costs ~4.5 ms a frame while on.
-inline bool& ProbeRequested() { static bool v = false; return v; }
 inline void Clear() { Verts().clear(); }
 
 inline void Line(const glm::vec3& a, const glm::vec3& b, const glm::vec4& c) {

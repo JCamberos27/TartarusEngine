@@ -1,7 +1,7 @@
 #pragma once
 // PNG encoding for the whole engine. stb_image_write keeps its compression level in one global
-// (stbi_write_png_compression_level), so two threads encoding at once (a thumbnail worker, a
-// graffiti bake, an impostor bake) could each change the other's level mid-write. Every PNG write
+// (stbi_write_png_compression_level), so two threads encoding at once (a thumbnail worker, an
+// impostor bake) could each change the other's level mid-write. Every PNG write
 // goes through here instead: the level is set and the encode runs under one lock.
 #include <string>
 

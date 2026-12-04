@@ -2,9 +2,7 @@
 #include "gl.h"
 #include "Log.h"
 #include "GLDebug.h"
-#include "PenInput.h"
 #include <GLFW/glfw3.h>
-#include "stb_image.h" // #174 - decoding a product icon PNG for glfwSetWindowIcon
 #include <stdexcept>
 #include <iostream>
 #include <string>
@@ -51,32 +49,6 @@ void ApplyBlackTitleBar(GLFWwindow* handle) {
     DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &white, sizeof(white));
 }
 
-// The desktop blurred behind the window (Black Glass's see-through window). The framebuffer's own
-// per-pixel alpha (GLFW_TRANSPARENT_FRAMEBUFFER) decides how much of it shows. The accent policy
-// is the long-standing, undocumented call the Windows shell itself uses for blurred surfaces;
-// resolved at run time, so a Windows without it just gets the transparency, unblurred.
-constexpr int kAccentTintOnly    = 2; // ACCENT_ENABLE_TRANSPARENTGRADIENT: a flat tint, no blur
-constexpr int kAccentBlurBehind  = 3; // ACCENT_ENABLE_BLURBEHIND
-// The tint shown while a drag has the blur off (0xAABBGGRR): close to how dark the glass reads,
-// so the window doesn't flash the bare, bright desktop while the blur is away.
-constexpr DWORD kDragTint        = 0xCC000000;
-
-void SetAccent(HWND hwnd, int accentState, DWORD gradientColor = 0) {
-    struct AccentPolicy { int AccentState; int AccentFlags; DWORD GradientColor; int AnimationId; };
-    struct CompositionData { int Attribute; void* Data; SIZE_T SizeOfData; };
-    using SetCompositionFn = BOOL(WINAPI*)(HWND, CompositionData*);
-    static const SetCompositionFn set = [] {
-        HMODULE user32 = GetModuleHandleW(L"user32.dll");
-        return user32 ? reinterpret_cast<SetCompositionFn>(GetProcAddress(user32, "SetWindowCompositionAttribute")) : nullptr;
-    }();
-    if (!set) return;
-    AccentPolicy accent{accentState, 0, gradientColor, 0};
-    CompositionData data{19 /* WCA_ACCENT_POLICY */, &accent, sizeof(accent)};
-    set(hwnd, &data);
-}
-
-void ApplyBlurBehind(GLFWwindow* handle) { SetAccent(glfwGetWin32Window(handle), kAccentBlurBehind); }
-
 // --- Borderless custom frame -------------------------------------------------------------
 // The window keeps its real OS styles (WS_OVERLAPPEDWINDOW) — so Aero-snap, the drop shadow,
 // resize and the maximize animation all still work — but WM_NCCALCSIZE swallows the standard
@@ -93,14 +65,6 @@ int FrameBorderPx() {
 
 LRESULT CALLBACK TartarusWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
-    case WM_POINTERDOWN:
-    case WM_POINTERUPDATE:
-    case WM_POINTERUP:
-    case WM_POINTERLEAVE:
-    case WM_POINTERCAPTURECHANGED:
-        // Pen pressure for the Graffiti Designer; the message still goes on, so GLFW keeps its mouse.
-        PenInput::OnPointerMessage(msg, wParam);
-        break;
     case WM_NCCALCSIZE: {
         if (wParam != TRUE) break;
         // Returning 0 makes the client area cover the whole window (no caption, no frame).
@@ -141,17 +105,6 @@ LRESULT CALLBACK TartarusWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         if (g_FramedWindow && g_FramedWindow->TitleBarDragActive()) return HTCAPTION;
         return HTCLIENT;
     }
-    case WM_ENTERSIZEMOVE:
-        // A drag on the frame or the title bar runs Windows' modal move/size loop. With the blur
-        // accent on, DWM re-blurs the desktop behind the whole window for every mouse step and
-        // falls behind the mouse, so the drag lags and the queued steps keep resizing the window
-        // after the button is released. Swap the blur for a cheap dark tint for the drag; the
-        // blur comes back on release.
-        if (g_FramedWindow && g_FramedWindow->SeeThrough()) SetAccent(hwnd, kAccentTintOnly, kDragTint);
-        break;
-    case WM_EXITSIZEMOVE:
-        if (g_FramedWindow && g_FramedWindow->SeeThrough()) SetAccent(hwnd, kAccentBlurBehind);
-        break;
     case WM_GETMINMAXINFO: {
         // Keep a maximized borderless window inside the monitor work area (don't cover the taskbar).
         MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
@@ -201,7 +154,7 @@ void RemoveCustomFrame(GLFWwindow* handle) {
 } // namespace
 #endif
 
-Window::Window(int width, int height, const std::string& title, bool seeThrough)
+Window::Window(int width, int height, const std::string& title)
     : m_Width(width), m_Height(height) {
     glfwSetErrorCallback(GlfwErrorCallback);
 
@@ -228,7 +181,6 @@ Window::Window(int width, int height, const std::string& title, bool seeThrough)
     // Stay hidden until the title bar is recolored below, so it never flashes the default
     // light title bar for a frame before switching to black.
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-    glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, seeThrough ? GLFW_TRUE : GLFW_FALSE);
 
     m_Handle = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
     if (!m_Handle) {
@@ -240,21 +192,9 @@ Window::Window(int width, int height, const std::string& title, bool seeThrough)
     ApplyBlackTitleBar(m_Handle);
     InstallCustomFrame(this, m_Handle); // remove the OS caption; editor draws its own controls
 #endif
-    m_SeeThrough = seeThrough && glfwGetWindowAttrib(m_Handle, GLFW_TRANSPARENT_FRAMEBUFFER) == GLFW_TRUE;
-#if defined(_WIN32)
-    if (m_SeeThrough) {
-        ApplyBlurBehind(m_Handle);
-        // DWM still draws the system minimize / maximize / close buttons under a custom frame;
-        // an opaque client hides them, a see-through one lets them show. Without WS_SYSMENU there
-        // are none to show: the editor draws its own (the title bar's traffic lights).
-        HWND hwnd = glfwGetWin32Window(m_Handle);
-        SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE) & ~(LONG_PTR)WS_SYSMENU);
-        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-#endif
     // Deliberately NOT shown here. Showing before anything is drawn flashes an unpainted
     // framebuffer (a white rectangle over garbage) for as long as loading takes. main() calls
-    // Show() once the first real frame has been rendered; the splash covers the gap.
+    // Show() once the first real frame has been rendered.
 
     glfwMakeContextCurrent(m_Handle);
     SetVSync(m_VSyncMode); // vsync on by default; main() re-applies the saved preference
@@ -356,23 +296,6 @@ void Window::SetTitle(const std::string& title) {
     glfwSetWindowTitle(m_Handle, title.c_str());
 }
 
-bool Window::SetIconFromFile(const std::string& pngPath) {
-    int w = 0, h = 0, channels = 0;
-    // Forced to 4 channels: glfwSetWindowIcon documents its pixels as 32-bit RGBA, and a
-    // greyscale or RGB source would otherwise be handed over with the wrong stride.
-    unsigned char* pixels = stbi_load(pngPath.c_str(), &w, &h, &channels, 4);
-    if (!pixels) {
-        Log::Warn("Window: couldn't decode the icon '" + pngPath + "' - keeping the built-in one.");
-        return false;
-    }
-    GLFWimage image{w, h, pixels};
-    // One image, so the window manager scales it for every size it needs. Supplying several
-    // sizes would be better, but a single source PNG is what Build Settings offers.
-    glfwSetWindowIcon(m_Handle, 1, &image);
-    stbi_image_free(pixels);
-    return true;
-}
-
 void Window::Maximize() {
     glfwMaximizeWindow(m_Handle);
 }
@@ -465,17 +388,6 @@ bool Window::ApplyPlacement(const Placement& p) {
 #endif
     if (p.Maximized) Maximize();
     return true;
-}
-
-void Window::UseStandardFrame() {
-#if defined(_WIN32)
-    RemoveCustomFrame(m_Handle);
-    HWND hwnd = glfwGetWin32Window(m_Handle);
-    MARGINS m{ 0, 0, 0, 0 };
-    DwmExtendFrameIntoClientArea(hwnd, &m);
-    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-#endif
 }
 
 void Window::Show() {

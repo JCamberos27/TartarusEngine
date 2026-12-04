@@ -1,6 +1,4 @@
 #include "UnitTestSupport.h"
-#include "ImCurveAdapter.h"
-#include "CurveEditor.h"
 #include "EditorFileHistory.h"
 #include "UndoDeltaChain.h"
 #include "UndoInPlace.h"
@@ -11,7 +9,6 @@
 #include "EditorRestart.h"
 #include "GameModuleBuild.h"
 #include "EditorFileStat.h"
-#include "DecalAssetCache.h"
 #include "DecalAsset.h"
 #include "AssetDatabase.h"
 #include <unordered_map>
@@ -29,8 +26,6 @@
 #include <iterator>
 #include "UndoTrigger.h"
 #include "EditorSettings.h"
-#include "../../extern/ImGuiColorTextEdit/TextEditor.h"
-#include "../../extern/imcurve/imcurve_editor.hpp"
 #include <imgui_internal.h>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
@@ -168,7 +163,7 @@ void TestPrefabToolbarReturn() {
             ImGui::SetNextWindowPos({0,30},ImGuiCond_Always);
             ImGui::SetNextWindowSize({800,570},ImGuiCond_Always);
             ImGui::Begin("##DockHost",nullptr,ImGuiWindowFlags_NoSavedSettings);
-            ImGui::BeginChild(scene?"Scene":"Script IDE");
+            ImGui::BeginChild(scene?"Scene":"Animator");
             ImGui::Dummy({600,400}); ImGui::EndChild(); ImGui::End();
             editor.DrawViewportActionBar(world,assets,false,false,false);
             ImGui::Render();
@@ -196,21 +191,6 @@ void TestPrefabToolbarReturn() {
     }
     std::filesystem::remove(path);
     ImGui::DestroyContext(context); ImGui::SetCurrentContext(previous);
-}
-
-void TestScriptIDETextEditing() {
-    auto* previous=ImGui::GetCurrentContext();auto* context=ImGui::CreateContext();
-    TextEditor editor;
-    const std::string original="// UTF-8: \xF0\x9F\x8E\xAF\nclass Probe { float Speed=1; }\n";
-    editor.SetText(original);CHECK(editor.GetText()==original);
-    editor.SetText("Engine.Pos");editor.SetCursorPosition({0,10});editor.SetSelection({0,7},{0,10});
-    editor.ReplaceSelection("Position");CHECK(editor.GetText()=="Engine.Position");CHECK(editor.CanUndo());
-    editor.Undo();CHECK(editor.GetText()=="Engine.Pos");editor.Redo();CHECK(editor.GetText()=="Engine.Position");
-    editor.SelectAll();editor.ReplaceSelection(original);CHECK(editor.GetText()==original);editor.Undo();CHECK(editor.GetText()=="Engine.Position");
-    editor.SetReadOnly(true);editor.SelectAll();editor.ReplaceSelection("overwrite");CHECK(editor.GetText()=="Engine.Position");
-    editor.SetReadOnly(false);editor.SetText("\tEngine.Pos");editor.SetCursorPosition({0,14});CHECK(editor.CursorByteIndex()==11);
-    editor.SetText("source");CHECK(editor.GetText()=="source"); // no synthetic newline on each save/reload
-    ImGui::DestroyContext(context);ImGui::SetCurrentContext(previous);
 }
 void TestGlobalFileUndo() {
     namespace fs=std::filesystem;
@@ -241,174 +221,6 @@ void TestGlobalFileUndo() {
     // Failed/no-op writes do not add history.
     journal.Clear();journal.Record(created);CHECK(journal.Changes().empty());
     fs::remove(created);fs::remove(renamed);fs::remove(directory);
-}
-void TestCurveAdapter() {
-    Curve original;
-    original.Keys={{0,-2,9,35},{0.12f,4,-7,0.25f},{0.65f,-1,12,-5},{1,0,3,7}};
-    auto adapted=CurveEditor::ToImCurve(original);
-    CHECK(CurveEditor::FromImCurve(adapted).ToJson()==original.ToJson());
-    for (int i=-20;i<=120;++i) {
-        float t=float(i)/100;
-        CHECK(std::abs(adapted.Sample(t)-original.Evaluate(t))<0.00001f);
-    }
-    // Splitting a cubic must preserve the complete function, including steep tangents.
-    CurveEditor::Insert(adapted,0.05f);
-    CurveEditor::Insert(adapted,0.8f);
-    CHECK(adapted.Points.size()==6);
-    for (int i=0;i<=1000;++i) {
-        float t=float(i)/1000;
-        CHECK(std::abs(adapted.Sample(t)-original.Evaluate(t))<0.00001f);
-    }
-    CurveEditor::Insert(adapted,0.8f);
-    CHECK(adapted.Points.size()==6);
-    CHECK(!adapted.Points.back().HasControl());
-    CHECK(adapted.Points.front().Points[2].X==kImCurveMax<float>);
-    ImCurveCircularBuffer<int,3> history;
-    for (int i=0;i<5;++i) history.Add(i);
-    CHECK(history.Size()==3 && history[0]==2 && history[2]==4);
-    history.Resize(2); history.Add(9);
-    CHECK(history[0]==2 && history[2]==9);
-    Curve partial=Curve::Line(0.2f,-2,0.8f,3);
-    auto extended=CurveEditor::ToImCurve(partial);
-    CurveEditor::Insert(extended,0.1f); CurveEditor::Insert(extended,0.9f);
-    for (int i=0;i<=100;++i) CHECK(std::abs(extended.Sample(float(i)/100)-partial.Evaluate(float(i)/100))<0.00001f);
-    Curve duplicates;
-    duplicates.Keys={{0,1,0,0},{0,2,0,0},{0.5f,3,0,0},{0.5f,4,0,0},{1,0,0,0}};
-    auto duplicateEditor=CurveEditor::ToImCurve(duplicates);
-    CHECK(duplicateEditor.Sample(0)==duplicates.Evaluate(0));
-    CHECK(duplicateEditor.Sample(0.5f)==duplicates.Evaluate(0.5f));
-    CHECK(duplicateEditor.Sample(1)==duplicates.Evaluate(1));
-}
-
-void TestCurveEditorInteractions() {
-    ImGuiContext* previous=ImGui::GetCurrentContext();
-    ImGuiContext* context=ImGui::CreateContext();
-    auto& io=ImGui::GetIO(); io.IniFilename=nullptr; io.DisplaySize={900,700}; io.DeltaTime=1.0f/60;
-    unsigned char* pixels=nullptr; int width=0,height=0;
-    io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
-    // The test uses the real ImGui input queue and draw path without a platform renderer.
-    Curve original=Curve::EaseInOut();
-    ImCurveEditor<float> editor(CurveEditor::ToImCurve(original));
-    editor.Normalize=CurveEditor::Normalize; editor.Insert=CurveEditor::Insert;
-    ImVec2 canvasMin{},canvasMax{};
-    const auto frame=[&]() {
-        ImGui::NewFrame();
-        ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize({800,600});
-        ImGui::Begin("Curve test",nullptr,ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize);
-        editor.Draw("graph",{600,300});
-        canvasMin=ImGui::GetItemRectMin(); canvasMax=ImGui::GetItemRectMax();
-        ImGui::End(); ImGui::Render();
-    };
-    const auto project=[&](float x,float y) {
-        auto v=editor.GetViewport(); float pad=io.FontDefault?io.FontDefault->LegacySize*0.5f:io.Fonts->Fonts[0]->LegacySize*0.5f;
-        return ImVec2(canvasMin.x+pad+(x-v.Min.X)/v.GetWidth()*(canvasMax.x-canvasMin.x-2*pad),
-                      canvasMin.y+pad+(1-(y-v.Min.Y)/v.GetHeight())*(canvasMax.y-canvasMin.y-2*pad));
-    };
-    frame(); frame();
-    CHECK(CurveEditor::FromImCurve(editor.GetCurve()).ToJson()==original.ToJson());
-    ImVec2 key=project(0,0);
-    io.AddMousePosEvent(key.x,key.y); frame();
-    io.AddMouseButtonEvent(0,true); frame();
-    io.AddMousePosEvent(key.x+80,key.y-35); frame();
-    CHECK(editor.IsDragging());
-    CHECK(editor.GetCurve().Points[0].Points[0].X>0);
-    CHECK(editor.GetCurve().Points[0].Points[0].Y>0);
-    io.AddMouseButtonEvent(0,false); frame();
-    CHECK(!editor.IsDragging() && editor.CanUndo());
-    auto moved=editor.GetCurve();
-    editor.Undo(); frame();
-    CHECK(CurveEditor::FromImCurve(editor.GetCurve()).ToJson()==original.ToJson());
-    CHECK(editor.CanRedo()); editor.Redo(); frame();
-    CHECK(editor.GetCurve()==moved);
-    // Pan/zoom affect the viewport only and do not create asset/history changes.
-    auto beforePan=editor.GetViewport();
-    io.AddMousePosEvent(canvasMin.x+300,canvasMin.y+80); frame();
-    io.AddMouseWheelEvent(0,2); frame();
-    CHECK(editor.GetViewport().GetWidth()<beforePan.GetWidth());
-    CHECK(editor.GetCurve()==moved);
-    io.AddMouseButtonEvent(1,true); frame();
-    io.AddMousePosEvent(canvasMin.x+340,canvasMin.y+100); frame();
-    io.AddMouseButtonEvent(1,false); frame();
-    CHECK(editor.GetCurve()==moved);
-    editor.SetCurve(CurveEditor::ToImCurve(original)); editor.Fit(); frame();
-    // Multi-selection moves both keys with a shared time constraint.
-    key=project(0,0); io.AddMousePosEvent(key.x,key.y); frame();
-    io.AddMouseButtonEvent(0,true); frame(); io.AddMouseButtonEvent(0,false); frame();
-    auto second=project(1,1); io.AddMousePosEvent(second.x,second.y); frame();
-    io.AddKeyEvent(ImGuiMod_Ctrl,true); io.AddMouseButtonEvent(0,true); frame();
-    io.AddMouseButtonEvent(0,false); frame(); io.AddKeyEvent(ImGuiMod_Ctrl,false); frame();
-    io.AddMousePosEvent(key.x,key.y); frame(); io.AddMouseButtonEvent(0,true); frame();
-    io.AddMousePosEvent(key.x+120,key.y-30); frame(); io.AddMouseButtonEvent(0,false); frame();
-    CHECK(editor.GetCurve().Points[0].Points[0].X==0); // endpoint at 1 clamps group to original time
-    CHECK(editor.GetCurve().Points[0].Points[0].Y>0);
-    CHECK(editor.GetCurve().Points[1].Points[0].Y>1);
-    CHECK(std::abs(editor.GetCurve().Points[1].Points[0].Y-editor.GetCurve().Points[0].Points[0].Y-1)<0.00001f);
-    // Delete all selected keys retains one valid constant key.
-    io.AddKeyEvent(ImGuiKey_Delete,true); frame(); io.AddKeyEvent(ImGuiKey_Delete,false); frame();
-    CHECK(editor.GetCurve().Points.size()==1);
-    editor.SetCurve(CurveEditor::ToImCurve(original)); frame();
-    CHECK(!editor.CanUndo() && !editor.CanRedo()); // externally reloaded asset wins over local history
-    key=project(0,0); io.AddMousePosEvent(key.x,key.y); frame();
-    io.AddMouseButtonEvent(0,true); frame(); io.AddMouseButtonEvent(0,false); frame();
-    auto handle=project(1.0f/3,0); io.AddMousePosEvent(handle.x,handle.y); frame();
-    io.AddMouseButtonEvent(0,true); frame();
-    io.AddMousePosEvent(handle.x,handle.y-30); frame();
-    io.AddMouseButtonEvent(0,false); frame();
-    CHECK(editor.GetCurve().Points[0].OutSlope>0);
-    CHECK(editor.GetCurve().Points[0].InSlope==0 && editor.GetCurve().Points[1].InSlope==0);
-    CHECK(ImGui::FindSettingsHandler("ImCurve")==nullptr);
-    // Adapter commits one asset edit on release, never merely on redraw or navigation.
-    Curve asset=original;
-    bool captureCanvas=true;
-    const auto assetFrame=[&]() {
-        ImGui::NewFrame();
-        ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize({800,600});
-        ImGui::Begin("Asset curve test",nullptr,ImGuiWindowFlags_NoSavedSettings);
-        bool committed=CurveEditor::DrawCanvas("asset curve",asset,{600,300});
-        if (captureCanvas) { canvasMin=ImGui::GetItemRectMin(); canvasMax=ImGui::GetItemRectMax(); }
-        ImGui::End(); ImGui::Render(); return committed;
-    };
-    CHECK(!assetFrame()); CHECK(!assetFrame());
-    captureCanvas=false;
-    const float pad=io.Fonts->Fonts[0]->LegacySize*0.5f;
-    key={canvasMin.x+pad,canvasMin.y+pad+(1.12f/1.24f)*(canvasMax.y-canvasMin.y-2*pad)};
-    io.AddMousePosEvent(key.x,key.y); CHECK(!assetFrame());
-    CHECK(CurveEditor::OwnsKeyboard());
-    io.AddMouseButtonEvent(0,true); CHECK(!assetFrame());
-    io.AddMousePosEvent(key.x+60,key.y-25); CHECK(!assetFrame());
-    CHECK(asset.Keys[0].Time>0 && asset.Keys[0].Value>0);
-    io.AddMouseButtonEvent(0,false); CHECK(assetFrame());
-    CHECK(!assetFrame());
-    io.AddKeyEvent(ImGuiMod_Ctrl,true); io.AddKeyEvent(ImGuiKey_Z,true); CHECK(assetFrame());
-    CHECK(asset.ToJson()==original.ToJson());
-    io.AddKeyEvent(ImGuiKey_Z,false); io.AddKeyEvent(ImGuiMod_Ctrl,false); CHECK(!assetFrame());
-    asset=Curve::Kick(); CHECK(!assetFrame());
-    CHECK(asset.ToJson()==Curve::Kick().ToJson());
-    ImGui::DestroyContext(context); ImGui::SetCurrentContext(previous);
-}
-void TestCurveWheelCapture() {
-    auto* previous=ImGui::GetCurrentContext(); auto* context=ImGui::CreateContext();
-    auto& io=ImGui::GetIO(); io.IniFilename=nullptr; io.DisplaySize={800,600}; io.DeltaTime=1.0f/60;
-    unsigned char* pixels; int width,height; io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
-    ImCurveEditor<float> editor(CurveEditor::ToImCurve(Curve::EaseInOut()));
-    ImVec2 canvas{}; float scroll=0;
-    const auto frame=[&]() {
-        ImGui::NewFrame(); ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize({650,400});
-        ImGui::Begin("Inspector wheel test",nullptr,ImGuiWindowFlags_NoSavedSettings);
-        ImGui::TextUnformatted("Curve"); editor.Draw("wheel curve",{500,180});
-        canvas=ImGui::GetItemRectMin(); scroll=ImGui::GetScrollY();
-        ImGui::Dummy({500,1000}); ImGui::End(); ImGui::Render();
-    };
-    frame(); frame();
-    io.AddMousePosEvent(canvas.x+250,canvas.y+90); frame(); frame();
-    auto before=editor.GetViewport(); float inspectorBefore=scroll;
-    io.AddMouseWheelEvent(0,-1); frame(); frame();
-    CHECK(editor.GetViewport().GetWidth()>before.GetWidth()); CHECK(scroll==inspectorBefore);
-    // Moving below the graph returns wheel ownership to the Inspector.
-    io.AddMousePosEvent(canvas.x+250,canvas.y+220); frame(); frame();
-    before=editor.GetViewport(); io.AddMouseWheelEvent(0,-1); frame(); frame();
-    CHECK(scroll>inspectorBefore); CHECK(editor.GetViewport().GetWidth()==before.GetWidth());
-    ImGui::DestroyContext(context); ImGui::SetCurrentContext(previous);
 }
 void TestUndoTriggerSkipsNavigation() {
     using UndoTrigger::Frame; using UndoTrigger::OpensSnapshot;
@@ -650,7 +462,6 @@ void TestUndoInPlaceMatchesReload() {
 void TestPrefsMigrationToCleanView() {
     EditorSettings& s = EditorSettings::Get();
     const EditorSettings saved = s;
-    s.EditorThemeId = EditorSettings::kTartarusTheme;
     s.ShowColliders = true;
     s.SceneShowStats = true;
     s.LightGizmoSelectedOnly = false;
@@ -661,7 +472,6 @@ void TestPrefsMigrationToCleanView() {
     CHECK(EditorSettings::MigratePrefs(s, 1)); // asks for the clean dock once
     CHECK(s.GizmoSize == EditorSettings{}.GizmoSize);
     CHECK(s.PrefsVersion == EditorSettings::kPrefsVersion);
-    CHECK(s.EditorThemeId == EditorSettings::kGlassTheme);
     CHECK(!s.ShowColliders && s.CollidersSelectedOnly);
     CHECK(!s.SceneShowStats);
     CHECK(s.LightGizmoSelectedOnly && s.VolumeGizmosSelectedOnly);
@@ -1061,87 +871,6 @@ void TestEditorFileStatCache() {
     FS::Clear();
 }
 
-// P-27: the Asset Browser's decal tiles ask the .decal cache every frame. A repeat ask touches no disk
-// and makes no path; the once-a-second re-checks are spread at most kStatsPerFrame per frame.
-void TestDecalAssetCacheStagger() {
-    namespace DC = DecalAssetCache;
-    const auto dir = UnitTestSupport::TempDir("decal_asset_cache");
-    static constexpr int kTiles = 20;
-    std::vector<std::string> paths;
-    for (int i = 0; i < kTiles; ++i) {
-        DecalAsset d;
-        d.Path = (dir / ("DA_T" + std::to_string(i) + ".decal")).generic_u8string();
-        d.Name = "DA_T" + std::to_string(i);
-        d.AlbedoPath = "assets/Decals/T_" + std::to_string(i) + ".png";
-        CHECK(d.Save());
-        paths.push_back(d.Path);
-    }
-    DC::Clear();
-    const auto t0 = DC::Clock::now();
-    const std::uint64_t s0 = DC::DiskStats(), l0 = DC::Loads();
-    for (const auto& p : paths) { // first frame: every tile reads its file (never budgeted)
-        const DC::Hit h = DC::Get(p, 1, t0);
-        CHECK(h.Asset && h.AlbedoAbs && std::filesystem::u8path(*h.AlbedoAbs).is_absolute());
-    }
-    CHECK(DC::DiskStats() - s0 == kTiles);
-    CHECK(DC::Loads() - l0 == kTiles);
-    for (int f = 2; f < 60; ++f) // the next second: no disk at all
-        for (const auto& p : paths) DC::Get(p, (std::uint64_t)f, t0 + std::chrono::milliseconds(f * 16));
-    CHECK(DC::DiskStats() - s0 == kTiles);
-    // A second on, the re-checks come kStatsPerFrame per frame instead of all in one.
-    const auto t1 = t0 + DC::kMaxAge + std::chrono::milliseconds(1);
-    std::uint64_t before = DC::DiskStats();
-    int frames = 0, maxPerFrame = 0;
-    for (std::uint64_t f = 100; DC::DiskStats() - s0 < 2 * kTiles && frames < 50; ++f, ++frames) {
-        for (const auto& p : paths) DC::Get(p, f, t1 + std::chrono::milliseconds(frames));
-        maxPerFrame = std::max(maxPerFrame, (int)(DC::DiskStats() - before));
-        before = DC::DiskStats();
-    }
-    CHECK(maxPerFrame == DC::kStatsPerFrame);
-    CHECK(frames == kTiles / DC::kStatsPerFrame);
-    CHECK(DC::Loads() - l0 == kTiles); // nothing changed on disk: nothing re-read
-    // An edit shows once its entry is re-checked; force (the editor's own write) reads at once.
-    {
-        auto d = DecalAsset::Load(paths[0]);
-        d->AlbedoPath = "assets/Decals/T_new.png";
-        CHECK(d->Save());
-        std::error_code ec;
-        std::filesystem::last_write_time(std::filesystem::u8path(paths[0]),
-                                         std::filesystem::last_write_time(std::filesystem::u8path(paths[0]), ec) + std::chrono::seconds(5), ec);
-    }
-    const DC::Hit forced = DC::Get(paths[0], 200, t1 + std::chrono::milliseconds(100), true);
-    CHECK(DC::Loads() - l0 == kTiles + 1);
-    CHECK(forced.AlbedoAbs->find("T_new.png") != std::string::npos);
-    CHECK(!DC::Get(std::string(), 200).Asset);
-
-    // Micro-timing for the PR (opt in: TARTARUS_MICROBENCH=1): one tile's per-frame cost before (resolve the
-    // path, lower-case key, map lookup, resolve + copy the albedo path) and now (one lookup, no allocation).
-    if (Env::Flag(Env::Var::MicroBench)) {
-        using C = std::chrono::steady_clock;
-        static constexpr int kN = 20000; // static: the lambda below reads it without a capture (MSVC)
-        auto us = [](C::duration dd) { return std::chrono::duration<double, std::micro>(dd).count() / kN; };
-        const std::string rel = ProjectPaths::Relativize(paths[1]);
-        std::unordered_map<std::string, int> old;
-        old[AssetDatabase::PathKey(ProjectPaths::Resolve(rel))] = 1;
-        size_t sink = 0;
-        auto b0 = C::now();
-        for (int i = 0; i < kN; ++i) {
-            const std::string abs = std::filesystem::u8path(rel).is_absolute() ? rel : ProjectPaths::Resolve(rel);
-            sink += old.count(AssetDatabase::PathKey(abs));
-            sink += ProjectPaths::Resolve("assets/Decals/T_1.png").size();
-        }
-        const double oldUs = us(C::now() - b0);
-        const auto tb = DC::Clock::now();
-        DC::Get(rel, 300, tb);
-        b0 = C::now();
-        for (int i = 0; i < kN; ++i) sink += DC::Get(rel, 300, tb).AlbedoAbs->size();
-        const double newUs = us(C::now() - b0);
-        std::printf("[MicroBench] decal tile lookup: before %.3f us, after %.3f us; re-check stats in one frame: before %d (all visible), after %d (sink=%zu)\n",
-                    oldUs, newUs, kTiles, DC::kStatsPerFrame, sink);
-    }
-    DC::Clear();
-}
-
 // Rebuild & Restart: the state file round-trips, stale / malformed files are ignored, and a
 // selection comes back by order + name (a renamed or missing entity drops out).
 void TestRestartStateRoundTrip() {
@@ -1302,15 +1031,15 @@ static void TestPlaySnapshotsOneWalk() {
     World world;AssetLibrary assets;
     for(int i=0;i<40;++i)world.CreateEmptyEntity({float(i),0,0},{0,float(i),0},{1,1,1},"P55 fixture "+std::to_string(i));
     world.Render.ExposureEV=0.5f;
-    assets.RegisterSound("assets/Audio/p55_fixture.wav");
-    assets.RegisterSound("assets/Audio/p55_fixture_b.wav"); // library entries that write nothing to disk (a folder would persist to settings.json)
+    assets.RegisterPrefab("assets/Prefabs/p55_fixture.prefab");
+    assets.RegisterPrefab("assets/Prefabs/p55_fixture_b.prefab"); // library entries that write nothing to disk (a folder would persist to settings.json)
     {
         std::string entityOnly,withLibrary;
         SceneSerializer::SnapshotTimes times;
         SceneSerializer::SaveToStrings(world,entityOnly,&assets,&withLibrary,&times);
         CHECK(entityOnly==SceneSerializer::SaveToString(world));
         CHECK(withLibrary==SceneSerializer::SaveToString(world,assets));
-        CHECK(withLibrary.find("p55_fixture.wav")!=std::string::npos && withLibrary.find("p55_fixture_b.wav")!=std::string::npos);
+        CHECK(withLibrary.find("p55_fixture.prefab")!=std::string::npos && withLibrary.find("p55_fixture_b.prefab")!=std::string::npos);
         CHECK(times.BuildMs>=0.0 && times.DumpMs>=0.0 && times.LibraryMs>=0.0 && times.LibraryDumpMs>=0.0);
         std::string alone;
         SceneSerializer::SaveToStrings(world,alone); // entities only
@@ -1365,10 +1094,10 @@ static void TestPlaySnapshotsOneWalk() {
         nextFrame();
         CHECK(EditorHistoryTestAccess::Current(editor)==edited);
         CHECK(EditorHistoryTestAccess::Count(editor)==1); // Play and Stop added nothing after it
-        // P-55c: the library changed during Play (a sound registered): Stop's baseline is the pre-Play scene with
+        // P-55c: the library changed during Play (a prefab registered): Stop's baseline is the pre-Play scene with
         // the live library half, the same bytes as a fresh save.
         EditorHistoryTestAccess::EnterPlay(editor,world);
-        assets.RegisterSound("assets/Audio/p55c_during_play.wav");
+        assets.RegisterPrefab("assets/Prefabs/p55c_during_play.prefab");
         EditorHistoryTestAccess::ExitPlay(editor,world,assets);
         const std::string afterStop=SceneSerializer::SaveToString(world,assets);
         CHECK(afterStop!=edited);
@@ -1377,7 +1106,7 @@ static void TestPlaySnapshotsOneWalk() {
         CHECK(EditorHistoryTestAccess::Current(editor)==afterStop);
         CHECK(EditorHistoryTestAccess::Count(editor)==1);
         // WithLiveLibrary on its own: an older save of the scene + the library now == a save now; not an object -> empty.
-        assets.RegisterSound("assets/Audio/p55c_later.wav");
+        assets.RegisterPrefab("assets/Prefabs/p55c_later.prefab");
         CHECK(SceneSerializer::WithLiveLibrary(afterStop,assets)==SceneSerializer::SaveToString(world,assets));
         CHECK(SceneSerializer::WithLiveLibrary(SceneSerializer::SaveToString(world),assets)==SceneSerializer::SaveToString(world,assets));
         CHECK(SceneSerializer::WithLiveLibrary("[1]",assets).empty());
@@ -1392,11 +1121,7 @@ void RegisterEditorTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Editor navigation undo avoids scene snapshots and preserves transactions",TestEditorNavigationUndo);
     tests.emplace_back("Play snapshots: one scene walk, the same bytes as two saves; Stop and the #15 journal unchanged (P-55)",TestPlaySnapshotsOneWalk);
     tests.emplace_back("Prefab toolbar replaces Play and returns from hidden Scene tab",TestPrefabToolbarReturn);
-    tests.emplace_back("Script IDE text editing, completion undo and source preservation",TestScriptIDETextEditing);
     tests.emplace_back("Global file undo, coalescing, creation, deletion and rename",TestGlobalFileUndo);
-    tests.emplace_back("ImCurveAdapter",TestCurveAdapter);
-    tests.emplace_back("ImCurveEditorInteractions",TestCurveEditorInteractions);
-    tests.emplace_back("CurveWheelCapture",TestCurveWheelCapture);
     tests.emplace_back("UndoTriggerSkipsNavigation",TestUndoTriggerSkipsNavigation);
     tests.emplace_back("Asset folders: only the user's are saved to project settings",TestAssetFoldersPersistOnlyUserFolders);
     tests.emplace_back("Asset folders: a folder deleted in the browser stays out while its files are on disk",TestDeletedDiskFolderStaysOut);
@@ -1410,7 +1135,6 @@ void RegisterEditorTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Auto-save from the undo snapshot writes what Save writes",TestAutoSaveFromUndoSnapshot);
     tests.emplace_back("Editor LruMap: use order, peek, trim, erase",TestLruMap);
     tests.emplace_back("Editor file stat cache: one disk read per path per half second, Refresh after own writes",TestEditorFileStatCache);
-    tests.emplace_back("Decal asset cache: repeat asks touch no disk, re-checks spread over frames, force re-reads",TestDecalAssetCacheStagger);
     tests.emplace_back("Rebuild & Restart state file: round trip, stale, malformed, selection by order + name",TestRestartStateRoundTrip);
     tests.emplace_back("Rebuild & Restart relaunch arguments and quoting",TestRestartRelaunchArgs);
     tests.emplace_back("Rebuild & Restart moves the exe and its DLLs aside as one set",TestRestartMoveAsideSet);

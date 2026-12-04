@@ -4,17 +4,10 @@
 
 #include "PhysicMaterialAsset.h" // #170
 #include "EditorUIPrimitives.h"
-#include "EditorSound.h"
 #include "EditorLayer.h"
 #include "EditorTestProbe.h" // --editor-tests widget names
 #include "EditorLayerInternal.h"
 #include "EditorTheme.h"
-#include "Glass/GlassMotion.h" // Motion v2: number-field scrub / coast / rolling digits, card flip and unfold
-#include "Glass/GlassTokens.h"
-#include "Glass/GlassLayout.h" // MarkLayoutInMotion while a card unfolds
-#include "Enhancers/EnhancerCore.h"  // FAIconGlyph (header icons)
-#include "Enhancers/StyleWidgets.h" // Header Style pickers
-#include "Enhancers/UiStyles.h"     // component header colours
 #include "AssetPathPicker.h"
 #include "FileDialog.h"
 #include "AssetLibrary.h"
@@ -25,7 +18,6 @@
 #include "Material.h"
 #include "MaterialAsset.h"
 #include "ShaderAsset.h"
-#include "AudioEngine.h"
 #include "OsShell.h"
 #include "SceneSerializer.h"
 #include "AABB.h"
@@ -42,7 +34,6 @@
 #include "ComponentRegistry.h"
 #include "ReflectAttributes.h" // vInspector attributes: EvaluateFieldState
 #include "ParticleSystem.h"
-#include "CurveEditor.h"
 #include <json.hpp>
 #include "Shortcuts.h" // vInspector hover keys
 #include <cstring>
@@ -177,11 +168,9 @@ bool InputTextString(const char* label, const char* hint, std::string& str) {
 }
 
 // Which files a ReflectField::AssetPath string may point at (extensions as the loaders read them:
-// AnimatorController .controller, FirstPersonAnimationSet .fpsanim, OutfitSystem .wardrobe,
-// Transform Controller scripts .tescript).
+// AnimatorController .controller, FirstPersonAnimationSet .fpsanim, OutfitSystem .wardrobe).
 AssetPathPickerOptions AssetPathFieldOptions(const char* component, const char* field) {
     static const char* const kController[] = {".controller", nullptr};
-    static const char* const kScript[]     = {".tescript", nullptr};
     static const char* const kWeapon[]     = {".fpsanim", nullptr};
     static const char* const kPrefab[]     = {".prefab", nullptr};
     static const char* const kWardrobe[]   = {".wardrobe", nullptr};
@@ -189,8 +178,6 @@ AssetPathPickerOptions AssetPathFieldOptions(const char* component, const char* 
     auto is = [&](const char* c, const char* f) { return !std::strcmp(component, c) && !std::strcmp(field, f); };
     if (is("Animator Controller", "Controller")) {
         o.Extensions = kController; o.DragPayload = "ASSET_FILE_PATH"; o.DialogFilter = "Animator Controller\0*.controller\0All Files\0*.*\0";
-    } else if (is("Transform Controller", "Script Path")) {
-        o.Extensions = kScript; o.DragPayload = "ASSET_FILE_PATH"; o.DialogFilter = "Scripts\0*.tescript\0All Files\0*.*\0";
     } else if (is("First Person Controller", "Primary Weapon Prefab") || is("First Person Controller", "Secondary Weapon Prefab")) {
         o.Extensions = kPrefab; o.DragPayload = "ASSET_PREFAB_PATH"; o.DialogFilter = "Weapon Prefab\0*.prefab\0All Files\0*.*\0";
     } else if (!std::strcmp(component, "First Person Controller")) {
@@ -522,180 +509,22 @@ const char* FitAxisFormat(float v, float room) {
     return zero ? "0" : "%.0f";
 }
 
-// --- Motion v2: number fields ----------------------------------------------------------------------
-// Every drag field in the Inspector goes through NumberDrag. While it's scrubbed, a white glow follows
-// the pointer across the field, stronger the faster the value moves (Gradients). A fast release lets
-// the value coast a little further and settle (Inertia), and the drag plus its coast commit as one
-// edit. A value changed while nobody is editing it (undo / redo, Reset, a script) rolls to its new
-// number, its changed digits sliding (RollingNumbers); typing, dragging and coasting never roll. The state is
-// a few floats in the field's window storage (ImGui's memory) plus Glass entries that only live
-// while something moves.
-constexpr ImGuiID kNumSeenSalt  = 0x4E554D53u; // float: the value after last frame's widget
-constexpr ImGuiID kNumFrameSalt = 0x4E554D46u; // int: the frame it was last drawn
-constexpr ImGuiID kNumRollSalt  = 0x4E554D52u; // the rolling digits' id
-constexpr ImGuiID kNumUntilSalt = 0x4E554D55u; // float: when the digit slide ends (ImGui time)
-constexpr ImGuiID kNumGlowSalt  = 0x4E554D47u; // float: the scrub glow, 0..1
-constexpr ImGuiID kNumCoastSalt = 0x4E554D43u; // the inertia id; as a storage key: 1 while coasting
-constexpr ImGuiID kNumExactSalt = 0x4E554D58u; // float: the coasting value before rounding to the format
-int s_NumberCoastFrame = -1; // the last frame any field was coasting (EditorLayer::m_InspectorValueCoasting)
-
-bool InspectorNumberCoasting() { return s_NumberCoastFrame == ImGui::GetFrameCount(); }
-
-// The digits after the point of a fixed "%.Nf" format, and what follows it ("%.2f deg" -> 2, " deg").
-// -1 for a format the rolling digits can't reproduce (%g, a prefix, a sign flag). FitAxisFormat's
-// literal zeros ("0.000") count as fixed.
-int FixedDecimals(const char* fmt, const char** suffixOut) {
-    *suffixOut = nullptr;
-    if (!fmt) return -1;
-    const char* pct = std::strchr(fmt, '%');
-    if (!pct) {
-        const char* dot = std::strchr(fmt, '.');
-        for (const char* p = fmt; *p; ++p) if (*p != '0' && *p != '.') return -1;
-        return dot ? (int)std::strlen(dot + 1) : 0;
-    }
-    if (pct != fmt) return -1; // text before the number
-    const char* p = pct + 1;
-    int decimals = 6;
-    if (*p == 'd') { *suffixOut = p + 1; return 0; }
-    if (*p == '.') {
-        ++p;
-        decimals = 0;
-        while (*p >= '0' && *p <= '9') decimals = decimals * 10 + (*p++ - '0');
-    }
-    if (*p != 'f') return -1;
-    *suffixOut = p + 1;
-    return std::min(decimals, 6);
-}
-
+// --- Number fields -------------------------------------------------------------------------------
+// Every drag field in the Inspector goes through NumberDrag: a plain DragFloat / DragInt that reports
+// its edit's start and end.
 struct NumberDragResult {
-    bool changed = false;   // the value moved this frame (a drag, a typed value, the coast)
+    bool changed = false;   // the value moved this frame (a drag or a typed value)
     bool activated = false; // an edit began
-    bool committed = false; // an edit finished: the release, or the end of its coast
+    bool committed = false; // an edit finished
 };
 
-// One DragFloat / DragInt with the motion above. `inertia` allows the coast (never for integer
-// fields, and skipped for a range so tight that a coast would surprise); `mixed` (the em dash of a
-// multi-selection) neither rolls nor glows. Report activated / committed instead of reading
-// IsItemActivated / IsItemDeactivatedAfterEdit after it: a coasting field commits frames later.
 NumberDragResult NumberDrag(const char* label, bool isInt, void* v, float speed, float minV, float maxV,
-                            const char* fmt, bool inertia, bool mixed) {
+                            const char* fmt, bool /*inertia*/, bool /*mixed*/) {
     NumberDragResult r;
-    Glass::ImAnimContext& m = Glass::Motion();
-    ImGuiStorage* st = ImGui::GetStateStorage();
-    const ImGuiID id = ImGui::GetID(label);
-    const ImGuiID coastId = id ^ kNumCoastSalt, rollId = id ^ kNumRollSalt;
-    const int frame = ImGui::GetFrameCount();
-    const float now = (float)ImGui::GetTime();
-    auto read = [&]() -> double { return isInt ? (double)*static_cast<int*>(v) : (double)*static_cast<float*>(v); };
-    const double before = read();
-
-    const bool coastingIn = st->GetInt(coastId, 0) != 0;
-    const bool editing = ImGui::GetActiveID() == id || coastingIn;
-    const bool drawnLastFrame = st->GetInt(id ^ kNumFrameSalt, -10) >= frame - 1;
-    st->SetInt(id ^ kNumFrameSalt, frame);
-    const float seen = st->GetFloat(id ^ kNumSeenSalt, (float)before);
-
-    // Rolling digits: a change nobody here made, on a field that was on screen a frame ago.
-    const char* suffix = nullptr;
-    const int decimals = isInt ? (FixedDecimals(fmt, &suffix) == 0 ? 0 : -1) : FixedDecimals(fmt, &suffix);
-    const bool external = !editing && drawnLastFrame && (float)before != seen;
-    const bool canRoll = !mixed && decimals >= 0 && m.CategoryOn(Glass::MotionCategory::RollingNumbers);
-    if (external && canRoll) st->SetFloat(id ^ kNumUntilSalt, now + Glass::DigitSlide.durationMs * 0.001f);
-    const bool roll = canRoll && !editing && (external || m.Live(rollId) || now < st->GetFloat(id ^ kNumUntilSalt, 0.0f));
-    // A change the digits didn't see (off screen, or not rollable) still becomes their last value,
-    // so the next real roll departs from the right number.
-    if (!roll && !editing && (float)before != seen) { m.RollingValue(rollId, before); m.InertiaStop(rollId); }
-
-    const ImU32 textCol = ImGui::GetColorU32(ImGuiCol_Text);
-    if (roll) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0)); // the digits draw over it
-    bool widgetChanged = isInt ? ImGui::DragInt(label, static_cast<int*>(v), speed, (int)minV, (int)maxV, fmt)
-                               : ImGui::DragFloat(label, static_cast<float*>(v), speed, minV, maxV, fmt);
-    if (roll) ImGui::PopStyleColor();
-    const bool active = ImGui::IsItemActive();
-    const bool typing = ImGui::TempInputIsActive(id);
-    const bool activated = ImGui::IsItemActivated();
-    const bool deactivated = ImGui::IsItemDeactivated();
-    const bool deactivatedAfterEdit = ImGui::IsItemDeactivatedAfterEdit();
-    const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    r.changed = widgetChanged;
-    r.activated = activated;
-
-    // Inertia: tracked in drag pixels (the value moved / the per-pixel speed, so Shift / Alt's slow
-    // and fast drags coast at their own rate).
-    const bool tightRange = minV < maxV && (maxV - minV) / std::max(speed, 1e-6f) < 400.0f;
-    const bool canCoast = inertia && !isInt && !tightRange && speed > 0.0f;
-    bool coasting = coastingIn;
-    if (activated && coasting) { m.InertiaStop(coastId); st->SetInt(coastId, 0); coasting = false; } // caught again
-    if (canCoast && active && !typing) m.InertiaTrack(coastId, ImVec2((float)((read() - before) / speed), 0.0f));
-    if (deactivated) {
-        if (canCoast && !typing) m.InertiaRelease(coastId);
-        else m.InertiaStop(coastId);
-        if (m.InertiaCoasting(coastId)) {
-            coasting = true;
-            st->SetInt(coastId, 1);
-            st->SetFloat(id ^ kNumExactSalt, (float)read());
-        }
-    }
-    if (deactivatedAfterEdit && !coasting) r.committed = true;
-    if (coasting && !active && !deactivated) {
-        const float d = m.InertiaDelta(coastId).x;
-        float exact = st->GetFloat(id ^ kNumExactSalt, (float)read()) + d * speed;
-        bool stop = !m.InertiaCoasting(coastId) || !std::isfinite(exact);
-        if (std::isfinite(exact)) {
-            if (minV < maxV && (exact <= minV || exact >= maxV)) { exact = std::clamp(exact, minV, maxV); stop = true; }
-            st->SetFloat(id ^ kNumExactSalt, exact);
-            float shown = exact;
-            if (decimals >= 0) { const float p = std::pow(10.0f, (float)decimals); shown = std::round(exact * p) / p; }
-            if (shown == 0.0f) shown = 0.0f; // never "-0.000"
-            if (shown != *static_cast<float*>(v)) { *static_cast<float*>(v) = shown; r.changed = true; }
-        }
-        if (stop) {
-            m.InertiaStop(coastId);
-            st->SetInt(coastId, 0);
-            coasting = false;
-            r.committed = true; // drag + coast: one edit
-        }
-    }
-    if (coasting) s_NumberCoastFrame = frame;
-    const double after = read();
-    // The edit is over: its final value is the digits' last value too (nothing rolls for it).
-    if (editing && !active && !coasting && after != (double)seen) { m.RollingValue(rollId, after); m.InertiaStop(rollId); }
-    st->SetFloat(id ^ kNumSeenSalt, (float)after);
-
-    if (roll && !active) {
-        const float lineH = ImGui::GetTextLineHeight();
-        const float w = Glass::ImAnimContext::OdometerWidth(after, decimals, suffix);
-        const ImVec2 pos(std::floor((mn.x + mx.x - w) * 0.5f), std::floor((mn.y + mx.y - lineH) * 0.5f));
-        dl->PushClipRect(mn, mx, true);
-        m.Odometer(rollId, dl, pos, after, decimals, textCol, suffix);
-        dl->PopClipRect();
-    }
-
-    // Scrub glow: eases toward the drag's pace while held, fades once let go.
-    if (m.CategoryOn(Glass::MotionCategory::Gradients) && !mixed) {
-        const ImGuiID glowKey = id ^ kNumGlowSalt;
-        float glow = st->GetFloat(glowKey, 0.0f);
-        const float dt = std::max(m.Dt(), 1e-4f);
-        if ((active && !typing) || coasting) {
-            const float pxPerSec = (float)std::fabs(after - before) / std::max(speed, 1e-6f) / dt;
-            const float target = std::clamp(pxPerSec / EditorTheme::Px(700.0f), coasting ? 0.0f : 0.25f, 1.0f);
-            glow += (target - glow) * (1.0f - std::exp(-dt * (target > glow ? 18.0f : 6.0f)));
-        } else if (glow > 0.0f) {
-            glow *= std::exp(-dt * 7.0f);
-            if (glow < 0.01f) glow = 0.0f;
-        }
-        if (glow > 0.0f || st->GetFloat(glowKey, 0.0f) != 0.0f) st->SetFloat(glowKey, glow);
-        if (glow > 0.0f) {
-            const ImVec2 mouse = ImGui::GetIO().MousePos;
-            const ImVec2 c(std::clamp(mouse.x, mn.x, mx.x), (mn.y + mx.y) * 0.5f);
-            const float rounding = ImGui::GetStyle().FrameRounding;
-            m.DrawCursorGlow(dl, mn, mx, c, glow * 2.2f, rounding);
-            dl->AddRect(mn, mx, IM_COL32(255, 255, 255, (int)(glow * 0.45f * 255.0f)), rounding, 0, 1.0f);
-        }
-    } else if (st->GetFloat(id ^ kNumGlowSalt, 0.0f) != 0.0f) {
-        st->SetFloat(id ^ kNumGlowSalt, 0.0f);
-    }
+    r.changed = isInt ? ImGui::DragInt(label, static_cast<int*>(v), speed, (int)minV, (int)maxV, fmt)
+                      : ImGui::DragFloat(label, static_cast<float*>(v), speed, minV, maxV, fmt);
+    r.activated = ImGui::IsItemActivated();
+    r.committed = ImGui::IsItemDeactivatedAfterEdit();
     return r;
 }
 
@@ -1030,32 +859,12 @@ void DefaultEmissiveTint(Material& m, std::shared_ptr<Texture> Material::* slot)
     MaterialAsset::DefaultFactorsForNewMap(m, name);
 }
 
-// Small eyedropper button, drawn right after a colour swatch. Arms EditorLayer's viewport
-// eyedropper on `target` (a stable pointer into a component / World member). #236 R2.
 // A custom shader's Texture2D property: a [Normal] map (or one defaulting to "normal") is
 // imported linear like the built-in Normal slot; anything else loads as authored.
 std::shared_ptr<Texture> LoadTextureForShaderProp(AssetLibrary& assets, const std::string& path, const ShaderProperty& prop) {
     if (prop.NormalMap || prop.DefaultTex == "normal") return LoadTextureForSlot(assets, path, &Material::NormalMap);
     return assets.LoadTexture(path);
 }
-void EyedropperButton(EditorLayer* self, World& world, glm::vec3* target) {
-    ImGui::SameLine(0.0f, 4.0f);
-    ImGui::PushID(target);
-    const bool armed = self->EyedropperArmed();
-    ImGui::PushStyleColor(ImGuiCol_Text, armed ? ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab)
-                                               : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    bool arm = false;
-    { EditorSoundEvents::ScopedClickSilence quiet; arm = EditorUIPrimitives::ActionButton(ICON_FA_EYE_DROPPER, "Pick a colour from the Scene view", &EditorInternal::ForwardHostTooltip); } // EyedropperArm instead
-    if (arm) {
-        EditorSound::Play(EditorSound::Event::EyedropperArm, EditorSound::LastItemScreenX());
-        self->ArmEyedropper(&world, target);
-    }
-    ImGui::PopStyleColor();
-    if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("Pick a color from the Scene viewport (Esc / right-click to cancel)"); // #19
-    ImGui::PopID();
-}
-
 } // namespace
 
 
@@ -1717,7 +1526,7 @@ void EditorLayer::DrawMaterialPreview(const std::shared_ptr<MaterialAsset>& ma, 
 }
 
 // The advanced lobes a material has switched on that `sa` doesn't show (Standard.shader hides
-// them all), e.g. "Clear Coat, Sheen". They still render - the variant follows the values - so the
+// them all), e.g. "Anisotropy, Subsurface". They still render - the variant follows the values - so the
 // Inspector says so rather than leaving an unexplained gloss nobody can find the slider for.
 static std::string HiddenActiveLobes(const Material& m, const ShaderAsset& sa) {
     auto hidden = [&](const char* name) {
@@ -1729,11 +1538,8 @@ static std::string HiddenActiveLobes(const Material& m, const ShaderAsset& sa) {
     auto add = [&](bool on, const char* prop, const char* label) {
         if (on && hidden(prop)) out += (out.empty() ? "" : ", ") + std::string(label);
     };
-    add(m.ClearCoat > 0.0f, "_ClearCoat", "Clear Coat");
     add(m.Anisotropy != 0.0f, "_Anisotropy", "Anisotropy");
-    add(m.Sheen.x > 0.0f || m.Sheen.y > 0.0f || m.Sheen.z > 0.0f, "_Sheen", "Sheen");
     add(m.SubsurfaceEnabled, "_SubsurfaceColor", "Subsurface");
-    add(m.TransmissionStrength > 0.0f, "_TransmissionStrength", "Transmission");
     return out;
 }
 
@@ -1742,15 +1548,13 @@ static void DrawHiddenLobesNote(const Material& m, const ShaderAsset& sa) {
     if (lobes.empty()) return;
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::WarningColor());
-    ImGui::TextWrapped(ICON_FA_CIRCLE_INFO "  Also uses %s, which this shader doesn't show. "
-                       "Switch Shader to StandardAdvanced to edit it.", lobes.c_str());
+    ImGui::TextWrapped(ICON_FA_CIRCLE_INFO "  Also uses %s, which this shader doesn't show.", lobes.c_str());
     ImGui::PopStyleColor();
 }
 
 static std::string MaterialShaderLabel(const std::string& reference) {
     const std::string name = std::filesystem::path(reference).stem().string();
     if (reference.empty() || name == "Standard") return "Default Lit";
-    if (name == "RedDot") return "Red Dot Sight";
     return name;
 }
 
@@ -1842,13 +1646,13 @@ void EditorLayer::DrawMaterialAssetFields(World& world, AssetLibrary& assets, co
     std::string shaderSelection;
     if (MaterialShaderDropdown(*ma, shaderSelection, [&] { return ShaderChoices(assets); }) && ma->SetShader(shaderSelection, assets)) save();
     // (.mat asset edits save to disk; they aren't scene undo steps.)
-    DrawMaterialProperties(world, assets, {&mat}, {ma.get()}, ma->Shader.get(), MaterialEdits{*this, world, save});
+    DrawMaterialProperties(assets, {&mat}, {ma.get()}, ma->Shader.get(), MaterialEdits{*this, world, save});
 }
 
 // The property rows for one or more materials: the shader's own Properties() when it has a linked
 // ShaderAsset, else the fixed PBR set. Several materials show "(mixed)" where they differ and an
 // edit applies to all of them.
-void EditorLayer::DrawMaterialProperties(World& world, AssetLibrary& assets, const std::vector<Material*>& mats,
+void EditorLayer::DrawMaterialProperties(AssetLibrary& assets, const std::vector<Material*>& mats,
                                          const std::vector<MaterialAsset*>& matAssets, const ShaderAsset* shader,
                                          const MaterialEdits& edits) {
     if (mats.empty()) return;
@@ -1880,14 +1684,11 @@ void EditorLayer::DrawMaterialProperties(World& world, AssetLibrary& assets, con
         }
         glm::vec3 edit = shared;
         ImGui::PushID(label);
-        if (!mixed && mats.size() == 1)
-            ImGui::SetNextItemWidth(-(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x));
         bool changed = EditorUI::ColorEditLinear("##c", &edit.x, ImGuiColorEditFlags_DisplayHex);
         if (ImGui::IsItemActivated()) edits.Begin();
         if (changed) for (Material* mm : mats) mm->*field = edit;
         if (ImGui::IsItemDeactivatedAfterEdit()) edits.Commit();
         if (mixed) { ImGui::SameLine(); ImGui::TextDisabled("(mixed)"); }
-        else if (mats.size() == 1) EyedropperButton(this, world, &(mats[0]->*field));
         ImGui::PopID();
     };
     // invert: shown as lo + hi - value (Smoothness over the stored Roughness).
@@ -2180,7 +1981,7 @@ void EditorLayer::DrawShaderPropertyRows(AssetLibrary& assets, const std::vector
     // probes have no natural "off" scalar, so a bool drives their keyword.
     EditorUIPrimitives::SectionHeader("Variant Options");
     const bool showsSubsurface = std::any_of(props.begin(), props.end(), [](const ShaderProperty& p) {
-        return p.Name == "_SubsurfaceColor" && !p.Hidden; }); // StandardAdvanced, not Standard
+        return p.Name == "_SubsurfaceColor" && !p.Hidden; }); // a shader that shows it (Standard hides it)
     auto boolRow = [&](const char* label, bool Material::* field, const char* tip) {
         bool shared = mats[0]->*field, mixed = false;
         for (Material* mm : mats) if ((mm->*field) != shared) mixed = true;
@@ -2226,38 +2027,6 @@ void EditorLayer::DrawShaderPropertyRows(AssetLibrary& assets, const std::vector
 // inside that window scope. The whole body — every component editor, the PBR material editor,
 // add-component, per-field undo — stays here (EnTT + Components.h + material shared_ptr never
 // cross the DLL boundary).
-bool EditorLayer::ConsumeEyedropperSample(float& outX, float& outY) {
-    if (!m_EyedropperSampleRequested || !m_EyedropperTarget) return false;
-    m_EyedropperSampleRequested = false;
-    // Viewport-local pixels, origin top-left.
-    outX = m_EyedropperClickPos.x - m_ViewportPos.x;
-    outY = m_EyedropperClickPos.y - m_ViewportPos.y;
-    return true;
-}
-
-void EditorLayer::ApplyEyedropperSample(const glm::vec3& rgb) {
-    if (!m_EyedropperTarget) return;
-    // Take the target first: PushUndo cancels any armed eyedropper (#93).
-    glm::vec3* target = m_EyedropperTarget;
-    World* world = m_EyedropperWorld;
-    m_EyedropperTarget = nullptr;
-    m_EyedropperWorld = nullptr;
-    if (world) PushUndo(*world, "Eyedropper");
-    {
-        const ImGuiViewport* vp = ImGui::GetMainViewport();
-        const float x01 = vp && vp->Size.x > 0.0f ? std::clamp((m_EyedropperClickPos.x - vp->Pos.x) / vp->Size.x, 0.0f, 1.0f) : -1.0f;
-        EditorSound::Play(EditorSound::Event::EyedropperPick, x01); // panned to where it sampled
-    }
-    // #93 — the sample is the displayed (gamma-encoded) pixel, but every colour field it can
-    // target is linear (lighting math, ColorEdit storage), so decode sRGB -> linear. (It is still
-    // the post-tonemap colour; an exact inverse of the tonemapper isn't attempted.)
-    auto toLinear = [](float c) {
-        c = std::clamp(c, 0.0f, 1.0f);
-        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-    };
-    *target = glm::vec3(toLinear(rgb.r), toLinear(rgb.g), toLinear(rgb.b));
-}
-
 void EditorLayer::ToggleInspectorLock() {
     // Called from the module's title-bar button before DrawInspectorBody() swaps in the locked
     // snapshot, so m_Selected / m_ExtraSelection still hold the live viewport selection here.
@@ -2473,19 +2242,14 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             if (missing && ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Missing: %s\nThe referenced file no longer exists at this path.", shared.c_str());
             // The AssetKind -> payload-type mapping the Asset Browser's own drag sources use
-            // (EditorLayer_AssetBrowser.cpp). Scripts drag as plain files, so only a .tescript counts.
-            const char* payloadType = f.AssetKind == ReflectAssetKind::Sound    ? "ASSET_SOUND_PATH"
-                                     : f.AssetKind == ReflectAssetKind::Texture ? "ASSET_TEXTURE_PATH"
+            // (EditorLayer_AssetBrowser.cpp).
+            const char* payloadType = f.AssetKind == ReflectAssetKind::Texture ? "ASSET_TEXTURE_PATH"
                                      : f.AssetKind == ReflectAssetKind::Material ? "ASSET_MATERIAL_PATH"
                                      : f.AssetKind == ReflectAssetKind::Model   ? "ASSET_MODEL_PATH"
-                                     : f.AssetKind == ReflectAssetKind::Script  ? "ASSET_FILE_PATH"
                                      : f.AssetKind == ReflectAssetKind::Decal   ? "ASSET_DECAL_PATH"
                                      : nullptr;
             if (payloadType && ImGui::BeginDragDropTarget()) {
-                const ImGuiPayload* p = ImGui::AcceptDragDropPayload(payloadType);
-                if (p && f.AssetKind == ReflectAssetKind::Script &&
-                    std::filesystem::path((const char*)p->Data).extension() != ".tescript") p = nullptr;
-                if (p) {
+                if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(payloadType)) {
                     std::string path((const char*)p->Data);
                     StageUndo(world);
                     forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = path; });
@@ -2640,11 +2404,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorUIPrimitives::FlatHover());
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  EditorUIPrimitives::FlatPressed());
     auto InspectorEnd = []() { ImGui::PopStyleColor(3); };
-    // Motion v2: whether a released number field is still coasting, decided after every field drew
-    // (past every early return) and read later this frame by FinishGlobalUndo.
-    struct CoastScope { bool& flag; ~CoastScope() { flag = InspectorNumberCoasting(); } } _coast{m_InspectorValueCoasting};
     m_InspectorWorld = &world;
-    HandleInspectorHoverKeys(world); // vInspector: acts on last frame's hovered section
 
     // Prune handles for objects deleted since the selection was made, so the multi/single
     // Inspector split below (and everything downstream) sees an accurate count.
@@ -2663,22 +2423,10 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
     const entt::entity     liveSelected = m_Selected;
     std::vector<entt::entity> liveExtra  = m_ExtraSelection;
     bool inspLockSwapped = false;
-    bool tabSwapped = false; // vTabs: a pinned tab's target replaced the selection (over the lock)
-    // vInspector nav-bar clicks, applied on the way out. Declared before _restore so it is
-    // destroyed after it: the live selection is back in place before the click changes it.
-    InspectorNavAction navAct;
-    struct NavScope { EditorLayer* self; World& w; InspectorNavAction& a; ~NavScope() { self->ApplyInspectorNavAction(w, a); } } _nav{this, world, navAct};
     auto restoreLiveSelection = [&] {
-        if (inspLockSwapped || tabSwapped) { m_Selected = liveSelected; m_ExtraSelection = std::move(liveExtra); }
+        if (inspLockSwapped) { m_Selected = liveSelected; m_ExtraSelection = std::move(liveExtra); }
     };
     struct RestoreScope { std::function<void()> f; ~RestoreScope() { if (f) f(); } } _restore{restoreLiveSelection};
-    // An asset tab swaps the Asset Browser selection too; put it back before any nav action runs.
-    std::string tabLiveAsset;
-    bool tabLiveAssetFolder = false, tabAssetSwapped = false;
-    struct AssetRestore {
-        std::string& key; bool& folder; std::string& liveKey; bool& liveFolder; bool& on;
-        ~AssetRestore() { if (on) { key = std::move(liveKey); folder = liveFolder; } }
-    } _assetRestore{m_SelectedAssetKey, m_SelectedAssetIsFolder, tabLiveAsset, tabLiveAssetFolder, tabAssetSwapped};
 
     // A live Asset Browser selection wins over the lock: locking is documented (and understood
     // by the padlock's own tooltip) as surviving the VIEWPORT/Hierarchy selection moving
@@ -2708,60 +2456,12 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         }
     }
 
-    // vTabs: the strip, then the active pinned tab's target stands in for the selection for the
-    // rest of the body - like the lock, and over it. The Selection tab leaves things as they are.
-    // Unless bookmarks are chips, Back / Forward and the bookmark button share the strip's row
-    // (DrawInspectorHeaderNav, after the swap, so the bookmark toggle names what is shown).
-    const bool compactNav = EditorSettings::Get().InspectorNavBar && !EditorSettings::Get().BookmarkChips;
-    const ImVec2 headMin = ImGui::GetCursorScreenPos();
-    const float headH = ImGui::GetFrameHeight();
-    const bool stripShown = DrawInspectorTabStrip(world, compactNav ? 2.0f * headH + EditorTheme::Px(12.0f) : 0.0f,
-                                                  compactNav ? headH + EditorTheme::Px(6.0f) : 0.0f);
-    {
-        entt::entity tabEntity = entt::null;
-        std::string tabAsset;
-        bool tabMissing = false;
-        const auto& tabs = Enhancers::TabState::Get().Inspector;
-        if (ResolveInspectorTab(world, tabEntity, tabAsset, tabMissing)) {
-            if (tabMissing) {
-                if (compactNav) DrawInspectorHeaderNav(world, navAct, headMin, stripShown);
-                ImGui::Spacing();
-                ImGui::TextDisabled(ICON_FA_TRIANGLE_EXCLAMATION "  This tab's object isn't in the open scene.");
-                ImGui::TextDisabled("Open its scene, or close the tab.");
-                m_InspectorTabShown = tabs.Active;
-                InspectorEnd();
-                return;
-            }
-            m_ExtraSelection.clear();
-            tabSwapped = true;
-            if (!tabAsset.empty()) {
-                tabLiveAsset = m_SelectedAssetKey;
-                tabLiveAssetFolder = m_SelectedAssetIsFolder;
-                tabAssetSwapped = true;
-                m_SelectedAssetKey = tabAsset;
-                m_SelectedAssetIsFolder = false;
-                m_Selected = entt::null;
-            } else {
-                m_Selected = tabEntity;
-                // A component tab opens and scrolls to its component once, when it becomes active.
-                const std::string& sub = tabs.Tabs[(size_t)tabs.Active].Sub;
-                if (!sub.empty() && tabs.Active != m_InspectorTabShown) {
-                    m_InspectorScrollToComponent = sub;
-                    m_InspectorScrollToFrame = ImGui::GetFrameCount();
-                }
-            }
-        }
-        m_InspectorTabShown = tabs.Active;
-    }
-    if (compactNav) DrawInspectorHeaderNav(world, navAct, headMin, stripShown);
-    else DrawInspectorNavBar(world, navAct);
-
     // The padlock lives in the panel's title bar now (drawn by the Inspector module, toggled
     // through EditorLayer::ToggleInspectorLock). Only a slim "locked to…" note remains here,
     // and only while locked — the panel starts flush with the name row otherwise (#236 R2).
     // Gated on inspLockSwapped, not m_InspectorLocked directly, so this doesn't claim "Locked to
     // X" above an asset's Import Settings while an asset selection is temporarily overriding it.
-    if (inspLockSwapped && !tabSwapped) {
+    if (inspLockSwapped) {
         const auto* nm = world.Registry.try_get<NameComponent>(m_InspLockSelected);
         const int n = 1 + (int)m_InspLockExtra.size();
         ImGui::TextDisabled(ICON_FA_LOCK "  Locked to %s%s",
@@ -2988,9 +2688,6 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         EndComponentSection();
         }
 
-        // Camera moved onto reflection (#302 Wave 1a) — its multi-select section is now produced
-        // by the generic reflected-components block just below, same as Animator's.
-
         // ===== Reflection-registered components (#184) — the multi-select counterpart of the
         // single-select generic loop: one section per component present on the WHOLE selection,
         // one row per reflected field, using the same MultiEdit* mixed-value widgets as every
@@ -3048,20 +2745,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_UIScale, 2.0f * m_UIScale)); // #37
         {
             const float bw = ImGui::GetFrameHeight() + 8.0f;
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - bw * 3.0f - ImGui::GetStyle().ItemSpacing.x * 2.0f);
-            // vInspector: paste the multi-component clipboard onto every selected object.
-            ImGui::BeginDisabled(m_ComponentClipboard.empty());
-            if (ActionButton(ICON_FA_PASTE, "Paste copied components onto every selected object", false, ImVec2(bw, 0.0f)))
-                ImGui::OpenPopup("##multiPaste");
-            ImGui::EndDisabled();
-            if (ImGui::BeginPopup("##multiPaste")) {
-                if (ImGui::MenuItem(ICON_FA_PASTE "  Paste Components as New"))
-                    PasteComponentClipboard(world, assets, sel, Enhancers::PasteMode::AsNew);
-                if (ImGui::MenuItem(ICON_FA_PASTE "  Paste Component Values"))
-                    PasteComponentClipboard(world, assets, sel, Enhancers::PasteMode::Values);
-                ImGui::EndPopup();
-            }
-            ImGui::SameLine();
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - bw * 2.0f - ImGui::GetStyle().ItemSpacing.x);
             if (ActionButton(ICON_FA_CLONE, "Duplicate every selected object (Ctrl+D)", false, ImVec2(bw, 0.0f)))
                 DuplicateSelection(world, assets);
             ImGui::SameLine();
@@ -3087,8 +2771,6 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 DrawRecoilAssetEditor(m_SelectedAssetKey);
             else if (LowerExt(m_SelectedAssetKey) == ".camerashake")
                 DrawCameraShakeAssetEditor(m_SelectedAssetKey);
-            else if (LowerExt(m_SelectedAssetKey) == ".decal")
-                DrawDecalAssetEditor(world, m_SelectedAssetKey);
             else if (LowerExt(m_SelectedAssetKey) == ".controller")
                 DrawControllerAssetInspector(m_SelectedAssetKey);
             else
@@ -3226,29 +2908,12 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 std::string path = FileDialog::SaveFile("Prefab Files\0*.prefab\0All Files\0*.*\0", "prefab", m_Window);
                 if (!path.empty() && SceneSerializer::SavePrefab(world, entity, path)) assets.RegisterPrefab(path);
             }
-            // vInspector multi-component clipboard.
-            ImGui::Separator();
-            if (ImGui::MenuItem(ICON_FA_COPY "  Copy All Components")) {
-                m_ComponentClipboard = Enhancers::CopyAllComponents(world, entity);
-                Log::Info("Copied " + std::to_string(m_ComponentClipboard.size()) + " components.");
-            }
-            {
-                char buf[96];
-                const int asNew = Enhancers::CountPastable(world, entity, m_ComponentClipboard, Enhancers::PasteMode::AsNew);
-                const int vals = Enhancers::CountPastable(world, entity, m_ComponentClipboard, Enhancers::PasteMode::Values);
-                std::snprintf(buf, sizeof(buf), ICON_FA_PASTE "  Paste Components as New (%d)", asNew);
-                if (ImGui::MenuItem(buf, nullptr, false, asNew > 0))
-                    PasteComponentClipboard(world, assets, GetSelectedItems(), Enhancers::PasteMode::AsNew);
-                std::snprintf(buf, sizeof(buf), ICON_FA_PASTE "  Paste Component Values (%d)", vals);
-                if (ImGui::MenuItem(buf, nullptr, false, vals > 0))
-                    PasteComponentClipboard(world, assets, GetSelectedItems(), Enhancers::PasteMode::Values);
-            }
             // Keep Changes After Play for the Transform and every preset-capable component.
             if (m_InPlayMode) {
                 if (const auto* oc = registry.try_get<OrderComponent>(entity)) {
                     if (ImGui::MenuItem(ICON_FA_THUMBTACK "  Keep All Changes After Play")) {
-                        if (!IsKeptAfterPlay(oc->Value, Enhancers::kKeepTransform))
-                            ToggleKeepAfterPlay(oc->Value, Enhancers::kKeepTransform);
+                        if (!IsKeptAfterPlay(oc->Value, KeepAfterPlay::kTransform))
+                            ToggleKeepAfterPlay(oc->Value, KeepAfterPlay::kTransform);
                         for (const auto& c : ComponentRegistry::All())
                             if (c.Meta.GenericSerialize && c.Has(registry, entity) && !IsKeptAfterPlay(oc->Value, c.Meta.Name))
                                 ToggleKeepAfterPlay(oc->Value, c.Meta.Name);
@@ -3492,10 +3157,8 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
 
             if (isLevelGeometry) {
                 PropertyLabel("Color", "Solid tint for this box's surface. Click the swatch\nfor the full color picker, or type a hex value.");
-                ImGui::SetNextItemWidth(-(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x));
                 EditorUI::ColorEditLinear("##Color", &renderable->ModelRef->MeshMaterial(0).BaseColor.x, ImGuiColorEditFlags_DisplayHex);
                 if (ImGui::IsItemActivated()) PushUndo(world, "Edit Color");
-                EyedropperButton(this, world, &renderable->ModelRef->MeshMaterial(0).BaseColor);
             }
 
             if (renderable->ModelRef->HasAnimations()) {
@@ -3635,28 +3298,16 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         }
     }
 
-    // Collider and Joint moved onto reflection (Phase 4 / #6 item 1): Shape/Type, Is Trigger,
-    // Center, Bounciness/Friction, Anchor, Break Force/Torque and their section chrome (card
-    // border, Reset/Copy/Paste, multi-select — which this hand-coded section never had) all come
-    // from the generic ComponentRegistry path below now. HalfExtents (Collider) and
-    // ConnectedOrder/Axis/UseLimit/LimitLower/LimitUpper (Joint) stay editor-only and render via
-    // DrawReflectedComponentExtra("Collider" / "Joint", Bottom) inside those generic sections —
-    // see ComponentRegistry.cpp's registration comments for why each needed to stay hand-coded.
+    // Collider moved onto reflection (Phase 4 / #6 item 1): Shape, Is Trigger, Center,
+    // Bounciness/Friction and the section chrome (card border, Reset/Copy/Paste, multi-select)
+    // all come from the generic ComponentRegistry path below now. HalfExtents stays editor-only
+    // and renders via DrawReflectedComponentExtra("Collider", Bottom) inside that generic section.
 
     // Light moved onto reflection (#302 Wave 2b): Type/Intensity/Range/Spot Angle/Angular Size
     // and the whole Shadows group come from the generic ComponentRegistry path below (Enum,
-    // sliders, per-Type VisibleIf, the "Shadows" TreeNode). The colour + Kelvin control, the
-    // eyedropper and the Look-through / Drop-to-surface buttons are editor-only and render via
+    // sliders, per-Type VisibleIf, the "Shadows" TreeNode). The colour + Kelvin control and
+    // the Look-through / Drop-to-surface buttons are editor-only and render via
     // DrawReflectedComponentExtra("Light", ...) inside that generic section.
-
-    // Camera moved onto reflection (#302 Wave 1a): its fields, section chrome, copy/paste, reset,
-    // Add Component entry and multi-select all come from the generic ComponentRegistry path
-    // below. The one Camera-specific control — "Align to View" — is a registered inspector-extra
-    // (ComponentInspectorExtras(), keyed "Camera"), rendered inside the generic section.
-
-    // Audio Source moved onto reflection too (#302 Wave 3): Clip is an AssetRef picker over the
-    // sound library, Volume/Loop/Play On Start are plain fields, and the "Preview" button is a
-    // DrawReflectedComponentExtra("Audio Source", Bottom).
 
     // #184: sections for reflection-registered components (ComponentRegistry). One widget per
     // field, chosen by ReflectFieldType — no per-component code here; registering a component
@@ -3704,7 +3355,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 ? std::string((std::istreambuf_iterator<char>(pf)), std::istreambuf_iterator<char>())
                 : std::string();
             PushUndo(world, std::string("Apply Preset to ") + rc.Meta.Name);
-            if (!SceneSerializer::ApplyComponentPresetJson(world, assets, entity, text))
+            if (!SceneSerializer::ApplyComponentPresetJson(world, entity, text))
                 Log::Error("Preset: could not apply " + reflApplyPreset + ".");
         }
         if (reflCopy) {
@@ -3726,12 +3377,6 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 }
             }
             m_ComponentClipKind = rc.Meta.Name;
-            // vInspector: a single copy also fills the multi-component clipboard (Paste
-            // Components as New / Paste Component Values in the object's actions menu).
-            if (rc.Meta.GenericSerialize) {
-                std::string j = SceneSerializer::ComponentToPresetJson(world, entity, rc.Meta.Name);
-                if (!j.empty()) m_ComponentClipboard = {std::move(j)};
-            }
             const RegisteredComponent* rcp = &rc; // ComponentRegistry::All() entries are stable for the run
             std::string compName = rc.Meta.Name;
             m_ComponentClipApply = [rcp, vals, compName](EditorLayer& self, World& w, entt::entity e) {
@@ -3757,7 +3402,6 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         }
         if (reflPaste) PasteComponentFromClip(world, entity);
         if (reflOpen) {
-            // Shared with the Editor Enhancers pinned component windows.
             DrawReflectedComponentFields(world, assets, rc, entity);
             EndComponentSection();
         }
@@ -3944,24 +3588,8 @@ std::string EditorLayer::SaveComponentPreset(const World& world, entt::entity en
     return path.string();
 }
 
-// --- vInspector helpers ---------------------------------------------------------------------
+// --- Component sections -----------------------------------------------------------------------
 namespace {
-// Salts for a section's extra per-ID storage slots, next to its open/closed int at headerId.
-constexpr ImGuiID kSectionHeightSalt = 0x48E16E7Bu; // float: measured full body height
-constexpr ImGuiID kSectionAnimSalt   = 0x7A11A11Au; // float: open/close animation start time, -1 idle
-constexpr ImGuiID kSectionDragSalt   = 0x0D7A6D7Au; // int: an Alt+drag-out is in progress
-constexpr ImGuiID kSectionHoverSalt  = 0x40E5A17Bu; // float: header hover fade
-constexpr ImGuiID kSectionChevSalt   = 0xC4E7A0A1u; // float: chevron turn
-constexpr ImGuiID kSectionMenuSalt   = 0x3E2B0C11u; // float: "..." fade (minimal mode)
-constexpr ImGuiID kSectionCloseSalt  = 0x5C1053A7u; // float: x fade
-constexpr ImGuiID kSectionFlipSalt   = 0xF11B0001u; // int: the card shows its back (raw fields)
-constexpr ImGuiID kSectionFlipWasSalt = 0xF11B0002u; // int: that, last frame
-constexpr ImGuiID kSectionFlipAnimSalt = 0xF11B0003u; // the flip's 0..1 turn
-constexpr ImGuiID kSectionFlipBtnSalt = 0xF11B0004u; // float: the flip button's hover fade
-constexpr ImGuiID kSectionUnfoldSalt = 0x0F01D001u; // the Add Component unfold
-constexpr double  kSectionOpenSecs   = 0.16;
-constexpr double  kSectionRemoveSecs = 0.26;
-
 const RegisteredComponent* RegisteredByName(const char* name) {
     if (!name) return nullptr;
     for (const auto& rc : ComponentRegistry::All())
@@ -3969,18 +3597,12 @@ const RegisteredComponent* RegisteredByName(const char* name) {
     return nullptr;
 }
 
-// The Bool field named exactly "Enabled" many components carry (Transform Controller,
-// IK Rig, Audio Listener, ...): what the A hover key flips and what dims a header when off.
+// The Bool field named exactly "Enabled" many components carry (IK Rig, Audio Listener, ...):
+// what dims a header when off.
 const ReflectField* FindEnabledField(const ReflectComponent& meta) {
     for (const ReflectField& f : meta.Fields)
         if (f.Type == ReflectFieldType::Bool && f.Name && std::strcmp(f.Name, "Enabled") == 0) return &f;
     return nullptr;
-}
-
-ImU32 FadeU32(ImU32 c, float a) {
-    if (a >= 1.0f) return c;
-    const ImU32 alpha = (ImU32)((float)((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.0f, 1.0f));
-    return (c & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
 }
 } // namespace
 
@@ -3991,77 +3613,9 @@ bool EditorLayer::IsKeptAfterPlay(int order, const char* component) const {
 }
 
 void EditorLayer::ToggleKeepAfterPlay(int order, const char* component) {
-    const Enhancers::PlayKeep k{order, component};
-    const auto it = std::find(m_PlayKeep.begin(), m_PlayKeep.end(), k);
-    if (it != m_PlayKeep.end()) m_PlayKeep.erase(it);
-    else m_PlayKeep.push_back(k);
-}
-
-void EditorLayer::PasteComponentClipboard(World& world, AssetLibrary& assets, const std::vector<entt::entity>& targets,
-                                          Enhancers::PasteMode mode) {
-    if (m_ComponentClipboard.empty()) return;
-    bool any = false;
-    for (entt::entity e : targets) any = any || Enhancers::CountPastable(world, e, m_ComponentClipboard, mode) > 0;
-    if (!any) {
-        Log::Warn(mode == Enhancers::PasteMode::AsNew ? "Paste Components: every copied component is already on the target."
-                                                      : "Paste Component Values: the target has none of the copied components.");
-        return;
-    }
-    PushUndo(world, mode == Enhancers::PasteMode::AsNew ? "Paste Components as New" : "Paste Component Values");
-    int applied = 0;
-    std::set<std::string> skipped;
-    for (entt::entity e : targets) {
-        if (!world.Registry.valid(e)) continue;
-        const auto r = Enhancers::PasteComponents(world, assets, e, m_ComponentClipboard, mode);
-        applied += r.Applied;
-        skipped.insert(r.Skipped.begin(), r.Skipped.end());
-    }
-    std::string msg = "Pasted " + std::to_string(applied) + (applied == 1 ? " component" : " components");
-    if (!skipped.empty()) {
-        msg += mode == Enhancers::PasteMode::AsNew ? "; skipped (already present): " : "; skipped (not on the target): ";
-        bool first = true;
-        for (const auto& s : skipped) { msg += (first ? "" : ", ") + s; first = false; }
-    }
-    Log::Info(msg + ".");
-}
-
-void EditorLayer::HandleInspectorHoverKeys(World& world) {
-    // Last frame's hover + open count become this frame's inputs.
-    m_HoverSection = std::move(m_HoverSectionNext);
-    m_HoverSectionNext = InspectorHoverSection{};
-    m_SectionsOpenLastFrame = m_SectionsOpenThisFrame;
-    m_SectionsOpenThisFrame = 0;
-    const int frame = ImGui::GetFrameCount();
-    if (m_RemovingSection != 0 && frame - m_RemovingSeenFrame > 2) m_RemovingSection = 0; // its section is gone
-    if (!EditorSettings::Get().EnhancerHoverKeys) return;
-
-    if (Shortcuts::Triggered("inspector.hover.collapseAll")) {
-        m_SectionCmd = m_SectionsOpenLastFrame > 0 ? SectionCommand::CollapseAll : SectionCommand::ExpandAll;
-        m_SectionCmdFrame = frame;
-        return;
-    }
-    const InspectorHoverSection& hs = m_HoverSection;
-    if (hs.Label.empty()) return;
-    if (Shortcuts::Triggered("inspector.hover.isolate")) {
-        m_SectionCmd = SectionCommand::Isolate;
-        m_SectionCmdTarget = hs.Label;
-        m_SectionCmdFrame = frame;
-    } else if (Shortcuts::Triggered("inspector.hover.toggleEnabled")) {
-        if (hs.Entity == entt::null || !world.Registry.valid(hs.Entity)) return;
-        const RegisteredComponent* rc = RegisteredByName(hs.Label.c_str());
-        const ReflectField* f = rc ? FindEnabledField(rc->Meta) : nullptr;
-        if (!f || !rc->Has(world.Registry, hs.Entity)) return;
-        PushUndo(world, "Toggle " + hs.Label);
-        bool& on = *reinterpret_cast<bool*>(f->Address(rc->Get(world.Registry, hs.Entity)));
-        on = !on;
-        EditorSound::Play(on ? EditorSound::Event::ToggleOn : EditorSound::Event::ToggleOff);
-    } else if (Shortcuts::Triggered("inspector.hover.remove")) {
-        if (!hs.Removable || m_RemovingSection != 0) return;
-        m_RemovingSection = hs.HeaderId; // BeginComponentSection reports the removal once faded
-        m_RemovingStart = ImGui::GetTime();
-        m_RemovingSeenFrame = frame;
-        EditorSound::Play(EditorSound::Event::ComponentRemove); // now, not when the fade lands
-    }
+    for (auto it = m_PlayKeep.begin(); it != m_PlayKeep.end(); ++it)
+        if (it->Order == order && it->Component == component) { m_PlayKeep.erase(it); return; }
+    m_PlayKeep.push_back(KeepAfterPlay::Request{order, component});
 }
 
 bool EditorLayer::BeginComponentSection(const char* icon,
@@ -4078,27 +3632,17 @@ bool EditorLayer::BeginComponentSection(const char* icon,
     if (prefabApplyOut)  *prefabApplyOut = false;
 
     const EditorSettings& es = EditorSettings::Get();
-    const ImGuiIO& io = ImGui::GetIO();
-    const double now = ImGui::GetTime();
-    const int frame = ImGui::GetFrameCount();
-    const bool animate = es.InspectorAnimations;
 
-    // vInspector context: only on the single-select path, and only for registry components
-    // (plus Transform, for Keep Changes After Play).
+    // Object context: only on the single-select path, and only for registry components (plus
+    // Transform), for Keep Changes After Play and the Enabled dimming.
     World* world = m_InspectorWorld;
     const bool objectCtx = entity != entt::null && world && world->Registry.valid(entity);
     const RegisteredComponent* rc = objectCtx ? RegisteredByName(label) : nullptr;
-    const bool isTransform = objectCtx && std::strcmp(label, Enhancers::kKeepTransform) == 0;
-    const bool pinnable = rc && rc->Meta.GenericInspector;
-    const bool pickable = rc && rc->Meta.GenericSerialize;
+    const bool isTransform = objectCtx && std::strcmp(label, KeepAfterPlay::kTransform) == 0;
+    const bool keepableKind = (rc && rc->Meta.GenericSerialize) || isTransform;
     const auto* orderComp = objectCtx ? world->Registry.try_get<OrderComponent>(entity) : nullptr;
     const int order = orderComp ? orderComp->Value : -1;
-    if (order >= 0 && order != m_InspectorPickedOrder) {
-        m_InspectorPickedComponents.clear();
-        m_InspectorPickedOrder = order;
-    }
-    const bool picked = pickable && order >= 0 && m_InspectorPickedComponents.count(label) != 0;
-    const bool keepable = m_InPlayMode && order >= 0 && (pickable || isTransform);
+    const bool keepable = m_InPlayMode && order >= 0 && keepableKind;
     const bool kept = keepable && IsKeptAfterPlay(order, label);
     bool disabledComp = false; // an "Enabled" field that is off dims the header
     if (rc && rc->Has(world->Registry, entity))
@@ -4106,189 +3650,26 @@ bool EditorLayer::BeginComponentSection(const char* icon,
             disabledComp = !*reinterpret_cast<const bool*>(ef->Address(rc->Get(world->Registry, entity)));
 
     std::string header = std::string(icon) + "  " + label;
-    // Tabs & Headers: this component type's colour / icon (Enhancers::UiStyles). Drawing only -
-    // the header's id stays keyed by the default icon, so restyling never resets its open state.
-    const Enhancers::UiStyle* headerStyle = es.ComponentHeaderColors ? Enhancers::UiStyles::Get().Component(label) : nullptr;
-    const unsigned headerColor = EditorTheme::UserPacked(headerStyle ? headerStyle->Color : 0u);
-    const char* headerIcon = icon;
-    if (headerStyle && !headerStyle->Icon.empty())
-        if (const char* g = Enhancers::FAIconGlyph(headerStyle->Icon.c_str())) headerIcon = g;
     // The component's title bar: a raised strip with a chevron, the component's icon (the accent while
     // open) and its name, drawn by hand so it can sit flush with the card below it. Its open state
     // lives in the same ImGui storage slot CollapsingHeader used (keyed by the label), so every
-    // component starts collapsed and keeps its state for the session, as before. AllowOverlap lets
-    // the ... and x buttons drawn on the same row receive their clicks.
+    // component starts collapsed and keeps its state for the session. AllowOverlap lets the ... and
+    // x buttons drawn on the same row receive their clicks.
     const ImGuiID headerId = ImGui::GetID(header.c_str());
     ImGuiStorage* storage = ImGui::GetStateStorage();
     bool open = storage->GetInt(headerId, 0) != 0 || m_ExpandAllComponents;
-    const float fullH = storage->GetFloat(headerId ^ kSectionHeightSalt, 0.0f);
-    // Starts the open/close ease; skipped when the body's height isn't known yet (never shown).
-    auto setOpen = [&](bool v) {
-        if (v == open) return;
-        open = v;
-        storage->SetInt(headerId, open ? 1 : 0);
-        if (animate && fullH > 0.0f) storage->SetFloat(headerId ^ kSectionAnimSalt, (float)now);
-    };
-    // Editor Enhancers / vHierarchy minimap click: open this section and scroll it to the top.
-    // A request that found no matching header within a couple of frames (a locked Inspector,
-    // a hand-coded section) is dropped rather than firing later by surprise.
-    if (!m_InspectorScrollToComponent.empty()) {
-        if (frame - m_InspectorScrollToFrame > 2) {
-            m_InspectorScrollToComponent.clear();
-        } else if (m_InspectorScrollToComponent == label) {
-            open = true;
-            storage->SetInt(headerId, 1);
-            ImGui::SetScrollHereY(0.0f);
-            m_InspectorFlashComponent = label;
-            m_InspectorFlashUntil = now + 0.9;
-            m_InspectorScrollToComponent.clear();
-        }
-    }
-    // Collapse All / Expand All / Isolate from the hover keys, issued this frame.
-    if (m_SectionCmd != SectionCommand::None && m_SectionCmdFrame == frame) {
-        if (m_SectionCmd == SectionCommand::CollapseAll) setOpen(false);
-        else if (m_SectionCmd == SectionCommand::ExpandAll) setOpen(true);
-        else setOpen(m_SectionCmdTarget == label);
-    }
-
-    // Removal fade: the x, the menu's Remove and the X hover key all start it; the removal is
-    // reported to the caller once it has run (immediately with animations off).
-    auto requestRemove = [&]() {
-        if (!animate) { removedOut = true; return; }
-        if (m_RemovingSection == headerId) return;
-        m_RemovingSection = headerId;
-        m_RemovingStart = now;
-        m_RemovingSeenFrame = frame;
-        EditorSound::Play(EditorSound::Event::ComponentRemove, EditorSound::LastItemScreenX()); // now, not when the fade lands
-    };
-    // The section fades and slides right over the first 60%, while (from 35%) the header and body
-    // fold away, so the sections below close the gap smoothly instead of jumping.
-    float fade = 1.0f, slide = 0.0f, fold = 1.0f;
-    bool removing = false;
-    if (m_RemovingSection == headerId) {
-        m_RemovingSeenFrame = frame;
-        const float t = animate ? (float)((now - m_RemovingStart) / kSectionRemoveSecs) : 1.0f;
-        if (t >= 1.0f) { m_RemovingSection = 0; removedOut = true; m_QuietRemoveSoundFrame = frame; } // sounded at the start
-        else {
-            removing = true;
-            const float ft = EditorTheme::Ease::OutCubic(std::min(1.0f, t / 0.6f));
-            fade = 1.0f - ft;
-            slide = EditorTheme::Px(16.0f) * ft;
-            fold = 1.0f - EditorTheme::Ease::InOutCubic((t - 0.35f) / 0.65f);
-        }
-    }
 
     const ImVec2 hp = ImGui::GetCursorScreenPos();
     const float hw = ImGui::GetContentRegionAvail().x;
-    const float hhFull = ImGui::GetFrameHeight() + EditorTheme::Px(4.0f);
-    const float hh = removing ? std::max(1.0f, std::floor(hhFull * fold)) : hhFull;
-
-    // --- Motion v2: the Add Component unfold and the card flip ------------------------------------
-    // Both draw the whole card (header and body) under one layer transform; input stays on the
-    // resting layout. The unfold also reveals the card's height on the Unfold spring, so the cards
-    // below slide down instead of jumping. Reduce Motion resolves both at once (a static swap).
-    Glass::ImAnimContext& gm = Glass::Motion();
-    SectionLayer& layer = m_SectionLayer;
-    layer = SectionLayer{};
-    if (animate && !removing && objectCtx && !m_UnfoldComponent.empty() && entity == m_UnfoldEntity &&
-        m_UnfoldComponent == label) {
-        const ImGuiID uid = headerId ^ kSectionUnfoldSalt;
-        const bool first = !m_UnfoldStarted;
-        if (first) { m_UnfoldStarted = true; open = true; storage->SetInt(headerId, 1); } // arrives open
-        const float t = gm.AnimateToggle(uid, true, !first, Glass::Unfold, Glass::Unfold);
-        if (!gm.Live(uid)) m_UnfoldComponent.clear();
-        else { layer.UnfoldId = uid; layer.UnfoldT = t; }
-    }
-    const bool flippable = objectCtx && (rc != nullptr || isTransform) && !removing;
-    const ImGuiID flipKey = headerId ^ kSectionFlipSalt;
-    const bool flipped = flippable && storage->GetInt(flipKey, 0) != 0;
-    const bool flipWas = storage->GetInt(headerId ^ kSectionFlipWasSalt, flipped ? 1 : 0) != 0;
-    storage->SetInt(headerId ^ kSectionFlipWasSalt, flipped ? 1 : 0);
-    const ImGuiID flipAnim = headerId ^ kSectionFlipAnimSalt;
-    const float flipT = flippable ? gm.AnimateToggle(flipAnim, flipped, flipWas, Glass::CardFlip, Glass::CardFlip) : 0.0f;
-    const bool flipping = flippable && gm.Live(flipAnim);
-    const bool showBack = flippable && (flipping ? flipT >= 0.5f : flipped);
-    auto toggleFlip = [&]() {
-        storage->SetInt(flipKey, flipped ? 0 : 1);
-        if (!open) setOpen(true); // the back face is a body: show it
-        EditorSound::Play(EditorSound::Event::CardFlip, EditorSound::LastItemScreenX());
-    };
-    if (layer.UnfoldId != 0 || flipping) {
-        layer.Active = true;
-        layer.Dl = ImGui::GetWindowDrawList();
-        layer.Vtx = Glass::ImAnimContext::BeginLayer(layer.Dl);
-        layer.Start = hp;
-        // Turned about the card's centre: scale-x through cos(angle), with a slight squash at the
-        // edge-on moment standing in for perspective.
-        const float bodyH = open ? fullH : 0.0f;
-        layer.Pivot = ImVec2(hp.x + hw * 0.5f, hp.y + (hhFull + bodyH) * 0.5f);
-        if (flipping) {
-            const float angle = flipT * 3.14159265f;
-            layer.Scale = ImVec2(std::max(std::fabs(std::cos(angle)), 0.02f), 1.0f - 0.06f * std::sin(angle));
-        }
-        if (layer.UnfoldId != 0) {
-            // Rises out of the Add Component button below it, growing in from 96% wide, fading up.
-            const float u = std::clamp(layer.UnfoldT, 0.0f, 1.0f);
-            const float rise = std::clamp(m_AddComponentButtonY - hp.y, 0.0f, EditorTheme::Px(36.0f));
-            layer.Pivot.y = hp.y;
-            layer.Translate = ImVec2(0.0f, rise * (1.0f - u));
-            layer.Scale.x *= 0.96f + 0.04f * u;
-            layer.Alpha = std::clamp(u * 1.4f, 0.0f, 1.0f);
-            ImGuiWindow* win = ImGui::GetCurrentWindow();
-            layer.SavedMaxPos = win->DC.CursorMaxPos;
-            const float natural = gm.Aux(layer.UnfoldId, -1.0f);
-            const float clipH = natural >= 0.0f ? natural * std::max(layer.UnfoldT, 0.0f) : 0.0f;
-            ImGui::PushClipRect(ImVec2(win->ClipRect.Min.x, hp.y), ImVec2(win->ClipRect.Max.x, hp.y + clipH), true);
-            Glass::MarkLayoutInMotion();
-        }
-    }
+    const float hh = ImGui::GetFrameHeight() + EditorTheme::Px(4.0f);
 
     ImGui::SetNextItemAllowOverlap();
     const bool headerClicked = ImGui::InvisibleButton(header.c_str(), ImVec2(hw, hh));
     const bool headerActive = ImGui::IsItemActive();
-    // vTabs: drag a component header onto the Inspector's tab strip to pin it as a tab. (Alt+drag
-    // is the drag-out window below; a finished drag doesn't toggle the section.)
-    const ImGuiID dragKey = headerId ^ kSectionDragSalt;
-    if (pinnable && order >= 0 && !io.KeyAlt && ImGui::BeginDragDropSource()) {
-        InspectorComponentPayload payload;
-        payload.Order = order;
-        std::snprintf(payload.Component, sizeof(payload.Component), "%s", label);
-        ImGui::SetDragDropPayload("INSPECTOR_COMPONENT", &payload, sizeof(payload));
-        ImGui::Text("%s  %s", icon, label);
-        ImGui::EndDragDropSource();
-        storage->SetInt(dragKey, 1);
-    }
-    // Alt+drag the header out: the pinned window follows the mouse while the drag lasts
-    // (OpenPinnedComponent re-places an open pin under the cursor each call).
-    if (pinnable && headerActive && io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left, EditorTheme::Px(6.0f))) {
-        OpenPinnedComponent(*world, entity, label);
-        storage->SetInt(dragKey, 1);
-    }
     if (headerClicked) {
-        if (storage->GetInt(dragKey, 0) != 0) {
-            storage->SetInt(dragKey, 0); // the drag-out ended back on the header: not a toggle
-        } else if (io.KeyCtrl && pickable && order >= 0) {
-            if (picked) m_InspectorPickedComponents.erase(label);
-            else m_InspectorPickedComponents.insert(label);
-        } else {
-            setOpen(!open);
-        }
-    } else if (!headerActive && storage->GetInt(dragKey, 0) != 0) {
-        storage->SetInt(dragKey, 0);
+        open = !open;
+        storage->SetInt(headerId, open ? 1 : 0);
     }
-    if (open) ++m_SectionsOpenThisFrame;
-
-    // Open/close ease in progress?
-    float animT = 1.0f;
-    {
-        const float start = storage->GetFloat(headerId ^ kSectionAnimSalt, -1.0f);
-        if (start >= 0.0f) {
-            animT = animate ? (float)((now - start) / kSectionOpenSecs) : 1.0f;
-            if (animT >= 1.0f) { animT = 1.0f; storage->SetFloat(headerId ^ kSectionAnimSalt, -1.0f); }
-        }
-    }
-    const bool animating = animT < 1.0f && fullH > 0.0f;
-    const bool bodyVisible = (open || animating) && !removedOut;
 
     // Right-click anywhere on the header row -> the actions menu (#236). Registered here while
     // the header is the last item; the popup body is drawn a few lines down.
@@ -4299,172 +3680,76 @@ bool EditorLayer::BeginComponentSection(const char* icon,
         namespace T = EditorTheme;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const bool hov = ImGui::IsItemHovered();
-        const float hovT = T::AnimT(headerId ^ kSectionHoverSalt, hov && !headerActive);
-        // The chevron turns with the section (an instant snap with animations off).
-        const float openT = T::AnimT(headerId ^ kSectionChevSalt, open, animate ? (float)kSectionOpenSecs : 0.0f);
         const float r = T::Px(3.0f);
-        // Drawn at full height (folded away by the clip while being removed) and slid right.
-        const ImVec2 hs(hp.x + slide, hp.y);
-        const ImVec2 hmax(hs.x + hw, hs.y + hhFull);
-        dl->PushClipRect(hp, ImVec2(hp.x + hw + slide, hp.y + hh), true);
-        const ImDrawFlags corners = bodyVisible ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll;
-        const ImVec4 bg = headerActive ? T::Pressed : T::Mix(T::Raised, T::Hover, hovT);
-        dl->AddRectFilled(hs, hmax, FadeU32(T::U32(bg), fade), r, corners);
-        // A styled component: its colour as a Hierarchy row wears it - a gradient wash fading out
-        // across the bar and a slim stripe at its left edge, under hover / press / picked.
-        if (headerColor) {
-            const ImU32 rgb = headerColor & 0x00FFFFFFu;
-            const float washA = (0.16f + 0.06f * openT) * (headerActive ? 0.6f : 1.0f) * fade;
-            const ImU32 a = rgb | ((ImU32)(washA * 255.0f) << 24);
-            dl->AddRectFilledMultiColor(hs, ImVec2(hs.x + hw * 0.7f, hmax.y), a, rgb, rgb, a);
-            EditorUIPrimitives::DrawColorStripe(dl, hs.x + T::Px(1.0f), hs.y + T::Px(3.0f), hmax.y - T::Px(3.0f),
-                                                FadeU32(headerColor | IM_COL32_A_MASK, fade));
-        }
-        // Ctrl+click-picked for the multi-component clipboard: a faint accent wash, a fine accent
-        // edge and a check badge (drawn with the pills below).
-        if (picked) {
-            dl->AddRectFilled(hs, hmax, FadeU32(T::U32(T::WithAlpha(T::Accent, 0.06f)), fade), r, corners);
-            dl->AddRect(hs, hmax, FadeU32(T::U32(T::WithAlpha(T::Accent, 0.55f)), fade), r, corners, 1.0f);
-        }
-        // Just reached from a Hierarchy minimap click: an accent outline that fades out.
-        if (!m_InspectorFlashComponent.empty() && m_InspectorFlashComponent == label) {
-            const double left = m_InspectorFlashUntil - now;
-            if (left > 0.0) {
-                dl->AddRect(hp, hmax,
-                            EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, (float)std::min(1.0, left / 0.9))), r, 0, EditorTheme::Px(2.0f));
-            } else {
-                m_InspectorFlashComponent.clear();
-            }
-        }
-        const float cy = std::floor(hs.y + hhFull * 0.5f);
-        EditorUIPrimitives::DrawChevron(dl, ImVec2(std::floor(hs.x + T::Px(10.0f)) + 0.5f, cy + 0.5f), T::Px(8.0f),
-                                        openT * 1.5707963f, FadeU32(T::U32(T::Mix(T::Dim, T::Secondary, hovT)), fade));
-        const ImVec2 is = ImGui::CalcTextSize(headerIcon);
-        const float ix = hs.x + T::Px(22.0f);
-        // The icon: the accent while open; a styled component's colour instead (a touch softer
-        // while closed), so the colour reads at a glance down the Inspector.
-        const ImVec4 iconCol = disabledComp ? T::Dim
-            : headerColor ? T::Mix(T::Mix(T::UserGlyphColor(headerColor), T::Secondary, 0.25f), T::UserGlyphColor(headerColor), openT)
-                          : T::Mix(T::Secondary, T::Accent, openT);
-        dl->AddText(ImVec2(ix, std::floor(cy - is.y * 0.5f)), FadeU32(T::U32(iconCol), fade), headerIcon);
+        const ImVec2 hmax(hp.x + hw, hp.y + hh);
+        const ImDrawFlags corners = open ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll;
+        const ImVec4 bg = headerActive ? T::Pressed : (hov ? T::Hover : T::Raised);
+        dl->AddRectFilled(hp, hmax, T::U32(bg), r, corners);
+        const float cy = std::floor(hp.y + hh * 0.5f);
+        EditorUIPrimitives::DrawChevron(dl, ImVec2(std::floor(hp.x + T::Px(10.0f)) + 0.5f, cy + 0.5f), T::Px(8.0f),
+                                        open ? 1.5707963f : 0.0f, T::U32(hov ? T::Secondary : T::Dim));
+        const ImVec2 is = ImGui::CalcTextSize(icon);
+        const float ix = hp.x + T::Px(22.0f);
+        const ImVec4 iconCol = disabledComp ? T::Dim : (open ? T::Accent : T::Secondary);
+        dl->AddText(ImVec2(ix, std::floor(cy - is.y * 0.5f)), T::U32(iconCol), icon);
         // The name, cut with an ellipsis before the status pills and the ... / x buttons.
         const ImVec2 ls = ImGui::CalcTextSize(label);
         const float lx = ix + std::max(is.x, ImGui::GetFontSize()) + T::Px(8.0f);
-        const float btnReserve = ImGui::GetFrameHeight() * ((removable ? 1.0f : 0.0f) + 1.0f + (flippable ? 1.0f : 0.0f)) + T::Px(8.0f);
-        float lmax = hs.x + hw - btnReserve;
-        // Status, right to left: KEEP (kept after Play), OFF (its Enabled field is off), and the
-        // picked check.
+        const float btnReserve = ImGui::GetFrameHeight() * ((removable ? 1.0f : 0.0f) + 1.0f) + T::Px(8.0f);
+        float lmax = hp.x + hw - btnReserve;
+        // Status, right to left: KEEP (kept after Play), OFF (its Enabled field is off).
         auto pill = [&](const char* text, ImVec4 col) {
             const ImVec2 ps = EditorUIPrimitives::StatusPillSize(text);
             lmax -= ps.x + T::Px(6.0f);
-            EditorUIPrimitives::DrawStatusPill(dl, ImVec2(std::floor(lmax + T::Px(3.0f)), std::floor(cy - ps.y * 0.5f)), text, col, fade);
+            EditorUIPrimitives::DrawStatusPill(dl, ImVec2(std::floor(lmax + T::Px(3.0f)), std::floor(cy - ps.y * 0.5f)), text, col);
         };
-        if (showBack) pill("RAW", T::Accent); // the flipped card's back face
         if (kept) pill("KEEP", T::Accent);
         if (disabledComp) pill("OFF", T::Secondary);
-        if (picked) {
-            const float rr = T::Px(7.0f);
-            lmax -= rr * 2.0f + T::Px(6.0f);
-            const ImVec2 cc(std::floor(lmax + T::Px(3.0f) + rr), cy);
-            dl->AddCircleFilled(cc, rr, FadeU32(T::U32(T::Accent), fade), 16);
-            T::PushSmall();
-            const ImVec2 cs = ImGui::CalcTextSize(ICON_FA_CHECK);
-            dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.8f,
-                        ImVec2(std::floor(cc.x - cs.x * 0.4f), std::floor(cc.y - cs.y * 0.4f)), FadeU32(T::U32(T::OnAccent), fade), ICON_FA_CHECK);
-            T::PopFont();
-        }
-        const ImVec4 nameCol = disabledComp ? T::Secondary : T::Text;
         EditorUIPrimitives::TextEllipsis(dl, ImVec2(lx, std::floor(cy - ls.y * 0.5f)), lmax,
-                                         T::U32(T::WithAlpha(nameCol, nameCol.w * fade)), label);
-        dl->PopClipRect();
+                                         T::U32(disabledComp ? T::Secondary : T::Text), label);
     }
     const bool headerHovered = ImGui::IsItemHovered();
-    // Defect #25/#35 — a plain near-cursor tooltip (EditorUI::SetTooltip's default position) can
-    // land on the section's own body (BeginChild starts right below this header), which reads as
-    // the header's hover text and the body's first-row controls "swapping" at the exact spot the
-    // user is trying to click (first reported against Material's Slot 0 row, but the mechanism is
-    // generic to every section here). Anchored explicitly above the header instead — its bottom-
-    // left pinned to the header's top-left — so it can never overlap what follows below.
+    // Defect #25/#35 — a plain near-cursor tooltip can land on the section's own body (BeginChild
+    // starts right below this header), so it is anchored above the header instead (bottom-left
+    // pinned to the header's top-left) where there is room.
     if (tooltip && headerHovered && es.ShowTooltips) {
         const ImVec2 headerMin = ImGui::GetItemRectMin();
         if (headerMin.y > 60.0f * m_UIScale) {
-            // Forcing an exact position (ImGuiCond_Always) bypasses ImGui's own clamp-to-viewport
-            // logic for tooltips, so only do it where there's plainly room above — otherwise fall
-            // through to the normal cursor-relative placement rather than risk clipping off the
-            // top of the screen for a header docked right at a panel's top edge.
             ImGui::SetNextWindowPos(headerMin, ImGuiCond_Always, ImVec2(0.0f, 1.0f));
             ImGui::BeginTooltip();
             ImGui::TextUnformatted(tooltip);
-            if (pickable) ImGui::TextDisabled("Ctrl+click to pick for Copy Selected Components%s", pinnable ? "; Alt+drag to open in a window" : "");
             ImGui::EndTooltip();
         } else {
             EditorUI::SetTooltip("%s", tooltip);
         }
     }
 
-    // #6 item 5 — everything the popup below offers (Reset/Copy/Paste/Remove/Revert/Apply) was
-    // reachable only by right-clicking the header, which the Phase 4 exit criterion rules out
-    // ("nothing reachable only by right-click"). A visible "..." button opens the identical popup.
-    // Minimal mode (vInspector) shows it only while the bar is hovered, like the x.
-    const bool hasMenu = resetOut || copyOut || pasteOut || removable || prefabRevertOut || prefabApplyOut ||
-                         pinnable || keepable;
+    // #6 item 5 — a visible "..." button opens the same popup as right-clicking the header.
+    const bool hasMenu = resetOut || copyOut || pasteOut || removable || prefabRevertOut || prefabApplyOut || keepable;
     const float headerBtnY = hp.y + (hh - ImGui::GetFrameHeight()) * 0.5f; // centred on the taller bar
-    // Minimal mode (vInspector): the "..." fades in while the bar is hovered or its menu is open.
-    const float menuT = !es.InspectorMinimal ? 1.0f
-        : EditorTheme::AnimT(headerId ^ kSectionMenuSalt, barHovered || ImGui::IsPopupOpen(header.c_str()));
-    // Motion v2: the flip control, left of the "..." - fades in with the bar's hover (always shown
-    // while the card is flipped, so the way back is never hidden). The menu offers it too.
-    const float flipBtnT = flippable ? EditorTheme::AnimT(headerId ^ kSectionFlipBtnSalt, barHovered || flipped) : 0.0f;
-    if (flipBtnT > 0.0f) {
-        const float bw = ImGui::GetFrameHeight();
-        const float reserve = (removable ? bw : 0.0f) + (hasMenu ? bw : 0.0f);
-        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - reserve - bw - EditorTheme::Px(2.0f));
-        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, headerBtnY));
-        ImGui::PushID(label);
-        if (flipBtnT < 1.0f) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * flipBtnT);
-        bool flipClicked;
-        {
-            EditorSoundEvents::ScopedClickSilence quiet; // the flip sounds its own CardFlip
-            flipClicked = ActionButton(flipped ? ICON_FA_ROTATE_LEFT : ICON_FA_CODE,
-                                       flipped ? "Flip back to the editor" : "Flip to the raw serialized fields",
-                                       flipped, ImVec2(bw, 0.0f));
-        }
-        if (flipBtnT < 1.0f) ImGui::PopStyleVar();
-        ImGui::PopID();
-        if (flipClicked) toggleFlip();
-    }
-    if (hasMenu && !removing && menuT > 0.0f) {
+    if (hasMenu) {
         const float bw = ImGui::GetFrameHeight();
         const float removeReserve = removable ? bw : 0.0f;
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - removeReserve - bw - EditorTheme::Px(2.0f));
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, headerBtnY));
         ImGui::PushID(label);
         ImGui::PushID("##moreActions");
-        if (menuT < 1.0f) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * menuT);
         const bool moreClicked = ActionButton(ICON_FA_ELLIPSIS_VERTICAL, "More actions", false, ImVec2(bw, 0.0f));
-        if (menuT < 1.0f) ImGui::PopStyleVar();
         ImGui::PopID();
         ImGui::PopID();
         // OpenPopup must be called at the same ID-stack depth as OpenPopupOnItemClick/BeginPopup
-        // below (both resolve header.c_str() with no extra PushID active) — inside the PushIDs
-        // above, this would silently open a different, never-checked popup ID.
+        // below (both resolve header.c_str() with no extra PushID active).
         if (moreClicked) ImGui::OpenPopup(header.c_str());
     }
 
-    const float closeT = removable && !removing ? EditorTheme::AnimT(headerId ^ kSectionCloseSalt, barHovered) : 0.0f;
-    if (closeT > 0.0f) {
-        // Right-aligned remove control on the header's line, fading in while the title bar is
-        // hovered (its slot stays reserved; the right-click menu also offers Remove). A quiet
-        // glyph that turns red under the cursor (#156).
+    if (removable && barHovered) {
+        // Right-aligned remove control on the header's line while the title bar is hovered (the
+        // right-click menu also offers Remove). A quiet glyph that turns red under the cursor (#156).
         const float bw = ImGui::GetFrameHeight();
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw - EditorTheme::Px(2.0f));
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, headerBtnY));
         ImGui::PushID(label);
-        if (closeT < 1.0f) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * closeT);
-        bool removeClicked;
-        { EditorSoundEvents::ScopedClickSilence quiet; removeClicked = DangerIconButton(ICON_FA_XMARK, "Remove this component (X while hovered)", ImVec2(bw, 0.0f)); }
-        if (removeClicked) requestRemove();
-        if (closeT < 1.0f) ImGui::PopStyleVar();
+        if (DangerIconButton(ICON_FA_XMARK, "Remove this component", ImVec2(bw, 0.0f))) removedOut = true;
         ImGui::PopID();
     }
 
@@ -4473,37 +3758,12 @@ bool EditorLayer::BeginComponentSection(const char* icon,
     // for its type).
     if (ImGui::BeginPopup(header.c_str())) {
         if (resetOut && ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Reset")) *resetOut = true;
-        if (copyOut && ImGui::MenuItem(ICON_FA_COPY "  Copy Component")) {
-            *copyOut = true;
-            EditorSound::Play(EditorSound::Event::Copy, EditorSound::LastItemScreenX());
-        }
-        // vInspector multi-component clipboard: the Ctrl+click-picked headers, in registry order.
-        if (pickable && !m_InspectorPickedComponents.empty()) {
-            char buf[64];
-            const int n = (int)m_InspectorPickedComponents.size();
-            std::snprintf(buf, sizeof(buf), ICON_FA_LAYER_GROUP "  Copy %d Selected Component%s", n, n == 1 ? "" : "s");
-            if (ImGui::MenuItem(buf)) {
-                m_ComponentClipboard.clear();
-                for (const auto& c : ComponentRegistry::All()) {
-                    if (!m_InspectorPickedComponents.count(c.Meta.Name)) continue;
-                    std::string j = SceneSerializer::ComponentToPresetJson(*world, entity, c.Meta.Name);
-                    if (!j.empty()) m_ComponentClipboard.push_back(std::move(j));
-                }
-                Log::Info("Copied " + std::to_string(m_ComponentClipboard.size()) +
-                          " components - paste them from another object's actions menu.");
-                EditorSound::Play(EditorSound::Event::Copy, EditorSound::LastItemScreenX());
-                m_InspectorPickedComponents.clear();
-            }
-        }
+        if (copyOut && ImGui::MenuItem(ICON_FA_COPY "  Copy Component")) *copyOut = true;
         if (pasteOut) {
             const bool canPaste = m_ComponentClipKind == label;
             if (ImGui::MenuItem(ICON_FA_PASTE "  Paste Component Values", nullptr, false, canPaste))
                 *pasteOut = true;
         }
-        if (flippable && ImGui::MenuItem(flipped ? ICON_FA_ROTATE_LEFT "  Flip Back" : ICON_FA_CODE "  Flip to Raw Fields"))
-            toggleFlip();
-        if (pinnable && ImGui::MenuItem(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open in Window"))
-            OpenPinnedComponent(*world, entity, label);
         if (keepable && ImGui::MenuItem(ICON_FA_THUMBTACK "  Keep Changes After Play", nullptr, kept))
             ToggleKeepAfterPlay(order, label);
         // #178 - Preset assets: save this component's current values, or stamp a saved set back
@@ -4530,8 +3790,8 @@ bool EditorLayer::BeginComponentSection(const char* icon,
                     EditorUI::SetTooltip("No saved presets for this component yet - use Save Preset first.");
             }
         }
-        if ((resetOut || copyOut || pasteOut || savePresetOut || pinnable || keepable) && removable) ImGui::Separator();
-        if (removable && ImGui::MenuItem(ICON_FA_XMARK "  Remove Component", "X")) requestRemove();
+        if ((resetOut || copyOut || pasteOut || savePresetOut || keepable) && removable) ImGui::Separator();
+        if (removable && ImGui::MenuItem(ICON_FA_XMARK "  Remove Component")) removedOut = true;
         if (prefabRevertOut || prefabApplyOut) {
             ImGui::Separator();
             ImGui::TextDisabled("Added on top of the prefab");
@@ -4540,239 +3800,38 @@ bool EditorLayer::BeginComponentSection(const char* icon,
             if (prefabApplyOut && ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Apply to Prefab"))
                 *prefabApplyOut = true;
         }
-        // Tabs & Headers: this component type's header colour and icon, for every object.
-        if (hasMenu) ImGui::Separator();
-        if (ImGui::BeginMenu(ICON_FA_PALETTE "  Header Style")) {
-            auto& ui = Enhancers::UiStyles::Get();
-            const Enhancers::UiStyle* cur = ui.Component(label);
-            Enhancers::UiStyle s = cur ? *cur : Enhancers::UiStyle();
-            ImGui::SetNextItemWidth(EditorTheme::Px(260.0f));
-            if (Enhancers::PaletteColorRow("##headerColor", s.Color)) ui.SetComponent(label, s);
-            if (ImGui::BeginMenu(ICON_FA_ICONS "  Icon")) {
-                static char s_IconSearch[64] = {};
-                std::string pickedIcon = s.Icon;
-                ImGui::SetNextItemWidth(EditorTheme::Px(320.0f));
-                if (Enhancers::IconPickerGrid("##headerIcon", pickedIcon, s_IconSearch, sizeof(s_IconSearch), EditorTheme::Px(260.0f))) {
-                    s.Icon = pickedIcon;
-                    ui.SetComponent(label, s);
-                }
-                ImGui::EndMenu();
-            }
-            if (ImGui::MenuItem(ICON_FA_ERASER "  Clear Style", nullptr, false, cur != nullptr)) ui.SetComponent(label, Enhancers::UiStyle());
-            if (!es.ComponentHeaderColors) ImGui::TextDisabled("Component header colours are off (Preferences).");
-            ImGui::EndMenu();
-        }
         ImGui::EndPopup();
     }
 
-    // Hover-key target: the header now; EndComponentSection widens it to the body.
-    m_CurSection = InspectorHoverSection{label, headerId, removable, objectCtx ? entity : entt::null};
-    m_CurSectionMin = hp;
-    if (barHovered) m_HoverSectionNext = m_CurSection;
-
-    const bool showBody = bodyVisible && (open || animating);
+    const bool showBody = open && !removedOut;
     m_ComponentSectionIsCard = false;
     if (showBody) {
-        // Eased height while opening/closing, shrinking while fading out for removal; otherwise
-        // the body sizes itself (and is measured for the next animation).
-        // Opening and closing ease in and out, and the content fades with the height.
-        const float openE = animating ? (open ? EditorTheme::Ease::InOutCubic(animT) : 1.0f - EditorTheme::Ease::InOutCubic(animT)) : 1.0f;
-        float fixedH = 0.0f;
-        if (animating) fixedH = fullH * openE;
-        if (removing && fullH > 0.0f) fixedH = (animating ? fixedH : fullH) * fold;
-        const bool useFixed = animating || (removing && fullH > 0.0f);
         // The body hangs under its title bar as one card: the Card surface, a hairline edge, the
         // title bar's width, no gap between them.
-        ImGui::SetCursorScreenPos(ImVec2(hp.x + slide, hp.y + hh));
+        ImGui::SetCursorScreenPos(ImVec2(hp.x, hp.y + hh));
         // A component switched off (its Enabled field) dims its body as well as its header.
-        const float bodyAlpha = fade * openE * (disabledComp ? 0.55f : 1.0f);
-        m_CurSectionAlpha = bodyAlpha < 1.0f;
-        if (m_CurSectionAlpha) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * std::max(bodyAlpha, 0.02f));
+        m_CurSectionAlpha = disabledComp;
+        if (m_CurSectionAlpha) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.55f);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::Card);
         ImGui::PushStyleColor(ImGuiCol_Border,  EditorTheme::Hairline);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * m_UIScale, 8.0f * m_UIScale));
-        if (useFixed) {
-            ImGui::BeginChild(label, ImVec2(0.0f, std::max(fixedH, 1.0f)),
-                              ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
-                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        } else {
-            ImGui::BeginChild(label, ImVec2(0.0f, 0.0f),
-                              ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        }
-        m_CurSectionId = headerId;
-        m_CurSectionMeasure = open && !useFixed;
+        ImGui::BeginChild(label, ImVec2(0.0f, 0.0f),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
         m_ComponentSectionIsCard = true;
-        if (layer.Active) layer.BodyDl = ImGui::GetWindowDrawList(); // turned with the header
-        // The flipped card's back face replaces the caller's body: drawn and closed here.
-        if (showBack && world) {
-            DrawComponentBackFace(*world, entity, label);
-            EndComponentSection();
-            return false;
-        }
     } else {
         ImGui::Dummy(ImVec2(0.0f, EditorTheme::Px(1.0f)));
-        EndSectionLayer();
     }
     return showBody; // callers must call EndComponentSection() whenever this returns true
 }
 
 void EditorLayer::EndComponentSection() {
-    // The card body is its own child window, so its draw list turns separately (from its first
-    // vertex: the card surface and hairline are drawn by BeginChild).
-    if (m_SectionLayer.Active && m_SectionLayer.BodyDl) {
-        const SectionLayer& L = m_SectionLayer;
-        Glass::LayerTransform xf;
-        xf.pivot = L.Pivot; xf.scale = L.Scale; xf.translate = L.Translate; xf.alpha = L.Alpha;
-        Glass::ImAnimContext::EndLayer(L.BodyDl, 0, xf);
-        m_SectionLayer.BodyDl = nullptr;
-    }
     ImGui::EndChild();
-    const ImVec2 bodyMax = ImGui::GetItemRectMax();
-    if (m_CurSectionMeasure) {
-        const float h = ImGui::GetItemRectSize().y;
-        if (h > 0.0f) ImGui::GetStateStorage()->SetFloat(m_CurSectionId ^ kSectionHeightSalt, h);
-    }
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(2);
     if (m_CurSectionAlpha) ImGui::PopStyleVar();
     m_CurSectionAlpha = false;
-    m_CurSectionMeasure = false;
     m_ComponentSectionIsCard = false;
-    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(m_CurSectionMin, bodyMax))
-        m_HoverSectionNext = m_CurSection;
     ImGui::Dummy(ImVec2(0.0f, EditorTheme::Px(4.0f)));
-    EndSectionLayer();
-}
-
-// Closes the section's Motion v2 layer: transforms the header's vertices and, while the card is
-// unfolding, measures its natural height and lays it out at the animated height instead (the same
-// correction Glass::EndReveal makes), so the sections below follow it down.
-void EditorLayer::EndSectionLayer() {
-    SectionLayer& L = m_SectionLayer;
-    if (!L.Active) return;
-    L.Active = false;
-    Glass::LayerTransform xf;
-    xf.pivot = L.Pivot; xf.scale = L.Scale; xf.translate = L.Translate; xf.alpha = L.Alpha;
-    Glass::ImAnimContext::EndLayer(L.Dl, L.Vtx, xf);
-    if (L.UnfoldId == 0) return;
-    ImGui::PopClipRect();
-    ImGuiWindow* window = ImGui::GetCurrentWindow();
-    const float natural = window->DC.CursorPos.y - L.Start.y;
-    Glass::Motion().SetAux(L.UnfoldId, natural);
-    const float animH = natural * std::max(L.UnfoldT, 0.0f);
-    window->DC.CursorMaxPos = L.SavedMaxPos;
-    const float sy = ImGui::GetStyle().ItemSpacing.y;
-    window->DC.CursorPos = ImVec2(L.Start.x, L.Start.y + animH - sy);
-    window->DC.IsSameLine = false;
-    ImGui::ItemSize(ImVec2(0.0f, 0.0f));
-    L.UnfoldId = 0;
-}
-
-namespace {
-// A reflected field's raw value as text, for the card's back face.
-std::string RawFieldValue(const ReflectField& f, void* p) {
-    char buf[160];
-    switch (f.Type) {
-        case ReflectFieldType::Bool:  return *static_cast<bool*>(p) ? "true" : "false";
-        case ReflectFieldType::Int:   std::snprintf(buf, sizeof(buf), "%d", *static_cast<int*>(p)); return buf;
-        case ReflectFieldType::Enum: {
-            const int v = *static_cast<int*>(p);
-            std::snprintf(buf, sizeof(buf), "%d  %s", v, ReflectEnumLabel(f, v));
-            return buf;
-        }
-        case ReflectFieldType::Float: std::snprintf(buf, sizeof(buf), "%.9g", *static_cast<float*>(p)); return buf;
-        case ReflectFieldType::Vec3:
-        case ReflectFieldType::Color: {
-            const glm::vec3& v = *static_cast<glm::vec3*>(p);
-            std::snprintf(buf, sizeof(buf), "%.9g, %.9g, %.9g", v.x, v.y, v.z);
-            return buf;
-        }
-        case ReflectFieldType::String:
-        case ReflectFieldType::AssetRef: return "\"" + *static_cast<std::string*>(p) + "\"";
-    }
-    return {};
-}
-
-const char* RawFieldType(ReflectFieldType t) {
-    switch (t) {
-        case ReflectFieldType::Bool: return "bool";
-        case ReflectFieldType::Int: return "int";
-        case ReflectFieldType::Float: return "float";
-        case ReflectFieldType::Vec3: return "vec3";
-        case ReflectFieldType::String: return "string";
-        case ReflectFieldType::Color: return "color";
-        case ReflectFieldType::Enum: return "enum";
-        case ReflectFieldType::AssetRef: return "asset";
-    }
-    return "?";
-}
-} // namespace
-
-void EditorLayer::DrawComponentBackFace(World& world, entt::entity entity, const char* label) {
-    namespace T = EditorTheme;
-    if (!world.Registry.valid(entity)) return;
-    EditorUIPrimitives::SectionHeader("Raw fields");
-    T::PushMonoSmall();
-    auto row = [](const char* key, const char* type, const std::string& value, const char* flags) {
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(key);
-        if (flags && *flags) { ImGui::SameLine(); ImGui::TextColored(T::Dim, "%s", flags); }
-        ImGui::TableNextColumn();
-        ImGui::TextColored(T::Dim, "%s", type);
-        ImGui::TableNextColumn();
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(T::Secondary, "%s", value.c_str());
-        ImGui::PopTextWrapPos();
-    };
-    const ImGuiTableFlags tf = ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
-    const RegisteredComponent* rc = RegisteredByName(label);
-    if (rc && rc->Has(world.Registry, entity)) {
-        void* c = rc->Get(world.Registry, entity);
-        if (ImGui::BeginTable("##rawFields", 3, tf)) {
-            ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-            ImGui::TableSetupColumn("type", ImGuiTableColumnFlags_WidthFixed);
-            ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-            for (const ReflectField& f : rc->Meta.Fields) {
-                // Every field, the ones the Inspector hides included; their flags say why.
-                std::string flags;
-                if (f.EditorHidden) flags += " hidden";
-                if (f.ReadOnly) flags += " ro";
-                if (f.NonSerialized) flags += " transient";
-                row(ReflectFieldKey(f), RawFieldType(f.Type), f.Address ? RawFieldValue(f, f.Address(c)) : std::string("?"), flags.c_str());
-            }
-            ImGui::EndTable();
-        }
-        if (rc->Meta.GenericSerialize) {
-            std::string j = SceneSerializer::ComponentToPresetJson(world, entity, label);
-            const nlohmann::json parsed = nlohmann::json::parse(j, nullptr, false);
-            if (!parsed.is_discarded()) j = parsed.dump(2);
-            if (!j.empty()) {
-                ImGui::Spacing();
-                ImGui::TextColored(T::Dim, "serialized");
-                ImGui::PushTextWrapPos(0.0f);
-                ImGui::TextColored(T::Secondary, "%s", j.c_str());
-                ImGui::PopTextWrapPos();
-            }
-        }
-    } else if (const auto* tc = world.Registry.try_get<TransformComponent>(entity); tc && std::strcmp(label, "Transform") == 0) {
-        if (ImGui::BeginTable("##rawFields", 3, tf)) {
-            ImGui::TableSetupColumn("key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-            ImGui::TableSetupColumn("type", ImGuiTableColumnFlags_WidthFixed);
-            ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-            char buf[160];
-            std::snprintf(buf, sizeof(buf), "%.9g, %.9g, %.9g", tc->Position.x, tc->Position.y, tc->Position.z);
-            row("position", "vec3", buf, nullptr);
-            std::snprintf(buf, sizeof(buf), "w %.9g, x %.9g, y %.9g, z %.9g", tc->Rotation.w, tc->Rotation.x, tc->Rotation.y, tc->Rotation.z);
-            row("rotation", "quat", buf, nullptr);
-            std::snprintf(buf, sizeof(buf), "%.9g, %.9g, %.9g", tc->Scale.x, tc->Scale.y, tc->Scale.z);
-            row("scale", "vec3", buf, nullptr);
-            std::snprintf(buf, sizeof(buf), "%.9g, %.9g, %.9g", tc->EulerHint.x, tc->EulerHint.y, tc->EulerHint.z);
-            row("eulerHint", "vec3", buf, " transient");
-            ImGui::EndTable();
-        }
-    }
-    T::PopFont();
 }
 
 namespace {
@@ -4800,7 +3859,7 @@ void EditorLayer::PrefabFieldMenu(World& world, entt::entity entity, const char*
     if (ImGui::MenuItem(ICON_FA_ARROW_ROTATE_LEFT "  Revert to Prefab")) {
         PushUndo(world, "Revert to Prefab");
         if (m_AssetsPtr)
-            SceneSerializer::RevertPrefabField(world, *m_AssetsPtr, entity, component, field);
+            SceneSerializer::RevertPrefabField(world, entity, component, field);
     }
     if (ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Apply to Prefab")) {
         PushUndo(world, "Apply to Prefab"); // one step with the .prefab write, which the file journal joins
@@ -4832,7 +3891,7 @@ void EditorLayer::PrefabFieldMenuMulti(World& world, const std::vector<entt::ent
         if (m_AssetsPtr)
             for (entt::entity e : sel)
                 if (SceneSerializer::IsPrefabFieldOverridden(world, e, component, field))
-                    SceneSerializer::RevertPrefabField(world, *m_AssetsPtr, e, component, field);
+                    SceneSerializer::RevertPrefabField(world, e, component, field);
     }
     if (ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Apply to Prefab")) {
         PushUndo(world, "Apply to Prefab");
@@ -4885,50 +3944,6 @@ void EditorLayer::DrawParticleSystemExtra(World& world, entt::entity entity, Ref
     if(ImGui::Button("Emit Burst"))EmitParticleBurst(world,entity,std::max(1,ps->BurstCount));
     nextButton("Clear");if(ImGui::Button("Clear"))ps->Live.clear();
     ImGui::TextDisabled("%zu / %d particles",ps->Live.size(),ps->MaxParticles);
-    // A narrow Inspector cut the header's title off mid-word at the right edge: when the full
-    // title doesn't fit beside the arrow, it shortens to "Curves" (same id, so the open state
-    // carries over) and the full title moves to the tooltip.
-    const char* curvesTitle="Lifetime & Emission Curves";
-    const float curvesNeed=ImGui::GetFontSize()+ImGui::GetStyle().FramePadding.x*4.0f+ImGui::CalcTextSize(curvesTitle).x;
-    const bool curvesFit=ImGui::GetContentRegionAvail().x>=curvesNeed;
-    const bool curvesOpen=ImGui::CollapsingHeader(curvesFit?"Lifetime & Emission Curves###ParticleCurves":"Curves###ParticleCurves");
-    if(!curvesFit && ImGui::IsItemHovered())EditorUI::SetTooltip("%s",curvesTitle);
-    if(curvesOpen) {
-        if(ps->EditorCurveIdentity.empty()) {
-            PushUndo(world,"Initialize Particle Curves");ps->EditorCurveIdentity=AssetGuid::Generate().ToString();
-        }
-        const std::string identity=ps->EditorCurveIdentity;
-        const auto* orderComponent=registry.try_get<OrderComponent>(entity);
-        const int order=orderComponent?orderComponent->Value:-1;
-        const std::string ownerScene=m_CurrentScenePath,ownerPrefab=m_PrefabModePath;
-        const std::pair<const char*,std::string ParticleSystemComponent::*> fields[]={
-            {"Size over life",&ParticleSystemComponent::SizeCurve},
-            {"Alpha over life",&ParticleSystemComponent::AlphaCurve},
-            {"Speed over life",&ParticleSystemComponent::SpeedCurve},
-            {"Emission over cycle",&ParticleSystemComponent::EmissionCurve}};
-        for(const auto& field:fields) {
-            Curve curve=Curve::Constant(1);Curve::FromJson(nlohmann::json::parse(ps->*field.second,nullptr,false),curve);
-            CurveEditor::Options options;options.Title=field.first;
-            ImGui::TextUnformatted(field.first);
-            const auto member=field.second;
-            auto valid=[this,&world,order,identity,ownerScene,ownerPrefab]()->ParticleSystemComponent* {
-                if(m_CurrentScenePath!=ownerScene||m_PrefabModePath!=ownerPrefab)return nullptr;
-                for(auto [e,p,o]:world.Registry.view<ParticleSystemComponent,OrderComponent>().each())
-                    if(o.Value==order && p.EditorCurveIdentity==identity)return &p;
-                return nullptr;
-            };
-            CurveEditor::DrawBound(field.first,curve,{0,50},options,
-                "Particles "+identity+" "+std::to_string(order)+" - "+field.first,
-                [valid,member](Curve& c,std::string& error) {
-                    auto* p=valid();if(!p){error="This emitter was removed or its scene was replaced.";return false;}
-                    return Curve::FromJson(nlohmann::json::parse(p->*member,nullptr,false),c);
-                },
-                [this,&world,valid,member](const Curve& c,std::string& error) {
-                    auto* p=valid();if(!p){error="This emitter was removed or its scene was replaced.";return false;}
-                    PushUndo(world,"Edit Particle Curve");p->*member=c.ToJson(false).dump();return true;
-                });
-        }
-    }
 }
 
 // #128 — Unity's "needs a Collider" box: a Rigidbody with no Collider isn't added to the
@@ -4938,87 +3953,6 @@ void EditorLayer::DrawRigidbodyExtra(World& world, entt::entity entity, ReflectE
     if (world.Registry.all_of<ColliderComponent>(entity)) return;
     ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  %s",
                        "No Collider - this Rigidbody won't simulate. Add a Collider.");
-}
-
-// #175 — the Animation component's clip picker (the model's clip names) and an edit-mode
-// preview; the preview is the Mesh Renderer's old runtime-only Play button, now saved as a
-// component that also plays in Play mode.
-void EditorLayer::DrawAnimationExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    auto& registry = world.Registry;
-    if (phase == ReflectExtraPhase::Bottom) { // the Root Motion group: bone picker and live readout
-        if (auto* sa = registry.try_get<SkeletalAnimationComponent>(entity))
-            DrawRootMotionExtra(world, entity, sa->RootMotion, ModelOn(registry, entity));
-        return;
-    }
-    auto* anim = registry.try_get<SkeletalAnimationComponent>(entity);
-    const auto* rc = registry.try_get<RenderableComponent>(entity);
-    Model* model = rc ? rc->ModelRef.get() : nullptr;
-    if (!anim || !m_AssetsPtr) return;
-    AssetLibrary& assets = *m_AssetsPtr;
-    if (!model) {
-        ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  %s",
-                           "Needs a Mesh Renderer with a rigged model.");
-        return;
-    }
-    PropertyLabel("Clip", "Which clip to play: one of this model's own, or a clip from another model file\n"
-                          "with the same skeleton (e.g. a Mixamo animation exported without skin).\n"
-                          "Empty = the model's first clip.");
-    const int resolved = ResolveAnimationClip(*model, anim->Clip, assets);
-    const std::string preview = anim->Clip.empty()
-        ? (model->OwnAnimationCount() > 0 ? model->AnimationName(0) + " (first)" : std::string("(none)"))
-        : (resolved >= 0 ? model->AnimationName(resolved) : anim->Clip);
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##animclip", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
-        static char filter[128] = "";
-        ClipFilterBox(filter, sizeof filter);
-        auto pick = [&](const std::string& ref, const std::string& label, float seconds) {
-            if (!ClipFilterMatch(filter, label + " " + ref)) return;
-            char text[256];
-            std::snprintf(text, sizeof(text), "%s  (%.2fs)", label.c_str(), seconds);
-            if (ImGui::Selectable(text, ref == anim->Clip)) {
-                PushUndo(world, "Set Animation Clip");
-                anim->Clip = ref;
-            }
-        };
-        for (int i = 0; i < model->OwnAnimationCount(); ++i)
-            pick(model->AnimationName(i), model->AnimationName(i), model->AnimationLength(i));
-        // Clips in other model files of the project that animate this skeleton (#175).
-        bool header = false;
-        for (const auto& src : assets.Models()) {
-            if (!src || src->Path() == model->Path() || src->OwnAnimationCount() == 0) continue;
-            for (int j = 0; j < src->OwnAnimationCount(); ++j) {
-                const std::string ref = AnimationClipRef(*src, j);
-                const int idx = ResolveAnimationClip(*model, ref, assets); // attaches if compatible
-                if (idx < 0) continue;
-                if (!header) { EditorUIPrimitives::SectionHeader("From other files"); header = true; }
-                pick(ref, model->AnimationName(idx), model->AnimationLength(idx));
-            }
-        }
-        // Animation files no scene has loaded yet (e.g. an imported pack).
-        std::string file = anim->Clip;
-        if (ProjectClipFileList(filter, file) && file != anim->Clip) {
-            PushUndo(world, "Set Animation Clip");
-            anim->Clip = file;
-        }
-        ImGui::EndCombo();
-    }
-    if (resolved < 0 && !anim->Clip.empty())
-        ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  '%s' isn't a clip this model can play; the first clip plays.", anim->Clip.c_str());
-    if (!m_InPlayMode) {
-        PropertyLabel("Preview", "Plays the clip in the Scene view while editing (not saved).");
-        const bool previewing = model->IsPlayingAnimation();
-        if (EditorUIPrimitives::SecondaryButton(previewing ? ICON_FA_STOP "  Stop" : ICON_FA_PLAY "  Play")) {
-            if (previewing) model->StopAnimation();
-            else {
-                // With root motion on, preview in place: the object doesn't move in edit mode.
-                RootMotionSettings rms;
-                rms.Rotation = anim->RootMotion.Rotation;
-                rms.Vertical = anim->RootMotion.Vertical;
-                model->SetRootMotion(anim->RootMotion.Mode != 0 ? model->FindRootMotionNode(anim->RootMotion.Bone) : -1, rms);
-                model->PlayAnimation(resolved < 0 ? 0 : resolved, 0.0f, (AnimationWrapMode)std::clamp(anim->WrapMode, 0, 3), anim->Speed);
-            }
-        }
-    }
 }
 
 // #175 Part B: the controller picker and editor up top; the Root Motion group's extras below.
@@ -5227,23 +4161,6 @@ void EditorLayer::DrawIKRigExtra(World& world, entt::entity entity, ReflectExtra
     }
 }
 
-void EditorLayer::DrawCameraExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Bottom) return;
-    auto& registry = world.Registry;
-    auto* cam = registry.try_get<CameraComponent>(entity);
-    if (!cam) return;
-    // Keep Far strictly beyond Near — the reflected field clamps can't express a cross-field
-    // relation, and a degenerate range renders nothing.
-    if (cam->FarPlane <= cam->NearPlane) cam->FarPlane = cam->NearPlane + 1.0f;
-
-    ImGui::Spacing();
-    if (EditorUIPrimitives::SecondaryButton(ICON_FA_VIDEO "  Align to View", ImVec2(-FLT_MIN, 0.0f)) && m_EditorCameraPtr) {
-        AlignCameraToView(world, entity, *m_EditorCameraPtr); // world pose -> the camera's parent frame
-    }
-    if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("Snap this camera to the editor viewport's current position, aim and FOV.");
-}
-
 void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
     auto& registry = world.Registry;
     auto* light = registry.try_get<LightComponent>(entity);
@@ -5298,7 +4215,7 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
     }
 
     if (phase == ReflectExtraPhase::Top) {
-        // Colour: a raw swatch (+ eyedropper), or a Kelvin bar when ColorTempK > 0 (the
+        // Colour: a raw swatch, or a Kelvin bar when ColorTempK > 0 (the
         // swatch is then driven, not authored). The K / RGB button flips between the two.
         // Ported verbatim from the old hand-coded Light section; sits above the reflected
         // Type field is not possible, so it leads the section body instead.
@@ -5332,17 +4249,14 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
             // margin in that context. GetWindowContentRegionMax().x is the anchor
             // BeginComponentSection's own right-aligned "..."/remove buttons already use
             // successfully in this exact child (confirmed live, they render fine) — anchor the
-            // eyedropper and K to that instead of trusting the child to honour a negative
+            // K button to that instead of trusting the child to honour a negative
             // SetNextItemWidth budget.
             const ImGuiStyle& lcStyle = ImGui::GetStyle();
-            const float eyedropW = ImGui::CalcTextSize(ICON_FA_EYE_DROPPER).x; // SmallButton: zero frame padding
             const float kBtnW = ImGui::CalcTextSize("K").x + lcStyle.FramePadding.x * 2.0f;
             const float contentRight = ImGui::GetWindowContentRegionMax().x;
             const float kBtnX = contentRight - kBtnW;
-            const float eyedropX = kBtnX - lcStyle.ItemSpacing.x - eyedropW;
-            const float colorEditRight = eyedropX - 4.0f; // EyedropperButton's own SameLine gap
-            const float colorEditW = colorEditRight - ImGui::GetCursorPosX();
-            // At the default Inspector width the swatch, eyedropper and K leave the hex text a
+            const float colorEditW = kBtnX - lcStyle.ItemSpacing.x - ImGui::GetCursorPosX();
+            // At the default Inspector width the swatch and K leave the hex text a
             // ~28px sliver ("#I"). Below what "#RRGGBB" needs, show the swatch alone; its
             // picker popup still takes hex.
             const float hexNeedW = ImGui::CalcTextSize("#DDDDDD").x + lcStyle.FramePadding.x * 2.0f +
@@ -5351,7 +4265,6 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
             EditorUI::ColorEditLinear("##LightColor", &light->Color.x,
                                       ImGuiColorEditFlags_DisplayHex | (colorEditW < hexNeedW ? ImGuiColorEditFlags_NoInputs : 0));
             if (ImGui::IsItemActivated()) PushUndo(world, "Edit Light");
-            EyedropperButton(this, world, &light->Color);
             ImGui::SameLine(kBtnX);
             if (ActionButton("K##LightKelvinOn", "Drive the color from a temperature (Kelvin)")) { // #19
                 PushUndo(world, "Edit Light");
@@ -5375,15 +4288,6 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
     }
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Move the light straight down onto the nearest mesh surface below it.");
-}
-
-void EditorLayer::DrawAudioSourceExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Bottom) return;
-    auto& registry = world.Registry;
-    auto* audio = registry.try_get<AudioSourceComponent>(entity);
-    if (!audio || audio->SoundPath.empty()) return;
-    if (ActionButton(ICON_FA_PLAY "  Preview", "Play the clip once, right now, to check how it sounds"))
-        AudioEngine::Play(audio->SoundPath);
 }
 
 // Collider moved onto reflection (Phase 4 / #6 item 1): Shape/Is Trigger/Center/Bounciness/
@@ -5530,80 +4434,10 @@ void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectEx
     }
 }
 
-// Joint moved onto reflection (Phase 4 / #6 item 1): Type/Anchor/Break Force/Break Torque come
-// from the generic fields above. ConnectedOrder needs a custom entity picker; Axis and the
-// Use Limit block are only meaningful for a subset of Type values that VisibleIfField can't
-// express (see ComponentRegistry.cpp's registration comment) — all hand-coded here together,
-// in their original visual grouping.
-void EditorLayer::DrawJointExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Bottom) return;
-    auto& registry = world.Registry;
-    auto* joint = registry.try_get<JointComponent>(entity);
-    if (!joint) return;
-
-    PropertyLabel("Connected", "The other end. 'World' anchors to a fixed point in space.");
-    // The target's name through the order -> entity map (a walk over every entity each frame cost ~0.6 ms on the Forest).
-    std::string preview = joint->ConnectedOrder < 0 ? "World" : ("order " + std::to_string(joint->ConnectedOrder));
-    if (const entt::entity target = FindEntityByOrder(world, joint->ConnectedOrder); target != entt::null)
-        if (const auto* nm = registry.try_get<const NameComponent>(target); nm && !nm->Name.empty()) preview = nm->Name;
-    if (ImGui::BeginCombo("##JointConnected", preview.c_str())) {
-        if (ImGui::Selectable("World", joint->ConnectedOrder < 0)) {
-            PushUndo(world, "Set Joint Target"); joint->ConnectedOrder = -1;
-        }
-        // Rows built once per open, only the visible ones submitted (every entity's label each frame: ~46 ms on the Forest).
-        if (ImGui::IsWindowAppearing()) {
-            m_JointTargetChoices.clear();
-            for (auto oe : registry.view<const NameComponent, const OrderComponent>()) {
-                if (oe == entity) continue;
-                const int ord = registry.get<const OrderComponent>(oe).Value;
-                const std::string& nm = registry.get<const NameComponent>(oe).Name;
-                std::string lbl = (nm.empty() ? ("Entity " + std::to_string(ord)) : nm);
-                lbl += "##" + std::to_string(ord); // same-named objects are distinct items
-                m_JointTargetChoices.emplace_back(ord, std::move(lbl));
-            }
-        }
-        ImGuiListClipper clipper;
-        clipper.Begin((int)m_JointTargetChoices.size());
-        while (clipper.Step())
-            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
-                const auto& [ord, lbl] = m_JointTargetChoices[(size_t)i];
-                if (ImGui::Selectable(lbl.c_str(), ord == joint->ConnectedOrder)) {
-                    PushUndo(world, "Set Joint Target"); joint->ConnectedOrder = ord;
-                }
-            }
-        ImGui::EndCombo();
-    }
-
-    bool jRowActive = false, jRowCommitted = false;
-    if (joint->Kind == JointComponent::Type::Hinge || joint->Kind == JointComponent::Type::Slider) {
-        DrawVec3Row("Axis", joint->Axis, 0.02f, 0.0f, 0.0f, jRowActive, jRowCommitted,
-            "Hinge rotation / slider travel axis, this object's local space.");
-        if (jRowActive) StageUndo(world);
-        if (jRowCommitted) CommitStagedUndo(world, "Set Joint Axis");
-    }
-
-    if (joint->Kind == JointComponent::Type::Hinge || joint->Kind == JointComponent::Type::Slider ||
-        joint->Kind == JointComponent::Type::Distance) {
-        bool ul = joint->UseLimit;
-        PropertyLabel("Use Limit", "Hinge: degrees about Axis. Slider: units along Axis. Distance: min/max separation.");
-        if (EditorUIPrimitives::Checkbox("##JointUseLimit", &ul)) { PushUndo(world, "Toggle Joint Limit"); joint->UseLimit = ul; }
-        if (joint->UseLimit) {
-            PropertyLabel("Limit Lower", nullptr);
-            ImGui::DragFloat("##JointLimLo", &joint->LimitLower, 0.5f, -1000.0f, 1000.0f, "%.1f");
-            if (ImGui::IsItemActivated()) StageUndo(world);
-            if (ImGui::IsItemDeactivatedAfterEdit()) CommitStagedUndo(world, "Edit Joint Limit");
-            PropertyLabel("Limit Upper", nullptr);
-            ImGui::DragFloat("##JointLimHi", &joint->LimitUpper, 0.5f, -1000.0f, 1000.0f, "%.1f");
-            if (ImGui::IsItemActivated()) StageUndo(world);
-            if (ImGui::IsItemDeactivatedAfterEdit()) CommitStagedUndo(world, "Edit Joint Limit");
-        }
-    }
-}
-
 // #302: custom, editor-only controls a reflection-registered component wants inside its generic
 // Inspector section. Reflection covers the data (fields, serialization, Add/Remove, multi-edit);
-// anything that needs editor state the game module can't see (the editor camera for Camera, the
-// eyedropper / Kelvin bar / viewport actions for Light) lives in the handlers above. Keyed by
+// anything that needs editor state the game module can't see (the Kelvin bar / viewport actions
+// for Light) lives in the handlers above. Keyed by
 // ReflectComponent::Name; `phase` is Top (before the generic fields) or Bottom (after). A name
 // that isn't a registered component is reported once (a rename would otherwise drop its extras).
 template <class Fn>
@@ -5622,19 +4456,14 @@ void EditorLayer::DrawReflectedComponentExtra(const char* componentName, World& 
     static const std::unordered_map<std::string_view, ExtraFn> kExtras = {
         {"Particle System", &EditorLayer::DrawParticleSystemExtra},
         {"Rigidbody", &EditorLayer::DrawRigidbodyExtra},
-        {"Animation", &EditorLayer::DrawAnimationExtra},
         {"Animator Controller", &EditorLayer::DrawAnimatorComponentExtra},
         {"Character Outfit", &EditorLayer::DrawCharacterOutfitExtra},
         {"Reflection Probe", &EditorLayer::DrawReflectionProbeExtra},
-        {"Decal", &EditorLayer::DrawDecalComponentExtra}, // EditorLayer_Decals.cpp
         {"First Person Body", &EditorLayer::DrawFirstPersonBodyExtra},
         {"First Person Controller", &EditorLayer::DrawFirstPersonControllerExtra},
         {"IK Rig", &EditorLayer::DrawIKRigExtra},
-        {"Camera", &EditorLayer::DrawCameraExtra},
         {"Light", &EditorLayer::DrawLightExtra},
-        {"Audio Source", &EditorLayer::DrawAudioSourceExtra},
         {"Collider", &EditorLayer::DrawColliderExtra},
-        {"Joint", &EditorLayer::DrawJointExtra},
     };
     static const bool s_Checked = (CheckExtraNames(kExtras, "Inspector extras"), true);
     (void)s_Checked;
@@ -5724,7 +4553,6 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
         m_AddComponentFilterFocus = true;
         ImGui::OpenPopup("##AddComponentPopup");
     }
-    m_AddComponentButtonY = ImGui::GetItemRectMin().y; // where a new card unfolds from (Motion v2)
     if (!ImGui::BeginPopup("##AddComponentPopup")) return;
 
     // Type-to-filter (#236). Focused on open; Esc clears it before it closes the popup.
@@ -5744,16 +4572,12 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
         if (ImGui::MenuItem(text.c_str(), nullptr, false, !alreadyHas)) {
             PushUndo(world, std::string("Add ") + label);
             add();
-            // Motion v2: its card unfolds out of the button next frame (BeginComponentSection).
-            m_UnfoldComponent = label;
-            m_UnfoldEntity = entity;
-            m_UnfoldStarted = false;
         }
     };
     // Category headings are noise once a filter narrows the list to a handful of rows.
     auto section = [&](const char* title) { if (filter.empty()) EditorUIPrimitives::SectionHeader(title); };
     // #302: reflection-registered components slot into these same headings via
-    // ReflectComponent::Category — so e.g. Camera lists under "Rendering", not "Scripts".
+    // ReflectComponent::Category — so e.g. Light lists under "Rendering", not "Scripts".
     // GenericInspector == false components (Mesh Renderer) keep their own hand-coded entry below.
     auto anyReflectedIn = [&](const char* cat) {
         for (const auto& rc : ComponentRegistry::All())
@@ -5781,19 +4605,13 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
             if (!mesh) mesh = assets.CreatePrimitive("cube");
             registry.emplace<RenderableComponent>(entity, std::move(mesh));
         });
-    reflectedFor("Rendering"); // Camera (#302 Wave 1a), Light (#302 Wave 2b)
+    reflectedFor("Rendering"); // Light (#302 Wave 2b)
 
     section("Physics");
-    reflectedFor("Physics"); // Rigidbody, Collider and Joint (#6 item 1) all list here now
-
-    if (anyReflectedIn("Audio")) {
-        section("Audio");
-        reflectedFor("Audio"); // Audio Source (#302 Wave 3)
-    }
+    reflectedFor("Physics"); // Rigidbody and Collider (#6 item 1) list here
 
     // #184: reflection-registered components. Adding one to ComponentRegistry puts it here with
-    // no edit to this menu. Animator used to be its own hand-coded "Motion" entry here; now it's
-    // just another entry in this list, same as Transform Controller and Spin.
+    // no edit to this menu.
     if (anyReflectedIn("Scripts")) {
         section("Scripts");
         reflectedFor("Scripts");
@@ -5995,7 +4813,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 PushUndo(world, "Change Material Shader");
                 slot->SetShader(shaderSelection, assets);
             }
-            DrawMaterialProperties(world, assets, mats, matAssets, slot->Shader.get(), sceneEdits);
+            DrawMaterialProperties(assets, mats, matAssets, slot->Shader.get(), sceneEdits);
             ImGui::PopID();
         }
 
@@ -6150,5 +4968,5 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
         for (auto* material : matAssets) material->SetShader(shaderSelection, assets);
         mixedShaders = false;
     }
-    DrawMaterialProperties(world, assets, mats, matAssets, mixedShaders ? nullptr : matAssets.front()->Shader.get(), sceneEdits);
+    DrawMaterialProperties(assets, mats, matAssets, mixedShaders ? nullptr : matAssets.front()->Shader.get(), sceneEdits);
 }

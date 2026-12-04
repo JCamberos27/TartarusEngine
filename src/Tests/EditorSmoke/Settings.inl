@@ -5,9 +5,8 @@
 // groups is opened from its sidebar entry and shot, and one setting on each is changed through
 // its widget, checked to persist, and changed back. THIS MACHINE writes editor_prefs.json (in the
 // scratch user folder); THIS PROJECT writes the repo's project/settings.json and layers.json, so
-// those tests also put the files back byte for byte when they finish. Build is only shot: its
-// Build / Build and Run buttons are never clicked. Opening the window from the menus and
-// shortcuts is covered by the Menus and Panels suites.
+// those tests also put the files back byte for byte when they finish. Opening the window from the
+// menus and shortcuts is covered by the Menus and Panels suites.
 
 } // namespace
 #include "ProjectSettings.h"
@@ -16,7 +15,6 @@
 struct EditorSmokeAccess_Settings {
     static float UiScale(EditorLayer& e) { return e.m_UIScale; }
     static float UiScaleAtStartup(EditorLayer& e) { return e.m_UIScaleOverrideAtStartup; }
-    static int PendingTheme(EditorLayer& e) { return e.m_PendingThemeId; }
 };
 namespace {
 namespace smoke_settings {
@@ -27,9 +25,9 @@ using SA = EditorSmokeAccess_Settings;
 const char* const kMachineCats[] = {
     ICON_FA_UNIVERSAL_ACCESS "  General", ICON_FA_CAMERA "  Viewport", ICON_FA_TABLE_CELLS "  Grid & Snapping",
     ICON_FA_CLOCK "  Auto-Save", ICON_FA_GAUGE_HIGH "  Performance", ICON_FA_KEYBOARD "  Shortcuts",
-    ICON_FA_WAND_MAGIC_SPARKLES "  Editor Enhancers", ICON_FA_VOLUME_HIGH "  Sounds", ICON_FA_CIRCLE_INFO "  About",
+    ICON_FA_CIRCLE_INFO "  About",
 };
-const char* const kProjectCats[] = {ICON_FA_PERSON_FALLING_BURST "  Physics", ICON_FA_TAGS "  Tags & Layers", ICON_FA_HAMMER "  Build"};
+const char* const kProjectCats[] = {ICON_FA_PERSON_FALLING_BURST "  Physics", ICON_FA_TAGS "  Tags & Layers"};
 
 bool OnCategory(Ctx& c, bool project, int i) {
     return A::ShowSettings(c.E) && A::SettingsIsProject(c.E) == project &&
@@ -189,16 +187,21 @@ Steps CtrlClickType(Query q, const char* text) {
     return {Click(std::move(q), ImGuiMod_Ctrl), Wait(2), TypeText(text), Wait(1), Key(ImGuiKey_Enter), Wait(3)};
 }
 
-const char* const kThemes[] = {"Tartarus", "Black Glass"};
-Steps PickTheme(int id) {
+// The Performance page's MSAA combo set to a level it isn't on (one undo step), then undone.
+Steps MsaaChangeUndone() {
+    // Its own string, not g_Text: a caller may hold a path there (the clip-trim test's model).
+    auto level = std::make_shared<std::string>();
+    auto pick = [level] { Query q; q.Root = "##Combo"; q.Pred = [level](const UiItem& it) { return it.Label == *level; }; return q; };
     return {
-        Click(ByExact("##Editor theme", "###Settings")),
-        Until("theme list open", [](Ctx&) { return Find(ComboItem("Black Glass")) != nullptr; }), Wait(1),
-        Click(ComboItem(kThemes[id])),
-        Until(std::string(kThemes[id]) + " applied", [id](Ctx& c) {
-            return SA::PendingTheme(c.E) < 0 && EditorSettings::Get().EditorThemeId == id;
-        }),
-        Wait(5),
+        Do("note MSAA", [](Ctx& c) { g_Number = (double)c.W.Render.MsaaSamples; g_Vec.x = (float)X::UndoDepth(c.E); }),
+        InspReveal(ByExact("##MSAA", "###Settings")), Click(ByExact("##MSAA", "###Settings")),
+        Until("MSAA list open", [](Ctx&) { return Find(ComboItem("8x")) != nullptr; }), Wait(1),
+        Do("pick a level that isn't current", [level](Ctx&) { *level = g_Number == 2.0 ? "4x" : "2x"; }),
+        Click(pick()), Wait(3),
+        ExpectTrue("MSAA changed", [](Ctx& c) { return (double)c.W.Render.MsaaSamples != g_Number; }),
+        ExpectTrue("one undo step", [](Ctx& c) { return (float)X::UndoDepth(c.E) == g_Vec.x + 1.0f; }),
+        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
+        Until("undo restores it", [](Ctx& c) { return (double)c.W.Render.MsaaSamples == g_Number; }),
     };
 }
 
@@ -248,7 +251,7 @@ void RegisterSettingsTests() {
 
     // Performance has no prefs checkbox: its first checkbox (Auto exposure) is a scene setting,
     // so it is an undo step; the render resolution combo is the prefs setting here.
-    Add("settings: Performance - Auto exposure undoes; render resolution persists", Cat({
+    Add("settings: Performance - MSAA undoes; render resolution persists", Cat({
         // A material whose folder comes from disk (its .meta has none), loaded before the scene
         // so the undo snapshot carries that folder - which the undo must not write to the .meta.
         {Do("load a material", [](Ctx& c) {
@@ -257,22 +260,15 @@ void RegisterSettingsTests() {
          FreshScene(), Wait(2)},
         OpenCategory(false, 4),
         {Shot("performance", {"###Settings"}),
-         Do("note", [](Ctx& c) {
-             g_Number = c.W.Render.AutoExposure ? 1.0 : 0.0; g_Vec.x = (float)X::UndoDepth(c.E);
-             g_MetaSince = std::filesystem::file_time_type::clock::now();
-         }),
-         Click(ByExact("Auto exposure", "###Settings")), Wait(3),
-         ExpectTrue("auto exposure toggled", [](Ctx& c) { return c.W.Render.AutoExposure != Noted(); }),
-         ExpectTrue("one undo step", [](Ctx& c) { return (float)X::UndoDepth(c.E) == g_Vec.x + 1.0f; }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         Until("undo restores it", [](Ctx& c) { return c.W.Render.AutoExposure == Noted(); }),
-         // An undo re-applies every asset's metadata; that used to rewrite ~90 tracked .meta files.
+         Do("note the time", [](Ctx&) { g_MetaSince = std::filesystem::file_time_type::clock::now(); })},
+        MsaaChangeUndone(),
+        {// An undo re-applies every asset's metadata; that used to rewrite ~90 tracked .meta files.
          Expect("the undo wrote no .meta", [](Ctx&) {
              const std::string m = MetaWrittenSince(g_MetaSince);
              return m.empty() ? std::string() : "wrote " + m;
          }),
          Do("note the resolution", [](Ctx&) { g_Vec.y = (float)EditorSettings::Get().RenderHeight; }),
-         Click(ByExact("##Game render resolution", "###Settings")),
+         InspReveal(ByExact("##Game render resolution", "###Settings")), Click(ByExact("##Game render resolution", "###Settings")),
          Until("resolution list open", [](Ctx&) { return Find(ComboItem("720p")) != nullptr; }), Wait(1),
          Do("pick the one that isn't current", [](Ctx&) { g_Text = g_Vec.y == 720.0f ? "1080p" : "720p"; }),
          Click([] { Query q; q.Root = "##Combo"; q.Pred = [](const UiItem& it) { return it.Label == g_Text; }; return q; }()),
@@ -281,7 +277,7 @@ void RegisterSettingsTests() {
          Until("editor_prefs.json renderHeight", [](Ctx&) {
              return Prefs().value("renderHeight", -1) == EditorSettings::Get().RenderHeight;
          }),
-         Click(ByExact("##Game render resolution", "###Settings")),
+         InspReveal(ByExact("##Game render resolution", "###Settings")), Click(ByExact("##Game render resolution", "###Settings")),
          Until("resolution list open", [](Ctx&) { return Find(ComboItem("Native")) != nullptr; }), Wait(1),
          Do("pick the original", [](Ctx&) {
              const int h = (int)g_Vec.y;
@@ -316,12 +312,8 @@ void RegisterSettingsTests() {
          }),
          FreshScene(), Wait(2)},
         OpenCategory(false, 4),
-        {Do("note", [](Ctx& c) { g_Number = c.W.Render.AutoExposure ? 1.0 : 0.0; }),
-         Click(ByExact("Auto exposure", "###Settings")), Wait(3),
-         ExpectTrue("auto exposure toggled", [](Ctx& c) { return c.W.Render.AutoExposure != Noted(); }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         Until("undo restores it", [](Ctx& c) { return c.W.Render.AutoExposure == Noted(); }),
-         Expect("the undo wrote no .meta", [](Ctx&) {
+        MsaaChangeUndone(),
+        {Expect("the undo wrote no .meta", [](Ctx&) {
              const std::string m = MetaWrittenSince(g_MetaSince);
              return m.empty() ? std::string() : "wrote " + m;
          }),
@@ -422,57 +414,14 @@ void RegisterSettingsTests() {
          CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
     }));
 
-    Add("settings: Editor Enhancers - Hover keys persists", Cat({
-        {FreshScene(), Wait(2)},
-        OpenCategory(false, 6),
-        {Shot("enhancers", {"###Settings"})},
-        TogglePref("Hover keys", "enhancerHoverKeys", [](Ctx&) { return EditorSettings::Get().EnhancerHoverKeys; }),
-        {CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
-    }));
-
-    Add("settings: Sounds - Editor sounds persists", Cat({
-        {FreshScene(), Wait(2)},
-        OpenCategory(false, 7),
-        {Shot("sounds", {"###Settings"})},
-        TogglePref("Editor sounds", "editorSoundsEnabled", [](Ctx&) { return EditorSettings::Get().EditorSoundsEnabled; }),
-        {CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
-    }));
-
     // About has nothing to change (Copy report would overwrite the user's clipboard).
     Add("settings: About shows the version and the system report", Cat({
         {FreshScene(), Wait(2)},
-        OpenCategory(false, 8),
+        OpenCategory(false, 6),
         {ExpectTrue("Copy report is there", [](Ctx&) { return Find(ByLabel("Copy report", "###Settings")) != nullptr; }),
          Shot("about", {"###Settings"}),
          CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
     }));
-
-    // ------------------------------------------------------------------------------ Themes
-    Add("settings: every theme - Black Glass and its options, then back to Tartarus", Cat({
-        {FreshScene(), Wait(2)},
-        OpenCategory(false, 0),
-        {ExpectTrue("starts on Tartarus", [](Ctx&) { return EditorSettings::Get().EditorThemeId == EditorSettings::kTartarusTheme; }),
-         ExpectTrue("no glass options on Tartarus", [](Ctx&) { return Find(SettingsCheck("Frosted blur")) == nullptr; })},
-        PickTheme(EditorSettings::kGlassTheme),
-        {Until("the glass options appear", [](Ctx&) { return Find(SettingsCheck("Frosted blur")) != nullptr; }),
-         Wait(10),
-         Shot("black-glass")},
-        TogglePref("See-through window", "glassSeeThroughWindow", [](Ctx&) { return EditorSettings::Get().GlassSeeThroughWindow; }),
-        TogglePref("Frosted blur", "glassFrostedBlur", [](Ctx&) { return EditorSettings::Get().GlassFrostedBlur; }),
-        TogglePref("Viewport HUDs", "glassViewportHuds", [](Ctx&) { return EditorSettings::Get().GlassViewportHuds; }),
-        {Do("frosted blur off", [](Ctx&) { EditorSettings::Get().GlassFrostedBlur = false; }), Wait(10),
-         Shot("black-glass-no-blur"),
-         Do("frosted blur on", [](Ctx&) { EditorSettings::Get().GlassFrostedBlur = true; EditorSettings::Save(); }), Wait(5)},
-        PickTheme(EditorSettings::kTartarusTheme),
-        {Until("the glass options are gone", [](Ctx&) { return Find(SettingsCheck("Frosted blur")) == nullptr; }),
-         Wait(5),
-         Shot("tartarus"),
-         CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
-    }), [](Ctx& c) {
-        // A failure midway left Black Glass on for every later shot.
-        EditorSettings::Get().GlassFrostedBlur = true;
-        c.E.RequestEditorTheme(EditorSettings::kTartarusTheme);
-    });
 
     // ---------------------------------------------------------------------------- UI scale
     Add("settings: UI scale override by typing, restart warning, Auto resets it", Cat({
@@ -513,7 +462,6 @@ void RegisterSettingsTests() {
          ExpectTrue("search text kept", [](Ctx& c) { return A::SettingsSearch(c.E) == "vsync"; }),
          ExpectTrue("General is filtered out", [](Ctx&) { return Find(ByExact(kMachineCats[0], "###Settings")) == nullptr; }),
          ExpectTrue("Performance is listed", [](Ctx&) { return Find(ByExact(kMachineCats[4], "###Settings")) != nullptr; }),
-         ExpectTrue("Build is listed too (its own VSync)", [](Ctx&) { return Find(ByExact(kProjectCats[2], "###Settings")) != nullptr; }),
          Shot("vsync", {"###Settings"}),
          Key(ImGuiKey_A, ImGuiMod_Ctrl), Key(ImGuiKey_Backspace), Wait(1),
          TypeText("gravity"),
@@ -599,12 +547,4 @@ void RegisterSettingsTests() {
          RestoreProjectFiles(),
          CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
     }), RestoreProjectFilesNow);
-
-    // Shot only: Build and Build and Run are never clicked.
-    Add("settings: Build page (shot only)", Cat({
-        {FreshScene(), Wait(2)},
-        OpenCategory(true, 2),
-        {Shot("build", {"###Settings"}),
-         CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},
-    }));
 }

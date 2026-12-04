@@ -10,7 +10,6 @@
 #include "FirstPersonBodyContract.h"
 #include "FirstPersonAnimation.h"
 #include "Components.h"
-#include "CurveEditor.h"
 #include "AssetLibrary.h"
 #include "Log.h"
 #include "Model.h"
@@ -57,11 +56,9 @@ void DrawLayersTab(AnimCtx& cx) {
     }
     bool addLayer;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // LayerAdd instead of the click
         addLayer = ActionButton(ICON_FA_PLUS " Layer", "Add a layer: a state machine blended over the ones above it");
     }
     if (addLayer) {
-        EditorSound::Play(EditorSound::Event::LayerAdd, EditorSound::LastItemScreenX());
         std::vector<std::string> names;
         for (const auto& Ly : D.Layers) names.push_back(Ly.Name);
         AC::Layer Ly;
@@ -182,9 +179,7 @@ void DrawLayersTab(AnimCtx& cx) {
             changed = true;
         }
         ImGui::SameLine();
-        EditorSoundEvents::ScopedClickSilence quiet; // LayerRemove instead of the click
         if (ActionButton(ICON_FA_TRASH " Delete Layer", "Remove this layer and its states")) {
-            EditorSound::Play(EditorSound::Event::LayerRemove, EditorSound::LastItemScreenX());
             D.Layers.erase(D.Layers.begin() + W.Layer);
             W.Layer = std::max(0, W.Layer - 1);
             W.ClearSelection();
@@ -208,9 +203,7 @@ void DrawLayersTab(AnimCtx& cx) {
         if (n > 0) {
             ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  %d transition%s point%s at a state that no longer exists.",
                                n, n == 1 ? "" : "s", n == 1 ? "s" : "");
-            EditorSoundEvents::ScopedClickSilence quiet; // TransitionBreak instead of the click
             if (ActionButton(ICON_FA_TRASH " Remove them", "They are not drawn in the graph and never fire.")) {
-                EditorSound::Play(EditorSound::Event::TransitionBreak, EditorSound::LastItemScreenX());
                 cur.Transitions.erase(std::remove_if(cur.Transitions.begin(), cur.Transitions.end(), broken), cur.Transitions.end());
                 W.ClearSelection();
                 changed = true;
@@ -273,7 +266,6 @@ void DrawParametersTab(AnimCtx& cx) {
         auto& p = D.Parameters[i];
         ImGui::PushID(i);
         {
-            EditorSoundEvents::ScopedClickSilence quiet; // ParamRemove (or the confirm modal) instead of the click
             if (RemoveButton("Remove this parameter")) remove = i;
         }
         ImGui::SameLine();
@@ -339,7 +331,6 @@ void DrawParametersTab(AnimCtx& cx) {
             }
         }
         D.Parameters.erase(D.Parameters.begin() + index);
-        EditorSound::Play(EditorSound::Event::ParamRemove);
         changed = true;
     };
     static int s_pendingRemove = -1;
@@ -360,7 +351,6 @@ void DrawParametersTab(AnimCtx& cx) {
             ImGui::Spacing();
             bool confirmed;
             {
-                EditorSoundEvents::ScopedClickSilence quiet; // dropParam plays ParamRemove
                 confirmed = EditorUIPrimitives::PrimaryButton("Remove it and those uses");
             }
             if (confirmed) { dropParam(s_pendingRemove); s_pendingRemove = -1; ImGui::CloseCurrentPopup(); }
@@ -374,11 +364,9 @@ void DrawParametersTab(AnimCtx& cx) {
     }
     bool addParam;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // ParamAdd instead of the click
         addParam = ActionButton(ICON_FA_PLUS " Parameter", "Add a parameter game code can set (SetFloat / SetInt / SetBool / SetTrigger)");
     }
     if (addParam) {
-        EditorSound::Play(EditorSound::Event::ParamAdd, EditorSound::LastItemScreenX());
         std::vector<std::string> names;
         for (const auto& p : D.Parameters) names.push_back(p.Name);
         D.Parameters.push_back({UniqueName("Param", names), AC::ParamType::Float, 0.0f});
