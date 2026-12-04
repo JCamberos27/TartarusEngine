@@ -461,7 +461,10 @@ void NpcTest::CombosDrive(Player& player, FirstPersonPresentation& weapon, float
                 if (R.Trace)
                     std::fprintf(R.Trace, "t,window,state,mm_clip,mm_frame,airborne,locked,pose_step_deg,pose_step_bone,chest_x,chest_y,chest_z,"
                                           "gun_x,gun_y,gun_z,gun_deg,handL_x,handL_y,handL_z,handR_x,handR_y,handR_z,gapL,gapR,"
-                                          "fp_handL_x,fp_handL_y,fp_handL_z,gun_eye_x,gun_eye_y,gun_eye_z\n");
+                                          "fp_handL_x,fp_handL_y,fp_handL_z,gun_eye_x,gun_eye_y,gun_eye_z,"
+                                          "clipL_x,clipL_y,clipL_z,clipR_x,clipR_y,clipR_z,clipgunL_x,clipgunL_y,clipgunL_z,"
+                                          "clipgunR_x,clipgunR_y,clipgunR_z,grounded,proc_px,proc_py,proc_pz,proc_rx,proc_ry,proc_rz,"
+                                          "bodymo_px,bodymo_py,bodymo_pz,bodymo_rx,bodymo_ry,bodymo_rz\n");
             }
         } else if (R.PhaseT >= kCbSettleCap) {
             finishCell(true);
@@ -619,13 +622,20 @@ void NpcTest::CombosPose(const World& world, const FirstPersonBody& body, const 
         glm::vec3 chest(0.0f);
         body.BoneWorld(world, "spine_05", chest);
         const float gunDeg = glm::degrees(2.0f * std::acos(std::clamp(std::abs(tf.GunRot.w), 0.0f, 1.0f)));
+        const WeaponProceduralPose& pp = p.ProceduralPose();
         std::fprintf(R.Trace, "%.4f,%d,%s,%s,%u,%d,%d,%.2f,%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,"
-                     "%.4f,%.4f,%.4f\n",
+                     "%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,"
+                     "%.5f,%.5f,%.5f,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.3f,%.3f,%.3f\n",
                      R.InWindow ? R.Fp.Time() - R.FpFrom : R.Fp.Time() - 1e3f, R.InWindow ? 1 : 0, s.State.c_str(), mm.Clip.c_str(), mm.Frame,
                      mm.Airborne ? 1 : 0, mm.Locked ? 1 : 0, mm.PoseStepDeg, mm.PoseStepBone.c_str(), chest.x, chest.y, chest.z,
                      tf.GunPos.x, tf.GunPos.y, tf.GunPos.z, gunDeg, tf.Hand[0].x, tf.Hand[0].y, tf.Hand[0].z, tf.Hand[1].x, tf.Hand[1].y,
                      tf.Hand[1].z, tf.HandGap[0], tf.HandGap[1], s.Hand[0].x, s.Hand[0].y, s.Hand[0].z, tf.GunPosOnEye.x,
-                     tf.GunPosOnEye.y, tf.GunPosOnEye.z);
+                     tf.GunPosOnEye.y, tf.GunPosOnEye.z, tf.HandClip[0].x, tf.HandClip[0].y, tf.HandClip[0].z, tf.HandClip[1].x,
+                     tf.HandClip[1].y, tf.HandClip[1].z, tf.HandClipOnGun[0].x, tf.HandClipOnGun[0].y, tf.HandClipOnGun[0].z,
+                     tf.HandClipOnGun[1].x, tf.HandClipOnGun[1].y, tf.HandClipOnGun[1].z, p.Grounded() ? 1 : 0,
+                     pp.Position.x, pp.Position.y, pp.Position.z, pp.Rotation.x, pp.Rotation.y, pp.Rotation.z,
+                     pp.WorldBodyPosition.x, pp.WorldBodyPosition.y, pp.WorldBodyPosition.z, pp.WorldBodyRotation.x,
+                     pp.WorldBodyRotation.y, pp.WorldBodyRotation.z);
     }
     if (R.Fp.Time() > R.FpFrom && s.Valid) {
         R.SupGripFp = std::max(R.SupGripFp, s.HandGap[0]);

@@ -790,6 +790,12 @@ void TestWeaponJankMeter() {
     bool settled = false;
     for (const WeaponJankEvent& e : slide) settled = settled || (e.What == WeaponJankEvent::Kind::Settle && e.Size > 5.0f && e.State == "Idle");
     CHECK(settled);
+    // The same slide in the air (a jump in place: no planar speed, but the body in flight): not a settle.
+    auto aloft = run([](int i) { const float t = std::clamp((i - 90) / 25.0f, 0.0f, 1.0f); return glm::vec3(0, 0.07f * t * t * (3.0f - 2.0f * t), 0); },
+                     [](WeaponJankFrame& f, int i) { f.Airborne = i >= 70; });
+    bool settledAloft = false;
+    for (const WeaponJankEvent& e : aloft) settledAloft = settledAloft || e.What == WeaponJankEvent::Kind::Settle;
+    CHECK(!settledAloft);
     // The same slide in the reload (not a resting state): the action's own move, nothing.
     auto inAction = run([](int i) { const float t = std::clamp((i - 20) / 25.0f, 0.0f, 1.0f); return glm::vec3(0, 0.07f * t * t * (3.0f - 2.0f * t), 0); }, none);
     CHECK(inAction.empty());
@@ -843,6 +849,47 @@ void TestWeaponJankMeter() {
     CHECK(jog(true, false).first == 0);    // riding the body: none
     const auto injected = jog(true, true); // ... and the injected jump is caught, at its size
     CHECK(injected.first == 1 && injected.second > 0.9f && injected.second < 1.2f);
+
+    // The hands against the clips' own hand, both on the body (the chest's axes): the clips raising the gun to the sights
+    // fast (8 cm in 0.15 s, the hand with it) isn't a pop; the world hand snapping 1 cm off the clips' hand in one frame is.
+    auto raise = [](bool snap) {
+        WeaponJankMeter m;
+        for (int i = 0; i < 60; ++i) {
+            const float t = std::clamp((i - 20) / 9.0f, 0.0f, 1.0f);
+            const glm::vec3 clipHand(0.0f, 0.08f * t * t * (3.0f - 2.0f * t), 0.0f);
+            WeaponJankFrame f;
+            f.Dt = 1.0f / 60.0f;
+            f.State = "Aim";
+            f.HandClip[0] = f.HandClip[1] = clipHand;
+            f.Hand[0] = f.Hand[1] = clipHand;
+            if (snap && i >= 40) f.Hand[0] += glm::vec3(0.01f, 0.0f, 0.0f);
+            m.Push(f);
+        }
+        std::vector<WeaponJankEvent> hands;
+        for (const WeaponJankEvent& e : m.Events())
+            if (e.What == WeaponJankEvent::Kind::HandPop) hands.push_back(e);
+        return hands;
+    };
+    CHECK(raise(false).empty());
+    const auto snapped = raise(true);
+    CHECK(snapped.size() == 1 && snapped[0].Side == 0 && snapped[0].Size > 0.9f && snapped[0].Size < 1.2f);
+    // A swap's fade: the world hand eases over from the old gun (not on the clips' hand) while the clips' hand jumps 30 cm
+    // to the new rig. Not a pop of the world hand: measured against the clips' hand on their gun, which holds still.
+    {
+        WeaponJankMeter m;
+        for (int i = 0; i < 40; ++i) {
+            WeaponJankFrame f;
+            f.Dt = 1.0f / 60.0f;
+            f.State = "Draw";
+            f.HandOnClip[0] = f.HandOnClip[1] = false;
+            f.Hand[0] = f.Hand[1] = glm::vec3(0.002f * i, 0.0f, 0.0f);
+            f.HandClip[0] = f.HandClip[1] = glm::vec3(i >= 20 ? 0.3f : 0.0f, 0.0f, 0.0f);
+            m.Push(f);
+        }
+        bool handPop = false;
+        for (const WeaponJankEvent& e : m.Events()) handPop = handPop || e.What == WeaponJankEvent::Kind::HandPop;
+        CHECK(!handPop);
+    }
 }
 
 // The third-person hold (FirstPersonPresentation::ThirdPersonGunCorrection): each weapon's controller plays an
@@ -1577,15 +1624,25 @@ void TestWeaponProceduralLanding() {
         f.push_back(glm::vec4(p.Rotation.x, p.Position.y, p.CameraKick.x, p.CameraOffset.y));
     };
     for (int i = 0; i < 30; ++i) step();
+    const size_t takeOff = f.size();
     in.Grounded = false; // a 1 m jump: up at 4.5 m/s, down until 5.5 m/s
     for (in.VerticalVelocity = 4.5f; in.VerticalVelocity > -5.5f; in.VerticalVelocity -= 9.81f * in.Dt) step();
     const size_t land = f.size();
     in.Grounded = true;
     in.VerticalVelocity = 0.0f;
     for (int i = 0; i < 90; ++i) step();
-    glm::vec4 worstStep(0.0f), lowest(0.0f);
+    glm::vec4 worstStep(0.0f), lowest(0.0f), worstTakeOff(0.0f), worstTouch(0.0f);
     for (size_t i = land - 1; i + 1 < f.size() && i < land + 20; ++i)
         worstStep = glm::max(worstStep, glm::abs(f[i + 1] - 2.0f * f[i] + f[i - 1])); // the frame's jump off a straight path
+    // The frames right at take-off and touchdown (the in-air lag switching on and off).
+    for (size_t i = takeOff - 1; i <= takeOff + 1; ++i) worstTakeOff = glm::max(worstTakeOff, glm::abs(f[i + 1] - 2.0f * f[i] + f[i - 1]));
+    for (size_t i = land - 1; i <= land + 1; ++i) worstTouch = glm::max(worstTouch, glm::abs(f[i + 1] - 2.0f * f[i] + f[i - 1]));
+    // The in-air lag eased in and out, the kick fed as a raised cosine: no step at take-off or touchdown, and no frame's turn
+    // past the third-person meter's 0.5 degrees (WeaponJankMeter::PopDeg; with the lag switched in one frame and the kick fed
+    // evenly over 0.15 s: about 0.7 at take-off, 0.9 at touchdown, 0.55 at the kick's ends on the world body's gun).
+    CHECK(worstTakeOff.x < 0.15f && worstTakeOff.y < 0.001f);
+    CHECK(worstTouch.x < 0.35f && worstTouch.y < 0.002f);
+    CHECK(worstStep.x < 0.5f);
     for (size_t i = land; i < f.size(); ++i) lowest = glm::min(lowest, f[i]);
     // The worst frame at touchdown (the whole kick in one frame: 2.92 deg, 15.2 mm, 0.94 deg, 26.8 mm) ...
     CHECK(worstStep.x < 1.2f);

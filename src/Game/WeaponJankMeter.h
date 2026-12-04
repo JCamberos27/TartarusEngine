@@ -19,7 +19,8 @@ inline glm::mat4 WeaponJankClipGun(const glm::mat4& clipGunOnEye, const glm::vec
 // the procedural hold adds - the shoulder lock, the chest ride, the free hand's anchor - and flags where that jumps or keeps
 // moving on its own:
 //   Pop     - an acceleration spike (a step, a snap) the clips don't have: the gun, or a hand (its path on the body
-//             against the clips' own hand on their gun: a reach the clips make fast isn't one, a hold snapping is).
+//             against the clips' own hand, both in the chest's axes: a reach or a raise the clips make fast isn't one, a
+//             hold snapping is).
 //   Settle  - the gun still drifting into place well after a state has begun (a move of its own once the clip has ended).
 //   Grip    - a world hand off its grip on the world gun (the arm couldn't reach).
 // Consecutive frames of one kind in one state are one event, at their worst.
@@ -33,13 +34,19 @@ struct WeaponJankFrame {
     bool Recoil = false;         // a shot's kick this frame: its pop is the recoil's (not flagged)
     float SinceShot = 1e3f;      // seconds since a round left: a settle in the recoil's recovery is the recoil's
     float Speed = 0.0f;          // the player's planar speed (m/s): a settle needs the player still ...
+    bool Airborne = false;       // ... and on the ground (a jump in place has no planar speed, but the body is in flight)
     glm::quat View{1.0f, 0.0f, 0.0f, 0.0f}; // ... and the view (the clips' gun rides it: turning, the body turns under it)
     bool Resting = false;        // a held state (idle, walk, aim, sprint): the gun should be still past its start
     glm::vec3 GunPos{0.0f};      // the world gun, the clips' gun taken out (m, the clips' gun frame, riding the body)
     glm::quat GunRot{1.0f, 0.0f, 0.0f, 0.0f};
     glm::vec3 GunPosOnEye{0.0f}; // (traces only) the same against the clips' gun on the first-person eye (no ride: the body's bounce in it)
     glm::vec3 Hand[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};     // each world hand off the chest (the chest's own axes, m)
-    glm::vec3 HandClip[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // ... and the clips' hand on their gun (m)
+    glm::vec3 HandClip[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // ... and the clips' hand on their gun riding the body (the same axes, m)
+    glm::vec3 HandClipOnGun[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // the clips' hand on their gun, the gun's frame (m)
+    // Each world hand held on the clips' hand this frame. Not while it eases onto the gun by design (a draw, a swap's fade:
+    // it comes from elsewhere, the clips' hand may even change rigs): its path is then measured against the clips' hand on
+    // their gun alone (its own acceleration less theirs).
+    bool HandOnClip[2] = {true, true};
     float HandGap[2] = {0.0f, 0.0f}; // each world hand off where the hold put it (m)
 };
 

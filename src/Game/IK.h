@@ -143,9 +143,12 @@ void AimBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>
 // the gun the same way the blend doesn't, so the animator passes the pose it's fading into.
 // PreserveBaseGrip keeps that action reference before locomotion layers, including the held
 // grip of an ADS reload; the finished target still carries the hand through those layers.
+// `gripFrom`, when given, is the pose being faded from: the kept grip eases from its grip to
+// `gripPose`'s by `gripWeight` (the fade's weight), so a new state's grip isn't taken in one frame.
 void ApplyHeldPose(Pose& pose,const Pose& held,const std::vector<float>& weights);
 void ApplyAdditivePose(Pose& pose,const Pose& layer,const Pose& reference,const std::vector<float>& mask,float weight);
-void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const Pose* gripPose = nullptr,bool holdAlreadyApplied=false);
+void ApplyRig(const IKRigComponent& rig, const Model& model, Pose& pose, const Pose* gripPose = nullptr,bool holdAlreadyApplied=false,
+              const Pose* gripFrom = nullptr, float gripWeight = 1.0f);
 
 // The bones an enabled limb or look-at names that `model` doesn't have (an empty name counts),
 // for the Inspector's warning. Empty when the rig can run as set up.

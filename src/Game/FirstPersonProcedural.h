@@ -511,11 +511,20 @@ private:
     bool m_WasGrounded = true;
     float m_AirVy = 0.0f;              // vertical speed last frame in the air
     // A landing's kick (the springs' velocity), fed in over kLandKickSpread seconds: the gun's, and the camera's dip and nod.
-    static constexpr float kLandKickSpread = 0.15f;
-    // The spread kick's scale for the one-frame kick's depth, on one axis of a spring at x0 moving at v0.
-    static float LandSpreadGain(const FirstPersonSpring& sp, float dt, float x0, float v0, float k);
+    // Fed as a raised cosine (eased in and out, LandKickShare): fed evenly over 0.15 s, the push switched on and off at its
+    // ends and the gun's turn stepped there (0.55 degrees a frame at an ordinary jump's landing).
+    static constexpr float kLandKickSpread = 0.2f;
+    // The share of the kick fed this frame, with `left` seconds of the spread still to go.
+    static float LandKickShare(float left, float dt);
+    // The spread kick's scale for the one-frame kick's depth, on one axis of a spring at x0 moving at v0 (its in-air target
+    // `air` let go from blend `airBlend`, as Update does).
+    static float LandSpreadGain(const FirstPersonSpring& sp, float dt, float x0, float v0, float k, float air = 0.0f, float airBlend = 0.0f);
     glm::vec3 m_LandPosKick{0.0f}, m_LandRotKick{0.0f}, m_CamLandKick{0.0f};
     float m_LandLeft = 0.0f, m_CamLandLeft = 0.0f;
+    // The in-air lag's target eased in at take-off and out at touchdown over kLandKickSpread (0 = on the ground, 1 = in the
+    // air; smoothstepped), from the last in-air target.
+    float m_AirBlend = 0.0f;
+    glm::vec3 m_AirPos{0.0f}, m_AirRot{0.0f};
     float m_BobSprint = 0.0f, m_BobPhase = 0.0f;
     float m_CamBobWeight = 0.0f; // the camera bob's weight (Camera Motion)
     float m_BreathPhase = 0.0f;

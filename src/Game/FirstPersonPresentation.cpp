@@ -1010,6 +1010,7 @@ void FirstPersonPresentation::Tick(float dt, const glm::vec3& velocity, bool spr
     const float planarSpeed=glm::length(glm::vec2(velocity.x,velocity.z));
     ac->SetFloat(K::kSpeed,WeaponAnimationInputSpeed(planarSpeed,m_SwayMoveInput,m_HaveSwayMoveInput,m_WalkSpeed));
     m_PlanarSpeed=planarSpeed;
+    m_Grounded=grounded;
     ac->SetBool(K::kSprint, sprinting);
     // The aim press drives the corner peek, even up against cover; tucked off a wall with no
     // peek to lean out on, the sights can't come up.

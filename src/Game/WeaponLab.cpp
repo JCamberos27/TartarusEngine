@@ -34,6 +34,7 @@ WeaponJankFrame WeaponJankFrameFor(const World& world, const FirstPersonBody& bo
     f.Recoil = p.SinceShot() < 0.35f || state == "Fire";
     f.SinceShot = p.SinceShot();
     f.Speed = p.PlanarSpeed();
+    f.Airborne = !p.Grounded();
     f.View = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(p.ArmsWorld()[0])), glm::normalize(glm::vec3(p.ArmsWorld()[1])),
                                                      glm::normalize(glm::vec3(p.ArmsWorld()[2])))));
     auto rigid = [](const glm::mat4& m) {
@@ -79,11 +80,17 @@ WeaponJankFrame WeaponJankFrameFor(const World& world, const FirstPersonBody& bo
         glm::mat4 ch(1.0f);
         if (body.BoneWorld(world, h ? "hand_r" : "hand_l", w) && clips->NodeTransform(clipHand[h], ch)) {
             f.Hand[h] = chestAxes * (w - chest);
-            f.HandClip[h] = glm::vec3(glm::inverse(clipGunOnEye) * p.ArmsWorld() * ch[3]); // (both on the eye: the clips' own)
+            // The clips' hand where the world one should be: on the clips' gun as it rides the body (clipGun), in the same
+            // chest axes. Against the clips' hand on their gun alone, the clips moving the gun itself - raised to the
+            // sights, carried through a reload - read as the world hands popping.
+            const glm::vec3 clipHandWorld = glm::vec3(clipGun * glm::inverse(clipGunOnEye) * p.ArmsWorld() * ch[3]);
+            f.HandClip[h] = chestAxes * (clipHandWorld - chest);
+            f.HandClipOnGun[h] = glm::vec3(glm::inverse(clipGunOnEye) * p.ArmsWorld() * ch[3]);
         } else {
             handsRead = false;
         }
         f.HandGap[h] = f.Valid ? body.TwinHandGap(h) : 0.0f;
+        f.HandOnClip[h] = f.Valid && body.TwinHandGap(h) >= 0.0f; // (-1: easing onto the gun, on its way by design)
     }
     f.HandsOnly = !f.Valid && handsRead;
     return f;
