@@ -95,8 +95,15 @@ void RegisterPlayModeTests() {
         }),
         Tap(GLFW_KEY_F3, "F3"), Wait(3),
         Expect("one step moved it a little", [](Ctx& c) {
+            // One frame of game time: at most the 0.1 s frame clamp (TimeService) and a physics step of catch-up.
+            // The crate falls freely from 10 m, so its speed is sqrt(2 g h); a slow renderer (CI's llvmpipe) takes
+            // the longer frames, so the bound follows the speed rather than a fixed distance.
+            const float g = std::abs(ProjectSettings::Physics().Gravity.y);
+            const float dt = 0.1f + ProjectSettings::Physics().FixedTimestep;
+            const float most = std::sqrt(2.0f * g * std::max(0.0f, 10.0f - g_Y)) * dt + 0.5f * g * dt * dt;
             const float d = g_Y - CrateY(c);
-            return d > 0.0f && d < 0.5f ? std::string() : "a step moved it by " + std::to_string(d);
+            return d > 0.0f && d < most ? std::string()
+                                        : "a step moved it by " + std::to_string(d) + " (most " + std::to_string(most) + ")";
         }),
         ExpectTrue("still paused after the step", [](Ctx&) { return Paused(); }),
         Do("note the height", [](Ctx& c) { g_Y = CrateY(c); }), Wait(10),
