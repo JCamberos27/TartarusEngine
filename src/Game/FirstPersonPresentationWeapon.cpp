@@ -7,7 +7,6 @@
 #include "WeaponPrefab.h"
 
 #include "AnimationSystem.h"
-#include "Audio/WeaponAudio.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
 #include "Camera.h"
@@ -41,19 +40,6 @@
 
 using namespace FirstPersonPresentationDetail;
 namespace K = FirstPersonAnimatorContract;
-
-namespace {
-
-// The shared gear rattle of putting a weapon up / away (snd.foley.weapon.equip / unequip) - only for a gun without draw /
-// holster takes of its own: those play from its Draw / Holster clips, and with both a weapon switch stacked four sounds
-// (rattle, holster, rattle, draw).
-void GearSound(const std::filesystem::path& setFile, bool equip) {
-    WeaponAudio& wa = WeaponAudio::Get();
-    if (!wa.Active() || wa.HasEventFiles(WeaponAudioGunId(setFile.string()), equip ? "draw" : "holster")) return;
-    WeaponSound(setFile, equip ? "equip" : "unequip");
-}
-
-} // namespace
 
 bool FirstPersonPresentation::LaserBeam(Laser& out) const {
     const auto* ac = Animator();
@@ -175,7 +161,6 @@ Gameplay::WeaponFrame FirstPersonPresentation::RunGameplay(int operation,float d
     m_ReloadDown=f.ReloadWasDown!=0;
     m_ReloadFired=f.ReloadHoldFired!=0;
     if(f.Commands&8) { m_Procedural.EndBurst(); m_Procedural.SetFiring(false); }
-    if(f.Commands&1) WeaponSound(m_SetFile, "dry_fire");
     if(f.Commands&4) ac->SetTrigger(K::kFire);
     if(f.Commands&16) ac->SetTrigger(K::kCycle);
     if(f.Commands&32) ac->SetTrigger(K::kFidget);
@@ -252,7 +237,6 @@ Gameplay::WeaponLoadoutFrame FirstPersonPresentation::RunLoadout(int operation,i
     GameRules::UpdateWeaponLoadout(f);
     m_PendingSlot=f.Pending;m_Ammo=f.Ammo;m_Chambered=f.Chambered!=0;m_CycleWait=f.CycleWait;m_BurstRemaining=f.Burst;
     if(f.Commands&2){m_Procedural.EndBurst();m_Procedural.SetFiring(false);}
-    if(f.Commands&8)GearSound(m_SetFile, f.Equipped!=0);
     m_Equipped=f.Equipped!=0;
     if(f.Commands&4)if(auto* ac=Animator()){ac->SetBool(K::kEquipped,m_Equipped);if(operation==3)ac->SetInt(K::kAmmo,m_Ammo);}
     return f;
@@ -310,13 +294,11 @@ void FirstPersonPresentation::SwapToPendingSlot() {
     }
     m_WalkSpeed = walk;
     m_SprintSpeed = sprint;
-    GearSound(m_SetFile, true); // (StartSet has the gun in hand already: SetEquipped sees no change)
     SetEquipped(true);
 }
 void FirstPersonPresentation::ToggleFireMode() {
     if(!IsActive()||!m_Equipped) return;
-    const auto f=RunGameplay(6);
-    if(f.Result) WeaponSound(m_SetFile, "firemode");
+    (void)RunGameplay(6);
     Log::Info(std::string("Fire mode: ")+(m_FullAuto?"Full-Auto":"Semi-Auto"));
 }
 void FirstPersonPresentation::UpdateTrigger(bool pressed, bool held) {

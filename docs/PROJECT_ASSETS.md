@@ -51,7 +51,6 @@ were found. Matching payloads with matching import settings were consolidated:
 
 | Removed duplicate | Retained asset |
 |---|---|
-| `assets/Audio/Casings/shell/dirt_6.wav` | `assets/Audio/Casings/rifle/dirt_1.wav` |
 | Female Afro body occlusion texture | Female European body occlusion texture |
 | Female Afro arms occlusion texture | Female European arms occlusion texture |
 | `screenshots/Sandbox_20261004_224845.png` | `screenshots/Sandbox_20261004_224853.png` |
@@ -78,7 +77,7 @@ The Asset Browser's **Asset Library** root lists every placeable thing, sorted b
 The JSON has three parts:
 
 - **`categories`** has the shape `{id, name, parent?}`. A category without `parent` is a top-level folder.
-- **`rules`** has the shape `{glob, category}`. Rules are tried in order and the first match wins. Each glob is matched case-insensitively against the project-relative path (`assets/...`), and `*` also crosses `/` (Enhancers `GlobMatch`). A path no rule matches goes to `other`.
+- **`rules`** has the shape `{glob, category}`. Rules are tried in order and the first match wins. Each glob is matched case-insensitively against the project-relative path (`assets/...`), and `*` also crosses `/` (`GlobMatch` in `AssetLibraryIndex.cpp`). A path no rule matches goes to `other`.
 - **`kits`** has the shape `{"<pack folder>": module metres}`. It lists the modular packs whose pieces snap together.
 
 The Library root is a view, so it refuses folder creation, renames and moving assets into it. Drag from it into the Scene view as from any other folder.
@@ -102,7 +101,7 @@ A file listed in `external_assets.csv` that this checkout hasn't fetched shows a
 
 `tools/assets/make_model_prefabs.py` gives every model in Furniture, Architecture, Props and Environments/Apartment a prefab beside it:
 
-- Colliders are a box fitted to the bounds. Architecture gets a triangle-mesh collider, except for doors.
+- Architecture gets a triangle-mesh collider, except for doors. Other models get no collider (the engine no longer
+  reports model bounds to fit a box to); add one in the editor where it matters.
 - Characters are skipped, because their parts are wardrobe pieces used through `.outfit` files.
 - Run it with `--dry` to see counts. It skips prefabs that already exist unless given `--force`.
-- It reads bounds through `TartarusEngine.exe --model-report` in a checkout that has the payloads.

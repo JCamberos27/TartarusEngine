@@ -13,8 +13,6 @@
 #include <imgui.h>
 #include <imgui_internal.h> // ImTextCharFromUtf8, ImFontBaked
 
-#include "EditorMotionHooks.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -79,7 +77,6 @@ constexpr ImVec4 AxisZ = SignalBlue;
 // Tinted greys: a hint of hue so kinds stay tellable apart, without breaking the monochrome screen.
 constexpr ImVec4 KindMesh     = Rgb(0xA8, 0xBC, 0xCC);
 constexpr ImVec4 KindLight    = Rgb(0xD6, 0xC8, 0x96);
-constexpr ImVec4 KindCamera   = Rgb(0xB8, 0xAE, 0xD2);
 constexpr ImVec4 KindPrefab   = Rgb(0x9C, 0xB8, 0xDC); // a prefab instance's name and icon
 constexpr ImVec4 KindPrefabBroken = Rgb(0xE0, 0x74, 0x6C);
 constexpr ImVec4 KindAudio    = Rgb(0x9C, 0xCC, 0xC2);
@@ -199,165 +196,8 @@ inline bool PropertyLabelText(const char* label, float width, ImVec4 col = Secon
     return ts.x > maxW;
 }
 
-// --- Motion ---------------------------------------------------------------------------------------
-// One timing vocabulary for every hover, open/close and slide, so nothing in the editor moves at
-// its own speed. Fast: hover and press feedback. Normal: a section opening, a tab sliding. Slow: an
-// overlay or page arriving.
-constexpr float MotionFast   = 0.08f;
-constexpr float MotionNormal = 0.14f;
-constexpr float MotionSlow   = 0.20f;
-
-namespace Ease {
-inline float Clamp01(float t) { return t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t); }
-// Starts quick, lands softly: things arriving.
-inline float OutCubic(float t) { t = Clamp01(t); const float u = 1.0f - t; return 1.0f - u * u * u; }
-// Gentle at both ends: things that open and close in place.
-inline float InOutCubic(float t) {
-    t = Clamp01(t);
-    return t < 0.5f ? 4.0f * t * t * t : 1.0f - (-2.0f * t + 2.0f) * (-2.0f * t + 2.0f) * (-2.0f * t + 2.0f) * 0.5f;
-}
-} // namespace Ease
-
-// A 0..1 value per ImGui id that walks toward `on` (1) or off (0) over `duration` seconds, in the
-// current window's state storage, and comes back eased. For hover and selection fades: a widget
-// shown for the first time starts at its target, so nothing animates in on panel open.
-inline float AnimT(ImGuiID id, bool on, float duration = MotionFast) {
-    ImGuiStorage* st = ImGui::GetStateStorage();
-    const float target = on ? 1.0f : 0.0f;
-    float v = st->GetFloat(id, -1.0f);
-    if (v < 0.0f) v = target;
-    const float step = duration > 0.0f ? ImGui::GetIO().DeltaTime / duration : 1.0f;
-    v = v < target ? std::min(target, v + step) : std::max(target, v - step);
-    st->SetFloat(id, v);
-    return Ease::OutCubic(v);
-}
 inline ImVec4 Mix(ImVec4 a, ImVec4 b, float t) {
     return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
-}
-
-// --- The motion bridge (EditorMotionHooks.h) --------------------------------------------------------
-// One table per binary: the host installs its own at startup, the module installs the host's every
-// Draw. Every helper below falls back to AnimT when no table is installed.
-inline const EditorMotionHooks*& MotionHooksSlot() { static const EditorMotionHooks* s_Hooks = nullptr; return s_Hooks; }
-inline void SetMotionHooks(const EditorMotionHooks* hooks) { MotionHooksSlot() = hooks; }
-inline const EditorMotionHooks* MotionHooks() { return MotionHooksSlot(); }
-
-inline bool MotionReduced() {
-    const EditorMotionHooks* h = MotionHooks();
-    return h && h->ReduceMotion && h->ReduceMotion();
-}
-// A hover wash 0..1 (the Glass velocity-gated glow when the bridge is installed).
-inline float MotionHover(ImGuiID id, bool hovered) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->HoverGlow) return h->HoverGlow(id, hovered);
-    return AnimT(id, hovered);
-}
-// A float easing to `target` from `rest` with a token's timing.
-inline float MotionAnimate(ImGuiID id, float target, float rest, EditorMotionToken token, float fallbackSeconds = MotionFast) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->Animate) return h->Animate(id, target, rest, (int)token);
-    // Fallback: a 0..1 fade toward whichever end `target` is nearer, remapped onto rest..target.
-    const float t = AnimT(id, std::fabs(target - rest) > 1e-4f, fallbackSeconds);
-    return rest + (target - rest) * t;
-}
-// 0..1 openness for a flag that flips. Remembers last frame's flag in the window's state storage
-// (one int per widget, ImGui's own memory) so callers don't have to.
-inline float MotionToggle(ImGuiID id, bool open, EditorMotionToken token, float fallbackSeconds = MotionNormal) {
-    ImGuiStorage* st = ImGui::GetStateStorage();
-    const ImGuiID wasKey = id ^ 0x7A55E0F1u;
-    const bool wasOpen = st->GetInt(wasKey, open ? 1 : 0) != 0;
-    st->SetInt(wasKey, open ? 1 : 0);
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->Toggle) return h->Toggle(id, open, wasOpen, (int)token);
-    return AnimT(id, open, fallbackSeconds);
-}
-// A glide to a moving target. Remembers last frame's target like MotionToggle. `snap`: the target
-// moved for a reason that shouldn't animate (a reflow, a resize) - follow it at once; a glide
-// already in flight still lands.
-inline float MotionFollow(ImGuiID id, float target, EditorMotionToken token = EditorMotionToken::Glide, bool snap = false) {
-    ImGuiStorage* st = ImGui::GetStateStorage();
-    const ImGuiID prevKey = id ^ 0x3F011C0Bu;
-    const float prev = snap ? target : st->GetFloat(prevKey, target);
-    st->SetFloat(prevKey, target);
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->Follow) return h->Follow(id, target, prev, (int)token);
-    return target;
-}
-inline void MotionPulse(ImGuiID id, EditorMotionToken token) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->Pulse) h->Pulse(id, (int)token);
-}
-inline float MotionPulseProgress(ImGuiID id) {
-    const EditorMotionHooks* h = MotionHooks();
-    return (h && h->PulseProgress) ? h->PulseProgress(id) : 1.0f;
-}
-inline void MotionScrollToY(float y) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->ScrollToY) h->ScrollToY(y); else ImGui::SetScrollY(y);
-}
-
-// --- Motion v2 (API v44): each falls back to the static look when the bridge is missing ----------
-// Categories mirror Glass::MotionCategory.
-enum class MotionCat : int { ThemeTweens = 0, Inertia, Gradients, RollingNumbers, Viewport, Startup };
-inline bool MotionCategoryOn(MotionCat c) {
-    const EditorMotionHooks* h = MotionHooks();
-    return h && h->CategoryOn && h->CategoryOn((int)c);
-}
-// Rolling digits at (x, y) top-left; plain text without the bridge. Returns the width drawn.
-inline float MotionOdometer(ImGuiID id, ImDrawList* dl, ImVec2 pos, double value, int decimals, ImU32 col, const char* suffix = nullptr) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->Odometer) return h->Odometer(id, dl, pos.x, pos.y, value, decimals, col, suffix);
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "%.*f%s", decimals, value, suffix ? suffix : "");
-    dl->AddText(pos, col, buf);
-    return ImGui::CalcTextSize(buf).x;
-}
-inline void MotionCursorGlow(ImDrawList* dl, ImVec2 mn, ImVec2 mx, ImVec2 cursor, float strength) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->DrawCursorGlow) h->DrawCursorGlow(dl, mn.x, mn.y, mx.x, mx.y, cursor.x, cursor.y, strength);
-}
-inline int MotionBeginLayer(ImDrawList* dl) {
-    const EditorMotionHooks* h = MotionHooks();
-    return (h && h->BeginLayer) ? h->BeginLayer(dl) : dl->VtxBuffer.Size;
-}
-// Scale `scale` and rotate `rot` about `pivot`, translate by `translate`, multiply alpha.
-inline void MotionEndLayer(ImDrawList* dl, int vtxStart, ImVec2 pivot, ImVec2 scale, float rot = 0.0f,
-                           ImVec2 translate = ImVec2(0, 0), float alpha = 1.0f) {
-    const EditorMotionHooks* h = MotionHooks();
-    if (h && h->EndLayer) h->EndLayer(dl, vtxStart, pivot.x, pivot.y, scale.x, scale.y, rot, translate.x, translate.y, alpha);
-}
-
-// --- User colours (row styles, folder colours, tab and favourite tints) ---------------------------
-// The screen is monochrome; a colour the user picked is a signal, never a fill. It shows as a thin
-// stripe, a tinted glyph and a faint wash - and a selection or hover always reads over it.
-inline float UserStripeW()  { return Px(3.0f); }
-constexpr float UserWashAlpha = 0.10f; // gradient wash, at its strongest (left) end
-constexpr float UserFlatAlpha = 0.13f; // flat wash
-// Black Glass is monochrome: the colours picked for rows, folders, component headers and tabs show
-// in white there (the stripe, the glyph and the wash keep their shape, just not their hue). The
-// Glass style is the one whose panels are translucent, which both the host and TartarusEditor.dll
-// can see through the shared ImGui context.
-inline bool MonochromeUserColors() {
-    return ImGui::GetCurrentContext() != nullptr && ImGui::GetStyle().Colors[ImGuiCol_WindowBg].w < 0.999f;
-}
-// A packed user colour as it should draw: itself, or (Black Glass) white with its alpha kept.
-inline unsigned UserPacked(unsigned packed) {
-    return (packed != 0 && MonochromeUserColors()) ? ((packed & 0xFF000000u) | 0x00E6E8E6u) : packed;
-}
-// An IM_COL32 user colour as a float colour, alpha forced opaque.
-inline ImVec4 UserColor(unsigned packed) {
-    ImVec4 c = ImGui::ColorConvertU32ToFloat4(UserPacked(packed));
-    c.w = 1.0f;
-    return c;
-}
-// The same colour lifted until it reads as a glyph on the near-black panels: a dark pick (navy,
-// maroon) is mixed toward the phosphor white until its luminance clears a floor.
-inline ImVec4 UserGlyphColor(unsigned packed) {
-    ImVec4 c = UserColor(packed);
-    const float lum = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
-    constexpr float kFloor = 0.42f;
-    if (lum < kFloor) c = Mix(c, Text, (kFloor - lum) / (1.0f - lum + 1e-4f));
-    return c;
 }
 
 } // namespace EditorTheme

@@ -3,40 +3,28 @@
 
 #include <glm/glm.hpp>
 
-class BloodFx;
-class BloodLab;
 class BulletHoleList;
 class CombatFx;
-class FirstPersonPresentation;
 class FxSprites;
 class ImpactFx;
-class Player;
 class World;
 
 // What the combat wiring hooks together (the Renderer/ShadowFrame pattern: pointers to the session's long-lived objects, no
 // ownership). Every object here must outlive the CombatWiring that wired it.
 struct CombatWiringInputs {
     World* world = nullptr;
-    Player* player = nullptr;
-    FirstPersonPresentation* firstPersonPresentation = nullptr;
     CombatFx* combatFx = nullptr;
-    BloodFx* bloodFx = nullptr;
     ImpactFx* impactFx = nullptr;
     FxSprites* fxSprites = nullptr;
     BulletHoleList* bulletHoles = nullptr;
-    BloodLab* bloodLab = nullptr;
 };
 
-// Play's combat hooked together once at start-up: the FX sharing the flipbook sprites, the blood's lookups into props
-// and the player's own body and gun, the footstep listener behind bloody footprints, and the Blood Lab's crosshair actions.
+// Play's combat hooked together once at start-up: the FX sharing the flipbook sprites, and a round into the world.
 class CombatWiring {
 public:
     CombatWiring() = default;
     CombatWiring(const CombatWiring&) = delete;
     CombatWiring& operator=(const CombatWiring&) = delete;
-    // The footstep listener captures the blood and the player by reference: dropped here, before they are destroyed
-    // (declare this after them).
-    ~CombatWiring();
 
     void Wire(const CombatWiringInputs& in);
 
@@ -47,5 +35,4 @@ public:
 
 private:
     CombatWiringInputs m_In;
-    bool m_StepListener = false;
 };

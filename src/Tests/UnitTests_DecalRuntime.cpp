@@ -2,7 +2,6 @@
 #include "../Game/BulletHoles.h"
 #include "../Game/Components.h"
 #include "../Game/World.h"
-#include "../Graffiti/GraffitiTimeline.h"
 #include "../Renderer/BloodRenderer.h"
 #include "../Renderer/DecalSystem.h"
 #include "../Renderer/GeneratedDecalMaps.h"
@@ -12,24 +11,11 @@
 #include <vector>
 
 // Decals P4's runtime decals (docs/DECALS.md, "Runtime decals"): blood stains and bullet holes on the
-// clustered decals, the maps the engine makes for them, and a graffiti piece's reveal.
+// clustered decals and the maps the engine makes for them.
 // Pure CPU. Run with --unit-tests "Decal runtime".
 namespace {
 
 bool Near(const glm::vec3& a, const glm::vec3& b, float eps = 1e-4f) { return glm::length(a - b) < eps; }
-
-void BloodSetMaps() {
-    // Two texels: a covered core (norm alpha 0.6 -> coverage 1, reveal 1, thick) and bare (no coverage).
-    const uint8_t norm[8] = {200, 60, 0, 153, 128, 128, 0, 0};
-    const uint8_t mask[8] = {255, 0, 255, 255, 0, 0, 0, 255};
-    const GeneratedDecalMaps::Images im = DecalBake::BloodSet(norm, mask, 2, 1);
-    CHECK(im.Width == 2 && im.Height == 1 && im.Albedo.size() == 8 && im.Aux.size() == 2 && im.Normal.size() == 8);
-    CHECK(im.Albedo[3] == 153 && im.Albedo[7] == 0); // the raw alpha (its x2 gain comes after filtering)
-    CHECK(im.Aux[0] == 255 && im.Aux[1] == 0);       // the reveal order is the mask's red
-    CHECK(im.Albedo[0] < im.Albedo[4]);              // the pooled core is shaded darker
-    CHECK(im.Normal[0] == 200 && im.Normal[1] == 60); // the slope carried over
-}
-
 void HoleMaps() {
     // One 8x8 cell, fully opaque: aux falls from ~1 at the centre to 0.5 at the edge's middle (HoleAux).
     std::vector<uint8_t> rgba(8 * 8 * 4, 255);
@@ -126,26 +112,10 @@ void BoxesFromBloodAndHoles() {
     out.clear();
     CHECK(holes.Emit(world, out, [](int d, RuntimeDecal&) { return d < 0; }) == 1);
 }
-
-void GraffitiReveal() {
-    // The piece goes on over its duration: nothing at the start, all of it at the end, never back.
-    CHECK(Graffiti::RevealThreshold(0.0f, 0.04f) >= 1.0f && Graffiti::RevealThreshold(1.0f, 0.04f) == 0.0f);
-    float last = 2.0f;
-    bool falling = true;
-    for (int i = 0; i <= 20; ++i) {
-        const float t = Graffiti::RevealThreshold(i / 20.0f, 0.04f);
-        falling &= t <= last;
-        last = t;
-    }
-    CHECK(falling);
-}
-
 } // namespace
 
 void RegisterDecalRuntimeTests(UnitTestSupport::TestList& tests) {
-    tests.push_back({"Decal runtime: blood set maps (coverage, shade, reveal order)", BloodSetMaps});
     tests.push_back({"Decal runtime: bullet hole maps and the rim cut", HoleMaps});
     tests.push_back({"Decal runtime: a runtime decal packed for the GPU", PackRuntimeDecal});
     tests.push_back({"Decal runtime: blood and bullet hole boxes (entity space)", BoxesFromBloodAndHoles});
-    tests.push_back({"Decal runtime: a graffiti piece's reveal over its duration", GraffitiReveal});
 }

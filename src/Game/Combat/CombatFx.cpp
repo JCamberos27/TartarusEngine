@@ -1,12 +1,6 @@
 #include "CombatFx.h"
 #include <optional>
-#include <sstream>
-#include "Audio/SoundManifest.h"
 
-#include "AudioEngine.h"
-#include "Audio/FoleyAudio.h"
-#include "Audio/ImpactAudio.h"
-#include "Audio/WeaponAudio.h"
 #include "Components.h"
 #include "FxSprites.h"
 #include "Core/Paths.h"
@@ -56,11 +50,6 @@ float CombatFx::Rand01() {
 void CombatFx::Start(World& world) {
     Stop(world);
     m_Active = true;
-    m_Now = 0.0f;
-    WeaponAudio::Get().Start(world); // the guns' report layers, gear sounds and the foley (Play-mode audio, whatever else is in the scene)
-    WeaponAudio::Get().SetLogFile(m_Log);
-    ImpactAudio::Get().Start(world);
-    FoleyAudio::Get().Start(world);
     for (int i = 0; i < kFlashLights; ++i) {
         Flash f;
         f.Light = world.CreateEmptyEntity(glm::vec3(0.0f, -100.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "[Runtime] Muzzle Light");
@@ -91,21 +80,7 @@ void CombatFx::Start(World& world) {
                             glm::vec3(0.55f, 0.54f, 0.53f), 0.09f, 0.0f, 0.6f, 0);
 }
 
-CombatFx::~CombatFx() { SetAudioLog(std::string()); }
-
-void CombatFx::SetAudioLog(const std::string& path) {
-    if (m_Log) std::fclose(m_Log);
-    m_Log = nullptr;
-#pragma warning(suppress : 4996)
-    if (!path.empty()) m_Log = std::fopen(path.c_str(), "w");
-    WeaponAudio::Get().SetLogFile(m_Log);
-}
-
 void CombatFx::Stop(World& world) {
-    if (m_Log) std::fflush(m_Log);
-    FoleyAudio::Get().Stop();
-    ImpactAudio::Get().Stop();
-    WeaponAudio::Get().Stop();
     for (Flash& f : m_Flashes)
         if (world.Registry.valid(f.Light)) world.DestroyEntityAndChildren(f.Light);
     m_Flashes.clear();
@@ -119,23 +94,6 @@ void CombatFx::Stop(World& world) {
 void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::vec3& end, const MuzzleEffectSettings* muzzle) {
     if (!m_Active) return;
     const bool shotgun = gun == Gun::Shotgun;
-    // The report: every layer of this gun's audio (close, mech, sub, tail, far), 2D on the player.
-    WeaponAudio::Get().SetListener(m_Listener);
-    auto& audio = WeaponAudio::Get();
-    if (muzzle && !muzzle->FiringSounds.empty()) {
-        auto found = m_AttachmentSounds.find(muzzle->FiringSounds);
-        if (found == m_AttachmentSounds.end()) { // parsed once per sound list
-            SoundSet set;
-            set.Key = "attachment." + muzzle->FiringSounds;
-            set.FilesExplicit = true;
-            std::istringstream files(muzzle->FiringSounds);
-            std::string file;
-            while (std::getline(files, file, ';')) if (!file.empty()) set.Files.push_back(file);
-            found = m_AttachmentSounds.emplace(muzzle->FiringSounds, std::make_unique<SoundSet>(std::move(set))).first;
-        }
-        SoundPlayer::Request request; request.Position = origin; request.At2D = true;
-        audio.Player().Play(*found->second, request);
-    } else audio.Shot(muzzle && !muzzle->FiringSoundProfile.empty() ? muzzle->FiringSoundProfile : shotgun ? kShotgunGunId : kDefaultGunId, origin, true);
     std::optional<MuzzleEffectSettings> fallbackStore; // only a gun with no muzzle settings of its own builds one
     if (!muzzle) {
         MuzzleEffectSettings& fallback = fallbackStore.emplace();
@@ -319,19 +277,8 @@ void CombatFx::FollowMuzzle(World& world, const glm::vec3& firstPerson, const gl
     }
 }
 
-void CombatFx::Impact(World& world, std::uint32_t entity, const glm::vec3& point) {
-    if (!m_Active) return;
-    ImpactAudio::Get().Impact(world, entity, point);
-}
-
 void CombatFx::Update(World& world, float dt) {
     if (!m_Active) return;
-    if (m_Log)
-        std::fprintf(m_Log, "L %.4f %.3f %.3f %.3f %.3f %.3f %.3f\n", m_Now, m_Listener.x, m_Listener.y, m_Listener.z, m_ListenerFwd.x,
-                     m_ListenerFwd.y, m_ListenerFwd.z);
-    m_Now += dt;
-    WeaponAudio::Get().SetListener(m_Listener);
-    WeaponAudio::Get().Update(dt);
     for (Flash& f : m_Flashes) {
         if (!world.Registry.valid(f.Light)) continue;
         auto& l = world.Registry.get<LightComponent>(f.Light);

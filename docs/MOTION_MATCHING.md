@@ -62,8 +62,8 @@ locomotion graphs, its decisions, what each phase shipped and the open issues, i
 ## Testing
 
 - **Unit tests:** `--unit-tests "Motion matching"`.
-- **The smoke and perf harnesses** (`--smoke-test`, `--perf-bench`), F10's animation debug overlay in Play, and the
-  Cinematic recorder for footage. The `--npc-test` scenario courses (mmplayer, testbed, npcloco, ...) and
+- **The smoke and perf harnesses** (`--smoke-test`, `--perf-bench`) and Play. The Cinematic recorder and F10's
+  animation debug overlay were removed on 2026-12-04. The `--npc-test` scenario courses (mmplayer, testbed, npcloco, ...) and
   `tools/mm_smoke.ps1` were removed with the NPCs on 2026-12-04.
 - **CI** has no licensed assets. Anything that needs the pack skips rather than fails.
 

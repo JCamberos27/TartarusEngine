@@ -285,9 +285,9 @@ public:
     // are skipped. TARTARUS_NO_PRESKIN=1 turns it off (for A/B benches).
     static void PreSkin(const std::vector<Model*>& models);
     // PreSkin's skip test: a model last drawn in render frame `drawn` (0 = never) isn't pre-skinned in `renderFrame`
-    // unless a pass drew it last frame or already this one. `skinUnseen` (TARTARUS_NO_SKIN_CULL) skins it anyway.
-    static bool PreSkinSkipsUnseen(std::uint64_t drawn, std::uint64_t renderFrame, bool skinUnseen) {
-        return !skinUnseen && drawn + 1 < renderFrame;
+    // unless a pass drew it last frame or already this one.
+    static bool PreSkinSkipsUnseen(std::uint64_t drawn, std::uint64_t renderFrame) {
+        return drawn + 1 < renderFrame;
     }
     // --smoke-test: skins random vertices (none to eight influences) with PreSkin's shader and compares them with the
     // CPU's blend. False, with the reason, when they differ or the shader doesn't build.
@@ -478,15 +478,7 @@ public:
                           const ProgramSelector& selectProgram, const std::function<void(Shader&)>& onProgramBound,
                           bool forceDoubleSided, const void* indirect, int drawCount, DrawPassState* passState = nullptr);
 
-    // Shell fur (FurRenderer): binds the model's skin (this frame's pre-skinned vertices or its bone palette) and
-    // `xform` on `prog` the way DrawSelected does, then draws each opaque sub-mesh whose material has fur on as
-    // `bind`'s return value of instances - one per shell (0 skips it). `bind` sets that material's uniforms.
-    // Returns the triangles drawn.
-    using FurBindFn = int (*)(Shader& prog, const Material& mat, void* user);
-    long long DrawFurShells(Shader& prog, const glm::mat4& xform, const std::vector<std::shared_ptr<MaterialAsset>>& slots,
-                            FurBindFn bind, void* user);
     int MeshCount() const { return (int)m_D->Meshes.size(); }
-    const ModelMesh* MeshPtr(int index) const { return m_D->Meshes[index].get(); } // --mem-report
     // Sub-mesh `index`'s triangle indices, local to it (ModelMesh::LocalIndices).
     const std::vector<unsigned int>& MeshLocalIndices(int index) const { return m_D->Meshes[index]->LocalIndices(); }
     // Sub-mesh `index`'s skinned vertices (ModelMesh::SkinVertices): empty when it isn't skinned.

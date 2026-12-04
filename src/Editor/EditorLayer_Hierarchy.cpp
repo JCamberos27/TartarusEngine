@@ -6,10 +6,8 @@
 #include "EditorLayerInternal.h"
 #include "EditorTheme.h"
 #include "EditorModuleAPI.h" // kHierarchyFilter* bitmask constants, shared with EditorModuleHierarchy.cpp
-#include "ComponentRegistry.h" // vHierarchy component minimap
-#include "Enhancers/EnhancerCore.h" // FAIconGlyph (row style icons)
-#include "Enhancers/StyleWidgets.h" // the Row Style menu's colour + icon pickers
-#include "Enhancers/EnhancerUserState.h" // vFavorites (row menu)
+#include "ComponentRegistry.h"
+#include "AssetDatabase.h"
 #include "FileDialog.h"
 #include "AssetLibrary.h"
 #include "World.h"
@@ -18,8 +16,6 @@
 #include "Texture.h"
 #include "Material.h"
 #include "MaterialAsset.h"
-#include "AudioEngine.h"
-#include "EditorSound.h"
 #include "SceneSerializer.h"
 #include "AABB.h"
 #include "Log.h"
@@ -31,9 +27,6 @@
 #include "GLStateCache.h"
 #include "Framebuffer.h"
 #include "gl.h"
-#include "Glass/GlassDragMotion.h" // the drag ghost
-#include "Glass/GlassMotion.h"     // the drop marker glide, the new-row flash
-#include "Glass/GlassTokens.h"
 
 #include <cstdio>
 
@@ -93,14 +86,13 @@ inline void MakeDirectionalLight(World& world, entt::entity e) {
 }
 
 // Phase 5 item 6 — the type-filter chips' bitmask, and the tiebreak key the Type sort mode uses.
-// Independent of the per-row kind BADGE (DrawHierarchyRowBody's own hasMesh/hasLight/hasCamera),
+// Independent of the per-row kind BADGE (DrawHierarchyRowBody's own hasMesh/hasLight),
 // which picks one primary glyph by priority — this instead sets every bit an entity qualifies
 // for, so a mesh-with-a-light still matches either chip.
 int HierarchyKindMask(const entt::registry& reg, entt::entity e) {
     int mask = 0;
     if (reg.all_of<RenderableComponent>(e)) mask |= kHierarchyFilterMesh;
     if (reg.all_of<LightComponent>(e))      mask |= kHierarchyFilterLight;
-    if (reg.all_of<CameraComponent>(e))     mask |= kHierarchyFilterCamera;
     if (mask == 0) mask |= kHierarchyFilterOther;
     return mask;
 }
@@ -201,7 +193,6 @@ void EditorLayer::CopySelection(World& world) {
     auto selection = GetSelectedItems();
     if (selection.empty()) return;
     m_Clipboard = SceneSerializer::SaveEntitiesToString(world, selection);
-    EditorSound::Play(EditorSound::Event::Copy);
     Log::Info("Copied " + std::to_string(selection.size()) +
         (selection.size() == 1 ? " object." : " objects."));
 }
@@ -212,7 +203,6 @@ void EditorLayer::PasteClipboard(World& world, AssetLibrary& assets) {
     std::vector<entt::entity> pasted;
     if (!SceneSerializer::AppendEntitiesFromString(world, assets, m_Clipboard, pasted) || pasted.empty()) {
         Log::Warn("Paste failed: clipboard content could not be rebuilt.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
     // Offset so a paste is visibly distinct from the original instead of landing exactly on top
@@ -227,11 +217,9 @@ void EditorLayer::PasteClipboard(World& world, AssetLibrary& assets) {
     ClearSelection();
     for (entt::entity e : pasted) AddToSelectionIfAbsent(e);
     if (m_Selected == entt::null && !pasted.empty()) SelectItem(pasted.front(), false);
-    EditorSound::Play(EditorSound::Event::Paste);
 }
 
 void EditorLayer::ClearSelection() {
-    CancelEyedropper(); // #93 — the armed field belonged to the old selection
     m_Selected = entt::null;
     m_ExtraSelection.clear();
     m_SelectionAnchor = entt::null;
@@ -249,7 +237,6 @@ bool EditorLayer::SelectEntityByOrder(World& world, int orderValue) {
 }
 
 void EditorLayer::SelectItem(entt::entity entity, bool addToSelection) {
-    CancelEyedropper(); // #93 — the armed field belonged to the old selection
     // Any selection that isn't a viewport icon-click disarms the light grab handles;
     // HandleViewportPicking re-arms them right after it calls this for a light it picked.
     m_LightHandleArmedFor = entt::null;
@@ -331,14 +318,31 @@ std::vector<entt::entity> SnapshotSelection(entt::entity primary, const std::vec
     return s;
 }
 
-// Enhancers::OrdersResolveFn over a World: true when any of the orders still names an entity.
-bool AnyOrderResolves(const std::vector<int>& orders, void* ctx) {
-    const World& world = *static_cast<const World*>(ctx);
+// True when any of the orders still names an entity in `world`.
+bool AnyOrderResolves(const std::vector<int>& orders, const World& world) {
     for (auto [e, o] : world.Registry.view<const OrderComponent>().each())
         if (std::find(orders.begin(), orders.end(), o.Value) != orders.end()) return true;
     return false;
 }
 } // namespace
+
+// The open scene's key for selection history: its GUID once it has one, else its normalised path.
+// Worked out once per frame and per scene path (the history asks several times a frame).
+const std::string& EditorLayer::CurrentSceneKey() const {
+    static std::string s_Key, s_Path;
+    static int s_Frame = -1;
+    const int frame = ImGui::GetCurrentContext() ? ImGui::GetFrameCount() : -1;
+    if (frame != s_Frame || frame < 0 || s_Path != m_CurrentScenePath) {
+        s_Frame = frame;
+        s_Path = m_CurrentScenePath;
+        if (m_CurrentScenePath.empty()) s_Key.clear();
+        else {
+            const AssetGuid g = AssetDatabase::GuidForPath(m_CurrentScenePath);
+            s_Key = g.IsValid() ? g.ToString() : std::filesystem::path(m_CurrentScenePath).lexically_normal().generic_string();
+        }
+    }
+    return s_Key;
+}
 
 void EditorLayer::RecordSelectionHistory(const World& world) {
     auto cur = SnapshotSelection(m_Selected, m_ExtraSelection);
@@ -356,11 +360,11 @@ void EditorLayer::RecordSelectionHistory(const World& world) {
     m_SelAssetLast = assetNow;
     m_SelScenePathLast = m_CurrentScenePath;
 
-    Enhancers::SelectionHistoryEntry entry;
+    SelectionHistoryEntry entry;
     entry.Orders = CaptureSelectedOrders(world, cur);
     if (entry.Orders.empty() && !assetNow.empty()) entry.Asset = assetNow;
     else entry.Scene = CurrentSceneKey();
-    Enhancers::SelectionHistoryEntry prev = std::move(m_SelEntryLast);
+    SelectionHistoryEntry prev = std::move(m_SelEntryLast);
     if (prev.Scene.empty() && prev.Orders.empty() && prev.Asset.empty()) prev.Scene = entry.Scene.empty() ? CurrentSceneKey() : entry.Scene; // never polled yet: the empty start state
     m_SelEntryLast = entry;
 
@@ -371,14 +375,6 @@ void EditorLayer::RecordSelectionHistory(const World& world) {
     // Same objects under new handles: Stop, Undo and Redo rebuild every entity and restore the
     // selection by order. That isn't a pick - no undo step, no history entry.
     if (prev == entry) { m_EditPushedThisFrame = false; return; }
-
-    // vTabs: selecting something brings the Inspector back to its Selection tab, so it shows what
-    // was just picked. (The Inspector lock is what keeps a view while selecting elsewhere.) A scene
-    // switch alone isn't a pick.
-    if (auto& tabs = Enhancers::TabState::Get().Inspector; selectionChanged && tabs.Active >= 0) {
-        tabs.Active = -1;
-        Enhancers::TabState::Get().MarkDirty();
-    }
 
     // Phase 6 item 6 / Q6 — a genuine user selection change becomes its own m_UndoStack entry,
     // UNLESS an edit already pushed one this frame (Duplicate/Paste/Add Cube/... all change
@@ -413,7 +409,7 @@ void EditorLayer::RecordSelectionHistory(const World& world) {
     m_SelHistoryPos = m_SelHistory.size() - 1;
 }
 
-void EditorLayer::ApplySelectionEntry(World& world, const Enhancers::SelectionHistoryEntry& entry) {
+void EditorLayer::ApplySelectionEntry(World& world, const SelectionHistoryEntry& entry) {
     if (!entry.Orders.empty()) {
         RestoreSelectionByOrder(world, entry.Orders); // sets m_SelHistoryNavigating
         return;
@@ -429,25 +425,35 @@ void EditorLayer::ApplySelectionEntry(World& world, const Enhancers::SelectionHi
     m_SelHistoryNavigating = true; // next RecordSelectionHistory() poll swallows this change
 }
 
-bool EditorLayer::CanSelectionHistoryBack() const {
-    return Enhancers::StepSelectionHistory(m_SelHistory, (int)m_SelHistoryPos, -1, CurrentSceneKey()) >= 0;
+int EditorLayer::StepSelectionHistory(int dir, const World* world) const {
+    if (dir == 0 || m_SelHistory.empty()) return -1;
+    const int n = (int)m_SelHistory.size();
+    const int pos = (int)m_SelHistoryPos;
+    const SelectionHistoryEntry* from = (pos >= 0 && pos < n) ? &m_SelHistory[(size_t)pos] : nullptr;
+    const std::string& scene = CurrentSceneKey();
+    for (int i = pos + (dir > 0 ? 1 : -1); i >= 0 && i < n; i += (dir > 0 ? 1 : -1)) {
+        const SelectionHistoryEntry& e = m_SelHistory[(size_t)i];
+        if (from && e == *from) continue;
+        if (e.Orders.empty() && !e.Asset.empty()) return i;      // an asset: reachable from any scene
+        if (e.Scene != scene) continue;                          // another scene's selection
+        if (e.Orders.empty() || !world || AnyOrderResolves(e.Orders, *world)) return i;
+    }
+    return -1;
 }
 
-bool EditorLayer::CanSelectionHistoryForward() const {
-    return Enhancers::StepSelectionHistory(m_SelHistory, (int)m_SelHistoryPos, +1, CurrentSceneKey()) >= 0;
-}
+bool EditorLayer::CanSelectionHistoryBack() const { return StepSelectionHistory(-1, nullptr) >= 0; }
+
+bool EditorLayer::CanSelectionHistoryForward() const { return StepSelectionHistory(+1, nullptr) >= 0; }
 
 void EditorLayer::SelectionHistoryBack(World& world) {
-    const int i = Enhancers::StepSelectionHistory(m_SelHistory, (int)m_SelHistoryPos, -1, CurrentSceneKey(),
-                                                  &AnyOrderResolves, &world);
+    const int i = StepSelectionHistory(-1, &world);
     if (i < 0) return;
     m_SelHistoryPos = (size_t)i;
     ApplySelectionEntry(world, m_SelHistory[m_SelHistoryPos]);
 }
 
 void EditorLayer::SelectionHistoryForward(World& world) {
-    const int i = Enhancers::StepSelectionHistory(m_SelHistory, (int)m_SelHistoryPos, +1, CurrentSceneKey(),
-                                                  &AnyOrderResolves, &world);
+    const int i = StepSelectionHistory(+1, &world);
     if (i < 0) return;
     m_SelHistoryPos = (size_t)i;
     ApplySelectionEntry(world, m_SelHistory[m_SelHistoryPos]);
@@ -481,7 +487,6 @@ void EditorLayer::HandleHierarchyKeyboardNav(World& world) {
     auto setNodeOpen = [&](entt::entity e, bool open) {
         ImGui::GetStateStorage()->SetInt(nodeId(e), open ? 1 : 0);
         ++m_HierOpenGen;
-        EditorSound::Play(open ? EditorSound::Event::TreeExpand : EditorSound::Event::TreeCollapse);
     };
 
     int idx = -1;
@@ -522,9 +527,7 @@ void EditorLayer::HandleHierarchyKeyboardNav(World& world) {
 
     // Type-to-select: printable keystrokes (no Ctrl/Alt) build a prefix that resets after a short
     // idle, then jump to the next visible row whose name starts with it, wrapping past the end.
-    // Skipped on a frame where an Editor Enhancers hover key (E, A, X, ...) acted on the row
-    // under the mouse - that letter was a command, not the start of a name.
-    if (!io.KeyCtrl && !io.KeyAlt && !m_HierarchyHoverKeyUsed && io.InputQueueCharacters.Size > 0) {
+    if (!io.KeyCtrl && !io.KeyAlt && io.InputQueueCharacters.Size > 0) {
         const double now = ImGui::GetTime();
         const size_t before = m_HierarchyTypeAhead.size();
         for (ImWchar c : io.InputQueueCharacters) {
@@ -612,7 +615,6 @@ void EditorLayer::DeleteSelection(World& world) {
     }
 
     ClearSelection();
-    EditorSound::Play(EditorSound::Event::Delete);
     Log::Info("Deleted " + std::to_string(count) + (count == 1 ? " object." : " objects."));
 }
 void EditorLayer::DuplicateSelection(World& world, AssetLibrary& assets, bool inPlace) {
@@ -636,7 +638,6 @@ void EditorLayer::DuplicateSelection(World& world, AssetLibrary& assets, bool in
     std::unordered_map<int, entt::entity> sourceOrder;
     if (fragment.empty() || !SceneSerializer::AppendEntitiesFromString(world, assets, fragment, created, &sourceOrder) || created.empty()) {
         Log::Warn("Duplicate failed: selection could not be copied.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
 
@@ -670,85 +671,11 @@ void EditorLayer::DuplicateSelection(World& world, AssetLibrary& assets, bool in
         else m_ExtraSelection.push_back(created[i]);
         FlashHierarchyRow(created[i], /*reveal=*/i == 0);
     }
-    EditorSound::Play(EditorSound::Event::Duplicate);
     Log::Info("Duplicated " + std::to_string(created.size()) + (created.size() == 1 ? " object." : " objects."));
 }
 
-namespace {
-constexpr ImGuiID kRowFlashSalt = 0xF1A5B0A7u;
-ImGuiID RowFlashId(entt::entity e) { return (ImGuiID)entt::to_integral(e) * 2654435761u ^ kRowFlashSalt; }
-} // namespace
-
-// Motion v2: the rows a drop just moved fly from where the drag found them (m_HierFlyFrom) to
-// wherever they land; the row loop runs the glide.
-void EditorLayer::BeginHierarchyFly(const std::vector<entt::entity>& moved) {
-    const double now = ImGui::GetTime();
-    for (entt::entity e : moved) {
-        m_HierFly.erase(std::remove_if(m_HierFly.begin(), m_HierFly.end(),
-                                       [e](const HierarchyFly& f) { return f.Entity == e; }), m_HierFly.end());
-        for (const auto& [fe, fy] : m_HierFlyFrom)
-            if (fe == e) { m_HierFly.push_back(HierarchyFly{e, fy, now, false}); break; }
-    }
-}
-
 void EditorLayer::FlashHierarchyRow(entt::entity e, bool reveal) {
-    if (e == entt::null) return;
-    Glass::Motion().Pulse(RowFlashId(e), Glass::RowFlash.durationMs * 0.001f);
-    if (reveal) m_HierarchyScrollToEntity = e;
-}
-
-void EditorLayer::DuplicateSelectionArray(World& world, AssetLibrary& assets,
-                                          int cx, int cy, int cz, const glm::vec3& step) {
-    if (!HasAnySelection()) return;
-    cx = std::clamp(cx, 1, 32); cy = std::clamp(cy, 1, 32); cz = std::clamp(cz, 1, 32);
-    const int cells = cx * cy * cz;
-    if (cells <= 1 || cells > 512) return; // nothing to do, or absurd — bail without an undo entry
-
-    std::vector<entt::entity> source;
-    if (m_Selected != entt::null) source.push_back(m_Selected);
-    for (entt::entity e : m_ExtraSelection) source.push_back(e);
-
-    const std::string fragment = SceneSerializer::SaveEntitiesToString(world, source);
-    if (fragment.empty()) {
-        Log::Warn("Duplicate Array failed: selection could not be copied.");
-        EditorSound::Play(EditorSound::Event::Blocked);
-        return;
-    }
-
-    PushUndo(world, "Duplicate Array");
-
-    std::set<std::string> existingNames;
-    for (auto e : world.Registry.view<NameComponent>()) existingNames.insert(world.Registry.get<NameComponent>(e).Name);
-
-    std::vector<entt::entity> allCreated;
-    for (int n = 1; n < cells; ++n) {                 // cell 0 is the original selection
-        const int i = n % cx, j = (n / cx) % cy, k = n / (cx * cy);
-        const glm::vec3 offset = step * glm::vec3((float)i, (float)j, (float)k);
-
-        std::vector<entt::entity> created;
-        std::unordered_map<int, entt::entity> sourceOrder;
-        if (!SceneSerializer::AppendEntitiesFromString(world, assets, fragment, created, &sourceOrder) || created.empty())
-            continue;
-        for (entt::entity e : created) {
-            const auto* hier = world.Registry.try_get<HierarchyComponent>(e);
-            if (hier && hier->Parent != entt::null) continue; // offset / rename roots only
-            if (auto* t = world.Registry.try_get<TransformComponent>(e)) t->Position += offset;
-            if (auto* name = world.Registry.try_get<NameComponent>(e)) {
-                existingNames.erase(name->Name);
-                name->Name = NextDuplicateName(existingNames, name->Name.empty() ? "Object" : name->Name);
-                existingNames.insert(name->Name);
-            }
-        }
-        PlaceCopiesBesideSources(world, source, sourceOrder, /*besideSource=*/false); // #119
-        allCreated.insert(allCreated.end(), created.begin(), created.end());
-    }
-
-    ClearSelection();
-    for (size_t i = 0; i < allCreated.size(); ++i) {
-        if (i == 0) m_Selected = allCreated[i];
-        else m_ExtraSelection.push_back(allCreated[i]);
-    }
-    Log::Info("Duplicate Array: created " + std::to_string(allCreated.size()) + " object(s).");
+    if (e != entt::null && reveal) m_HierarchyScrollToEntity = e;
 }
 
 void EditorLayer::PlaceCopiesBesideSources(World& world, const std::vector<entt::entity>& sources,
@@ -778,42 +705,6 @@ void EditorLayer::PlaceCopiesBesideSources(World& world, const std::vector<entt:
         const entt::entity parent = parentOf(src);
         if (parent != entt::null && parentOf(copy) != parent) world.SetParent(copy, parent);
         if (besideSource) ReorderHierarchySiblings(world, {copy}, src, /*after=*/true, /*recordUndo=*/false);
-    }
-}
-
-void EditorLayer::DrawArrayDuplicateModal(World& world, AssetLibrary& assets) {
-    if (!m_ShowArrayDuplicate) return;
-    if (!HasAnySelection()) { m_ShowArrayDuplicate = false; return; }
-
-    if (BeginCenteredModal("Duplicate Array##ArrayDup", &m_ShowArrayDuplicate)) {
-        ImGui::TextDisabled("Count per axis (the selection is cell 0,0,0)");
-        ImGui::PushItemWidth(200.0f * m_UIScale);
-        ImGui::InputInt3("Count", m_ArrayDupCount);
-        ImGui::InputFloat3("Step (world units)", m_ArrayDupStep, "%.2f");
-        ImGui::PopItemWidth();
-        for (int& c : m_ArrayDupCount) c = std::clamp(c, 1, 32);
-
-        const long long total = (long long)m_ArrayDupCount[0] * m_ArrayDupCount[1] * m_ArrayDupCount[2];
-        ImGui::TextDisabled("%lld new copies", std::max(0LL, total - 1));
-        const bool ok = total > 1 && total <= 512;
-        if (!ok) ImGui::TextColored(EditorTheme::Warning,
-                                    total <= 1 ? "Increase a count above 1." : "Too many (max 512).");
-        ImGui::Separator();
-
-        ImGui::BeginDisabled(!ok);
-        if (PrimaryButton("Create", ImVec2(110.0f * m_UIScale, 0.0f))) { // #37
-            DuplicateSelectionArray(world, assets, m_ArrayDupCount[0], m_ArrayDupCount[1], m_ArrayDupCount[2],
-                                    glm::vec3(m_ArrayDupStep[0], m_ArrayDupStep[1], m_ArrayDupStep[2]));
-            m_ShowArrayDuplicate = false;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (PrimaryButton("Cancel", ImVec2(110.0f * m_UIScale, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { // #37
-            m_ShowArrayDuplicate = false;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
     }
 }
 
@@ -849,7 +740,6 @@ void EditorLayer::DrawAddEntityItems(World& world, AssetLibrary& assets, Camera&
             col.Kind == ColliderComponent::Shape::Mesh)
             col.Center = glm::vec3(0.0f); // auto-fit / mesh shapes place themselves
         world.Registry.emplace<ColliderComponent>(e, col);
-        ApplyDefaultParent(world, e); // vHierarchy D: lands under the scene's default parent, if any
         SelectItem(e, false);
         Log::Info(std::string("Added ") + displayName + ".");
     };
@@ -866,16 +756,6 @@ void EditorLayer::DrawAddEntityItems(World& world, AssetLibrary& assets, Camera&
     if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Empty")) {
         CreateEmptyAt(world, &editorCamera, "Empty", false);
     }
-    // Editor Enhancers / vHierarchy: an empty drawn as a section header in the Hierarchy. It can
-    // parent rows like any empty, so it doubles as a folder.
-    if (ImGui::MenuItem(ICON_FA_GRIP_LINES "  Separator")) {
-        entt::entity e = CreateEmptyAt(world, &editorCamera, "Separator", false);
-        HierarchyStyleComponent st;
-        st.Separator = true;
-        world.Registry.emplace_or_replace<HierarchyStyleComponent>(e, st);
-    }
-    if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("A section header row for organising the Hierarchy. Drag objects onto it to group them.");
     if (ImGui::MenuItem(ICON_FA_LIGHTBULB "  Point Light")) {
         CreateEmptyAt(world, &editorCamera, "Point Light", true);
     }
@@ -896,36 +776,11 @@ void EditorLayer::DrawAddEntityItems(World& world, AssetLibrary& assets, Camera&
         SelectItem(e, false);
         Log::Info("Added a Player Spawn with a First Person Controller and Body. Next: add the body pieces as children (motion matching poses them); the Body's Setup box lists what is missing.");
     }
-    if (ImGui::MenuItem(ICON_FA_VIDEO "  Camera")) {
-        entt::entity e = CreateEmptyAt(world, &editorCamera, "Camera", false);
-        world.Registry.emplace<CameraComponent>(e);
-        // Aim it back at the world origin so its Game-view preview isn't just black —
-        // ComposeTransform rotates Y(yaw) then X(pitch), local -Z is forward.
-        auto& t = world.Registry.get<TransformComponent>(e);
-        glm::vec3 d = t.Position;
-        if (glm::dot(d, d) > 1.0e-4f) {
-            d = glm::normalize(-d); // direction from the camera toward the origin
-            t.SetRotationEuler(glm::vec3(
-                glm::degrees(std::asin(glm::clamp(d.y, -1.0f, 1.0f))),
-                glm::degrees(std::atan2(-d.x, -d.z)),
-                0.0f));
-        }
-    }
 }
-// The cursor's screen x as Play's pan, for the drops (the last ImGui item isn't the drop row).
-static float MouseScreenX01() {
-    const ImGuiIO& io = ImGui::GetIO();
-    return io.DisplaySize.x > 0.0f ? std::clamp(io.MousePos.x / io.DisplaySize.x, 0.0f, 1.0f) : -1.0f;
-}
-
-// Set while Isolate runs its inner collapse, which plays Isolate instead (file-static: one EditorLayer).
-static bool s_QuietExpandAll = false;
 
 // Expand / collapse every root's whole subtree at once (audit #71) — the host half of the
 // module's Expand-all / Collapse-all buttons.
 void EditorLayer::HierarchyExpandAll(World& world, bool open) {
-    if (!s_QuietExpandAll)
-        EditorSound::Play(open ? EditorSound::Event::ExpandAllSweep : EditorSound::Event::CollapseAllSweep);
     for (auto e : world.Registry.view<const NameComponent>()) {
         const auto* h = world.Registry.try_get<HierarchyComponent>(e);
         if (!h || h->Parent == entt::null) SetHierarchyExpandedRecursive(world, e, open);
@@ -1001,7 +856,7 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
     // ImGuiListClipper decide which rows are actually worth drawing this frame. Before this, every
     // entity's row was walked and measured every frame regardless of scroll position: invisible at
     // 61 objects, ~4,000 text measurements/frame at 1,000+.
-    // Reused member buffer (Editor Enhancers perf pass): clear() keeps its capacity.
+    // Reused member buffer: clear() keeps its capacity.
     // Kept between frames: rebuilt only when an input changed - the creation order (entities added
     // / removed / reordered), the parent links (World::HierarchyVersion), a row opened or closed
     // (every write of a "##node" flag bumps m_HierOpenGen), the row being renamed, another world /
@@ -1046,27 +901,10 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
     m_HierFlatKey.Filter = m_HierarchyFilter;
     }
 
-    // Editor Enhancers / vHierarchy per-frame state, read by every row below.
-    const EditorSettings& es = EditorSettings::Get();
-    m_HierarchyHoverEntity = entt::null;
-    m_HierDefaultParentNow = ResolveDefaultParent(world);
-    const bool drawTreeLines = es.HierarchyTreeLines && !filtering;
-
     // The full list, independent of clipping — Ctrl+A, Shift+Click and keyboard nav all key off
     // this, not off which rows happen to be on-screen this frame.
     m_HierarchyVisibleBuild.reserve(flatRows.size());
     for (const HierarchyFlatRow& row : flatRows) m_HierarchyVisibleBuild.push_back(row.Entity);
-
-    // Motion v2, reparent travel: while a row drag is in flight, remember where the dragged rows sit
-    // (content space), so the drop can fly them from there. Nothing is kept once the drag is over.
-    const ImGuiPayload* flyDrag = ImGui::GetDragDropPayload();
-    const bool rowDragging = flyDrag && flyDrag->IsDataType("HIERARCHY_ENTITY");
-    const entt::entity flyDragged = rowDragging ? *(const entt::entity*)flyDrag->Data : entt::null;
-    if (!rowDragging && !m_HierFlyFrom.empty()) { m_HierFlyFrom.clear(); m_HierFlyFrom.shrink_to_fit(); }
-    Glass::ImAnimContext& flyMotion = Glass::Motion();
-    const double flyNow = ImGui::GetTime();
-    // The flying row whose descendants are being drawn right below it (they cascade in behind it).
-    struct FlyCascade { int Depth = -1; float Offset = 0.0f; float Elapsed = 0.0f; int Child = 0; } cascade;
 
     const float rowPitch = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
     ImGuiListClipper clipper;
@@ -1108,104 +946,23 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
             const float indentW = ImGui::GetStyle().IndentSpacing;
             ImDrawList* rowDl = ImGui::GetWindowDrawList();
 
-            // Alternate rows carry a faint stripe, full width, so a long list is easy to follow
-            // (Editor Enhancers: "zebra", now a preference).
-            if (es.HierarchyZebra && i % 2 == 1)
-                rowDl->AddRectFilled(ImVec2(wp.x, rp.y), ImVec2(wp.x + ImGui::GetWindowWidth(), rp.y + rowH),
-                                     EditorTheme::U32(EditorTheme::Stripe));
-
-            // Motion v2, reparent travel. A row a drop just moved is drawn gliding from its old
-            // place to its new one (ReparentFly, a Follow on its y); the rows under it follow it
-            // and fade in one after another (the reveal stagger). Draw-only: the row's layout and
-            // hit rect are where it landed.
-            const float contentY = rp.y - wp.y + ImGui::GetScrollY();
-            if (rowDragging && (row.Entity == flyDragged || IsSelected(row.Entity))) {
-                bool found = false;
-                for (auto& [fe, fy] : m_HierFlyFrom) if (fe == row.Entity) { fy = contentY; found = true; break; }
-                if (!found) m_HierFlyFrom.emplace_back(row.Entity, contentY);
-            }
-            float flyOffset = 0.0f, flyAlpha = 1.0f;
-            if (cascade.Depth >= 0 && row.Depth > cascade.Depth) {
-                const float delay = Glass::StaggerDelay(cascade.Child++, Glass::RevealStaggerMs, Glass::RevealStaggerCap);
-                const float p = flyMotion.ReduceMotion() ? 1.0f
-                    : Glass::EaseProgress(Glass::HoverIn, (cascade.Elapsed - delay) / (Glass::RevealRowFadeMs * 0.001f));
-                flyOffset = cascade.Offset + (p < 1.0f ? EditorTheme::Px(Glass::RevealRowShiftPx) * (1.0f - p) : 0.0f);
-                flyAlpha = p;
-            } else {
-                cascade.Depth = -1;
-            }
-            for (HierarchyFly& fly : m_HierFly) {
-                if (fly.Entity != row.Entity) continue;
-                // It starts the first frame the row is drawn somewhere new (the drop's own frame
-                // still lays the list out the old way).
-                if (!fly.Begun && std::fabs(contentY - fly.FromY) < 0.5f) break;
-                const ImGuiID flyId = RowFlashId(row.Entity) ^ 0xF17E0001u;
-                const float y = flyMotion.Follow(flyId, contentY, fly.Begun ? contentY : fly.FromY, Glass::ReparentFly);
-                if (!fly.Begun) fly.Start = flyNow; // the cascade times from the take-off
-                fly.Begun = true;
-                flyOffset = y - contentY;
-                flyAlpha = 1.0f;
-                cascade = FlyCascade{row.Depth, flyOffset, (float)(flyNow - fly.Start), 0};
-                break;
-            }
-            const bool flyLayer = flyOffset != 0.0f || flyAlpha < 1.0f;
-            const int flyVtx = flyLayer ? Glass::ImAnimContext::BeginLayer(rowDl) : 0;
-
-            // The row's background, full width: the vHierarchy colour as a stripe at the row's indent
-            // plus a faint wash, then hover and selection over it (DrawStyledRowBackground), so a
-            // selected row reads as selected whatever its colour. Hover and selection ease in; the
-            // row body keeps ImGui's own header highlight transparent.
+            // The row's background, full width: hover, then selection over it (a wash plus an accent
+            // bar at the left edge). The row body keeps ImGui's own header highlight transparent.
             {
-                const auto* style = es.HierarchyRowStyles ? world.Registry.try_get<HierarchyStyleComponent>(row.Entity) : nullptr;
-                const bool styled = style && style->Color != 0 && !style->Separator;
                 const ImVec2 bgMin(wp.x, rp.y);
                 const ImVec2 bgMax(rp.x + ImGui::GetContentRegionAvail().x, rp.y + rowH);
                 const bool hov = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(bgMin, bgMax);
-                const float selT = EditorTheme::AnimT(ImGui::GetID("##rowSel"), IsSelected(row.Entity), EditorTheme::MotionNormal);
-                const float hovT = EditorTheme::MotionHover(ImGui::GetID("##rowHov"), hov); // velocity-gated
-                EditorUIPrimitives::DrawStyledRowBackground(rowDl, bgMin, bgMax, std::floor(rp.x + row.Depth * indentW),
-                                                            styled ? style->Color : 0u, styled ? (int)style->FillMode : 0,
-                                                            selT, hovT);
-                // A row that was just created, duplicated or moved flashes once (FlashHierarchyRow).
-                const ImGuiID flashId = RowFlashId(row.Entity);
-                if (Glass::Motion().PulseActive(flashId)) {
-                    const float a = Glass::RowFlashAlpha * (1.0f - Glass::EaseProgress(Glass::RowFlash, Glass::Motion().PulseProgress(flashId)));
-                    rowDl->AddRectFilled(bgMin, bgMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, a)));
+                if (IsSelected(row.Entity)) {
+                    rowDl->AddRectFilled(bgMin, bgMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.14f)));
+                    rowDl->AddRectFilled(bgMin, ImVec2(bgMin.x + EditorTheme::Px(2.0f), bgMax.y), EditorTheme::U32(EditorTheme::Accent));
+                } else if (hov) {
+                    rowDl->AddRectFilled(bgMin, bgMax, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Hover, 0.9f)));
                 }
-            }
-
-            // Tree lines: one vertical guide per ancestor level that still has rows below, plus
-            // this row's own elbow. All from the ContinueMask FlattenHierarchyRows computed. Solid
-            // pixel-aligned rects, so the elbow's corner meets cleanly at every scale.
-            if (drawTreeLines && row.Depth > 0) {
-                const float chevC = ImGui::GetFontSize() * 0.55f; // centre of a row's chevron slot
-                const float lw = std::max(1.0f, std::floor(EditorTheme::Px(1.0f)));
-                const float yTop = std::floor(rp.y - ImGui::GetStyle().ItemSpacing.y);
-                const float yMid = std::floor(rp.y + rowH * 0.5f);
-                const float yBot = std::floor(rp.y + rowH);
-                const ImU32 lc = EditorTheme::U32(EditorTheme::Strong);
-                const int depth = std::min(row.Depth, 32);
-                for (int k = 0; k < depth - 1; ++k)
-                    if (row.ContinueMask & (1u << k)) {
-                        const float x = std::floor(rp.x + k * indentW + chevC);
-                        rowDl->AddRectFilled(ImVec2(x, yTop), ImVec2(x + lw, yBot), lc);
-                    }
-                const float x = std::floor(rp.x + (depth - 1) * indentW + chevC);
-                const bool more = (row.ContinueMask & (1u << (depth - 1))) != 0;
-                rowDl->AddRectFilled(ImVec2(x, yTop), ImVec2(x + lw, more ? yBot : yMid + lw), lc);
-                const float xEnd = std::floor(rp.x + depth * indentW + ImGui::GetFontSize() * 0.2f);
-                if (xEnd > x + lw) rowDl->AddRectFilled(ImVec2(x + lw, yMid), ImVec2(xEnd, yMid + lw), lc);
             }
 
             if (row.Depth > 0) ImGui::Indent(row.Depth * indentW);
             DrawHierarchyRowBody(world, assets, row.Entity, /*isFirstRow=*/i == 0);
             if (row.Depth > 0) ImGui::Unindent(row.Depth * indentW);
-            if (flyLayer) {
-                Glass::LayerTransform xf;
-                xf.translate = ImVec2(0.0f, flyOffset);
-                xf.alpha = flyAlpha;
-                Glass::ImAnimContext::EndLayer(rowDl, flyVtx, xf);
-            }
 
             for (size_t p = 0; p < pushed; ++p) ImGui::PopID();
         }
@@ -1213,20 +970,6 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
     ImGui::PopStyleVar(); // ItemSpacing
     ImGui::PopStyleVar(); // FramePadding
     ImGui::PopStyleVar(); // IndentSpacing
-
-    // Reparent travel: a flight is over once its glide has landed and its children's cascade has
-    // run, or after a couple of seconds if its row never showed (dropped into a closed parent,
-    // scrolled away).
-    if (!m_HierFly.empty()) {
-        const float cascadeSecs = Glass::StaggerDelay(Glass::RevealStaggerCap, Glass::RevealStaggerMs, Glass::RevealStaggerCap) +
-                                  Glass::RevealRowFadeMs * 0.001f;
-        m_HierFly.erase(std::remove_if(m_HierFly.begin(), m_HierFly.end(), [&](const HierarchyFly& f) {
-            const double age = flyNow - f.Start;
-            if (age > 2.0) return true;
-            return f.Begun && !flyMotion.Live(RowFlashId(f.Entity) ^ 0xF17E0001u) && age > cascadeSecs;
-        }), m_HierFly.end());
-        if (m_HierFly.empty()) m_HierFly.shrink_to_fit();
-    }
 
     // Defect #51 — a genuinely empty scene rendered nothing at all: no icon, no message, no
     // action. Give it something to say, distinct from "the search matched nothing" (also blank
@@ -1246,20 +989,12 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
         }
     }
 
-    // The row drag's reorder / reparent marker, recorded by the hovered row: drawn here, after the
-    // rows, gliding from the slot it marked last frame.
+    // The row drag's reorder / reparent marker, recorded by the hovered row: drawn here, after the rows.
     {
-        HierarchyDropMarker& mk = m_HierarchyDropMarker;
+        const HierarchyDropMarker& mk = m_HierarchyDropMarker;
         if (mk.Frame == ImGui::GetFrameCount()) {
-            if (mk.LastDrawn != mk.Frame - 1) { mk.PrevY0 = mk.Y0; mk.PrevY1 = mk.Y1; } // a new hover: no glide in
-            Glass::ImAnimContext& motion = Glass::Motion();
-            const ImGuiID mid = ImGui::GetID("##dropMarker");
-            const float y0c = motion.Follow(mid, mk.Y0, mk.PrevY0, Glass::DropMarkerGlide);
-            const float y1c = motion.Follow(mid ^ 0x1u, mk.Y1, mk.PrevY1, Glass::DropMarkerGlide);
-            mk.PrevY0 = mk.Y0; mk.PrevY1 = mk.Y1;
-            mk.LastDrawn = mk.Frame;
             const float toScreen = ImGui::GetWindowPos().y - ImGui::GetScrollY();
-            const float y0 = y0c + toScreen, y1 = y1c + toScreen;
+            const float y0 = mk.Y0 + toScreen, y1 = mk.Y1 + toScreen;
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImU32 accent = EditorTheme::U32(EditorTheme::Accent);
             const ImU32 fill   = EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.16f));
@@ -1303,12 +1038,9 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
                                                                             : std::vector<entt::entity>{dragged};
                 StageUndo(world);
                 for (entt::entity e : toUnparent) {
-                    if (world.Registry.valid(e)) { world.SetParent(e, entt::null); FlashHierarchyRow(e, false); }
+                    if (world.Registry.valid(e)) world.SetParent(e, entt::null);
                 }
                 CommitStagedUndo(world, "Reparent");
-                BeginHierarchyFly(toUnparent); // Motion v2: they travel to where they landed
-                EditorSound::Play(EditorSound::Event::Reparent, MouseScreenX01());
-                EditorSound::SuppressDropSound(); // Reparent says it landed; no DropAccept on top
             }
         }
         // Model / prefab from the Asset Browser dropped below the tree -> instantiate at the root.
@@ -1338,9 +1070,6 @@ void EditorLayer::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
         ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) {
         SelectAllVisibleInHierarchy();
     }
-    // Editor Enhancers / vHierarchy hover keys (E, Shift+E, Ctrl+Shift+E, A, F, X, D) on the row
-    // under the mouse - before type-to-select, which skips the frame when one of them acted.
-    HandleHierarchyHoverKeys(world);
     // Arrow / Home / End / type-to-select nav over the same visible-row list.
     HandleHierarchyKeyboardNav(world);
     // ImGui::End() for the "Scene Hierarchy" window is the module's — it owns Begin() now.
@@ -1399,9 +1128,9 @@ std::uint64_t EditorLayer::HierarchyContentFingerprint(const World& world,
 }
 
 void EditorLayer::FlattenHierarchyRows(World& world, entt::entity entity, int depth,
-                                        std::vector<HierarchyFlatRow>& out, std::uint32_t continueMask) {
+                                        std::vector<HierarchyFlatRow>& out) {
     if (!world.Registry.valid(entity)) return;
-    out.push_back({entity, depth, continueMask});
+    out.push_back({entity, depth});
 
     // Mirrors the pre-Defect-#45 recursive walk's one deliberate quirk: don't descend into a
     // row's children while it's being renamed, keeping the inline edit field stable for the one
@@ -1424,16 +1153,8 @@ void EditorLayer::FlattenHierarchyRows(World& world, entt::entity entity, int de
         // Phase 5 item 6 — display-only re-sort; HierarchySiblingsInOrder's own OrderComponent
         // order is left untouched, since ReorderHierarchySiblings and drag-drop key off it.
         ApplyHierarchyDisplaySort(world, children);
-        // Tree-line mask for each child (Enhancers::TreeLineChildMask): the last child drawn ends
-        // this level's guide.
-        size_t lastValid = children.size();
-        for (size_t c = children.size(); c-- > 0;)
-            if (world.Registry.valid(children[c])) { lastValid = c; break; }
-        for (size_t c = 0; c < children.size(); ++c) {
-            if (!world.Registry.valid(children[c])) continue;
-            FlattenHierarchyRows(world, children[c], depth + 1, out,
-                                 Enhancers::TreeLineChildMask(continueMask, depth, c == lastValid));
-        }
+        for (entt::entity child : children)
+            if (world.Registry.valid(child)) FlattenHierarchyRows(world, child, depth + 1, out);
     }
     ImGui::PopID();
 }
@@ -1490,12 +1211,10 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
                 rejected = true;
                 m_EntityRenameRejectedFlash = 1.6f;
                 m_EntityRenameRefocus = true; // Enter took focus off the field; give it back
-                EditorSound::Play(EditorSound::Event::Blocked, EditorSound::LastItemScreenX());
 
             } else {
                 PushUndo(world, "Rename");
                 name.Name = sanitized;
-                EditorSound::Play(EditorSound::Event::Rename);
                 m_RenamingEntity = entt::null;
                 m_EntityRenameRejectedFlash = 0.0f;
             }
@@ -1528,35 +1247,20 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
     // kind is dropped (the Inspector lists every component anyway).
     const bool hasMesh   = world.Registry.all_of<RenderableComponent>(entity);
     const bool hasLight  = world.Registry.all_of<LightComponent>(entity);
-    const bool hasCamera = world.Registry.all_of<CameraComponent>(entity);
     // Solid, literal glyphs beat the old abstract ones: a filled cube for a mesh (not a wireframe
     // polygon), a stacked layer-group for an empty that parents other rows (it's acting as a
     // folder), a plain bounding-box locator for a childless empty (not the org-chart node).
-    const EditorSettings& es = EditorSettings::Get();
-    // Editor Enhancers / vHierarchy row style: a custom icon replaces the kind glyph, a colour
-    // tints it (the row wash itself was painted by DrawHierarchyTreeBody), and a separator row is
-    // drawn as a section header with no glyph, minimap or toggles.
-    const auto* rowStyle = es.HierarchyRowStyles ? world.Registry.try_get<HierarchyStyleComponent>(entity) : nullptr;
-    const bool isSeparator = rowStyle && rowStyle->Separator;
-    const char* customGlyph = (rowStyle && !rowStyle->Icon.empty()) ? Enhancers::FAIconGlyph(rowStyle->Icon.c_str()) : nullptr;
     const char* primaryGlyph =
-        customGlyph ? customGlyph :
         hasMesh     ? ICON_FA_CUBE          :
         hasLight    ? ICON_FA_LIGHTBULB     :
-        hasCamera   ? ICON_FA_VIDEO         :
         hasChildren ? ICON_FA_LAYER_GROUP   : ICON_FA_VECTOR_SQUARE;
-    // Minimal mode: no glyph unless the user gave the row one.
-    const bool drawGlyph = !isSeparator && (customGlyph || !es.HierarchyMinimal);
     const char* secondaryGlyph =
-        (hasMesh && hasLight)   ? ICON_FA_LIGHTBULB :
-        (hasMesh && hasCamera)  ? ICON_FA_VIDEO     :
-        (hasLight && hasCamera) ? ICON_FA_VIDEO     : nullptr;
+        (hasMesh && hasLight) ? ICON_FA_LIGHTBULB : nullptr;
     // Muted per-kind tint so kinds separate at a glance without the panel turning to confetti —
-    // amber light, blue camera (the #234 accent roles); mesh/empty stay near the text colour
+    // amber light (the #234 accent role); mesh/empty stay near the text colour
     // since they're the bulk of every scene. Overridden to the disabled grey on inactive rows.
-    const ImU32 kindCol = (rowStyle && rowStyle->Color != 0) ? EditorTheme::U32(EditorTheme::UserGlyphColor(rowStyle->Color)) : EditorTheme::U32(
+    const ImU32 kindCol = EditorTheme::U32(
         hasLight  ? EditorTheme::KindLight :
-        hasCamera ? EditorTheme::KindCamera :
         hasMesh   ? EditorTheme::KindMesh : EditorTheme::Secondary);
 
     // Never-named entities get a positional fallback instead of a wall of identical
@@ -1564,21 +1268,6 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
     std::string shownName = name.Name;
     if (shownName.empty())
         shownName = "Object " + std::to_string(HierarchyCreationOrdinal(world, entity));
-
-    // vHierarchy component minimap: the icons of this row's reflected components (up to the
-    // preference's max, then "+N"), right-aligned just left of the eye/lock/active column. One
-    // Has() per registered type for visible rows only - the clipper keeps that to ~50 rows.
-    int miniIdx[12];
-    int miniCount = 0, miniExtra = 0;
-    if (es.HierarchyMinimap && !isSeparator) {
-        const int maxIcons = std::clamp(es.HierarchyMinimapMax, 1, 12);
-        const auto& all = ComponentRegistry::All();
-        for (int ci = 0; ci < (int)all.size(); ++ci) {
-            if (!all[(size_t)ci].Has(world.Registry, entity)) continue;
-            if (miniCount < maxIcons) miniIdx[miniCount++] = ci;
-            else ++miniExtra;
-        }
-    }
 
     // Only feeds the drag preview below — the row paints its own glyph + name after the node.
     std::string label = std::string(primaryGlyph) + "  " + shownName;
@@ -1614,12 +1303,11 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
 
     // Keyboard nav asked to reveal this row last frame — bring it into view, once.
     if (entity == m_HierarchyScrollToEntity) {
-        // Centre it, easing there (Glass::ScrollEase) rather than jumping. A row already on screen
-        // stays put.
+        // Centre it. A row already on screen stays put.
         const float top = ImGui::GetWindowPos().y, h = ImGui::GetWindowHeight();
         if (rowMin.y < top || rowMax.y > top + h) {
             const float centre = (rowMin.y + rowMax.y) * 0.5f - top + ImGui::GetScrollY();
-            EditorTheme::MotionScrollToY(std::clamp(centre - h * 0.5f, 0.0f, ImGui::GetScrollMaxY()));
+            ImGui::SetScrollY(std::clamp(centre - h * 0.5f, 0.0f, ImGui::GetScrollMaxY()));
         }
         m_HierarchyScrollToEntity = entt::null;
     }
@@ -1630,54 +1318,19 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
     const bool rowHovered = ImGui::IsItemHovered();
     const bool clickOnArrow = hasChildren && rowHovered &&
         ImGui::GetIO().MousePos.x < rowMin.x + arrowSlotW;
-    // Minimap visibility (Preferences): on every row, or only on the hovered and selected rows,
-    // fading in and out so the column doesn't flicker as the cursor crosses the list.
-    float miniAlpha = 1.0f;
-    if (miniCount > 0 && es.HierarchyMinimapWhen == 1) {
-        miniAlpha = EditorTheme::AnimT(ImGui::GetID("##miniFade"), rowHovered || selected);
-        if (miniAlpha <= 0.0f) { miniCount = 0; miniExtra = 0; }
-    }
     // The row's right cluster — SceneVis eye + lock + the Active checkbox — is drawn below via
     // SetCursorScreenPos over the full-width node, so its InvisibleButtons and the node both see
     // the same click. Carve the cluster's whole X span out of the row's click / double-click
     // handling so a click anywhere on an icon is that icon's alone and never also selects (#236 B).
-    const float rowIconsBandW = isSeparator ? 0.0f : ImGui::GetFontSize() * 3.4f + 20.0f * m_UIScale;
-    // The minimap sits immediately left of that band; its icons take their own clicks too.
-    const float miniCellW = ImGui::GetFontSize() * 1.05f;
-    const float miniPlusW = miniExtra > 0 ? ImGui::GetFontSize() * 1.6f : 0.0f;
-    const float miniW = miniCount > 0 ? miniCount * miniCellW + miniPlusW + EditorTheme::Px(4.0f) : 0.0f;
-    const float miniRight = rowMax.x - rowIconsBandW - EditorTheme::Px(2.0f);
-    const float miniLeft = miniRight - miniW;
-    const float mouseX = ImGui::GetIO().MousePos.x;
-    int hoveredMini = -1; // index into miniIdx, or miniCount for the "+N" chip
-    if (rowHovered && miniCount > 0 && mouseX >= miniLeft && mouseX < miniRight) {
-        const float rel = mouseX - (miniLeft + EditorTheme::Px(4.0f));
-        hoveredMini = rel < 0.0f ? -1 : std::min((int)(rel / miniCellW), miniCount);
-    }
-    // Only an actual icon (or the "+N" chip) counts: the strip's leading padding used to count as
-    // "over the minimap", which carved a dead zone out of the row where a click did nothing.
-    const bool overMinimap = hoveredMini >= 0;
-    const bool overRowIcons = rowHovered && (mouseX > rowMax.x - rowIconsBandW || overMinimap);
-    if (rowHovered) m_HierarchyHoverEntity = entity; // hover keys act on this row
+    const float rowIconsBandW = ImGui::GetFontSize() * 3.4f + 20.0f * m_UIScale;
+    const bool overRowIcons = rowHovered && ImGui::GetIO().MousePos.x > rowMax.x - rowIconsBandW;
 
     if (ImGui::IsItemClicked() && clickOnArrow) {
         open = !open;
         ImGui::GetStateStorage()->SetInt(nodeStateId, open ? 1 : 0);
         ++m_HierOpenGen;
-        EditorSound::Play(open ? EditorSound::Event::TreeExpand : EditorSound::Event::TreeCollapse, EditorSound::LastItemScreenX());
         if (ImGui::GetIO().KeyAlt) {
             for (entt::entity child : hier->Children) SetHierarchyExpandedRecursive(world, child, open);
-        }
-    } else if (ImGui::IsItemClicked() && overMinimap && hoveredMini >= 0 && hoveredMini < miniCount) {
-        // Minimap icon: select the row and bring that component's Inspector section up; Alt
-        // opens it in its own floating window instead (vHierarchy's mini inspector).
-        const RegisteredComponent& rc = ComponentRegistry::All()[(size_t)miniIdx[hoveredMini]];
-        if (ImGui::GetIO().KeyAlt) {
-            OpenPinnedComponent(world, entity, rc.Meta.Name);
-        } else {
-            if (!IsSelected(entity) || HasGroupSelection()) SelectItem(entity, false);
-            m_InspectorScrollToComponent = rc.Meta.Name;
-            m_InspectorScrollToFrame = ImGui::GetFrameCount();
         }
     } else if (ImGui::IsItemClicked() && !overRowIcons) {
         const ImGuiIO& io = ImGui::GetIO();
@@ -1692,22 +1345,7 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
     if (ImGui::IsItemHovered() && !clickOnArrow && !overRowIcons && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         BeginRenameEntity(entity);
     }
-    if (overMinimap && hoveredMini >= 0) {
-        if (hoveredMini < miniCount) {
-            EditorUI::SetTooltip("%s\nClick: show in the Inspector.  Alt+click: open in its own window.",
-                                 ComponentRegistry::All()[(size_t)miniIdx[hoveredMini]].Meta.Name);
-        } else {
-            std::string rest;
-            int skipped = 0;
-            for (const auto& rc : ComponentRegistry::All()) {
-                if (!rc.Has(world.Registry, entity)) continue;
-                if (skipped++ < miniCount) continue;
-                rest += rest.empty() ? "" : "\n";
-                rest += rc.Meta.Name;
-            }
-            EditorUI::SetTooltip("%s", rest.c_str());
-        }
-    } else if (!m_HierarchyRowHintDone && ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+    if (!m_HierarchyRowHintDone && ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
         EditorUI::SetTooltip("Click to select (Ctrl+Click to add/remove, Shift+Click for a range, Ctrl+A for all).\nDouble-click or F2 to rename. Drag onto a row to parent it, or between rows to reorder.\nRight-click for more options.");
     }
 
@@ -1718,15 +1356,13 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
     }
 
     // Drag a row onto another row to re-parent it (Unity's core Hierarchy gesture).
-    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoDisableHover | ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoDisableHover)) {
         ImGui::SetDragDropPayload("HIERARCHY_ENTITY", &entity, sizeof(entt::entity));
         // Dragging a row that's part of a multi-selection carries (and will re-parent) the whole
         // selection — the preview says so instead of naming just the one row under the mouse.
-        // The preview is the Glass drag ghost (GlassDragMotion.h), not ImGui's tooltip.
-        size_t dragCount = IsSelected(entity) ? GetSelectedItems().size() : 1;
-        char ghost[64];
-        if (dragCount > 1) std::snprintf(ghost, sizeof(ghost), "%d objects", (int)dragCount);
-        Glass::DragGhostLabel(dragCount > 1 ? ICON_FA_LAYER_GROUP : ICON_FA_CUBE, dragCount > 1 ? ghost : label.c_str());
+        const size_t dragCount = IsSelected(entity) ? GetSelectedItems().size() : 1;
+        if (dragCount > 1) ImGui::Text(ICON_FA_LAYER_GROUP "  %d objects", (int)dragCount);
+        else ImGui::TextUnformatted(label.c_str());
         ImGui::EndDragDropSource();
     }
     // Row drop zone for reordering / reparenting. Deliberately NOT ImGui's BeginDragDropTarget
@@ -1801,23 +1437,10 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
                         if (anyFailed) {
                             Log::Warn("Can't parent that: level geometry has a collider that needs world-space "
                                       "coordinates, or the target is already a child of the dragged object.");
-                            EditorSound::Play(EditorSound::Event::Blocked);
-                        } else {
-                            EditorSound::Play(EditorSound::Event::Reparent, MouseScreenX01());
                         }
                     } else {
-                        // Here, not inside ReorderHierarchySiblings (duplicate / menu moves use it too);
-                        // a refused row still plays Blocked from in there.
-                        EditorSound::Play(EditorSound::Event::Reorder, MouseScreenX01());
                         ReorderHierarchySiblings(world, moving, entity, zone > 0);
                     }
-                    // Handled here, not via AcceptDragDropPayload: keep the observer's DropReject quiet.
-                    EditorSound::SuppressDropSound();
-                    for (entt::entity e : moving) FlashHierarchyRow(e, /*reveal=*/false);
-                    BeginHierarchyFly(moving); // Motion v2: they travel to where they landed
-                    // This zone handles the release itself (no AcceptDragDropPayload), so tell
-                    // the drag ghost it landed.
-                    Glass::DragGhostDelivered(ImVec2((rowMin.x + rowMax.x) * 0.5f, (y0 + y1) * 0.5f));
                 }
             }
         }
@@ -1860,9 +1483,9 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
         // Everything is centred on the row's midline: the row is one frame tall from its top.
         const float cy = std::floor(rowMin.y + ImGui::GetFrameHeight() * 0.5f);
         const float textY = cy - std::floor(fontSize * 0.5f);
-        // The name never runs under the minimap or the eye / lock / active column on the right;
-        // it is cut with an ellipsis there.
-        const float clipRight = (miniCount > 0 ? miniLeft : rowMax.x - rowIconsBandW) - EditorTheme::Px(4.0f);
+        // The name never runs under the eye / lock / active column on the right; it is cut with an
+        // ellipsis there.
+        const float clipRight = rowMax.x - rowIconsBandW - EditorTheme::Px(4.0f);
         dl->PushClipRect(ImVec2(rowMin.x, rowMin.y), ImVec2(clipRight, rowMin.y + ImGui::GetFrameHeight()), true);
 
         // Disclosure chevron — a light Font Awesome ">" / "v" (0.66em) centred in the leading
@@ -1877,63 +1500,28 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
                         ImVec2(std::floor(rowMin.x + (fontSize * 1.1f - cm.x) * 0.5f), std::floor(cy - cm.y * 0.5f)),
                         chCol, chev);
         }
-        // Editor Enhancers / vHierarchy separator: a section header in the SectionHeader voice -
-        // the row colour as a dot, the name in tracked mono capitals, then a hairline out to the
-        // right. Brightens under the cursor.
-        const float nameX = drawGlyph ? labelX + slotW : labelX;
-        if (isSeparator) {
-            const float hovS = EditorTheme::AnimT(ImGui::GetID("##sepHov"), rowHovered);
-            std::string caps = shownName;
-            for (char& c : caps) c = (char)std::toupper((unsigned char)c);
-            float x = labelX;
-            if (rowStyle->Color != 0) {
-                const float r = EditorTheme::Px(3.0f);
-                dl->AddCircleFilled(ImVec2(x + r, cy + 0.5f), r,
-                                    EditorTheme::U32(inactive ? EditorTheme::Dim : EditorTheme::UserGlyphColor(rowStyle->Color)), 12);
-                x += r * 2.0f + EditorTheme::Px(7.0f);
-            }
-            EditorTheme::PushHeading();
-            const float tracking = EditorTheme::HeadingTracking();
-            const ImVec2 ts = EditorTheme::CalcTrackedSize(caps.c_str(), tracking);
-            const ImU32 tc = EditorTheme::U32(inactive ? EditorTheme::Dim
-                                                       : EditorTheme::Mix(EditorTheme::Secondary, EditorTheme::Text, hovS));
-            EditorTheme::DrawTracked(dl, ImVec2(x, std::floor(cy - ImGui::GetFontSize() * 0.5f)), tc, caps.c_str(), tracking);
-            EditorTheme::PopFont();
-            x += ts.x + EditorTheme::Px(10.0f);
-            const float x1 = rowMax.x - EditorTheme::Px(6.0f);
-            if (x1 > x)
-                dl->AddRectFilled(ImVec2(x, cy), ImVec2(x1, cy + std::max(1.0f, std::floor(EditorTheme::Px(1.0f)))),
-                                  EditorTheme::U32(EditorTheme::Mix(EditorTheme::Hairline, EditorTheme::Strong, hovS)));
-        } else {
-            if (drawGlyph) {
+        const float nameX = labelX + slotW;
+        {
+            {
                 dl->AddText(ImVec2(labelX, textY), inactive ? col : kindCol, primaryGlyph);
-                if (secondaryGlyph && !customGlyph) {
+                if (secondaryGlyph) {
                     const float sub = fontSize * 0.68f;
                     const ImU32 secBase = inactive ? col
-                                        : EditorTheme::U32((hasMesh && hasLight) ? EditorTheme::KindLight : EditorTheme::KindCamera);
+                                        : EditorTheme::U32(EditorTheme::KindLight);
                     dl->AddText(ImGui::GetFont(), sub,
                                 ImVec2(labelX + slotW - sub, textY + fontSize - sub),
                                 (secBase & 0x00FFFFFFu) | 0xB4000000u, secondaryGlyph);
                 }
             }
-            // Badges after the name: the default-parent mark (vHierarchy D) and the prefab badge
-            // (Phase 5 item 8 - a glyph, not just the name's tint, says "prefab instance"). The
-            // name gives up room for them before it is cut.
+            // A badge after the name: the prefab badge (Phase 5 item 8 - a glyph, not just the name's
+            // tint, says "prefab instance"). The name gives up room for it before it is cut.
             const float bs = fontSize * 0.72f, bGap = fontSize * 0.35f;
-            const bool defaultParent = entity == m_HierDefaultParentNow;
             const bool prefabBadge = prefabInst && !inactive && !sceneHiddenRow;
-            const float badgesW = (defaultParent ? bs + bGap : 0.0f) + (prefabBadge ? bs + bGap : 0.0f);
+            const float badgesW = prefabBadge ? bs + bGap : 0.0f;
             const float nameMaxX = std::max(nameX + fontSize, clipRight - badgesW);
             EditorUIPrimitives::TextEllipsis(dl, ImVec2(nameX, textY), nameMaxX, col, shownName.c_str());
-            float bx = std::min(nameX + ImGui::CalcTextSize(shownName.c_str()).x, nameMaxX) + bGap;
+            const float bx = std::min(nameX + ImGui::CalcTextSize(shownName.c_str()).x, nameMaxX) + bGap;
             const float by = std::floor(cy - bs * 0.5f);
-            if (defaultParent) {
-                const ImVec2 bp(bx, by);
-                dl->AddText(ImGui::GetFont(), bs, bp, EditorTheme::U32(EditorTheme::Accent), ICON_FA_ARROW_RIGHT_TO_BRACKET);
-                if (ImGui::IsMouseHoveringRect(bp, ImVec2(bp.x + bs, bp.y + bs)))
-                    EditorUI::SetTooltip("Default parent: new objects are created under this one (D over a row toggles it).");
-                bx += bs + bGap;
-            }
             if (prefabBadge) {
                 const ImVec2 bp(bx, by);
                 dl->AddText(ImGui::GetFont(), bs, bp, col, prefabInst->Missing ? ICON_FA_LINK_SLASH : ICON_FA_BOX_ARCHIVE);
@@ -1943,50 +1531,6 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
             }
         }
         dl->PopClipRect();
-
-        // vHierarchy component minimap, in the small font and the dim colour (brightening under
-        // the cursor), so a row's makeup reads at a glance without competing with its name.
-        if (miniCount > 0) {
-            EditorTheme::PushSmall();
-            const auto& all = ComponentRegistry::All();
-            float x = miniLeft + EditorTheme::Px(4.0f);
-            const float cellH = ImGui::GetFrameHeight() - EditorTheme::Px(6.0f);
-            const float rnd = EditorTheme::Px(3.0f);
-            const ImVec4 base = (inactive || sceneHiddenRow) ? EditorTheme::WithAlpha(EditorTheme::Dim, 0.6f) : EditorTheme::Dim;
-            auto cell = [&](int k, float w) {
-                const float h = EditorTheme::AnimT(ImGui::GetID(k + 1000), hoveredMini == k);
-                if (h > 0.0f)
-                    dl->AddRectFilled(ImVec2(x + 1.0f, cy - cellH * 0.5f), ImVec2(x + w - 1.0f, cy + cellH * 0.5f),
-                                      EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Pressed, h * miniAlpha)), rnd);
-                ImVec4 c = EditorTheme::Mix(base, EditorTheme::Text, h);
-                c.w *= miniAlpha;
-                return EditorTheme::U32(c);
-            };
-            for (int k = 0; k < miniCount; ++k) {
-                const char* ic = all[(size_t)miniIdx[k]].Meta.Icon;
-                if (!ic || !*ic) ic = ICON_FA_PUZZLE_PIECE;
-                const ImVec2 is = ImGui::CalcTextSize(ic);
-                const ImU32 c = cell(k, miniCellW);
-                dl->AddText(ImVec2(std::floor(x + (miniCellW - is.x) * 0.5f), std::floor(cy - is.y * 0.5f)), c, ic);
-                x += miniCellW;
-            }
-            if (miniExtra > 0) {
-                char plus[8];
-                std::snprintf(plus, sizeof(plus), "+%d", miniExtra);
-                const ImVec2 ps = ImGui::CalcTextSize(plus);
-                const ImU32 c = cell(miniCount, miniPlusW);
-                dl->AddText(ImVec2(std::floor(x + (miniPlusW - ps.x) * 0.5f), std::floor(cy - ps.y * 0.5f)), c, plus);
-            }
-            EditorTheme::PopFont();
-        }
-    }
-
-    // A separator row is a header: no eye / lock / active column. It still takes a full row's
-    // height, which the cluster's frame-tall buttons give every other row.
-    if (isSeparator) {
-        ImGui::SameLine(0.0f, 0.0f);
-        ImGui::Dummy(ImVec2(0.0f, ImGui::GetFrameHeight()));
-        return;
     }
 
     // Active-state eye, pinned to a fixed right-hand column so every row's eye lines up no matter
@@ -2036,8 +1580,6 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
                                          "still saved). Alt+click: this object only.",
                            rowActive || sceneHidden)) {
             // Played from the click, not from the tag (tags also change on load and undo).
-            EditorSound::Play(sceneHidden ? EditorSound::Event::HideOff : EditorSound::Event::HideOn,
-                              EditorSound::LastItemScreenX());
             PushUndo(world, "Toggle Scene Visibility");
             setOnSubtree((HiddenInSceneTag*)nullptr, !sceneHidden);
         }
@@ -2047,8 +1589,6 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
                                        : "Lock with its children: can't be clicked in the Scene view (Hierarchy select\n"
                                          "still works). Alt+click: this object only.",
                            rowActive || sceneLocked)) {
-            EditorSound::Play(sceneLocked ? EditorSound::Event::LockOff : EditorSound::Event::LockOn,
-                              EditorSound::LastItemScreenX());
             PushUndo(world, "Toggle Scene Lock");
             setOnSubtree((SceneLockedTag*)nullptr, !sceneLocked);
         }
@@ -2173,34 +1713,6 @@ void EditorLayer::DrawHierarchyContextMenu(World& world, AssetLibrary& assets, e
         SetHierarchySiblingExtreme(world, entity, /*first=*/true);
     if (ImGui::MenuItem(ICON_FA_ANGLES_DOWN "  Set as Last Sibling", nullptr, false, hasEntity))
         SetHierarchySiblingExtreme(world, entity, /*first=*/false);
-    // Editor Enhancers / vHierarchy: the scene's default parent (also D over a row).
-    {
-        const bool isDefault = hasEntity && entity == ResolveDefaultParent(world);
-        if (ImGui::MenuItem(ICON_FA_ARROW_RIGHT_TO_BRACKET "  Default Parent", "D", isDefault, hasEntity))
-            ToggleDefaultParent(world, entity);
-        if (ImGui::IsItemHovered() && hasEntity)
-            EditorUI::SetTooltip("New objects you create in this scene are placed under this one.");
-    }
-    // Editor Enhancers / vFavorites.
-    if (hasEntity) {
-        auto& us = Enhancers::EnhancerUserState::Get();
-        const auto* o = world.Registry.try_get<OrderComponent>(entity);
-        const auto* nm = world.Registry.try_get<NameComponent>(entity);
-        const Enhancers::EditorRef ref = Enhancers::EditorRef::MakeEntity(CurrentSceneKey(), o ? o->Value : -1, nm ? nm->Name : std::string());
-        const int favPage = o ? Enhancers::FindFavorite(us.FavoritePages, ref) : -1;
-        if (ImGui::MenuItem(ICON_FA_STAR "  Favorite", "Ctrl+Alt+B", favPage >= 0, o != nullptr)) {
-            if (favPage >= 0) Enhancers::RemoveFavorite(us.FavoritePages, ref);
-            else Enhancers::AddFavorite(us.FavoritePages, m_FavPage, ref);
-            us.MarkDirty();
-        }
-        if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Hold Alt over the Asset Browser to see your favorites.");
-    }
-
-    EditorUIPrimitives::SectionHeader(ICON_FA_PALETTE "  Style");
-    if (ImGui::BeginMenu(ICON_FA_PALETTE "  Row Style", hasEntity)) {
-        DrawHierarchyStyleMenu(world);
-        ImGui::EndMenu();
-    }
 
     EditorUIPrimitives::SectionHeader(ICON_FA_ARROWS_UP_DOWN_LEFT_RIGHT "  Transform");
     if (ImGui::MenuItem(ICON_FA_EYE "  Toggle Active State", "Alt+Shift+A", false, HasAnySelection()))
@@ -2213,19 +1725,6 @@ void EditorLayer::DrawHierarchyContextMenu(World& world, AssetLibrary& assets, e
         MoveSelectionToView(world);
     if (ImGui::IsItemHovered() && HasAnySelection())
         EditorUI::SetTooltip("Move the selection to just in front of the editor camera.");
-    if (hasEntity && world.Registry.all_of<CameraComponent>(entity)) {
-        if (ImGui::MenuItem(ICON_FA_VIDEO "  Align With View") && m_EditorCameraPtr) {
-            PushUndo(world, "Align Camera to View");
-            glm::vec3 d = glm::normalize(m_EditorCameraPtr->Front());
-            const float pitch = std::asin(glm::clamp(d.y, -1.0f, 1.0f));
-            const float yaw = std::atan2(-d.x, -d.z);
-            // #128 — the view pose is world space; SetWorldPose re-expresses it in the parent's
-            // frame, so a parented camera lines up too (it used to get world values as local).
-            world.SetWorldPose(entity, m_EditorCameraPtr->Position,
-                               glm::quat_cast(glm::eulerAngleYXZ(yaw, pitch, 0.0f)));
-            world.Registry.get<CameraComponent>(entity).FovDegrees = m_EditorCameraPtr->Fov;
-        }
-    }
     const bool isLight = hasEntity && world.Registry.all_of<LightComponent>(entity);
     if (isLight) {
         if (ImGui::MenuItem(ICON_FA_DOWN_LONG "  Drop Light to Surface")) {
@@ -2245,9 +1744,6 @@ void EditorLayer::DrawHierarchyContextMenu(World& world, AssetLibrary& assets, e
     }
     if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate", "Ctrl+D", false, hasEntity)) {
         DuplicateSelection(world, assets);
-    }
-    if (ImGui::MenuItem(ICON_FA_TABLE_CELLS "  Duplicate Array\xE2\x80\xA6", nullptr, false, hasEntity)) {
-        m_ShowArrayDuplicate = true;
     }
     if (ImGui::MenuItem(ICON_FA_PEN "  Rename", "F2", false, hasEntity)) BeginRenameEntity(entity);
 
@@ -2445,29 +1941,20 @@ void EditorLayer::ReorderHierarchySiblings(World& world, const std::vector<entt:
     // Play-Stop selection restore), so it must stay unique scene-wide. The old 0..N-1 renumber
     // collided with every other sibling group. Instead, hand this group's OWN existing values back
     // out in the new visual order (a permutation, so still unique and still sorted), give any
-    // entity that somehow lacks one a fresh value, and repoint joints at their partner's new value.
+    // entity that somehow lacks one a fresh value.
     std::vector<int> values;
     values.reserve(rebuilt.size());
     for (entt::entity e : rebuilt)
         if (const auto* o = world.Registry.try_get<OrderComponent>(e)) values.push_back(o->Value);
     while (values.size() < rebuilt.size()) values.push_back(world.AllocateOrder());
     std::sort(values.begin(), values.end());
-    std::unordered_map<int, int> remap; // old value -> new value
-    for (int i = 0; i < (int)rebuilt.size(); ++i) {
-        if (const auto* o = world.Registry.try_get<OrderComponent>(rebuilt[i])) remap[o->Value] = values[i];
-    }
     for (int i = 0; i < (int)rebuilt.size(); ++i)
         world.Registry.emplace_or_replace<OrderComponent>(rebuilt[i], values[i]);
     world.SortChildrenByOrder(newParent); // LOD levels and the hierarchy caches follow the new order now
-    for (auto [je, joint] : world.Registry.view<JointComponent>().each()) {
-        auto it = remap.find(joint.ConnectedOrder);
-        if (joint.ConnectedOrder >= 0 && it != remap.end()) joint.ConnectedOrder = it->second;
-    }
 
     if (recordUndo) CommitStagedUndo(world, "Reorder");
     if (anyFailed) {
         Log::Warn("Some rows couldn't be moved there (an object can't become a child of its own descendant).");
-        EditorSound::Play(EditorSound::Event::Blocked);
     }
 }
 
@@ -2564,131 +2051,7 @@ entt::entity EditorLayer::CreateEmptyAt(World& world, Camera* editorCamera, cons
     glm::vec3 position = editorCamera ? SafeSpawnInFrontOf(*editorCamera) : glm::vec3(0.0f);
     entt::entity e = world.CreateEmptyEntity(position, glm::vec3(0.0f), glm::vec3(1.0f), UniqueNameFor(world, name));
     if (asLight) world.Registry.emplace<LightComponent>(e);
-    ApplyDefaultParent(world, e); // vHierarchy D: world pose kept, so it still spawns in front of the camera
     SelectItem(e, false);
     Log::Info(std::string("Added ") + name + ".");
     return e;
-}
-
-// --- Editor Enhancers / vHierarchy: hover keys --------------------------------------------------
-// Each acts on the selection when the row under the mouse is part of it, otherwise on that row
-// alone (vHierarchy's rule). Runs at the end of DrawHierarchyTreeBody, inside the Hierarchy window
-// with no extra IDs pushed, so node-state IDs line up with the rows just drawn. Ctrl+Shift+E works
-// anywhere over the panel; the rest need a row under the mouse.
-void EditorLayer::HandleHierarchyHoverKeys(World& world) {
-    m_HierarchyHoverKeyUsed = false;
-    if (!EditorSettings::Get().EnhancerHoverKeys) return;
-
-    if (Shortcuts::Triggered("hierarchy.hover.collapseAll")) {
-        HierarchyExpandAll(world, false);
-        m_HierarchyHoverKeyUsed = true;
-        return;
-    }
-    const entt::entity hov = m_HierarchyHoverEntity;
-    if (hov == entt::null || !world.Registry.valid(hov)) return;
-    const bool onSelection = IsSelected(hov);
-    auto targets = [&]() { return onSelection ? GetSelectedItems() : std::vector<entt::entity>{hov}; };
-    auto hasKids = [&](entt::entity e) {
-        const auto* h = world.Registry.try_get<HierarchyComponent>(e);
-        return h && !h->Children.empty();
-    };
-    ImGuiStorage* st = ImGui::GetStateStorage();
-
-    if (Shortcuts::Triggered("hierarchy.hover.expand")) {
-        // Every target follows the hovered row's new state, so a mixed selection converges.
-        const bool open = st->GetInt(HierarchyNodeStateId(world, hov, m_HierChainScratch), 0) == 0;
-        bool any = false;
-        for (entt::entity e : targets())
-            if (world.Registry.valid(e) && hasKids(e)) { st->SetInt(HierarchyNodeStateId(world, e, m_HierChainScratch), open ? 1 : 0); any = true; ++m_HierOpenGen; }
-        if (any) EditorSound::Play(open ? EditorSound::Event::TreeExpand : EditorSound::Event::TreeCollapse);
-        m_HierarchyHoverKeyUsed = true;
-    } else if (Shortcuts::Triggered("hierarchy.hover.isolate")) {
-        // Collapse everything, then reopen just the path down to the hovered row (and the row).
-        s_QuietExpandAll = true;
-        HierarchyExpandAll(world, false);
-        s_QuietExpandAll = false;
-        EditorSound::Play(EditorSound::Event::Isolate);
-        for (entt::entity w = hov; w != entt::null && world.Registry.valid(w);) {
-            if (w != hov || hasKids(w)) { st->SetInt(HierarchyNodeStateId(world, w, m_HierChainScratch), 1); ++m_HierOpenGen; }
-            const auto* h = world.Registry.try_get<HierarchyComponent>(w);
-            w = h ? h->Parent : entt::null;
-        }
-        m_HierarchyScrollToEntity = hov;
-        m_HierarchyHoverKeyUsed = true;
-    } else if (Shortcuts::Triggered("hierarchy.hover.toggleActive")) {
-        if (onSelection) {
-            ToggleSelectionActive(world);
-        } else {
-            PushUndo(world, "Toggle Active");
-            if (world.Registry.all_of<DeactivatedTag>(hov)) world.Registry.remove<DeactivatedTag>(hov);
-            else world.Registry.emplace<DeactivatedTag>(hov);
-        }
-        m_HierarchyHoverKeyUsed = true;
-    } else if (Shortcuts::Triggered("hierarchy.hover.focus")) {
-        if (!onSelection) SelectItem(hov, false);
-        if (m_EditorCameraPtr) FocusOnSelection(world, *m_EditorCameraPtr);
-        m_HierarchyHoverKeyUsed = true;
-    } else if (Shortcuts::Triggered("hierarchy.hover.delete")) {
-        if (!onSelection) SelectItem(hov, false);
-        DeleteSelection(world); // pushes its own undo
-        m_HierarchyHoverEntity = entt::null;
-        m_HierarchyHoverKeyUsed = true;
-    } else if (Shortcuts::Triggered("hierarchy.hover.defaultParent")) {
-        ToggleDefaultParent(world, hov);
-        m_HierarchyHoverKeyUsed = true;
-    }
-}
-
-// --- Editor Enhancers / vHierarchy: the row context menu's "Row Style" submenu ----------------
-// Applies to every selected row (the context menu selected the right-clicked one first) as one
-// undo step. A style that ends up empty removes the component, so unstyled rows cost nothing.
-void EditorLayer::DrawHierarchyStyleMenu(World& world) {
-    std::vector<entt::entity> targets = GetSelectedItems();
-    targets.erase(std::remove_if(targets.begin(), targets.end(), [&](entt::entity e) { return !world.Registry.valid(e); }),
-                  targets.end());
-    if (targets.empty()) return;
-    const HierarchyStyleComponent* cur = world.Registry.try_get<HierarchyStyleComponent>(targets.front());
-    const HierarchyStyleComponent shown = cur ? *cur : HierarchyStyleComponent{};
-
-    auto apply = [&](const char* label, auto&& mutate) {
-        PushUndo(world, label);
-        for (entt::entity e : targets) {
-            auto& s = world.Registry.get_or_emplace<HierarchyStyleComponent>(e);
-            mutate(s);
-            if (s.IsEmpty()) world.Registry.remove<HierarchyStyleComponent>(e);
-        }
-    };
-
-    if (targets.size() > 1) ImGui::TextDisabled("%d objects", (int)targets.size());
-    if (!EditorSettings::Get().HierarchyRowStyles)
-        ImGui::TextDisabled("Row styles are turned off in Settings > Editor Enhancers.");
-
-    EditorUIPrimitives::SectionHeader("Colour");
-    std::uint32_t color = shown.Color;
-    if (Enhancers::PaletteColorRow("##hierRowColor", color))
-        apply("Set Row Colour", [&](HierarchyStyleComponent& s) { s.Color = color; });
-    {
-        int fill = (int)shown.FillMode;
-        static const char* kFills[] = {"Icon only", "Flat", "Gradient"};
-        ImGui::SetNextItemWidth(EditorTheme::Px(200.0f));
-        if (EditorUIPrimitives::Segmented("##hierFill", &fill, kFills, 3))
-            apply("Set Row Fill", [&](HierarchyStyleComponent& s) { s.FillMode = (std::uint8_t)fill; });
-    }
-
-    EditorUIPrimitives::SectionHeader("Icon");
-    if (ImGui::BeginMenu(shown.Icon.empty() ? ICON_FA_ICONS "  Choose icon..." : ICON_FA_ICONS "  Change icon...")) {
-        std::string icon = shown.Icon;
-        if (Enhancers::IconPickerGrid("##hierIcon", icon, m_HierStyleIconSearch, sizeof(m_HierStyleIconSearch), EditorTheme::Px(280.0f))) {
-            apply("Set Row Icon", [&](HierarchyStyleComponent& s) { s.Icon = icon; });
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndMenu();
-    }
-
-    ImGui::Separator();
-    bool sep = shown.Separator;
-    if (ImGui::MenuItem(ICON_FA_GRIP_LINES "  Separator Row", nullptr, &sep))
-        apply(sep ? "Make Separator" : "Unmake Separator", [&](HierarchyStyleComponent& s) { s.Separator = sep; });
-    if (ImGui::MenuItem(ICON_FA_ERASER "  Clear Style", nullptr, false, cur != nullptr))
-        apply("Clear Row Style", [&](HierarchyStyleComponent& s) { s = HierarchyStyleComponent{}; });
 }

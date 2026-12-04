@@ -3,7 +3,6 @@
 #include <cmath>
 #include <glm/glm.hpp>
 
-#include "Audio/WeaponAudio.h"
 #include "Camera.h"
 
 // The player's flashlight (F). Not a scene entity: Play adds it to the frame's lights straight from the camera, as two cones of
@@ -24,11 +23,7 @@ struct Flashlight {
     glm::vec3 Offset{0.17f, -0.14f, 0.12f};            // camera right / up / forward, metres
     float Follow = 20.0f;                              // per second: how fast the beam catches up with the view
 
-    void Toggle(const glm::vec3& at) {
-        On = !On;
-        WeaponAudio& wa = WeaponAudio::Get();
-        if (wa.Active()) wa.PlayEvent(On ? "snd.foley.weapon.flashlight_on" : "snd.foley.weapon.flashlight_off", "", at, true);
-    }
+    void Toggle() { On = !On; }
 
     void Update(const Camera& cam, float dt) {
         const glm::vec3 front = cam.Front();

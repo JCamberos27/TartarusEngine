@@ -5,7 +5,6 @@ namespace {
 // #185 debug — one fixed substep: velocity snapshot (for impact speed), simulate, fetch.
 // Shared by Step() and StepOneSubstep().
 void RunOneSubstep(PhysicsState& s, float fixedStep) {
-    DriveGrab(s, fixedStep);
     s.preStepVel.BeginRefill();
     s.prevPose.BeginRefill();
     for (auto& [body, e] : s.dynamics) {
@@ -98,10 +97,7 @@ void WriteBackDynamics(World& world, float fixedStep, float alpha, bool exactPos
         // straight into the local fields, teleporting any simulated child).
         PxTransform shown = p;
         const auto* rb = world.Registry.try_get<RigidbodyComponent>(e);
-        // The gravity gun's held body is always extrapolated: it's servoed to a point in front
-        // of a camera that moves every rendered frame, and drawing it a physics step behind
-        // (Interpolate) made it judder against the view whenever the player moved.
-        const int mode = exactPose ? 0 : body == g_State->grabbed ? 2 : (rb ? rb->Interpolation : 1);
+        const int mode = exactPose ? 0 : (rb ? rb->Interpolation : 1);
         // (A body asleep shows - and records as settled - its true pose, not a blend toward it.)
         if (mode == 1 && !body->isSleeping()) {
             if (const PxTransform* prev = g_State->prevPose.Find(body); prev && detail::PoseIsFinite(*prev)) {

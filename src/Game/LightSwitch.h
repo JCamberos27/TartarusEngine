@@ -25,8 +25,7 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
 // circuit piece by that name has started.
 bool Set(World& world, const std::string& circuit, bool on);
 
-// Every circuit on or off, outside Play too (it starts what hasn't started): --smoke-shots with TARTARUS_LIGHTS_ON=1
-// shows the whole house lit.
+// Every circuit on or off, outside Play too (it starts what hasn't started; --bake-gi's passes).
 void SetAll(World& world, bool on);
 
 // Every started switch and circuit back as authored (materials, lights, rockers) and not started: what SetAll did to an
@@ -35,9 +34,5 @@ void Stop(World& world);
 
 // Whether `circuit` is on (false for one that hasn't started).
 bool IsOn(World& world, const std::string& circuit);
-
-// The circuits whose switches disagree on Start On (sorted, each once). Only the first-found switch decides how such
-// a circuit starts, so the others' Start On is ignored; Play start warns about each one in the Console.
-std::vector<std::string> StartOnConflicts(World& world);
 
 } // namespace LightSwitch

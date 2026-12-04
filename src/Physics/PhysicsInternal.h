@@ -92,12 +92,12 @@ struct RefilledMap {
 };
 
 // PhysX calls this back during fetchResults. onTrigger feeds trigger enter/exit; onContact
-// feeds solid-contact enter/stay/exit (#185 PR 7). The other four events are unused.
+// feeds solid-contact enter/stay/exit (#185 PR 7). The other four events are unused (no joints).
 struct SimEventCallback : PxSimulationEventCallback {
     PhysicsState* owner = nullptr;
     void onTrigger(PxTriggerPair* pairs, PxU32 count) override;
     void onContact(const PxContactPairHeader& header, const PxContactPair* pairs, PxU32 count) override;
-    void onConstraintBreak(PxConstraintInfo* constraints, PxU32 count) override;
+    void onConstraintBreak(PxConstraintInfo*, PxU32) override {}
     void onWake(PxActor**, PxU32) override {}
     void onSleep(PxActor**, PxU32) override {}
     void onAdvance(const PxRigidBody* const*, const PxTransform*, PxU32) override {}
@@ -137,7 +137,7 @@ struct PhysicsCore {
 };
 
 struct PhysicsState {
-    ~PhysicsState(); // releases the joints and the scene, in that order (see PhysicsWorld.cpp)
+    ~PhysicsState(); // releases the scene (see PhysicsWorld.cpp)
     explicit PhysicsState(PhysicsCore& core)
         : foundation(core.foundation), physics(core.physics), dispatcher(core.dispatcher),
           defaultMaterial(core.defaultMaterial), materialCache(core.materialCache),
@@ -189,16 +189,10 @@ struct PhysicsState {
     std::map<long long, PxMaterial*>&                materialCache; // PhysicsCore's (#167)
     std::unordered_map<std::uint32_t, PxRigidDynamic*> bodyByEntity;
     std::vector<ContactEvent>                        contactEvents;
-    // #185 PR 11 — joints built on Play-enter, released before the scene. jointOwner maps each
-    // back to the entity that authored it, for a useful break message. staticByEntity lets a
-    // joint's other end be a static collider (#185 hardening).
-    std::vector<PxJoint*> joints;
-    std::unordered_map<PxJoint*, std::uint32_t>       jointOwner;
+    // The static collider actor built for each entity (ActorFor, RemoveActor).
     std::unordered_map<std::uint32_t, PxRigidStatic*> staticByEntity;
-    // Dynamic bodies with at least one joint: solved with more iterations, and grabbed gently.
-    std::unordered_set<const PxRigidActor*> jointed;
     // #182 - raw entity id -> OrderComponent value, captured when actors are built, so trigger /
-    // contact / joint log lines (written from PhysX callbacks, no registry at hand) can name
+    // contact log lines (written from PhysX callbacks, no registry at hand) can name
     // entities by the stable id the Console links to.
     std::unordered_map<std::uint32_t, int> orderByEntity;
     // #166 / #201 - every entity BuildActors has handled (built or skipped), so SyncEntities
@@ -222,21 +216,6 @@ struct PhysicsState {
     // #185 hardening — every dynamic body's linear velocity captured just before simulate(),
     // so onContact (post-solve) can report the real closing speed of an impact.
     RefilledMap<const PxActor*, PxVec3> preStepVel;
-    // #185 hardening — gravity-gun grab (physics-playground debug harness). The held body plus
-    // the gravity flag / angular damping saved at grab time so ReleaseBody restores them.
-    PxRigidDynamic* grabbed = nullptr;
-    bool            grabSavedGravityDisabled = false;
-    float           grabSavedAngularDamping  = 0.0f;
-    // ReleaseBody's backspin raises a ball's max angular velocity; the old cap comes back on the next grab or when the body is removed.
-    PxRigidDynamic* spunBody = nullptr;
-    float           spunSavedMaxAngVel = 0.0f;
-    // The hold point, its velocity and the hold orientation, set once per frame by UpdateGrab and
-    // applied every substep (DriveGrab), the point advancing by its velocity between frames.
-    bool            grabHasTarget = false;
-    bool            grabHasRotation = false;
-    PxVec3          grabTarget{0.0f};
-    PxVec3          grabTargetVelocity{0.0f};
-    PxQuat          grabTargetRotation{PxIdentity};
     // #185 debug tooling — per-session counters.
     int             lastSubsteps = 0;
     float           lastStepMillis = 0.0f;
@@ -315,15 +294,10 @@ void BuildActors(PhysicsState& s, const World& world, const std::unordered_set<s
 // were spawned, re-activated or given a Collider. (Before, Play-enter was the only sync, so a
 // deleted or deactivated object left an invisible collider behind and a duplicated one fell
 // through nothing.)
-// Joints are not re-made here: BuildJoints walks every JointComponent at Play-enter and would
-// duplicate the existing ones, so an entity that gains a collider mid-Play gets an actor but no
-// joint. Nothing can spawn one yet; revisit with Instantiate (#166).
 void SyncEntities(PhysicsState& s, const World& world);
 
 // The static or dynamic/kinematic actor built for `entity` (dynamic first), or null.
 PxRigidActor* ActorFor(const PhysicsState& s, std::uint32_t entity);
-
-void BuildJoints(PhysicsState& s, const World& world);
 
 // --- Triggers (#185 PR 5) --------------------------------------------------------------
 
@@ -354,7 +328,6 @@ void CollectPlayerTriggers(std::set<std::uint32_t>& out);
 // point's own velocity (feed-forward: walking or turning with it doesn't leave it trailing) plus
 // a correction closing the remaining gap with a ~1/12 s time constant; its angular velocity
 // turns it toward the hold orientation the same way.
-void DriveGrab(PhysicsState& s, float dt);
 
 // #185 debug — reject a NaN/inf simulated pose instead of poisoning the TransformComponent
 // (which then spreads through the world-transform cache and the renderer). Freezes the body.

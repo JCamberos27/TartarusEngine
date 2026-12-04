@@ -97,12 +97,9 @@ const std::unordered_map<std::string, std::string>& KnownExtensions() {
         {".tga",   "texture"}, {".bmp",  "texture"},
         {".fbx",   "model"},   {".obj",  "model"},
         {".gltf",  "model"},   {".glb",  "model"},
-        {".wav",   "audio"},   {".mp3",  "audio"},
-        {".ogg",   "audio"},   {".flac", "audio"},
         {".prefab","prefab"},
         {".mat",   "material"},
-        // #132 — HDRI skies: referenced by GUID from scenes (skyHdriGuid) so a rename or move
-        // doesn't lose the sky.
+        // #132 — HDR images (.hdr / .exr): GUID-tracked like textures.
         {".hdr",   "hdri"},    {".exr",  "hdri"},
         // #208 - shader descriptors (materials reference them by GUID too) and their stage /
         // include sources, so a rename or move keeps materials linked.
@@ -119,7 +116,6 @@ const std::unordered_map<std::string, std::string>& KnownExtensions() {
         {".preset", "preset"},                 // #178 - saved component settings
         {".decal", "decal"},                   // DecalComponent assets (docs/DECALS.md)
         {".decalpalette", "decalpalette"},     // weighted decal sets for the brush and auto-grime
-        {".graffiti", "graffiti"},             // Graffiti Designer recipes (docs/GRAFFITI_DESIGNER.md)
     };
     return kExts;
 }

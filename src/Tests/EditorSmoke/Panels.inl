@@ -14,7 +14,9 @@ void RegisterPanelsTests() {
 
     // ---------------------------------------------------------------------------------- chrome
     Add("panels: Scene, title bar, viewport header and status bar are drawn", {
-        FreshScene(), Wait(3),
+        FreshScene(),
+        // The status bar shows the latest log line for a few seconds only: give it a fresh one.
+        Do("log a line for the status bar", [](Ctx&) { Log::Info("editor-tests: status bar check"); }), Wait(3),
         UntilShown(EditorPanels::Scene),
         Shot("editor", {"###Scene", "###Hierarchy", "###Inspector", "###Assets", "##Toolbar", kStatus}),
         Expect("the title bar's controls", [kBar](Ctx&) {
@@ -72,18 +74,14 @@ void RegisterPanelsTests() {
         Do("note the viewport size", [](Ctx& c) { g_Number = c.E.ViewportSize().x; }),
         // Exact: the viewport's own tab reads the same "<cube>  Scene" as the switch's button.
         Click(ByExact(ICON_FA_GAMEPAD "  Game", "###Scene")),
-        WaitSeconds(1.0), // the dissolve runs in real time
-        Until("the game is showing", [](Ctx& c) {
-            return c.E.GetViewportMode() == EditorLayer::ViewportMode::Game && !c.E.ViewFadeActive();
-        }),
+        Until("the game is showing", [](Ctx& c) { return c.E.GetViewportMode() == EditorLayer::ViewportMode::Game; }),
         Wait(5),
         Shot("game", {"###Scene"}),
         ExpectTrue("no separate Game window", [](Ctx&) { return !Shown(EditorPanels::Game); }),
         ExpectTrue("Play stays in the title bar over the Game view", [kBar](Ctx&) { return Find(ByLabel("Play", kBar)) != nullptr; }),
         Click(ByExact(ICON_FA_CUBE "  Scene", "###Scene")),
-        WaitSeconds(1.0),
         Until("the scene is back, the same size", [](Ctx& c) {
-            return c.E.GetViewportMode() == EditorLayer::ViewportMode::Scene && !c.E.ViewFadeActive() &&
+            return c.E.GetViewportMode() == EditorLayer::ViewportMode::Scene &&
                    std::abs(c.E.ViewportSize().x - (float)g_Number) < 1.0f;
         }),
     });
@@ -310,7 +308,7 @@ void RegisterPanelsTests() {
     {
         struct Other { const char* Item; const char* Window; };
         static const Other kOther[] = {
-            {"Audio", EditorPanels::Audio}, {"Animator", EditorPanels::Animator}, {"Asset Library", EditorPanels::AssetLibrary},
+            {"Animator", EditorPanels::Animator}, {"Asset Library", EditorPanels::AssetLibrary},
         };
         Steps s = {FreshScene(), Wait(2)};
         for (const Other& o : kOther) {
@@ -332,22 +330,12 @@ void RegisterPanelsTests() {
             s.push_back(UntilGone(other.Window));
         }
         s.push_back(ExpectTrue("their flags cleared", [](Ctx& c) {
-            return !A::ShowAudio(c.E) && !X::ShowAnimator(c.E) && !EditorSettings::Get().ShowAssetLibrary;
+            return !X::ShowAnimator(c.E) && !EditorSettings::Get().ShowAssetLibrary;
         }));
-        Add("panels: Audio, Animator and Asset Library open from the Window menu, close with their x", s);
+        Add("panels: Animator and Asset Library open from the Window menu, close with their x", s);
     }
 
-    Add("panels: Script IDE opens from the Window menu, closes with its x", Cat({
-        {FreshScene(), Wait(2)},
-        MenuClick("Window", "Hierarchy", "Script IDE"),
-        {UntilShown("Script IDE"), Wait(3),
-         Shot("script-ide", {"Script IDE"}),
-         ExpectTrue("its own menu bar", [](Ctx&) { return Find(ByExact("File", "Script IDE")) && Find(ByExact("Edit", "Script IDE")); }),
-         CloseByX("Script IDE"), UntilGone("Script IDE"),
-         BringToFront(EditorPanels::Scene), UntilShown(EditorPanels::Scene)},
-    }));
-
-    Add("panels: Settings (Ctrl+,) and Build Settings (Ctrl+Shift+B) open and close", {
+    Add("panels: Settings (Ctrl+,) opens and closes", {
         FreshScene(), Wait(2),
         Key(ImGuiKey_Comma, ImGuiMod_Ctrl),
         UntilShown(EditorPanels::Settings), Wait(2),
@@ -355,20 +343,6 @@ void RegisterPanelsTests() {
         Shot("settings", {"###Settings"}),
         CloseByX(EditorPanels::Settings),
         Until("closed", [](Ctx& c) { return !A::ShowSettings(c.E) && Gone(EditorPanels::Settings); }),
-        Key(ImGuiKey_B, ImGuiMod_Ctrl | ImGuiMod_Shift),
-        UntilShown(EditorPanels::Settings), Wait(3),
-        ExpectTrue("on Project > Build", [](Ctx& c) { return A::SettingsIsProject(c.E) && A::ProjectCategory(c.E) == 2; }),
-        Shot("build", {"###Settings"}),
-        Do("scroll to the Build buttons", [](Ctx&) { // the page's bottom; clipped widgets carry no label
-            for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
-                if (w->WasActive && Contains(w->Name, "###Settings") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
-        }), Wait(3),
-        // Build / Build and Run start a real build: only checked to be there.
-        ExpectTrue("Build and Build and Run offered", [](Ctx&) {
-            return Find(ByLabel("Build and Run", "###Settings")) && Find(ByExact(ICON_FA_HAMMER "  Build", "###Settings"));
-        }),
-        CloseByX(EditorPanels::Settings),
-        UntilGone(EditorPanels::Settings),
     });
 
     // ---------------------------------------------------------------------------------- title bar

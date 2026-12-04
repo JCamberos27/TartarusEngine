@@ -1,6 +1,6 @@
 #pragma once
 // SceneRenderer::RenderScene's stages (SceneViewPass.cpp). Internal to the renderer: SceneRenderer.cpp and
-// SceneViewPass.cpp include it (and GpuCull.cpp, for the candidate flag bits), nothing else.
+// SceneViewPass.cpp include it, nothing else.
 #include "SceneRenderer.h"
 #include "Frustum.h"
 #include "InstanceBatch.h"
@@ -63,11 +63,10 @@ struct SceneDrawItem {
     const VisibleIndexBuffer* Visible = nullptr;
     float LayerPull = 0.0f; // OutfitLayerTag: drawn this many metres nearer the camera (depth only)
     std::uint64_t GIMask = ~0ull; // the GI Volumes its bounds touch (GIVolumes::MaskFor), uGIMask per draw
-    // Skinned or a rigidbody: drawn after the static world. Blood stains take only to the static world
-    // (Affect Dynamic off), so a character walking through a pool or a crate on a stain covers it.
+    // Skinned or a rigidbody: drawn after the static world. Decals with Affect Dynamic off take only to the static
+    // world, so a crate on a stain covers it.
     bool Dynamic = false;
-    unsigned Entity = 0xFFFFFFFFu; // for the blood splats on it (BloodRenderer::SplatRange)
-    // The entity it draws, for every item (Entity above is opaque-only): SortItems breaks exact ties by it, so equal
+    // The entity it draws: SortItems breaks exact ties by it, so equal
     // keys (coplanar surfaces) draw in the same order whatever order GatherVisible handed them out in.
     std::uint32_t SortId = 0xFFFFFFFFu;
     // Which decals take to it (Affect Static / Dynamic): StaticTag, or nothing skinned or simulated.
@@ -136,17 +135,16 @@ public:
 private:
     using DrawItem = SceneDrawItem;
 
-    void PrepareView();       // aerial perspective, decals, SSR prepare, cluster cull, volumetric fog, frame state
+    void PrepareView();       // aerial perspective, decals, cluster cull, volumetric fog, frame state
     void SetUpViewModel();    // the view-model sub-pass's projection and frustum
     void SetUpPrograms();     // program selection and the per-draw hook
     void BuildDrawLists();    // the visible set -> opaque / transparent / view-model lists
     void ReportTris() const;  // TARTARUS_TRIS_REPORT
-    void DepthPrepass();      // static world depth, SSAO from it, grass depth, Hi-Z source, SSR, clouds
+    void DepthPrepass();      // static world depth, SSAO from it, grass depth, Hi-Z source, clouds
     void BuildBatches();      // instance groups, multi-draw batches, occlusion cull
     void DrawOpaque();        // batches + one-by-one draws, impostors, grass
-    void DrawFurAndBlood();
     void DrawSky();
-    void DrawEffects();       // particles, FX sprites, world text, the caller's overlay
+    void DrawEffects();       // particles, FX sprites, the caller's overlay
     void DrawViewModel();
 
     // Program selection (audit #354): the program a material draws through, without touching GL state (also the
@@ -159,7 +157,6 @@ private:
     bool Batchable(const DrawItem& it) const;
     std::uint32_t ProbeKey(std::uint32_t i) const;
     void SetAlphaBlend(int on);
-    void BindTransmission(const FrameState& fs);
     void DrawTransparentList(std::vector<DrawItem>& list);
     void BeginDepthDraw(Shader& depth, const glm::mat4& proj) const;
     void SortItems(std::vector<DrawItem>& list, bool transparent);
@@ -179,11 +176,9 @@ private:
 
     bool m_CloudsAfterDepth = false;
     bool m_GrassOn = false, m_GrassCulled = false, m_GrassInPrepass = false;
-    bool m_SsrWanted = false;
     Frustum m_CamFrustum{}, m_VmFrustum{};
     bool m_ViewModelPass = false;
     glm::mat4 m_VmProj{1.0f};
-    bool m_AnyTransmission = false; // #112 — refraction capture only when something samples it
 
     // Program selection: passAlphaBlend is the opaque/transparent flag for whichever pass is running.
     int m_PassAlphaBlend = 0;
@@ -218,5 +213,4 @@ private:
     bool m_SlotState = false;
     std::vector<Shader*> m_SlotStatePrograms;
     void BindInstanceXforms(bool scene);
-    bool m_VelocityOut = false;
 };

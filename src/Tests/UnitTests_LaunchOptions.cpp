@@ -23,16 +23,14 @@ void Test_LaunchOptions_Modes() {
     LaunchOptions o;
     std::string err;
     CHECK(Parse({}, o, err) && o.mode == LaunchMode::Editor && !o.smokeTestMode);
-    CHECK(Parse({"--perf-bench", "a.json", "--perf-res", "1280x720", "--perf-sample"}, o, err));
-    CHECK(o.mode == LaunchMode::PerfBench && o.smokeTestMode && o.perfBenchMode && o.perfSample);
+    CHECK(Parse({"--perf-bench", "a.json", "--perf-res", "1280x720"}, o, err));
+    CHECK(o.mode == LaunchMode::PerfBench && o.smokeTestMode && o.perfBenchMode);
     CHECK(o.smokeScenesDirArg == "a.json" && o.perfResW == 1280 && o.perfResH == 720);
-    CHECK(Parse({"--smoke-test", "--smoke-shots", "out"}, o, err) && o.smokeScenesDirArg.empty() && o.smokeShotsDir == "out");
+    CHECK(Parse({"--smoke-test"}, o, err) && o.mode == LaunchMode::SmokeTest && o.smokeScenesDirArg.empty());
     CHECK(Parse({"--unit-tests", "Env"}, o, err) && o.mode == LaunchMode::UnitTests && o.unitTestsFilter == "Env");
     CHECK(Parse({"--help"}, o, err) && o.mode == LaunchMode::Help);
     CHECK(Parse({"-h"}, o, err) && o.mode == LaunchMode::Help);
-    CHECK(Parse({"--import-blood", "pack"}, o, err) && o.mode == LaunchMode::ImportBlood && o.importDir == "pack");
-    CHECK(Parse({"--import-knife", "packs"}, o, err) && o.mode == LaunchMode::ImportKnife && o.importDir == "packs");
-    CHECK(!Parse({"--import-blood"}, o, err) && err.find("needs a value") != std::string::npos);
+    CHECK(!Parse({"--bake-gi"}, o, err) && err.find("needs a value") != std::string::npos);
     // An empty value (a script whose path conversion failed) used to start a plain editor that never exits.
     CHECK(!Parse({"--editor-shot", ""}, o, err) && err.find("needs a value") != std::string::npos);
     // Rebuild & Restart's relaunch: editor only.
@@ -42,19 +40,6 @@ void Test_LaunchOptions_Modes() {
     // Its relaunch test: only with a state file to restore.
     CHECK(Parse({"--restore-state", "s.json", "--restore-check", "r.json"}, o, err) && o.restoreCheckReport == "r.json");
     CHECK(!Parse({"--restore-check", "r.json"}, o, err) && err.find("--restore-state") != std::string::npos);
-    // GI Phase 0's camera tour: on the smoke harness, hidden like the other harness runs, and it must say where to write.
-    CHECK(Parse({"--gi-tour", "tour.json", "--out", "o", "--perf-res", "1920x1080"}, o, err));
-    CHECK(o.mode == LaunchMode::GiTour && o.giTourMode && o.smokeTestMode && !o.perfBenchMode && o.giTourFile == "tour.json" &&
-          o.sceneBoundsOut == "o" && o.perfResW == 1920);
-    CHECK(Env::Flag(Env::Var::Show) || KeepsWindowHidden(o));
-    CHECK(!Parse({"--gi-tour", "tour.json"}, o, err) && err.find("--out") != std::string::npos);
-    CHECK(!Parse({"--gi-tour", "tour.json", "--out", "o", "--smoke-shots", "s"}, o, err));
-    // --gi-tour-view: full by default (the game's lighting), gi / nogi on request, nothing else, gi-tour only.
-    CHECK(Parse({"--gi-tour", "tour.json", "--out", "o"}, o, err) && o.giTourView == "full");
-    CHECK(Parse({"--gi-tour", "tour.json", "--out", "o", "--gi-tour-view", "nogi"}, o, err) && o.giTourView == "nogi");
-    CHECK(Parse({"--gi-tour", "tour.json", "--out", "o", "--gi-tour-view", "gi"}, o, err) && o.giTourView == "gi");
-    CHECK(!Parse({"--gi-tour", "tour.json", "--out", "o", "--gi-tour-view", "direct"}, o, err) && err.find("full, gi or nogi") != std::string::npos);
-    CHECK(!Parse({"--smoke-test", "--gi-tour-view", "gi"}, o, err));
     // --bake-gi-doors (GI Phase 2 Part A): the doors as Play starts them by default, open / shut on request, bake-gi only.
     CHECK(Parse({"--bake-gi", "s.json"}, o, err) && o.mode == LaunchMode::BakeGI && o.bakeGiDoors == "start");
     CHECK(Parse({"--bake-gi", "s.json", "--bake-gi-doors", "open"}, o, err) && o.bakeGiDoors == "open");
@@ -70,10 +55,10 @@ void Test_LaunchOptions_Modes() {
 void Test_LaunchOptions_Lists() {
     LaunchOptions o;
     std::string err;
-    CHECK(Parse({"--scene-bounds", "a.json", "--out", "d", "b.json"}, o, err));
-    CHECK(o.mode == LaunchMode::SceneBounds && o.sceneBoundsOut == "d" && o.inputs == std::vector<std::string>({"a.json", "b.json"}));
-    CHECK(Parse({"--model-report", "x", "y"}, o, err) && o.inputs.size() == 2);
-    CHECK(Parse({"--audio-test", "Lab", "--report", "r.txt"}, o, err) && o.audioTestScene == "Lab" && o.audioTestReport == "r.txt");
+    CHECK(Parse({"--bake-impostors", "a.json", "b.json", "--out", "d"}, o, err));
+    CHECK(o.mode == LaunchMode::BakeImpostors && o.outPath == "d" && o.inputs == std::vector<std::string>({"a.json", "b.json"}));
+    CHECK(!KeepsWindowHidden(o)); // a CLI tool opens no window to hide
+    CHECK(Parse({"--smoke-test"}, o, err) && (Env::Flag(Env::Var::Show) || Env::Flag(Env::Var::EditorTestShow) || KeepsWindowHidden(o)));
     // A loose word in editor mode (a file dropped on the exe) is ignored, not an error.
     CHECK(Parse({"dropped.json"}, o, err) && o.mode == LaunchMode::Editor && o.inputs.empty());
 }
@@ -85,9 +70,8 @@ void Test_LaunchOptions_Errors() {
     CHECK(!Parse({"--perf-bench", "x", "--smoke-test"}, o, err) && err.find("can't run together") != std::string::npos);
     CHECK(!Parse({"--smoke-test", "--smoke-test"}, o, err));
     CHECK(!Parse({"--perf-bnech"}, o, err) && err.find("unknown option") != std::string::npos);
-    CHECK(!Parse({"--smoke-test", "--smoke-shots"}, o, err) && err.find("needs a value") != std::string::npos);
-    CHECK(!Parse({"--editor-shot", "--editor-shot-ide"}, o, err));
-    CHECK(!Parse({"--smoke-test", "--perf-sample"}, o, err) && err.find("only works with") != std::string::npos);
+    CHECK(!Parse({"--editor-shot"}, o, err) && err.find("needs a value") != std::string::npos);
+    CHECK(!Parse({"--smoke-test", "--match", "x"}, o, err) && err.find("only works with") != std::string::npos);
     CHECK(!Parse({"--perf-res", "1280x720"}, o, err)); // the editor doesn't take it
     CHECK(!Parse({"--perf-bench", "--perf-res", "big"}, o, err) && err.find("1920x1080") != std::string::npos);
     for (const char* pid : {"abc", "0", "12x", "+12", " 12", "99999999999", "4294967295"})
@@ -114,8 +98,7 @@ void Test_Env_ReadsAndHelp() {
     const std::string help = LaunchHelpText();
     for (int i = 0; i < (int)Env::Var::Count; ++i)
         CHECK(help.find(Env::Describe((Env::Var)i).Name) != std::string::npos);
-    CHECK(help.find("--perf-bench") != std::string::npos && help.find("--crash-dialog") != std::string::npos);
-    CHECK(help.find("--import-blood") != std::string::npos && help.find("--import-knife") != std::string::npos);
+    CHECK(help.find("--perf-bench") != std::string::npos && help.find("--bake-gi") != std::string::npos);
 }
 
 // The text-only answer Relativize gives for a path spelled under the project root: no disk access,

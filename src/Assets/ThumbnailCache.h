@@ -72,7 +72,6 @@ public:
     void Push(std::string path, unsigned ticket, int size, std::vector<std::string> deps);
     // Moves at most `max` finished results into `out` (appended). Main thread.
     void Take(std::vector<Result>& out, size_t max);
-    void WaitIdle(); // tests: blocks until every queued probe is in the results
 private:
     struct Impl;
     std::unique_ptr<Impl> m_Impl;

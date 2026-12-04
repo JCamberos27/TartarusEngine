@@ -140,5 +140,4 @@ suffix does the rest.
 - `TartarusEngine.exe --unit-tests Wardrobe` runs the wardrobe tests (`WardrobeQuantum` checks that every
   clothing model lands in a slot or is hidden on purpose); `--unit-tests QuantumMaterialTextures` checks that
   every texture a Quantum material names exists. Both skip when the pack isn't fetched.
-- `--model-report`, `--model-nodes`: a model as the engine imports it.
 - `tools/quantum/import_casual_bundle.py`: the Casual Bundle importer (`docs/QUANTUM_SWAP.md`).

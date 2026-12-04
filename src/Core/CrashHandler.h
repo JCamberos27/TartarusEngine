@@ -30,8 +30,4 @@ void SetInteractive(bool interactive);
 // nullptr clears it (do that before whatever the callback touches is destroyed).
 using EmergencySaveFn = bool (*)();
 void SetEmergencySave(EmergencySaveFn fn);
-
-// Crashes the process on purpose through one path, for checking the handler: "av", "overflow",
-// "abort", "purecall", "invalidparam" or "terminate". Returns only for an unknown kind.
-void CrashForTest(const char* kind);
 }

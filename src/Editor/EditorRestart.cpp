@@ -1,5 +1,4 @@
 #include "EditorRestart.h"
-#include "EditorSound.h"
 #include "GameModuleBuild.h"
 #include "Env.h"
 #include "Log.h"
@@ -112,14 +111,12 @@ bool Request() {
         if (g_Moved.empty()) {
             Log::Error("Rebuild & Restart: couldn't move the running exe and its DLLs aside (" +
                        (error.empty() ? std::string("no exe") : error) + ").");
-            EditorSound::Play(EditorSound::Event::BuildFail);
             return false;
         }
     }
     g_Ready = false; g_Finished = false; g_Building = true;
     GameModuleBuild::Hold(true); // one cmake at a time on the build tree
     Log::Info("Rebuild & Restart: building the editor; it restarts on the same scene when the build finishes.");
-    EditorSound::Play(EditorSound::Event::BuildStart);
     g_Worker = std::thread(Run, exe);
     return true;
 }
@@ -135,14 +132,12 @@ void Poll() {
     // An up-to-date build may not relink a file (or copy glfw3.dll): it's the same code, so the old copy stands in.
     if (ok && FillMissing(g_Moved)) {
         g_Ready = true;
-        EditorSound::Play(EditorSound::Event::BuildSuccess);
         Log::Info("Rebuild & Restart: build finished, restarting.");
         return;
     }
     PutBack(g_Moved);
     g_Moved.clear();
     GameModuleBuild::Hold(false);
-    EditorSound::Play(EditorSound::Event::BuildFail);
     Log::Error("Rebuild & Restart: the build failed; the editor keeps running. Log: " +
                (GameModuleBuild::BinaryRoot() / "TartarusRestart.build.log").u8string());
 }
@@ -201,7 +196,6 @@ bool Relaunch(const fs::path& stateFile) {
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, cwd, &startup, &process)) {
         Log::Error("Rebuild & Restart: couldn't start the new editor (error " + std::to_string(GetLastError()) + "); this one keeps running.");
-        EditorSound::Play(EditorSound::Event::BuildFail);
         std::error_code ec;
         fs::remove(stateFile, ec);
         GameModuleBuild::Hold(false);

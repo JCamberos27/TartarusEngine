@@ -38,16 +38,6 @@ void main() {
         }
         // Multiple scattering lets more light through thick cloud than Beer-Lambert alone.
         T = max(exp(-od), 0.25 * exp(-od * 0.25));
-        // Cirrus: a light veil.
-        float c0, c1;
-        if (uCloudMisc.y > 0.001 && RaySphere(ground, L, uAtmRadii.x + uCloudMisc.z, c0, c1)) {
-            vec3 p = ground + L * max(c1, 0.0);
-            vec2 w = uCloudWindDir.xy;
-            vec2 q = vec2(dot(p.xz, w), dot(p.xz, vec2(-w.y, w.x))) + uCloudMisc2.xy;
-            vec4 wm = textureLod(uCloudWeather, q * uCloudMisc.w, 2.0); // a soft veil
-            float d = Saturate(Remap(wm.b, 1.0 - uCloudMisc.y, 1.0, 0.0, 1.0));
-            T *= mix(1.0, 0.75, d);
-        }
     }
     imageStore(uOut, px, vec4(mix(1.0, T, uStrength)));
 }

@@ -85,8 +85,5 @@ inline constexpr std::size_t kPlayVaoMargin = 64;  // WarmSkinned refills below 
 std::size_t SkinnedPlayVaoReserve(std::size_t lastPlayTaken); // max(kFirstPlayVaos, last + kPlayVaoMargin); 0 = no Play yet
 void SkinnedPlayBegin();
 void SkinnedPlayEnd();
-std::size_t SpareVaos();         // spare (made, unused) skinned vertex arrays
-std::size_t VaosTaken();         // TakeVao calls since start
-std::size_t LastPlayVaosTaken(); // what the last finished Play took (0 before one)
 
 } // namespace MeshArena

@@ -16,8 +16,6 @@
 #include "GLStateCache.h"
 #include "AssetLibrary.h"
 #include "Camera.h"
-#include "Glass/GlassMotionHooks.h"
-#include "EditorSound.h"
 
 #include <cstddef>
 #include <cstdio>
@@ -135,7 +133,6 @@ unsigned long long LogGetEntrySeqFn(int index) {
 int LogCountOfFn(int level) { return Log::CountOf((LogLevel)level); }
 void LogClearFn() {
     Log::Clear();
-    EditorSound::Play(EditorSound::Event::ConsoleClear);
 }
 void LogInfoFn(const char* message) { Log::Info(message ? message : ""); }
 void LogErrorFn(const char* message) { Log::Error(message ? message : ""); }
@@ -346,8 +343,6 @@ void  AbSetFocused(bool f) { if (g_Editor) g_Editor->SetAssetBrowserFocused(f); 
 bool  AbIsFolderExpanded(const char* p) { return g_Editor && p && g_Editor->IsAssetFolderExpanded(p); }
 void  AbSetFolderExpanded(const char* p, bool e, bool r) {
     if (!g_Editor || !g_Assets || !p) return;
-    if (g_Editor->IsAssetFolderExpanded(p) != e)
-        EditorSound::Play(e ? EditorSound::Event::TreeExpand : EditorSound::Event::TreeCollapse, EditorSound::LastItemScreenX());
     g_Editor->AssetBrowserSetFolderExpanded(*g_Assets, p, e, r);
 }
 void  AbTreeFrameSetup(char* o, int n) {
@@ -426,20 +421,6 @@ void  HierDrawTreeBody() {
     PROFILE_SCOPE("UI Hierarchy Tree");
     if (g_Editor && g_World && g_Assets) g_Editor->DrawHierarchyTreeBody(*g_World, *g_Assets);
 }
-void  HierDrawNavBar() { // API v39 - Editor Enhancers / vHierarchy
-    if (g_Editor && g_World && g_Assets) g_Editor->DrawHierarchyNavBar(*g_World, *g_Assets);
-}
-// API v40 - Editor Enhancers / vFolders
-bool  AbGetFolderVisual(const char* p, EditorFolderVisual* o) {
-    return g_Editor && g_Assets && p && o && g_Editor->GetFolderVisual(*g_Assets, p, *o);
-}
-unsigned AbGetFolderTreeFlags() { return g_Editor ? g_Editor->FolderTreeFlags() : 0u; }
-void  AbDrawFolderContextMenuBody(const char* p) {
-    if (g_Editor && g_World && g_Assets && p) g_Editor->DrawFolderContextMenuBody(*g_World, *g_Assets, p);
-}
-void  AbSetHoveredAssetFolder(const char* p) { if (g_Editor) g_Editor->SetHoveredAssetFolder(p ? p : ""); }
-void  AbDrawFolderNavBar() { if (g_Editor && g_World && g_Assets) g_Editor->DrawFolderNavBar(*g_World, *g_Assets); }
-
 // --- Inspector, frame only (API v8) --------------------------------------------------------
 bool  InspGetShow() { return g_Editor && g_Editor->GetShowInspector(); }
 void  InspSetShow(bool on) { if (g_Editor) g_Editor->SetShowInspector(on); }
@@ -460,8 +441,6 @@ void  TbRefreshAssetBrowser() { if (g_Editor) g_Editor->RefreshAssetBrowser(); }
 float TbGetAssetRefreshFlash() { return g_Editor ? g_Editor->AssetRefreshFlash() : 0.0f; }
 bool  TbGetAssetSearchGlobal() { return EditorSettings::Get().AssetSearchGlobal; }
 void  TbSetAssetSearchGlobal(bool on) { EditorSettings::Get().AssetSearchGlobal = on; EditorSettings::Save(); }
-bool  TbGetAssetFavoritesOnly() { return g_Editor && g_Editor->AssetFavoritesOnly(); }
-void  TbSetAssetFavoritesOnly(bool on) { if (g_Editor) g_Editor->SetAssetFavoritesOnly(on); }
 
 // --- History HUD, frame only (API v15) ---------------------------------------------------
 // The Undo History HUD's window + pin/height math + eased tint live in EditorModuleHistory.cpp;
@@ -495,11 +474,6 @@ void HierSetSort(int packed) {
 
 // --- Asset Browser Details view (API v26, Phase 5 item 4) --------------------------------
 int  AbGetViewMode()                { return g_Editor ? g_Editor->GetAssetViewMode() : 0; }
-const EditorMotionHooks* GetHostMotionHooks() { return &Glass::HostMotionHooks(); }
-void HostPlayUISound(int event, float screenX01) {
-    if (event >= 0 && event < EditorSoundEvents::kEventCount) EditorSound::Play((EditorSoundEvents::Event)event, screenX01);
-}
-void HostNoteUIPress(unsigned itemId) { EditorSound::NotePress(itemId); }
 
 // Built field-by-field, by name (#172 follow-up): the old positional aggregate initializer
 // compiled cleanly with any two same-signature entries swapped (e.g. GetShowGrid <->
@@ -591,12 +565,6 @@ EditorModuleHostAPI MakeHostAPI() {
     api.SetHierarchyFilter = &HierSetFilter;
     api.HierarchyExpandAll = &HierExpandAll;
     api.DrawHierarchyTreeBody = &HierDrawTreeBody;
-    api.DrawHierarchyNavBar = &HierDrawNavBar;
-    api.GetFolderVisual = &AbGetFolderVisual;
-    api.GetFolderTreeFlags = &AbGetFolderTreeFlags;
-    api.DrawFolderContextMenuBody = &AbDrawFolderContextMenuBody;
-    api.SetHoveredAssetFolder = &AbSetHoveredAssetFolder;
-    api.DrawFolderNavBar = &AbDrawFolderNavBar;
     api.GetShowInspector = &InspGetShow;
     api.SetShowInspector = &InspSetShow;
     api.DrawInspectorBody = &InspDrawBody;
@@ -606,8 +574,6 @@ EditorModuleHostAPI MakeHostAPI() {
     api.GetAssetRefreshFlash = &TbGetAssetRefreshFlash;
     api.GetAssetSearchGlobal = &TbGetAssetSearchGlobal;
     api.SetAssetSearchGlobal = &TbSetAssetSearchGlobal;
-    api.GetAssetFavoritesOnly = &TbGetAssetFavoritesOnly;
-    api.SetAssetFavoritesOnly = &TbSetAssetFavoritesOnly;
     api.DrawHistoryListBody = &HistDrawListBody;
     api.AssetFolderHistoryBack = &AbFolderHistoryBack;
     api.AssetFolderHistoryForward = &AbFolderHistoryForward;
@@ -619,9 +585,6 @@ EditorModuleHostAPI MakeHostAPI() {
     api.GetHierarchySort = &HierGetSort;
     api.SetHierarchySort = &HierSetSort;
     api.GetAssetViewMode = &AbGetViewMode;
-    api.GetMotionHooks = &GetHostMotionHooks;
-    api.PlayUISound = &HostPlayUISound;
-    api.NoteUIPress = &HostNoteUIPress;
     api.LogGetEntrySeq = &LogGetEntrySeqFn;
     return api;
 }
@@ -775,7 +738,6 @@ bool HotReloadEditorModule::Reload(bool initialLoad) {
     m_LastFailedSourceWrite = {};
     Log::Info(initialLoad ? "Editor hot reload: TartarusEditor module loaded."
                           : "Editor hot reload: TartarusEditor module reloaded.");
-    if (!initialLoad) EditorSound::Play(EditorSound::Event::ModuleReload); // the "done" chime; failures log an error, which sounds
     return true;
 }
 

@@ -182,10 +182,6 @@ std::vector<int> g_FilteredIndices;
 std::vector<int> g_RowCounts;
 unsigned int g_FilterCacheRevision = (unsigned int)-1; // forces a rebuild on first draw
 unsigned long long g_SelectedSeq = 0; // Seq of the row picked for the detail pane; 0 = none
-// The newest log index already offered a flash (new errors flash once). Unprimed until the first
-// draw, so the backlog shown at startup or after a module reload never flashes.
-unsigned long long g_FlashSeenSeq = 0;
-bool g_FlashPrimed = false;
 std::string g_FilterCacheFilter;
 bool g_FilterCacheShowInfo = true;
 bool g_FilterCacheShowWarning = true;
@@ -260,12 +256,9 @@ void Draw(const EditorModuleHostAPI& host) {
     const float iconW = ImGui::GetFrameHeight();
     const ImGuiStyle& st = ImGui::GetStyle();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(EditorTheme::Px(2.0f), st.ItemSpacing.y));
-    bool clear;
-    {
-        EditorSoundEvents::ScopedClickSilence quiet; // Clear plays its own sound
-        clear = EditorUIPrimitives::ActionButton(ICON_FA_TRASH_CAN, "Clear the console", host.SetTooltip, false, ImVec2(iconW, iconW));
-    }
-    if (clear && host.LogClear) host.LogClear();
+    if (EditorUIPrimitives::ActionButton(ICON_FA_TRASH_CAN, "Clear the console", host.SetTooltip, false, ImVec2(iconW, iconW)) &&
+        host.LogClear)
+        host.LogClear();
     ImGui::SameLine();
     if (EditorUIPrimitives::ActionButton(ICON_FA_FLOPPY_DISK, "Save the messages shown to a text file", host.SetTooltip, false,
                                          ImVec2(iconW, iconW))) {
@@ -290,8 +283,7 @@ void Draw(const EditorModuleHostAPI& host) {
     const int infoCount  = host.LogCountOf ? host.LogCountOf(EditorModuleLogLevel_Info) : 0;
     const int warnCount  = host.LogCountOf ? host.LogCountOf(EditorModuleLogLevel_Warning) : 0;
     const int errorCount = host.LogCountOf ? host.LogCountOf(EditorModuleLogLevel_Error) : 0;
-    // The count rolls like an odometer when it changes (Motion v2, RollingNumbers): the button is sized for the
-    // icon and the number, and both are painted over it.
+    // The button is sized for the icon and the number, and both are painted over it.
     auto levelToggle = [&](const char* icon, int count, bool& on, ImVec4 col, const char* tip) {
         char num[16];
         snprintf(num, sizeof(num), "%d", count);
@@ -305,16 +297,13 @@ void Draw(const EditorModuleHostAPI& host) {
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
         char label[64];
         snprintf(label, sizeof(label), "##%s", tip); // the label tests and tooling find the toggle by
-        if (ImGui::Button(label, size)) {
-            on = !on;
-            EditorUIPrimitives::ClickSound(on ? EditorSoundEvents::Event::ToggleOn : EditorSoundEvents::Event::ToggleOff);
-        }
+        if (ImGui::Button(label, size)) on = !on;
         {
             const ImVec2 p = ImGui::GetItemRectMin();
             const ImU32 tc = EditorTheme::U32(on ? col : EditorTheme::Dim);
             ImDrawList* bdl = ImGui::GetWindowDrawList();
             bdl->AddText(ImVec2(p.x + pad.x, p.y + pad.y), tc, icon);
-            EditorTheme::MotionOdometer(ImGui::GetItemID() ^ 0xC0047u, bdl, ImVec2(p.x + pad.x + iconSz.x + gap, p.y + pad.y), (double)count, 0, tc);
+            bdl->AddText(ImVec2(p.x + pad.x + iconSz.x + gap, p.y + pad.y), tc, num);
         }
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
@@ -451,27 +440,6 @@ void Draw(const EditorModuleHostAPI& host) {
                                                           ImVec2(std::max(ImGui::GetContentRegionAvail().x, rowW), 0.0f));
                 {
                     ImDrawList* rowDl = ImGui::GetWindowDrawList();
-                    // A new error flashes its row red once (Glass RowFlash, through the motion bridge).
-                    const ImGuiID flashId = (ImGuiID)entry.Seq * 2654435761u ^ 0xE5507F1Au;
-                    if (g_FlashPrimed && entry.Level == EditorModuleLogLevel_Error && entry.Seq > g_FlashSeenSeq)
-                        EditorTheme::MotionPulse(flashId, EditorMotionToken::Flash);
-                    const float fp = EditorTheme::MotionPulseProgress(flashId);
-                    if (fp < 1.0f) {
-                        const float k = 1.0f - fp;
-                        rowDl->AddRectFilled(ImVec2(ImGui::GetWindowPos().x, rowTop.y),
-                                             ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), rowTop.y + rowHeight),
-                                             EditorTheme::U32(EditorTheme::WithAlpha(EditorUIPrimitives::DangerColor(), 0.16f * k * k * k)));
-                    }
-                    // A line that arrived while the panel was showing slides in from the left and fades up (LogSlide).
-                    // Never the backlog (unprimed at first draw), and only the newest kSlideCap of a burst, so a log
-                    // storm doesn't animate thousands of rows.
-                    constexpr int kSlideCap = 32;
-                    const ImGuiID slideId = (ImGuiID)entry.Seq * 2246822519u ^ 0x5110E1A7u;
-                    if (g_FlashPrimed && entry.Seq > g_FlashSeenSeq && entryIndex > g_FilteredIndices.back() - kSlideCap)
-                        EditorTheme::MotionPulse(slideId, EditorMotionToken::Slide);
-                    const float sp = EditorTheme::MotionPulseProgress(slideId);
-                    const float slide = sp < 1.0f ? EditorTheme::Ease::OutCubic(sp) : 1.0f;
-                    const int slideVtx = sp < 1.0f ? EditorTheme::MotionBeginLayer(rowDl) : -1;
                     rowDl->AddRectFilled(rowTop, ImVec2(rowTop.x + EditorTheme::Px(2.0f), rowTop.y + rowHeight - 1.0f),
                                          EditorTheme::U32(EditorTheme::WithAlpha(color, entry.Level == EditorModuleLogLevel_Info ? 0.35f : 1.0f)));
                     float x = rowTop.x + gapS;
@@ -490,13 +458,8 @@ void Draw(const EditorModuleHostAPI& host) {
                         const ImVec2 cs = ImGui::CalcTextSize(cnt);
                         rowDl->AddRectFilled(ImVec2(x, y + 1.0f), ImVec2(x + cs.x + pad * 2.0f, y + cs.y - 1.0f),
                                              EditorTheme::U32(EditorTheme::Raised), cs.y * 0.5f);
-                        // A repeat bumps the count on the odometer (RollingNumbers); plain digits when that's off.
-                        EditorTheme::MotionOdometer(ImGui::GetID("count"), rowDl, ImVec2(x + pad, y), (double)rowCount, 0,
-                                                    EditorTheme::U32(EditorTheme::Secondary));
+                        rowDl->AddText(ImVec2(x + pad, y), EditorTheme::U32(EditorTheme::Secondary), cnt);
                     }
-                    if (slideVtx >= 0)
-                        EditorTheme::MotionEndLayer(rowDl, slideVtx, rowTop, ImVec2(1.0f, 1.0f), 0.0f,
-                                                    ImVec2(-EditorTheme::Px(10.0f) * (1.0f - slide), 0.0f), slide); // Glass::LogSlidePx
                 }
                 ImGui::PopFont();
 
@@ -565,18 +528,10 @@ void Draw(const EditorModuleHostAPI& host) {
             }
         }
         clipper.End();
-        // Every entry up to the newest shown has had its chance to flash (Seq only rises, through
-        // trims and clears alike).
-        if (!g_FilteredIndices.empty()) {
-            Entry newest;
-            if (FetchEntry(host, g_FilteredIndices.back(), newest)) g_FlashSeenSeq = std::max(g_FlashSeenSeq, newest.Seq);
-        }
-        g_FlashPrimed = true;
-
         // Only when something actually arrived, so scrolling back through history isn't yanked to
-        // the bottom on every single frame. Eased (Glass ScrollEase) rather than a jump.
+        // the bottom on every single frame.
         if (state.AutoScroll && revision != state.SeenRevision) {
-            EditorTheme::MotionScrollToY(std::max(0.0f, ImGui::GetCursorPosY() - ImGui::GetWindowHeight()));
+            ImGui::SetScrollY(std::max(0.0f, ImGui::GetCursorPosY() - ImGui::GetWindowHeight()));
         }
         state.SeenRevision = revision;
     }

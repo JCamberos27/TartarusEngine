@@ -1,6 +1,6 @@
 # Decals
 
-Clustered PBR decals: graffiti, grime, stains, signage and paint projected onto whatever surfaces
+Clustered PBR decals: grime, stains, signage and paint projected onto whatever surfaces
 a box touches. A `DecalComponent` points at a `.decal` asset; the renderer bins visible decals
 into the light clusters and applies them in the model fragment shader before lighting.
 
@@ -28,14 +28,14 @@ views; previews have no froxels and get no decals), `RenderScene`:
    `ClusterGrid::DecalOverflow()` reports a clamped cluster (bit 1), read back a cull or two late
    without a stall. The view-model sub-pass re-runs the cull for its own projection, decals included;
 3. binds SSBO 11 and the arrays on units 22-25 in `ApplyFrameState`, and again right after the
-   blood decals draw (they and the FX sprites put their own arrays on 22-24).
+   FX sprites draw (they put their own arrays on 22-24).
 
 `uDecalCount` is the view's count; 0 skips the whole decal block in one uniform branch.
 
 ### Shading
 
 `ModelDecals.glsl`, included from `ModelFragment.glsl`. Order: material maps -> Grunge -> decals ->
-blood -> lighting. The fragment walks its froxel's list bottom to top:
+lighting. The fragment walks its froxel's list bottom to top:
 
 - **Receivers.** The decal's layer mask against the object's `uObjectLayerBit` (lighting layer),
   and Affect Static / Dynamic against `uDecalStatic` (static = `StaticTag`, or nothing skinned and
@@ -57,8 +57,7 @@ blood -> lighting. The fragment walks its froxel's list bottom to top:
   metal (the decal's values, or paint's, times the surface map), AO (multiplied), emissive (masked
   by aux, UV paint only under `uDecalBlacklight`, 0 until a UV light exists).
 - **Grading.** The scene's Decal Grading folds in on the CPU: Age adds to fade and bleach, Wear to
-  peel, buff and chipping, unless the asset turns `weathering.sceneGrading` off (Graffiti Designer
-  pieces do, so a baked piece shows what was designed).
+  peel, buff and chipping, unless the asset turns `weathering.sceneGrading` off.
 
 `GpuDecal` (`DecalTypes.h`) is mirrored in `ModelDecals.glsl` and `GpuDecalBounds` in
 `ClusterDecalCull.comp.glsl`; change all three together.
@@ -205,33 +204,13 @@ surface; the decal projects along -Z.
   entity (named after the file without `DA_`), facing out of the surface and upright from the
   view, sized to the asset's default size and given a random seed; one undo step. Dropped on a
   placed decal (its box is entered before the surface) or on a Hierarchy row with a Decal, it
-  swaps that decal's asset and keeps its placement. Folders, tabs, favourites and bookmarks
-  accept the payload like other files.
-- **Create Decal**: the background menu writes `DA_NewDecal.decal` into the folder being viewed
-  (`assets/Decals` otherwise). On a texture's context menu it writes `DA_<name>.decal` beside the
-  texture with that texture as the albedo (a leading `T_` is dropped): Luma Mask is turned on
-  when the image has no real alpha, the default size keeps the image's aspect, and the tier
-  follows its resolution.
+  swaps that decal's asset and keeps its placement. Folders accept the payload like other files.
 
 ### Inspector
 
-- Selecting a `.decal` opens its editor (`EditorLayer_Decals.cpp`): the preview with the atlas
-  grid, the fade curves, then Textures, Placement, Channels, Paint, Weathering and Library
-  sections. An edit saves when it commits (a drag released, a value typed), as one undo step that
-  writes the file back; the renderer hot-reloads the file. Duplicate writes `<name>_Copy.decal`.
-- The Decal component adds, below its fields:
-  - **Fit to Surface**: casts along the decal's -Z and moves it onto the surface it hits, turning
-    +Z out of it and keeping its spin. **Asset Size** resets Size to the asset's default.
-  - The **preview** (albedo tinted by base colour x tint) with the **live atlas-frame picker**:
-    hover a cell, click to use it; **From Seed** sets Frame back to -1.
-  - The **channel matrix**: per channel, the asset's opacity x this decal's multiplier x Opacity
-    = what lands, as a bar, with an on/off toggle for this decal (greyed out when the asset
-    doesn't write the channel; Normal counts as off without a normal map).
-  - The **fade curves**: strength by angle (head-on to edge-on, from the asset's angle fade) and
-    through the box's depth (its edge fade). The preview assumes a linear ramp between the fade
-    start and end.
-  - **Randomize Seed** (a reflected button): a new seed, one undo step.
-  - **Edit <asset>**: the shared asset's settings in place.
+The Decal component shows its reflected fields like any other component. The `.decal` editor, the
+Decal Library window and the placement/brush tools were removed on 2026-12-04: edit a `.decal`
+file as JSON (the renderer hot-reloads it).
 
 ### Viewport
 
@@ -248,124 +227,25 @@ registration, the `.decal` round trip (every field, byte-stable), the forgiving 
 types, clamps, tier snapping, broken and missing files), and the Decal / Decal Grading scene
 round trip.
 
-## Editor tools
+## Runtime decals (bullet holes)
 
-Phase 2. Code: `EditorLayer_DecalLibrary.cpp` (panel, scan, radial slots), `EditorLayer_DecalTools.cpp`
-(Place, Brush, overlay, auto-grime), `DecalTools.*` (brush stroke and grime planner, no editor
-dependencies, unit-testable), `DecalEditorState.h` (per-editor state), `Renderer/DecalPalette.*`.
+Bullet holes are clustered decals like any other.
 
-- **Decal Library** (Window menu, or opens itself when a tool has nothing to paint with). Indexes
-  every `.decal` under `assets/Decals` a slice per frame. Category tree, search (name, category,
-  tags), Favourites and Recent, a wall-tone swatch (dark, mid, light) behind the previews, and a hover
-  card with a live preview. Tiles cascade in with the library's motion spec and lift on hover;
-  hearts pop. Dragging a tile into the viewport carries an `ASSET_DECAL_PATH` payload (the Asset
-  Browser's decal cells use the same one).
-- **Place Decal** (`P`, tool rail). A ghost follows the cursor on the surface under it: +Z points out
-  of the surface, a decal on a skinned or non-static rigidbody receiver is parented to it. Scroll
-  turns the ghost, Shift+scroll sizes it, click stamps (scale-in pop plus a ring flash). One undo
-  step per stamp.
-- **Decal Brush** (`B`). Source is one decal, a category, or a palette. Settings: radius, spacing,
-  density, size and size jitter, rotation jitter, opacity, align to surface, follow stroke. Scroll
-  sizes the radius, Shift+scroll the decals. Ctrl-drag erases decals whose centre is under the brush.
-  A stroke is one undo step ("Paint Decals (n)" / "Erase Decals (n)"). New decals go under a
-  `Decal Paint` group.
-- **Auto-grime.** Select a room (a floor or wall group works), pick a palette, press Auto-grime.
-  Rays from the room centre find floor and ceiling, then for each wall a depth profile per column:
-  open to the floor is a door, open higher up a window (grime goes under the sill), a shallow bump a
-  pipe (a drip below it). Wall bases, open wall, ceiling edge, corners and floor patches follow.
-  Sites go to the palette entries that list that site kind. Everything lands under one
-  `Grime (auto)` group, replaced on the next run (or the Clear button). The same seed gives the same
-  result. It is meant for one room: a whole floor's bounds is a poor input.
-- **Palettes** (`DP_*.decalpalette`, JSON, `paletteVersion` 1): weighted entries with scale and
-  opacity ranges, a tint, and the sites an entry suits (`wall`, `base`, `corner`, `window`, `door`,
-  `pipe`, `ceiling`, `floor`; none means anywhere). Shipped: `DP_Squat`, `DP_WaterDamage`,
-  `DP_GangTurf`. Load / save is forgiving and byte-stable.
-- **Radial.** With the Brush active, holding Space opens the decal ring: palettes, top-level
-  categories, recent decals. Labels are cut to fit their wedge.
-- **Sounds.** Preferences group "Decals & Graffiti": DecalPlace, DecalBrushTick (rate-capped),
-  DecalErase, PaletteSwap, AutoGrimeStart, AutoGrimeDone, LibraryFavourite. The shipped wavs are
-  synthesised placeholders, to be replaced by cuts from real recordings.
-- **Test.** `--editor-tests "decals:"` opens the Apartment Hallway and drives all of the above, then
-  saves and reloads.
-
-## Runtime decals (blood, bullet holes)
-
-Since Phase 4, blood stains and bullet holes are clustered decals like any other. The old BloodDecal
-pass (a depth-reconstructing box draw with its own atlases on units 28/29 and SSBO 9) is gone.
-
-- **Per game frame.** `BloodRenderer::BeginFrame` calls `DecalSystem::BeginRuntimeFrame`, then each
-  system hands in `RuntimeDecal`s with `SubmitRuntime`: `BloodRenderer::AddDecal` (via
-  `BloodFx::Submit`) for the stains and `BulletHoleList::Submit` for the holes. Every view's `Prepare`
+- **Per game frame.** `BloodRenderer::BeginFrame` calls `DecalSystem::BeginRuntimeFrame`, then
+  `BulletHoleList::Submit` hands in the holes as `RuntimeDecal`s with `SubmitRuntime`. Every view's `Prepare`
   draws that list until the next game frame, so leaving Play clears it.
 - **Maps.** `GeneratedDecalMaps` makes them once per machine into `project/Library/DecalMaps`
   (git-ignored), and from there they go through the normal decal texture path. It makes:
-  - the KriptoFX blood sets, from `_norm` / `_mask`;
   - the Knife library entries (read back from their GL arrays);
   - the procedural bullet hole.
 
   The pure image makers are in `DecalBake` (`GeneratedDecalMaps.h`). Bump `kMapsVersion` in `BloodRenderer.cpp` when they change.
-- **Response.** It comes from `assets/Decals/Runtime/DA_Blood.decal` and `DA_BulletHole.decal`
-  (channels, fades, roughness):
-  - Blood's **Cutout** is the aux reveal order cut by a threshold (`FLAG_REVEAL`, the peel term's
-    generalisation).
-  - **Dry** mixes the wet roughness (the palette's film / pool value) to the dried one and adds Wear chips.
-  - Blood is `FLAG_LIQUID`: the film fills the receiver's relief, and its coverage gain (x2 sets, x6
-    Knife) is applied after filtering (`CoverGain` in `H1.x`, which runtime decals never use for glow).
-  - Stains take the static world only; holes take anything.
+- **Response.** It comes from `assets/Decals/Runtime/DA_BulletHole.decal` (channels, fades, roughness).
+  Holes take anything.
 - **Holes.** `BulletHoleList` keeps each hole in the struck entity's space and emits its box from the
   entity's world transform every frame, so a hole in a crate goes with the crate. A Knife hole's rim cut
   is a reveal on its distance-from-centre aux.
-- **Mesh splats.** Blood on characters stays in bind space (`BloodSplatCover` in `ModelFragment.glsl`).
-  It reads the same blood-set maps from the shared decal arrays by slot and layer, outside the clustered list.
 - **Tests.** Unit tests: `--unit-tests "Decal runtime"`.
-
-## Corridor wear
-
-The Apartment Hallway corridor is dressed as a derelict squat by `tools/scenes/dress_corridor.py`. It patches
-`tests/scenes/Apartment Hallway.json` in place (never rebuild that scene with `build_apartment_hallway.py`; it has
-hand edits):
-
-```
-python -I tools/scenes/dress_corridor.py
-```
-
-- **Materials:** the corridor walls get the `PH_Beige_Wall` albedo and AO plus the `T_Grunge_PeelingPaint_036`
-  grunge (strength 0.35, scale 0.25); the ceiling and baseboards get `_085` (0.45 and 0.5). The builder's
-  `corridor_plaster` / `corridor_ceiling` / `corridor_trim` materials carry the same values, so a rebuild matches.
-- **Decals:** a seeded, layered set under a `Corridor Wear` root (a soft base, a peel layer, then flakes and a crack
-  on top): a heavy skirting band, door surrounds, two hero patches a side, a water-damaged ceiling round
-  the dead lamp and in the corners, the end walls round the windows, and dark `DA_LiquidSplatter_*` floor splashes by
-  the doorways. A `Decal Grading` entity (Age 0.35, Wear 0.4) sits under the root.
-- **Limits** (asserted by the script): at most 80 decals, 22 unique `.decal` maps (all 2K), to stay inside
-  the decal texture budget. Only the `DA_PeelingPaint_*` sets that aren't tile or board grids are used.
-- **Reruns:** the script first removes the `Decal Lab` and `Corridor Wear` subtrees, so running it again leaves the
-  scene byte-identical.
-
-## Apartment wear
-
-`tools/scenes/dress_apartments.py` gives units 301-306 the same derelict look; run it after `dress_corridor.py` (which now
-also removes the `Apartment Wear` subtree, so the pair is reproducible in that order):
-
-```
-python -I tools/scenes/dress_corridor.py
-python -I tools/scenes/dress_apartments.py
-```
-
-The walls (and the window / arch `Reveal` pieces inside a unit) stay white - never beige: they keep their `baseColor`,
-normal and roughness maps and gain only the `PH_Beige_Wall` AO map, roughness 0.85 and the `_036` grunge (0.34);
-ceilings (0.3) and the apartments' baseboards (0.32) get `_036` too, since the corridor's `_085` opens camo-like sheets
-on white paint. Decals sit under `Apartment Wear`, one `30x Wear` group per unit: two seeded units are trashed (~120
-decals), the rest moderate (~70-80), built from door-frame cracks and flakes, skirting bands, hero patches (over a grey
-grime halo, two or three sharp flakes each), grime bands along the skirting, water runs from the ceiling line, grime up
-the wall ends and ceiling clusters over a water mark. Bathrooms always get water damage: ceiling clusters, chipped lower
-walls, water runs, a grime band and one dark `DA_LiquidSplatter_*` splash on the floor at 0.3 opacity. The grime and
-water marks are "stains": blotch maps with the component's Substrate set to Off and a neutral grey tint, so they never
-open the wall or warm the paint. Placement is read from the scene (wall planes, which side faces into the room, doors,
-windows, ceiling footprints) and a built-in self-check fails if a decal is off its wall, faces out of the room or covers
-an opening. Limits asserted: at most 600 decals, and across corridor + apartments at most 30 unique (2K)
-maps (the apartments add eight flake and crack maps to the corridor's pool, `APT_POOL`; the stains reuse the blotch
-maps, so the extra decals cost no texture memory). 301 is the hand-edited room: it only gains materials and decals.
-
 
 ## Forest wall
 

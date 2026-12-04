@@ -9,7 +9,6 @@
 #include "ShaderLibrary.h"
 #include "GLStateCache.h"
 #include "gl.h"
-#include "Core/Env.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -239,9 +238,7 @@ void Model::PreSkin(const std::vector<Model*>& models) {
         g_DrawnSinceSkin.clear();
     }
     ++g_SkinFrame; // a second call in one frame rewrites the buffer: what the first one skinned is stale
-    static const bool disabled = Env::Flag(Env::Var::NoPreskin);
-    static const bool skinUnseen = Env::Flag(Env::Var::NoSkinCull);
-    if (disabled || models.empty()) return;
+    if (models.empty()) return;
 
     // What gets skinned: each model with bones and every sub-mesh on the GPU, once, while the buffer's cap allows
     // (anything past it skins in the vertex shader).
@@ -254,7 +251,7 @@ void Model::PreSkin(const std::vector<Model*>& models) {
     for (Model* m : models) {
         if (!m || m->m_D->BoneCounter <= 0 || m->m_PreSkin.Frame == g_SkinFrame) continue;
         // No pass drew it last frame or yet this frame: leave it to the vertex shader if one does.
-        if (PreSkinSkipsUnseen(m->m_PreSkin.Drawn, g_RenderFrame, skinUnseen)) { ++unseen; continue; }
+        if (PreSkinSkipsUnseen(m->m_PreSkin.Drawn, g_RenderFrame)) { ++unseen; continue; }
         bool uploaded = true;
         GLsizeiptr n = 0;
         for (const auto& mesh : m->m_D->Meshes) {

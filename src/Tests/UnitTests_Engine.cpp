@@ -1,7 +1,6 @@
 #include "UnitTestSupport.h"
 #include "HarnessView.h"
 #include "../Editor/EditorSettings.h"
-#include "../Editor/FKeyRow.h"
 #include "../Game/Components.h"
 #include "../Game/ComponentRegistry.h"
 #include "../Game/ComponentReflection.h"
@@ -10,7 +9,6 @@
 #include "../Game/GameRules.h"
 #include "../Game/AnimationSystem.h"
 #include "../Game/HotReloadGameModule.h"
-#include "../Game/GravityGun.h"
 #include "../Game/Combat/CombatFx.h"
 #include "../Renderer/WeaponFxRenderer.h"
 #include "AssetLibrary.h"
@@ -31,7 +29,6 @@
 #include "../Renderer/SpotShadowMap.h"
 #include "../Renderer/Texture.h"
 #include "../Core/PngWrite.h"
-#include "../Core/SamplingProfiler.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -59,38 +56,29 @@
 
 // Copies component T from one entity to another through the scene's field encoding.
 template <typename T>
-static bool RoundTrip(World& world, AssetLibrary& assets, const char* name, const T& value, T& out) {
+static bool RoundTrip(World& world, const char* name, const T& value, T& out) {
     if (ComponentRegistry::All().empty()) ComponentRegistry::RegisterEngineComponents();
     const glm::vec3 zero(0.0f), one(1.0f);
     const entt::entity src = world.CreateEmptyEntity(zero, zero, one, "Src");
     const entt::entity dst = world.CreateEmptyEntity(zero, zero, one, "Dst");
     world.Registry.emplace<T>(src, value);
     const std::string preset = SceneSerializer::ComponentToPresetJson(world, src, name);
-    if (preset.empty() || !SceneSerializer::ApplyComponentPresetJson(world, assets, dst, preset)) return false;
+    if (preset.empty() || !SceneSerializer::ApplyComponentPresetJson(world, dst, preset)) return false;
     out = world.Registry.get<T>(dst);
     return true;
 }
 
 static void Test_FirstPersonController_NewFieldsRoundTrip() {
     World world;
-    AssetLibrary assets;
     FirstPersonControllerComponent in;
-    in.StickLookDegPerSec = 222.0f;
     in.EyeRadius = 0.2f;
-    in.GrabRange = 55.0f;
-    in.AssistRange = 12.0f;
-    in.AssistConeDeg = 11.0f;
-    in.ScrollTurnDeg = 33.0f;
     FirstPersonControllerComponent out;
-    CHECK(RoundTrip(world, assets, "First Person Controller", in, out));
-    CHECK(out.StickLookDegPerSec == 222.0f && out.EyeRadius == 0.2f);
-    CHECK(out.GrabRange == 55.0f && out.AssistRange == 12.0f);
-    CHECK(out.AssistConeDeg == 11.0f && out.ScrollTurnDeg == 33.0f);
+    CHECK(RoundTrip(world, "First Person Controller", in, out));
+    CHECK(out.EyeRadius == 0.2f);
 }
 
 static void Test_FxHudSettings_RoundTrip() {
     World world;
-    AssetLibrary assets;
     FxHudSettingsComponent in;
     in.FlashTime = 0.1f;
     in.PlayerFlashScale = 0.5f;
@@ -101,7 +89,7 @@ static void Test_FxHudSettings_RoundTrip() {
     in.BeamFalloff = 5.0f;
     in.BeamBend = 8.0f;
     FxHudSettingsComponent out;
-    CHECK(RoundTrip(world, assets, "FX & HUD Settings", in, out));
+    CHECK(RoundTrip(world, "FX & HUD Settings", in, out));
     CHECK(out.FlashTime == 0.1f && out.PlayerFlashScale == 0.5f && out.FlameGlow == 90.0f && out.FlameScale == 2.5f);
     CHECK(out.BeamRange == 60.0f && out.BeamHalfWidth == 0.003f && out.BeamFalloff == 5.0f && out.BeamBend == 8.0f);
     // A scene saved while the kill feed's fields existed still loads (the old keys are skipped).
@@ -116,48 +104,11 @@ static void Test_FxHudSettings_RoundTrip() {
     }
     CHECK(seen == 1);
 }
-
-static void Test_BloodSettings_RoundTrip() {
-    World world;
-    AssetLibrary assets;
-    BloodSettingsComponent in;
-    in.Enabled = false;
-    in.Size = 0.7f;
-    in.MaxSprays = 9;
-    in.MaxStains = 100;
-    in.StainLifetime = 42.0f;
-    in.DrySeconds = 30.0f;
-    in.Pools = false;
-    in.BodySplats = false;
-    in.GearSpatter = false;
-    in.EnergyScale = 1.5f;
-    in.ImpactPuffs = false;
-    in.Gore = 0;
-    in.Speed = 2.25f;
-    BloodSettingsComponent out;
-    CHECK(RoundTrip(world, assets, "Blood Settings", in, out));
-    CHECK(!out.Enabled && out.Size == 0.7f && out.MaxSprays == 9 && out.MaxStains == 100 && out.StainLifetime == 42.0f);
-    CHECK(out.DrySeconds == 30.0f && !out.Pools && !out.BodySplats && !out.GearSpatter);
-    CHECK(out.EnergyScale == 1.5f && !out.ImpactPuffs && out.Gore == 0 && out.Speed == 2.25f);
-}
-
-static void Test_GravityGun_AssistReach() {
-    GravityGunSettings s;
-    s.AssistRange = FirstPersonControllerComponent{}.AssistRange;
-    CHECK(GravityGun::AssistReach(s, -1.0f) == 30.0f);   // nothing under the crosshair: the full assist range
-    CHECK(GravityGun::AssistReach(s, 10.0f) == 10.5f);   // a wall at 10 m cuts the search short
-    s.AssistRange = 5.0f;
-    CHECK(GravityGun::AssistReach(s, -1.0f) == 5.0f);
-    CHECK(GravityGun::AssistReach(s, 10.0f) == 5.0f);
-}
-
 static void Test_Model_PreSkinSkipsUnseen() {
-    CHECK(!Model::PreSkinSkipsUnseen(9, 10, false));  // drawn last frame: pre-skinned
-    CHECK(!Model::PreSkinSkipsUnseen(10, 10, false)); // drawn already this frame: pre-skinned
-    CHECK(Model::PreSkinSkipsUnseen(8, 10, false));   // drawn two frames ago: skipped
-    CHECK(Model::PreSkinSkipsUnseen(0, 2, false));    // never drawn (the render frame count starts at 2): skipped
-    CHECK(!Model::PreSkinSkipsUnseen(0, 2, true));    // TARTARUS_NO_SKIN_CULL: always pre-skinned
-    CHECK(!Model::PreSkinSkipsUnseen(8, 10, true));
+    CHECK(!Model::PreSkinSkipsUnseen(9, 10));  // drawn last frame: pre-skinned
+    CHECK(!Model::PreSkinSkipsUnseen(10, 10)); // drawn already this frame: pre-skinned
+    CHECK(Model::PreSkinSkipsUnseen(8, 10));   // drawn two frames ago: skipped
+    CHECK(Model::PreSkinSkipsUnseen(0, 2));    // never drawn (the render frame count starts at 2): skipped
 }
 
 static void Test_FxHud_SettingsDrivePureHelpers() {
@@ -266,12 +217,10 @@ static void Test_PrefabInstance_HandWrittenComponentsDiffByJsonKey() {
     const std::string prefabPath = (dir / "thing.prefab").string();
     AssetLibrary assets;
     {
-        World source; // a prefab whose one entity has a Collider, a Joint and an Animation
+        World source; // a prefab whose one entity has a Collider
         const glm::vec3 zero(0.0f), one(1.0f);
         const entt::entity e = source.CreateEmptyEntity(zero, zero, one, "Thing");
         source.Registry.emplace<ColliderComponent>(e);
-        source.Registry.emplace<JointComponent>(e);
-        source.Registry.emplace<SkeletalAnimationComponent>(e);
         CHECK(SceneSerializer::SavePrefab(source, e, prefabPath));
     }
 
@@ -283,8 +232,7 @@ static void Test_PrefabInstance_HandWrittenComponentsDiffByJsonKey() {
     // Untouched: nothing is an override, and no helper sees an added component.
     nlohmann::json ov = PrefabOverrides(SceneSerializer::SaveToString(world));
     CHECK(ov.is_array() && ov.empty());
-    for (const char* component : {"Collider", "Joint", "Animation"})
-        CHECK(!SceneSerializer::IsPrefabComponentAdded(world, root, component));
+    CHECK(!SceneSerializer::IsPrefabComponentAdded(world, root, "Collider"));
 
     // One edited Collider field is one override entry and survives a reload.
     world.Registry.get<ColliderComponent>(root).IsTrigger = true;
@@ -642,29 +590,6 @@ static void Test_AssetDatabase_NonObjectMetaIsRewritten() {
     fs::remove_all(dir, ec);
 }
 
-// The sampler walks the main thread's stack while it is suspended. Suspended inside the loader (LoadLibrary / FreeLibrary
-// hold its lock), a walk through RtlLookupFunctionEntry waited on that lock forever; the walk now reads the modules'
-// unwind tables itself. Sampling a thread that loads and frees a DLL in a loop must finish, with real stacks.
-static void Test_SamplingProfiler_SurvivesTheLoaderLock() {
-#if defined(_WIN32) && defined(_M_X64)
-    SamplingProfiler::Start();
-    // Bounded by work, not a fixed window: a loaded machine gave the sampler only 9 ticks in 400 ms. A deadlock still
-    // shows (the loop never returns); 10 s is a cap for a sampler that stopped ticking.
-    const auto start = std::chrono::steady_clock::now();
-    const auto until = start + std::chrono::seconds(10);
-    int loads = 0;
-    while (std::chrono::steady_clock::now() < until &&
-           (std::chrono::steady_clock::now() < start + std::chrono::milliseconds(400) || loads <= 10 ||
-            SamplingProfiler::SampleCount() <= 20)) {
-        if (HMODULE m = LoadLibraryW(L"version.dll")) { FreeLibrary(m); ++loads; }
-    }
-    SamplingProfiler::Stop();
-    std::printf("[UnitTest] sampler: %zu samples over %d DLL loads, mean depth %.1f\n", SamplingProfiler::SampleCount(), loads,
-                SamplingProfiler::MeanDepth());
-    CHECK(loads > 10 && SamplingProfiler::SampleCount() > 20 && SamplingProfiler::MeanDepth() > 3.0);
-#endif
-}
-
 // Moved from UnitTests.cpp (pure move).
 namespace {
 using json = nlohmann::json;
@@ -769,17 +694,17 @@ void TestQuaternionTransformStorage() {
 // An undo/redo snapshot carries every asset's folder, name, labels and import settings. Restoring one whose block
 // matches the live library skips the per-asset re-apply (it went through each .meta); a changed one still restores.
 void TestUndoSnapshotSkipsUnchangedAssetMeta() {
-    const auto file = TempDir() / "undo-meta-sound.wav";
+    const auto file = TempDir() / "undo-meta.prefab";
     std::error_code ec;
     std::filesystem::remove(std::filesystem::path(file.string() + ".meta"), ec);
     CHECK(AtomicFile::WriteBytes(file, std::string("RIFF"), true));
     // A temp folder is outside the project, where EnsureGuid won't write .meta files: provide one.
     CHECK(AtomicFile::WriteBytes(std::filesystem::path(file.string() + ".meta"),
-                                 json({{"guid", AssetGuid::Generate().ToString()}, {"type", "audio"}}).dump(), true));
+                                 json({{"guid", AssetGuid::Generate().ToString()}, {"type", "prefab"}}).dump(), true));
     const std::string path = file.string();
     World w;
     AssetLibrary a;
-    a.RegisterSound(path);
+    a.RegisterPrefab(path);
     a.SetDisplayName(path, "Before");
     const std::string snapshot = SceneSerializer::SaveToString(w, a);
     auto metaName = [&] {
@@ -864,94 +789,6 @@ void TestSceneLoadTakesParsedFile() {
     }
 }
 
-// #123 - spinning about a diagonal axis turns the object about that axis. Adding axis * angle to
-// the Euler components (the old behaviour) added equal pitch and yaw, which is another rotation.
-void TestRotateEulerAboutLocalAxis() {
-    auto rotationOf = [](const glm::vec3& euler) { return glm::mat3(ComposeTransform(glm::vec3(0.0f), euler, glm::vec3(1.0f))); };
-    auto sameRotation = [&](const glm::vec3& a, const glm::mat3& expected) {
-        const glm::mat3 m = rotationOf(a);
-        for (int c = 0; c < 3; ++c)
-            for (int r = 0; r < 3; ++r)
-                if (std::abs(m[c][r] - expected[c][r]) > 1e-4f) return false;
-        return true;
-    };
-    // A diagonal axis from the identity is exactly angleAxis about it, at any angle...
-    const glm::vec3 diag(1.0f, 1.0f, 0.0f);
-    for (float angle : {10.0f, 90.0f, 200.0f, -45.0f}) {
-        const glm::mat3 expected = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(angle), glm::normalize(diag)));
-        CHECK(sameRotation(RotateEulerAboutLocalAxis(glm::vec3(0.0f), diag, angle), expected));
-    }
-    // ...and the axis is left unmoved by the turn (the old add-to-Euler result moved it).
-    const glm::mat3 turned = rotationOf(RotateEulerAboutLocalAxis(glm::vec3(0.0f), diag, 90.0f));
-    CHECK(glm::length(turned * glm::normalize(diag) - glm::normalize(diag)) < 1e-4f);
-    CHECK(glm::length(rotationOf(glm::vec3(90.0f, 90.0f, 0.0f)) * glm::normalize(diag) - glm::normalize(diag)) > 0.1f);
-    // The axis is local: the result is the starting orientation followed by the turn.
-    const glm::vec3 start(30.0f, -20.0f, 50.0f);
-    const glm::mat3 local = rotationOf(start) * glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(60.0f), glm::normalize(diag)));
-    CHECK(sameRotation(RotateEulerAboutLocalAxis(start, diag, 60.0f), local));
-    // The default spin, +Y from an untilted start, is still plain yaw.
-    CHECK(sameRotation(RotateEulerAboutLocalAxis(glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f), 37.0f), rotationOf(glm::vec3(0.0f, 37.0f, 0.0f))));
-    // Axis magnitude is irrelevant, and a zero axis or zero angle is a no-op.
-    CHECK(sameRotation(RotateEulerAboutLocalAxis(start, diag * 5.0f, 60.0f), local));
-    CHECK(RotateEulerAboutLocalAxis(start, glm::vec3(0.0f), 60.0f) == start);
-    CHECK(RotateEulerAboutLocalAxis(start, diag, 0.0f) == start);
-}
-
-// #123 - the Euler-driven spin systems (Animator, Transform Controller), run frame by frame, turn about the axis they were
-// given rather than adding it to the Euler components.
-void TestSpinSystemsAboutDiagonalAxis() {
-    auto matrixOf = [](const glm::vec3& euler) { return glm::mat3(ComposeTransform(glm::vec3(0.0f), euler, glm::vec3(1.0f))); };
-    auto turnAbout = [](const glm::vec3& axis, float deg) { return glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(deg), axis)); };
-    auto near = [](const glm::mat3& a, const glm::mat3& b, float eps) {
-        for (int c = 0; c < 3; ++c)
-            for (int r = 0; r < 3; ++r)
-                if (std::abs(a[c][r] - b[c][r]) > eps) return false;
-        return true;
-    };
-
-    // TransformControllerSystem is compiled only into TartarusGame.dll, so run
-    // it the way the editor does: load the built module next to the exe and tick it.
-    HotReloadGameModule gameModule;
-    wchar_t exePath[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-    gameModule.Initialize(std::filesystem::path(exePath).parent_path() / TARTARUS_GAME_MODULE_FILENAME);
-
-    // Animator: the base orientation turned by |w| * t about w's own direction.
-    {
-        World world;
-        const glm::vec3 base(20.0f, 30.0f, 0.0f);
-        entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), base, glm::vec3(1.0f), "a");
-        AnimatorComponent anim; anim.SpinDegPerSec = glm::vec3(60.0f, 60.0f, 0.0f);
-        world.Registry.emplace<AnimatorComponent>(e, anim);
-        UpdateAnimators(world, 0.5f); // initialises and advances t to 0.5 s
-        const float angle = glm::length(anim.SpinDegPerSec) * 0.5f;
-        CHECK(near(glm::mat3_cast(world.Registry.get<TransformComponent>(e).Rotation),
-                   matrixOf(base) * turnAbout(glm::normalize(anim.SpinDegPerSec), angle), 1e-3f));
-        UpdateAnimators(world, 100.0f); // a long time later: same form, still reversible and bounded
-        const float later = std::fmod(glm::length(anim.SpinDegPerSec) * 100.5f, 360.0f);
-        CHECK(near(glm::mat3_cast(world.Registry.get<TransformComponent>(e).Rotation),
-                   matrixOf(base) * turnAbout(glm::normalize(anim.SpinDegPerSec), later), 2e-2f));
-    }
-
-    // Transform controller: same rule for RotationDegPerSec.
-    {
-        World world;
-        const glm::vec3 base(0.0f, 15.0f, 0.0f);
-        entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), base, glm::vec3(1.0f), "t");
-        TransformControllerComponent ctl; ctl.RotationDegPerSec = glm::vec3(0.0f, 45.0f, 45.0f);
-        world.Registry.emplace<TransformControllerComponent>(e, ctl);
-        gameModule.Tick(world, 2.0f, 0.0f, true);
-        CHECK(near(glm::mat3_cast(world.Registry.get<TransformComponent>(e).Rotation),
-                   matrixOf(base) * turnAbout(glm::normalize(ctl.RotationDegPerSec), glm::length(ctl.RotationDegPerSec) * 2.0f), 1e-3f));
-    }
-
-    // The module also carries the weapon/body rules, built against these same frames, so the
-    // engine calls its copies while it's loaded and its own again once it's gone.
-    CHECK(GameRules::FromModule());
-    gameModule.Shutdown();
-    CHECK(!GameRules::FromModule());
-}
-
 // --- Active in hierarchy (#201) -------------------------------------------------------------
 void TestActiveInHierarchy() {
     World world;
@@ -975,64 +812,6 @@ void TestActiveInHierarchy() {
     world.Registry.remove<DeactivatedTag>(child);
     world.SyncActiveInHierarchy();
     CHECK(!inactive(parent) && !inactive(child) && !inactive(grandchild)); // nothing left behind
-}
-
-// --- #178: component presets round-trip through the scene field encoding --------------------
-void TestComponentPreset() {
-    UnitTestSupport::EnsureEngineComponents();
-    World world;
-    AssetLibrary assets;
-    const glm::vec3 zero(0.0f), one(1.0f);
-    const entt::entity src = world.CreateEmptyEntity(zero, zero, one, "Source");
-    const entt::entity dst = world.CreateEmptyEntity(zero, zero, one, "Target");
-
-    TransformControllerComponent ctl;
-    ctl.RotationDegPerSec = glm::vec3(1.0f, 0.0f, 0.0f);
-    ctl.ScalePulseFrequencyHz = 123.5f;
-    world.Registry.emplace<TransformControllerComponent>(src, ctl);
-
-    const std::string preset = SceneSerializer::ComponentToPresetJson(world, src, "Transform Controller");
-    CHECK(!preset.empty());
-    CHECK(SceneSerializer::PresetComponentName(preset) == "Transform Controller");
-
-    // Applies to an entity that does not have the component yet: it is added, not skipped.
-    CHECK(!world.Registry.all_of<TransformControllerComponent>(dst));
-    CHECK(SceneSerializer::ApplyComponentPresetJson(world, assets, dst, preset));
-    CHECK(world.Registry.all_of<TransformControllerComponent>(dst));
-    const TransformControllerComponent& got = world.Registry.get<TransformControllerComponent>(dst);
-    CHECK(got.ScalePulseFrequencyHz == 123.5f);
-    CHECK(got.RotationDegPerSec.x == 1.0f && got.RotationDegPerSec.y == 0.0f && got.RotationDegPerSec.z == 0.0f);
-
-    // A field the preset does not mention keeps its current value rather than snapping to the
-    // default, so a preset saved before a field existed stays usable.
-    world.Registry.get<TransformControllerComponent>(dst).ScalePulseFrequencyHz = 7.0f;
-    CHECK(SceneSerializer::ApplyComponentPresetJson(world, assets, dst,
-              R"({"preset":1,"component":"Transform Controller","fields":{"Rotation Deg/Sec":[0.0,0.0,1.0]}})"));
-    CHECK(world.Registry.get<TransformControllerComponent>(dst).RotationDegPerSec.z == 1.0f);
-    CHECK(world.Registry.get<TransformControllerComponent>(dst).ScalePulseFrequencyHz == 7.0f); // untouched
-
-    // #12: Script Path now defaults to empty (it named a script that never shipped). Files saved
-    // with the old default still read it back as written, and an empty path round-trips.
-    CHECK(TransformControllerComponent{}.ScriptPath.empty());
-    CHECK(SceneSerializer::ApplyComponentPresetJson(world, assets, dst,
-              R"({"preset":1,"component":"Transform Controller","fields":{"Script Path":"scripts/TransformController.tescript"}})"));
-    CHECK(world.Registry.get<TransformControllerComponent>(dst).ScriptPath == "scripts/TransformController.tescript");
-    world.Registry.get<TransformControllerComponent>(src).ScriptPath.clear();
-    CHECK(SceneSerializer::ApplyComponentPresetJson(world, assets, dst,
-              SceneSerializer::ComponentToPresetJson(world, src, "Transform Controller")));
-    CHECK(world.Registry.get<TransformControllerComponent>(dst).ScriptPath.empty());
-
-    // Rejections: malformed, unknown component, missing fields block, and a component that has
-    // no generic serialisation. None of these may half-write anything.
-    CHECK(!SceneSerializer::ApplyComponentPresetJson(world, assets, dst, "not json"));
-    CHECK(!SceneSerializer::ApplyComponentPresetJson(world, assets, dst,
-              R"({"preset":1,"component":"NoSuchComponent","fields":{}})"));
-    CHECK(!SceneSerializer::ApplyComponentPresetJson(world, assets, dst, R"({"preset":1,"component":"Transform Controller"})"));
-    CHECK(SceneSerializer::PresetComponentName("not json").empty());
-    CHECK(SceneSerializer::PresetComponentName(R"({"component":"NoSuchComponent"})").empty());
-
-    // A component the source entity does not have yields no preset at all.
-    CHECK(SceneSerializer::ComponentToPresetJson(world, src, "NoSuchComponent").empty());
 }
 
 // --- #202: a scene whose parentIds form a loop must not load a cyclic hierarchy -------------
@@ -1150,6 +929,52 @@ void TestPlayerAcceleration() {
     CHECK(down > up);
 }
 
+// Component presets: save one component's fields, apply them to another entity (adding the component), leave
+// fields the preset doesn't mention alone, and reject malformed presets without writing anything.
+void TestComponentPreset() {
+    UnitTestSupport::EnsureEngineComponents();
+    World world;
+    const glm::vec3 zero(0.0f), one(1.0f);
+    const entt::entity src = world.CreateEmptyEntity(zero, zero, one, "Source");
+    const entt::entity dst = world.CreateEmptyEntity(zero, zero, one, "Target");
+
+    LightSwitchComponent sw;
+    sw.Circuit = "Hall";
+    sw.StartOn = true;
+    sw.RockerAngle = 21.5f;
+    world.Registry.emplace<LightSwitchComponent>(src, sw);
+
+    const std::string preset = SceneSerializer::ComponentToPresetJson(world, src, "Light Switch");
+    CHECK(!preset.empty());
+    CHECK(SceneSerializer::PresetComponentName(preset) == "Light Switch");
+
+    // Applies to an entity that does not have the component yet: it is added, not skipped.
+    CHECK(!world.Registry.all_of<LightSwitchComponent>(dst));
+    CHECK(SceneSerializer::ApplyComponentPresetJson(world, dst, preset));
+    CHECK(world.Registry.all_of<LightSwitchComponent>(dst));
+    const LightSwitchComponent& got = world.Registry.get<LightSwitchComponent>(dst);
+    CHECK(got.Circuit == "Hall" && got.StartOn && got.RockerAngle == 21.5f);
+
+    // A field the preset does not mention keeps its current value rather than snapping to the
+    // default, so a preset saved before a field existed stays usable.
+    world.Registry.get<LightSwitchComponent>(dst).RockerAngle = 7.0f;
+    CHECK(SceneSerializer::ApplyComponentPresetJson(world, dst,
+              R"({"preset":1,"component":"Light Switch","fields":{"Circuit":"Den"}})"));
+    CHECK(world.Registry.get<LightSwitchComponent>(dst).Circuit == "Den");
+    CHECK(world.Registry.get<LightSwitchComponent>(dst).RockerAngle == 7.0f); // untouched
+
+    // Rejections: malformed, unknown component, missing fields block. None of these may half-write anything.
+    CHECK(!SceneSerializer::ApplyComponentPresetJson(world, dst, "not json"));
+    CHECK(!SceneSerializer::ApplyComponentPresetJson(world, dst, R"({"preset":1,"component":"NoSuchComponent","fields":{}})"));
+    CHECK(!SceneSerializer::ApplyComponentPresetJson(world, dst, R"({"preset":1,"component":"Light Switch"})"));
+    CHECK(world.Registry.get<LightSwitchComponent>(dst).Circuit == "Den");
+    CHECK(SceneSerializer::PresetComponentName("not json").empty());
+    CHECK(SceneSerializer::PresetComponentName(R"({"component":"NoSuchComponent"})").empty());
+
+    // A component the source entity does not have yields no preset at all.
+    CHECK(SceneSerializer::ComponentToPresetJson(world, src, "NoSuchComponent").empty());
+}
+
 // --- #202 / #122: a scene survives save -> load -> save unchanged ---------------------------
 // crash - the scene just quietly comes back different. Round-tripping and comparing the two
 // documents catches the whole class at once, which is what #202 asks for under "scene
@@ -1176,11 +1001,11 @@ void TestSceneRoundTrip() {
                                                  glm::vec3(0.0f, 30.0f, 0.0f),
                                                  glm::vec3(2.0f, 0.5f, 2.0f), "Box");
 
-    TransformControllerComponent ctl; ctl.RotationDegPerSec = glm::vec3(0.0f, 0.0f, 1.0f); ctl.ScalePulseFrequencyHz = 42.5f;
-    a.Registry.emplace<TransformControllerComponent>(parent, ctl);
+    LightSwitchComponent sw; sw.Circuit = "Hall"; sw.StartOn = true; sw.RockerAngle = 42.5f;
+    a.Registry.emplace<LightSwitchComponent>(parent, sw);
 
-    CameraComponent cam; cam.FovDegrees = 72.5f; cam.NearPlane = 0.25f; cam.FarPlane = 750.0f;
-    a.Registry.emplace<CameraComponent>(child, cam);
+    LightComponent light; light.Kind = LightComponent::Type::Spot; light.Intensity = 72.5f;
+    a.Registry.emplace<LightComponent>(child, light);
 
     ColliderComponent col;
     col.Kind = ColliderComponent::Shape::Sphere;   // an enum, round-tripped by label
@@ -1216,16 +1041,16 @@ void TestSceneRoundTrip() {
         const std::string& n = b.Registry.get<NameComponent>(e).Name;
         if (n == "Parent") {
             ++found;
-            CHECK(b.Registry.all_of<TransformControllerComponent>(e));
-            const auto& tc = b.Registry.get<TransformControllerComponent>(e);
-            CHECK(tc.ScalePulseFrequencyHz == 42.5f && tc.RotationDegPerSec.z == 1.0f);
+            CHECK(b.Registry.all_of<LightSwitchComponent>(e));
+            const auto& ls = b.Registry.get<LightSwitchComponent>(e);
+            CHECK(ls.Circuit == "Hall" && ls.StartOn && ls.RockerAngle == 42.5f);
             CHECK(b.Registry.all_of<HierarchyComponent>(e));
             CHECK(b.Registry.get<HierarchyComponent>(e).Children.size() == 1);
         } else if (n == "Child") {
             ++found;
-            CHECK(b.Registry.all_of<CameraComponent>(e));
-            const auto& cc = b.Registry.get<CameraComponent>(e);
-            CHECK(cc.FovDegrees == 72.5f && cc.NearPlane == 0.25f && cc.FarPlane == 750.0f);
+            CHECK(b.Registry.all_of<LightComponent>(e));
+            const auto& lc = b.Registry.get<LightComponent>(e);
+            CHECK(lc.Kind == LightComponent::Type::Spot && lc.Intensity == 72.5f);
         } else if (n == "Box") {
             ++found;
             CHECK(b.Registry.all_of<ColliderComponent>(e));
@@ -1271,10 +1096,11 @@ void TestComponentRegistry() {
 
 } // namespace
 
-// Re-pinned for Light "Bounds Fade -" / "Bounds Fade +" (per-face fade, two Vec3 per light: +396 bytes for the fixture's
-// 6 lights). Any other change to these numbers is a format change: say why.
-static constexpr size_t kSnapshotBytes = 29274;
-static constexpr std::uint64_t kSnapshotHash = 0x4fe4c65539bfdccbull;
+// Re-pinned for the physical sky as the only sky: its "sky" block is always written now (the fixture's default scene
+// used to omit it as Procedural), and the gradient sky, HDRI, classic fog, TAA / FXAA / DOF, auto exposure and
+// wetness keys are gone. Any other change to these numbers is a format change: say why.
+static constexpr size_t kSnapshotBytes = 30165;
+static constexpr std::uint64_t kSnapshotHash = 0x3c72372e638b2546ull;
 // The scene snapshot (SaveToString: every undo step and the scene open take one) must keep its
 // exact bytes when its builder changes: the undo history compares and diffs these strings, and
 // the files Save writes come from the same builder. A fixed scene - models sharing a few paths,
@@ -1355,14 +1181,13 @@ static void Test_SceneSnapshot_BytesPinned() {
 // A scene loads to the same thing every time (undo/redo reload the whole scene from its snapshot), the component
 // blocks are read by their key with the old precedence, and a material slot follows its .mat by the GUID it saved.
 // (Empties only: a box or a model would need GL for its mesh.)
-// HarnessView: every persisted view setting that changes the look (draw mode, F5 light views, F6 overlays, post FX,
-// debug overlays) reads as "not lit", and Apply puts each of them back - the guard harness runs use against the user's
+// HarnessView: every persisted view setting that changes the look (draw mode, post FX, debug overlays) reads as "not lit", and Apply puts each of them back - the guard harness runs use against the user's
 // prefs (an Unlit pref once made every perf-bench measure without lighting).
 static void Test_HarnessView_ForcesLit() {
     EditorSettings& es = EditorSettings::Get(); // the one instance; its view fields come back as they were
     const HarnessView::Mode saved = HarnessView::Read(0, es);
     const auto restore = [&] {
-        es.FRowLightDebug = saved.LightView; es.FRowOverlay = saved.Overlay; es.PostFxOff = saved.PostFxOff;
+        es.PostFxOff = saved.PostFxOff;
         es.PlayDebugOverlay = saved.PlayDebugOverlay; es.PhysicsDebugDrawFlags = saved.PhysicsDebugDraw;
         es.ShowColliders = saved.Colliders; es.ShowBodyDebug = saved.BodyDebug;
     };
@@ -1374,17 +1199,15 @@ static void Test_HarnessView_ForcesLit() {
         switch (which) {
         case 0: shading = 2; break; // Unlit
         case 1: shading = 1; break; // Wireframe
-        case 2: shading = 5; break; // Mip / Texel
-        case 3: es.FRowLightDebug = FKeyRow::LightAlbedo; break;
-        case 4: es.FRowOverlay = FKeyRow::OverlayPhysics; break;
-        case 5: es.PostFxOff = true; break;
-        case 6: es.PlayDebugOverlay = true; break;
-        case 7: es.PhysicsDebugDrawFlags = 1; break;
-        case 8: es.ShowColliders = true; break;
-        case 9: es.ShowBodyDebug = true; break;
+        case 2: shading = 3; break; // Normals
+        case 3: es.PostFxOff = true; break;
+        case 4: es.PlayDebugOverlay = true; break;
+        case 5: es.PhysicsDebugDrawFlags = 1; break;
+        case 6: es.ShowColliders = true; break;
+        case 7: es.ShowBodyDebug = true; break;
         }
     };
-    for (int which = 0; which < 10; ++which) {
+    for (int which = 0; which < 8; ++which) {
         spoil(which);
         const HarnessView::Mode bad = HarnessView::Read(shading, es);
         CHECK(!HarnessView::Lit(bad));
@@ -1393,8 +1216,8 @@ static void Test_HarnessView_ForcesLit() {
         CHECK(HarnessView::Lit(HarnessView::Read(shading, es)));
     }
     // All at once, as a prefs file could hold them.
-    for (int which = 0; which < 10; ++which) spoil(which);
-    CHECK(HarnessView::Describe(HarnessView::Read(shading, es)).find("F5 Albedo") != std::string::npos);
+    for (int which = 0; which < 8; ++which) spoil(which);
+    CHECK(HarnessView::Describe(HarnessView::Read(shading, es)).find("post FX off") != std::string::npos);
     HarnessView::Apply(shading, es);
     CHECK(HarnessView::Lit(HarnessView::Read(shading, es)));
     restore();
@@ -1472,7 +1295,6 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"HarnessView: any debug view pref is forced back to Shaded and lit", Test_HarnessView_ForcesLit});
     tests.push_back({"SceneSerializer::ReloadSameResult", Test_SceneReload_SameResult});
     tests.push_back({"SceneSerializer::SnapshotBytesPinned", Test_SceneSnapshot_BytesPinned});
-    tests.push_back({"SamplingProfiler::SurvivesTheLoaderLock", Test_SamplingProfiler_SurvivesTheLoaderLock});
     tests.push_back({"PngWrite::LevelPerCallUnderThreads", Test_PngWrite_LevelPerCallUnderThreads});
     tests.push_back({"AssetDatabase::NonObjectMetaIsRewritten", Test_AssetDatabase_NonObjectMetaIsRewritten});
     tests.push_back({"BoneAnimChannel::FinalizeMatchesSearch", Test_BoneAnimChannel_FinalizeMatchesSearch});
@@ -1486,17 +1308,15 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PrefabInstance::HandWrittenComponentsDiffByJsonKey", Test_PrefabInstance_HandWrittenComponentsDiffByJsonKey});
     tests.push_back({"FirstPersonController::NewFieldsRoundTrip", Test_FirstPersonController_NewFieldsRoundTrip});
     tests.push_back({"FxHudSettings::RoundTrip", Test_FxHudSettings_RoundTrip});
-    tests.push_back({"BloodSettings::RoundTrip", Test_BloodSettings_RoundTrip});
-    tests.push_back({"GravityGun::AssistReach", Test_GravityGun_AssistReach});
     tests.push_back({"Model::PreSkinSkipsUnseen", Test_Model_PreSkinSkipsUnseen});
     tests.push_back({"Model::AffinePaletteMatchesGeneric", Test_Model_AffinePaletteMatchesGeneric});
     tests.push_back({"Model::AxisCorrection", Test_Model_AxisCorrection});
     tests.push_back({"SceneRenderer::WarmShaderVariantsSkipsShaderless", Test_SceneRenderer_WarmShaderVariantsSkipsShaderless});
     tests.push_back({"ShaderVariant: engine bits", Test_ShaderVariant_EngineBits});
     tests.push_back({"FxHud::SettingsDrivePureHelpers", Test_FxHud_SettingsDrivePureHelpers});
+    tests.push_back({"ComponentPreset", TestComponentPreset});
     tests.push_back({"SceneRoundTrip", TestSceneRoundTrip});
     tests.push_back({"ComponentRegistry", TestComponentRegistry});
-    tests.push_back({"ComponentPreset", TestComponentPreset});
     tests.push_back({"HierarchyCycleRepair", TestHierarchyCycleRepair});
     tests.push_back({"ActiveInHierarchy", TestActiveInHierarchy});
     tests.push_back({"PlayerAcceleration", TestPlayerAcceleration});
@@ -1504,6 +1324,4 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"QuaternionTransformStorage", TestQuaternionTransformStorage});
     tests.push_back({"UndoSnapshotSkipsUnchangedAssetMeta", TestUndoSnapshotSkipsUnchangedAssetMeta});
     tests.push_back({"SceneLoadTakesParsedFile", TestSceneLoadTakesParsedFile});
-    tests.push_back({"RotateEulerAboutLocalAxis", TestRotateEulerAboutLocalAxis});
-    tests.push_back({"SpinSystemsAboutDiagonalAxis", TestSpinSystemsAboutDiagonalAxis});
 }

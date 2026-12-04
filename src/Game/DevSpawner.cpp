@@ -89,14 +89,7 @@ void DevSpawner::Place(const Context& c, glm::vec3& at, float& yawDeg) const {
 void DevSpawner::Update(const Context& c) {
     if (!c.WorldPtr || !c.Assets) return;
     if (c.Keys) {
-        auto variant = [&](int& cur, int count, const char* key, const char* title, const char* const* names) {
-            cur = (cur + 1) % count;
-            GameShell::PlaySound(GameShell::Sound::FKeyCycle, -1.0f, 1.0f + 0.05f * (float)cur);
-            GameShell::FRowShow(key, title, std::string(names[cur]) + "  (next)", cur, count);
-        };
-        static const char* itemNames[kItemCount];
-        for (int i = 0; i < kItemCount; ++i) itemNames[i] = kItems[i].Name;
-        if (GameShell::ShortcutTriggered("fkey.nextItem")) variant(m_Item, kItemCount, "F11", "Item", itemNames);
+        if (GameShell::ShortcutTriggered("fkey.nextItem")) m_Item = (m_Item + 1) % kItemCount;
         if (GameShell::ShortcutTriggered("fkey.spawnItem")) SpawnItem(c);
         if (GameShell::ShortcutTriggered("fkey.clearSpawns")) Clear(c);
     }
@@ -112,8 +105,6 @@ void DevSpawner::SpawnItem(const Context& c) {
     const entt::entity e = Item(world, *c.Assets, v, at + glm::vec3(0.0f, v.Size.y * 0.5f + 0.25f, 0.0f), yaw);
     if (v.Pickup) m_Pickups.push_back({e, v.Caliber, v.Name});
     else m_Props.push_back(e);
-    GameShell::PlaySound(GameShell::Sound::SpawnItem);
-    GameShell::FRowShow("F11", "Item", v.Name, m_Item, kItemCount);
 }
 
 void DevSpawner::Pickups(const Context& c) {
@@ -135,23 +126,17 @@ void DevSpawner::Pickups(const Context& c) {
     }
     if (best < 0) return;
     const Pickup picked = m_Pickups[(size_t)best];
-    int filled = 0;
     if (c.Gun && c.Gun->IsActive()) {
-        if (picked.Caliber.empty()) { c.Gun->RefillAmmo(); filled = 1; }
-        else filled = c.Gun->RefillCaliber(picked.Caliber);
+        if (picked.Caliber.empty()) c.Gun->RefillAmmo();
+        else c.Gun->RefillCaliber(picked.Caliber);
     }
     if (world.Registry.valid(picked.Entity)) world.DestroyEntityAndChildren(picked.Entity);
     m_Pickups.erase(m_Pickups.begin() + best);
-    GameShell::PlaySound(GameShell::Sound::SpawnItem, -1.0f, 1.25f);
-    GameShell::FRowShow("E", "Picked up", filled > 0 ? picked.Name : picked.Name + " (no gun takes it)");
 }
 
 void DevSpawner::Clear(const Context& c) {
     World& world = *c.WorldPtr;
-    const int n = Spawned();
     Stop(world);
-    GameShell::PlaySound(GameShell::Sound::ClearSpawns);
-    GameShell::FRowShow("F12", "Cleared", std::to_string(n) + (n == 1 ? " thing" : " things"));
 }
 
 void DevSpawner::Stop(World& world) {

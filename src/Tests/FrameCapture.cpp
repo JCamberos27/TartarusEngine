@@ -12,12 +12,6 @@
 
 namespace FrameCapture {
 
-std::vector<unsigned char> GrabRegion(int x, int y, int w, int h) {
-    std::vector<unsigned char> px((size_t)std::max(w, 0) * std::max(h, 0) * 4);
-    if (w > 0 && h > 0) glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-    return px;
-}
-
 void GrabTopDown(unsigned fbo, int w, int h, std::vector<unsigned char>& out) {
     w = std::max(w, 0);
     h = std::max(h, 0);

@@ -1,8 +1,8 @@
 #pragma once
 
 // A resizable offscreen display target: one RGB8 colour texture (sampleable, for ImGui::Image or a
-// glBlitFramebuffer destination) and nothing else. The Scene and Game tabs' tonemapped images, the FXAA
-// intermediate and the modal-blur capture: the 3D draws happen in the HDR targets (HdrTarget), and what goes
+// glBlitFramebuffer destination) and nothing else. The Scene and Game tabs' tonemapped images, the
+// intermediate: the 3D draws happen in the HDR targets (HdrTarget), and what goes
 // into these afterwards - the tonemap, the grid, the HUD - draws with depth testing off, so there is no depth
 // buffer (a DEPTH24_STENCIL8 one used to come with every target and every resize: ~8 MB each at 1080p).
 class Framebuffer {

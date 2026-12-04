@@ -1,7 +1,7 @@
 #pragma once
 #include <glm/glm.hpp>
 
-// Scene-authored settings for the physical sky (World::SkySource::Atmosphere): the atmosphere,
+// Scene-authored settings for the physical sky: the atmosphere,
 // the volumetric clouds, the time of day and the night sky. Stored on World (World::Sky),
 // saved with the scene, edited in Lighting > Environment. Rendering lives in
 // Renderer/SkyAtmosphere + Renderer/VolumetricClouds; the sun/moon maths in TimeOfDay.h.
@@ -15,8 +15,6 @@ struct SkySettings {
     float DayOfYear = 172.0f;         // 1..365; 172 = the June solstice
     float LatitudeDegrees = 38.0f;    // -90 (south pole) .. 90 (north pole)
     float NorthOffsetDegrees = 0.0f;  // compass rotation: 0 = north is world -Z, east is +X
-    float DayLengthMinutes = 0.0f;    // real minutes per 24 h while the clock runs; 0 = frozen
-    bool  AnimateInEditor = false;    // also run the clock outside Play
 
     // --- Sun and moon ------------------------------------------------------------------------
     // Filter the directional light through the atmosphere: warmer and dimmer toward the horizon,
@@ -86,11 +84,6 @@ struct SkySettings {
     float CloudShadowStrength = 0.8f;
     int   CloudQuality = 1;           // 0 Low, 1 Medium, 2 High, 3 Ultra
 
-    // High, thin ice cloud above the main layer.
-    float CirrusCoverage = 0.3f;
-    float CirrusAltitudeMeters = 9000.0f;
-    float CirrusScale = 1.0f;
-
     bool operator==(const SkySettings& o) const;
     bool operator!=(const SkySettings& o) const { return !(*this == o); }
 };
@@ -101,8 +94,6 @@ struct SkySettings {
     X(DayOfYear) \
     X(LatitudeDegrees) \
     X(NorthOffsetDegrees) \
-    X(DayLengthMinutes) \
-    X(AnimateInEditor) \
     X(AtmosphereTintsSun) \
     X(SunDiscBrightness) \
     X(SunDiscScale) \
@@ -149,10 +140,7 @@ struct SkySettings {
     X(CloudSeed) \
     X(CloudShadows) \
     X(CloudShadowStrength) \
-    X(CloudQuality) \
-    X(CirrusCoverage) \
-    X(CirrusAltitudeMeters) \
-    X(CirrusScale)
+    X(CloudQuality)
 
 
 // Named looks for the physical sky: each sets the atmosphere, clouds and time of day together.
@@ -174,6 +162,6 @@ enum class SkyPreset {
 };
 const char* SkyPresetName(SkyPreset preset);
 // Overwrites `s` with the preset's look: everything back to Earth's defaults plus the preset's values, except where and
-// how the scene looks at the sky (date, latitude, compass, the clock's behaviour, the scene scale, cloud quality and shadows),
+// how the scene looks at the sky (date, latitude, compass, the scene scale, cloud quality and shadows),
 // which keep the values they had.
 void ApplySkyPreset(SkySettings& s, SkyPreset preset);

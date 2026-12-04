@@ -3,10 +3,7 @@
 
 #include "EditorLayer.h"
 #include "EditorTheme.h"
-#include "Glass/GlassDragMotion.h" // the drag ghost
-#include "Glass/GlassMotion.h"     // Motion v2: folder zoom, grid ripples, drag-fling
 #include "EditorUIPrimitives.h"
-#include "EditorSound.h"
 #include "EditorLayerInternal.h"
 #include "FileDialog.h"
 #include "AssetLibrary.h"
@@ -18,7 +15,6 @@
 #include "FirstPersonBodyContract.h"
 #include "Texture.h"
 #include "Material.h"
-#include "AudioEngine.h"
 #include "OsShell.h"
 #include "ShaderLibrary.h" // built-in shaders in the Shaders folder (#104)
 #include "SceneSerializer.h"
@@ -30,7 +26,6 @@
 #include "Profiler.h"
 #include "Core/Paths.h"
 #include "AssetDatabase.h"
-#include "Enhancers/EnhancerUserState.h" // vFavorites pages back the favourite stars
 #include "AtomicFile.h"
 #include "ThumbnailCache.h"
 #include "ComponentReflection.h" // ReflectAssetKind - AssetRefChoices
@@ -119,16 +114,6 @@ std::vector<std::string> FindTextureUsages(const World& world, const Texture* te
     return names;
 }
 
-std::vector<std::string> FindSoundUsages(const World& world, const std::string& path) {
-    std::vector<std::string> names;
-    auto view = world.Registry.view<const NameComponent, const AudioSourceComponent>();
-    for (auto entity : view) {
-        const auto& [name, audio] = view.get<const NameComponent, const AudioSourceComponent>(entity);
-        if (audio.SoundPath == path) names.push_back(name.Name.empty() ? "(unnamed)" : name.Name);
-    }
-    return names;
-}
-
 std::string UsageTooltip(const std::vector<std::string>& users) {
     if (users.empty()) return "Not currently used by anything in the scene.";
     std::string s = "Used by:\n";
@@ -146,76 +131,6 @@ using EditorSearch::MatchesAssetSearch;
 } // namespace
 
 
-// --- Asset favourites (#236 G) --------------------------------------------------------------
-// Since vFavorites, a favourite asset is one on any favorites page (EnhancerUserState, journaled
-// so starring is undoable). The old per-user asset_favorites.json is imported into page 1 once
-// (MigrateAssetFavorites) and no longer written.
-namespace {
-std::string AssetLeafName(const std::string& key) {
-    const size_t slash = key.find_last_of("/\\");
-    return slash == std::string::npos ? key : key.substr(slash + 1);
-}
-} // namespace
-
-void EditorLayer::RefreshFavoriteCache() const {
-    const auto& us = Enhancers::EnhancerUserState::Get();
-    if (m_FavCacheRevision == us.Revision()) return;
-    m_FavCacheRevision = us.Revision();
-    m_AssetFavorites.clear();
-    for (const auto& page : us.FavoritePages)
-        for (const auto& r : page.Items)
-            if (r.Kind == Enhancers::RefKind::Asset) m_AssetFavorites.insert(r.Path);
-}
-
-void EditorLayer::MigrateAssetFavorites() {
-    auto& us = Enhancers::EnhancerUserState::Get();
-    if (us.FavoritesMigrated) return;
-    std::set<std::string> old;
-    std::ifstream in(UserPaths::Resolve("asset_favorites.json"));
-    if (!in.is_open()) in.open(ProjectPaths::Resolve("asset_favorites.json"));
-    if (in.is_open()) {
-        try {
-            nlohmann::json root; in >> root;
-            if (root.is_array())
-                for (const auto& v : root) if (v.is_string()) old.insert(v.get<std::string>());
-        } catch (const std::exception& e) {
-            Log::Warn(std::string("Asset favorites: failed to parse: ") + e.what()); // #19
-        }
-    }
-    Enhancers::EnsureFavoritePage(us.FavoritePages);
-    for (const auto& k : old)
-        if (!k.empty()) Enhancers::AddFavorite(us.FavoritePages, 0, Enhancers::EditorRef::MakeAsset(k, AssetLeafName(k)));
-    us.FavoritesMigrated = true;
-    us.MarkDirty();
-    if (!old.empty()) Log::Info("Favorites: moved " + std::to_string(old.size()) + " starred assets to the first favorites page (hold Alt over the Asset Browser).");
-    // Written now, at startup, so the import isn't recorded as a first undo step.
-    if (!m_Headless) us.Flush();
-}
-
-void EditorLayer::PlayAssetFolderSound(bool history) const {
-    if (ImGui::GetCurrentContext() && ImGui::GetFrameCount() < 30) return; // start-up restores (folder tabs) aren't the user's
-    EditorSound::Play(history ? EditorSound::Event::FolderBack : EditorSound::Event::FolderEnter);
-}
-
-void EditorLayer::ToggleAssetFavorite(const std::string& key) {
-    if (key.empty()) return;
-    SetAssetFavorites({key}, !IsAssetFavorite(key));
-}
-
-void EditorLayer::SetAssetFavorites(const std::vector<std::string>& keys, bool on) {
-    auto& us = Enhancers::EnhancerUserState::Get();
-    bool changed = false;
-    for (const std::string& k : keys) {
-        if (k.empty()) continue;
-        const Enhancers::EditorRef r = Enhancers::EditorRef::MakeAsset(k, AssetLeafName(k));
-        if (on) { if (Enhancers::FindFavorite(us.FavoritePages, r) < 0) changed |= Enhancers::AddFavorite(us.FavoritePages, m_FavPage, r); }
-        else changed |= Enhancers::RemoveFavorite(us.FavoritePages, r);
-    }
-    if (!changed) return;
-    us.MarkDirty();
-    EditorSound::Play(on ? EditorSound::Event::FavoriteOn : EditorSound::Event::FavoriteOff);
-}
-
 // Rendered once per Model into its own small texture, then cached (see ModelThumb in
 // EditorLayer.h). Returns 0 until the thumbnail is ready - the caller falls back to the type glyph.
 unsigned int EditorLayer::ModelThumbnail(Model& model) {
@@ -230,7 +145,7 @@ unsigned int EditorLayer::ModelThumbnail(Model& model) {
         for (int i = 0; i < model.MeshCount(); ++i) {
             const Material& m = model.MeshMaterial(i);
             for (const auto* tex : { &m.AlbedoMap, &m.NormalMap, &m.MetallicRoughnessMap, &m.MetallicMap,
-                                     &m.RoughnessMap, &m.AOMap, &m.EmissiveMap, &m.ClearCoatMap, &m.ThicknessMap })
+                                     &m.RoughnessMap, &m.AOMap, &m.EmissiveMap, &m.ThicknessMap })
                 if (*tex && std::find(deps.begin(), deps.end(), (*tex)->Path()) == deps.end())
                     deps.push_back((*tex)->Path());
         }
@@ -372,7 +287,7 @@ unsigned int EditorLayer::MaterialThumbnail(const std::shared_ptr<MaterialAsset>
     std::vector<std::string> deps;
     const Material& m = ma->Mat;
     for (const auto* tex : { &m.AlbedoMap, &m.NormalMap, &m.MetallicRoughnessMap, &m.MetallicMap, &m.RoughnessMap,
-                             &m.AOMap, &m.EmissiveMap, &m.ClearCoatMap, &m.ThicknessMap, &m.HeightMap,
+                             &m.AOMap, &m.EmissiveMap, &m.ThicknessMap, &m.HeightMap,
                              &m.DetailAlbedoMap, &m.DetailNormalMap })
         if (*tex && std::find(deps.begin(), deps.end(), (*tex)->Path()) == deps.end()) deps.push_back((*tex)->Path());
     for (const auto& [name, prop] : m.ExtraProps)
@@ -498,11 +413,6 @@ void EditorLayer::ToggleAssetSelection(const std::string& key, bool isFolder) {
     AddExtraAssetSelection(key, isFolder);
 }
 
-void EditorLayer::RequestDeleteAsset(World& world, AssetLibrary& assets, const std::string& key, bool isFolder, bool skipDialog) {
-    if (key.empty()) return;
-    RequestDeleteAssets(world, assets, { AssetKeyRef{key, isFolder} }, skipDialog);
-}
-
 namespace {
 // #104 — the engine's own shaders are listed in the Shaders folder (read-only, for preview and
 // as material targets) but are part of the install, never deletable from a project.
@@ -607,9 +517,6 @@ bool EditorLayer::PerformAssetDelete(World& world, AssetLibrary& assets, const s
         for (const auto& tex : assets.Textures()) {
             if (tex->Path() == key) { assets.RemoveTexture(tex); break; }
         }
-        for (const auto& sound : assets.Sounds()) {
-            if (sound == key) { assets.RemoveSound(sound); break; }
-        }
         for (const auto& prefab : assets.Prefabs()) {
             if (prefab == key) { assets.RemovePrefab(prefab); break; }
         }
@@ -712,7 +619,7 @@ void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
         }
         ImGui::SameLine();
         bool deleteClicked;
-        { EditorSoundEvents::ScopedClickSilence quiet; deleteClicked = PrimaryButton("Delete", ImVec2(buttonWidth, 0.0f)); } // PushUndo plays Delete
+        deleteClicked = PrimaryButton("Delete", ImVec2(buttonWidth, 0.0f));
         if (deleteClicked || keyConfirm) {
             m_DeleteError.clear();
             PushUndo(world, m_PendingDelete.size() == 1
@@ -760,10 +667,9 @@ void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
         }
         ImGui::SameLine();
         bool diskDeleteClicked;
-        { EditorSoundEvents::ScopedClickSilence quiet; diskDeleteClicked = PrimaryButton("Delete", ImVec2(bw, 0.0f)); }
+        diskDeleteClicked = PrimaryButton("Delete", ImVec2(bw, 0.0f));
         if (diskDeleteClicked) {
             m_DeleteError.clear();
-            EditorSound::Play(EditorSound::Event::Delete); // no undo step here to play it
             for (const std::string& key : m_PendingDiskDelete) {
                 const std::string leaf = LeafNameOf(key);
                 if (!PerformAssetDelete(world, assets, key, false)) continue; // e.g. the open scene
@@ -882,9 +788,6 @@ void EditorLayer::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
         if (!registered) for (const auto& tex : assets.Textures()) {
             if (tex->Path() == key) { assets.LoadTexture(newPath); registered = true; break; }
         }
-        if (!registered) for (const auto& sound : assets.Sounds()) {
-            if (sound == key) { if (AudioEngine::Load(newPath)) { assets.RegisterSound(newPath); registered = true; } break; }
-        }
         if (!registered) for (const auto& prefab : assets.Prefabs()) {
             if (prefab == key) { assets.RegisterPrefab(newPath); registered = true; break; }
         }
@@ -925,7 +828,6 @@ void EditorLayer::CommitRename(World& world, AssetLibrary& assets) {
         // edit. Leave the field open with the raw text still in it so the user can fix it, and
         // flash an inline error instead.
         m_RenameRejectedFlash = 1.6f;
-        EditorSound::Play(EditorSound::Event::Blocked); // same frame as the Enter, so no FieldCommit
         m_RenamingJustStarted = true; // Enter took focus off the field; give it back next frame
         return;
     }
@@ -959,7 +861,6 @@ void EditorLayer::CommitRename(World& world, AssetLibrary& assets) {
                 if (!RenameAssetFile(world, assets, m_RenamingAssetKey, newKey, why)) {
                     Log::Error("Couldn't rename '" + oldP.filename().string() + "': " + why + ".");
                     m_RenameRejectedFlash = 1.6f;
-                    EditorSound::Play(EditorSound::Event::Blocked);
                     m_RenamingJustStarted = true; // Enter took focus off the field; give it back next frame
                     return;
                 }
@@ -1079,7 +980,6 @@ constexpr AssetKindInfo kAssetKinds[] = {
     {Cell::Kind::Model,       "Model",               "model",       ICON_FA_CUBE,            EditorTheme::KindMesh,     3,  false},
     {Cell::Kind::Texture,     "Texture",             "texture",     ICON_FA_IMAGE,           EditorTheme::KindTexture,  4,  false},
     {Cell::Kind::Material,    "Material",            "material",    ICON_FA_DROPLET,         EditorTheme::KindMaterial, 5,  false},
-    {Cell::Kind::Sound,       "Sound",               "sound",       ICON_FA_MUSIC,           EditorTheme::KindAudio,    6,  false},
     {Cell::Kind::Scene,       "Scene",               "scene",       ICON_FA_MAP,             EditorTheme::KindScene,    1,  false},
     {Cell::Kind::Prefab,      "Prefab",              "prefab",      ICON_FA_BOX_ARCHIVE,     EditorTheme::KindPrefab,   2,  false},
     {Cell::Kind::Shader,      "Shader",              "shader",      ICON_FA_FILE_CODE,       EditorTheme::KindScript,   8,  false},
@@ -1090,7 +990,6 @@ constexpr AssetKindInfo kAssetKinds[] = {
     {Cell::Kind::Recoil,      "Recoil Profile",      "recoil",      ICON_FA_BURST,           EditorTheme::Warning,      10, true},
     {Cell::Kind::CameraShake, "Camera Shake",        "camerashake", ICON_FA_VIDEO,           EditorTheme::Warning,      10, true},
     {Cell::Kind::Decal,       "Decal",               "decal",       ICON_FA_STAMP,           EditorTheme::KindMaterial, 5,  true},
-    {Cell::Kind::Graffiti,    "Graffiti Piece",      "graffiti",    ICON_FA_SPRAY_CAN,       EditorTheme::KindMaterial, 5,  true},
 };
 const AssetKindInfo& KindInfo(Cell::Kind k) {
     for (const AssetKindInfo& info : kAssetKinds)
@@ -1160,7 +1059,6 @@ void EditorLayer::RefreshAssetBrowser() {
     InvalidateProjectAssetIndex();
     InvalidateModelThumbnail();          // clears every cached model thumbnail
     m_AssetThumbs.Clear();
-    m_SoundWaveforms.Clear();
     m_AssetListingRefreshTimer = 0.0f;
     m_AssetRefreshFlash = 1.6f; // drives the module's brief "Assets refreshed" confirmation
     m_LibraryIndex.Load(); // asset_library.json edits show on Refresh
@@ -1370,7 +1268,6 @@ bool EditorLayer::ProjectAssetKindOf(ProjectAssetFile& f) {
     if (type == "model") f.Kind = Cell::Kind::Model;
         else if (type == "texture") f.Kind = Cell::Kind::Texture;
         else if (type == "material") f.Kind = Cell::Kind::Material;
-        else if (type == "audio") f.Kind = Cell::Kind::Sound;
         else if (type == "prefab") f.Kind = Cell::Kind::Prefab;
         else if (type == "animatorcontroller") f.Kind = Cell::Kind::Animator;
         else if (type == "firstpersonanimationset") f.Kind = Cell::Kind::Weapon;
@@ -1379,7 +1276,6 @@ bool EditorLayer::ProjectAssetKindOf(ProjectAssetFile& f) {
         else if (type == "hdri") f.Kind = Cell::Kind::Hdri;
         else if (type == "script") f.Kind = Cell::Kind::Script;
         else if (type == "decal") f.Kind = Cell::Kind::Decal;
-        else if (type == "graffiti") f.Kind = Cell::Kind::Graffiti;
         else return false;
     return true;
 }
@@ -1426,7 +1322,7 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
     // What the library lists, by PathKey - the index shows only the rest. Rebuilt when a list
     // grows or shrinks, or a new scan lands (a rename keeps the sizes).
     const size_t signature = assets.Models().size() + (assets.Textures().size() << 12) +
-                             (assets.Materials().size() << 24) + ((size_t)assets.Sounds().size() << 36) +
+                             (assets.Materials().size() << 24) +
                              ((size_t)assets.Prefabs().size() << 48);
     // A rename changes a listed key in place, without the sizes moving: key everything again.
     const bool renamed = assets.FolderMoveGeneration() != m_ListedMoveGen;
@@ -1441,7 +1337,6 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
                 case 0: return assets.Models().size();
                 case 1: return assets.Textures().size();
                 case 2: return assets.Materials().size();
-                case 3: return assets.Sounds().size();
                 default: return assets.Prefabs().size();
             }
         };
@@ -1450,34 +1345,29 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
                 case 0: return assets.Models()[i]->Path();
                 case 1: return assets.Textures()[i]->Path();
                 case 2: return assets.Materials()[i]->Path;
-                case 3: return assets.Sounds()[i];
                 default: return assets.Prefabs()[i];
             }
         };
         bool grewOnly = !replaced && !renamed && !m_ListedAssetKeys.empty();
-        for (int l = 0; l < 5 && grewOnly; ++l) {
+        for (int l = 0; l < 4 && grewOnly; ++l) {
             const size_t was = m_ListedAssetCounts[l];
             grewOnly = count(l) >= was && (was == 0 || AssetDatabase::PathKey(pathAt(l, was - 1)) == m_ListedAssetTails[l]);
         }
         if (!grewOnly) {
             m_ListedAssetKeys.clear();
-            for (int l = 0; l < 5; ++l) m_ListedAssetCounts[l] = 0;
-            m_FolderSummariesValid = false;
+            for (int l = 0; l < 4; ++l) m_ListedAssetCounts[l] = 0;
         }
-        // The folder summaries follow along: each new entry counts in its folder, and an index file it was standing in
-        // for stops counting (a full summary walk is ~9 ms, and the warm-up lists new assets every second).
-        const bool patchSummaries = grewOnly && m_FolderSummariesValid;
-        for (int l = 0; l < 5; ++l) {
+        bool changed = !grewOnly;
+        for (int l = 0; l < 4; ++l) {
             const size_t n = count(l);
             for (size_t i = m_ListedAssetCounts[l]; i < n; ++i) {
-                const std::string path = pathAt(l, i);
-                std::string key = AssetDatabase::PathKey(path);
-                if (patchSummaries) NoteListedInFolderSummaries(assets, l, path, key);
-                m_ListedAssetKeys.insert(std::move(key));
+                m_ListedAssetKeys.insert(AssetDatabase::PathKey(pathAt(l, i)));
+                changed = true;
             }
             m_ListedAssetCounts[l] = n;
             m_ListedAssetTails[l] = n ? AssetDatabase::PathKey(pathAt(l, n - 1)) : std::string();
         }
+        if (changed) ++m_ListedAssetsGen; // the Asset Browser grid's content key
     }
 }
 
@@ -1498,14 +1388,12 @@ std::vector<EditorLayer::AssetRefChoice> EditorLayer::AssetRefChoices(AssetLibra
     std::vector<std::string> paths;
     Cell::Kind cellKind;
     switch (kind) {
-        case ReflectAssetKind::Sound:    paths = assets.Sounds(); cellKind = Cell::Kind::Sound; break;
         case ReflectAssetKind::Texture:  paths = assets.TexturePaths(); cellKind = Cell::Kind::Texture; break;
         case ReflectAssetKind::Material: paths = assets.MaterialPaths(); cellKind = Cell::Kind::Material; break;
         case ReflectAssetKind::Model:
             for (const auto& m : assets.Models()) paths.push_back(m->Path());
             cellKind = Cell::Kind::Model;
             break;
-        case ReflectAssetKind::Script:   cellKind = Cell::Kind::Script; break;
         case ReflectAssetKind::Decal:    cellKind = Cell::Kind::Decal; break;
         default: return {};
     }
@@ -1551,7 +1439,6 @@ bool EditorLayer::LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell) {
             break;
         case Cell::Kind::Texture:  cell.texture = assets.LoadTexture(cell.key); ok = cell.texture != nullptr; break;
         case Cell::Kind::Material: cell.material = assets.LoadMaterial(cell.key); ok = cell.material != nullptr; break;
-        case Cell::Kind::Sound:    assets.RegisterSound(cell.key); break;
         case Cell::Kind::Prefab:   assets.RegisterPrefab(cell.key); break;
         default: break;
     }
@@ -1608,175 +1495,6 @@ bool IsUnder(const std::string& path, const std::string& dir) {
     return !ec && rel.string().rfind("..", 0) != 0;
 }
 
-// --- Glass Motion v2: folder zoom, grid ripple, import ripple, drag-fling ---------------------------
-// All of it is draw-only: tiles are submitted at their rest layout (hit-testing, drag-and-drop and the
-// clipper see the real grid) and their vertices are moved afterwards (Glass layers). The timers are
-// Glass pulses, so an idle browser holds no animation state; what's kept here is a few strings and
-// numbers, plus - only while an import batch is in flight - the keys the folder showed when it began.
-struct AssetGridMotionState {
-    bool        Primed = false;
-    std::string Folder;           // the folder the grid showed last frame
-    bool        Filtering = false;
-    // Last frame's grid geometry (screen px): where tile 0 sits, the stride between tiles, one tile,
-    // the columns, and the visible list rect.
-    ImVec2 Origin, Stride, CellSize, ViewMin, ViewMax;
-    int    Cols = 1;
-    int    GeomFrame = -1;        // the frame the geometry was taken (its first drawn cell)
-    // The folder tile under the pointer (else the selected one), so a dive knows where it came from.
-    std::string TileKey;
-    ImVec2 TileCentre;
-    int    TileIndex = -1, TileFrame = -100;
-    bool   TileHovered = false;
-    // The folder zoom in flight, and its layer (begun on the first drawn cell, ended after the last).
-    bool        ZoomOut = false;
-    ImVec2      ZoomPivot;
-    ImDrawList* LayerDl = nullptr;
-    int         LayerVtx = 0;
-    int         RippleCol = 0, RippleRow = 0; // the folder ripple's origin tile
-    // The import ripple.
-    int    ImportSerial = 0;
-    bool   ImportArmed = false;
-    std::string ImportSig;
-    std::unordered_set<std::string> ImportKnown;
-    int    ImportCol = 0, ImportRow = 0;
-    double ImportStart = 0.0, ImportIdleSince = -1.0;
-};
-AssetGridMotionState& GridMotion() { static AssetGridMotionState s; return s; }
-
-constexpr ImGuiID kGridZoomId     = 0xA55E7201u;
-constexpr ImGuiID kGridRippleId   = 0xA55E7202u;
-constexpr ImGuiID kImportTileSalt = 0x1A7E0C11u;
-constexpr ImGuiID kGridFlingSalt  = 0x5F11A6D3u;
-constexpr float   kZoomOutFrom    = 1.12f; // going up: the parent grid shrinks from this
-constexpr float   kTileFromScale  = 0.94f; // a rippling tile grows from this
-constexpr double  kImportSettleSeconds = 1.5; // after a batch, how long freshly listed tiles still ripple
-
-ImGuiID ImportTileId(const std::string& key) { return ImHashStr(key.c_str()) ^ kImportTileSalt; }
-float RippleSeconds() {
-    return (float)Glass::RippleCap * Glass::RippleStepMs * 0.001f + Glass::GridWaveFadeMs * 0.001f;
-}
-// The module draws the Asset Browser's grid in a child named "##AssetList"; the Glass Library also
-// rebuilds the cell list (AssetGridFrameBegin) from its own window, and must not drive this.
-bool InAssetListWindow() {
-    const ImGuiWindow* w = ImGui::GetCurrentWindow();
-    return w && std::strstr(w->Name, "##AssetList") != nullptr;
-}
-
-// Per frame, from AssetGridFrameBegin inside ##AssetList: notice a folder change (zoom + ripple), a
-// search starting or ending (ripple from the top-left) and new tiles while an import runs.
-void GridMotionFrameBegin(const std::vector<AssetGridCell>& cells, const std::string& folder,
-                          const std::string& filter, bool favoritesOnly, ImportQueueManager& queue) {
-    AssetGridMotionState& gm = GridMotion();
-    Glass::ImAnimContext& motion = Glass::Motion();
-    const int frame = ImGui::GetFrameCount();
-    ImGuiWindow* win = ImGui::GetCurrentWindow();
-    gm.LayerDl = nullptr;
-    gm.ViewMin = win->InnerRect.Min;
-    gm.ViewMax = win->InnerRect.Max;
-    // Details rows sit in the table's own window; their first cell sets Origin instead.
-    if (!EditorSettings::Get().AssetDetailsMode) gm.Origin = ImGui::GetCursorScreenPos();
-    queue.NoteGridWatching(frame);
-
-    const int cols = std::max(1, gm.Cols);
-    const int rows = cells.empty() ? 0 : ((int)cells.size() + cols - 1) / cols;
-    auto centreOf = [&](int idx) {
-        return ImVec2(gm.Origin.x + (float)(idx % cols) * gm.Stride.x + gm.CellSize.x * 0.5f,
-                      gm.Origin.y + (float)(idx / cols) * gm.Stride.y + gm.CellSize.y * 0.5f);
-    };
-    auto inView = [&](ImVec2 p) {
-        return p.x >= gm.ViewMin.x && p.x <= gm.ViewMax.x && p.y >= gm.ViewMin.y && p.y <= gm.ViewMax.y;
-    };
-    const ImVec2 viewCentre((gm.ViewMin.x + gm.ViewMax.x) * 0.5f, (gm.ViewMin.y + gm.ViewMax.y) * 0.5f);
-    const bool filtering = !filter.empty() || favoritesOnly;
-
-    if (!gm.Primed) {
-        // First open: the tiles ripple in from the top-left.
-        gm.Primed = true;
-        gm.Folder = folder;
-        gm.RippleCol = gm.RippleRow = 0;
-        motion.Pulse(kGridRippleId, RippleSeconds());
-    } else if (folder != gm.Folder) {
-        const std::string old = std::move(gm.Folder);
-        gm.Folder = folder;
-        // Up (Up, Back, a breadcrumb or tree click on an ancestor): zoom back out about the folder tile
-        // we came from. Anything else is a dive: zoom in about the tile that was opened, if we saw it.
-        const bool out = !old.empty() && (folder.empty() || old.rfind(folder + "/", 0) == 0);
-        int idx = -1;
-        if (out) {
-            std::string child = old;
-            while (!child.empty() && ParentFolderOf(child) != folder) child = ParentFolderOf(child);
-            for (size_t i = 0; i < cells.size() && idx < 0; ++i)
-                if (cells[i].kind == AssetGridCell::Kind::Folder && cells[i].key == child) idx = (int)i;
-            gm.ZoomPivot = (idx >= 0 && inView(centreOf(idx))) ? centreOf(idx) : viewCentre;
-        } else if (gm.TileFrame >= frame - 3 && gm.TileKey == folder && gm.TileIndex >= 0) {
-            idx = gm.TileIndex;
-            gm.ZoomPivot = gm.TileCentre;
-        } else {
-            gm.ZoomPivot = viewCentre;
-        }
-        gm.RippleCol = idx >= 0 ? idx % cols : 0;
-        gm.RippleRow = idx >= 0 ? idx / cols : 0;
-        gm.ZoomOut = out;
-        motion.Pulse(kGridZoomId, Glass::FolderZoom.durationMs * 0.001f);
-        motion.Pulse(kGridRippleId, RippleSeconds());
-        // Reduce Motion: no pulse was made, nothing moves, and there's nothing to hear.
-        if (frame >= 30 && motion.PulseActive(kGridZoomId))
-            EditorSound::Play(out ? EditorSound::Event::FolderZoomOut : EditorSound::Event::FolderZoomIn,
-                              gm.ZoomPivot.x / std::max(1.0f, ImGui::GetIO().DisplaySize.x));
-    } else if (filtering != gm.Filtering) {
-        // A search (or the favourites view) started or ended: no origin, so from the top-left.
-        gm.RippleCol = gm.RippleRow = 0;
-        motion.Pulse(kGridRippleId, RippleSeconds());
-    }
-    gm.Filtering = filtering;
-    motion.PulseProgress(kGridRippleId); // retires it the frame it ends
-
-    // Import ripple: a new batch snapshots what the folder holds; tiles that appear after that ripple
-    // in from where the files were dropped (the nearest tile to the drop point), or the top-left.
-    const int serial = queue.BatchSerial();
-    if (serial != gm.ImportSerial) {
-        gm.ImportSerial = serial;
-        if (!gm.ImportArmed) {
-            gm.ImportArmed = true;
-            gm.ImportKnown.clear();
-            for (const auto& c : cells) gm.ImportKnown.insert(c.key);
-            gm.ImportSig = folder + '\x1f' + filter + (favoritesOnly ? "\x1f*" : "");
-        }
-        gm.ImportCol = gm.ImportRow = 0;
-        const ImVec2 drop = queue.DropPos();
-        if (queue.HasDropPos() && inView(drop) && gm.Stride.y > 0.0f) {
-            gm.ImportCol = gm.Stride.x > 0.0f ? std::clamp((int)std::floor((drop.x - gm.Origin.x) / gm.Stride.x), 0, cols - 1) : 0;
-            gm.ImportRow = std::max(0, (int)std::floor((drop.y - gm.Origin.y) / gm.Stride.y));
-        }
-        gm.ImportStart = motion.Now();
-        gm.ImportIdleSince = -1.0;
-    }
-    if (gm.ImportArmed) {
-        // A different folder or search while armed: what it shows isn't new, just re-snapshot.
-        const std::string sig = folder + '\x1f' + filter + (favoritesOnly ? "\x1f*" : "");
-        const bool resnap = sig != gm.ImportSig;
-        if (resnap) gm.ImportSig = sig;
-        for (size_t i = 0; i < cells.size(); ++i) {
-            if (!gm.ImportKnown.insert(cells[i].key).second || resnap) continue;
-            // The front spreads from the drop at the ripple's speed; a tile that lands after the front
-            // has passed simply starts now.
-            const int c = (int)i % cols, r = (int)i / cols;
-            const float at = Glass::ImAnimContext::GridRippleDelay(c, r, cols, rows, gm.ImportCol, gm.ImportRow,
-                                                                   Glass::RippleStepMs, Glass::RippleCap);
-            const float wait = std::max(0.0f, (float)(gm.ImportStart + at - motion.Now()));
-            motion.Pulse(ImportTileId(cells[i].key), Glass::GridWaveFadeMs * 0.001f, wait);
-        }
-        if (queue.IsActive()) {
-            gm.ImportIdleSince = -1.0;
-        } else if (gm.ImportIdleSince < 0.0) {
-            gm.ImportIdleSince = motion.Now();
-        } else if (motion.Now() - gm.ImportIdleSince > kImportSettleSeconds) {
-            gm.ImportArmed = false;
-            std::unordered_set<std::string>().swap(gm.ImportKnown);
-            std::string().swap(gm.ImportSig);
-        }
-    }
-}
 } // namespace
 
 // Phase 6 item 4 — Console click-to-navigate's asset half (see the header comment). Unlike the
@@ -1818,7 +1536,6 @@ std::string EditorLayer::AssetBrowserTreeFrameSetup(AssetLibrary& assets) {
     }
     assets.CreateFolder("Scenes");
     RefreshProjectAssetIndexIfNeeded(assets); // registers the folders of files nothing has loaded yet
-    InstallFolderPathHook(assets); // vFolders: styles + bookmarks follow a renamed / deleted folder
 
     std::string reveal;
     if (m_CurrentAssetFolder != m_AssetFolderTreeRevealed) {
@@ -1890,9 +1607,9 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
 
     // During Play the list is kept between frames: collecting and sorting it walks every folder and every asset in
     // the library (~3-5 ms with ~11k assets) while the game is what's being watched. A change the user makes - folder,
-    // search, favourites view, scope, sort - rebuilds it at once. While the folder summaries track the library
+    // search, scope, sort - rebuilds it at once. While the folder summaries track the library
     // (RefreshProjectAssetIndexIfNeeded patches them), so does a change to what the shown folder holds (or, while
-    // filtering, to anything listed), a move, a rename, a label or name edit, or a favourite; streaming into other
+    // filtering, to anything listed), a move, a rename, a label or name edit; streaming into other
     // folders costs nothing. Without that tracking, and for the disk-listed Scenes/Shaders/Library views, the library
     // growing rebuilds it at most every kPlayGridLibraryFrames frames and anything else within kPlayGridRefreshFrames.
     // Edit mode keeps it too while the tracked content key matches, rebuilding at least every kEditGridRefreshFrames
@@ -1900,7 +1617,7 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
     // Untracked views (Scenes/Shaders/Library, summaries not built yet) rebuild every frame in edit mode.
     constexpr int kPlayGridLibraryFrames = 30, kPlayGridRefreshFrames = 60, kEditGridRefreshFrames = 120;
     std::uint64_t userKey = std::hash<std::string>{}(m_CurrentAssetFolder) * 31u + std::hash<std::string>{}(m_AssetSearchFilter);
-    userKey ^= ((std::uint64_t)m_AssetFavoritesOnly | ((std::uint64_t)EditorSettings::Get().AssetSearchGlobal << 1) |
+    userKey ^= (((std::uint64_t)EditorSettings::Get().AssetSearchGlobal << 1) |
                 ((std::uint64_t)EditorSettings::Get().AssetSortDesc << 2) | ((std::uint64_t)EditorSettings::Get().AssetSortMode << 3)) *
                0x9E3779B97F4A7C15ull;
     std::uint64_t gridKey = 0;
@@ -1908,7 +1625,6 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
     mixKey(assets.Models().size());
     mixKey(assets.Textures().size());
     mixKey(assets.Materials().size());
-    mixKey(assets.Sounds().size());
     mixKey(assets.Prefabs().size());
     mixKey(assets.Folders().size());
     mixKey(m_ProjectAssetIndex.files.size());
@@ -1919,30 +1635,20 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
                                AssetLibraryView::IsLibraryFolder(m_CurrentAssetFolder);
     std::uint64_t contentKey = 0;
     RefreshProjectAssetIndexIfNeeded(assets); // keys (and patches the summaries for) what streamed in since last frame
-    if (m_FolderSummariesValid && !listsFromDisk) {
-        const bool filteringNow = !m_AssetSearchFilter.empty() || !parsedSearch.typeTerms.empty() ||
-                                  !parsedSearch.labelTerms.empty() || m_AssetFavoritesOnly;
-        const auto folderGen = m_FolderContentGen.find(m_CurrentAssetFolder);
-        RefreshFavoriteCache();
+    if (!listsFromDisk) {
         std::uint64_t k = 0x51ED27u;
         const auto mixContent = [&k](std::uint64_t v) { k ^= v + 0x9E3779B97F4A7C15ull + (k << 6) + (k >> 2); };
-        mixContent(m_FolderSummaryWalkGen);
+        mixContent(m_ListedAssetsGen);
         mixContent(assets.FolderMoveGeneration());
         mixContent(assets.MetadataGeneration());
         mixContent(assets.Folders().size());
         mixContent(m_ProjectAssetIndex.files.size());
-        mixContent(m_AssetFavorites.size());
-        mixContent(m_FavCacheRevision);
-        mixContent(filteringNow ? m_AnyFolderContentGen : folderGen != m_FolderContentGen.end() ? folderGen->second : 0u);
         contentKey = k != 0 ? k : 1u; // never 0 (= not tracked)
     }
     const bool keysMatch = m_AssetGridCellsValid && userKey == m_AssetGridCellsUserKey;
-    // A second caller this frame (the Glass Library panel beside the Asset Browser) gets the same list, and the
-    // once-a-frame edges below (search sound, Ctrl+A) stay with the first.
-    if (keysMatch && gridAge == 0 && gridKey == m_AssetGridCellsKey && contentKey == m_AssetGridCellsContentKey) {
-        if (InAssetListWindow()) GridMotionFrameBegin(cells, m_CurrentAssetFolder, m_AssetSearchFilter, m_AssetFavoritesOnly, m_ImportQueue);
-        return;
-    }
+    m_ImportQueue.NoteGridWatching(gridFrame);
+    // A second caller this frame gets the same list, and the once-a-frame edges below (Ctrl+A) stay with the first.
+    if (keysMatch && gridAge == 0 && gridKey == m_AssetGridCellsKey && contentKey == m_AssetGridCellsContentKey) return;
     const bool playReuse = m_InPlayMode && PlayUiThrottle() &&
                            (contentKey != 0 ? contentKey == m_AssetGridCellsContentKey
                                     : gridKey == m_AssetGridCellsKey ? gridAge < kPlayGridRefreshFrames : gridAge < kPlayGridLibraryFrames);
@@ -1962,12 +1668,9 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
     // #219: the wrapping grid clips by ROW (see the module's clipper loop). The cell-size math and
     // cellsPerRow live module-side now, derived from GetAssetGridMetrics(); DrawAssetCell just
     // takes the rect it was told to fill. List mode is a grid with one cell per row.
-
-    // Motion v2: folder zoom / ripples (the Asset Browser's grid only, not the Glass Library's rebuild).
-    if (InAssetListWindow()) GridMotionFrameBegin(cells, m_CurrentAssetFolder, m_AssetSearchFilter, m_AssetFavoritesOnly, m_ImportQueue);
 }
 
-// Fills m_AssetGridCells (unsorted) with what the current folder / search / favourites view shows.
+// Fills m_AssetGridCells (unsorted) with what the current folder / search shows.
 // AssetGridFrameBegin has refreshed the project index this frame.
 void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetSearch& parsedSearch) {
     auto& cells = m_AssetGridCells;
@@ -1976,16 +1679,14 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     // searching by name) - e.g. "t:Texture" alone, browsing normally, should hide non-textures
     // right where they are rather than forcing a switch to whole-library search first.
     // "filtering" collects candidate cells from the WHOLE library (not just the current
-    // folder). A search/type/label filter does that, and so does the favourites-only view —
-    // its whole point is to gather starred assets from anywhere.
-    const bool filtering = !m_AssetSearchFilter.empty() || !parsedSearch.typeTerms.empty() || !parsedSearch.labelTerms.empty()
-                           || m_AssetFavoritesOnly;
+    // folder): a search/type/label filter does that.
+    const bool filtering = !m_AssetSearchFilter.empty() || !parsedSearch.typeTerms.empty() || !parsedSearch.labelTerms.empty();
 
     // Search scope (#236 G): unless "whole project" is on, a filtered result must also live in
     // the current folder or one of its descendants. Browsing (no filter) is always folder-local.
     const bool scopeGlobal = EditorSettings::Get().AssetSearchGlobal;
     auto inSearchScope = [&](const std::string& assetFolder) {
-        if (scopeGlobal || m_AssetFavoritesOnly || m_CurrentAssetFolder.empty()) return true;
+        if (scopeGlobal || m_CurrentAssetFolder.empty()) return true;
         return assetFolder == m_CurrentAssetFolder ||
                assetFolder.rfind(m_CurrentAssetFolder + "/", 0) == 0;
     };
@@ -2052,7 +1753,7 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
         !std::filesystem::is_directory(ProjectPaths::Resolve("Animation"), animationFolderEc)) {
         if (assets.CanDeleteFolder("Animation")) {
             assets.DeleteFolder("Animation");
-            if (m_CurrentAssetFolder == "Animation") NavigateAssetFolder("assets/Weapons", /*sound=*/false);
+            if (m_CurrentAssetFolder == "Animation") NavigateAssetFolder("assets/Weapons");
         }
     }
 
@@ -2088,12 +1789,6 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
         std::string name = assets.DisplayName(path);
         if (!MatchesAssetSearch(parsedSearch, name, "material", assets.Labels(path))) continue;
         cells.push_back({Cell::Kind::Material, path, std::move(name), nullptr, nullptr, mat});
-    }
-    for (const auto& sound : assets.Sounds()) {
-        if (!inView(sound)) continue;
-        std::string name = assets.DisplayName(sound);
-        if (!MatchesAssetSearch(parsedSearch, name, "sound", assets.Labels(sound))) continue;
-        cells.push_back({Cell::Kind::Sound, sound, std::move(name), nullptr, nullptr});
     }
     for (const auto& prefab : assets.Prefabs()) {
         if (!inView(prefab)) continue;
@@ -2134,25 +1829,11 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
         c.unfetched = f.Unfetched;
         cells.push_back(std::move(c));
     }
-
-    // Favourites view (#236 G): a flat list of just the starred entries — assets, folders,
-    // scenes and screenshots alike — from anywhere.
-    if (m_AssetFavoritesOnly) {
-        cells.erase(std::remove_if(cells.begin(), cells.end(),
-            [&](const Cell& c) { return !IsAssetFavorite(c.key); }), cells.end());
-    }
 }
 
 // The grid's once-a-frame input edges (the first AssetGridFrameBegin caller of a frame only).
 void EditorLayer::AssetGridFrameEdges() {
     const auto& cells = m_AssetGridCells;
-    // SearchEmpty: once, when typing turns a search that found something into one that finds nothing.
-    if (!m_AssetSearchFilter.empty() && cells.empty() && m_SearchSoundPrevHadResults && !m_SearchSoundPrevFilter.empty() &&
-        m_AssetSearchFilter != m_SearchSoundPrevFilter)
-        EditorSound::Play(EditorSound::Event::SearchEmpty);
-    m_SearchSoundPrevFilter = m_AssetSearchFilter;
-    m_SearchSoundPrevHadResults = !cells.empty();
-
     // Ctrl+A - select every currently-visible item (respecting the active search/filter, same
     // as Unity's own "select all visible items in list"). Not while a text field (the search box,
     // the labels popup) has the keyboard: there Ctrl+A selects its text.
@@ -2168,62 +1849,6 @@ void EditorLayer::AssetGridFrameEdges() {
 }
 
 namespace {
-// Motion v2, per tile. The first drawn cell of the frame takes the grid's geometry (the clipper starts every step
-// at a row start, so the content width here is the module's) and opens the folder-zoom layer. Returns how far this
-// tile has rippled in (1 = at rest): the folder ripple spreads from its origin tile, an imported tile has its own
-// pulse. The look is the old diagonal wave's (fade, rise, OutCubic over 260 ms).
-float AssetCellMotionBegin(const std::vector<Cell>& cells, int index, float cellW, float cellH, bool gridMode) {
-    AssetGridMotionState& gm = GridMotion();
-    Glass::ImAnimContext& motion = Glass::Motion();
-    const int frame = ImGui::GetFrameCount();
-    if (gm.GeomFrame != frame) {
-        gm.GeomFrame = frame;
-        const ImGuiStyle& st = ImGui::GetStyle();
-        const float availW = ImGui::GetContentRegionAvail().x;
-        if (gridMode) {
-            gm.Cols = std::max(1, (int)((availW + st.ItemSpacing.x) / (cellW + st.ItemSpacing.x)));
-            gm.Stride = ImVec2(cellW + st.ItemSpacing.x, cellH + st.ItemSpacing.y);
-            gm.CellSize = ImVec2(cellW, cellH);
-        } else {
-            gm.Cols = 1;
-            gm.Stride = ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing());
-            gm.CellSize = ImVec2(availW, ImGui::GetTextLineHeight());
-        }
-        const ImVec2 here = ImGui::GetCursorScreenPos();
-        gm.Origin = ImVec2(here.x, here.y - (float)(index / gm.Cols) * gm.Stride.y);
-        if (motion.PulseActive(kGridZoomId) && !gm.LayerDl) {
-            gm.LayerDl = ImGui::GetWindowDrawList();
-            gm.LayerVtx = Glass::ImAnimContext::BeginLayer(gm.LayerDl);
-        }
-    }
-    float reveal = 1.0f;
-    const int col = index % gm.Cols, row = index / gm.Cols;
-    const float el = motion.PulseElapsed(kGridRippleId, FLT_MAX);
-    if (el != FLT_MAX) {
-        const int rows = ((int)cells.size() + gm.Cols - 1) / gm.Cols;
-        const float delay = Glass::ImAnimContext::GridRippleDelay(col, row, gm.Cols, rows, gm.RippleCol, gm.RippleRow,
-                                                                  Glass::RippleStepMs, Glass::RippleCap);
-        reveal = Glass::EaseProgress(Glass::HoverIn, (el - delay) / (Glass::GridWaveFadeMs * 0.001f));
-    }
-    if (gm.ImportArmed) {
-        const ImGuiID tid = ImportTileId(cells[(size_t)index].key);
-        if (motion.PulseActive(tid)) reveal = std::min(reveal, Glass::EaseProgress(Glass::HoverIn, motion.PulseProgress(tid)));
-    }
-    return reveal;
-}
-
-// Motion v2: the ripple's fade, rise and scale, applied to everything the tile drew since `vtx`.
-void AssetCellMotionEnd(ImDrawList* dl, int vtx, ImVec2 restMin, ImVec2 restSize, float reveal, bool gridMode) {
-    if (vtx < 0) return;
-    Glass::LayerTransform t;
-    t.pivot = ImVec2(restMin.x + restSize.x * 0.5f, restMin.y + restSize.y * 0.5f);
-    const float s = gridMode ? kTileFromScale + (1.0f - kTileFromScale) * reveal : 1.0f;
-    t.scale = ImVec2(s, s);
-    t.translate = ImVec2(0.0f, EditorTheme::Px(Glass::GridWaveRisePx) * (1.0f - reveal));
-    t.alpha = reveal;
-    Glass::ImAnimContext::EndLayer(dl, vtx, t);
-}
-
 // The hover tooltip of a tile / row: its name and what can be done with it.
 void AssetCellTooltip(const World& world, const Cell& cell) {
     switch (cell.kind) {
@@ -2240,10 +1865,6 @@ void AssetCellTooltip(const World& world, const Cell& cell) {
             break;
         case Cell::Kind::Material:
             EditorUI::SetTooltip("%s\n\nDrag onto a model to apply this material.", cell.display.c_str());
-            break;
-        case Cell::Kind::Sound:
-            EditorUI::SetTooltip("%s\n\nClick to preview\n\n%s",
-                cell.display.c_str(), UsageTooltip(FindSoundUsages(world, cell.key)).c_str());
             break;
         case Cell::Kind::Scene:
             EditorUI::SetTooltip("%s\n\nDouble-click to open", cell.display.c_str());
@@ -2288,22 +1909,17 @@ struct EditorLayer::AssetCellLook {
     // Tile image for a file that isn't loaded: a small decode of an image, the last cached render of a model / material.
     AssetThumbnailLoader::Thumb unloadedThumb;
     ImVec2 uv0, uv1;
-    EditorFolderVisual folderVis; // Editor Enhancers / vFolders: a folder tile's resolved icon, colour and content
     const char* icon = nullptr;
-    ImU32 folderTint = 0;
-    bool isFolder = false, isSelected = false, isRenaming = false, playing = false;
+    bool isFolder = false, isSelected = false, isRenaming = false;
 };
 
-void EditorLayer::BuildAssetCellLook(AssetLibrary& assets, const AssetGridCell& cell, AssetCellLook& look) {
+void EditorLayer::BuildAssetCellLook(const AssetGridCell& cell, AssetCellLook& look) {
     if (cell.unfetched) {
         // no decode: there's no file to read
     } else if ((cell.unloaded && (cell.kind == Cell::Kind::Texture || cell.kind == Cell::Kind::Model || cell.kind == Cell::Kind::Material)) ||
                cell.kind == Cell::Kind::Hdri) { // never loaded here: a small tone-mapped decode (stb; .exr keeps the glyph)
         look.unloadedThumb = m_AssetThumbs.Get(cell.key, cell.kind == Cell::Kind::Texture || cell.kind == Cell::Kind::Hdri
             ? AssetThumbnailLoader::Source::Image : AssetThumbnailLoader::Source::Cached);
-    } else if (cell.kind == Cell::Kind::Decal) { // its albedo's image thumbnail (the glyph until there is one)
-        if (const std::string& albedo = DecalThumbnailSource(cell.key); !albedo.empty())
-            look.unloadedThumb = m_AssetThumbs.Get(albedo, AssetThumbnailLoader::Source::Image);
     }
     look.uv0 = ImVec2(0.0f, look.unloadedThumb.FlipV ? 1.0f : 0.0f);
     look.uv1 = ImVec2(1.0f, look.unloadedThumb.FlipV ? 0.0f : 1.0f);
@@ -2311,15 +1927,8 @@ void EditorLayer::BuildAssetCellLook(AssetLibrary& assets, const AssetGridCell& 
     look.isFolder = cell.kind == Cell::Kind::Folder;
     look.isSelected = IsAssetSelected(cell.key, look.isFolder);
     look.isRenaming = m_RenamingAssetKey == cell.key && m_RenamingIsFolder == look.isFolder;
-    look.playing = cell.kind == Cell::Kind::Sound && AudioEngine::IsPreviewPlaying(cell.key);
     look.icon = cell.kind == Cell::Kind::Model && cell.model && cell.model->HasAnimations() ? ICON_FA_FILM
-              : look.playing ? ICON_FA_STOP
               : KindInfo(cell.kind).Icon;
-    if (look.isFolder) {
-        GetFolderVisual(assets, cell.key, look.folderVis);
-        if (look.folderVis.Icon[0]) look.icon = look.folderVis.Icon;
-    }
-    look.folderTint = (look.isFolder && look.folderVis.Color) ? (EditorTheme::UserPacked(look.folderVis.Color) | 0xFF000000u) : 0u;
 }
 
 // One tile at the module's current cursor. `gridMode` false = the compact icon+name list row.
@@ -2338,11 +1947,6 @@ void EditorLayer::DrawAssetCell(World& world, AssetLibrary& assets, int index, f
             (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
             LoadUnloadedAsset(assets, cells[cellIndex]);
     }
-    const float reveal = AssetCellMotionBegin(cells, index, cellW, cellH, gridMode);
-    ImDrawList* tileDl = ImGui::GetWindowDrawList();
-    const ImVec2 restMin = ImGui::GetCursorScreenPos();
-    const ImVec2 restSize = gridMode ? ImVec2(cellW, cellH) : ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
-    const int tileVtx = reveal < 1.0f ? Glass::ImAnimContext::BeginLayer(tileDl) : -1;
     {
         const auto& cell = cells[cellIndex];
         ImGui::PushID(cell.key.c_str());
@@ -2353,21 +1957,19 @@ void EditorLayer::DrawAssetCell(World& world, AssetLibrary& assets, int index, f
             ~DimScope() { if (On) ImGui::PopStyleVar(); }
         } dim(cell.unfetched);
         AssetCellLook look;
-        BuildAssetCellLook(assets, cell, look);
+        BuildAssetCellLook(cell, look);
 
         // The tile / row's Selectable (or the rename field) stays "the last submitted item" for
         // everything below: hover, drag-drop, double-click and the context menu all attach to it.
         const bool clicked = gridMode ? DrawAssetTile(world, assets, cell, look, cellW, cellH)
                                       : DrawAssetRow(world, assets, cell, look);
-        if (clicked) ClickAssetCell(cell, cellIndex, look.isFolder, look.playing);
-        HandleAssetCellOpen(world, assets, cell, index, look.isFolder, look.isSelected);
+        if (clicked) ClickAssetCell(cell, cellIndex, look.isFolder);
+        HandleAssetCellOpen(world, assets, cell);
         HandleAssetCellDragDrop(world, assets, cell, look.isFolder);
-        if (look.isFolder && ImGui::IsItemHovered()) SetHoveredAssetFolder(cell.key); // vFolders hover keys
         if (!look.isRenaming && ImGui::IsItemHovered()) AssetCellTooltip(world, cell);
         DrawAssetCellContextMenu(world, assets, cell, look.isFolder);
         ImGui::PopID();
     }
-    AssetCellMotionEnd(tileDl, tileVtx, restMin, restSize, reveal, gridMode);
 }
 
 // The rename text field of the tile / row being renamed: Enter commits, Escape or clicking away cancels.
@@ -2389,7 +1991,7 @@ void EditorLayer::DrawAssetRenameField(World& world, AssetLibrary& assets, float
 }
 
 // Grid view: the tile's Selectable (a same-size Dummy while renaming) with its image or glyph,
-// type stripe, favourite star and two-line label painted onto the draw list. Returns clicked.
+// type stripe and two-line label painted onto the draw list. Returns clicked.
 bool EditorLayer::DrawAssetTile(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look,
                                 float cellWidth, float cellHeight) {
     constexpr float cellPadding = 8.0f;
@@ -2440,45 +2042,11 @@ bool EditorLayer::DrawAssetTile(World& world, AssetLibrary& assets, const AssetG
         // GL render targets are bottom-up: flip V so the preview is upright.
         dl->AddImage((ImTextureID)(intptr_t)modelThumb, imgPos, ImVec2(imgPos.x + imgSize.x, imgPos.y + imgSize.y),
                      ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
-    } else if (const std::vector<float>* wave = cell.kind == Cell::Kind::Sound ? m_SoundWaveforms.Get(cell.key) : nullptr;
-               wave && wave->size() > 1) {
-        // Waveform envelope in the icon square (#236 G), with a small play/stop glyph
-        // bottom-right so it still reads as a clickable sound. The type glyph shows until it's decoded.
-        const std::vector<float>& peaks = *wave;
-        const float w = m_AssetIconSize, h = m_AssetIconSize;
-        const ImVec2 o(tileMin.x + (cellWidth - w) * 0.5f, tileMin.y + cellPadding * 0.5f);
-        const float midY = o.y + h * 0.5f;
-        const ImU32 wc = ImGui::GetColorU32(ImGuiCol_SliderGrab);
-        for (size_t i = 0; i < peaks.size(); ++i) {
-            const float x = o.x + (float)i / (float)(peaks.size() - 1) * w;
-            const float a = std::clamp(peaks[i], 0.0f, 1.0f) * (h * 0.46f);
-            dl->AddLine(ImVec2(x, midY - a), ImVec2(x, midY + a), wc, 1.2f);
-        }
-        ImFont* font = ImGui::GetFont();
-        const float gs = m_AssetIconSize * 0.32f;
-        dl->AddText(font, gs, ImVec2(o.x + w - gs, o.y + h - gs),
-                    ImGui::GetColorU32(ImGuiCol_Text), look.playing ? ICON_FA_STOP : ICON_FA_PLAY);
     } else {
         ImFont* font = ImGui::GetFont();
         ImVec2 glyphSize = font->CalcTextSizeA(m_AssetIconSize, FLT_MAX, 0.0f, look.icon);
         ImVec2 glyphPos(tileMin.x + (cellWidth - glyphSize.x) * 0.5f, tileMin.y + cellPadding * 0.5f + (m_AssetIconSize - glyphSize.y) * 0.5f);
-        dl->AddText(font, m_AssetIconSize, glyphPos, look.folderTint ? look.folderTint : textColor, look.icon);
-        // vFolders content minimap: what a plain folder holds, stamped small along its glyph's foot.
-        const EditorFolderVisual& fv = look.folderVis;
-        if (look.isFolder && !fv.Icon[0] && fv.MiniCount > 0 && EditorSettings::Get().FolderMinimap) {
-            const float ms = std::max(9.0f, m_AssetIconSize * 0.22f);
-            float mx = tileMin.x + (cellWidth - fv.MiniCount * ms * 1.25f) * 0.5f;
-            const float my = tileMin.y + cellPadding * 0.5f + m_AssetIconSize - ms * 0.9f;
-            for (int k = 0; k < fv.MiniCount; ++k, mx += ms * 1.25f)
-                dl->AddText(font, ms, ImVec2(mx, my), EditorTheme::U32(EditorTheme::Base), fv.Mini[k]);
-        }
-    }
-
-    // Favourite star badge, top-right of the tile (#236 G).
-    if (IsAssetFavorite(cell.key)) {
-        const float ss = std::max(10.0f, m_AssetIconSize * 0.28f);
-        dl->AddText(ImGui::GetFont(), ss, ImVec2(tileMin.x + cellWidth - ss - 3.0f, tileMin.y + 2.0f),
-                    ImGui::GetColorU32(ImGuiCol_SliderGrab), ICON_FA_STAR);
+        dl->AddText(font, m_AssetIconSize, glyphPos, textColor, look.icon);
     }
 
     if (!look.isRenaming) {
@@ -2529,8 +2097,6 @@ bool EditorLayer::DrawAssetRow(World& world, AssetLibrary& assets, const AssetGr
         ImGui::Image((ImTextureID)(intptr_t)cell.texture->GLHandle(), ImVec2(rowIconSize, rowIconSize));
     } else if (rowModelThumb) {
         ImGui::Image((ImTextureID)(intptr_t)rowModelThumb, ImVec2(rowIconSize, rowIconSize), ImVec2(0, 1), ImVec2(1, 0));
-    } else if (look.folderTint) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(look.folderTint), "%s", look.icon);
     } else {
         ImGui::TextUnformatted(look.icon);
     }
@@ -2550,8 +2116,8 @@ bool EditorLayer::DrawAssetRow(World& world, AssetLibrary& assets, const AssetGr
     return clicked;
 }
 
-// A click on a tile / row: plain, Shift (range from the anchor) or Ctrl (toggle) selection; a sound previews.
-void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bool isFolder, bool playing) {
+// A click on a tile / row: plain, Shift (range from the anchor) or Ctrl (toggle) selection.
+void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bool isFolder) {
     const auto& cells = m_AssetGridCells;
     // One selection context at a time: clicking an asset drops the scene-entity
     // selection, so the Inspector shows this asset's Import Settings instead of staying
@@ -2584,44 +2150,21 @@ void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bo
         m_SelectedAssetIsFolder = isFolder;
         m_AssetSelectionAnchorIndex = cellIndex;
     }
-    if (cell.kind == Cell::Kind::Sound && !assetIO.KeyShift && !assetIO.KeyCtrl) {
-        if (playing) AudioEngine::StopPreview();
-        else AudioEngine::PlayPreview(cell.key);
-    }
 }
 
-// Double-click opens: a folder navigates, a scene loads, a prefab enters Prefab Mode, a controller,
-// graffiti piece, shader or script opens in its editor.
-void EditorLayer::HandleAssetCellOpen(World& world, AssetLibrary& assets, const AssetGridCell& cell, int index,
-                                      bool isFolder, bool isSelected) {
-    if (isFolder) {
-        // Motion v2: remember the folder tile under the pointer (else the selected one), so opening
-        // it (double-click, Enter) zooms in about it and the new grid ripples out from there.
-        AssetGridMotionState& gm = GridMotion();
-        const int frame = ImGui::GetFrameCount();
-        const bool hov = ImGui::IsItemHovered();
-        if (hov || (isSelected && !(gm.TileFrame == frame && gm.TileHovered))) {
-            if (gm.TileKey != cell.key) gm.TileKey = cell.key;
-            const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-            gm.TileCentre = ImVec2((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
-            gm.TileIndex = index;
-            gm.TileFrame = frame;
-            gm.TileHovered = hov;
-        }
-    }
+// Double-click opens: a folder navigates, a scene loads, a prefab enters Prefab Mode, a controller
+// opens in its editor, a shader or script opens externally.
+void EditorLayer::HandleAssetCellOpen(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
     if (!ImGui::IsItemHovered() || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) return;
     switch (cell.kind) {
         case Cell::Kind::Folder: NavigateAssetFolder(cell.key); break;
         case Cell::Kind::Scene: RequestOpenScene(world, assets, cell.key); break;
-        case Cell::Kind::Graffiti: OpenGraffitiPiece(cell.key); break; // the Graffiti Designer
         case Cell::Kind::Animator:
             OpenAnimatorWindow(ProjectPaths::Relativize(cell.key));
-            EditorSound::Play(EditorSound::Event::AssetOpen, EditorSound::LastItemScreenX());
             break;
         case Cell::Kind::Shader:
         case Cell::Kind::Script:
-            OpenScriptIDE(cell.key);
-            EditorSound::Play(EditorSound::Event::AssetOpen, EditorSound::LastItemScreenX());
+            OsShell::OpenFile(cell.key);
             break;
         // #176 - double-click opens the prefab in Prefab Mode, like Unity (drag it into the scene,
         // or right-click > Place Instance, to place one).
@@ -2634,15 +2177,15 @@ void EditorLayer::HandleAssetCellOpen(World& world, AssetLibrary& assets, const 
 // any other placeable asset is a drag source; an unfetched one only says why it can't be dragged.
 void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
     if (isFolder) {
-        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
+        if (ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload("ASSET_FOLDER_PATH", cell.key.c_str(), cell.key.size() + 1);
-            Glass::DragGhostLabel(ICON_FA_FOLDER, cell.display.c_str());
+            ImGui::Text(ICON_FA_FOLDER "  %s", cell.display.c_str());
             ImGui::EndDragDropSource();
         }
         if (!AssetLibraryView::IsLibraryFolder(cell.key) && ImGui::BeginDragDropTarget()) {
             // Every asset kind the browser files by AssetFolder (#184: materials too; controllers, weapon
             // definitions, scripts and decals are files, filed the same way).
-            for (const char* type : {"ASSET_MODEL_PATH", "ASSET_TEXTURE_PATH", "ASSET_SOUND_PATH", "ASSET_PREFAB_PATH",
+            for (const char* type : {"ASSET_MODEL_PATH", "ASSET_TEXTURE_PATH", "ASSET_PREFAB_PATH",
                                      "ASSET_MATERIAL_PATH", "ASSET_FILE_PATH", "ASSET_DECAL_PATH"})
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(type)) {
                     PushUndo(world, "Move Asset to Folder");
@@ -2661,7 +2204,6 @@ void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, co
         // Nothing to place: a drag only says why (once per drag), with the invalid bump.
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && !m_UnfetchedDragNoted) {
             m_UnfetchedDragNoted = true;
-            EditorSound::Play(EditorSound::Event::ShortcutInvalid, EditorSound::LastItemScreenX());
             Log::Warn("Not fetched: " + cell.display + " is a Drive asset this checkout doesn't have yet - run tools/assets/fetch-assets.ps1");
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) m_UnfetchedDragNoted = false;
@@ -2671,11 +2213,10 @@ void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, co
             : cell.kind == Cell::Kind::Texture || cell.kind == Cell::Kind::Hdri ? "ASSET_TEXTURE_PATH" // the sky's HDRI field takes .hdr
             : cell.kind == Cell::Kind::Material ? "ASSET_MATERIAL_PATH"
             : cell.kind == Cell::Kind::Prefab ? "ASSET_PREFAB_PATH"
-            : cell.kind == Cell::Kind::Sound ? "ASSET_SOUND_PATH"
             : cell.kind == Cell::Kind::Decal ? "ASSET_DECAL_PATH" : "ASSET_FILE_PATH";
-        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
+        if (ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(payloadType, cell.key.c_str(), cell.key.size() + 1);
-            Glass::DragGhostLabel(ICON_FA_FILE, cell.display.c_str());
+            ImGui::Text(ICON_FA_FILE "  %s", cell.display.c_str());
             ImGui::EndDragDropSource();
         }
     }
@@ -2708,18 +2249,6 @@ void EditorLayer::CopyAssetPathMenuItem(const std::string& key) {
     Log::Info("Copied path: " + key);
 }
 
-// Add to / Remove from Favorites, for the whole selection (#236 G).
-void EditorLayer::AssetFavoritesMenuItem() {
-    std::vector<std::string> favKeys{ m_SelectedAssetKey };
-    for (const auto& e : m_ExtraAssetSelection) favKeys.push_back(e.Key);
-    const bool allFav = std::all_of(favKeys.begin(), favKeys.end(),
-        [&](const std::string& k) { return IsAssetFavorite(k); });
-    std::string lbl = std::string(ICON_FA_STAR "  ") +
-        (allFav ? "Remove from Favorites" : "Add to Favorites"); // #19 — en-US, matches IsAssetFavorite/SetAssetFavorites
-    if (favKeys.size() > 1) lbl += " (" + std::to_string(favKeys.size()) + ")";
-    if (ImGui::MenuItem(lbl.c_str())) SetAssetFavorites(favKeys, !allFav);
-}
-
 void EditorLayer::DrawAssetCellContextMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
     if (cell.kind == Cell::Kind::Scene) DrawSceneCellMenu(world, assets, cell);
     else if (cell.kind == Cell::Kind::Shader) DrawShaderCellMenu(world, assets, cell);
@@ -2733,7 +2262,6 @@ void EditorLayer::DrawSceneCellMenu(World& world, AssetLibrary& assets, const As
     SelectForAssetContextMenu(cell.key, false);
     if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open")) RequestOpenScene(world, assets, cell.key);
     CopyAssetPathMenuItem(cell.key);
-    AssetFavoritesMenuItem();
 
     // Act on the whole selection when the right-clicked scene is part of a
     // multi-selection, same as the generic asset menu.
@@ -2753,13 +2281,12 @@ void EditorLayer::DrawSceneCellMenu(World& world, AssetLibrary& assets, const As
 }
 
 // Also a real file on disk, not a library asset (item 15): Open externally, Show in
-// folder, Copy Path, Delete — no favorites/rename, this isn't a placeable/reference
+// folder, Copy Path, Delete — no rename, this isn't a placeable/reference
 // asset the rest of the browser's machinery (usages, drag-onto-model, etc.) applies to.
 void EditorLayer::DrawShaderCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
     if (!ImGui::BeginPopupContextItem()) return;
     SelectForAssetContextMenu(cell.key, false);
     if (ImGui::MenuItem(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open Externally")) OsShell::OpenFile(cell.key);
-    if (ImGui::MenuItem("Open in Script IDE")) OpenScriptIDE(cell.key);
     if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Show in folder")) OsShell::ShowInFolder(cell.key);
     CopyAssetPathMenuItem(cell.key);
     const std::vector<AssetKeyRef> shadersForAction = AssetSelectionForAction();
@@ -2833,7 +2360,7 @@ void EditorLayer::SelectSceneReferences(World& world, const AssetGridCell& cell)
     };
     auto usesTexture = [&](const Material& m) {
         for (const auto* t : {&m.AlbedoMap, &m.NormalMap, &m.MetallicRoughnessMap, &m.MetallicMap,
-                              &m.RoughnessMap, &m.AOMap, &m.EmissiveMap, &m.ClearCoatMap,
+                              &m.RoughnessMap, &m.AOMap, &m.EmissiveMap,
                               &m.ThicknessMap, &m.HeightMap, &m.DetailAlbedoMap, &m.DetailNormalMap})
             if (*t && same((*t)->Path(), cell.key)) return true;
         for (const auto& [name, prop] : m.ExtraProps)
@@ -2852,7 +2379,6 @@ void EditorLayer::SelectSceneReferences(World& world, const AssetGridCell& cell)
                 else uses = usesTexture(hasSlot ? rc->Materials[i]->Mat : rc->ModelRef->MeshMaterial(i));
             }
         }
-        if (!uses) if (const auto* a = world.Registry.try_get<AudioSourceComponent>(e)) uses = same(a->SoundPath, cell.key);
         if (!uses) if (const auto* p = world.Registry.try_get<PrefabInstanceComponent>(e)) uses = same(p->SourcePath, cell.key);
         if (uses) hits.push_back(e);
     }
@@ -2862,23 +2388,17 @@ void EditorLayer::SelectSceneReferences(World& world, const AssetGridCell& cell)
     else Log::Info("Selected " + std::to_string(hits.size()) + " object(s) using '" + cell.display + "'.");
 }
 
-// The context menu of every other tile: folder style, rename, labels, favourites, references,
+// The context menu of every other tile: rename, labels, references,
 // reimport / extract / create decal, prefab open / place, remove from library, delete from disk.
 void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
     if (!ImGui::BeginPopupContextItem()) return;
     SelectForAssetContextMenu(cell.key, isFolder);
-    if (isFolder && ImGui::BeginMenu(ICON_FA_PALETTE "  Folder Style & Bookmark")) { // vFolders
-        DrawFolderContextMenuBody(world, assets, cell.key);
-        ImGui::EndMenu();
-    }
-    if (cell.kind == Cell::Kind::Script && ImGui::MenuItem("Open in Script IDE")) OpenScriptIDE(cell.key);
     EditorUIPrimitives::SectionHeader(ICON_FA_PEN "  Edit");
     if (ImGui::MenuItem(ICON_FA_PEN "  Rename (F2)", nullptr, false, m_ExtraAssetSelection.empty())) {
         BeginRenameAsset(cell.key, isFolder, cell.display);
     }
     EditAssetLabelsMenuItem(world, assets, cell.key);
     CopyAssetPathMenuItem(cell.key);
-    AssetFavoritesMenuItem();
 
     if (!isFolder && m_ExtraAssetSelection.empty() && ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Find References in Scene"))
         SelectSceneReferences(world, cell);
@@ -2914,11 +2434,6 @@ void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const As
         if (cell.kind == Cell::Kind::Model && ImGui::IsItemHovered())
             EditorUI::SetTooltip("Write one editable .mat per material this model uses (into the\n"
                                  "asset's Materials folder) and use them on its placed objects.");
-        if (cell.kind == Cell::Kind::Texture && ImGui::MenuItem(ICON_FA_STAMP "  Create Decal"))
-            CreateDecalAsset(world, assets, std::filesystem::u8path(cell.key).parent_path().u8string(), cell.key);
-        if (cell.kind == Cell::Kind::Texture && ImGui::IsItemHovered())
-            EditorUI::SetTooltip("Write a .decal next to this texture, using it as the albedo. A texture\n"
-                                 "with no real alpha is read as a white-on-black mask (luma).");
     }
 
     // Everything currently selected, whenever the right-clicked item is part of a
@@ -2975,72 +2490,6 @@ void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const As
 }
 
 namespace {
-// Motion v2 folder zoom: diving in, the new grid grows from FolderZoomFrom about the opened tile while it
-// fades in; going up, the parent shrinks from 1.12 about the folder we came from.
-void EndGridFolderZoom() {
-    AssetGridMotionState& gm = GridMotion();
-    Glass::ImAnimContext& motion = Glass::Motion();
-    if (gm.LayerDl) {
-        const float e = Glass::EaseProgress(Glass::FolderZoom, motion.PulseProgress(kGridZoomId));
-        const float from = gm.ZoomOut ? kZoomOutFrom : Glass::FolderZoomFrom;
-        const float s = from + (1.0f - from) * e;
-        Glass::LayerTransform t;
-        t.pivot = gm.ZoomPivot;
-        t.scale = ImVec2(s, s);
-        t.alpha = std::min(1.0f, e / 0.6f);
-        Glass::ImAnimContext::EndLayer(gm.LayerDl, gm.LayerVtx, t);
-        gm.LayerDl = nullptr;
-    } else {
-        motion.PulseProgress(kGridZoomId); // nothing drawn (an empty folder): let it run out
-    }
-}
-
-// Drag the grid to scroll it; let go to fling (Inertia). Left-drag on empty grid space (the grid
-// has no box-select, so empty space is free) or middle-drag anywhere over it. A tile's own
-// left-drag stays drag-and-drop: a press on a tile never starts this. Claiming the active id also
-// keeps a floating Asset Browser from being dragged around by its background.
-void UpdateGridDragScroll() {
-    Glass::ImAnimContext& motion = Glass::Motion();
-    ImGuiWindow* list = ImGui::GetCurrentWindow();
-    ImGuiWindow* target = list; // Details view scrolls its table's inner window
-    if (EditorSettings::Get().AssetDetailsMode)
-        if (ImGuiTable* table = ImGui::TableFindByID(ImGui::GetID("##AssetDetails")))
-            if (table->InnerWindow) target = table->InnerWindow;
-    const ImGuiID dragId = ImGui::GetID("##gridFling");
-    const ImGuiID flingKey = target->ID ^ kGridFlingSalt;
-    static int s_DragButton = -1;
-    if (ImGui::GetActiveID() == 0 && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
-        int button = -1;
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered()) button = ImGuiMouseButton_Left;
-        else if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) button = ImGuiMouseButton_Middle;
-        if (button >= 0) {
-            ImGui::SetActiveID(dragId, list);
-            ImGui::FocusWindow(list); // what the click would have done (the active id stops ImGui doing it)
-            s_DragButton = button;
-            motion.InertiaStop(flingKey);
-        }
-    }
-    auto scrollBy = [&](float dy) {
-        const float y = std::clamp(target->Scroll.y + dy, 0.0f, target->ScrollMax.y);
-        ImGui::SetScrollY(target, y);
-        return y != target->Scroll.y + dy; // hit an end
-    };
-    if (ImGui::GetActiveID() == dragId) {
-        if (s_DragButton >= 0 && ImGui::IsMouseDown(s_DragButton)) {
-            const float dy = -ImGui::GetIO().MouseDelta.y;
-            if (dy != 0.0f) scrollBy(dy);
-            motion.InertiaTrack(flingKey, ImVec2(0.0f, dy));
-            if (ImGui::IsMouseDragging(s_DragButton)) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-        } else {
-            motion.InertiaRelease(flingKey);
-            ImGui::ClearActiveID();
-            s_DragButton = -1;
-        }
-    }
-    const ImVec2 coast = motion.InertiaDelta(flingKey);
-    if (coast.y != 0.0f && scrollBy(coast.y)) motion.InertiaStop(flingKey);
-}
-
 // A file in `dir` (created if missing) that doesn't exist yet: "<stem><ext>", then "<stem> (1)<ext>",
 // "<stem> (2)<ext>"... (`numberInParens` false: "<stem> 1<ext>", "<stem> 2<ext>"...). "" if the folder
 // can't be made.
@@ -3064,8 +2513,6 @@ void EditorLayer::HandleAssetGridBackground(World& world, AssetLibrary& assets) 
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ClearAssetSelection();
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##BrowserBgContext");
     }
-    EndGridFolderZoom();
-    UpdateGridDragScroll();
     if (ImGui::BeginPopup("##BrowserBgContext")) {
         DrawAssetGridCreateMenu(world, assets);
         ImGui::EndPopup();
@@ -3078,7 +2525,6 @@ void EditorLayer::SelectCreatedAssetFile(const std::string& path) {
     AssetDatabase::EnsureGuid(path);
     m_SelectedAssetKey = path;
     m_SelectedAssetIsFolder = false;
-    EditorSound::Play(EditorSound::Event::Create);
     InvalidateAnimationListing();
     InvalidateProjectAssetIndex();
 }
@@ -3115,16 +2561,6 @@ void EditorLayer::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
             Log::Error("Create Material: couldn't write '" + candidate + "'.");
         }
     }
-    if (ImGui::MenuItem(ICON_FA_STAMP "  Create Decal"))
-        CreateDecalAsset(world, assets, ProjectPaths::Resolve(NewAssetFolder("assets/Decals")), std::string());
-    if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("A new .decal in this folder. Right-click a texture > Create Decal to start from an image.");
-    if (ImGui::MenuItem(ICON_FA_SPRAY_CAN "  Create Graffiti Piece")) {
-        const std::string piece = CreateGraffitiPiece(ProjectPaths::Resolve(NewAssetFolder("assets/Decals/Graffiti/Pieces")));
-        if (!piece.empty()) OpenGraffitiPiece(piece);
-    }
-    if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("A new GP_*.graffiti recipe, opened in the Graffiti Designer.");
     if (ImGui::MenuItem(ICON_FA_GUN "  Create First-Person Weapon...")) m_OpenWeaponWizard = true;
     if (ImGui::MenuItem(ICON_FA_VIDEO "  Create Camera Shake")) {
         const fs::path file = NewUniqueFile(fs::u8path(ProjectPaths::Resolve(NewAssetFolder("assets/CameraShake"))), "New Camera Shake", ".camerashake", false);
@@ -3151,7 +2587,6 @@ void EditorLayer::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
             InvalidateAnimationListing();
             InvalidateProjectAssetIndex(); // listed in the folder without a manual refresh
             OpenAnimatorWindow(rel);
-            EditorSound::Play(EditorSound::Event::Create);
             Log::Info("Created " + rel + ".");
         } else {
             Log::Error("Create Animator Controller: couldn't write '" + rel + "'.");
@@ -3285,7 +2720,7 @@ void EditorLayer::DrawWeaponWizardPopup() {
         if (!w.Error.empty()) ImGui::TextColored(EditorUIPrimitives::DangerColor(), "%s", w.Error.c_str());
         ImGui::BeginDisabled(!ready);
         bool createClicked;
-        { EditorSoundEvents::ScopedClickSilence quiet; createClicked = EditorUIPrimitives::PrimaryButton("Create"); } // Create / Blocked below
+        createClicked = EditorUIPrimitives::PrimaryButton("Create");
         if (createClicked) {
             std::string safe = w.Name;
             for (char& c : safe) if (!std::isalnum((unsigned char)c) && c != '_' && c != '-' && c != ' ') c = '_';
@@ -3296,10 +2731,8 @@ void EditorLayer::DrawWeaponWizardPopup() {
             FirstPersonAnimationSet set = FPWizard::Build(w.ArmsModel, w.WeaponModel, w.Picks);
             if (std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(setRel)), ec)) {
                 w.Error = "'" + setRel + "' already exists: pick another name.";
-                EditorSound::Play(EditorSound::Event::Blocked);
             } else if (!BuildFirstPersonController(set).SaveFile(ProjectPaths::Resolve(ctrlRel))) {
                 w.Error = "Couldn't write '" + ctrlRel + "'.";
-                EditorSound::Play(EditorSound::Event::Blocked);
             } else {
                 set.Controller = ctrlRel;
                 set.Clips.clear();
@@ -3315,11 +2748,9 @@ void EditorLayer::DrawWeaponWizardPopup() {
                 if (profileSaved && set.SaveFile(ProjectPaths::Resolve(setRel))) {
                     InvalidateAnimationListing();
                     Log::Info("Created weapon " + setRel + " (controller " + ctrlRel + "). Select it in the Asset Browser to tune it.");
-                    EditorSound::Play(EditorSound::Event::Create);
                     ImGui::CloseCurrentPopup();
                 } else {
                     w.Error = "Couldn't write '" + setRel + "'.";
-                    EditorSound::Play(EditorSound::Event::Blocked);
                 }
             }
         }

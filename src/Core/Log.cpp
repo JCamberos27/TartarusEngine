@@ -205,7 +205,7 @@ std::string Log::ResolveStack(const std::vector<void*>& frames) {
     if (frames.empty()) return {};
 #ifdef _WIN32
     if (!EnsureSymbols()) return {};
-    std::lock_guard<std::mutex> symLock(DbgHelpLock()); // dbghelp is single-threaded; shared with SamplingProfiler
+    std::lock_guard<std::mutex> symLock(DbgHelpLock()); // dbghelp is single-threaded
 
     const HANDLE proc = GetCurrentProcess();
     alignas(SYMBOL_INFO) char buf[sizeof(SYMBOL_INFO) + MAX_SYM_NAME];

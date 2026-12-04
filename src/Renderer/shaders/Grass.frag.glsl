@@ -1,6 +1,6 @@
 #version 460 core
 // Grass blades (GrassRenderer), lit like any surface through ModelShading.glsl: the sun's and lamps' shadows,
-// clustered lights, sky ambient with SSAO, fog. The colour runs from the area's base at the root to its tip colour,
+// clustered lights, sky ambient with SSAO, volumetric fog. The colour runs from the area's base at the root to its tip colour,
 // toward its dry colour in the dry patches, a shade lighter or darker blade to blade; the roots are darkened (light
 // reaching them has crossed the field), light through a blade from behind shows green, and far blades shade more
 // like the ground they cover. uDepthOnly 1: the depth pre-pass - nothing to shade.
@@ -9,18 +9,13 @@ in vec3 vNormal;
 in float vT;
 flat in vec4 vBlade;   // rand, dry, area, tuft hue
 in float vSide;
-in vec4 vCurClip;
-in vec4 vPrevClip;
 out vec4 FragColor;
-layout(location = 1) out vec2 oVelocity;
 
 #include "ModelShading.glsl"
 
 struct GrassArea { vec4 Origin; vec4 Axes; vec4 Size; vec4 Shape; vec4 Base; vec4 Tip; vec4 Dry; vec4 Lod; vec4 Wind; vec4 Map; };
 layout(std430, binding = 30) readonly buffer GrassAreas { GrassArea uAreas[]; };
 uniform int uDepthOnly;
-
-const float kVelocityUnknown = 4.0;
 
 float gT = 0.0; // vT, clamped (main sets it first): interpolation can take it a hair below 0, and pow() of that is NaN
 
@@ -35,13 +30,7 @@ vec3 GrassLight(vec3 albedo, vec3 N, vec3 V, vec3 L, vec3 radiance, float occl) 
 }
 
 void main() {
-    oVelocity = vec2(0.0);
     if (uDepthOnly == 1) { FragColor = vec4(0.0); return; }
-    if (uTaaVelocity == 1) {
-        oVelocity = vec2(kVelocityUnknown);
-        if (vCurClip.w > 1e-5 && vPrevClip.w > 1e-5)
-            oVelocity = (vCurClip.xy / vCurClip.w - vPrevClip.xy / vPrevClip.w) * 0.5;
-    }
 
     gT = clamp(vT, 0.0, 1.0);
     GrassArea A = uAreas[int(vBlade.z + 0.5)];
@@ -93,7 +82,7 @@ void main() {
     // (occl) is their occlusion.
     vec3 irradiance = uIBLEnabled == 1 ? texture(uIrradianceMap, N).rgb * uIBLIntensity : vec3(0.03);
     vec3 ambient = irradiance * albedo * occl;
-    vec3 color = ApplyVolumetricFog(ApplyAerialPerspective(ApplyFog(Lo + ambient)));
+    vec3 color = ApplyVolumetricFog(ApplyAerialPerspective(Lo + ambient));
     if (uApplyTonemap == 1) {
         color = color / (color + vec3(1.0));
         color = pow(color, vec3(1.0 / 2.2));

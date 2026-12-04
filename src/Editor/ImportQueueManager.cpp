@@ -1,8 +1,7 @@
 #include "ImportQueueManager.h"
 #include "EditorUIPrimitives.h"
-#include "EditorSound.h"
 #include "Log.h"
-#include "Glass/GlassMotion.h" // the rolling counts
+#include <cstdio>
 #include <imgui.h>
 #include <filesystem>
 #include <algorithm>
@@ -88,10 +87,6 @@ void ImportQueueManager::FinishBatch(int cancelled) {
     m_Summary += ".";
     if (m_Failed || m_BatchErrors) Log::Warn(m_Summary);
     else Log::Info(m_Summary);
-    // The "done" chime (heard from the background too), or the warning one when something didn't make it. A batch cancelled
-    // before anything was processed stays quiet.
-    if (m_ProcessedInBatch > 0)
-        EditorSound::Play(m_Failed || m_BatchErrors ? EditorSound::Event::NotifyWarning : EditorSound::Event::AssetImport);
     m_SummaryShownAt = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
     m_TotalInBatch = 0;
     m_ProcessedInBatch = 0;
@@ -142,34 +137,11 @@ void ImportQueueManager::DrawProgressUI(const std::function<void()>& openConsole
     if (ImGui::Begin("##ImportQueueProgress", nullptr, flags)) {
         int processed = m_TotalInBatch - (int)m_Pending.size();
         ImGui::Text("Importing Assets...");
-        // "Processing file (X/N)": the counts roll as files land (Motion v2 odometers; plain text when
-        // Rolling Numbers is off).
-        Glass::ImAnimContext& motion = Glass::Motion();
-        ImGui::TextDisabled("Processing %s", m_LastProcessed.c_str());
-        ImGui::SameLine(0.0f, ImGui::CalcTextSize(" ").x);
-        {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-            const ImVec2 p0 = ImGui::GetCursorScreenPos();
-            ImVec2 p = p0;
-            dl->AddText(p, dim, "(");
-            p.x += ImGui::CalcTextSize("(").x;
-            p.x += motion.Odometer(ImGui::GetID("##importDone"), dl, p, (double)processed, 0, dim, "/");
-            p.x += motion.Odometer(ImGui::GetID("##importTotal"), dl, p, (double)m_TotalInBatch, 0, dim, ")");
-            ImGui::Dummy(ImVec2(p.x - p0.x, ImGui::GetTextLineHeight()));
-        }
-
-        float fraction = m_TotalInBatch > 0 ? (float)processed / (float)m_TotalInBatch : 0.0f;
-        ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), "");
-        {
-            // The percentage, rolling, centred on the bar.
-            const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-            const double pct = std::floor(fraction * 100.0f + 0.5f);
-            const float w = Glass::ImAnimContext::OdometerWidth(pct, 0, "%");
-            motion.Odometer(ImGui::GetID("##importPct"), ImGui::GetWindowDrawList(),
-                            ImVec2(std::floor((mn.x + mx.x - w) * 0.5f), std::floor((mn.y + mx.y - ImGui::GetTextLineHeight()) * 0.5f)),
-                            pct, 0, ImGui::GetColorU32(ImGuiCol_Text), "%");
-        }
+        ImGui::TextDisabled("Processing %s (%d/%d)", m_LastProcessed.c_str(), processed, m_TotalInBatch);
+        const float fraction = m_TotalInBatch > 0 ? (float)processed / (float)m_TotalInBatch : 0.0f;
+        char pct[16];
+        std::snprintf(pct, sizeof(pct), "%d%%", (int)std::floor(fraction * 100.0f + 0.5f));
+        ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), pct);
 
         if (EditorUIPrimitives::SecondaryButton("Cancel Remaining", ImVec2(-1.0f, 0.0f))) {
             CancelRemaining();

@@ -450,21 +450,6 @@ std::shared_ptr<Texture> AssetLibrary::RegisterTexture(const std::string& path, 
     return tex;
 }
 
-void AssetLibrary::RegisterSound(const std::string& path) {
-    if (std::none_of(m_Sounds.begin(), m_Sounds.end(), [&](const std::string& s) { return SamePath(s, path); })) { // #132
-        m_Sounds.push_back(path);
-        AssetDatabase::EnsureGuid(path);
-        std::string metaStr = AssetDatabase::ReadMetaFields(path);
-        if (metaStr != "{}") {
-            try {
-                json j = json::parse(metaStr);
-                ApplyMetaBrowserData(j, path, m_AssetFolder, m_DisplayNames, m_Labels, m_AllLabelsDirty);
-            } catch (...) { WarnBadMeta(path); }
-        }
-        AdoptDiskFolder(path);
-    }
-}
-
 AssetLibrary::CacheKeys AssetLibrary::SnapshotCacheKeys() const {
     CacheKeys k;
     for (const auto& [p, m] : m_ModelCache) k.Models.insert(p);
@@ -527,14 +512,6 @@ void AssetLibrary::RemoveTexture(const std::shared_ptr<Texture>& texture) {
     m_DisplayNames.erase(texture->Path());
     m_TextureSettings.erase(texture->Path());
     m_Labels.erase(texture->Path());
-    m_AllLabelsDirty = true;
-}
-
-void AssetLibrary::RemoveSound(const std::string& path) {
-    m_Sounds.erase(std::remove(m_Sounds.begin(), m_Sounds.end(), path), m_Sounds.end());
-    m_AssetFolder.erase(path);
-    m_DisplayNames.erase(path);
-    m_Labels.erase(path);
     m_AllLabelsDirty = true;
 }
 
@@ -677,8 +654,8 @@ const std::set<std::string>& AssetLibrary::AllKnownLabels() const {
 }
 
 void AssetLibrary::PruneToKeepSet(const std::set<std::string>& modelPaths, const std::set<std::string>& texturePaths,
-    const std::set<std::string>& soundPaths, const std::set<std::string>& prefabPaths,
-    const std::set<std::string>& folderPaths, const std::set<std::string>& materialPaths) {
+    const std::set<std::string>& prefabPaths, const std::set<std::string>& folderPaths,
+    const std::set<std::string>& materialPaths) {
     // Copy each list before iterating it - RemoveModel/etc. erase from the very vectors
     // Models()/Textures()/... return, so iterating those directly while removing from them
     // would be iterating a container out from under itself.
@@ -687,9 +664,6 @@ void AssetLibrary::PruneToKeepSet(const std::set<std::string>& modelPaths, const
     }
     for (const auto& t : std::vector<std::shared_ptr<Texture>>(m_TextureList)) {
         if (!texturePaths.count(t->Path())) RemoveTexture(t);
-    }
-    for (const auto& s : std::vector<std::string>(m_Sounds)) {
-        if (!soundPaths.count(s)) RemoveSound(s);
     }
     for (const auto& p : std::vector<std::string>(m_Prefabs)) {
         if (!prefabPaths.count(p)) RemovePrefab(p);
@@ -710,9 +684,6 @@ void AssetLibrary::PruneToKeepSet(const std::set<std::string>& modelPaths, const
         // just hasn't had its contents pruned yet on this pass (RemoveModel/etc. above already
         // ran, so by this point anything real that shouldn't survive is already gone). Silently
         // skipping instead of forcing it is the safe fallback if that assumption is ever wrong.
-        // A restore, not a user delete: OnFolderPathChanged is left out, so folder styles and bookmarks keyed
-        // by the folder survive an undo/redo that briefly drops it (and no Enhancers file write lands on
-        // the undo stack as a step of its own).
         if (!folderPaths.count(f) && CanDeleteFolder(f)) EraseFolder(f);
     }
 }
@@ -849,7 +820,6 @@ void AssetLibrary::RenameFolder(const std::string& oldPath, const std::string& n
     for (auto& [assetKey, folder] : m_AssetFolder) remap(folder);
     ++m_FolderMoveGen;
     PersistFolders();
-    if (OnFolderPathChanged) OnFolderPathChanged(oldPath, newPath);
 }
 
 bool AssetLibrary::CanDeleteFolder(const std::string& folderPath) const {
@@ -893,7 +863,6 @@ void AssetLibrary::DeleteFolder(const std::string& folderPath) {
     if (!CanDeleteFolder(folderPath)) return;
     EraseFolder(folderPath);
     NoteRemovedDiskFolder(folderPath);
-    if (OnFolderPathChanged) OnFolderPathChanged(folderPath, std::string());
 }
 
 void AssetLibrary::DeleteFolderRecursive(const std::string& folderPath) {
@@ -909,9 +878,6 @@ void AssetLibrary::DeleteFolderRecursive(const std::string& folderPath) {
     }
     for (const auto& t : std::vector<std::shared_ptr<Texture>>(m_TextureList)) {
         if (isUnderFolder(t->Path())) RemoveTexture(t);
-    }
-    for (const auto& s : std::vector<std::string>(m_Sounds)) {
-        if (isUnderFolder(s)) RemoveSound(s);
     }
     for (const auto& p : std::vector<std::string>(m_Prefabs)) {
         if (isUnderFolder(p)) RemovePrefab(p);
@@ -929,7 +895,6 @@ void AssetLibrary::DeleteFolderRecursive(const std::string& folderPath) {
     m_SavedFolders.erase(std::remove_if(m_SavedFolders.begin(), m_SavedFolders.end(), underFolder), m_SavedFolders.end());
     PersistFolders();
     NoteRemovedDiskFolder(folderPath);
-    if (OnFolderPathChanged) OnFolderPathChanged(folderPath, std::string());
 }
 
 TextureImportSettings AssetLibrary::GetTextureSettings(const std::string& path) const {
@@ -1066,7 +1031,6 @@ std::string AssetLibrary::FindListed(const std::string& path) const {
     for (const auto& [k, v] : m_ModelCache) if (SamePath(k, path)) return k;
     for (const auto& [k, v] : m_TextureCache) if (SamePath(k, path)) return k;
     for (const auto& [k, v] : m_MaterialCache) if (SamePath(k, path)) return k;
-    for (const std::string& s : m_Sounds) if (SamePath(s, path)) return s;
     for (const std::string& s : m_Prefabs) if (SamePath(s, path)) return s;
     return {};
 }
@@ -1092,7 +1056,6 @@ bool AssetLibrary::RenamePath(const std::string& oldPath, const std::string& new
     RekeyMap(m_Labels, oldPath, newPath);
     RenameInList(m_TexturePaths, oldPath, newPath);
     RenameInList(m_MaterialPaths, oldPath, newPath);
-    RenameInList(m_Sounds, oldPath, newPath);
     RenameInList(m_Prefabs, oldPath, newPath);
     // Side caches keyed by path: a renamed clip source keeps its import, a model keeps its remap, and a scene
     // asset stays eligible for ReleaseUnreferenced under its new key.
@@ -1130,7 +1093,6 @@ int AssetLibrary::ForgetRemoved(const std::string& path) {
     std::vector<std::shared_ptr<MaterialAsset>> mats;
     for (auto& [k, m] : m_MaterialCache) if (gone(k)) mats.push_back(m);
     for (auto& m : mats) { RemoveMaterial(m); ++count; }
-    for (const std::string& s : std::vector<std::string>(m_Sounds)) if (gone(s)) { RemoveSound(s); ++count; }
     for (const std::string& s : std::vector<std::string>(m_Prefabs)) if (gone(s)) { RemovePrefab(s); ++count; }
     for (auto it = m_ShaderCache.begin(); it != m_ShaderCache.end();) it = gone(it->first) ? m_ShaderCache.erase(it) : std::next(it);
     for (auto it = m_ClipSourceCache.begin(); it != m_ClipSourceCache.end();) it = gone(it->first) ? m_ClipSourceCache.erase(it) : std::next(it);

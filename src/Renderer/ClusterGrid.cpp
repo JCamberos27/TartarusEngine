@@ -88,14 +88,6 @@ unsigned ClusterGrid::DecalOverflow() const {
     return bits;
 }
 
-unsigned ClusterGrid::DecalOverflowClusters(int buildSlot) const {
-    ReadDecalOverflow();
-    if (buildSlot >= 0 && buildSlot < kBuildSlots) return m_DecalOverflowBySlot[buildSlot] >> 8;
-    unsigned most = 0;
-    for (unsigned v : m_DecalOverflowBySlot) most = std::max(most, v >> 8);
-    return most;
-}
-
 void ClusterGrid::Cull(Shader& buildShader, Shader& cullShader, const glm::mat4& view, const glm::mat4& proj,
                        float nearZ, float farZ, int screenW, int screenH, Shader* decalCullShader, int decalCount) {
     EnsureCreated();
@@ -196,8 +188,6 @@ void ClusterGrid::Cull(Shader& buildShader, Shader& cullShader, const glm::mat4&
         glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
         decalCullShader->SetInt("uPass", 1);
         decalCullShader->DispatchCompute(CLUSTERS, 1, 1);
-        m_LastDecalSlot = slot;
-        m_LastDecalCount = decalsIn;
     }
     // SHADER_STORAGE: the shading pass reads m_Counts / m_Indices as SSBOs. BUFFER_UPDATE: the
     // deferred overflow readback below pulls m_Overflow through glCopyNamedBufferSubData.

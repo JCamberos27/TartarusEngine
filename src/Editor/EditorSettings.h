@@ -80,14 +80,7 @@ struct EditorSettings {
     // that records the last scene also records it here.
     std::vector<std::string> RecentScenes;
 
-    // GameViewPanel's own preferences (see GameViewPanel::LoadSettings/SaveSettings) — kept here
-    // rather than in a separate file so they persist through the same Load()/Save() call every
-    // other editor preference already goes through. GameViewPresetWidth/Height are only
-    // meaningful (nonzero) when the saved preset was a custom fixed resolution, not a built-in.
-    bool GameViewMaximizeOnPlay = false;
-    // Play / Stop in the unified viewport: the editor camera glides to the player's view (and back)
-    // under the dissolve. Off: just the dissolve. (Reduce Motion / Motion > Viewport turn both off.)
-    bool PlayTransitionGlide = true;
+    // The Game view's stats overlay (GameViewPanel).
     bool GameViewShowStats = true;
 
     // Scene viewport's Statistics overlay (FPS / frame ms / draw calls / triangles / vertices /
@@ -102,32 +95,9 @@ struct EditorSettings {
     float SceneCameraNear = 0.05f;
     float SceneCameraFar = 500.0f;
 
-    // View ▸ Mute Audio (#236 R2) — master-mutes the audio engine. Persisted so a muted
-    // session stays muted after a restart.
-    bool AudioMuted = false;
-
-    // Editor UI sounds (EditorSound): their own output, so AudioMuted above doesn't silence them - this does. All on at a low
-    // level by default. Per category (EditorSoundEvents::Category order: Clicks, Sliders, Hover, Panels, Drag & Drop,
-    // Notifications, Play Mode, Objects, Tools, Assets, Animation & Curves, System, Fields, Workflow, Decals & Graffiti) a switch and a volume; a short or missing
-    // list keeps the defaults for the rest.
-    bool EditorSoundsEnabled = true;
-    float EditorSoundsVolume = 0.70f; // the P6 remaster's default (was 0.44): a volume saved before it loads as this, see Load
-    int EditorSoundsMastering = 2;    // which mastering of the sound files the saved volume was set against (1: before P6)
-    bool EditorSoundsPremium = false; // the paid Drive set (assets/Audio/EditorUI) where it has the event
-    std::vector<bool> EditorSoundCategoryOn;
-    std::vector<float> EditorSoundCategoryVolume;
-    // Other apps muted while the keyboard drives the view (the Scene camera flying, Play mode holding the input): a
-    // keyboard-sound app's clicks under WASD (AppAudioMuter). Exe names; Windows only.
-    bool MuteAppsWhileMoving = true;
-    std::vector<std::string> MuteAppNames{"Mechvibes.exe"};
-
     // Asset Browser search scope (#236 G): false = current folder + subfolders (Unity's
     // default), true = the whole project. Toggled by the button next to the search box.
     bool AssetSearchGlobal = false;
-
-    std::string GameViewPresetLabel = "Free Aspect";
-    int GameViewPresetWidth = 0;
-    int GameViewPresetHeight = 0;
 
     // Asset Browser layout, in actual pixels (already DPI-scaled). 0 = "use the DPI-scaled
     // default" — EditorLayer::Init picks a sensible starting width/icon size on first run, then
@@ -149,48 +119,6 @@ struct EditorSettings {
     // Type-filter chips bitmask: bit0 Mesh, bit1 Light, bit2 Camera, bit3 Empty/other. 0 or
     // all-bits-set both mean "no filter" (every kind shown).
     int  HierarchyTypeFilterMask = 0;
-
-    // Phase 6 item 12 - makes the nav-gizmo view-preset camera transition (EditorLayer_Gizmos.cpp's
-    // m_ViewTransition) snap instantly instead of easing over its usual 0.28s, and parks the
-    // editor's animations, for anyone sensitive to on-screen motion.
-    bool ReduceMotion = false;
-    // Motion v2 (Preferences > Viewport > Motion): a speed multiplier on every editor animation
-    // (0.5x to 2x, ImAnim's global time scale) and one switch per category. Reduce Motion wins
-    // over all of them.
-    float MotionSpeed          = 1.0f;
-    bool  MotionThemeTweens    = true; // theme switch, play / prefab / focus moods
-    bool  MotionInertia        = true; // coasting scroll, flings, value scrubbing
-    bool  MotionGradients      = true; // busy sheen, travelling rims, cursor glow
-    bool  MotionRollingNumbers = true; // odometer readouts
-    bool  MotionViewport       = true; // gizmo springs, outline sweep, radial menu, view cube
-    bool  MotionStartup        = true; // the startup sequence
-
-    // The editor's look (Preferences > General > Editor theme). 1 = Black Glass, the default
-    // (docs/EDITOR_DESIGN_SYSTEM.md, src/Editor/Glass/); 0 = Tartarus, the phosphor terminal look
-    // (EditorTheme.h). Glass also unlocks the Glass Workspace panels (Window > Glass Workspace)
-    // and the frosted viewport HUDs below. Applied live.
-    static constexpr int kTartarusTheme = 0, kGlassTheme = 1; // EditorThemeId values
-    int  EditorThemeId = kGlassTheme;
-    // Glass only: the frosted HUD cards over the Scene viewport (selection, scene stats, compile /
-    // snap notifications), and whether they blur the scene behind them (a compute pass, see
-    // GlassBackdrop.h) or just tint it.
-    bool GlassViewportHuds = true;
-    bool GlassFrostedBlur = true;
-    // Glass only: the "objects / fps / ms" pill above the selection card. Off by default: the
-    // status bar already carries the frame figures, and a clean viewport shows only the scene.
-    bool GlassStatsPill = false;
-    // Black Glass: the editor window itself is see-through, with the desktop blurred behind it
-    // (like Explorer with a transparency theme). Read when the window is created: next launch.
-    bool GlassSeeThroughWindow = true;
-    // Glass Workspace panels' visibility (Window > Glass Workspace).
-    bool ShowGlassHierarchy = false;
-    bool ShowGlassInspector = false;
-    bool ShowGlassAssets = false;
-
-    // Phase 6 item 10 — name of the layout preset (<user>/layouts/<name>.ini, #184) that
-    // Window > Reset Layout rebuilds to, in place of the four shipped Default/Wide/Tall/Focus
-    // arrangements. Empty means "use the shipped Default layout" — the original behavior.
-    std::string DefaultLayoutPreset;
 
     // --- Light gizmos: the 3D wireframe shapes drawn for each light in the Scene viewport
     // (range sphere for point, cone for spot, aim arrow for directional). Controls live in
@@ -216,7 +144,6 @@ struct EditorSettings {
     // only for the selection and its children, so a decal-dressed corridor isn't a wall of boxes.
     bool  ShowDecalGizmos          = true;
     bool  ShowProbeGizmos          = true;
-    bool  ShowVolumeGizmos         = true;
     bool  VolumeGizmosSelectedOnly = true;
 
     // --- Entity icons: the billboard glyphs for entities without a mesh. 0 = every such entity,
@@ -237,19 +164,6 @@ struct EditorSettings {
     void RememberSceneCamera(const SceneCameraPose& pose); // moves/inserts it at the front, trims to the cap
     bool  ShowBodyDebug          = false; // the Gizmos > Player body overlay (foot IK rays, headings, eye anchor)
 
-    // Decal editor tools (EditorLayer_DecalLibrary.cpp, docs/DECALS.md "Editor tools").
-    // Decals and palettes are project-relative paths with forward slashes.
-    std::vector<std::string> DecalFavorites;   // Decal Library hearts
-    std::vector<std::string> DecalRecent;      // placed or painted, newest first (the radial's "recent")
-    std::string DecalPalette;                  // the active .decalpalette ("" = none)
-    std::string DecalSourceCategory;           // the brush's category when no palette is active ("" = all)
-    float DecalLibraryTile = 84.0f;            // px, 1x
-    float DecalBrushRadius = 0.40f, DecalBrushSpacing = 0.50f, DecalBrushDensity = 1.0f, DecalBrushSize = 1.0f,
-          DecalBrushSizeJitter = 0.30f, DecalBrushRotationJitter = 180.0f, DecalBrushOpacity = 1.0f;
-    bool DecalBrushAlign = true, DecalBrushFollowStroke = false;
-    float DecalGrimeSpacing = 0.8f, DecalGrimeDensity = 1.0f;
-    int DecalGrimeMax = 160;
-
     // #185 — Debug physics harness while playing: G sets off a shockwave at the Player,
     // left-click raycasts from the eye and shoves whatever it hits. A dev/testing aid for the
     // gameplay force + query API until real gameplay drives it; on by default, toggle in the
@@ -269,23 +183,12 @@ struct EditorSettings {
     // deliberately session-only (NOT read/written by Load/Save below): a session left at 0x
     // must not silently freeze physics again the next time the editor opens.
     float    PhysicsSimTimeScale   = 1.0f;
-    bool     PlayDebugOverlay      = false;  // F6 Physics: draw the collider wireframes + debug channels
-    // The F-row's cycling states (FKeyRow.h), kept across Play and restarts.
-    int      FRowOverlay           = 0;      // F6: 0 Off, 1 Physics
-    int      FRowLightDebug        = 0;      // F5 light views: 0 Off, 1 Lighting, 2 Albedo, 3 Roughness/Metal, 4 Light complexity, 5 GI only
-    bool     PostFxOff             = false;  // no post chain, fog or AO (fkey.postFx, no default key)
-    // The animation debug overlay over the Game view in Play (F10, AnimDebug::Session) and its camera (Shift+F10: 0 first
-    // person, 1 third person chase, 2 third person feet). Always Record: the last 10 s are kept with the overlay off too
-    // (on: the capture is under 10 us a frame, measured on the testbed course).
-    bool     AnimOverlay           = false;
-    int      AnimCamera            = 0;
-    bool     AnimAlwaysRecord      = true;
-    // F7 / F8 (PlayerLook.h): the player's look and clothes, put on at every Play. Empty / -1 / 0: the scene's own.
-    std::string FRowLook;                    // "Male/European", "Female/Afro", "Male/Skeleton" ...
-    int      FRowStyle             = -1;     // the wardrobe's style index; its style count = Bare (no clothes)
-    unsigned FRowOutfitSeed        = 0;      // the random outfit's seed
-                                             // over the game view during maximized play too
-
+    bool     PlayDebugOverlay      = false;  // Physics overlay: draw the collider wireframes + debug channels
+    // Debug view states, kept across Play and restarts (set by the harnesses and tests).
+    bool     PostFxOff             = false;  // no post chain, fog or AO
+    // The model shader's light debug view (ViewPipeline): 0 Off, 1 Lighting, 2 Albedo, 3 Roughness/Metal,
+    // 4 Light complexity, 5 GI only. Not saved: nothing in the editor sets it any more.
+    int      FRowLightDebug        = 0;
     // --- Per-layer viewport mask (#236 A1). One bit per LayerRegistry slot (bit N = layer N).
     // LayerVisibleMask: a clear bit hides that layer's entities in the Scene viewport draw (they
     // stay in the scene, the Hierarchy, and every save). LayerPickLockMask: a set bit makes that
@@ -323,58 +226,6 @@ struct EditorSettings {
     int  FullscreenMode = 0;
     int  FullscreenMonitor = -1;
 
-    // --- Editor Enhancers (docs/EDITOR_ENHANCERS.md): vHierarchy / vFolders / vInspector /
-    // vTabs / vFavorites / vRuler-style workflow features. Preferences > Editor Enhancers.
-    // EnhancerHoverKeys: the single-letter keys that act on whatever row/component is under the
-    // mouse (E expand, A active, X delete, ...). Off restores focus-only shortcut routing.
-    bool EnhancerHoverKeys = true;
-    // vHierarchy. RowStyles: draw per-entity icons/colours/separators (HierarchyStyleComponent).
-    // TreeLines: guide lines joining children to parents. Minimal: hide the kind glyph unless a
-    // custom icon is set. Zebra: alternate-row stripe. Minimap: up to MinimapMax component icons
-    // on each row. NavBar: scene selector + Back/Forward + bookmark chips above the tree.
-    bool HierarchyRowStyles  = true;
-    bool HierarchyTreeLines  = true;
-    bool HierarchyMinimal    = false;
-    bool HierarchyZebra      = true;
-    bool HierarchyMinimap    = true;
-    int  HierarchyMinimapMax = 5;
-    int  HierarchyMinimapWhen = 1;  // 0 = every row, 1 = hovered and selected rows only
-    bool HierarchyNavBar     = true;
-    // vFolders. Styles: per-folder icons/colours, rules and automatic content icons. RowWash: a
-    // styled folder's colour also tints its tree row. Minimap: icons of what a folder holds.
-    // NavBar: folder bookmark chips under the Asset Browser toolbar.
-    bool FolderStyles      = true;
-    bool FolderTreeLines   = true;
-    bool FolderRowWash     = false;
-    bool FolderZebra       = false;
-    bool FolderMinimal     = false;
-    bool FolderMinimap     = true;
-    bool FolderNavBar      = true;
-    // vInspector. NavBar: selection Back/Forward + bookmarked objects/assets above the Inspector.
-    // Animations: component sections ease open/closed and fade out on removal. Minimal: a
-    // section's actions button shows only while its header is hovered.
-    bool InspectorNavBar     = true;
-    // Bookmarks show as chips on the Hierarchy / Inspector nav bars and a bar under the Asset
-    // Browser toolbar. Off (the default): one bookmark button per panel opens them as a list, so
-    // each panel keeps a single header row.
-    bool BookmarkChips       = false;
-    bool InspectorAnimations = true;
-    bool InspectorMinimal    = false;
-    // vTabs: the tab strips at the top of the Inspector and under the Asset Browser toolbar.
-    bool InspectorTabs = true;
-    bool AssetTabs     = true;
-    // Tabs & Headers (Enhancers::UiStyles, project/editor_ui_styles.json): each docked panel's tab
-    // and each Inspector component header in its own colour, like a Hierarchy row or a folder.
-    bool PanelTabColors        = true;
-    bool ComponentHeaderColors = true;
-    // vFavorites: the favorites overlay, and whether holding Alt over the Asset Browser shows it.
-    bool Favorites        = true;
-    bool FavoritesHoldAlt = true;
-    // vRuler (hold Shift+R in the Scene view), and the length units it shares with the Measure
-    // tool: false = metric (mm / cm / m / km), true = feet and inches.
-    bool Ruler       = true;
-    bool MeasureFeet = false;
-
     bool WindowPlacementValid = false;
     int  WindowX = 0, WindowY = 0, WindowWidth = 0, WindowHeight = 0;
     bool WindowMaximized = true;
@@ -400,16 +251,13 @@ struct EditorSettings {
     // changed (audit CPP-206 / PERF-211).
     static void Flush();
 
-    // This run's editor theme (--smoke-test / --perf-bench), not written back: Flush keeps the saved one.
-    static void SetThemeForRun(int themeId);
-
-    // The prefs schema. v2 (clean first launch): Glass theme, colliders off, no stats panel, the
+    // The prefs schema. v2 (clean first launch): colliders off, no stats panel, the
     // selected-only gizmo defaults. Load() moves an older file forward once (MigratePrefs) and
     // flags the dock layout for a rebuild (TakeLayoutResetRequest).
     // v3: the slimmer transform gizmo (GizmoSize 0.15 -> 0.10, an untouched old default only).
     static constexpr int kPrefsVersion = 3;
     int PrefsVersion = kPrefsVersion;
-    // Puts the viewport/overlay/theme preferences back to the clean defaults (Gizmos popup >
+    // Puts the viewport/overlay preferences back to the clean defaults (Gizmos popup >
     // Restore clean view, Preferences). Everything else - paths, recent scenes, tools - is kept.
     void ResetViewDefaults();
     // Moves a prefs struct read from an older file (version `from`) to kPrefsVersion. Pure (no

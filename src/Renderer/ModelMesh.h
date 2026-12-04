@@ -65,11 +65,6 @@ public:
     };
     const std::vector<SkinVertex>& SkinVertices() const { return m_Skin; }
 
-    // --mem-report: the CPU-side bytes this mesh keeps.
-    size_t CpuBytes() const {
-        return m_LocalPositions.capacity() * sizeof(glm::vec3) + m_LocalIndices.capacity() * sizeof(unsigned int) +
-               m_Skin.capacity() * sizeof(SkinVertex) + m_PendingVertices.capacity() * sizeof(ModelVertex);
-    }
     size_t SkinBytes() const { return m_Skin.capacity() * sizeof(SkinVertex); }
 
     // Geometry counts for the editor's statistics overlay.

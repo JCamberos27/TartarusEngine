@@ -1,7 +1,5 @@
 #include "Input.h"
 #include <GLFW/glfw3.h>
-#include <algorithm>
-#include <cmath>
 #include <cstring>
 
 GLFWwindow* Input::s_Window = nullptr;
@@ -17,23 +15,6 @@ static bool s_IgnoreMouseMotion = false; // SetIgnoreMouseMotion: a hidden run
 static constexpr int kMouseButtons = 8; // GLFW_MOUSE_BUTTON_1 .. GLFW_MOUSE_BUTTON_LAST
 static bool s_CurButtons[kMouseButtons] = {};
 static bool s_PrevButtons[kMouseButtons] = {};
-static constexpr int kPadButtons = 15; // GLFW_GAMEPAD_BUTTON_LAST + 1
-static constexpr int kPadAxes = 6;     // GLFW_GAMEPAD_AXIS_LAST + 1
-static bool  s_PadConnected = false;
-static bool  s_CurPad[kPadButtons] = {};
-static bool  s_PrevPad[kPadButtons] = {};
-static float s_PadAxes[kPadAxes] = {};
-static constexpr float kStickDeadZone = 0.18f;
-
-// Radial dead zone on one stick, rescaled so motion starts at 0 just outside it.
-static void ApplyStickDeadZone(float& x, float& y) {
-    const float len = std::sqrt(x * x + y * y);
-    if (len <= kStickDeadZone) { x = y = 0.0f; return; }
-    const float scaled = std::min((len - kStickDeadZone) / (1.0f - kStickDeadZone), 1.0f);
-    x = x / len * scaled;
-    y = y / len * scaled;
-}
-
 // Installed before Dear ImGui's own GLFW backend (EditorLayer::Init() runs after Input::Init()
 // in main()), so ImGui_ImplGlfw_InitForOpenGL's callback-chaining picks this up as the "previous
 // user callback" and still forwards scroll events to ImGui — this doesn't steal ImGui's scroll
@@ -109,23 +90,6 @@ void Input::Update() {
         s_PrevButtons[b] = s_CurButtons[b];
         s_CurButtons[b] = focused && glfwGetMouseButton(s_Window, b) == GLFW_PRESS;
     }
-
-    // Gamepad: first joystick GLFW recognises as a gamepad.
-    GLFWgamepadstate pad{};
-    s_PadConnected = false;
-    for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST && !s_PadConnected; ++jid)
-        if (glfwJoystickIsGamepad(jid) && glfwGetGamepadState(jid, &pad)) s_PadConnected = true;
-    const bool padLive = s_PadConnected && focused;
-    for (int b = 0; b < kPadButtons; ++b) {
-        s_PrevPad[b] = s_CurPad[b];
-        s_CurPad[b] = padLive && pad.buttons[b] == GLFW_PRESS;
-    }
-    for (int a = 0; a < kPadAxes; ++a) s_PadAxes[a] = padLive ? pad.axes[a] : 0.0f;
-    // Triggers rest at -1 in GLFW; expose them as 0..1.
-    for (int a : {GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER})
-        s_PadAxes[a] = padLive ? std::clamp((s_PadAxes[a] + 1.0f) * 0.5f, 0.0f, 1.0f) : 0.0f;
-    ApplyStickDeadZone(s_PadAxes[GLFW_GAMEPAD_AXIS_LEFT_X], s_PadAxes[GLFW_GAMEPAD_AXIS_LEFT_Y]);
-    ApplyStickDeadZone(s_PadAxes[GLFW_GAMEPAD_AXIS_RIGHT_X], s_PadAxes[GLFW_GAMEPAD_AXIS_RIGHT_Y]);
 }
 
 void Input::SetIgnoreDevices(bool ignore) { s_IgnoreDevices = ignore; }
@@ -170,16 +134,3 @@ bool Input::IsMouseButtonReleased(int button) {
 double Input::GetMouseDeltaX() { return s_DeltaX; }
 double Input::GetMouseDeltaY() { return s_DeltaY; }
 double Input::GetScrollDeltaY() { return s_ScrollY; }
-
-bool Input::IsGamepadButtonDown(int button) {
-    return button >= 0 && button < kPadButtons && s_CurPad[button];
-}
-bool Input::IsGamepadButtonPressed(int button) {
-    return button >= 0 && button < kPadButtons && s_CurPad[button] && !s_PrevPad[button];
-}
-bool Input::IsGamepadButtonReleased(int button) {
-    return button >= 0 && button < kPadButtons && !s_CurPad[button] && s_PrevPad[button];
-}
-float Input::GetGamepadAxis(int axis) {
-    return axis >= 0 && axis < kPadAxes ? s_PadAxes[axis] : 0.0f;
-}

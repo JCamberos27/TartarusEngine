@@ -22,8 +22,6 @@ struct EditorSmokeAccess_Assets {
     static float& IconSize(EditorLayer& e) { return e.m_AssetIconSize; }
     static int ViewMode(EditorLayer& e) { return e.GetAssetViewMode(); }
     static std::string& Search(EditorLayer& e) { return e.m_AssetSearchFilter; }
-    static bool& FavoritesOnly(EditorLayer& e) { return e.m_AssetFavoritesOnly; }
-    static bool Favorite(EditorLayer& e, const std::string& key) { return e.IsAssetFavorite(key); }
     static const std::string& Renaming(EditorLayer& e) { return e.m_RenamingAssetKey; }
     static unsigned ModelThumb(EditorLayer& e, Model& m) { return e.ModelThumbnail(m); }
     static void ClearSelection(EditorLayer& e) { e.ClearAssetSelection(); }
@@ -33,8 +31,6 @@ struct EditorSmokeAccess_Assets {
     }
     static float& RefreshFlash(EditorLayer& e) { return e.m_AssetRefreshFlash; }
     static AssetLibraryIndex& Library(EditorLayer& e) { e.m_LibraryViewKey = (size_t)-1; return e.m_LibraryIndex; }
-    // A sound tile's decoded waveform (null until the worker's peaks are in); doesn't queue a decode itself.
-    static const std::vector<float>* Waveform(EditorLayer& e, const std::string& key) { return e.m_SoundWaveforms.Peek(key); }
     // The project asset index has landed (asks for a scan if none is in flight).
     static bool IndexReady(EditorLayer& e, AssetLibrary& a) {
         e.RefreshProjectAssetIndexIfNeeded(a);
@@ -83,20 +79,6 @@ void WritePng(const std::string& path, unsigned char r, unsigned char g, unsigne
         }
     PngWrite::ToFile(std::filesystem::path(path).u8string(), 16, 16, 4, px, 16 * 4);
 }
-// A half-second 440 Hz mono 16-bit tone at `amp` (0..1).
-void WriteToneWav(const std::string& path, float amp) {
-    const int rate = 48000, frames = rate / 2;
-    std::ofstream f(fs::u8path(path), std::ios::binary);
-    auto u32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), 4); };
-    auto u16 = [&](uint16_t v) { f.write(reinterpret_cast<const char*>(&v), 2); };
-    f.write("RIFF", 4); u32(36 + (uint32_t)frames * 2); f.write("WAVE", 4);
-    f.write("fmt ", 4); u32(16); u16(1); u16(1); u32((uint32_t)rate); u32((uint32_t)rate * 2); u16(2); u16(16);
-    f.write("data", 4); u32((uint32_t)frames * 2);
-    for (int i = 0; i < frames; ++i) {
-        const auto s = (int16_t)std::lround(amp * std::sin(6.2831853f * 440.0f * (float)i / (float)rate) * 32767.0f);
-        f.write(reinterpret_cast<const char*>(&s), 2);
-    }
-}
 // What the background-menu test creates: removed before it runs and after it (pass or fail), so a run
 // filtered to that test, or one that failed half-way, never leaves "New Material.mat" for the next run
 // to collide with (only the suite's last test deletes the whole scratch folder).
@@ -134,11 +116,10 @@ Steps EnsureScratch() {
             AX::Refresh(c.E);
         }),
         Until("the browser lists the scratch folders", [](Ctx& c) { return HasFolder(c, kFolder) && HasFolder(c, kSub) && HasFolder(c, kDeeper); }, 900),
-        Do("grid view, 64 px tiles, no search / favorites view / asset selection", [](Ctx& c) {
+        Do("grid view, 64 px tiles, no search / asset selection", [](Ctx& c) {
             EditorSettings::Get().AssetDetailsMode = false;
             AX::IconSize(c.E) = 64.0f;
             AX::Search(c.E).clear();
-            AX::FavoritesOnly(c.E) = false;
             AX::ClearSelection(c.E);
         }),
         // An undo refreshes the browser, and its "Assets refreshed" note wraps the toolbar for a moment. Cleared
@@ -562,7 +543,7 @@ void RegisterAssetsTests() {
     // ------------------------------------------------------------------ a tile's context menu
     {
         auto clip = std::make_shared<std::optional<std::string>>();
-        Add("assets: Edit Labels, favorites, Copy Path, Find References, Reimport, Place Instance", Cat({
+        Add("assets: Edit Labels, Copy Path, Find References, Reimport, Place Instance", Cat({
             {FreshScene(), Wait(2)},
             EnsureScratch(),
             {Navigate(kFolder), Wait(4), UntilListed("Smoke Cube.obj"), UntilListed("Smoke Prefab.prefab")},
@@ -588,21 +569,8 @@ void RegisterAssetsTests() {
              Do("search l:smokelabel", [](Ctx& c) { AX::Search(c.E) = "l:smokelabel"; }), Wait(4),
              Expect("l:smokelabel finds nothing", [](Ctx& c) { return AX::Cells(c.E).empty() ? std::string() : "listed:" + ListedNames(c); }),
              Do("clear the search", [](Ctx& c) { AX::Search(c.E).clear(); }), Wait(4)},
-            // Favorites: add, favorites-only view, remove.
-            TileMenu("Smoke Cube.obj", "Add to Favorites"),
-            {ExpectTrue("a favorite", [](Ctx& c) { return AX::Favorite(c.E, CellKey(c, "Smoke Cube.obj")); }),
-             Click(Icon(ICON_FA_STAR)), Wait(4),
-             ExpectTrue("favorites only", [](Ctx& c) { return AX::FavoritesOnly(c.E); }),
-             Expect("the cube is listed among the favorites", [](Ctx& c) {
-                 return CellIndex(c, "Smoke Cube.obj") >= 0 && CellIndex(c, "Smoke Tex.png") < 0 ? std::string() : "listed:" + ListedNames(c);
-             }),
-             Shot("favorites", {kAssets}),
-             Click(Icon(ICON_FA_STAR)), Wait(4),
-             ExpectTrue("all assets again", [](Ctx& c) { return !AX::FavoritesOnly(c.E); })},
-            TileMenu("Smoke Cube.obj", "Remove from Favorites"),
-            {ExpectTrue("not a favorite", [](Ctx& c) { return !AX::Favorite(c.E, CellKey(c, "Smoke Cube.obj")); }),
-             // Copy Path (the system clipboard is put back afterwards).
-             Do("keep the clipboard", [clip](Ctx&) { *clip = ClipboardTextOrEmpty(); })},
+            // Copy Path (the system clipboard is put back afterwards).
+            {Do("keep the clipboard", [clip](Ctx&) { *clip = ClipboardTextOrEmpty(); })},
             TileMenu("Smoke Cube.obj", "Copy Path"),
             {Expect("the path is on the clipboard", [](Ctx& c) {
                  const char* t = ImGui::GetClipboardText();
@@ -633,11 +601,10 @@ void RegisterAssetsTests() {
              ExpectTrue("the instance is still there", [](Ctx& c) { return ByName(c.W, "Smoke Prefab Root") != entt::null; }),
              Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(4),
              Until("the third undo removes the instance", [](Ctx& c) { return ByName(c.W, "Smoke Prefab Root") == entt::null; }, 60)},
-        }), [clip](Ctx& c) {
-            // Pass or fail: the clipboard as it was before Copy Path, all assets shown (not favorites only).
+        }), [clip](Ctx&) {
+            // Pass or fail: the clipboard as it was before Copy Path.
             if (*clip) ImGui::SetClipboardText((*clip)->c_str());
             clip->reset();
-            AX::FavoritesOnly(c.E) = false;
         });
     }
 
@@ -847,19 +814,6 @@ void RegisterAssetsTests() {
                  const int i = CellIndex(c, "Smoke Tex.png");
                  return i >= 0 && (AX::Cells(c.E)[(size_t)i].texture || AX::Cells(c.E)[(size_t)i].unloaded);
              }, 120),
-             // A sound's tile draws its waveform once the worker has decoded it (the UI thread never decodes).
-             Do("write a tone .wav", [](Ctx& c) { WriteToneWav(DirFile("Smoke Tone.wav"), 0.5f); AX::Refresh(c.E); }),
-             UntilListed("Smoke Tone.wav"), RevealTile("Smoke Tone.wav"),
-             Until("the sound's tile shows its waveform", [](Ctx& c) {
-                 const std::vector<float>* w = AX::Waveform(c.E, CellKey(c, "Smoke Tone.wav"));
-                 return w && w->size() == (size_t)AssetWaveformCache::kBuckets;
-             }, 600),
-             Expect("the waveform is the tone's envelope", [](Ctx& c) {
-                 const std::vector<float>& w = *AX::Waveform(c.E, CellKey(c, "Smoke Tone.wav"));
-                 const float lo = *std::min_element(w.begin(), w.end()), hi = *std::max_element(w.begin(), w.end());
-                 return lo > 0.45f && hi < 0.55f ? std::string()
-                                                 : "peaks " + std::to_string(lo) + " .. " + std::to_string(hi) + ", expected ~0.5";
-             }),
              WaitSeconds(0.5),
              Shot("thumbnails", {kAssets}),
              // An inspector per kind.
@@ -914,13 +868,7 @@ void RegisterAssetsTests() {
                  X::Deselect(c.E);
                  std::error_code ec; fs::remove(fs::u8path(g_Text), ec); fs::remove(fs::u8path(g_Text + ".meta"), ec);
              }), Wait(2)},
-        }), [](Ctx&) { // the tone isn't part of the scratch set: a filtered or failed run mustn't leave it behind
-            std::error_code ec;
-            for (const char* f : {"Smoke Tone.wav", "Smoke Tone.wav.meta"}) {
-                AtomicFile::NoteSelfWrite(fs::u8path(DirFile(f)));
-                fs::remove(fs::u8path(DirFile(f)), ec);
-            }
-        });
+        }));
     }
 
     // ------------------------------------------------------------------ Asset Library panel
@@ -998,7 +946,6 @@ void RegisterAssetsTests() {
         FreshScene(), Wait(2),
         Do("browser state back to normal", [](Ctx& c) {
             AX::Search(c.E).clear();
-            AX::FavoritesOnly(c.E) = false;
             X::ShowAnimator(c.E) = false;
         }),
         Navigate(""), Wait(4),

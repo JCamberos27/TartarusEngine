@@ -21,7 +21,7 @@ struct GrassDensityMap;
 // into two DrawArraysIndirect commands, so the CPU never reads anything back.
 // The same program (Grass.vert / .frag.glsl) draws the blades into the view's depth (after SSAO has copied the
 // pre-pass, so the blades leave no occlusion halos) and again lit under LEQUAL, so the lit pass shades each pixel
-// once, and TAA gets motion vectors for the wind.
+// once.
 // The blades cast into the sun's nearest kShadowCascades cascades (ShadowFrame::RenderSun: a cull and depth draw per
 // cascade), within kShadowDistance of the eye. TARTARUS_NO_GRASS=1 turns it off for a run (A/B measurements).
 class GrassRenderer {
@@ -109,7 +109,7 @@ private:
     // Each cull's areas and chunks go into a persistently mapped ring (written with a memcpy, bound as ranges); a span
     // is reused only kUploadSafeFrames frames later, so no fence and no buffer re-specification (each one drained
     // NVIDIA's threaded driver, three times a frame).
-    MappedRing m_Ring{8ull << 20, "GrassRenderer chunk ring"}; // ~0.4 MB a frame in the Forest (3 culls)
+    MappedRing m_Ring{8ull << 20}; // ~0.4 MB a frame in the Forest (3 culls)
     // Where the last cull's areas and chunks went (the draws read the same areas).
     struct BufferRange {
         unsigned Buffer = 0;

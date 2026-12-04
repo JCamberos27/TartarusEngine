@@ -22,7 +22,7 @@ enum class Arity {
 constexpr unsigned Bit(LaunchMode m) { return 1u << (unsigned)m; }
 constexpr unsigned kGuiModes = Bit(LaunchMode::Editor) | Bit(LaunchMode::SmokeTest) | Bit(LaunchMode::PerfBench) |
                                Bit(LaunchMode::EditorTests) | Bit(LaunchMode::EditorShot) |
-                               Bit(LaunchMode::BakeGI) | Bit(LaunchMode::GiTour);
+                               Bit(LaunchMode::BakeGI);
 constexpr unsigned kAnyMode = ~0u;
 
 using Apply = void (*)(LaunchOptions&, const std::string&);
@@ -55,48 +55,18 @@ const FlagDef kFlags[] = {
     {"--editor-shot", Arity::Required, "dir", true, LaunchMode::EditorShot, 0,
      [](LaunchOptions& o, const std::string& v) { o.editorShotDir = v; },
      "save PNGs of fixed editor views (on a copy of your prefs), then exit"},
-    {"--build", Arity::Optional, "outDir", true, LaunchMode::Build, 0,
-     [](LaunchOptions& o, const std::string& v) { o.buildOutArg = v; },
-     "File > Build without the UI; outDir overrides the Output Folder"},
     {"--unit-tests", Arity::Optional, "filter", true, LaunchMode::UnitTests, 0,
      [](LaunchOptions& o, const std::string& v) { o.unitTestsFilter = v; },
      "run the C++ unit tests (no window or GL); exit 1 on any failure"},
-    {"--model-report", Arity::Many, "folder|model", true, LaunchMode::ModelReport, 0,
-     [](LaunchOptions& o, const std::string& v) { o.inputs.push_back(v); },
-     "print each model's size, bounds and mesh count"},
-    {"--model-cache-check", Arity::Many, "scene.json|folder|model", true, LaunchMode::ModelCacheCheck, 0,
-     [](LaunchOptions& o, const std::string& v) { o.inputs.push_back(v); },
-     "import each model fresh and from the model cache; exit 1 unless they match"},
-    {"--model-nodes", Arity::Many, "folder|fbx", true, LaunchMode::ModelNodes, 0,
-     [](LaunchOptions& o, const std::string& v) { o.inputs.push_back(v); },
-     "print each FBX's node tree"},
-    {"--scene-bounds", Arity::Many, "scene.json|prefab dir", true, LaunchMode::SceneBounds, 0,
-     [](LaunchOptions& o, const std::string& v) { o.inputs.push_back(v); },
-     "write model bounds per scene/prefab as JSON (needs --out)"},
     {"--bake-impostors", Arity::Many, "scene.json", true, LaunchMode::BakeImpostors, 0,
      [](LaunchOptions& o, const std::string& v) { o.inputs.push_back(v); },
      "bake octahedral impostor atlases for the scene's matching LOD groups (needs --out)"},
-    {"--audio-test", Arity::Optional, "scene", true, LaunchMode::AudioTest, 0,
-     [](LaunchOptions& o, const std::string& v) { o.audioTestScene = v; },
-     "offline audio test: a scripted tour of a scene's reverb zones (default AudioLab)"},
     {"--bake-gi", Arity::Required, "scene.json", true, LaunchMode::BakeGI, 0,
      [](LaunchOptions& o, const std::string& v) { o.bakeGiScene = v; },
      "bake the scene's GI Volumes (bounce light per circuit) into their .gi files, then exit"},
     {"--bake-motion", Arity::Required, "file.mmconfig", true, LaunchMode::BakeMotion, 0,
      [](LaunchOptions& o, const std::string& v) { o.bakeMotionConfig = v; },
      "bake the motion matching pose stream and features from the mocap pack (TARTARUS_MM_SOURCE), then exit"},
-    {"--import-blood", Arity::Required, "dir", true, LaunchMode::ImportBlood, 0,
-     [](LaunchOptions& o, const std::string& v) { o.importDir = v; },
-     "convert a VolumetricBloodFX package into project/assets/Effects/Blood (git-ignored), then exit"},
-    {"--import-knife", Arity::Required, "dir", true, LaunchMode::ImportKnife, 0,
-     [](LaunchOptions& o, const std::string& v) { o.importDir = v; },
-     "convert the extracted Knife packs (Real Blood, PRO Effects) into project/assets/Effects/Knife (git-ignored), then exit"},
-    {"--crash-test", Arity::Required, "kind", true, LaunchMode::CrashTest, 0,
-     [](LaunchOptions& o, const std::string& v) { o.crashTestKind = v; },
-     "crash on purpose (av|overflow|abort|purecall|invalidparam|terminate) to check the crash handler"},
-    {"--gi-tour", Arity::Required, "tour.json", true, LaunchMode::GiTour, 0,
-     [](LaunchOptions& o, const std::string& v) { o.giTourFile = v; },
-     "walk the tour's waypoints and routes through its scene (hidden): PNGs, shadow slots, a luminance CSV (needs --out)"},
     {"--help", Arity::None, "", true, LaunchMode::Help, 0,
      [](LaunchOptions&, const std::string&) {},
      "this list"},
@@ -112,49 +82,21 @@ const FlagDef kFlags[] = {
      [](LaunchOptions& o, const std::string& v) { o.bakeGiDoors = v; },
      "the doors in the GI captures: as Play starts them (default), all open, all shut as authored, or the interior "
      "door leaves hidden (the rest shut)"},
-    {"--perf-sample", Arity::None, "", false, kNoMode, Bit(LaunchMode::PerfBench),
-     [](LaunchOptions& o, const std::string&) { o.perfSample = true; },
-     "add a sampling CPU profile of each phase"},
-    {"--gi-tour-view", Arity::Required, "full|gi|nogi", false, kNoMode, Bit(LaunchMode::GiTour),
-     [](LaunchOptions& o, const std::string& v) { o.giTourView = v; },
-     "what the tour's luminance rows measure: the game's lighting, the baked GI alone, or the GI Volumes off"},
     {"--perf-res", Arity::Required, "WxH", false, kNoMode,
-     Bit(LaunchMode::PerfBench) | Bit(LaunchMode::EditorShot) | Bit(LaunchMode::EditorTests) | Bit(LaunchMode::GiTour),
+     Bit(LaunchMode::PerfBench) | Bit(LaunchMode::EditorShot) | Bit(LaunchMode::EditorTests),
      [](LaunchOptions& o, const std::string& v) {
 #pragma warning(suppress : 4996)
          if (std::sscanf(v.c_str(), "%dx%d", &o.perfResW, &o.perfResH) != 2 || o.perfResW <= 0 || o.perfResH <= 0)
              o.perfResW = o.perfResH = -1; // reported after the parse
      },
      "window size, for repeatable runs"},
-    {"--smoke-shots", Arity::Required, "dir", false, kNoMode,
-     Bit(LaunchMode::SmokeTest) | Bit(LaunchMode::PerfBench),
-     [](LaunchOptions& o, const std::string& v) { o.smokeShotsDir = v; },
-     "save Scene-view PNGs of each scene"},
-    {"--editor-shot-default-layout", Arity::None, "", false, kNoMode, Bit(LaunchMode::EditorShot),
-     [](LaunchOptions& o, const std::string&) { o.editorShotDefaultLayout = true; },
-     "start from the default dock layout"},
-    {"--editor-shot-curves", Arity::None, "", false, kNoMode, Bit(LaunchMode::EditorShot),
-     [](LaunchOptions& o, const std::string&) { o.editorShotCurves = true; },
-     "capture the recoil curve widget alone"},
-    {"--editor-shot-ide", Arity::None, "", false, kNoMode, Bit(LaunchMode::EditorShot),
-     [](LaunchOptions& o, const std::string&) { o.editorShotIDE = true; },
-     "one Script IDE capture"},
     {"--out", Arity::Required, "dir", false, kNoMode,
-     Bit(LaunchMode::SceneBounds) | Bit(LaunchMode::BakeImpostors) | Bit(LaunchMode::BakeMotion) | Bit(LaunchMode::GiTour),
-     [](LaunchOptions& o, const std::string& v) { o.sceneBoundsOut = v; },
+     Bit(LaunchMode::BakeImpostors) | Bit(LaunchMode::BakeMotion),
+     [](LaunchOptions& o, const std::string& v) { o.outPath = v; },
      "output folder (bake-motion: the output files' path, without extension)"},
     {"--match", Arity::Required, "text", false, kNoMode, Bit(LaunchMode::BakeImpostors) | Bit(LaunchMode::BakeMotion),
      [](LaunchOptions& o, const std::string& v) { o.bakeMatch = v; },
      "bake the LOD groups whose LOD 0 draws a model path containing this (default Cedrus_Tree_mesh); bake-motion: only the takes whose name contains it"},
-    {"--report", Arity::Required, "file", false, kNoMode, Bit(LaunchMode::AudioTest),
-     [](LaunchOptions& o, const std::string& v) { o.audioTestReport = v; },
-     "write the report here"},
-    {"--crash-test-in-editor", Arity::Required, "kind", false, kNoMode, Bit(LaunchMode::Editor),
-     [](LaunchOptions& o, const std::string& v) { o.crashTestInEditor = v; },
-     "crash a few seconds into the editor with the scene dirty (tests the recovery save)"},
-    {"--crash-dialog", Arity::None, "", false, kNoMode, Bit(LaunchMode::CrashTest) | Bit(LaunchMode::Editor),
-     [](LaunchOptions& o, const std::string&) { o.crashDialog = true; },
-     "show the crash dialog on a crash test"},
     {"--restore-state", Arity::Required, "file", false, kNoMode, Bit(LaunchMode::Editor),
      [](LaunchOptions& o, const std::string& v) { o.restoreStateFile = v; },
      "Rebuild & Restart: pick up the scene, unsaved edits, selection and Play from this file"},
@@ -275,7 +217,7 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& out, std::string& 
         return false;
     }
 
-    // Loose words after a list mode (--scene-bounds a.json --out d b.json) are more of its inputs; anywhere else
+    // Loose words after a list mode (--bake-impostors a.json --out d b.json) are more of its inputs; anywhere else
     // (a file dragged onto the exe) they're ignored.
     const bool takesList = modeFlag && modeFlag->Takes == Arity::Many;
     for (const std::string& s : stray) {
@@ -288,19 +230,9 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& out, std::string& 
         error = "'--bake-gi-doors' takes start, open, shut or hidden";
         return false;
     }
-    if (o.giTourView != "full" && o.giTourView != "gi" && o.giTourView != "nogi") {
-        error = "'--gi-tour-view' takes full, gi or nogi";
-        return false;
-    }
-    if (o.mode == LaunchMode::GiTour && o.sceneBoundsOut.empty()) {
-        error = "'--gi-tour' needs '--out <dir>'";
-        return false;
-    }
-    o.smokeTestMode = o.mode == LaunchMode::SmokeTest || o.mode == LaunchMode::PerfBench || o.mode == LaunchMode::GiTour;
+    o.smokeTestMode = o.mode == LaunchMode::SmokeTest || o.mode == LaunchMode::PerfBench;
     o.perfBenchMode = o.mode == LaunchMode::PerfBench;
-    o.giTourMode = o.mode == LaunchMode::GiTour;
     o.editorTestsMode = o.mode == LaunchMode::EditorTests;
-    o.buildMode = o.mode == LaunchMode::Build;
 
     if (!o.projectDir.empty()) {
         std::error_code ec;

@@ -31,15 +31,13 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
     if (preset == SkyPreset::Custom || preset == SkyPreset::Count) return;
 
     // Start from Earth defaults, keeping where and how the scene looks at the sky: location,
-    // compass, clock behaviour, quality and the scene-scale settings aren't part of a "look".
+    // compass, quality and the scene-scale settings aren't part of a "look".
     const SkySettings keep = s;
     s = SkySettings{};
     s.TimeOfDayEnabled = keep.TimeOfDayEnabled;
     s.DayOfYear = keep.DayOfYear;
     s.LatitudeDegrees = keep.LatitudeDegrees;
     s.NorthOffsetDegrees = keep.NorthOffsetDegrees;
-    s.DayLengthMinutes = keep.DayLengthMinutes;
-    s.AnimateInEditor = keep.AnimateInEditor;
     s.AtmosphereTintsSun = keep.AtmosphereTintsSun;
     s.AerialPerspectiveScale = keep.AerialPerspectiveScale;
     s.SeaLevel = keep.SeaLevel;
@@ -55,7 +53,6 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.TimeOfDayHours = 11.5f;
         s.CloudCoverage = 0.12f;
         s.CloudType = 0.4f;
-        s.CirrusCoverage = 0.2f;
         s.MieScale = 0.7f;
         break;
     case SkyPreset::FairWeather:
@@ -66,7 +63,6 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.CloudCoverage = 0.62f;
         s.CloudType = 0.55f;
         s.CloudDensity = 1.15f;
-        s.CirrusCoverage = 0.4f;
         s.CloudWindSpeed = 16.0f;
         s.WindStrength = 1.3f;
         s.WindGustiness = 0.6f;
@@ -80,7 +76,6 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.CloudBaseMeters = 1100.0f;
         s.CloudThicknessMeters = 2200.0f;
         s.CloudAmbient = 1.3f;
-        s.CirrusCoverage = 0.0f;
         s.MieScale = 2.0f;
         s.CloudShadowStrength = 0.7f;
         break;
@@ -98,7 +93,6 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.WindGustSpeed = 9.0f;
         s.CloudWindShear = 1.5f;
         s.CloudAmbient = 0.8f;
-        s.CirrusCoverage = 0.0f;
         s.MieScale = 3.5f;
         s.CloudShadowStrength = 0.95f;
         break;
@@ -106,27 +100,23 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.TimeOfDayHours = hasSunset ? sunset - 0.9f : 18.0f;
         s.CloudCoverage = 0.38f;
         s.CloudType = 0.5f;
-        s.CirrusCoverage = 0.45f;
         s.MieScale = 1.4f;
         break;
     case SkyPreset::Sunset:
         s.TimeOfDayHours = hasSunset ? sunset - 0.12f : 19.0f;
         s.CloudCoverage = 0.42f;
         s.CloudType = 0.35f;
-        s.CirrusCoverage = 0.6f;
         s.MieScale = 1.8f;
         s.CloudForwardScattering = 0.85f;
         break;
     case SkyPreset::Twilight:
         s.TimeOfDayHours = hasSunset ? sunset + 0.55f : 20.0f;
         s.CloudCoverage = 0.3f;
-        s.CirrusCoverage = 0.5f;
         s.MieScale = 1.2f;
         break;
     case SkyPreset::Night: {
         s.TimeOfDayHours = 0.5f;
         s.CloudCoverage = 0.25f;
-        s.CirrusCoverage = 0.2f;
         // Full moon, high at midnight.
         const float base = TimeOfDay::MoonPhase(s.DayOfYear, s.TimeOfDayHours, 0.0f);
         s.MoonPhaseOffset = 0.5f - base - std::floor(0.5f - base);
@@ -141,7 +131,6 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.MieHeightKm = 2.0f;
         s.CloudCoverage = 0.25f;
         s.CloudType = 0.3f;
-        s.CirrusCoverage = 0.0f;
         s.GroundAlbedo = glm::vec3(0.35f, 0.32f, 0.28f);
         break;
     case SkyPreset::Alien:
@@ -154,7 +143,6 @@ void ApplySkyPreset(SkySettings& s, SkyPreset preset) {
         s.CloudCoverage = 0.5f;
         s.CloudType = 0.75f;
         s.CloudScale = 1.6f;
-        s.CirrusCoverage = 0.5f;
         s.MoonDiscScale = 4.0f;
         s.MoonBrightness = 0.01f;
         break;

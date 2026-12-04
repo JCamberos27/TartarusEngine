@@ -11,33 +11,6 @@
 
 struct MaterialAsset; // full definition in MaterialAsset.h; shared_ptr<MaterialAsset> is valid here
 
-// The first drag-and-drop component script. Its editable settings are intentionally data-only:
-// a Script asset attaches this component, and this runtime system applies its motion only while
-// playing. That gives the Inspector a familiar script workflow without requiring a compiler or
-// exposing native engine code to scene authors.
-// Registered via ComponentRegistry (#184) rather than hand-coded serializer/Inspector code.
-// Reflected fields are addressed by pointer-to-member (ComponentReflection.h), so the
-// std::string member is no problem. The
-// runtime-scratch tail is deliberately excluded from the reflected field list, same as it was
-// excluded from the old hand-written serializer.
-struct TransformControllerComponent {
-    // Informational only (the system never reads it): the .tescript this was dropped from. Empty
-    // when added from Add Component; no script ships, so a made-up default showed as missing.
-    std::string ScriptPath;
-    bool Enabled = true;
-    glm::vec3 RotationDegPerSec{0.0f};
-    glm::vec3 TranslationUnitsPerSec{0.0f};
-    float ScalePulseAmplitude = 0.0f; // fraction of the authored scale (0.2 = +/-20%)
-    float ScalePulseFrequencyHz = 0.5f;
-
-    // Runtime scratch, never serialized. Play -> Stop reloads the authored scene snapshot.
-    bool Initialized = false;
-    glm::vec3 BasePosition{0.0f};
-    glm::quat BaseRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    glm::vec3 BaseScale{1.0f};
-    float Elapsed = 0.0f;
-};
-
 // A door, drawer or lid the player opens and closes with Interact (E) while playing (Game/Openable.h). The motion is
 // worked out from the model's own bounds, with its front facing local +Z: a hinge runs along the matching edge, a
 // drawer slides out along +Z by most of its parent's depth. Moves this entity's own transform, so a part sits as a
@@ -65,10 +38,6 @@ struct OpenableComponent {
     bool StartOpen = false;
     float StartAjar = 0.0f;  // with StartOpen: how far it starts, 0..1 of Amount (0 = all the way); one Interact opens it fully
     bool SwingBack = false;  // a hinge or flap opens toward local -Z (its back face) instead: a front door whose inside is its back
-    // Audio assets, ';'-separated variants (one picked per play), played at the part. Empty = silent.
-    std::string OpenSound;  // as it starts to open (the knob turning, the hinge)
-    std::string CloseSound; // when it lands shut (the thud)
-    std::string LatchSound; // with it, the latch snapping home
 
     // Runtime, never serialized.
     bool Started = false;
@@ -101,8 +70,6 @@ struct LightSwitchComponent {
     bool StartOn = false;     // the circuit's state when Play starts (the first switch on it found decides)
     std::string Rocker;       // a child's name that tips over when it flips (empty = none)
     float RockerAngle = 14.0f; // degrees the rocker tips either way, about its local Z (across the plate)
-    std::string OnSound;      // ';'-separated audio variants
-    std::string OffSound;
 
     // Runtime, never serialized.
     bool Started = false;

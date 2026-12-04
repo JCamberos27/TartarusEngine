@@ -1,15 +1,9 @@
 #pragma once
 
-#include "Tests/GiTour.h"
 #include "Tests/PerfBench.h"
 
-#include <glm/glm.hpp>
-
 #include <cstddef>
-#include <cstdint>
-#include <fstream>
 #include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,10 +14,6 @@ class ClusterGrid;
 class DecalSystem;
 class EditorLayer;
 class Framebuffer;
-class GIVolumes;
-class HdrTarget;
-class LightGather;
-class ShadowFrame;
 class Window;
 class World;
 
@@ -41,24 +31,19 @@ struct SmokeContext {
     const bool& playing;
     const bool& playMaximized;
     const bool& playUsesPlayer;
-    const Camera& playerCamera;      // the camera Play runs through when playUsesPlayer, else playSceneCamera
-    const Camera& playSceneCamera;
+    const Camera& playerCamera;      // the camera Play runs through when playUsesPlayer
     std::function<void()> togglePlay;           // the F1 / toolbar entry
     std::function<void(bool)> setMaximized;     // the Game view over the editor panels
     std::function<void()> warmRenderResources;  // what the editor does at startup, before its first frame
-    LightGather* lightGather = nullptr;          // --gi-tour: the frame's shadow-slot holders, and its cuts (RequestSnap)
-    HdrTarget* sceneHdr = nullptr;              // --gi-tour: the Scene view's depth (the static-surface mask)
-    GIVolumes* giVolumes = nullptr;             // --gi-tour-view nogi: switched off for the run
-    const ShadowFrame* shadowFrame = nullptr;   // --gi-tour: what the local shadow maps redrew (tour_perf.csv)
 };
 
-// --smoke-test (audit #187), and --perf-bench / --smoke-shots, which ride on it. Deliberately driven from
+// --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
 // inside the normal render loop rather than a separate loop of its own, so it exercises the exact same per-frame path
 // (light gather, shadow passes, drawScene, editor.Draw/EndFrame) as an interactive session - the whole point of the
 // harness is catching a regression that path could introduce, not a hand-rolled approximation of it.
 //
 // main calls BeginFrame() near the top of each frame (loads the scene, runs its checks, starts its Play cycles), and
-// EndFrame() after the frame has presented (counts it, takes the shots, measures it, scores the scene and moves on).
+// EndFrame() after the frame has presented (counts it, measures it, scores the scene and moves on).
 class SmokeHarness {
 public:
     SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx);
@@ -74,70 +59,22 @@ public:
     bool Summary() const;
 
 private:
-    struct ShotCamera { std::string Name; glm::vec3 Position; float Yaw, Pitch; };
     struct Result { std::string scenePath; int frames; int newGlErrors; int newLogErrors;
                     int drawCalls; bool loadOk; bool pass; std::string cause; };
 
-    void MemSnapshot(const std::string& label) const;
     void LoadScene();
-    void PlayProbeCycle();
-    void ShotCameraFrame();
-    void CinematicFrame();
-    void PoseShotFrame();
     void PerfFrame();
-    void GiTourFrame();
-    void GiTourLights(int waypoint);
     void ScoreScene();
 
     const LaunchOptions& m_Opt;
     SmokeContext m_Ctx;
 
-    // --smoke-shots with TARTARUS_SHOT_CAMERAS="name:x,y,z,yaw,pitch;...": those Scene-view poses instead of the
-    // three fixed ones, each saved as <scene>_<name>.png after 30 frames on it (an asset gallery, a set dressing).
-    std::vector<ShotCamera> m_ShotCameras;
-    // TARTARUS_SHOT_START=<frames>: first capture frame (default 40); big packs need longer for their maps to decode.
-    int m_ShotCameraStart = 40;
-    static constexpr int kShotCameraSettle = 30;
     int m_FrameBudget = 100;
     // --perf-bench with TARTARUS_PERF_PLAYS=N: after the maximized Play phase, Stop and Play again (N Plays in all), each
     // measured as its own phase: a later Play in the same session (what it reuses) against the first.
     int m_PerfPlays = 1, m_PerfPlay = 1;
     bool m_PerfReplay = false; // stopped: Play again next frame
-    // TARTARUS_MEM_REPORT=<dir>: a memory snapshot (MemReport) before the first scene and after each one.
-    std::string m_MemReportDir;
-    // TARTARUS_OPEN_ALL=1: every door, drawer and lid shown open, to check each one's hinge.
-    bool m_OpenAll = false;
-    int m_LightsMode = -1; // TARTARUS_LIGHTS_ON: 1 every light circuit on, 0 as the switches start, unset untouched
-    std::string m_LightsOnly; // TARTARUS_LIGHTS_ONLY: these circuits on, every other off
-
     PerfBench m_Perf;
-
-    // --gi-tour (Tests/GiTour.h): the tour, its frames, where it is, and its outputs.
-    std::unique_ptr<GiTour::Tour> m_Tour;
-    std::vector<GiTour::Frame> m_TourFrames;
-    int m_TourAt = 0;                  // the timeline frame the last drawn frame showed
-    bool m_TourStarted = false, m_TourDone = false;
-    int m_TourSavedLightView = 0;      // the F-row light view to put back (EditorSettings; the harness never saves them)
-    std::unique_ptr<std::ofstream> m_TourCsv, m_TourLightsCsv;
-    std::string m_TourLastSegment;
-    std::uint64_t m_TourLastHash = 0;
-    std::vector<unsigned char> m_TourRgba;
-    std::vector<float> m_TourDepth;
-    GiTour::DepthStats m_TourDepthStats;
-    // tour_perf.csv (GI Phase 1 perf): per drawn frame, what the local shadow maps redrew (known at once) and the
-    // frame's GPU pass times (read back a few frames late, by profiler frame serial).
-    struct TourPerfRow {
-        unsigned Serial = 0;
-        int TourFrame = 0;
-        std::string Mode, Segment;
-        float WallMs = -1.0f;
-        int SpotLive = 0, SpotStatic = 0, SpotDynamic = 0, SpotWhole = 0;
-        int PointLive = 0, PointStaticFaces = 0, PointDynamicFaces = 0, PointKeptFaces = 0;
-        int CasterDraws = 0, StaticCasterDraws = 0;
-    };
-    std::unique_ptr<std::ofstream> m_TourPerfCsv;
-    std::vector<TourPerfRow> m_TourPerfPending;
-    void TourPerfFlush(bool all);
 
     std::vector<std::string> m_ScenePaths;
     std::vector<Result> m_Results;
@@ -160,10 +97,7 @@ private:
 
     // Across scenes, as the function-local statics they came from were.
     std::string m_SetupError;     // a harness setup failure (a bad camera path), charged to the first scene
-    bool m_Cinematic = false;     // TARTARUS_CINEMATIC: this run records the camera path (Tests/Cinematic.h)
-    std::uint64_t m_SunVerifyBefore[4] = {}; // smoke_min: GpuCull::SunTotals() when the G4-a check asked (passes, expected, missing, extra)
     bool m_ViewPlanted = false;   // smoke_min planted a bad view pref for the guard to undo
     std::string m_ViewNotLit;     // this scene drew a frame not Shaded and lit (HarnessView): what it was; fails the scene
-    int m_ShotHold = 0;           // frames the current capture has waited for decal textures to stream in
     int m_PerfHold = 0;           // --perf-bench: frames the edit phase has waited for the scene to stream in
 };

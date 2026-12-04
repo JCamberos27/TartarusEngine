@@ -52,8 +52,6 @@ MaterialPreviewRenderer::~MaterialPreviewRenderer() {
     if (m_ColorTex) glDeleteTextures(1, &m_ColorTex);
     if (m_DepthRBO) glDeleteRenderbuffers(1, &m_DepthRBO);
     if (m_FBO) glDeleteFramebuffers(1, &m_FBO);
-    if (m_BackdropTex) glDeleteTextures(1, &m_BackdropTex);
-    if (m_BackdropFBO) glDeleteFramebuffers(1, &m_BackdropFBO);
     if (m_OutTex) glDeleteTextures(1, &m_OutTex);
     if (m_OutFBO) glDeleteFramebuffers(1, &m_OutFBO);
     if (m_EmptyVAO) glDeleteVertexArrays(1, &m_EmptyVAO);
@@ -72,7 +70,7 @@ std::uint64_t MaterialPreviewRenderer::ContentKey(const MaterialAsset& m) {
     };
     const Material& mat = m.Mat;
     for (const auto* t : { &mat.AlbedoMap, &mat.NormalMap, &mat.MetallicRoughnessMap, &mat.MetallicMap,
-                           &mat.RoughnessMap, &mat.AOMap, &mat.EmissiveMap, &mat.ClearCoatMap,
+                           &mat.RoughnessMap, &mat.AOMap, &mat.EmissiveMap,
                            &mat.ThicknessMap, &mat.HeightMap, &mat.DetailAlbedoMap, &mat.DetailNormalMap })
         mixTex(*t);
     const int queue = (int)m.RenderQueue;
@@ -118,7 +116,6 @@ void MaterialPreviewRenderer::EnsureResources(int width, int height) {
         for (size_t i = 0; i < m_Shapes.size(); ++i)
             m_Shapes[i] = Model::CreatePrimitive(kKinds[i], std::string("<material preview ") + kKinds[i] + ">");
         glGenFramebuffers(1, &m_FBO);
-        glGenFramebuffers(1, &m_BackdropFBO);
         glGenFramebuffers(1, &m_OutFBO);
         glGenVertexArrays(1, &m_EmptyVAO);
     }
@@ -132,11 +129,9 @@ void MaterialPreviewRenderer::EnsureResources(int width, int height) {
     if (width == m_W && height == m_H && m_ColorTex) return;
     m_W = width;
     m_H = height;
-    m_BackdropChecker = -1;
 
     if (m_ColorTex) glDeleteTextures(1, &m_ColorTex);
     if (m_DepthRBO) glDeleteRenderbuffers(1, &m_DepthRBO);
-    if (m_BackdropTex) glDeleteTextures(1, &m_BackdropTex);
     if (m_OutTex) glDeleteTextures(1, &m_OutTex);
 
     // The output, at the requested size; everything is drawn at kSupersample x and filtered
@@ -162,23 +157,13 @@ void MaterialPreviewRenderer::EnsureResources(int width, int height) {
     glGenRenderbuffers(1, &m_DepthRBO);
     glBindRenderbuffer(GL_RENDERBUFFER, m_DepthRBO);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
-
-    // Mipped, like the scene's opaque-colour capture: frosted (rough) transmission samples blur.
-    // (glGenerateTextureMipmap after each backdrop draw allocates and fills the chain.)
-    glGenTextures(1, &m_BackdropTex);
-    glBindTexture(GL_TEXTURE_2D, m_BackdropTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-void MaterialPreviewRenderer::DrawBackdrop(bool checker, bool tonemap, int width, int height) {
+void MaterialPreviewRenderer::DrawBackdrop(bool checker, int width, int height) {
     m_Backdrop->Bind();
     m_Backdrop->SetInt("uChecker", checker ? 1 : 0);
-    m_Backdrop->SetInt("uTonemap", tonemap ? 1 : 0);
+    m_Backdrop->SetInt("uTonemap", 1);
     m_Backdrop->SetVec2("uSize", glm::vec2((float)width, (float)height));
     glBindVertexArray(m_EmptyVAO);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -258,21 +243,9 @@ unsigned int MaterialPreviewRenderer::Render(const std::shared_ptr<MaterialAsset
     glDepthMask(GL_TRUE);
     glViewport(0, 0, width, height);
 
-    const bool seeThrough = material->RenderQueue != MaterialAsset::Queue::Opaque || material->Mat.AlphaClip ||
-                            material->Mat.TransmissionStrength > 0.0f;
+    const bool seeThrough = material->RenderQueue != MaterialAsset::Queue::Opaque || material->Mat.AlphaClip;
 
-    // 1. Linear backdrop -> refraction source (only re-rendered when it would differ).
-    if (m_BackdropChecker != (seeThrough ? 1 : 0)) {
-        glBindFramebuffer(GL_FRAMEBUFFER, m_BackdropFBO);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_BackdropTex, 0);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-            DrawBackdrop(seeThrough, false, width, height);
-            glGenerateTextureMipmap(m_BackdropTex);
-            m_BackdropChecker = seeThrough ? 1 : 0;
-        }
-    }
-
-    // 2. Visible target: the tonemapped backdrop, then the shape.
+    // The tonemapped backdrop, then the shape.
     glBindFramebuffer(GL_FRAMEBUFFER, m_FBO);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_ColorTex, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_DepthRBO);
@@ -281,7 +254,7 @@ unsigned int MaterialPreviewRenderer::Render(const std::shared_ptr<MaterialAsset
         return 0;
     }
     glClear(GL_DEPTH_BUFFER_BIT);
-    DrawBackdrop(seeThrough, true, width, height);
+    DrawBackdrop(seeThrough, width, height);
 
     Model& model = *m_Shapes[(size_t)shapeIndex];
     const glm::vec3 bmin = model.BoundsMin(), bmax = model.BoundsMax();
@@ -335,7 +308,6 @@ unsigned int MaterialPreviewRenderer::Render(const std::shared_ptr<MaterialAsset
         p.SetInt("uObjectLayerBit", 0);
         p.SetInt("uClusterEnabled", 0);
         p.SetInt("uSSAOEnabled", 0);
-        p.SetInt("uFogMode", 0);
         p.SetInt("uVolOn", 0); // the material programs are shared with the scene, which may have left it on
         p.SetInt("uProbeCount", 0);
         p.SetInt("uShadowMap", 8);
@@ -345,7 +317,6 @@ unsigned int MaterialPreviewRenderer::Render(const std::shared_ptr<MaterialAsset
         p.SetInt("uIBLEnabled", m_Ibl->IsValid() ? 1 : 0);
         p.SetFloat("uIBLIntensity", 1.0f);
         p.SetFloat("uIBLSpecularMaxLod", (float)(IblProbe::kSpecularMips - 1));
-        p.SetInt("uOpaqueColor", 14);
         p.SetVec2("uScreenSize", glm::vec2((float)width, (float)height));
     };
     auto selectProgram = [&](const MaterialAsset* ma) -> Shader* {
@@ -373,8 +344,6 @@ unsigned int MaterialPreviewRenderer::Render(const std::shared_ptr<MaterialAsset
     glBindTexture(GL_TEXTURE_CUBE_MAP, m_Ibl->SpecularMap() ? m_Ibl->SpecularMap() : DefaultTextures::BlackCube());
     glActiveTexture(GL_TEXTURE0 + 13);
     glBindTexture(GL_TEXTURE_2D, m_Ibl->BrdfLut() ? m_Ibl->BrdfLut() : DefaultTextures::Black());
-    glActiveTexture(GL_TEXTURE0 + 14);
-    glBindTexture(GL_TEXTURE_2D, m_BackdropTex);
     glActiveTexture(GL_TEXTURE0 + 15);
     glBindTexture(GL_TEXTURE_2D, DefaultTextures::White());
     glActiveTexture(GL_TEXTURE0 + 30); // physical sky: aerial perspective (off here)

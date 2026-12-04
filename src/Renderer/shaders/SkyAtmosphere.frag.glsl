@@ -1,5 +1,5 @@
 #version 460 core
-// The physical sky's full-screen pass (drawn first, behind the scene, like the gradient sky):
+// The physical sky's full-screen pass (drawn first, behind the scene):
 // sky-view LUT radiance for the sun and the moon, the sun disc with limb darkening, the moon
 // with its phase, stars and the Milky Way at night, all behind the volumetric clouds.
 #define ATMOSPHERE_LUTS
@@ -269,7 +269,7 @@ void main() {
     // A whisper of noise breaks up 8-bit banding in the smooth gradients after tonemapping.
     float n = InterleavedGradientNoise(gl_FragCoord.xy, uFrame) - 0.5;
     L *= 1.0 + n * 0.012;
-    // Capped well below half-float max: see SkyHdri.frag - bloom sums texels. Scaled as a whole
+    // Capped well below half-float max: bloom sums texels. Scaled as a whole
     // so a bright coloured source keeps its hue.
     FragColor = vec4(L * min(1.0, 1000.0 / max(max(L.r, L.g), max(L.b, 1e-6))), 1.0);
 }

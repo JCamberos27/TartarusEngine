@@ -38,16 +38,9 @@ public:
     // outside the registry (LightGather's shadow slots) drop what they hold when it changes - entity ids are reused.
     std::uint64_t SceneLoads = 0;
 
-    // The scene's render/post settings (sky, exposure, AA, SSAO, bloom, grading, DoF, wetness, fog,
-    // volumetrics, shadows): SceneRenderSettings.h.
+    // The scene's render/post settings (sky, exposure, MSAA, SSAO, bloom, grading, volumetrics, shadows):
+    // SceneRenderSettings.h.
     SceneRenderSettings Render;
-    using SkySource = SceneRenderSettings::SkySource;
-    using HdriSunMode = SceneRenderSettings::HdriSunMode;
-    using AntiAliasingMode = SceneRenderSettings::AntiAliasingMode;
-    static constexpr int kTaaMsaaSamples = SceneRenderSettings::kTaaMsaaSamples;
-    static AntiAliasingMode LegacyAntiAliasing(int msaaSamples, bool fxaa) {
-        return SceneRenderSettings::LegacyAntiAliasing(msaaSamples, fxaa);
-    }
 
     // Creates a level-geometry entity: a fresh (unshared) cube-primitive Model tinted `color`,
     // a Collider, and LevelGeometryTag. `size` becomes the entity's Transform Scale, matching
@@ -187,12 +180,6 @@ public:
     // gizmos, editor raycasts) — reading TransformComponent directly misplaces any child entity.
     TransformComponent WorldSpaceTransform(entt::entity entity) const;
 
-    // #150 — Unity's tag queries, for game code (the game module gets this World directly).
-    // Tags are TagComponent::Tag ("Untagged" when absent); inactive entities are skipped, like
-    // GameObject.FindWithTag. Exact, case-sensitive match.
-    bool CompareTag(entt::entity entity, const std::string& tag) const;
-    entt::entity FindWithTag(const std::string& tag) const;                // entt::null if none
-    std::vector<entt::entity> FindAllWithTag(const std::string& tag) const;
     // #114 — the inverse: write a WORLD-space position + rotation into the entity's (local)
     // TransformComponent, converting through its parent's world matrix. Scale is left untouched.
     void SetWorldPose(entt::entity entity, const glm::vec3& worldPosition, const glm::quat& worldRotation);

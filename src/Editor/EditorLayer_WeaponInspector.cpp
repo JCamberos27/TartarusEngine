@@ -13,10 +13,8 @@
 #include "EditorPropertyRows.h"
 #include "EditorUIHelpers.h"
 #include "EditorUIPrimitives.h"
-#include "EditorSound.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
-#include "CurveEditor.h"
 #include "Camera.h"
 #include "RecoilAssetEditor.h"
 #include "FirstPersonAdsCarry.h"
@@ -102,35 +100,35 @@ void SortUnique(std::vector<std::string>& v) {
     v.erase(std::unique(v.begin(), v.end()), v.end());
 }
 
-template<class VectorCurve>
-void BindVectorCurve(CurveEditor::AssetScope& scope,const VectorCurve& c,const std::string& pointer,const std::string& title,bool seconds=false) {
-    CurveEditor::Options options;options.TimeInSeconds=seconds;
-    scope.Bind(c.X,pointer+"/x",title+" / X",options);scope.Bind(c.Y,pointer+"/y",title+" / Y",options);scope.Bind(c.Z,pointer+"/z",title+" / Z",options);
-}
-void BindRecoilData(CurveEditor::AssetScope& scope,const RecoilAnimData& d,const std::string& root) {
-    BindVectorCurve(scope,d.SemiRotCurve,root+"/recoilCurves/semiRotCurve","Semi rotation",true);
-    BindVectorCurve(scope,d.SemiLocCurve,root+"/recoilCurves/semiLocCurve","Semi position",true);
-    BindVectorCurve(scope,d.AutoRotCurve,root+"/recoilCurves/autoRotCurve","Auto rotation",true);
-    BindVectorCurve(scope,d.AutoLocCurve,root+"/recoilCurves/autoLocCurve","Auto position",true);
-}
-void BindProceduralCurves(CurveEditor::AssetScope& scope,const WeaponProceduralSettings& p) {
-    scope.Bind(p.Aim.Blend,"/procedural/aim/blend","Aim blend");
-    BindRecoilData(scope,p.Recoil.Unity,"/procedural/recoil/recoilAnimData");
-    BindVectorCurve(scope,p.Breath.Position,"/procedural/breath/position","Breathing position");
-    scope.Bind(p.Breath.Pitch,"/procedural/breath/pitch","Breathing pitch");
-}
-
-// A curve row: the label above a full-width curve editor.
+// A curve row: the label above the curve's keys as plain (time, value) rows; tangents are
+// recomputed after an edit. Reset puts the default curve back.
 void CurveRow(PropertyRows& r, const char* label, const char* id, Curve& c, const Curve& def, const char* fmt,
               float presetAmp, const char* tip) {
+    (void)presetAmp;
+    ImGui::PushID(id);
     ImGui::TextUnformatted(label);
     if (tip && ImGui::IsItemHovered()) EditorUI::SetTooltip("%s", tip);
-    CurveEditor::Options o;
-    o.ValueFormat = fmt;
-    o.PresetAmplitude = presetAmp;
-    o.Default = &def;
-    o.Title = label;
-    if (CurveEditor::Draw(id, c, ImVec2(0.0f, ImGui::GetFontSize() * 5.0f), o)) r.MarkChanged();
+    ImGui::SameLine();
+    bool changed = false;
+    if (SecondaryButton("Reset")) { c = def; changed = true; }
+    int remove = -1;
+    for (int k = 0; k < (int)c.Keys.size(); ++k) {
+        ImGui::PushID(k);
+        float tv[2] = {c.Keys[k].Time, c.Keys[k].Value};
+        ImGui::SetNextItemWidth(-FLT_MIN - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+        if (ImGui::DragFloat2("##key", tv, 0.001f, 0.0f, 0.0f, fmt)) {
+            c.Keys[k].Time = std::max(tv[0], 0.0f);
+            c.Keys[k].Value = tv[1];
+            changed = true;
+        }
+        ImGui::SameLine();
+        if (DangerIconButton(ICON_FA_XMARK, "Remove this key", ImVec2(ImGui::GetFrameHeight(), 0.0f))) remove = k;
+        ImGui::PopID();
+    }
+    if (remove >= 0) { c.Keys.erase(c.Keys.begin() + remove); changed = true; }
+    if (SecondaryButton(ICON_FA_PLUS " Key")) { c.AddKey(c.Keys.empty() ? 0.0f : c.EndTime() + 0.05f); changed = true; }
+    if (changed) { c.Sort(); c.AutoTangents(); r.MarkChanged(); }
+    ImGui::PopID();
 }
 
 bool Tree(const char* label, bool defaultOpen = false) {
@@ -423,11 +421,9 @@ void DrawSourceSway(PropertyRows& r, WeaponSwaySettings& w, const WeaponContext&
         }
         bool usePreset;
         {
-            EditorSoundEvents::ScopedClickSilence quiet; // PresetApply instead of the click
             usePreset=ActionButton("Use Shooter Preset","Restore the exact preset from SwayModifierSettings.cs.");
         }
         if (usePreset) {
-            EditorSound::Play(EditorSound::Event::PresetApply,EditorSound::LastItemScreenX());
             v=aim?SwaySpringSettings::ShooterAimPreset():SwaySpringSettings::ShooterMovePreset(); r.MarkChanged();
         }
         ImGui::PopID(); ImGui::TreePop();
@@ -636,12 +632,10 @@ void DrawIK(PropertyRows& r, WeaponIKSettings& k, WeaponContext& ctx) {
     r.Vec3("Left Rotation", k.LeftHandRotation, 0.1f, "%.2f", "Degrees (pitch, yaw, roll) the left hand turns on the gun.", "PYR");
     bool resetHands;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // ResetDefault instead of the click
         resetHands = ActionButton(ICON_FA_ROTATE_LEFT "  Reset Hand Offsets", "Set both hands' position and rotation offsets back to zero (as authored)", false,
                                   ImVec2(-FLT_MIN, 0.0f));
     }
     if (resetHands) {
-        EditorSound::Play(EditorSound::Event::ResetDefault);
         k.RightHandPosition = k.RightHandRotation = k.LeftHandPosition = k.LeftHandRotation = glm::vec3(0.0f);
         r.MarkChanged();
     }
@@ -699,33 +693,7 @@ void DrawBarrel(PropertyRows& r, FirstPersonAnimationSet& s, const FirstPersonBa
         }
     }
 
-    if(s.HasLegacyGameplay) {
-        r.Heading("Zeroing");
-        r.Float("Zero Distance", g.ZeroDistance, 0.5f, 0.0f, 500.0f, "%.0f m",
-                "Rounds and the laser cross the sight line this far out: dead on the front post there, a little low closer, a little high past it. 0 = straight down the bore.");
-        if (g.HasSightLine) {
-            r.Value("Sight Line", "saved", ("Origin " + vec(g.SightOrigin, 4) + "\nDirection " + vec(g.SightDirection, 5)).c_str());
-            if (ActionButton(ICON_FA_ROTATE "  Re-measure Sight Line",
-                             "Forget the saved sight line: Play measures it again the next time the sights settle (aim, stand still, don't fire)",
-                             false, ImVec2(-FLT_MIN, 0.0f))) {
-                g.HasSightLine = false;
-                r.MarkChanged();
-            }
-        } else if (report && report->SightMeasured) {
-            r.Value("Sight Line", "measured, not saved", ("Origin " + vec(report->SightOrigin, 4) + "\nDirection " + vec(report->SightDirection, 5)).c_str());
-            if (ActionButton(ICON_FA_FLOPPY_DISK "  Save Measured Sight Line", "Keep what Play measured, so the zero is right from the first shot",
-                             false, ImVec2(-FLT_MIN, 0.0f))) {
-                g.HasSightLine = true;
-                g.SightOrigin = report->SightOrigin;
-                g.SightDirection = report->SightDirection;
-                r.MarkChanged();
-            }
-        } else {
-            r.Value("Sight Line", "not measured",
-                    "In Play, aim and hold still for about two seconds without firing: the sight line is measured, and Save appears here.");
-        }
-
-    } else {
+    {
         ImGui::TextWrapped("Edit zero distance and the sight line on the weapon prefab's WeaponDefinition.");
         if(report && report->SightMeasured) {
             r.Value("Measured Sight Origin",vec(report->SightOrigin,4).c_str());
@@ -764,7 +732,6 @@ void DrawBarrel(PropertyRows& r, FirstPersonAnimationSet& s, const FirstPersonBa
         // deactivation: save once nothing is being dragged any more.
         static bool s_ColorPending = false;
         if (ImGui::ColorEdit3("##laser", &l.Color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs)) s_ColorPending = true;
-        EditorUI::ColorPickerSound("##laser");
         if (s_ColorPending && !ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             s_ColorPending = false;
             r.MarkChanged();
@@ -810,7 +777,6 @@ void EditorLayer::DrawRecoilAssetEditor(const std::string& path) {
     ImGui::SameLine();
     bool duplicate;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // Duplicate / Blocked instead of the click
         duplicate = EditorUIPrimitives::SecondaryButton("Duplicate");
     }
     if (duplicate) {
@@ -819,19 +785,15 @@ void EditorLayer::DrawRecoilAssetEditor(const std::string& path) {
         for (int n = 1; fs::exists(target, ec); ++n)
             target = base.parent_path() / (base.stem().u8string() + " Copy " + std::to_string(n) + ".recoil");
         if (cache.Asset.SaveFile(target.u8string())) {
-            EditorSound::Play(EditorSound::Event::Duplicate);
             AssetDatabase::EnsureGuid(target.u8string());
             InvalidateAnimationListing();
-        } else { EditorSound::Play(EditorSound::Event::Blocked); Log::Error("Could not duplicate recoil profile."); }
+        } else { Log::Error("Could not duplicate recoil profile."); }
     }
     bool changed = false;
     PropertyRows rows(150.0f * m_UIScale, changed);
     rows.Note("Shared recoil data. Changes save immediately and apply live to referencing weapons. Motion drives the gun bone before arm IK.");
     static float rpm = 600.0f;
     ImGui::DragFloat("Preview RPM", &rpm, 1.0f, 30.0f, 1800.0f);
-    CurveEditor::AssetScope curves(path,cache.Json,[](const std::string& text,std::string& error){RecoilAsset a;return RecoilAsset::FromJsonString(text,a,&error);},
-        [this](const std::string& label){m_GlobalUndoLabel=label;});
-    BindRecoilData(curves,cache.Asset.Data.Unity,"/recoil");
     DrawRecoil(rows, cache.Asset.Data, rpm, true);
     if (changed) {
         if (cache.Asset.SaveFile(path)) {
@@ -861,21 +823,16 @@ void EditorLayer::DrawCameraShakeAssetEditor(const std::string& path) {
     ImGui::SameLine(); ImGui::BeginDisabled(m_RedoStack.empty()); if(EditorUIPrimitives::SecondaryButton("Redo")) m_RequestGlobalRedo=true; ImGui::EndDisabled();
     ImGui::SameLine();
     bool duplicate;
-    { EditorSoundEvents::ScopedClickSilence quiet; duplicate=EditorUIPrimitives::SecondaryButton("Duplicate"); } // Duplicate / Blocked instead
+    duplicate=EditorUIPrimitives::SecondaryButton("Duplicate");
     if(duplicate) {
         const auto base=fs::u8path(path);
         auto target=base.parent_path()/(base.stem().u8string()+" Copy.camerashake");
         for(int n=1;fs::exists(target,ec);++n) target=base.parent_path()/(base.stem().u8string()+" Copy "+std::to_string(n)+".camerashake");
-        if(cache.Asset.SaveFile(target.u8string())) { EditorSound::Play(EditorSound::Event::Duplicate); AssetDatabase::EnsureGuid(target.u8string()); InvalidateAnimationListing(); }
-        else EditorSound::Play(EditorSound::Event::Blocked);
+        if(cache.Asset.SaveFile(target.u8string())) { AssetDatabase::EnsureGuid(target.u8string()); InvalidateAnimationListing(); }
     }
     bool changed=false;
     PropertyRows r(150*m_UIScale,changed);
     auto& s=cache.Asset;
-    CurveEditor::AssetScope curves(path,cache.Saved,[](const std::string& text,std::string& error){CameraShakeAsset a;return CameraShakeAsset::FromJsonString(text,a,&error);},
-        [this](const std::string& label){m_GlobalUndoLabel=label;});
-    const char* channelTitles[]={"Pitch (deg)","Yaw (deg)","Roll (deg)","Right (m)","Up (m)","Back (m)"};
-    for(int c=0;c<6;++c)curves.Bind(c<3?s.Rotation[c]:s.Position[c-3],std::string(c<3?"/rotationCurves/":"/positionCurves/")+std::to_string(c%3),channelTitles[c]);
     r.Note("Authored firing camera motion. Each shot samples rotation and location scalars independently per axis and keeps them throughout playback. Overlapping shots add together.");
     r.Float("Duration",s.Duration,.005f,.001f,10,"%.3f s","Seconds per shot, including fade-out.");
     r.Float("ADS Scale",s.AdsScale,.01f,0,2,"x%.2f","Shake strength for shots fired while aiming.");
@@ -974,9 +931,8 @@ fs::path FreeSiblingPath(const std::string& weaponPath, const char* ext) {
 
 // The "Copy Settings From..." popup body: section checkboxes, then one row per other weapon. True once a weapon was copied.
 bool DrawCopySettingsFrom(FirstPersonAnimationSet& s, const std::string& path, const std::vector<std::string>& listing) {
-    static bool s_copyGameplay = true, s_copyAds = true, s_copyBarrel = true, s_copyRecoil = true, s_copyMovement = true, s_copyIK = false;
+    static bool s_copyAds = true, s_copyBarrel = true, s_copyRecoil = true, s_copyMovement = true, s_copyIK = false;
     ImGui::TextDisabled("Sections to copy");
-    if(s.HasLegacyGameplay) ImGui::Checkbox("Legacy gameplay (magazine, fire rate, impacts)", &s_copyGameplay);
     ImGui::Checkbox("Aim-down-sights", &s_copyAds);
     ImGui::Checkbox("Barrel and laser", &s_copyBarrel);
     ImGui::Checkbox("Recoil", &s_copyRecoil);
@@ -992,7 +948,6 @@ bool DrawCopySettingsFrom(FirstPersonAnimationSet& s, const std::string& path, c
             Log::Warn("Copy Settings: couldn't read '" + other + "': " + err);
             continue;
         }
-        if (s.HasLegacyGameplay && from.HasLegacyGameplay && s_copyGameplay) s.Gameplay = from.Gameplay;
         if (s_copyAds) s.Ads = from.Ads;
         if (s_copyBarrel) { s.Muzzle = from.Muzzle; s.Laser = from.Laser; }
         WeaponProceduralSettings merged = from.Procedural;
@@ -1059,36 +1014,6 @@ void DrawWeaponStatus(const FirstPersonAnimationSet& s, const WeaponContext& ctx
     if (ctx.Arms) wi.HasArmsBone = [arms = ctx.Arms](const std::string& b) { return arms->NodeIndex(b) >= 0; };
     ImGui::Spacing();
     SetupChecksUI::Draw(FirstPersonWeaponValidate(wi), "Setup: everything the driver needs is there", "##weaponsetup");
-}
-
-void DrawLegacyGameplay(PropertyRows& r, FirstPersonWeaponGameplay& g) {
-    r.Int("Magazine", g.Magazine, 1, 1000, "Rounds per magazine.");
-    r.Float("Rounds / Minute", g.RoundsPerMinute, 5.0f, 60.0f, 2000.0f, "%.0f", "Full-auto cadence.");
-    r.Check("Full-Auto", g.AllowFullAuto, "Off for a semi-only weapon: the fire-mode key then does nothing.");
-    float burstRounds = (float)g.BurstRounds;
-    if (r.Float("Burst Rounds", burstRounds, 1.0f, 0.0f, 32.0f, "%.0f", "0 or 1 = semi; higher values schedule a burst in semi mode. Release interrupts the burst."))
-        g.BurstRounds = (int)std::round(burstRounds);
-    r.Float("Reload Hold", g.ReloadHoldSeconds, 0.01f, 0.05f, 2.0f, "%.2f s", "R held this long checks the magazine instead of reloading.");
-    glm::vec2 fidget(g.RegripMin, g.RegripMax);
-    if (r.Range("Fidget After", fidget, 0.1f, "%.1f s", "Seconds of settled idle before the fidget plays (random between min and max)."))
-        g.RegripMin = std::max(0.0f, fidget.x), g.RegripMax = std::max(g.RegripMin, fidget.y);
-    bool perRound = g.Reload == FirstPersonWeaponGameplay::ReloadMode::PerRound;
-    if (r.Check("Per-Round Reload", perRound,
-                "A tube loaded a round at a time: each LoadRound event adds one, the load state loops until LastRound,\n"
-                "and pulling the trigger (StopReload) finishes the round in hand and stops. Off: Refill fills the magazine."))
-        g.Reload = perRound ? FirstPersonWeaponGameplay::ReloadMode::PerRound : FirstPersonWeaponGameplay::ReloadMode::Magazine;
-    r.Check("Cycle After Shot", g.CycleAfterShot,
-            "A pump or bolt: after each round the Cycle trigger plays the state tagged Cycling, and the gun can't fire until it has.");
-    if (g.CycleAfterShot)
-        r.Float("Cycle Delay", g.CycleDelay, 0.01f, 0.0f, 2.0f, "%.2f s", "Seconds after the shot before the action is worked.");
-    r.Heading("Pellets");
-    r.Int("Pellets", g.Pellets, 1, 64, "Rays per round: 1 for a rifle, a shotgun's pellet count (00 buckshot: 8-9).");
-    r.Float("Spread (Hip)", g.SpreadHip, 0.05f, 0.0f, 45.0f, "%.2f deg", "Half angle of the cone the pellets leave in, sights down.");
-    r.Float("Spread (ADS)", g.SpreadAds, 0.05f, 0.0f, 45.0f, "%.2f deg", "... and with the sights up.");
-    r.Heading("Impacts");
-    r.Float("Impulse", g.ImpactImpulse, 0.1f, 0.0f, 100.0f, "%.1f N*s",
-            "How hard each round shoves the physics body it hits, at the hit point (0 = no push); a shotgun's pellets share it.");
-    r.Float("Max Speed", g.ImpactMaxSpeed, 0.1f, 0.0f, 50.0f, "%.1f m/s", "Caps the velocity one round can add, so light props fly without rocketing off.");
 }
 
 // Sets Mount Rotation / Offset from the socket and the weapon root on the first frame of the default state's clips
@@ -1162,7 +1087,6 @@ void DrawRecoilSection(PropertyRows& r, FirstPersonAnimationSet& s, const std::s
     const bool extracting = s.RecoilProfile.empty();
     bool makeRecoil;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // Create / Duplicate / Blocked instead of the click
         makeRecoil = EditorUIPrimitives::SecondaryButton(extracting ? "Extract Recoil Asset" : "Duplicate Recoil Asset");
     }
     if (makeRecoil) {
@@ -1170,7 +1094,6 @@ void DrawRecoilSection(PropertyRows& r, FirstPersonAnimationSet& s, const std::s
         RecoilAsset asset;
         asset.Data = s.Procedural.Recoil;
         const bool saved = asset.SaveFile(target.u8string());
-        EditorSound::Play(!saved ? EditorSound::Event::Blocked : extracting ? EditorSound::Event::Create : EditorSound::Event::Duplicate);
         if (saved) {
             AssetDatabase::EnsureGuid(target.u8string());
             s.RecoilProfile = ProjectPaths::Relativize(target.u8string());
@@ -1238,11 +1161,10 @@ void DrawCameraSection(PropertyRows& r, FirstPersonAnimationSet& s, const Weapon
         } else Log::Error(why);
     }
     bool createShake;
-    { EditorSoundEvents::ScopedClickSilence quiet; createShake=EditorUIPrimitives::SecondaryButton("Create Firing Shake"); } // Create / Blocked instead
+    createShake=EditorUIPrimitives::SecondaryButton("Create Firing Shake");
     if(createShake) {
         const fs::path target=FreeSiblingPath(path,".camerashake");
         const bool saved=CameraShakeAsset{}.SaveFile(target.u8string());
-        EditorSound::Play(saved?EditorSound::Event::Create:EditorSound::Event::Blocked);
         if(saved) {
             AssetDatabase::EnsureGuid(target.u8string());
             s.CameraShakeProfile=ProjectPaths::Relativize(target.u8string());
@@ -1304,9 +1226,6 @@ void EditorLayer::DrawWeaponDefinitionEditor(const std::string& path) {
         }
     }
     const std::string name = fs::u8path(path).stem().u8string();
-    CurveEditor::AssetScope curves(path,cache.Json,[](const std::string& text,std::string& error){FirstPersonAnimationSet a;return FirstPersonAnimationSet::FromJsonString(text,a,&error);},
-        [this](const std::string& label){m_GlobalUndoLabel=label;});
-    BindProceduralCurves(curves,s.Procedural);
 
     // --- overview card -------------------------------------------------------------------------
     EditorUIPrimitives::SectionHeader(ICON_FA_CROSSHAIRS "  Weapon Definition");
@@ -1403,7 +1322,6 @@ void EditorLayer::DrawWeaponDefinitionEditor(const std::string& path) {
     bool changed = false;
     PropertyRows r(150.0f * m_UIScale, changed);
     std::string openProfile;
-    FirstPersonWeaponGameplay& g = s.Gameplay;
 
     char summary[128];
     std::snprintf(summary, sizeof summary, "%s", s.Controller.empty() ? "v1 clips" : fs::u8path(s.Controller).filename().u8string().c_str());
@@ -1427,10 +1345,7 @@ void EditorLayer::DrawWeaponDefinitionEditor(const std::string& path) {
     std::snprintf(summary, sizeof summary, "zoom %.2fx", s.Ads.Zoom);
     if (r.Section(ICON_FA_BULLSEYE, "Aim-Down-Sights", summary, true)) DrawAds(r, s, ctx, path);
 
-    std::snprintf(summary, sizeof summary, "%d rounds, %.0f rpm", g.Magazine, g.RoundsPerMinute);
-    if (s.HasLegacyGameplay && r.Section(ICON_FA_GUN, "Legacy Gameplay", summary, false)) DrawLegacyGameplay(r, g);
-
-    if(!s.HasLegacyGameplay) ImGui::TextWrapped("Weapon stats and damage are authored on the prefab root's Weapon Definition.");
+    ImGui::TextWrapped("Weapon stats and damage are authored on the prefab root's Weapon Definition.");
     const FirstPersonBarrelReport* barrel = FindBarrelReport(path);
     std::snprintf(summary, sizeof summary, "%s, %s", s.Muzzle.Auto ? "auto muzzle" : "set muzzle", s.Laser.Enabled ? "laser" : "no laser");
     if (r.Section(ICON_FA_LOCATION_CROSSHAIRS, "Barrel & Laser", summary, true)) DrawBarrel(r, s, barrel);

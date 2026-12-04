@@ -27,7 +27,7 @@ void PointShadowMap::Configure(int resolution, int cubes) {
     d.borderClamp = false;
     d.liveName = "PointShadowMap (live)";
     d.staticName = "PointShadowMap (static cache)";
-    m_Target.Create(d, this);
+    m_Target.Create(d);
 
     if (!m_Target.Fbo() || !m_Target.Texture())
         Log::Error("PointShadowMap: failed to create depth cube array (" + std::to_string(resolution) + ")");

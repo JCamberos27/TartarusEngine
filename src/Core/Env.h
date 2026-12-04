@@ -5,7 +5,7 @@
 // Every environment variable the engine reads, in one table: its name, what kind of value it takes and what it does.
 // `--help` prints the table. Read them through Env:: (never getenv/_dupenv_s directly) so a new switch shows up here.
 //
-// Reads are live (the environment can change under a unit test that sets TARTARUS_MUTE), so a hot path keeps its own
+// Reads are live (the environment can change under a unit test), so a hot path keeps its own
 // `static const` copy, as it always has.
 //
 // Flags are on when the variable is set to anything but "" or "0".
@@ -15,30 +15,16 @@
     /* Harness runs */                                                                                                  \
     X(Hidden, "TARTARUS_HIDDEN", Flag, "harness runs: hidden (the default now; kept for old scripts)")                \
     X(Show, "TARTARUS_SHOW", Flag, "harness runs: show the window (they are hidden by default)")                      \
-    X(Mute, "TARTARUS_MUTE", Flag, "start with the master bus muted")                                                 \
     X(UnlockedFps, "TARTARUS_UNLOCKED_FPS", Flag, "VSync off and no FPS cap, whatever the prefs say (test runs)")     \
-    X(SeeThrough, "TARTARUS_SEE_THROUGH", Flag, "force the see-through (transparent) editor window")                  \
     X(PerfWarmup, "TARTARUS_PERF_WARMUP", Int, "--perf-bench warm-up frames before each phase")                       \
     X(PerfPlays, "TARTARUS_PERF_PLAYS", Int, "--perf-bench: Plays per scene (Stop + Play again, each measured)")      \
     X(PerfPaced, "TARTARUS_PERF_PACED", Str, "--perf-bench: paced frames, 'vsync' or an FPS cap (with TARTARUS_SHOW=1)") \
     X(PerfCsv, "TARTARUS_PERF_CSV", Str, "--perf-bench: append each phase's hitch report to this CSV file")           \
     X(PerfMachine, "TARTARUS_PERF_MACHINE", Str, "--perf-bench: the machine label printed with every phase")          \
-    X(AssetCost, "TARTARUS_ASSET_COST", Str, "--perf-bench: append each phase's per-asset cost table to this CSV")    \
     X(TexturePruneAfterOpenMb, "TARTARUS_TEXTURE_PRUNE_AFTER_OPEN_MB", Int,                                           \
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
-    X(MemReport, "TARTARUS_MEM_REPORT", Str, "smoke harness: write per-scene model memory snapshots to this folder")  \
-    X(OpenAll, "TARTARUS_OPEN_ALL", Flag, "smoke shots: open every door/drawer on the first frame")                   \
-    X(LightsOn, "TARTARUS_LIGHTS_ON", Flag, "smoke shots: 1 = every light circuit on, 0 = as the switches start")     \
-    X(LightsOnly, "TARTARUS_LIGHTS_ONLY", Str, "smoke shots: only these ';'-separated light circuits on (leak checks)") \
-    X(TourMaxPoints, "TARTARUS_TOUR_MAX_POINTS", Int, "--gi-tour: the scene's Max point shadows for this run (perf sweeps)") \
-    X(ExpPointPcfOff, "TARTARUS_EXP_POINT_PCF_OFF", Flag, "A/B: point-light shadows take the single hard compare (tent PCF off)")     X(ExpGiFadeAOff, "TARTARUS_EXP_GI_FADE_A_OFF", Flag, "A/B: GI volumes ignore their per-face Fade Min / Max (Fade A off)")     X(VolInscatterCap, "TARTARUS_VOL_INSCATTER_CAP", Float, "volumetric fog: soft cap on the integrated in-scatter luminance (A/B; 0 = off)") \
-    X(ShotCameras, "TARTARUS_SHOT_CAMERAS", List, "--smoke-shots: 'name:x,y,z,yaw,pitch;...' poses to capture")  \
-    X(ShotStart, "TARTARUS_SHOT_START", Int, "--smoke-shots: frame of the first shot-camera capture (default 40)")    \
-    X(ShotFov, "TARTARUS_SHOT_FOV", Float, "--smoke-shots: Scene-view FOV for shot cameras")                          \
-    X(ShotSize, "TARTARUS_SHOT_SIZE", Str, "--smoke-shots / cinematic: Scene-view render size WxH")                    \
-    X(Cinematic, "TARTARUS_CINEMATIC", Str, "--smoke-shots: fly a camera path json, record it at 60 fps")              \
-    X(BareBody, "TARTARUS_BARE_BODY", Flag, "Play (incl. --smoke-shots, Cinematic recorder): the player's body without clothing (replaces NPC_TEST_BARE)") \
+    X(BareBody, "TARTARUS_BARE_BODY", Flag, "Play: the player's body without clothing (replaces NPC_TEST_BARE)") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \
     X(RestartFakeBuild, "TARTARUS_RESTART_FAKE_BUILD", Str, "Rebuild & Restart test hook: ok|fail, no CMake/relaunch")  \
     X(EditorTestScale, "TARTARUS_EDITOR_TEST_SCALE", Float, "--editor-tests: UI scale override")                      \
@@ -49,17 +35,13 @@
     X(EditorTestExclude, "TARTARUS_EDITOR_TEST_EXCLUDE", List, "--editor-tests: test names to skip")                  \
     X(EditorTestShard, "TARTARUS_EDITOR_TEST_SHARD", Str, "--editor-tests: run shard i/n")                            \
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
-    X(MotionDemo, "TARTARUS_MOTION_DEMO", Str, "MotionDemo: output .mp4 path")                                        \
-    X(Ffmpeg, "TARTARUS_FFMPEG", Str, "MotionDemo: ffmpeg.exe path")                                                  \
     /* Motion matching and animation tuning */                                                                                                     \
     X(MmTune, "TARTARUS_MM_TUNE", Str, "motion matching experiments: tuning overrides read at startup, 'Key=value,...' (MmTune in FirstPersonBodyMotion.cpp lists the keys) - no rebuild") \
     X(MmCatchUp, "TARTARUS_MM_CATCHUP", Str, "motion matching: '1' turns the First Person Body's MM Body Catch-Up on, '0' off, for this run (unset: the component's)") \
     X(ArmSteadyRide, "TARTARUS_ARM_STEADY_RIDE", Float, "the First Person Body's Arm Steady Ride (0..1) for this run (unset: the component's)") \
     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     X(MmPoseDump, "TARTARUS_MM_POSE_DUMP", Str, "motion matching: when the database loads with a rig, write each frame's arm pose (upper arms out from the shoulder line, elbows bent; from FK on the rig) and its exclusions to this CSV") \
-    X(AnimCam, "TARTARUS_ANIM_CAM", Str, "the animation debug overlay's camera (Shift+F10) for this run: 'fp', 'chase' or 'feet'")     X(AnimOverlay, "TARTARUS_ANIM_OVERLAY", Str, "the animation debug overlay (F10) for this run, whatever the editor setting: 'on' (drawn and recording), 'rec' (recording only), 'off'; its timings print every 1200 frames") \
     /* Traces and probes */                                                                                             \
-    X(FoleyFeetLog, "FOLEY_FEET_LOG", Flag, "trace footstep foley")                                                    \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
     X(MicroBench, "TARTARUS_MICROBENCH", Flag, "unit tests: print opt-in micro-timings")                              \
     X(PumpTrace, "TARTARUS_PUMP_TRACE", Flag, "trace the asset library pump")                                         \
@@ -73,18 +55,11 @@
     X(SkinAudit, "TARTARUS_SKIN_AUDIT", Flag, "log skinning audit")                                                   \
     X(TrisReport, "TARTARUS_TRIS_REPORT", Int, "print a triangle report on this frame")                               \
     X(HizStats, "TARTARUS_HIZ_STATS", Flag, "print Hi-Z culling stats")                                               \
-    X(SampleHitchMs, "TARTARUS_SAMPLE_HITCH_MS", Float, "--perf-sample: keep only frames over this many ms")          \
-    X(SampleFocus, "TARTARUS_SAMPLE_FOCUS", Str, "--perf-sample: report call chains through this function")           \
     X(HoverEntity, "TARTARUS_HOVER_ENTITY", Str, "harness runs: hover pre-highlight this entity (by name), not the cursor") \
-    X(SampleUnder, "TARTARUS_SAMPLE_UNDER", List, "--perf-sample: report time under these functions")                 \
-    X(NodesPivots, "TARTARUS_NODES_PIVOTS", Flag, "--model-nodes: keep FBX pivot nodes")                              \
     X(GlDebug, "TARTARUS_GL_DEBUG", Flag, "GL debug output in Release builds")                                                     \
     X(ForceFboIncomplete, "TARTARUS_FORCE_FBO_INCOMPLETE", Str, "test hook: fail FBOs whose owner contains this (set but empty: all)")         \
-    X(GlassFullCapture, "TARTARUS_GLASS_FULL_CAPTURE", Flag, "editor glass: capture the full window")                 \
     /* Kill switches */                                                                                                 \
     X(NoHiz, "TARTARUS_NO_HIZ", Flag, "disable Hi-Z occlusion culling")                                               \
-    X(NoGpuCull, "TARTARUS_NO_GPU_CULL", Flag, "disable GPU-driven culling (G-2): the CPU builds the draw lists")      \
-    X(GpuCullVerify, "TARTARUS_GPU_CULL_VERIFY", Flag, "debug: compare GPU culling with the CPU's every frame (slow)") \
     X(NoMdi, "TARTARUS_NO_MDI", Flag, "disable multi-draw indirect")                                                  \
     X(NoGpuScene, "TARTARUS_NO_GPU_SCENE", Flag, "disable the persistent GPU scene buffers")                          \
     X(NoSlotState, "TARTARUS_NO_SLOT_STATE", Flag, "multi-draw batches bind probes + GI mask per batch (no per-slot state)") \
@@ -98,8 +73,6 @@
     X(TextureDigest, "TARTARUS_TEXTURE_DIGEST", Flag, "log a pixel hash for every texture file decoded")             \
     X(NoProgramCache, "TARTARUS_NO_PROGRAM_CACHE", Flag, "compile every shader program (skip Library/ShaderCache)")    \
     X(NoSkinArena, "TARTARUS_NO_SKIN_ARENA", Flag, "disable the skinned mesh arena")                                  \
-    X(NoPreskin, "TARTARUS_NO_PRESKIN", Flag, "disable compute pre-skinning")                                         \
-    X(NoSkinCull, "TARTARUS_NO_SKIN_CULL", Flag, "pre-skin characters no pass drew last frame")                       \
     X(NoAsyncUpload, "TARTARUS_NO_ASYNC_UPLOAD", Flag, "disable async texture/mesh uploads")                          \
     X(NoCascadeAlternate, "TARTARUS_NO_CASCADE_ALTERNATE", Flag, "render every sun cascade every frame")              \
     X(NoSunCasterCache, "TARTARUS_NO_SUN_CASTER_CACHE", Flag, "A/B: group + build the sun casters' multi-draws every frame (no reuse)") \
@@ -108,17 +81,14 @@
     X(SkyLutEveryFrame, "TARTARUS_SKY_LUT_EVERY_FRAME", Flag, "A/B: rewrite the sky-view LUTs every frame (no unchanged-input skip)") \
     X(SunFarRefresh, "TARTARUS_SUN_FAR_REFRESH", Int, "frames between sun cascade 2-3 redraws (2..8, default 4; 2 = alternate frames)") \
     X(NoEngineVariants, "TARTARUS_NO_ENGINE_VARIANTS", Flag, "disable engine shader variants")                        \
-    X(NoFur, "TARTARUS_NO_FUR", Flag, "disable fur rendering")                                                        \
     X(NoGrass, "TARTARUS_NO_GRASS", Flag, "disable grass rendering")                                                  \
     X(NoImpostors, "TARTARUS_NO_IMPOSTORS", Flag, "draw the LOD levels instead of the octahedral impostors")          \
     X(ImpostorDistance, "TARTARUS_IMPOSTOR_DISTANCE", Float, "metres where the impostors start (overrides the sets')")  \
     X(NoSubstrate, "TARTARUS_NO_SUBSTRATE", Flag, "disable decal substrate")                                          \
-    X(NoAnimPrefetch, "TARTARUS_NO_ANIM_PREFETCH", Flag, "disable animation clip prefetch")                           \
     X(NoUiThrottle, "TARTARUS_NO_UI_THROTTLE", Flag, "disable the asset browser UI throttle")                         \
-    /* Paths and audio */                                                                                               \
+    /* Paths           */                                                                                               \
     X(AssetRoot, "TARTARUS_ASSET_ROOT", Str, "engine asset folder override")                                          \
     X(MmSource, "TARTARUS_MM_SOURCE", Str, "--bake-motion: the mocap pack folder (anims, rig, manifest.json)")        \
-    X(AudioCapture, "AUDIO_CAPTURE", Str, "write the audio output to this WAV file")                                  \
     X(LocalAppData, "LOCALAPPDATA", Str, "(Windows) user data root")
 
 namespace Env {

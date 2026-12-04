@@ -77,18 +77,3 @@ inline glm::quat RotateAboutLocalAxis(const glm::quat& base, const glm::vec3& ax
     return NormalizeRotation(NormalizeRotation(base) * glm::angleAxis(glm::radians(angleDeg), axis / len));
 }
 
-// #123 - the orientation `eulerDeg` (YXZ Euler degrees, the order ComposeTransform builds with)
-// turned by `angleDeg` about `axis`, a direction in the object's own (local) frame, returned as
-// YXZ Euler degrees again.
-//
-// Adding `axis * angle` to the three Euler components only spins about `axis` when it is a
-// principal axis; a diagonal like (1,1,0) instead adds equal pitch and yaw, which is a different
-// rotation. A zero axis or zero angle returns `eulerDeg` untouched.
-//
-// Header-only on purpose: TartarusGame.dll (TransformControllerSystem, ...) doesn't
-// link World.cpp, so it can't call anything defined there.
-inline glm::vec3 RotateEulerAboutLocalAxis(const glm::vec3& eulerDeg, const glm::vec3& axis, float angleDeg) {
-    const float len = glm::length(axis);
-    if (len < 1e-6f || angleDeg == 0.0f) return eulerDeg;
-    return EulerYXZFromQuaternion(RotateAboutLocalAxis(QuaternionFromEulerYXZ(eulerDeg), axis, angleDeg));
-}

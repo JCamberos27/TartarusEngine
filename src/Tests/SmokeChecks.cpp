@@ -4,7 +4,6 @@
 #include "AssetGuid.h"
 #include "AssetLibrary.h"
 #include "AtomicFile.h"
-#include "ClusterDecalSnapshot.h"
 #include "Components.h"
 #include "DecalTypes.h"
 #include "EditorLayer.h"
@@ -23,8 +22,6 @@
 #include "Shader.h"
 #include "ShaderLibrary.h"
 #include "World.h"
-#include "Glass/GlassFeedbackMotion.h"
-#include "Glass/GlassMotion.h"
 #include "gl.h"
 
 // stb_image_write.h's own sprintf() use, and entt's deprecated storage::in_use() (the entity counts, as main.cpp reads them).
@@ -34,7 +31,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <unordered_map>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -76,13 +72,11 @@ void ProjectSync(EditorLayer& editor, World& world, AssetLibrary& assets) {
     const bool added = pump([&] { return !assets.FindListed(a).empty(); });
     const AssetGuid guidA = AssetDatabase::GuidForPath(a);
     const bool metaA = fs::exists(a + ".meta", se);
-    // A material using it, and a scene reference (the sky path string).
+    // A material using it.
     AtomicFile::WriteBytes(m, "{\"matVersion\":1,\"albedoMap\":\"" + fs::path(a).generic_string() + "\"}");
     std::this_thread::sleep_for(std::chrono::milliseconds(3100)); // past the self-write window
     std::ofstream(m, std::ios::app) << "\n";                        // an outside edit: re-import it
     const bool matAdded = pump([&] { return !assets.FindListed(m).empty(); });
-    const std::string savedSky = world.Render.SkyHdriPath;
-    world.Render.SkyHdriPath = a;
     // Rename it in place, alone: its .meta stays behind and must be carried over.
     fs::rename(a, c, se);
     const bool renamed = pump([&] { return !assets.FindListed(c).empty() && assets.FindListed(a).empty(); });
@@ -95,20 +89,18 @@ void ProjectSync(EditorLayer& editor, World& world, AssetLibrary& assets) {
     const bool moved = pump([&] { return !assets.FindListed(b).empty() && assets.FindListed(c).empty(); });
     const bool sameGuid = renamedGuid && AssetDatabase::GuidForPath(b) == guidA;
     const bool metaMoved = fs::exists(b + ".meta", se) && !fs::exists(c + ".meta", se);
-    const bool skyFollowed = AssetDatabase::PathKey(world.Render.SkyHdriPath) == AssetDatabase::PathKey(b);
     std::shared_ptr<MaterialAsset> mat = assets.LoadMaterial(assets.FindListed(m));
     const bool matFollowed = mat && mat->Mat.AlbedoMap &&
         AssetDatabase::PathKey(mat->AlbedoMapPath) == AssetDatabase::PathKey(b);
-    world.Render.SkyHdriPath = savedSky;
     // Delete it; its .meta goes with it.
     fs::remove(b, se);
     const bool removed = pump([&] { return assets.FindListed(b).empty(); });
     const bool metaCleaned = !fs::exists(b + ".meta", se);
     std::cout << "[SmokeTest]   project sync added=" << added << " meta=" << metaA << " matAdded=" << matAdded
               << " renamed=" << renamed << " moved=" << moved << " sameGuid=" << sameGuid << " metaMoved=" << metaMoved
-              << " skyFollowed=" << skyFollowed << " matFollowed=" << matFollowed
+              << " matFollowed=" << matFollowed
               << " removed=" << removed << " metaCleaned=" << metaCleaned << "\n";
-    if (!(added && metaA && matAdded && renamed && moved && sameGuid && metaMoved && skyFollowed && matFollowed && removed && metaCleaned))
+    if (!(added && metaA && matAdded && renamed && moved && sameGuid && metaMoved && matFollowed && removed && metaCleaned))
         Log::Error("[SmokeTest] project sync check failed.");
     fs::remove_all(dir, se);
     pump([] { return false; }); // let the clean-up events drain before the next scene
@@ -168,7 +160,7 @@ void MaterialPreviews(World& world) {
         const float lum = [](glm::vec3 c) { return c.r * 0.3f + c.g * 0.59f + c.b * 0.11f; }(top);
         const float lumB = bottom.r * 0.3f + bottom.g * 0.59f + bottom.b * 0.11f;
         const bool distinct = glm::length(centre - corner) > 12.0f;
-        const bool opaque = m->RenderQueue == MaterialAsset::Queue::Opaque && m->Mat.TransmissionStrength <= 0.0f;
+        const bool opaque = m->RenderQueue == MaterialAsset::Queue::Opaque;
         const bool litFromAbove = !opaque || lum >= lumB - 2.0f; // not meaningful through glass
         ++drawn;
         const std::string name = m->Name.empty() ? fs::path(m->Path).stem().string() : m->Name;
@@ -256,169 +248,8 @@ void PrefabMode(EditorLayer& editor, World& world, AssetLibrary& assets) {
     std::filesystem::remove_all(dir, pe);
 }
 
-// The Glass theme: on at frame 15 (applied at the next BeginFrame), checked at 70 after ~55 frames
-// of drawing every Glass surface over the scene, off at 70, and its memory checked at 80.
-void GlassTheme(EditorLayer& editor, World& world, int frame) {
-    if (frame == 15) {
-        // Something selected, so the Properties panel and the selection HUD have content.
-        for (entt::entity e : world.Registry.view<const NameComponent>()) {
-            const auto* order = world.Registry.try_get<OrderComponent>(e);
-            if (order && world.Registry.get<const NameComponent>(e).Name == "Cube") { editor.SelectEntityByOrder(world, order->Value); break; }
-        }
-        editor.SetGlassThemeForTest(true);
-        std::cout << "[SmokeTest]   glass: theme on" << std::endl;
-    } else if (frame == 20) {
-        editor.GlassNotifySnap(); // the snap ring, drawn for the next ~25 frames
-        Log::Warn("[SmokeTest] glass: a warning (not a compile error) must not raise a toast");
-        Glass::PlaySaveCheck();   // the save check's keyframe clip (~1 s)
-    } else if (frame == 21) {
-        // The very next frame: the clip runs ~1 s of wall clock, which 10 llvmpipe frames on CI outlast.
-        if (!Glass::Motion().ReduceMotion() && !Glass::SaveCheckPlaying())
-            Log::Error("[SmokeTest] glass: the save check's keyframe clip didn't play");
-        else std::cout << "[SmokeTest]   glass: save check clip playing" << std::endl;
-    } else if (frame == 70) {
-        if (!editor.GlassThemeActive()) {
-            Log::Error("[SmokeTest] glass: the theme never switched on");
-        } else if (editor.IsSceneViewportVisible() && editor.GlassBackdropTextureForTest() == 0) {
-            Log::Error("[SmokeTest] glass: the frosted HUDs produced no blurred backdrop");
-        } else if (editor.IsSceneViewportVisible() && editor.GlassSurfacesForTest() == 0) {
-            // The viewport toolbar and tool rail float over the Scene view: they must be glass.
-            Log::Error("[SmokeTest] glass: no floating window was composited as glass");
-        } else if (editor.GlassSurfacesForTest() > 0 && editor.GlassCapturesForTest() == 0) {
-            Log::Error("[SmokeTest] glass: glass surfaces were drawn without blurring what's behind them");
-        } else {
-            std::cout << "[SmokeTest]   glass: panels and HUDs drawn, backdrop texture "
-                      << editor.GlassBackdropTextureForTest() << ", " << editor.GlassSurfacesForTest()
-                      << " glass surface(s) from " << editor.GlassCapturesForTest() << " capture(s), "
-                      << Glass::Motion().LiveCount() << " animation(s) live" << std::endl;
-        }
-        editor.SetGlassThemeForTest(false);
-    } else if (frame >= 80 && frame <= 99) {
-        // Motion v2: a few moments (a mood, a toolbar fold, the focus rim) are still landing when the
-        // theme goes off. Pass the first frame everything is released; fail if it never is.
-        static bool s_Reported = false;
-        if (frame == 80) s_Reported = false;
-        if (s_Reported) return;
-        const bool released = Glass::Motion().LiveCount() == 0 && Glass::Motion().HeldBytes() == 0;
-        if (!released && frame < 99 && !editor.GlassThemeActive()) return;
-        s_Reported = true;
-        if (editor.GlassThemeActive()) Log::Error("[SmokeTest] glass: the theme never switched back off");
-        else if (!released) {
-            std::string live;
-            for (int i = 0; i < Glass::Motion().LiveCount() && i < 8; ++i) {
-                char b[40];
-                std::snprintf(b, sizeof(b), " %08X/%d", Glass::Motion().LiveId(i), Glass::Motion().LiveKind(i));
-                live += b;
-            }
-            Log::Error("[SmokeTest] glass: animation state still holds " + std::to_string(Glass::Motion().HeldBytes()) +
-                       " bytes after the theme was switched off; live (id/kind):" + live);
-        }
-        else std::cout << "[SmokeTest]   glass: theme off, animation memory released by frame " << frame << std::endl;
-    }
-}
-
-// smoke_decals_stress: 4096 decals piled on one wall, far past the 256-per-cluster cap in hundreds of
-// clusters. Two consecutive frames (a still camera) must bin identically - the old shared list ran out
-// and blanked a different set of clusters every frame - and each cluster must hold what the CPU's copy
-// of the cull's test gives it (its top-most 256 where more touch it), in sort order, with the clamped
-// clusters counted in the overflow word.
-void DecalStress(const ClusterGrid& grid, int visible, int frame) {
-    static ClusterDecalSnapshot first;
-    static int firstFrame = -1;
-    ClusterDecalSnapshot snap;
-    if (!ReadClusterDecalSnapshot(grid, snap)) {
-        Log::Error("[SmokeTest] decal stress: no decal cull to read back");
-        return;
-    }
-    if (firstFrame < 0 || frame != firstFrame + 1) {
-        first = std::move(snap);
-        firstFrame = frame;
-        return;
-    }
-    std::string why;
-    if (visible != Decals::MAX_VISIBLE || snap.DecalCount != Decals::MAX_VISIBLE)
-        why = "expected " + std::to_string(Decals::MAX_VISIBLE) + " decals binned, got " + std::to_string(snap.DecalCount) +
-              " (" + std::to_string(visible) + " visible)";
-    // Each cluster's list (the blocks' unused tails hold whatever an earlier cull left).
-    for (int c = 0; c < ClusterGrid::CLUSTERS && why.empty(); ++c) {
-        const uint32_t count = snap.Ranges[c * 2 + 1], offset = snap.Ranges[c * 2], offset0 = first.Ranges[c * 2];
-        bool same = count == first.Ranges[c * 2 + 1];
-        for (uint32_t k = 0; same && k < count; ++k) same = snap.Indices[2 + offset + k] == first.Indices[2 + offset0 + k];
-        if (!same) why = "cluster " + std::to_string(c) + "'s list changed between two frames of a still view";
-    }
-    if (why.empty() && (snap.Indices[1] & 2u)) why = "the index list overflowed";
-    // Each cluster against the CPU test, bracketed by a millimetre either way for rounding.
-    const uint32_t cap = (uint32_t)Decals::MAX_PER_CLUSTER;
-    unsigned clampedLo = 0, clampedHi = 0, blank = 0, full = 0;
-    uint64_t total = 0;
-    for (int c = 0; c < ClusterGrid::CLUSTERS && why.empty(); ++c) {
-        const glm::vec3 mn(snap.Clusters[c * 2]), mx(snap.Clusters[c * 2 + 1]);
-        uint32_t lo = 0, hi = 0;
-        for (int i = 0; i < snap.DecalCount; ++i) {
-            const glm::vec4* box = &snap.ViewBoxes[(size_t)i * ClusterGrid::kDecalViewBoxVec4s];
-            if (!ClusterDecalBoxOverlaps(box, mn, mx, 1e-3f)) continue; // the narrow test can't pass either
-            ++hi;
-            lo += ClusterDecalBoxOverlaps(box, mn, mx, -1e-3f);
-        }
-        const uint32_t offset = snap.Ranges[c * 2], count = snap.Ranges[c * 2 + 1];
-        total += count;
-        clampedLo += lo > cap;
-        clampedHi += hi > cap;
-        blank += lo > 0 && count == 0;
-        full += count == cap;
-        if (count < std::min(lo, cap) || count > std::min(hi, cap)) {
-            why = "cluster " + std::to_string(c) + " holds " + std::to_string(count) + " decals, the CPU test gives " +
-                  std::to_string(lo) + ".." + std::to_string(hi);
-            break;
-        }
-        if ((size_t)offset + count + 2 > snap.Indices.size()) {
-            why = "cluster " + std::to_string(c) + "'s range runs past the list";
-            break;
-        }
-        for (uint32_t k = 0; k < count; ++k) {
-            const uint32_t idx = snap.Indices[2 + offset + k];
-            const bool ordered = k == 0 || idx > snap.Indices[2 + offset + k - 1];
-            if (idx >= (uint32_t)snap.DecalCount || !ordered ||
-                !ClusterDecalBoxOverlaps(&snap.ViewBoxes[(size_t)idx * ClusterGrid::kDecalViewBoxVec4s], mn, mx, 1e-3f)) {
-                why = "cluster " + std::to_string(c) + " lists decal " + std::to_string(idx) + " out of order or off it";
-                break;
-            }
-        }
-        // Clamped: the top of the stack is kept, so its last entry is the highest-sorted decal touching it.
-        if (why.empty() && lo > cap && hi == lo && count > 0) {
-            uint32_t top = 0;
-            for (int i = snap.DecalCount - 1; i >= 0; --i)
-                if (ClusterDecalBoxOverlaps(&snap.ViewBoxes[(size_t)i * ClusterGrid::kDecalViewBoxVec4s], mn, mx, 0.0f)) {
-                    top = (uint32_t)i;
-                    break;
-                }
-            if (snap.Indices[2 + offset + count - 1] != top)
-                why = "clamped cluster " + std::to_string(c) + " dropped its top-most decal";
-        }
-    }
-    if (why.empty() && total != snap.Indices[0]) why = "the header's entry count doesn't match the clusters' counts";
-    const unsigned counted = snap.Indices[1] >> 8;
-    if (why.empty() && (counted < clampedLo || counted > clampedHi))
-        why = "the overflow word counts " + std::to_string(counted) + " clamped clusters, the CPU test " +
-              std::to_string(clampedLo) + ".." + std::to_string(clampedHi);
-    const unsigned landed = grid.DecalOverflowClusters(snap.BuildSlot);
-    if (why.empty() && landed != counted)
-        why = "the fenced readback reports " + std::to_string(landed) + " clamped clusters, this frame's cull " +
-              std::to_string(counted);
-    // More entries than the old shared list held (131072), with hundreds of clusters at the cap.
-    if (why.empty() && (clampedLo < 300 || total <= 131072u))
-        why = "only " + std::to_string(clampedLo) + " clusters over the cap, " + std::to_string(total) + " entries: not a stress";
-    if (!why.empty()) {
-        Log::Error("[SmokeTest] decal stress: " + why);
-        return;
-    }
-    std::cout << "[SmokeTest]   decal stress OK (" << snap.DecalCount << " decals, " << counted << " clusters clamped, " << full
-              << " full, " << blank << " blank, " << total << " list entries)" << std::endl;
-}
-
 // The regression checks run once on every scene right after it loads.
-void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path,
-                 const std::function<void(const std::string&)>& memSnapshot) {
+void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path) {
     // #116 regression: the exact triangle raycast behind editor picking / surface
     // snapping. smoke_min's cube is centred at y=1 with size 2 (top face y=2), rotated
     // 20 deg about Y, so a ray straight down from y=10 must hit it 8 units out.
@@ -435,31 +266,6 @@ void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path,
             Log::Error("[SmokeTest] triangle raycast expected t=8, got " + std::to_string(bestT));
         else
             std::cout << "[SmokeTest]   triangle raycast OK (t=" << bestT << ")" << std::endl;
-
-        // #119 regression: copying a jointed pair (the Duplicate / Paste path) must
-        // connect the copied joint to the copied partner, not the original.
-        entt::entity a = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "SmokeJointA");
-        entt::entity b = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "SmokeJointB");
-        world.Registry.emplace_or_replace<JointComponent>(a).ConnectedOrder =
-            world.Registry.get<OrderComponent>(b).Value;
-        std::vector<entt::entity> copies;
-        std::unordered_map<int, entt::entity> srcOrder;
-        const bool appended = SceneSerializer::AppendEntitiesFromString(world, assets,
-            SceneSerializer::SaveEntitiesToString(world, {a, b}), copies, &srcOrder);
-        auto copyOf = [&](entt::entity e) {
-            auto it = srcOrder.find(world.Registry.get<OrderComponent>(e).Value);
-            return it == srcOrder.end() ? entt::null : it->second;
-        };
-        const entt::entity ca = appended ? copyOf(a) : entt::null;
-        const entt::entity cb = appended ? copyOf(b) : entt::null;
-        const auto* cj = ca != entt::null ? world.Registry.try_get<JointComponent>(ca) : nullptr;
-        if (!cj || cb == entt::null || cj->ConnectedOrder != world.Registry.get<OrderComponent>(cb).Value)
-            Log::Error("[SmokeTest] copied joint was not repointed at the copied partner.");
-        else
-            std::cout << "[SmokeTest]   joint copy remap OK" << std::endl;
-        for (entt::entity e : copies) if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);
-        world.DestroyEntityAndChildren(a);
-        world.DestroyEntityAndChildren(b);
     }
     // #81 regression: the undo/redo path round-trips the scene + asset library
     // through SaveToString/LoadFromString. It must neither throw (GUID PathRef
@@ -475,7 +281,6 @@ void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path,
         const std::size_t texBefore = assets.Textures().size();
         const std::size_t matsBefore = assets.Materials().size();
         bool rtOk = false;
-        memSnapshot("pre_rt_" + std::filesystem::path(path).stem().string());
         try {
             const std::string snap = SceneSerializer::SaveToString(world, assets);
             rtOk = SceneSerializer::LoadFromString(world, assets, snap);
@@ -531,18 +336,6 @@ void PlayProbe(World& world, const Camera& playCamera, bool playUsesPlayer) {
         std::cout << "[SmokeTest]   body " << entt::to_integral(rbE) << " at world (" << p.x
                   << ", " << p.y << ", " << p.z << ")" << std::endl;
         if (!sane) Log::Error("[SmokeTest] simulated body ended up at a non-finite / far-away position.");
-    }
-    // #175 — Animation components: which clip is playing, how far in, and where
-    // the last bone sits, so a regression in playback / skinning shows up.
-    for (entt::entity ae : world.Registry.view<SkeletalAnimationComponent, RenderableComponent>()) {
-        const Model* m = world.Registry.get<RenderableComponent>(ae).ModelRef.get();
-        if (!m || !m->HasAnimations()) continue;
-        const int clip = m->CurrentAnimation();
-        const glm::vec3 bone = glm::vec3(m->FinalBoneMatrix(m->BoneCount() - 1)[3]);
-        std::cout << "[SmokeTest]   anim " << entt::to_integral(ae) << " clip="
-                  << (clip >= 0 ? m->AnimationName(clip) : std::string("(none)"))
-                  << " t=" << m->AnimationTime() << " lastBone=(" << bone.x << ", " << bone.y
-                  << ", " << bone.z << ")\n";
     }
     { // #165 - which camera Play ran through, and where it ended up
         const Camera& pc = playCamera;

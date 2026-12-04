@@ -101,18 +101,15 @@ std::string UniqueNewFolder(const std::vector<std::string>& folders, const std::
 }
 
 // What a drawn folder row tells its parent, so the parent can draw the tree lines joining them.
-struct FolderRowGeom { float MidY = 0.0f; float LeftX = 0.0f; };
 
 // Ported from EditorLayer::DrawFolderTreeNode. `folders` is this frame's snapshot; `curFolder`
 // and `reveal` come from the host. Selection / expansion / drag-drop all route through host
 // callbacks — nothing is mutated locally.
 //
-// Editor Enhancers / vFolders (API v40): the row is a label-less TreeNode (it keeps the arrow's
-// hit box, open state, drag/drop); ImGui's own arrow and highlight are hidden and the row is drawn
-// the way the Hierarchy draws its rows: the background (zebra, the folder colour as a stripe and a
-// faint wash, hover and selection over it - EditorUIPrimitives::DrawStyledRowBackground) on a
-// draw-list channel underneath, then a Font Awesome chevron, the icon in the folder's colour, the
-// name and the content minimap, all on the row's midline.
+// The row is a label-less TreeNode (it keeps the arrow's hit box, open state, drag/drop); ImGui's
+// own arrow and highlight are hidden and the row is drawn the way the Hierarchy draws its rows:
+// hover and selection (EditorUIPrimitives::DrawRowBackground) on a draw-list channel underneath,
+// then a Font Awesome chevron, the folder icon and the name, all on the row's midline.
 // Each folder's children, A-Z ignoring case like the grid. Built once per frame from the folder
 // snapshot: every drawn row used to scan the whole list and sort its own children.
 using FolderChildren = std::unordered_map<std::string, std::vector<std::string>>;
@@ -132,10 +129,9 @@ FolderChildren BuildFolderChildren(const std::vector<std::string>& folders) {
     return tree;
 }
 
-FolderRowGeom DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildren& tree,
-                             const std::string& folderPath, bool isRoot,
-                             const std::string& curFolder, const std::string& reveal,
-                             unsigned flags, int& rowIndex) {
+void DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildren& tree,
+                    const std::string& folderPath, bool isRoot,
+                    const std::string& curFolder, const std::string& reveal) {
     static const std::vector<std::string> kNoChildren;
     const auto childrenIt = tree.find(folderPath);
     const std::vector<std::string>& children = childrenIt != tree.end() ? childrenIt->second : kNoChildren;
@@ -152,15 +148,9 @@ FolderRowGeom DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildr
     if (!hasChildren) nodeFlags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
     if (isRoot) nodeFlags |= ImGuiTreeNodeFlags_DefaultOpen;
 
-    EditorFolderVisual vis;
-    if (!isRoot && host.GetFolderVisual) host.GetFolderVisual(folderPath.c_str(), &vis);
-    const bool styled = (flags & kFolderTreeStyles) != 0;
     const char* glyph = isRoot ? ICON_FA_FOLDER_TREE
-                      : (styled && vis.Icon[0]) ? vis.Icon
-                      : (flags & kFolderTreeMinimal) ? nullptr
                       : (wasExpanded && hasChildren) ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER;
     const std::string name = isRoot ? std::string("Assets") : LeafNameOf(folderPath);
-    const int myRow = rowIndex++;
 
     ImGui::PushID(folderPath.c_str());
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -187,26 +177,16 @@ FolderRowGeom DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildr
     // ImGui's arrow hit box: the font-size square after the frame padding.
     const bool overArrow = hasChildren && rowHovered && ImGui::GetIO().MousePos.x < rmin.x + fontSize + padX * 2.0f;
 
-    // Underneath the node (channel 0): zebra stripe, then the row background.
+    // Underneath the node (channel 0): the row background.
     dl->ChannelsSetCurrent(0);
-    const float wx0 = ImGui::GetWindowPos().x, wx1 = wx0 + ImGui::GetWindowWidth();
-    if ((flags & kFolderTreeZebra) && (myRow % 2) == 1)
-        dl->AddRectFilled(ImVec2(wx0, rmin.y), ImVec2(wx1, rmax.y), EditorTheme::U32(EditorTheme::Stripe));
-    {
-        const float selT = EditorTheme::AnimT(ImGui::GetID("##rowSel"), curFolder == folderPath, EditorTheme::MotionNormal);
-        const float hovT = EditorTheme::AnimT(ImGui::GetID("##rowHov"), rowHovered);
-        const unsigned color = (styled && !isRoot) ? vis.Color : 0u;
-        // Folder colours: "wash" on = stripe + gradient wash, off = the coloured icon alone.
-        EditorUIPrimitives::DrawStyledRowBackground(dl, ImVec2(wx0, rmin.y), rmax, std::floor(rmin.x), color,
-                                                    (flags & kFolderTreeWash) ? 2 : 0, selT, hovT);
-    }
+    EditorUIPrimitives::DrawRowBackground(dl, ImVec2(ImGui::GetWindowPos().x, rmin.y), rmax, curFolder == folderPath, rowHovered);
     dl->ChannelsMerge();
 
-    // Chevron, icon + name over the node, then the content minimap right-aligned in the small font.
+    // Chevron, icon + name over the node.
     {
         const float x0 = rmin.x + ImGui::GetTreeNodeToLabelSpacing();
         const float cy = std::floor((rmin.y + rmax.y) * 0.5f);
-        float right = rmax.x - EditorTheme::Px(4.0f);
+        const float right = rmax.x - EditorTheme::Px(4.0f);
         if (hasChildren) {
             // The Hierarchy's disclosure chevron: a light ">" / "v" centred on ImGui's arrow slot.
             const float chSize = fontSize * 0.66f;
@@ -216,23 +196,10 @@ FolderRowGeom DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildr
                         ImVec2(std::floor(rmin.x + padX + (fontSize - cm.x) * 0.5f), std::floor(cy - cm.y * 0.5f)),
                         EditorTheme::U32(overArrow ? EditorTheme::Text : EditorTheme::Dim), chev);
         }
-        if ((flags & kFolderTreeMinimap) && vis.MiniCount > 0 && !isRoot) {
-            EditorTheme::PushSmall();
-            const float cell = ImGui::GetFontSize() * 1.15f;
-            float mx = right - vis.MiniCount * cell;
-            right = mx - EditorTheme::Px(4.0f);
-            for (int k = 0; k < vis.MiniCount; ++k, mx += cell) {
-                const ImVec2 gs = ImGui::CalcTextSize(vis.Mini[k]);
-                dl->AddText(ImVec2(std::floor(mx + (cell - gs.x) * 0.5f), std::floor(cy - gs.y * 0.5f)), EditorTheme::U32(EditorTheme::Dim), vis.Mini[k]);
-            }
-            EditorTheme::PopFont();
-        }
         float x = x0;
         if (glyph) {
             const ImVec2 gs = ImGui::CalcTextSize(glyph);
-            const ImU32 gc = (styled && vis.Color) ? EditorTheme::U32(EditorTheme::UserGlyphColor(vis.Color))
-                                                   : EditorTheme::U32(EditorTheme::Secondary);
-            dl->AddText(ImVec2(x, std::floor(cy - gs.y * 0.5f)), gc, glyph);
+            dl->AddText(ImVec2(x, std::floor(cy - gs.y * 0.5f)), EditorTheme::U32(EditorTheme::Secondary), glyph);
             x += std::max(gs.x, fontSize) + EditorTheme::Px(6.0f);
         }
         const ImVec2 ns = ImGui::CalcTextSize(name.c_str());
@@ -253,7 +220,6 @@ FolderRowGeom DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildr
         host.SetCurrentAssetFolder) {
         host.SetCurrentAssetFolder(folderPath.c_str());
     }
-    if (rowHovered && host.SetHoveredAssetFolder) host.SetHoveredAssetFolder(folderPath.c_str()); // vFolders hover keys
 
     if (!isRoot && ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload("ASSET_FOLDER_PATH", folderPath.c_str(), folderPath.size() + 1);
@@ -284,45 +250,18 @@ FolderRowGeom DrawFolderNode(const EditorModuleHostAPI& host, const FolderChildr
         if (isRoot) {
             Tooltip(host, "The root of every asset the editor knows about.\nAlt+click a folder's arrow to expand/collapse it and everything under it.");
         } else {
-            std::string tip = "Click to browse. Drag assets or other folders onto it to file them here.";
-            if (vis.Total > 0) tip += "\n" + std::to_string(vis.Total) + (vis.Total == 1 ? " asset" : " assets") + " directly inside.";
-            tip += "\nE expand  /  Shift+E isolate  /  right-click for colour, icon and bookmark.";
-            Tooltip(host, tip.c_str());
+            Tooltip(host, "Click to browse. Drag assets or other folders onto it to file them here.");
         }
-    }
-    // vFolders: colour, icon, bookmark, rule (host-drawn menu body).
-    if (host.DrawFolderContextMenuBody && ImGui::BeginPopupContextItem("##folderCtx")) {
-        host.DrawFolderContextMenuBody(folderPath.c_str());
-        ImGui::EndPopup();
     }
     ImGui::PopID();
 
-    FolderRowGeom me;
-    me.MidY = (rmin.y + rmax.y) * 0.5f;
-    me.LeftX = rmin.x;
     if (open) {
-        std::vector<FolderRowGeom> kids;
-        kids.reserve(children.size());
         for (const auto& child : children)
-            kids.push_back(DrawFolderNode(host, tree, child, false, curFolder, reveal, flags, rowIndex));
-        // Tree lines: one vertical from under this row's arrow down to its last child, and a stub
-        // into each child. The root's children start at the left edge, so it draws none.
-        // Solid pixel-aligned rects in the Hierarchy's line colour, so each elbow meets cleanly.
-        if ((flags & kFolderTreeLines) && !kids.empty() && !isRoot) {
-            const float lw = std::max(1.0f, std::floor(EditorTheme::Px(1.0f)));
-            const float x = std::floor(rmin.x + ImGui::GetFontSize() * 0.5f + ImGui::GetStyle().FramePadding.x);
-            const ImU32 lc = EditorTheme::U32(EditorTheme::Strong);
-            for (const auto& k : kids) {
-                const float y = std::floor(k.MidY), xEnd = std::floor(k.LeftX + EditorTheme::Px(2.0f));
-                if (xEnd > x + lw) dl->AddRectFilled(ImVec2(x + lw, y), ImVec2(xEnd, y + lw), lc);
-            }
-            dl->AddRectFilled(ImVec2(x, std::floor(rmax.y)), ImVec2(x + lw, std::floor(kids.back().MidY) + lw), lc);
-        }
+            DrawFolderNode(host, tree, child, false, curFolder, reveal);
         // NoTreePushOnOpen is set whenever !hasChildren (root or not), so TreePop is gated on
         // hasChildren alone — see the host history at DrawFolderTreeNode.
         if (hasChildren) ImGui::TreePop();
     }
-    return me;
 }
 
 // Details view: a real ImGui table (resizable, sortable, header frozen). The host's DrawAssetCell
@@ -473,33 +412,9 @@ void DrawAssetGrid(const EditorModuleHostAPI& host, float contentHeight) {
     ImGui::BeginChild("##AssetGridFooter", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
     char summary[256] = {};
     if (host.GetAssetSelectionSummary) host.GetAssetSelectionSummary(summary, (int)sizeof(summary));
-    // Motion v2: a count rolls as it changes - "N items selected", or with nothing selected the
-    // folder's (or search's) item count. A single selected name is plain text.
-    {
-        long count = -1;
-        const char* rest = nullptr;
-        ImGuiID countId = 0;
-        if (summary[0] == '\0') {
-            count = cellCount;
-            rest = cellCount == 1 ? " item" : " items";
-            countId = ImGui::GetID("##footItems");
-        } else if (std::isdigit((unsigned char)summary[0])) {
-            char* end = nullptr;
-            count = std::strtol(summary, &end, 10);
-            rest = end;
-            countId = ImGui::GetID("##footSelected");
-        }
-        ImGui::AlignTextToFramePadding();
-        if (count >= 0) {
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            const float w = EditorTheme::MotionOdometer(countId, ImGui::GetWindowDrawList(),
-                                                        ImVec2(p.x, p.y + ImGui::GetStyle().FramePadding.y),
-                                                        (double)count, 0, EditorTheme::U32(EditorTheme::Dim), rest);
-            ImGui::Dummy(ImVec2(w, ImGui::GetFrameHeight()));
-        } else {
-            ImGui::TextColored(EditorTheme::Dim, "%s", summary);
-        }
-    }
+    ImGui::AlignTextToFramePadding();
+    if (summary[0] == '\0') ImGui::TextColored(EditorTheme::Dim, "%d %s", cellCount, cellCount == 1 ? "item" : "items");
+    else ImGui::TextColored(EditorTheme::Dim, "%s", summary);
 
     // Phase 5 item 3/4: an explicit Grid/List/Details toggle beside the slider — the slider alone
     // (drag-to-minimum) was the only way to reach list view, which isn't discoverable, and Details
@@ -613,19 +528,13 @@ void Draw(const EditorModuleHostAPI& host) {
         const bool canUp = !curFolder.empty();
 
         ImGui::BeginDisabled(!canBack);
-        { // the history step plays FolderBack itself
-            EditorSoundEvents::ScopedClickSilence quiet;
-            if (ActionButton(host, ICON_FA_ARROW_LEFT, "Back") && host.AssetFolderHistoryBack)
-                host.AssetFolderHistoryBack();
-        }
+        if (ActionButton(host, ICON_FA_ARROW_LEFT, "Back") && host.AssetFolderHistoryBack)
+            host.AssetFolderHistoryBack();
         ImGui::EndDisabled();
         ImGui::SameLine(0.0f, EditorTheme::Px(4.0f));
         ImGui::BeginDisabled(!canForward);
-        {
-            EditorSoundEvents::ScopedClickSilence quiet;
-            if (ActionButton(host, ICON_FA_ARROW_RIGHT, "Forward") && host.AssetFolderHistoryForward)
-                host.AssetFolderHistoryForward();
-        }
+        if (ActionButton(host, ICON_FA_ARROW_RIGHT, "Forward") && host.AssetFolderHistoryForward)
+            host.AssetFolderHistoryForward();
         ImGui::EndDisabled();
         ImGui::SameLine(0.0f, EditorTheme::Px(4.0f));
         ImGui::BeginDisabled(!canUp);
@@ -745,25 +654,9 @@ void Draw(const EditorModuleHostAPI& host) {
     for (const auto& lbl : knownLabels)
         anyFilterActive |= SearchHasToken(search, "l:" + lbl);
 
-    // Favourites-only toggle (#236 G).
+    // Search scope toggle (#236 G): folder (+subfolders) vs whole project.
     ImGui::SameLine(0.0f, EditorTheme::Px(6.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(clusterSpacing, ImGui::GetStyle().ItemSpacing.y));
-    {
-        bool favOnly = host.GetAssetFavoritesOnly && host.GetAssetFavoritesOnly();
-        bool favClicked = false;
-        {
-            EditorSoundEvents::ScopedClickSilence quiet; // FavoriteOn / Off instead
-            favClicked = ActionButton(host, ICON_FA_STAR, favOnly ? "Showing favorites only (click to show all)" // #19 — en-US
-                                                                  : "Show favorites only", favOnly);
-        }
-        if (favClicked && host.SetAssetFavoritesOnly) {
-            host.SetAssetFavoritesOnly(!favOnly);
-            EditorUIPrimitives::ClickSound(favOnly ? EditorSoundEvents::Event::FavoriteOff : EditorSoundEvents::Event::FavoriteOn);
-        }
-    }
-
-    // Search scope toggle (#236 G): folder (+subfolders) vs whole project.
-    ImGui::SameLine();
     {
         bool global = host.GetAssetSearchGlobal && host.GetAssetSearchGlobal();
         if (ActionButton(host, global ? ICON_FA_GLOBE : ICON_FA_FOLDER_TREE,
@@ -788,8 +681,6 @@ void Draw(const EditorModuleHostAPI& host) {
             const bool had = SearchHasToken(search, full);
             if (ImGui::MenuItem(label, nullptr, had)) {
                 ToggleSearchToken(search, full);
-                // At the pick, so the observer's generic menu Click drops.
-                EditorUIPrimitives::ClickSound(had ? EditorSoundEvents::Event::ToggleOff : EditorSoundEvents::Event::ToggleOn);
             }
         }
 
@@ -811,7 +702,6 @@ void Draw(const EditorModuleHostAPI& host) {
                 const bool had = SearchHasToken(search, full);
                 if (ImGui::MenuItem(lbl.c_str(), nullptr, had)) {
                     ToggleSearchToken(search, full);
-                    EditorUIPrimitives::ClickSound(had ? EditorSoundEvents::Event::ToggleOff : EditorSoundEvents::Event::ToggleOn);
                 }
             }
         }
@@ -819,7 +709,6 @@ void Draw(const EditorModuleHostAPI& host) {
         if (anyFilterActive) {
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_XMARK "  Clear all filters")) {
-                EditorUIPrimitives::ClickSound(EditorSoundEvents::Event::ClickCancel);
                 std::string kept, w;
                 for (size_t i = 0; i <= search.size(); ++i) {
                     if (i == search.size() || search[i] == ' ' || search[i] == '\t') {
@@ -859,9 +748,6 @@ void Draw(const EditorModuleHostAPI& host) {
     ImGui::PopStyleVar(); // the icon cluster's tight spacing
     EditorUIPrimitives::EndPanelToolbar();
 
-    // Editor Enhancers / vFolders: folder bookmark chips (API v40; draws nothing when unused).
-    if (host.DrawFolderNavBar) host.DrawFolderNavBar();
-
     if (search != searchBefore && host.SetAssetSearch) host.SetAssetSearch(search.c_str());
 
     // --- tree | splitter | grid --------------------------------------------------------
@@ -871,8 +757,6 @@ void Draw(const EditorModuleHostAPI& host) {
 
     ImGui::BeginChild("##AssetTree", ImVec2(treeWidth, contentHeight), ImGuiChildFlags_None);
     {
-        const unsigned treeFlags = host.GetFolderTreeFlags ? host.GetFolderTreeFlags() : 0u; // vFolders (API v40)
-        int rowIndex = 0;
         // The Hierarchy's row metrics: one frame tall (3px vertical padding) with a 2px gap.
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, EditorTheme::Px(3.0f)));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, EditorTheme::Px(2.0f)));
@@ -883,7 +767,7 @@ void Draw(const EditorModuleHostAPI& host) {
             s_TreeFolders = folders;
             s_Tree = BuildFolderChildren(folders);
         }
-        DrawFolderNode(host, s_Tree, "", true, curFolder, reveal, treeFlags, rowIndex);
+        DrawFolderNode(host, s_Tree, "", true, curFolder, reveal);
         ImGui::PopStyleVar(2);
     }
     ImGui::EndChild();

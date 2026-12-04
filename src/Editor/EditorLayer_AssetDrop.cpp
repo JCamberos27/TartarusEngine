@@ -1,8 +1,8 @@
 // Dropping an Asset Browser item onto an object (the Scene viewport or a Hierarchy row), like
-// Unity: a material onto the part under the cursor, a texture as that part's albedo, a sound as
-// the object's Audio Source, an Animator Controller / weapon definition / script onto the matching
-// component, a .decal onto a placed decal, an .hdr anywhere as the sky. Models, prefabs and new
-// decals are placed by the drop targets themselves (DrawViewportDropTarget / InstantiateAssetDropInHierarchy).
+// Unity: a material onto the part under the cursor, a texture as that part's albedo, an Animator
+// Controller / weapon definition onto the matching component, a .decal onto a placed decal. Models
+// and prefabs are placed by the drop targets themselves (DrawViewportDropTarget /
+// InstantiateAssetDropInHierarchy).
 #include "EditorLayer.h"
 #include "EditorLayerInternal.h"
 #include "AssetLibrary.h"
@@ -49,10 +49,6 @@ std::string SlotLabel(const RenderableComponent& rc, int slot) {
     return " (slot " + std::to_string(slot) + (part.empty() ? "" : ": " + part) + ")";
 }
 
-bool IsTransformControllerScript(const std::string& path) {
-    return std::filesystem::path(path).stem().string() == "TransformController";
-}
-
 } // namespace
 
 std::string EditorLayer::AssetDropHint(World& world, entt::entity target, const std::string& payloadType,
@@ -62,45 +58,32 @@ std::string EditorLayer::AssetDropHint(World& world, entt::entity target, const 
     const bool onObject = target != entt::null && world.Registry.valid(target);
     const std::string name = onObject ? EntityName(world, target) : std::string();
 
-    if (payloadType == "ASSET_TEXTURE_PATH" && ext == ".hdr") return "Use " + file + " as the sky (HDRI)";
-    if (payloadType == "ASSET_TEXTURE_PATH" && ext == ".exr") return ".exr skies aren't supported - convert it to .hdr";
+    if (payloadType == "ASSET_TEXTURE_PATH" && (ext == ".hdr" || ext == ".exr")) return {}; // not an albedo
     if (payloadType == "ASSET_MATERIAL_PATH" || payloadType == "ASSET_TEXTURE_PATH") {
         const RenderableComponent* rc = DropRenderable(world, target, slot);
         if (!rc) return {};
         return (payloadType == "ASSET_MATERIAL_PATH" ? "Apply " + file + " to " : "Set " + file + " as the albedo of ") +
                name + SlotLabel(*rc, slot);
     }
-    if (payloadType == "ASSET_SOUND_PATH") {
-        if (!onObject) return "Create an Audio Source playing " + file + " here";
-        return world.Registry.all_of<AudioSourceComponent>(target) ? "Set " + name + "'s Audio Source to " + file
-                                                                    : "Add an Audio Source playing " + file + " to " + name;
-    }
     if (payloadType == "ASSET_FILE_PATH" && onObject) {
         if (ext == ".controller") return "Animate " + name + " with " + file;
         if (ext == ".fpsanim")
             return world.Registry.all_of<FirstPersonControllerComponent>(target) ? "Use " + file + " as " + name + "'s weapon"
                                                                                 : std::string();
-        if (ext == ".tescript" && IsTransformControllerScript(path)) return "Add a Transform Controller to " + name;
     }
     if (payloadType == "ASSET_DECAL_PATH")
         return onObject && world.Registry.all_of<DecalComponent>(target) ? "Swap " + name + " to " + file
-                                                                         : "Place " + file + " here";
+                                                                         : std::string();
     return {};
 }
 
 bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entity target, const std::string& payloadType,
-                                 const std::string& path, int slot, const glm::vec3& dropPosition) {
+                                 const std::string& path, int slot, const glm::vec3& /*dropPosition*/) {
     const std::string ext = LowerExt(path);
     const std::string rel = ProjectPaths::Relativize(path);
     const bool onObject = target != entt::null && world.Registry.valid(target);
 
-    if (payloadType == "ASSET_TEXTURE_PATH" && (ext == ".hdr" || ext == ".exr")) {
-        if (ext == ".exr") { Log::Warn("HDRI sky: .exr isn't supported - convert '" + FileName(path) + "' to .hdr."); return false; }
-        PushUndo(world, "Set HDRI Sky");
-        world.Render.SkyHdriPath = path;
-        world.Render.SkySourceMode = World::SkySource::Hdri;
-        return true;
-    }
+    if (payloadType == "ASSET_TEXTURE_PATH" && (ext == ".hdr" || ext == ".exr")) return false; // not an albedo
 
     if (payloadType == "ASSET_MATERIAL_PATH") {
         RenderableComponent* rc = DropRenderable(world, target, slot);
@@ -142,20 +125,6 @@ bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entit
         return true;
     }
 
-    if (payloadType == "ASSET_SOUND_PATH") {
-        if (onObject) {
-            PushUndo(world, "Set Audio Source");
-            world.Registry.get_or_emplace<AudioSourceComponent>(target).SoundPath = path;
-            return true;
-        }
-        PushUndo(world, "Create Audio Source");
-        const entt::entity e = world.CreateEmptyEntity(dropPosition, glm::vec3(0.0f), glm::vec3(1.0f),
-                                                       UniqueNameFor(world, std::filesystem::path(path).stem().string()));
-        world.Registry.emplace_or_replace<AudioSourceComponent>(e).SoundPath = path;
-        SelectItem(e, false);
-        return true;
-    }
-
     if (payloadType == "ASSET_FILE_PATH" && onObject) {
         if (ext == ".controller") {
             PushUndo(world, "Set Animator Controller");
@@ -172,19 +141,9 @@ bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entit
             fpc->AnimationSet = rel;
             return true;
         }
-        if (ext == ".tescript") {
-            if (!IsTransformControllerScript(path)) {
-                Log::Warn("'" + FileName(path) + "' isn't a script the editor knows how to attach.");
-                return false;
-            }
-            PushUndo(world, "Add Transform Controller");
-            world.Registry.get_or_emplace<TransformControllerComponent>(target).ScriptPath = rel;
-            return true;
-        }
     }
 
-    // Onto a placed decal: swap its look, keeping its placement and overrides. Placing a new one
-    // on a surface is the viewport's (DrawViewportDropTarget).
+    // Onto a placed decal: swap its look, keeping its placement and overrides.
     if (payloadType == "ASSET_DECAL_PATH" && onObject) {
         auto* decal = world.Registry.try_get<DecalComponent>(target);
         if (!decal) return false;

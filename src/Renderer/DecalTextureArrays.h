@@ -120,7 +120,6 @@ public:
     // Megabytes the arrays may grow to (ProjectSettings::Quality().DecalTextureBudgetMB).
     void SetBudgetMB(int mb);
     std::size_t GpuBytes() const;
-    int ResidentCount() const;
     // Decodes in flight, or a Request() since BeginFrame() turned away by the kMaxInFlight limit.
     bool Busy() const { return m_InFlight > 0 || m_Deferred; }
     // Resident slots still in use were evicted in the last second or so: more maps in view than the

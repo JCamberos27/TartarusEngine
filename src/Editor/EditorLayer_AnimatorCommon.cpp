@@ -19,7 +19,6 @@
 #include <cstdio>
 #include <filesystem>
 #include "EditorLayer_AnimatorInternal.h"
-#include "Glass/GlassMotion.h" // the deleted states' shrink-away
 
 using namespace EditorInternal;
 using namespace AnimatorUI;
@@ -116,11 +115,6 @@ void DeleteStates(AnimCtx& c, AC::Layer& Ly, std::vector<int> which) {
         if (s < 0 || s >= (int)Ly.States.size()) continue;
         removed = true;
         const std::string gone = Ly.States[s].Name;
-        // A ghost of the state shrinks away where it stood (the graph draws it, then drops it). The pulse is its
-        // only timing; under Reduce Motion it never starts and the ghost goes on the next draw.
-        const unsigned ghostId = NodeMotionId(c.W, gone) ^ 0x6A057A1Eu;
-        c.W.Ghosts.push_back({gone, Ly.States[s].Position, c.W.Layer, ghostId});
-        Glass::Motion().Pulse(ghostId, kGhostSeconds);
         Ly.States.erase(Ly.States.begin() + s);
         Ly.Transitions.erase(std::remove_if(Ly.Transitions.begin(), Ly.Transitions.end(),
                                             [&](const AC::Transition& t) {
@@ -130,7 +124,6 @@ void DeleteStates(AnimCtx& c, AC::Layer& Ly, std::vector<int> which) {
         if (Ly.DefaultState == gone) Ly.DefaultState.clear();
         if (Ly.AdditiveReferenceState == gone) Ly.AdditiveReferenceState.clear();
     }
-    if (removed) EditorSound::Play(EditorSound::Event::StateDelete); // once, however many went
     c.W.ClearSelection();
     c.changed = true;
 }

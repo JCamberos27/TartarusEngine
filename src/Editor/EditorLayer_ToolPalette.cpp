@@ -1,7 +1,7 @@
 // The editor's two toolbars, laid out the Unreal 5 way, so nothing floats over the scene:
 //
 //   Main toolbar row (under the menus, the whole window wide):
-//   [Save] [Hand Move Rotate Scale Rect Transform] [World Pivot] [Snap 1 m v] [Ground] [Tools v]
+//   [Save] [Hand Move Rotate Scale Rect Transform] [World Pivot] [Snap 1 m v] [Ground]
 //                                [ > Play  || Pause  >| Step ]            [Stats Console History] [Gear]
 //
 //   Viewport header (a slim row at the top of the Scene panel, above the image):
@@ -22,7 +22,6 @@
 #include "EditorPanels.h"
 #include "EditorModuleAPI.h"          // EditorConsoleState
 #include "HotReloadEditorModule.h"    // EditorModuleHost::ConsoleState()
-#include "EditorSound.h"
 #include "GameViewPanel.h"
 
 #include <imgui.h>
@@ -107,13 +106,11 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
     const float padX = EditorTheme::Px(10.0f);
     // Narrow windows: the space / pivot buttons drop their words.
     const bool compact = w < EditorTheme::Px(1350.0f);
-    int& quiet = EditorSoundEvents::SuppressDepth(); // tools, space and snap play EditorSound::ToolFrame
 
-    // --- Left: Save, the tools, space / pivot, snap, Tools ----------------------------------------
+    // --- Left: Save, the tools, space / pivot, snap, ground ---------------------------------------
     ImGui::SetCursorScreenPos(ImVec2(wpos.x + padX, rowY));
     {
         ToolGroup g(dl);
-        EditorSoundEvents::ScopedClickSilence silent; // Save sounds when it lands
         if (ActionButton(EDITOR_ICON_SAVE "##save", "Save the scene (Ctrl+S)", false, ImVec2(btn, btn))) SaveScene(world, assets);
     }
     GroupGap();
@@ -121,7 +118,6 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
         ToolGroup g(dl);
         const bool handTool = m_HandTool;
         const int gizmoOp = GizmoOpIndex(); // 0 Translate 1 Rotate 2 Scale 3 Rect 4 Universal
-        ++quiet;
         if (ActionButton(EDITOR_ICON_HAND_TOOL, "Hand - drag to pan the view (Q)", handTool, ImVec2(btn, btn)))
             SetHandToolActive(!handTool);
         struct Tool { const char* Icon; const char* Tip; };
@@ -136,7 +132,6 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
             ImGui::SameLine();
             if (ActionButton(kTools[i].Icon, kTools[i].Tip, !handTool && gizmoOp == i, ImVec2(btn, btn))) SetGizmoOpIndex(i);
         }
-        --quiet;
     }
     GroupGap();
     {
@@ -144,11 +139,9 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
         const bool localSpace = GizmoLocalSpace();
         const std::string space = std::string(localSpace ? EDITOR_ICON_LOCAL_SPACE : EDITOR_ICON_WORLD_SPACE) +
                                   (compact ? "" : (localSpace ? "  Local" : "  World")) + "##space";
-        ++quiet;
         if (ActionButton(space.c_str(), localSpace ? "Local space (click for World) - Alt+X" : "World space (click for Local) - Alt+X",
                          false, ImVec2(compact ? btn : 0.0f, btn)))
             SetGizmoLocalSpace(!localSpace);
-        --quiet;
         ImGui::SameLine();
         const bool pivotCenter = GizmoPivotCenter();
         const std::string pivot = std::string(pivotCenter ? EDITOR_ICON_PIVOT_CENTER : EDITOR_ICON_PIVOT_ORIGIN) +
@@ -168,10 +161,8 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
         const std::string label = std::string(EDITOR_ICON_SNAP_TO_GRID "  ") +
                                   (m_GizmoOp == GizmoOp::Rotate ? SnapLabel(m_SnapRotationDeg, "deg") : SnapLabel(m_SnapTranslation, "m")) +
                                   "##snap";
-        ++quiet;
         if (ActionButton(label.c_str(), "Snap to grid (Alt+Shift+G; hold Ctrl to invert while dragging)", gridSnap, ImVec2(0.0f, btn)))
             m_GridSnapEnabled = !gridSnap;
-        --quiet;
         ImGui::SameLine(0.0f, 0.0f);
         if (ActionButton(ICON_FA_CARET_DOWN "##snapcaret", "Grid and snap increments", false, ImVec2(std::floor(btn * 0.7f), btn)))
             ImGui::OpenPopup("##ToolbarGridSnapPopup");
@@ -183,37 +174,9 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
         ImGui::SameLine();
         const bool canSnap = CanSnapSelectionToGround(world);
         ImGui::BeginDisabled(!canSnap);
-        ++quiet; // SnapSelectionToGround plays SnapGround
         if (ActionButton(EDITOR_ICON_SNAP_TO_GROUND, "Snap the selection to the ground (Alt+H)", false, ImVec2(btn, btn)))
             SnapSelectionToGround(world);
-        --quiet;
         ImGui::EndDisabled();
-    }
-    GroupGap();
-    {
-        // The less frequent tools, behind one dropdown that shows whichever is active.
-        ToolGroup g(dl);
-        const bool measureTool = MeasureToolActive();
-        const DecalToolMode decalTool = DecalTool();
-        const char* icon = measureTool ? EDITOR_ICON_MEASURE
-                         : decalTool == DecalToolMode::Place ? EDITOR_ICON_PLACE_DECAL
-                         : decalTool == DecalToolMode::Brush ? EDITOR_ICON_DECAL_BRUSH : ICON_FA_TOOLBOX;
-        const bool anyOn = measureTool || decalTool != DecalToolMode::None;
-        const std::string label = std::string(icon) + "  Tools  " ICON_FA_CARET_DOWN "##tools";
-        if (ActionButton(label.c_str(), "Measure, decal tools, duplicate array", anyOn, ImVec2(0.0f, btn)))
-            ImGui::OpenPopup("##ToolbarToolsPopup");
-        if (ImGui::BeginPopup("##ToolbarToolsPopup")) {
-            ++quiet;
-            if (ImGui::MenuItem(EDITOR_ICON_MEASURE "  Measure", "M", measureTool)) SetMeasureToolActive(!measureTool);
-            if (ImGui::MenuItem(EDITOR_ICON_PLACE_DECAL "  Place Decal", "P", decalTool == DecalToolMode::Place))
-                SetDecalTool(DecalToolMode::Place);
-            if (ImGui::MenuItem(EDITOR_ICON_DECAL_BRUSH "  Decal Brush", "B", decalTool == DecalToolMode::Brush))
-                SetDecalTool(DecalToolMode::Brush);
-            --quiet;
-            ImGui::Separator();
-            if (ImGui::MenuItem(EDITOR_ICON_DUPLICATE_ARRAY "  Duplicate Array...", "Ctrl+Shift+D")) RequestArrayDuplicateModal();
-            ImGui::EndPopup();
-        }
     }
     const float leftEnd = ImGui::GetItemRectMax().x + EditorTheme::Px(2.0f);
 
@@ -224,12 +187,10 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
     {
         ToolGroup g(dl);
         {
-            EditorSoundEvents::ScopedClickSilence silent; // StatsOn / StatsOff instead
             const bool showStats = EditorSettings::Get().GameViewShowStats;
             if (ActionButton(EDITOR_ICON_STATISTICS, "Show stats over the Game view", showStats, ImVec2(btn, btn))) {
                 EditorSettings::Get().GameViewShowStats = !showStats;
                 EditorSettings::Save();
-                EditorSound::Play(showStats ? EditorSound::Event::StatsOff : EditorSound::Event::StatsOn, EditorSound::LastItemScreenX());
             }
         }
         ImGui::SameLine();
@@ -377,9 +338,9 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
         ImGui::SameLine();
 
         // Draw mode.
-        static const char* kDrawModes[] = {"Shaded", "Wireframe", "Unlit", "Normals", "Shadow Cascades", "Mip / Texel Density"};
+        static const char* kDrawModes[] = {"Shaded", "Wireframe", "Unlit", "Normals"};
         static const char* kDrawModeIcons[] = {EDITOR_ICON_SHADED_MODE, EDITOR_ICON_WIREFRAME_MODE, EDITOR_ICON_UNLIT_MODE,
-                                               EDITOR_ICON_NORMALS_MODE, EDITOR_ICON_CASCADES_MODE, EDITOR_ICON_MIP_MODE};
+                                               EDITOR_ICON_NORMALS_MODE};
         int shading = ShadingModeIndex();
         if (shading < 0 || shading >= IM_ARRAYSIZE(kDrawModes)) shading = 0;
         const std::string draw = std::string(kDrawModeIcons[shading]) + "  " + kDrawModes[shading] + "  " ICON_FA_CARET_DOWN "##draw";

@@ -10,12 +10,12 @@ struct LaunchOptions;
 // (after saying why on stderr) when the folder could not be set up and the run must not go on.
 
 // --editor-tests: a fresh scratch folder every run (default prefs and layout, no bookmarks, tabs or favorites); the
-// Script IDE session and the tests are configured to match.
+// tests are configured to match.
 bool PrepareEditorTestsProfile(const LaunchOptions& opt);
 
 // --editor-shot / --bake-gi: the prefs and layout the user sees, copied into a scratch folder this run may freely rewrite
 // (window placement, layout, last scene): TartarusEngine-Shot, or TartarusEngine-Shot-<instance>.
-bool PrepareEditorShotProfile(const LaunchOptions& opt);
+bool PrepareEditorShotProfile();
 
 // --smoke-test / --perf-bench / --npc-test: with TARTARUS_EDITOR_TEST_INSTANCE set, a copy of the user's prefs and
 // layout in its own scratch folder (TartarusEngine-Smoke-<name>), so parallel runs from different checkouts never write

@@ -20,7 +20,7 @@ struct DecalGrading {
 };
 
 // One decal ready for the GPU, before culling/sorting. Built from a DecalComponent + its asset,
-// or pushed directly by runtime systems (bullet holes, blood, spray-can) in Phase 4.
+// or pushed directly by runtime systems (bullet holes, blood).
 struct DecalInstance {
     glm::mat4 BoxToWorld{1.0f}; // unit box [-0.5,0.5]^3 -> world, +Z out of the surface
     Decals::GpuDecal Gpu{};     // filled except WorldToBox (derived from BoxToWorld)
@@ -117,7 +117,6 @@ public:
     // Prepare draws the same list until the next BeginRuntimeFrame.
     void BeginRuntimeFrame();
     void SubmitRuntime(const RuntimeDecal& d);
-    void PushRuntime(const DecalInstance& d); // a ready-packed one, same lifetime
     int RuntimeCount() const { return (int)(m_RuntimeDecals.size() + m_Runtime.size()); }
     // Per-entity reveal on a DecalComponent (a spray-can piece going on): the aux map replaced by `Aux`
     // (a reveal order), FLAG_REVEAL with this threshold / band, glow off. Kept until cleared. While it

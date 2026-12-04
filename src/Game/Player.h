@@ -30,7 +30,6 @@ public:
     // #165 - were hard-coded.
     float MouseSensitivity = 0.1f;
     bool InvertY = false;
-    float StickLookDegPerSec = 180.0f; // gamepad right stick turn rate
     float KillY = -20.0f;
     glm::vec3 RespawnFeet{0.0f, 1.0f, 0.0f};
 
@@ -69,7 +68,7 @@ public:
         float Back[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
         float StrafeAngle = 50.0f;
     } GaitSpeeds;
-    float StrollStick = 0.6f; // a move stick under this (past its dead zone, 0..1) strolls (GaitSpeeds.Active only)
+    float StrollStick = 0.6f; // a move input under this (0..1, e.g. a scripted move) strolls (GaitSpeeds.Active only)
     int Gait = 0;             // out, per Update: the gait slot moved in (GaitSpeeds' index)
     bool SprintHeld = false;  // out: a sprint under way (a press of Sprint while moving, the key still held)
     bool Sprinting = false; // out, per Update: the sprint (jog) key counted this frame

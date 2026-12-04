@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <map>
 #include <limits>
 
 namespace IK {
@@ -556,16 +555,6 @@ void FootSlideMeter::Step(const glm::vec3 (&foot)[2], float ground, float dt, co
         }
     }
     m_Have = true;
-}
-
-namespace {
-bool& MeterFlag() { static bool on = false; return on; }
-} // namespace
-bool FootSlideMeterOn() { return MeterFlag(); }
-void SetFootSlideMeterOn(bool on) { MeterFlag() = on; }
-FootSlideMeter& FootSlideMeterFor(const std::string& who) {
-    static std::map<std::string, FootSlideMeter> meters;
-    return meters[who];
 }
 
 void FootLock::LetGo(Foot& f, const FootLockSettings& set, bool step) {

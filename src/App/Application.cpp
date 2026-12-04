@@ -1,6 +1,5 @@
 #include "App/Application.h"
 #include "App/GameShellWiring.h"
-#include "App/OutfitWaitGate.h"
 #include "TerrainSystem.h"
 
 #include "Window.h"
@@ -20,7 +19,6 @@
 #include "Components.h"
 #include "gl.h"
 
-#include "AudioEngine.h"
 #include "AssetLibrary.h"
 #include "KnifeFxLibrary.h"
 #include "Combat/FxSprites.h"
@@ -31,18 +29,13 @@
 #include "EditorRestart.h"   // Rebuild & Restart
 #include "RestartState.h"    // its startup scene and --restore-check report
 #include "EditorSettings.h"
-#include "EditorSound.h"
-#include "AppAudioMuter.h"
 #include "EditorTheme.h"   // grid axis colours (GridColors)
-#include "FKeyRow.h"
-#include "AnimDebug/AnimDebugSession.h" // F10: the animation debug overlay and its third-person camera
 #include "Shortcuts.h" // play / window keys route through the Shortcuts Manager (#236 F)
 #include "Model.h"
 #include "SceneSerializer.h"
 #include "Grid.h"
-#include "DebugLineGather.h"   // #185 collider overlay lines (Physics / Audio / Game state)
+#include "DebugLineGather.h"   // #185 collider overlay lines (Physics / Game state)
 #include "DebugLineRenderer.h" // ...drawn by the Renderer
-#include "Sky.h"
 #include "SkyAtmosphere.h"
 #include "TimeOfDay.h"
 #include "Material.h"
@@ -51,12 +44,9 @@
 #include "GpuScene.h"
 #include "TintOverlayRenderer.h"
 #include "HdrTarget.h"
-#include "OpaqueColorCopy.h"
 #include "Tonemapper.h"
 #include "Upscaler.h"
-#include "TemporalAA.h"
 #include "Tests/EditorUiTests.h" // --editor-tests
-#include "Tests/MotionDemo.h"    // --editor-tests "motion demo": the 60 fps recorder
 #include "App/LaunchOptions.h"
 #include "App/CliTools.h"
 #include "App/EditorCamera.h"
@@ -80,7 +70,6 @@
 #include "App/PlayFrame.h"
 #include "App/CombatWiring.h"
 #include "IblProbe.h"
-#include "Cubemap.h"               // PR13: HDRI environment cubemap
 #include "ReflectionProbeArray.h"  // PR14: placed reflection probes
 #include "ReflectionProbeCapture.h" // probes that capture the room around them
 #include "GIVolumes.h"              // baked GI volumes
@@ -94,36 +83,24 @@
 #include "GLStateCache.h"
 #include "Profiler.h"
 #include "PhysicsWorld.h" // #185 — PhysX world stepped during Play
-#include "GravityGun.h" // the player's always-on grab/throw ability
 #include "Flashlight.h" // F: the player's torch
-#include "TrajectoryRibbon.h" // the gravity gun's predicted throw arc
 #include "WeaponFxRenderer.h" // the weapon's laser and bullet holes
 #include "BulletHoles.h"
-#include "Audio/AudioTest.h" // --audio-test
 #include "ShellCasings.h"
 #include "Combat/CombatFx.h"
-#include "Combat/BloodFx.h"
-#include "BloodRenderer.h"
-#include "Audio/FoleyAudio.h"
-#include "Audio/ImpactAudio.h"
 #include "Combat/ImpactFx.h"
-#include "Combat/BloodLab.h"
 #include "ThirdPersonView.h"   // V: the over-the-shoulder view
 #include "CombatHud.h"          // the third-person crosshair
 #include "DevSpawner.h"         // F9-F12 spawns
-#include "PlayerLook.h"         // F7 / F8
 #include "GameViewPanel.h"
 #include "EditorPanels.h"
 #include "Core/Paths.h"
-#include "PlayerConfig.h" // #174
-#include "ScriptIDE.h"
 #include "LayerRegistry.h"
 #include "ProjectSettings.h"
 #include "AssetChangeHooks.h"
 #include "AssetDatabase.h"
 #include "ProjectWatcher.h" // #132
 #include "ThumbnailCache.h"
-#include "SplashScreen.h"
 #include "GLDebug.h"
 #include "Log.h"
 #include "TextureCache.h"
@@ -154,14 +131,6 @@
 #include <imgui_internal.h> // --editor-shot finds dock tabs by title
 #include <cstdlib>
 
-// #165 - the roll that, applied on top of yaw/pitch, lines Camera::Up() up with the entity's own
-// +Y, so a tilted scene Camera plays back tilted exactly like the edit-mode Game preview.
-static float RollFromWorld(const glm::mat4& m, const Camera& unrolled) {
-    const glm::vec3 up = glm::vec3(m[1]);
-    const float x = -glm::dot(up, unrolled.Right()), y = glm::dot(up, unrolled.Up());
-    return (x * x + y * y) > 1e-12f ? glm::degrees(std::atan2(x, y)) : 0.0f;
-}
-
 // --bake-gi TARTARUS_GI_BAKE_TRACE: the last light gather's shadow-slot holders as one stable line, names sorted
 // ("spots[2]: A, B | points[1]: C"), so the baker can tell when a pass's shadowed set changes between probe batches.
 static std::string DescribeShadowHolders(const World& world, const LightGather& gather) {
@@ -185,16 +154,13 @@ static StillModelCache s_StillModels;
 
 Application::Application(const LaunchOptions& opt, const char* argv0) : m_Opt(opt), m_Argv0(argv0) {}
 
-// Everything between the command line and the engine's window: the unattended runs' scratch folders, the crash tests,
-// the paths, the built game's player.json, the log. Then the session itself.
+// Everything between the command line and the engine's window: the unattended runs' scratch folders, the paths, the
+// log. Then the session itself.
 int Application::Run() {
     const LaunchOptions& opt = m_Opt;
     const char* argv0 = m_Argv0;
     const bool& headless = m_Headless;
-    const bool& playerMode = m_PlayerMode;
-    PlayerConfig& playerCfg = m_PlayerCfg;
-    const std::string& crashTestInEditor = opt.crashTestInEditor;
-    // --smoke-test is non-interactive: no splash, and fatal errors go to stderr +
+    // --smoke-test is non-interactive: fatal errors go to stderr +
     // a nonzero exit instead of a modal MessageBox that a headless/CI desktop never dismisses
     // (audit BUG-102).
     m_Headless = opt.smokeTestMode || opt.editorTestsMode;
@@ -203,40 +169,17 @@ int Application::Run() {
     const bool giBakeMode = opt.mode == LaunchMode::BakeGI;
     CrashHandler::SetInteractive(!headless && opt.editorShotDir.empty() && !giBakeMode && opt.restoreCheckReport.empty()); // #148: no crash dialog on an unattended run
     // --editor-shot and --bake-gi run on a copy of the user's prefs, so the run's window, camera and last scene stay its own.
-    if ((!opt.editorShotDir.empty() || giBakeMode) && !PrepareEditorShotProfile(opt)) return 1;
+    if ((!opt.editorShotDir.empty() || giBakeMode) && !PrepareEditorShotProfile()) return 1;
     if (opt.smokeTestMode && !PrepareSmokeProfile()) return 1; // smoke / perf: per-instance prefs when named
-
-    // #148: `--crash-test <kind>` deliberately crashes through one path so the handler (dump,
-    // stderr line, dialog) can be checked: av | overflow | abort | purecall | invalidparam | terminate.
-    if (opt.mode == LaunchMode::CrashTest) {
-        CrashHandler::SetInteractive(opt.crashDialog);
-        CrashHandler::CrashForTest(opt.crashTestKind.c_str());
-    }
-    // #148: `--crash-test-in-editor <kind>` crashes the same way, but a few seconds into a normal
-    // editor session with the scene marked dirty, to exercise the crash-time recovery save.
-    if (!crashTestInEditor.empty()) CrashHandler::SetInteractive(opt.crashDialog);
 
     // Resolve shipped engine assets (shaders, fonts, branding) relative to the executable, not
     // the working directory, so a launch from the repo root or an unrelated CWD still finds
     // them (audit #355 / BUG-102).
     EnginePaths::Init(argv0);
-    if (opt.buildMode) return RunBuildTool(opt.buildOutArg); // #174 - no window, GL or audio needed: this only copies files
-
-    // #174 - a player.json next to the exe (written by File > Build) makes this run as the built
-    // game: its own project folder and user-data folder, straight into Play, no editor UI.
-    m_PlayerMode = !headless &&
-        PlayerConfig::Load((std::filesystem::path(EnginePaths::ExeDir()) / PlayerConfig::kFileName).string(), playerCfg);
-    if (playerMode) {
-        UserPaths::SetAppName(playerCfg.UserFolderName());
-        std::error_code pe;
-        const std::filesystem::path shipped = std::filesystem::path(EnginePaths::ExeDir()) / "project";
-        if (std::filesystem::is_directory(shipped, pe)) ProjectPaths::SetRootOverride(shipped.string());
-    }
-    // A shipped game doesn't watch its files for edits; a development build still does.
-    LiveReload::SetEnabled(!playerMode || playerCfg.DevelopmentBuild);
+    LiveReload::SetEnabled(true);
     // Rebuild & Restart: the editor that started this one (--wait-pid) is still closing and writing its prefs, log
     // and recovery snapshot; let it finish before any of them is read, then delete the <exe>.old it ran from.
-    const bool oldEditorExited = headless || playerMode || EditorRestart::CleanupAtStartup(opt.waitPid);
+    const bool oldEditorExited = headless || EditorRestart::CleanupAtStartup(opt.waitPid);
     // --editor-tests: the tracked project/settings.json and layers.json go back as they were when the run ends.
     std::optional<ProjectFilesGuard> projectFiles;
     if (opt.editorTestsMode || !opt.restoreCheckReport.empty()) projectFiles.emplace();
@@ -247,20 +190,20 @@ int Application::Run() {
 
     // #146: a persistent log for bug reports (Unity's Editor.log). Headless runs get their own
     // file so a smoke test on a dev machine doesn't rotate away the last real editor session's.
-    const char* logName = headless ? "Headless.log" : playerMode ? "Player.log" : "Editor.log";
+    const char* logName = headless ? "Headless.log" : "Editor.log";
     const std::string logPath = Log::OpenFile(logName); // "" when no file could be opened
     if (!oldEditorExited)
         Log::Warn("Rebuild & Restart: the old editor (pid " + std::to_string(opt.waitPid) + ") hasn't exited after " +
                   std::to_string(EditorRestart::kWaitOldEditorMs / 1000) + " s; going on.");
-    // A built game's dumps go to its own user folder; each keeps a copy of this run's log beside it.
+    // The dumps go to the user folder; each keeps a copy of this run's log beside it.
     CrashHandler::SetReportLocation(UserPaths::Root(), logPath.empty() ? std::string(logName) : logPath);
-    WireGameShell(); // gameplay's keys, sounds, F-row pill and look prefs come from the editor
+    WireGameShell(); // gameplay's keys come from the editor
     return RunSession();
 }
 
-// The session: init (window, GL, audio, shaders, the scene and the editor), the frame loop, and shutdown. Its locals are
+// The session: init (window, GL, shaders, the scene and the editor), the frame loop, and shutdown. Its locals are
 // declared in an order that is load-bearing for teardown (see the notes beside them): CoreShutdownGuard sits right after
-// AudioEngine::Init so audio and PhysX go down last, and only the splash and the window are declared before it.
+// the window so PhysX goes down last.
 namespace {
 // The crash handler takes a plain function: what it saves lives here (AppSession sets and clears it).
 static EditorLayer* s_CrashEditor = nullptr;
@@ -272,8 +215,7 @@ static AssetLibrary* s_CrashAssets = nullptr;
 // two locals are Step members at that place. Frame() is one iteration of the frame loop, Finish() what came after it.
 class AppSession {
 public:
-    AppSession(const LaunchOptions& o, const char* a, bool h, bool p, PlayerConfig& cfg)
-        : opt(o), argv0(a), headless(h), playerMode(p), playerCfg(cfg) {}
+    AppSession(const LaunchOptions& o, const char* a, bool h) : opt(o), argv0(a), headless(h) {}
     AppSession(const AppSession&) = delete;
     AppSession& operator=(const AppSession&) = delete;
 
@@ -296,20 +238,15 @@ private:
         editor.Shutdown();
         SharedMotionDatabase::ReleaseKept(); // the motion database kept between Plays (and scenes) until now
         editorModule.Shutdown();
-        AppAudioMuter::Shutdown();
-        EditorSound::Shutdown();
         GLRetire::Flush(); // anything a render target retired after the last frame, while the context still lives
     }
 
     const LaunchOptions& opt;
     const char* argv0;
     const bool headless;
-    const bool playerMode;
-    PlayerConfig& playerCfg;
     const bool giBakeMode = opt.mode == LaunchMode::BakeGI;
     // A harness run's window never shows (KeepsWindowHidden): not on a desktop someone is using.
-    const bool hiddenRun = !playerMode && KeepsWindowHidden(opt);
-    const std::string& crashTestInEditor = opt.crashTestInEditor;
+    const bool hiddenRun = KeepsWindowHidden(opt);
 
     // Per-user preferences, loaded before anything reads them. No GL or project state needed.
     Step step1{[&] {
@@ -321,28 +258,9 @@ private:
         if (const float sc = Env::Float(Env::Var::EditorTestScale, 0.0f); opt.editorTestsMode && sc > 0.0f)
             EditorSettings::Get().UiScaleOverride = sc;
     }};
-    // A benchmark measures native resolution, so its
-    // numbers stay comparable from run to run and machine to machine.
-    // Glass is the default theme now, but the smoke tests and benchmarks keep the lighter
-    // Tartarus chrome unless they ask for Glass, so their timings and checks stay comparable
-    // with earlier runs (the smoke_glass scenes switch it on themselves).
-    Step step3{[&] {
-        if (opt.perfBenchMode) EditorSettings::SetThemeForRun(0);
-        else if (opt.smokeTestMode || opt.editorTestsMode) EditorSettings::SetThemeForRun(0);
-    }};
+    // A benchmark measures native resolution, so its numbers stay comparable from run to run and machine to machine.
     Step step4{[&] {
         if (opt.perfBenchMode) EditorSettings::Get().RenderHeight = 0;
-    }};
-    // The editor starts with no splash: the console shows the load log until the main window
-    // presents its first frame (see Window::Show). Only a built game can opt into one.
-    SplashScreen splash;
-    Step step5{[&] {
-        if (!headless && playerMode && !playerCfg.SplashPath.empty()) {
-            // #174 - the game's own splash, staged into the build by BuildPipeline, centred on
-            // the primary monitor. Empty SplashPath (the default) keeps the old behaviour of no
-            // splash at all, so an existing player.json is unaffected.
-            splash.Show(EnginePaths::Resolve(playerCfg.SplashPath), 1.0f);
-        }
     }};
 
     // The smoke test's whole job is catching GL-level regressions, so force debug output on
@@ -356,24 +274,7 @@ private:
     Step step7{[&] {
         if (opt.editorTestsMode) GLDebug::ForceEnable();
     }};
-    // Black Glass's see-through window: the editor only (never a player build or a headless or
-    // screenshot run, whose frames must stay opaque). TARTARUS_SEE_THROUGH=1 forces it for a
-    // screenshot run so its alpha can be checked.
-    bool seeThroughWindow = !playerMode && !headless && EditorSettings::Get().EditorThemeId == EditorSettings::kGlassTheme &&
-                            EditorSettings::Get().GlassSeeThroughWindow && opt.editorShotDir.empty();
-    Step step8{[&] {
-        if (Env::IsSet(Env::Var::SeeThrough)) seeThroughWindow = !playerMode && !headless && Env::Flag(Env::Var::SeeThrough);
-    }};
-    Window window{1280, 720, playerMode ? playerCfg.ProductName : std::string("Tartarus Engine"), seeThroughWindow};
-    // #174 - the product's own icon, if the build was given one. The exe carries no icon of
-    // its own, so without one Windows shows its default.
-    Step step9{[&] {
-        if (playerMode && !playerCfg.IconPath.empty())
-            window.SetIconFromFile(EnginePaths::Resolve(playerCfg.IconPath));
-    }};
-    Step step10{[&] {
-        if (playerMode && !playerCfg.Fullscreen) window.UseStandardFrame();
-    }};
+    Window window{1280, 720, std::string("Tartarus Engine")};
     // GL context + loader are live now. No-op unless a Debug build or TARTARUS_GL_DEBUG=1.
     Step step11{[&] {
         GLDebug::Init();
@@ -393,14 +294,11 @@ private:
     // Placement (last session's rect, or maximized) is applied once EditorSettings has
     // loaded, below - the window stays hidden until the first frame either way (#143).
 
-    Step step15{[&] {
-        AudioEngine::Init();
-    }};
-    // The session-lifetime audio + PhysX cores (#167) go down last, on every exit path (including exceptions):
+    // The session-lifetime PhysX core (#167) goes down last, on every exit path (including exceptions):
     // declared before every local below, so it is destroyed after all of them (the player and the world
-    // may still release PhysX / audio objects in their own destructors).
+    // may still release PhysX objects in their own destructors).
     struct CoreShutdownGuard {
-        ~CoreShutdownGuard() { PlayAssetsWarmup::Get().Shutdown(); AudioEngine::Shutdown(); PhysicsWorld::Shutdown(); }
+        ~CoreShutdownGuard() { PlayAssetsWarmup::Get().Shutdown(); PhysicsWorld::Shutdown(); }
     } coreShutdownGuard;
     Step stepPrefetchRunner{[&] {
         // The first Play's motion database reads on the Play warm-up worker (FirstPersonPresentation::PrefetchPlayAssets).
@@ -456,8 +354,7 @@ private:
     Grid grid;
     DebugLineRenderer debugLineRenderer; // #185 PR 2: collider overlay
     DebugLineGather debugLineGather;
-    Sky sky;
-    SkyAtmosphere skyAtmosphere; // the physical sky (World::SkySource::Atmosphere)
+    SkyAtmosphere skyAtmosphere; // the physical sky
     // --bake-gi: pin every clock a capture can see, so two bakes of one scene match (GIBaker::Options::PinClocks).
     const bool giPinClocks = giBakeMode && !Env::Flag(Env::Var::GiBakeLiveClocks);
     Step stepPinBakeClocks{[&] {
@@ -466,30 +363,7 @@ private:
         if (giBakeMode) std::cout << "--bake-gi: clocks " << (giPinClocks ? "pinned" : "live (TARTARUS_GI_BAKE_LIVE_CLOCKS)") << std::endl;
     }};
     IblProbe iblProbe; // #196: sky-baked irradiance / prefiltered specular / BRDF LUT
-    // PR13: HDRI state — non-null when an HDRI is loaded, path tracks the loaded file
-    std::shared_ptr<Cubemap> hdriCube;
-    std::string               hdriCubePath;
-    bool                      hdriNeedsBake = false; // #200 — set when hdriCube is (re)loaded
-    // The loaded .hdr written on disk (re-exported, painted over) reloads in place: clearing the
-    // path makes the next HDRI frame load it again and rebake the IBL. Rescan may have changed it too.
-    struct HdriHook {
-        int id = 0;
-        explicit HdriHook(std::string& path) {
-            id = AssetChangeHooks::Register("hdri", [&path](const AssetChangeHooks::Event& e) {
-                if (path.empty() || e.Type == AssetChangeHooks::Event::Kind::Removed) return false;
-                const bool rescan = e.Type == AssetChangeHooks::Event::Kind::Rescan;
-                const std::string loaded = std::filesystem::path(path).is_absolute() ? path : ProjectPaths::Resolve(path);
-                if (!rescan && !AssetDatabase::SamePath(e.Path, loaded) && !AssetDatabase::SamePath(e.Path, path)) return false;
-                path.clear();
-                return true;
-            });
-        }
-        ~HdriHook() { AssetChangeHooks::Unregister(id); }
-        HdriHook(const HdriHook&) = delete;
-        HdriHook& operator=(const HdriHook&) = delete;
-    } hdriHook{hdriCubePath};
-    bool                      prevWasHdri = false;
-    bool                      prevWasAtmosphere = false;
+    bool skyCaptured = false; // the sky's first environment capture forced
     // PR14: reflection probe array — rebuilt from scene each frame, bound per scene draw
     ReflectionProbeArray probeArray;
     // Room captures for the probes with Capture Scene on: rendered + prefiltered a face per frame, never per frame.
@@ -561,7 +435,7 @@ private:
     // Declaration order is load-bearing for shutdown: the game and editor modules are
     // hot-reload DLLs, and EnTT lazily instantiates a component's registry storage in
     // whichever translation unit first calls registry.view<T>() / storage<T>(). During Play
-    // the game module's systems (TransformControllerSystem) and the editor
+    // the game module's systems and the editor
     // module's Stats panel do exactly that from inside their DLLs, so those storages' vtables
     // / destructor thunks live in DLL code. If ~World (the registry teardown) ran after the
     // modules' dtors FreeLibrary'd those DLLs, it would call into unmapped memory -> access
@@ -577,7 +451,7 @@ private:
     // TartarusGame.dll / TartarusEditor.dll — whose code is FreeLibrary'd on shutdown while
     // the registry still holds that storage. The declaration order above is the primary
     // guard; this makes a future reorder non-fatal. Keep in sync with the component types
-    // named in TransformControllerSystem / the editor Stats panel.
+    // named in the game module's systems / the editor Stats panel.
     Step step29{[&] {
         (void)world.Registry.storage<TransformComponent>();
     }};
@@ -592,12 +466,6 @@ private:
     }};
     Step step33{[&] {
         (void)world.Registry.storage<InactiveTag>();
-    }};
-    Step step34{[&] {
-        (void)world.Registry.storage<TransformControllerComponent>();
-    }};
-    Step step35{[&] {
-        (void)world.Registry.storage<AnimatorComponent>();
     }};
 
     Step step36{[&] {
@@ -616,65 +484,30 @@ private:
     }};
     Player player;
     FirstPersonPresentation firstPersonPresentation;
-    Step step38{[&] {
-        // The --perf-bench --smoke-shots picture: the same recoil and shake patterns every run.
-        if (opt.perfBenchMode && !opt.smokeShotsDir.empty()) FirstPersonPresentation::FixRandomSeed(1);
-    }};
     FirstPersonBody firstPersonBody; // #405 - true first person: the player's own body
-    GravityGun gravityGun;
     Flashlight flashlight;
-    TrajectoryRibbon throwArc;  // red predicted path while the gravity gun charges a throw
     WeaponFxRenderer weaponFx;  // the weapon's laser beam / spot and the bullet holes
     BulletHoleList bulletHoles; // where this Play's rounds struck
     CombatFx combatFx;          // the player's gunfire, flashes and hits
-    BloodFx bloodFx;            // the volumetric blood (the Blood Lab's; nothing bleeds in Play)
-    FxSprites fxSprites;        // the Knife flipbook particles: blood mist, impact dust and debris, muzzle smoke
+    FxSprites fxSprites;        // the Knife flipbook particles: impact dust and debris, muzzle smoke
     ImpactFx impactFx;          // rounds into the world: per-surface holes and bursts
-    BloodLab bloodLab;          // the Blood Lab (dev.bloodLab): fire any blood / impact effect at the crosshair, tune it live
-    // Play's combat hooked together: blood, impacts, foley and the Blood Lab (App/CombatWiring.h). Declared after
-    // everything it hooks, so its destructor drops the footstep listener before they go.
-    CombatWiring combatWiring;
+    CombatWiring combatWiring;  // Play's combat hooked together (App/CombatWiring.h), declared after everything it hooks
     Step step40{[&] {
-        {
-            CombatWiringInputs cw;
-            cw.world = &world;
-            cw.player = &player;
-            cw.firstPersonPresentation = &firstPersonPresentation;
-            cw.combatFx = &combatFx;
-            cw.bloodFx = &bloodFx;
-            cw.impactFx = &impactFx;
-            cw.fxSprites = &fxSprites;
-            cw.bulletHoles = &bulletHoles;
-            cw.bloodLab = &bloodLab;
-            combatWiring.Wire(cw);
-        }
+        CombatWiringInputs cw;
+        cw.world = &world;
+        cw.combatFx = &combatFx;
+        cw.impactFx = &impactFx;
+        cw.fxSprites = &fxSprites;
+        cw.bulletHoles = &bulletHoles;
+        combatWiring.Wire(cw);
     }};
     ThirdPersonView thirdPersonView; // V / X in Play: the over-the-shoulder camera (App/PlayFrame drives it)
     CombatHud combatHud;        // the third-person crosshair
     DevSpawner devSpawner;      // the F-key dev spawns: items at the crosshair
-    PlayerLook playerLook;      // F7 / F8: the player's look and clothes, kept between Plays
     PlayState play; // Play's state bits (App/PlaySession.h); the locals named after them alias its fields
     ShellCasings shellCasings;  // the spent cases on the ground
     PlayFrame playFrame;        // Play's per-frame simulation step (App/PlayFrame.h)
-    // The predicted flight in linear HDR red (a touch of bloom): the arc to the first contact
-    // bright, each bounce after it fainter, a ring at every contact the size of the body.
-    void drawThrowArc(const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye) {
-        const ThrowPrediction& pr = gravityGun.Prediction();
-        for (size_t i = 0; i < pr.Legs.size(); ++i)
-            throwArc.AddPath(pr.Legs[i], glm::vec4(1.6f, 0.08f, 0.05f, i == 0 ? 0.9f : 0.55f), i == 0 ? 4 : 0);
-        const float ring = std::max(pr.BodyRadius, 0.12f);
-        for (size_t i = 0; i < pr.ContactPoints.size(); ++i)
-            throwArc.AddRing(pr.ContactPoints[i], pr.ContactNormals[i], ring,
-                             glm::vec4(1.6f, 0.08f, 0.05f, i == 0 ? 0.9f : 0.55f));
-        throwArc.Draw(v, p, eye);
-    }
     bool& playUsesPlayer = play.UsesPlayer;
-    bool& playGravityGun = play.GravityGun;
-    // With a weapon (Animation Set) on the controller, the gravity gun is the unarmed slot:
-    // live only while the weapon is holstered (2 / scroll / Holster), off while it's in hand.
-    bool gravityGunLive() {
-        return playGravityGun && !(firstPersonPresentation.IsActive() && firstPersonPresentation.IsEquipped());
-    }
     // The third-person view's crosshair (first person has none: the sights are the aim).
     void drawCrosshair(unsigned fbo, int w, int h) {
         if(!playUsesPlayer)return;
@@ -700,8 +533,6 @@ private:
             weaponFx.Draw(v, p, eye, h, (float)glfwGetTime());
         };
     }
-    entt::entity& playCameraEntity = play.CameraEntity;
-    Camera playSceneCam;
     // Default spawn/editor-camera start: south of the Sandbox's Character Plaza, looking north
     // over it with the physics playground (east) and movement course (west) in view either side.
     Step step41{[&] {
@@ -718,7 +549,7 @@ private:
     // directory, so the scene being edited lives alongside the source instead of inside
     // build/, where it was gitignored and a clean rebuild would delete it. Prefer the scene
     // that was open when the editor last closed, if it still exists (#95). (EditorSettings
-    // itself was loaded before the splash.)
+    // itself was loaded first.)
     Step step44{[&] {
         {
             // #143: reopen where the user left the window. Falls back to maximized (not true
@@ -727,16 +558,12 @@ private:
             const EditorSettings& es = EditorSettings::Get();
             Window::Placement placement;
             placement.Valid = es.WindowPlacementValid && !headless;
-            if (playerMode) {
-                // #174 - the build's windowed size.
-                glfwSetWindowSize(window.Handle(), playerCfg.Width, playerCfg.Height); // centred once shown
-            }
             placement.X = es.WindowX;
             placement.Y = es.WindowY;
             placement.Width = es.WindowWidth;
             placement.Height = es.WindowHeight;
             placement.Maximized = es.WindowMaximized;
-            if (!playerMode && !window.ApplyPlacement(placement)) window.Maximize();
+            if (!window.ApplyPlacement(placement)) window.Maximize();
             if (opt.perfBenchMode && opt.perfResW > 0) {
                 window.Restore();
                 glfwSetWindowSize(window.Handle(), opt.perfResW, opt.perfResH);
@@ -776,8 +603,8 @@ private:
     // #133 — drop cached thumbnails of deleted assets. On a worker: it waits for the asset scan above and asks the
     // AssetDatabase which GUIDs are live. The future joins when the session ends.
     std::future<void> thumbnailPrune = std::async(std::launch::async, ThumbnailCache::PruneOrphans);
-    const std::string startup = ProjectSettings::Build().Scenes.empty()?ProjectSettings::StartupScene():ProjectSettings::Build().Scenes.front();
-    std::string scenePath=startup.empty()?std::string{}:ProjectPaths::Resolve(startup);
+    const std::string startup = ProjectSettings::StartupScene();
+    std::string scenePath = startup.empty() ? std::string{} : ProjectPaths::Resolve(startup);
     // Rebuild & Restart: the scene that was open, which LastScenePath may not be (a scene outside the project, prefs
     // not flushed, another instance's prefs); the editor is told the same before Init, so ApplyRestartState matches.
     std::optional<std::string> restartScene;
@@ -785,13 +612,12 @@ private:
         {
             const std::string& last = EditorSettings::Get().LastScenePath;
             std::error_code sceneEc;
-            if (!opt.editorShotIDE && !last.empty() && !std::filesystem::path(ProjectPaths::Relativize(last)).is_absolute() && std::filesystem::exists(last, sceneEc) && !sceneEc)
+            if (!last.empty() && !std::filesystem::path(ProjectPaths::Relativize(last)).is_absolute() && std::filesystem::exists(last, sceneEc) && !sceneEc)
                 scenePath = last;
-            if (!opt.restoreStateFile.empty() && !headless && !playerMode) {
+            if (!opt.restoreStateFile.empty() && !headless) {
                 restartScene = RestartState::StartupScene(std::filesystem::u8path(opt.restoreStateFile), RestartState::NowUnix());
                 if (restartScene) scenePath = *restartScene;
             }
-            if (playerMode && !playerCfg.Scenes.empty()) scenePath = ProjectPaths::Resolve(playerCfg.Scenes.front());
             if (giBakeMode) {
                 std::error_code bakeEc;
                 scenePath = std::filesystem::exists(opt.bakeGiScene, bakeEc) ? std::filesystem::absolute(opt.bakeGiScene, bakeEc).string()
@@ -809,7 +635,7 @@ private:
     // just from opening it for a read-only check (audit #77). Ordinary interactive startup keeps
     // the existing "upgrade once" behavior.
     bool sceneLoaded = loadStartupScene && !scenePath.empty() &&
-                       SceneSerializer::Load(world, assets, scenePath, /*persistMigration=*/!headless && !playerMode && !giBakeMode);
+                       SceneSerializer::Load(world, assets, scenePath, /*persistMigration=*/!headless && !giBakeMode);
     Step step51{[&] {
         if (sceneLoaded) {
             std::cout << "Loaded scene from " << scenePath << std::endl;
@@ -850,9 +676,6 @@ private:
     }};
     Step step55{[&] {
         editor.SetHeadless(headless);
-    }};
-    Step step56{[&] {
-        editor.SetWindowSeeThrough(window.SeeThrough());
     }};
     Step step57{[&] {
         s_CrashEditor = &editor;
@@ -900,28 +723,6 @@ private:
             io.IniFilename = nullptr;
         }
     }};
-    Step step63{[&] {
-        AudioEngine::SetMuted(EditorSettings::Get().AudioMuted); // #236 R2 — restore the View ▸ Mute Audio choice
-    }};
-    Step step64{[&] {
-        { // #171 - project mixer volumes
-            const ProjectSettings::AudioSettings& au = ProjectSettings::Audio();
-            AudioEngine::SetMasterVolume(au.MasterVolume);
-            for (int b = 0; b < AudioEngine::kBusCount; ++b) AudioEngine::SetBusVolume((AudioEngine::Bus)b, au.BusVolume[b]);
-        }
-    }};
-    // The editor's UI sounds: the built-in set next to the exe, event by event replaced by the Drive's premium set when it
-    // has been fetched into the project. Not in a built game or a headless run.
-    Step step65{[&] {
-        if (!playerMode && !headless) {
-            EditorSound::Init(EnginePaths::Resolve("assets/editor_sounds"), ProjectPaths::Resolve("assets/Audio/EditorUI"));
-            EditorSound::Apply(EditorSound::FromEditorSettings());
-            EditorSoundEvents::PlaySlot() = [](int event, float x) {
-                if (event >= 0 && event < EditorSoundEvents::kEventCount) EditorSound::Play((EditorSound::Event)event, x);
-            };
-            AppAudioMuter::RecoverStale(); // a crash while muting left an app muted: give it its sound back
-        }
-    }};
 
     // One-shot rig dump: OS, CPU, RAM, GPU, driver, display, build. Collected into a block
     // for Preferences > About — no longer spammed line-by-line to the Console (it lives in
@@ -945,7 +746,7 @@ private:
     bool playAfterRestart = false;
     RestartState::CheckReport restoreCheck; // --restore-check: what came back, written once Play has had time to start
     Step step67b{[&] {
-        if (!opt.restoreStateFile.empty() && !headless && !playerMode)
+        if (!opt.restoreStateFile.empty() && !headless)
             playAfterRestart = editor.ApplyRestartState(world, assets, std::filesystem::u8path(opt.restoreStateFile));
         if (!opt.restoreCheckReport.empty()) {
             restoreCheck.ScenePath = editor.CurrentScenePath();
@@ -956,22 +757,12 @@ private:
     }};
 
     GameViewPanel gameView;
-    Step step68{[&] {
-        gameView.LoadSettings();
-    }};
     Step step69{[&] {
         editor.SetGameViewPanel(&gameView); // the unified viewport draws it in Game mode
     }};
-    // --perf-bench: the Game view renders at the benchmarked size, not whatever the saved preset
-    // is (a saved "1920x1080 FHD" rendered every --perf-res at 1080p): --perf-res exactly, else
-    // the whole window.
+    // --perf-bench: the Game view renders at --perf-res exactly, else fills the window.
     Step step70{[&] {
-        if (opt.perfBenchMode) {
-            ResolutionPreset bench = ResolutionManager::BuiltInPresets()[0]; // Free Aspect
-            if (opt.perfResW > 0 && opt.perfResH > 0)
-                bench = {"Perf Bench", AspectRatioMode::FixedResolution, opt.perfResW, opt.perfResH, (float)opt.perfResW / (float)opt.perfResH};
-            gameView.UsePresetThisSession(bench);
-        }
+        if (opt.perfBenchMode && opt.perfResW > 0 && opt.perfResH > 0) gameView.SetFixedResolution(opt.perfResW, opt.perfResH);
     }};
     // The editor's own "Scene" tab renders into this rather than straight into the
     // backbuffer — see the "Scene tab offscreen pass" comment below for why.
@@ -983,12 +774,6 @@ private:
     // framebuffers above (and into FBO 0 for free-aspect maximized play).
     HdrTarget sceneHdr;
     HdrTarget gameHdr;
-    // TAA history per view (World::AntiAliasingMode::Taa): the Scene tab, and the game camera (docked Game view
-    // and maximized play share it, as they share gameHdr; a camera cut resets it).
-    TemporalAA sceneTaa;
-    TemporalAA gameTaa;
-    OpaqueColorCopy sceneOpaqueColor;  // PR12: opaque color capture for scene-view refraction
-    OpaqueColorCopy gameOpaqueColor;   // PR12: opaque color capture for game-view refraction
     Tonemapper tonemapper;
     // Render resolution (EditorSettings::RenderHeight): the game paths tonemap into gameLdr at
     // the internal size and the upscaler scales it to the display.
@@ -1038,8 +823,7 @@ private:
     // Where this scene was left, else framed on its Player Spawn / body / bounds - never the Sandbox
     // pose above. Test and screenshot runs skip the saved pose so they stay deterministic.
     const bool sceneCameraTestRun = opt.smokeTestMode || opt.editorTestsMode ||
-        opt.perfBenchMode || !opt.editorShotDir.empty() ||
-        !opt.smokeShotsDir.empty();
+        opt.perfBenchMode || !opt.editorShotDir.empty();
     Step step77{[&] {
         editor.SetDeterministicSceneCamera(sceneCameraTestRun);
     }};
@@ -1063,16 +847,14 @@ private:
     // this from inside PollEvents(), by which point the loop below may have flipped it.
     Step step80{[&] {
         window.SetDropCallback([&](const std::vector<std::string>& paths) {
-            // Here, not in HandleDroppedFiles (the Asset Library panel calls that too); a refusal plays Blocked there.
-            if (editor.HandleDroppedFiles(world, assets, editorCamera, editorUIVisible, paths) > 0)
-                EditorSound::Play(EditorSound::Event::FilesDropped);
+            editor.HandleDroppedFiles(world, assets, editorCamera, editorUIVisible, paths);
         });
     }};
 
     // First-use stalls moved behind the load: the programs/volumes a scene is about to need are
     // built now instead of on its first frames (sky ~270 ms, SSAO ~100 ms, shadow array alloc).
     void warmRenderResources() {
-        if (world.Render.SkySourceMode == World::SkySource::Atmosphere) skyAtmosphere.WarmUp(world.Render.Sky.CloudsEnabled);
+        skyAtmosphere.WarmUp(world.Render.Sky.CloudsEnabled);
         if (world.Render.SsaoEnabled) Ssao::WarmUp(ssaoComputeShader, ssaoBlurShader);
         if (world.Render.ShadowsEnabled) shadowMap.Configure(world.Render.ShadowResolution, world.Render.ShadowCascades);
         iblProbe.WarmUp();
@@ -1090,7 +872,7 @@ private:
         warmRenderResources();
     }};
 
-    bool firstFramePresented = false; // gates the splash -> editor handoff at the loop's end
+    bool firstFramePresented = false; // the window shows once the first frame is presented
 
     int appliedVSyncMode = -1; // != any real mode, so the first iteration applies the saved pref
     bool camDragActive = false; // OS cursor disabled for the duration of a look/pan/orbit drag
@@ -1101,34 +883,23 @@ private:
 
     // Entering and leaving Play (App/PlaySession.h): snapshot on Play, restore on Stop.
     int& errPauseSeen = play.ErrPauseSeen;
-    PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight, gravityGun,
-                            firstPersonPresentation, firstPersonBody, combatFx, weaponFx, bloodFx, fxSprites,
+    PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight,
+                            firstPersonPresentation, firstPersonBody, combatFx, weaponFx, fxSprites,
                             bulletHoles, shellCasings};
     void startPlay() { playSession.Start(); }
-    void stopPlay() { devSpawner.Forget(); playerLook.Forget(); playSession.Stop(); }
+    void stopPlay() { devSpawner.Forget(); playSession.Stop(); }
     void togglePlay() { if (playing) stopPlay(); else startPlay(); }
-    // Play's own cursor capture (the Game view click, Esc, focus loss, the dev panel), with the
-    // CursorLock / CursorRelease sound when the lock really changes. Not the editor camera's drag lock, and not Play
-    // starting / stopping (PlaySession), which PlayEnter / PlayExit already cover.
-    void setPlayCursorLocked(bool lock) {
-        if (window.IsCursorLocked() != lock)
-            EditorSound::Play(lock ? EditorSound::Event::CursorLock : EditorSound::Event::CursorRelease);
-        window.SetCursorLocked(lock);
-    }
     // Fullscreen/Restore button next to Stop: maximize the Game view over the editor panels
     // (equivalent to the old whole-window Play look), or drop back to windowed in-panel play.
-    // `userToggle`: the toolbar button / F4, which sound; the automatic ones (the built game, --perf-bench) don't.
-    void setMaximized(bool maximize, bool userToggle = false) {
+    void setMaximized(bool maximize) {
         if (!playing) return;
-        if (userToggle && maximize != playMaximized)
-            EditorSound::Play(maximize ? EditorSound::Event::ViewMaximize : EditorSound::Event::ViewRestore);
         playMaximized = maximize;
         editorUIVisible = !maximize;
         gameInputEngaged = false;
         // Maximized play captures the cursor immediately and lets Esc toggle it, exactly
         // like Play used to; restoring goes back to click-to-focus in the panel and keeps
         // the Game tab up so you're still looking at what you were just watching.
-        window.SetCursorLocked(maximize); // quietly: ViewMaximize / ViewRestore already said it
+        window.SetCursorLocked(maximize);
         if (!maximize) editor.RequestGameTabFocus();
     }
     // F12 (view.screenshot): set when pressed, taken at the end of the frame once everything has rendered.
@@ -1140,9 +911,6 @@ private:
     // request goes through.
     bool exitApproved = false;
     bool restartWasPlaying = false; // Rebuild & Restart stopped Play to hand the scene over; the new editor re-enters it
-    // The EditorStart / EditorExit chimes: a person opening and closing the editor, not a test, a capture or a bench run.
-    const bool editorChimes = !playerMode && !headless && opt.editorShotDir.empty() && !opt.perfBenchMode;
-    int startChimeFrames = 0; // counts down from the first presented frame
 
     EditorShot editorShot{opt}; // --editor-shot: each view gets 150 frames - set up halfway, captured at the end.
 
@@ -1151,32 +919,22 @@ private:
     // per-frame heap allocation.
     uint64_t frameIndex = 0;
 
-    // --smoke-test state (audit #187), --perf-bench measuring and --smoke-shots (Tests/SmokeHarness.cpp). Driven from
+    // --smoke-test state (audit #187) and --perf-bench measuring (Tests/SmokeHarness.cpp). Driven from
     // inside the normal render loop below rather than a separate loop of its own, so it exercises the exact same
     // per-frame path as an interactive session.
     SmokeContext smokeContext{world, assets, editor, editorCamera, sceneFramebuffer, clusterGrid, decalSystem, window,
-                              playing, playMaximized, playUsesPlayer, player.Cam, playSceneCam,
+                              playing, playMaximized, playUsesPlayer, player.Cam,
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
-                              [&]() { warmRenderResources(); }, &lightGather, &sceneHdr, &giVolumes, &shadowFrame};
+                              [&]() { warmRenderResources(); }};
     SmokeHarness smoke{opt, smokeContext};
 
     // #89 — see the matching catch after the loop. (Loop body deliberately not re-indented.)
     bool wasFocused = true; // #132 - reimport-on-focus edge detector
-    bool soundWasPaused = false; // the editor's Pause / Resume sounds, on the edges
     // #132 - watch the project folder for files added / removed / renamed / edited outside the
-    // editor; SyncProjectChanges applies them once per frame. Not in a built game.
+    // editor; SyncProjectChanges applies them once per frame.
     struct ProjectWatcherGuard { ~ProjectWatcherGuard() { ProjectWatcher::Stop(); } } projectWatcherGuard;
     Step step82{[&] {
-        if (!playerMode) ProjectWatcher::Start(ProjectPaths::Root());
-    }};
-
-    // #174 - the built game starts in Play, filling the window, cursor captured.
-    Step step83{[&] {
-        if (playerMode) {
-            startPlay();
-            setMaximized(true);
-            if (playerCfg.Fullscreen) window.SetFullscreen(true);
-        }
+        ProjectWatcher::Start(ProjectPaths::Root());
     }};
 };
 
@@ -1194,7 +952,7 @@ bool AppSession::Frame() {
     ++frameIndex;
     // The work before Profiler::BeginFrame below is billed to the frame before: its scopes land in that frame's list,
     // and BeginFrame-to-BeginFrame is the span --perf-bench's "unscoped" time is measured over.
-    if (!playerMode) { PROFILE_SCOPE("Project Sync"); editor.SyncProjectChanges(world, assets); } // #132 - outside-the-editor file changes
+    { PROFILE_SCOPE("Project Sync"); editor.SyncProjectChanges(world, assets); } // #132 - outside-the-editor file changes
     // #132 - coming back to the editor (alt-tab from Photoshop, a git pull) picks up
     // textures that changed on disk, like Unity's reimport on focus.
     if (!headless) {
@@ -1206,12 +964,6 @@ bool AppSession::Frame() {
                 Log::Info("Reimported " + std::to_string(n) + " texture(s) changed on disk.");
         }
         wasFocused = focused;
-        EditorSound::SetWindowFocused(focused); // in the background only notifications sound
-        if (focusRegained) EditorSound::OnFocusRegained(); // the Digest of what finished while away (it delays itself)
-    }
-    if (!crashTestInEditor.empty() && frameIndex == 120) {
-        editor.MarkDirtyForCrashTest();
-        CrashHandler::CrashForTest(crashTestInEditor.c_str());
     }
     // Advance the smoke test: load the next scene (or, once every scene's frame quota is
     // met, fall through and stop the whole loop below).
@@ -1230,12 +982,6 @@ bool AppSession::Frame() {
         const int refreshHz = window.RefreshRate(); // cached in Window: re-read only when the window moves or monitors change
         Time::SetRefreshPeriod(!headless && appliedVSyncMode == 1 && refreshHz >= 30 ? 1.0 / refreshHz : 0.0);
     }
-    MotionDemo::PinClock(); // the motion demo's virtual clock: exactly 1/60 s per frame
-    // --perf-bench --smoke-shots: game time steps 1/120 s a frame, so the play-max picture is the same moment
-    // every run (a before/after pixel diff of a GPU change). The timings of such a run aren't the measurement.
-    // --gi-tour: 1/60 s.
-    static bool outfitHold = false; // set below while an outfit change's loads are in flight (the perf-bench picture)
-    Time::SetFixedStep(opt.perfBenchMode && !opt.smokeShotsDir.empty() ? 1.0 / 120.0 : opt.giTourMode ? 1.0 / 60.0 : 0.0);
     Time::BeginFrame();
     const auto frameWorkStart = std::chrono::steady_clock::now(); // to SwapBuffers: this frame's own work
     const float dt = Time::UnscaledDeltaTime();
@@ -1246,17 +992,14 @@ bool AppSession::Frame() {
     // a failed compile keeps the previous program and logs the error. Not while the Scene
     // camera is being dragged: the folder walk would land in the middle of the motion.
     // --editor-tests runs "headless" (hidden window) but drives the editor like a user, and
-    // its Script IDE suite checks this very path, so it keeps the poll.
+    // its suites check this very path, so it keeps the poll.
     if ((!headless || opt.editorTestsMode) && !camDragActive && LiveReload::Enabled()) {
         PROFILE_SCOPE("Shader Reload Poll");
         const std::vector<std::string> changedShaders =
             ShaderLibrary::PollChangedFiles({ProjectPaths::Resolve("shaders")});
         if (!changedShaders.empty()) {
-            const int errorsBefore = Log::CountOf(LogLevel::Error);
             const int n = ShaderLibrary::ReloadChanged(changedShaders) + assets.HotReloadShaders(changedShaders);
             if (n > 0) GLStateCache::Invalidate(); // program names may be recycled
-            // The "done" chime only for a clean recompile: a failed one logged an error, which sounds already.
-            if (n > 0 && Log::CountOf(LogLevel::Error) <= errorsBefore) EditorSound::Play(EditorSound::Event::ShaderReload);
         }
     }
     Profiler::BeginFrame();
@@ -1273,7 +1016,6 @@ bool AppSession::Frame() {
     static const bool unlockedFps = Env::Flag(Env::Var::UnlockedFps);
     if (const int wantVSync = hiddenRun || unlockedFps ? 0
                               : opt.perfBenchMode ? (PerfBench::Paced().VSync ? 1 : 0)
-                              : playerMode        ? (playerCfg.VSync ? 1 : 0)
                                                   : EditorSettings::Get().VSyncMode;
         wantVSync != appliedVSyncMode) {
         appliedVSyncMode = wantVSync;
@@ -1287,29 +1029,10 @@ bool AppSession::Frame() {
     }
 
     if (window.ShouldClose()) {
-        if (playerMode) return false; // #174 - a game just quits; there is no scene to save
         if (editor.InPrefabMode()) editor.ExitPrefabMode(world, assets); // #176 - saves the prefab, back to the scene
         // #88 — prompt for ANY unsaved scene, titled or not (Save on an untitled one
         // routes through Save As).
-        if (exitApproved || (!editor.IsDirty() && !editor.HasUnsavedScripts())) {
-            // The exit chime: the window goes at once, then the sound rings out (miniaudio mixes on its own thread):
-            // until no editor voice is left, polled every 10 ms, at most 520 ms (the clip is 480). No wait at all
-            // when it can't be heard: sounds off, master 0, TARTARUS_MUTE, or not played.
-            static const bool envMuted = Env::Flag(Env::Var::Mute);
-            if (editorChimes && !envMuted && EditorSound::Current().Enabled && EditorSound::Current().Master > 0.0f) {
-                glfwHideWindow(window.Handle());
-                const int playedBefore = EditorSound::PlayedCount();
-                EditorSound::Play(EditorSound::Event::EditorExit);
-                if (EditorSound::PlayedCount() > playedBefore) {
-                    const auto ringOutEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(520);
-                    do {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                        AudioEngine::Update(); // reaps the voices that played out: the frame loop that would has stopped
-                    } while (AudioEngine::EditorVoiceCount() > 0 && std::chrono::steady_clock::now() < ringOutEnd);
-                }
-            }
-            return false;
-        }
+        if (exitApproved || !editor.IsDirty()) return false;
         window.SetShouldClose(false);          // veto this close; ask first
         if (!editor.ExitPromptActive()) editor.OpenExitPrompt();
         // Closed from the taskbar while minimized: bring the window back so the prompt
@@ -1322,7 +1045,7 @@ bool AppSession::Frame() {
     // rather than on the composed string.
     const std::string& currentScenePath = editor.CurrentScenePath();
     bool dirty = editor.IsDirty();
-    if (!playerMode && (!titleInitialized || currentScenePath != lastScenePath || dirty != lastDirty)) {
+    if (!titleInitialized || currentScenePath != lastScenePath || dirty != lastDirty) {
         std::string sceneName = std::filesystem::path(currentScenePath).filename().string();
         if (sceneName.empty()) sceneName = "Untitled"; // File > New Scene: no path yet
         std::string desiredTitle = "Tartarus Engine \xE2\x80\x94 " + sceneName +
@@ -1336,17 +1059,15 @@ bool AppSession::Frame() {
     // Play / pause / step / maximize + window fullscreen are Ctx_App shortcuts now
     // (#236 F) — rebindable in Preferences ▸ Shortcuts, evaluated here via the GLFW
     // path since this runs before the ImGui frame.
-    // #174 - a built game can't be stopped, paused or un-maximized; a Development Build
-    // keeps the stats overlay and the physics debug keys.
-    const bool devKeys = !playerMode || playerCfg.DevelopmentBuild;
-    if (!playerMode && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.toggle")) togglePlay();
+    const bool devKeys = true; // the stats overlay, the physics debug and the dev keys
+    if (Shortcuts::TriggeredGlfw("play.toggle")) togglePlay();
     // Pause (F2 / toolbar) and single-frame Step (F3 / toolbar). The toolbar requests are
     // raised during the previous frame's editor draw; consuming them here folds them into
     // the same state the keys drive, one frame later.
-    if (playing && !playerMode && ((!editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.pause")) || editor.ConsumePauseToggleRequest()))
+    if (playing && (Shortcuts::TriggeredGlfw("play.pause") || editor.ConsumePauseToggleRequest()))
         paused = !paused;
     // #236 A5 — Error Pause: freeze the sim the frame a fresh error lands.
-    if (playing && !paused && !playerMode && EditorModuleHost::ConsoleState().ErrorPause) {
+    if (playing && !paused && EditorModuleHost::ConsoleState().ErrorPause) {
         const int errNow = Log::CountOf(LogLevel::Error);
         if (errNow > errPauseSeen) {
             paused = true;
@@ -1355,101 +1076,33 @@ bool AppSession::Frame() {
     }
     errPauseSeen = Log::CountOf(LogLevel::Error);
     bool stepThisFrame = playing && paused &&
-        ((!editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.step")) || editor.ConsumeStepRequest());
+        (Shortcuts::TriggeredGlfw("play.step") || editor.ConsumeStepRequest());
     // Mirrors the toolbar's Fullscreen/Restore button — maximize the Game view over
     // the editor panels (only meaningful while playing; setMaximized no-ops otherwise).
-    if (playing && !playerMode && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.maximize")) setMaximized(!playMaximized, true);
+    if (playing && Shortcuts::TriggeredGlfw("play.maximize")) setMaximized(!playMaximized);
     // Ctrl+F12: a screenshot of the Game view into <project>/screenshots (taken below, before SwapBuffers).
-    if (!playerMode && !headless && Shortcuts::TriggeredGlfw("view.screenshot")) screenshotPending = true;
+    if (!headless && Shortcuts::TriggeredGlfw("view.screenshot")) screenshotPending = true;
 
     // The Physics debug panel from anywhere (no default key) - the Window menu that also does it
     // is hidden during maximized play (#185).
-    if (devKeys && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("physics.panel")) {
+    if (devKeys && Shortcuts::TriggeredGlfw("physics.panel")) {
         EditorSettings::Get().ShowPhysicsPanel = !EditorSettings::Get().ShowPhysicsPanel;
         EditorSettings::Save();
     }
-    // F5-F6 (and Ctrl+F2 in Play): the F-row's view states (FKeyRow.h), in any mode.
-    if (devKeys && !editor.ScriptIDEHasKeyboardFocus()) FKeyRow::PollViews(editor, playing);
-    if (playing && playUsesPlayer) playerLook.Update(world, assets, devKeys && !editor.ScriptIDEHasKeyboardFocus());
-    // F10 / Shift+F10: the animation debug overlay and its camera (AnimDebug::Session), editor Play with the player's body.
-    {
-        EditorSettings& es = EditorSettings::Get();
-        const bool animKeys = playing && playUsesPlayer && !playerMode && !editor.ScriptIDEHasKeyboardFocus();
-        if (animKeys && Shortcuts::TriggeredGlfw("anim.overlay")) {
-            es.AnimOverlay = !es.AnimOverlay;
-            EditorSound::Play(es.AnimOverlay ? EditorSound::Event::DebugOn : EditorSound::Event::DebugOff);
-            FKeyRow::Show("F10", "Anim", es.AnimOverlay ? "Overlay on" : "Overlay off");
-            EditorSettings::Save();
-        }
-        if (animKeys && Shortcuts::TriggeredGlfw("anim.camera")) {
-            es.AnimCamera = (std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1) + 1) % (int)AnimDebug::CamMode::Count;
-            FKeyRow::Show("F10", "Camera", AnimDebug::CamModeName((AnimDebug::CamMode)es.AnimCamera), es.AnimCamera,
-                          (int)AnimDebug::CamMode::Count);
-            EditorSettings::Save();
-        }
-        AnimDebug::Session& anim = AnimDebug::Session::Get();
-        static bool animWasPlaying = false;
-        const bool animPlay = playing && playUsesPlayer && !playerMode;
-        if (animPlay && !animWasPlaying) anim.BeginPlay();
-        if (!animPlay && animWasPlaying) anim.EndPlay();
-        animWasPlaying = animPlay;
-        // TARTARUS_ANIM_OVERLAY / TARTARUS_ANIM_CAM: this run's, over the settings (harness runs, the timings).
-        static const std::string envOverlay = Env::IsSet(Env::Var::AnimOverlay) ? Env::Str(Env::Var::AnimOverlay) : std::string();
-        static const std::string envCam = Env::IsSet(Env::Var::AnimCam) ? Env::Str(Env::Var::AnimCam) : std::string();
-        const bool overlayOn = envOverlay.empty() ? es.AnimOverlay : envOverlay == "on";
-        const bool recordOn = envOverlay.empty() ? es.AnimAlwaysRecord : envOverlay == "rec";
-        int camMode = std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1);
-        // Harness runs don't take the editor's saved camera: a Chase left on from a session turned every recorded
-        // "first-person" frame into a third-person one. Only TARTARUS_ANIM_CAM picks it there.
-        if (opt.smokeTestMode || opt.perfBenchMode) camMode = (int)AnimDebug::CamMode::FirstPerson;
-        if (envCam == "fp") camMode = (int)AnimDebug::CamMode::FirstPerson;
-        else if (envCam == "chase") camMode = (int)AnimDebug::CamMode::Chase;
-        else if (envCam == "feet") camMode = (int)AnimDebug::CamMode::Feet;
-        anim.SetOverlay(animPlay && overlayOn);
-        anim.SetAlwaysRecord(animPlay && recordOn);
-        anim.SetTimings(!envOverlay.empty());
-        anim.SetCamMode(animPlay ? (AnimDebug::CamMode)camMode : AnimDebug::CamMode::FirstPerson);
-        // Paused: the rewind - the arrows (Shift: 10 frames), Home / End, a drag on the timelines, a right drag to orbit.
-        // The keys act while the mouse is over the Game view or the game has the input (an editor panel keeps its arrows);
-        // the mouse while it is free over the view. (ImGui's mouse state is last frame's: the frame hasn't begun.)
-        anim.SetPaused(animPlay && paused);
-        AnimDebug::Session::ScrubInput scrub;
-        if (anim.Scrubbing() && animKeys) {
-            const ImGuiIO& io = ImGui::GetIO();
-            const bool maximizedView = playMaximized || !editorUIVisible;
-            const ImGuiViewport* mvp = ImGui::GetMainViewport();
-            const ImVec2 vMin = maximizedView ? mvp->Pos : gameView.GetViewImagePos();
-            const ImVec2 vSize = maximizedView ? mvp->Size : gameView.GetViewImageSize();
-            const bool overView = vSize.x > 0.0f && io.MousePos.x >= vMin.x && io.MousePos.y >= vMin.y &&
-                                  io.MousePos.x < vMin.x + vSize.x && io.MousePos.y < vMin.y + vSize.y;
-            const bool gameOwnsInput = playMaximized ? window.IsCursorLocked() : gameInputEngaged;
-            if (!io.WantTextInput && (overView || gameOwnsInput)) {
-                scrub.Back = Shortcuts::TriggeredGlfw("anim.back");
-                scrub.Forward = Shortcuts::TriggeredGlfw("anim.forward");
-                scrub.Back10 = Shortcuts::TriggeredGlfw("anim.back10");
-                scrub.Forward10 = Shortcuts::TriggeredGlfw("anim.forward10");
-                scrub.BackHeld = Shortcuts::HeldGlfw("anim.back");
-                scrub.ForwardHeld = Shortcuts::HeldGlfw("anim.forward");
-                scrub.Back10Held = Shortcuts::HeldGlfw("anim.back10");
-                scrub.Forward10Held = Shortcuts::HeldGlfw("anim.forward10");
-                scrub.Oldest = Shortcuts::TriggeredGlfw("anim.oldest");
-                scrub.Newest = Shortcuts::TriggeredGlfw("anim.newest");
-            }
-            scrub.Mouse = overView && !gameOwnsInput;
-            scrub.MousePos = io.MousePos;
-            scrub.MouseDelta = io.MouseDelta;
-            scrub.LeftClicked = io.MouseClicked[ImGuiMouseButton_Left];
-            scrub.LeftDown = io.MouseDown[ImGuiMouseButton_Left];
-            scrub.RightDown = io.MouseDown[ImGuiMouseButton_Right];
-        }
-        anim.Scrub(scrub, dt);
+    // Ctrl+F2 (Play): the time scale, 1x > 1/2 > 1/4 > 1/10 > 1x - slow motion to watch a step.
+    if (devKeys && playing && Shortcuts::TriggeredGlfw("play.timeScale")) {
+        static const float kScales[] = {1.0f, 0.5f, 0.25f, 0.1f};
+        constexpr int n = (int)(sizeof(kScales) / sizeof(kScales[0]));
+        int at = 0; // the nearest step to the scale now (a script may have set another)
+        for (int k = 1; k < n; ++k)
+            if (std::fabs(Time::TimeScale() - kScales[k]) < std::fabs(Time::TimeScale() - kScales[at])) at = k;
+        Time::SetTimeScale(kScales[(at + 1) % n]);
     }
 
     // #154: fullscreen style + display from Preferences, applied at the moment of switching.
     window.SetFullscreenOptions((Window::FullscreenMode)EditorSettings::Get().FullscreenMode,
                                 EditorSettings::Get().FullscreenMonitor);
-    // A windowed player has the standard OS frame, which borderless fullscreen can't use.
-    if ((!playerMode || playerCfg.Fullscreen) && Shortcuts::TriggeredGlfw("window.fullscreen")) {
+    if (Shortcuts::TriggeredGlfw("window.fullscreen")) {
         window.ToggleFullscreen();
     }
 
@@ -1457,11 +1110,11 @@ bool AppSession::Frame() {
         if (Input::IsKeyPressed(GLFW_KEY_ESCAPE)) {
             if (playMaximized) {
                 // Maximized play: Esc toggles the cursor, same as the old Play mode.
-                setPlayCursorLocked(!window.IsCursorLocked());
+                window.SetCursorLocked(!window.IsCursorLocked());
             } else if (gameInputEngaged) {
                 // In-panel play: Esc hands control back to the editor.
                 gameInputEngaged = false;
-                setPlayCursorLocked(false);
+                window.SetCursorLocked(false);
             }
         }
 
@@ -1472,7 +1125,7 @@ bool AppSession::Frame() {
         // whatever the person watching clicks must not change the run.
         if (!opt.smokeTestMode && gameInputEngaged && !glfwGetWindowAttrib(window.Handle(), GLFW_FOCUSED)) {
             gameInputEngaged = false;
-            setPlayCursorLocked(false);
+            window.SetCursorLocked(false);
         }
     }
 
@@ -1502,7 +1155,7 @@ bool AppSession::Frame() {
     // dirty scene's recovery snapshot stays for the new one). Not mid-drag (an undo step still open). Prefab mode is
     // left without saving, and unsaved prefab edits (made while the build ran) cancel the restart: no silent writes.
     // --editor-tests drives it too (headless, with TARTARUS_RESTART_FAKE_BUILD: no relaunch); --smoke-test never.
-    if (!playerMode && (!headless || opt.editorTestsMode) && EditorRestart::ReadyToRelaunch() && !editor.GlobalUndoActive()) {
+    if ((!headless || opt.editorTestsMode) && EditorRestart::ReadyToRelaunch() && !editor.GlobalUndoActive()) {
         if (playing) { restartWasPlaying = true; stopPlay(); }
         else if (editor.InPrefabMode()) {
             if (!editor.LeavePrefabModeForRestart(world, assets)) EditorRestart::Cancel();
@@ -1530,32 +1183,12 @@ bool AppSession::Frame() {
     // frame in any gap between panels would show as flicker/ghosting.
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, window.GetWidth(), window.GetHeight());
-    // A see-through window starts each frame fully transparent: the desktop shows wherever
-    // the editor's glass leaves it.
-    glClearColor(0.0f, 0.0f, 0.0f, editor.DesktopShowsThrough() ? 0.0f : 1.0f);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // The camera the Game view (and maximized play) renders from: the player while
-    // playing, otherwise the editor's own free camera (so the Game panel still previews
-    // something sensible while editing).
-    // #165 - or the scene's Camera entity, when Play runs without a player. Mirrored
-    // from the entity every frame so an animated/parented camera moves the shot.
-    if (playing && !playUsesPlayer) {
-        if (!world.Registry.valid(playCameraEntity) || !world.Registry.all_of<CameraComponent>(playCameraEntity))
-            playCameraEntity = FindActiveSceneCamera(world); // e.g. after a scene reload mid-play
-        if (playCameraEntity != entt::null) {
-            const auto& cc = world.Registry.get<CameraComponent>(playCameraEntity);
-            const glm::mat4 camModel = world.ComposeWorldTransform(playCameraEntity);
-            playSceneCam.Position = glm::vec3(camModel[3]);
-            YawPitchFromWorld(camModel, playSceneCam.Yaw, playSceneCam.Pitch);
-            playSceneCam.Roll = 0.0f;
-            playSceneCam.Roll = RollFromWorld(camModel, playSceneCam);
-            playSceneCam.Fov = cc.FovDegrees;
-            playSceneCam.NearPlane = cc.NearPlane;
-            playSceneCam.FarPlane = cc.FarPlane;
-        }
-    }
-    Camera* gameCam = !playing ? &editorCamera : playUsesPlayer ? &player.Cam : &playSceneCam;
+    // The camera the Game view (and maximized play) renders from: the player while playing (with no First Person
+    // Controller, the editor camera's pose when Play started), otherwise the editor's own free camera.
+    Camera* gameCam = playing ? &player.Cam : &editorCamera;
     // A new Play starts the third-person view where it was left (on or off), without the glide.
     {
         static bool tpWasPlaying = false;
@@ -1609,7 +1242,6 @@ bool AppSession::Frame() {
             window.SetCursorLocked(false);
         }
 
-        if (editor.RulerHeld() || editor.DecalToolOwnsWheel()) Input::ConsumeScroll(); // vRuler: the wheel picks the measured object; a decal tool: it turns / sizes the ghost or brush
         if (editorCam.Update(editorCamera, dt, allowLook || camDragActive, gizmoDragging,
                 hasSelection ? &selectionCenter : nullptr, editor.ViewportSize().y))
             editor.FlashFlySpeedHud(); // #236 R2 — show the transient "Fly speed: N" readout
@@ -1617,37 +1249,8 @@ bool AppSession::Frame() {
         camDragActive = false; // dropped into maximized play mid-drag; it owns the cursor now
     }
 
-    // Simulate the player whenever playing. When the game doesn't have input (in-panel
-    // play, not yet clicked in), the body still falls/rests — it just doesn't walk or
-    // look (see Player::Update's readInput).
-    // Reap voices that have finished so repeated Play/Stop cycles don't accumulate
-    // ma_sound objects and open file handles (#200).
-    // #171 - game audio follows the editor's Pause / Error Pause (resumes mid-clip).
-    {
-    PROFILE_SCOPE("Audio Update");
-    AudioEngine::SetPaused(playing && paused);
-    if (playing && (playing && paused) != soundWasPaused)
-        EditorSound::Play((playing && paused) ? EditorSound::Event::Pause : EditorSound::Event::Resume);
-    soundWasPaused = playing && paused;
-    if (stepThisFrame) EditorSound::Play(EditorSound::Event::Step);
-    // A keyboard-sound app (Mechvibes) goes quiet while the keys drive the view: the Scene camera flying (right mouse
-    // held) or Play mode holding the input. It comes back a moment after, so a quick re-grab doesn't flicker it.
-    if (!playerMode && !headless) {
-        static double lastDrivenAt = -1e9;
-        const EditorSettings& es = EditorSettings::Get();
-        const bool rmbFly = camDragActive && Input::IsMouseButtonDown(GLFW_MOUSE_BUTTON_RIGHT) &&
-                            !Input::IsKeyDown(GLFW_KEY_LEFT_ALT) && !Input::IsKeyDown(GLFW_KEY_RIGHT_ALT);
-        const bool focusedNow = glfwGetWindowAttrib(window.Handle(), GLFW_FOCUSED) != 0;
-        const double now = glfwGetTime();
-        if (focusedNow && (gameHasInput || rmbFly)) lastDrivenAt = now;
-        AppAudioMuter::Configure(es.MuteAppNames);
-        AppAudioMuter::SetMuted(es.MuteAppsWhileMoving && focusedNow && now - lastDrivenAt < 0.15);
-    }
-    EditorSound::Update(); // the notification sounds for what was logged this frame
-    AudioEngine::Update();
-    // P-56: the first Play's sound decodes and effect-file reads, on a worker once a playable scene is open.
+    // P-56: the first Play's effect-file reads, on a worker once a playable scene is open.
     PlayAssetsWarmup::Get().Tick(world, assets.AsyncInFlight(), playing);
-    }
 
     // Whether gameplay actually advances this frame: playing and not paused, or a
     // single-frame Step was requested while paused (#236). Everything else about play mode
@@ -1668,8 +1271,8 @@ bool AppSession::Frame() {
         PhysicsWorld::SetQueryRecording((es.PhysicsDebugDrawFlags & PhysicsWorld::PDD_Raycasts) != 0u);
     }
 
-    // Play's simulation step (App/PlayFrame.h): physics, the player, the enemies, the animators, first-person IK,
-    // shots, impacts and blood; then the game module, particles and animations every frame.
+    // Play's simulation step (App/PlayFrame.h): physics, the player, the animator controllers, first-person IK,
+    // shots and impacts; then the game module, particles and animations every frame.
     PlayFrameInputs playIn;
     playIn.dt = dt;
     playIn.gameDt = gameDt;
@@ -1677,28 +1280,22 @@ bool AppSession::Frame() {
     playIn.gameHasInput = gameHasInput;
     playIn.devKeys = devKeys;
     playIn.frameIndex = frameIndex;
-    playIn.gameCam = gameCam;
     playIn.play = &play;
     playIn.world = &world;
     playIn.assets = &assets;
-    playIn.editor = &editor;
     playIn.gameModule = &gameModule;
     playIn.stillModels = &s_StillModels;
     playIn.player = &player;
     playIn.firstPersonPresentation = &firstPersonPresentation;
     playIn.firstPersonBody = &firstPersonBody;
     playIn.thirdPersonView = &thirdPersonView;
-    playIn.gravityGun = &gravityGun;
     playIn.flashlight = &flashlight;
     playIn.devSpawner = &devSpawner;
     playIn.combatFx = &combatFx;
     playIn.combat = &combatWiring;
-    playIn.bloodFx = &bloodFx;
     playIn.fxSprites = &fxSprites;
     playIn.bulletHoles = &bulletHoles;
     playIn.shellCasings = &shellCasings;
-    // F10's rewind: a frame about to simulate starts from the live pose; paused, the body takes the cursor's frame.
-    if (playing) AnimDebug::Session::Get().SyncPose(world, simThisFrame);
     if (simThisFrame) playFrame.Simulate(playIn);
 
     playFrame.Advance(playIn);
@@ -1720,40 +1317,11 @@ bool AppSession::Frame() {
     {
     PROFILE_SCOPE("Asset Pump + Outfit Hiding");
     { PROFILE_SCOPE("Clip Prefetch"); PrefetchAnimatorClips(world, assets); } // clip files for Play, loaded behind the editor
-    // The --perf-bench --smoke-shots picture: an outfit change in Play lands on the frame that asked for it, not when the
-    // machine finishes loading it (the player's pieces, asked for in Play's first frames, landed 0.2-0.5 s in and rebuilt
-    // the body - OutfitChanged - on a frame that followed the machine's load, so no two runs matched: the picture's
-    // view-model arm landed in one of two poses). So while a change's loads are in flight the harness HOLDS: the picture's
-    // frame count doesn't advance, across normal frames (the loads need a frame's GPU upload and retire steps to finish; a
-    // loop that only pumps never completes them). At OutfitWaitGate::kCapSeconds it logs and stops holding until an outfit
-    // change lands again.
-    // Timed perf-bench runs (no pictures) don't hold.
-    outfitHold = false;
-    if (opt.perfBenchMode && !opt.smokeShotsDir.empty()) {
-        static OutfitWaitGate s_gate; // a Stop mid-hold ends it (loading is false outside Play), so the next Play's clock starts fresh
-        static std::chrono::steady_clock::time_point s_t0 = std::chrono::steady_clock::now();
-        static unsigned s_gaveUpAt = ~0u; // the landed generation the last cap hit happened at
-        const bool loading = playing && OutfitSystem::AnyPending() && !OutfitSystem::LandingDue(world) &&
-                             (assets.AsyncInFlight() > 0 || OutfitSystem::CoverageReading()) &&
-                             OutfitSystem::LandedGeneration() != s_gaveUpAt;
-        const double nowSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_t0).count();
-        switch (s_gate.Step(loading, nowSec)) {
-        case OutfitWaitGate::State::Done: s_gate = OutfitWaitGate(); break;
-        case OutfitWaitGate::State::Waiting: outfitHold = true; break;
-        case OutfitWaitGate::State::CapHit:
-            s_gaveUpAt = OutfitSystem::LandedGeneration();
-            s_gate = OutfitWaitGate();
-            std::printf("[SmokeTest] an outfit change's loads were still in flight after %.0f s (%d in flight): no more holding for it\n",
-                        OutfitWaitGate::kCapSeconds, assets.AsyncInFlight());
-            Log::Error("[SmokeTest] an outfit change's loads did not finish within the hold cap: the --smoke-shots picture may show a half-loaded outfit");
-            break;
-        }
-    }
     { PROFILE_SCOPE("Asset Pump"); assets.PumpAsync(AssetLibrary::PumpBudgetMs(playing, OutfitSystem::AnyPending(), lastFrameWorkMs)); }
     { PROFILE_SCOPE("Outfit Pending");
       // #15 - an edit made without an undo step stays its own step, not part of the baseline the landing makes.
       // (Not while --bake-gi has the doors posed: the editor checks Openable::BakePosed itself.)
-      if (!playerMode && OutfitSystem::LandingDue(world)) editor.JournalBeforeOutfitLanding(world);
+      if (OutfitSystem::LandingDue(world)) editor.JournalBeforeOutfitLanding(world);
       OutfitSystem::UpdatePending(world, assets); }
     { PROFILE_SCOPE("Outfit Hiding"); OutfitSystem::UpdateHiding(world); } // outfit skin under clothing (only when an outfit's pieces changed)
     }
@@ -1784,7 +1352,6 @@ bool AppSession::Frame() {
     if (playing && playUsesPlayer) flashlight.Update(player.Cam, gameDt);
     // Physical sky: its clock places the sun and moon, and the first lit directional light takes the resolved direction
     // and the atmosphere-filtered colour (SkyAtmosphere) - warm and dim at sunset, the moon's by night.
-    const bool physicalSky = world.Render.SkySourceMode == World::SkySource::Atmosphere;
     const glm::vec3 skyCameraPos = (playing ? *gameCam : editorCamera).Position;
     // The scene's one wind (SkySettings): grass, plants, trees and impostors all read it, toward the clouds' bearing.
     {
@@ -1795,7 +1362,7 @@ bool AppSession::Frame() {
         wind.CameraPos = skyCameraPos;
         Material::SetWind(TimeOfDay::BearingToXZ(world.Render.Sky.CloudWindDirectionDegrees, world.Render.Sky.NorthOffsetDegrees), wind);
     }
-    if (physicalSky) skyAtmosphere.Tick(world.Render.Sky, playing ? gameDt : dt, playing);
+    skyAtmosphere.Tick(world.Render.Sky, playing ? gameDt : dt);
 
     // The frame's lights and shadow slots, built ONCE per frame and shared by the Scene and Game views (#122).
     FrameLights frameLights;
@@ -1816,7 +1383,7 @@ bool AppSession::Frame() {
         lightIn.viewCam = playing ? gameCam : &editorCamera; // the view the point/spot lights fade by
         lightIn.skyCameraPos = skyCameraPos;
         lightIn.defaultSunDir = lightDir;
-        lightIn.physicalSky = physicalSky;
+        lightIn.physicalSky = true;
         lightIn.prefabMode = editor.InPrefabMode();
         lightIn.frame = frameIndex;
         lightIn.dt = dt; // real time: the shadow fades run while paused too, like the editor camera
@@ -1871,59 +1438,20 @@ bool AppSession::Frame() {
     // Physical sky: the frame's LUTs, cloud shadows and (when the sky has changed) the
     // environment capture the IBL bake below convolves. A scene without a lit directional
     // light still gets a sun in its sky, just no light from it.
-    if (physicalSky) {
+    {
         if (!frameLights.SkyResolved)
             frameLights.Sky = skyAtmosphere.ResolveLighting(world.Render.Sky, glm::normalize(lightDir),
                                                      glm::vec3(1.0f, 0.95f, 0.85f) * 5.0f, 0.53f, skyCameraPos);
-        if (!prevWasAtmosphere) skyAtmosphere.ForceEnvironmentCapture();
+        if (!skyCaptured) skyAtmosphere.ForceEnvironmentCapture();
+        skyCaptured = true;
         skyAtmosphere.PrepareFrame(world.Render.Sky, frameLights.Sky, skyCameraPos);
-        editor.SetSkyClock(frameLights.Sky.ClockHours, skyAtmosphere.ClockOffsetHours() != 0.0f);
+        editor.SetSkyClock(frameLights.Sky.ClockHours, false);
     }
 
     // --- IBL probes (#196) — baked from the sky, NOT per frame ------------------------
-    // NeedsBake() compares against the colours the probes were last baked with, so this
-    // is a couple of vec3 compares on the overwhelming majority of frames and a ~1 ms
-    // burst on the frame after someone drags the sky colour (or loads a scene, or
-    // undoes an edit — watching the state rather than any one writer means every path
-    // that can change the sky is covered without plumbing a dirty flag through the UI).
-    // PR13: HDRI sky path — load/reload cubemap when path changes; bake IBL from it.
-    // Procedural sky path — bake from gradient colours as before.
-    if (world.Render.SkySourceMode == World::SkySource::Hdri) {
-        if (!world.Render.SkyHdriPath.empty() && world.Render.SkyHdriPath != hdriCubePath) {
-            PROFILE_SCOPE("HDRI Load");
-            hdriCube     = Cubemap::LoadHdr(world.Render.SkyHdriPath);
-            hdriCubePath = world.Render.SkyHdriPath;
-            hdriNeedsBake = true; // #200 — a new file needs its own IBL, not the last one's
-        }
-        // NeedsBake(-1,-1,-1) is true unless BakeFromCubemap already ran this HDRI;
-        // the sentinel set by BakeFromCubemap makes the check false until we switch source.
-        // #108 — also rebake when the HDRI rotation changes, so lighting follows the sky.
-        const float skyRot = glm::radians(world.Render.SkyRotationDegrees);
-        // #277 — keep the HDRI's sun out of ambient/reflections when a directional light
-        // already supplies it (Auto), so it isn't counted twice.
-        const bool clampSun = world.Render.SkyHdriSun == World::HdriSunMode::Remove ||
-            (world.Render.SkyHdriSun == World::HdriSunMode::Auto && frameLights.HaveDirectional);
-        const float sunClamp = clampSun ? world.Render.SkyHdriSunThreshold : 0.0f;
-        if (hdriCube && (hdriNeedsBake || iblProbe.NeedsBake(glm::vec3(-1.0f), glm::vec3(-1.0f)) ||
-                         iblProbe.BakedRotation() != skyRot || iblProbe.BakedRadianceClamp() != sunClamp)) {
-            hdriNeedsBake = false;
-            PROFILE_SCOPE("IBL Bake (HDRI)");
-            PROFILE_GPU_SCOPE("IBL Bake (HDRI)");
-            iblProbe.BakeFromCubemap(hdriCube->Texture(), hdriCube->FaceSize(), skyRot, sunClamp);
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(0, 0, window.GetWidth(), window.GetHeight());
-            GLStateCache::Invalidate();
-        }
-        prevWasHdri = true;
-    } else if (physicalSky) {
-        if (prevWasHdri) {
-            hdriCube.reset();
-            hdriCubePath.clear();
-        }
-        prevWasHdri = false;
-        // A forced capture (scene load, entering this mode) convolves at once; the periodic
-        // re-captures (drifting clouds every 4 s, the sun moving, edits) are small changes,
-        // so their convolution is spread over the next 12 frames instead of spiking one.
+    // A forced capture (scene load) convolves at once; the periodic re-captures (drifting clouds every 4 s, the sun
+    // moving, edits) are small changes, so their convolution is spread over the next 12 frames instead of spiking one.
+    {
         const bool urgent = skyAtmosphere.EnvironmentDirty() &&
                             (skyAtmosphere.EnvironmentUrgent() || !iblProbe.IsValid());
         if (skyAtmosphere.EnvironmentDirty() && !urgent) {
@@ -1943,24 +1471,7 @@ bool AppSession::Frame() {
             glViewport(0, 0, window.GetWidth(), window.GetHeight());
             GLStateCache::Invalidate();
         }
-    } else {
-        if (prevWasHdri) {
-            // Switched back to procedural — clear hdriCube so it's reloaded if HDRI is re-selected
-            hdriCube.reset();
-            hdriCubePath.clear();
-        }
-        prevWasHdri = false;
-        if (iblProbe.NeedsBake(world.Render.SkyHorizonColor, world.Render.SkyZenithColor)) {
-            PROFILE_SCOPE("IBL Bake");
-            PROFILE_GPU_SCOPE("IBL Bake");
-            iblProbe.Bake(world.Render.SkyHorizonColor, world.Render.SkyZenithColor);
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(0, 0, window.GetWidth(), window.GetHeight());
-            GLStateCache::Invalidate();
-        }
     }
-
-    prevWasAtmosphere = physicalSky;
 
     // PR14: rebuild probe list from scene (cheap CPU gather, once per frame)
     {
@@ -1975,8 +1486,7 @@ bool AppSession::Frame() {
     // value once per frame (after the shadow / IBL / cluster prerequisite passes above
     // have populated the frame* state), then handed to every viewport's draw call below.
     SceneRenderInputs sceneInputs;
-    sceneInputs.sky                = &sky;
-    sceneInputs.skyAtmosphere      = physicalSky ? &skyAtmosphere : nullptr;
+    sceneInputs.skyAtmosphere      = &skyAtmosphere;
     sceneInputs.modelShader        = &modelShader;
     sceneInputs.depthShader        = &shadowShader;
     sceneInputs.clusterBuildShader = &clusterBuildShader;
@@ -1990,15 +1500,7 @@ bool AppSession::Frame() {
     sceneInputs.lightBuffer        = &lightBuffer;
     sceneInputs.clusterGrid        = &clusterGrid;
     sceneInputs.decals             = &decalSystem;
-    {
-        // The Place Decal / Decal Brush ghost: the real decal, drawn in the editor's own views.
-        const DecalComponent* ghostComp = nullptr;
-        glm::mat4 ghostWorld(1.0f);
-        if (!playing && editor.DecalGhostPreview(ghostComp, ghostWorld)) decalSystem.SetGhost(*ghostComp, ghostWorld);
-        else decalSystem.ClearGhost();
-    }
     sceneInputs.decalCullShader    = &clusterDecalCullShader;
-    sceneInputs.hdriCube           = hdriCube.get();
     sceneInputs.sunShadowsReady    = false; // set per view in ViewPipeline::DrawScene (#109)
     sceneInputs.frameLightCount    = frameLights.LightCount;
     sceneInputs.sunAngularDeg       = frameLights.SunAngularDeg;
@@ -2022,7 +1524,7 @@ bool AppSession::Frame() {
     sceneInputs.pointShadowWeight     = frameLights.PointWeight;
     sceneInputs.shadowsEnabled   = world.Render.ShadowsEnabled;
     sceneInputs.ssaoEnabled      = world.Render.SsaoEnabled;
-    sceneInputs.postFxOff        = FKeyRow::PostFxOff(); // F8
+    sceneInputs.postFxOff        = EditorSettings::Get().PostFxOff;
     sceneInputs.ssaoIntensity    = world.Render.SsaoIntensity;
     sceneInputs.layerVisibleMask = frameSettings.LayerVisibleMask;
     // The Scene and Game view render paths (Renderer/ViewPipeline) and what they read this frame.
@@ -2033,14 +1535,10 @@ bool AppSession::Frame() {
     viewIn.editorCamera = &editorCamera;
     viewIn.playing = &playing;
     viewIn.playUsesPlayer = &playUsesPlayer;
-    // Shift+F10: the Game view through the animation debug overlay's third-person camera (null: the game camera).
-    const Camera* animViewCam = playing ? AnimDebug::Session::Get().View(*gameCam, dt) : nullptr;
-    // V: the gameplay over-the-shoulder view (under the debug cameras), once it is out of the head.
-    const bool shoulderView = !animViewCam && playing && playUsesPlayer && thirdPersonView.Rendering();
-    const Camera* gameViewCam = animViewCam ? animViewCam : shoulderView ? &thirdPersonView.Cam() : gameCam;
-    viewIn.thirdPersonView = (animViewCam != nullptr && AnimDebug::Session::Get().ThirdPerson()) || // (a rewound first-person view: the eye)
-                             shoulderView;
-    viewIn.dt = dt;
+    // V: the gameplay over-the-shoulder view, once it is out of the head.
+    const bool shoulderView = playing && playUsesPlayer && thirdPersonView.Rendering();
+    const Camera* gameViewCam = shoulderView ? &thirdPersonView.Cam() : gameCam;
+    viewIn.thirdPersonView = shoulderView;
     viewIn.sceneRenderer = &sceneRenderer;
     viewIn.sceneInputs = &sceneInputs;
     viewIn.shadowFrame = &shadowFrame;
@@ -2059,26 +1557,17 @@ bool AppSession::Frame() {
     viewIn.gatherDebugLines = [gather = &debugLineGather](const World& w, bool shapes,
                                                  const std::function<bool(entt::entity)>* only,
                                                  std::vector<float>& out) { gather->Gather(w, shapes, only, out); };
-    viewIn.scene = {&sceneHdr, &sceneTaa, &sceneOpaqueColor, &ssao, &bloom};
+    viewIn.scene = {&sceneHdr, &ssao, &bloom};
     viewIn.sceneLdr = &sceneFramebuffer;
-    // --gi-tour: the Scene view at the tour's fixed size (--perf-res, default 1920x1080), whatever the hidden window's layout.
-    if (opt.giTourMode) viewIn.harnessSceneSize = opt.perfResW > 0 ? glm::ivec2(opt.perfResW, opt.perfResH) : glm::ivec2(1920, 1080);
     viewIn.tintOverlay = &tintOverlay;
     viewIn.grid = &grid;
     viewIn.selectionOutline = &selectionOutline;
-    // --smoke-shots with TARTARUS_SHOT_CAMERAS: review pictures, so no grid through them either.
-    viewIn.harnessCleanViews = opt.giTourMode ||
-                               (opt.smokeTestMode && !opt.smokeShotsDir.empty() && Env::IsSet(Env::Var::ShotCameras));
-    viewIn.game = {&gameHdr, &gameTaa, &gameOpaqueColor, &gameSsao, &gameBloom};
+    viewIn.game = {&gameHdr, &gameSsao, &gameBloom};
     viewIn.gameLdr = &gameLdr;
     viewIn.upscaler = &upscaler;
     viewIn.viewModelFov = [&] { return firstPersonPresentation.ViewModelFov(); };
     viewIn.weaponOverlay = [&](const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h) {
         return weaponOverlay(playing && playUsesPlayer, v, p, eye, h);
-    };
-    viewIn.worldExtras = [&](const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye) {
-        if (playing && playUsesPlayer && gravityGunLive() && gravityGun.IsCharging())
-            drawThrowArc(v, p, eye);
     };
     // No HUD in first person (the sights are the aim) until it is redesigned; over the shoulder, the crosshair.
     viewIn.hud = [&](unsigned fbo, int w, int h, const glm::mat4&, const glm::mat4&) {
@@ -2160,9 +1649,6 @@ bool AppSession::Frame() {
     // skip this render entirely when the Scene tab isn't the one showing (#172). Halves
     // per-frame render cost in the common case (editing in one tab or the other).
     // (The combat bench measures the game alone: no Scene view beside it.)
-    // The unified viewport's Scene <-> Game move: advance the dissolve and glide the editor
-    // camera before it renders (EditorLayer_ViewportMode.cpp).
-    editor.UpdateViewFade(editorCamera, *gameCam, playing);
     if (editorUIVisible && editor.SceneImageWanted()) {
         viewPipeline.RenderSceneView(viewIn); // Renderer/ViewPipeline
     }
@@ -2175,41 +1661,6 @@ bool AppSession::Frame() {
         if (editorShot.Active()) editorShot.BeforeUi(editor, world);
         if (editorUIVisible) { PROFILE_SCOPE("UI Editor Draw"); editor.Draw(world, assets, editorCamera, dt); }
         else if (playing && devKeys) editor.DrawPlayModeOverlays(world); // #185 — physics panel + HUD over maximized play
-        {   // The F-row's pill, over the view the keys are acting on: the game in Play, else the Scene view.
-            const ImGuiViewport* mvp = ImGui::GetMainViewport();
-            ImVec2 pMin = mvp->Pos, pMax(mvp->Pos.x + mvp->Size.x, mvp->Pos.y + mvp->Size.y);
-            const bool overGame = playing && (!editorUIVisible || gameView.GetViewImageSize().x > 0.0f);
-            if (editorUIVisible && playing && gameView.GetViewImageSize().x > 0.0f) {
-                pMin = gameView.GetViewImagePos();
-                pMax = ImVec2(pMin.x + gameView.GetViewImageSize().x, pMin.y + gameView.GetViewImageSize().y);
-            } else if (editorUIVisible && editor.ViewportSize().x > 0.0f) {
-                pMin = ImVec2(editor.ViewportPos().x, editor.ViewportPos().y);
-                pMax = ImVec2(pMin.x + editor.ViewportSize().x, pMin.y + editor.ViewportSize().y);
-            }
-            if (overGame) AnimDebug::Session::Get().Draw(pMin, pMax); // F10, over the game (under the F-row's pill)
-            FKeyRow::Draw(pMin, pMax);
-        }
-        // The Blood Lab (dev.bloodLab, no default key): fire any blood / impact effect at the crosshair, tune it live.
-        if (playing && devKeys && playUsesPlayer && Shortcuts::TriggeredGlfw("dev.bloodLab")) {
-            bloodLab.Open = !bloodLab.Open;
-            if (bloodLab.Open && playMaximized) setPlayCursorLocked(false);
-        }
-        if (playing && devKeys && playUsesPlayer && bloodLab.Open) {
-            BloodLab::Stats st;
-            st.Sprays = (int)bloodFx.Sprays().size();
-            st.Stains = (int)bloodFx.Decals().size();
-            st.Splats = (int)bloodFx.Splats().size();
-            st.Sprites = (int)fxSprites.Live().size();
-            st.Holes = (int)bulletHoles.Size();
-            for (const Profiler::Entry& e : Profiler::GetLastFrameGpu()) {
-                if (e.Name == "Blood Sprays") st.SprayMs = e.Milliseconds;
-                if (e.Name == "Blood Decals") st.DecalMs = e.Milliseconds;
-                if (e.Name == "FX Sprites") st.SpriteMs = e.Milliseconds;
-            }
-            st.BloodData = BloodRenderer::Get().Loaded();
-            st.KnifeData = KnifeFxLibrary::Get().Loaded();
-            bloodLab.Draw(bloodFx, st);
-        }
         // One coalesced, atomic prefs write per frame for however many preference
         // controls changed this frame (audit CPP-206 / PERF-211).
         EditorSettings::Flush();
@@ -2218,34 +1669,12 @@ bool AppSession::Frame() {
         // this frame's pointers first.
         editorModule.SetFrameContext(&editor, &world, &assets, &editorCamera);
         if (devKeys) editorModule.Draw(editorUIVisible, dt);
-        editorShot.DrawPreviewWindows();
 
         // Staged-undo cleanup + selection-history recording (#38/#236 R2): must run after
         // every module panel (Inspector, Hierarchy, Asset Browser, Console) has had its
         // chance to act this frame — those are all drawn inside editorModule.Draw() above,
         // not inside editor.Draw(). See EditorLayer::PostModuleDraw()'s comment.
         { PROFILE_SCOPE("UI Post Module"); editor.PostModuleDraw(world); }
-
-        // Eyedropper (#236 R2): a colour field armed EditorLayer's viewport eyedropper
-        // and HandleViewportPicking just captured a click. Read that one pixel off the
-        // LDR (tonemapped) scene FBO — still holding this frame's image — and hand the
-        // colour back.
-        if (float ex, ey; editor.ConsumeEyedropperSample(ex, ey)) {
-            const int fbW = (int)editor.ViewportSize().x;
-            const int fbH = (int)editor.ViewportSize().y;
-            const int px = (int)(ex + 0.5f);
-            const int py = (int)(fbH - 1 - ey);       // GL sample origin is bottom-left
-            if (px >= 0 && px < fbW && py >= 0 && py < fbH) {
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFramebuffer.Handle());
-                unsigned char rgba[4] = {0, 0, 0, 255};
-                glReadPixels(px, py, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-                GLStateCache::Invalidate();
-                editor.ApplyEyedropperSample(glm::vec3(rgba[0], rgba[1], rgba[2]) / 255.0f);
-            } else {
-                editor.CancelEyedropper();
-            }
-        }
     }
 
     // The OS title bar is gone — the toolbar's empty area is the window drag handle.
@@ -2259,18 +1688,9 @@ bool AppSession::Frame() {
     // whichever of Scene/Game is on screen — drawn unconditionally, not just during
     // maximized play (the toolbar's old Zone B icon row is gone; see
     // EditorModuleToolbar.cpp's file comment).
-    if (!playerMode) editor.DrawViewportActionBar(world, assets, playing, playMaximized, paused);
+    editor.DrawViewportActionBar(world, assets, playing, playMaximized, paused);
     if (editor.ConsumePlayStopRequest()) togglePlay();
-    if (editor.ConsumeMaximizeToggleRequest()) setMaximized(!playMaximized, true);
-
-    // The Game View toolbar's Fullscreen button and "Maximize on Play" both just emit a
-    // request (GameViewPanel deliberately doesn't touch Window/GLFW itself) — fulfill it
-    // here, once per frame, regardless of whether the Game panel was even drawn this
-    // frame (a Play Mode transition can request a change with no ImGui content at all).
-    bool wantFullscreen;
-    if (gameView.ConsumeFullscreenRequest(wantFullscreen)) {
-        window.SetFullscreen(wantFullscreen);
-    }
+    if (editor.ConsumeMaximizeToggleRequest()) setMaximized(!playMaximized);
 
     // Window > Game menu entry (#4 item 5) — same request/consume shape as the fullscreen
     // toggle above, since GameViewPanel is owned here, not by EditorLayer. Refresh the
@@ -2285,31 +1705,11 @@ bool AppSession::Frame() {
     // --- Game View offscreen pass -----------------------------------------------------
     // Rendered whenever the Game panel is actually the visible tab (Scene and Game share
     // one dock node, so only one of them is ever showing - #172) or maximized play has a
-    // locked, non-Free aspect/resolution selected (so the letterboxed blit further down
-    // has a source). Free-Aspect maximized play never needs this — the normal full-window
-    // pass below already IS a free-aspect render, so skip the extra work entirely.
-    bool playMaxLocked = playMaximized && gameView.GetCurrentPreset().Mode != AspectRatioMode::FreeAspect;
-    // --perf-bench --smoke-shots <dir>: one picture of maximized play (its 400th frame), to check what was
-    // measured. Locked aspect reads the Game view's target, Free Aspect the back buffer before the UI.
-    static int perfMaxFrames = 0;
-    static std::string perfMaxScene; // the count starts over for each scene of the run
-    const auto perfMaxShot = [&](unsigned fbo, int w, int h) {
-        if (!opt.perfBenchMode || opt.smokeShotsDir.empty()) return;
-        if (smoke.CurrentPath() != perfMaxScene) {
-            perfMaxScene = smoke.CurrentPath();
-            perfMaxFrames = 0;
-        }
-        if (outfitHold) return; // an outfit change is still loading: not counted
-        if (++perfMaxFrames != 400) return;
-        std::vector<unsigned char> px = FrameCapture::GrabTopDown(fbo, w, h);
-        for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
-        FrameCapture::WritePngTo(opt.smokeShotsDir, std::filesystem::path(smoke.CurrentPath()).stem().string() + "_playmax", w, h, px);
-    };
+    // fixed --perf-res resolution (so the letterboxed blit further down has a source). Otherwise
+    // maximized play never needs this — the normal full-window pass below already fills the window.
+    bool playMaxLocked = playMaximized && gameView.HasFixedResolution();
     bool gameTabVisible = editorUIVisible && gameView.IsVisible();
     GameViewStats gameViewStats{};
-    // The scene Camera the Game view previews through while editing, looked up once for the frame (the view's render
-    // and both of its UI calls below; nothing between them edits the scene).
-    const entt::entity editSceneCamera = playing ? entt::null : FindActiveSceneCamera(world);
     if (gameTabVisible || playMaxLocked) {
         PROFILE_SCOPE("Game View Render");
         PROFILE_GPU_SCOPE("Game View Render");
@@ -2322,38 +1722,20 @@ bool AppSession::Frame() {
         gameView.ComputeTargetSize(available, gvWidth, gvHeight);
         gameView.GetFramebuffer().Resize(gvWidth, gvHeight);
         int gvRw, gvRh; // internal 3D resolution
-        // An exact resolution picked in the Game view renders at exactly that size: under the
-        // Game render resolution cap, 1440p or 4K was 1080p upscaled, so picking it changed nothing.
-        const bool exactRes = gameView.GetCurrentPreset().Mode == AspectRatioMode::FixedResolution;
+        // A fixed resolution (--perf-res) renders at exactly that size, not under the Game render resolution cap.
+        const bool exactRes = gameView.HasFixedResolution();
         Upscaler::InternalSize(gvWidth, gvHeight, exactRes ? 0 : EditorSettings::Get().RenderHeight, gvRw, gvRh);
 
         float gvAspect = (float)gvWidth / (float)gvHeight;
-        glm::mat4 gvView, gvProj;
-        glm::vec3 gvEye;
-        // While editing, render through a placed Camera entity if the scene has one, so
-        // the Game panel previews the framed shot (#36 B10). In Play, gameCam already is
-        // the right camera (#165: the player, or the scene Camera mirrored into it).
-        const entt::entity sceneCamEnt = editSceneCamera;
-        if (sceneCamEnt != entt::null) {
-            const auto& cc = world.Registry.get<CameraComponent>(sceneCamEnt);
-            glm::mat4 camModel = world.ComposeWorldTransform(sceneCamEnt);
-            gvView = glm::inverse(camModel);
-            // #202 - through MakePerspective, not glm directly: these are raw component
-            // values and gvAspect comes from a viewport that can collapse to zero pixels.
-            gvProj = MakePerspective(cc.FovDegrees, gvAspect, cc.NearPlane, cc.FarPlane);
-            gvEye = glm::vec3(camModel[3]);
-        } else {
-            gvView = gameViewCam->ViewMatrix();
-            gvProj = gameViewCam->ProjectionMatrix(gvAspect);
-            gvEye = gameViewCam->Position;
-        }
+        const glm::mat4 gvView = gameViewCam->ViewMatrix();
+        const glm::mat4 gvProj = gameViewCam->ProjectionMatrix(gvAspect);
+        const glm::vec3 gvEye = gameViewCam->Position;
         EditorLayer::RenderStats gvRenderStats;
         viewPipeline.RenderGameFrame(viewIn, gvView, gvProj, gvEye, gvRw, gvRh, gameView.GetFramebuffer().Handle(), gvWidth, gvHeight,
                                          /*overlayInPlayOnly=*/true, gvRenderStats);
         // With the Scene view hidden (the Game tab in front), the Game view is the frame on
         // screen: the Statistics panel reports it, so it agrees with the Game view's overlay.
         if (!editor.SceneImageWanted()) editor.SetRenderStats(gvRenderStats);
-        if (playMaxLocked) perfMaxShot(gameView.GetFramebuffer().Handle(), gvWidth, gvHeight);
         Framebuffer::BindDefault(window.GetWidth(), window.GetHeight());
 
         // #143: exponentially smoothed (same 0.92/0.08 blend as the Scene view's status
@@ -2406,8 +1788,7 @@ bool AppSession::Frame() {
                 ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
                 ImGui::SetNextWindowPos(ImVec2(m.x - 80.0f, m.y - 10.0f), ImGuiCond_Always);
             }
-            gameView.RenderUI(&gameViewStats, window.IsFullscreen(), playing, gameInputEngaged,
-                              /*noSceneCamera=*/!playing && editSceneCamera == entt::null);
+            gameView.RenderUI(&gameViewStats, window.IsFullscreen(), playing, gameInputEngaged);
             if (tearOff && ImGui::IsMouseDown(ImGuiMouseButton_Left))
                 if (ImGuiWindow* gw = ImGui::FindWindowByName(EditorPanels::Game)) ImGui::StartMouseMovingWindow(gw);
         } else if (!editor.GameImageWanted()) {
@@ -2415,15 +1796,13 @@ bool AppSession::Frame() {
         }
         // What the embedded view draws next frame (it runs inside editor.Draw, before this
         // frame's game render).
-        gameView.SetFrameState(gameViewStats, playing, gameInputEngaged,
-                               /*noSceneCamera=*/!playing && editSceneCamera == entt::null);
+        gameView.SetFrameState(gameViewStats, playing, gameInputEngaged, /*noSceneCamera=*/false);
         // Click inside the running Game view (while it doesn't yet own input) captures
         // the cursor for the player. Esc / Stop release it (handled above / in stopPlay). Not in a smoke /
         // perf run: its input is scripted (Input::SetIgnoreDevices), so a click there would only trap the cursor.
-        // (Not while F10's rewind is up: a click there drags the timelines or orbits the camera.)
-        if (playing && !playMaximized && gameView.ConsumeEngageClick() && !opt.smokeTestMode && !AnimDebug::Session::Get().Scrubbing()) {
+        if (playing && !playMaximized && gameView.ConsumeEngageClick() && !opt.smokeTestMode) {
             gameInputEngaged = true;
-            setPlayCursorLocked(true);
+            window.SetCursorLocked(true);
         }
 
         // Called here, after BOTH Scene's and Game's Begin() calls have run this frame,
@@ -2437,7 +1816,7 @@ bool AppSession::Frame() {
     // Scene tab already rendered (and displayed, via ImGui::Image) its own content above,
     // and the Game tab (if active) already did too via RenderUI() just above.
     if (playMaxLocked) {
-        // A locked, non-Free Game View aspect/resolution is selected — the pass above
+        // A fixed Game View resolution (--perf-res) is set — the pass above
         // already rendered this frame's real output into gameView's framebuffer; blit it
         // in, letterboxed, instead of re-rendering the whole scene a second time.
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -2445,14 +1824,13 @@ bool AppSession::Frame() {
 
         Framebuffer& gvFramebuffer = gameView.GetFramebuffer();
         ImVec2 windowSize((float)window.GetWidth(), (float)window.GetHeight());
-        ResolutionManager::LetterboxRect blitRect = ResolutionManager::CalculateLetterboxRect(
-            windowSize, (float)gvFramebuffer.Width() / (float)gvFramebuffer.Height());
-
-        // CalculateLetterboxRect's Offset is a top-left-origin centering offset, but
-        // glBlitFramebuffer's dest rect is bottom-left-origin like everything else in
-        // GL — no conversion needed here specifically because centering is symmetric:
-        // the gap above the image equals the gap below it, so the same offset value is
-        // correct measured from either edge.
+        // The largest rect of the framebuffer's aspect that fits the window, centred (symmetric, so the
+        // top-left offset is also right for GL's bottom-left origin).
+        struct { ImVec2 Offset, Size; } blitRect;
+        const float fbAspect = (float)gvFramebuffer.Width() / (float)gvFramebuffer.Height();
+        blitRect.Size = windowSize.x / windowSize.y > fbAspect ? ImVec2(windowSize.y * fbAspect, windowSize.y)
+                                                              : ImVec2(windowSize.x, windowSize.x / fbAspect);
+        blitRect.Offset = ImVec2((windowSize.x - blitRect.Size.x) * 0.5f, (windowSize.y - blitRect.Size.y) * 0.5f);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, gvFramebuffer.Handle());
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         glBlitFramebuffer(0, 0, gvFramebuffer.Width(), gvFramebuffer.Height(),
@@ -2474,13 +1852,11 @@ bool AppSession::Frame() {
         EditorLayer::RenderStats stats;
         viewPipeline.RenderGameFrame(viewIn, view, proj, gameViewCam->Position, mRw, mRh, 0, mw, mh, /*overlayInPlayOnly=*/false, stats);
         editor.SetRenderStats(stats);
-        perfMaxShot(0, mw, mh);
     }
 
     {
         PROFILE_SCOPE("ImGui Render");
         PROFILE_GPU_SCOPE("ImGui Render");
-        MotionDemo::DrawCursor(); // the motion demo's drawn pointer
         editor.EndFrame(); // flushes the ImGui frame (empty when not in editor mode)
         GLRetire::Flush(); // the textures render targets replaced this frame: ImGui has drawn with them now
     }
@@ -2499,13 +1875,12 @@ bool AppSession::Frame() {
             // #86 / #88 — only close once the save actually landed. A failed write (or a
             // cancelled Save As for an untitled scene) keeps the editor open with the
             // changes still dirty; the failure is logged and toasted by DoSave.
-            if (editor.SaveScripts() && (!editor.IsDirty() || editor.SaveScene(world, assets))) {
+            if (!editor.IsDirty() || editor.SaveScene(world, assets)) {
                 exitApproved = true;
                 window.SetShouldClose(true);
             }
             break;
         case EditorLayer::ExitDecision::DiscardAndExit:
-            editor.DiscardScripts();
             exitApproved = true;
             window.SetShouldClose(true);
             break;
@@ -2524,7 +1899,7 @@ bool AppSession::Frame() {
         if (!shotFromGame) glfwGetFramebufferSize(window.Handle(), &shotW, &shotH);
         if (shotW > 0 && shotH > 0) {
             std::vector<unsigned char> shotPx = FrameCapture::GrabTopDown(shotFromGame ? shotFb.Handle() : 0u, shotW, shotH);
-            for (size_t i = 3; i < shotPx.size(); i += 4) shotPx[i] = 255; // the see-through window's alpha isn't the picture's
+            for (size_t i = 3; i < shotPx.size(); i += 4) shotPx[i] = 255; // the picture is opaque, whatever alpha the frame wrote
             const std::string& shotScenePath = editor.CurrentScenePath();
             const std::string shotScene = shotScenePath.empty() ? std::string("Untitled")
                                                                 : std::filesystem::path(shotScenePath).stem().string();
@@ -2534,7 +1909,6 @@ bool AppSession::Frame() {
             const std::string shotOut =
                 FrameCapture::WritePngTo(ProjectPaths::Resolve("screenshots"), shotScene + "_" + shotStamp, shotW, shotH, shotPx);
             Log::Info("Screenshot saved: " + ProjectPaths::Relativize(shotOut));
-            EditorSound::Play(EditorSound::Event::Screenshot);
         }
     }
     {
@@ -2548,22 +1922,6 @@ bool AppSession::Frame() {
         EditorUiTests::AfterFrame(fbW, fbH);
     }
 
-    // A see-through window shows the desktop only behind the editor's own glass: maximized
-    // Play, or any theme but Black Glass, presents fully opaque whatever alpha it wrote.
-    if (window.SeeThrough() && (playMaximized || !editor.DesktopShowsThrough())) {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDisable(GL_SCISSOR_TEST);
-        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        GLStateCache::Invalidate();
-    }
-    if (MotionDemo::Recording()) {
-        int w = 0, h = 0;
-        glfwGetFramebufferSize(window.Handle(), &w, &h);
-        MotionDemo::CaptureFrame(w, h);
-    }
     lastFrameWorkMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameWorkStart).count();
     Profiler::EndGpuFrame(); // the frame's last GPU command before the present: the GPU half's end (G-0)
     {
@@ -2617,29 +1975,13 @@ bool AppSession::Frame() {
         fpsCap = fpsCap > 0 ? std::min(fpsCap, bgCap) : bgCap;
     { PROFILE_SCOPE("Frame Cap"); Time::LimitFps(fpsCap); }
 
-    // The startup chime, a few frames after the window shows - not over the recovery / scene-version prompt.
-    if (startChimeFrames > 0 && --startChimeFrames == 0 && !editor.IsStartupModalPending())
-        EditorSound::Play(EditorSound::Event::EditorStart);
     // The editor has now actually presented a frame, so revealing the window shows
-    // finished content rather than an unpainted framebuffer. Ordered swap -> show ->
-    // close so the splash never disappears before there's something to replace it.
+    // finished content rather than an unpainted framebuffer.
     if (!firstFramePresented) {
         firstFramePresented = true;
-        if (editorChimes) startChimeFrames = 3;
         // A harness run (KeepsWindowHidden): the window never shows or takes the focus; everything renders to its
         // framebuffers the same.
         if (!hiddenRun) window.Show();
-        if (playerMode && !playerCfg.Fullscreen) {
-            // #174 - centre the windowed game in the primary monitor's work area. Done
-            // once shown, when the frame size (title bar, borders) is known.
-            int ax = 0, ay = 0, aw = 0, ah = 0, ww = 0, wh = 0, fl = 0, ft = 0, fr = 0, fb = 0;
-            glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(), &ax, &ay, &aw, &ah);
-            glfwGetWindowSize(window.Handle(), &ww, &wh);
-            glfwGetWindowFrameSize(window.Handle(), &fl, &ft, &fr, &fb);
-            glfwSetWindowPos(window.Handle(), ax + std::max(0, (aw - (ww + fl + fr)) / 2) + fl,
-                             ay + std::max(0, (ah - (wh + ft + fb)) / 2) + ft);
-        }
-        splash.Close(); // blocks out any remainder of the minimum display time
     }
 
     // Count this frame toward the active scene's quota; once it's rendered enough,
@@ -2655,7 +1997,6 @@ int AppSession::Finish() {
     if (opt.editorTestsMode) {
         // Like the smoke test: nothing from this run is saved back (the scene is in memory only).
         const int code = EditorUiTests::ExitCode();
-        MotionDemo::StopRecording(); // a demo cut short still leaves a playable file
         ShutdownEditor();
         return code;
     }
@@ -2683,7 +2024,7 @@ int AppSession::Finish() {
         // #143: remember the window placement for next launch (editor.Shutdown() flushes).
         // Skipped while fullscreen - the windowed placement from last time stays.
         Window::Placement placement = window.GetPlacement();
-        if (placement.Valid && !playerMode) {
+        if (placement.Valid) {
             EditorSettings& es = EditorSettings::Get();
             es.WindowPlacementValid = true;
             es.WindowX = placement.X;
@@ -2705,7 +2046,7 @@ int Application::RunSession() {
     const bool headless = m_Headless;
     try {
         // On the heap: the session holds every renderer, the editor and the world.
-        auto session = std::make_unique<AppSession>(m_Opt, m_Argv0, m_Headless, m_PlayerMode, m_PlayerCfg);
+        auto session = std::make_unique<AppSession>(m_Opt, m_Argv0, m_Headless);
         try {
             while (session->Frame()) {}
         } catch (...) {

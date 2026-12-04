@@ -66,9 +66,7 @@ const char* FormatThousands(int value, char* buf, size_t bufSize) {
 
 // One row of a stats table: label left in the secondary colour, the value right-aligned in the
 // monospace face. `dim` greys both for a secondary reading (e.g. "Culled", "Inactive").
-// `rolls`: the value is drawn as rolling digits (Motion v2 RollingNumbers) instead of with
-// thousands separators, for the readouts that hold still at rest and change on an edit (counts).
-void StatRow(const char* label, int value, bool dim = false, bool rolls = false) {
+void StatRow(const char* label, int value, bool dim = false) {
     char buf[16];
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
@@ -77,17 +75,9 @@ void StatRow(const char* label, int value, bool dim = false, bool rolls = false)
     EditorTheme::PushMono();
     const float w = ImGui::GetContentRegionAvail().x;
     const ImVec4 col = dim ? EditorTheme::Dim : EditorTheme::Text;
-    if (rolls && EditorTheme::MotionCategoryOn(EditorTheme::MotionCat::RollingNumbers)) {
-        // The mono face: every digit the same width, so the plain digits measure the readout.
-        std::snprintf(buf, sizeof(buf), "%d", value);
-        const ImVec2 p(ImGui::GetCursorScreenPos().x + w - ImGui::CalcTextSize(buf).x, ImGui::GetCursorScreenPos().y);
-        EditorTheme::MotionOdometer(ImGui::GetID(label), ImGui::GetWindowDrawList(), p, (double)value, 0, EditorTheme::U32(col));
-        ImGui::Dummy(ImVec2(w, ImGui::GetTextLineHeight()));
-    } else {
-        FormatThousands(value, buf, sizeof(buf));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + w - ImGui::CalcTextSize(buf).x);
-        ImGui::TextColored(col, "%s", buf);
-    }
+    FormatThousands(value, buf, sizeof(buf));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + w - ImGui::CalcTextSize(buf).x);
+    ImGui::TextColored(col, "%s", buf);
     EditorTheme::PopFont();
 }
 
@@ -221,8 +211,7 @@ void Draw(const EditorModuleHostAPI& host) {
             {
                 const ImVec2 p = ImGui::GetCursorScreenPos();
                 const ImVec2 sz = ImGui::CalcTextSize(fps);
-                EditorTheme::MotionOdometer(ImGui::GetID("##fpsRoll"), ImGui::GetWindowDrawList(), p, (double)held, 0,
-                                            EditorTheme::U32(EditorTheme::Text));
+                ImGui::GetWindowDrawList()->AddText(p, EditorTheme::U32(EditorTheme::Text), fps);
                 ImGui::Dummy(sz);
             }
             ImGui::PopFont();
@@ -243,19 +232,19 @@ void Draw(const EditorModuleHostAPI& host) {
 
         EditorUIPrimitives::SectionHeader("RENDERING");
         if (ImGui::BeginTable("##rendertbl", 2, ImGuiTableFlags_SizingStretchProp)) {
-            StatRow("Draw calls", rs.DrawCalls, false, true);
-            StatRow("Triangles", rs.Triangles, false, true);
-            StatRow("Vertices", rs.Vertices, false, true);
-            if (rs.Culled > 0) StatRow("Culled (outside view)", rs.Culled, true, true);
+            StatRow("Draw calls", rs.DrawCalls, false);
+            StatRow("Triangles", rs.Triangles, false);
+            StatRow("Vertices", rs.Vertices, false);
+            if (rs.Culled > 0) StatRow("Culled (outside view)", rs.Culled, true);
             ImGui::EndTable();
         }
         EditorUIPrimitives::SectionHeader("SCENE");
         if (ImGui::BeginTable("##entitytbl", 2, ImGuiTableFlags_SizingStretchProp)) {
-            StatRow("Entities", entityCount, false, true);
-            StatRow("Renderers", renderableCount, false, true);
-            StatRow("Colliders", colliderCount, false, true);
-            StatRow("Lights", lightCount, false, true);
-            if (inactiveCount > 0) StatRow("Inactive", inactiveCount, true, true);
+            StatRow("Entities", entityCount, false);
+            StatRow("Renderers", renderableCount, false);
+            StatRow("Colliders", colliderCount, false);
+            StatRow("Lights", lightCount, false);
+            if (inactiveCount > 0) StatRow("Inactive", inactiveCount, true);
             ImGui::EndTable();
         }
 

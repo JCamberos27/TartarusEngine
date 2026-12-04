@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <future>
 #include <iterator>
-#include "EditorSound.h"
 #include "FirstPersonBodyMotion.h"
 #include "EditorTheme.h"
 #include "EditorPanels.h"
@@ -26,7 +25,6 @@
 #include "Model.h"
 #include "Texture.h"
 #include "Material.h"
-#include "AudioEngine.h"
 #include "SceneSerializer.h"
 #include "FirstPersonPresentation.h"
 #include "SceneSnapshotJson.h" // undo / redo load the snapshot UndoDelta::Pop already parsed
@@ -44,10 +42,6 @@
 #include "Framebuffer.h"
 #include "gl.h"
 
-#include "Enhancers/EnhancerUserState.h"
-#include "Enhancers/Palette.h"
-#include "Enhancers/FolderStyles.h"
-#include "Enhancers/UiStyles.h"
 #include "UndoDeltaChain.h" // undo history stores JSON-Patch deltas, not full snapshots (#174)
 
 #include <imgui.h>
@@ -140,19 +134,6 @@ void EditorLayer::BeginSceneUndo(const World& world, const std::string& label) {
     m_GlobalUndoActive=true;
 }
 
-void EditorLayer::JournalFilesBefore(const World& world, const std::vector<EditorFileHistory::State>& before, const std::string& label) {
-    if (m_GlobalUndoApplying) return;
-    EnsureUndoScene(world);
-    if (!m_GlobalUndoActive) {
-        m_GlobalUndoHasScene = false;
-        m_GlobalUndoScene.clear();
-        m_GlobalUndoSelection = CaptureSelectedOrders(world);
-        m_GlobalUndoLabel = label;
-        m_GlobalUndoActive = true;
-    }
-    for (const auto& s : before) m_FileJournal.Record(s);
-}
-
 void EditorLayer::BeginGlobalUndoFrame(const World& world) {
     m_BaselineFromStop = false; // P-55c: an editor frame runs from here; edits may follow
     // #15 - an outfit change landed since last frame (a scene just opened rebuilding a stale body,
@@ -168,14 +149,8 @@ void EditorLayer::BeginGlobalUndoFrame(const World& world) {
         std::error_code ec;
         const auto absolute=std::filesystem::absolute(path,ec).lexically_normal();
         const auto relative=absolute.lexically_relative(std::filesystem::absolute(ProjectPaths::Root()).lexically_normal());
-        // Editor Enhancers' per-user files (bookmarks / default parents, the style palette) are
-        // journaled like the other per-user prefs, so bookmarking or editing the palette undoes.
-        const bool enhancers=absolute==std::filesystem::path(Enhancers::EnhancerUserState::Path()) ||
-            absolute==std::filesystem::path(Enhancers::Palette::Path()) ||
-            absolute==std::filesystem::path(Enhancers::FolderStyles::Path()) ||
-            absolute==std::filesystem::path(Enhancers::UiStyles::Path());
-        const bool preferences=enhancers || absolute==std::filesystem::path(EditorSettings::PrefsFilePath()) ||
-            absolute==std::filesystem::path(UserPaths::Resolve("shortcuts.json")) || absolute==std::filesystem::path(UserPaths::Resolve("asset_favorites.json"));
+        const bool preferences=absolute==std::filesystem::path(EditorSettings::PrefsFilePath()) ||
+            absolute==std::filesystem::path(UserPaths::Resolve("shortcuts.json"));
         // Per-user files live in %LOCALAPPDATA%, which may be on another drive than the project
         // (CI: C: vs D:), where there is no relative path at all - so they skip the project test.
         if(ec) return;
@@ -187,12 +162,7 @@ void EditorLayer::BeginGlobalUndoFrame(const World& world) {
             m_GlobalUndoHasScene=false;
             m_GlobalUndoScene.clear();
             m_GlobalUndoSelection=CaptureSelectedOrders(world);
-            const bool folderStyles=absolute==std::filesystem::path(Enhancers::FolderStyles::Path());
-            const bool uiStyles=absolute==std::filesystem::path(Enhancers::UiStyles::Path());
-            m_GlobalUndoLabel=folderStyles ? std::string("Edit Folder Style")
-                            : uiStyles ? std::string("Edit Tab / Header Colour")
-                            : enhancers ? std::string(absolute==std::filesystem::path(Enhancers::Palette::Path()) ? "Edit Style Palette" : "Edit Bookmarks")
-                                        : "Edit " + path.filename().string();
+            m_GlobalUndoLabel="Edit " + path.filename().string();
             m_GlobalUndoActive=true;
         }
         m_FileJournal.Record(absolute);
@@ -200,11 +170,9 @@ void EditorLayer::BeginGlobalUndoFrame(const World& world) {
 }
 void EditorLayer::FinishGlobalUndo(const World& world,bool force) {
     if(!m_GlobalUndoActive || (!force && (ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left)))) return;
-    if(!force && m_InspectorValueCoasting) return; // a flung Inspector value: drag + coast are one undo step
     if(!force && m_PrefabRefreshJoinsUndo) return; // Apply to Prefab: its instance rebuild (next sync) is part of the step
     PROFILE_SCOPE("Undo Commit");
     EditorSettings::Flush();
-    Enhancers::EnhancerUserState::Get().Flush();Enhancers::Palette::Flush();Enhancers::FolderStyles::Get().Flush();Enhancers::UiStyles::Get().Flush();
     std::string current;
     if (m_GlobalUndoHasScene && !m_InPlayMode) {
         PROFILE_SCOPE("Undo Scene Snapshot");
@@ -342,10 +310,6 @@ void EditorLayer::ReloadHistoryFiles(AssetLibrary& assets,const std::vector<Edit
             m_GizmoOp=static_cast<GizmoOp>(prefs.ActiveTool);m_ShadingMode=static_cast<ShadingMode>(prefs.ShadingMode);
         }
         if(file.Path==std::filesystem::path(UserPaths::Resolve("shortcuts.json")))Shortcuts::Load();
-        if(file.Path==std::filesystem::path(Enhancers::EnhancerUserState::Path()))Enhancers::EnhancerUserState::Get().Load();
-        if(file.Path==std::filesystem::path(Enhancers::Palette::Path()))Enhancers::Palette::Load();
-        if(file.Path==std::filesystem::path(Enhancers::FolderStyles::Path()))Enhancers::FolderStyles::Get().Load();
-        if(file.Path==std::filesystem::path(Enhancers::UiStyles::Path()))Enhancers::UiStyles::Get().Load();
     }
     if(assetIdentity)AssetDatabase::ScanProject();
 }
@@ -411,17 +375,6 @@ std::string EditorLayer::RecoveryPathFor(const std::string& scenePath) {
     return p.string() + ".recovery.json";
 }
 
-// The landing sound for a scene just loaded: MissingRefs when prefab instances came up missing or the load
-// warned (`warnsBefore`: Log::CountOf(Warn) before it), else SceneOpen. An error that already sounded this
-// frame says it instead.
-static void PlaySceneLoadedSound(const World& world, int warnsBefore) {
-    int missing = Log::CountOf(LogLevel::Warning) - warnsBefore;
-    for (auto e : world.Registry.view<const PrefabInstanceComponent>())
-        missing += world.Registry.get<PrefabInstanceComponent>(e).Missing ? 1 : 0;
-    if (missing <= 0) EditorSound::Play(EditorSound::Event::SceneOpen);
-    else if (!EditorSound::PlayedThisFrame()) EditorSound::Play(EditorSound::Event::MissingRefs);
-}
-
 bool EditorLayer::WriteRecoverySnapshot(const World& world, const AssetLibrary& assets, bool background) {
     if (m_CurrentScenePath.empty()) return false; // untitled scene (New Scene) has no sidecar location
     if (Openable::BakePosed()) return false; // the auto-save timer / an emergency: never a snapshot of posed doors
@@ -476,7 +429,6 @@ bool EditorLayer::DoSaveAs(World& world, AssetLibrary& assets) {
     }
     if (m_InPlayMode) {
         Log::Warn("Save is disabled while Playing - changes made in Play mode revert on Stop.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return false;
     }
     std::string path = FileDialog::SaveFile("Scene Files\0*.json\0All Files\0*.*\0", "json", m_Window);
@@ -490,7 +442,6 @@ bool EditorLayer::DoSaveAs(World& world, AssetLibrary& assets) {
     m_SavedUndoDepth = m_ContentDepth; // this history position now matches disk
     m_AutoSaveTimer = 0.0f;
     InvalidateScenesListing(); // (#175) may have written a new file under scenes/
-    EditorSound::Play(EditorSound::Event::Save);
     return true;
 }
 
@@ -500,7 +451,6 @@ bool EditorLayer::DoSave(World& world, AssetLibrary& assets) {
     // over the scene file. Guarding here covers every entry point.
     if (m_InPlayMode) {
         Log::Warn("Save is disabled while Playing - changes made in Play mode revert on Stop.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return false;
     }
     if (InPrefabMode()) return SavePrefabMode(world); // #176 - Ctrl+S / Save icon save the open prefab
@@ -525,7 +475,6 @@ bool EditorLayer::DoSave(World& world, AssetLibrary& assets) {
     m_SavedUndoDepth = m_ContentDepth; // this history position now matches disk
     m_AutoSaveTimer = 0.0f;
     ClearRecoverySnapshot();            // the real file is now current — the snapshot is stale
-    EditorSound::Play(EditorSound::Event::Save);
     return true;
 }
 
@@ -572,7 +521,6 @@ bool EditorLayer::CrashRecoverySave(const World& world, const AssetLibrary& asse
 
 bool EditorLayer::RestoreRecoverySnapshot(World& world, AssetLibrary& assets) {
     const std::string recoveryPath = RecoveryPathFor(m_CurrentScenePath);
-    const int warnsBefore = Log::CountOf(LogLevel::Warning);
     const bool ok = SceneSerializer::Load(world, assets, recoveryPath);
     if (ok) {
         CheckSceneVersionWarning();
@@ -580,14 +528,11 @@ bool EditorLayer::RestoreRecoverySnapshot(World& world, AssetLibrary& assets) {
         ClearUndoHistory();
         EnsureUndoScene(world);
         m_Dirty = true; // recovered content isn't in the real scene file yet
-        m_QuietDirtyEdgeFrames = 2; // ...which is the restore's, not an edit's
         m_LoadFailedScenePath.clear(); // #84 — the user chose this content for the path
         m_SavedUndoDepth = -1;
-        PlaySceneLoadedSound(world, warnsBefore); // SceneOpen, or MissingRefs
         Log::Info("Restored unsaved changes from the recovery snapshot.");
     } else {
         Log::Error("Recovery snapshot could not be read - kept the saved scene instead.");
-        EditorSound::Play(EditorSound::Event::Blocked);
     }
     ClearRecoverySnapshot();
     m_RecoveryPromptPending = false;
@@ -598,10 +543,6 @@ void EditorLayer::DrawRecoveryPrompt(World& world, AssetLibrary& assets) {
     if (!m_RecoveryPromptPending) return;
 
     if (BeginCenteredModal("Recover Unsaved Changes?")) {
-        if (!m_RecoveryPromptSounded) {
-            m_RecoveryPromptSounded = true;
-            EditorSound::Play(EditorSound::Event::RecoveryPrompt);
-        }
         ImGui::TextUnformatted(
             "A recovery snapshot newer than the saved scene was found - the editor\n"
             "likely closed before these changes were saved.\n\n"
@@ -611,7 +552,6 @@ void EditorLayer::DrawRecoveryPrompt(World& world, AssetLibrary& assets) {
         // Restore / Discard sound their outcome, not a click.
         bool restore = false, discard = false;
         {
-            EditorSoundEvents::ScopedClickSilence quiet;
             restore = PrimaryButton("Restore", ImVec2(120.0f * m_UIScale, 0.0f));
             ImGui::SameLine();
             discard = PrimaryButton("Discard", ImVec2(120.0f * m_UIScale, 0.0f));
@@ -622,7 +562,6 @@ void EditorLayer::DrawRecoveryPrompt(World& world, AssetLibrary& assets) {
         } else if (discard) {
             ClearRecoverySnapshot();
             m_RecoveryPromptPending = false;
-            EditorSound::Play(EditorSound::Event::ClickCancel);
             Log::Info("Discarded the recovery snapshot; opened the saved scene.");
             ImGui::CloseCurrentPopup();
         }
@@ -665,7 +604,6 @@ void EditorLayer::DrawExitPrompt() {
         if (sceneName.empty()) sceneName = "Untitled";
         ImGui::Text("\"%s\" has unsaved changes.", sceneName.c_str());
         ImGui::TextUnformatted("Save them before closing?");
-        if(HasUnsavedScripts())ImGui::TextWrapped("The Script IDE also has unsaved files. Save writes them before closing; Don't Save discards their buffers.");
         ImGui::Separator();
 
         if (PrimaryButton("Save", ImVec2(110.0f * m_UIScale, 0.0f))) {
@@ -698,7 +636,6 @@ void EditorLayer::RequestNewScene(World& world, AssetLibrary& assets) {
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before creating a new scene.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
     if (m_Dirty) {
@@ -718,7 +655,6 @@ void EditorLayer::RequestOpenScene(World& world, AssetLibrary& assets, const std
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before opening another scene.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
     if (path.empty()) return; // dialog cancelled, or an empty drag payload
@@ -800,7 +736,6 @@ void EditorLayer::RememberSceneCamera(const std::string& path, const Camera& cam
 }
 
 glm::vec3 EditorLayer::SelectionOutlineColor() const {
-    if (GlassThemeActive()) return glm::vec3(EditorTheme::AccentBright.x, EditorTheme::AccentBright.y, EditorTheme::AccentBright.z);
     return glm::vec3(1.0f, 0.55f, 0.1f);
 }
 
@@ -822,7 +757,6 @@ void EditorLayer::RequestRevertScene(World& world, AssetLibrary& assets) {
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before reverting the scene.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
     if (m_CurrentScenePath.empty()) return; // Untitled — nothing on disk to revert to
@@ -973,16 +907,9 @@ void EditorLayer::PushUndo(const World& world, const std::string& label, bool se
     PROFILE_SCOPE("PushUndo");
     m_BaselineFromStop = false; // P-55c
     if(m_GlobalUndoActive && !m_GlobalUndoApplying && selectionOnly) return;
-    if (!selectionOnly && !m_GlobalUndoApplying) {
-        const EditorSound::Event sound = EditorSound::UndoLabelEvent(label);
-        const bool quietRemove = sound == EditorSound::Event::ComponentRemove && ImGui::GetCurrentContext() &&
-                                 ImGui::GetFrameCount() == m_QuietRemoveSoundFrame;
-        if (sound != EditorSound::Event::Count && !quietRemove) EditorSound::Play(sound);
-    }
     if(!selectionOnly && !m_GlobalUndoApplying && m_AssetsPtr) {
         BeginSceneUndo(world,label);return;
     }
-    CancelEyedropper(); // #93
     // #138 - a selection-only entry never has its scene restored (Undo/Redo skip the reload for
     // it: popping the entries above it already brought the scene back to what it was when the
     // selection changed), so it doesn't need the current scene serialised - every Hierarchy /
@@ -1029,7 +956,6 @@ void EditorLayer::PushUndo(const World& world, const std::string& label, bool se
 void EditorLayer::PushAssetUndo(const World& world, const std::string& matPath, std::string before,
                                 const std::string& label, bool assetOnly) {
     if(m_GlobalUndoActive && !m_GlobalUndoApplying) {m_GlobalUndoLabel=label;return;}
-    CancelEyedropper(); // #93
     const std::string sceneJson = m_AssetsPtr ? SceneSerializer::SaveToString(world, *m_AssetsPtr)
                                               : SceneSerializer::SaveToString(world);
     UndoEntry entry;
@@ -1079,7 +1005,6 @@ std::string EditorLayer::SelectionUndoLabel(const World& world) const {
 void EditorLayer::StageUndo(const World& world) {
     if (m_AssetsPtr && !m_GlobalUndoApplying) {BeginSceneUndo(world,"Edit");return;}
     if(m_GlobalUndoActive) return;
-    CancelEyedropper(); // #93
     if (m_HasStagedUndo) return; // keep the FIRST (true pre-edit) snapshot of this interaction
     m_StagedUndoJson = m_AssetsPtr ? SceneSerializer::SaveToString(world, *m_AssetsPtr)
                                    : SceneSerializer::SaveToString(world);
@@ -1089,9 +1014,7 @@ void EditorLayer::StageUndo(const World& world) {
 }
 
 void EditorLayer::CommitStagedUndo(const World& world, const std::string& label) {
-    // A field's right-click Reset commits through here, not PushUndo; nothing else staged sounds.
-    const bool resetSound = label.rfind("Reset ", 0) == 0;
-    if(m_GlobalUndoActive) {m_GlobalUndoLabel=label; if (resetSound) EditorSound::Play(EditorSound::Event::ResetDefault); return;}
+    if(m_GlobalUndoActive) {m_GlobalUndoLabel=label; return;}
     if (!m_HasStagedUndo) return;
     m_HasStagedUndo = false;
 
@@ -1108,7 +1031,6 @@ void EditorLayer::CommitStagedUndo(const World& world, const std::string& label)
         m_StagedUndoSelectedOrders.clear();
         return;
     }
-    if (resetSound) EditorSound::Play(EditorSound::Event::ResetDefault);
 
     // The staged snapshot is the PRE-edit state, so that's the full state this entry stands for.
     const std::string stagedJson = std::move(m_StagedUndoJson);
@@ -1139,8 +1061,6 @@ void EditorLayer::RefreshAfterHistoryFiles(const std::vector<EditorFileHistory::
     for (const auto& file : files) {
         const std::string path = file.Path.lexically_normal().string();
         m_AssetThumbs.Invalidate(path);
-        m_SoundWaveforms.Invalidate(path);
-        m_SoundWaveforms.Invalidate(ProjectPaths::Relativize(path));
         InvalidateModelThumbnail(path);
         InvalidateModelThumbnail(ProjectPaths::Relativize(path));
     }
@@ -1188,7 +1108,6 @@ bool EditorLayer::ApplyHistoryStepInPlace(World& world, AssetLibrary& assets, co
 
 void EditorLayer::Undo(World& world, AssetLibrary& assets) {
     FinishGlobalUndo(world,true);
-    CancelEyedropper(); // #93 — the registry is about to be rebuilt
     DropBrokenHistory(m_UndoStack, m_UndoBaseJson);
     if (m_UndoStack.empty()) return;
     struct Applying {bool& Flag;Applying(bool& flag):Flag(flag){Flag=true;}~Applying(){Flag=false;}} applying(m_GlobalUndoApplying);
@@ -1260,12 +1179,10 @@ void EditorLayer::Undo(World& world, AssetLibrary& assets) {
     // X-33 C - Ctrl+Y will leave this baseline for `currentJson`.
     if (sceneReloaded && !m_CurrentUndoScene.empty() && !m_RedoStack.empty() && m_RedoStack.back().Files.empty())
         m_RedoStack.back().Step.Start(m_CurrentUndoScene, currentJson);
-    EditorSound::Play(EditorSound::Event::Undo); // a jump back several steps is one sound (its cooldown)
 }
 
 void EditorLayer::Redo(World& world, AssetLibrary& assets) {
     FinishGlobalUndo(world,true);
-    CancelEyedropper(); // #93
     DropBrokenHistory(m_RedoStack, m_RedoBaseJson);
     if (m_RedoStack.empty()) return;
     struct Applying {bool& Flag;Applying(bool& flag):Flag(flag){Flag=true;}~Applying(){Flag=false;}} applying(m_GlobalUndoApplying);
@@ -1328,7 +1245,6 @@ void EditorLayer::Redo(World& world, AssetLibrary& assets) {
     // X-33 C - Ctrl+Z will leave this baseline for `currentJson`.
     if (sceneReloaded && !m_CurrentUndoScene.empty() && !m_UndoStack.empty() && m_UndoStack.back().Files.empty())
         m_UndoStack.back().Step.Start(m_CurrentUndoScene, currentJson);
-    EditorSound::Play(EditorSound::Event::Redo);
 }
 
 void EditorLayer::JumpToUndoEntry(World& world, AssetLibrary& assets, size_t undoStackIndex) {
@@ -1378,41 +1294,13 @@ void EditorLayer::OnEnterPlayMode(const World& world) {
     Log::Info("Play snapshot: " + FormatMs(snapshotMs) + " (scene build " + FormatMs(snapTimes.BuildMs) + ", text " +
               FormatMs(snapTimes.DumpMs) + ", library " + FormatMs(snapTimes.LibraryMs) + ", library text " +
               FormatMs(snapTimes.LibraryDumpMs) + "); unrecorded-change check " + FormatMs(journalMs) + ".");
-    CancelEyedropper(); // #93
     m_InPlayMode = true;
     m_PrePlayHistoryValid = true; // #91
     // Remember what's selected by OrderComponent value, not entt id: Stop rebuilds the whole
     // registry and entt recycles ids, so a retained handle can pass valid() yet denote a
     // different object afterward (#110).
     m_PlaySelectionOrders = CaptureSelectedOrders(world);
-    m_PlayKeep.clear(); // vInspector Keep Changes After Play: chosen anew each session
-
-    // #199: AudioSourceComponent used to do nothing at runtime - start every "Play On Start"
-    // source now. Skips InactiveTag entities the same way other Play-mode iteration does (a
-    // disabled source shouldn't be heard). Positioned via the cached world transform (#173/#224)
-    // so a source under a moved/rotated parent plays from its actual world position, not its
-    // parent-local one.
-    m_PlayModeAudioHandles.clear();
-    m_PlayModeAudioPrevPos.clear();
-    m_PlayModeListenerPrevPos.reset();
-    auto audioView = world.Registry.view<const AudioSourceComponent>();
-    for (entt::entity e : audioView) {
-        if (world.Registry.all_of<InactiveTag>(e)) continue;
-        const auto& audio = audioView.get<const AudioSourceComponent>(e);
-        if (!audio.PlayOnStart || audio.SoundPath.empty()) continue;
-        AudioEngine::SoundHandle handle = AudioEngine::Play(audio.SoundPath, audio.Volume, audio.Loop,
-                                                            (AudioEngine::Bus)std::clamp(audio.Output, 0, AudioEngine::kBusCount - 1));
-        if (handle == AudioEngine::InvalidHandle) continue;
-        if (audio.Spatial) {
-            AudioEngine::SetPosition(handle, glm::vec3(world.GetCachedWorldTransform(e)[3]));
-            AudioEngine::SetRolloff(handle, (AudioEngine::Rolloff)std::clamp(audio.Rolloff, 0, 1),
-                                    audio.MinDistance, audio.MaxDistance);
-            AudioEngine::SetDopplerLevel(handle, audio.DopplerLevel);
-        } else {
-            AudioEngine::SetSpatial(handle, false);
-        }
-        m_PlayModeAudioHandles[e] = handle;
-    }
+    m_PlayKeep.clear(); // Keep Changes After Play: chosen anew each session
 
     // Stand up the PhysX world for this Play session (#185): a static actor per collider plus
     // a controller manager for the Player's capsule (created lazily on the first Player::Update).
@@ -1420,35 +1308,6 @@ void EditorLayer::OnEnterPlayMode(const World& world) {
     PhysicsWorld::Create(world);
 
     Log::Info("Entered play mode - scene state saved, changes will be reverted on exit.");
-}
-
-void EditorLayer::UpdatePlayModeAudio(const World& world, float dt, const glm::vec3& listenerPos) {
-    // #171 - listener velocity for Doppler, from its last two positions (zero on the first frame).
-    AudioEngine::SetListenerVelocity(m_PlayModeListenerPrevPos
-        ? AudioEngine::FrameVelocity(*m_PlayModeListenerPrevPos, listenerPos, dt) : glm::vec3(0.0f));
-    m_PlayModeListenerPrevPos = listenerPos;
-    for (auto it = m_PlayModeAudioHandles.begin(); it != m_PlayModeAudioHandles.end();) {
-        const auto [e, handle] = *it;
-        if (!world.Registry.valid(e) || !AudioEngine::IsPlaying(handle)) { it = m_PlayModeAudioHandles.erase(it); continue; }
-        // Like Unity, deactivating the object (or removing its Audio Source) stops its sound.
-        if (world.Registry.all_of<InactiveTag>(e) || !world.Registry.all_of<AudioSourceComponent>(e)) {
-            AudioEngine::Stop(handle);
-            it = m_PlayModeAudioHandles.erase(it);
-            continue;
-        }
-        const auto* audio = world.Registry.try_get<AudioSourceComponent>(e);
-        if (audio && audio->Spatial) {
-            const glm::vec3 pos = glm::vec3(world.ComposeWorldTransform(e)[3]);
-            // #171 - Doppler: the voice's velocity from its last two positions.
-            auto prev = m_PlayModeAudioPrevPos.find(e);
-            AudioEngine::SetVelocity(handle, prev == m_PlayModeAudioPrevPos.end() ? glm::vec3(0.0f)
-                                                 : AudioEngine::FrameVelocity(prev->second, pos, dt));
-            AudioEngine::SetDopplerLevel(handle, audio->DopplerLevel);
-            AudioEngine::SetPosition(handle, pos);
-            m_PlayModeAudioPrevPos[e] = pos;
-        }
-        ++it;
-    }
 }
 
 // A scene snapshot that couldn't be loaded back (Stop, leaving Prefab Mode): written to
@@ -1471,7 +1330,6 @@ void EditorLayer::KeepUnrestoredSnapshot(const std::string& snapshot, const char
 void EditorLayer::OnExitPlayMode(World& world, AssetLibrary& assets) {
     FinishGlobalUndo(world,true);
     struct Applying {bool& Flag;Applying(bool& flag):Flag(flag){Flag=true;}~Applying(){Flag=false;}} applying(m_GlobalUndoApplying);
-    CancelEyedropper(); // #93
     m_InPlayMode = false;
     m_CurrentUndoScene.clear();
     std::string prePlayBaseline = std::move(m_PrePlayBaseline);
@@ -1481,19 +1339,12 @@ void EditorLayer::OnExitPlayMode(World& world, AssetLibrary& assets) {
     // may have run regardless (#185). Destroy() is idempotent when nothing is active.
     PhysicsWorld::Destroy();
 
-    // vInspector Keep Changes After Play: read the kept values off the Play world now, before
-    // the snapshot reload below replaces it; written back (with undo) once it has.
-    const std::vector<Enhancers::KeptValue> kept = Enhancers::CaptureKept(world, m_PlayKeep);
+    // Keep Changes After Play: read the kept values off the Play world now, before the snapshot
+    // reload below replaces it; written back (with undo) once it has.
+    const std::vector<KeepAfterPlay::KeptValue> kept = KeepAfterPlay::Capture(world, m_PlayKeep);
     m_PlayKeep.clear();
 
     if (m_PlayModeSnapshot.empty()) return;
-
-    // Stop exactly the voices Play On Start began (not AudioEngine::StopAll(), which would also
-    // cut off an unrelated editor preview sound started while Play was running).
-    for (auto& [entity, handle] : m_PlayModeAudioHandles) AudioEngine::Stop(handle);
-    m_PlayModeAudioHandles.clear();
-    m_PlayModeAudioPrevPos.clear();
-    m_PlayModeListenerPrevPos.reset();
 
     // What Play loaded into the library goes too (the snapshot is entities only): otherwise a
     // Save after Stop writes Play's warm-ups (the whole wardrobe's textures) into the scene.
@@ -1539,27 +1390,22 @@ void EditorLayer::OnExitPlayMode(World& world, AssetLibrary& assets) {
     }
     // Deliberately does NOT set m_Dirty: the scene is back exactly as it was before Play, so
     // there's nothing new to save — the same reason Unity doesn't dirty a scene on play/stop.
-    // (Unless the Audio panel asked to keep its live mix: that is an edit, with its own undo entry.)
-    ApplyKeptAudioMix(world);
     if (!kept.empty()) {
         PushUndo(world, "Keep Play Mode Changes");
-        const int n = Enhancers::ApplyKept(world, assets, kept);
+        const int n = KeepAfterPlay::Apply(world, kept);
         Log::Info("Kept " + std::to_string(n) + (n == 1 ? " component" : " components") +
                   " changed in Play; save the scene to keep them.");
     }
     Log::Info("Exited play mode - scene state restored.");
 }
 void EditorLayer::NewScene(World& world, AssetLibrary& assets) {
-    CancelEyedropper(); // #93
     // #85 — no scene switching while Playing: Stop would restore the pre-Play snapshot of the
     // OLD scene under the NEW scene's path (and PhysicsWorld still holds actors keyed by the old
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before creating a new scene.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
-    m_QuietDirtyEdgeFrames = 2; // an unwritable fresh scene starts dirty: that isn't an edit
     world = World();
     SharedMotionDatabase::CancelPrefetch(); // the closed scene's body's database, read ahead for a Play that won't come
     InvalidateModelThumbnail();
@@ -1611,18 +1457,14 @@ void EditorLayer::NewScene(World& world, AssetLibrary& assets) {
 
 void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::string& path,
                             const SceneSerializer::ParsedSceneFile* parsed) {
-    CancelEyedropper(); // #93
     // #85 — no scene switching while Playing: Stop would restore the pre-Play snapshot of the
     // OLD scene under the NEW scene's path (and PhysicsWorld still holds actors keyed by the old
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before opening another scene.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
-    const int warnsBefore = Log::CountOf(LogLevel::Warning);
     if (path.empty() || !SceneSerializer::Load(world, assets, path, /*persistMigration=*/true, parsed)) return;
-    m_QuietDirtyEdgeFrames = 2;
     m_LoadFailedScenePath.clear(); // #84 — a real scene is loaded now
     InvalidateModelThumbnail();
     ClearRecoverySnapshot(); // drop the outgoing scene's snapshot before switching away from it
@@ -1640,7 +1482,6 @@ void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::strin
     m_Dirty = false;
     m_SavedUndoDepth = 0; // freshly loaded — empty history == on disk
     m_AutoSaveTimer = 0.0f;
-    PlaySceneLoadedSound(world, warnsBefore); // SceneOpen, or MissingRefs
     Log::Info("Opened scene '" + path + "'.");
     FirstPersonPresentation::PrefetchPlayAssets(world, assets); // Play's guns and clips load while editing
     EnsureUndoScene(world);
@@ -1828,15 +1669,6 @@ std::string EditorLayer::ImportDroppedFile(World& world, AssetLibrary& assets, C
             return "texture";
         }
         Log::Error("Failed to load texture '" + path + "'.");
-    } else if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac") {
-        std::string projectPath = CopyAssetIntoProject(path, "Audio");
-        if (AudioEngine::Load(projectPath)) {
-            assets.RegisterSound(projectPath);
-            assets.SetAssetFolder(projectPath, targetFolder);
-            Log::Info("Imported sound '" + name + "'.");
-            return "sound";
-        }
-        Log::Error("Failed to load sound '" + path + "'.");
     } else if (ext == ".json") {
         // A dropped scene file offers to open it rather than silently doing nothing —
         // "import" has no other meaning for a whole scene.
@@ -1874,7 +1706,6 @@ int EditorLayer::HandleDroppedFiles(World& world, AssetLibrary& assets, Camera& 
     (void)world; (void)editorCamera; // only queued here; the actual import (ImportDroppedFile) uses them later
     if (!editorUIVisible) {
         Log::Warn("Ignored " + std::to_string(paths.size()) + " dropped file(s) - restore the editor panels to import assets.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return 0;
     }
 

@@ -59,14 +59,4 @@ inline std::optional<std::string> SceneReferencePath(const World& world, entt::e
     // Reject ambiguous names or names containing path separators rather than bind another object.
     return ResolveSceneReference(world, owner, path) == target ? std::optional<std::string>(path) : std::nullopt;
 }
-
-inline bool AcceptsSceneReference(const World& world, entt::entity owner, entt::entity target,
-                                  const std::string& component, bool childrenOnly) {
-    if (!world.Registry.valid(target)) return false;
-    if (component == "Transform") { if (!world.Registry.all_of<TransformComponent>(target)) return false; }
-    else if (component == "Particle System") { if (!world.Registry.all_of<ParticleSystemComponent>(target)) return false; }
-    else return false;
-    const auto path = SceneReferencePath(world, owner, target);
-    return path && (!childrenOnly || (*path != ".." && path->compare(0, 3, "../") != 0));
-}
 }

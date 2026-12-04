@@ -27,7 +27,7 @@ Shake** in the weapon's Camera section. Assign it to **Firing Shake**. **Open Sh
 its Inspector. The AKS74U and Remington870 already have assigned `.camerashake` profiles.
 
 Author six independent curves: pitch/yaw/roll in degrees and right/up/back in metres.
-Double-click a preview or click **Edit Curve** to open the [shared curve editor](CURVE_EDITOR.md)
+Double-click a preview or click **Edit Curve** to open the shared curve editor
 in its own window, with tangent, interpolation, selection, clipboard and numeric tools.
 Their signed values directly drive the camera; negative values move the opposite way.
 **Rotation Min / Rotation Max** are two Vector3 scalar ranges for X pitch, Y yaw and Z roll.

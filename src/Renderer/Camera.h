@@ -19,8 +19,8 @@ public:
     glm::vec3 Position{0.0f, 1.7f, 0.0f};
     float Yaw = -90.0f;   // degrees, facing -Z by default
     float Pitch = 0.0f;
-    // Degrees of roll about Front() (#165). Only scene Camera entities set this in Play; the
-    // player and editor cameras leave it at 0, so their horizon always stays level.
+    // Degrees of roll about Front() (#165). Only the first-person camera effects set it in Play; the
+    // editor camera leaves it at 0, so their horizon always stays level.
     float Roll = 0.0f;
     float Fov = 75.0f;
 

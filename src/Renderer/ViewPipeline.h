@@ -16,8 +16,6 @@ class Window;
 class Shader;
 class Framebuffer;
 class HdrTarget;
-class TemporalAA;
-class OpaqueColorCopy;
 class Ssao;
 class Bloom;
 class Tonemapper;
@@ -34,8 +32,6 @@ struct RenderFrameContext;
 // (both can render in the same frame at different resolutions, so sharing would thrash their Resize()).
 struct ViewTargets {
     HdrTarget* hdr = nullptr;            // MSAA linear HDR the world draws into
-    TemporalAA* taa = nullptr;           // TAA history
-    OpaqueColorCopy* opaque = nullptr;   // PR12: opaque color capture for refraction
     Ssao* ssao = nullptr;                // PR15: depth pre-pass FBO + occlusion
     Bloom* bloom = nullptr;              // PR16: threshold + mip-pyramid blur
 };
@@ -53,7 +49,6 @@ struct ViewPipelineInputs {
     // The Game view looks through a third-person camera this frame (the animation debug overlay's, Shift+F10): it sees the
     // world copy of a split pose (the world twins, the world gun) as every other view does, and no view-model sub-pass.
     bool thirdPersonView = false;
-    float dt = 0.0f;
 
     // The scene draw (drawScene): the renderer, its per-frame inputs and the sun's cascades.
     SceneRenderer* sceneRenderer = nullptr;
@@ -76,7 +71,7 @@ struct ViewPipelineInputs {
     Tonemapper* tonemapper = nullptr;
     DebugLineRenderer* debugLines = nullptr;
     // Fills the collider overlay's line list (world, draw collider shapes, optional entity filter, out). The App
-    // wires it to its DebugLineGather, which reads Physics / Audio / Game state the Renderer doesn't include.
+    // wires it to its DebugLineGather, which reads Physics / Game state the Renderer doesn't include.
     std::function<void(const World&, bool, const std::function<bool(entt::entity)>*, std::vector<float>&)>
         gatherDebugLines;
 
@@ -87,7 +82,6 @@ struct ViewPipelineInputs {
     Grid* grid = nullptr;
     SelectionOutline* selectionOutline = nullptr;
     bool harnessCleanViews = false; // --npc-test shots: no grid or collider overlay
-    glm::ivec2 harnessSceneSize{0}; // --gi-tour: the Scene view's render size (0 = the panel's)
 
     // The game camera (docked Game view and maximized Play)
     ViewTargets game;
@@ -101,8 +95,8 @@ struct ViewPipelineInputs {
     std::function<void(unsigned fbo, int w, int h, const glm::mat4& view, const glm::mat4& proj)> hud;
 };
 
-// The Scene view and game camera render paths: one pipeline both views call (HDR target + TAA set-up, the SSAO depth
-// pre-pass, the world draw, the TAA resolve, bloom), with each view's own overlays and post around it.
+// The Scene view and game camera render paths: one pipeline both views call (HDR target set-up, the SSAO depth
+// pre-pass, the world draw, bloom), with each view's own overlays and post around it.
 class ViewPipeline {
 public:
     // Renders the lit scene (sky + every Transform+Renderable entity) into whatever framebuffer/viewport is currently
@@ -110,7 +104,7 @@ public:
     void DrawScene(const ViewPipelineInputs& in, const RenderFrameContext& ctx, EditorLayer::RenderStats* outStats);
 
     // The Scene tab's offscreen pass: world, search wash, selection outline, drag ghost, bloom, collider overlay,
-    // TAA, tonemap and grid, into in.sceneLdr, handed to the editor (SetSceneTexture / SetRenderStats).
+    // tonemap and grid, into in.sceneLdr, handed to the editor (SetSceneTexture / SetRenderStats).
     void RenderSceneView(const ViewPipelineInputs& in);
 
     // The game camera's frame, from the HDR clear to the HUD: drawn at rw x rh, shown at outW x outH in `outFbo`
@@ -122,21 +116,17 @@ public:
 
 private:
     // The shared stages, in the order each view runs them.
-    glm::mat4 BeginView(const ViewPipelineInputs& in, const ViewTargets& t, int w, int h, const glm::mat4& view,
-                        const glm::mat4& proj, bool& taaOn);
+    void BeginView(const ViewPipelineInputs& in, const ViewTargets& t, int w, int h);
     bool SsaoPrepass(const ViewPipelineInputs& in, const ViewTargets& t, bool ssaoOn, int w, int h, const glm::mat4& view,
-                     const glm::mat4& drawProj, bool editorView, const char* scope);
+                     const glm::mat4& proj, bool editorView, const char* scope);
     void DrawWorld(const ViewPipelineInputs& in, const ViewTargets& t, RenderFrameContext& ctx, bool ssaoFromPrepass,
-                   bool taaOn, EditorLayer::RenderStats* stats);
-    unsigned int ResolveTaa(const ViewPipelineInputs& in, const ViewTargets& t, unsigned int colorTex, const char* scope);
+                   EditorLayer::RenderStats* stats);
     void ComputeBloom(const ViewPipelineInputs& in, const ViewTargets& t, unsigned int srcTex, int w, int h,
                       const char* scope, unsigned int& glowTex, float& glowIntensity);
 
     void SsaoCompute(const ViewPipelineInputs& in, Ssao& target, const glm::mat4& proj);
     void SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, int w, int h, const glm::mat4& view,
                           const glm::mat4& proj, bool editorView);
-
-    PostSettings WithDepthEffects(PostSettings p, const World& world, const HdrTarget& hdr, const glm::mat4& proj);
 
     std::vector<VisibleRenderable> m_PrepassVisible; // the SSAO depth pre-pass's gather, reused frame to frame
     std::vector<DepthCaster> m_PrepassDraws;

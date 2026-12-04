@@ -44,10 +44,6 @@ flat out uint vSlot;
 out vec2 vUV;
 out mat3 vTBN;
 out vec4 vColor;
-// The vertex before skinning, in the mesh's own (bind-pose) space: blood splats on a body or a gun are pinned
-// there, so they move and deform with it.
-out vec3 vBindPos;
-out vec3 vBindNormal;
 // The player's own body in the camera's view (PlayerBodyTag): skin weighted to these palette bones isn't
 // drawn - vHidden carries how much of the vertex they move, and the fragment shader drops > 0.5.
 uniform int uHideBoneCount;
@@ -70,19 +66,7 @@ uniform int uCollarVerts;
 // ray - the depth changes, the picture doesn't - so cloth wins the depth test against the layer it lies on.
 uniform float uLayerPull;
 
-// TAA motion vectors (TemporalAA.h). uTaaVelocity 1: this view writes velocity, so carry this frame's and last
-// frame's clip positions without the projection jitter. Last frame = the same object transform (no previous
-// transforms are kept) under last frame's camera, with last frame's wind - so camera motion and foliage wind
-// both reproject exactly; skinned or moving objects fall back to the resolve's colour clipping.
-uniform int  uTaaVelocity;
-uniform mat4 uPrevViewProj; // last frame, unjittered
-uniform vec2 uTaaJitter;    // this frame's jitter in NDC (subtracted from gl_Position)
-out vec4 vCurClip;
-out vec4 vPrevClip;
-
 void main() {
-    vBindPos = aPos;
-    vBindNormal = aNormal;
     vec4 localPos = vec4(aPos, 1.0);
     vec3 localNormal = aNormal;
     vec3 localTangent = aTangent;
@@ -160,14 +144,4 @@ void main() {
         }
     }
     gl_Position = uProj * viewPos;
-    if (uTaaVelocity == 1) {
-        vCurClip = gl_Position;
-        vCurClip.xy -= uTaaJitter * gl_Position.w;
-        vec4 prevWorld = model * localPos;
-        prevWorld.xyz += FoliageWindOffsetAt(localPos.xyz, aNormal, aColor, model, uPrevWindTime);
-        vPrevClip = uPrevViewProj * prevWorld;
-    } else {
-        vCurClip = vec4(0.0, 0.0, 0.0, 1.0);
-        vPrevClip = vec4(0.0, 0.0, 0.0, 1.0);
-    }
 }

@@ -6,9 +6,9 @@
 # the node's Translation / PreRotation / Rotation kept on the GameObject), while the engine bakes the whole node tree
 # into the vertices. So each model gets a root correction in its .meta (pivotOffset, or rootTransform when it turns
 # too) that brings it back to the space Unity draws it in, and a Unity transform then carries over as it is. The node
-# data comes from the engine's own read of the FBX (--model-nodes, with the pivot chain kept).
+# data came from the engine's own read of the FBX, which is gone: Converter.load_fbx now records no node data, and
+# models are placed as whole files without that correction.
 import collections
-import copy
 import json
 import math
 import os
@@ -19,9 +19,8 @@ import unity_yaml as uy
 from import_model_library import read_json, standard_props, write_json, write_meta
 from unity_arch import ARCH_SCALE, SCALE_OVERRIDES, arch_class, arch_mesh, arch_rescale
 from unity_look import apply_look
-from unity_scene_passes import (AUTO_LOD, _walk, auto_lod, dedupe_openables, scene_bounds, settle_props, shut_ajar,
-                                spawn_on_terrain, strip_small_colliders)
-from unity_space import FbxInfo, correction_meta, decompose, r6, read_nodes, to_engine
+from unity_scene_passes import _walk, dedupe_openables, shut_ajar, spawn_on_terrain
+from unity_space import correction_meta, decompose, r6, to_engine
 
 CLASS_GO, CLASS_TRANSFORM, CLASS_MESHFILTER, CLASS_MESHRENDERER, CLASS_MESH = 1, 4, 33, 23, 43
 UNITY_BUILTIN, BUILTIN_CUBE, BUILTIN_PLANE = '0000000000000000e000000000000000', 10202, 10209
@@ -103,15 +102,13 @@ class Converter:
 
     # models ---------------------------------------------------------------------------------------------------
     def load_fbx(self, guids):
-        files = [self.pack.guids[g] for g in guids if g in self.pack.guids and g not in self.fbx]
-        raw = read_nodes(self.exe, files)
+        # The engine no longer reads an FBX's nodes for tools, so no FbxInfo is built: every model is placed without
+        # a root correction (FbxInfo stays for when a node source comes back).
         for g in guids:
             src = self.pack.guids.get(g)
-            r = raw.get(os.path.normcase(os.path.normpath(src))) if src else None
-            if r and r['order']:
-                self.fbx[g] = FbxInfo(r)
-            elif src:
-                self.pack.report['FBX the engine could not read (--model-nodes): placed without a correction'].append(os.path.basename(src))
+            if src and g not in self.fbx:
+                self.fbx[g] = None
+                self.pack.report['FBX placed without a correction (no node read)'].append(os.path.basename(src))
 
     def mesh_names(self, guid):
         """Unity mesh fileID -> mesh name, and GameObject / Transform fileID -> node name, from the importer table."""
@@ -203,9 +200,11 @@ class Converter:
     def model_entity_path(self, guid, node=None):
         """Engine model path for the whole file (node None) or one mesh node of it (a variant file when needed)."""
         base = self.pack.model(guid)
-        if base is None or guid not in self.fbx:
+        if base is None:
             return None
-        info = self.fbx[guid]
+        info = self.fbx.get(guid)
+        if info is None:  # no node data: the whole file, as exported (one mesh node of it can't be split out)
+            return base if node is None else None
         meshes = info.mesh_nodes()
         if node is None or (meshes == [node] and info.collapsed_root() == node):
             self.set_correction(base, info.file_correction() if node is None else info.correction(node), None)
@@ -424,7 +423,7 @@ class Converter:
             self.load_fbx([guid])
         info = self.fbx.get(guid)
         if info is None:
-            self.pack.report['FBX the engine could not read'].append(self.pack.guids.get(guid))
+            self.pack.report['FBX without node data (no model tree)'].append(self.pack.guids.get(guid))
             return None
         names = self.mesh_names(guid)
         id_of = {}
@@ -934,8 +933,7 @@ def write_report(pack):
 
 
 # --- driver -----------------------------------------------------------------------------------------------------
-# Props whose colliders go (Converter.colliders): words of the object or mesh name. Small clutter is also caught by size in
-# the scene pass (strip_small_colliders); these are the ones a size can miss (a long rug, a big painting, a stack of books).
+# Props whose colliders go (Converter.colliders): words of the object or mesh name.
 CLUTTER_WORDS = {'cup', 'cups', 'mug', 'mugs', 'book', 'books', 'paper', 'papers', 'newspaper', 'magazine', 'magazines',
                  'folder', 'folders', 'pencil', 'pencils', 'pen', 'pens', 'bottle', 'bottles', 'plate',
                  'plates', 'bowl', 'fork', 'knife', 'spoon', 'remote', 'phone', 'mouse', 'mousepad', 'keyboard', 'pillow',
@@ -982,7 +980,7 @@ def strip_skipped(pack, roots, where):
     return keep
 
 
-# Player Spawn floor tops (world y of the surface under the spawn's x/z, taken from --scene-bounds): Unity's rig starts
+# Player Spawn floor tops (world y of the surface under the spawn's x/z, measured once from the engine's scene bounds): Unity's rig starts
 # inside the geometry and its CharacterController pushes it out, which the engine's player doesn't do. (The alley spawn is
 # on a sloped hill tile whose AABB top is 0.43 m above the real surface, so it keeps Unity's height.)
 SPAWN_FLOOR_Y = {
@@ -1084,16 +1082,9 @@ def write_scene(conv, path):
     spawn_on_terrain(conv, pack, out, keep)
     scene.update(out)
     if pack.name in ARCH_SCALE:
-        plain = copy.deepcopy(scene)
-        arch_rescale(pack, plain, False, unscaled=True)
-        b0 = scene_bounds(conv, plain)
+        # Props are not re-seated and small props keep their colliders: both needed scene bounds from the engine.
         arch_rescale(pack, out, False)
-        b1 = scene_bounds(conv, scene)
-        settle_props(pack, out, b0, b1)
         shut_ajar(pack, out)
-        strip_small_colliders(pack, out, b1)
-    auto_lod(conv.exe, pack.repo, pack.name, scene, pack.counts,
-             pack.report['generated LODs (triangles per level)'] if pack.name in AUTO_LOD else None)
     scene['formatVersion'] = 4
     dst = os.path.join(pack.repo, 'project', 'scenes', f'{pack.name}_{stem}.json')
     write_json(dst, scene)

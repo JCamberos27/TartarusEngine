@@ -69,14 +69,6 @@ def yaw_of(q):
     return math.degrees(math.atan2(-v[2], v[0]))
 
 
-def first(it, what):
-    """The first item of `it`; exits naming `what` when there is none (instead of a bare StopIteration)."""
-    v = next(iter(it), None)
-    if v is None:
-        sys.exit(f'forest_house: no {what} found')
-    return v
-
-
 class Pack:
     """The house snapshot: entities by id, children, pack-space world transforms."""
     def __init__(self, path):
@@ -699,9 +691,10 @@ CLUTTER = [(PROPS_IN + 'Newspaper.prefab', 5, 'flat', False), (PROPS_IN + 'LP_ma
 LIE = {'flat': (0.0, 0.0), 'up': (0.0, 0.0), 'book': (-90.0, 0.0), 'side': (0.0, 90.0)}
 
 
-def lay_down(s, fit, g, path, x, z, y, yaw, tilt, scale, others):
-    """Stamp a clutter prefab resting on the floor at (x, z) by its own shape, if it fits there."""
-    b = fit.B.get(path)
+def lay_down(s, fit, g, path, x, z, y, yaw, tilt, scale, others, bounds=None):
+    """Stamp a clutter prefab resting on the floor at (x, z) by its own shape, if it fits there. With `bounds` and
+    no path, only take that shape's space (nothing is stamped)."""
+    b = bounds or fit.B.get(path)
     if not b:
         return False
     rot = k.euler_quat(yaw, tilt[0], tilt[1])
@@ -710,8 +703,9 @@ def lay_down(s, fit, g, path, x, z, y, yaw, tilt, scale, others):
     box = hf.Box.of((x, y + lift + 0.001, z), rot, sc, b[0], b[1])
     if not fit.free_spot([box], others):
         return False
-    s.stamp(path, g, (round(x, 3), round(y + lift + 0.001, 4), round(z, 3)), yaw=round(yaw, 1), tilt=tilt,
-            scale=scale)
+    if path:
+        s.stamp(path, g, (round(x, 3), round(y + lift + 0.001, 4), round(z, 3)), yaw=round(yaw, 1), tilt=tilt,
+                scale=scale)
     others.append(box)
     return True
 
@@ -818,8 +812,9 @@ def over_the_fireplace(s, lay, pk, notes):
         notes['painting over the fireplace'] = 1
 
 
-ALLEY = 'assets/Environments/ModularCityAlleyPack/Prefabs/Prefabs_Props/'
-BEDROOM = 'assets/Furniture/Bedroom/Models/'
+# The squatter's mattress (the Alley pack's, cut 12-04): its bounds still take its floor space, so the newspapers and
+# glass round it and every later draw land where they did.
+MATTRESS_BOUNDS = ([-1.0103, -0.0779, -0.4281], [1.0103, 0.0779, 0.4281])
 
 
 def wall_face(fit, x, z, y, dx, dz, reach=3.0):
@@ -884,17 +879,14 @@ def stories(s, lay, pk, rng, g, placed, notes):
         cells.sort(key=lambda c: math.hypot(c[0] - cp[0], c[1] - cp[2]))
         for mx, mz in cells[:400]:
             yaw = 0.0 if fit.near_wall(mx, mz + 0.75, y, 0.1) or fit.near_wall(mx, mz - 0.75, y, 0.1) else 90.0
-            if not lay_down(s, fit, g, ALLEY + 'Bed_Mattress.prefab', mx, mz, y, yaw + rng.uniform(-5, 5), (0.0, 0.0),
-                            1.0, placed):
+            if not lay_down(s, fit, g, None, mx, mz, y, yaw + rng.uniform(-5, 5), (0.0, 0.0), 1.0, placed,
+                            bounds=MATTRESS_BOUNDS):
                 continue
             m = placed[-1]
-            top = m.yhi()
             mx, mz = m.c[0], m.c[2]
             ext = [sum(abs(m.h[i] * m.ax[i][k]) for i in range(3)) for k in (0, 2)]
             ax = (1, 0) if ext[0] >= ext[1] else (0, 1)          # its long side, in the world
-            px, pz = mx + ax[0] * 0.7, mz + ax[1] * 0.7
-            s.stamp(BEDROOM + 'Bed_Pillow_A.prefab', g, (round(px, 3), round(top + 0.001, 4), round(pz, 3)),
-                    yaw=round(rng.uniform(-20, 20) + (90.0 if ax == (1, 0) else 0.0), 1))
+            rng.uniform(-20, 20)   # was the pillow's yaw (pillow cut 12-04): keeps the rest of the layout's draws
             side = (ax[1], ax[0])
             for k_ in range(3):
                 lay_down(s, fit, g, PROPS_IN + 'Newspaper.prefab', mx + side[0] * (0.75 + 0.25 * k_) - ax[0] * 0.3 * k_,
@@ -954,8 +946,11 @@ def grime(s, lay, pk, rng, notes):
         nonlocal n
         if n >= MAX_DECALS or not lands_clean(pos, rot, size):
             return False
-        decal(s, g, f'{name} {n:03d}', tuple(round(v, 3) for v in pos), rot, asset, size, rng.randint(1, 999),
-              opacity, tint=tint)
+        seed = rng.randint(1, 999)
+        if asset in WALL_CRACKS:   # the PeelingPaint cracks were cut from Forest (12-04): no decal, but its seed draw
+            n += 1                 # and its number stay, so every later decal keeps its place and name
+            return True
+        decal(s, g, f'{name} {n:03d}', tuple(round(v, 3) for v in pos), rot, asset, size, seed, opacity, tint=tint)
         maps.add(asset)
         n += 1
         return True

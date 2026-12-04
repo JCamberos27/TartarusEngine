@@ -6,8 +6,8 @@
 // notices the change; EditorLayer::SyncProjectChanges (main thread, once per frame) does the
 // editor's own work (GUIDs, the Asset Library, scene references) and then calls Dispatch, which
 // runs every hook registered for the file's asset type (AssetDatabase::AssetType) or for that
-// exact file. A cache that registers here can stop polling its files' mtimes while Watching()
-// holds; it keeps its poll as the fallback when nothing watches (a built game, headless runs).
+// exact file. A cache that registers here can stop polling its files' mtimes while ProjectWatcher
+// runs; it keeps its poll as the fallback when nothing watches (a built game, headless runs).
 //
 // Hooks run on the main thread, for edits made outside the editor and the editor's own saves
 // alike (Event::BySelf tells them apart), so a hook that replaces a poll misses nothing.
@@ -40,8 +40,5 @@ void Unregister(int id);
 // isn't called later in the same Dispatch).
 int Dispatch(const Event& e);
 
-// True while ProjectWatcher is watching the project folder (the editor): changes arrive here,
-// so a poll covered by a hook can be skipped.
-bool Watching();
 
 } // namespace AssetChangeHooks

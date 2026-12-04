@@ -3,10 +3,9 @@
 // Secondary Maps). Properties{} declarations drive the material inspector and data-driven
 // BindMaterial; the order here is the order the Inspector shows them in.
 //
-// The advanced lobes (clear coat, anisotropy, sheen, subsurface, transmission) are [Hidden] here -
-// Unity's Standard shader has none of them. StandardAdvanced.shader is the same GLSL with those
-// shown; switch a material's Shader to it to use them. A hidden lobe a material already has set
-// still renders (the variant is picked from the values, ShaderVariantKeyFor).
+// The advanced lobes (anisotropy, subsurface) are [Hidden] here - Unity's Standard shader has none
+// of them. A hidden lobe a material has set still renders (the variant is picked from the values,
+// ShaderVariantKeyFor).
 // The only copy (#104): materials reference it as engine://Standard.shader, and a project shader
 // can use these stages the same way (Vertex { engine://ModelVertex.glsl }).
 
@@ -41,47 +40,28 @@ Properties {
     [Tooltip(How level a surface must be before it starts to cover: 1 = only dead flat, 0 = also vertical.)] _CoverThreshold ("Cover Threshold", Range(0, 1)) = 0.6
     [Tooltip(How hard the cover edge is.)] _CoverSharpness ("Cover Sharpness", Range(0.5, 30)) = 8
     [Tooltip(How much the cover height breaks the edge up. 0 = a smooth edge.)] _CoverHeight ("Cover Height Blend", Range(0, 12)) = 3
-    [Header(Fur)] [Tooltip(Shell fur: copies of the surface pushed out along its normal and cut into strands, drawn after it. For short hair and fuzz, not long locks.)] _FurEnabled ("Fur", Bool) = 0
-    [Tooltip(Metres from the skin to the longest tips, where the Fur Mask is white.)] _FurLength ("Fur Length", Range(0, 0.1)) = 0.015
-    [Tooltip(Strands across the 0-1 UV square. Higher = finer, denser hair.)] _FurDensity ("Fur Density", Range(10, 1000)) = 220
-    [Tooltip(The most shells drawn, up close. Fewer are drawn as it gets smaller on screen, none far away.)] _FurShells ("Fur Shells", Int) = 16
-    [Tooltip(Red channel: where fur grows and how long. Black = bare. None = everywhere, full length.)] _FurMask ("Fur Mask", Texture2D) = "white"
-    [Tooltip(How far the tips droop toward the ground, as a share of the length.)] _FurGravity ("Fur Droop", Range(0, 1)) = 0.3
-    [Tooltip(Multiplies the albedo for the hair.)] _FurTint ("Fur Tint", Color) = (1, 1, 1)
-    [Tooltip(Light caught along the silhouette, where the hair is seen edge-on.)] _FurRim ("Fur Rim", Range(0, 2)) = 0.35
     [Header(Advanced Options)] [Tooltip(Draw and light both sides: foliage, cloth, thin planes.)] _DoubleSided ("Double Sided", Bool) = 0
     [Tooltip(Multiply the colour and alpha by the mesh's vertex colours.)] _VertexColors ("Vertex Colors", Bool) = 0
     [Tooltip(For normal maps authored for DirectX, where green points down, e.g. from Unreal or Substance DX presets.)] _NormalFlipY ("Normal Map Is DirectX", Bool) = 0
     [Header(Forward Rendering Options)] [Tooltip(The shiny highlight lights leave on the surface. Off = fully matte under lights.)] _SpecularHighlights ("Specular Highlights", Bool) = 1
     [Tooltip(Reflections of the sky and reflection probes. Off = no reflections, whatever the Smoothness.)] _GlossyReflections ("Reflections", Bool) = 1
     [Tooltip(Decals project onto this surface. Off for glass, screens and anything decals should skip.)] _ReceiveDecals ("Receive Decals", Bool) = 1
-    [Tooltip(Stays dry under the scene's rain Wetness and Puddles. On for interiors and anything under cover.)] _NoWetness ("No Wetness", Bool) = 0
 
     // Engine-internal and advanced lobes: bound and saved as before, not shown.
     [Hidden] _Triplanar      ("Triplanar",        Bool)      = 0
     [Hidden] _TriplanarScale ("Triplanar Scale",  Float)     = 1
     [Hidden] _TriplanarBreakup ("Triplanar Breakup", Range(0, 1)) = 0
     [Hidden] _MetallicRoughnessMap ("Metallic Roughness", Texture2D) = "white"
-    [Hidden] _ClearCoat           ("Clear Coat",           Range(0, 1))     = 0
-    [Hidden] _ClearCoatRoughness  ("Clear Coat Roughness",  Range(0, 1))     = 0.5
-    [Hidden] _ClearCoatMap        ("Clear Coat Map",        Texture2D) = "white"
     [Hidden] _Anisotropy          ("Anisotropy",            Range(-1, 1))     = 0
     [Hidden] _AnisotropyRotation  ("Anisotropy Rotation",   Range(0, 1))     = 0
-    [Hidden] _Sheen               ("Sheen",                 Color)     = (0, 0, 0)
-    [Hidden] _SheenRoughness      ("Sheen Roughness",        Range(0, 1))     = 0.5
     [Hidden] _SubsurfaceColor     ("Subsurface Color",       Color)     = (1, 0.8, 0.6)
     [Hidden] _Thickness           ("Thickness",              Range(0, 1))     = 0.5
     [Hidden] _ThicknessMap        ("Thickness Map",          Texture2D) = "white"
-    [Hidden] _TransmissionStrength ("Transmission",          Range(0, 1))     = 0
-    [Hidden] _IOR                  ("IOR",                   Range(1, 3))     = 1.5
 }
 
 Keywords {
-    _CLEARCOAT
     _ANISO
-    _SHEEN
     _SUBSURFACE
-    _TRANSMISSION
     _REFLECTION_PROBES
     _COVER
 }

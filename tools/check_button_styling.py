@@ -47,7 +47,7 @@ def main() -> int:
     allowed = parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
 
     violations: dict[str, list[int]] = {}
-    # Subfolders too (Glass/, Enhancers/): a file there is keyed by its path under src/Editor.
+    # Subfolders too: a file there is keyed by its path under src/Editor.
     for path in sorted(list(EDITOR_DIR.rglob("*.cpp")) + list(EDITOR_DIR.rglob("*.h"))):
         name = path.relative_to(EDITOR_DIR).as_posix()
         if name == SANCTIONED_FILE:

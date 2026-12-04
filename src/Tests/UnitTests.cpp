@@ -13,11 +13,8 @@
 #include "Components.h"
 #include "ComponentRegistry.h"
 #include "EditorLayerInternal.h" // ClipFilterMatch
-#include "PostProcessVolume.h"
-#include "Tonemapper.h"          // PostSettings
 #include "World.h"
 
-#include <glm/gtc/matrix_transform.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -49,42 +46,6 @@ using UnitTestSupport::g_CurrentTest;
 using UnitTestSupport::g_Failures;
 
 namespace {
-
-// #162 / #203 - Post-process Volumes: full weight inside the box, linear fade over the blend
-// distance, nothing beyond; overrides blend in priority order.
-void TestPostProcessVolume() {
-    const glm::mat4 at = glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f));
-    const glm::vec3 size(4.0f);
-    CHECK(PostVolumeWeight(false, size, 2.0f, 1.0f, at, glm::vec3(10.0f, 0.0f, 0.0f)) == 1.0f);
-    CHECK(PostVolumeWeight(false, size, 2.0f, 1.0f, at, glm::vec3(11.9f, 0.0f, 0.0f)) == 1.0f);
-    CHECK(std::abs(PostVolumeWeight(false, size, 2.0f, 1.0f, at, glm::vec3(13.0f, 0.0f, 0.0f)) - 0.5f) < 1e-4f);
-    CHECK(PostVolumeWeight(false, size, 2.0f, 1.0f, at, glm::vec3(20.0f, 0.0f, 0.0f)) == 0.0f);
-    CHECK(PostVolumeWeight(true, size, 2.0f, 0.4f, at, glm::vec3(1000.0f)) == 0.4f);
-    const glm::mat4 scaled = glm::scale(at, glm::vec3(2.0f)); // box now 8 m wide
-    CHECK(PostVolumeWeight(false, size, 0.0f, 1.0f, scaled, glm::vec3(13.5f, 0.0f, 0.0f)) == 1.0f);
-
-    World world;
-    const entt::entity a = world.Registry.create();
-    world.Registry.emplace<TransformComponent>(a);
-    auto& va = world.Registry.emplace<PostProcessVolumeComponent>(a);
-    va.Global = true; va.OverrideSaturation = true; va.Saturation = -100.0f; va.Priority = 1;
-    const entt::entity b = world.Registry.create();
-    world.Registry.emplace<TransformComponent>(b);
-    auto& vb = world.Registry.emplace<PostProcessVolumeComponent>(b);
-    vb.Global = true; vb.OverrideSaturation = true; vb.Saturation = 50.0f; vb.OverrideExposure = true; vb.ExposureEV = 2.0f;
-    vb.Weight = 0.5f; vb.Priority = 0;
-    world.RebuildWorldTransformCache();
-    PostSettings p;
-    p.Saturation = 0.0f; p.ExposureEV = 0.0f;
-    ApplyPostProcessVolumes(world, glm::vec3(0.0f), p);
-    CHECK(p.Saturation == -100.0f);                  // b (priority 0) then a (priority 1, weight 1) wins
-    CHECK(std::abs(p.ExposureEV - 1.0f) < 1e-5f);    // only b overrides exposure, at weight 0.5
-    world.Registry.emplace<DeactivatedTag>(a);
-    world.RebuildWorldTransformCache();
-    p.Saturation = 0.0f;
-    ApplyPostProcessVolumes(world, glm::vec3(0.0f), p);
-    CHECK(std::abs(p.Saturation - 25.0f) < 1e-4f);   // inactive volumes don't apply
-}
 
 // The clip pickers' search: every word, any case, anywhere in the path.
 void TestClipFilterMatch() {
@@ -138,26 +99,20 @@ void UnitTestSupport::EnsureEngineComponents() {
 int RunUnitTests(const char* filter) {
     const PrivateTempDir privateTemp;
     UnitTestSupport::TestList tests = {
-        {"PostProcessVolume", TestPostProcessVolume},
         {"ClipFilterMatch", TestClipFilterMatch},
     };
     RegisterLaunchOptionsTests(tests);
     RegisterAnimationTests(tests);
     RegisterMotionMatchingTests(tests); // UnitTests_MotionMatching.cpp
     RegisterMotionMatchingRuntimeTests(tests); // UnitTests_MotionMatchingRuntime.cpp
-    RegisterAnimDebugTests(tests); // UnitTests_AnimDebug.cpp
     RegisterEditorTests(tests);
-    RegisterEnhancerTests(tests);
     RegisterRecoilPortTests(tests);
     RegisterSwayPortTests(tests);
     RegisterRenderTests(tests); // UnitTests_Render.cpp
     RegisterGrassTests(tests); // UnitTests_Grass.cpp
     RegisterTerrainTests(tests); // UnitTests_Terrain.cpp
-    RegisterWorldTextTests(tests); // UnitTests_WorldText.cpp
     RegisterOpenableTests(tests); // UnitTests_Openable.cpp
     RegisterLightSwitchTests(tests); // UnitTests_LightSwitch.cpp
-    RegisterCinematicTests(tests); // UnitTests_Cinematic.cpp
-    RegisterGiTourTests(tests); // UnitTests_GiTour.cpp
     RegisterFirstPersonWeaponsTests(tests); // UnitTests_FirstPersonWeapons.cpp
     RegisterOutfitsTests(tests); // UnitTests_Outfits.cpp
     RegisterFirstPersonBodyTests(tests); // UnitTests_FirstPersonBody.cpp
@@ -165,14 +120,9 @@ int RunUnitTests(const char* filter) {
     RegisterCharacterMoverTests(tests); // UnitTests_CharacterMover.cpp
     RegisterEngineTests(tests);
     RegisterGameplayTests(tests);
-    RegisterBloodTests(tests);
-    RegisterGlassTests(tests);
-    RegisterEditorSoundTests(tests); // UnitTests_EditorSound.cpp
-    RegisterAudioTests(tests); // UnitTests_Audio.cpp
     RegisterDecalRenderTests(tests); // UnitTests_DecalRender.cpp
     RegisterDecalRuntimeTests(tests); // UnitTests_DecalRuntime.cpp
     RegisterDecalAssetTests(tests); // UnitTests_DecalAssets.cpp
-    RegisterGraffitiTests(tests); // UnitTests_Graffiti.cpp
     RegisterGizmoIconTests(tests); // UnitTests_GizmoIcons.cpp
     RegisterAssetLibraryTests(tests); // UnitTests_AssetLibrary.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp

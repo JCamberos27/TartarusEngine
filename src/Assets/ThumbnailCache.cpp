@@ -227,11 +227,11 @@ void FlushAsync() { Worker().Flush(); }
 struct AsyncProbe::Impl {
     struct Job { std::string Path; unsigned Ticket = 0; int Size = 0; std::vector<std::string> Deps; };
     std::mutex Mutex;
-    std::condition_variable Wake, Idle;
+    std::condition_variable Wake;
     std::deque<Job> Jobs; // front = newest
     std::vector<Result> Done;
     std::thread Thread;
-    bool Busy = false, Stop = false;
+    bool Stop = false;
 
     void Run() {
         std::unique_lock<std::mutex> lk(Mutex);
@@ -240,14 +240,11 @@ struct AsyncProbe::Impl {
             if (Stop) return;
             Job job = std::move(Jobs.front());
             Jobs.pop_front();
-            Busy = true;
             lk.unlock();
             Result r{job.Path, job.Ticket, DependencyKey(job.Path, job.Deps), {}};
             Load(job.Path, job.Size, r.Key, r.Pixels);
             lk.lock();
             Done.push_back(std::move(r));
-            Busy = false;
-            if (Jobs.empty()) Idle.notify_all();
         }
     }
 };
@@ -278,11 +275,6 @@ void AsyncProbe::Take(std::vector<Result>& out, size_t max) {
     const size_t n = std::min(max, m_Impl->Done.size());
     for (size_t i = 0; i < n; ++i) out.push_back(std::move(m_Impl->Done[i]));
     m_Impl->Done.erase(m_Impl->Done.begin(), m_Impl->Done.begin() + (std::ptrdiff_t)n);
-}
-
-void AsyncProbe::WaitIdle() {
-    std::unique_lock<std::mutex> lk(m_Impl->Mutex);
-    m_Impl->Idle.wait(lk, [this] { return m_Impl->Jobs.empty() && !m_Impl->Busy; });
 }
 
 void PruneOrphans() {

@@ -1,26 +1,20 @@
 // SceneRenderer::RenderScene, stage by stage (SceneViewPass.h): one ViewPass per call holds the view's state, and
 // Run() calls the stages in drawing order.
 #include "SceneViewPass.h"
-#include "GpuCull.h"
-#include "AssetCost.h"
 #include "OpaqueBatchKey.h"
 #include "RenderFrameContext.h"
 
 #include "World.h"
 #include "Components.h"
-#include "Sky.h"
 #include "SkyAtmosphere.h"
 #include "VolumetricFog.h"
-#include "PuddleSsr.h"
 #include "Shader.h"
-#include "Cubemap.h"
 #include "ReflectionProbeArray.h"
 #include "GIVolumes.h"
 #include "LightBuffer.h"
 #include "ClusterGrid.h"
 #include "DecalSystem.h"
 #include "HdrTarget.h"
-#include "OpaqueColorCopy.h"
 #include "Ssao.h"
 #include "SkinHideBuffer.h"
 #include "MaterialAsset.h"
@@ -28,13 +22,10 @@
 #include "ProjectSettings.h"
 #include "Camera.h"    // MakePerspective — the view-model sub-pass's one projection switch
 #include "ParticleRenderer.h"
-#include "BloodRenderer.h"
-#include "FurRenderer.h"
 #include "GrassRenderer.h"
 #include "GpuScene.h"
 #include "ImpostorRenderer.h"
 #include "FxSpriteRenderer.h"
-#include "WorldText.h"
 #include "GLStateCache.h"
 #include "gl.h"
 #include "Core/Profiler.h"
@@ -100,13 +91,9 @@ void SceneRenderer::ViewPass::Run() {
     BuildDrawLists();
     SortItems(m_S.DrawList, false);
     ReportTris();
-    if (AssetCost::Enabled() && !m_Ctx.ProbeCapture) // TARTARUS_ASSET_COST (--perf-bench): what this view drew
-        AssetCost::NoteView(m_World, m_Ctx.EditorView,
-                            {&m_S.DrawList, &m_S.TransparentList, &m_S.ViewModelList, &m_S.ViewModelTransparentList});
     DepthPrepass();
     BuildBatches();
     DrawOpaque();
-    DrawFurAndBlood();
     DrawSky();
     // --- Transparent pass: back-to-front sorted, blended, no depth write -----------
     if (!m_S.TransparentList.empty()) {
@@ -149,14 +136,6 @@ void SceneRenderer::ViewPass::PrepareView() {
                                                  ProjectSettings::Quality().DecalMaxDistance, grading, ctx.EditorView);
         in.decals->BindForCull();
     }
-    // Puddle SSR: wanted with standing water, IBL and a depth pre-pass to trace against; the trace itself runs after
-    // that pre-pass. Not for probe captures, debug views or orthographic views.
-    m_SsrWanted = m_World.Render.PuddleSsr && m_World.Render.PuddleAmount > 0.0f && gathered.iblOn && !ctx.ProbeCapture &&
-                  ctx.DebugView == 0 && ctx.TxHdr && ctx.TxHdr->IsValid() && in.depthShader &&
-                  ProjectSettings::Quality().DepthPrepass && Perspective(ctx.Proj) &&
-                  gathered.vp[0] == 0 && gathered.vp[1] == 0 && gathered.vp[2] == ctx.TxHdr->Width() &&
-                  gathered.vp[3] == ctx.TxHdr->Height();
-    gathered.ssrTex = m_SsrWanted ? m_R.m_Ssr->Prepare(ctx.TxHdr) : 0u;
     m_Fs = gathered;
     m_ActiveFs = &m_Fs;
     const FrameState& fs = m_Fs;
@@ -262,7 +241,6 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
     m_S.TransparentList.clear();
     m_S.ViewModelList.clear();
     m_S.ViewModelTransparentList.clear();
-    m_AnyTransmission = false;
 
     // What this camera sees (GatherVisible): the editor Scene view's own hide filters, no Shadows Only, its copy of a
     // split pose. The frustum test is below - it has two frusta and an exemption.
@@ -291,14 +269,6 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
     inView.CellCull = viewCells;
     inView.CellCullCount = m_ViewModelPass ? 2 : 1;
     GatherVisible(world, inView, m_S.Visible);
-    if (GpuCull::Enabled()) { // G2-a verify mode: the GPU's stage A against the same query, then with the camera frustum
-        GpuCull::VerifyView(world, inView);
-        VisibilityQuery framed = inView;
-        framed.Cull = &m_CamFrustum;
-        framed.CellCull = nullptr;
-        framed.CellCullCount = 0;
-        GpuCull::VerifyView(world, framed);
-    }
     {
         PROFILE_SCOPE("Scene: Classify Visible"); // per visible: cull, registry reads, draw items (P-42)
         for (const VisibleRenderable& vis : m_S.Visible) {
@@ -434,13 +404,6 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
                 to.push_back(sleeves);
             };
             if (anyTransparent) {
-                if (!m_AnyTransmission) {
-                    for (int i = 0; i < m->MeshCount() && !m_AnyTransmission; ++i) {
-                        const bool hasSlot = i < (int)slots.size() && slots[i];
-                        if (!hasSlot || slots[i]->RenderQueue != MaterialAsset::Queue::Transparent) continue;
-                        m_AnyTransmission = slots[i]->Mat.TransmissionStrength > 0.0f;
-                    }
-                }
                 const DrawItem item = makeItem(qi, Model::MeshPass::Transparent);
                 if (splitSleeves) pushSleeves(item, m_S.ViewModelTransparentList);
                 (isViewModel ? m_S.ViewModelTransparentList : m_S.TransparentList).push_back(item);
@@ -448,7 +411,6 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
             if (anyOpaque) {
                 DrawItem item = makeItem(2000, opaquePass);
                 item.Dynamic = dynamicItem;
-                item.Entity = (unsigned)entt::to_integral(entity);
                 item.WorldMin = vis.WorldMin;
                 item.WorldMax = vis.WorldMax;
                 item.Bounded = validBounds;
@@ -571,16 +533,6 @@ void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
     SkinHideBuffer::Bind(it.CollarVerts, SkinHideBuffer::kCollarBinding);
     prog.SetInt("uCollarVerts", it.CollarVerts ? 1 : 0);
     prog.SetFloat("uLayerPull", it.LayerPull);
-    int bloodFirst = 0, bloodCount = 0; // blood on this mesh
-    BloodRenderer::Get().SplatRange(it.Entity, bloodFirst, bloodCount);
-    prog.SetInt("uBloodSplatCount", bloodCount);
-    if (bloodCount > 0) {
-        prog.SetInt("uBloodSplatFirst", bloodFirst);
-        glm::vec4 fresh, dried; // the body's own palette (a creature's ichor), a person's by default
-        BloodRenderer::Get().SplatLook(it.Entity, fresh, dried);
-        prog.SetVec4("uBloodFresh", fresh);
-        prog.SetVec4("uBloodDried", dried);
-    }
 }
 
 // Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing skinned or moving (Dynamic),
@@ -612,7 +564,6 @@ void SceneRenderer::ViewPass::DepthPrepass() {
     m_AnyProbes = in.probeArray->Count() > 0;
     glm::vec3 right(ctx.View[0][0], 0.0f, ctx.View[2][0]);
     m_NearHideRight = glm::dot(right, right) > 1e-8f ? glm::normalize(right) : glm::vec3(1.0f, 0.0f, 0.0f);
-    BloodRenderer::Get().BindSplatResources();
 
     // Depth pre-pass (Project Settings > Quality): the static world's depth first, colour off, so the opaque pass
     // shades each pixel once - the drawList's order is by program and material, front to back only within one, and a
@@ -714,19 +665,6 @@ void SceneRenderer::ViewPass::DepthPrepass() {
             m_HizDepth = ctx.TxHdr->ResolvedDepthTexture();
         }
     }
-    if (m_SsrWanted) {
-        // Against this view's depth: SSAO's copy (everything) when it was made, else the pre-pass's own (static).
-        unsigned int ssrDepth = 0;
-        if (viewDepthCopied) {
-            ssrDepth = ctx.SsaoSrc->DepthTexture();
-        } else if (m_HizDepth) {
-            ssrDepth = m_HizDepth; // resolved just above
-        } else {
-            ctx.TxHdr->ResolveDepthOnly();
-            ssrDepth = ctx.TxHdr->ResolvedDepthTexture();
-        }
-        m_R.m_Ssr->Trace(ctx.TxHdr, ssrDepth, ctx.View, ctx.Proj, m_World);
-    }
     m_ModelShader.Bind();
     if (m_CloudsAfterDepth) {
         // The clouds, skipping the sky the scene hides all around (a street, a room) - with SSAO off there is no
@@ -744,15 +682,12 @@ std::uint32_t SceneRenderer::ViewPass::ProbeKey(std::uint32_t i) const {
     return i < m_S.ProbeKeys.size() ? m_S.ProbeKeys[i] : 0u;
 }
 
-// GPU instancing: copies of a static model that draw exactly alike. Blood splats, and anything skinned, moving or
-// partly hidden, draw one by one; every program its meshes draw through must read the per-instance transforms.
+// GPU instancing: copies of a static model that draw exactly alike. Anything skinned, moving or partly hidden draws
+// one by one; every program its meshes draw through must read the per-instance transforms.
 bool SceneRenderer::ViewPass::Batchable(const DrawItem& it) const {
     if (!m_Instancing || it.Dynamic || it.Ref->HasBones() || it.Visible || it.NearHide > 0.0f || it.LodFade != 0.0f ||
         it.HideBones || it.HideVerts || it.CollarVerts || it.BoneMaskMode || it.LayerPull != 0.0f)
         return false;
-    int bloodFirst = 0, bloodCount = 0;
-    BloodRenderer::Get().SplatRange(it.Entity, bloodFirst, bloodCount);
-    if (bloodCount > 0) return false;
     std::uint32_t key = 0;
     for (int i = 0; i < it.Ref->MeshCount(); ++i) {
         const MaterialAsset* ma = i < (int)it.Slots->size() ? (*it.Slots)[i].get() : nullptr;
@@ -991,10 +926,6 @@ void SceneRenderer::ViewPass::DrawOpaque() {
     const InstanceGroups& groups = m_S.OpaqueGroups;
     const std::vector<SceneOpaqueTag>& tags = m_S.OpaqueTags;
     const std::vector<IndirectBatch>& batches = m_S.OpaqueBatches;
-    // TAA: the opaque pass (ModelFragment.glsl) is what writes motion vectors - location 1 joins the draw
-    // buffers for it alone, and leaves again before fur, the sky and the transparents.
-    m_VelocityOut = ctx.TxHdr && ctx.TxHdr->VelocityEnabled();
-    if (m_VelocityOut) ctx.TxHdr->SetVelocityWrites(true);
     {
     PROFILE_SCOPE("Scene: Opaque");
     PROFILE_GPU_SCOPE("Opaque");
@@ -1020,7 +951,7 @@ void SceneRenderer::ViewPass::DrawOpaque() {
         // 2: through the remap at 28 (the occlusion cull's output, or the GPU scene slots as staged).
         m_InstanceMode = m_HizCulled || m_SceneSlots ? 2 : 1;
         BindInstanceXforms(m_SceneSlots);
-        // Everything the per-draw hook reads for a batch's lead (batchable leads have no hiding, fade, pull or blood).
+        // Everything the per-draw hook reads for a batch's lead (batchable leads have no hiding, fade or pull).
         m_PerDrawKey = t.Object ^ ((std::uint64_t)m_InstanceMode << 32) ^ ((std::uint64_t)floatBits(lead.NearHideWidth) << 13) ^
                        ((std::uint64_t)m_SlotState << 40) ^ (m_SlotState ? 0ull : (std::uint64_t)lead.GIMask * 0x9E3779B97F4A7C15ull);
         m_PerDrawKeyed = true;
@@ -1107,7 +1038,7 @@ void SceneRenderer::ViewPass::DrawOpaque() {
     }
     m_InstanceBase = -1;
     BindInstanceXforms(false); // what was bound at 27 before this pass, for whatever reads it next
-    // Grass, lit (GrassRenderer): with the opaque pass, so it writes TAA motion for its sway.
+    // Grass, lit (GrassRenderer): with the opaque pass.
     if (m_GrassOn) {
         GrassRenderer& grass = GrassRenderer::Get();
         if (!m_GrassCulled) m_GrassCulled = grass.Cull(ctx.View, ctx.Proj, ctx.ViewPos);
@@ -1116,7 +1047,6 @@ void SceneRenderer::ViewPass::DrawOpaque() {
             m_ModelShader.Bind();
         }
     }
-    if (m_VelocityOut) ctx.TxHdr->SetVelocityWrites(false);
     // Nothing after this pass draws instanced: leave every program it used reading uModel again (the previews share
     // the material shaders' programs).
     for (Shader* p : m_S.AppliedPrograms) {
@@ -1126,59 +1056,12 @@ void SceneRenderer::ViewPass::DrawOpaque() {
     m_ModelShader.Bind();
 }
 
-void SceneRenderer::ViewPass::DrawFurAndBlood() {
-    const RenderFrameContext& ctx = m_Ctx;
-    // Shell fur (FurRenderer) over the opaque surfaces just drawn - the visible set only, so nothing off-screen pays
-    // for it. Depth-writing and alpha-tested, so it needs no order of its own.
-    if (!FurRenderer::Disabled()) {
-        static std::vector<FurRenderer::Item> furItems;
-        furItems.clear();
-        for (const DrawItem& it : m_S.DrawList) {
-            if (!FurRenderer::HasFur(*it.Ref, *it.Slots)) continue;
-            FurRenderer::Item f;
-            f.Ref = it.Ref;
-            f.Slots = it.Slots;
-            f.Xform = it.Xform;
-            f.Centre = it.Centre;
-            const float scale = std::max({glm::length(glm::vec3(it.Xform[0])), glm::length(glm::vec3(it.Xform[1])),
-                                          glm::length(glm::vec3(it.Xform[2]))});
-            f.Radius = 0.5f * glm::length(it.Ref->BoundsMax() - it.Ref->BoundsMin()) * scale;
-            f.LayerBit = it.LayerBit;
-            f.ReceiveShadows = it.ReceiveShadows;
-            furItems.push_back(f);
-        }
-        if (!furItems.empty()) {
-            long long furTris = 0;
-            m_Stats.DrawCalls += FurRenderer::Get().Draw(furItems, ctx.View, ctx.Proj, ctx.ViewPos, (float)m_Fs.vp[3],
-                                                         ctx.TxHdr && ctx.TxHdr->Samples() > 1,
-                                                         [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); }, furTris);
-            m_Stats.Triangles += (int)furTris;
-            m_ModelShader.Bind();
-        }
-    }
-
-    // Volumetric blood in the air: opaque fluid, so before the sky and with the
-    // opaque geometry it lands on already in depth.
-    m_Stats.DrawCalls += BloodRenderer::Get().DrawSprays(ctx.View, ctx.Proj,
-                                                         [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });
-    m_ModelShader.Bind();
-}
-
 void SceneRenderer::ViewPass::DrawSky() {
     const RenderFrameContext& ctx = m_Ctx;
-    // PR13: sky - the physical sky, HDRI cubemap or procedural gradient - at the far plane under a
-    // GL_LEQUAL test, so the opaque pass has already rejected every covered pixel. Before
-    // the transparent pass (it blends over the sky, and transmission captures it).
-    if (ctx.GIBake == 1) {
-        // A circuit's GI bake: the sky is black (the Outside layer carries it).
-    } else if (m_In.skyAtmosphere) {
-        m_In.skyAtmosphere->DrawSky(ctx.TxHdr);
-    } else if (m_World.Render.SkySourceMode == World::SkySource::Hdri && m_In.hdriCube) {
-        const float rotRad = glm::radians(m_World.Render.SkyRotationDegrees);
-        m_In.sky->DrawHdri(m_In.hdriCube->Texture(), rotRad, ctx.View, ctx.Proj);
-    } else {
-        m_In.sky->Draw(ctx.View, ctx.Proj, m_World.Render.SkyHorizonColor, m_World.Render.SkyZenithColor);
-    }
+    // PR13: sky - the physical sky - at the far plane under a GL_LEQUAL test, so the opaque pass has already
+    // rejected every covered pixel. Before the transparent pass (it blends over the sky).
+    // A circuit's GI bake (GIBake 1): the sky is black (the Outside layer carries it).
+    if (ctx.GIBake != 1 && m_In.skyAtmosphere) m_In.skyAtmosphere->DrawSky(ctx.TxHdr);
     // The volumetric fog over the sky's pixels (every surface applied it in its own shading).
     if (m_Fs.volOn) {
         m_R.m_Volumetrics->DrawSky(ctx.TxHdr, m_Fs.vp);
@@ -1191,32 +1074,12 @@ void SceneRenderer::ViewPass::SetAlphaBlend(int on) {
     for (Shader* p : m_S.AppliedPrograms) { p->Bind(); p->SetInt("uAlphaBlend", on); }
 }
 
-// PR12: resolve MSAA opaque color and copy into mipped texture for refraction. Bind the capture on unit 14 for every
-// program that may run the _TRANSMISSION branch. #112 — only when a visible transparent material uses transmission;
-// this resolve + mip copy used to run for any transparent object at all, per viewport per frame.
-void SceneRenderer::ViewPass::BindTransmission(const FrameState& fs) {
-    const RenderFrameContext& ctx = m_Ctx;
-    if (!m_AnyTransmission || !ctx.TxHdr || !ctx.TxCapture) return;
-    ctx.TxHdr->ResolveTo();
-    ctx.TxCapture->CopyFrom(ctx.TxHdr->ResolvedColorTexture(), fs.vp[2], fs.vp[3]);
-    ctx.TxHdr->BindForRender(); // rebind MSAA FBO for the transparent draw pass
-    glActiveTexture(GL_TEXTURE0 + 14);
-    glBindTexture(GL_TEXTURE_2D, ctx.TxCapture->Texture());
-    glActiveTexture(GL_TEXTURE0); // the contract: unit 0 active on return (RenderFrameContext.h)
-    for (Shader* p : m_S.AppliedPrograms) {
-        p->Bind();
-        p->SetInt("uOpaqueColor", 14);
-        p->SetVec2("uScreenSize", glm::vec2((float)fs.vp[2], (float)fs.vp[3]));
-    }
-}
-
 // Blended, no depth write, back to front: the world's transparent pass, and the view model's after its opaque arms.
 void SceneRenderer::ViewPass::DrawTransparentList(std::vector<DrawItem>& list) {
     m_PassAlphaBlend = 1;
     // Every program already brought up flips to blended output; new programs picked up below get m_PassAlphaBlend via
     // the selector.
     SetAlphaBlend(1);
-    BindTransmission(*m_ActiveFs);
     SortItems(list, true);
 
     glEnable(GL_BLEND);
@@ -1240,11 +1103,9 @@ void SceneRenderer::ViewPass::DrawEffects() {
     // The player's own muzzle flame waits for the view-model sub-pass.
     if (!ctx.ProbeCapture) { // a probe's room capture keeps only the room
         if (SceneParticles()->Draw(m_World, ctx, m_ViewModelPass) > 0) ++m_Stats.DrawCalls;
-        // The Knife flipbook particles: blood mist, impact dust and debris, muzzle smoke.
+        // The Knife flipbook particles: impact dust and debris, muzzle smoke.
         m_Stats.DrawCalls += FxSpriteRenderer::Get().Draw(ctx.View, ctx.Proj, m_Fs.vp, ctx.TxHdr, false,
                                                           [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });
-        // Labels in the world (World Text): unlit, depth-tested against everything above.
-        m_Stats.DrawCalls += WorldTextRenderer::Get().Draw(m_World, ctx.View, ctx.Proj, ctx.ViewPos, ctx.EditorView);
     }
     if (ctx.WorldOverlay) {
         ctx.WorldOverlay();
@@ -1274,7 +1135,7 @@ void SceneRenderer::ViewPass::DrawViewModel() {
     // Nothing here is clipped at the near plane: a view model reaches back past it (the player
     // body's arms piece has its shoulders at the eye), and clipped it showed as an open cut through
     // the shoulder. Depth clamp pins those fragments to the near plane instead, keeping the
-    // projection - and so the depth that depth of field reads - unchanged.
+    // projection unchanged.
     glEnable(0x864F /*GL_DEPTH_CLAMP, core since 3.2; not in this loader*/);
 
     // Re-fit the froxel lists to this projection. They were culled for the world's FOV, so
@@ -1282,9 +1143,7 @@ void SceneRenderer::ViewPass::DrawViewModel() {
     // here: the world's draws have already consumed this frame's lists.
     RenderFrameContext vmCtx = ctx;
     vmCtx.Proj = m_VmProj;
-    vmCtx.TaaVelocity = false; // unjittered, and it moves with the eye: zero motion (written below)
     FrameState vmFs = m_R.GatherFrameState(m_World, vmCtx, in);
-    vmFs.ssrTex = 0; // traced for the world's projection, not the arms'
     // The SSAO map was built from the world's depth pre-pass, which skips the view model, so
     // sampling it here stamps whatever stands behind the gun (a character, a wall) onto it as
     // occlusion - the weapon read as see-through. The view model gets no screen-space AO.
@@ -1356,7 +1215,6 @@ void SceneRenderer::ViewPass::DrawViewModel() {
         }
     }
     PROFILE_GPU_SCOPE("View Model Opaque");
-    if (m_VelocityOut) ctx.TxHdr->SetVelocityWrites(true); // TAA: the arms and gun write zero motion
     for (const DrawItem& it : opaque) {
         m_ProbeItem = &it;
         const bool prepassedVm = vmPrepassed(it);
@@ -1365,7 +1223,6 @@ void SceneRenderer::ViewPass::DrawViewModel() {
         if (prepassedVm) glDepthMask(GL_TRUE);
         CountDraw(it);
     }
-    if (m_VelocityOut) ctx.TxHdr->SetVelocityWrites(false);
 
     // Transparent view-model slots (a lens, glass) follow the opaque arms rather than
     // preceding them as they would in the world pass — here the opaque geometry of the same

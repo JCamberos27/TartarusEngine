@@ -155,17 +155,11 @@ constexpr Builtin kBuiltins[] = {
     Bln("_Triplanar",            "triplanar",            MAT_FIELD(bool, Triplanar), true),
     Flt("_TriplanarScale",       "triplanarScale",       MAT_FIELD(float, TriplanarScale), true),
     Flt("_TriplanarBreakup",     "triplanarBreakup",     MAT_FIELD(float, TriplanarBreakup)),
-    // PR10-12 lobes
-    Flt("_ClearCoat",            "clearCoat",            MAT_FIELD(float, ClearCoat)),
-    Flt("_ClearCoatRoughness",   "clearCoatRoughness",   MAT_FIELD(float, ClearCoatRoughness)),
+    // PR10-11 lobes
     Flt("_Anisotropy",           "anisotropy",           MAT_FIELD(float, Anisotropy)),
     Flt("_AnisotropyRotation",   "anisotropyRotation",   MAT_FIELD(float, AnisotropyRotation)),
-    Col("_Sheen",                "sheen",                MAT_FIELD(glm::vec3, Sheen)),
-    Flt("_SheenRoughness",       "sheenRoughness",       MAT_FIELD(float, SheenRoughness)),
     Col("_SubsurfaceColor",      "subsurfaceColor",      MAT_FIELD(glm::vec3, SubsurfaceColor)),
     Flt("_Thickness",            "thickness",            MAT_FIELD(float, Thickness)),
-    Flt("_TransmissionStrength", "transmission",         MAT_FIELD(float, TransmissionStrength)),
-    Flt("_IOR",                  "ior",                  MAT_FIELD(float, IOR)),
     // #354: variant opt-ins with no natural "off" value (not shader Properties()).
     Bln("_SubsurfaceEnabled",    "subsurface",           MAT_FIELD(bool, SubsurfaceEnabled), false, false),
     Bln("_ReflectionProbes",     "reflectionProbes",     MAT_FIELD(bool, ReflectionProbes), false, false),
@@ -177,7 +171,6 @@ constexpr Builtin kBuiltins[] = {
     Map("_RoughnessMap",         "roughnessMap",         MAT_FIELD(std::shared_ptr<Texture>, RoughnessMap), &MaterialAsset::RoughnessMapPath, TexUse::Data, true),
     Map("_AOMap",                "aoMap",                MAT_FIELD(std::shared_ptr<Texture>, AOMap), &MaterialAsset::AOMapPath, TexUse::Data, true),
     Map("_EmissiveMap",          "emissiveMap",          MAT_FIELD(std::shared_ptr<Texture>, EmissiveMap), &MaterialAsset::EmissiveMapPath, TexUse::Color, true),
-    Map("_ClearCoatMap",         "clearCoatMap",         MAT_FIELD(std::shared_ptr<Texture>, ClearCoatMap), &MaterialAsset::ClearCoatMapPath),
     Map("_ThicknessMap",         "thicknessMap",         MAT_FIELD(std::shared_ptr<Texture>, ThicknessMap), &MaterialAsset::ThicknessMapPath),
     // #102 / #113 surface options
     Map("_HeightMap",            "heightMap",            MAT_FIELD(std::shared_ptr<Texture>, HeightMap), &MaterialAsset::HeightMapPath),
@@ -187,7 +180,6 @@ constexpr Builtin kBuiltins[] = {
     Flt("_GrungeStrength",       "grungeStrength",       MAT_FIELD(float, GrungeStrength)),
     Flt("_GrungeScale",          "grungeScale",          MAT_FIELD(float, GrungeScale)),
     Bln("_ReceiveDecals",        "receiveDecals",        MAT_FIELD(bool, ReceiveDecals)),
-    Bln("_NoWetness",            "noWetness",            MAT_FIELD(bool, NoWetness)),
     Bln("_Foliage",              "foliage",              MAT_FIELD(bool, Foliage)),
     Flt("_WindStrength",         "windStrength",         MAT_FIELD(float, WindStrength)),
     Flt("_WindFrequency",        "windFrequency",        MAT_FIELD(float, WindFrequency)),
@@ -204,15 +196,6 @@ constexpr Builtin kBuiltins[] = {
     Bln("_SpecularHighlights",   "specularHighlights",   MAT_FIELD(bool, SpecularHighlights)),
     Bln("_GlossyReflections",    "glossyReflections",    MAT_FIELD(bool, GlossyReflections)),
     Flt("_ParallaxScale",        "parallaxScale",        MAT_FIELD(float, ParallaxScale)),
-    // Shell fur (Material::FurDesc); read by FurRenderer, not the surface program.
-    Bln("_FurEnabled",           "furEnabled",           MAT_FIELD(bool, Fur.Enabled)),
-    Flt("_FurLength",            "furLength",            MAT_FIELD(float, Fur.Length), false, 0.0f),
-    Flt("_FurDensity",           "furDensity",           MAT_FIELD(float, Fur.Density), false, 1.0f),
-    Int("_FurShells",            "furShells",            MAT_FIELD(int, Fur.Shells), 0, Material::kMaxFurShells),
-    Flt("_FurGravity",           "furGravity",           MAT_FIELD(float, Fur.Gravity)),
-    Col("_FurTint",              "furTint",              MAT_FIELD(glm::vec3, Fur.Tint)),
-    Flt("_FurRim",               "furRim",               MAT_FIELD(float, Fur.Rim), false, 0.0f),
-    Map("_FurMask",              "furMask",              MAT_FIELD(std::shared_ptr<Texture>, Fur.Mask), &MaterialAsset::FurMaskPath),
 };
 #undef MAT_FIELD
 constexpr std::size_t kBuiltinCount = sizeof(kBuiltins) / sizeof(kBuiltins[0]);

@@ -12,7 +12,7 @@
 
 namespace ComponentRegistry {
 
-// Weapons and their attachments, transform controllers, light flicker / circuits / switches, openables.
+// Weapons and their attachments, light flicker / circuits / switches, openables.
 void RegisterGameplayComponents() {
     using T = ReflectFieldType;
 
@@ -107,8 +107,6 @@ void RegisterGameplayComponents() {
             {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, Enabled), 0.0f, "Off: the weapon ignores this attachment."},
             {"Muzzle Transform", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, MuzzleTransform), 0.0f, "Path to the muzzle transform below this object. Its local -Z axis is the bore direction."},
             {"Muzzle Flash", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, MuzzleFlash), 0.0f, "Path to the muzzle flash Particle System below this object. Its Texture supplies the flash asset."},
-            {"Firing Sounds", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FiringSounds), 0.0f, "Audio assets for the firing sound; variants alternate per shot. Empty uses the gun's layered audio."},
-            {"Firing Sound Profile", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FiringSoundProfile), 0.0f, "Layered firing sound profile (empty, ak, ak_suppressed, 870, revolver38 or revolver38_suppressed), used when Firing Sounds is empty."},
             {"Flash Scale", T::Float, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FlashScale), 0.01f, "Scales the weapon's own muzzle flash, flame, sparks and light (a suppressor: well under 1).", 0.0f, 1.0f},
             {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
         }
@@ -130,32 +128,6 @@ void RegisterGameplayComponents() {
             {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
         }
     });
-    // Migrated from hand-coded serialization/Inspector code onto reflection (#184). Previously
-    // this component had runtime behaviour (TransformControllerSystem, in TartarusGame.dll) but
-    // no Inspector section or Add Component entry at all — a violation of rule 2 at the top of
-    // this file, invisible until now because nothing else in the editor referenced it.
-    // Runtime-only scratch fields (Initialized, Base*, Elapsed) are deliberately not reflected:
-    // Play -> Stop reloads the authored scene snapshot, same as before.
-    Register<TransformControllerComponent>({
-        "Transform Controller", ICON_FA_ARROWS_UP_DOWN_LEFT_RIGHT,
-        "Drag-and-drop motion script: rotates, translates and scale-pulses the object while playing.",
-        "Scripts",
-        {
-            { "Script Path", T::String, TARTARUS_REFLECT_FIELD(TransformControllerComponent, ScriptPath), 0.0f,
-              "Informational: which .tescript asset this behaviour was dragged from." },
-            { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(TransformControllerComponent, Enabled), 0.0f,
-              "Runs the motion while playing when checked." },
-            { "Rotation Deg/Sec", T::Vec3, TARTARUS_REFLECT_FIELD(TransformControllerComponent, RotationDegPerSec), 1.0f,
-              "Continuous local rotation: the object turns about this vector's own direction at its length in degrees per second, so (0,90,0) is a yaw at 90 deg/s and (1,1,0) a spin about that diagonal." },
-            { "Translation Units/Sec", T::Vec3, TARTARUS_REFLECT_FIELD(TransformControllerComponent, TranslationUnitsPerSec), 0.1f,
-              "Continuous local translation, units per second per axis." },
-            { "Scale Pulse Amplitude", T::Float, TARTARUS_REFLECT_FIELD(TransformControllerComponent, ScalePulseAmplitude), 0.01f,
-              "Fraction of the authored scale (0.2 = +/-20%).", -2.0f, 2.0f },
-            { "Scale Pulse Frequency Hz", T::Float, TARTARUS_REFLECT_FIELD(TransformControllerComponent, ScalePulseFrequencyHz), 0.05f,
-              "Scale pulse cycles per second.", 0.0f, 50.0f },
-        },
-    });
-
     {
         ReflectComponent m;
         m.Name = "Light Flicker"; m.Icon = ICON_FA_LIGHTBULB; m.Category = "Rendering";
@@ -208,10 +180,6 @@ void RegisterGameplayComponents() {
               "A child's name that tips over when the switch flips (empty = none)." },
             { "Rocker Angle", T::Float, TARTARUS_REFLECT_FIELD(LightSwitchComponent, RockerAngle), 0.5f,
               "Degrees the rocker tips either way, about its local Z (across the plate).", 0.0f, 45.0f },
-            { "On Sound", T::String, TARTARUS_REFLECT_FIELD(LightSwitchComponent, OnSound), 0.0f,
-              "Audio assets played when it turns on; ';'-separated variants." },
-            { "Off Sound", T::String, TARTARUS_REFLECT_FIELD(LightSwitchComponent, OffSound), 0.0f,
-              "Audio assets played when it turns off; ';'-separated variants." },
         };
         Register<LightSwitchComponent>(std::move(m));
     }
@@ -239,12 +207,6 @@ void RegisterGameplayComponents() {
             { "Swing Back", T::Bool, TARTARUS_REFLECT_FIELD(OpenableComponent, SwingBack), 0.0f,
               "A hinge or flap opens toward local -Z (the back face) instead of the front, its pin on the back face: an "
               "apartment door modelled with its chain and thumb-turn on the back, swinging into the room." },
-            { "Open Sound", T::String, TARTARUS_REFLECT_FIELD(OpenableComponent, OpenSound), 0.0f,
-              "Audio assets played as it starts to open; ';'-separated variants, one picked per play. Empty = silent." },
-            { "Close Sound", T::String, TARTARUS_REFLECT_FIELD(OpenableComponent, CloseSound), 0.0f,
-              "Audio assets played when it lands shut; ';'-separated variants." },
-            { "Latch Sound", T::String, TARTARUS_REFLECT_FIELD(OpenableComponent, LatchSound), 0.0f,
-              "Audio assets layered on the Close Sound when it lands shut (the latch snapping home); ';'-separated variants." },
         };
         m.Fields[0].EnumLabels = "Hinge Left\0Hinge Right\0Lid\0Flap Down\0Flap Up\0Slide Out\0Slide Left\0Slide Right\0";
         m.Fields[0].EnumCount = 8;

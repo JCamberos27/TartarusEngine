@@ -7,7 +7,8 @@
 #   - scenes    -> each demo .unity as project/scenes/<Name>_<Scene>.json
 #   - a report  -> project/assets/Environments/<Name>/unity_import_report.md: what came across and what didn't
 # Textures are capped at 2048 (4K sources are halved); the cook runs in Blender (unity_tex_cook.py), which reads TGA,
-# TIF, PSD and EXR. Placement comes from the engine's own read of each FBX (--model-nodes), so the exe must be built.
+# TIF, PSD and EXR. The engine no longer reads FBX nodes for tools: models are placed as whole files, without root
+# corrections, so expect offsets on packs whose FBX roots carry a transform.
 # The payloads (fbx, png, tga) are git-ignored; afterwards run asset_manifest.py build + export.
 #
 #   python tools/assets/unity_import.py <repo> <Unity pack dir> [--name <Name>] [--exe <exe>] [--blender <exe>]

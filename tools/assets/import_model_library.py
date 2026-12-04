@@ -3,24 +3,19 @@
 #   - models  -> <Pack>/Models/*.fbx, each .meta with its scale, pivot and a materialRemap onto the .mat files below
 #   - maps    -> <Pack>/Textures/<Set>/... (the ones the Standard shader uses; height / packed "Arm" maps are skipped)
 #   - .mat    -> <Pack>/Materials/M_<Set>.mat, one per texture set, shared by every model that uses it
-#   - (--gallery) project/scenes/AssetGallery.json, every model laid out in labelled rows
 # The payloads (fbx, png, jpg, tga) are git-ignored; afterwards run asset_manifest.py build + export so they reach
-# the Drive's Used folder. Pivots and sizes come from the engine itself (--model-report on the Raw files), so the
-# exe must be built first.
+# the Drive's Used folder. The engine no longer reports model bounds or material names, so a new model gets no pivot
+# offset or material remap here; a model imported before keeps the ones its .meta already has.
 #
-#   python tools/assets/import_model_library.py <repo> [--raw <Raw dir>] [--exe <TartarusEngine.exe>] [--gallery]
-#   python tools/assets/import_model_library.py <repo> --gallery-only [--exe ...]   (the gallery from project/assets)
+#   python tools/assets/import_model_library.py <repo> [--raw <Raw dir>]
+#   python tools/assets/import_model_library.py <repo> --metas-only   (only the .meta node fixes, no Raw folder needed)
 import argparse
 import json
-import math
 import os
 import re
 import secrets
 import shutil
 import sys
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import model_report as engine_model_report  # noqa: E402
 
 DEFAULT_RAW = r'G:\My Drive\Tartarus Assets\Raw'
 
@@ -164,19 +159,6 @@ SPLITS = {'Door_Op_1': {'Leaf': ['Frame_group'], 'Frame': ['Door_group'], **DOOR
 # Files that lie on their side as exported: importer upAxis "Z" (up +Z, front -Y) or "-Z" (up -Z, front +Y).
 UP_AXIS = [(re.compile(r'^Curtains_'), '-Z')]
 
-# Pivot: bottom centre by default. Modular building pieces snap at a corner; ceiling lamps hang from their top.
-CORNER_PIVOT = re.compile(r'^(Ceiling|Floor|Wall)_')
-TOP_PIVOT = re.compile(r'(Ceiling|Chandelier|Fluorescent)', re.I)
-# A part (door, drawer, lid ...) keeps its body's pivot, so dropping both at one spot assembles the piece.
-PART_TOKENS = {'Door', 'Drawer', 'Lid', 'Extension', 'Glass', 'Pillow', 'L', 'R', 'A', 'B', 'C', 'D', 'E', 'F'}
-PART_WORDS = {'Door', 'Drawer', 'Lid', 'Extension', 'Glass', 'Pillow'}
-# Names that read as a part but are a piece of their own (a wall module with a doorway), and parts whose body the
-# name doesn't give.
-NOT_PARTS = {'Wall_3m_Door'}
-PART_OF = {'Electricbox_Door': 'Electricbox_Main', 'Vase_B_Sticks': 'Vase_B',
-           # the crown moulding's returns at either end of a run of wall cabinets
-           'Kitchen_Cabinet_End_L': 'Kitchen_Cabinet_A', 'Kitchen_Cabinet_End_R': 'Kitchen_Cabinet_A',
-           'Papers_Box_Lid_A': 'Papers_Box_Open_A', 'Papers_Box_Lid_B': 'Papers_Box_Open_B'}
 # Children exported with a stray quarter turn against their parent (importer unrotateNodes): every glass door's pane
 # lay flat across its frame, the fan's blades stood on edge, the stove's hatch and the wall clock's glass and hands
 # stuck out of their faces. Dropping the child's own rotation puts each where it belongs.
@@ -230,33 +212,6 @@ EXTRA = {'Bathroom_Sink_Body': [('Bathroom_Sink_Door_L', [0.0, 0.0, 0.0]), ('Bat
                                 ('Bathroom_Sink_Door_L', [0.919, 0.0, 0.0]), ('Bathroom_Sink_Door_R', [0.919, 0.0, 0.0])],
          'Kitchen_Cabinet_B': [('Kitchen_Cabinet_End_L', [1.2, 0.0, 0.0]), ('Kitchen_Cabinet_End_R', [1.2, 0.0, 0.0])],
          'Kitchen_Cabinet_Corner': [('Kitchen_Cabinet_End_L', [3.0, 0.0, 0.0])]}
-
-
-def body_stem(stem, stems):
-    """The body a part file belongs to ('Cabinet_A_Door_A_L' -> 'Cabinet_A'), from the stems in its pack; None if
-    it is a piece of its own."""
-    if stem in PART_OF:
-        return PART_OF[stem] if PART_OF[stem] in stems else None
-    if stem in NOT_PARTS:
-        return None
-    tokens = stem.split('_')
-    for n in range(len(tokens) - 1, 0, -1):
-        rest = tokens[n:]
-        if not any(t in PART_WORDS for t in rest) or not all(t in PART_TOKENS for t in rest):
-            continue
-        if '_'.join(tokens[:n]) in stems:
-            return '_'.join(tokens[:n])
-    return None
-
-
-def own_pivot(pack, stem, lo, hi):
-    """The offset that puts a model's pivot where it is useful, from its bounds."""
-    cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
-    if pack == 'Architecture/Building' and CORNER_PIVOT.match(stem):
-        return [-lo[0], -lo[1], -lo[2]]
-    if TOP_PIVOT.search(stem):
-        return [-cx, -hi[1], -cz]
-    return [-cx, -lo[1], -cz]
 
 
 def norm(s):
@@ -327,29 +282,17 @@ def write_meta(path, rel_folder, kind, extra=None):
     return data['guid']
 
 
-def model_report(exe, paths):
-    rows, failed, out = engine_model_report.run(exe, paths)
-    if failed != 0:
-        sys.exit('import_model_library: --model-report failed:\n' + out.stdout[-2000:] + out.stderr[-2000:])
-    return rows
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('repo')
     ap.add_argument('--raw', default=os.environ.get('TARTARUS_RAW', DEFAULT_RAW))
-    ap.add_argument('--exe')
-    ap.add_argument('--gallery', action='store_true')
-    # Only the gallery, from the models already in project/assets (no Raw folder needed): first brings their metas'
-    # node fixes and own pivots up to date with the tables above.
-    ap.add_argument('--gallery-only', action='store_true')
+    # Only bring the models already in project/assets up to date with the node fix tables above (no Raw folder needed).
+    ap.add_argument('--metas-only', action='store_true')
     args = ap.parse_args()
     repo, raw = os.path.abspath(args.repo), os.path.abspath(args.raw)
-    exe = os.path.abspath(args.exe) if args.exe else os.path.join(repo, 'build', 'Release', 'TartarusEngine.exe')
     assets = os.path.join(repo, 'project', 'assets')
-    if args.gallery_only:
-        update_metas(repo, exe)
-        write_gallery(repo, exe)
+    if args.metas_only:
+        update_metas(repo)
         return
 
     # 1. Texture sets.
@@ -374,7 +317,7 @@ def main():
                         sys.exit(f'import_model_library: two {kind} maps for set {name}')
                     s['maps'][kind] = os.path.join(folder, f)
 
-    # 2. Models and their bounds / material names (from the engine, so scale matches the import exactly).
+    # 2. Models. Bounds and material names are unknown (the engine no longer reports them): no pivot or remap is worked out.
     models = []  # {'pack', 'src', 'stem'}
     for pack in PACKS:
         for pattern in pack['models']:
@@ -382,22 +325,10 @@ def main():
                 if any(s in os.path.basename(src) for s in pack.get('skip', [])):
                     continue
                 models.append({'pack': pack['dest'], 'src': src, 'stem': os.path.splitext(os.path.basename(src))[0]})
-    # Folders, not files: 380 paths overflow the Windows command line. The report recurses into each.
-    report = model_report(exe, sorted({os.path.dirname(m['src']) for m in models}))
     for m in models:
-        r = report.get(os.path.normcase(os.path.normpath(m['src'])))
-        if not r:
-            sys.exit(f'import_model_library: no report for {m["src"]}')
-        k = SCALE.get(m['stem'], 1.0)
-        m['scale'] = k
-        lo, hi = [x * k for x in r['min']], [x * k for x in r['max']]
+        m['scale'] = SCALE.get(m['stem'], 1.0)
         m['up'] = next((a for rx, a in UP_AXIS if rx.match(m['stem'])), 'Y')
-        if m['up'] == 'Z':  # (x, y, z) -> (x, z, -y), as the engine's correction
-            lo, hi = [lo[0], lo[2], -hi[1]], [hi[0], hi[2], -lo[1]]
-        elif m['up'] == '-Z':  # (x, y, z) -> (x, -z, y)
-            lo, hi = [lo[0], -hi[2], lo[1]], [hi[0], -lo[2], hi[1]]
-        m['min'], m['max'] = lo, hi
-        m['materials'] = r['materials']
+        m['materials'] = []
     for m in list(models):
         for suffix, extra in SPLITS.get(m['stem'], {}).items():
             models.append(dict(m, stem=f'{m["stem"]}_{suffix}', split_of=m['stem'],
@@ -514,41 +445,16 @@ def main():
             p['_EmissiveColor'], p['_EmissiveStrength'] = f['emissive'], f['strength']
         write_mat(name, pack, p, queue=2 if 'opacity' in f else None, opacity=f.get('opacity'))
 
-    # 5. Pivots: bottom centre, corner for building modules, top for ceiling lamps; parts follow their body.
-    def own_offset(m):
-        return own_pivot(m['pack'], m['stem'], m['min'], m['max'])
-
-    by_pack_stem = {(m['pack'], m['stem']): m for m in models}
-
-    def body_of(m):
-        if m.get('split_of'):
-            return by_pack_stem[(m['pack'], m['split_of'])]
-        stem = body_stem(m['stem'], {s for p, s in by_pack_stem if p == m['pack']})
-        return by_pack_stem[(m['pack'], stem)] if stem else None
-
-    def root_of(m):
-        seen = set()
-        while True:
-            b = body_of(m)
-            if not b or b['stem'] in seen:
-                return m
-            seen.add(m['stem'])
-            m = b
-
-    for m in models:
-        root = root_of(m)
-        m['body'] = root['stem'] if root is not m else None
-        m['offset'] = [round(v, 4) for v in own_offset(root)]
-
-    # 6. Models + metas.
+    # 5. Models + metas.
     for m in models:
         folder = os.path.join(assets, *m['pack'].split('/'), 'Models')
         dst = os.path.join(folder, m['stem'] + os.path.splitext(m['src'])[1])
         copy_if_changed(m['src'], dst)
+        old = read_json(dst + '.meta') if os.path.exists(dst + '.meta') else {}
         importer = {'globalScale': m['scale'], 'importAnimations': False, 'importNormals': True, 'importSkeleton': False,
                     'materialImportMode': 1, 'mergeByMaterial': True, 'optimizeGraph': True}
-        if any(abs(v) > 1e-4 for v in m['offset']):
-            importer['pivotOffset'] = m['offset']
+        if 'pivotOffset' in old.get('importer', {}):  # set by an earlier import (from bounds the engine reported then)
+            importer['pivotOffset'] = old['importer']['pivotOffset']
         if m['up'] != 'Y':
             importer['upAxis'] = m['up']
         if m.get('exclude') or m['stem'] in EXCLUDE:
@@ -557,97 +463,37 @@ def main():
             importer['unrotateNodes'] = UNROTATE[m['stem']]
         if m['stem'] in MOVE:
             importer['moveNodes'] = MOVE[m['stem']]
-        remap = {mat: mat_paths[name] for mat, (_, name) in m['remap'].items()}
+        remap = {mat: mat_paths[name] for mat, (_, name) in m['remap'].items()} or old.get('materialRemap', {})
         m['guid'] = write_meta(dst, rel(folder), 'model', {'importer': importer, 'materialRemap': remap})
         m['path'] = rel(dst)
 
     print(f'import_model_library: {len(models)} models, {len(sets)} texture sets, {len(mat_paths)} materials')
-    update_metas(repo, exe)  # texture sizes by use, and the fixes for the _Assembled files
-
-    if args.gallery:
-        write_gallery(repo, exe)
+    update_metas(repo)  # the fixes for the _Assembled files
 
 
-def project_models(repo, exe):
-    """Every model in the packs' Models folders as the engine imports it: {pack: {stem: model}}, each with its
-    project path, guid, pivot offset and bounds (meters, the model's own space, pivot applied)."""
+def project_models(repo):
+    """Every model in the packs' Models folders: {pack: {stem: model}}, each with its project path, guid and pivot offset."""
     assets = os.path.join(repo, 'project', 'assets')
     folders = [os.path.join(assets, *p['dest'].split('/'), 'Models') for p in PACKS]
-    report = model_report(exe, [f for f in folders if os.path.isdir(f)])
     out = {}
     for pack, folder in zip([p['dest'] for p in PACKS], folders):
         for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             if os.path.splitext(f)[1].lower() != '.fbx' or not os.path.exists(os.path.join(folder, f + '.meta')):
                 continue
             path = os.path.join(folder, f)
-            r = report.get(os.path.normcase(os.path.normpath(path)))
-            if not r:
-                sys.exit(f'import_model_library: no report for {path}')
             with open(path + '.meta', encoding='utf-8') as fh:
                 meta = json.load(fh)
             out.setdefault(pack, {})[os.path.splitext(f)[0]] = {
                 'pack': pack, 'stem': os.path.splitext(f)[0], 'file': path, 'guid': meta['guid'],
                 'path': os.path.relpath(path, os.path.join(repo, 'project')).replace(os.sep, '/'),
-                'pivot': meta.get('importer', {}).get('pivotOffset', [0.0, 0.0, 0.0]), 'lo': r['min'], 'hi': r['max']}
+                'pivot': meta.get('importer', {}).get('pivotOffset', [0.0, 0.0, 0.0])}
     return out
 
 
-# Gallery pieces smaller than this (meters, largest side) cast no shadow, so loose props stay cheap.
-TINY_PROP = 0.15
-# Texture size by what it covers: the largest model (meters, largest side) that uses each map decides.
-TEXTURE_TIERS = [(0.3, 512), (1.0, 1024), (float('inf'), 2048)]
-IMAGE_PATH = re.compile(r'assets/[^"]+\.(?:png|jpe?g|tga)', re.I)
-
-
-def size_textures(repo, library):
-    """Each library texture's maxTextureSize from the largest model that uses it (TEXTURE_TIERS): a pen's maps
-    needn't be the size of a sofa's. Maps no library model uses, and any a scene puts on a box (walls, floors), are
-    left as they are. Returns how many metas changed."""
-    project = os.path.join(repo, 'project')
-    need = {}  # texture path -> size
-    mats = {}
-    for ms in library.values():
-        for m in ms.values():
-            with open(m['file'] + '.meta', encoding='utf-8') as f:
-                remap = json.load(f).get('materialRemap', {})
-            side = max(h - l for l, h in zip(m['lo'], m['hi']))
-            tier = next(s for limit, s in TEXTURE_TIERS if side <= limit)
-            for mat in remap.values():
-                if mat not in mats:
-                    with open(os.path.join(project, mat), encoding='utf-8') as f:
-                        mats[mat] = IMAGE_PATH.findall(f.read())
-                for tex in mats[mat]:
-                    need[tex] = max(need.get(tex, 0), tier)
-    scenes = os.path.join(project, 'scenes')
-    for name in os.listdir(scenes):
-        if name.endswith('.json'):
-            with open(os.path.join(scenes, name), encoding='utf-8') as f:
-                for box in json.load(f).get('boxes', []):
-                    for tex in IMAGE_PATH.findall(json.dumps(box.get('materials', []))):
-                        need.pop(tex, None)
+def update_metas(repo):
+    """Brings the imported models' metas up to date with UP_AXIS, UNROTATE, MOVE and LOD_EXCLUDE, without the Raw folder."""
     changed = 0
-    for tex, size in sorted(need.items()):
-        path = os.path.join(project, tex) + '.meta'
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding='utf-8') as f:
-            meta = json.load(f)
-        if meta.get('importer', {}).get('maxTextureSize') != size:
-            meta['importer']['maxTextureSize'] = size
-            write_json(path, meta)
-            changed += 1
-    sizes = {}
-    for size in need.values():
-        sizes[size] = sizes.get(size, 0) + 1
-    print('import_model_library: library textures by max size', dict(sorted(sizes.items())))
-    return changed
-
-
-def update_metas(repo, exe):
-    """Brings the imported models' metas up to date with UNROTATE, MOVE, LOD_EXCLUDE and NOT_PARTS (a piece that took a body's pivot
-    gets its own back), without the Raw folder."""
-    changed = 0
-    library = project_models(repo, exe)
+    library = project_models(repo)
     for pack, ms in library.items():
         for stem, m in ms.items():
             base = stem[:-len('_Assembled')] if stem.endswith('_Assembled') else stem
@@ -657,7 +503,7 @@ def update_metas(repo, exe):
             imp['mergeByMaterial'] = True
             up = next((a for rx, a in UP_AXIS if rx.match(base)), 'Y')
             if up != imp.get('upAxis', 'Y') and not stem.endswith('_Assembled'):
-                # a new up axis: the pivot is found again from the bounds under it
+                # a new up axis: the old pivot no longer fits (no bounds to find a new one; set it by hand if needed)
                 imp.pop('pivotOffset', None)
                 imp.pop('upAxis', None)
                 if up != 'Y':
@@ -666,8 +512,7 @@ def update_metas(repo, exe):
                     imp['unrotateNodes'] = UNROTATE[base]
                 meta['importer'] = imp
                 write_json(m['file'] + '.meta', meta)
-                r = model_report(exe, [m['file']])[os.path.normcase(os.path.normpath(m['file']))]
-                imp = dict(imp, pivotOffset=[round(v, 4) for v in own_pivot(pack, stem, r['min'], r['max'])])
+                print(f'import_model_library: {stem}: up axis changed, pivot offset cleared', file=sys.stderr)
             if base in UNROTATE and '_Assembled' not in stem:  # assemble_kits.py fixed its pieces already
                 imp['unrotateNodes'] = UNROTATE[base]
             if stem in MOVE:
@@ -676,15 +521,10 @@ def update_metas(repo, exe):
                 imp.pop('moveNodes', None)
             if base in LOD_EXCLUDE and not stem.endswith('_Assembled'):
                 imp['excludeNodes'] = LOD_EXCLUDE[base]
-            if stem in NOT_PARTS:
-                # the bounds already have the old pivot applied: the fix adds to it
-                fix = own_pivot(pack, stem, m['lo'], m['hi'])
-                imp['pivotOffset'] = [round(a + b, 4) for a, b in zip(m['pivot'], fix)]
             if imp != meta['importer']:
                 meta['importer'] = imp
                 write_json(m['file'] + '.meta', meta)
                 changed += 1
-    changed += size_textures(repo, library)
     for name in sorted(DOUBLE_SIDED):
         for path in glob_raw(os.path.join(repo, 'project', 'assets'), f'*/*/Materials/M_{name}.mat'):
             with open(path, encoding='utf-8') as f:
@@ -694,238 +534,6 @@ def update_metas(repo, exe):
                 write_json(path, mat)
                 changed += 1
     print(f'import_model_library: {changed} model metas and materials updated')
-
-
-def write_gallery(repo, exe):
-    """project/scenes/AssetGallery.json: one row per pack along +X, rows stepping back along -Z, on a
-    prototype-grid floor with the Sandbox's sun, sky and post settings. Each piece is shown put together: a kit
-    with an _Assembled file (assemble_kits.py) shows that, and the loose parts left over sit on their body
-    (SEATS), alternative parts on a second copy of it."""
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from assemble_kits import FITS, KITS
-    from openables import component, kit_parts, loose_motion
-    # body stem -> the part files its _Assembled file already holds
-    absorbed = {os.path.splitext(os.path.basename(rel))[0]: parts for rel, parts in FITS.items()}
-    absorbed.update({os.path.splitext(os.path.basename(rel))[0]: ([] if callable(fix) else fix[1])
-                     for rel, fix in KITS.items()})
-    library = project_models(repo, exe)
-
-    scenes = os.path.join(repo, 'project', 'scenes')
-    sandbox = read_json(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scenes', 'sandbox_template.json'))
-    skip = {'boxes', 'empties', 'models', 'libraryMaterials', 'libraryModels', 'libraryPrefabs', 'librarySounds',
-            'libraryTextures'}
-    scene = {k: v for k, v in sandbox.items() if k not in skip}
-    scene['formatVersion'] = 4
-    boxes, empties, ents = [], [], []
-    ids = iter(range(1, 1_000_000))
-    order = iter(range(1_000_000))
-    ident = [0.0, 0.0, 0.0, 1.0]
-
-    def empty(name, parent=-1, pos=(0, 0, 0)):
-        e = {'id': next(ids), 'name': name, 'order': next(order), 'parentId': parent, 'position': list(pos),
-             'rotation': ident, 'scale': [1.0, 1.0, 1.0]}
-        empties.append(e)
-        return e['id']
-
-    lighting = empty('Lighting')
-    for e in sandbox['empties']:
-        if e['name'] == 'Sun':
-            sun = json.loads(json.dumps(e))
-            sun.update({'id': next(ids), 'order': next(order), 'parentId': lighting})
-            empties.append(sun)
-
-    yaws = {}  # stem -> degrees about Y, for parts seated turned ('place')
-
-    def turn(v, deg):
-        """(x, z) of v turned `deg` about Y (right-handed: +90 takes +Z to +X)."""
-        r = math.radians(deg)
-        return v[0] * math.cos(r) + v[2] * math.sin(r), -v[0] * math.sin(r) + v[2] * math.cos(r)
-
-    def moved(m, off):
-        """A model's bounds with its entity at `off` from the body's (and turned, if it is)."""
-        lo, hi = m['lo'], m['hi']
-        if yaws.get(m['stem']):
-            xz = [turn((x, 0.0, z), yaws[m['stem']]) for x in (lo[0], hi[0]) for z in (lo[2], hi[2])]
-            lo = [min(p[0] for p in xz), lo[1], min(p[1] for p in xz)]
-            hi = [max(p[0] for p in xz), hi[1], max(p[1] for p in xz)]
-        return [a + o for a, o in zip(lo, off)], [a + o for a, o in zip(hi, off)]
-
-    def family(body, parts):
-        """[(model, its entity's offset from the body's)] with every part seated (SEATS), and their bounds."""
-        placed = {body['stem']: (body['lo'], body['hi'])}
-        out = [(body, [0.0, 0.0, 0.0])]
-        rows = {}  # target stem -> the parts seated on it by 'row' (they move together)
-        todo = []
-        for p in parts:
-            rule, target = SEATS.get(p['stem'], 'raw'), body['stem']
-            if isinstance(rule, tuple) and rule[0] == 'as':
-                rule = 'raw'  # only seated in place of the other part (write_gallery)
-            if isinstance(rule, tuple) and rule[0] == 'on':
-                target, rule = rule[1], rule[2]
-            todo.append((p, rule, target))
-        todo.sort(key=lambda t: t[2] != body['stem'])  # what other parts sit on goes first
-        for p, rule, target in todo:
-            # Kit files share one layout, so a point of one file's raw space lands on the same point of another's
-            # when their entities are offset by the difference of their pivots.
-            off = [b - q for b, q in zip(body['pivot'], p['pivot'])]
-            lo, hi = moved(p, off)
-            tlo, thi = placed[target]
-            d = [0.0, 0.0, 0.0]
-            if rule == 'centre':
-                d[0] = (tlo[0] + thi[0]) / 2 - (lo[0] + hi[0]) / 2
-            elif isinstance(rule, tuple) and rule[0] == 'place':
-                # its own centre (height as authored) turned about its entity's origin, then put at (x, z)
-                yaws[p['stem']] = rule[3]
-                c = [(a + b) / 2 for a, b in zip(p['lo'], p['hi'])]
-                cx, cz = turn(c, rule[3])
-                off = [rule[1] - cx, off[1], rule[2] - cz]
-            elif rule == 'in':
-                d = [(tlo[0] + thi[0]) / 2 - (lo[0] + hi[0]) / 2, 0.0, (tlo[2] + thi[2]) / 2 - (lo[2] + hi[2]) / 2]
-            elif rule == 'lid':
-                d = [(tlo[0] + thi[0]) / 2 - (lo[0] + hi[0]) / 2, thi[1] - 0.25 * (hi[1] - lo[1]) - lo[1],
-                     (tlo[2] + thi[2]) / 2 - (lo[2] + hi[2]) / 2]
-            elif rule == 'row':
-                rows.setdefault(target, []).append((p, off))
-                continue
-            off = [a + b for a, b in zip(off, d)]
-            placed[p['stem']] = moved(p, off)
-            out.append((p, off))
-        for target, group in rows.items():
-            tlo, thi = placed[target]
-            glo = min(moved(p, off)[0][0] for p, off in group)
-            ghi = max(moved(p, off)[1][0] for p, off in group)
-            dx = (tlo[0] + thi[0]) / 2 - (glo + ghi) / 2
-            for p, off in group:
-                off = [off[0] + dx, off[1], off[2]]
-                placed[p['stem']] = moved(p, off)
-                out.append((p, off))
-        return out
-
-    def bounds(members):
-        return ([min(moved(m, o)[0][i] for m, o in members) for i in range(3)],
-                [max(moved(m, o)[1][i] for m, o in members) for i in range(3)])
-
-    row_z, gap = 0.0, 0.6
-    rows = []
-    for pack in [p['dest'] for p in PACKS]:
-        ms = library.get(pack, {})
-        if not ms:
-            continue
-        stems = {s for s in ms if '_Assembled' not in s}  # an assembled body and its part files: in place of the kit
-        assembled = {s for s in stems if s + '_Assembled' in ms and s in absorbed}
-        hidden = {p for s in assembled for p in absorbed[s]}
-        groups = {}  # body stem -> its parts
-        for s in sorted(stems):
-            b = body_stem(s, stems)
-            while b and body_stem(b, stems):
-                b = body_stem(b, stems)
-            groups.setdefault(b or s, [])
-            if b:
-                groups[b].append(s)
-        parent = empty(pack.replace('/', ' / '), pos=(0.0, 0.0, row_z))
-        x, depth, height = 0.0, 0.0, 0.0
-        for stem in sorted(groups):
-            if stem in hidden and not groups[stem]:
-                continue  # a loose part made for an assembled piece: shown in it
-            body = ms[stem]
-            parts = [ms[p] for p in groups[stem] if p not in hidden]
-            alts = [p for p in parts if isinstance(SEATS.get(p['stem']), tuple) and SEATS[p['stem']][0] == 'as']
-            extras = [(ms[e], [b - q + d for b, q, d in zip(body['pivot'], ms[e]['pivot'], off)])
-                      for e, off in EXTRA.get(stem, [])]
-            members = family(body, [p for p in parts if p not in alts]) + extras
-            slots = []
-            if stem in assembled:
-                # The assembled file in the body's place. Its pivot was set for the whole piece, so it lines up by
-                # the body's own geometry, which is the same in both files: its bounds where it fills the body's
-                # footprint (left, bottom, back).
-                a = ms[stem + '_Assembled']
-                d = [body['lo'][0] - a['lo'][0], body['lo'][1] - a['lo'][1], body['lo'][2] - a['lo'][2]]
-                if len(members) == 1:
-                    d = [0.0, 0.0, 0.0]
-                slots.append([(a, d)] + members[1:])
-            else:
-                slots.append(members)
-            if alts:
-                # The alternative parts in place of the ones they stand for, on a second copy of the body.
-                instead = {SEATS[p['stem']][1]: p for p in alts}
-                whole = family(body, [ms[p] for p in groups[stem] if ms[p] not in alts])  # with the assembled parts
-                seated = dict((m['stem'], o) for m, o in whole)
-                mem = [(m, o) for m, o in whole if m['stem'] not in instead] + extras
-                for r, p in instead.items():
-                    rlo, rhi = moved(ms[r], seated[r])
-                    if yaws.get(r):
-                        # turned the same way, its centre on the other's (bottoms level)
-                        yaws[p['stem']] = yaws[r]
-                        c = [(a + b) / 2 for a, b in zip(p['lo'], p['hi'])]
-                        cx, cz = turn(c, yaws[r])
-                        mem.append((p, [(rlo[0] + rhi[0]) / 2 - cx, rlo[1] - p['lo'][1], (rlo[2] + rhi[2]) / 2 - cz]))
-                        continue
-                    # its corner at the other's: left, bottom, front
-                    mem.append((p, [rlo[0] - p['lo'][0], rlo[1] - p['lo'][1], rhi[2] - p['hi'][2]]))
-                slots.append(mem)
-            for n, mem in enumerate(slots):
-                lo, hi = bounds(mem)
-                sx = x - lo[0]
-                x += hi[0] - lo[0] + gap
-                depth = max(depth, hi[2] - lo[2])
-                height = max(height, hi[1] - lo[1])
-                lift = max(0.0, -lo[1])  # hanging pieces (pivot at the top) stand on the floor here
-                for i, (m, o) in enumerate(mem):
-                    name = m['stem'] + (' (alternative parts)' if n and not i else '')
-                    half = math.radians(yaws.get(m['stem'], 0.0)) / 2
-                    rot = [0.0, round(math.sin(half), 6), 0.0, round(math.cos(half), 6)] if half else ident
-                    ent = {'id': next(ids), 'name': name, 'order': next(order), 'parentId': parent,
-                           'path': m['path'], 'pathGuid': m['guid'],
-                           'position': [round(sx + o[0], 4), round(lift + o[1], 4), round(o[2], 4)],
-                           'rotation': rot, 'scale': [1.0, 1.0, 1.0]}
-                    if max(h - l for l, h in zip(m['lo'], m['hi'])) < TINY_PROP:
-                        ent['castShadows'] = 0  # nothing to see in its shadow, and every shadow map draws it
-                    if i and loose_motion(m['stem']):
-                        ent['Openable'] = component(loose_motion(m['stem']))
-                    ents.append(ent)
-                    # an assembled body's doors, drawers and lids: its children, closing it at its origin
-                    for part in kit_parts(m['stem']):
-                        pm = ms[part['stem']]
-                        child = {'id': next(ids), 'name': part['stem'][len(m['stem']) + 1:], 'order': next(order),
-                                 'parentId': ent['id'], 'path': pm['path'], 'pathGuid': pm['guid'],
-                                 'position': [0.0, 0.0, 0.0], 'rotation': ident, 'scale': [1.0, 1.0, 1.0],
-                                 'Openable': component(part['motion'])}
-                        if max(h - l for l, h in zip(pm['lo'], pm['hi'])) < TINY_PROP:
-                            child['castShadows'] = 0
-                        ents.append(child)
-        rows.append((pack, row_z, x, depth, height))
-        row_z -= max(depth, 1.0) + 6.0
-    # Floor: prototype grid box under everything.
-    if not rows:
-        sys.exit('import_model_library: no models in the project to lay out (run the import first)')
-    width = max(r[2] for r in rows) + 4.0
-    length = -row_z + 4.0
-    grid = 'assets/Materials/Prototype/proto_grid_light.png'
-    grid_guid = read_json(os.path.join(repo, 'project', grid + '.meta'))['guid']
-    boxes.append({'collider': {'friction': 0.8, 'isTrigger': False}, 'color': [1.0, 1.0, 1.0],
-                  'id': next(ids), 'name': 'Floor', 'order': next(order), 'parentId': -1,
-                  'position': [round(width / 2 - 2.0, 3), -0.05, round(-length / 2 + 2.0, 3)], 'rotation': ident,
-                  'scale': [round(width, 3), 0.1, round(length, 3)],
-                  'materials': [{'embedded': {
-                      'albedoMap': {'path': grid, 'pathGuid': grid_guid}, 'aoMap': '', 'baseColor': [1, 1, 1],
-                      'emissiveColor': [0, 0, 0], 'emissiveMap': '', 'emissiveStrength': 1.0, 'factorsScaleMaps': True,
-                      'metallic': 0.0, 'metallicMap': '', 'metallicRoughnessMap': '', 'normalMap': '', 'roughness': 0.9,
-                      'roughnessMap': '', 'triplanar': True, 'triplanarScale': 1.0}}]})
-    scene.update({'boxes': boxes, 'empties': empties, 'models': ents})
-    write_json(os.path.join(scenes, 'AssetGallery.json'), scene)
-    # Review cameras for --smoke-shots (TARTARUS_SHOT_CAMERAS): each row in windows about 7 m wide.
-    cams = []
-    for pack, z, w, d, h in rows:
-        name = pack.replace('/', '_')
-        n = max(1, round(w / 7.0))
-        for i in range(n):
-            cx = w * (i + 0.5) / n
-            span = max(w / n, h * 1.6, 0.4)
-            cams.append(f'{name}_{i + 1}:{cx:.2f},{h * 0.55 + span * 0.12:.2f},{z + d / 2 + span * 0.75:.2f},-90,-10')
-    os.makedirs(os.path.join(repo, 'build'), exist_ok=True)
-    with open(os.path.join(repo, 'build', 'gallery_cameras.txt'), 'w') as f:
-        f.write(';'.join(cams))
-    print(f'import_model_library: wrote scenes/AssetGallery.json ({len(ents)} models in {len(rows)} rows)')
 
 
 if __name__ == '__main__':

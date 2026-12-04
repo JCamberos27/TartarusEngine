@@ -12,8 +12,6 @@
 #include "GameModuleBuild.h"
 #include "EditorRestart.h"
 #include "RestartState.h"
-#include "PhysicsWorld.h"
-#include "ProjectSettings.h"
 struct EditorSmokeAccess_HotReload {
     // Whether the Asset Browser's Scenes listing (refreshed from disk when invalidated) has `path`.
     static bool SceneListed(EditorLayer& e, const std::string& path) {
@@ -56,10 +54,6 @@ bool Touch(const fs::path& p) {
 }
 fs::path ExeFile(const char* name) { return fs::path(EnginePaths::ExeDir()) / name; }
 bool ItemDisabled(const UiItem* it) { return it && (it->ItemFlags & ImGuiItemFlags_Disabled) != 0; }
-ImGuiWindow* Shown(const char* name) {
-    ImGuiWindow* w = ImGui::FindWindowByName(name);
-    return w && w->WasActive && !w->Hidden ? w : nullptr;
-}
 // The scene FreshScene() builds plus the rename the swap tests make, still there.
 std::string SceneIntact(Ctx& c, const char* third) {
     for (const char* n : {"Alpha", "Beta", third})
@@ -96,10 +90,6 @@ void RegisterHotReloadTests() {
         MoveToItem(MenuItem(kRebuildItem)), WaitSeconds(0.8),
         Shot("file-menu-rebuild"),
         CloseMenus(), Wait(2),
-        Do("show the Script IDE", [](Ctx& c) { c.E.OpenScriptIDE(); }),
-        UntilSeconds("the IDE is shown", [](Ctx&) { return Shown("Script IDE") != nullptr; }, 5),
-        Wait(3),
-        Shot("ide-module-status", {"Script IDE"}),
         Do("bring Scene to the front", [](Ctx&) { ImGui::FocusWindow(ImGui::FindWindowByName(EditorPanels::Scene)); }),
         Wait(3),
         Do("drop keyboard focus", [](Ctx&) { ImGui::FocusWindow(nullptr); }),
@@ -180,85 +170,6 @@ void RegisterHotReloadTests() {
                 return !fs::exists(fs::path(path().string() + ".meta"), ec);
             }, 10),
         }, cleanup); // pass or fail: a scene left in project/scenes would become a scenes: test of its own
-    }
-
-    // ------------------------------------------------------------------ edits on disk reach a running Play
-    // Through the project watcher, as an outside editor's save would arrive (not the editor's own writes):
-    // settings.json's gravity reaches the running PhysX scene, a .physicmaterial's friction the colliders that use it.
-    {
-        struct HotState {
-            std::string Settings; // settings.json as it was, put back after
-            entt::entity Slab = entt::null;
-        };
-        auto st = std::make_shared<HotState>();
-        auto dir = [] { return fs::path(ProjectPaths::Resolve("editor-smoke-scratch-hotload")); };
-        auto settingsFile = [] { return fs::path(ProjectPaths::Resolve("settings.json")); };
-        auto matFile = [dir] { return dir() / "Smoke Live.physicmaterial"; };
-        auto writeMat = [matFile](float f) {
-            return WriteFile(matFile(), "{\n  \"dynamicFriction\": " + std::to_string(f) + ",\n  \"staticFriction\": " + std::to_string(f) +
-                                            ",\n  \"bounciness\": 0.0,\n  \"frictionCombine\": 0,\n  \"bounceCombine\": 0\n}\n");
-        };
-        auto gravityY = [](float* y) {
-            float g[3] = {0, 0, 0};
-            if (!PhysicsWorld::SceneGravity(g)) return false;
-            *y = g[1];
-            return true;
-        };
-        auto cleanup = [st, dir, settingsFile](Ctx&) {
-            if (!st->Settings.empty()) {
-                WriteFile(settingsFile(), st->Settings);
-                ProjectSettings::Load();
-                PhysicsWorld::ApplySettings();
-                st->Settings.clear();
-            }
-            std::error_code ec;
-            fs::remove_all(dir(), ec);
-        };
-        Add("hotreload: settings.json gravity and a .physicmaterial edited on disk reach the running Play", {
-            FreshScene(), Wait(2),
-            Do("no leftover from an earlier run", cleanup),
-            Do("a Physic Material at friction 0.3, a slab using it", [st, writeMat](Ctx& c) {
-                if (!writeMat(0.3f)) Fail("couldn't write the .physicmaterial");
-                st->Slab = c.W.CreateEmptyEntity(glm::vec3(0, -0.5f, 0), glm::vec3(0), glm::vec3(10, 1, 10), "Hot Slab");
-                ColliderComponent col;
-                col.Kind = ColliderComponent::Shape::Box;
-                col.Material = "editor-smoke-scratch-hotload/Smoke Live.physicmaterial";
-                c.W.Registry.emplace<ColliderComponent>(st->Slab, col);
-                c.W.SyncActiveInHierarchy();
-                c.W.RebuildWorldTransformCache();
-            }),
-            WaitSeconds(1.0), // the watcher has seen the new file before Play
-            smoke_play::Tap(GLFW_KEY_F1, "F1"),
-            Until("in play", [](Ctx& c) { return X::InPlay(c.E); }, 300), Wait(5),
-            Expect("the slab plays at friction 0.3", [st](Ctx&) {
-                float sf = 0, df = 0;
-                if (!PhysicsWorld::ColliderFriction((unsigned)entt::to_integral(st->Slab), &sf, &df)) return std::string("no actor for the slab");
-                return std::fabs(df - 0.3f) < 1e-4f ? std::string() : "dynamic friction " + std::to_string(df);
-            }),
-            Do("settings.json: gravity -4.5, written from outside", [st, settingsFile](Ctx&) {
-                std::ifstream in(settingsFile(), std::ios::binary);
-                st->Settings.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-                nlohmann::json j = nlohmann::json::parse(st->Settings, nullptr, false);
-                if (!j.is_object()) { Fail("settings.json doesn't parse"); return; }
-                j["physics"]["gravity"] = {0.0, -4.5, 0.0};
-                if (!WriteFile(settingsFile(), j.dump(2) + "\n")) Fail("couldn't write settings.json");
-            }),
-            UntilSeconds("the running scene's gravity follows", [gravityY](Ctx&) {
-                float y = 0;
-                return gravityY(&y) && std::fabs(y + 4.5f) < 1e-4f;
-            }, 15),
-            Do("the .physicmaterial: friction 0.85, written from outside", [writeMat](Ctx&) {
-                if (!writeMat(0.85f)) Fail("couldn't rewrite the .physicmaterial");
-            }),
-            UntilSeconds("the slab's collider follows", [st](Ctx&) {
-                float sf = 0, df = 0;
-                return PhysicsWorld::ColliderFriction((unsigned)entt::to_integral(st->Slab), &sf, &df) &&
-                       std::fabs(df - 0.85f) < 1e-4f && std::fabs(sf - 0.85f) < 1e-4f;
-            }, 15),
-            smoke_play::Tap(GLFW_KEY_F1, "F1"),
-            Until("stopped", [](Ctx& c) { return !X::InPlay(c.E); }, 300), Wait(3),
-        }, cleanup);
-
     }
 
     // ------------------------------------------------------------------ Rebuild & Restart (fake build)

@@ -243,10 +243,9 @@ void LightSwitchTwoSwitchesOneCircuit() {
     CHECK(on(a) && on(b) && lit());
     LightSwitch::Update(w, eyeA, aimA, true); // bottom: off
     CHECK(!on(a) && !on(b) && !lit());
-    CHECK(LightSwitch::StartOnConflicts(w).empty());
 }
 
-// Switches on one circuit that disagree on Start On: StartOnConflicts names the circuit, Play start warns once, and
+// Switches on one circuit that disagree on Start On: Play start warns once (for that circuit only), and
 // the circuit (and every switch on it) starts as the first-found switch says.
 void LightSwitchStartOnDisagreement() {
     World w;
@@ -265,9 +264,6 @@ void LightSwitchStartOnDisagreement() {
     addSwitch("Den A", "Den", false);
     addSwitch("Den B", "Den", false); // agrees: no warning
     w.RebuildWorldTransformCache();
-
-    const std::vector<std::string> conflicts = LightSwitch::StartOnConflicts(w);
-    CHECK(conflicts.size() == 1 && conflicts[0] == "Hall");
 
     const auto lastSeq = [] { const auto& es = Log::Entries(); return es.empty() ? 0ull : es.back().Seq; };
     const auto warnings = [](unsigned long long after, const std::string& text) {
@@ -288,10 +284,6 @@ void LightSwitchStartOnDisagreement() {
     const unsigned long long after = lastSeq();
     LightSwitch::Update(w, glm::vec3(0.0f), glm::vec3(0, 0, -1), false);
     CHECK(warnings(after, "disagree on Start On") == 0);
-
-    // Made to agree: no conflict left.
-    w.Registry.get<LightSwitchComponent>(h2).StartOn = true;
-    CHECK(LightSwitch::StartOnConflicts(w).empty());
 }
 // The circuits taking their Start On state (first Update of a Play start) retakes every reflection probe once: the captures
 // made before it saw the authored lighting (fittings unlit), so the bathroom mirrors' cubes were dark. Later frames don't.

@@ -128,30 +128,6 @@ float Srgb8ToLinear(uint8_t v) {
     return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
 }
 
-GeneratedDecalMaps::Images BloodSet(const uint8_t* norm, const uint8_t* mask, int w, int h) {
-    GeneratedDecalMaps::Images im;
-    im.Width = w;
-    im.Height = h;
-    const size_t n = (size_t)w * (size_t)h;
-    im.Albedo.resize(n * 4);
-    im.Normal.resize(n * 4);
-    im.Aux.resize(n);
-    for (size_t i = 0; i < n; ++i) {
-        const float coverage = Clamp01(norm[i * 4 + 3] / 255.0f * 2.0f);
-        const float reveal = mask[i * 4 + 0] / 255.0f, thick = mask[i * 4 + 2] / 255.0f;
-        // At no cutout: the pooled core, as the old blood decal pass shaded it.
-        const float core = Clamp01(reveal * 5.0f) * coverage * thick;
-        const uint8_t shade = LinearToSrgb8(Mix(1.0f, 0.6f, core));
-        im.Albedo[i * 4 + 0] = im.Albedo[i * 4 + 1] = im.Albedo[i * 4 + 2] = shade;
-        // The pack's own alpha, not the coverage: the x2 gain is applied after filtering (RuntimeDecal::CoverGain),
-        // as the old pass did, or thin streaks thin out further at every mip.
-        im.Albedo[i * 4 + 3] = norm[i * 4 + 3];
-        PutNormal(im.Normal, i, norm[i * 4 + 0], norm[i * 4 + 1]);
-        im.Aux[i] = mask[i * 4 + 0];
-    }
-    return im;
-}
-
 GeneratedDecalMaps::Images KnifeLayer(const uint8_t* rgba, const uint8_t* rg, int size, int cols, int rows, KnifeMode mode) {
     GeneratedDecalMaps::Images im;
     im.Width = im.Height = size;

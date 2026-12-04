@@ -1,11 +1,9 @@
 #pragma once
 
-#include <functional>
 #include <string>
 
 class AssetLibrary;
 class Camera;
-class ClusterGrid;
 class EditorLayer;
 class World;
 
@@ -19,19 +17,10 @@ void ProjectSync(EditorLayer& editor, World& world, AssetLibrary& assets);
 void MaterialPreviews(World& world);
 // smoke_prefab*: a Prefab Mode round trip - a child added in the prefab reaches both placed instances.
 void PrefabMode(EditorLayer& editor, World& world, AssetLibrary& assets);
-// smoke_glass*: the opt-in Glass editor theme end to end - switched on (all three Glass panels, the
-// frosted viewport HUDs and their compute blur, a toast and a snap ring), then off again, after
-// which its animation state must hold no memory. Called every frame of the scene; acts on a few.
-void GlassTheme(EditorLayer& editor, World& world, int frame);
-// smoke_decals_stress*: the full 4096-decal budget on one wall - two frames of a still view bin identically, every
-// cluster matches the CPU copy of the cull test (top-most 256 when clamped), and the clamped clusters are counted.
-// Called on two consecutive frames; checks on the second.
-void DecalStress(const ClusterGrid& grid, int visible, int frame);
 
-// Run once on every scene right after it loads (a smoke_min* one gets the triangle raycast and joint copy checks too): the
-// undo snapshot round-trip and the shared model data. `memSnapshot` writes a TARTARUS_MEM_REPORT snapshot (a no-op without one).
-void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path,
-                 const std::function<void(const std::string&)>& memSnapshot);
+// Run once on every scene right after it loads (a smoke_min* one gets the triangle raycast check too): the undo
+// snapshot round-trip and the shared model data.
+void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path);
 // smoke_play*: what a Play cycle left behind, printed at its end - the bodies, animations, the camera Play ran through,
 // the filtered physics queries (and a deactivated collider leaving the PhysX scene), animators and particles.
 void PlayProbe(World& world, const Camera& playCamera, bool playUsesPlayer);

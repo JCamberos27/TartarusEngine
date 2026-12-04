@@ -3,8 +3,6 @@
 #include <cstdint>
 #include <cstddef>
 
-struct EditorMotionHooks; // EditorMotionHooks.h
-
 // The editor host owns ImGui, the renderer, scene data, undo history, and window lifetime.
 // Reloadable editor modules describe their UI through this deliberately small callback surface.
 // That keeps an in-flight scene safe when a DLL is replaced.
@@ -49,9 +47,7 @@ struct EditorMotionHooks; // EditorMotionHooks.h
 //   13 - Asset Browser sort + refresh (#236 G): Get/SetAssetSort (packed mode*2+desc),
 //        RefreshAssetBrowser, GetAssetRefreshFlash. Also Console (#236 A5): EditorConsoleState
 //        gains Collapse / ClearOnPlay / ErrorPause.
-//   14 - Measure / ruler tool + Duplicate Array (#236 R2): Get/SetMeasureTool,
-//        RequestDuplicateArray for the toolbar buttons. Plus Get/ToggleInspectorLock so the
-//        Inspector's padlock can move into its title bar.
+//   14 - Get/ToggleInspectorLock so the Inspector's padlock can move into its title bar.
 //   15 - History HUD (frame only): the module owns the pinned bottom-right transparent HUD
 //        window, its position + height-ceiling math and the contrast-adaptive text tint.
 //        GetHistoryHudFrame (draw? + viewport rect + UI scale + row count), DrawHistoryListBody
@@ -153,24 +149,9 @@ struct EditorMotionHooks; // EditorMotionHooks.h
 //        GetSceneTitle (no module code called them).
 //   46 - LogGetEntrySeq: an entry's stable sequence number. The Console keys its selection and new-
 //        error flash on it, since the log trims old entries and shifts every index.
-constexpr std::uint32_t kEditorModuleAPIVersion = 46;
-
-// Editor Enhancers / vFolders (API v40): how one Asset Browser folder looks. POD - crosses the
-// module boundary. Glyphs are UTF-8 Font Awesome characters (at most 4 bytes + NUL).
-struct EditorFolderVisual {
-    char     Icon[8] = {};      // "" = the plain folder glyph
-    unsigned Color = 0;         // IM_COL32-packed; 0 = no colour
-    char     Mini[4][8] = {};   // content minimap: the most numerous kinds' glyphs
-    int      MiniCount = 0;
-    int      Total = 0;         // assets directly inside
-};
-// GetFolderTreeFlags bits.
-constexpr unsigned kFolderTreeLines   = 1u << 0;
-constexpr unsigned kFolderTreeMinimap = 1u << 1;
-constexpr unsigned kFolderTreeStyles  = 1u << 2; // icons + colours
-constexpr unsigned kFolderTreeWash    = 1u << 3; // colour also washes the row background
-constexpr unsigned kFolderTreeZebra   = 1u << 4;
-constexpr unsigned kFolderTreeMinimal = 1u << 5; // no glyph unless the folder has a custom icon
+//   47 - Purge: the Enhancer (v39, v40), Glass motion (v41) and UI sound (v42, v43) callbacks and
+//        EditorFolderVisual removed with the features.
+constexpr std::uint32_t kEditorModuleAPIVersion = 47;
 
 // Asset Browser Details-view column widths (API v26), in unscaled px (the caller applies UI
 // scale). Name gets whatever's left of the row after these three.
@@ -180,11 +161,10 @@ constexpr float kAssetDetailsModifiedColW = 150.0f;
 
 // Hierarchy type-filter chip bits (API v25). Passed to Get/SetHierarchyTypeFilter as a bitmask;
 // 0 means "no filter" (every kind shown). Mirrors the priority used by the per-row kind badge
-// (mesh > light > camera > empty) but as independent bits so a chip toggles regardless of which
+// (mesh > light > empty) but as independent bits so a chip toggles regardless of which
 // kind a row's badge happens to show.
 constexpr int kHierarchyFilterMesh   = 1 << 0;
 constexpr int kHierarchyFilterLight  = 1 << 1;
-constexpr int kHierarchyFilterCamera = 1 << 2;
 constexpr int kHierarchyFilterOther  = 1 << 3;
 
 // ImGui's own allocator signatures, spelled out here so this header stays free of <imgui.h>
@@ -473,7 +453,6 @@ struct EditorModuleHostAPI {
     // Search scope: false = current folder + subfolders; true = whole project.
     bool (*GetAssetSearchGlobal)() = nullptr;  void (*SetAssetSearchGlobal)(bool on) = nullptr;
     // Favourites-only grid filter (the toolbar star toggle).
-    bool (*GetAssetFavoritesOnly)() = nullptr; void (*SetAssetFavoritesOnly)(bool on) = nullptr;
 
     // Renders the click-to-jump list into the module's window, between its heading Separator and
     // its End: every undo-stack row, the highlighted "Current" marker, every redo-stack row, and
@@ -535,36 +514,6 @@ struct EditorModuleHostAPI {
 
     // --- Editor UI pass (API v38) ---
     void (*DrawEditMenuBody)() = nullptr;
-
-    // --- Editor Enhancers / vHierarchy (API v39) ---
-    // Draws the nav row (scene selector, Back/Forward, bookmark chips) into the current window at
-    // the cursor; host-side because the chips resolve entities by scene GUID + Order.
-    void (*DrawHierarchyNavBar)() = nullptr;
-
-    // --- Editor Enhancers / vFolders (API v40) ---
-    bool (*GetFolderVisual)(const char* path, EditorFolderVisual* out) = nullptr;
-    unsigned (*GetFolderTreeFlags)() = nullptr;
-    // The folder tree's right-click menu body (style, bookmark, rule), drawn inside the module's popup.
-    void (*DrawFolderContextMenuBody)(const char* path) = nullptr;
-    // The tree reports the folder under the mouse each frame ("" = none) for the E / Shift+E /
-    // Ctrl+Shift+E hover keys, which the host applies after the module has drawn.
-    void (*SetHoveredAssetFolder)(const char* path) = nullptr;
-    // Folder bookmark chips, under the toolbar. Draws nothing when there are none and nothing is
-    // being dragged.
-    void (*DrawFolderNavBar)() = nullptr;
-
-    // --- Glass Motion round 2 (API v41) ---
-    // The host's motion table. A function (not a data pointer) so every slot after Version stays a
-    // function pointer, which CountUnassignedHostSlots relies on.
-    const EditorMotionHooks* (*GetMotionHooks)() = nullptr;
-
-    // --- Editor UI sounds (API v42) ---
-    // EditorSound::Play: `event` is an EditorSoundEvents::Event, screenX01 where the control is across the window (< 0 = centred).
-    void (*PlayUISound)(int event, float screenX01) = nullptr;
-
-    // --- Editor UI sounds, presses (API v43) ---
-    // EditorSound::NotePress: the ImGui item id of a primitive that just sounded its press.
-    void (*NoteUIPress)(unsigned itemId) = nullptr;
 
     // --- Log entry identity (API v46) ---
     // The entry's sequence number: unique and rising, unlike its index, which the log's trim shifts.

@@ -24,7 +24,6 @@ class Shader;
 // matrix or screen size changes (expensive operation: 8,064 froxel AABBs + glMemoryBarrier).
 // The cull pass (light binning) runs every frame regardless, since lights move. We cache the
 // last (proj, screenW, screenH, nearZ, farZ) and skip the build dispatch when unchanged.
-struct ClusterDecalSnapshot; // ClusterDecalSnapshot.h
 
 class ClusterGrid {
 public:
@@ -82,9 +81,6 @@ public:
     // culls whose tagged readback has landed (a frame or two late), ORed over the projections in use
     // (the world view and the view model's).
     unsigned DecalOverflow() const;
-    // How many clusters were clamped to Decals::MAX_PER_CLUSTER, the most of any projection in use;
-    // `buildSlot` >= 0 asks for one projection's (ClusterDecalSnapshot::BuildSlot).
-    unsigned DecalOverflowClusters(int buildSlot = -1) const;
 
     // True if the global index list (binding 4) would have overflowed its GLOBAL_INDEX_CAPACITY
     // during a recent Cull() — i.e. at least one cluster's reserved block was truncated and some
@@ -103,7 +99,6 @@ public:
     void WarmUp() { EnsureCreated(); }
 
 private:
-    friend bool ReadClusterDecalSnapshot(const ClusterGrid& grid, ClusterDecalSnapshot& out); // tests only
     void EnsureCreated();
     void ReadDecalOverflow() const;
     // binding 2. #160: one AABB set per recently-used projection. With a single set, the Scene and
@@ -154,8 +149,6 @@ private:
     mutable int m_DecalReadbackHead = 0;  // oldest pending
     mutable int m_DecalReadbackCount = 0; // pending
     mutable unsigned m_DecalOverflowBySlot[kBuildSlots] = {};
-    int m_LastDecalSlot = -1;
-    int m_LastDecalCount = 0;
 
     // Cached projection state for build-pass optimization (#205), one per AABB slot (#160)
     struct BuildKey {

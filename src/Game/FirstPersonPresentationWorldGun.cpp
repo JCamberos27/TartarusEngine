@@ -7,7 +7,6 @@
 #include "WeaponPrefab.h"
 
 #include "AnimationSystem.h"
-#include "Audio/WeaponAudio.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
 #include "Camera.h"
@@ -55,12 +54,6 @@ bool FirstPersonPresentation::ArmsNodeInView(const std::string& node, glm::vec3&
     glm::mat4 m(1.0f);
     if (!m_ArmsModel || !m_ArmsModel->NodeTransform(node, m)) return false;
     out = glm::vec3(m_View * m_ArmsWorld * m[3]);
-    return true;
-}
-bool FirstPersonPresentation::WeaponNodeInView(const std::string& node, glm::vec3& out) const {
-    glm::mat4 m(1.0f);
-    if (!m_WeaponModel || !m_WeaponModel->NodeTransform(node, m)) return false;
-    out = glm::vec3(m_View * m_WeaponWorld * m[3]);
     return true;
 }
 bool FirstPersonPresentation::StockWorld(glm::vec3& butt, glm::vec3& forward) const {
@@ -154,38 +147,6 @@ glm::mat4 FirstPersonPresentation::WorldRigCorrection() const {
     const glm::mat4 trail = glm::translate(glm::mat4(1.0f), p.WorldBodyPosition * w + gun) * glm::mat4_cast(turn) *
                             glm::translate(glm::mat4(1.0f), -gun);
     return WorldBobCorrection() * bobbed * trail * m_View;
-}
-bool FirstPersonPresentation::WorldGunInput(FirstPersonWorldGunInput& out) const {
-    if (!m_Equipped) return false;
-    glm::vec3 butt, forward;
-    if (!StockWorld(butt, forward)) return false;
-    const FirstPersonStockLockSettings& sl = m_Set.StockLock;
-    const float x = sl.Enabled ? m_StockLockWeight : 0.0f;
-    out.ButtWorld = butt;
-    out.ForwardWorld = forward;
-    // Looking steeply down the pocket lets go (all of it by Release End). Whenever the butt isn't in the pocket - let go,
-    // in a reload / inspect / melee, or a weapon with no pocket lock - the gun keeps off the torso instead.
-    float held = 1.0f;
-    if (sl.ReleaseStart > sl.ReleaseEnd) {
-        const float r = std::clamp((m_LookPitch - sl.ReleaseEnd) / (sl.ReleaseStart - sl.ReleaseEnd), 0.0f, 1.0f);
-        held = r * r * (3.0f - 2.0f * r);
-    }
-    out.Shouldered = x * x * (3.0f - 2.0f * x) * held; // eased in and out
-    out.TorsoKeepOut = 1.0f - out.Shouldered;
-    // The cheek weld is for the sights: at the hip the head stays as the clips have it, so a reload or an inspect
-    // starting and ending (states the pocket lock lets go in) no longer nods it 25 degrees each way.
-    const float z = std::clamp(m_Zoom, 0.0f, 1.0f);
-    out.CheekWeld = (sl.Enabled ? z * z * (3.0f - 2.0f * z) : 0.0f) * held;
-    // A reload, inspect, mag check or melee from the hip: the world body keeps the gun level with its chest (see ArmsLateUpdate).
-    out.Action = HasTag("Reload") || HasTag("Busy") ? 1.0f - z * z * (3.0f - 2.0f * z) : 0.0f;
-    out.Pocket = sl.Pocket;
-    out.MaxShift = sl.MaxShift;
-    out.HeadTiltDegrees = sl.HeadTilt;
-    out.NeckRadius = sl.NeckRadius;
-    out.HeadRadius = sl.HeadRadius;
-    out.GunLength = sl.GunLength;
-    out.MeshClearance = sl.MeshClearance;
-    return true;
 }
 void FirstPersonPresentation::PlaceWorldWeapon(World& world, bool split, const glm::mat4& worldFromFirstPerson,
                                                const glm::mat4* holdingHand) {
@@ -462,13 +423,6 @@ bool FirstPersonPresentation::ClipHandInWeapon(glm::mat4& out) const {
     out = glm::inverse(gunOnSocket) * glm::inverse(socket) * hand;
     return true;
 }
-bool FirstPersonPresentation::CarriedHeld(std::vector<float>& held, float* heldGap) const {
-    thread_local std::vector<glm::mat4> bones;
-    held.clear();
-    if (heldGap) *heldGap = -1.0f;
-    return CarriedBonePoses(bones) && CarriedHeldFrom(bones, held, heldGap);
-}
-
 bool FirstPersonPresentation::CarriedHeldFrom(const std::vector<glm::mat4>& bones, std::vector<float>& held, float* heldGap) const {
     held.clear();
     if (heldGap) *heldGap = -1.0f;

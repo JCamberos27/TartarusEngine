@@ -1,9 +1,7 @@
 #include "Tests/PerfBench.h"
 
 #include "Core/Env.h"
-#include "AssetCost.h"
 #include "ShadowFrame.h"
-#include "SamplingProfiler.h"
 #include "Texture.h"
 #include "Model.h"
 #include "TimeService.h"
@@ -181,20 +179,14 @@ const PerfBench::Pacing& PerfBench::Paced() {
 }
 
 PerfBench::PerfBench()
-    : m_Warmup(std::max(0, Env::Int(Env::Var::PerfWarmup, 100))), m_LastFrameEnd(std::chrono::steady_clock::now()) {
-    // The asset cost table wants every load, the first scene's own included (TakeFrameMs only turns the log on at
-    // the first frame, after that load).
-    if (AssetCost::Enabled()) FrameLoads::Enable(true);
-}
+    : m_Warmup(std::max(0, Env::Int(Env::Var::PerfWarmup, 100))), m_LastFrameEnd(std::chrono::steady_clock::now()) {}
 
 double PerfBench::TakeFrameMs() {
     const auto now = std::chrono::steady_clock::now();
     const double frameMs = std::chrono::duration<double, std::milli>(now - m_LastFrameEnd).count();
     m_LastFrameEnd = now;
-    SamplingProfiler::EndFrame(frameMs);
     if (!FrameLoads::Enabled()) FrameLoads::Enable(true); // only --perf-bench calls this: the log is off otherwise
     FrameLoads::Take(m_Loads);
-    if (AssetCost::Enabled()) AssetCost::NoteLoads(m_Loads);
     Model::SetSkinStatsEnabled(true); // G5-0: counted from here on (the first frame's take is empty)
     const Model::SkinFrameStats k = Model::TakeSkinFrameStats();
     m_SkinFrame = {1, (double)k.Listed, (double)k.Dispatched, (double)k.Idle, (double)k.Fallback, (double)k.Unseen, (double)k.DispatchedVertices,
@@ -464,8 +456,7 @@ void PerfBench::PrintScopeTable() {
     }
 }
 
-void PerfBench::ReportPhase(const std::string& sceneFile, const char* mode, int draws, int tris, int width, int height,
-                            bool perfSample) {
+void PerfBench::ReportPhase(const std::string& sceneFile, const char* mode, int draws, int tris, int width, int height) {
     std::printf("[PerfBench] %s (%s)  frames=%d  avg=%.3f ms (%.1f fps)  worst=%.3f ms  draws=%d tris=%d  window=%dx%d\n",
                 sceneFile.c_str(), mode, m_Frame.N, m_Frame.N ? m_Frame.Sum / m_Frame.N : 0.0,
                 m_Frame.Sum > 0.0 ? 1000.0 * m_Frame.N / m_Frame.Sum : 0.0,
@@ -481,7 +472,5 @@ void PerfBench::ReportPhase(const std::string& sceneFile, const char* mode, int 
     ReportHitches(sceneFile, mode);
     ReportSkin(mode);
     std::fflush(stdout);
-    if (perfSample) SamplingProfiler::Report(mode, 60);
-    if (AssetCost::Enabled()) AssetCost::WritePhase(sceneFile, mode);
     m_Cpu.clear(); m_Gpu.clear(); m_Frame = {}; m_Skin = {};
 }

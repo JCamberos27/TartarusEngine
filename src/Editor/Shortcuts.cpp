@@ -2,8 +2,6 @@
 #include <map>
 #include <string_view>
 
-#include "EditorPanels.h"
-#include "EditorSound.h"
 #include "Log.h"
 #include "Core/Paths.h"
 #include "AtomicFile.h"
@@ -11,7 +9,6 @@
 
 #include <json.hpp>
 #include <GLFW/glfw3.h>
-#include <imgui_internal.h> // GImGui->NavWindow: ShortcutInvalid only over the main panels
 
 #include <algorithm>
 #include <filesystem>
@@ -111,15 +108,7 @@ bool ChordFires(const Chord& c, const ImGuiIO& io) {
 // scope: both Global, or the same panel context. A Global binding paired with a panel-scoped
 // one on the same key is the intended "panel wins while focused" override (Ctrl+D = duplicate
 // entity globally / duplicate asset in the Project panel), not a conflict.
-//
-// A panel's hover context and its focus context DO overlap: with the Hierarchy focused and the
-// mouse over it, both bits are set in the same frame, so the same chord in both would double-fire.
-bool SameConflictScope(std::uint32_t a, std::uint32_t b) {
-    if (a == b) return true;
-    auto pair = [&](std::uint32_t x, std::uint32_t y) { return (a == x && b == y) || (a == y && b == x); };
-    return pair(Ctx_Hierarchy, Ctx_HierarchyHover) || pair(Ctx_Project, Ctx_ProjectHover) ||
-           pair(Ctx_Inspector, Ctx_InspectorHover);
-}
+bool SameConflictScope(std::uint32_t a, std::uint32_t b) { return a == b; }
 
 // Id -> table index. std::less<> finds by string_view: the per-frame queries (the F-row's twenty-odd) don't
 // build a std::string each (an id over 15 characters would allocate).
@@ -163,7 +152,6 @@ void BuildDefaultTable() {
 
     // --- Edit (Global) ---
     Register("edit.duplicate",       "Duplicate (in place)",  Ctx_Global, Ck(ImGuiKey_D));
-    Register("edit.duplicateArray",  "Duplicate Array\xE2\x80\xA6", Ctx_Global, CSk(ImGuiKey_D));
     Register("edit.selectAll",       "Select All",            Ctx_Global, Ck(ImGuiKey_A));
     Register("edit.deselectAll",     "Deselect All",          Ctx_Global, CSk(ImGuiKey_A));
     Register("edit.invertSelection", "Invert Selection",      Ctx_Global, Ck(ImGuiKey_I));
@@ -178,7 +166,6 @@ void BuildDefaultTable() {
     // --- GameObject (Global) ---
     Register("gameobject.createEmptyChild", "Create Empty Child",   Ctx_Global, CSk(ImGuiKey_N));
     Register("gameobject.toggleActive",     "Toggle Active State",  Ctx_Global, ASk(ImGuiKey_A));
-    Register("camera.alignToView",          "Align Camera to View", Ctx_Global, CSk(ImGuiKey_F));
 
     // --- Viewport tools + framing (Viewport) ---
     Register("gameobject.quickAdd",     "Quick Create (at cursor)",  Ctx_Viewport, Sk(ImGuiKey_A));
@@ -191,11 +178,6 @@ void BuildDefaultTable() {
     Register("tools.scale",             "Tool: Scale",               Ctx_Viewport, K(ImGuiKey_R));
     Register("tools.rect",              "Tool: Rect",                Ctx_Viewport, K(ImGuiKey_T));
     Register("tools.transform",         "Tool: Combined Transform",  Ctx_Viewport, K(ImGuiKey_Y));
-    // Phase 3 item 7 (audit #5) — "it currently ships unbound" was the audit's exact complaint;
-    // M was free (not used by any other viewport/global shortcut).
-    Register("tools.measure",           "Tool: Measure / Ruler",     Ctx_Viewport, K(ImGuiKey_M));
-    Register("tools.decalPlace",        "Tool: Place Decal",         Ctx_Viewport, K(ImGuiKey_P));
-    Register("tools.decalBrush",        "Tool: Decal Brush",         Ctx_Viewport, K(ImGuiKey_B));
     // View presets. The number row and the numpad are interchangeable (see DigitSibling); Ctrl
     // picks the opposite face. In Unity those opposite faces are their own rebindable
     // shortcuts, so they get their own rows rather than a hard-coded Ctrl read.
@@ -226,56 +208,10 @@ void BuildDefaultTable() {
     // --- Panel toggles beyond the existing focus row (Global) — Console/Statistics/History,
     // the Lighting panel, and Project Settings were all reachable only by mouse. ---
     Register("console.toggle",   "Toggle Console",         Ctx_Global, CSk(ImGuiKey_C));
-    // Alt+Shift+T, not Ctrl+Shift+T: that one is "reopen closed tab" (vTabs), the chord every
-    // browser and IDE trains. An existing shortcuts.json override of stats.toggle still wins.
     Register("stats.toggle",     "Toggle Statistics",      Ctx_Global, ASk(ImGuiKey_T));
     Register("history.toggle",   "Toggle History",         Ctx_Global, CSk(ImGuiKey_H));
     Register("lighting.toggle",  "Toggle Lighting Panel",  Ctx_Global, CSk(ImGuiKey_L));
     Register("project.settings", "Open Project Settings",  Ctx_Global, CSk(ImGuiKey_P));
-    Register("build.settings",   "Open Build Settings",    Ctx_Global, CSk(ImGuiKey_B)); // #174
-    Register("build.run",        "Build and Run",          Ctx_Global, Ck(ImGuiKey_B));
-
-    // --- Editor Enhancers / vHierarchy hover keys (Ctx_HierarchyHover) — act on the row under the
-    // mouse, or on the whole selection when that row is part of it. Bare letters are safe here:
-    // the dispatcher withholds Ctx_Viewport while the mouse is over the Hierarchy, and the panel's
-    // type-to-select skips a frame in which one of these acted.
-    Register("hierarchy.hover.expand",      "Expand / Collapse Row",          Ctx_HierarchyHover, K(ImGuiKey_E));
-    Register("hierarchy.hover.isolate",     "Isolate Row (collapse others)",  Ctx_HierarchyHover, Sk(ImGuiKey_E));
-    Register("hierarchy.hover.collapseAll", "Collapse Everything",            Ctx_HierarchyHover, CSk(ImGuiKey_E));
-    Register("hierarchy.hover.toggleActive","Toggle Active",                  Ctx_HierarchyHover, K(ImGuiKey_A));
-    Register("hierarchy.hover.focus",       "Frame in Scene View",            Ctx_HierarchyHover, K(ImGuiKey_F));
-    Register("hierarchy.hover.delete",      "Delete",                         Ctx_HierarchyHover, K(ImGuiKey_X));
-    Register("hierarchy.hover.defaultParent","Toggle Default Parent",         Ctx_HierarchyHover, K(ImGuiKey_D));
-
-    // --- Editor Enhancers / vFolders hover keys (Ctx_ProjectHover) — the folder under the mouse
-    // in the tree or the grid.
-    Register("project.hover.expand",      "Expand / Collapse Folder",          Ctx_ProjectHover, K(ImGuiKey_E));
-    Register("project.hover.isolate",     "Isolate Folder (collapse others)",  Ctx_ProjectHover, Sk(ImGuiKey_E));
-    Register("project.hover.collapseAll", "Collapse All Folders",              Ctx_ProjectHover, CSk(ImGuiKey_E));
-
-    // --- Editor Enhancers / vInspector hover keys (Ctx_InspectorHover) — the component section
-    // under the mouse.
-    Register("inspector.hover.collapseAll",   "Collapse / Expand All Components", Ctx_InspectorHover, CSk(ImGuiKey_E));
-    Register("inspector.hover.isolate",       "Isolate Component (collapse others)", Ctx_InspectorHover, Sk(ImGuiKey_E));
-    Register("inspector.hover.toggleEnabled", "Toggle Component Enabled",         Ctx_InspectorHover, K(ImGuiKey_A));
-    Register("inspector.hover.remove",        "Remove Component",                 Ctx_InspectorHover, K(ImGuiKey_X));
-
-    // --- Editor Enhancers / vTabs — the strip of the panel under the mouse. Ctrl+Shift+T was
-    // freed for "reopen closed tab" by moving Toggle Statistics to Alt+Shift+T.
-    Register("inspector.tabs.new",    "Pin Inspector Tab",          Ctx_InspectorHover, Ck(ImGuiKey_T));
-    Register("inspector.tabs.close",  "Close Inspector Tab",        Ctx_InspectorHover, Ck(ImGuiKey_W));
-    Register("inspector.tabs.reopen", "Reopen Closed Inspector Tab", Ctx_InspectorHover, CSk(ImGuiKey_T));
-    Register("project.tabs.new",      "New Asset Browser Tab",      Ctx_ProjectHover, Ck(ImGuiKey_T));
-    Register("project.tabs.close",    "Close Asset Browser Tab",    Ctx_ProjectHover, Ck(ImGuiKey_W));
-    Register("project.tabs.reopen",   "Reopen Closed Asset Browser Tab", Ctx_ProjectHover, CSk(ImGuiKey_T));
-
-    // --- Editor Enhancers / vFavorites. Holding Alt over the Asset Browser also shows the
-    // overlay (a setting, not a binding); while it is up, every other shortcut is suppressed.
-    Register("favorites.toggle",       "Favorites: Keep Open / Close",   Ctx_Global, CAk(ImGuiKey_F));
-    Register("favorites.addSelection", "Favorites: Add the Selection",   Ctx_Global, CAk(ImGuiKey_B));
-
-    // --- Editor Enhancers / vRuler - a held binding (Shortcuts::Held), over the Scene view.
-    Register("viewport.ruler", "Ruler (hold)", Ctx_Viewport, Sk(ImGuiKey_R));
 
     // --- Asset Browser (Ctx_Project) — only while the panel has focus, so F / Ctrl+D don't
     // collide with the scene-selection bindings. ---
@@ -299,37 +235,14 @@ void BuildDefaultTable() {
     Register("play.timeScale",    "Time Scale: Next (1x, 1/2, 1/4, 1/10)", Ctx_App, Ck(ImGuiKey_F2));
     Register("play.step",         "Step One Frame",          Ctx_App, K(ImGuiKey_F3));
     Register("play.maximize",     "Maximize / Restore Game", Ctx_App, K(ImGuiKey_F4));
-    // The F-row (FKeyRow.h): F1-F4 play (Ctrl+F2 the time scale), F5-F6 cycle views everywhere (Ctrl resets to off), F7 your
-    // clothes and look, F11-F12 spawn in Play, F10 the animation debug. Shift steps back / picks the next
-    // variant. The keys these replaced keep their actions with no default key.
-    Register("fkey.drawMode",     "F-Row: Next Draw Mode",        Ctx_App, K(ImGuiKey_F5));
-    Register("fkey.drawModeBack", "F-Row: Previous Draw Mode",    Ctx_App, Sk(ImGuiKey_F5));
-    Register("fkey.overlay",      "F-Row: Next Debug Overlay",    Ctx_App, K(ImGuiKey_F6));
-    Register("fkey.overlayBack",  "F-Row: Previous Debug Overlay", Ctx_App, Sk(ImGuiKey_F6));
-    Register("fkey.drawModeOff",  "F-Row: Draw Mode Off (Shaded)", Ctx_App, Ck(ImGuiKey_F5));
-    Register("fkey.overlayOff",   "F-Row: Debug Overlay Off",     Ctx_App, Ck(ImGuiKey_F6));
-    Register("fkey.outfit",       "F-Row: New Random Outfit",     Ctx_App, K(ImGuiKey_F7));
-    Register("fkey.look",         "F-Row: Next Look (Body + Race)", Ctx_App, Sk(ImGuiKey_F7));
-    Register("fkey.outfitStyle",  "F-Row: Next Outfit Style",     Ctx_App, Ck(ImGuiKey_F7));
-    Register("fkey.lookBack",     "F-Row: Previous Look",         Ctx_App, Chord{});
-    Register("fkey.postFx",       "Post FX On / Off",             Ctx_App, Chord{});
+    // F11-F12 spawn in Play (DevSpawner); Shift picks the next variant.
     Register("fkey.spawnItem",    "F-Row: Drop Item",             Ctx_App, K(ImGuiKey_F11));
     Register("fkey.nextItem",     "F-Row: Next Item",             Ctx_App, Sk(ImGuiKey_F11));
     Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
     Register("view.screenshot",   "Screenshot Game View",         Ctx_App, Ck(ImGuiKey_F12));
-    Register("anim.overlay",      "Animation Debug Overlay",      Ctx_App, K(ImGuiKey_F10));
-    Register("anim.camera",       "Animation Debug: Next Camera", Ctx_App, Sk(ImGuiKey_F10));
-    // Paused, with the overlay on: step through the recording (held, they repeat).
-    Register("anim.back",         "Animation Debug: Frame Back",       Ctx_App, K(ImGuiKey_LeftArrow));
-    Register("anim.forward",      "Animation Debug: Frame Forward",    Ctx_App, K(ImGuiKey_RightArrow));
-    Register("anim.back10",       "Animation Debug: 10 Frames Back",   Ctx_App, Sk(ImGuiKey_LeftArrow));
-    Register("anim.forward10",    "Animation Debug: 10 Frames Forward", Ctx_App, Sk(ImGuiKey_RightArrow));
-    Register("anim.oldest",       "Animation Debug: Oldest Frame",     Ctx_App, K(ImGuiKey_Home));
-    Register("anim.newest",       "Animation Debug: Newest Frame",     Ctx_App, K(ImGuiKey_End));
     // Moved off the F-row: no default key, still in their menus and rebindable.
     Register("window.fullscreen", "Toggle Window Fullscreen",     Ctx_App, Chord{});
     Register("physics.panel",     "Toggle Physics Debug Panel",   Ctx_App, Chord{});
-    Register("dev.bloodLab",      "Toggle Blood Lab (Play)",      Ctx_App, Chord{});
 }
 
 // --- key <-> name (small, covers everything the table + json can hold) --------------------
@@ -505,44 +418,6 @@ void Save() {
         Log::Warn(std::string("Shortcuts: could not write '") + Path() + "'");
 }
 
-namespace {
-// ShortcutInvalid: Ctrl or Alt (not both: that is AltGr on many layouts) + a letter or digit that no shortcut took this
-// frame. Deliberately narrow, since a wrong "nothing here" is worse than a missing one: only with a main panel focused
-// (the Script IDE, the Animator and floating windows have their own hard-wired keys), no mouse button or widget held, one
-// key down, and never a chord bound to anything in any context (Ctrl+R outside the Asset Browser is still "something").
-void PlayIfInvalidChord(const ImGuiIO& io) {
-    if (io.KeyCtrl == io.KeyAlt || io.KeySuper) return;
-    if (ImGui::IsAnyMouseDown() || ImGui::IsAnyItemActive()) return;
-    ImGuiWindow* nav = GImGui->NavWindow ? GImGui->NavWindow->RootWindow : nullptr;
-    if (nav) {
-        static const char* const kPanels[] = {EditorPanels::Scene, EditorPanels::Game, EditorPanels::Hierarchy,
-            EditorPanels::Inspector, EditorPanels::Assets, EditorPanels::Console, EditorPanels::GlassHierarchy,
-            EditorPanels::GlassInspector, EditorPanels::GlassAssets, "##DockHost", "##Toolbar"};
-        bool known = false;
-        for (const char* name : kPanels) known |= nav == ImGui::FindWindowByName(name);
-        if (!known) return;
-    }
-    ImGuiKey pressed = ImGuiKey_None;
-    auto scan = [&](int first, int last) {
-        for (int k = first; k <= last; ++k) {
-            if (!ImGui::IsKeyPressed((ImGuiKey)k, false)) continue;
-            if (pressed != ImGuiKey_None) return false; // two at once: a roll, not a chord
-            pressed = (ImGuiKey)k;
-        }
-        return true;
-    };
-    if (!scan(ImGuiKey_A, ImGuiKey_Z) || !scan(ImGuiKey_0, ImGuiKey_9) || pressed == ImGuiKey_None) return;
-    if (io.KeyCtrl && io.KeyShift && pressed == ImGuiKey_Z) return; // the hard-wired second Redo (EditorLayer)
-    if (io.KeyAlt && pressed >= ImGuiKey_0 && pressed <= ImGuiKey_9) return; // vFavorites' Alt overlay pages by digit
-    for (const auto& s : g_Table) {
-        const Chord& c = s.Current;
-        if ((c.Key == pressed || DigitSibling(c.Key) == pressed) && ModsMatch(io, c.Ctrl, c.Shift, c.Alt, c.Super)) return;
-        if (c.HasPrefix() && c.PrefixKey == pressed && ModsMatch(io, c.PrefixCtrl, c.PrefixShift, c.PrefixAlt, false)) return;
-    }
-    EditorSound::Play(EditorSound::Event::ShortcutInvalid);
-}
-} // namespace
-
 void BeginFrame(std::uint32_t contextMask) {
     ++g_Frame;
     g_ContextMask = contextMask;
@@ -588,8 +463,6 @@ void BeginFrame(std::uint32_t contextMask) {
             }
         }
     }
-    // contextMask != 0 here: the keyboard is the shortcuts' (no text field, no game input, no popup).
-    if (!anyFired && !g_PrefixActive) PlayIfInvalidChord(io);
 }
 
 bool Triggered(const char* id) {

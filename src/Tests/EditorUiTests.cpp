@@ -1,17 +1,16 @@
-// --editor-tests: end-to-end UI tests of the Editor Enhancers (vInspector, vTabs, vFavorites,
-// vRuler) in the running editor, and the editor panels around them (EditorSmoke/*.inl). See
+// --editor-tests: end-to-end UI tests of the running editor: selection history, Keep Changes After
+// Play and the Inspector's fields here, and every panel, menu and tool in EditorSmoke/*.inl. See
 // EditorUiTests.h for the model.
 //
 // How widgets are found: the host executable is built with IMGUI_ENABLE_TEST_ENGINE, so ImGui
 // reports every submitted item (id, rectangle, label, item flags) to the hooks below while a test
 // runs. Items drawn by the hot-reloadable editor module (toolbar, folder tree) are compiled
-// without the hooks and can't be addressed; everything the Enhancers draw is host-side.
+// without the hooks and can't be addressed.
 
 #include "EditorUiTests.h"
 #ifdef _WIN32
 extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsigned int format); // user32
 #endif
-#include "MotionDemo.h"
 #include "HarnessView.h"
 
 #include "EditorLayer.h"
@@ -29,11 +28,7 @@ extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsign
 #include "ComponentRegistry.h"
 #include "SceneSerializer.h"
 #include "Core/Paths.h"
-#include "ScriptIDE.h"      // CancelPrompts - a test left "Unsaved script" up
 #include "EditorTheme.h"
-#include "Enhancers/EnhancerCore.h"
-#include "Enhancers/EnhancerUserState.h"
-#include "Enhancers/TabState.h"
 #include "EditorTestHooks.h"
 #include "EditorModuleAPI.h"       // EditorConsoleState
 #include "HotReloadEditorModule.h" // EditorModuleHost::ConsoleState()
@@ -59,6 +54,7 @@ extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsign
 #include <chrono>
 #include <fstream>
 #include <cmath>
+#include "ProjectSettings.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -160,12 +156,7 @@ struct EditorUiTestAccess {
         e.m_SelAssetLast.clear();
         e.m_SelScenePathLast.clear();
         e.m_SelEntryLast = {};
-        e.m_Pins.clear();
-        e.m_InspectorPickedComponents.clear();
-        e.m_ComponentClipboard.clear();
         e.m_InspectorLocked = false;
-        e.m_FavLocked = false;
-        e.m_FavPage = 0;
         e.m_Dirty = false;
     }
     // Floating tool windows a failed test can leave up; in a narrow window they cover the panels.
@@ -181,8 +172,6 @@ struct EditorUiTestAccess {
         e.m_ScenePromptPending = false;                 // Save changes? (New / Open Scene)
         e.m_PendingSceneSwitch = EditorLayer::PendingSceneSwitch::None;
         e.m_PendingScenePath.clear();
-        e.m_ShowSaveLayout = false;                     // Save Layout
-        e.m_ShowArrayDuplicate = false;                 // Duplicate Array
         e.m_OpenDeleteConfirmRequested = false;         // Delete Asset?
         e.m_PendingDelete.clear();
         e.m_OpenDiskDeleteRequested = false;            // Delete from Disk?
@@ -191,14 +180,12 @@ struct EditorUiTestAccess {
         e.m_OpenDeleteErrorRequested = false;           // Can't Delete
         e.m_DeleteError.clear();
         e.m_OpenWeaponWizard = false;                   // New First-Person Weapon
-        if (e.m_ScriptIDE) e.m_ScriptIDE->CancelPrompts(); // Unsaved script
         // Then ImGui's popup stack, modals included (Remove parameter?, Custom Resolution and the
         // rest open once and stay up only there).
         if (ImGuiContext* g = ImGui::GetCurrentContext(); g && g->OpenPopupStack.Size > 0) ImGui::ClosePopupToLevel(0, false);
     }
     static void CloseToolWindows(EditorLayer& e) {
         e.m_ShowAnimator = false;
-        e.m_ShowAudioDebug = false;
         e.m_ShowLighting = false; // a Lighting test that failed midway left it over the Hierarchy
         EditorSettings::Get().ShowAssetLibrary = false;
     }
@@ -211,26 +198,12 @@ struct EditorUiTestAccess {
     static bool& ShowAssets(EditorLayer& e) { return e.m_ShowAssetBrowser; }
     static bool& ShowAnimator(EditorLayer& e) { return e.m_ShowAnimator; }
     static bool& ShowHistory(EditorLayer& e) { return e.m_ShowHistory; }
-    static bool ArrayDupShown(EditorLayer& e) { return e.m_ShowArrayDuplicate; }
-    static void SetArrayDup(EditorLayer& e, int nx, int ny, int nz, glm::vec3 step) {
-        e.m_ArrayDupCount[0] = nx; e.m_ArrayDupCount[1] = ny; e.m_ArrayDupCount[2] = nz;
-        e.m_ArrayDupStep[0] = step.x; e.m_ArrayDupStep[1] = step.y; e.m_ArrayDupStep[2] = step.z;
-    }
     static std::string UndoTop(EditorLayer& e) { return e.m_UndoStack.empty() ? std::string("-") : e.m_UndoStack.back().Label; }
     static void PushUndo(EditorLayer& e, World& w, const char* label) { e.PushUndo(w, label); }
     static void Undo(EditorLayer& e, World& w, AssetLibrary& a) { e.Undo(w, a); }
     static bool InPlay(EditorLayer& e) { return e.m_InPlayMode; }
     static void RequestPlayStop(EditorLayer& e) { e.m_PlayStopRequested = true; }
-    static const std::vector<EditorLayer::PinnedComponent>& Pins(EditorLayer& e) { return e.m_Pins; }
-    static const std::set<std::string>& Picked(EditorLayer& e) { return e.m_InspectorPickedComponents; }
-    static const std::vector<std::string>& Clipboard(EditorLayer& e) { return e.m_ComponentClipboard; }
-    static const std::vector<Enhancers::PlayKeep>& Keeps(EditorLayer& e) { return e.m_PlayKeep; }
-    static bool RulerHeld(EditorLayer& e) { return e.m_RulerHeld; }
-    static entt::entity RulerHit(EditorLayer& e) { return e.m_RulerHitEntity; }
-    static entt::entity RulerBounds(EditorLayer& e) { return e.m_RulerBounds; }
-    static bool FavVisible(EditorLayer& e) { return e.m_FavVisible; }
-    static bool& FavLocked(EditorLayer& e) { return e.m_FavLocked; }
-    static int& FavPage(EditorLayer& e) { return e.m_FavPage; }
+    static const std::vector<KeepAfterPlay::Request>& Keeps(EditorLayer& e) { return e.m_PlayKeep; }
     static bool& InspectorLocked(EditorLayer& e) { return e.m_InspectorLocked; }
     static std::string& CurrentFolder(EditorLayer& e) { return e.m_CurrentAssetFolder; }
     // The Asset Browser's project index (what lists prefabs, controllers and other unlisted files) is
@@ -296,7 +269,6 @@ std::vector<ImU32> g_HarnessEventIds;
 void KeepOnlyHarnessInput() {
     ImGuiContext* ctx = ImGui::GetCurrentContext();
     if (!ctx || !g_Enabled) return;
-    MotionDemo::PinImGuiDelta(); // a demo run: exactly 1/60 s per frame
     auto& q = ctx->InputEventsQueue;
     q.resize(std::min(g_QueueEnd, q.Size));
 }
@@ -538,10 +510,8 @@ Query ByTag(std::string tag) {
     q.Tag = std::move(tag);
     return q;
 }
-// The same item, clicked near its right end (a row's x button).
-Query RightEnd(Query q) { q.AnchorX = 0.97f; return q; }
 // A search field's clear x: its hit box is the field's last frame height, whatever the field's width
-// (a fraction like RightEnd misses it on a wide field).
+// (a fraction of the width misses it on a wide field).
 Query ClearX(Query q) { q.InsetRightFrames = 0.5f; return q; }
 Query ByTagPrefix(std::string prefix) { Query q; q.TagPrefix = std::move(prefix); return q; }
 
@@ -734,6 +704,12 @@ Step Click(Query q, int mods = 0, int button = 0, int clicks = 1) {
             }
             default: {
                 const int k = *phase - 1;            // 0,1 = press,release of click 1; 2,3 of click 2...
+                // A double-click's presses land a frame apart each, so on a slow renderer (CI's llvmpipe, ~0.1 s a
+                // frame) they can drift past ImGui's 0.3 s window: after the first press (judged with the normal
+                // window, so it never chains onto an earlier click), the later ones get a wide window; the default
+                // is back once the last press has been seen.
+                static const float s_DoubleClickTime = io.MouseDoubleClickTime;
+                if (clicks > 1) io.MouseDoubleClickTime = (k == 0 || k + 1 >= clicks * 2) ? s_DoubleClickTime : 5.0f;
                 io.AddMouseButtonEvent(button, (k % 2) == 0);
                 ++*phase;
                 if (k + 1 >= clicks * 2) { Mods(mods, false); return true; }
@@ -755,28 +731,11 @@ Step Key(ImGuiKey key, int mods = 0) {
         return true;
     }};
 }
-Step KeyDown(ImGuiKey key, int mods = 0) {
-    return {std::string("hold ") + ImGui::GetKeyName(key), [key, mods](Ctx&) {
-        Mods(mods, true);
-        if (key != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(key, true);
-        return true;
-    }};
-}
-Step KeyUp(ImGuiKey key, int mods = 0) {
-    return {std::string("release ") + ImGui::GetKeyName(key), [key, mods](Ctx&) {
-        if (key != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(key, false);
-        Mods(mods, false);
-        return true;
-    }};
-}
 Step MouseButton(int button, bool down) {
     return {std::string(down ? "press" : "release") + " mouse " + std::to_string(button), [button, down](Ctx&) {
         ImGui::GetIO().AddMouseButtonEvent(button, down);
         return true;
     }};
-}
-Step Wheel(float dy, float dx = 0.0f) {
-    return {"wheel", [dy, dx](Ctx&) { ImGui::GetIO().AddMouseWheelEvent(dx, dy); return true; }};
 }
 // Press on `from`, move in a few steps to `to` (computed when reached, so it may be an item that
 // only appears during the drag), release there.
@@ -825,7 +784,7 @@ std::string NameOf(World& w, entt::entity e) {
     const auto* n = w.Registry.try_get<NameComponent>(e);
     return n ? n->Name : "(unnamed)";
 }
-// A fresh scene: Alpha (empty), Beta (Light + Audio Source), Gamma (Light).
+// A fresh scene: Alpha (empty), Beta (Light), Gamma (Light).
 Step FreshScene() {
     // A test that failed in Play leaves the editor there: ResetScene does nothing in Play, and the
     // objects made below would land in the play world the pending stop throws away. Stop Play first.
@@ -847,15 +806,10 @@ Step FreshScene() {
         X::CloseToolWindows(c.E);
         EditorModuleHost::ConsoleState().Filter[0] = 0;
         X::ResetScene(c.E, c.W, g_ScratchScene);
-        Enhancers::EnhancerUserState::Get().Reset();
-        Enhancers::TabState::Get().Reset();
-        EditorSettings::Get().InspectorAnimations = true;
-        EditorSettings::Get().InspectorMinimal = false;
         const glm::vec3 zero(0.0f), one(1.0f);
         c.W.CreateEmptyEntity(glm::vec3(-3, 0, 0), zero, one, "Alpha");
         const entt::entity beta = c.W.CreateEmptyEntity(glm::vec3(0, 0, 0), zero, one, "Beta");
         c.W.Registry.emplace<LightComponent>(beta).Intensity = 9.0f;
-        c.W.Registry.emplace<AudioSourceComponent>(beta).Volume = 0.3f;
         const entt::entity gamma = c.W.CreateEmptyEntity(glm::vec3(3, 0, 0), zero, one, "Gamma");
         c.W.Registry.emplace<LightComponent>(gamma).Intensity = 1.0f;
         return true;
@@ -906,16 +860,6 @@ Query Header(const char* component) {
     };
     return q;
 }
-// The Particle System's curves header: "Lifetime & Emission Curves", or "Curves" in a narrow Inspector.
-Query ParticleCurvesHeader() {
-    Query q;
-    q.Root = kInspector;
-    q.Pred = [](const UiItem& it) {
-        const std::string id = "###ParticleCurves";
-        return it.Label.size() > id.size() && it.Label.compare(it.Label.size() - id.size(), id.size(), id) == 0;
-    };
-    return q;
-}
 // Clicks `q` unless `shown` is already on screen - e.g. a header an earlier test left open.
 Step ClickUnlessShown(Query q, Query shown) {
     Step click = Click(std::move(q));
@@ -955,24 +899,6 @@ int SectionOpen(const char* component) {
     ImGuiWindow* w = ImGui::FindWindowByName(h->Window.c_str());
     return w ? w->StateStorage.GetInt(h->Id, 0) : -1;
 }
-// Audio Source's Min Distance field: "" when its disabled state is `wantDisabled`, else what the
-// harness saw (registered or not, its flags, rect and clip, the section's open state), so a CI log says why.
-std::string MinDistanceState(bool wantDisabled) {
-    const UiItem* f = Find(ByTag("field:Audio Source/Min Distance"));
-    char buf[320];
-    if (!f) {
-        std::snprintf(buf, sizeof(buf), "field not registered (Audio Source section open=%d, Light open=%d)",
-                      SectionOpen("Audio Source"), SectionOpen("Light"));
-        return buf;
-    }
-    const bool disabled = (f->ItemFlags & ImGuiItemFlags_Disabled) != 0;
-    if (disabled == wantDisabled) return std::string();
-    std::snprintf(buf, sizeof(buf), "wanted %s but flags=0x%x rect y %.0f..%.0f clip y %.0f..%.0f (Audio Source section open=%d)",
-                  wantDisabled ? "disabled" : "enabled", (unsigned)f->ItemFlags, f->Rect.Min.y, f->Rect.Max.y,
-                  f->Clip.Min.y, f->Clip.Max.y, SectionOpen("Audio Source"));
-    return buf;
-}
-
 // Scrolls the Inspector (or whatever scrolls the item) until `q` is fully on screen. A tall section
 // (an open Light) pushes the ones below it out of a 1080p Inspector at 150% DPI.
 Step InspReveal(Query q) {
@@ -1021,35 +947,6 @@ void Add(std::string name, std::vector<Step> steps, std::function<void(Ctx&)> fi
     g_Tests.push_back({std::move(name), std::move(steps), std::move(finally)});
 }
 
-// =============================================================================================
-// The Glass motion demo (MotionDemo.h): a scripted tour of the editor's motion, recorded at 60 fps.
-// Only registered when TARTARUS_MOTION_DEMO / TARTARUS_FFMPEG ask for it.
-// =============================================================================================
-// Moves the pointer to `to` over `frames` frames on a smooth curve, as a hand would.
-Step Glide(std::function<bool(Ctx&, ImVec2&)> to, int frames = 26) {
-    struct G { int f = -1; ImVec2 a, b; };
-    auto g = std::make_shared<G>();
-    return {"glide", [to, frames, g](Ctx& c) {
-        if (g->f < 0) {
-            if (!to(c, g->b)) return false;
-            const ImVec2 cur = ImGui::GetIO().MousePos;
-            g->a = ImGui::IsMousePosValid(&cur) ? cur : g->b;
-            g->f = 0;
-        }
-        ++g->f;
-        const float t = std::min(1.0f, (float)g->f / (float)frames);
-        const float e = t * t * (3.0f - 2.0f * t);
-        MouseTo(ImVec2(g->a.x + (g->b.x - g->a.x) * e, g->a.y + (g->b.y - g->a.y) * e));
-        return g->f >= frames;
-    }, frames + 240};
-}
-std::function<bool(Ctx&, ImVec2&)> AtPoint(std::function<ImVec2(Ctx&)> p) {
-    return [p](Ctx& c, ImVec2& out) { out = p(c); return true; };
-}
-// A press and release where the pointer is, a few frames apart so the press reads on video.
-std::vector<Step> ClickHere(int holdFrames = 6) {
-    return {MouseButton(0, true), Wait(holdFrames), MouseButton(0, false)};
-}
 // The parts in order, as one step list.
 std::vector<Step> Cat(std::vector<std::vector<Step>> parts) {
     std::vector<Step> out;
@@ -1057,110 +954,6 @@ std::vector<Step> Cat(std::vector<std::vector<Step>> parts) {
     return out;
 }
 Step CloseMenus() { return Do("close menus", [](Ctx&) { ImGui::ClosePopupsExceptModals(); }); }
-
-void RegisterMotionDemo() {
-    Add("motion demo", Cat({
-        {
-            FreshScene(),
-            Do("demo scene", [](Ctx& c) {
-                c.W.CreateModelEntity(c.A.CreatePrimitive("cube"), glm::vec3(-2.5f, 0, 0), glm::vec3(0, 25, 0), glm::vec3(1), "Near Cube");
-                c.W.CreateModelEntity(c.A.CreatePrimitive("cube"), glm::vec3(3, 0.5f, -6), glm::vec3(0, 40, 0), glm::vec3(2), "Far Cube");
-                c.W.CreateModelEntity(c.A.CreatePrimitive("sphere"), glm::vec3(0.5f, 0, -2), glm::vec3(0), glm::vec3(1.2f), "Sphere");
-                c.W.CreateModelEntity(c.A.CreatePrimitive("plane"), glm::vec3(0, -1.0f, -3), glm::vec3(0), glm::vec3(24, 1, 24), "Ground");
-                c.Cam.Position = glm::vec3(0.0f, 2.0f, 8.0f);
-                c.Cam.Yaw = -90.0f;
-                c.Cam.Pitch = -10.0f;
-                c.Cam.Orthographic = false;
-                c.E.RequestEditorTheme(EditorSettings::kGlassTheme); // Black Glass
-            }),
-            WaitSeconds(2.0), // the theme and its glass settle
-            Move("start at the viewport", [](Ctx& c) {
-                const glm::vec2 p = c.E.ViewportPos(), s = c.E.ViewportSize();
-                return ImVec2(p.x + s.x * 0.55f, p.y + s.y * 0.55f);
-            }),
-            WaitSeconds(0.2),
-            Do("record", [](Ctx& c) {
-                HarnessView::Force(c.E, "MotionDemo"); // the clip shows the normal look whatever the prefs say
-                const ImVec2 d = ImGui::GetIO().DisplaySize;
-                MotionDemo::StartRecording((int)d.x, (int)d.y);
-            }),
-            WaitSeconds(0.8),
-            // 1. Hover: rows light as the pointer passes (velocity-gated), then select one.
-            Glide(AtItem(ByTag("row:Alpha")), 34), WaitSeconds(0.35),
-            Glide(AtItem(ByTag("row:Beta")), 16), WaitSeconds(0.35),
-            Glide(AtItem(ByTag("row:Gamma")), 16), WaitSeconds(0.35),
-            Glide(AtItem(ByTag("row:Beta")), 16),
-        },
-        ClickHere(),
-        {
-            WaitSeconds(0.9),
-            // 2. A component foldout: the chevron turns and the body reveals.
-            Glide(AtItem(Header("Light")), 30), WaitSeconds(0.3),
-        },
-        ClickHere(), {WaitSeconds(0.9)}, ClickHere(),
-        {
-            WaitSeconds(1.0),
-            // 3. Tools: the rail's marker glides from tool to tool.
-            Do("rotate", [](Ctx& c) { c.E.SetGizmoOpIndex(1); }), WaitSeconds(0.6),
-            Do("scale", [](Ctx& c) { c.E.SetGizmoOpIndex(2); }), WaitSeconds(0.6),
-            Do("transform", [](Ctx& c) { c.E.SetGizmoOpIndex(4); }), WaitSeconds(0.6),
-            Do("move", [](Ctx& c) { c.E.SetGizmoOpIndex(0); }), WaitSeconds(0.8),
-            // 4. Frame selection (F): the camera glides on the UI's curve.
-            SelectByName("Far Cube"), Do("frame", [](Ctx& c) { X::Frame(c.E, c.W, c.Cam); }), WaitSeconds(1.2),
-            SelectByName("Near Cube"), Do("frame", [](Ctx& c) { X::Frame(c.E, c.W, c.Cam); }), WaitSeconds(1.2),
-            // 5. The viewport's Scene | Game switch: the view dissolves to the game camera and back.
-            Glide(AtItem(ByExact(ICON_FA_GAMEPAD "  Game", "###Scene")), 30), WaitSeconds(0.2),
-        },
-        ClickHere(), {WaitSeconds(0.9), Glide(AtItem(ByExact(ICON_FA_CUBE "  Scene", "###Scene")), 22), WaitSeconds(0.2)}, ClickHere(),
-        {
-            WaitSeconds(0.9),
-            // 6. Drag a row: the ghost trails, the reorder marker glides slot to slot, and on the
-            // drop it hops in and the moved row flashes.
-            Glide(AtItem(ByTag("row:Gamma")), 30), WaitSeconds(0.2),
-            MouseButton(0, true), WaitSeconds(0.1),
-            Glide(AtItem(ByTag("row:Gamma"), ImVec2(14.0f, -6.0f)), 8),
-            Glide(AtItem(ByTag("row:Beta"), ImVec2(0.0f, 9.0f)), 26), WaitSeconds(0.4),
-            Glide(AtItem(ByTag("row:Alpha"), ImVec2(0.0f, 9.0f)), 20), WaitSeconds(0.4),
-            Glide(AtItem(ByTag("row:Alpha")), 14), WaitSeconds(0.5),
-            MouseButton(0, false), WaitSeconds(1.2),
-            // ...and a drag let go over nothing drifts home.
-            Glide(AtItem(ByTag("row:Sphere")), 26), WaitSeconds(0.2),
-            MouseButton(0, true), WaitSeconds(0.1),
-            Glide(AtItem(ByTag("row:Sphere"), ImVec2(14.0f, -6.0f)), 8),
-            Glide(AtPoint([](Ctx& c) {
-                const glm::vec2 p = c.E.ViewportPos(), s = c.E.ViewportSize();
-                return ImVec2(p.x + s.x * 0.12f, p.y + s.y * 0.08f); // the viewport's top-left, under the rail: no target
-            }), 40), WaitSeconds(0.3),
-            MouseButton(0, false), WaitSeconds(1.0),
-            // 7. Duplicate: the copy's row flashes once.
-            SelectByName("Beta"), WaitSeconds(0.3),
-            Do("duplicate", [](Ctx& c) { X::Duplicate(c.E, c.W, c.A); }), WaitSeconds(1.2),
-            // 8. Save: the unsaved dot becomes a check that draws on and fades.
-            Key(ImGuiKey_S, ImGuiMod_Ctrl), WaitSeconds(1.6),
-            // 9. Play: triangle morphs to square, the play frame breathes, dims on pause.
-            Glide(AtItem(ByLabel("Play", "##MainToolbar")), 34), WaitSeconds(0.2),
-        },
-        ClickHere(), {WaitSeconds(2.6), Glide(AtItem(ByLabel("Pause", "##MainToolbar")), 22), WaitSeconds(0.2)}, ClickHere(),
-        {WaitSeconds(1.4), Glide(AtItem(ByLabel("Resume", "##MainToolbar")), 10), WaitSeconds(0.2)}, ClickHere(),
-        {WaitSeconds(1.2), Glide(AtItem(ByLabel("Stop", "##MainToolbar")), 22), WaitSeconds(0.2)}, ClickHere(),
-        {
-            WaitSeconds(1.2),
-            // 10. A module reload that landed: a toast whose check draws on.
-            Do("module reloaded", [](Ctx&) { Log::Info("Hot reload: TartarusGame module reloaded."); }), WaitSeconds(2.2),
-            // 11. Preferences: the checkbox tick draws on and erases; the About title staggers in.
-            Do("preferences", [](Ctx& c) { c.E.OpenPreferences(); }), WaitSeconds(0.9),
-            Glide(AtItem([] { Query q; q.Pred = [](const UiItem& it) { return (it.Status & ImGuiItemStatusFlags_Checkable) != 0 && Contains(it.Root, "Settings"); }; return q; }()), 30),
-            WaitSeconds(0.3),
-        },
-        ClickHere(), {WaitSeconds(0.9)}, ClickHere(),
-        {
-            WaitSeconds(0.9),
-            Do("about", [](Ctx& c) { c.E.OpenAbout(); }), WaitSeconds(2.0),
-            Do("close", [](Ctx& c) { c.E.CloseSettingsWindow(); }), WaitSeconds(1.0),
-            Do("stop", [](Ctx&) { MotionDemo::StopRecording(); }),
-        },
-    }));
-}
 
 // =============================================================================================
 // The tests
@@ -1213,15 +1006,11 @@ int LogCount(const std::string& fragment) {
 #include "EditorSmoke/SaveLoad.inl"
 #include "EditorSmoke/Assets.inl"
 #include "EditorSmoke/Animator.inl"
-#include "EditorSmoke/Curves.inl"
 #include "EditorSmoke/Particles.inl"
-#include "EditorSmoke/ScriptIDE.inl"
 #include "EditorSmoke/HotReload.inl"
 #include "EditorSmoke/Settings.inl"
-#include "EditorSmoke/Decals.inl"
 
 void RegisterTests() {
-    if (MotionDemo::Active()) { RegisterMotionDemo(); return; } // a demo run is only the demo
     // ------------------------------------------------------------------ 1. Selection history
     Add("history: back and forward through objects and an asset", {
         FreshScene(), Wait(2),
@@ -1292,220 +1081,6 @@ void RegisterTests() {
         Do("restore the scene key", [](Ctx& c) { X::ScenePath(c.E) = g_ScratchScene; }),
     });
 
-    // ------------------------------------------------------------------ fonts
-    // Inter and JetBrains Mono carry their own private-use glyphs from U+E000; every icon a style can
-    // name must still be drawn by the merged Font Awesome source (index 1 in both faces).
-    Add("fonts: every Font Awesome icon draws from the icon font", {
-        ExpectTrue("no icon shadowed by the text faces", [](Ctx&) {
-            std::size_t n = 0;
-            const Enhancers::FAIcon* icons = Enhancers::FAIconTable(&n);
-            int bad = 0;
-            for (ImFont* font : {EditorTheme::UiFont(), EditorTheme::MonoFont()}) {
-                ImFontBaked* baked = font->GetFontBaked(EditorTheme::BodySize());
-                for (std::size_t i = 0; i < n; ++i) {
-                    unsigned int c = 0;
-                    ImTextCharFromUtf8(&c, icons[i].Glyph, nullptr);
-                    if (c < 0xE000 || c > 0xF8FF) continue; // digits / letters are text glyphs on purpose
-                    const ImFontGlyph* g = baked->FindGlyphNoFallback((ImWchar)c);
-                    if (!g || g->SourceIdx != 1) {
-                        if (bad++ < 5) std::printf("    icon '%s' (U+%04X) source %d\n", icons[i].Name, c, g ? (int)g->SourceIdx : -1);
-                    }
-                }
-            }
-            return bad == 0;
-        }),
-    });
-
-    // ------------------------------------------------------------------ 2. Inspector nav bar
-    // Bookmarks live behind one button per header (Bookmark chips off, the default): it opens a
-    // list whose first row bookmarks / un-bookmarks what the Inspector shows.
-    Add("nav bar: bookmark the object, the list selects", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:toggle")), Wait(3),
-        ExpectTrue("Alpha bookmarked", [](Ctx&) {
-            const auto& bm = Enhancers::EnhancerUserState::Get().InspectorBookmarks;
-            return bm.size() == 1 && bm[0].Label == "Alpha";
-        }),
-        SelectByName("Gamma"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:Alpha")), Wait(3),
-        Expect("list selected Alpha", [](Ctx& c) { return ExpectSelected(c, "Alpha"); }),
-        SelectByName("Gamma"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:Alpha"), ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("Ctrl+click adds", [](Ctx& c) { return X::Selection(c.E).size() == 2; }),
-        Key(ImGuiKey_Escape), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:toggle")), Wait(3),
-        ExpectTrue("bookmark toggled off", [](Ctx&) { return Enhancers::EnhancerUserState::Get().InspectorBookmarks.empty(); }),
-    });
-    Add("nav bar: asset bookmark", {
-        FreshScene(), Wait(2),
-        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/Weapons/AKS74U/AKS74U.controller"); }), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:toggle")), Wait(3),
-        ExpectTrue("asset bookmarked", [](Ctx&) {
-            const auto& bm = Enhancers::EnhancerUserState::Get().InspectorBookmarks;
-            return bm.size() == 1 && bm[0].Kind == Enhancers::RefKind::Asset;
-        }),
-        SelectByName("Beta"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:AKS74U.controller")), Wait(3),
-        Expect("asset shown", [](Ctx& c) {
-            if (X::Selected(c.E) != entt::null) return std::string("an object is still selected");
-            return X::AssetKey(c.E) == "assets/Weapons/AKS74U/AKS74U.controller" ? std::string() : "asset is " + X::AssetKey(c.E);
-        }),
-    });
-    Add("nav bar: drop a Hierarchy row to bookmark it", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        Drag(ByTag("row:Gamma"), AtItem(ByLabel(ICON_FA_BOOKMARK, kInspector))), Wait(2),
-        ExpectTrue("Gamma bookmarked by drop", [](Ctx&) {
-            for (const auto& r : Enhancers::EnhancerUserState::Get().InspectorBookmarks) if (r.Label == "Gamma") return true;
-            return false;
-        }),
-    });
-    Add("nav bar: Hierarchy bookmarks, remove from the list", {
-        FreshScene(), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kHierarchy)), Wait(3),
-        Click(ByTag("bm:toggle")), Wait(3),
-        ExpectTrue("Beta bookmarked", [](Ctx&) {
-            const auto& bm = Enhancers::EnhancerUserState::Get().EntityBookmarks;
-            return bm.size() == 1 && bm[0].Label == "Beta";
-        }),
-        SelectByName("Alpha"), Wait(3),
-        Click(ByLabel(ICON_FA_BOOKMARK, kHierarchy)), Wait(3),
-        Click(ByTag("bm:Beta")), Wait(3),
-        Expect("list selected Beta", [](Ctx& c) { return ExpectSelected(c, "Beta"); }),
-        Click(ByLabel(ICON_FA_BOOKMARK, kHierarchy)), Wait(3),
-        Click(RightEnd(ByTag("bm:Beta"))), Wait(3),
-        ExpectTrue("removed with the x", [](Ctx&) { return Enhancers::EnhancerUserState::Get().EntityBookmarks.empty(); }),
-    });
-
-    // ------------------------------------------------------------------ 3/4. Component sections
-    Add("sections: Open in Window from the actions menu", {
-        FreshScene(), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        Click(MoreButton("Light")), Wait(2),
-        Click(MenuItem("Open in Window")), Wait(2),
-        ExpectTrue("Light pinned", [](Ctx& c) {
-            const int order = c.W.Registry.get<OrderComponent>(ByName(c.W, "Beta")).Value;
-            for (const auto& p : X::Pins(c.E)) if (p.Order == order && p.Component == "Light") return true;
-            return false;
-        }),
-    });
-    Add("sections: Alt+drag a header out opens a window, without toggling it", {
-        FreshScene(), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        Drag(Header("Audio Source"), [](Ctx&, ImVec2& out) {
-            ImVec2 p;
-            if (!PanelCentre(kScene, p)) return false;
-            out = p;
-            return true;
-        }, ImGuiMod_Alt), Wait(3),
-        ExpectTrue("Audio Source pinned", [](Ctx& c) {
-            for (const auto& p : X::Pins(c.E)) if (p.Component == "Audio Source") return true;
-            return false;
-        }),
-        ExpectTrue("section still closed", [](Ctx&) { return SectionOpen("Audio Source") == 0; }),
-    });
-    Add("sections: Ctrl+click picks, Copy Selected, Paste as New, undo, Paste Values", {
-        FreshScene(), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        Click(Header("Light"), ImGuiMod_Ctrl), Wait(2),
-        Click(Header("Audio Source"), ImGuiMod_Ctrl), Wait(2),
-        ExpectTrue("two picked", [](Ctx& c) { return X::Picked(c.E).size() == 2; }),
-        ExpectTrue("Ctrl+click didn't open Light", [](Ctx&) { return SectionOpen("Light") == 0; }),
-        Click(MoreButton("Light")), Wait(2),
-        Click(MenuItem("Copy 2 Selected Components")), Wait(2),
-        ExpectTrue("clipboard holds two", [](Ctx& c) { return X::Clipboard(c.E).size() == 2; }),
-        SelectByName("Alpha"), Wait(3),
-        Click(ObjectMenu()), Wait(2),
-        Click(MenuItem("Paste Components as New (2)")), Wait(3),
-        Expect("Alpha got both", [](Ctx& c) {
-            const entt::entity a = ByName(c.W, "Alpha");
-            const auto* l = c.W.Registry.try_get<LightComponent>(a);
-            const auto* s = c.W.Registry.try_get<AudioSourceComponent>(a);
-            if (!l || !s) return std::string("missing a component");
-            return l->Intensity == 9.0f && s->Volume == 0.3f ? std::string() : std::string("values not copied");
-        }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("one undo removes both", [](Ctx& c) {
-            const entt::entity a = ByName(c.W, "Alpha");
-            return !c.W.Registry.all_of<LightComponent>(a) && !c.W.Registry.all_of<AudioSourceComponent>(a);
-        }),
-        SelectByName("Gamma"), Wait(3),
-        Click(ObjectMenu()), Wait(2),
-        Click(MenuItem("Paste Component Values (1)")), Wait(3),
-        ExpectTrue("Gamma's Light overwritten, nothing added", [](Ctx& c) {
-            const entt::entity g = ByName(c.W, "Gamma");
-            return c.W.Registry.get<LightComponent>(g).Intensity == 9.0f && !c.W.Registry.all_of<AudioSourceComponent>(g);
-        }),
-    });
-    Add("sections: hover keys isolate, collapse / expand all, remove (X) with undo", {
-        FreshScene(), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        MoveToItem(Header("Light")), Wait(2),
-        Key(ImGuiKey_E, ImGuiMod_Shift), WaitSeconds(0.3),
-        Expect("isolated Light", [](Ctx&) {
-            const int l = SectionOpen("Light"), t = SectionOpen("Transform");
-            return l == 1 && t == 0 ? std::string() : "Light=" + std::to_string(l) + " Transform=" + std::to_string(t);
-        }),
-        InspReveal(Header("Audio Source")), // below the open Light, off screen in a short Inspector
-        Expect("... and Audio Source collapsed", [](Ctx&) {
-            const int a = SectionOpen("Audio Source");
-            return a == 0 ? std::string() : "Audio=" + std::to_string(a);
-        }),
-        InspReveal(Header("Light")), MoveToItem(Header("Light")), Wait(2),
-        Key(ImGuiKey_E, ImGuiMod_Ctrl | ImGuiMod_Shift), WaitSeconds(0.3),
-        ExpectTrue("all collapsed", [](Ctx&) { return SectionOpen("Light") == 0 && SectionOpen("Transform") == 0; }),
-        Key(ImGuiKey_E, ImGuiMod_Ctrl | ImGuiMod_Shift), WaitSeconds(0.3),
-        // An expanded Light (now with the per-face Bounds Fade rows) is taller than a short Inspector, so
-        // its header and Audio Source's are never both on screen: a clipped header reports no label and
-        // SectionOpen() reads -1. Reveal and read each one on its own.
-        InspReveal(Header("Light")),
-        ExpectTrue("Light expanded", [](Ctx&) { return SectionOpen("Light") == 1; }),
-        InspReveal(Header("Audio Source")), // below the expanded Light
-        ExpectTrue("Audio Source expanded", [](Ctx&) { return SectionOpen("Audio Source") == 1; }),
-        Key(ImGuiKey_E, ImGuiMod_Ctrl | ImGuiMod_Shift), WaitSeconds(0.3), // collapse again so the header stays put
-        MoveToItem(Header("Audio Source")), Wait(2),
-        Key(ImGuiKey_X), WaitSeconds(0.4),
-        ExpectTrue("Audio Source removed after the fade", [](Ctx& c) { return !c.W.Registry.all_of<AudioSourceComponent>(ByName(c.W, "Beta")); }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo restores it", [](Ctx& c) { return c.W.Registry.all_of<AudioSourceComponent>(ByName(c.W, "Beta")); }),
-    });
-    Add("sections: A toggles the Enabled field with undo; disabled header", {
-        FreshScene(),
-        Do("add an Audio Listener", [](Ctx& c) {
-            X::PushUndo(c.E, c.W, "Add Audio Listener");
-            c.W.Registry.emplace<AudioListenerComponent>(ByName(c.W, "Beta"));
-        }), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        InspReveal(Header("Audio Listener")), MoveToItem(Header("Audio Listener")), Wait(2),
-        Key(ImGuiKey_A), Wait(3),
-        ExpectTrue("Enabled off", [](Ctx& c) { return !c.W.Registry.get<AudioListenerComponent>(ByName(c.W, "Beta")).Enabled; }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo turns it back on", [](Ctx& c) { return c.W.Registry.get<AudioListenerComponent>(ByName(c.W, "Beta")).Enabled; }),
-    });
-    Add("sections: animations off remove at once; minimal mode hides the actions button", {
-        FreshScene(),
-        Do("animations off", [](Ctx&) { EditorSettings::Get().InspectorAnimations = false; }), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        InspReveal(Header("Audio Source")), MoveToItem(Header("Audio Source")), Wait(2),
-        Key(ImGuiKey_X), Wait(2),
-        ExpectTrue("removed the same frame", [](Ctx& c) { return !c.W.Registry.all_of<AudioSourceComponent>(ByName(c.W, "Beta")); }),
-        Do("minimal mode on", [](Ctx&) { EditorSettings::Get().InspectorMinimal = true; }),
-        HoverPanel(kHierarchy), Wait(3),
-        ExpectTrue("no Light actions button while not hovered", [](Ctx&) { return Find(MoreButton("Light")) == nullptr; }),
-        InspReveal(Header("Light")), MoveToItem(Header("Light")), Wait(3),
-        ExpectTrue("actions button on hover", [](Ctx&) { return Find(MoreButton("Light")) != nullptr; }),
-        Do("settings back", [](Ctx&) { EditorSettings::Get().InspectorMinimal = false; EditorSettings::Get().InspectorAnimations = true; }),
-    });
-
     // ------------------------------------------------------------------ 5. Keep changes after Play
     Add("play: Keep Changes After Play (Light and Transform), one undo", {
         FreshScene(), Wait(2),
@@ -1538,32 +1113,24 @@ void RegisterTests() {
         }),
     });
 
-    // ------------------------------------------------------------------ 9. C++ field attributes
-    Add("attributes: Audio Source distances grey out without 3D Sound; Reset to Default", {
+    // ------------------------------------------------------------------ C++ field attributes
+    Add("attributes: Reset to Default on a native float, and undo", {
         FreshScene(), Wait(2),
         SelectByName("Beta"), Wait(3),
-        // Open the section only if an earlier test left it open (a section's open state outlives
-        // FreshScene; "sections: hover keys ..." failing before its final collapse used to leave Audio
-        // Source open here, so this click closed it and the field vanished).
-        InspReveal(Header("Audio Source")),
-        ClickUnlessShown(Header("Audio Source"), ByTag("field:Audio Source/Min Distance")), Wait(3),
-        InspReveal(ByTag("field:Audio Source/Min Distance")),
-        Expect("enabled while 3D", [](Ctx&) { return MinDistanceState(false); }),
-        Do("3D Sound off", [](Ctx& c) { c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Spatial = false; }), Wait(3),
-        InspReveal(ByTag("field:Audio Source/Min Distance")),
-        Expect("greyed out", [](Ctx&) { return MinDistanceState(true); }),
-        Do("change the volume", [](Ctx& c) {
-            X::PushUndo(c.E, c.W, "Change Volume");
-            c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Volume = 0.77f;
+        InspReveal(Header("Light")),
+        ClickUnlessShown(Header("Light"), ByTag("field:Light/Intensity")), Wait(3),
+        Do("change the intensity", [](Ctx& c) {
+            X::PushUndo(c.E, c.W, "Change Intensity");
+            c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).Intensity = 0.77f;
         }), Wait(2),
-        InspReveal(ByTag("field:Audio Source/Volume")), RightClick(ByTag("field:Audio Source/Volume")), Wait(2),
+        InspReveal(ByTag("field:Light/Intensity")), RightClick(ByTag("field:Light/Intensity")), Wait(2),
         Click(MenuItem("Reset to Default")), Wait(3),
-        ExpectTrue("volume back to default", [](Ctx& c) {
-            return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Volume == AudioSourceComponent{}.Volume;
+        ExpectTrue("intensity back to default", [](Ctx& c) {
+            return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).Intensity == LightComponent{}.Intensity;
         }),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo restores 0.77", [](Ctx& c) {
-            return std::fabs(c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Volume - 0.77f) < 1e-5f;
+            return std::fabs(c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).Intensity - 0.77f) < 1e-5f;
         }),
     });
 
@@ -1572,339 +1139,14 @@ void RegisterTests() {
     Add("typing: Ctrl+click a native float and type a value", {
         FreshScene(), Wait(2),
         SelectByName("Beta"), Wait(3),
-        InspReveal(Header("Audio Source")),
-        ClickUnlessShown(Header("Audio Source"), ByTag("field:Audio Source/Min Distance")), Wait(3),
-        InspReveal(ByTag("field:Audio Source/Min Distance")),
-        Click(ByTag("field:Audio Source/Min Distance"), ImGuiMod_Ctrl), Wait(3),
+        InspReveal(Header("Light")),
+        ClickUnlessShown(Header("Light"), ByTag("field:Light/Intensity")), Wait(3),
+        InspReveal(ByTag("field:Light/Intensity")),
+        Click(ByTag("field:Light/Intensity"), ImGuiMod_Ctrl), Wait(3),
         TypeText("2"), Wait(2),
         Key(ImGuiKey_Enter), Wait(3),
-        ExpectTrue("Min Distance = 2", [](Ctx& c) { return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).MinDistance == 2.0f; }),
+        ExpectTrue("Intensity = 2", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).Intensity == 2.0f; }),
     });
-    // ------------------------------------------------------------------ 11. Inspector tabs
-    // A narrow Inspector (CI's ~1044px window) fits about one tab, and a tab scrolled out of the
-    // strip has no label (ImGui only reports a label for unclipped items). Wheel the strip right
-    // (plain wheel scrolls it) until the Nth "##tab" shows at least 8px; a no-op when it already
-    // does. Tabs further right than the visible one only, which is all the tests need.
-    // An Inspector tab by its label (the strip tags each tab "tab:<label>").
-    auto InspTab = [](const std::string& label) { Query q = ByTag("tab:" + label); q.Root = kInspector; return q; };
-    // Wheels the strip right until the tab is on screen (a tab scrolled out of view isn't drawn).
-    auto TabIntoView = [InspTab](std::string label) -> Step {
-        auto frame = std::make_shared<int>(0);
-        return {"scroll the " + label + " tab into view", [label, frame, InspTab](Ctx&) {
-            auto shown = [](const UiItem* t) { ImRect r = t->Rect; r.ClipWithFull(t->Clip); return r.GetWidth(); };
-            if (const UiItem* it = Find(InspTab(label)); it && shown(it) >= 8.0f) return true;
-            const UiItem* any = Find(ByExact("##tab", kInspector));
-            if (any && (*frame)++ % 8 == 0) { // let the strip's eased scroll settle between notches
-                MouseTo(any->Clip.GetCenter());
-                ImGui::GetIO().AddMouseWheelEvent(0.0f, -1.0f);
-            }
-            return false;
-        }, 120};
-    };
-    Add("tabs: drop a Hierarchy row on the Inspector; selecting returns to Selection", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        Drag(ByTag("row:Gamma"), AtItem(ByExact("##tab", kInspector))), Wait(3),
-        Expect("a Gamma tab is active", [](Ctx&) {
-            const auto& s = Enhancers::TabState::Get().Inspector;
-            if (s.Tabs.size() != 1 || s.Active != 0) return "tabs=" + std::to_string(s.Tabs.size()) + " active=" + std::to_string(s.Active);
-            return s.Tabs[0].Label == "Gamma" ? std::string() : "tab is " + s.Tabs[0].Label;
-        }),
-        SelectByName("Alpha"), Wait(3),
-        ExpectTrue("selecting returned to Selection", [](Ctx&) { return Enhancers::TabState::Get().Inspector.Active == -1; }),
-        ExpectTrue("Selection shows Alpha (no Light)", [](Ctx&) { return Find(Header("Light")) == nullptr; }),
-        TabIntoView("Gamma"),
-        Click(InspTab("Gamma")), Wait(3),
-        ExpectTrue("the Gamma tab is active again", [](Ctx&) { return Enhancers::TabState::Get().Inspector.Active == 0; }),
-        Expect("selection still Alpha", [](Ctx& c) { return ExpectSelected(c, "Alpha"); }),
-        ExpectTrue("the tab shows Gamma (its Light section)", [](Ctx&) { return Find(Header("Light")) != nullptr; }),
-    });
-    Add("tabs: Ctrl+T pins, Ctrl+W closes, Ctrl+Shift+T reopens (over the Inspector)", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        HoverPanel(kInspector), Wait(2),
-        Key(ImGuiKey_T, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("pinned", [](Ctx&) { const auto& s = Enhancers::TabState::Get().Inspector; return s.Tabs.size() == 1 && s.Active == 0; }),
-        HoverPanel(kInspector), Wait(2),
-        Key(ImGuiKey_W, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("closed", [](Ctx&) { return Enhancers::TabState::Get().Inspector.Tabs.empty(); }),
-        HoverPanel(kInspector), Wait(2),
-        Key(ImGuiKey_T, ImGuiMod_Ctrl | ImGuiMod_Shift), Wait(3),
-        ExpectTrue("reopened", [](Ctx&) { return Enhancers::TabState::Get().Inspector.Tabs.size() == 1; }),
-    });
-    Add("tabs: Shift+wheel switches, Ctrl+Shift+wheel moves, middle-click closes, no undo entries", {
-        FreshScene(), Wait(2),
-        Do("open two tabs", [](Ctx& c) {
-            auto& s = Enhancers::TabState::Get().Inspector;
-            const std::string key = X::SceneKey(c.E);
-            for (const char* n : {"Alpha", "Gamma"})
-                s.Open(Enhancers::EditorRef::MakeEntity(key, c.W.Registry.get<OrderComponent>(ByName(c.W, n)).Value, n));
-            s.Active = 0;
-        }), Wait(3),
-        Do("note the undo depth", [](Ctx& c) { g_Number = (double)X::UndoDepth(c.E); }),
-        MoveToItem(ByExact("##tab", kInspector)), Wait(2),
-        KeyDown(ImGuiKey_None, ImGuiMod_Shift), Wheel(-1.0f), Wait(2), KeyUp(ImGuiKey_None, ImGuiMod_Shift), Wait(2),
-        ExpectTrue("Shift+wheel switched", [](Ctx&) { return Enhancers::TabState::Get().Inspector.Active == 1; }),
-        KeyDown(ImGuiKey_None, ImGuiMod_Ctrl | ImGuiMod_Shift), Wheel(1.0f), Wait(2), KeyUp(ImGuiKey_None, ImGuiMod_Ctrl | ImGuiMod_Shift), Wait(2),
-        ExpectTrue("Ctrl+Shift+wheel moved Gamma first", [](Ctx&) {
-            const auto& s = Enhancers::TabState::Get().Inspector;
-            return s.Tabs.size() == 2 && s.Tabs[0].Label == "Gamma" && s.Active == 0;
-        }),
-        // Middle-click a tab that is actually on screen: at the default layout width the strip only
-        // fits the active tab, and the others are scrolled out of view (and, clipped, carry no label).
-        // In a narrow window even the active tab is partly clipped, so take the tab showing the
-        // most pixels: the active Gamma tab, which the strip keeps in view (rightmost on a tie, as
-        // the Selection tab, which middle-click never closes, comes first).
-        Click([] {
-            Query q = ByExact("##tab", kInspector);
-            q.Pred = [](const UiItem& it) {
-                auto shown = [](const UiItem& t) { ImRect r = t.Rect; r.ClipWithFull(t.Clip); return std::max(0.0f, r.GetWidth()); };
-                const UiItem* best = nullptr;
-                for (const UiItem* t : FindAll(ByExact("##tab", kInspector)))
-                    if (!best || shown(*t) >= shown(*best)) best = t;
-                return best && shown(*best) >= 8.0f && it.Id == best->Id;
-            };
-            return q;
-        }(), 0, 2), Wait(3),
-        ExpectTrue("middle-click closed it", [](Ctx&) { return Enhancers::TabState::Get().Inspector.Tabs.size() == 1; }),
-        ExpectTrue("no undo entries from tab use", [](Ctx& c) { return (double)X::UndoDepth(c.E) == g_Number; }),
-    });
-    // More tabs than the strip fits (at the default layout even two don't): its overflow controls
-    // reach a tab scrolled out of view - the open-tabs list, then the < > arrows.
-    {
-        auto shownW = [](const UiItem& t) { ImRect r = t.Rect; r.ClipWithFull(t.Clip); return std::max(0.0f, r.GetWidth()); };
-        auto popupItem = [](const char* label) {
-            Query q = ByLabel(label);
-            q.Pred = [](const UiItem& it) { return Contains(it.Root, "##Popup"); };
-            return q;
-        };
-        // A step that runs only when the arrows were found (g_Number, set just before).
-        auto IfArrows = [](Step st) {
-            return Step{st.Name + " (if the arrows show)", [fn = st.Fn](Ctx& c) { return g_Number == 0.0 || fn(c); }, st.Timeout};
-        };
-        auto activeIs = [](int i) { return [i](Ctx&) { return Enhancers::TabState::Get().Inspector.Active == i; }; };
-        Add("tabs: an overflowing strip's list and < > arrows reach every tab", {
-            FreshScene(), Wait(2),
-            Do("open Alpha, Beta and Gamma tabs; Alpha active", [](Ctx& c) {
-                auto& s = Enhancers::TabState::Get().Inspector;
-                const std::string key = X::SceneKey(c.E);
-                for (const char* n : {"Alpha", "Beta", "Gamma"})
-                    s.Open(Enhancers::EditorRef::MakeEntity(key, c.W.Registry.get<OrderComponent>(ByName(c.W, n)).Value, n));
-                s.Active = 0;
-            }), Wait(30), // the strip's eased scroll settles
-            Until("the overflow controls", [](Ctx&) { return Find(ByExact(ICON_FA_ANGLE_DOWN, kInspector)) != nullptr; }, 60),
-            Expect("a tab is scrolled out of view", [shownW](Ctx&) {
-                // A tab scrolled wholly out of view is clipped away (not drawn, so not listed).
-                const auto tabs = FindAll(ByExact("##tab", kInspector));
-                if (tabs.size() < 4) return std::string();
-                for (const UiItem* t : tabs)
-                    if (shownW(*t) < t->Rect.GetWidth() - 1.0f) return std::string();
-                return std::string("every tab is in view - the strip doesn't overflow");
-            }),
-            Click(ByExact(ICON_FA_ANGLE_DOWN, kInspector)), Wait(3),
-            Until("the list names every tab", [popupItem](Ctx&) {
-                return Find(popupItem("Selection")) && Find(popupItem("Alpha")) && Find(popupItem("Beta")) && Find(popupItem("Gamma"));
-            }, 60),
-            Shot("tab-list", {kInspector}),
-            Click(popupItem("Gamma")), Wait(3),
-            Until("Gamma is active", activeIs(2), 30),
-            ExpectTrue("the Inspector shows Gamma (its Light section)", [](Ctx&) { return Find(Header("Light")) != nullptr; }),
-            Until("Gamma's tab scrolled into view", [shownW, InspTab](Ctx&) {
-                const UiItem* g = Find(InspTab("Gamma"));
-                return g && shownW(*g) >= std::min(g->Rect.GetWidth(), g->Clip.GetWidth()) - 1.0f;
-            }, 120),
-            Shot("gamma", {kInspector}),
-            // < and > show when the strip has room for them as well as a tab (not at CI's size).
-            Do("are the arrows shown?", [](Ctx&) { g_Number = Find(ByExact(ICON_FA_ANGLE_LEFT, kInspector)) ? 1.0 : 0.0; }),
-            IfArrows(Click(ByExact(ICON_FA_ANGLE_LEFT, kInspector))), Wait(3),
-            IfArrows(Until("< steps to Beta", activeIs(1), 30)),
-            IfArrows(Click(ByExact(ICON_FA_ANGLE_LEFT, kInspector))), Wait(3),
-            IfArrows(Click(ByExact(ICON_FA_ANGLE_LEFT, kInspector))), Wait(3),
-            IfArrows(Until("then Alpha, then Selection", activeIs(-1), 30)),
-            IfArrows(Click(ByExact(ICON_FA_ANGLE_LEFT, kInspector))), Wait(3),
-            IfArrows(ExpectTrue("< stops at the first tab", activeIs(-1))),
-            IfArrows(Click(ByExact(ICON_FA_ANGLE_RIGHT, kInspector))), Wait(3),
-            IfArrows(Until("> steps to Alpha", activeIs(0), 30)),
-        });
-    }
-    Add("tabs: drag a component header onto the strip opens a component tab", {
-        FreshScene(), Wait(2),
-        SelectByName("Beta"), Wait(3),
-        Drag(Header("Light"), AtItem(ByExact("##tab", kInspector))), Wait(3),
-        ExpectTrue("a Light tab", [](Ctx&) {
-            const auto& s = Enhancers::TabState::Get().Inspector;
-            return s.Tabs.size() == 1 && s.Tabs[0].Sub == "Light" && s.Tabs[0].Label == "Beta";
-        }),
-    });
-
-    // ------------------------------------------------------------------ 12. Asset Browser tabs
-    Add("tabs: Asset Browser tabs follow navigation; clicking a tab navigates", {
-        FreshScene(), Wait(2),
-        Do("start at the root folder", [](Ctx& c) { X::NavigateFolder(c.E, ""); }), Wait(2),
-        HoverPanel(kAssets), Wait(2),
-        Key(ImGuiKey_T, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("two tabs, the second active", [](Ctx&) { const auto& s = Enhancers::TabState::Get().Assets; return s.Tabs.size() == 2 && s.Active == 1; }),
-        Do("navigate into a folder", [](Ctx& c) {
-            if (c.A.Folders().empty()) { Fail("the project has no folders"); return; }
-            g_Text = c.A.Folders().front();
-            X::NavigateFolder(c.E, g_Text);
-        }), Wait(3),
-        ExpectTrue("active tab followed", [](Ctx&) { const auto& s = Enhancers::TabState::Get().Assets; return s.Tabs[1].Path == g_Text && s.Tabs[0].Path.empty(); }),
-        Click(ByExact("##tab", kAssets)), Wait(3),
-        ExpectTrue("clicking tab 1 went back to the root", [](Ctx& c) { return X::CurrentFolder(c.E).empty(); }),
-        HoverPanel(kAssets), Wait(2),
-        Key(ImGuiKey_W, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("Ctrl+W closed it", [](Ctx&) { return Enhancers::TabState::Get().Assets.Tabs.size() == 1; }),
-    });
-    // The Asset Browser's strip is wide enough for the < > arrows next to its list button.
-    Add("tabs: an overflowing Asset Browser strip steps with < > and opens from its list", {
-        FreshScene(), Wait(2),
-        Do("twelve folder tabs, the last active", [](Ctx& c) {
-            auto& s = Enhancers::TabState::Get().Assets;
-            s.Tabs.clear();
-            s.Open(Enhancers::EditorRef::MakeFolder("", "Assets"));
-            for (const std::string& f : c.A.Folders()) {
-                if (s.Tabs.size() >= 12) break;
-                const size_t slash = f.find_last_of('/');
-                s.Open(Enhancers::EditorRef::MakeFolder(f, slash == std::string::npos ? f : f.substr(slash + 1)));
-            }
-            if (s.Tabs.size() < 12) Fail("the project has fewer than 11 folders");
-            s.Active = (int)s.Tabs.size() - 1;
-            X::NavigateFolder(c.E, s.Tabs.back().Path);
-        }), Wait(30),
-        Until("the overflow controls, arrows too", [](Ctx&) {
-            return Find(ByExact(ICON_FA_ANGLE_DOWN, kAssets)) && Find(ByExact(ICON_FA_ANGLE_LEFT, kAssets)) && Find(ByExact(ICON_FA_ANGLE_RIGHT, kAssets));
-        }, 60),
-        Shot("asset-overflow", {kAssets}),
-        Click(ByExact(ICON_FA_ANGLE_LEFT, kAssets)), Wait(4),
-        Expect("< stepped to the previous tab and the browser followed", [](Ctx& c) {
-            const auto& s = Enhancers::TabState::Get().Assets;
-            if (s.Active != (int)s.Tabs.size() - 2) return "active " + std::to_string(s.Active);
-            return X::CurrentFolder(c.E) == s.Tabs[(size_t)s.Active].Path ? std::string() : "browsing '" + X::CurrentFolder(c.E) + "'";
-        }),
-        Click(ByExact(ICON_FA_ANGLE_RIGHT, kAssets)), Wait(4),
-        Click(ByExact(ICON_FA_ANGLE_RIGHT, kAssets)), Wait(4),
-        ExpectTrue("> back to the last tab, and no further", [](Ctx&) {
-            const auto& s = Enhancers::TabState::Get().Assets;
-            return s.Active == (int)s.Tabs.size() - 1;
-        }),
-        Click(ByExact(ICON_FA_ANGLE_DOWN, kAssets)), Wait(3),
-        Click([] { Query q = ByLabel("Assets"); q.Pred = [](const UiItem& it) { return Contains(it.Root, "##Popup"); }; return q; }()), Wait(4),
-        Until("the list opened the first tab (the root)", [](Ctx& c) {
-            return Enhancers::TabState::Get().Assets.Active == 0 && X::CurrentFolder(c.E).empty();
-        }, 60),
-    });
-
-    // ------------------------------------------------------------------ 13. Favorites
-    Add("favorites: hold Alt over the Asset Browser shows the overlay", {
-        FreshScene(), Wait(2),
-        HoverPanel(kAssets), Wait(2),
-        KeyDown(ImGuiKey_None, ImGuiMod_Alt), WaitSeconds(0.5),
-        ExpectTrue("visible while held", [](Ctx& c) { return X::FavVisible(c.E); }),
-        KeyUp(ImGuiKey_None, ImGuiMod_Alt), WaitSeconds(0.5),
-        ExpectTrue("hidden after release", [](Ctx& c) { return !X::FavVisible(c.E); }),
-        HoverPanel(kHierarchy), Wait(2),
-        KeyDown(ImGuiKey_None, ImGuiMod_Alt), WaitSeconds(0.5),
-        ExpectTrue("Alt elsewhere does nothing", [](Ctx& c) { return !X::FavVisible(c.E); }),
-        KeyUp(ImGuiKey_None, ImGuiMod_Alt), Wait(2),
-    });
-    Add("favorites: Ctrl+Alt+B adds, Ctrl+Alt+F locks, a click opens and closes", {
-        FreshScene(), Wait(2),
-        SelectByName("Gamma"), Wait(2),
-        Key(ImGuiKey_B, ImGuiMod_Ctrl | ImGuiMod_Alt), Wait(3),
-        ExpectTrue("Gamma on page 1", [](Ctx&) {
-            const auto& p = Enhancers::EnhancerUserState::Get().FavoritePages;
-            return !p.empty() && !p[0].Items.empty() && p[0].Items[0].Label == "Gamma";
-        }),
-        SelectByName("Alpha"), Wait(2),
-        HoverPanel(kAssets), Wait(2),
-        Key(ImGuiKey_F, ImGuiMod_Ctrl | ImGuiMod_Alt), WaitSeconds(0.4),
-        ExpectTrue("locked open", [](Ctx& c) { return X::FavVisible(c.E) && X::FavLocked(c.E); }),
-        Click(ByExact("##fav", "##vFavorites")), Wait(3),
-        Expect("opened Gamma", [](Ctx& c) { return ExpectSelected(c, "Gamma"); }),
-        WaitSeconds(0.4),
-        ExpectTrue("overlay closed", [](Ctx& c) { return !X::FavVisible(c.E); }),
-    });
-    Add("favorites: pages, number keys, and no Alt shortcuts while open", {
-        FreshScene(), Wait(2),
-        HoverPanel(kAssets), Wait(2),
-        Key(ImGuiKey_F, ImGuiMod_Ctrl | ImGuiMod_Alt), WaitSeconds(0.4),
-        Click(ByExact("+", "##vFavorites")), Wait(3),
-        ExpectTrue("a second page", [](Ctx& c) { return Enhancers::EnhancerUserState::Get().FavoritePages.size() == 2 && X::FavPage(c.E) == 1; }),
-        TypeText("Level"), Key(ImGuiKey_Enter), Wait(3), // the new page starts in rename
-        ExpectTrue("renamed", [](Ctx&) { return Enhancers::EnhancerUserState::Get().FavoritePages[1].Name == "Level"; }),
-        ExpectTrue("still open", [](Ctx& c) { return X::FavVisible(c.E); }),
-        Key(ImGuiKey_1, ImGuiMod_Alt), Wait(2),
-        ExpectTrue("Alt+1 picked page 1", [](Ctx& c) { return X::FavPage(c.E) == 0; }),
-        ExpectTrue("and did not focus the Hierarchy", [](Ctx&) {
-            // Shortcuts::Triggered is true only on the frame the chord lands, long gone here: check focus.
-            const ImGuiWindow* nav = ImGui::GetCurrentContext()->NavWindow;
-            return !nav || nav != ImGui::FindWindowByName(EditorPanels::Hierarchy);
-        }),
-        Key(ImGuiKey_RightArrow), Wait(2),
-        ExpectTrue("Right arrow -> page 2", [](Ctx& c) { return X::FavPage(c.E) == 1; }),
-        Key(ImGuiKey_Escape), WaitSeconds(0.4),
-        ExpectTrue("Esc closed it", [](Ctx& c) { return !X::FavVisible(c.E); }),
-    });
-    Add("favorites: the asset star is a favorite and undoes", {
-        FreshScene(), Wait(2),
-        Do("note the undo depth", [](Ctx& c) { g_Number = (double)X::UndoDepth(c.E); }),
-        Do("star an asset", [](Ctx& c) { c.E.SetAssetFavorites({"assets/Weapons/AKS74U/AKS74U.controller"}, true); }), Wait(4),
-        ExpectTrue("starred", [](Ctx& c) { return c.E.IsAssetFavorite("assets/Weapons/AKS74U/AKS74U.controller"); }),
-        ExpectTrue("on a page", [](Ctx&) {
-            return Enhancers::FindFavorite(Enhancers::EnhancerUserState::Get().FavoritePages,
-                                           Enhancers::EditorRef::MakeAsset("assets/Weapons/AKS74U/AKS74U.controller")) >= 0;
-        }),
-        Until("the star is an undo step", [](Ctx& c) { return (double)X::UndoDepth(c.E) > g_Number; }, 60),
-        Do("note the depth with it", [](Ctx& c) { g_Number = (double)X::UndoDepth(c.E); }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(4),
-        Expect("undo un-stars it", [](Ctx& c) {
-            if (!c.E.IsAssetFavorite("assets/Weapons/AKS74U/AKS74U.controller")) return std::string();
-            const ImGuiIO& io = ImGui::GetIO();
-            return "still starred; undo depth " + std::to_string((int)g_Number) + " -> " + std::to_string(X::UndoDepth(c.E)) +
-                   ", top '" + X::UndoTop(c.E) + "', wantText=" + std::to_string((int)io.WantTextInput) +
-                   " activeId=" + std::to_string(ImGui::GetActiveID());
-        }),
-    });
-
-    // ------------------------------------------------------------------ 14. Ruler
-    Add("ruler: Shift+R measures, the wheel steps objects, a click shows bounds without selecting", {
-        FreshScene(),
-        Do("two cubes in front of the camera", [](Ctx& c) {
-            c.W.CreateModelEntity(c.A.CreatePrimitive("cube"), glm::vec3(0, 0, 0), glm::vec3(0), glm::vec3(1), "Near Cube");
-            c.W.CreateModelEntity(c.A.CreatePrimitive("cube"), glm::vec3(0, 0, -4), glm::vec3(0), glm::vec3(2), "Far Cube");
-            c.Cam.Position = glm::vec3(0.0f, 0.0f, 6.0f);
-            c.Cam.Yaw = -90.0f;
-            c.Cam.Pitch = 0.0f;
-            c.Cam.Orthographic = false;
-        }), Wait(3),
-        SelectByName("Alpha"), Wait(2),
-        Move("to the viewport centre", [](Ctx& c) {
-            const glm::vec2 p = c.E.ViewportPos(), s = c.E.ViewportSize();
-            return ImVec2(p.x + s.x * 0.5f, p.y + s.y * 0.5f);
-        }), Wait(2),
-        Do("note the camera", [](Ctx& c) { g_Vec = c.Cam.Position; }),
-        KeyDown(ImGuiKey_R, ImGuiMod_Shift), Wait(3),
-        Expect("measuring the near cube", [](Ctx& c) {
-            if (!X::RulerHeld(c.E)) return std::string("ruler not held");
-            return NameOf(c.W, X::RulerHit(c.E)) == "Near Cube" ? std::string() : "hit " + NameOf(c.W, X::RulerHit(c.E));
-        }),
-        Wheel(-1.0f), Wait(3),
-        Expect("the wheel stepped to the far cube", [](Ctx& c) {
-            return NameOf(c.W, X::RulerHit(c.E)) == "Far Cube" ? std::string() : "hit " + NameOf(c.W, X::RulerHit(c.E));
-        }),
-        ExpectTrue("the camera didn't zoom", [](Ctx& c) { return glm::length(c.Cam.Position - g_Vec) < 1e-4f; }),
-        MouseButton(0, true), Wait(1), MouseButton(0, false), Wait(3),
-        Expect("bounds shown for the far cube", [](Ctx& c) {
-            return NameOf(c.W, X::RulerBounds(c.E)) == "Far Cube" ? std::string() : "bounds " + NameOf(c.W, X::RulerBounds(c.E));
-        }),
-        Expect("the click didn't select", [](Ctx& c) { return ExpectSelected(c, "Alpha"); }),
-        KeyUp(ImGuiKey_R, ImGuiMod_Shift), Wait(3),
-        ExpectTrue("released: nothing held, bounds cleared", [](Ctx& c) { return !X::RulerHeld(c.E) && X::RulerBounds(c.E) == entt::null; }),
-        Key(ImGuiKey_R), Wait(2),
-        ExpectTrue("plain R did not start the ruler", [](Ctx& c) { return !X::RulerHeld(c.E); }),
-    });
-
     // ------------------------------------------------------------------ Editor smoke suites
     RegisterMenusTests();
     RegisterPanelsTests();
@@ -1916,14 +1158,10 @@ void RegisterTests() {
     RegisterSaveLoadTests();
     RegisterAssetsTests();
     RegisterAnimatorTests();
-    RegisterCurvesTests();
     RegisterParticlesTests();
-    RegisterScriptIDETests();
     RegisterHotReloadTests();
     RegisterSettingsTests();
     RegisterScenesTests();
-    RegisterDecalsTests();
-    RegisterDecalsLitTests();
 }
 } // namespace
 
