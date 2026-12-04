@@ -108,38 +108,6 @@ struct SimEventCallback : PxSimulationEventCallback {
 // (#185 PR 7), kills pairs the layer matrix disables (#185 PR 8; word1 of each shape's filter
 // data is its layer 0-31, constantBlock is ProjectSettings' 32-word mask, #150), and asks for CCD
 // contact detection so a body with the eENABLE_CCD flag actually sweeps (#185 PR 9).
-// word1 of a ragdoll's parts: it started in or on another body, and passes the other ragdolls (not its own parts, not the world)
-// until it is clear of them (UpdateBodyPasses).
-constexpr PxU32 kPassBodies = 1u << 29;
-// A ragdoll's own part (word2: its id + 1 in the low half, the part 0..31 in the high half).
-inline bool IsRagdollPart(const PxFilterData& f) { return (f.word2 & 0xFFFFu) != 0u; }
-
-// Ragdoll, hitbox-set and NPC character ids handed out by the API: the slot in the low 16 bits, the slot's generation above.
-// A freed slot is reused with the next generation, so a stale id held past its Destroy finds nothing instead of the
-// slot's next owner. Generations run 1..0x7FFF (the id stays positive; -1 is still "none").
-constexpr int kMaxHandleSlots = 0xFFFE; // (a ragdoll's slot + 1 must fit word2's low 16 bits)
-inline int MakeHandle(size_t slot, std::uint16_t gen) { return (int)(((unsigned)gen << 16) | (unsigned)slot); }
-inline int HandleSlot(int handle) { return HandleIndex(handle); }
-inline std::uint16_t HandleGen(int handle) { return (std::uint16_t)(((unsigned)handle >> 16) & 0x7FFFu); }
-inline std::uint16_t NextGen(std::uint16_t gen) { return gen >= 0x7FFF ? (std::uint16_t)1 : (std::uint16_t)(gen + 1); }
-// The slot `handle` names in `v` if it is that slot's current generation (in use or not), else null.
-template <class T> T* HandleTarget(std::vector<T>& v, int handle) {
-    if (handle < 0) return nullptr;
-    const int slot = HandleSlot(handle);
-    if (slot >= (int)v.size() || v[(size_t)slot].Gen != HandleGen(handle)) return nullptr;
-    return &v[(size_t)slot];
-}
-// A free slot (by `isFree`) or a new one, its generation advanced; -1 when every slot is taken.
-template <class T, class F> int AcquireSlot(std::vector<T>& v, F isFree) {
-    size_t slot = v.size();
-    for (size_t i = 0; i < v.size(); ++i)
-        if (isFree(v[i])) { slot = i; break; }
-    if (slot == v.size()) {
-        if ((int)slot >= kMaxHandleSlots) return -1;
-        v.emplace_back();
-    }
-    return (int)slot;
-}
 
 // #167 - everything that doesn't depend on the scene lives for the whole editor session: the
 // foundation, PxPhysics, the CPU dispatcher, materials and the cooked-mesh cache. Before, all of
@@ -169,7 +137,7 @@ struct PhysicsCore {
 };
 
 struct PhysicsState {
-    ~PhysicsState(); // releases the joints, ragdoll PhysX objects and the scene, in that order (see PhysicsWorld.cpp)
+    ~PhysicsState(); // releases the joints and the scene, in that order (see PhysicsWorld.cpp)
     explicit PhysicsState(PhysicsCore& core)
         : foundation(core.foundation), physics(core.physics), dispatcher(core.dispatcher),
           defaultMaterial(core.defaultMaterial), materialCache(core.materialCache),
@@ -194,17 +162,6 @@ struct PhysicsState {
     };
     std::unique_ptr<CharacterBody> playerBody;
     float playerDoorAssist = 0.0f, playerDoorAssistMaxAngle = 35.0f; // SetCharacterDoorwayAssist
-    // NPC capsules, indexed by CharacterId (a released slot stays null). npcActors: their actors,
-    // for the query filters that skip characters.
-    struct NpcCharacter {
-        std::uint32_t entity = 0xFFFFFFFFu;
-        std::uint16_t Gen = 0; // the slot's generation (see MakeHandle); kept when the slot is freed
-        std::unique_ptr<CharacterBody> body;
-        bool Used() const { return body != nullptr; }
-        PxRigidActor* Actor() const { return body ? static_cast<PxRigidActor*>(body->Actor) : nullptr; }
-    };
-    std::vector<NpcCharacter>               npcs;
-    std::unordered_set<const PxRigidActor*> npcActors;
     // #185 PR 4 — RigidbodyComponent entities. Force-driven bodies get their pose written back
     // to TransformComponent after each Step; kinematic bodies are driven the other way, from
     // TransformComponent, before it. Actors themselves are owned by the scene.
@@ -236,55 +193,6 @@ struct PhysicsState {
     // back to the entity that authored it, for a useful break message. staticByEntity lets a
     // joint's other end be a static collider (#185 hardening).
     std::vector<PxJoint*> joints;
-    // Ragdolls by id: one reduced-coordinate articulation each (released with the scene, or by DestroyRagdoll).
-    // Bodies: its links by part. Prev: each part's pose before the latest substep, so GetRagdollPart can interpolate like #168.
-    // Drive: per part, the spherical joint to its parent (null for the root). Ignore: per part, the parts its shape doesn't
-    // collide with (the filter's word3); Pending: pairs ignored only because they overlapped at build, let go once apart.
-    // ExtraGravity: m/s^2 added downward.
-    struct Ragdoll {
-        PxArticulationReducedCoordinate* Art = nullptr;
-        std::vector<PxArticulationLink*> Bodies;
-        std::vector<PxTransform> Prev;
-        std::vector<PxArticulationJointReducedCoordinate*> Drive;
-        std::vector<PxU32> Ignore;
-        std::vector<std::pair<int, int>> Pending;
-        std::vector<float> DriveInertia; // per part: what its joint turns (the part and all that hangs off it, about the joint), kg m^2
-        std::vector<PxTransform> Shape;  // per part: its capsule in the link's frame (the link's frame is its joint's: see CreateRagdoll)
-        // per part: a drive target given against the pose the body was built in (the motor's) is the joint's rotation Pre * t * Post
-        // (the joint's zero is the middle of its range, not the build pose: see CreateRagdoll)
-        std::vector<PxQuat> TargetPre, TargetPost;
-        PxMaterial* Mat = nullptr;
-        PxMaterial* SlickMat = nullptr; // the parts with a FrictionScale (the hands): Mat's friction times SlickScale
-        float SlickScale = 1.0f;
-        float ExtraGravity = 0.0f;
-        // The articulation's last sane state (joint positions and root pose, after a substep that left every part finite and
-        // within speed): a blown-up solve (a body piled into others) is put back to it, still, instead of going on as NaN -
-        // which spread to whatever it touched and slowed every later step to hundreds of milliseconds.
-        PxArticulationCache* Good = nullptr;
-        bool Blown = false; // (logged once)
-        bool PassBodies = false; // its parts carry kPassBodies: it began in or on another body, and passes them till clear
-        // A corpse at rest is frozen: its articulation taken out of the scene and its capsules left as one static actor where
-        // they lay (same filters, materials and part tags). A body falling onto a pile used to wake every corpse in it and
-        // solve them all at the ragdolls' 32 iterations - tens to hundreds of milliseconds a step as the bodies piled up.
-        // A hit (RagdollImpulse) or the Player walking into it puts the articulation back.
-        PxRigidStatic* Frozen = nullptr;
-        float Rest = 0.0f; // seconds asleep (unfrozen)
-        std::uint16_t Gen = 0; // the slot's generation (see MakeHandle); kept when the slot is freed
-    };
-    std::vector<Ragdoll> ragdolls;
-    std::vector<int> thawRequests; // frozen ragdolls the Player walked into (the Player's character hit handling): thawed before the next step
-    // Per-bone hitboxes of living NPCs (see CreateNpcHitboxes): their kinematic actors, the capsule each shadows while
-    // active. hitboxActors: every hitbox actor, for the query filters; hitboxedCapsules: the capsules currently shadowed, each
-    // with the number of active sets shadowing it (a soldier's old set and its replacement can overlap).
-    struct Hitboxes {
-        std::vector<PxRigidDynamic*> Bodies;
-        const PxRigidActor* Capsule = nullptr;
-        bool Active = false;
-        std::uint16_t Gen = 0; // the slot's generation (see MakeHandle); kept when the slot is freed
-    };
-    std::vector<Hitboxes> hitboxes;
-    std::unordered_set<const PxRigidActor*> hitboxActors;
-    std::unordered_map<const PxRigidActor*, int> hitboxedCapsules;
     std::unordered_map<PxJoint*, std::uint32_t>       jointOwner;
     std::unordered_map<std::uint32_t, PxRigidStatic*> staticByEntity;
     // Dynamic bodies with at least one joint: solved with more iterations, and grabbed gently.
@@ -398,14 +306,6 @@ inline std::uint32_t UserDataToEntity(void* p) {
     return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(p));
 }
 
-using PhysicsWorld::kBodyPartHitbox;
-using PhysicsWorld::kBodyPartRagdoll;
-// A body part's shape tag (see BodyPartKind): (kind << 16) | part index; untagged shapes hold nullptr.
-inline void* BodyPartTag(unsigned kind, unsigned part) {
-    return reinterpret_cast<void*>(static_cast<std::uintptr_t>((kind << 16) | part));
-}
-inline unsigned BodyPartKindOf(const void* tag) { return (unsigned)(reinterpret_cast<std::uintptr_t>(tag) >> 16); }
-
 // `only` (#166 / #201): build just these entities - ones spawned, re-activated or given a
 // Collider while playing (see SyncEntities). Null = every active collider (Play-enter).
 void BuildActors(PhysicsState& s, const World& world, const std::unordered_set<std::uint32_t>* only = nullptr);
@@ -478,25 +378,6 @@ PxQuat ToQuat(const float rotation[4]);
 
 int OverlapFiltered(const PxGeometry& geom, const PxTransform& pose, const QueryFilter& f,
                     unsigned* out, int maxEntities);
-
-// Once a frame: corpses asleep a while freeze; the ones walked into thaw.
-void FreezeRestingRagdolls(PhysicsState& s, float dt);
-
-// The live ragdoll `id` (an id of the slot's current generation whose articulation exists), or null. The no-state overload
-// looks in g_State. RagdollInSlot takes a bare slot (word2's numbering), not an id.
-PhysicsState::Ragdoll* RagdollAt(PhysicsState& s, int id);
-PhysicsState::Ragdoll* RagdollAt(int id);
-PhysicsState::Ragdoll* RagdollInSlot(PhysicsState& s, int slot);
-// The shadow `capsule` gets from its hitbox sets dropped (the capsule itself is going away).
-void ForgetHitboxCapsule(PhysicsState& s, const PxRigidActor* capsule);
-
-// Before every substep: the extra gravity, and pairs that overlapped at build let collide once they are apart.
-void RagdollAfterSubstep(PhysicsState::Ragdoll& rd);
-
-void RagdollBeforeSubstep(PhysicsState& s, PhysicsState::Ragdoll& rd);
-
-using NpcCharacter = PhysicsState::NpcCharacter;
-PxRigidActor* NpcActor(CharacterId id);
 
 } // namespace PhysicsWorld::detail
 

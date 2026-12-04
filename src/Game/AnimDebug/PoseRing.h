@@ -37,16 +37,6 @@ public:
     // is out of range.
     bool Apply(entt::registry& reg, std::size_t i);
 
-    // A saved moment's poses (AnimMoment, the playback of --npc-test animreplay). Save: frame `i` as bytes - each item by
-    // its place in the list Push was given (a replay's body has other entity ids), its transform and parent's world, its
-    // model's node count and its pose's stored nodes; false (nothing written) when the frame holds no body.
-    bool Save(std::size_t i, std::vector<unsigned char>& out) const;
-    // Puts a saved frame on `entities` - a body built the same way (item k goes on entities[its place]) - as Apply puts a
-    // recorded one. False with `error` set, and nothing changed, when the bytes or the list don't fit (another outfit or gun:
-    // an item's place out of range or gone, or its model with another node count).
-    bool ApplySaved(entt::registry& reg, const std::vector<entt::entity>& entities, const std::vector<unsigned char>& bytes,
-                    std::string* error = nullptr);
-
     std::size_t Size() const { return m_Count; }
     std::size_t Capacity() const { return m_Ring.size(); }
     // Bytes the ring holds now (its frames' storage, reserved).
@@ -62,7 +52,6 @@ public:
 private:
     struct Item {
         entt::entity E = entt::null;
-        std::uint16_t Slot = 0; // its place in the list Push was given (a saved frame is put back by it)
         TransformComponent T;
         // Its parent's world matrix then (identity: none). The body's root hangs off the moving player: put back as a local
         // under today's parent it would stand where the player is now, so where the parent moved since, T goes back
@@ -82,9 +71,8 @@ private:
         std::vector<Node> Nodes;
     };
     const Frame& Slot(std::size_t i) const { return m_Ring[(m_Head + i) % m_Ring.size()]; }
-    // Apply's work on one frame (a recorded one, or a saved one put on today's entities).
+    // Apply's work on one frame.
     void ApplyFrame(entt::registry& reg, const Frame& fr);
-    Frame m_Saved; // ApplySaved's scratch
     // An entity's world matrix from the registry (its transforms up the hierarchy).
     static glm::mat4 WorldOf(const entt::registry& reg, entt::entity e);
     // For each node of `m`, the same-named node of `ref` (-1: none, or no ref). Built once per pair. `Identity`: every node

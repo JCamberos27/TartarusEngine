@@ -64,7 +64,6 @@ void EnsureEngineComponents(); // UnitTests.cpp
     } while (0)
 
 // Each area appends its tests to the list; RunUnitTests runs them after the core table.
-void RegisterRagdollTests(UnitTestSupport::TestList& tests);   // UnitTests_Ragdoll.cpp
 void RegisterAnimationTests(UnitTestSupport::TestList& tests); // UnitTests_Animation.cpp
 void RegisterEditorTests(UnitTestSupport::TestList& tests);    // UnitTests_Editor.cpp
 void RegisterEnhancerTests(UnitTestSupport::TestList& tests);  // UnitTests_Enhancers.cpp
@@ -96,8 +95,7 @@ void RegisterGraffitiTests(UnitTestSupport::TestList& tests); // UnitTests_Graff
 void RegisterGizmoIconTests(UnitTestSupport::TestList& tests); // UnitTests_GizmoIcons.cpp
 void RegisterAssetLibraryTests(UnitTestSupport::TestList& tests); // UnitTests_AssetLibrary.cpp
 void RegisterFirstPersonBodyTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonBody.cpp
-void RegisterFirstPersonJankTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonJank.cpp
-void RegisterCombosTests(UnitTestSupport::TestList& tests); // UnitTests_Combos.cpp
+void RegisterFirstPersonBridgeTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonBridge.cpp
 void RegisterOutfitsTests(UnitTestSupport::TestList& tests); // UnitTests_Outfits.cpp
 void RegisterFirstPersonWeaponsTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonWeapons.cpp
 void RegisterCoreTests(UnitTestSupport::TestList& tests); // UnitTests_Core.cpp

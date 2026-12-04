@@ -21,7 +21,7 @@ enum class Arity {
 
 constexpr unsigned Bit(LaunchMode m) { return 1u << (unsigned)m; }
 constexpr unsigned kGuiModes = Bit(LaunchMode::Editor) | Bit(LaunchMode::SmokeTest) | Bit(LaunchMode::PerfBench) |
-                               Bit(LaunchMode::NpcTest) | Bit(LaunchMode::EditorTests) | Bit(LaunchMode::EditorShot) |
+                               Bit(LaunchMode::EditorTests) | Bit(LaunchMode::EditorShot) |
                                Bit(LaunchMode::BakeGI) | Bit(LaunchMode::GiTour);
 constexpr unsigned kAnyMode = ~0u;
 
@@ -49,9 +49,6 @@ const FlagDef kFlags[] = {
     {"--perf-bench", Arity::Optional, "dir|scene.json", true, LaunchMode::PerfBench, 0,
      [](LaunchOptions& o, const std::string& v) { o.smokeScenesDirArg = v; },
      "time each scene: edit mode, docked Play, maximized Play; CPU/GPU breakdown"},
-    {"--npc-test", Arity::Optional, "scenario", true, LaunchMode::NpcTest, 0,
-     [](LaunchOptions& o, const std::string& v) { o.npcTestScenario = v; },
-     "scripted NPC scenario (watch, fight, die, ...); exit 0 when every check passed"},
     {"--editor-tests", Arity::Optional, "filter", true, LaunchMode::EditorTests, 0,
      [](LaunchOptions& o, const std::string& v) { o.editorTestsFilter = v; },
      "end-to-end editor UI tests in a hidden window and a scratch user folder"},
@@ -115,12 +112,9 @@ const FlagDef kFlags[] = {
      [](LaunchOptions& o, const std::string& v) { o.bakeGiDoors = v; },
      "the doors in the GI captures: as Play starts them (default), all open, all shut as authored, or the interior "
      "door leaves hidden (the rest shut)"},
-    {"--weapon-lab", Arity::None, "", false, kNoMode, kGuiModes,
-     [](LaunchOptions& o, const std::string&) { o.weaponLabMode = true; },
-     "the WeaponLab scene with the Weapon Lab panel"},
-    {"--perf-sample", Arity::None, "", false, kNoMode, Bit(LaunchMode::PerfBench) | Bit(LaunchMode::NpcTest),
+    {"--perf-sample", Arity::None, "", false, kNoMode, Bit(LaunchMode::PerfBench),
      [](LaunchOptions& o, const std::string&) { o.perfSample = true; },
-     "add a sampling CPU profile of each phase (--npc-test: of the scripted run, from its 900th frame)"},
+     "add a sampling CPU profile of each phase"},
     {"--gi-tour-view", Arity::Required, "full|gi|nogi", false, kNoMode, Bit(LaunchMode::GiTour),
      [](LaunchOptions& o, const std::string& v) { o.giTourView = v; },
      "what the tour's luminance rows measure: the game's lighting, the baked GI alone, or the GI Volumes off"},
@@ -133,7 +127,7 @@ const FlagDef kFlags[] = {
      },
      "window size, for repeatable runs"},
     {"--smoke-shots", Arity::Required, "dir", false, kNoMode,
-     Bit(LaunchMode::SmokeTest) | Bit(LaunchMode::NpcTest) | Bit(LaunchMode::PerfBench),
+     Bit(LaunchMode::SmokeTest) | Bit(LaunchMode::PerfBench),
      [](LaunchOptions& o, const std::string& v) { o.smokeShotsDir = v; },
      "save Scene-view PNGs of each scene"},
     {"--editor-shot-default-layout", Arity::None, "", false, kNoMode, Bit(LaunchMode::EditorShot),
@@ -289,9 +283,6 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& out, std::string& 
         else std::cerr << "Ignoring the argument '" << s << "'." << std::endl;
     }
 
-    // run-weapon-lab.cmd starts the exe without arguments; only the windowed modes take it, as they do --weapon-lab.
-    if (Env::Flag(Env::Var::WeaponLab) && (kGuiModes & Bit(o.mode))) o.weaponLabMode = true;
-
     if (o.bakeGiDoors != "start" && o.bakeGiDoors != "open" && o.bakeGiDoors != "shut" &&
         o.bakeGiDoors != "hidden") {
         error = "'--bake-gi-doors' takes start, open, shut or hidden";
@@ -305,10 +296,8 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& out, std::string& 
         error = "'--gi-tour' needs '--out <dir>'";
         return false;
     }
-    o.smokeTestMode = o.mode == LaunchMode::SmokeTest || o.mode == LaunchMode::PerfBench || o.mode == LaunchMode::NpcTest ||
-                      o.mode == LaunchMode::GiTour;
+    o.smokeTestMode = o.mode == LaunchMode::SmokeTest || o.mode == LaunchMode::PerfBench || o.mode == LaunchMode::GiTour;
     o.perfBenchMode = o.mode == LaunchMode::PerfBench;
-    o.npcTestMode = o.mode == LaunchMode::NpcTest;
     o.giTourMode = o.mode == LaunchMode::GiTour;
     o.editorTestsMode = o.mode == LaunchMode::EditorTests;
     o.buildMode = o.mode == LaunchMode::Build;

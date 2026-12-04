@@ -6,7 +6,6 @@
 
 #include "../Game/MotionMatching/Inertialization.h"
 #include "../Game/MotionMatching/MotionDatabase.h"
-#include "../Game/MotionMatching/MotionDataReport.h"
 #include "../Game/MotionMatching/MotionGait.h"
 #include "../Game/MotionMatching/MotionMatcher.h"
 #include "../Game/MotionMatching/MotionMath.h"
@@ -923,7 +922,7 @@ void TestFacingModel() {
     CHECK(std::fabs(s0 - 1.5f) < 0.01f);
 }
 
-// In Play the frame time varies (the npc tests run a fixed 1/60 s). A jump's dead blend must carry the velocity the output
+// In Play the frame time varies (a fixed-step harness runs 1/60 s). A jump's dead blend must carry the velocity the output
 // had - its last two poses over the time between them - whatever this update's dt is: right after a frame-time change it
 // used this update's dt, scaling the carried velocity by their ratio (a hitch's long frame then a short one: 8x, into the
 // clamp - a lurch at the jump; the other way the limb stalled). The output's angular velocity is checked across a forced
@@ -1250,40 +1249,6 @@ void TestGlitchScanMatchesAngle() {
                 buildMs - db.ScanSeconds() * 1000.0 + oldMs);
 }
 
-// The searchable-data report counts what MotionSearch::Passes and the runway filter let through, frame for frame.
-void CheckSearchableReport(const MotionDatabase& db, int runway) {
-    const MotionDataReport::Report r = MotionDataReport::Build(db, runway);
-    MotionSearchParams p;
-    p.MinRunway = runway;
-    std::uint32_t brute = 0;
-    for (std::uint32_t f = 0; f < db.FrameCount(); ++f)
-        if (MotionSearch::Passes(db.Flags(f), p) && db.Runway(f) >= runway) ++brute;
-    std::uint32_t cellFrames = 0, cellSearchable = 0, cellLost = 0;
-    for (const auto& style : r.Cells)
-        for (const auto& gait : style)
-            for (const MotionDataReport::Cell& c : gait) {
-                cellFrames += c.Frames;
-                cellSearchable += c.Searchable;
-                cellLost += c.Excluded + c.NoSearch + c.Airborne + c.ShortRunway;
-                CHECK(c.Searchable + c.Excluded + c.NoSearch + c.Airborne + c.ShortRunway == c.Frames);
-                CHECK(c.Longest <= c.Searchable);
-            }
-    std::printf("[MotionMatching] searchable data: %u of %u frames (%.1f of %.1f s), longest run in one cell %.2f s\n", r.Total.Searchable,
-                db.FrameCount(), r.Total.Searchable / db.Fps(), db.FrameCount() / db.Fps(), r.Total.Longest / db.Fps());
-    CHECK(cellFrames == db.FrameCount() && r.Total.Frames == db.FrameCount());
-    CHECK(cellSearchable == brute && r.Total.Searchable == brute);
-    CHECK(cellLost + brute == db.FrameCount());
-    CHECK(brute > 0 && brute < db.FrameCount());
-}
-
-// ... on the synthetic database (runs on CI, which has no cooked bake).
-void TestSearchableDataReportSynthetic() {
-    MotionDatabase db;
-    CHECK(Adopt(db, Build(StandardTakes())));
-    CheckSearchableReport(db, 8);
-    CheckSearchableReport(db, 0);
-}
-
 // The settle (frames until a stretch of kSettleRun Idle frames) and the quick stops' filter on it (runs on CI).
 void TestSettleIn() {
     std::vector<TakeSpec> takes;
@@ -1345,7 +1310,7 @@ void TestStraightSideCost() {
     CHECK(brute.Frame == costly.Frame && brute.Cost == costly.Cost); // the boxes still bound it
 }
 
-// The idle runway (frames until the gait leaves Idle) and the idle-take check, on takes made for it (runs on CI).
+// The idle runway (frames until the gait leaves Idle), on takes made for it (runs on CI).
 void TestIdleRunway() {
     std::vector<TakeSpec> takes;
     takes.push_back({"Stand_Idle", "stand;idle", 400, 0.0f});
@@ -1381,51 +1346,6 @@ void TestIdleRunway() {
     FrameQuery(db, walking.First + 10, q);
     const MotionSearchResult a = MotionSearch::Search(db, q, p), b = MotionSearch::SearchBrute(db, q, p);
     CHECK(a.Frame >= 0 && a.Frame == b.Frame && db.IdleRunway((std::uint32_t)a.Frame) >= 150);
-    // The idle-take check: no candidate of either take leads into motion; the take that never stays idle long has none left.
-    const auto checks = MotionDataReport::CheckIdleTakes(db, 8, 150);
-    CHECK(checks.size() == 2 && checks[0].Candidates > 0 && checks[0].Bad == 0 && checks[1].Bad == 0);
-}
-
-void TestSearchableDataReport() {
-    const char* name = "Motion matching: searchable data report";
-    const std::string base = ProjectPaths::Resolve("assets/Animations/MotionMatching/Manny");
-    if (!std::filesystem::exists(base + ".mmanim") || !std::filesystem::exists(base + ".mmdb"))
-        return Skip(name, "Manny.mmanim / .mmdb not baked");
-    MotionDatabase db;
-    std::string err;
-    CHECK(db.Load(base, &err));
-    if (!db.Loaded()) return;
-    const int runway = 8;
-    CheckSearchableReport(db, runway);
-    // The direction's sign: the takes named "...Left" / "...Right" travel to that side (+x of the root is the body's left).
-    {
-        int left[2] = {0, 0}, right[2] = {0, 0}; // [takes named Left / takes named Right]
-        for (const auto& clip : db.Stream().Clips()) {
-            const bool isLeft = clip.Name.find("Left") != std::string::npos, isRight = clip.Name.find("Right") != std::string::npos;
-            if (isLeft == isRight) continue;
-            for (std::uint32_t k = 0; k < clip.Count; ++k) {
-                const int d = MotionDataReport::DirOf(db, clip.First + k);
-                if (d == MotionDataReport::DirLeft) ++left[isRight];
-                if (d == MotionDataReport::DirRight) ++right[isRight];
-            }
-        }
-        std::printf("[MotionMatching] direction sign: Left-named takes: %d left / %d right frames; Right-named: %d left / %d right\n", left[0], right[0], left[1], right[1]);
-        CHECK(left[0] > right[0] && right[1] > left[1]);
-    }
-    const MotionDataReport::IdleReport idle = MotionDataReport::BuildIdle(db, runway, 180);
-    CHECK(idle.WithRunway <= idle.Searchable && idle.Searchable <= idle.Idle && idle.Idle <= idle.TakeFrames);
-    // Every idle take stays standing wherever the idle search can pick it.
-    const auto checks = MotionDataReport::CheckIdleTakes(db, FirstPersonBodyMotion::Settings{}.MinRunway, FirstPersonBodyMotion::Settings{}.IdleRunway);
-    int failed = 0;
-    for (const auto& c : checks) {
-        std::printf("[MotionMatching] idle take %-40s %6u frames, %6u candidates, %6u lead into motion%s\n", c.Name.c_str(), c.Frames, c.Candidates, c.Bad,
-                    c.Failed() ? "  FAILS" : "");
-        if (c.Bad) std::printf("[MotionMatching]     bad candidates at frames %u-%u (%.1f-%.1f s), the first runs into the %s gait\n", c.FirstBad, c.LastBad,
-                               c.FirstBad / db.Fps(), c.LastBad / db.Fps(), MotionLabel::GaitName(c.LeadsInto));
-        failed += c.Failed();
-    }
-    CHECK(!checks.empty());
-    CHECK(failed == 0);
 }
 
 // The cooked Manny database: the boxes agree with brute force and search fast. SKIPs without a bake.
@@ -1551,10 +1471,10 @@ void TestPlayerExclusionsAndAimCap() {
 }
 
 
-// TrajectoryPredictor::PredictAlong (the NPCs' route, Phase 5): round a corner and into the goal. What matters: the facing ends
-// the last leg's way, never the 180 deg turn back a passed goal used to give (the npcloco walks' ends: 3-4 jumps a second); the
+// TrajectoryPredictor::PredictAlong (a route, Phase 5): round a corner and into the goal. What matters: the facing ends
+// the last leg's way, never the 180 deg turn back a passed goal used to give (3-4 jumps a second at a walk's end); the
 // corner is steered round, not driven through; the move slows into the goal. Measured (2026-11-18): at 1 s (0.666, 0.612),
-// 0.23 m/s, yaw 73 deg - the velocity spring carries it ~7 cm past the goal as the director's capsule's own ease carries it to
+// 0.23 m/s, yaw 73 deg - the velocity spring carries it ~7 cm past the goal as a capsule's own ease carries it to
 // within 5 cm of it; at 1/3 s already 1.7 cm round toward +X. The limits are those with a margin.
 void TestPredictAlong() {
     TrajectoryPredictor tp;
@@ -1594,8 +1514,7 @@ void TestPredictAlong() {
 }
 
 // The predicted trajectory against the capsule it predicts (TrajectoryParams::CapsuleLaw): the player's (PlayerApproachVelocity,
-// then the move by the new velocity each frame) and an NPC's (the director's pace: the same ease along its way, a speed under
-// 2 cm/s a stop). Predicted from the capsule's state, the path is the capsule's at every horizon - 0.1 s (where a stop's frames
+// then the move by the new velocity each frame). Predicted from the capsule's state, the path is the capsule's at every horizon - 0.1 s (where a stop's frames
 // are chosen) and the query's 1/3, 2/3, 1 s - for a start, a stop, a reversal and a slower move: within 1 mm and 1 cm/s (the same
 // law over the same frames; what's left is float rounding). The velocity spring with the acceleration halflife (the prediction
 // before) is printed beside it: a 5 m/s stop ran 5-6 cm ahead of the capsule at 0.1 s and ended 10-15 cm short of it.
@@ -1604,26 +1523,19 @@ void TestPredictMatchesCapsule() {
     const int frames[4] = {6, 20, 40, 60};
     float times[4];
     for (int k = 0; k < 4; ++k) times[k] = (float)frames[k] / hz;
-    struct Case { const char* Name; glm::vec3 From, To; bool Npc; };
+    struct Case { const char* Name; glm::vec3 From, To; };
     const glm::vec3 run(0.0f, 0.0f, 5.0f), walk(0.0f, 0.0f, 1.5f);
     const Case cases[] = {
-        {"player start", glm::vec3(0.0f), run, false}, {"player stop", run, glm::vec3(0.0f), false},
-        {"player reverse", run, -run, false},          {"player run to walk", run, walk, false},
-        {"npc start", glm::vec3(0.0f), run, true},     {"npc stop", run, glm::vec3(0.0f), true},
+        {"player start", glm::vec3(0.0f), run}, {"player stop", run, glm::vec3(0.0f)},
+        {"player reverse", run, -run},          {"player run to walk", run, walk},
     };
     for (const Case& c : cases) {
-        const float accel = c.Npc ? 0.12f : 0.15f, decel = c.Npc ? 0.15f : 0.25f; // the NPCs' kStartTime / kStopTime, the player's pair
+        const float accel = 0.15f, decel = 0.25f; // the player's pair
         glm::vec3 cp[4], cv[4];
         {
             glm::vec3 x(0.0f), v = c.From;
             for (int i = 1, k = 0; k < 4; ++i) {
-                if (c.Npc) { // NpcDirector: the pace (its speed along the way) eased, under 2 cm/s a stop
-                    const float cur = glm::length(v), target = glm::length(c.To);
-                    const float pace = target + (cur - target) * std::exp(-dt / (target > cur ? accel : decel));
-                    v = glm::vec3(0.0f, 0.0f, pace < kNpcStopPace ? 0.0f : pace);
-                } else {
-                    v = PlayerApproachVelocity(v, c.To, dt, accel, decel);
-                }
+                v = PlayerApproachVelocity(v, c.To, dt, accel, decel);
                 x += v * dt;
                 if (i == frames[k]) { cp[k] = x; cv[k] = v; ++k; }
             }
@@ -1635,8 +1547,7 @@ void TestPredictMatchesCapsule() {
         tp.Params.AccelTime = accel;
         tp.Params.DecelTime = decel;
         tp.Params.FrameDt = dt;
-        tp.Params.SnapToGoal = c.Npc ? 0.0f : kPlayerArriveSnap;
-        tp.Params.SnapToStop = c.Npc ? kNpcStopPace : 0.0f;
+        tp.Params.SnapToGoal = kPlayerArriveSnap;
         tp.SetState(start);
         TrajectoryState pr[4], spring[4];
         tp.Predict(c.To, 0.0f, times, 4, pr);
@@ -1989,7 +1900,7 @@ void RegisterMotionMatchingRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Motion matching: search schedule", TestSearchSchedule});
     tests.push_back({"Motion matching: dead blending", TestInertialization});
     tests.push_back({"Motion matching: trajectory springs and collision", TestTrajectoryPredictor});
-    tests.push_back({"Motion matching: trajectory along a route (NPCs)", TestPredictAlong});
+    tests.push_back({"Motion matching: trajectory along a route", TestPredictAlong});
     tests.push_back({"Motion matching: the predicted trajectory is the capsule's (start, stop, reverse)", TestPredictMatchesCapsule});
     tests.push_back({"Motion matching: gait speed table", TestGaitTable});
     tests.push_back({"Motion matching: query root space", TestQueryConvention});
@@ -2001,11 +1912,9 @@ void RegisterMotionMatchingRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Motion matching: reselect history and the idle hold", TestReselectAndIdleHold});
     tests.push_back({"Motion matching: a filter nothing passes is relaxed in stages", TestMatcherRelaxedSearch});
     tests.push_back({"Motion matching: cooked database search", TestCookedDatabaseSearch});
-    tests.push_back({"Motion matching: searchable data report (synthetic)", TestSearchableDataReportSynthetic});
     tests.push_back({"Motion matching: idle runway", TestIdleRunway});
     tests.push_back({"Motion matching: straight-ahead side-take cost", TestStraightSideCost});
     tests.push_back({"Motion matching: settle (quick stops)", TestSettleIn});
-    tests.push_back({"Motion matching: searchable data report", TestSearchableDataReport});
     tests.push_back({"Motion matching: glitch scan (|dot| test == angle test)", TestGlitchScanMatchesAngle});
     tests.push_back({"Motion matching: the head and neck's own glitch limit", TestHeadGlitchLimit});
 }

@@ -12,7 +12,7 @@
 
 namespace ComponentRegistry {
 
-// Weapons and their attachments, health, NPC spawns and squads, transform controllers, light flicker / circuits / switches, openables.
+// Weapons and their attachments, transform controllers, light flicker / circuits / switches, openables.
 void RegisterGameplayComponents() {
     using T = ReflectFieldType;
 
@@ -130,66 +130,6 @@ void RegisterGameplayComponents() {
             {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
         }
     });
-    Register<HealthComponent>({
-        "Health", ICON_FA_HEART,
-        "Hit points: rounds that hit this object take them away, and at 0 it is dead.\n"
-        "Starts full every Play.",
-        "Gameplay",
-        {
-            { "Max", T::Float, TARTARUS_REFLECT_FIELD(HealthComponent, Max), 1.0f, "Full health.", 1.0f, 100000.0f },
-            { "Invulnerable", T::Bool, TARTARUS_REFLECT_FIELD(HealthComponent, Invulnerable), 0.0f,
-              "Hits register but take nothing." },
-        },
-    });
-    {
-        ReflectComponent m;
-        m.Name = "Dummy Spawn"; m.Icon = ICON_FA_PERSON; m.Category = "AI";
-        m.LegacyKeys = {"NPC Spawn"};
-        m.Tooltip = "A training dummy appears here in Play, facing this object's forward: unarmed, it wanders the\n"
-                    "navigation mesh near here (Roam), flinches when shot, bleeds, and dies into a ragdoll.";
-        m.Fields = {
-            { "Roam", T::Bool, TARTARUS_REFLECT_FIELD(NpcSpawnComponent, Roam), 0.0f,
-              "Wander the navigation mesh near the spawn. Off: stand where placed." },
-        };
-        Register<NpcSpawnComponent>(std::move(m));
-    }
-    {
-        ReflectComponent m;
-        m.Name = "Dummy Settings"; m.Icon = ICON_FA_USERS; m.Category = "AI";
-        m.LegacyKeys = {"Squad Settings"};
-        m.Tooltip = "The training dummies' rules for this scene (the first Dummy Settings counts).";
-        m.Fields = {
-            { "Respawn", T::Bool, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, Respawn), 0.0f,
-              "A dummy that dies comes back at its spawn." },
-            { "Respawn Delay", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, RespawnDelay), 0.1f,
-              "Seconds before a dead dummy comes back.", 0.0f, 120.0f },
-            { "Heavy Hit Damage", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, HeavyHitDamage), 0.5f,
-              "A single hit of at least this much damage staggers the dummy.", 0.0f, 500.0f },
-            { "Stagger Time", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, StaggerTime), 0.01f,
-              "Seconds a heavy hit slows the dummy.", 0.0f, 5.0f },
-            { "Corpse Time", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, CorpseTime), 0.5f,
-              "Seconds a dead dummy's body stays before it is removed.", 0.0f, 600.0f },
-            { "Max Corpses", T::Int, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, MaxCorpses), 1.0f,
-              "Most bodies kept at once; past it the oldest is removed.", 1.0f, 64.0f },
-            { "Unseen Time", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, UnseenTime), 0.1f,
-              "Seconds a body must be out of the player's sight before it can be removed.", 0.0f, 600.0f },
-            { "Fall Gravity", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, FallGravity), 0.1f,
-              "Gravity (m/s^2) on a dummy that steps off a ledge. Ragdolls use the physics world's gravity.", 0.0f, 60.0f },
-            { "Hitbox Range", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, HitboxRange), 1.0f,
-              "Dummies further than this from the player (m) keep only their movement capsule, no per-bone hitboxes.", 5.0f, 500.0f },
-            { "Foot IK Range", T::Float, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, FootIKRange), 0.5f,
-              "Dummies this close (m) and in view put their feet on uneven ground.", 0.0f, 200.0f },
-            { "Body Prefab", T::String, TARTARUS_REFLECT_FIELD(SquadSettingsComponent, BodyPrefab), 0.0f,
-              "The body every dummy is built from (.json)." },
-        };
-        for (ReflectField& f : m.Fields) {
-            if (std::strcmp(f.Name, "Body Prefab") == 0) { f.Group = "Content"; f.AssetPath = true; }
-            else if (std::strstr(f.Name, "Hit") == f.Name || std::strcmp(f.Name, "Stagger Time") == 0) f.Group = std::strcmp(f.Name, "Hitbox Range") == 0 ? "Distances / LOD" : "Damage / Stagger";
-            else if (std::strcmp(f.Name, "Foot IK Range") == 0) f.Group = "Distances / LOD";
-            else if (std::strstr(f.Name, "Corpse") || std::strcmp(f.Name, "Unseen Time") == 0 || std::strcmp(f.Name, "Fall Gravity") == 0) f.Group = "Corpses";
-        }
-        Register<SquadSettingsComponent>(std::move(m));
-    }
     // Migrated from hand-coded serialization/Inspector code onto reflection (#184). Previously
     // this component had runtime behaviour (TransformControllerSystem, in TartarusGame.dll) but
     // no Inspector section or Add Component entry at all — a violation of rule 2 at the top of

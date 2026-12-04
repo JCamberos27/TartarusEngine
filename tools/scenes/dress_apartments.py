@@ -10,7 +10,7 @@
 #    tint), roughness 0.85 (old matte emulsion) and the T_Grunge_PeelingPaint_036 grunge (0.34, scale 0.25); ceilings
 #    and the apartments' baseboards get _036 too (0.3 and 0.4: the corridor's _085 opens camo-like sheets on white).
 #    They also gain the corridor's "substrate" preset references (dc.SUBSTRATES): Wall_Concrete on walls and reveals,
-#    Floor_Concrete on ceilings, PH_Dark_Wooden_Planks on baseboards. 301 is the hand-edited NPC test room: nothing
+#    Floor_Concrete on ceilings, PH_Dark_Wooden_Planks on baseboards. 301 is the hand-edited test room: nothing
 #    there is touched except these materials and the added decals;
 #  * decals go under an "Apartment Wear" root, one "30x Wear" group per unit. Two seeded units are trashed (a budget of
 #    112-124 decals), the rest moderate (68-78). Per room, as budget allows: door-frame cracks and flakes, skirting bands,

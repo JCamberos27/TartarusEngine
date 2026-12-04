@@ -2,7 +2,6 @@
 
 #include "App/LaunchOptions.h"
 #include "App/PlaySession.h"
-#include "AI/NpcTest.h"
 #include "AssetDatabase.h"
 #include "AssetLibrary.h"
 #include "Camera.h"
@@ -55,7 +54,7 @@
 #include <thread>
 #include <unordered_map>
 
-// A harness run (--smoke-test, --perf-bench, --npc-test) whose frames stop - a hang, a wait that never ends - used to
+// A harness run (--smoke-test, --perf-bench) whose frames stop - a hang, a wait that never ends - used to
 // spin until someone killed it. Like the editor tests' watchdog: a note each minute without a frame, and after
 // kStallSeconds with neither a frame nor a load an abort, which writes a crash dump (the stack of the hang, with a copy
 // of the log beside it) and fails the run. A scene opening on frame 0 imports its models synchronously (the Forest:
@@ -169,7 +168,7 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx) : 
     }
     m_ShotCameraStart = Env::IsSet(Env::Var::ShotStart) ? std::max(1, Env::Int(Env::Var::ShotStart, 0)) : 40;
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
-    m_FrameBudget = opt.npcTestMode ? 60 * 60 * 6 : opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames
+    m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames
                   : m_Cinematic ? Cinematic::Warmup() + (int)(Cinematic::Duration() * 60.0f) + 2
                   : !m_ShotCameras.empty() ? m_ShotCameraStart + kShotCameraSettle * (int)m_ShotCameras.size() + 1 : 100;
     m_MemReportDir = Env::Str(Env::Var::MemReport);
@@ -220,33 +219,6 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx) : 
             } else {
                 std::cout << "[GiTour] ERROR: " << error << std::endl;
             }
-        }
-        if (opt.npcTestMode && opt.smokeScenesDirArg.empty())
-            m_ScenePaths.assign(1, EnginePaths::Resolve(opt.npcTestScenario.empty() || opt.npcTestScenario == "labloco" || opt.npcTestScenario == "mmview" || opt.npcTestScenario == "mmdb" ||
-                                                                  opt.npcTestScenario == "npcloco" || opt.npcTestScenario == "stopsteps" ||
-                                                                  opt.npcTestScenario == "npcperf"
-                                                              ? "tests/scenes/LocomotionLab.json" // (npcloco, stopsteps: out of the apartments, 2026-11-18)
-                                                          : opt.npcTestScenario == "blood" ? "tests/scenes/BloodTest.json"
-                                                          : opt.npcTestScenario == "ragdoll" ? "tests/scenes/RagdollTest.json"
-                                                          : opt.npcTestScenario == "revolver" || opt.npcTestScenario == "attach" ? "tests/scenes/WeaponLab.json"
-                                                          : opt.npcTestScenario == "decals" || opt.npcTestScenario == "doors" || opt.npcTestScenario == "roam"
-                                                              ? "tests/scenes/DoorsLab.json" // (out of the apartments too, 2026-11-18: tools/scenes/build_doors_lab.py)
-                                                                                       : "tests/scenes/Arena.json")); // (deaths, feet, flame: the Arena)
-        // testbed: the animation overhaul's clean scene, a project scene (tools/scenes/build_anim_testbed.py), not a tests/ one.
-        if (opt.npcTestMode && opt.smokeScenesDirArg.empty() && (opt.npcTestScenario == "testbed" || opt.npcTestScenario == "mmplayer" || opt.npcTestScenario == "mmstress" ||
-                                                               opt.npcTestScenario == "combos"))
-            m_ScenePaths.assign(1, ProjectPaths::Resolve("scenes/AnimTestbed.json"));
-        // animreplay: the saved moment's own scene (none found: no scene, and the run fails below).
-        if (opt.npcTestMode && opt.smokeScenesDirArg.empty() && opt.npcTestScenario == "animreplay") {
-            const std::string scene = NpcTest::AnimReplayScene();
-            if (scene.empty()) m_ScenePaths.clear();
-            else m_ScenePaths.assign(1, scene);
-        }
-        if (const std::string scene = Env::Str(Env::Var::NpcTestScene); opt.npcTestMode && !scene.empty()) { // e.g. doors in the Forest
-            // A test scene (tests/scenes/) by that name first, else the project's scenes/.
-            const std::string test = EnginePaths::Resolve("tests/scenes/" + scene + ".json");
-            std::error_code tsEc;
-            m_ScenePaths.assign(1, std::filesystem::exists(test, tsEc) && !tsEc ? test : ProjectPaths::Resolve("scenes/" + scene + ".json"));
         }
         std::cout << "[SmokeTest] Found " << m_ScenePaths.size() << " scene(s) under "
                   << scenesDir << std::endl;
@@ -509,13 +481,6 @@ void SmokeHarness::BeginFrame() {
     // Play-mode cycles for a smoke_play* scene: enter at 20 / 55, stop at 40 / 75,
     // within the frame budget. togglePlay() is the same entry the F1 key
     // and the toolbar button use.
-    if (m_SceneActive && m_Ctx.npcTest) {
-        if (m_FramesRendered == 20 && !m_Ctx.playing) { std::cout << "[NpcTest] -> Play" << std::endl; m_Ctx.togglePlay(); }
-        // A scenario longer than the 6 min budget (the testbed's canonical starts) gets its own length plus 10 s (the game
-        // steps a fixed 1/60 s under --npc-test; at most 144 steps a second under TARTARUS_NPC_STEP_HZ or _JITTER).
-        m_FrameBudget = std::max(m_FrameBudget, 20 + (int)std::ceil(m_Ctx.npcTest->Seconds() * NpcTest::StepsPerSecondMax()) + 600);
-        if (m_Ctx.npcTest->Done()) m_FramesRendered = std::max(m_FramesRendered, m_FrameBudget - 1);
-    }
     if (m_SceneActive && m_PlayScene) {
         const int f = m_FramesRendered;
         if ((f == 20 || f == 55) && !m_Ctx.playing) { std::cout << "[SmokeTest]   -> Play\n";  m_Ctx.togglePlay(); }
@@ -939,26 +904,10 @@ void SmokeHarness::GiTourFrame() {
 
 // --perf-bench: this frame's measurement, and the report at the end of a phase.
 void SmokeHarness::PerfFrame() {
-    NpcTest* npcTest = m_Ctx.npcTest;
     const bool& playing = m_Ctx.playing;
     const bool& playMaximized = m_Ctx.playMaximized;
     const LaunchOptions& opt = m_Opt;
-    // --perf-bench <scene> --npc-test <scenario>: the scripted run in the Game view, maximized, every Play frame
-    // measured (stutters included: TARTARUS_PERF_WARMUP frames skipped, 100 by default), one report when it is over.
-    if (opt.perfBenchMode && npcTest) {
-        const double frameMs = m_Perf.TakeFrameMs();
-        if (playing && !playMaximized) m_Ctx.setMaximized(true);
-        if (!m_CombatReported && playing && playMaximized && ++m_CombatPlayFrame > m_Perf.Warmup())
-            m_Perf.Sample(frameMs, m_CombatPlayFrame);
-        if (!m_CombatReported && m_Perf.Samples() > 0 && (m_FramesRendered >= m_FrameBudget - 1 || npcTest->Done())) {
-            m_CombatReported = true;
-            m_Perf.ReportCombat(std::filesystem::path(m_ScenePaths[m_SceneIndex]).filename().string(),
-                                m_Ctx.editor.GetRenderStats().DrawCalls, m_Ctx.editor.GetRenderStats().Triangles,
-                                m_Ctx.window.GetWidth(), m_Ctx.window.GetHeight());
-            std::cout << "[PerfBench] view (combat): " << (m_ViewNotLit.empty() ? "Shaded, lit" : "NOT LIT: " + m_ViewNotLit)
-                      << std::endl;
-        }
-    } else if (opt.perfBenchMode) {
+    if (opt.perfBenchMode) {
         const double frameMs = m_Perf.TakeFrameMs();
         // The edit phase starts once the scene has streamed in. On a cold open the impostor atlases were still
         // decoding, so the far trees drew as full meshes (Forest: 767 draws / 2.1M tris vs 631 / 1.4M warm).
@@ -1007,7 +956,6 @@ void SmokeHarness::PerfFrame() {
 void SmokeHarness::ScoreScene() {
     // A run cut short still leaves a playable file; an incomplete or empty clip fails the scene.
     const bool clipOk = !m_Cinematic || Cinematic::Finish();
-    NpcTest* npcTest = m_Ctx.npcTest;
     int newErrors    = GLDebug::ErrorCount() - m_BaselineGlErrors;
     int newLogErrors = Log::CountOf(LogLevel::Error) - m_BaselineLogErrors;
     int drawCalls    = m_Ctx.editor.GetRenderStats().DrawCalls;
@@ -1024,13 +972,6 @@ void SmokeHarness::ScoreScene() {
     if (!clipOk)             cause += "cinematic clip incomplete; ";
     if (!m_ViewNotLit.empty()) cause += "view not Shaded and lit (" + m_ViewNotLit + "); ";
     if (newLogErrors > 0)    cause += std::to_string(newLogErrors) + " new log error(s); ";
-    if (npcTest) {
-        if (!npcTest->Done()) cause += "npc test didn't finish; ";
-        if (npcTest->Failures() > 0)
-            cause += std::to_string(npcTest->Failures()) + " of " + std::to_string(npcTest->Checks()) + " npc check(s) failed; ";
-        std::cout << "[NpcTest] " << npcTest->Checks() << " checks, " << npcTest->Failures() << " failure(s)" << std::endl;
-        if (const std::string steps = NpcTest::StepSummary(); !steps.empty()) std::cout << "[NpcTest] jittered steps: " << steps << std::endl;
-    }
     if (newErrors > 0)       cause += std::to_string(newErrors) + " new GL error(s); ";
     if (drawCalls <= 0)      cause += "zero draw calls; ";
     // A smoke_play* scene must actually have completed its Play -> Stop cycles.
@@ -1075,7 +1016,6 @@ void SmokeHarness::EndFrame() {
     stall_watch::g_Frames.fetch_add(1, std::memory_order_relaxed);
     if (!m_SceneActive) return;
     const LaunchOptions& opt = m_Opt;
-    NpcTest* npcTest = m_Ctx.npcTest;
     Camera& editorCamera = m_Ctx.editorCamera;
     ++m_FramesRendered;
     ++m_WallFrames;
@@ -1102,31 +1042,13 @@ void SmokeHarness::EndFrame() {
     }
     // --perf-bench: a scene with a Camera entity (tests/perf-scenes) holds the Scene view on it too, so the edit
     // phase measures the same fixed view as the two Play phases.
-    if (opt.perfBenchMode && !npcTest && !m_Ctx.playing) {
+    if (opt.perfBenchMode && !m_Ctx.playing) {
         const entt::entity cam = FindActiveSceneCamera(m_Ctx.world);
         if (cam != entt::null) {
             const glm::mat4 m = m_Ctx.world.ComposeWorldTransform(cam);
             editorCamera.Position = glm::vec3(m[3]);
             YawPitchFromWorld(m, editorCamera.Yaw, editorCamera.Pitch);
             editorCamera.Fov = m_Ctx.world.Registry.get<CameraComponent>(cam).FovDegrees;
-        }
-    }
-    if (npcTest) {
-        glm::vec3 p;
-        float yaw, pitch;
-        if (npcTest->SceneCamera(p, yaw, pitch)) {
-            editorCamera.Position = p;
-            editorCamera.Yaw = yaw;
-            editorCamera.Pitch = pitch;
-        }
-    }
-    // --npc-test --perf-sample: a CPU profile of the scripted run itself.
-    if (npcTest && opt.perfSample) {
-        if (m_FramesRendered == 900) { SamplingProfiler::Start(); m_Sampling = true; }
-        if (m_Sampling && (m_FramesRendered >= m_FrameBudget - 1 || npcTest->Done())) {
-            SamplingProfiler::Stop();
-            SamplingProfiler::Report("npc-test", 80);
-            m_Sampling = false;
         }
     }
     PerfFrame();

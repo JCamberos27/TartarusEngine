@@ -1,6 +1,6 @@
 # Motion Matching
 
-The first-person player's body and the NPC dummies are posed by motion matching. Every frame, a matcher searches a database of
+The first-person player's body is posed by motion matching. Every frame, a matcher searches a database of
 motion capture for the pose that best continues the current one along the trajectory the character is about to take, and blends
 over to it. There is no locomotion state machine, and no start, stop or turn clips to trigger. The overhaul that replaced the old
 locomotion graphs, its decisions, what each phase shipped and the open issues, is in
@@ -29,8 +29,7 @@ locomotion graphs, its decisions, what each phase shipped and the open issues, i
   in first person (hands over the shoulders, the actor bent over), measures the gait speed table and the turn-in-place rate.
 - **`FirstPersonBodyMotion`:** the per-body driver.
   - The capsule leads, and the pose follows it.
-  - A `TrajectoryPredictor` predicts the next second from the capsule's state and the wish. For an NPC, it predicts along the
-    navmesh route's corners (`PredictAlong`).
+  - A `TrajectoryPredictor` predicts the next second from the capsule's state and the wish.
   - The `MotionMatcher` searches at a set schedule, with a transition cost, a minimum runway and a forced-pose weight, and blends
     to the new pose by inertialization.
   - Speed warping keeps the clip's pace on the capsule (play rate 0.8-1.25).
@@ -46,15 +45,6 @@ locomotion graphs, its decisions, what each phase shipped and the open issues, i
   - **Turning in place:** past the Turn Threshold, at the database's turn-in-place rate.
   - **Still layered on top:** foot IK and the foot lock, the spine aim and twist, the arm hang, the eye's head ride, the camera
     probe.
-- **The dummies** (`NpcBody::StepMotionMatching`): the same driver and database.
-  - **Speeds:** the director moves the capsule at the gait table's walk, jog, and sprint (for a run).
-  - **Trajectory:** follows the crowd's route corners.
-  - **Turn first:** setting off from a stand more than 90 deg behind itself, a dummy turns on the spot before its capsule moves
-    (until within its Turn Threshold): the one exception to capsule-led movement (the handoff's Decisions; its spot turn is an open issue).
-  - **LOD:** the animation LOD holds frames, and a held frame doesn't step the matcher. The next posed frame steps it over the
-    whole held time, so a far dummy searches a quarter as often.
-  - **After the matcher:** the foot pass, the look and the piece sync run as before.
-  - **Without the database** (CI has no licensed assets), a dummy stands in its bind pose, and the engine warns once.
 - **Body pieces** need no Animator Controller. The driver is the piece with the whole skeleton (pelvis, head, hands). If a piece
   still has a controller (an old prefab), it's held.
 
@@ -71,21 +61,10 @@ locomotion graphs, its decisions, what each phase shipped and the open issues, i
 
 ## Testing
 
-`tools\mm_smoke.ps1` is the entry point. Run one script at a time: it already runs up to three engines in parallel. Every
-scenario runs on a light test scene; none runs in the apartment scene.
-
-| Tier | Command | Covers |
-|---|---|---|
-| Iterate | `mm_smoke.ps1 mmplayer -SkipUnit -SkipSmoke -Legs "..."` | the player's legs in question |
-| Quick | `mm_smoke.ps1 -Quick` | unit, mmplayer, mmstress |
-| Full | `mm_smoke.ps1 -Full` | unit, smoke, testbed, npcloco, stopsteps, feet, labloco, mmview, mmdb, mmplayer, mmstress, npcperf, the perf bench |
-
-- **`mmplayer` / `mmstress`** (AnimTestbed): the player's course, and a stress course.
-- **`npcloco`** (LocomotionLab): one dummy through every gait.
-- **`npcperf`** (LocomotionLab): a dozen roaming dummies at every LOD tier, with their cost and the frame time.
-- **`testbed`** (AnimTestbed): the mixed course; part E is a dummy setting off behind itself.
-- **`mmview` / `mmdb`** (LocomotionLab): the baked stream and the database's search.
 - **Unit tests:** `--unit-tests "Motion matching"`.
+- **The smoke and perf harnesses** (`--smoke-test`, `--perf-bench`), F10's animation debug overlay in Play, and the
+  Cinematic recorder for footage. The `--npc-test` scenario courses (mmplayer, testbed, npcloco, ...) and
+  `tools/mm_smoke.ps1` were removed with the NPCs on 2026-12-04.
 - **CI** has no licensed assets. Anything that needs the pack skips rather than fails.
 
 ## Known gaps (assets the pack doesn't have)
@@ -96,7 +75,7 @@ scenario runs on a light test scene; none runs in the apartment scene.
 - **Running jumps:** every jump starts from standing.
 - **Prone:** only the transitions to and from it.
 
-The open measurements that still fail are in the handoff's open issues. One leg is locked at its measured jump rate
+The open measurements that still failed on the removed testbed course are in the handoff's open issues. One leg is locked at its measured jump rate
 (+ ~10 %) instead of the relative limit, and the lock is debt, not an accepted result: `M walk looking about` (7.5,
 measured 6.8). The locks on `M jog` and `M crouch strafe right` came off when the crouch strafes were baked mirrored (both
 now 2.0 against 2.3). `M jog looking about` is red and not locked: its own rate is unchanged (5.0), but its limit follows
@@ -107,6 +86,6 @@ now 2.0 against 2.3). `M jog looking about` is red and not locked: its own rate 
 - `src/Game/MotionMatching/`: the bake (`MotionBake`, `RootSynth`, `MotionClipStream`, `MotionFeatures`) and the runtime
   (`MotionDatabase`, `MotionSearch`, `MotionMatcher`, `Inertialization`, `TrajectoryPredictor`, `MotionGait`).
 - `src/Game/FirstPersonBodyMotion.{h,cpp}`: the per-body driver and the shared database.
-- `src/Game/FirstPersonBody.cpp`: the player body. `src/Game/Npc/NpcBody.cpp` and `src/Game/AI/NpcDirector.cpp`: the dummies.
+- `src/Game/FirstPersonBody.cpp`: the player body.
 - `project/assets/Animations/MotionMatching/Manny.mmconfig`, `tools/mm/gen_takes.py`, and `tools/mm/takes.csv`.
-- The tests: `src/Game/AI/NpcTest_*.cpp`, `src/Tests/UnitTests_MotionMatching*.cpp`, and `tools/mm_smoke.ps1`.
+- The tests: `src/Tests/UnitTests_MotionMatching*.cpp`.

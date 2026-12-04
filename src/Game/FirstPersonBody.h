@@ -133,13 +133,6 @@ public:
     bool MotionStale() const { return m_Mm.Stale(); }
     // The motion matching pose source, read only (the animation debug overlay reads the matcher's frame and searches).
     const FirstPersonBodyMotion& Motion() const { return m_Mm; }
-    // Harness only (--npc-test animreplay): FirstPersonBodyMotion::SeedForReplay, right after Start.
-    void SeedMotionForReplay(std::uint32_t frame) { m_Mm.SeedForReplay(frame); }
-    // The foot lock's whole state, read only: the animation debug overlay keeps it with each recorded frame, so a saved
-    // moment's replay can start with the feet held where they were. Harness only: SeedFootLockForReplay puts one back
-    // right after Start (no logic of its own; never called in play).
-    const IK::FootLock& FootLockState() const { return m_Lock; }
-    void SeedFootLockForReplay(const IK::FootLock& lock) { m_Lock = lock; m_LockPrev.Have = false; }
     // The entities the body places each frame - its root, its pieces and their world twins - appended to `out`, read only
     // (the animation debug overlay's rewind records them as drawn and, paused, puts a recorded frame back).
     void PlacedEntities(std::vector<entt::entity>& out) const {

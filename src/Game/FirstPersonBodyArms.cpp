@@ -428,7 +428,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     // The arms onto `t`'s hands: the pieces (first person), then the world twins (the world gun's hold). Solved once, on
     // the arms piece (else the driver); every other piece that skins the upper body takes the rig's arm shape (fingers,
     // twist bones) and then the solved bones as they came out - the chest's lean, the collarbones, the arms - so the
-    // pieces stay one skeleton (as NpcBody::SyncPieces hands the soldiers' upper body round). Each call keeps its own
+    // pieces stay one skeleton. Each call keeps its own
     // steadiness and elbow state.
     const float shoulderMax = glm::radians(std::clamp(cfg.ShoulderMaxAngle, 0.0f, 90.0f));
     const float leanMax = glm::radians(std::clamp(cfg.ReachLeanMax, 0.0f, 60.0f));

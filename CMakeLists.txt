@@ -173,11 +173,6 @@ set(MESHOPT_SOURCES
   ${meshoptimizer_SOURCE_DIR}/src/vfetchoptimizer.cpp
   ${meshoptimizer_SOURCE_DIR}/src/indexgenerator.cpp
 )
-file(GLOB RECAST_SOURCES
-  ${recastnavigation_SOURCE_DIR}/Recast/Source/*.cpp
-  ${recastnavigation_SOURCE_DIR}/Detour/Source/*.cpp
-  ${recastnavigation_SOURCE_DIR}/DetourCrowd/Source/*.cpp
-)
 
 # Version info (Windows only — .rc is an MSVC resource script). The exe carries no icon of its own.
 if(WIN32)
@@ -186,7 +181,7 @@ if(WIN32)
   list(APPEND ENGINE_SOURCES ${CMAKE_SOURCE_DIR}/src/TartarusEngine.manifest)
 endif()
 
-add_executable(TartarusEngine ${ENGINE_SOURCES} ${IMGUI_SOURCES} ${MESHOPT_SOURCES} ${RECAST_SOURCES}
+add_executable(TartarusEngine ${ENGINE_SOURCES} ${IMGUI_SOURCES} ${MESHOPT_SOURCES}
   $<TARGET_OBJECTS:tartarus_imgui_core>)
 
 add_library(TartarusGame SHARED ${TARTARUS_GAME_MODULE_ONLY_SOURCES} ${TARTARUS_GAME_SHARED_SOURCES})
@@ -288,9 +283,6 @@ target_include_directories(TartarusEngine PRIVATE
   ${imguizmo_SOURCE_DIR}/src
   ${imanim_SOURCE_DIR}
   ${meshoptimizer_SOURCE_DIR}/src
-  ${recastnavigation_SOURCE_DIR}/Recast/Include
-  ${recastnavigation_SOURCE_DIR}/Detour/Include
-  ${recastnavigation_SOURCE_DIR}/DetourCrowd/Include
 )
 
 target_link_libraries(TartarusEngine PRIVATE glfw glm::glm assimp EnTT::EnTT physx)
@@ -331,7 +323,6 @@ tartarus_enable_release_debug_info(TartarusEngine)
 set(TARTARUS_VENDORED_SOURCES
   ${IMGUI_SOURCES}
   ${MESHOPT_SOURCES}
-  ${RECAST_SOURCES}
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/miniaudio_impl.cpp
@@ -345,7 +336,7 @@ set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
 # The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: Core, Renderer,
 # Physics, Audio, Assets, Graffiti, the scene data model they use (World, WorldLod, SkySettings,
 # TimeOfDay, RootMotion, PostProcessVolume, TerrainSystem), and the vendored code (glloader, stb,
-# miniaudio, meshoptimizer, Recast/Detour, ImGui with its backends, ImGuizmo, im_anim, the code
+# miniaudio, meshoptimizer, ImGui with its backends, ImGuizmo, im_anim, the code
 # editor). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
 # (GetContext), so the exe's inline calls and a core copy of the rest would each see their own. That leaves one copy of every global those layers share (ImGui's context, the
 # GL function pointers, the material wind) and is the base a reloadable gameplay/editor DLL sits on.
@@ -369,7 +360,7 @@ if(TARTARUS_CORE_DLL)
   # Renderer files that call into the editor/gameplay layer (outline/hover filters, the GI light
   # switches, weapon audio debug lines). Nothing in the core calls them, so they stay in the exe.
   list(FILTER _core_sources EXCLUDE REGEX "/src/Renderer/(ViewPipeline|GIBaker|ColliderGizmo)[.]cpp$")
-  list(APPEND _core_sources ${IMGUI_SOURCES} ${MESHOPT_SOURCES} ${RECAST_SOURCES})
+  list(APPEND _core_sources ${IMGUI_SOURCES} ${MESHOPT_SOURCES})
   list(REMOVE_ITEM _exe_sources ${_core_sources} "$<TARGET_OBJECTS:tartarus_imgui_core>")
   set_property(TARGET TartarusEngine PROPERTY SOURCES ${_exe_sources})
 

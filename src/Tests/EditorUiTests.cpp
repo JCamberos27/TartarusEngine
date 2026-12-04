@@ -1227,7 +1227,7 @@ void RegisterTests() {
         FreshScene(), Wait(2),
         SelectByName("Alpha"), Wait(2),
         SelectByName("Beta"), Wait(2),
-        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/AI/npc_soldier.controller"); }), Wait(2),
+        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/Weapons/AKS74U/AKS74U.controller"); }), Wait(2),
         Key(ImGuiKey_LeftBracket, ImGuiMod_Ctrl), Wait(2),
         Expect("back to Beta", [](Ctx& c) { return ExpectSelected(c, "Beta"); }),
         Key(ImGuiKey_LeftBracket, ImGuiMod_Ctrl), Wait(2),
@@ -1236,7 +1236,7 @@ void RegisterTests() {
         Key(ImGuiKey_RightBracket, ImGuiMod_Ctrl), Wait(2),
         Expect("forward to the asset", [](Ctx& c) {
             if (X::Selected(c.E) != entt::null) return "an object is selected: " + NameOf(c.W, X::Selected(c.E));
-            return X::AssetKey(c.E) == "assets/AI/npc_soldier.controller" ? std::string() : "asset key is '" + X::AssetKey(c.E) + "'";
+            return X::AssetKey(c.E) == "assets/Weapons/AKS74U/AKS74U.controller" ? std::string() : "asset key is '" + X::AssetKey(c.E) + "'";
         }),
     });
     Add("history: survives undo (entities rebuilt by the reload)", {
@@ -1344,7 +1344,7 @@ void RegisterTests() {
     });
     Add("nav bar: asset bookmark", {
         FreshScene(), Wait(2),
-        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/AI/npc_soldier.controller"); }), Wait(3),
+        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/Weapons/AKS74U/AKS74U.controller"); }), Wait(3),
         Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
         Click(ByTag("bm:toggle")), Wait(3),
         ExpectTrue("asset bookmarked", [](Ctx&) {
@@ -1353,10 +1353,10 @@ void RegisterTests() {
         }),
         SelectByName("Beta"), Wait(3),
         Click(ByLabel(ICON_FA_BOOKMARK, kInspector)), Wait(3),
-        Click(ByTag("bm:npc_soldier.controller")), Wait(3),
+        Click(ByTag("bm:AKS74U.controller")), Wait(3),
         Expect("asset shown", [](Ctx& c) {
             if (X::Selected(c.E) != entt::null) return std::string("an object is still selected");
-            return X::AssetKey(c.E) == "assets/AI/npc_soldier.controller" ? std::string() : "asset is " + X::AssetKey(c.E);
+            return X::AssetKey(c.E) == "assets/Weapons/AKS74U/AKS74U.controller" ? std::string() : "asset is " + X::AssetKey(c.E);
         }),
     });
     Add("nav bar: drop a Hierarchy row to bookmark it", {
@@ -1849,17 +1849,17 @@ void RegisterTests() {
     Add("favorites: the asset star is a favorite and undoes", {
         FreshScene(), Wait(2),
         Do("note the undo depth", [](Ctx& c) { g_Number = (double)X::UndoDepth(c.E); }),
-        Do("star an asset", [](Ctx& c) { c.E.SetAssetFavorites({"assets/AI/npc_soldier.controller"}, true); }), Wait(4),
-        ExpectTrue("starred", [](Ctx& c) { return c.E.IsAssetFavorite("assets/AI/npc_soldier.controller"); }),
+        Do("star an asset", [](Ctx& c) { c.E.SetAssetFavorites({"assets/Weapons/AKS74U/AKS74U.controller"}, true); }), Wait(4),
+        ExpectTrue("starred", [](Ctx& c) { return c.E.IsAssetFavorite("assets/Weapons/AKS74U/AKS74U.controller"); }),
         ExpectTrue("on a page", [](Ctx&) {
             return Enhancers::FindFavorite(Enhancers::EnhancerUserState::Get().FavoritePages,
-                                           Enhancers::EditorRef::MakeAsset("assets/AI/npc_soldier.controller")) >= 0;
+                                           Enhancers::EditorRef::MakeAsset("assets/Weapons/AKS74U/AKS74U.controller")) >= 0;
         }),
         Until("the star is an undo step", [](Ctx& c) { return (double)X::UndoDepth(c.E) > g_Number; }, 60),
         Do("note the depth with it", [](Ctx& c) { g_Number = (double)X::UndoDepth(c.E); }),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(4),
         Expect("undo un-stars it", [](Ctx& c) {
-            if (!c.E.IsAssetFavorite("assets/AI/npc_soldier.controller")) return std::string();
+            if (!c.E.IsAssetFavorite("assets/Weapons/AKS74U/AKS74U.controller")) return std::string();
             const ImGuiIO& io = ImGui::GetIO();
             return "still starred; undo depth " + std::to_string((int)g_Number) + " -> " + std::to_string(X::UndoDepth(c.E)) +
                    ", top '" + X::UndoTop(c.E) + "', wantText=" + std::to_string((int)io.WantTextInput) +

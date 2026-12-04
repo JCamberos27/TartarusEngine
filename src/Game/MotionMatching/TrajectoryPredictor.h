@@ -22,10 +22,9 @@
 #include <array>
 #include <functional>
 
-// The capsules' snaps, shared by the hosts and their predictions (TrajectoryParams::SnapToGoal / SnapToStop):
-// PlayerApproachVelocity takes a velocity within 1 cm/s of the target as arrived; NpcDirector's pace under 2 cm/s is a stop.
+// The capsule's snap, shared by the host and its prediction (TrajectoryParams::SnapToGoal):
+// PlayerApproachVelocity takes a velocity within 1 cm/s of the target as arrived.
 inline constexpr float kPlayerArriveSnap = 0.01f; // m/s
-inline constexpr float kNpcStopPace = 0.02f;      // m/s
 
 struct TrajectoryParams {
     float VelocityHalflife = 0.20f; // s

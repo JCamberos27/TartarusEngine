@@ -548,20 +548,6 @@ void TestFoleyFootstepCadence() {
         CHECK(fo.StepsPlayed() == 0);
         t.Enabled = true;
     }
-    // Soldiers: per-id strides on the same rule, 3D, never counted against each other.
-    fo.StartForTest(t);
-    WeaponAudio::Get().ClearHistory();
-    for (int i = 0; i < 600; ++i) {
-        fo.NpcWalk(world, 1, glm::vec3(0.0f), glm::vec3(2.0f, 0.0f, 0.0f), false, 1.0f / 60.0f);
-        fo.NpcWalk(world, 2, glm::vec3(0.0f), glm::vec3(4.0f, 0.0f, 0.0f), false, 1.0f / 60.0f);
-    }
-    int npcSteps = 0;
-    bool all3D = true;
-    for (const auto& e : WeaponAudio::Get().History()) {
-        ++npcSteps;
-        all3D &= !e.At2D;
-    }
-    CHECK(std::abs(npcSteps - 75) <= 2 && all3D); // 25 + 50
 
     // Steps From Feet: a step on each animated touch-down, not by distance. A gait at 1 stride/s (each ankle 9 cm up planted,
     // lifting 12 cm, the feet half a cycle apart) on a slope that raises both by 10 cm over the run: one step per foot per
@@ -603,19 +589,6 @@ void TestFoleyFootstepCadence() {
             fo.UpdatePlayer(world, dt, in);
         }
         CHECK(fo.StepsPlayed() == 0);
-        // Soldiers: the same rule per id, in 3D; Steps From Feet off hands them back to the stride rule (NpcWalk).
-        fo.StartForTest(t);
-        WeaponAudio::Get().ClearHistory();
-        for (float time = 0.0f; time < 5.0f; time += dt) {
-            const float h[2] = {gait(time, 0), gait(time, 1)};
-            CHECK(fo.NpcFeet(world, 7, glm::vec3(0.0f), h, false, 2.0f, dt));
-        }
-        const auto& hist = WeaponAudio::Get().History();
-        CHECK(hist.size() >= 8 && hist.size() <= 10 && !hist.front().At2D);
-        t.StepsFromFeet = false;
-        fo.StartForTest(t);
-        const float h[2] = {0.1f, 0.1f};
-        CHECK(!fo.NpcFeet(world, 7, glm::vec3(0.0f), h, false, 2.0f, dt));
         t = FoleyAudioComponent{};
     }
     {
@@ -832,7 +805,7 @@ void TestFoleyRules() {
     // Footwear picks the step takes' category: boots step_<surface>, barefoot barefoot_<surface> (the boots' where one is missing).
     CHECK(FoleyAudio::StepCategory("wood", 0) == "step_wood");
     CHECK(FoleyAudio::StepCategory("wood", 1) == "barefoot_wood");
-    CHECK(t.Footwear == 0 && t.NpcFootwear == 0); // boots unless a scene says otherwise
+    CHECK(t.Footwear == 0); // boots unless a scene says otherwise
     CHECK(FoleyAudio::SurfaceFromName(t.SurfaceTable, "Cube (12)", "concrete") == "concrete");
     CHECK(FoleyAudio::SurfaceFromName(t.SurfaceTable, "Cube (12)", "dirt") == "dirt");
     CHECK(FoleyAudio::SurfaceFromName("a=x;b=y,z", "ZZ", "q") == "b" && FoleyAudio::SurfaceFromName("", "x", "q") == "q");
@@ -1804,44 +1777,6 @@ void TestImpactSurfaceMappingAndFlesh() {
     CHECK(!ia.Impact(world, steel, glm::vec3(0.0f)) && !ia.Flesh(glm::vec3(0.0f), false, 1.0f)); // stopped: silent
     wa.Stop();
 }
-
-void TestFlybyRadiusAndNoDoubling() {
-    auto t=ImpactAudioComponent{};
-    // Gain: full at a graze, FlybyFarGain at the radius, gone beyond.
-    CHECK(std::fabs(ImpactAudio::FlybyGain(t, 0.0f) - t.FlybyVolume) < 1e-5f);
-    CHECK(std::fabs(ImpactAudio::FlybyGain(t, t.FlybyRadius) - t.FlybyVolume * t.FlybyFarGain) < 1e-4f);
-    CHECK(ImpactAudio::FlybyGain(t, t.FlybyRadius + 0.01f) == 0.0f);
-    CHECK(ImpactAudio::FlybyGain(t, 1.0f) < ImpactAudio::FlybyGain(t, 0.2f) && ImpactAudio::FlybyGain(t, 4.0f) < ImpactAudio::FlybyGain(t, 1.0f));
-    FakeBackend be;
-    WeaponAudio& wa = WeaponAudio::Get();
-    wa.StartForTest("", &be);
-    ImpactAudio& ia = ImpactAudio::Get();
-    ia.StartForTest(t);
-    // No flyby recordings: false, so the caller's placeholder whizz plays (and there is no flyby voice).
-    CHECK(!ia.Flyby(glm::vec3(1.0f, 1.0f, 0.0f), 0.5f) && be.Voices.empty());
-    wa.KeySet("snd.flyby")->Files = {"flyby.wav"};
-    CHECK(ia.FlybyRadius() == t.FlybyRadius);
-    // Within the radius: one recorded flyby, handled (true: the caller plays no placeholder).
-    CHECK(ia.Flyby(glm::vec3(1.0f, 1.0f, 0.0f), 0.5f) && be.Voices.size() == 1 && be.Voices[0].Voice.Spatial && be.Voices[0].Voice.File == "flyby.wav");
-    // A second inside the minimum interval is swallowed - still "handled", so the placeholder does not pick it up.
-    CHECK(ia.Flyby(glm::vec3(1.0f, 1.0f, 0.0f), 0.5f) && be.Voices.size() == 1);
-    wa.Update(0.1f);
-    CHECK(ia.Flyby(glm::vec3(1.0f, 1.0f, 0.0f), 0.5f) && be.Voices.size() == 2);
-    // Beyond the radius: not heard (false), not even by the placeholder (CombatFx keeps that to 1.6 m).
-    wa.Update(0.1f);
-    CHECK(!ia.Flyby(glm::vec3(8.0f, 1.0f, 0.0f), t.FlybyRadius + 0.5f) && be.Voices.size() == 2);
-    // The radius is a setting.
-    t.FlybyRadius = 12.0f;
-    ia.SetTuning(t);
-    CHECK(ia.Flyby(glm::vec3(8.0f, 1.0f, 0.0f), 10.0f) && be.Voices.size() == 3 && ia.FlybyRadius() == 12.0f);
-    t.FlybyEnabled = false;
-    ia.SetTuning(t);
-    wa.Update(0.1f);
-    CHECK(!ia.Flyby(glm::vec3(1.0f, 1.0f, 0.0f), 0.5f) && ia.FlybyRadius() == 0.0f);
-    ia.Stop();
-    wa.Stop();
-}
-
 
 // --- movable zones and portals ---------------------------------------------------------------------------------------
 
@@ -3468,7 +3403,7 @@ void TestConvolverDestroyWithQueuedTail() {
     worker.reset(); // (reaching here is the check: the destructor waited for the queued blocks and returned)
 }
 
-// disabled foley is silent but every footfall still reaches the step listener (the blood's footprints); NpcGone drops a soldier's stride.
+// disabled foley is silent but every footfall still reaches the step listener (the blood's footprints).
 void TestFoleyDisabledStillReportsSteps() {
     World world;
     FakeBackend be;
@@ -3478,16 +3413,15 @@ void TestFoleyDisabledStillReportsSteps() {
     t.Enabled = false;
     fo.StartForTest(t);
     WeaponAudio::Get().ClearHistory();
-    int playerSteps = 0, npcSteps = 0;
-    fo.SetStepListener([&](int walker, const glm::vec3&, const glm::vec3&, int) { (walker < 0 ? playerSteps : npcSteps)++; });
+    int playerSteps = 0;
+    fo.SetStepListener([&](int walker, const glm::vec3&, const glm::vec3&, int) { if (walker < 0) ++playerSteps; });
     FoleyPlayerInput in;
     in.Velocity = glm::vec3(2.0f, 0.0f, 0.0f);
     const float dt = 1.0f / 60.0f;
     for (int i = 0; i < 600; ++i) {
         fo.UpdatePlayer(world, dt, in);
-        fo.NpcWalk(world, 1, glm::vec3(0.0f), glm::vec3(2.0f, 0.0f, 0.0f), false, dt);
     }
-    CHECK(std::abs(playerSteps - 25) <= 1 && std::abs(npcSteps - 25) <= 1);
+    CHECK(std::abs(playerSteps - 25) <= 1);
     CHECK(WeaponAudio::Get().History().empty() && be.Voices.empty() && fo.StepsPlayed() == 0);
     // Enabled again: the same steps are heard.
     t.Enabled = true;
@@ -3495,14 +3429,6 @@ void TestFoleyDisabledStillReportsSteps() {
     for (int i = 0; i < 600; ++i) fo.UpdatePlayer(world, dt, in);
     CHECK(fo.StepsPlayed() > 20 && !WeaponAudio::Get().History().empty());
 
-    // NpcGone: half a stride walked, the soldier goes, a new one with his id walks the other half - no step yet.
-    fo.StartForTest(t);
-    int steps = 0;
-    fo.SetStepListener([&](int, const glm::vec3&, const glm::vec3&, int) { ++steps; });
-    for (int i = 0; i < 20; ++i) fo.NpcWalk(world, 3, glm::vec3(0.0f), glm::vec3(2.0f, 0.0f, 0.0f), false, dt);
-    fo.NpcGone(3);
-    for (int i = 0; i < 20; ++i) fo.NpcWalk(world, 3, glm::vec3(0.0f), glm::vec3(2.0f, 0.0f, 0.0f), false, dt);
-    CHECK(steps == 0);
     fo.SetStepListener(nullptr);
     WeaponAudio::Get().Stop();
 }
@@ -3719,7 +3645,6 @@ void RegisterAudioTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"ReverbFollowsListenerSpace", TestReverbFollowsListenerSpace});
     tests.push_back({"CasingContactGating", TestCasingContactGating});
     tests.push_back({"ImpactSurfaceMappingAndFlesh", TestImpactSurfaceMappingAndFlesh});
-    tests.push_back({"FlybyRadiusAndNoDoubling", TestFlybyRadiusAndNoDoubling});
     tests.push_back({"ZonesMoveAtRuntime", TestZonesMoveAtRuntime});
     tests.push_back({"PortalFollowsItsDoor", TestPortalFollowsItsDoor});
     tests.push_back({"PortalPathsAndLoss", TestPortalPathsAndLoss});

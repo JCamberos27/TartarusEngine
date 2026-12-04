@@ -37,7 +37,7 @@ public:
     };
     Settings Config;
 
-    // A round into a body (NpcDirector::FleshHit, plus where it came from).
+    // A round into a body (plus where it came from).
     struct Hit {
         glm::vec3 Point{0.0f};
         glm::vec3 Direction{0.0f, 0.0f, -1.0f}; // the round's travel
@@ -101,8 +101,7 @@ public:
     // Whether `group` (a body) is still there; false once it's gone (its splats go with it). `entities` is unused.
     using MembersFn = std::function<bool(unsigned group, std::vector<unsigned>& entities)>;
     void SetSplatMembers(MembersFn fn) { m_Members = std::move(fn); }
-    // A ray against the bodies of soldiers (hitboxes / ragdoll parts): who's caught in a spray. Defaults to
-    // PhysicsWorld::RaycastBodyParts.
+    // A ray against the bodies in the world: who's caught in a spray. None set: no body is.
     using BodyRayFn = std::function<bool(const glm::vec3& origin, const glm::vec3& dir, float maxDistance, unsigned& entity, int& part,
                                          glm::vec3& point)>;
     void SetBodyRay(BodyRayFn fn) { m_BodyRay = std::move(fn); }
@@ -141,7 +140,7 @@ public:
     void Submit(BloodRenderer& renderer) const;
     void Clear();
 
-    // --- inspection (tests, the --npc-test blood scenario) ---
+    // --- inspection (tests) ---
     struct Spray {
         int Sim = -1;
         glm::mat4 Model{1.0f};

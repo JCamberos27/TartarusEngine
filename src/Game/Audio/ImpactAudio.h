@@ -13,8 +13,8 @@
 
 class World;
 
-// Bullet impacts, shell casings on the ground and rounds whipping past the listener.
-// All 3D, all sets from the manifest (snd.impact.<surface>, snd.casing.<rifle|shell>.<surface>, snd.flyby), played through the
+// Bullet impacts and shell casings on the ground.
+// All 3D, all sets from the manifest (snd.impact.<surface>, snd.casing.<rifle|shell>.<surface>), played through the
 // weapon audio's SoundPlayer so they get the reverb send, the occlusion low-pass and the voice caps like everything else.
 // The surface comes from the struck collider's physics material, tag and name against the Impact Audio component's table.
 class ImpactAudio {
@@ -24,7 +24,7 @@ public:
     void Stop();
     const ImpactAudioComponent& Tuning() const { return m_T; }
     void SetTuning(const ImpactAudioComponent& t) { m_T = t; }
-    void StartForTest(const ImpactAudioComponent& t) { m_T = t; m_Active = true; m_LastImpact.clear(); m_LastFlyby = -1e9; m_Played = Counts{}; }
+    void StartForTest(const ImpactAudioComponent& t) { m_T = t; m_Active = true; m_LastImpact.clear(); m_Played = Counts{}; }
 
     // --- pure rules (unit-tested) ---
     // A case's `contactIndex`-th (0-based) ground contact at `speed` m/s into the surface sounds when it is one of the first
@@ -34,8 +34,6 @@ public:
     static float CasingGain(const ImpactAudioComponent& t, float speed);
     // Whether a shell is a shotgun shell (wider than ShellRadius) rather than a rifle case.
     static bool IsShell(const ImpactAudioComponent& t, float caseRadius) { return caseRadius > t.ShellRadius; }
-    // A round passing the listener `miss` metres away: gain 1 at 0 falling to FlybyFarGain at FlybyRadius, 0 beyond.
-    static float FlybyGain(const ImpactAudioComponent& t, float miss);
 
     // --- world-facing ---
     // The surface of an entity's collider (material + tag + name through the table), the default when it has none.
@@ -49,19 +47,14 @@ public:
     bool Flesh(const glm::vec3& pos, bool at2D, float gain);
     // The wet crunch over it when a round takes a head apart (snd.impact.gore). 3D.
     bool Gore(const glm::vec3& pos, float gain);
-    // A round passed `miss` metres from the listener at `point`. False when it is out of the radius, too soon after the last,
-    // or the flyby has no files (the caller's placeholder whizz plays then).
-    bool Flyby(const glm::vec3& point, float miss);
-    float FlybyRadius() const { return m_Active && m_T.Enabled && m_T.FlybyEnabled ? m_T.FlybyRadius : 0.0f; }
 
-    struct Counts { int Casings = 0, Impacts = 0, Flesh = 0, Flybys = 0; };
+    struct Counts { int Casings = 0, Impacts = 0, Flesh = 0; };
     const Counts& Played() const { return m_Played; }
 
 private:
     bool m_Active = false;
     ImpactAudioComponent m_T;
     std::unordered_map<std::string, double> m_LastImpact;
-    double m_LastFlyby = -1e9;
     Counts m_Played;
     SurfaceLookup m_Surfaces;
     SoundSet* ImpactSet(const std::string& surface);

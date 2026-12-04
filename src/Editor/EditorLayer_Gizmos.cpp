@@ -1825,8 +1825,7 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
             glyph = ICON_FA_SLIDERS;
         } else if (world.Registry.all_of<AudioSourceComponent>(entity)) {
             glyph = ICON_FA_VOLUME_HIGH;
-        } else if (world.Registry.all_of<NpcSpawnComponent>(entity) ||
-                   (nameC && nameC->Name.find("Spawn") != std::string::npos)) {
+        } else if (nameC && nameC->Name.find("Spawn") != std::string::npos) {
             glyph = ICON_FA_LOCATION_DOT;
         } else if (colC && colC->IsTrigger) {
             glyph = ICON_FA_VECTOR_SQUARE;

@@ -14,8 +14,6 @@
 #include "RestartState.h"
 #include "PhysicsWorld.h"
 #include "ProjectSettings.h"
-#include "SprayCan.h"
-#include "AssetChangeHooks.h"
 struct EditorSmokeAccess_HotReload {
     // Whether the Asset Browser's Scenes listing (refreshed from disk when invalidated) has `path`.
     static bool SceneListed(EditorLayer& e, const std::string& path) {
@@ -184,25 +182,18 @@ void RegisterHotReloadTests() {
         }, cleanup); // pass or fail: a scene left in project/scenes would become a scenes: test of its own
     }
 
-    // ------------------------------------------------------------------ edits on disk reach a running Play / the spray can
+    // ------------------------------------------------------------------ edits on disk reach a running Play
     // Through the project watcher, as an outside editor's save would arrive (not the editor's own writes):
-    // settings.json's gravity reaches the running PhysX scene, a .physicmaterial's friction the colliders that use it,
-    // and a .graffiti recipe is read again by the spray can at its next use - also when it changed while that piece's
-    // first bake was still writing (read again once the bake is done).
+    // settings.json's gravity reaches the running PhysX scene, a .physicmaterial's friction the colliders that use it.
     {
         struct HotState {
             std::string Settings; // settings.json as it was, put back after
             entt::entity Slab = entt::null;
-            std::shared_ptr<SprayCanSystem> Can;
-            int Reads = 0;
-            int StableReads = -1; // the read count, and since when (ImGui time) it hasn't moved
-            double StableSince = 0.0;
         };
         auto st = std::make_shared<HotState>();
         auto dir = [] { return fs::path(ProjectPaths::Resolve("editor-smoke-scratch-hotload")); };
         auto settingsFile = [] { return fs::path(ProjectPaths::Resolve("settings.json")); };
         auto matFile = [dir] { return dir() / "Smoke Live.physicmaterial"; };
-        auto pieceRel = [] { return std::string("editor-smoke-scratch-hotload/GP_SmokeHot.graffiti"); };
         auto writeMat = [matFile](float f) {
             return WriteFile(matFile(), "{\n  \"dynamicFriction\": " + std::to_string(f) + ",\n  \"staticFriction\": " + std::to_string(f) +
                                             ",\n  \"bounciness\": 0.0,\n  \"frictionCombine\": 0,\n  \"bounceCombine\": 0\n}\n");
@@ -214,7 +205,6 @@ void RegisterHotReloadTests() {
             return true;
         };
         auto cleanup = [st, dir, settingsFile](Ctx&) {
-            st->Can.reset(); // waits for a bake still writing, drops its change hook
             if (!st->Settings.empty()) {
                 WriteFile(settingsFile(), st->Settings);
                 ProjectSettings::Load();
@@ -269,65 +259,6 @@ void RegisterHotReloadTests() {
             Until("stopped", [](Ctx& c) { return !X::InPlay(c.E); }, 300), Wait(3),
         }, cleanup);
 
-        Add("hotreload: the spray can reads a .graffiti recipe again after it changes on disk", {
-            FreshScene(), Wait(2),
-            Do("no leftover from an earlier run", cleanup),
-            Do("a piece to spray (a copy of a project piece) and a spray can", [st, pieceRel](Ctx&) {
-                std::ifstream in(fs::path(ProjectPaths::Resolve("assets/Decals/Graffiti/Pieces/GP_Rats.graffiti")), std::ios::binary);
-                const std::string recipe((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-                if (recipe.empty() || !WriteFile(fs::path(ProjectPaths::Resolve(pieceRel())), recipe)) Fail("couldn't copy the piece");
-                st->Can = std::make_shared<SprayCanSystem>();
-            }),
-            WaitSeconds(1.5), // the watcher has seen the new file and the folder it made
-            // 1. Changed while its first bake is still writing: kept until the bake is done, then read again. The event is
-            // dispatched here directly (as the watcher would): the bake must still be uncollected when it arrives.
-            Do("first use (its first bake starts), then the recipe changes", [st, pieceRel](Ctx&) {
-                st->Can->PieceReady(pieceRel());
-                st->Reads = st->Can->RecipeReads();
-                AssetChangeHooks::Event e; // now: the bake can't have been collected yet (only Update collects it)
-                e.Type = AssetChangeHooks::Event::Kind::Modified;
-                e.Path = ProjectPaths::Resolve(pieceRel());
-                e.AssetType = "graffiti";
-                AssetChangeHooks::Dispatch(e);
-            }),
-            Expect("read once; kept while its bake writes", [st, pieceRel](Ctx&) {
-                st->Can->PieceReady(pieceRel()); // marked stale: the same data back, no read, until Update collects the bake
-                return st->Reads == 1 && st->Can->RecipeReads() == 1 ? std::string()
-                                                                      : "reads " + std::to_string(st->Can->RecipeReads());
-            }),
-            UntilSeconds("read again once the bake is done", [st, pieceRel](Ctx& c) {
-                st->Can->Update(c.W, 1.0f / 60.0f, glm::vec3(0.0f));
-                st->Can->PieceReady(pieceRel());
-                return st->Can->RecipeReads() > st->Reads;
-            }, 20),
-            UntilSeconds("the read count settles (no change for 1 s)", [st, pieceRel](Ctx& c) {
-                st->Can->Update(c.W, 1.0f / 60.0f, glm::vec3(0.0f));
-                st->Can->PieceReady(pieceRel());
-                const double now = ImGui::GetTime();
-                if (st->Can->RecipeReads() != st->StableReads) { st->StableReads = st->Can->RecipeReads(); st->StableSince = now; }
-                if (now - st->StableSince < 1.0) return false;
-                st->Reads = st->StableReads;
-                return true;
-            }, 15),
-            Expect("not read again while nothing changes", [st, pieceRel](Ctx& c) {
-                st->Can->Update(c.W, 1.0f / 60.0f, glm::vec3(0.0f));
-                st->Can->PieceReady(pieceRel());
-                return st->Can->RecipeReads() == st->Reads ? std::string() : "reads " + std::to_string(st->Can->RecipeReads());
-            }),
-            // 2. Changed on disk from outside, through the project watcher: read again at the next use.
-            Do("the recipe rewritten from outside", [pieceRel](Ctx&) {
-                const fs::path p = fs::path(ProjectPaths::Resolve(pieceRel()));
-                std::ifstream in(p, std::ios::binary);
-                std::string recipe((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-                in.close();
-                if (!WriteFile(p, recipe + "\n")) Fail("couldn't rewrite the piece");
-            }),
-            UntilSeconds("the spray can reads it again", [st, pieceRel](Ctx& c) {
-                st->Can->Update(c.W, 1.0f / 60.0f, glm::vec3(0.0f));
-                st->Can->PieceReady(pieceRel());
-                return st->Can->RecipeReads() > st->Reads;
-            }, 15),
-        }, cleanup);
     }
 
     // ------------------------------------------------------------------ Rebuild & Restart (fake build)

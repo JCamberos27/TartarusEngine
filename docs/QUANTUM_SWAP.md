@@ -28,8 +28,8 @@ All checks ran through the engine's own importer (`TartarusEngine.exe --model-no
 
 1. **Node layout.** The UE export wraps the skeleton in an extra node: `RootNode → <MeshName> → root`, where the old
    file had `RootNode → root`. The 90° axis rotation is on `RootNode` instead of on `root`, so `root`'s local transform is identity now.
-   World-space poses are identical. Phase 3 confirms motion matching is unaffected (`--unit-tests` rig diff,
-   `--npc-test mmview`, `--npc-test mmdb`, `tools/mm_smoke.ps1`).
+   World-space poses are identical. Phase 3 confirms motion matching is unaffected (`--unit-tests` rig diff and the
+   motion matching scenarios of the time, since removed).
 2. **Female hoodie.** The new `SKM_F_Hoodie_*` binds its *leg and finger* bones in a different rest pose than Vivian's body:
    up to 25 mm on the legs and 54 mm on the fingers. The hoodie isn't weighted to those bones, so it renders the same. Spine,
    arms and neck match. Female trousers and shoes match exactly. Any garment flagged by a bone-diff check gets a visual check
@@ -194,10 +194,10 @@ The wardrobe's rules were written for the old, partial pack (bald heads, no bear
 
 ### Phase 3 leftovers
 
-- `AI/Soldier.json` and `tools/scenes/sandbox_template.json` already resolve: 38 Quantum refs each, 0 missing paths,
+- `tools/scenes/sandbox_template.json` already resolves: 38 Quantum refs, 0 missing paths,
   0 GUID mismatches. No regeneration needed (`gen_npc_soldier.py` was removed with the legacy locomotion).
-- The importer's two dangling references are fixed: `build_master_scene.py` spells out the body-part paths (the
-  `{model}` template hid them from the reference scan), and `asset_manifest.py` drops the exclusion for the Unity-era
+- The importer's two dangling references are fixed: the scene builder spelled out the body-part paths (since
+  removed with the NPC test scenes), and `asset_manifest.py` drops the exclusion for the Unity-era
   `Textures/Clothing/Hats` folder, which no checkout has any more.
 
 ### The player's head drew see-through

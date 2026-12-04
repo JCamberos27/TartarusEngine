@@ -17,7 +17,6 @@
     X(Show, "TARTARUS_SHOW", Flag, "harness runs: show the window (they are hidden by default)")                      \
     X(Mute, "TARTARUS_MUTE", Flag, "start with the master bus muted")                                                 \
     X(UnlockedFps, "TARTARUS_UNLOCKED_FPS", Flag, "VSync off and no FPS cap, whatever the prefs say (test runs)")     \
-    X(WeaponLab, "TARTARUS_WEAPON_LAB", Flag, "same as --weapon-lab (run-weapon-lab.cmd)")                            \
     X(SeeThrough, "TARTARUS_SEE_THROUGH", Flag, "force the see-through (transparent) editor window")                  \
     X(PerfWarmup, "TARTARUS_PERF_WARMUP", Int, "--perf-bench warm-up frames before each phase")                       \
     X(PerfPlays, "TARTARUS_PERF_PLAYS", Int, "--perf-bench: Plays per scene (Stop + Play again, each measured)")      \
@@ -39,6 +38,7 @@
     X(ShotFov, "TARTARUS_SHOT_FOV", Float, "--smoke-shots: Scene-view FOV for shot cameras")                          \
     X(ShotSize, "TARTARUS_SHOT_SIZE", Str, "--smoke-shots / cinematic: Scene-view render size WxH")                    \
     X(Cinematic, "TARTARUS_CINEMATIC", Str, "--smoke-shots: fly a camera path json, record it at 60 fps")              \
+    X(BareBody, "TARTARUS_BARE_BODY", Flag, "Play (incl. --smoke-shots, Cinematic recorder): the player's body without clothing (replaces NPC_TEST_BARE)") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \
     X(RestartFakeBuild, "TARTARUS_RESTART_FAKE_BUILD", Str, "Rebuild & Restart test hook: ok|fail, no CMake/relaunch")  \
     X(EditorTestScale, "TARTARUS_EDITOR_TEST_SCALE", Float, "--editor-tests: UI scale override")                      \
@@ -51,42 +51,13 @@
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
     X(MotionDemo, "TARTARUS_MOTION_DEMO", Str, "MotionDemo: output .mp4 path")                                        \
     X(Ffmpeg, "TARTARUS_FFMPEG", Str, "MotionDemo: ffmpeg.exe path")                                                  \
-    /* NPC tests */                                                                                                     \
-    X(NpcTestScene, "NPC_TEST_SCENE", Str, "--npc-test: scene name (tests/scenes/, else scenes/) instead of the default")             \
-    X(NpcTestSeconds, "NPC_TEST_SECONDS", Float, "--npc-test: run length override")                                   \
-    X(NpcTestRecord, "NPC_TEST_RECORD", Str, "--npc-test: record frames to this folder")                              \
-    X(NpcTestTrace, "NPC_TEST_TRACE", Str, "--npc-test: write trace.csv to this folder (no frames; NPC_TEST_RECORD writes both)") \
-    X(MmViewClips, "TARTARUS_MMVIEW_CLIPS", Str, "--npc-test mmview: the takes to play, 'Name[@start s];...'")          \
-    X(MmViewOrbit, "TARTARUS_MMVIEW_ORBIT", Flag, "--npc-test mmview: the Scene view goes once round the body per take")  \
-    X(TestbedParts, "TESTBED_PARTS", Str, "--npc-test testbed: only these parts (letters A-F, e.g. C or AC)")       \
+    /* Motion matching and animation tuning */                                                                                                     \
     X(MmTune, "TARTARUS_MM_TUNE", Str, "motion matching experiments: tuning overrides read at startup, 'Key=value,...' (MmTune in FirstPersonBodyMotion.cpp lists the keys) - no rebuild") \
     X(MmCatchUp, "TARTARUS_MM_CATCHUP", Str, "motion matching: '1' turns the First Person Body's MM Body Catch-Up on, '0' off, for this run (unset: the component's)") \
     X(ArmSteadyRide, "TARTARUS_ARM_STEADY_RIDE", Float, "the First Person Body's Arm Steady Ride (0..1) for this run (unset: the component's)") \
     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
-    X(Decide, "TARTARUS_DECIDE", Str, "--npc-test decide: the take - 'ride' (first person, armed walk and jog), 'accel' (starts and stops) or 'catchup' (standing 180 flicks)") \
-    X(DecideView, "TARTARUS_DECIDE_VIEW", Str, "--npc-test decide: 'tp' records the third-person view, else first person") \
-    X(PosesWeapon, "TARTARUS_POSES_WEAPON", Str, "--npc-test tpposes: the weapon - 'ak', '870' or 'rev'") \
-    X(PosesView, "TARTARUS_POSES_VIEW", Str, "--npc-test tpposes: 'fp' records the eye, else the third-person shoulder") \
     X(MmPoseDump, "TARTARUS_MM_POSE_DUMP", Str, "motion matching: when the database loads with a rig, write each frame's arm pose (upper arms out from the shoulder line, elbows bent; from FK on the rig) and its exclusions to this CSV") \
-    X(TestbedLegs, "TARTARUS_TESTBED_LEGS", Str, "--npc-test testbed/mmplayer/mmstress: only the legs matching these comma-separated names (* wildcards), each from its part's last placement leg; checks naming a leg that didn't run are skipped") \
-    X(TestbedStart, "TARTARUS_TESTBED_START", Str, "--npc-test testbed/mmplayer/mmstress: where legs start - 'canonical' (every leg from the fresh, settled body plus its one leg before) or 'leg=from;...' (from: leg names joined by +, or state:gait[,move=x/y][,view=deg][,secs=s]); only those legs run") \
-    X(Combos, "TARTARUS_COMBOS", Str, "--npc-test combos: the weapons, comma-separated (ak, 870, rev; default ak)") \
-    X(CombosCells, "TARTARUS_COMBOS_CELLS", Str, "--npc-test combos: only the cells whose id (weapon/action/state, e.g. ak/reload_tac/walk) matches one of these comma-separated patterns (* wildcards)") \
-    X(CombosTrace, "TARTARUS_COMBOS_TRACE", Str, "--npc-test combos: each cell's frames (lead-in and action) as <dir>/<cell>.csv: the matched take, the pose step, the chest, the world gun and hands") \
-    X(CombosCam, "TARTARUS_COMBOS_CAM", Str, "--npc-test combos: the recorded world-body view - 'close' (the chest and gun from 1 m), 'back' (the whole body from behind); default the whole body from the front right") \
-    X(AnimOverlay, "TARTARUS_ANIM_OVERLAY", Str, "the animation debug overlay (F10) for this run, whatever the editor setting: 'on' (drawn and recording), 'rec' (recording only), 'off'; its timings print every 1200 frames") \
-    X(NpcStepHz, "TARTARUS_NPC_STEP_HZ", Float, "--npc-test: the fixed game step's rate (default 60; e.g. 144 runs a scenario as the editor at 144 fps steps it - the per-frame limits were set at 60)")     X(NpcStepHitch, "TARTARUS_NPC_STEP_HITCH", Float, "--npc-test: every ~0.25 s one step this many seconds long (a hitch, e.g. 0.05), the rest at the fixed step - the editor's uneven frames")     X(NpcStepJitter, "TARTARUS_NPC_STEP_JITTER", Int, "--npc-test: the game step varies frame to frame, seeded by this number (0 or unset: off) - stretches of a steady 30-144 fps, of uneven steps, of 1/144 and 1/30 s by turns, and 50-100 ms spikes (NpcTest::StepDt); the game seconds stay the scenario's own")     X(AnimCam, "TARTARUS_ANIM_CAM", Str, "the animation debug overlay's camera (Shift+F10) for this run: 'fp', 'chase' or 'feet'") \
-    X(AnimReplay, "TARTARUS_ANIM_REPLAY", Str, "--npc-test animreplay: the saved moment (Ctrl+F10, a .tanim file) to play again") \
-    X(AnimReplayMode, "TARTARUS_ANIM_REPLAY_MODE", Str, "--npc-test animreplay: 'playback' (the recorded poses, what was seen; the default when the moment has them), 'resim' (the body simulated again from the recorded input, seeded; the default without poses) or 'fresh' (resim from a fresh body)") \
-    X(AnimSaveAt, "TARTARUS_ANIM_SAVE_AT", Float, "save a moment (as Ctrl+F10 does) once the overlay's recording reaches this many seconds (harness runs)") \
-    X(CombosClips, "TARTARUS_COMBOS_CLIPS", Str, "--npc-test combos: replay each flagged cell recorded every frame into <dir>/<cell>/") \
-    X(NpcTestBare, "NPC_TEST_BARE", Flag, "--npc-test: spawn NPCs (and undress the player's body) without outfits")                                   \
-    X(NpcTestDoorsOnly, "NPC_TEST_DOORS_ONLY", Str, "--npc-test doors: only doors whose name contains this")          \
-    X(NpcTestDoorsTrace, "NPC_TEST_DOORS_TRACE", Flag, "--npc-test doors: trace")                                     \
-    X(NpcTestRoamPoints, "NPC_TEST_ROAM_POINTS", List, "--npc-test roam: 'x y z;...' points to walk")                 \
-    X(NpcTestRoamStraight, "NPC_TEST_ROAM_STRAIGHT", Flag, "--npc-test roam: walk straight, no route")                \
-    X(NpcTestRoamTrace, "NPC_TEST_ROAM_TRACE", Flag, "--npc-test roam: trace feet")                                   \
-    X(DecalStress, "TARTARUS_DECAL_STRESS", Flag, "--npc-test: decal stress mode")                                    \
+    X(AnimCam, "TARTARUS_ANIM_CAM", Str, "the animation debug overlay's camera (Shift+F10) for this run: 'fp', 'chase' or 'feet'")     X(AnimOverlay, "TARTARUS_ANIM_OVERLAY", Str, "the animation debug overlay (F10) for this run, whatever the editor setting: 'on' (drawn and recording), 'rec' (recording only), 'off'; its timings print every 1200 frames") \
     /* Traces and probes */                                                                                             \
     X(FoleyFeetLog, "FOLEY_FEET_LOG", Flag, "trace footstep foley")                                                    \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \

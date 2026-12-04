@@ -14,7 +14,6 @@
 #include "Camera.h"
 #include "Player.h"
 #include "FirstPersonPresentation.h"
-#include "WeaponLab.h"            // --weapon-lab
 #include "BodyDebugDraw.h"
 #include "FirstPersonBody.h"
 #include "World.h"
@@ -37,7 +36,6 @@
 #include "EditorTheme.h"   // grid axis colours (GridColors)
 #include "FKeyRow.h"
 #include "AnimDebug/AnimDebugSession.h" // F10: the animation debug overlay and its third-person camera
-#include "TartarusVersion.h"            // the git describe a saved moment (Ctrl+F10) carries
 #include "Shortcuts.h" // play / window keys route through the Shortcuts Manager (#236 F)
 #include "Model.h"
 #include "SceneSerializer.h"
@@ -101,23 +99,17 @@
 #include "TrajectoryRibbon.h" // the gravity gun's predicted throw arc
 #include "WeaponFxRenderer.h" // the weapon's laser and bullet holes
 #include "BulletHoles.h"
-#include "SprayCan.h"           // Decals P4: the gameplay spray can (F6 in Play)
 #include "Audio/AudioTest.h" // --audio-test
 #include "ShellCasings.h"
-#include "AI/NpcDirector.h"     // the training dummies
 #include "Combat/CombatFx.h"
 #include "Combat/BloodFx.h"
-#include "AI/Npc.h"
 #include "BloodRenderer.h"
 #include "Audio/FoleyAudio.h"
 #include "Audio/ImpactAudio.h"
-#include "AI/NpcTest.h"         // --npc-test
-#include "Combat/PlayerVitals.h" // the player's health, death and respawn
 #include "Combat/ImpactFx.h"
 #include "Combat/BloodLab.h"
 #include "ThirdPersonView.h"   // V: the over-the-shoulder view
-#include "CombatHud.h"          // the AI overlay and the F-row's world lines over Play
-#include "DevPanel.h"           // the dev overlay in Play
+#include "CombatHud.h"          // the third-person crosshair
 #include "DevSpawner.h"         // F9-F12 spawns
 #include "PlayerLook.h"         // F7 / F8
 #include "GameViewPanel.h"
@@ -212,7 +204,7 @@ int Application::Run() {
     CrashHandler::SetInteractive(!headless && opt.editorShotDir.empty() && !giBakeMode && opt.restoreCheckReport.empty()); // #148: no crash dialog on an unattended run
     // --editor-shot and --bake-gi run on a copy of the user's prefs, so the run's window, camera and last scene stay its own.
     if ((!opt.editorShotDir.empty() || giBakeMode) && !PrepareEditorShotProfile(opt)) return 1;
-    if (opt.smokeTestMode && !PrepareSmokeProfile()) return 1; // smoke / perf / npc: per-instance prefs when named
+    if (opt.smokeTestMode && !PrepareSmokeProfile()) return 1; // smoke / perf: per-instance prefs when named
 
     // #148: `--crash-test <kind>` deliberately crashes through one path so the handler (dump,
     // stderr line, dialog) can be checked: av | overflow | abort | purecall | invalidparam | terminate.
@@ -390,7 +382,7 @@ private:
         Input::Init(window.Handle());
     }};
     Step step13{[&] {
-        Input::SetIgnoreDevices(opt.smokeTestMode); // smoke / npc / perf: focus coming and going changes nothing
+        Input::SetIgnoreDevices(opt.smokeTestMode); // smoke / perf: focus coming and going changes nothing
     }};
     Step step14{[&] {
         // A hidden run never shows, takes the focus or grabs the mouse of whoever is using the desktop.
@@ -405,7 +397,7 @@ private:
         AudioEngine::Init();
     }};
     // The session-lifetime audio + PhysX cores (#167) go down last, on every exit path (including exceptions):
-    // declared before every local below, so it is destroyed after all of them (NPC ragdolls, the player and the world
+    // declared before every local below, so it is destroyed after all of them (the player and the world
     // may still release PhysX / audio objects in their own destructors).
     struct CoreShutdownGuard {
         ~CoreShutdownGuard() { PlayAssetsWarmup::Get().Shutdown(); AudioEngine::Shutdown(); PhysicsWorld::Shutdown(); }
@@ -624,19 +616,9 @@ private:
     }};
     Player player;
     FirstPersonPresentation firstPersonPresentation;
-    std::unique_ptr<WeaponLab> weaponLab;
-    Step step37{[&] {
-        if (opt.weaponLabMode) weaponLab = std::make_unique<WeaponLab>();
-    }};
-    std::unique_ptr<NpcTest> npcTest;
     Step step38{[&] {
-        if (opt.npcTestMode) npcTest = std::make_unique<NpcTest>(opt.npcTestScenario);
-        // --npc-test and the --perf-bench --smoke-shots picture: the same recoil and shake patterns every run.
-        if (opt.npcTestMode || (opt.perfBenchMode && !opt.smokeShotsDir.empty())) FirstPersonPresentation::FixRandomSeed(1);
-    }};
-    NpcTest::BloodView npcTestBlood; // what the blood scenario reads of the blood each frame
-    Step step39{[&] {
-        if (npcTest) npcTest->BloodStats = &npcTestBlood;
+        // The --perf-bench --smoke-shots picture: the same recoil and shake patterns every run.
+        if (opt.perfBenchMode && !opt.smokeShotsDir.empty()) FirstPersonPresentation::FixRandomSeed(1);
     }};
     FirstPersonBody firstPersonBody; // #405 - true first person: the player's own body
     GravityGun gravityGun;
@@ -644,13 +626,11 @@ private:
     TrajectoryRibbon throwArc;  // red predicted path while the gravity gun charges a throw
     WeaponFxRenderer weaponFx;  // the weapon's laser beam / spot and the bullet holes
     BulletHoleList bulletHoles; // where this Play's rounds struck
-    NpcDirector npcDirector;    // the training dummies, in scenes with Dummy Spawns
-    CombatFx combatFx;          // its (and the player's) gunfire, flashes, tracers and hits
-    BloodFx bloodFx;            // the volumetric blood out of every body a round goes into
-    SprayCanSystem sprayCans;   // graffiti sprayed on in Play, by the player (F6) or an NPC (docs/GRAFFITI_DESIGNER.md)
+    CombatFx combatFx;          // the player's gunfire, flashes and hits
+    BloodFx bloodFx;            // the volumetric blood (the Blood Lab's; nothing bleeds in Play)
     FxSprites fxSprites;        // the Knife flipbook particles: blood mist, impact dust and debris, muzzle smoke
     ImpactFx impactFx;          // rounds into the world: per-surface holes and bursts
-    BloodLab bloodLab;          // F7 -> Blood Lab: fire any blood / impact effect at the crosshair, tune it live
+    BloodLab bloodLab;          // the Blood Lab (dev.bloodLab): fire any blood / impact effect at the crosshair, tune it live
     // Play's combat hooked together: blood, impacts, foley and the Blood Lab (App/CombatWiring.h). Declared after
     // everything it hooks, so its destructor drops the footstep listener before they go.
     CombatWiring combatWiring;
@@ -660,23 +640,18 @@ private:
             cw.world = &world;
             cw.player = &player;
             cw.firstPersonPresentation = &firstPersonPresentation;
-            cw.npcDirector = &npcDirector;
             cw.combatFx = &combatFx;
             cw.bloodFx = &bloodFx;
             cw.impactFx = &impactFx;
             cw.fxSprites = &fxSprites;
             cw.bulletHoles = &bulletHoles;
-            cw.sprayCans = &sprayCans;
             cw.bloodLab = &bloodLab;
-            cw.npcTest = npcTest.get();
             combatWiring.Wire(cw);
         }
     }};
-    PlayerVitals playerVitals;  // the player's health in Play
     ThirdPersonView thirdPersonView; // V / X in Play: the over-the-shoulder camera (App/PlayFrame drives it)
-    CombatHud combatHud;        // the AI debug overlay and the F-row's world lines
-    DevPanel devPanel;          // dev tools in Play (no default keys)
-    DevSpawner devSpawner;      // F9-F12: dummies and items at the crosshair
+    CombatHud combatHud;        // the third-person crosshair
+    DevSpawner devSpawner;      // the F-key dev spawns: items at the crosshair
     PlayerLook playerLook;      // F7 / F8: the player's look and clothes, kept between Plays
     PlayState play; // Play's state bits (App/PlaySession.h); the locals named after them alias its fields
     ShellCasings shellCasings;  // the spent cases on the ground
@@ -700,45 +675,14 @@ private:
     bool gravityGunLive() {
         return playGravityGun && !(firstPersonPresentation.IsActive() && firstPersonPresentation.IsEquipped());
     }
-    // F6 Nav: the dummies' navmesh edges (green), 7 floats a vertex. Built once per navmesh, not every frame: the edges are static.
-    void navDebugLines(std::vector<float>& out) {
-        auto line = [](std::vector<float>& o, const glm::vec3& a, const glm::vec3& b, const glm::vec4& c) {
-            const float v[14] = {a.x, a.y, a.z, c.r, c.g, c.b, c.a, b.x, b.y, b.z, c.r, c.g, c.b, c.a};
-            o.insert(o.end(), v, v + 14);
-        };
-        static std::vector<float> meshLines;
-        static int meshPolys = -1;
-        const NavMesh& nav = npcDirector.Nav();
-        if (nav.PolyCount() != meshPolys) {
-            meshPolys = nav.PolyCount();
-            meshLines.clear();
-            std::vector<NavMesh::Edge> edges;
-            nav.BoundaryEdges(edges);
-            const glm::vec3 lift(0.0f, 0.05f, 0.0f);
-            for (const NavMesh::Edge& e : edges) line(meshLines, e.A + lift, e.B + lift, glm::vec4(0.35f, 1.0f, 0.45f, 0.85f));
-        }
-        out.insert(out.end(), meshLines.begin(), meshLines.end());
-    }
-    // The debug overlay (the AI overlay, the F-row's world lines) for one view.
-    // `crosshair`: the third-person view's (first person has none: the sights are the aim).
-    void drawCombatHud(unsigned fbo, int w, int h, const glm::mat4& v, const glm::mat4& p, bool crosshair = false) {
+    // The third-person view's crosshair (first person has none: the sights are the aim).
+    void drawCrosshair(unsigned fbo, int w, int h) {
         if(!playUsesPlayer)return;
         CombatHudInput in;
         in.Fbo = fbo;
         in.Width = w;
         in.Height = h;
-        in.ViewProj = p * v;
-        in.CamPos = player.Cam.Position;
-        in.AiOverlay = FKeyRow::CurrentOverlay() == FKeyRow::OverlayAi; // (F6)
-        in.Crosshair = crosshair;
-        // F6 Nav / Hitboxes: world lines the HUD projects like the AI overlay's.
-        static std::vector<float> fRowLines;
-        fRowLines.clear();
-        if (FKeyRow::CurrentOverlay() == FKeyRow::OverlayNav) navDebugLines(fRowLines);
-        else if (FKeyRow::CurrentOverlay() == FKeyRow::OverlayHitboxes) PhysicsWorld::HitboxDebugLines(fRowLines);
-        if (npcTest) npcTest->DebugLines(fRowLines); // --npc-test mmview: the generated root
-        in.Lines = fRowLines.empty() ? nullptr : &fRowLines;
-        combatHud.Draw(in, npcDirector);
+        combatHud.Draw(in);
     }
     // The weapon's world effects for one view, drawn inside the scene pass (after the world,
     // before the arms and gun, so they cover the beam where it leaves the muzzle): the laser
@@ -848,7 +792,6 @@ private:
                 if (restartScene) scenePath = *restartScene;
             }
             if (playerMode && !playerCfg.Scenes.empty()) scenePath = ProjectPaths::Resolve(playerCfg.Scenes.front());
-            if (opt.weaponLabMode) scenePath = EnginePaths::Resolve("tests/scenes/WeaponLab.json");
             if (giBakeMode) {
                 std::error_code bakeEc;
                 scenePath = std::filesystem::exists(opt.bakeGiScene, bakeEc) ? std::filesystem::absolute(opt.bakeGiScene, bakeEc).string()
@@ -857,27 +800,8 @@ private:
         }
     }};
     AssetLibrary assets;
-    Step step48{[&] {
-        if (npcTest) // --npc-test revolver: the cases on the ground
-            npcTest->CasingState = [&](int& count, int& sleeping) { count = shellCasings.Count(); sleeping = shellCasings.SleepingCount(); };
-    }};
-    Step step49{[&] {
-        if (npcTest) // ... the muzzle light and the tracers
-            npcTest->MuzzleState = [&](float& lit, glm::vec3& at, int& tracers) { lit = combatFx.LitFlash(&at); tracers = combatFx.TracersLive(world); };
-    }};
-    Step step50{[&] {
-        if (npcTest) { // --npc-test decals: the spray can's state, the game state saved and read back
-            npcTest->SprayState = [&](NpcTest::SprayView& v, bool roundTrip) {
-                const SprayCanSystem::Report r = sprayCans.Inspect(world, roundTrip ? &assets : nullptr);
-                v.Pieces = r.Pieces; v.MinProgress = r.MinProgress; v.MaxProgress = r.MaxProgress; v.Resident = r.Resident;
-                v.Saved = r.Saved; v.SavedElapsed = r.SavedElapsed;
-                v.Sounds = sprayCans.SoundsPlayed(); v.Hissing = sprayCans.Hissing();
-                v.RuntimeDecals = DecalSystem::Current() ? DecalSystem::Current()->RuntimeCount() : 0;
-            };
-        }
-    }};
 
-    // The smoke harness (and --npc-test / --perf-bench, built on it) loads its own
+    // The smoke harness (and --perf-bench, built on it) loads its own
     // scenes in the loop below, so the startup scene would be loaded only to be thrown away - for
     // the Sandbox, 666 objects and every model it uses, before the first test scene.
     const bool loadStartupScene = !opt.smokeTestMode && !opt.editorTestsMode;
@@ -919,10 +843,6 @@ private:
     }};
 
     EditorLayer editor;
-    // --npc-test captures the Scene view (the body) beside the Game view (the first-person view).
-    Step step53{[&] {
-        if (opt.npcTestMode || opt.weaponLabMode) editor.RequestSceneGameSplit();
-    }};
     Step step54{[&] {
         if (restartScene) editor.SetStartupScene(*restartScene);
         editor.Init(window.Handle());
@@ -1117,8 +1037,8 @@ private:
     }};
     // Where this scene was left, else framed on its Player Spawn / body / bounds - never the Sandbox
     // pose above. Test and screenshot runs skip the saved pose so they stay deterministic.
-    const bool sceneCameraTestRun = opt.smokeTestMode || opt.editorTestsMode || opt.npcTestMode ||
-        opt.weaponLabMode || opt.perfBenchMode || !opt.editorShotDir.empty() ||
+    const bool sceneCameraTestRun = opt.smokeTestMode || opt.editorTestsMode ||
+        opt.perfBenchMode || !opt.editorShotDir.empty() ||
         !opt.smokeShotsDir.empty();
     Step step77{[&] {
         editor.SetDeterministicSceneCamera(sceneCameraTestRun);
@@ -1183,8 +1103,7 @@ private:
     int& errPauseSeen = play.ErrPauseSeen;
     PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight, gravityGun,
                             firstPersonPresentation, firstPersonBody, combatFx, weaponFx, bloodFx, fxSprites,
-                            playerVitals, npcDirector, devPanel, bulletHoles, shellCasings, weaponLab.get(),
-                            npcTest.get()};
+                            bulletHoles, shellCasings};
     void startPlay() { playSession.Start(); }
     void stopPlay() { devSpawner.Forget(); playerLook.Forget(); playSession.Stop(); }
     void togglePlay() { if (playing) stopPlay(); else startPlay(); }
@@ -1222,8 +1141,7 @@ private:
     bool exitApproved = false;
     bool restartWasPlaying = false; // Rebuild & Restart stopped Play to hand the scene over; the new editor re-enters it
     // The EditorStart / EditorExit chimes: a person opening and closing the editor, not a test, a capture or a bench run.
-    const bool editorChimes = !playerMode && !headless && opt.editorShotDir.empty() && !opt.npcTestMode &&
-                              !opt.perfBenchMode;
+    const bool editorChimes = !playerMode && !headless && opt.editorShotDir.empty() && !opt.perfBenchMode;
     int startChimeFrames = 0; // counts down from the first presented frame
 
     EditorShot editorShot{opt}; // --editor-shot: each view gets 150 frames - set up halfway, captured at the end.
@@ -1237,7 +1155,7 @@ private:
     // inside the normal render loop below rather than a separate loop of its own, so it exercises the exact same
     // per-frame path as an interactive session.
     SmokeContext smokeContext{world, assets, editor, editorCamera, sceneFramebuffer, clusterGrid, decalSystem, window,
-                              npcTest.get(), playing, playMaximized, playUsesPlayer, player.Cam, playSceneCam,
+                              playing, playMaximized, playUsesPlayer, player.Cam, playSceneCam,
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
                               [&]() { warmRenderResources(); }, &lightGather, &sceneHdr, &giVolumes, &shadowFrame};
     SmokeHarness smoke{opt, smokeContext};
@@ -1305,7 +1223,7 @@ bool AppSession::Frame() {
     // #144: `dt` is unscaled (editor camera, UI, capture polling - never slowed or frozen
     // by the game's time scale); `gameDt` is the scaled step every Play system uses.
     Time::SetMaximumDeltaTime(ProjectSettings::Time().MaximumDeltaTime);
-    Time::SetDebugTimeScale(EditorSettings::Get().PhysicsSimTimeScale * (weaponLab && playing ? weaponLab->TimeScale() : 1.0f));
+    Time::SetDebugTimeScale(EditorSettings::Get().PhysicsSimTimeScale);
     // VSync on: the frames are shown on the monitor's refresh, so the game steps in whole refreshes
     // (see Time::SetRefreshPeriod). Adaptive VSync tears late frames, so it is left as measured.
     {
@@ -1315,25 +1233,13 @@ bool AppSession::Frame() {
     MotionDemo::PinClock(); // the motion demo's virtual clock: exactly 1/60 s per frame
     // --perf-bench --smoke-shots: game time steps 1/120 s a frame, so the play-max picture is the same moment
     // every run (a before/after pixel diff of a GPU change). The timings of such a run aren't the measurement.
-    // --npc-test: 1/60 s, its game step (gameDt below), so what reads Time's clocks - the recoil's unscaled shot
-    // timing among them - repeats run to run too, instead of following how long each frame really took.
-    // --npc-test runs on a fixed step, so its timings don't depend on the machine.
-    // (--npc-test ragdoll stops time for a few frames to shoot one moment from four sides.)
-    // (Set late in the frame, read here on the next one: the first loading frame still advances 1/60 s and the first frame
-    // after the hold stays frozen. Deterministic either way.)
-    static bool outfitHold = false; // set below while an outfit change's loads are in flight (harness runs): time stands still
-    // The harness's game step this frame, drawn once (TARTARUS_NPC_STEP_JITTER varies it frame to frame, and Time's clocks
-    // then follow it, so nothing reads a pinned 1/60 s while the game steps another).
-    const float npcStep = opt.npcTestMode && playing && !(npcTest && npcTest->Frozen()) && !outfitHold
-                              ? (npcTest ? npcTest->StepDt() : 1.0f / 60.0f) : 0.0f;
-    Time::SetFixedStep(opt.perfBenchMode && !opt.smokeShotsDir.empty() ? 1.0 / 120.0
-                       : opt.npcTestMode && npcStep > 0.0f && NpcTest::StepJittered() ? (double)npcStep
-                       : opt.npcTestMode || opt.giTourMode ? 1.0 / 60.0 : 0.0);
+    // --gi-tour: 1/60 s.
+    static bool outfitHold = false; // set below while an outfit change's loads are in flight (the perf-bench picture)
+    Time::SetFixedStep(opt.perfBenchMode && !opt.smokeShotsDir.empty() ? 1.0 / 120.0 : opt.giTourMode ? 1.0 / 60.0 : 0.0);
     Time::BeginFrame();
     const auto frameWorkStart = std::chrono::steady_clock::now(); // to SwapBuffers: this frame's own work
     const float dt = Time::UnscaledDeltaTime();
-    const float gameDt = opt.npcTestMode ? npcStep : Time::DeltaTime();
-    if (!playing && sprayCans.Spraying() > 0) sprayCans.Stop(); // Play ended mid-spray: the hiss stops
+    const float gameDt = Time::DeltaTime();
 
     // #158 — shader hot reload (editor and development builds; the scan itself runs at 1 Hz). Engine
     // programs and material shaders recompile when any file they were built from changes;
@@ -1361,7 +1267,7 @@ bool AppSession::Frame() {
     // Frame-pacing preferences are live: changing VSync / FPS Limit in Preferences takes
     // effect on the very next frame. SetVSync only touches the driver on an actual change.
     // A hidden run (KeepsWindowHidden) has no display to wait for: with the screen asleep, a synced swap held each frame
-    // for half a second and an NPC test crawled at 2 fps. (Harness runs step a fixed 1/60 s, so only the speed changes.)
+    // for half a second and a harness run crawled at 2 fps. (Harness runs step a fixed 1/60 s, so only the speed changes.)
     // TARTARUS_UNLOCKED_FPS: the same for a visible test run, so it goes as fast as the machine allows.
     // TARTARUS_PERF_PACED=vsync: a visible --perf-bench measures with VSync on (PerfBench::Paced).
     static const bool unlockedFps = Env::Flag(Env::Var::UnlockedFps);
@@ -1437,9 +1343,7 @@ bool AppSession::Frame() {
     // Pause (F2 / toolbar) and single-frame Step (F3 / toolbar). The toolbar requests are
     // raised during the previous frame's editor draw; consuming them here folds them into
     // the same state the keys drive, one frame later.
-    if (weaponLab) weaponLab->HandleKeys(window.Handle());
-    if (playing && !playerMode && ((!editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.pause")) || editor.ConsumePauseToggleRequest() ||
-                                   (weaponLab && weaponLab->ConsumePauseToggle())))
+    if (playing && !playerMode && ((!editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.pause")) || editor.ConsumePauseToggleRequest()))
         paused = !paused;
     // #236 A5 — Error Pause: freeze the sim the frame a fresh error lands.
     if (playing && !paused && !playerMode && EditorModuleHost::ConsoleState().ErrorPause) {
@@ -1451,8 +1355,7 @@ bool AppSession::Frame() {
     }
     errPauseSeen = Log::CountOf(LogLevel::Error);
     bool stepThisFrame = playing && paused &&
-        ((!editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.step")) || editor.ConsumeStepRequest() ||
-         (weaponLab && weaponLab->ConsumeStep()));
+        ((!editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.step")) || editor.ConsumeStepRequest());
     // Mirrors the toolbar's Fullscreen/Restore button — maximize the Game view over
     // the editor panels (only meaningful while playing; setMaximized no-ops otherwise).
     if (playing && !playerMode && !editor.ScriptIDEHasKeyboardFocus() && Shortcuts::TriggeredGlfw("play.maximize")) setMaximized(!playMaximized, true);
@@ -1485,30 +1388,6 @@ bool AppSession::Frame() {
             EditorSettings::Save();
         }
         AnimDebug::Session& anim = AnimDebug::Session::Get();
-        // Ctrl+F10: save the moment (the last 10 s and the input with it) for a session to replay (--npc-test animreplay).
-        // TARTARUS_ANIM_SAVE_AT=<s>: once, when the recording reaches that time (a harness run's moment).
-        static const float animSaveAt = Env::Float(Env::Var::AnimSaveAt, -1.0f);
-        static bool animSavedAt = false;
-        const bool saveAtNow = animSaveAt > 0.0f && !animSavedAt && !anim.Rec().Empty() && anim.Rec().Latest().Time >= animSaveAt;
-        if (saveAtNow) animSavedAt = true;
-        if (saveAtNow || (animKeys && Shortcuts::TriggeredGlfw("anim.save"))) {
-            std::string path, error;
-            // (a harness run plays the scene it opened, not the editor's)
-            const bool harnessScene = (opt.smokeTestMode || opt.npcTestMode || opt.perfBenchMode) && !smoke.AllDone();
-            const std::string scene = ProjectPaths::Relativize(harnessScene ? smoke.CurrentPath() : editor.CurrentScenePath());
-            const double saveStart = glfwGetTime();
-            if (anim.SaveMoment(scene, TARTARUS_GIT_DESCRIBE, path, error)) {
-                EditorSound::Play(EditorSound::Event::DebugOn);
-                FKeyRow::Show("Ctrl+F10", "Saved", std::filesystem::u8path(path).filename().u8string().c_str());
-                std::error_code sizeEc;
-                const double mb = (double)std::filesystem::file_size(std::filesystem::u8path(path), sizeEc) / (1024.0 * 1024.0);
-                std::printf("[AnimDebug] moment saved: %s (%.1f MB, %.0f ms)\n", path.c_str(), sizeEc ? 0.0 : mb, (glfwGetTime() - saveStart) * 1000.0);
-            } else {
-                EditorSound::Play(EditorSound::Event::DebugOff);
-                FKeyRow::Show("Ctrl+F10", "Not saved", error.c_str());
-                std::printf("[AnimDebug] moment not saved: %s\n", error.c_str());
-            }
-        }
         static bool animWasPlaying = false;
         const bool animPlay = playing && playUsesPlayer && !playerMode;
         if (animPlay && !animWasPlaying) anim.BeginPlay();
@@ -1522,7 +1401,7 @@ bool AppSession::Frame() {
         int camMode = std::clamp(es.AnimCamera, 0, (int)AnimDebug::CamMode::Count - 1);
         // Harness runs don't take the editor's saved camera: a Chase left on from a session turned every recorded
         // "first-person" frame into a third-person one. Only TARTARUS_ANIM_CAM picks it there.
-        if (opt.smokeTestMode || opt.npcTestMode || opt.perfBenchMode) camMode = (int)AnimDebug::CamMode::FirstPerson;
+        if (opt.smokeTestMode || opt.perfBenchMode) camMode = (int)AnimDebug::CamMode::FirstPerson;
         if (envCam == "fp") camMode = (int)AnimDebug::CamMode::FirstPerson;
         else if (envCam == "chase") camMode = (int)AnimDebug::CamMode::Chase;
         else if (envCam == "feet") camMode = (int)AnimDebug::CamMode::Feet;
@@ -1565,19 +1444,6 @@ bool AppSession::Frame() {
         }
         anim.Scrub(scrub, dt);
     }
-    // Play: the Dev panel (F8) and god mode (no default key) (DevPanel.h; its dummy buttons only while there are dummies).
-    if (devKeys && playing && playUsesPlayer) {
-        const bool wasOpen=devPanel.Open,wasGod=playerVitals.GodMode;
-        if (Shortcuts::TriggeredGlfw("dev.panel")) devPanel.Open = !devPanel.Open;
-        if (Shortcuts::TriggeredGlfw("dev.godMode")) playerVitals.GodMode = !playerVitals.GodMode;
-        if(!wasOpen && devPanel.Open && playMaximized)setPlayCursorLocked(false);
-        // Centred DebugOn / DebugOff, a step higher per key so F7 / F8 / F9 tell apart (only the keys: Reset clears the flags too).
-        auto devToggleSound = [](bool devWas, bool devNow, float devPitch) {
-            if (devWas != devNow) EditorSound::Play(devNow ? EditorSound::Event::DebugOn : EditorSound::Event::DebugOff, -1.0f, devPitch);
-        };
-        devToggleSound(wasOpen, devPanel.Open, 1.06f);
-        devToggleSound(wasGod, playerVitals.GodMode, 1.12f);
-    }
 
     // #154: fullscreen style + display from Preferences, applied at the moment of switching.
     window.SetFullscreenOptions((Window::FullscreenMode)EditorSettings::Get().FullscreenMode,
@@ -1602,7 +1468,7 @@ bool AppSession::Frame() {
         // Safety net: if the window loses focus while the game has grabbed the cursor
         // (alt-tab, a notification steals focus), release it — otherwise you can come
         // back to a captured view with a hidden cursor and no obvious way out.
-        // Not in a smoke / npc / perf run: nobody is at the keyboard, and the visible window losing focus to
+        // Not in a smoke / perf run: nobody is at the keyboard, and the visible window losing focus to
         // whatever the person watching clicks must not change the run.
         if (!opt.smokeTestMode && gameInputEngaged && !glfwGetWindowAttrib(window.Handle(), GLFW_FOCUSED)) {
             gameInputEngaged = false;
@@ -1803,7 +1669,7 @@ bool AppSession::Frame() {
     }
 
     // Play's simulation step (App/PlayFrame.h): physics, the player, the enemies, the animators, first-person IK,
-    // shots, impacts, blood and the player's vitals; then the game module, particles and animations every frame.
+    // shots, impacts and blood; then the game module, particles and animations every frame.
     PlayFrameInputs playIn;
     playIn.dt = dt;
     playIn.gameDt = gameDt;
@@ -1822,23 +1688,15 @@ bool AppSession::Frame() {
     playIn.firstPersonPresentation = &firstPersonPresentation;
     playIn.firstPersonBody = &firstPersonBody;
     playIn.thirdPersonView = &thirdPersonView;
-    playIn.playerVitals = &playerVitals;
     playIn.gravityGun = &gravityGun;
     playIn.flashlight = &flashlight;
-    playIn.weaponLab = weaponLab.get();
-    playIn.npcTest = npcTest.get();
-    playIn.npcTestBlood = &npcTestBlood;
-    playIn.npcDirector = &npcDirector;
     playIn.devSpawner = &devSpawner;
-    playIn.devPanel = &devPanel;
     playIn.combatFx = &combatFx;
     playIn.combat = &combatWiring;
     playIn.bloodFx = &bloodFx;
-    playIn.impactFx = &impactFx;
     playIn.fxSprites = &fxSprites;
     playIn.bulletHoles = &bulletHoles;
     playIn.shellCasings = &shellCasings;
-    playIn.sprayCans = &sprayCans;
     // F10's rewind: a frame about to simulate starts from the live pose; paused, the body takes the cursor's frame.
     if (playing) AnimDebug::Session::Get().SyncPose(world, simThisFrame);
     if (simThisFrame) playFrame.Simulate(playIn);
@@ -1862,16 +1720,16 @@ bool AppSession::Frame() {
     {
     PROFILE_SCOPE("Asset Pump + Outfit Hiding");
     { PROFILE_SCOPE("Clip Prefetch"); PrefetchAnimatorClips(world, assets); } // clip files for Play, loaded behind the editor
-    // --npc-test and the --perf-bench --smoke-shots picture: an outfit change in Play lands on the frame that asked for
-    // it, not when the machine finishes loading it (the player's pieces, asked for in Play's first frames, landed 0.2-0.5 s
-    // in and rebuilt the body - OutfitChanged - on a frame that followed the machine's load, so no two runs matched: the
-    // picture's view-model arm landed in one of two poses). So while a change's loads are in flight the harness HOLDS:
-    // game time stands still (--npc-test) and the picture's frame count doesn't advance, across normal frames (the loads
-    // need a frame's GPU upload and retire steps to finish; a loop that only pumps never completes them). At
-    // OutfitWaitGate::kCapSeconds it logs, fails --npc-test, and stops holding until an outfit change lands again.
+    // The --perf-bench --smoke-shots picture: an outfit change in Play lands on the frame that asked for it, not when the
+    // machine finishes loading it (the player's pieces, asked for in Play's first frames, landed 0.2-0.5 s in and rebuilt
+    // the body - OutfitChanged - on a frame that followed the machine's load, so no two runs matched: the picture's
+    // view-model arm landed in one of two poses). So while a change's loads are in flight the harness HOLDS: the picture's
+    // frame count doesn't advance, across normal frames (the loads need a frame's GPU upload and retire steps to finish; a
+    // loop that only pumps never completes them). At OutfitWaitGate::kCapSeconds it logs and stops holding until an outfit
+    // change lands again.
     // Timed perf-bench runs (no pictures) don't hold.
     outfitHold = false;
-    if (opt.npcTestMode || (opt.perfBenchMode && !opt.smokeShotsDir.empty())) {
+    if (opt.perfBenchMode && !opt.smokeShotsDir.empty()) {
         static OutfitWaitGate s_gate; // a Stop mid-hold ends it (loading is false outside Play), so the next Play's clock starts fresh
         static std::chrono::steady_clock::time_point s_t0 = std::chrono::steady_clock::now();
         static unsigned s_gaveUpAt = ~0u; // the landed generation the last cap hit happened at
@@ -1885,11 +1743,9 @@ bool AppSession::Frame() {
         case OutfitWaitGate::State::CapHit:
             s_gaveUpAt = OutfitSystem::LandedGeneration();
             s_gate = OutfitWaitGate();
-            std::printf("[NpcTest] an outfit change's loads were still in flight after %.0f s (%d in flight): no more holding for it%s\n",
-                        OutfitWaitGate::kCapSeconds, assets.AsyncInFlight(),
-                        npcTest ? "" : " (the _playmax picture may show a half-loaded outfit)");
-            if (npcTest) npcTest->Fail("the outfit change's loads finished within the hold cap (the picture would show a half-loaded outfit)");
-            else Log::Error("[SmokeTest] an outfit change's loads did not finish within the hold cap: the --smoke-shots picture may show a half-loaded outfit");
+            std::printf("[SmokeTest] an outfit change's loads were still in flight after %.0f s (%d in flight): no more holding for it\n",
+                        OutfitWaitGate::kCapSeconds, assets.AsyncInFlight());
+            Log::Error("[SmokeTest] an outfit change's loads did not finish within the hold cap: the --smoke-shots picture may show a half-loaded outfit");
             break;
         }
     }
@@ -2211,7 +2067,7 @@ bool AppSession::Frame() {
     viewIn.grid = &grid;
     viewIn.selectionOutline = &selectionOutline;
     // --smoke-shots with TARTARUS_SHOT_CAMERAS: review pictures, so no grid through them either.
-    viewIn.harnessCleanViews = (npcTest && npcTest->WantsCleanViews()) || opt.giTourMode ||
+    viewIn.harnessCleanViews = opt.giTourMode ||
                                (opt.smokeTestMode && !opt.smokeShotsDir.empty() && Env::IsSet(Env::Var::ShotCameras));
     viewIn.game = {&gameHdr, &gameTaa, &gameOpaqueColor, &gameSsao, &gameBloom};
     viewIn.gameLdr = &gameLdr;
@@ -2224,11 +2080,9 @@ bool AppSession::Frame() {
         if (playing && playUsesPlayer && gravityGunLive() && gravityGun.IsCharging())
             drawThrowArc(v, p, eye);
     };
-    // No crosshair, vitals HUD or combat HUD player half (ammo, kill feed, radio subtitles, awareness chevrons) until
-    // they are redesigned. The combat HUD still draws the AI debug overlay (F9, a dev tool) when it's on.
-    viewIn.hud = [&](unsigned fbo, int w, int h, const glm::mat4& v, const glm::mat4& p) {
-        if (playing && playUsesPlayer && (shoulderView || npcDirector.Active() || FKeyRow::CurrentOverlay() >= FKeyRow::OverlayNav))
-            drawCombatHud(fbo, w, h, v, p, shoulderView);
+    // No HUD in first person (the sights are the aim) until it is redesigned; over the shoulder, the crosshair.
+    viewIn.hud = [&](unsigned fbo, int w, int h, const glm::mat4&, const glm::mat4&) {
+        if (playing && playUsesPlayer && shoulderView) drawCrosshair(fbo, w, h);
     };
 
     // Reflection probe room captures (ReflectionProbeCapture): this frame's share - at most one cube face
@@ -2309,8 +2163,7 @@ bool AppSession::Frame() {
     // The unified viewport's Scene <-> Game move: advance the dissolve and glide the editor
     // camera before it renders (EditorLayer_ViewportMode.cpp).
     editor.UpdateViewFade(editorCamera, *gameCam, playing);
-    if ((editorUIVisible && editor.SceneImageWanted() && !(opt.perfBenchMode && npcTest)) ||
-        (npcTest && playing && !(opt.perfBenchMode && npcTest && opt.smokeShotsDir.empty()))) {
+    if (editorUIVisible && editor.SceneImageWanted()) {
         viewPipeline.RenderSceneView(viewIn); // Renderer/ViewPipeline
     }
 
@@ -2322,72 +2175,6 @@ bool AppSession::Frame() {
         if (editorShot.Active()) editorShot.BeforeUi(editor, world);
         if (editorUIVisible) { PROFILE_SCOPE("UI Editor Draw"); editor.Draw(world, assets, editorCamera, dt); }
         else if (playing && devKeys) editor.DrawPlayModeOverlays(world); // #185 — physics panel + HUD over maximized play
-        // F6 Nav while editing: the navmesh this scene baked in its last Play (Library/NavCache/scene_<name>_<path hash>.txt names
-        // it), its edges drawn over the Scene view. The physics scene the navmesh is built from only exists in Play.
-        {
-            static std::string navRecorded;
-            const bool wantNav = !playing && editorUIVisible && FKeyRow::CurrentOverlay() == FKeyRow::OverlayNav;
-            const bool recordNav = playing && npcDirector.Started() && !npcDirector.NavCachePath().empty() && navRecorded.empty();
-            // (the note's path is only built on the frames that need it: an editor frame allocates nothing here)
-            static std::string navNote;
-            if (wantNav || recordNav) {
-                // Named by the scene's file, not just its title: two "Hallway" scenes in different folders, or two
-                // unsaved scenes, used to share one note and draw each other's navmesh. An unsaved scene has none.
-                const std::string& sceneFile = editor.CurrentScenePath();
-                if (sceneFile.empty()) navNote.clear();
-                else {
-                    std::uint64_t h = 1469598103934665603ull;
-                    for (char ch : ProjectPaths::Relativize(sceneFile))
-                        h = (h ^ (unsigned char)(ch == '\\' ? '/' : std::tolower((unsigned char)ch))) * 1099511628211ull;
-                    char tag[20];
-                    std::snprintf(tag, sizeof(tag), "_%08llx", (unsigned long long)(h & 0xffffffffull));
-                    navNote = ProjectPaths::Resolve("Library/NavCache/scene_" + editor.SceneTitle() + tag + ".txt");
-                }
-            }
-            if (recordNav) {
-                if (!navNote.empty())
-                    std::ofstream(std::filesystem::u8path(navNote)) << npcDirector.NavCachePath() << std::endl << npcDirector.NavHash() << std::endl;
-                navRecorded = navNote.empty() ? std::string("(unsaved scene)") : navNote; // once per Play either way
-            }
-            if (!playing) navRecorded.clear();
-            static NavMesh editNav;
-            static std::vector<NavMesh::Edge> editNavEdges;
-            static std::string editNavFor;
-            static bool editNavLoaded = false;
-            if (!wantNav) editNavLoaded = false;
-            else if (!editNavLoaded || editNavFor != navNote) {
-                editNavLoaded = true;
-                editNavFor = navNote;
-                editNavEdges.clear();
-                std::string cachePath;
-                unsigned long long hash = 0;
-                if (!navNote.empty()) {
-                    std::ifstream in(std::filesystem::u8path(navNote));
-                    if (in && std::getline(in, cachePath) && (in >> hash) && editNav.Load(cachePath, hash)) editNav.BoundaryEdges(editNavEdges);
-                }
-                if (editNavEdges.empty())
-                    FKeyRow::Show("F6", "Nav", navNote.empty() ? "Save the scene, then Play once to bake its navmesh"
-                                                               : "Play once to bake this scene's navmesh");
-            }
-            if (wantNav && !editNavEdges.empty() && editor.ViewportSize().x > 1.0f && editor.ViewportSize().y > 1.0f) {
-                const glm::vec2 vpPos = editor.ViewportPos(), vpSize = editor.ViewportSize();
-                const glm::mat4 vp = editorCamera.ProjectionMatrix(vpSize.x / vpSize.y) * editorCamera.ViewMatrix();
-                ImDrawList* dl = ImGui::GetForegroundDrawList();
-                dl->PushClipRect(ImVec2(vpPos.x, vpPos.y), ImVec2(vpPos.x + vpSize.x, vpPos.y + vpSize.y), true);
-                auto toScreen = [&](const glm::vec3& w, ImVec2& out) {
-                    const glm::vec4 c = vp * glm::vec4(w, 1.0f);
-                    if (c.w < 0.05f) return false;
-                    out = ImVec2(vpPos.x + (c.x / c.w * 0.5f + 0.5f) * vpSize.x, vpPos.y + (1.0f - (c.y / c.w * 0.5f + 0.5f)) * vpSize.y);
-                    return true;
-                };
-                const ImU32 col = IM_COL32(90, 255, 115, 215);
-                for (const NavMesh::Edge& e : editNavEdges) {
-                    ImVec2 a, b;
-                    if (toScreen(e.A + glm::vec3(0.0f, 0.05f, 0.0f), a) && toScreen(e.B + glm::vec3(0.0f, 0.05f, 0.0f), b)) dl->AddLine(a, b, col, 1.5f);
-                }
-                dl->PopClipRect();
-            }
-        }
         {   // The F-row's pill, over the view the keys are acting on: the game in Play, else the Scene view.
             const ImGuiViewport* mvp = ImGui::GetMainViewport();
             ImVec2 pMin = mvp->Pos, pMax(mvp->Pos.x + mvp->Size.x, mvp->Pos.y + mvp->Size.y);
@@ -2402,15 +2189,10 @@ bool AppSession::Frame() {
             if (overGame) AnimDebug::Session::Get().Draw(pMin, pMax); // F10, over the game (under the F-row's pill)
             FKeyRow::Draw(pMin, pMax);
         }
-        if (playing && devKeys && playUsesPlayer && devPanel.Open) {
-            DevPanel::Context ctx;
-            ctx.WorldPtr = &world;
-            ctx.Assets = &assets;
-            ctx.Npcs = npcDirector.Active() ? &npcDirector : nullptr; // (no dummies: the panel without their buttons)
-            ctx.Vitals = &playerVitals;
-            ctx.Weapon = &firstPersonPresentation;
-            ctx.BloodLab = &bloodLab.Open;
-            devPanel.Draw(ctx); // the F8 Dev panel (an ImGui window over docked or maximized play)
+        // The Blood Lab (dev.bloodLab, no default key): fire any blood / impact effect at the crosshair, tune it live.
+        if (playing && devKeys && playUsesPlayer && Shortcuts::TriggeredGlfw("dev.bloodLab")) {
+            bloodLab.Open = !bloodLab.Open;
+            if (bloodLab.Open && playMaximized) setPlayCursorLocked(false);
         }
         if (playing && devKeys && playUsesPlayer && bloodLab.Open) {
             BloodLab::Stats st;
@@ -2525,23 +2307,13 @@ bool AppSession::Frame() {
     };
     bool gameTabVisible = editorUIVisible && gameView.IsVisible();
     GameViewStats gameViewStats{};
-    // NPC_TEST_RECORD: the Game view renders (and is recorded) every Play frame whether or not its tab is showing. Gated on
-    // the tab alone, the mmplayer recording caught 152 of ~4000 frames (Phase 4): the tab reported hidden most of the run.
-    // The size is the last one the tab had, so every recorded frame is the same size.
-    const bool recordingGame = npcTest && playing && !npcTest->RecordDir().empty();
     // The scene Camera the Game view previews through while editing, looked up once for the frame (the view's render
     // and both of its UI calls below; nothing between them edits the scene).
     const entt::entity editSceneCamera = playing ? entt::null : FindActiveSceneCamera(world);
-    if (gameTabVisible || playMaxLocked || recordingGame) {
+    if (gameTabVisible || playMaxLocked) {
         PROFILE_SCOPE("Game View Render");
         PROFILE_GPU_SCOPE("Game View Render");
         ImVec2 available = gameTabVisible ? gameView.GetLastAvailableRegion() : ImVec2(0.0f, 0.0f);
-        static ImVec2 recordSize(0.0f, 0.0f);
-        if (recordingGame) {
-            if (available.x >= 1.0f && available.y >= 1.0f) recordSize = available;
-            else if (recordSize.x >= 1.0f && recordSize.y >= 1.0f) available = recordSize;
-            else available = recordSize = ImVec2(1280.0f, 720.0f);
-        }
         if (available.x < 1.0f || available.y < 1.0f) {
             available = ImVec2((float)window.GetWidth(), (float)window.GetHeight());
         }
@@ -2582,49 +2354,6 @@ bool AppSession::Frame() {
         // screen: the Statistics panel reports it, so it agrees with the Game view's overlay.
         if (!editor.SceneImageWanted()) editor.SetRenderStats(gvRenderStats);
         if (playMaxLocked) perfMaxShot(gameView.GetFramebuffer().Handle(), gvWidth, gvHeight);
-        // --npc-test --smoke-shots <dir>: the Scene view on the left beside the Game view, as the editor is laid out.
-        const std::string harnessShot = npcTest ? npcTest->ShotName() : std::string();
-        if (npcTest && !opt.smokeShotsDir.empty() && !harnessShot.empty()) {
-            std::vector<unsigned char> game = FrameCapture::GrabTopDown(gameView.GetFramebuffer().Handle(), gvWidth, gvHeight);
-            int outW = gvWidth, outH = gvHeight;
-            std::vector<unsigned char> image = std::move(game);
-            if (sceneFramebuffer.IsValid()) {
-                const int sw = sceneFramebuffer.Width(), sh = sceneFramebuffer.Height();
-                std::vector<unsigned char> scene = FrameCapture::GrabTopDown(sceneFramebuffer.Handle(), sw, sh);
-                outW = sw + 8 + gvWidth;
-                outH = std::max(sh, gvHeight);
-                std::vector<unsigned char> both((size_t)outW * outH * 4, 0);
-                for (size_t i = 3; i < both.size(); i += 4) both[i] = 255;
-                for (int y = 0; y < sh; ++y)
-                    std::memcpy(&both[((size_t)y * outW) * 4], &scene[(size_t)y * sw * 4], (size_t)sw * 4);
-                for (int y = 0; y < gvHeight; ++y)
-                    std::memcpy(&both[((size_t)y * outW + sw + 8) * 4], &image[(size_t)y * gvWidth * 4], (size_t)gvWidth * 4);
-                image = std::move(both);
-            }
-            FrameCapture::WritePngTo(opt.smokeShotsDir, harnessShot, outW, outH, image);
-        }
-        // NPC_TEST_RECORD=<dir>: both views every other frame (30 fps of the fixed 60 Hz), for a video.
-        const std::string recordDir = npcTest ? npcTest->RecordDir() : std::string();
-        if (npcTest && playing && !recordDir.empty() && npcTest->RecordsThisFrame()) {
-            static int recordFrame = 0;
-            const int recordStep = npcTest->RecordStep();
-            if ((recordFrame++ % recordStep) == 0) {
-                std::error_code ec;
-                std::filesystem::create_directories(recordDir, ec);
-                auto save = [&](unsigned fbo, int w, int h, const char* stem) {
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-                    std::vector<unsigned char> px = FrameCapture::GrabRegion(0, 0, w, h);
-                    stbi_flip_vertically_on_write(1);
-                    char name[64];
-                    std::snprintf(name, sizeof name, "%s_%05d.jpg", stem, recordFrame / recordStep);
-                    stbi_write_jpg((std::filesystem::path(recordDir) / name).string().c_str(), w, h, 4, px.data(), 92);
-                    stbi_flip_vertically_on_write(0);
-                };
-                save(gameView.GetFramebuffer().Handle(), gvWidth, gvHeight, "game");
-                if (sceneFramebuffer.IsValid()) save(sceneFramebuffer.Handle(), sceneFramebuffer.Width(), sceneFramebuffer.Height(), "scene");
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            }
-        }
         Framebuffer::BindDefault(window.GetWidth(), window.GetHeight());
 
         // #143: exponentially smoothed (same 0.92/0.08 blend as the Scene view's status
@@ -2681,7 +2410,6 @@ bool AppSession::Frame() {
                               /*noSceneCamera=*/!playing && editSceneCamera == entt::null);
             if (tearOff && ImGui::IsMouseDown(ImGuiMouseButton_Left))
                 if (ImGuiWindow* gw = ImGui::FindWindowByName(EditorPanels::Game)) ImGui::StartMouseMovingWindow(gw);
-            if (weaponLab) weaponLab->DrawPanel(&firstPersonPresentation, playing);
         } else if (!editor.GameImageWanted()) {
             gameView.NotifyClosed();
         }
@@ -2690,7 +2418,7 @@ bool AppSession::Frame() {
         gameView.SetFrameState(gameViewStats, playing, gameInputEngaged,
                                /*noSceneCamera=*/!playing && editSceneCamera == entt::null);
         // Click inside the running Game view (while it doesn't yet own input) captures
-        // the cursor for the player. Esc / Stop release it (handled above / in stopPlay). Not in a smoke / npc /
+        // the cursor for the player. Esc / Stop release it (handled above / in stopPlay). Not in a smoke /
         // perf run: its input is scripted (Input::SetIgnoreDevices), so a click there would only trap the cursor.
         // (Not while F10's rewind is up: a click there drags the timelines or orbits the camera.)
         if (playing && !playMaximized && gameView.ConsumeEngageClick() && !opt.smokeTestMode && !AnimDebug::Session::Get().Scrubbing()) {
@@ -2840,9 +2568,9 @@ bool AppSession::Frame() {
     Profiler::EndGpuFrame(); // the frame's last GPU command before the present: the GPU half's end (G-0)
     {
         PROFILE_SCOPE("Swap Buffers");
-        // A smoke-harness run (smoke, perf-bench, npc-test) in a window that never shows (KeepsWindowHidden):
+        // A smoke-harness run (smoke, perf-bench) in a window that never shows (KeepsWindowHidden):
         // presenting a hidden window took NVIDIA's slow path, ~2.7 ms a frame with the GPU idle and the CPU blocked
-        // (the Forest's play-max read 14.2 ms hidden, 11.6 ms on screen; a 21600-frame npc test ran about a minute
+        // (the Forest's play-max read 14.2 ms hidden, 11.6 ms on screen; a 21600-frame harness run ran about a minute
         // longer). Nothing is on screen to present, so pace like a swap chain instead: a fence a frame, and wait for
         // the one kHiddenFramesAhead frames back. Not for --editor-tests: its steps count frames while camera glides
         // run on real time, and unthrottled frames timed 7 of them out; it keeps presenting, as it always has.
@@ -2916,16 +2644,6 @@ bool AppSession::Frame() {
 
     // Count this frame toward the active scene's quota; once it's rendered enough,
     // score it (new GL errors + draw count) and advance to the next scene.
-    // --weapon-lab: the Scene view on the world body, from the side the Weapon Lab panel picked (next frame's).
-    if (weaponLab && playing) {
-        glm::vec3 p;
-        float yaw, pitch;
-        if (weaponLab->SceneCamera(p, yaw, pitch)) {
-            editorCamera.Position = p;
-            editorCamera.Yaw = yaw;
-            editorCamera.Pitch = pitch;
-        }
-    }
     if (opt.smokeTestMode) { PROFILE_SCOPE("Harness End"); smoke.EndFrame(); }
     return true;
 }

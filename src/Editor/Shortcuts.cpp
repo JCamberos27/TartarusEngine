@@ -300,7 +300,7 @@ void BuildDefaultTable() {
     Register("play.step",         "Step One Frame",          Ctx_App, K(ImGuiKey_F3));
     Register("play.maximize",     "Maximize / Restore Game", Ctx_App, K(ImGuiKey_F4));
     // The F-row (FKeyRow.h): F1-F4 play (Ctrl+F2 the time scale), F5-F6 cycle views everywhere (Ctrl resets to off), F7 your
-    // clothes and look, F8 the Dev panel, F9-F12 spawn in Play, F10 the animation debug. Shift steps back / picks the next
+    // clothes and look, F11-F12 spawn in Play, F10 the animation debug. Shift steps back / picks the next
     // variant. The keys these replaced keep their actions with no default key.
     Register("fkey.drawMode",     "F-Row: Next Draw Mode",        Ctx_App, K(ImGuiKey_F5));
     Register("fkey.drawModeBack", "F-Row: Previous Draw Mode",    Ctx_App, Sk(ImGuiKey_F5));
@@ -313,16 +313,12 @@ void BuildDefaultTable() {
     Register("fkey.outfitStyle",  "F-Row: Next Outfit Style",     Ctx_App, Ck(ImGuiKey_F7));
     Register("fkey.lookBack",     "F-Row: Previous Look",         Ctx_App, Chord{});
     Register("fkey.postFx",       "Post FX On / Off",             Ctx_App, Chord{});
-    Register("fkey.spawnNpc",     "F-Row: Spawn NPC",             Ctx_App, K(ImGuiKey_F9));
-    Register("fkey.nextNpc",      "F-Row: Next NPC Variant",      Ctx_App, Sk(ImGuiKey_F9));
     Register("fkey.spawnItem",    "F-Row: Drop Item",             Ctx_App, K(ImGuiKey_F11));
     Register("fkey.nextItem",     "F-Row: Next Item",             Ctx_App, Sk(ImGuiKey_F11));
     Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
     Register("view.screenshot",   "Screenshot Game View",         Ctx_App, Ck(ImGuiKey_F12));
-    Register("dev.panel",         "Dev Panel",                    Ctx_App, K(ImGuiKey_F8));
     Register("anim.overlay",      "Animation Debug Overlay",      Ctx_App, K(ImGuiKey_F10));
     Register("anim.camera",       "Animation Debug: Next Camera", Ctx_App, Sk(ImGuiKey_F10));
-    Register("anim.save",         "Animation Debug: Save Moment", Ctx_App, Ck(ImGuiKey_F10));
     // Paused, with the overlay on: step through the recording (held, they repeat).
     Register("anim.back",         "Animation Debug: Frame Back",       Ctx_App, K(ImGuiKey_LeftArrow));
     Register("anim.forward",      "Animation Debug: Frame Forward",    Ctx_App, K(ImGuiKey_RightArrow));
@@ -333,8 +329,7 @@ void BuildDefaultTable() {
     // Moved off the F-row: no default key, still in their menus and rebindable.
     Register("window.fullscreen", "Toggle Window Fullscreen",     Ctx_App, Chord{});
     Register("physics.panel",     "Toggle Physics Debug Panel",   Ctx_App, Chord{});
-    Register("dev.godMode",       "God Mode",                     Ctx_App, Chord{});
-    Register("dev.sprayCan",      "Spray Can",                    Ctx_App, Chord{});
+    Register("dev.bloodLab",      "Toggle Blood Lab (Play)",      Ctx_App, Chord{});
 }
 
 // --- key <-> name (small, covers everything the table + json can hold) --------------------

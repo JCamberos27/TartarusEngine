@@ -41,7 +41,6 @@ void PoseRing::Reserve(std::size_t frames) {
 
 void PoseRing::Clear() {
     for (Frame& f : m_Ring) f.Items.clear(); // (lets go of the models; the storage stays)
-    m_Saved.Items.clear();
     m_Head = m_Count = 0;
     m_Maps.clear(); // (keyed by model: the next Play's are new ones)
     m_Binds.clear();
@@ -136,7 +135,6 @@ void PoseRing::Push(const entt::registry& reg, const std::vector<entt::entity>& 
         if (e == entt::null || !reg.valid(e) || !reg.all_of<TransformComponent>(e)) continue;
         Item it;
         it.E = e;
-        it.Slot = (std::uint16_t)i;
         it.T = reg.get<TransformComponent>(e);
         if (const auto* h = reg.try_get<HierarchyComponent>(e); h && h->Parent != entt::null && reg.valid(h->Parent)) {
             it.HasParent = true;
@@ -218,113 +216,6 @@ void PoseRing::ApplyFrame(entt::registry& reg, const Frame& fr) {
             if (r && r->ModelRef.get() == m) r->ModelRef->ApplyLocalPose(cur);
         }
     }
-}
-
-namespace {
-template <class T> void Put(std::vector<unsigned char>& out, const T& v) {
-    const auto* p = reinterpret_cast<const unsigned char*>(&v);
-    out.insert(out.end(), p, p + sizeof(T));
-}
-// Reads through a saved frame front to back; a read past the end fails it.
-struct Cursor {
-    const std::vector<unsigned char>& B;
-    std::size_t At = 0;
-    template <class T> bool Get(T& v) {
-        if (sizeof(T) > B.size() - At) return false;
-        std::memcpy(&v, B.data() + At, sizeof(T));
-        At += sizeof(T);
-        return true;
-    }
-};
-bool Fail(std::string* error, const std::string& what) {
-    if (error) *error = what;
-    return false;
-}
-} // namespace
-
-bool PoseRing::Save(std::size_t i, std::vector<unsigned char>& out) const {
-    out.clear();
-    if (i >= m_Count || Slot(i).Items.empty()) return false;
-    const Frame& fr = Slot(i);
-    static_assert(sizeof(LocalTRS) == 40, "a saved node is LocalTRS's 10 floats");
-    out.reserve(8 + fr.Items.size() * 140 + fr.Nodes.size() * 44);
-    Put(out, (std::uint32_t)fr.Items.size());
-    Put(out, (std::uint32_t)fr.Nodes.size());
-    for (const Item& it : fr.Items) {
-        Put(out, it.Slot);
-        Put(out, (std::uint8_t)(it.HasParent ? 1 : 0));
-        Put(out, (std::uint8_t)(it.M ? 1 : 0));
-        Put(out, (std::int32_t)it.Ref);
-        Put(out, it.NodeAt);
-        Put(out, it.NodeCount);
-        Put(out, (std::int32_t)(it.M ? it.M->NodeCount() : 0));
-        for (int k = 0; k < 3; ++k) Put(out, it.T.Position[k]);
-        Put(out, it.T.Rotation.x), Put(out, it.T.Rotation.y), Put(out, it.T.Rotation.z), Put(out, it.T.Rotation.w);
-        for (int k = 0; k < 3; ++k) Put(out, it.T.Scale[k]);
-        for (int c = 0; c < 4; ++c)
-            for (int r = 0; r < 4; ++r) Put(out, it.ParentWorld[c][r]);
-    }
-    for (const Node& n : fr.Nodes) {
-        Put(out, n.Index);
-        Put(out, n.Trs);
-    }
-    return true;
-}
-
-bool PoseRing::ApplySaved(entt::registry& reg, const std::vector<entt::entity>& entities, const std::vector<unsigned char>& bytes,
-                          std::string* error) {
-    Cursor c{bytes};
-    std::uint32_t items = 0, nodes = 0;
-    if (!c.Get(items) || !c.Get(nodes) || items > 4096 || nodes > bytes.size() / 44) return Fail(error, "the saved pose is cut short");
-    Frame& fr = m_Saved;
-    fr.Items.clear();
-    fr.Nodes.clear();
-    for (std::uint32_t k = 0; k < items; ++k) {
-        Item it;
-        std::uint8_t hasParent = 0, hasModel = 0;
-        std::int32_t ref = -1, modelNodes = 0;
-        glm::vec3 pos, scale;
-        glm::quat rot;
-        if (!c.Get(it.Slot) || !c.Get(hasParent) || !c.Get(hasModel) || !c.Get(ref) || !c.Get(it.NodeAt) || !c.Get(it.NodeCount) ||
-            !c.Get(modelNodes) || !c.Get(pos.x) || !c.Get(pos.y) || !c.Get(pos.z) || !c.Get(rot.x) || !c.Get(rot.y) || !c.Get(rot.z) ||
-            !c.Get(rot.w) || !c.Get(scale.x) || !c.Get(scale.y) || !c.Get(scale.z))
-            return Fail(error, "the saved pose is cut short");
-        for (int col = 0; col < 4; ++col)
-            for (int r = 0; r < 4; ++r)
-                if (!c.Get(it.ParentWorld[col][r])) return Fail(error, "the saved pose is cut short");
-        if (it.Slot >= entities.size()) return Fail(error, "item " + std::to_string(k) + ": place " + std::to_string(it.Slot) + " past this body's " +
-                                                    std::to_string(entities.size()) + " entities");
-        const entt::entity e = entities[it.Slot];
-        if (e == entt::null || !reg.valid(e) || !reg.all_of<TransformComponent>(e))
-            return Fail(error, "item " + std::to_string(k) + ": this body has nothing at place " + std::to_string(it.Slot));
-        if (ref >= (std::int32_t)k) return Fail(error, "item " + std::to_string(k) + ": its reference comes after it");
-        if ((std::uint64_t)it.NodeAt + it.NodeCount > nodes) return Fail(error, "item " + std::to_string(k) + ": its nodes run past the frame's");
-        it.E = e;
-        it.HasParent = hasParent != 0;
-        it.Ref = hasModel ? ref : -1;
-        it.T = reg.get<TransformComponent>(e); // (keeps the editor's Euler hint)
-        it.T.Position = pos;
-        it.T.Rotation = rot;
-        it.T.Scale = scale;
-        if (hasModel) {
-            const RenderableComponent* r = reg.try_get<RenderableComponent>(e);
-            if (!r || !r->ModelRef || r->ModelRef->NodeCount() != modelNodes)
-                return Fail(error, "item " + std::to_string(k) + ": this body's model at place " + std::to_string(it.Slot) + " has " +
-                                       std::to_string(r && r->ModelRef ? r->ModelRef->NodeCount() : 0) + " nodes, the saved one " +
-                                       std::to_string(modelNodes));
-            it.M = r->ModelRef;
-        }
-        fr.Items.push_back(std::move(it));
-    }
-    fr.Nodes.resize(nodes);
-    for (Node& n : fr.Nodes)
-        if (!c.Get(n.Index) || !c.Get(n.Trs)) return Fail(error, "the saved pose is cut short");
-    for (const Item& it : fr.Items)
-        if (it.M)
-            for (std::uint32_t q = 0; q < it.NodeCount; ++q)
-                if (fr.Nodes[it.NodeAt + q].Index >= (std::uint32_t)it.M->NodeCount()) return Fail(error, "a saved node past its model's");
-    ApplyFrame(reg, fr);
-    return true;
 }
 
 std::size_t PoseRing::Bytes() const {

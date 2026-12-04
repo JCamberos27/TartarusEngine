@@ -41,122 +41,6 @@ void RecordQuery(const QueryRecord& q) {
 } // namespace PhysicsWorld::detail
 
 namespace PhysicsWorld {
-// --- Navigation geometry -----------------------------------------------------------------
-
-int CollectStaticGeometry(std::vector<float>& verts, std::vector<int>& tris, bool includeKinematic) {
-    if (!g_State || !g_State->scene) return 0;
-    const int before = (int)tris.size() / 3;
-    PxActorTypeFlags types = PxActorTypeFlag::eRIGID_STATIC;
-    if (includeKinematic) types |= PxActorTypeFlag::eRIGID_DYNAMIC;
-    const PxU32 n = g_State->scene->getNbActors(types);
-    std::vector<PxActor*> actors(n);
-    g_State->scene->getActors(types, actors.data(), n);
-    auto addVert = [&](const PxVec3& v) {
-        verts.push_back(v.x); verts.push_back(v.y); verts.push_back(v.z);
-        return (int)verts.size() / 3 - 1;
-    };
-    auto addBox = [&](const PxTransform& pose, const PxVec3& h) {
-        int base = -1;
-        for (int i = 0; i < 8; ++i) {
-            const PxVec3 c((i & 1) ? h.x : -h.x, (i & 2) ? h.y : -h.y, (i & 4) ? h.z : -h.z);
-            const int v = addVert(pose.transform(c));
-            if (i == 0) base = v;
-        }
-        // Faces wound counter-clockwise seen from outside (Recast wants up-facing floors CCW from above).
-        static const int f[12][3] = {{0, 2, 1}, {1, 2, 3}, {4, 5, 6}, {5, 7, 6}, {0, 1, 4}, {1, 5, 4},
-                                     {2, 6, 3}, {3, 6, 7}, {0, 4, 2}, {2, 4, 6}, {1, 3, 5}, {3, 7, 5}};
-        for (const auto& t : f) { tris.push_back(base + t[0]); tris.push_back(base + t[1]); tris.push_back(base + t[2]); }
-    };
-    std::vector<PxShape*> shapes;
-    for (PxActor* a : actors) {
-        auto* ra = a->is<PxRigidActor>();
-        if (!ra) continue;
-        if (auto* dyn = a->is<PxRigidDynamic>()) {
-            if (!(dyn->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC)) continue;
-            if (g_State->npcActors.count(ra) || ra == PlayerActor()) continue;
-        }
-        shapes.resize(ra->getNbShapes());
-        ra->getShapes(shapes.data(), (PxU32)shapes.size());
-        const PxTransform actorPose = ra->getGlobalPose();
-        for (PxShape* sh : shapes) {
-            if (sh->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) continue;
-            if (!(sh->getFlags() & PxShapeFlag::eSIMULATION_SHAPE)) continue;
-            if (BodyPartKindOf(sh->userData) == kBodyPartRagdoll) continue; // a frozen corpse's part (FreezeRagdoll): not ground
-            const PxTransform pose = actorPose * sh->getLocalPose();
-            const PxGeometry& g = sh->getGeometry();
-            switch (g.getType()) {
-            case PxGeometryType::eBOX:
-                addBox(pose, static_cast<const PxBoxGeometry&>(g).halfExtents);
-                break;
-            case PxGeometryType::eSPHERE: {
-                const float r = static_cast<const PxSphereGeometry&>(g).radius;
-                addBox(pose, PxVec3(r));
-                break;
-            }
-            case PxGeometryType::eCAPSULE: {
-                const auto& c = static_cast<const PxCapsuleGeometry&>(g);
-                addBox(pose, PxVec3(c.halfHeight + c.radius, c.radius, c.radius));
-                break;
-            }
-            case PxGeometryType::eCONVEXMESH: {
-                const auto& c = static_cast<const PxConvexMeshGeometry&>(g);
-                const PxConvexMesh* m = c.convexMesh;
-                const PxVec3* mv = m->getVertices();
-                const PxU8* ib = m->getIndexBuffer();
-                const int base = (int)verts.size() / 3;
-                const PxMat33 sc = c.scale.toMat33();
-                for (PxU32 i = 0; i < m->getNbVertices(); ++i) addVert(pose.transform(sc * mv[i]));
-                for (PxU32 p = 0; p < m->getNbPolygons(); ++p) {
-                    PxHullPolygon poly;
-                    if (!m->getPolygonData(p, poly) || poly.mNbVerts < 3) continue;
-                    const PxU8* idx = ib + poly.mIndexBase;
-                    // The polygon's outward plane normal says which way it faces: wind it to match.
-                    const PxVec3 out = pose.rotate(sc.getInverse().getTranspose() * PxVec3(poly.mPlane[0], poly.mPlane[1], poly.mPlane[2]));
-                    for (PxU32 k = 1; k + 1 < poly.mNbVerts; ++k) {
-                        const int i0 = base + idx[0], i1 = base + idx[k], i2 = base + idx[k + 1];
-                        const PxVec3 a0(verts[3 * i0], verts[3 * i0 + 1], verts[3 * i0 + 2]);
-                        const PxVec3 a1(verts[3 * i1], verts[3 * i1 + 1], verts[3 * i1 + 2]);
-                        const PxVec3 a2(verts[3 * i2], verts[3 * i2 + 1], verts[3 * i2 + 2]);
-                        const bool flip = (a1 - a0).cross(a2 - a0).dot(out) < 0.0f;
-                        tris.push_back(i0); tris.push_back(flip ? i2 : i1); tris.push_back(flip ? i1 : i2);
-                    }
-                }
-                break;
-            }
-            case PxGeometryType::eTRIANGLEMESH: {
-                const auto& t = static_cast<const PxTriangleMeshGeometry&>(g);
-                const PxTriangleMesh* m = t.triangleMesh;
-                const PxVec3* mv = m->getVertices();
-                const int base = (int)verts.size() / 3;
-                const PxMat33 sc = t.scale.toMat33();
-                for (PxU32 i = 0; i < m->getNbVertices(); ++i) addVert(pose.transform(sc * mv[i]));
-                const bool b16 = m->getTriangleMeshFlags() & PxTriangleMeshFlag::e16_BIT_INDICES;
-                const void* ib = m->getTriangles();
-                for (PxU32 i = 0; i < m->getNbTriangles(); ++i) {
-                    int i0, i1, i2;
-                    if (b16) { const PxU16* x = static_cast<const PxU16*>(ib) + 3 * i; i0 = x[0]; i1 = x[1]; i2 = x[2]; }
-                    else     { const PxU32* x = static_cast<const PxU32*>(ib) + 3 * i; i0 = (int)x[0]; i1 = (int)x[1]; i2 = (int)x[2]; }
-                    // Recast walks on triangles whose (v1-v0) x (v2-v0) points up; whichever way a mesh was
-                    // wound, its floors are made to face up (an underside under solid geometry is never reached).
-                    const PxVec3 a0(verts[3 * (base + i0)], verts[3 * (base + i0) + 1], verts[3 * (base + i0) + 2]);
-                    const PxVec3 a1(verts[3 * (base + i1)], verts[3 * (base + i1) + 1], verts[3 * (base + i1) + 2]);
-                    const PxVec3 a2(verts[3 * (base + i2)], verts[3 * (base + i2) + 1], verts[3 * (base + i2) + 2]);
-                    const bool flip = (a1 - a0).cross(a2 - a0).y < 0.0f;
-                    tris.push_back(base + i0);
-                    tris.push_back(base + (flip ? i2 : i1));
-                    tris.push_back(base + (flip ? i1 : i2));
-                }
-                break;
-            }
-            default: break; // planes, heightfields: none in the engine's scenes yet
-            }
-        }
-    }
-    return (int)tris.size() / 3 - before;
-}
-} // namespace PhysicsWorld
-
-namespace PhysicsWorld {
 namespace {
 // ==================================================================================
 // #185 debug tooling — a small, general-use visual debugger
@@ -343,8 +227,6 @@ int CopyDebugLines(float* out, int maxLines) {
     };
     if (f & PDD_Movers) {
         if (g_State->playerBody) drawMove(g_State->playerBody->Debug);
-        for (const auto& npc : g_State->npcs)
-            if (npc.body) drawMove(npc.body->Debug);
     }
     return n;
 }

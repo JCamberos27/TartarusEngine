@@ -14,7 +14,6 @@ EditorSound::Event ToEditorEvent(GameShell::Sound s) {
     switch (s) {
         case S::FKeyCycle: return E::FKeyCycle;
         case S::FKeyCycleBack: return E::FKeyCycleBack;
-        case S::SpawnNpc: return E::SpawnNpc;
         case S::SpawnItem: return E::SpawnItem;
         case S::ClearSpawns: return E::ClearSpawns;
         case S::Blocked: return E::Blocked;

@@ -10,10 +10,7 @@ class CombatFx;
 class FirstPersonPresentation;
 class FxSprites;
 class ImpactFx;
-class NpcDirector;
-class NpcTest;
 class Player;
-class SprayCanSystem;
 class World;
 
 // What the combat wiring hooks together (the Renderer/ShadowFrame pattern: pointers to the session's long-lived objects, no
@@ -22,20 +19,16 @@ struct CombatWiringInputs {
     World* world = nullptr;
     Player* player = nullptr;
     FirstPersonPresentation* firstPersonPresentation = nullptr;
-    NpcDirector* npcDirector = nullptr;
     CombatFx* combatFx = nullptr;
     BloodFx* bloodFx = nullptr;
     ImpactFx* impactFx = nullptr;
     FxSprites* fxSprites = nullptr;
     BulletHoleList* bulletHoles = nullptr;
-    SprayCanSystem* sprayCans = nullptr;
     BloodLab* bloodLab = nullptr;
-    NpcTest* npcTest = nullptr; // --npc-test, else null
 };
 
-// Play's combat hooked together once at start-up: the FX sharing the flipbook sprites, the blood's lookups into the
-// soldiers, props and the player's own body and gun, the footstep listener behind bloody footprints, the
-// Blood Lab's crosshair actions, and the --npc-test blood / decal / spray hooks.
+// Play's combat hooked together once at start-up: the FX sharing the flipbook sprites, the blood's lookups into props
+// and the player's own body and gun, the footstep listener behind bloody footprints, and the Blood Lab's crosshair actions.
 class CombatWiring {
 public:
     CombatWiring() = default;

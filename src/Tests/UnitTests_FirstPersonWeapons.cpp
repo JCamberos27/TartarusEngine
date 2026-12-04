@@ -7,7 +7,6 @@
 #include "AnimatorLint.h"
 #include "RootMotion.h"
 #include "FirstPersonBody.h"
-#include "WeaponJankMeter.h"
 #include "FirstPersonBodyContract.h"
 #include "Curve.h"
 #include "IK.h"
@@ -27,8 +26,6 @@
 #include "Utf8.h"
 #include "Camera.h"
 #include "PhysicsWorld.h"  // #201 - the physics sync regression test
-#include "Combat/Damage.h" // hit regions, damage zones
-#include "Npc/NpcRagdoll.h" // the soldier's part table
 #include "GameModuleAPI.h"  // QueryFilter / RaycastHit
 #include <cmath>   // #202 isfinite
 #include <limits>
@@ -769,139 +766,6 @@ void TestFirstPersonHandAnchor() {
     const glm::mat4 halfTurn = FirstPersonBodyBoreOnView(move, pivot, 0.5f);
     CHECK(std::abs(glm::degrees(glm::angle(IK::Rotation(halfTurn))) - 20.0f) < 0.01f);
     CHECK(glm::length(glm::vec3(halfTurn * glm::vec4(pivot, 1.0f)) - glm::vec3(move * glm::vec4(pivot, 1.0f))) < 1e-4f);
-}
-
-// The third-person jank meter: a smooth ease is quiet, a one-frame step is one pop, a drift after the state has begun is a
-// settle, a hand off its grip is flagged, and a shot's kick isn't.
-void TestWeaponJankMeter() {
-    auto run = [](auto pos, auto setup) {
-        WeaponJankMeter m;
-        for (int i = 0; i < 120; ++i) {
-            WeaponJankFrame f;
-            f.Dt = 1.0f / 60.0f;
-            f.State = i < 60 ? "TacReload" : "Idle";
-            f.Resting = i >= 60;
-            f.GunPos = pos(i);
-            setup(f, i);
-            m.Push(f);
-        }
-        return m.Events();
-    };
-    auto none = [](WeaponJankFrame&, int) {};
-    // An ease in over 30 frames (smoothstep): no pop, and over before the Idle: no settle.
-    auto ease = run([](int i) { const float t = std::clamp(i / 30.0f, 0.0f, 1.0f); return glm::vec3(0.07f * t * t * (3.0f - 2.0f * t), 0, 0); }, none);
-    CHECK(ease.empty());
-    // A 2 cm step: a pop (one event though it disturbs two frames), at about 2 cm.
-    auto step = run([](int i) { return glm::vec3(i >= 20 ? 0.02f : 0.0f, 0, 0); }, none);
-    CHECK(step.size() == 1 && step[0].What == WeaponJankEvent::Kind::GunPop && step[0].Size > 1.5f && step[0].State == "TacReload");
-    // The same step flagged as a shot's kick: nothing.
-    auto kick = run([](int i) { return glm::vec3(i >= 20 ? 0.02f : 0.0f, 0, 0); }, [](WeaponJankFrame& f, int i) { f.Recoil = i >= 18 && i < 30; });
-    CHECK(kick.empty());
-    // 7 cm slid in slowly half a second into the Idle: a settle of about 7 cm.
-    auto slide = run([](int i) { const float t = std::clamp((i - 90) / 25.0f, 0.0f, 1.0f); return glm::vec3(0, 0.07f * t * t * (3.0f - 2.0f * t), 0); }, none);
-    bool settled = false;
-    for (const WeaponJankEvent& e : slide) settled = settled || (e.What == WeaponJankEvent::Kind::Settle && e.Size > 5.0f && e.State == "Idle");
-    CHECK(settled);
-    // The same slide in the air (a jump in place: no planar speed, but the body in flight): not a settle.
-    auto aloft = run([](int i) { const float t = std::clamp((i - 90) / 25.0f, 0.0f, 1.0f); return glm::vec3(0, 0.07f * t * t * (3.0f - 2.0f * t), 0); },
-                     [](WeaponJankFrame& f, int i) { f.Airborne = i >= 70; });
-    bool settledAloft = false;
-    for (const WeaponJankEvent& e : aloft) settledAloft = settledAloft || e.What == WeaponJankEvent::Kind::Settle;
-    CHECK(!settledAloft);
-    // The same slide in the reload (not a resting state): the action's own move, nothing.
-    auto inAction = run([](int i) { const float t = std::clamp((i - 20) / 25.0f, 0.0f, 1.0f); return glm::vec3(0, 0.07f * t * t * (3.0f - 2.0f * t), 0); }, none);
-    CHECK(inAction.empty());
-    // The left hand 3 cm off its grip for a stretch: one Grip event on that side.
-    auto grip = run([](int) { return glm::vec3(0.0f); }, [](WeaponJankFrame& f, int i) { if (i > 40 && i < 50) f.HandGap[0] = 0.03f; });
-    CHECK(grip.size() == 1 && grip[0].What == WeaponJankEvent::Kind::Grip && grip[0].Side == 0 && std::abs(grip[0].Size - 3.0f) < 0.01f);
-    // No gun (holstered) but the hands read: the hands' path carries on, so a hand that snaps 40 cm on the draw's first
-    // frame is a hand pop; the gun, absent, isn't measured. With the hands unread too, the snap starts a fresh path.
-    auto draw = [](bool handsRead) {
-        return [handsRead](WeaponJankFrame& f, int i) {
-            f.Valid = i < 30 || i >= 50;
-            f.HandsOnly = !f.Valid && handsRead;
-            f.Hand[1] = glm::vec3(i >= 50 ? 0.4f : 0.0f, 0.0f, 0.0f);
-            f.GunPos = glm::vec3(i < 30 ? 0.0f : 0.1f, 0, 0); // (the gun comes back elsewhere: a new gun, not a pop)
-        };
-    };
-    auto drawn = run([](int) { return glm::vec3(0.0f); }, draw(true));
-    CHECK(drawn.size() == 1 && drawn[0].What == WeaponJankEvent::Kind::HandPop && drawn[0].Side == 1 && drawn[0].Size > 30.0f);
-    auto unread = run([](int) { return glm::vec3(0.0f); }, draw(false));
-    CHECK(unread.empty());
-
-    // Jogging (WeaponJankClipGun): the eye glides on at 3 m/s; the shoulders bounce 2.5 cm with a sharp catch at each
-    // footfall (|sin|, 2.4 steps a second) and the world gun rides them. Against the clips' gun on the eye alone that bounce
-    // read as a pop at every step; carried by the body's ride it is quiet, and a one-frame 1 cm jump of the world gun on
-    // the body is one pop of about 1 cm.
-    auto jog = [](bool rideBody, bool jump) {
-        WeaponJankMeter m;
-        for (int i = 0; i < 180; ++i) {
-            const float t = i / 60.0f;
-            const glm::vec3 eye(0.0f, 1.6f, -3.0f * t);
-            const glm::vec3 ride(0.0f, 0.025f * std::abs(std::sin(glm::pi<float>() * 2.4f * t)), 0.0f);
-            const glm::mat4 clipGunOnEye = glm::translate(glm::mat4(1.0f), eye + glm::vec3(0.2f, -0.3f, -0.4f));
-            glm::mat4 gunWorld = glm::translate(glm::mat4(1.0f), ride) * clipGunOnEye;
-            if (jump && i >= 90) gunWorld = glm::translate(glm::mat4(1.0f), glm::vec3(0.01f, 0.0f, 0.0f)) * gunWorld;
-            const glm::mat4 r = glm::inverse(WeaponJankClipGun(clipGunOnEye, rideBody ? ride : glm::vec3(0.0f))) * gunWorld;
-            WeaponJankFrame f;
-            f.Dt = 1.0f / 60.0f;
-            f.State = "Walk";
-            f.Resting = true;
-            f.Speed = 3.0f;
-            f.GunPos = glm::vec3(r[3]);
-            m.Push(f);
-        }
-        int pops = 0;
-        float size = 0.0f;
-        for (const WeaponJankEvent& e : m.Events())
-            if (e.What == WeaponJankEvent::Kind::GunPop && !e.Turn) { ++pops; size = std::max(size, e.Size); }
-        return std::make_pair(pops, size);
-    };
-    CHECK(jog(false, false).first >= 4);   // on the eye: the footfalls (7 in the 3 s) are pops
-    CHECK(jog(true, false).first == 0);    // riding the body: none
-    const auto injected = jog(true, true); // ... and the injected jump is caught, at its size
-    CHECK(injected.first == 1 && injected.second > 0.9f && injected.second < 1.2f);
-
-    // The hands against the clips' own hand, both on the body (the chest's axes): the clips raising the gun to the sights
-    // fast (8 cm in 0.15 s, the hand with it) isn't a pop; the world hand snapping 1 cm off the clips' hand in one frame is.
-    auto raise = [](bool snap) {
-        WeaponJankMeter m;
-        for (int i = 0; i < 60; ++i) {
-            const float t = std::clamp((i - 20) / 9.0f, 0.0f, 1.0f);
-            const glm::vec3 clipHand(0.0f, 0.08f * t * t * (3.0f - 2.0f * t), 0.0f);
-            WeaponJankFrame f;
-            f.Dt = 1.0f / 60.0f;
-            f.State = "Aim";
-            f.HandClip[0] = f.HandClip[1] = clipHand;
-            f.Hand[0] = f.Hand[1] = clipHand;
-            if (snap && i >= 40) f.Hand[0] += glm::vec3(0.01f, 0.0f, 0.0f);
-            m.Push(f);
-        }
-        std::vector<WeaponJankEvent> hands;
-        for (const WeaponJankEvent& e : m.Events())
-            if (e.What == WeaponJankEvent::Kind::HandPop) hands.push_back(e);
-        return hands;
-    };
-    CHECK(raise(false).empty());
-    const auto snapped = raise(true);
-    CHECK(snapped.size() == 1 && snapped[0].Side == 0 && snapped[0].Size > 0.9f && snapped[0].Size < 1.2f);
-    // A swap's fade: the world hand eases over from the old gun (not on the clips' hand) while the clips' hand jumps 30 cm
-    // to the new rig. Not a pop of the world hand: measured against the clips' hand on their gun, which holds still.
-    {
-        WeaponJankMeter m;
-        for (int i = 0; i < 40; ++i) {
-            WeaponJankFrame f;
-            f.Dt = 1.0f / 60.0f;
-            f.State = "Draw";
-            f.HandOnClip[0] = f.HandOnClip[1] = false;
-            f.Hand[0] = f.Hand[1] = glm::vec3(0.002f * i, 0.0f, 0.0f);
-            f.HandClip[0] = f.HandClip[1] = glm::vec3(i >= 20 ? 0.3f : 0.0f, 0.0f, 0.0f);
-            m.Push(f);
-        }
-        bool handPop = false;
-        for (const WeaponJankEvent& e : m.Events()) handPop = handPop || e.What == WeaponJankEvent::Kind::HandPop;
-        CHECK(!handPop);
-    }
 }
 
 // The third-person hold (FirstPersonPresentation::ThirdPersonGunCorrection): each weapon's controller plays an
@@ -1660,7 +1524,7 @@ void TestWeaponProceduralLanding() {
     for (size_t i = takeOff - 1; i <= takeOff + 1; ++i) worstTakeOff = glm::max(worstTakeOff, glm::abs(f[i + 1] - 2.0f * f[i] + f[i - 1]));
     for (size_t i = land - 1; i <= land + 1; ++i) worstTouch = glm::max(worstTouch, glm::abs(f[i + 1] - 2.0f * f[i] + f[i - 1]));
     // The in-air lag eased in and out, the kick fed as a raised cosine: no step at take-off or touchdown, and no frame's turn
-    // past the third-person meter's 0.5 degrees (WeaponJankMeter::PopDeg; with the lag switched in one frame and the kick fed
+    // past 0.5 degrees (a visible pop; with the lag switched in one frame and the kick fed
     // evenly over 0.15 s: about 0.7 at take-off, 0.9 at touchdown, 0.55 at the kick's ends on the world body's gun).
     CHECK(worstTakeOff.x < 0.15f && worstTakeOff.y < 0.001f);
     CHECK(worstTouch.x < 0.35f && worstTouch.y < 0.002f);
@@ -2261,7 +2125,6 @@ void RegisterFirstPersonWeaponsTests(UnitTestSupport::TestList& tests) {
         {"Sprint transition additive walk", TestSprintTransitionWalk},
         {"FirstPersonShotgunSet", TestFirstPersonShotgunSet},
         {"FirstPersonHandAnchor", TestFirstPersonHandAnchor},
-        {"WeaponJankMeter", TestWeaponJankMeter},
         {"ThirdPersonArmsTrack", TestThirdPersonArmsTrack},
         {"ThirdPersonStow", TestThirdPersonStow},
         {"ThirdPersonStowDissolve", TestThirdPersonStowDissolve},

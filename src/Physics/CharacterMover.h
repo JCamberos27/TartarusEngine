@@ -22,7 +22,7 @@ struct MoverHit {
     glm::vec3 Normal{0.0f};      // world, out of what was hit
     const void* Actor = nullptr; // whatever the world wants to know it by again (PhysX: the actor and the shape)
     const void* Shape = nullptr;
-    bool Character = false;      // another character (its capsule or a hitbox): never ground, never a step
+    bool Character = false;      // another character (its capsule): never ground, never a step
 };
 
 class IMoverWorld {

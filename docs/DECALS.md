@@ -317,10 +317,7 @@ pass (a depth-reconstructing box draw with its own atlases on units 28/29 and SS
   is a reveal on its distance-from-centre aux.
 - **Mesh splats.** Blood on characters stays in bind space (`BloodSplatCover` in `ModelFragment.glsl`).
   It reads the same blood-set maps from the shared decal arrays by slot and layer, outside the clustered list.
-- **Tests.** Unit tests: `--unit-tests "Decal runtime"`. The before/after harness:
-  `--npc-test decals --smoke-shots <dir>`, which runs in `tests/scenes/DoorsLab.json` (the hallway's corridor walls at
-  the hallway's coordinates, `tools/scenes/build_doors_lab.py`; out of the Apartment Hallway 2026-11-18) and shoots fixed cameras
-  of the rounds and the stains, then the spray can (`docs/GRAFFITI_DESIGNER.md`).
+- **Tests.** Unit tests: `--unit-tests "Decal runtime"`.
 
 ## Corridor wear
 
@@ -367,7 +364,7 @@ open the wall or warm the paint. Placement is read from the scene (wall planes, 
 windows, ceiling footprints) and a built-in self-check fails if a decal is off its wall, faces out of the room or covers
 an opening. Limits asserted: at most 600 decals, and across corridor + apartments at most 30 unique (2K)
 maps (the apartments add eight flake and crack maps to the corridor's pool, `APT_POOL`; the stains reuse the blotch
-maps, so the extra decals cost no texture memory). 301 is the hand-edited NPC room: it only gains materials and decals.
+maps, so the extra decals cost no texture memory). 301 is the hand-edited room: it only gains materials and decals.
 
 
 ## Forest wall

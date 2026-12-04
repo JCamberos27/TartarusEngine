@@ -50,7 +50,8 @@ struct FirstPersonWeaponGameplay {
     float CycleDelay = 0.1f;
     // What a hit on a character costs it: Damage health per round (per pellet for a shotgun),
     // times HeadMultiplier / LimbMultiplier by where it lands, scaled from 1 at FalloffStart
-    // metres down to FalloffMin at FalloffEnd and beyond. See Combat/Damage.h.
+    // metres down to FalloffMin at FalloffEnd and beyond. Nothing reads these now (no damage
+    // takers left); kept so saved weapons keep their values.
     float Damage = 34.0f;
     float HeadMultiplier = 3.0f, LimbMultiplier = 0.75f;
     float FalloffStart = 25.0f, FalloffEnd = 60.0f, FalloffMin = 0.6f;

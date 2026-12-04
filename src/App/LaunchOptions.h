@@ -12,7 +12,6 @@ enum class LaunchMode {
     Editor,       // the interactive editor (or the built game when player.json sits next to the exe)
     SmokeTest,    // --smoke-test [dir]
     PerfBench,    // --perf-bench [dir|scene.json]   (the smoke harness, timed)
-    NpcTest,      // --npc-test [scenario]           (the smoke harness, scripted NPC fight)
     EditorTests,  // --editor-tests [filter]
     EditorShot,   // --editor-shot <dir>
     Build,        // --build [outDir]
@@ -38,13 +37,11 @@ struct LaunchOptions {
     // Derived from `mode` (the harness branches in the session read these).
     // --smoke-test: loads every scene under the folder (default: the engine's assets/test-scenes, falling back to the
     // project's scenes/), renders a fixed number of frames of each through the editor's own render path, and fails on
-    // new GL errors or a zero draw count. --perf-bench and --npc-test run on the same harness, so they set it too.
+    // new GL errors or a zero draw count. --perf-bench and --gi-tour run on the same harness, so they set it too.
     bool smokeTestMode = false;
     // --perf-bench: the smoke harness with VSync, the FPS cap and GL debug output off, longer runs, and an averaged
     // CPU/GPU profiler breakdown per scene (edit mode, docked Play, maximized Play).
     bool perfBenchMode = false;
-    // --npc-test [watch|fight|die|...]: the enemy squad against a scripted player (NpcTest) on a fixed 60 Hz step.
-    bool npcTestMode = false;
     // --gi-tour <tour.json>: the scene the tour names, walked through the Scene view (Tests/GiTour.h): PNGs at each
     // waypoint (full lighting, GI only), the shadow-slot owners and lamp fades in the log, and a luminance CSV.
     bool giTourMode = false;
@@ -56,7 +53,6 @@ struct LaunchOptions {
 
     // The mode's own value.
     std::string smokeScenesDirArg;  // --smoke-test / --perf-bench [dir|scene.json]
-    std::string npcTestScenario;    // --npc-test [scenario]
     std::string editorTestsFilter;  // --editor-tests [filter]
     std::string editorShotDir;      // --editor-shot <dir>
     std::string buildOutArg;        // --build [outDir]
@@ -74,13 +70,11 @@ struct LaunchOptions {
     std::vector<std::string> inputs; // --model-report / --model-nodes / --scene-bounds inputs
 
     // Modifiers.
-    // --weapon-lab (or TARTARUS_WEAPON_LAB): the editor on the WeaponLab scene with the Weapon Lab panel.
-    bool weaponLabMode = false;
     // --perf-sample (perf-bench): a statistical main-thread CPU profile of each phase (SamplingProfiler).
     bool perfSample = false;
     // --perf-res WxH (perf-bench, editor-shot, editor-tests): the window size, for repeatable runs.
     int perfResW = 0, perfResH = 0;
-    // --smoke-shots <dir> (smoke-test, npc-test, perf-bench): three Scene-view PNGs per scene.
+    // --smoke-shots <dir> (smoke-test, perf-bench): three Scene-view PNGs per scene.
     std::string smokeShotsDir;
     // --editor-shot-default-layout / -curves / -ide (editor-shot): start from the default dock layout; capture the
     // recoil curve widget alone; one Script IDE capture (use --project with a small fixture).
@@ -115,7 +109,7 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& out, std::string& 
 std::string LaunchHelpText();
 
 // True for a run that opens a window nobody drives: every window mode but the plain editor (smoke, perf-bench,
-// npc-test, editor-tests, editor-shot, bake-gi, gi-tour), unless TARTARUS_SHOW=1 (or TARTARUS_EDITOR_TEST_SHOW=1). Its window
-// never shows or takes the focus, VSync is off, and everything still renders to its framebuffers. The editor (Weapon
-// Lab included) and the built game always show.
+// editor-tests, editor-shot, bake-gi, gi-tour), unless TARTARUS_SHOW=1 (or TARTARUS_EDITOR_TEST_SHOW=1). Its window
+// never shows or takes the focus, VSync is off, and everything still renders to its framebuffers. The editor and the
+// built game always show.
 bool KeepsWindowHidden(const LaunchOptions& o);

@@ -5,7 +5,6 @@
 // of a 1080p view).
 #include "AnimDebugSession.h"
 
-#include "FirstPersonJankMeter.h"
 #include "MotionMatching/MotionFeatures.h"
 #include "MotionMatching/MotionMatcher.h"
 
@@ -267,13 +266,6 @@ void Session::DrawOverlay(ImVec2 min, ImVec2 max) const {
         graph("GRIP", "mm", 1000.0f, true, {{nullptr, &Frame::HandGap, 0, kFoot[0]}, {nullptr, &Frame::HandGap, 1, kFoot[1]},
                                       {nullptr, &Frame::TwinHandGap, 0, WithAlpha(kFoot[0], 0.5f)},
                                       {nullptr, &Frame::TwinHandGap, 1, WithAlpha(kFoot[1], 0.5f)}});
-    // The jank meter's flags: a red tick along the band's foot.
-    for (std::size_t i = first; i <= last; ++i)
-        if (m_Rec.At(i).Jank) {
-            const float x = tx(m_Rec.At(i).Time);
-            dl->AddRectFilled(ImVec2(x - 1.5f, bandMax.y - pad * 0.9f), ImVec2(x + 1.5f, bandMax.y - pad * 0.2f), kBad);
-        }
-
     // Rewound: the cursor, a line down the whole band, and how far back it is.
     if (scrub) {
         const float x = tx(now.Time);

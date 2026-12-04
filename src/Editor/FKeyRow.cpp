@@ -15,7 +15,7 @@ namespace FKeyRow {
 namespace {
 
 const char* kDrawNames[] = {"Shaded", "Wireframe", "Unlit", "Normals", "Shadow Cascades", "Mip / Texel"};
-const char* kOverlayNames[OverlayCount] = {"Off", "Physics", "AI", "Nav", "Hitboxes"};
+const char* kOverlayNames[OverlayCount] = {"Off", "Physics"};
 const char* kLightNames[LightCount] = {"Off", "Lighting Only", "Albedo", "Roughness / Metal", "Light Complexity", "GI Only"};
 constexpr int kDrawCount = (int)(sizeof(kDrawNames) / sizeof(kDrawNames[0]));
 
@@ -86,8 +86,6 @@ void PollViews(EditorLayer& editor, bool playing) {
     }
     i = Step("fkey.overlay", "fkey.overlayBack", std::clamp(es.FRowOverlay, 0, OverlayCount - 1), OverlayCount, back);
     if (i < 0 && Shortcuts::TriggeredGlfw("fkey.overlayOff") && es.FRowOverlay != OverlayOff) i = OverlayOff; // Ctrl+F6: off
-    // Editing: Off > Physics > Nav (AI and Hitboxes need living NPCs).
-    while (i >= 0 && !playing && (i == OverlayAi || i == OverlayHitboxes)) i = Wrap(i + (back ? -1 : 1), OverlayCount);
     if (i >= 0) {
         es.FRowOverlay = i;
         ApplyOverlay(es, i);
@@ -100,7 +98,7 @@ void PollViews(EditorLayer& editor, bool playing) {
         static const float kScales[] = {1.0f, 0.5f, 0.25f, 0.1f};
         static const char* const kScaleNames[] = {"1x", "1/2x", "1/4x", "1/10x"};
         constexpr int n = (int)(sizeof(kScales) / sizeof(kScales[0]));
-        int at = 0; // the nearest step to the scale now (the Dev panel's slider may have set another)
+        int at = 0; // the nearest step to the scale now (a script may have set another)
         for (int k = 1; k < n; ++k)
             if (std::fabs(Time::TimeScale() - kScales[k]) < std::fabs(Time::TimeScale() - kScales[at])) at = k;
         at = Wrap(at + 1, n);

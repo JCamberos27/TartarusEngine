@@ -1,6 +1,5 @@
 #include "UnitTestSupport.h"
 #include "../Game/Components.h"
-#include "../Game/Npc/NpcBody.h"
 #include "World.h"
 #include "SceneSerializer.h"
 #include "AssetLibrary.h"
@@ -13,6 +12,7 @@
 #include "Model.h"
 #include "AnimRetarget.h"
 #include "../Game/IK.h"
+#include "../Game/FirstPersonBody.h"
 #include "../Game/AnimatorLint.h"
 #include "../Game/RootMotion.h"
 #include "Curve.h"
@@ -30,24 +30,13 @@
 
 // Every new tunable is saved to the scene and loaded back (the component registry is what the Inspector and
 // the serializer both walk, so a field missing from it would silently reset on load).
-void TestFirstPersonBodyNpcTunablesRoundTrip() {
+void TestFirstPersonBodyTunablesRoundTrip() {
     World world;
     AssetLibrary assets;
     const entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Body");
     FirstPersonBodyComponent set;
     set.ElbowEase = 0.11f;
     set.ElbowMaxRate = 321.0f;
-    set.NpcTurnThreshold = 71.0f;
-    set.NpcFaceEase = 0.13f;
-    set.NpcHeadMaxYaw = 61.0f;
-    set.NpcHeadMaxPitch = 33.0f;
-    set.NpcFootIKMaxDrop = 0.41f;
-    set.NpcFootIKMaxRaise = 0.43f;
-    set.NpcFootIKPelvisRaise = 0.12f;
-    set.NpcFootIKTiltMax = 35.0f;
-    set.NpcFootOffsetEase = 0.07f;
-    set.NpcFootNormalEase = 0.09f;
-    set.NpcFootIKFade = 0.21f;
     world.Registry.emplace<FirstPersonBodyComponent>(e, set);
 
     World loaded;
@@ -59,29 +48,6 @@ void TestFirstPersonBodyNpcTunablesRoundTrip() {
     const auto& got = loaded.Registry.get<FirstPersonBodyComponent>(*view.begin());
     CHECK(got.ElbowEase == set.ElbowEase);
     CHECK(got.ElbowMaxRate == set.ElbowMaxRate);
-    CHECK(got.NpcTurnThreshold == set.NpcTurnThreshold);
-    CHECK(got.NpcFaceEase == set.NpcFaceEase);
-    CHECK(got.NpcHeadMaxYaw == set.NpcHeadMaxYaw);
-    CHECK(got.NpcHeadMaxPitch == set.NpcHeadMaxPitch);
-    CHECK(got.NpcFootIKMaxDrop == set.NpcFootIKMaxDrop);
-    CHECK(got.NpcFootIKMaxRaise == set.NpcFootIKMaxRaise);
-    CHECK(got.NpcFootIKPelvisRaise == set.NpcFootIKPelvisRaise);
-    CHECK(got.NpcFootIKTiltMax == set.NpcFootIKTiltMax);
-    CHECK(got.NpcFootOffsetEase == set.NpcFootOffsetEase);
-    CHECK(got.NpcFootNormalEase == set.NpcFootNormalEase);
-    CHECK(got.NpcFootIKFade == set.NpcFootIKFade);
-}
-
-void TestNpcSpineTwistClamping() {
-    // Verify that spine twist is properly clamped to maxTwist
-    float offset = 2.0f; // 2 radians offset, should be clamped
-    float maxTwist = 1.2f;
-
-    float twisted = NpcSpineTwist(offset, maxTwist);
-
-    // Result should be clamped to +/- maxTwist
-    CHECK(std::abs(twisted) <= maxTwist + 0.01f); // small epsilon for float comparison
-    CHECK(twisted > 0.0f); // positive offset should give positive twist
 }
 
 // ---- lane A round 2: pole/hint, max stretch, spine distribution, grip offsets ----
@@ -193,7 +159,7 @@ float SignedDegAbout(const glm::vec3& from, const glm::vec3& to, const glm::vec3
     const glm::vec3 f = from - n * glm::dot(from, n), t = to - n * glm::dot(to, n);
     return glm::degrees(std::atan2(glm::dot(glm::cross(f, t), n), glm::dot(f, t)));
 }
-// Solves the leg onto `target` with the knee steered toward the toes (+Z) by `bendWeight`, as NpcBody's legs do.
+// Solves the leg onto `target` with the knee steered toward the toes (+Z) by `bendWeight`, as a near-straight leg needs.
 std::vector<glm::mat4> SolveBentLeg(const BentLeg& leg, const glm::vec3& target, float bendWeight) {
     IK::TwoBoneHint h;
     h.BendAxis = glm::cross(leg.Ankle() - leg.Hip(), glm::vec3(0.0f, 0.0f, 1.0f));
@@ -209,7 +175,7 @@ float KneeDeg(const std::vector<glm::mat4>& g) {
 }
 } // namespace
 
-// The BendAxis hint (NpcBody's near-straight legs) turns the knee's plane without costing the reach: the end still lands on
+// The BendAxis hint (near-straight legs) turns the knee's plane without costing the reach: the end still lands on
 // the target, the knee angle is the triangle's, and the result is continuous in the weight (a tiny weight is a tiny change).
 void TestTwoBoneBendAxisReachesTarget() {
     float worstReach = 0.0f, worstKnee = 0.0f, worstJump = 0.0f;
@@ -2305,8 +2271,7 @@ void RegisterAnimationTests(UnitTestSupport::TestList& tests) {
 
     tests.push_back({"Action camera and firing shake",TestCameraEffects});
     tests.push_back({"ADS reload preserves additive locomotion",TestAdsReloadPreservesAdditiveLocomotion});
-    tests.push_back({"FirstPersonBody NPC tunables save/load round-trip", TestFirstPersonBodyNpcTunablesRoundTrip});
-    tests.push_back({"NPC spine twist clamping", TestNpcSpineTwistClamping});
+    tests.push_back({"FirstPersonBody tunables save/load round-trip", TestFirstPersonBodyTunablesRoundTrip});
     tests.push_back({"Two-bone hint defaults keep the old solve", TestTwoBoneHintDefaultsKeepOldSolve});
     tests.push_back({"Two-bone pole hint stops the elbow flip", TestTwoBoneHintStopsElbowFlip});
     tests.push_back({"Two-bone bend axis hint still reaches the target", TestTwoBoneBendAxisReachesTarget});

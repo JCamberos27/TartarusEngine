@@ -128,7 +128,7 @@
  "ssaoIntensity": 1.0,
  "ssaoRadius": 0.5,
  "tonemapOperator": 1,
- "_comment": "The parts of the old Sandbox scene the generators still copy (scenes/Sandbox.json was replaced by the Master Scene): its render settings, and the Player Spawn (with the clothed Player Body and its weapons), Sun and Dummy Settings subtrees, ids unchanged. Read by proto_scene.py (gen_arena_scene.py, gen_blood_scene.py, gen_perf_stress_scene.py), import_model_library.py and unity_prefabs.py.",
+ "_comment": "The parts of the old Sandbox scene the generators still copy (scenes/Sandbox.json was replaced by the Master Scene): its render settings, and the Player Spawn (with the clothed Player Body and its weapons) and Sun subtrees, ids unchanged. Read by proto_scene.py (gen_perf_stress_scene.py), import_model_library.py and unity_prefabs.py.",
  "boxes": [],
  "empties": [
   {
@@ -175,20 +175,15 @@
     "Jump Buffer Time": 0.11999999731779099,
     "Jump Speed": 5.5,
     "Kill Height": -20.0,
-    "Max Health": 100.0,
     "Max Throw Speed": 16.0,
     "Min Throw Speed": 3.5,
     "Mouse Sensitivity": 0.05000000074505806,
     "Move Speed": 4.0,
-    "Regen Delay": 5.0,
-    "Regen Rate": 30.0,
-    "Respawn Delay": 3.0,
     "Scroll Turn Deg": 15.0,
     "Secondary Animation Set": {
      "path": "assets/Weapons/Remington870/Remington870.fpsanim",
      "pathGuid": "4e3925bded078f9a"
     },
-    "Spawn Protection": 2.0,
     "Sprint Multiplier": 1.600000023841858,
     "Stick Look Deg/Sec": 180.0,
     "Throw Backspin": 2.0,
@@ -329,18 +324,6 @@
     "Look Down Push": 0.05999999865889549,
     "Look Down Start": 0.0,
     "Max Turn Rate": 0.0,
-    "NPC Face Ease": 0.09000000357627869,
-    "NPC Foot IK Fade": 0.15000000596046448,
-    "NPC Foot IK Max Drop": 0.3499999940395355,
-    "NPC Foot IK Max Raise": 0.3499999940395355,
-    "NPC Foot IK Pelvis Raise": 0.07999999821186066,
-    "NPC Foot IK Tilt Max": 28.647890090942383,
-    "NPC Foot Normal Ease": 0.07999999821186066,
-    "NPC Foot Offset Ease": 0.05000000074505806,
-    "NPC Head Max Pitch": 34.37746810913086,
-    "NPC Head Max Yaw": 68.75493621826172,
-    "NPC Move Ease": 0.10000000149011612,
-    "NPC Turn Threshold": 65.89014434814453,
     "Near Hide": 0.10000000149011612,
     "Pelvis Alpha": 0.0,
     "Pelvis Max Raise": 0.0,
@@ -396,38 +379,6 @@
     1.0,
     1.0
    ]
-  },
-  {
-   "id": 656,
-   "name": "Dummy Settings",
-   "order": 701,
-   "parentId": -1,
-   "position": [
-    -44.0,
-    0.0,
-    9.0
-   ],
-   "rotation": [
-    0.0,
-    0.0,
-    0.0,
-    1.0
-   ],
-   "scale": [
-    1.0,
-    1.0,
-    1.0
-   ],
-   "Dummy Settings": {
-    "Corpse Time": 180.0,
-    "Fall Gravity": 18.0,
-    "Foot IK Range": 25.0,
-    "Heavy Hit Damage": 40.0,
-    "Hitbox Range": 60.0,
-    "Respawn": true,
-    "Respawn Delay": 8.0,
-    "Stagger Time": 0.4000000059604645
-   }
   }
  ],
  "models": [
