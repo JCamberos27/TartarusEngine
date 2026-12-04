@@ -451,6 +451,17 @@ void FirstPersonPresentation::PlaceRigs(World& world, const Camera& camera,const
             const glm::vec3 zeroAt = camera.Position + glm::normalize(camera.Front()) * zeroDistance;
             m_ShotDir = glm::length(zeroAt - muzzle) > 1e-3f ? glm::normalize(zeroAt - muzzle) : dir;
         }
+        m_ShotFrom = muzzle;
+        // Third person: from the gun the player sees (the world copy, where last frame's PlaceWorldWeapon put it) to what
+        // the shoulder camera's crosshair covers.
+        if (m_AimOverride) {
+            const glm::vec3 fpMuzzle = glm::vec3(W * glm::vec4(m_MuzzleLocal, 1.0f));
+            const glm::vec3 from = glm::vec3(m_WorldWeaponDelta * glm::vec4(fpMuzzle, 1.0f));
+            if (glm::length(m_AimOverrideTarget - from) > 1e-3f) {
+                m_ShotFrom = from;
+                m_ShotDir = glm::normalize(m_AimOverrideTarget - from);
+            }
+        }
         m_AimPointValid = true;
     }
 }

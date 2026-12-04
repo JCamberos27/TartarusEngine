@@ -217,7 +217,7 @@ void FirstPersonPresentation::FireShot() {
     for (int p = 0; p < pellets; ++p) {
         const glm::vec3 dir = pellets > 1 || spread > 0.0f ? FirstPersonPelletDirection(line, spread, unit(m_Rng), unit(m_Rng))
                                                            : line;
-        const float o[3] = {m_Muzzle.x, m_Muzzle.y, m_Muzzle.z}, d[3] = {dir.x, dir.y, dir.z};
+        const float o[3] = {m_ShotFrom.x, m_ShotFrom.y, m_ShotFrom.z}, d[3] = {dir.x, dir.y, dir.z};
         RaycastHit hit;
         QueryFilter filter;
         filter.HitTriggers = 0;
@@ -226,14 +226,14 @@ void FirstPersonPresentation::FireShot() {
         const bool struck = PhysicsWorld::RaycastFiltered(o, d, 300.0f, filter, hit) && hit.Hit;
         PhysicsWorld::SetQueryRecording(recording);
         if (m_ShotTraces.size() < 256)
-            m_ShotTraces.push_back({m_Muzzle, struck ? glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]) : m_Muzzle + dir * 300.0f,
+            m_ShotTraces.push_back({m_ShotFrom, struck ? glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]) : m_ShotFrom + dir * 300.0f,
                                     struck, p == 0, struck ? hit.Entity : 0xFFFFFFFFu});
         if (!struck) continue;
         // Bounded, in case nothing drains it (no renderer this session).
         if (m_ShotHits.size() < 256)
             m_ShotHits.push_back({glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]),
                                   glm::vec3(hit.Normal[0], hit.Normal[1], hit.Normal[2]), hit.Entity, g.BulletHoleRadius,
-                                  m_Muzzle, dir, pellets});
+                                  m_ShotFrom, dir, pellets});
         if (g.ImpactImpulse <= 0.0f) continue;
         const auto e = static_cast<entt::entity>(hit.Entity);
         const auto* rb = m_World->Registry.valid(e) ? m_World->Registry.try_get<RigidbodyComponent>(e) : nullptr;

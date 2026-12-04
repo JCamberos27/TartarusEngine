@@ -26,6 +26,7 @@ class Player;
 class PlayerVitals;
 class ShellCasings;
 class SprayCanSystem;
+class ThirdPersonView;
 struct StillModelCache;
 struct PlayState;
 class WeaponLab;
@@ -57,6 +58,7 @@ struct PlayFrameInputs {
     PlayerVitals* playerVitals = nullptr;
     GravityGun* gravityGun = nullptr;
     Flashlight* flashlight = nullptr;
+    ThirdPersonView* thirdPersonView = nullptr; // V: the over-the-shoulder view (null: first person only)
     WeaponLab* weaponLab = nullptr;           // --weapon-lab, else null
     NpcTest* npcTest = nullptr;               // --npc-test, else null
     NpcTest::BloodView* npcTestBlood = nullptr;

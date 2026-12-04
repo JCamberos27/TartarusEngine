@@ -43,6 +43,7 @@ constexpr ScenarioTraits kScenarios[] = {
     {"revolver", 116.0f, false, true, true}, {"blood", 44.0f, false, false, true},     {"decals", 52.0f, false, true, true},
     {"doors", 300.0f, false, true, true},    {"roam", 420.0f, false, true, true},      {"ragdoll", 240.0f, false, false, true},
     {"combos", 0.0f, true, true, true},      {"animreplay", 0.0f, true, true, true},   {"attach", 16.0f, false, true, true},
+    {"tpview", 23.0f, false, true, true},    {"decide", 19.0f, true, true, true},
 };
 const ScenarioTraits& TraitsOf(const std::string& name) {
     static constexpr ScenarioTraits kNone{"", 0.0f, false, false, false};
@@ -197,6 +198,8 @@ void NpcTest::Drive(Player& player, FirstPersonPresentation& weapon, NpcDirector
         m_Reload = weapon.Ammo() == 0;
     }
     if (m_Scenario == "attach") AttachDrive(player, weapon, dt, wantYaw, wantPitch);
+    if (m_Scenario == "tpview") TpViewDrive(player, weapon, dt, wantYaw, wantPitch);
+    if (m_Scenario == "decide") DecideDrive(player, weapon, dt, wantYaw, wantPitch);
     if (m_Scenario == "revolver") {
         RevolverDrive(player, weapon, dt);
         wantYaw += m_RevLook.x;
@@ -261,6 +264,10 @@ void NpcTest::After(World& world, NpcDirector& npcs, const PlayerVitals& vitals,
     const float now = npcs.Now();
     m_Time = now;
     m_Shot.clear();
+    if (m_Scenario == "tpview" || m_Scenario == "decide") { // their own clock (m_FireHold): the director's stands still
+        if (m_FireHold >= m_Duration && !m_Done) m_Done = true;
+        return;
+    }
     if (m_Scenario == "combos") {
         CombosAfter(npcs, player);
         return;

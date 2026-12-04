@@ -5,6 +5,7 @@
 #include "../Game/AnimDebug/AnimDebugSession.h"
 #include "../Game/AnimDebug/AnimMoment.h"
 #include "../Game/AnimDebug/AnimRecorder.h"
+#include "../Game/ThirdPersonView.h"
 #include "../Game/World.h" // ComposeTransform
 
 #include <glm/gtc/quaternion.hpp>
@@ -593,6 +594,80 @@ void TestMoment() {
     }
 }
 
+// The gameplay over-the-shoulder view (V / X): the glide out of the head and back, the shoulder swap, the sights' push-in,
+// and the crosshair's line down the camera's centre. No world (collide off): the wanted placement.
+void TestShoulderView() {
+    Camera eye;
+    eye.Position = glm::vec3(1.0f, 1.7f, -2.0f);
+    eye.Yaw = 30.0f;
+    eye.Pitch = -10.0f;
+    eye.Fov = 70.0f;
+    const glm::vec3 front = glm::normalize(eye.Front());
+    const glm::vec3 right = glm::normalize(glm::cross(front, glm::vec3(0.0f, 1.0f, 0.0f)));
+    const float dt = 1.0f / 60.0f;
+    CHECK(ThirdPersonView::Ease(0.0f) == 0.0f && ThirdPersonView::Ease(1.0f) == 1.0f);
+    CHECK(std::fabs(ThirdPersonView::Ease(0.5f) - 0.5f) < 1e-6f);
+
+    ThirdPersonView tp;
+    tp.Snap();
+    tp.Update(eye, eye.Position, 0.0f, dt, false);
+    CHECK(!tp.Wanted() && !tp.Rendering() && !tp.HasAimTarget());
+    CHECK(glm::length(tp.Cam().Position - eye.Position) < 1e-6f); // first person: the eye itself
+
+    // V: out over GlideTime, the distance off the eye only ever growing, the frame turning third person exactly once.
+    tp.Toggle();
+    float last = 0.0f;
+    int flips = 0;
+    bool was = false;
+    for (int i = 0; i < 30; ++i) {
+        tp.Update(eye, eye.Position, 0.0f, dt, false);
+        const float d = glm::length(tp.Cam().Position - eye.Position);
+        CHECK(d + 1e-5f >= last);
+        last = d;
+        if (tp.Rendering() != was) ++flips;
+        was = tp.Rendering();
+        if (tp.Rendering()) CHECK(d >= ThirdPersonView::kInsideHead);
+        CHECK(std::fabs(tp.Cam().Yaw - eye.Yaw) < 1e-5f && std::fabs(tp.Cam().Pitch - eye.Pitch) < 1e-5f); // the same aim
+    }
+    CHECK(flips == 1 && tp.Rendering() && tp.Glide() == 1.0f);
+    const glm::vec3 wanted = ThirdPersonView::Placement(tp.Config, eye.Position, front, right, 1.0f, 0.0f);
+    CHECK(glm::length(tp.Cam().Position - wanted) < 1e-4f);
+    CHECK(glm::dot(tp.Cam().Position - eye.Position, right) > 0.4f);  // the right shoulder
+    CHECK(glm::dot(tp.Cam().Position - eye.Position, front) < -1.7f); // behind
+    // The crosshair's point: on the camera's centre line, beyond the eye.
+    CHECK(tp.HasAimTarget());
+    const glm::vec3 toAim = tp.AimTarget() - tp.Cam().Position;
+    CHECK(glm::length(glm::cross(glm::normalize(toAim), front)) < 1e-4f && glm::dot(toAim, front) > 100.0f);
+
+    // X: the left shoulder, eased over the swap.
+    tp.SwapShoulder();
+    tp.Update(eye, eye.Position, 0.0f, dt, false);
+    CHECK(tp.Side() < 1.0f && tp.Side() > 0.0f);
+    for (int i = 0; i < 60; ++i) tp.Update(eye, eye.Position, 0.0f, dt, false);
+    CHECK(tp.Side() < -0.99f && glm::dot(tp.Cam().Position - eye.Position, right) < -0.4f);
+
+    // The sights up: in closer over the shoulder.
+    const float hip = glm::length(tp.Cam().Position - eye.Position);
+    tp.Update(eye, eye.Position, 1.0f, dt, false);
+    const float ads = glm::length(tp.Cam().Position - eye.Position);
+    CHECK(ads < hip - 0.4f && tp.Rendering());
+
+    // Paused (dt 0): the glide holds.
+    tp.Toggle();
+    tp.Update(eye, eye.Position, 0.0f, 0.0f, false);
+    CHECK(tp.Glide() == 1.0f);
+    // V again: back into the head, first person at the end.
+    for (int i = 0; i < 30; ++i) tp.Update(eye, eye.Position, 0.0f, dt, false);
+    CHECK(!tp.Rendering() && tp.Glide() == 0.0f && glm::length(tp.Cam().Position - eye.Position) < 1e-6f);
+    CHECK(!tp.HasAimTarget());
+
+    // Snap: a new Play goes straight to the wanted state.
+    tp.Toggle();
+    tp.Snap();
+    tp.Update(eye, eye.Position, 0.0f, dt, false);
+    CHECK(tp.Rendering() && tp.Glide() == 1.0f);
+}
+
 } // namespace
 
 void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
@@ -604,4 +679,5 @@ void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Anim debug: jumps a second, a flicker, the worst slide", TestJumpsFlickerSlide});
     tests.push_back({"Anim debug: the third-person camera never comes inside the body", TestThirdPersonCamClear});
     tests.push_back({"Anim debug: the rewind (the nearest frame, the window, the pose ring, the orbit)", TestRewind});
+    tests.push_back({"Third-person view: the glide, the shoulder swap, the sights, the crosshair line", TestShoulderView});
 }

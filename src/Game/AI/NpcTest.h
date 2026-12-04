@@ -40,6 +40,8 @@ class World;
 //   attach   the AK's PBS-4 in tests/scenes/WeaponLab.json (NpcTest_Attach.cpp): stock, then the can on (J) from the hip
 //            and on the sights, two suppressed rounds, and back to stock; both views shot at each step
 //            (TARTARUS_ANIM_CAM=chase: the Game view from behind)
+//   tpview   the third-person view (V / X, ThirdPersonView; NpcTest_TpView.cpp): the glide out, walk, jog turning, strafe,
+//            the left shoulder, the sights up with two rounds, the glide back into the head and out again jogging
 //   feet     foot IK: a dummy's feet measured over the ground on the flat, then across and up the Arena's ramp
 //   blood    the volumetric blood (tests/scenes/BloodTest.json): a wound, a chest kill against a wall, a head kill and a
 //            corpse shot, each watched from the side in shots through the spray's flight
@@ -118,6 +120,9 @@ public:
     // The player's trigger this frame (the host feeds it to the weapon).
     bool Firing() const { return m_Firing; }
     bool Aiming() const { return !m_Target.empty() || m_RpAim; } // sights up (rounds go where the view looks)
+    // tpview: the third-person view this frame (-1: left to the keys; 0 off, 1 on) and its shoulder (+1 right, -1 left).
+    int ThirdPersonWanted() const { return m_TpWant; }
+    float ThirdPersonSide() const { return m_TpSide; }
     // The game step this frame (s): 1/60 (TARTARUS_NPC_STEP_HZ, _HITCH, _JITTER vary it), or the recorded step of the frame a
     // replay (animreplay) feeds next.
     float StepDt() const;
@@ -360,6 +365,10 @@ private:
     void RevolverDrive(Player& player, FirstPersonPresentation& weapon, float dt);
     void RevolverAfter(const Player& player);
     void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    void TpViewDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    void DecideDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    float m_DecideYaw = 0.0f; // decide
+    float m_TpYaw = 0.0f; bool m_TpYawSet = false; int m_TpWant = -1; float m_TpSide = 1.0f; // tpview
     float m_AttachYaw = 0.0f; bool m_AttachYawSet = false; // the attach scenario's view: down the longest open line
     void AttachAfter(const Player& player);
     // feet
