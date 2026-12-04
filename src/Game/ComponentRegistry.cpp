@@ -47,25 +47,7 @@ void Add(RegisteredComponent entry) { Storage().push_back(std::move(entry)); }
 
 void RegisterEngineComponents() {
     RegisterGameplayComponents();
-    RegisterCharacterComponents();
     RegisterSceneComponents();
-
-    // #132 - String fields that hold asset paths: tracked by GUID so renaming or moving the file
-    // outside the editor keeps the reference (see ReflectField::AssetPath).
-    const std::pair<const char*, const char*> kAssetPathFields[] = {
-        {"Animator Controller", "Controller"},
-        {"First Person Controller", "Animation Set"},
-        {"First Person Controller", "Secondary Animation Set"},
-        {"First Person Controller", "Primary Weapon Prefab"},
-        {"First Person Controller", "Secondary Weapon Prefab"},
-        {"First Person Controller", "Sidearm Animation Set"},
-        {"First Person Controller", "Sidearm Weapon Prefab"},
-    };
-    for (const auto& [component, field] : kAssetPathFields)
-        for (RegisteredComponent& rc : Storage())
-            if (std::strcmp(rc.Meta.Name, component) == 0)
-                for (ReflectField& f : rc.Meta.Fields)
-                    if (std::strcmp(f.Name, field) == 0) f.AssetPath = true;
 }
 
 // Runs once, before main(). It only appends to All()'s function-local static, so there is no

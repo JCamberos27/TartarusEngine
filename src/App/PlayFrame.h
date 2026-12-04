@@ -2,21 +2,8 @@
 #include <cstdint>
 
 class AssetLibrary;
-class BulletHoleList;
-class Camera;
-class CombatFx;
-class CombatHud;
-class CombatWiring;
-class DevSpawner;
-class FirstPersonBody;
-class FirstPersonPresentation;
 struct Flashlight;
-class FxSprites;
-class HotReloadGameModule;
 class Player;
-class ShellCasings;
-class ThirdPersonView;
-struct StillModelCache;
 struct PlayState;
 class World;
 
@@ -34,33 +21,19 @@ struct PlayFrameInputs {
 
     World* world = nullptr;
     AssetLibrary* assets = nullptr;
-    HotReloadGameModule* gameModule = nullptr;
-    StillModelCache* stillModels = nullptr; // the animation tick's gather (shared with the pre-skin pass)
 
-    // The player
+    // The player (the bodiless walker) and its flashlight
     Player* player = nullptr;
-    FirstPersonPresentation* firstPersonPresentation = nullptr;
-    FirstPersonBody* firstPersonBody = nullptr;
     Flashlight* flashlight = nullptr;
-    ThirdPersonView* thirdPersonView = nullptr; // V: the over-the-shoulder view (null: first person only)
-
-    // The dev spawns and combat's effects
-    DevSpawner* devSpawner = nullptr;
-    CombatFx* combatFx = nullptr;
-    const CombatWiring* combat = nullptr; // WorldImpact: a round into the world
-    FxSprites* fxSprites = nullptr;
-    BulletHoleList* bulletHoles = nullptr;
-    ShellCasings* shellCasings = nullptr;
 };
 
-// Play's per-frame simulation: the dev spawns, the physics step, the player and first-person update, the animator
-// controllers, first-person IK, the player's shots and their impacts, shell casings and combat FX. Then, every frame,
-// the game module's tick, particles and the models' animation advance.
+// Play's per-frame simulation: interact (doors, light switches), the physics step, the player's move and look, the
+// flashlight. Then, every frame, the light flickers.
 class PlayFrame {
 public:
     // The step itself: main calls it only when gameplay advances this frame (playing and not paused, or a Step).
     void Simulate(const PlayFrameInputs& in);
 
-    // The game module's tick, particles and animations: every frame, playing or not (each picks its own clock).
+    // The light flickers: every frame (they run only on frames the game advances).
     void Advance(const PlayFrameInputs& in);
 };

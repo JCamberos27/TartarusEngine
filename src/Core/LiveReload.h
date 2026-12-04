@@ -1,7 +1,7 @@
 #pragma once
 
-// Whether runtime systems should watch files for changes and reload them (animator controllers,
-// weapon presentation assets, weapon prefabs, shaders, the game module). On in the editor and in
+// Whether runtime systems should watch files for changes and reload them (shaders and the other
+// assets that watch their files). On in the editor and in
 // development builds; a shipped game turns it off at startup so it never polls the disk for
 // edits nobody will make.
 namespace LiveReload {

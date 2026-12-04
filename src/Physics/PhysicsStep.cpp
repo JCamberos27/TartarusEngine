@@ -41,7 +41,6 @@ namespace {
 // clearing and syncing only) when dt <= 0: frozen time runs no sim, so no events are replayed, but
 // a deleted object still stops blocking.
 bool BeginFrame(World& world, float dt) {
-    g_State->triggerEvents.clear();
     g_State->enteredThisFrame.clear();
     g_State->contactEvents.clear(); // #185 PR 7 — onContact refills it during the sim
     SyncEntities(*g_State, world); // #166 / #201 - even while frozen, so a deleted object stops blocking
@@ -151,7 +150,7 @@ void EndFrame(World& world, float fixedStep, float alpha, bool exactPose) {
 }
 } // namespace
 
-void Step(float dt, World& world, const std::function<void(float fixedDt)>& onFixedStep) {
+void Step(float dt, World& world) {
     if (!g_State || !g_State->scene) return;
     // dt arrives time-scaled (Time::DeltaTime); the debug-draw history fades in real time.
     const float rawDt = Time::UnscaledDeltaTime();
@@ -175,8 +174,6 @@ void Step(float dt, World& world, const std::function<void(float fixedDt)>& onFi
     int steps = 0;
     // (A few microseconds of slack: float rounding must not leave the last of a whole number of steps owed.)
     while (g_State->stepAccumulator >= fixedStep - 1e-6f && steps < kMaxSubSteps) {
-        if (onFixedStep) onFixedStep(fixedStep); // FixedUpdate runs before the sim, as in Unity
-        if (!g_State || !g_State->scene) return; // game code tore physics down in FixedUpdate
         RunOneSubstep(*g_State, fixedStep);
         g_State->stepAccumulator -= fixedStep;
         ++steps;

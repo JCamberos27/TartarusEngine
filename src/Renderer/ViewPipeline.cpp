@@ -10,7 +10,6 @@
 
 #include "Bloom.h"
 #include "FullscreenPass.h"
-#include "BodyDebugDraw.h"
 #include "Camera.h"
 #include "DebugLineRenderer.h"
 #include "Components.h"
@@ -104,9 +103,6 @@ void ViewPipeline::SsaoCompute(const ViewPipelineInputs& in, Ssao& target, const
 // inactive entities, and in the editor Scene view HiddenInScene + the layer mask, are
 // skipped (they used to leave AO "ghosts"); transparent-queue objects write no depth
 // in the main pass so they don't here either; everything outside the view is culled.
-// ViewModelTag is skipped unconditionally for the same reason those did: the arms and
-// weapon are a camera-attached overlay composited over the world in their own
-// sub-pass, so their depth here would only darken the world pixels hugging them.
 void ViewPipeline::SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, int w, int h, const glm::mat4& view,
                                     const glm::mat4& proj, bool editorView) {
     World& world = *in.world;
@@ -123,20 +119,11 @@ void ViewPipeline::SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, 
 
     shadowShader.Bind();
     shadowShader.SetMat4("uLightViewProj", proj * view);
-    shadowShader.SetInt("uUseSkinning", 0);
     const Frustum frustum = Frustum::FromViewProj(proj * view);
-    // What the view sees (each view's own copy of a split pose - the player's camera the first-person
-    // one), opaque, in the frustum as posed like the main pass; no view-model geometry (see note above).
+    // What the view sees: opaque, in the frustum like the main pass.
     VisibilityQuery seen;
-    const bool ownerView = !editorView && !in.thirdPersonView;
-    seen.OwnerView = ownerView;
     seen.EditorView = editorView;
     seen.LayerVisibleMask = in.sceneInputs->layerVisibleMask;
-    seen.SkipViewModels = true;
-    // The player's own body in the camera's view: its shoulders and whatever is within Near
-    // Hide are discarded in the main pass, so here they would occlude from nowhere. The main
-    // pass gives these pieces no SSAO to match (SceneRenderer, DrawItem::NoSsao).
-    seen.SkipPlayerBody = ownerView;
     seen.SkipTransparent = true;
     seen.Cull = &frustum;
     // Same small-object cull as the main pass (SceneRenderer), so the two agree on what stands in front.
@@ -150,8 +137,7 @@ void ViewPipeline::SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, 
     m_PrepassDraws.clear();
     for (const VisibleRenderable& v : m_PrepassVisible) {
         auto& rc = *v.Renderable;
-        const auto* hide = world.Registry.try_get<OutfitHideTag>(v.Entity);
-        m_PrepassDraws.push_back({rc.ModelRef.get(), &rc.Materials, hide ? hide->Visible.get() : nullptr, &v.Xform, false, 0, 1, v.Slot});
+        m_PrepassDraws.push_back({rc.ModelRef.get(), &rc.Materials, &v.Xform, false, 0, 1, v.Slot});
     }
     DrawDepthCasters(shadowShader, m_PrepassDraws, -1, &world);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -280,7 +266,7 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
         PROFILE_GPU_SCOPE("Scene Search Wash");
         if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         for (auto e : world.Registry.view<const TransformComponent, const RenderableComponent>()) {
-            if (world.Registry.any_of<InactiveTag, LodCulledTag, HiddenInSceneTag, PoseSourceTag, OwnerViewOnlyTag>(e)) continue;
+            if (world.Registry.any_of<InactiveTag, LodCulledTag, HiddenInSceneTag>(e)) continue;
             if (editor.MatchesSceneSearch(world, e)) continue;
             const auto& r = world.Registry.get<const RenderableComponent>(e);
             if (!r.ModelRef || r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) continue;
@@ -360,7 +346,7 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
     // toggle, so it runs when either is on.
     {
         const bool showShapes = EditorSettings::Get().ShowColliders;
-        const bool showDebug  = EditorSettings::Get().PhysicsDebugDrawFlags != 0u || BodyDebug::Enabled();
+        const bool showDebug  = EditorSettings::Get().PhysicsDebugDrawFlags != 0u;
         if ((showShapes || showDebug) && !editor.OverlaysHidden() && !editor.CleanShots() && !in.harnessCleanViews) {
             overlayDrawn = true;
             PROFILE_SCOPE("Collider Overlay");
@@ -445,14 +431,9 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     const bool gameWire = gameShading == EditorLayer::ShadingMode::Wireframe;
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     {
-        const bool ownerView = playing && *in.playUsesPlayer && !in.thirdPersonView;
         RenderFrameContext gameCtx{ view, proj, eye, /*Unlit=*/gameShading == EditorLayer::ShadingMode::Unlit,
                                     /*EditorView=*/false, /*DebugView=*/DebugViewFor(gameShading),
-                                    &gameHdr, t.ssao,
-                                    in.thirdPersonView ? -1.0f : in.viewModelFov(),
-                                    // (third person: the laser starts at the view model's barrel, the eye - none)
-                                    in.thirdPersonView ? std::function<void()>() : in.weaponOverlay(view, proj, eye, rh),
-                                    /*OwnerView=*/ownerView };
+                                    &gameHdr, t.ssao };
         DrawWorld(in, t, gameCtx, gameSsaoFromPrepass, &stats);
     }
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -489,5 +470,4 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
         in.upscaler->Apply(in.gameLdr->ColorTexture(), rw, rh, outFbo, 0, 0, outW, outH, EditorSettings::Get().RenderSharpness);
     }
     }
-    if (in.hud) in.hud(outFbo, outW, outH, view, proj);
 }

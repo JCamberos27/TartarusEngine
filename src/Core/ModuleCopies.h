@@ -1,7 +1,7 @@
 #pragma once
 
-// The hot-reload hosts (HotReloadGameModule, HotReloadEditorModule) load a numbered copy of their DLL from a shared
-// %TEMP% folder, named <prefix><pid>_<generation>.dll. At startup each sweeps copies orphaned by a crash or
+// The hot-reload host (HotReloadEditorModule) loads a numbered copy of its DLL from a shared
+// %TEMP% folder, named <prefix><pid>_<generation>.dll. At startup it sweeps copies orphaned by a crash or
 // force-kill. A copy whose owner process is still running is left alone: another instance that started in the same
 // moment may have copied it and not loaded (locked) it yet, and deleting it then makes that instance's load fail.
 

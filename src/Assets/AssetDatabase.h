@@ -15,9 +15,9 @@
 //      applies moves made outside the editor, reported by ProjectWatcher)
 //
 // Tracked (#132): textures, models, prefabs, materials, HDR images, shaders and their GLSL
-// sources, Animator Controllers, scripts, and scenes (.json under project/scenes). References to
-// them are stored as path + GUID: scenes (asset fields, models, prefabs, sky, clip / controller /
-// script paths), .mat textures and shaders, .controller clips, the Build Settings scene list and
+// sources, scripts, and scenes (.json under project/scenes). References to
+// them are stored as path + GUID: scenes (asset fields, models, prefabs, sky, script paths),
+// .mat textures and shaders, the Build Settings scene list and
 // the editor's last-opened scene - so a rename or move outside the editor keeps every link.
 namespace AssetDatabase {
 // Changes whenever the identity maps change; used to invalidate resolved-reference caches.

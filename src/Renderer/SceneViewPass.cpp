@@ -16,16 +16,12 @@
 #include "DecalSystem.h"
 #include "HdrTarget.h"
 #include "Ssao.h"
-#include "SkinHideBuffer.h"
 #include "MaterialAsset.h"
 #include "ShaderVariant.h"
 #include "ProjectSettings.h"
-#include "Camera.h"    // MakePerspective — the view-model sub-pass's one projection switch
-#include "ParticleRenderer.h"
 #include "GrassRenderer.h"
 #include "GpuScene.h"
 #include "ImpostorRenderer.h"
-#include "FxSpriteRenderer.h"
 #include "GLStateCache.h"
 #include "gl.h"
 #include "Core/Profiler.h"
@@ -47,10 +43,6 @@ namespace {
 std::unordered_map<std::uint32_t, std::uint64_t> g_variantDrawCounts;
 bool g_countVariants = false; // set by ResetVariantDrawCounts: only a run that reads the tally pays for it
 
-// How far from the eye the view model (arms, weapon, the player body's sleeves) can reach, metres: decals
-// farther than this can't touch it, so its pass skips the decal cull (DecalSystem::NearestDynamicReceiverDecal).
-constexpr float kViewModelDecalReach = 3.0f;
-
 bool Perspective(const glm::mat4& proj) { return std::abs(proj[3][3]) < 0.5f; }
 } // namespace
 
@@ -60,11 +52,6 @@ void ResetVariantDrawCounts() {
     g_variantDrawCounts.clear();
     g_countVariants = true;
 }
-}
-
-ParticleRenderer* SceneParticles() {
-    static ParticleRenderer* particles = new ParticleRenderer();
-    return particles;
 }
 
 void SceneRenderer::RenderScene(World& world, const RenderFrameContext& ctx,
@@ -83,7 +70,6 @@ SceneRenderer::ViewPass::ViewPass(SceneRenderer& renderer, World& world, const R
 
 void SceneRenderer::ViewPass::Run() {
     PrepareView();
-    SetUpViewModel();
     { // scope limits PROFILE_SCOPE to the draws, not the view's setup above
     PROFILE_SCOPE("Scene Draw");
     PROFILE_GPU_SCOPE("Scene Draw"); // shared by both Scene-tab and Game-tab draws
@@ -100,8 +86,6 @@ void SceneRenderer::ViewPass::Run() {
         PROFILE_GPU_SCOPE("Transparent");
         DrawTransparentList(m_S.TransparentList);
     }
-    DrawEffects();
-    DrawViewModel();
     } // end "Scene Draw" profile scope
 }
 
@@ -169,26 +153,6 @@ void SceneRenderer::ViewPass::PrepareView() {
     m_CamFrustum = Frustum::FromViewProj(ctx.Proj * ctx.View);
 }
 
-void SceneRenderer::ViewPass::SetUpViewModel() {
-    // --- View-model sub-pass setup -----------------------------------------------------------
-    // Entities tagged ViewModelTag (the first-person arms + weapon) are routed into their own
-    // lists (BuildDrawLists) and drawn last, under a projection that differs from the world's only in FOV:
-    // near/far are read back out of ctx.Proj, so depth stays in the same terms the cluster build
-    // and everything else this frame already assume. Disabled (-1 default) for callers that
-    // preview through their own camera, and for orthographic views, where a perspective
-    // ViewModelFov would be meaningless — both fall back to drawing them as ordinary geometry.
-    const RenderFrameContext& ctx = m_Ctx;
-    m_ViewModelPass = ctx.ViewModelFov > 0.0f && Perspective(ctx.Proj) && m_Fs.vp[2] > 0 && m_Fs.vp[3] > 0;
-    m_VmProj = ctx.Proj;
-    m_VmFrustum = m_CamFrustum;
-    if (m_ViewModelPass) {
-        const float nearZ = std::abs(ctx.Proj[3][2] / (ctx.Proj[2][2] - 1.0f));
-        const float farZ  = std::abs(ctx.Proj[3][2] / (ctx.Proj[2][2] + 1.0f));
-        m_VmProj = MakePerspective(ctx.ViewModelFov, (float)m_Fs.vp[2] / (float)m_Fs.vp[3], nearZ, farZ);
-        m_VmFrustum = Frustum::FromViewProj(m_VmProj * ctx.View);
-    }
-}
-
 void SceneRenderer::ViewPass::SetUpPrograms() {
     // Program selection (audit #354). A mesh whose slot-0 material links a ShaderAsset draws
     // through that asset's variant program (keyword mask from the material's authored lobes);
@@ -201,8 +165,7 @@ void SceneRenderer::ViewPass::SetUpPrograms() {
 }
 
 // The code this view's programs can leave out (ShaderVariant.h engine bits): no point or spot light this frame,
-// no clustered decal in the view, no debug mode. m_ActiveFs is the pass's own state (the view-model pass has its
-// own decal count).
+// no clustered decal in the view, no debug mode. m_ActiveFs is the pass's own state.
 std::uint32_t SceneRenderer::ViewPass::FrameVariantBits() const {
     if (!EngineVariantsEnabled()) return 0u;
     std::uint32_t bits = 0u;
@@ -239,20 +202,13 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
     World& world = m_World;
     m_S.DrawList.clear();
     m_S.TransparentList.clear();
-    m_S.ViewModelList.clear();
-    m_S.ViewModelTransparentList.clear();
 
-    // What this camera sees (GatherVisible): the editor Scene view's own hide filters, no Shadows Only, its copy of a
-    // split pose. The frustum test is below - it has two frusta and an exemption.
+    // What this camera sees (GatherVisible): the editor Scene view's own hide filters, no Shadows Only. The frustum
+    // test is below.
     VisibilityQuery inView;
-    inView.OwnerView = ctx.OwnerView;
     inView.EditorView = ctx.EditorView;
     inView.LayerVisibleMask = m_In.layerVisibleMask;
-    if (ctx.ProbeCapture) { // a probe's room capture: the room, not the player or what's in the air
-        inView.SkipViewModels = true;
-        inView.SkipPlayerBody = true;
-        inView.SkipTransparent = true;
-    }
+    if (ctx.ProbeCapture) inView.SkipTransparent = true; // a probe's room capture: the room, not what's in the air
     // A GI bake capture draws only what's near the volumes being baked (the house, its yard through the windows): the
     // forest beyond was most of every tiny capture's cost and lights nothing inside.
     const AABB giClip{ctx.GIBakeClipMin, ctx.GIBakeClipMax};
@@ -264,79 +220,31 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
         inView.SizeCullProjScale = ctx.Proj[1][1];
         inView.MinScreenHeight = ProjectSettings::Quality().SmallObjectCullHeight;
     }
-    // Whole cells outside both of the frusta the test below uses are skipped up front.
-    const Frustum viewCells[2] = {m_CamFrustum, m_VmFrustum};
-    inView.CellCull = viewCells;
-    inView.CellCullCount = m_ViewModelPass ? 2 : 1;
+    // Whole cells outside the frustum the test below uses are skipped up front.
+    inView.CellCull = &m_CamFrustum;
+    inView.CellCullCount = 1;
     GatherVisible(world, inView, m_S.Visible);
     {
         PROFILE_SCOPE("Scene: Classify Visible"); // per visible: cull, registry reads, draw items (P-42)
         for (const VisibleRenderable& vis : m_S.Visible) {
             const entt::entity entity = vis.Entity;
             auto& renderable = *vis.Renderable;
-            // Tagged view-model geometry belongs to the sub-pass when there is one; with no
-            // sub-pass this view draws it here like anything else. `isViewModel` is therefore just
-            // "route to the other list", not "hide".
-            const bool hasViewModelTag = (vis.CandFlags & kCandViewModel) != 0;
-            const bool isViewModel = m_ViewModelPass && hasViewModelTag;
-            // The player's own body, around the camera: not in the view-model pass (its arms must be whole there).
-            const auto* bodyTag = (vis.CandFlags & kCandPlayerBody) ? world.Registry.try_get<PlayerBodyTag>(entity) : nullptr;
-            const bool cameraBody = bodyTag && !isViewModel && !ctx.EditorView && ctx.OwnerView;
-            if (cameraBody && bodyTag->CameraHidden) continue; // the head: only the player's own camera skips it
-            const float nearHide = cameraBody ? bodyTag->NearHide : 0.0f;
-            const int* hideBones = cameraBody && bodyTag->CameraHideBones[0] >= 0 ? bodyTag->CameraHideBones : nullptr;
-            // The SSAO pre-pass skips view-model geometry always and the camera's own body (its hidden parts
-            // would occlude): read at their pixels, the map holds whatever stands behind them - see-through AO.
-            const bool noSsao = cameraBody || hasViewModelTag;
-            // Clothing on the player's arms while they're in the view-model pass: the sleeves are drawn there
-            // too (a second copy, only them), the rest here without them - see PlayerBodyTag.
-            const bool splitSleeves = m_ViewModelPass && cameraBody && bodyTag->SleevesInViewModel;
-            // What the camera's world pass leaves out of this piece: around the head, and the sleeves when split (or
-            // hidden with the arms).
-            std::array<std::uint32_t, 16> cameraMask{};
-            bool anyCameraMask = false;
-            if (cameraBody && bodyTag->HasHeadBones) {
-                for (int w = 0; w < 16; ++w) cameraMask[w] |= bodyTag->HeadBones[w];
-                anyCameraMask = true;
-            }
-            if (splitSleeves || (cameraBody && bodyTag->SleevesHidden)) {
-                for (int w = 0; w < 16; ++w) cameraMask[w] |= bodyTag->SleeveBones[w];
-                anyCameraMask = true;
-            }
-            const float nearHideWidth = cameraBody ? bodyTag->NearHideWidth : 0.0f;
-            const unsigned collarVerts = cameraBody && bodyTag->CollarVerts ? bodyTag->CollarVerts->Id() : 0u;
             const glm::mat4& model = vis.Xform;
 
             // Frustum culling: skip the draw call entirely for anything outside the camera's view.
-            // Bounds are the model's as posed (Model::PosedBounds: the bind bounds for anything unskinned or
-            // unposed) - an invalid (never-populated) bounds pair draws unconditionally. A skinned model's bind box,
-            // even padded, isn't enough: a ragdoll's root stays where the NPC stood, and its head, a body length
-            // away on the floor, was culled whenever that spot left the view - pieces blinking out up close.
-            // The player's own body in their camera (world or view-model pass) is never culled: the camera sits
-            // inside it, and a small piece's bind-pose bounds (a watch, a bracelet at the A-pose wrist, beside
-            // and below the eye) missed the frustum while the posed hand was right in front of it.
-            const bool playerBody = bodyTag && !ctx.EditorView && ctx.OwnerView;
+            // An invalid (never-populated) bounds pair draws unconditionally.
             const glm::vec3& boundsMin = vis.LocalMin; // (their centre also sorts the transparent draws)
             const glm::vec3& boundsMax = vis.LocalMax;
             const bool validBounds = vis.Bounded;
-            if (validBounds && !playerBody) {
-                const AABB worldBounds{vis.WorldMin, vis.WorldMax};
-                const bool seen = (isViewModel ? m_VmFrustum : m_CamFrustum).Intersects(worldBounds) ||
-                                  (splitSleeves && m_VmFrustum.Intersects(worldBounds));
-                if (!seen) {
+            if (validBounds) {
+                if (!m_CamFrustum.Intersects(AABB{vis.WorldMin, vis.WorldMax})) {
                     m_Stats.Culled++;
                     continue;
                 }
             }
 
             // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
-            const auto* outfitHide = world.Registry.try_get<OutfitHideTag>(entity);
-            const unsigned hideVerts = outfitHide && outfitHide->Buffer ? outfitHide->Buffer->Id() : 0u;
-            const auto* outfitLayer = world.Registry.try_get<OutfitLayerTag>(entity);
-            const float layerPull = outfitLayer ? outfitLayer->Pull : 0.0f;
-            const auto* outfitPiece = world.Registry.try_get<OutfitPieceComponent>(entity);
-            const bool clothing = outfitPiece && !(outfitPiece->Flags & OutfitPieceBodyPart);
-            const bool dynamicItem = renderable.ModelRef->HasBones() || world.Registry.all_of<RigidbodyComponent>(entity);
+            const bool dynamicItem = world.Registry.all_of<RigidbodyComponent>(entity);
             const bool staticReceiver = !dynamicItem || world.Registry.all_of<StaticTag>(entity); // the tag only matters on a dynamic one
             Model* m = renderable.ModelRef.get();
             const auto& slots = renderable.Materials;
@@ -371,42 +279,17 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
                 DrawItem item{ model, m, &slots, matKey, prog,
                     m->MeshCount(), (int)m->TriangleCount(), (int)m->VertexCount(),
                     queueIndex, viewDepth, centre, pass,
-                    renderable.ReceiveShadows, layerBit, nearHide, hideBones, noSsao, hideVerts, nearHideWidth, collarVerts };
+                    renderable.ReceiveShadows, layerBit };
                 item.StaticReceiver = staticReceiver;
                 item.GIMask = giMask;
                 if (const auto* openable = world.Registry.try_get<OpenableComponent>(entity)) item.GIFlatL1 = openable->IsLeaf();
                 item.SortId = (std::uint32_t)entt::to_integral(entity);
-                item.DoubleSided = clothing;
-                item.LayerPull = layerPull;
                 item.LodFade = world.LodFadeOf(entity);
                 if (item.LodFade == 0.0f) item.LodFade = renderable.Dissolve; // (the same dither: RenderableComponent::Dissolve)
-                if (outfitHide && outfitHide->Visible) {
-                    item.Visible = outfitHide->Visible.get();
-                    item.Tris = (int)item.Visible->Triangles();
-                }
-                if (anyCameraMask) {
-                    item.BoneMaskMode = 1;
-                    item.BoneMask = cameraMask;
-                }
                 return item;
             };
-            // The view-model pass's copy of a split piece: only its sleeves.
-            const auto pushSleeves = [&](const DrawItem& item, std::vector<DrawItem>& to) {
-                DrawItem sleeves = item;
-                sleeves.BoneMaskMode = 2;
-                std::copy(std::begin(bodyTag->SleeveBones), std::end(bodyTag->SleeveBones), sleeves.BoneMask.begin());
-                // Keeps the piece's Near Hide: the sleeve's top reaches the shoulder, at the eye in this
-                // projection, and its open end showed as black slivers there.
-                sleeves.HideBones = nullptr;
-                // The sleeves are the arms' own: not the collar, and their Near Hide a plain sphere.
-                sleeves.CollarVerts = 0;
-                sleeves.NearHideWidth = 0.0f;
-                to.push_back(sleeves);
-            };
             if (anyTransparent) {
-                const DrawItem item = makeItem(qi, Model::MeshPass::Transparent);
-                if (splitSleeves) pushSleeves(item, m_S.ViewModelTransparentList);
-                (isViewModel ? m_S.ViewModelTransparentList : m_S.TransparentList).push_back(item);
+                m_S.TransparentList.push_back(makeItem(qi, Model::MeshPass::Transparent));
             }
             if (anyOpaque) {
                 DrawItem item = makeItem(2000, opaquePass);
@@ -416,8 +299,7 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
                 item.Bounded = validBounds;
                 item.Normal = vis.Normal;
                 item.Slot = vis.Slot;
-                if (splitSleeves) pushSleeves(item, m_S.ViewModelList);
-                (isViewModel ? m_S.ViewModelList : m_S.DrawList).push_back(item);
+                m_S.DrawList.push_back(item);
             }
         }
     }
@@ -511,46 +393,24 @@ void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
     prog.SetInt("uNoReceiveShadows", it.ReceiveShadows ? 0 : 1);
     prog.SetInt("uObjectLayerBit", it.LayerBit); // #203
     prog.SetInt("uDecalStatic", it.StaticReceiver ? 1 : 0);
-    prog.SetFloat("uNearHide", it.NearHide);
     prog.SetFloat("uLodFade", it.LodFade);
-    prog.SetFloat("uNearHideWidth", it.NearHideWidth);
-    prog.SetVec3("uNearHideRight", m_NearHideRight);
-    static const char* const kHideBone[8] = {"uHideBones[0]", "uHideBones[1]", "uHideBones[2]", "uHideBones[3]",
-                                             "uHideBones[4]", "uHideBones[5]", "uHideBones[6]", "uHideBones[7]"};
-    int hideCount = 0;
-    if (it.HideBones)
-        for (; hideCount < 8 && it.HideBones[hideCount] >= 0; ++hideCount) prog.SetInt(kHideBone[hideCount], it.HideBones[hideCount]);
-    prog.SetInt("uHideBoneCount", hideCount);
-    prog.SetInt("uBoneMaskMode", it.BoneMaskMode);
-    if (it.BoneMaskMode) {
-        int mask[16];
-        for (int w = 0; w < 16; ++w) mask[w] = (int)it.BoneMask[w]; // the bits, as GLSL ints
-        prog.SetIntArray("uBoneMask[0]", 16, mask); // one upload, not 16
-    }
     prog.SetInt("uSSAOEnabled", m_ActiveFs->ssaoOn && !it.NoSsao ? 1 : 0);
-    SkinHideBuffer::Bind(it.HideVerts);
-    prog.SetInt("uHideVerts", it.HideVerts ? 1 : 0);
-    SkinHideBuffer::Bind(it.CollarVerts, SkinHideBuffer::kCollarBinding);
-    prog.SetInt("uCollarVerts", it.CollarVerts ? 1 : 0);
-    prog.SetFloat("uLayerPull", it.LayerPull);
 }
 
-// Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing skinned or moving (Dynamic),
-// and none of the player body's or outfits' hidden parts, which the model program discards.
+// Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing moving (Dynamic) or
+// mid LOD fade, which the model program dithers.
 bool SceneRenderer::ViewPass::Prepassed(const DrawItem& it) const {
-    return m_DepthPrepass && !(it.Dynamic || it.NearHide > 0.0f || it.LodFade != 0.0f || it.HideBones || it.HideVerts ||
-                               it.CollarVerts || it.BoneMaskMode || it.LayerPull != 0.0f || it.Ref->HasBones());
+    return m_DepthPrepass && !(it.Dynamic || it.LodFade != 0.0f);
 }
 
 // The depth program set up for this view's camera: the model VS's own uProj * (uView * world) (ShadowDepth.vert.glsl),
-// unskinned, not layered.
+// not layered.
 void SceneRenderer::ViewPass::BeginDepthDraw(Shader& depth, const glm::mat4& proj) const {
     depth.Bind();
     depth.SetMat4("uLightViewProj", proj * m_Ctx.View);
     depth.SetInt("uSplitViewProj", 1);
     depth.SetMat4("uView", m_Ctx.View);
     depth.SetMat4("uProj", proj);
-    depth.SetInt("uUseSkinning", 0);
     depth.SetInt("uCascadeLayered", 0);
 }
 
@@ -558,12 +418,8 @@ void SceneRenderer::ViewPass::DepthPrepass() {
     const RenderFrameContext& ctx = m_Ctx;
     const SceneRenderInputs& in = m_In;
     const FrameState& fs = m_Fs;
-    // The per-draw hook's per-view inputs. The view's right, flattened: clothing's Near Hide stretches along it (to
-    // the shoulders), and it stays level looking down, so the chest below the eye isn't swept into it. The view
-    // matrix's first row.
+    // The per-draw hook's per-view inputs.
     m_AnyProbes = in.probeArray->Count() > 0;
-    glm::vec3 right(ctx.View[0][0], 0.0f, ctx.View[2][0]);
-    m_NearHideRight = glm::dot(right, right) > 1e-8f ? glm::normalize(right) : glm::vec3(1.0f, 0.0f, 0.0f);
 
     // Depth pre-pass (Project Settings > Quality): the static world's depth first, colour off, so the opaque pass
     // shades each pixel once - the drawList's order is by program and material, front to back only within one, and a
@@ -589,7 +445,7 @@ void SceneRenderer::ViewPass::DepthPrepass() {
     std::vector<DepthCaster>& prepass = m_S.Prepass;
     prepass.clear();
     for (const DrawItem& it : m_S.DrawList)
-        if (Prepassed(it)) prepass.push_back({it.Ref, it.Slots, it.Visible, &it.Xform, false, 0, 1, it.Slot});
+        if (Prepassed(it)) prepass.push_back({it.Ref, it.Slots, &it.Xform, false, 0, 1, it.Slot});
     DrawDepthCasters(depth, prepass, -1, &m_World);
     if (m_ImpostorsOn) {
         ImpostorRenderer::Get().DrawDepth(ctx.View, ctx.Proj, ctx.ViewPos);
@@ -598,9 +454,8 @@ void SceneRenderer::ViewPass::DepthPrepass() {
     }
 
     // SSAO from this pre-pass (RenderFrameContext::SsaoFromPrepass): copy the depth into SSAO's own target and
-    // add only what the pre-pass left out, rather than SSAO drawing the whole visible scene a second time. The
-    // view model and the player's own trimmed body stay out, as they did from SSAO's own pass (DrawItem::NoSsao).
-    // So does a LOD level mid cross-fade (DrawItem::LodFade): this depth would hold it whole while the screen shows
+    // add only what the pre-pass left out, rather than SSAO drawing the whole visible scene a second time. What
+    // SSAO's own pass leaves out stays out (DrawItem::NoSsao). So does a LOD level mid cross-fade (DrawItem::LodFade): this depth would hold it whole while the screen shows
     // it dithered, and the occlusion culler below tests against this copy - every tree behind a fading one went.
     bool viewDepthCopied = false; // SSAO's depth target holds this view's depth now
     if (ctx.SsaoFromPrepass && fs.ssaoOn && ctx.TxHdr && ctx.TxHdr->IsValid() &&
@@ -615,7 +470,7 @@ void SceneRenderer::ViewPass::DepthPrepass() {
         prepass.clear();
         for (const DrawItem& it : m_S.DrawList)
             if (!Prepassed(it) && !it.NoSsao && it.LodFade == 0.0f)
-                prepass.push_back({it.Ref, it.Slots, it.Visible, &it.Xform, false, 0, 1, it.Slot});
+                prepass.push_back({it.Ref, it.Slots, &it.Xform, false, 0, 1, it.Slot});
         DrawDepthCasters(depth, prepass, -1, &m_World);
         depth.SetInt("uSplitViewProj", 0);
         viewDepthCopied = true;
@@ -682,12 +537,10 @@ std::uint32_t SceneRenderer::ViewPass::ProbeKey(std::uint32_t i) const {
     return i < m_S.ProbeKeys.size() ? m_S.ProbeKeys[i] : 0u;
 }
 
-// GPU instancing: copies of a static model that draw exactly alike. Anything skinned, moving or partly hidden draws
-// one by one; every program its meshes draw through must read the per-instance transforms.
+// GPU instancing: copies of a static model that draw exactly alike. Anything moving or mid LOD fade draws one by one;
+// every program its meshes draw through must read the per-instance transforms.
 bool SceneRenderer::ViewPass::Batchable(const DrawItem& it) const {
-    if (!m_Instancing || it.Dynamic || it.Ref->HasBones() || it.Visible || it.NearHide > 0.0f || it.LodFade != 0.0f ||
-        it.HideBones || it.HideVerts || it.CollarVerts || it.BoneMaskMode || it.LayerPull != 0.0f)
-        return false;
+    if (!m_Instancing || it.Dynamic || it.LodFade != 0.0f) return false;
     std::uint32_t key = 0;
     for (int i = 0; i < it.Ref->MeshCount(); ++i) {
         const MaterialAsset* ma = i < (int)it.Slots->size() ? (*it.Slots)[i].get() : nullptr;
@@ -763,8 +616,8 @@ void SceneRenderer::ViewPass::BuildBatches() {
 
     // The persistent GPU scene (GpuScene.h): the multi-draw copies stage their slot (4 bytes) instead of their two
     // matrices (128), and the vertex programs read the matrices the scene already holds. Brought up to this view's world
-    // first (its candidate list is the one GatherVisible just read: nothing to patch but posed models, unless another
-    // world drew since). Every opaque item carries its slot; one that doesn't (none should) keeps the view on the ring.
+    // first (its candidate list is the one GatherVisible just read: nothing to patch, unless another world drew
+    // since). Every opaque item carries its slot; one that doesn't (none should) keeps the view on the ring.
     m_SceneSlots = false;
     if (multiDraw && GpuScene::Enabled()) {
         GpuScene& scene = GpuScene::Get();
@@ -935,7 +788,6 @@ void SceneRenderer::ViewPass::DrawOpaque() {
     // clip) already holds the answer.
     GLboolean depthWrites = GL_TRUE;
     Model::DrawPassState passState; // read once for the batches below (not per double-sided batch)
-    const auto floatBits = [](float f) { std::uint32_t u; std::memcpy(&u, &f, 4); return u; };
     const auto drawBatch = [&](const IndirectBatch& b) {
         const SceneOpaqueTag& t = tags[b.Tag];
         const DrawItem& lead = drawList[groups.Order[groups.Groups[t.Group].First]];
@@ -951,9 +803,8 @@ void SceneRenderer::ViewPass::DrawOpaque() {
         // 2: through the remap at 28 (the occlusion cull's output, or the GPU scene slots as staged).
         m_InstanceMode = m_HizCulled || m_SceneSlots ? 2 : 1;
         BindInstanceXforms(m_SceneSlots);
-        // Everything the per-draw hook reads for a batch's lead (batchable leads have no hiding, fade or pull).
-        m_PerDrawKey = t.Object ^ ((std::uint64_t)m_InstanceMode << 32) ^ ((std::uint64_t)floatBits(lead.NearHideWidth) << 13) ^
-                       ((std::uint64_t)m_SlotState << 40) ^ (m_SlotState ? 0ull : (std::uint64_t)lead.GIMask * 0x9E3779B97F4A7C15ull);
+        // Everything the per-draw hook reads for a batch's lead (batchable leads have no fade).
+        m_PerDrawKey = t.Object ^ ((std::uint64_t)m_InstanceMode << 32) ^ ((std::uint64_t)m_SlotState << 40) ^ (m_SlotState ? 0ull : (std::uint64_t)lead.GIMask * 0x9E3779B97F4A7C15ull);
         m_PerDrawKeyed = true;
         if (lead.Ref->DrawMeshIndirect(m_ModelShader, t.Mesh, *lead.Slots, m_Select, m_PerDraw, lead.DoubleSided,
                                        IndirectBuffer::Offset(b.First), (int)b.Count, &passState))
@@ -1007,7 +858,7 @@ void SceneRenderer::ViewPass::DrawOpaque() {
         m_InstanceBase = m_S.GroupBase[g];
         m_InstanceMode = 1;
         if (m_InstanceBase >= 0) BindInstanceXforms(false);
-        it.Ref->DrawSelected(m_ModelShader, it.Xform, *it.Slots, m_Select, 1.0f, m_PerDraw, it.Pass, it.DoubleSided, it.Visible,
+        it.Ref->DrawSelected(m_ModelShader, it.Xform, *it.Slots, m_Select, 1.0f, m_PerDraw, it.Pass, it.DoubleSided,
                              m_InstanceBase >= 0 ? (int)grp.Count : 1);
         m_Stats.DrawCalls += it.Meshes;
         countGroup(grp);
@@ -1074,7 +925,7 @@ void SceneRenderer::ViewPass::SetAlphaBlend(int on) {
     for (Shader* p : m_S.AppliedPrograms) { p->Bind(); p->SetInt("uAlphaBlend", on); }
 }
 
-// Blended, no depth write, back to front: the world's transparent pass, and the view model's after its opaque arms.
+// Blended, no depth write, back to front: the world's transparent pass.
 void SceneRenderer::ViewPass::DrawTransparentList(std::vector<DrawItem>& list) {
     m_PassAlphaBlend = 1;
     // Every program already brought up flips to blended output; new programs picked up below get m_PassAlphaBlend via
@@ -1089,152 +940,10 @@ void SceneRenderer::ViewPass::DrawTransparentList(std::vector<DrawItem>& list) {
     for (const DrawItem& it : list) {
         m_ProbeItem = &it;
         // Opacity comes from each transparent submesh's own slot (#112).
-        it.Ref->DrawSelected(m_ModelShader, it.Xform, *it.Slots, m_Select, 1.0f, m_PerDraw, it.Pass, it.DoubleSided, it.Visible);
+        it.Ref->DrawSelected(m_ModelShader, it.Xform, *it.Slots, m_Select, 1.0f, m_PerDraw, it.Pass, it.DoubleSided);
         CountDraw(it);
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     SetAlphaBlend(0); // restore for next frame's opaque pass
-}
-
-void SceneRenderer::ViewPass::DrawEffects() {
-    const RenderFrameContext& ctx = m_Ctx;
-    // #177 - particles last: depth-tested against everything above, blended, no depth write.
-    // The player's own muzzle flame waits for the view-model sub-pass.
-    if (!ctx.ProbeCapture) { // a probe's room capture keeps only the room
-        if (SceneParticles()->Draw(m_World, ctx, m_ViewModelPass) > 0) ++m_Stats.DrawCalls;
-        // The Knife flipbook particles: impact dust and debris, muzzle smoke.
-        m_Stats.DrawCalls += FxSpriteRenderer::Get().Draw(ctx.View, ctx.Proj, m_Fs.vp, ctx.TxHdr, false,
-                                                          [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });
-    }
-    if (ctx.WorldOverlay) {
-        ctx.WorldOverlay();
-        GLStateCache::Invalidate();
-    }
-}
-
-// --- View-model sub-pass: tagged geometry, its own projection, after a depth clear --------
-// Everything else has been written; only the tagged arms/weapon remain, and they now draw
-// on top of all of it rather than fighting it for depth.
-void SceneRenderer::ViewPass::DrawViewModel() {
-    std::vector<DrawItem>& opaque = m_S.ViewModelList;
-    std::vector<DrawItem>& transparent = m_S.ViewModelTransparentList;
-    if (!m_ViewModelPass || (opaque.empty() && transparent.empty())) return;
-    const RenderFrameContext& ctx = m_Ctx;
-    const SceneRenderInputs& in = m_In;
-    PROFILE_SCOPE("View Model Draw");
-    PROFILE_GPU_SCOPE("View Model Draw");
-
-    // Depth writes must be unmasked first — the transparent and particle passes both turn
-    // them off, and glClear(GL_DEPTH_BUFFER_BIT) is a silent no-op while they are masked.
-    // Colour is untouched, so the world stays visible around the hands while nothing in it
-    // can punch through them: the arms sit ~0.3 m from the eye over floor metres away, and
-    // sharing one depth range with the scene is exactly what would clip them into it.
-    glDepthMask(GL_TRUE);
-    glClear(GL_DEPTH_BUFFER_BIT);
-    // Nothing here is clipped at the near plane: a view model reaches back past it (the player
-    // body's arms piece has its shoulders at the eye), and clipped it showed as an open cut through
-    // the shoulder. Depth clamp pins those fragments to the near plane instead, keeping the
-    // projection unchanged.
-    glEnable(0x864F /*GL_DEPTH_CLAMP, core since 3.2; not in this loader*/);
-
-    // Re-fit the froxel lists to this projection. They were culled for the world's FOV, so
-    // reading them as-is would light the arms from slices built for a different one. Safe
-    // here: the world's draws have already consumed this frame's lists.
-    RenderFrameContext vmCtx = ctx;
-    vmCtx.Proj = m_VmProj;
-    FrameState vmFs = m_R.GatherFrameState(m_World, vmCtx, in);
-    // The SSAO map was built from the world's depth pre-pass, which skips the view model, so
-    // sampling it here stamps whatever stands behind the gun (a character, a wall) onto it as
-    // occlusion - the weapon read as see-through. The view model gets no screen-space AO.
-    vmFs.ssaoOn = false;
-    // The world view's decals, re-binned into these froxels too (their bounds are still uploaded) - when
-    // any could land on the view model: one that takes dynamic receivers within the arms' reach of the eye,
-    // and a view-model material that receives decals. Otherwise the second decal cull is skipped (its lists
-    // would come out empty for every view-model pixel anyway).
-    bool vmDecals = vmFs.clusterOn && m_Fs.decalCount > 0 && in.decals &&
-                    in.decals->NearestDynamicReceiverDecal() < kViewModelDecalReach;
-    if (vmDecals) {
-        bool receives = false;
-        for (const DrawItem& it : opaque) {
-            if (!it.Slots || it.Slots->empty()) { receives = true; break; } // the model's own materials
-            for (const auto& m : *it.Slots)
-                if (!m || m->Mat.ReceiveDecals) { receives = true; break; }
-            if (receives) break;
-        }
-        vmDecals = receives;
-    }
-    vmFs.decalCount = vmDecals ? m_Fs.decalCount : 0;
-    if (vmFs.clusterOn) {
-        PROFILE_GPU_SCOPE("View Model Cluster Cull");
-        if (vmFs.decalCount > 0) in.decals->BindForCull();
-        in.lightBuffer->Bind(0); // this frame's lights, as for the main view's cull
-        in.clusterGrid->Cull(*in.clusterBuildShader, *in.clusterCullShader, vmCtx.View, vmCtx.Proj,
-                             vmFs.clusterNearZ, vmFs.clusterFarZ, vmFs.vp[2], vmFs.vp[3], in.decalCullShader,
-                             vmFs.decalCount);
-    }
-
-    // Everything below runs against the view model's frame state — uProj above all, which is
-    // the entire point of the pass.
-    m_ActiveFs = &vmFs;
-    m_S.AppliedPrograms.clear();
-    m_S.AppliedPrograms.push_back(&m_ModelShader);
-    m_PassAlphaBlend = 0;
-    m_R.ApplyFrameState(m_ModelShader, vmFs);
-    m_ModelShader.SetInt("uAlphaBlend", 0);
-
-    SortItems(opaque, false);
-    // The arms and gun get a depth pre-pass of their own, for the world pass's reason: the model program can
-    // discard, so drawn with depth writes on they lost early depth testing and every hidden layer of the gun (its
-    // inner parts, the hands behind it) was shaded in full - about 1 ms of a frame for two models. Skinned pieces
-    // can go in here, unlike the world's: both programs read this frame's pre-skinned vertices (Model::PreSkin).
-    // Left out, as there: what the model program hides (near hide, hidden bones/vertices) and two-sided draws.
-    const auto vmPrepassed = [&](const DrawItem& it) {
-        return m_DepthPrepass && !(it.NearHide > 0.0f || it.HideBones || it.HideVerts || it.CollarVerts ||
-                                   it.BoneMaskMode || it.LayerPull != 0.0f || it.DoubleSided);
-    };
-    if (m_DepthPrepass) {
-        PROFILE_GPU_SCOPE("View Model Depth Pre-pass");
-        std::vector<DepthCaster>& vmPrepass = m_S.ViewModelPrepass;
-        vmPrepass.clear();
-        for (const DrawItem& it : opaque)
-            if (vmPrepassed(it)) vmPrepass.push_back({it.Ref, it.Slots, it.Visible, &it.Xform});
-        if (!vmPrepass.empty()) {
-            Shader& depth = *in.depthShader;
-            BeginDepthDraw(depth, m_VmProj);
-            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-            glEnable(GL_POLYGON_OFFSET_FILL);
-            glPolygonOffset(1.0f, 4.0f);
-            DrawDepthCasters(depth, vmPrepass);
-            glPolygonOffset(0.0f, 0.0f);
-            glDisable(GL_POLYGON_OFFSET_FILL);
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            depth.SetInt("uSplitViewProj", 0);
-            GLStateCache::Invalidate();
-            m_ModelShader.Bind();
-        }
-    }
-    PROFILE_GPU_SCOPE("View Model Opaque");
-    for (const DrawItem& it : opaque) {
-        m_ProbeItem = &it;
-        const bool prepassedVm = vmPrepassed(it);
-        if (prepassedVm) glDepthMask(GL_FALSE);
-        it.Ref->DrawSelected(m_ModelShader, it.Xform, *it.Slots, m_Select, 1.0f, m_PerDraw, it.Pass, it.DoubleSided, it.Visible);
-        if (prepassedVm) glDepthMask(GL_TRUE);
-        CountDraw(it);
-    }
-
-    // Transparent view-model slots (a lens, glass) follow the opaque arms rather than
-    // preceding them as they would in the world pass — here the opaque geometry of the same
-    // object is already down, so they composite over it instead of under it.
-    if (!transparent.empty()) DrawTransparentList(transparent);
-
-    // The player's own muzzle flame, at the gun's projection, behind or in front of the arms and gun
-    // as it really is.
-    if (SceneParticles()->Draw(m_World, vmCtx, true, true) > 0) ++m_Stats.DrawCalls;
-    m_Stats.DrawCalls += FxSpriteRenderer::Get().Draw(vmCtx.View, vmCtx.Proj, vmFs.vp, nullptr, true,
-                                                      [&](Shader& p) { m_R.ApplyFrameState(p, vmFs); });
-
-    glDisable(0x864F /*GL_DEPTH_CLAMP*/);
-    m_ActiveFs = &m_Fs; // nothing below reads it; leave the selector on the caller's state
 }

@@ -15,9 +15,7 @@ class Shader;
 //    outline color at low alpha so the selected mesh is unambiguous at a glance.
 // Deliberately NOT the full PBR material shader: a flat tint reads unambiguously as "this is a
 // UI overlay, not real shading" (the ghost's whole point), and it sidesteps needing to bind
-// textures/lighting for a draw that isn't part of the normal material pass. Bone/skinning
-// transforms are intentionally skipped too - an animated model's overlay previews its bind pose,
-// a fine approximation for both use cases above.
+// textures/lighting for a draw that isn't part of the normal material pass.
 class TintOverlayRenderer {
 public:
     TintOverlayRenderer();

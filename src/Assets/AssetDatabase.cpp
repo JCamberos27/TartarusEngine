@@ -106,9 +106,7 @@ const std::unordered_map<std::string, std::string>& KnownExtensions() {
         {".shader", "shader"},
         {".glsl",  "shadersource"}, {".vert", "shadersource"}, {".frag", "shadersource"},
         {".comp",  "shadersource"},
-        // #132 / #175 - Animator Controllers and gameplay scripts are referenced from scenes too.
-        {".controller", "animatorcontroller"},
-        {".fpsanim", "firstpersonanimationset"},
+        // #132 / #175 - gameplay scripts are referenced from scenes too.
         {".recoil", "recoil"},
         {".camerashake", "camerashake"},
         {".tescript", "script"},

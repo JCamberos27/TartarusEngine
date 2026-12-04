@@ -614,12 +614,12 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
                 ImGui::EndMenu();
             }
             ImGui::Separator();
-            if (ImGui::MenuItem(ICON_FA_CODE "  Rebuild Game & Editor Modules", nullptr, false,
+            if (ImGui::MenuItem(ICON_FA_CODE "  Rebuild Editor Module", nullptr, false,
                                 GameModuleBuild::CanRebuild() && !GameModuleBuild::Running()))
                 GameModuleBuild::Start();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 EditorUI::SetTooltip("%s", GameModuleBuild::CanRebuild()
-                    ? "Compiles TartarusGame and TartarusEditor; the running editor hot reloads them."
+                    ? "Compiles TartarusEditor; the running editor hot reloads it."
                     : GameModuleBuild::RebuildUnavailableReason().c_str());
             // Same path as the window's close button, so unsaved changes still prompt first.
             if (ImGui::MenuItem(ICON_FA_RIGHT_FROM_BRACKET "  Exit", "Alt+F4") && m_Window)
@@ -692,9 +692,6 @@ void EditorLayer::DrawWindowMenuBody() {
                 EditorSettings::Save();
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Browse an asset collection outside the project and import packs from it.");
-            ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Animator", nullptr, &m_ShowAnimator);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("The Animator Controller graph editor: states, transitions, layers and parameters.");
             ImGui::MenuItem(ICON_FA_LIGHTBULB "  Lighting", nullptr, &m_ShowLighting);
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Environment (sky / ambient), post-processing (exposure / tone map) and shadow settings in one place.");
@@ -839,14 +836,6 @@ void EditorLayer::DrawGizmosPopupBody() {
     ImGui::EndDisabled();
 
     EditorUIPrimitives::SectionHeader("Debug");
-
-    bool bodyDbg = EditorSettings::Get().ShowBodyDebug;
-    if (EditorUIPrimitives::Checkbox("Player body", &bodyDbg)) {
-        EditorSettings::Get().ShowBodyDebug = bodyDbg;
-        EditorSettings::Save();
-    }
-    if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("In Play, in the Scene viewport: the true-first-person body's foot IK rays (green = hit, red = miss,\nplanted feet green, pinned point cyan), body heading (yellow) vs view (white) with the turn threshold wedge,\nroot-motion velocity (cyan), stair easing (magenta), and the camera (white cross) on its shoulders (magenta).\nAlso the play camera's near planes and frustums, the arms rig's arm bones (yellow) vs the body's (magenta), and\nthe camera probe: the body part nearest the eye in view, in the Inspector's Live readout and the log.");
 
     bool physDbg = EditorSettings::Get().PhysicsDebugInput;
     if (EditorUIPrimitives::Checkbox("Physics debug input", &physDbg)) {

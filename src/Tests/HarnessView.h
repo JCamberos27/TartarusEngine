@@ -19,7 +19,6 @@ struct Mode {
     bool PlayDebugOverlay = false;
     unsigned PhysicsDebugDraw = 0;
     bool Colliders = false;
-    bool BodyDebug = false;
 };
 
 // The view state as `shading` (the editor's draw mode) and `es` hold it.

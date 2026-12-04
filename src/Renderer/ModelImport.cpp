@@ -1,8 +1,6 @@
-// Model import from a source file through Assimp: the node walk, mesh merge / simplify, imported materials,
-// bone weights, the node hierarchy and the animation clips.
+// Model import from a source file through Assimp: the node walk, mesh merge / simplify and imported materials.
 
 #include "Model.h"
-#include "AnimRetarget.h"
 #include "MaterialAsset.h"
 #include "ShaderAsset.h"
 #include "Log.h"
@@ -11,9 +9,7 @@
 #include "DefaultTextures.h"
 #include "meshoptimizer.h"
 #include "gl.h"
-#include "Core/Env.h"
 
-#include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
@@ -68,28 +64,13 @@ void MoveNodes(aiNode* root, const std::vector<ModelImportSettings::NodeMove>& m
     }
 }
 
-// Element-wise, relative to the matrices' size (translations can be in centimetres).
-bool NearlyEqual(const glm::mat4& a, const glm::mat4& b) {
-    float scale = 1.0f;
-    for (int c = 0; c < 4; ++c)
-        for (int r = 0; r < 4; ++r) scale = std::max(scale, std::max(std::abs(a[c][r]), std::abs(b[c][r])));
-    for (int c = 0; c < 4; ++c)
-        for (int r = 0; r < 4; ++r)
-            if (std::abs(a[c][r] - b[c][r]) > 1e-3f * scale) return false;
-    return true;
-}
-
-bool IsNearlyIdentity(const glm::mat4& m) { return NearlyEqual(m, glm::mat4(1.0f)); }
-
 glm::vec3 AiToGlm(const aiVector3D& v) { return {v.x, v.y, v.z}; }
-glm::quat AiToGlm(const aiQuaternion& q) { return {q.w, q.x, q.y, q.z}; }
 } // namespace
 
 bool Model::ImportFromFile(const ModelImportSettings& settings) {
     ImportScratch scratch;
     m_Import = &scratch;
     struct ClearScratch { Model* M; ~ClearScratch() { M->m_Import = nullptr; } } clearScratch{this};
-    BumpAnimationEpoch(); // bones or clips may appear (a reimport reaches every instance sharing m_D)
 
     // The model cache (ModelCache.h): the same file, settings and importer imported before - no Assimp, no simplify.
     const auto importStart = std::chrono::steady_clock::now();
@@ -107,7 +88,6 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
             BuildFromCooked(std::move(cooked));
             *target = std::move(*m_D);
             m_D = target;
-            ResetAfterImport();
             ModelCache::RecordHit(elapsedMs());
             return true;
         }
@@ -125,29 +105,19 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
     // settings.GlobalScale multiplies on top of that derived correction (Import Settings'
     // "Import Scale" knob), rather than replacing it.
     importer.SetPropertyFloat(AI_CONFIG_GLOBAL_SCALE_FACTOR_KEY, settings.GlobalScale);
-    // #175 — don't split FBX bones into "$AssimpFbx$_Translation/_PreRotation/..." helper nodes.
-    // Assimp writes each bone's animation channel as the bone's FULL local transform, so with
-    // the helpers kept their bind offsets were applied a second time and animated limbs came
-    // apart (every Mixamo rig). Folding the pivots into the bone node keeps bind pose identical.
+    // Don't split FBX nodes into "$AssimpFbx$_Translation/_PreRotation/..." helper nodes: the pivots fold into
+    // each node, which leaves the baked geometry the same.
     importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
     unsigned int flags = aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_GlobalScale;
     if (settings.ImportNormals) flags |= aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace;
-    // The skin audit (--model-report with TARTARUS_SKIN_AUDIT set) reads each vertex's true influence count: Assimp's own
-    // cap is left off and ExtractBoneWeights' (the same rule - the largest four, renormalized) counts what it drops.
-    static const bool s_SkinAudit = Env::Flag(Env::Var::SkinAudit);
-    if (settings.ImportSkeleton && !s_SkinAudit) flags |= aiProcess_LimitBoneWeights;
-    importer.SetPropertyInteger(AI_CONFIG_PP_LBW_MAX_WEIGHTS, MAX_BONE_INFLUENCE); // Assimp's default is four
     if (settings.OptimizeGraph) flags |= aiProcess_JoinIdenticalVertices | aiProcess_OptimizeMeshes;
-    // A clip source: the same scale and pivot handling (so its nodes and keys are exactly a full import's), none of the
-    // mesh work - those flags only touch meshes, and the meshes aren't read.
-    if (settings.AnimationOnly) flags = aiProcess_GlobalScale;
 
     const aiScene* scene = importer.ReadFile(m_Path, flags);
 
     // Up axis and pivot: folded into the root node, so static meshes bake them into their vertices (and UnrotateNodes /
-    // MoveNodes into their own nodes). A clip source is left alone so its keys stay exactly the full import's.
-    if (scene && scene->mRootNode && !settings.AnimationOnly) {
+    // MoveNodes into their own nodes).
+    if (scene && scene->mRootNode) {
         if (!settings.UnrotateNodes.empty()) UnrotateNodes(scene->mRootNode, settings.UnrotateNodes);
         if (!settings.MoveNodes.empty()) MoveNodes(scene->mRootNode, settings.MoveNodes);
         glm::mat4 fix = glm::translate(glm::mat4(1.0f), settings.PivotOffset);
@@ -164,10 +134,7 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
         }
     }
 
-    // #175 — an animation-only file (Mixamo "without skin", a clip library) has no meshes, which
-    // Assimp flags INCOMPLETE; that's a valid clip asset, not a failed import.
-    const bool animationOnly = scene && scene->mRootNode && scene->mNumMeshes == 0 && scene->mNumAnimations > 0;
-    if (!scene || ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && !animationOnly) || !scene->mRootNode) {
+    if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode) {
         if (!AssetDatabase::IsUnfetchedExternal(m_Path)) // a Drive file not fetched yet: the scan's warning counts it
             Log::Error("Model: import failed for '" + m_Path + "': " + importer.GetErrorString(), LogContext::Asset(m_Path));
         // A failed import leaves an empty model's bounds collapsed to a finite point, so anything
@@ -178,8 +145,6 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
             m_D->BoundsMin = glm::vec3(0.0f);
             m_D->BoundsMax = glm::vec3(0.0f);
         }
-        if (m_FinalBoneMatrices.empty()) m_FinalBoneMatrices.assign(MAX_BONES, glm::mat4(1.0f));
-        ++m_PoseVersion;
         return false;
     }
 
@@ -190,34 +155,12 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
     m_D->Directory = target->Directory;
     m_D->Settings = settings;
 
-    m_D->GlobalInverseTransform = glm::inverse(AiToGlm(scene->mRootNode->mTransformation));
-    m_D->BindPoseBones.assign(MAX_BONES, glm::mat4(1.0f));
     m_Import->Scene = scene;
     m_Import->Materials.clear();
     for (unsigned int i = 0; i < scene->mNumMaterials; ++i) m_Import->Materials.push_back(ReadMaterialSource(scene, i));
-    m_Import->NodeGlobals.clear();
-    CollectNodeGlobals(scene->mRootNode, glm::mat4(1.0f));
-
-    if (!settings.AnimationOnly) {
-        m_Import->MergeBuckets.clear();
-        ProcessNode(scene->mRootNode, scene, glm::mat4(1.0f));
-        FlushMergeBuckets();
-        // RootNodeInModelSpace: the vertices were baked with the root node's frame (ProcessNode starts above it), so
-        // model space keeps it too. Re-base every bone onto it: offset' = offset * GlobalInverse makes
-        // GlobalInverse' (identity) * Global * offset' == R * (GlobalInverse * Global * offset) * R^-1 - the same
-        // bind, and each bone's delta turned into the vertices' frame instead of the root-less one.
-        if (settings.RootNodeInModelSpace && !IsNearlyIdentity(m_D->GlobalInverseTransform)) {
-            const glm::mat4 gi = m_D->GlobalInverseTransform, root = glm::inverse(gi);
-            for (auto& [name, info] : m_D->BoneInfoMap) {
-                info.OffsetMatrix = info.OffsetMatrix * gi;
-                m_D->BindPoseBones[info.ID] = root * m_D->BindPoseBones[info.ID] * gi;
-            }
-            m_D->GlobalInverseTransform = glm::mat4(1.0f);
-        }
-    } else m_D->BoundsMin = m_D->BoundsMax = glm::vec3(0.0f);
-    ReadHierarchy(scene->mRootNode, -1);
-    if (settings.ImportAnimations) ReadAnimations(scene);
-    m_Import->NodeGlobals.clear();
+    m_Import->MergeBuckets.clear();
+    ProcessNode(scene->mRootNode, scene, glm::mat4(1.0f));
+    FlushMergeBuckets();
     m_Import->Scene = nullptr;
     if (m_Import->Cook) {
         CookInto(cook);
@@ -227,71 +170,25 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
 
     *target = std::move(*m_D);
     m_D = target;
-    ResetAfterImport();
     return true;
-}
-
-void Model::ResetAfterImport() {
-    m_Anim = {};
-    m_AnimFrom = {};
-    m_FadeDuration = m_FadeElapsed = 0.0f;
-    m_FinalBoneMatrices.assign(MAX_BONES, glm::mat4(1.0f));
-    // The node list may have changed: an applied pose, hidden nodes and the auto root-motion pick were for the old one.
-    m_ExternalPose = false;
-    m_AppliedPose.clear();
-    m_HiddenNodes.clear();
-    m_PoseDirty = m_PaletteDirty = false;
-    m_AutoRootMotionFor = nullptr;
-    ++m_PoseVersion;
 }
 
 void Model::CookInto(ModelCache::Cooked& c) const {
     // c.Meshes were recorded as the meshes were made (MakeImportedMesh).
     c.Materials = m_Import->Materials;
-    c.Bones.clear();
-    for (const auto& [name, info] : m_D->BoneInfoMap) c.Bones.push_back({name, info.ID, info.OffsetMatrix});
-    c.BoneCounter = m_D->BoneCounter;
-    c.SkinVertices = m_D->SkinVertices;
-    c.SkinOverflow = m_D->SkinOverflow;
-    c.SkinMaxInfluences = m_D->SkinMaxInfluences;
-    c.SkinMaxDropped = m_D->SkinMaxDropped;
-    c.GlobalInverseTransform = m_D->GlobalInverseTransform;
-    c.Nodes = m_D->Nodes;
-    c.Animations = m_D->Animations;
-    c.BindPoseBones = m_D->BindPoseBones;
     c.BoundsMin = m_D->BoundsMin;
     c.BoundsMax = m_D->BoundsMax;
-    c.BoneBoxMin = m_D->BoneBoxMin;
-    c.BoneBoxMax = m_D->BoneBoxMax;
-    c.UnweightedMin = m_D->UnweightedMin;
-    c.UnweightedMax = m_D->UnweightedMax;
 }
 
 void Model::BuildFromCooked(ModelCache::Cooked&& c) {
     m_Import->Materials = std::move(c.Materials);
     m_Import->Scene = nullptr;
     m_Import->Cook = nullptr;
-    for (auto& b : c.Bones) m_D->BoneInfoMap[b.Name] = BoneInfo{b.Id, b.Offset};
-    m_D->BoneCounter = c.BoneCounter;
-    m_D->SkinVertices = c.SkinVertices;
-    m_D->SkinOverflow = c.SkinOverflow;
-    m_D->SkinMaxInfluences = c.SkinMaxInfluences;
-    m_D->SkinMaxDropped = c.SkinMaxDropped;
-    m_D->GlobalInverseTransform = c.GlobalInverseTransform;
-    m_D->BindPoseBones = std::move(c.BindPoseBones);
     m_D->BoundsMin = c.BoundsMin;
     m_D->BoundsMax = c.BoundsMax;
-    m_D->BoneBoxMin = std::move(c.BoneBoxMin);
-    m_D->BoneBoxMax = std::move(c.BoneBoxMax);
-    m_D->UnweightedMin = c.UnweightedMin;
-    m_D->UnweightedMax = c.UnweightedMax;
     // The meshes in the import's order, each made as a fresh import makes it (triangle order, upload or defer, material).
     for (auto& r : c.Meshes)
-        m_D->Meshes.push_back(MakeImportedMesh(std::move(r.Vertices), r.Indices, std::move(r.Posed), r.Skinned, r.MaterialIndex,
-                                               r.VertexColors));
-    m_D->Nodes = std::move(c.Nodes);
-    for (int i = 0; i < (int)m_D->Nodes.size(); ++i) m_D->NodeLookup.emplace(m_D->Nodes[i].Name, i); // first of a name wins, as ReadHierarchy
-    m_D->Animations = std::move(c.Animations);
+        m_D->Meshes.push_back(MakeImportedMesh(std::move(r.Vertices), r.Indices, r.MaterialIndex, r.VertexColors));
 }
 
 std::uint64_t Model::ImportDigest() const {
@@ -306,7 +203,6 @@ std::uint64_t Model::ImportDigest() const {
         vec(m->PendingVertices());
         vec(m->LocalPositions());
         vec(m->LocalIndices());
-        vec(m->SkinVertices());
         const Material& mat = m->Mat;
         str(mat.Name);
         pod(mat.BaseColor); pod(mat.Metallic); pod(mat.Roughness); pod(mat.EmissiveColor);
@@ -315,28 +211,7 @@ std::uint64_t Model::ImportDigest() const {
         tex(mat.AlbedoMap); tex(mat.NormalMap); tex(mat.MetallicRoughnessMap); tex(mat.MetallicMap);
         tex(mat.RoughnessMap); tex(mat.AOMap); tex(mat.EmissiveMap);
     }
-    for (const auto& [name, info] : m_D->BoneInfoMap) { str(name); pod(info.ID); pod(info.OffsetMatrix); }
-    pod(m_D->BoneCounter); pod(m_D->SkinVertices); pod(m_D->SkinOverflow); pod(m_D->SkinMaxInfluences); pod(m_D->SkinMaxDropped);
-    pod(m_D->GlobalInverseTransform);
-    for (const auto& n : m_D->Nodes) {
-        str(n.Name); pod(n.Parent); pod(n.BindLocal); pod(n.BindTRS.T); pod(n.BindTRS.R); pod(n.BindTRS.S);
-        pod(n.BoneId); pod(n.BoneOffset);
-    }
-    for (const auto& [name, index] : m_D->NodeLookup) { str(name); pod(index); }
-    for (const auto& a : m_D->Animations) {
-        str(a.Name); pod(a.DurationTicks); pod(a.TicksPerSecond); pod(a.StartTicks); pod(a.EndTicks);
-        for (const auto& ch : a.Channels) {
-            str(ch.BoneName); vec(ch.Positions); vec(ch.Rotations); vec(ch.Scales);
-            for (const auto* t : {&ch.PositionInfo, &ch.RotationInfo, &ch.ScaleInfo}) {
-                pod(t->Count); pod(t->Constant); pod(t->Uniform); pod(t->T0); pod(t->InvStep);
-            }
-        }
-        vec(a.NodeChannel);
-    }
-    vec(m_D->BindPoseBones);
     pod(m_D->BoundsMin); pod(m_D->BoundsMax);
-    vec(m_D->BoneBoxMin); vec(m_D->BoneBoxMax);
-    pod(m_D->UnweightedMin); pod(m_D->UnweightedMax);
     return h;
 }
 
@@ -358,12 +233,6 @@ glm::mat4 Model::AxisCorrection(int upAxis, int upSign, int frontAxis, int front
     return glm::mat4(glm::transpose(glm::mat3(r, u, f)));
 }
 
-void Model::CollectNodeGlobals(const aiNode* node, const glm::mat4& parentTransform) {
-    const glm::mat4 global = parentTransform * AiToGlm(node->mTransformation);
-    m_Import->NodeGlobals.emplace(node->mName.C_Str(), global);
-    for (unsigned int i = 0; i < node->mNumChildren; ++i) CollectNodeGlobals(node->mChildren[i], global);
-}
-
 bool Model::Reimport(const ModelImportSettings& settings) {
     std::error_code ec;
     // primitive:// paths aren't real files - regenerating one from ImportFromFile would try
@@ -377,7 +246,6 @@ bool Model::Reimport(const ModelImportSettings& settings) {
 }
 
 Model::~Model() {
-    BumpAnimationEpoch();
     // An upload that never finished (a Play-scoped load dropped at Stop): a texture another model shares keeps the staging
     // ring span it reserved here, and no one is left to step it, so the span stays live until that texture is first
     // used and the ring fills up behind it. Give the span back; the texture asks for a new one when it is stepped again.
@@ -471,7 +339,7 @@ void Model::ProcessNode(aiNode* node, const aiScene* scene, const glm::mat4& par
     const bool keep = only.empty() || std::find(only.begin(), only.end(), node->mName.C_Str()) != only.end();
     for (unsigned int i = 0; keep && i < node->mNumMeshes; ++i) {
         aiMesh* mesh = scene->mMeshes[node->mMeshes[i]];
-        if (auto m = ProcessMesh(mesh, nodeTransform, node)) m_D->Meshes.push_back(std::move(m));
+        if (auto m = ProcessMesh(mesh, nodeTransform)) m_D->Meshes.push_back(std::move(m));
     }
     for (unsigned int i = 0; i < node->mNumChildren; ++i) {
         ProcessNode(node->mChildren[i], scene, nodeTransform);
@@ -480,8 +348,6 @@ void Model::ProcessNode(aiNode* node, const aiScene* scene, const glm::mat4& par
 
 // Import Settings > Simplify: the mesh cut to about `ratio` of its triangles (meshoptimizer, the error capped at 1% of the
 // mesh's size, so a flat or already lean mesh keeps what it needs), then its vertices packed to the ones still used.
-// Skinned meshes too: the simplifier only drops vertices, so each one kept keeps its own bone weights. What addresses a
-// skinned mesh's vertices by number (the outfit hiding, the first-person collar) works them out from the simplified mesh.
 static void SimplifyMesh(std::vector<ModelVertex>& vertices, std::vector<unsigned int>& indices, float ratio) {
     if (!(ratio > 0.0f && ratio < 1.0f) || indices.size() < 3 * 512 || indices.size() % 3 != 0 || vertices.empty()) return;
     const size_t target = std::max<size_t>(3 * 64, (size_t)((double)indices.size() * ratio) / 3 * 3);
@@ -520,73 +386,9 @@ static void SimplifyMesh(std::vector<ModelVertex>& vertices, std::vector<unsigne
     indices = std::move(out);
 }
 
-std::unique_ptr<ModelMesh> Model::ProcessMesh(aiMesh* mesh, const glm::mat4& nodeTransform,
-                                              const aiNode* node) {
+std::unique_ptr<ModelMesh> Model::ProcessMesh(aiMesh* mesh, const glm::mat4& bake) {
     std::vector<ModelVertex> vertices(mesh->mNumVertices);
-
-    // Gated on m_D->Settings.ImportSkeleton too: with skeleton import off, ExtractBoneWeights below
-    // never runs, so treating this as "skinned" would leave every vertex's bone weights at their
-    // default (unset) values instead of the identity-pose vertex position baked in here - the
-    // mesh would render collapsed to the origin rather than as a static copy of its bind pose.
-    bool skinned = m_D->Settings.ImportSkeleton && mesh->mNumBones > 0;
-
-    // Which transform belongs in the vertex data?  Exactly the same one as for a non-skinned
-    // mesh: the owning node's world transform.
-    //
-    // The shader multiplies every vertex by `GlobalInverse * PosedGlobal * BoneOffset`, which
-    // lands in ROOT space. BoneOffset (Assimp: inverse(TransformLink) * absolute_transform)
-    // only accounts for the *bone* hierarchy - FBX passes the ROOT node's transform as
-    // absolute_transform, i.e. identity here - so nothing in that palette ever mentions the mesh
-    // node's own frame. Folding nodeTransform in here is what puts the vertex into root space
-    // before skinning, exactly as it does for static meshes.
-    //
-    // Measuring the residual C = RestGlobal * BoneOffset does NOT let you cancel anything out:
-    // C is not a constant error term, it is the node tree's pose-versus-bind delta (bind pose
-    // => C == I; a posed import => C == that pose). Inverting it erased the pose Assimp had
-    // already baked into the node tree - it dropped the FPS weapon from the hands down to the
-    // model's origin, where the FBX's un-posed mesh data sits.
-    //
-    // Why this reads as "no bug at bind, tears the moment a clip plays": at bind the whole
-    // palette collapses to GlobalInverse * C, a single matrix shared by every bone, so a missing
-    // node transform cannot tear anything - it just uniformly rotates the mesh. Only once a clip
-    // plays does each bone apply its own delta to that un-rotated vertex, blowing a 0.02 m edge
-    // apart into 0.5 m blades.
-    //
-    // The exception: a skin whose offsets already carry a node's frame. Some FBX exports write a
-    // node's global bind matrix as the cluster's Transform, so at bind C is that frame and baking
-    // on top applied it twice. The Quantum pack does it two ways: the female parts use the mesh
-    // node's own frame (C == nodeTransform: the body lay on its back, the head floated off), and
-    // several jackets use their "Cloth" group's (a -90 X group, with the mesh node undoing it:
-    // nodeTransform == I, C == the group's frame - the jacket lay on the floor). So: when C is the
-    // global frame of the mesh node or any node above it, and not the identity, it is folded back
-    // out; every other file (C == I at bind, or a posed import's per-bone delta, which is no node's
-    // frame) bakes as before.
-    //
-    // The correction goes on the offsets, not the bake: those offsets are stored once per bone
-    // NAME for the whole model (first mesh wins, ExtractBoneWeights), and one file can mix both
-    // kinds - the Vivian heads' eyes and teeth have C == I, the skin and lashes C == N - so a
-    // per-mesh "skip the bake" would skin a later mesh with an earlier mesh's offsets. Folding
-    // inverse(C) into this mesh's offsets instead makes C == I for it too, so every mesh bakes
-    // nodeTransform and every bone's stored offset means the same thing.
-    // SkinIgnoresMeshNode: the node's parent frame only (the root's up axis and pivot still apply).
-    const glm::mat4 bake = skinned && m_D->Settings.SkinIgnoresMeshNode && node
-                               ? nodeTransform * glm::inverse(AiToGlm(node->mTransformation))
-                               : nodeTransform;
-    glm::mat4 offsetFix(1.0f);
-    if (skinned) {
-        const aiBone* first = mesh->mBones[0];
-        if (auto g = m_Import->NodeGlobals.find(first->mName.C_Str()); g != m_Import->NodeGlobals.end()) {
-            const glm::mat4 c = m_D->GlobalInverseTransform * g->second * AiToGlm(first->mOffsetMatrix);
-            if (!IsNearlyIdentity(c)) {
-                bool nodeFrame = NearlyEqual(c, nodeTransform);
-                for (const aiNode* a = node ? node->mParent : nullptr; a && !nodeFrame; a = a->mParent)
-                    if (auto ag = m_Import->NodeGlobals.find(a->mName.C_Str()); ag != m_Import->NodeGlobals.end())
-                        nodeFrame = NearlyEqual(c, ag->second);
-                if (nodeFrame) offsetFix = glm::inverse(c);
-            }
-        }
-    }
-    glm::mat3 normalMatrix = NormalMatrix(bake);
+    const glm::mat3 normalMatrix = NormalMatrix(bake);
 
     for (unsigned int i = 0; i < mesh->mNumVertices; ++i) {
         ModelVertex v;
@@ -616,11 +418,8 @@ std::unique_ptr<ModelMesh> Model::ProcessMesh(aiMesh* mesh, const glm::mat4& nod
         v.Tangent = glm::normalize(glm::mat3(bake) * v.Tangent);
 
         vertices[i] = v;
-
-        if (!skinned) {
-            m_D->BoundsMin = glm::min(m_D->BoundsMin, v.Position);
-            m_D->BoundsMax = glm::max(m_D->BoundsMax, v.Position);
-        }
+        m_D->BoundsMin = glm::min(m_D->BoundsMin, v.Position);
+        m_D->BoundsMax = glm::max(m_D->BoundsMax, v.Position);
     }
 
     std::vector<unsigned int> indices;
@@ -642,44 +441,10 @@ std::unique_ptr<ModelMesh> Model::ProcessMesh(aiMesh* mesh, const glm::mat4& nod
         }
     }
 
-    if (m_D->Settings.ImportSkeleton) ExtractBoneWeights(vertices, mesh, offsetFix);
     SimplifyMesh(vertices, indices, m_D->Settings.SimplifyRatio);
 
-    // #98 — bounds, picking, snapping and collider cooking are rebuilt from this CPU copy at
-    // the bind pose (same blend as the vertex shader), so they track whatever `bake` folded
-    // into the GPU vertices above and never drift out of step with what's on screen.
-    std::vector<glm::vec3> posed;
-    if (skinned) {
-        posed.reserve(vertices.size());
-        auto& boxMin = m_D->BoneBoxMin;
-        auto& boxMax = m_D->BoneBoxMax;
-        if (boxMin.empty()) { boxMin.assign(MAX_BONES, glm::vec3(1e30f)); boxMax.assign(MAX_BONES, glm::vec3(-1e30f)); }
-        for (const ModelVertex& v : vertices) {
-            glm::mat4 skin(0.0f);
-            float total = 0.0f;
-            for (int k = 0; k < MAX_BONE_INFLUENCE; ++k) {
-                if (v.BoneIDs[k] < 0) continue;
-                const int b = std::clamp(v.BoneIDs[k], 0, MAX_BONES - 1);
-                skin += m_D->BindPoseBones[b] * v.Weights[k];
-                total += v.Weights[k];
-                // PosedBounds: a skinned vertex is a weighted mean of its bones' moves, so it stays inside the
-                // box of each bone's moved box.
-                boxMin[(size_t)b] = glm::min(boxMin[(size_t)b], v.Position);
-                boxMax[(size_t)b] = glm::max(boxMax[(size_t)b], v.Position);
-            }
-            if (total <= 0.0001f) {
-                skin = glm::mat4(1.0f);
-                m_D->UnweightedMin = glm::min(m_D->UnweightedMin, v.Position);
-                m_D->UnweightedMax = glm::max(m_D->UnweightedMax, v.Position);
-            }
-            const glm::vec3 p = glm::vec3(skin * glm::vec4(v.Position, 1.0f));
-            posed.push_back(p);
-            m_D->BoundsMin = glm::min(m_D->BoundsMin, p);
-            m_D->BoundsMax = glm::max(m_D->BoundsMax, p);
-        }
-    }
-    // MergeByMaterial: a static mesh joins its material's bucket (in file order), made into one mesh after the walk.
-    if (m_D->Settings.MergeByMaterial && !skinned) {
+    // MergeByMaterial: a mesh joins its material's bucket (in file order), made into one mesh after the walk.
+    if (m_D->Settings.MergeByMaterial) {
         auto it = std::find_if(m_Import->MergeBuckets.begin(), m_Import->MergeBuckets.end(),
                                [&](const MergeBucket& b) { return b.MaterialIndex == mesh->mMaterialIndex; });
         if (it == m_Import->MergeBuckets.end()) {
@@ -693,25 +458,22 @@ std::unique_ptr<ModelMesh> Model::ProcessMesh(aiMesh* mesh, const glm::mat4& nod
         for (unsigned int i : indices) it->Indices.push_back(base + i);
         return nullptr;
     }
-    return MakeImportedMesh(std::move(vertices), indices, std::move(posed), skinned, mesh->mMaterialIndex,
-                            mesh->HasVertexColors(0));
+    return MakeImportedMesh(std::move(vertices), indices, mesh->mMaterialIndex, mesh->HasVertexColors(0));
 }
 
 std::unique_ptr<ModelMesh> Model::MakeImportedMesh(std::vector<ModelVertex>&& vertices, const std::vector<unsigned int>& indices,
-                                                   std::vector<glm::vec3>&& posed, bool skinned, unsigned int materialIndex,
-                                                   bool vertexColors) {
-    if (m_Import->Cook) m_Import->Cook->Meshes.push_back({vertices, indices, posed, materialIndex, vertexColors, skinned});
+                                                   unsigned int materialIndex, bool vertexColors) {
+    if (m_Import->Cook) m_Import->Cook->Meshes.push_back({vertices, indices, materialIndex, vertexColors});
     // Deferred (ImportDeferred on a worker): keep the vertices for FinishGpuUploadStep, no GL here.
     auto gpuMesh = m_DeferGpu ? std::make_unique<ModelMesh>(std::move(vertices), indices, true)
                               : std::make_unique<ModelMesh>(vertices, indices);
-    if (skinned) gpuMesh->SetLocalPositions(std::move(posed));
     AssignImportedMaterial(*gpuMesh, materialIndex, vertexColors);
     return gpuMesh;
 }
 
 void Model::FlushMergeBuckets() {
     for (MergeBucket& b : m_Import->MergeBuckets)
-        m_D->Meshes.push_back(MakeImportedMesh(std::move(b.Vertices), b.Indices, {}, false, b.MaterialIndex, b.VertexColors));
+        m_D->Meshes.push_back(MakeImportedMesh(std::move(b.Vertices), b.Indices, b.MaterialIndex, b.VertexColors));
     m_Import->MergeBuckets.clear();
 }
 
@@ -1092,146 +854,4 @@ Material Model::ExtractMaterial(const ModelCache::MaterialSource& source, const 
     else if (mat.RoughnessMap || mat.MetallicRoughnessMap) mat.Roughness = 1.0f;
 
     return mat;
-}
-
-void Model::ExtractBoneWeights(std::vector<ModelVertex>& vertices, aiMesh* mesh, const glm::mat4& offsetFix) {
-    bool overflowWarned = false;
-    // Every influence each vertex has, before the cap (the skin stats).
-    std::vector<unsigned char> count(vertices.size(), 0);
-    std::vector<float> total(vertices.size(), 0.0f), dropped(vertices.size(), 0.0f);
-    for (unsigned int boneIdx = 0; boneIdx < mesh->mNumBones; ++boneIdx) {
-        aiBone* bone = mesh->mBones[boneIdx];
-        std::string boneName = bone->mName.C_Str();
-
-        int boneID;
-        auto it = m_D->BoneInfoMap.find(boneName);
-        if (it == m_D->BoneInfoMap.end()) {
-            // uBones[] is a fixed mat4[MAX_BONES] in the shader; a rig with more unique bones
-            // would index it out of bounds (undefined in GLSL, TDR/black on many drivers).
-            // Drop the extra bone's influences rather than let that reach the GPU (#98).
-            if (m_D->BoneCounter >= MAX_BONES) {
-                if (!overflowWarned) {
-                    Log::Warn("Model '" + m_Path + "' has more than " + std::to_string(MAX_BONES) +
-                              " bones - influences past that are dropped (skinning will be wrong).", LogContext::Asset(m_Path));
-                    overflowWarned = true;
-                }
-                continue;
-            }
-            BoneInfo info{m_D->BoneCounter, AiToGlm(bone->mOffsetMatrix) * offsetFix};
-            m_D->BoneInfoMap[boneName] = info;
-            if (auto g = m_Import->NodeGlobals.find(boneName); g != m_Import->NodeGlobals.end())
-                m_D->BindPoseBones[info.ID] = m_D->GlobalInverseTransform * g->second * info.OffsetMatrix; // #98
-            boneID = m_D->BoneCounter++;
-        } else {
-            boneID = it->second.ID;
-        }
-
-        for (unsigned int w = 0; w < bone->mNumWeights; ++w) {
-            unsigned int vertexId = bone->mWeights[w].mVertexId;
-            float weight = bone->mWeights[w].mWeight;
-            if (vertexId >= vertices.size()) continue;
-
-            ModelVertex& v = vertices[vertexId];
-            if (count[vertexId] < 255) ++count[vertexId];
-            total[vertexId] += weight;
-            int slot = 0;
-            for (; slot < MAX_BONE_INFLUENCE; ++slot)
-                if (v.BoneIDs[slot] < 0) break;
-            if (slot == MAX_BONE_INFLUENCE) {
-                // Already at capacity - a 5th+ influence (common right where a twist bone blends
-                // in) must replace the current SMALLEST kept weight if it outweighs it, not get
-                // silently dropped. Dropping arbitrarily by arrival order can evict the vertex's
-                // dominant bone entirely, skinning it from the wrong bones altogether.
-                int smallest = 0;
-                for (int s = 1; s < MAX_BONE_INFLUENCE; ++s)
-                    if (v.Weights[s] < v.Weights[smallest]) smallest = s;
-                if (weight <= v.Weights[smallest]) { dropped[vertexId] += weight; continue; }
-                dropped[vertexId] += v.Weights[smallest];
-                slot = smallest;
-            }
-            v.BoneIDs[slot] = boneID;
-            v.Weights[slot] = weight;
-        }
-    }
-
-    for (size_t i = 0; i < vertices.size(); ++i) {
-        if (!count[i]) continue;
-        ++m_D->SkinVertices;
-        m_D->SkinMaxInfluences = std::max(m_D->SkinMaxInfluences, (int)count[i]);
-        if (count[i] > MAX_BONE_INFLUENCE) {
-            ++m_D->SkinOverflow;
-            if (total[i] > 1e-6f) m_D->SkinMaxDropped = std::max(m_D->SkinMaxDropped, dropped[i] / total[i]);
-        }
-    }
-
-    // A vertex whose true influence count exceeds MAX_BONE_INFLUENCE only keeps its largest
-    // weights above, leaving them summing below 1 - the vertex shader would skin it as a
-    // shrunken blend toward the origin. Renormalizing keeps it a proper convex combination.
-    for (ModelVertex& v : vertices) {
-        float sum = 0.0f;
-        for (int slot = 0; slot < MAX_BONE_INFLUENCE; ++slot)
-            if (v.BoneIDs[slot] >= 0) sum += v.Weights[slot];
-        if (sum > 0.0001f && std::fabs(sum - 1.0f) > 0.0001f) {
-            for (int slot = 0; slot < MAX_BONE_INFLUENCE; ++slot)
-                if (v.BoneIDs[slot] >= 0) v.Weights[slot] /= sum;
-        }
-    }
-}
-
-void Model::ReadHierarchy(const aiNode* node, int parent) {
-    AnimNode n;
-    n.Name = node->mName.C_Str();
-    n.Parent = parent;
-    n.BindLocal = AiToGlm(node->mTransformation);
-    glm::vec3 skew; glm::vec4 persp;
-    if (!glm::decompose(n.BindLocal, n.BindTRS.S, n.BindTRS.R, n.BindTRS.T, skew, persp)) n.BindTRS = LocalTRS{};
-    n.BindTRS.R = glm::normalize(n.BindTRS.R);
-    if (auto bone = m_D->BoneInfoMap.find(n.Name); bone != m_D->BoneInfoMap.end() && bone->second.ID < MAX_BONES) {
-        n.BoneId = bone->second.ID;
-        n.BoneOffset = bone->second.OffsetMatrix;
-    }
-    const int self = (int)m_D->Nodes.size();
-    m_D->NodeLookup.emplace(n.Name, self);
-    m_D->Nodes.push_back(std::move(n));
-    for (unsigned int i = 0; i < node->mNumChildren; ++i) ReadHierarchy(node->mChildren[i], self);
-}
-
-void Model::ReadAnimations(const aiScene* scene) {
-    for (unsigned int i = 0; i < scene->mNumAnimations; ++i) {
-        aiAnimation* anim = scene->mAnimations[i];
-        AnimationClip clip;
-        clip.Name = anim->mName.length ? anim->mName.C_Str() : ("Animation_" + std::to_string(i));
-        clip.DurationTicks = (float)anim->mDuration;
-        clip.TicksPerSecond = anim->mTicksPerSecond != 0 ? (float)anim->mTicksPerSecond : 25.0f;
-        for (const auto& trim : m_D->Settings.ClipTrims)
-            if (trim.Clip == clip.Name) {
-                clip.StartTicks = std::max(0.0f, trim.StartSeconds * clip.TicksPerSecond);
-                clip.EndTicks = trim.EndSeconds > 0.0f ? trim.EndSeconds * clip.TicksPerSecond : 0.0f;
-            }
-
-        for (unsigned int c = 0; c < anim->mNumChannels; ++c) {
-            aiNodeAnim* channel = anim->mChannels[c];
-            BoneAnimChannel bac;
-            bac.BoneName = channel->mNodeName.C_Str();
-
-            for (unsigned int k = 0; k < channel->mNumPositionKeys; ++k) {
-                bac.Positions.push_back({AiToGlm(channel->mPositionKeys[k].mValue), (float)channel->mPositionKeys[k].mTime});
-            }
-            for (unsigned int k = 0; k < channel->mNumRotationKeys; ++k) {
-                bac.Rotations.push_back({AiToGlm(channel->mRotationKeys[k].mValue), (float)channel->mRotationKeys[k].mTime});
-            }
-            for (unsigned int k = 0; k < channel->mNumScalingKeys; ++k) {
-                bac.Scales.push_back({AiToGlm(channel->mScalingKeys[k].mValue), (float)channel->mScalingKeys[k].mTime});
-            }
-            bac.Finalize();
-            clip.Channels.push_back(std::move(bac));
-        }
-        // #113 — resolve node -> channel once here, not by name per node per frame.
-        // (NodeLookup holds each name's first node, as the old nested scan matched.)
-        clip.NodeChannel.assign(m_D->Nodes.size(), -1);
-        for (int c = 0; c < (int)clip.Channels.size(); ++c)
-            if (const auto it = m_D->NodeLookup.find(clip.Channels[c].BoneName); it != m_D->NodeLookup.end())
-                clip.NodeChannel[it->second] = c;
-        m_D->Animations.push_back(std::move(clip));
-    }
 }

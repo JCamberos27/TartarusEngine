@@ -25,13 +25,12 @@ Mode Read(int shading, const EditorSettings& es) {
     m.PlayDebugOverlay = es.PlayDebugOverlay;
     m.PhysicsDebugDraw = es.PhysicsDebugDrawFlags;
     m.Colliders = es.ShowColliders;
-    m.BodyDebug = es.ShowBodyDebug;
     return m;
 }
 
 bool Lit(const Mode& m) {
     return m.Shading == 0 && !m.PostFxOff &&
-           !m.PlayDebugOverlay && m.PhysicsDebugDraw == 0 && !m.Colliders && !m.BodyDebug;
+           !m.PlayDebugOverlay && m.PhysicsDebugDraw == 0 && !m.Colliders;
 }
 
 std::string Describe(const Mode& m) {
@@ -43,7 +42,6 @@ std::string Describe(const Mode& m) {
     if (m.PlayDebugOverlay) add("play debug overlay");
     if (m.PhysicsDebugDraw) add("physics debug draw");
     if (m.Colliders) add("colliders shown");
-    if (m.BodyDebug) add("body debug");
     return s;
 }
 
@@ -53,7 +51,6 @@ void Apply(int& shading, EditorSettings& es) {
     es.PlayDebugOverlay = false;
     es.PhysicsDebugDrawFlags = 0;
     es.ShowColliders = false;
-    es.ShowBodyDebug = false;
 }
 
 Mode Current(const EditorLayer& editor) { return Read(editor.ShadingModeIndex(), EditorSettings::Get()); }

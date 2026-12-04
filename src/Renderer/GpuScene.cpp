@@ -27,11 +27,6 @@ float AsFloat(std::uint32_t u) {
     std::memcpy(&f, &u, sizeof f);
     return f;
 }
-// A skinned slot's pose (Model::PoseVersion; 0: no bones). Posed slots come with every Sync: a new pose is logged.
-std::uint64_t PoseOf(const SceneSlot& s) {
-    const Model* m = s.Renderable && s.Renderable->ModelRef ? s.Renderable->ModelRef.get() : nullptr;
-    return m && m->HasBones() ? m->PoseVersion() : 0;
-}
 } // namespace
 
 bool GpuScene::Enabled() {
@@ -110,14 +105,12 @@ void GpuScene::Sync(World& world, bool upload) {
     m_XformCpu.resize((std::size_t)m_Count * 2);
     m_BoundsCpu.resize((std::size_t)m_Count * 2);
     m_StateCpu.resize(m_Count); // a view writes the state of every slot it draws before drawing it
-    if (m_LogOn) m_Pose.resize(m_Count, 0);
     SceneSlot s;
     m_Sorted.clear();
     if (changes.Full) {
         for (std::uint32_t i = 0; i < m_Count; ++i) {
             if (!ReadSceneSlot(i, s)) continue;
             WriteSlot(i, s);
-            if (m_LogOn) m_Pose[i] = PoseOf(s);
         }
         if (m_LogOn) LogAll();
         m_Last.Full = true;
@@ -130,11 +123,9 @@ void GpuScene::Sync(World& world, bool upload) {
                 const glm::vec4 before[2] = {m_BoundsCpu[at], m_BoundsCpu[at + 1]};
                 const glm::mat4 xfBefore = m_XformCpu[at];
                 WriteSlot(i, s);
-                const std::uint64_t pose = PoseOf(s);
-                const bool changed = i >= had || pose != m_Pose[i] ||
+                const bool changed = i >= had ||
                                      std::memcmp(&xfBefore, &m_XformCpu[at], sizeof xfBefore) != 0 ||
                                      std::memcmp(before, &m_BoundsCpu[at], sizeof before) != 0;
-                m_Pose[i] = pose;
                 if (changed) LogChange(i, before, i < had, s);
             } else {
                 WriteSlot(i, s);

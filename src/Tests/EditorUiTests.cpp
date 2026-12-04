@@ -179,13 +179,11 @@ struct EditorUiTestAccess {
         e.m_PendingDiskDeleteRefs.clear();
         e.m_OpenDeleteErrorRequested = false;           // Can't Delete
         e.m_DeleteError.clear();
-        e.m_OpenWeaponWizard = false;                   // New First-Person Weapon
         // Then ImGui's popup stack, modals included (Remove parameter?, Custom Resolution and the
         // rest open once and stay up only there).
         if (ImGuiContext* g = ImGui::GetCurrentContext(); g && g->OpenPopupStack.Size > 0) ImGui::ClosePopupToLevel(0, false);
     }
     static void CloseToolWindows(EditorLayer& e) {
-        e.m_ShowAnimator = false;
         e.m_ShowLighting = false; // a Lighting test that failed midway left it over the Hierarchy
         EditorSettings::Get().ShowAssetLibrary = false;
     }
@@ -196,7 +194,6 @@ struct EditorUiTestAccess {
     static bool Dirty(EditorLayer& e) { return e.m_Dirty; }
     static void MarkDirty(EditorLayer& e) { e.m_Dirty = true; }
     static bool& ShowAssets(EditorLayer& e) { return e.m_ShowAssetBrowser; }
-    static bool& ShowAnimator(EditorLayer& e) { return e.m_ShowAnimator; }
     static bool& ShowHistory(EditorLayer& e) { return e.m_ShowHistory; }
     static std::string UndoTop(EditorLayer& e) { return e.m_UndoStack.empty() ? std::string("-") : e.m_UndoStack.back().Label; }
     static void PushUndo(EditorLayer& e, World& w, const char* label) { e.PushUndo(w, label); }
@@ -206,12 +203,11 @@ struct EditorUiTestAccess {
     static const std::vector<KeepAfterPlay::Request>& Keeps(EditorLayer& e) { return e.m_PlayKeep; }
     static bool& InspectorLocked(EditorLayer& e) { return e.m_InspectorLocked; }
     static std::string& CurrentFolder(EditorLayer& e) { return e.m_CurrentAssetFolder; }
-    // The Asset Browser's project index (what lists prefabs, controllers and other unlisted files) is
+    // The Asset Browser's project index (what lists prefabs and other unlisted files) is
     // waiting to rescan or still scanning. With the Drive assets linked it is ~11.6k files.
     static bool AssetIndexBusy(EditorLayer& e) { return !e.m_ProjectAssetIndex.valid || e.m_ProjectAssetIndex.scan.valid(); }
     static void NavigateFolder(EditorLayer& e, const std::string& f) { e.NavigateAssetFolder(f); }
     static std::string SceneKey(EditorLayer& e) { return e.CurrentSceneKey(); }
-    // The motion demo.
     static void Frame(EditorLayer& e, World& w, Camera& cam) { e.FocusOnSelection(w, cam); }
     static void Duplicate(EditorLayer& e, World& w, AssetLibrary& a) { e.DuplicateSelection(w, a, false); }
 };
@@ -1005,8 +1001,6 @@ int LogCount(const std::string& fragment) {
 #include "EditorSmoke/Prefabs.inl"
 #include "EditorSmoke/SaveLoad.inl"
 #include "EditorSmoke/Assets.inl"
-#include "EditorSmoke/Animator.inl"
-#include "EditorSmoke/Particles.inl"
 #include "EditorSmoke/HotReload.inl"
 #include "EditorSmoke/Settings.inl"
 
@@ -1016,7 +1010,7 @@ void RegisterTests() {
         FreshScene(), Wait(2),
         SelectByName("Alpha"), Wait(2),
         SelectByName("Beta"), Wait(2),
-        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/Weapons/AKS74U/AKS74U.controller"); }), Wait(2),
+        Do("select an asset", [](Ctx& c) { X::SelectAsset(c.E, "assets/Architecture/Doors/Materials/M_Door_White.mat"); }), Wait(2),
         Key(ImGuiKey_LeftBracket, ImGuiMod_Ctrl), Wait(2),
         Expect("back to Beta", [](Ctx& c) { return ExpectSelected(c, "Beta"); }),
         Key(ImGuiKey_LeftBracket, ImGuiMod_Ctrl), Wait(2),
@@ -1025,7 +1019,7 @@ void RegisterTests() {
         Key(ImGuiKey_RightBracket, ImGuiMod_Ctrl), Wait(2),
         Expect("forward to the asset", [](Ctx& c) {
             if (X::Selected(c.E) != entt::null) return "an object is selected: " + NameOf(c.W, X::Selected(c.E));
-            return X::AssetKey(c.E) == "assets/Weapons/AKS74U/AKS74U.controller" ? std::string() : "asset key is '" + X::AssetKey(c.E) + "'";
+            return X::AssetKey(c.E) == "assets/Architecture/Doors/Materials/M_Door_White.mat" ? std::string() : "asset key is '" + X::AssetKey(c.E) + "'";
         }),
     });
     Add("history: survives undo (entities rebuilt by the reload)", {
@@ -1157,8 +1151,6 @@ void RegisterTests() {
     RegisterPrefabsTests();
     RegisterSaveLoadTests();
     RegisterAssetsTests();
-    RegisterAnimatorTests();
-    RegisterParticlesTests();
     RegisterHotReloadTests();
     RegisterSettingsTests();
     RegisterScenesTests();

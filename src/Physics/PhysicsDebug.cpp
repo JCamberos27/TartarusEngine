@@ -229,5 +229,4 @@ int CopyDebugLines(float* out, int maxLines) {
 }
 
 void SetQueryRecording(bool on) { g_QueryRecording = on; if (!on) { g_QueryCount = 0; g_QueryHead = 0; } }
-bool GetQueryRecording()        { return g_QueryRecording; }
 } // namespace PhysicsWorld

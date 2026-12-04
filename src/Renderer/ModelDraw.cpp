@@ -1,9 +1,7 @@
 // Model drawing: material binds (fixed and data-driven), per-mesh render state, the draw and depth-only passes.
 
 #include "Model.h"
-#include <chrono>
 #include "DecalSystem.h"
-#include "SkinHideBuffer.h"
 #include "MaterialAsset.h"
 #include "ShaderAsset.h"
 #include "Texture.h"
@@ -56,8 +54,6 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.detailNormalMap = shader.Loc("uDetailNormalMap");
     L.hasGrunge = shader.Loc("uHasGrungeMap");
     L.grungeMap = shader.Loc("uGrungeMap");
-    L.useSkinning = shader.Loc("uUseSkinning");
-    L.skinBase = shader.Loc("uSkinBase");
     L.uvTiling = shader.Loc("uUVTiling");
     L.uvOffset = shader.Loc("uUVOffset");
     L.depthAlbedo = shader.Loc("uAlbedo");
@@ -83,7 +79,6 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.windFlutter = shader.Loc("uWindFlutter");
     L.windHeight = shader.Loc("uWindHeight");
     L.opacity = shader.Loc("uOpacity");
-    L.hideVertBase = shader.Loc("uHideVertBase");
     L.clothInterior = shader.Loc("uClothInterior");
     L.model = shader.Loc("uModel");
     L.normalMatrix = shader.Loc("uNormalMatrix");
@@ -296,30 +291,10 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
 }
 } // namespace
 
-// G5-0: the CPU time a draw call on a skinned model takes (Model::SkinFrameStats::PosedDrawMs), only while
-// --perf-bench counts (Model::SkinStatsEnabled): no clock reads otherwise.
-namespace {
-struct PosedDrawTimer {
-    explicit PosedDrawTimer(bool skinned) : On(skinned && Model::SkinStatsEnabled()) {
-        if (On) Start = std::chrono::steady_clock::now();
-    }
-    ~PosedDrawTimer() {
-        if (On) Model::NotePosedDraw(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count());
-    }
-    bool On;
-    std::chrono::steady_clock::time_point Start;
-};
-} // namespace
-
 void Model::Draw(Shader& shader, const std::vector<std::shared_ptr<MaterialAsset>>& slots) {
-    PosedDrawTimer posedTimer(m_D->BoneCounter > 0);
     SetWindFrame(shader);
-    const bool preSkinned = UploadBoneMatrices(shader);
     const MaterialLocs& locs = CachedMaterialLocs(shader);
-    int skinBase = m_PreSkin.Base; // this sub-mesh's first vertex in the skinned buffer
     for (int i = 0; i < (int)m_D->Meshes.size(); ++i) {
-        if (preSkinned) shader.SetInt(locs.skinBase, skinBase);
-        skinBase += (int)m_D->Meshes[i]->VertexCount();
         bool hasSlot = i < (int)slots.size() && slots[i];
         const Material& mat = hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat;
         if (hasSlot && slots[i]->Shader)
@@ -419,24 +394,17 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
                          const std::vector<std::shared_ptr<MaterialAsset>>& slots,
                          const ProgramSelector& selectProgram, float opacity,
                          const std::function<void(Shader&)>& onProgramBound, MeshPass pass, bool forceDoubleSided,
-                         const VisibleIndexBuffer* visible, int instances) {
-    PosedDrawTimer posedTimer(m_D->BoneCounter > 0);
+                         int instances) {
     const glm::mat4 nrm = glm::mat4(NormalMatrix(xform));
 
     Shader*             lastProg = nullptr;
     const MaterialLocs* locs = nullptr;
-    bool                preSkinned = false; // the same answer for every program: it's the model's pose
     ShaderStateScope stateScope; // #104
 
-    int firstVertex = 0; // this sub-mesh's first vertex in the model (an outfit piece's hide bits, SkinHideBuffer)
     for (int i = 0; i < (int)m_D->Meshes.size(); ++i) {
-        const int meshFirstVertex = firstVertex;
-        firstVertex += (int)m_D->Meshes[i]->VertexCount();
         const bool hasSlot = i < (int)slots.size() && slots[i];
         const bool transparent = hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent;
         if ((pass == MeshPass::Opaque && transparent) || (pass == MeshPass::Transparent && !transparent)) continue;
-        const bool useVisible = visible && i < visible->MeshCount();
-        if (useVisible && !visible->MeshRange(i).Count) continue; // covered entirely
         // A blended surface at Opacity 0 adds nothing (the Quantum heads' eye overlay and saliva) - unless
         // its shader's own state blends or writes depth some other way.
         if (transparent && slots[i]->Opacity <= 0.0f) {
@@ -452,7 +420,6 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
             // the selector only binds a program the first time it applies frame state to it, and
             // glUniform* always targets the currently bound program.
             prog->Bind();
-            preSkinned = UploadBoneMatrices(*prog); // uUseSkinning + bone SSBO (or this frame's skinned vertices)
             locs = &CachedMaterialLocs(*prog);
             prog->SetMat4(locs->model, xform);
             prog->SetMat4(locs->normalMatrix, nrm);
@@ -463,8 +430,6 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
         // (uOpacity is only read when uAlphaBlend == 1; an absent uniform is loc -1).
         // In the transparent pass each submesh uses its own slot's opacity (#112).
         prog->SetFloat(locs->opacity, pass == MeshPass::Transparent ? slots[i]->Opacity : opacity);
-        prog->SetInt(locs->hideVertBase, meshFirstVertex);
-        if (preSkinned) prog->SetInt(locs->skinBase, m_PreSkin.Base + meshFirstVertex);
 
         const Material& mat = hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat;
         if (mat.Foliage) SetWindFrame(*prog); // the main pass's clock and gust, equal to the depth passes'
@@ -475,29 +440,18 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
         // After the bind (which a repeat of the same material skips): back faces lit with a flipped normal.
         prog->SetInt(locs->doubleSided, forceDoubleSided || mat.DoubleSided ? 1 : 0);
         prog->SetInt(locs->clothInterior, forceDoubleSided && !mat.DoubleSided ? 1 : 0); // not hair cards: both sides are hair
-        if (useVisible)
-            m_D->Meshes[i]->DrawIndices(visible->Id(), visible->MeshRange(i).Offset, visible->MeshRange(i).Count, instances);
-        else
-            m_D->Meshes[i]->Draw(instances);
+        m_D->Meshes[i]->Draw(instances);
     }
 }
 
-void Model::DrawDepthOnly(Shader& shader, const std::vector<std::shared_ptr<MaterialAsset>>& slots, int instances,
-                          const VisibleIndexBuffer* visible) {
-    PosedDrawTimer posedTimer(m_D->BoneCounter > 0);
+void Model::DrawDepthOnly(Shader& shader, const std::vector<std::shared_ptr<MaterialAsset>>& slots, int instances) {
     SetWindFrame(shader);
-    const bool preSkinned = UploadBoneMatrices(shader);
     const MaterialLocs& locs = CachedMaterialLocs(shader);
     ShaderStateScope stateScope; // #104 — a Cull Off (double-sided) shader casts from both sides
-    int skinBase = m_PreSkin.Base; // this sub-mesh's first vertex in the skinned buffer
     for (int i = 0; i < (int)m_D->Meshes.size(); ++i) {
-        const int meshSkinBase = skinBase;
-        skinBase += (int)m_D->Meshes[i]->VertexCount();
         bool hasSlot = i < (int)slots.size() && slots[i];
         // Transparent materials don't cast shadows — skip them in the depth-only pass.
         if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) continue;
-        const bool useVisible = visible && i < visible->MeshCount();
-        if (useVisible && !visible->MeshRange(i).Count) continue; // covered entirely
         stateScope.ApplyCullOnly(EffectiveRenderState(slots, i, hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat));
         const Material& mat = hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat;
         // Only cost paid over a pure depth draw: one texture bind + two uniforms, and only for
@@ -525,16 +479,12 @@ void Model::DrawDepthOnly(Shader& shader, const std::vector<std::shared_ptr<Mate
             }
             shader.SetInt(locs.depthAlbedo, 0);
         }
-        if (preSkinned) shader.SetInt(locs.skinBase, meshSkinBase);
-        if (useVisible)
-            m_D->Meshes[i]->DrawIndices(visible->Id(), visible->MeshRange(i).Offset, visible->MeshRange(i).Count, instances);
-        else
-            m_D->Meshes[i]->Draw(instances);
+        m_D->Meshes[i]->Draw(instances);
     }
 }
 
 bool Model::InArena() const {
-    if (HasBones() || m_D->Meshes.empty()) return false;
+    if (m_D->Meshes.empty()) return false;
     for (const auto& m : m_D->Meshes)
         if (!m->ArenaRange().Page) return false;
     return true;
@@ -557,7 +507,6 @@ bool Model::DepthMeshState(int i, const std::vector<std::shared_ptr<MaterialAsse
 
 void Model::BindDepthMesh(Shader& shader, int i, const std::vector<std::shared_ptr<MaterialAsset>>& slots) {
     SetWindFrame(shader);
-    UploadBoneMatrices(shader); // no bones: uUseSkinning 0
     const MaterialLocs& locs = CachedMaterialLocs(shader);
     const bool hasSlot = i < (int)slots.size() && slots[i];
     const Material& mat = hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat;
@@ -596,7 +545,6 @@ std::uint64_t Model::MeshStateKey(int i, const std::vector<std::shared_ptr<Mater
 bool Model::DrawMeshIndirect(Shader& fallback, int i, const std::vector<std::shared_ptr<MaterialAsset>>& slots,
                              const ProgramSelector& selectProgram, const std::function<void(Shader&)>& onProgramBound,
                              bool forceDoubleSided, const void* indirect, int drawCount, DrawPassState* passState) {
-    PosedDrawTimer posedTimer(m_D->BoneCounter > 0);
     const bool hasSlot = i < (int)slots.size() && slots[i];
     if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) return false;
     const ModelMesh& mesh = *m_D->Meshes[i];
@@ -607,11 +555,9 @@ bool Model::DrawMeshIndirect(Shader& fallback, int i, const std::vector<std::sha
     Shader* prog = &fallback;
     if (Shader* p = selectProgram(hasSlot ? slots[i].get() : nullptr)) prog = p;
     prog->Bind();
-    UploadBoneMatrices(*prog);
     const MaterialLocs& locs = CachedMaterialLocs(*prog);
     if (onProgramBound) onProgramBound(*prog);
     prog->SetFloat(locs.opacity, 1.0f);
-    prog->SetInt(locs.hideVertBase, 0);
     if (mat.Foliage) SetWindFrame(*prog);
     if (hasSlot && slots[i]->Shader)
         BindMaterialDataDriven(*prog, *slots[i], *slots[i]->Shader);

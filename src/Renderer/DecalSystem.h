@@ -19,45 +19,8 @@ struct DecalGrading {
     float Wear = 0.0f; // 0..1: peel + buff + chipping
 };
 
-// One decal ready for the GPU, before culling/sorting. Built from a DecalComponent + its asset,
-// or pushed directly by runtime systems (bullet holes, blood).
-struct DecalInstance {
-    glm::mat4 BoxToWorld{1.0f}; // unit box [-0.5,0.5]^3 -> world, +Z out of the surface
-    Decals::GpuDecal Gpu{};     // filled except WorldToBox (derived from BoxToWorld)
-    uint64_t SortKey = 0;       // (SortOrder, entity) packed (SortKeyFor); then SortSeed; ties broken by insertion
-    uint32_t SortSeed = 0;      // the seed (a component's Seed, a runtime decal's Id), all 32 bits
-};
-
-// A decal a runtime system hands in each game frame (DecalSystem::SubmitRuntime): blood stains
-// (BloodRenderer), bullet holes (BulletHoleList), anything not authored as a DecalComponent. Its maps
-// are files like any decal's (often generated ones, GeneratedDecalMaps); the response comes from the
-// caller, usually read from a .decal (DA_Blood, DA_BulletHole).
-struct RuntimeDecal {
-    glm::mat4 BoxToWorld{1.0f};       // unit box -> world: +X the image's right, +Y its top, +Z out of the surface
-    // The maps (absolute paths; Albedo required), held by whoever made them - GeneratedDecalMaps keeps its
-    // sets for the process - and alive at least until the next BeginRuntimeFrame. Sealed (Source::Key) so
-    // the per-frame lookup hashes nothing.
-    const DecalTextureArrays::Source* Maps = nullptr;
-    int Cols = 1, Rows = 1, Frame = 0; // atlas grid in the maps and the cell drawn
-    glm::vec3 Tint{1.0f};
-    float AlbedoOp = 1.0f, NormalOp = 0.0f, RoughnessOp = 0.0f, MetalOp = 0.0f, AOOp = 0.0f;
-    float Roughness = 0.5f, Metal = 0.0f;
-    float AngleFadeStart = 0.25f, AngleFadeEnd = 0.05f; // cosines
-    float EdgeFade = 0.05f;
-    float Fade = 0.0f;                // weathering fade (overall opacity loss)
-    float Wear = 0.0f;                // chips (dried blood flaking)
-    // Reveal (FLAG_REVEAL, needs Maps.Aux): shows where aux >= RevealThreshold, fully from + RevealBand.
-    bool Reveal = false;
-    float RevealThreshold = 0.0f, RevealBand = 0.05f;
-    bool Liquid = false;              // FLAG_LIQUID: a film (blood) that fills the receiver's relief
-    float CoverGain = 1.0f;           // liquids: opacity = albedo alpha x this, after filtering (H1.x; no glow)
-    bool AffectStatic = true, AffectDynamic = true;
-    int SortOrder = 0;
-    uint32_t Id = 0;                  // ties in the sort: a stable per-instance number (submission order otherwise)
-};
-
 // CPU cost counters for the decal path (the before / after of the optimisation pass): Prepare's time and the
-// runtime systems' submit time (blood, bullet holes), summed per frame, and dropouts - a component decal drawn
+// submit time of any runtime system, summed per frame, and dropouts - a component decal drawn
 // in one of the last two Prepares that is in view again but has no resident slot (it would flash off).
 // "[DecalPerf]" lines go to stdout every 600 frames (that window's percentiles) and when the DecalSystem goes (the run's).
 namespace DecalPerf {
@@ -106,18 +69,12 @@ public:
     // Null before it exists or after it's gone.
     static DecalSystem* Current();
 
-    // Per view. Walks DecalComponents (+ the runtime decals), frustum/distance culls, sorts and
+    // Per view. Walks DecalComponents, frustum/distance culls, sorts and
     // uploads. Returns the visible count (also uDecalCount). The first call in a frame also does the
     // frame's bookkeeping.
     // includeGhost: also gather the editor's placement ghost (SetGhost), for the editor's own views.
     int Prepare(World& world, const glm::mat4& viewProj, const glm::vec3& cameraPos,
                 float maxDistance, const DecalGrading& grading, bool includeGhost = false);
-    // Runtime decals, by game frame: BeginRuntimeFrame drops the last frame's (BloodRenderer::BeginFrame
-    // calls it, so leaving Play clears them too), then each system submits what it has. Every view's
-    // Prepare draws the same list until the next BeginRuntimeFrame.
-    void BeginRuntimeFrame();
-    void SubmitRuntime(const RuntimeDecal& d);
-    int RuntimeCount() const { return (int)(m_RuntimeDecals.size() + m_Runtime.size()); }
     // Per-entity reveal on a DecalComponent (a spray-can piece going on): the aux map replaced by `Aux`
     // (a reveal order), FLAG_REVEAL with this threshold / band, glow off. Kept until cleared. While it
     // has one, the piece's own maps are asked for too, so they're in when the reveal is cleared.
@@ -156,27 +113,19 @@ public:
     void BindForShading() const;
     int VisibleCount() const { return m_Visible; }
     const DecalGrading& Grading() const { return m_Grading; }
-    // The last Prepare's nearest visible decal that projects onto dynamic receivers (FLAG_DYNAMIC_RECEIVERS),
-    // metres from the camera to its box (a huge number when there's none): the view-model pass skips its
-    // decal cull when nothing is within the arms' reach.
-    float NearestDynamicReceiverDecal() const { return m_NearestDynamic; }
 
     // Pure helpers (unit-tested).
     static Decals::GpuDecalBounds BoundsFor(const glm::mat4& boxToWorld);
     static glm::mat4 VariationFor(int seed, float rotJitterDeg, float scaleJitter, bool flip);
-    // The draw order every decal list is sorted by (components, the ghost, runtime decals, the per-view merge):
+    // The draw order every decal list is sorted by (components, the ghost, the per-view merge):
     // the key (SortOrder, entity), then the seed, then `seq` (the gather order) - a strict total order, so the same
     // decals draw in the same order every frame.
     static bool DrawOrderLess(std::uint64_t aKey, std::uint32_t aSeed, std::uint32_t aSeq, std::uint64_t bKey,
                               std::uint32_t bSeed, std::uint32_t bSeq);
     // The atlas frame a seed picks when DecalComponent::Frame is -1.
     static int FrameFor(int seed, int frames);
-    // A runtime decal packed against its resident slot (WorldToBox is left to Prepare). `fade` (the
-    // distance fade) scales every channel's opacity, as a component decal's does.
-    static void PackRuntime(const RuntimeDecal& r, const DecalTextureArrays::Slot& slot, Decals::GpuDecal& out,
-                            float fade = 1.0f);
     // (SortOrder, entity) -> the sort key, ascending = drawn first; the seed breaks ties after it
-    // (DecalInstance::SortSeed). Runtime decals use entity 0xFFFFFFFF and their Id as the seed.
+    // (the decal's seed). The editor ghost uses entity 0xFFFFFFFF.
     static uint64_t SortKeyFor(int sortOrder, uint32_t entity);
     // Whether a packed record changes anything: a channel with opacity, a substrate, or a liquid film.
     static bool Contributes(const Decals::GpuDecal& g);
@@ -184,7 +133,6 @@ public:
 private:
     struct AssetEntry;
     struct StaticDecal;
-    struct RuntimeExtra;
     struct VisItem;
 
     std::unique_ptr<DecalTextureArrays> m_Textures;
@@ -208,13 +156,6 @@ private:
     void RefreshStatic(World& world);
     void PackStatic(StaticDecal& s, const DecalTextureArrays::Slot& slot);
 
-    std::vector<DecalInstance> m_Runtime;
-    std::vector<RuntimeDecal> m_RuntimeDecals;
-    std::vector<RuntimeExtra> m_RuntimeExtra;  // per runtime decal: bounds, inverse, key (derived once)
-    std::vector<uint32_t> m_RuntimeOrder;      // m_Runtime then m_RuntimeDecals, in draw order
-    bool m_RuntimeDirty = true;
-    void DeriveRuntime();
-
     std::unordered_map<uint32_t, RevealOverride> m_Reveals;
     std::unique_ptr<DecalComponent> m_Ghost;
     glm::mat4 m_GhostWorld{1.0f};
@@ -224,7 +165,6 @@ private:
     unsigned int m_DecalBuf[kRing] = {}, m_BoundsBuf[kRing] = {};
     int m_Ring = 0;
     int m_Visible = 0;
-    float m_NearestDynamic = 1e30f;
     DecalGrading m_Grading;
     std::uint64_t m_LastFrame = ~0ull; // Time::FrameCount() of the frame's bookkeeping
     void BeginFrame(World& world);

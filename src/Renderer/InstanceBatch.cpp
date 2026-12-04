@@ -231,7 +231,7 @@ void BindStorage(unsigned binding) {
 } // namespace IndirectBuffer
 
 namespace {
-// The depth passes' multi-draw path: every caster of an arena model (unskinned, drawn whole) goes out through the
+// The depth passes' multi-draw path: every caster of an arena model goes out through the
 // instance buffer, a group of copies at a time, and each of its sub-meshes becomes one indirect command in the batch
 // of sub-meshes that bind alike (page, cascades, culling, cutout / sway). `rest` gets the casters it can't take.
 // `sceneSlots`: the copies stage their GPU scene slot (GpuScene.h) instead of their transform - binding 27 holds the
@@ -261,7 +261,7 @@ void BuildDepthIndirect(const std::vector<DepthCaster>& casters, const InstanceG
         bool slotless = false;
         for (std::uint32_t k = 0; sceneSlots && k < grp.Count && !slotless; ++k)
             slotless = casters[groups.Order[grp.First + k]].Slot >= sceneCount;
-        if (lead.Visible || !lead.Ref->InArena() || slotless || lead.Fade != 0.0f) {
+        if (!lead.Ref->InArena() || slotless || lead.Fade != 0.0f) {
             for (std::uint32_t k = 0; k < grp.Count; ++k) rest.push_back(groups.Order[grp.First + k]);
             continue;
         }
@@ -341,8 +341,7 @@ const InstanceGroups& GroupCasters(const std::vector<DepthCaster>& casters, bool
         casters.size(),
         [&](std::uint32_t i) -> std::uint64_t {
             const DepthCaster& c = casters[i];
-            // Skinned models pose per entity, and a partly hidden outfit piece draws its own index list.
-            if (!instancing || c.Visible || c.Ref->HasBones() || c.Fade != 0.0f) return kNoBatch;
+            if (!instancing || c.Fade != 0.0f) return kNoBatch;
             std::uint64_t seed = (std::uint64_t)(std::uintptr_t)c.Ref->ImportId() * 0x9E3779B97F4A7C15ull;
             seed ^= (std::uint64_t)c.TwoSided | ((std::uint64_t)c.LayerFirst << 8) | ((std::uint64_t)c.Layers << 16);
             return HashSlots(*c.Slots, seed);
@@ -402,11 +401,11 @@ int DrawDepthCastersDirect(Shader& shader, const std::vector<DepthCaster>& caste
         if (instanced) {
             shader.SetInt(baseLoc, base[g]);
             shader.SetInt(layersLoc, lead.Layers);
-            lead.Ref->DrawDepthOnly(shader, *lead.Slots, (int)grp.Count * lead.Layers, nullptr);
+            lead.Ref->DrawDepthOnly(shader, *lead.Slots, (int)grp.Count * lead.Layers);
         } else {
             shader.SetMat4(modelLoc, *lead.Xform);
             if (lead.Fade != 0.0f) shader.SetFloat(fadeLoc, lead.Fade);
-            lead.Ref->DrawDepthOnly(shader, *lead.Slots, lead.Layers, lead.Visible);
+            lead.Ref->DrawDepthOnly(shader, *lead.Slots, lead.Layers);
             if (lead.Fade != 0.0f) shader.SetFloat(fadeLoc, 0.0f);
         }
         if (lead.TwoSided) glEnable(GL_CULL_FACE);
@@ -435,7 +434,6 @@ bool DepthCasterCache::Reuse(const std::vector<DepthCaster>& casters, const Epoc
         if (c.Slots)
             for (const auto& m : *c.Slots) h = (h ^ (std::uint64_t)(std::uintptr_t)m.get()) * 0x100000001b3ull;
         e.SlotsHash = h;
-        e.Visible = c.Visible;
         e.Slot = c.Slot;
         e.Run = (c.TwoSided ? 1 : 0) | (c.LayerFirst << 1) | (c.Layers << 8) | ((c.Fade != 0.0f ? 1 : 0) << 20);
     }
@@ -462,7 +460,7 @@ int DrawDepthCasters(Shader& shader, const std::vector<DepthCaster>& casters, in
     if (!instancing || !MultiDrawEnabled()) return DrawDepthCastersDirect(shader, casters, firstLoc);
     const bool sceneSlots = sceneWorld && GpuScene::Get().SyncOnce(*sceneWorld);
 
-    // GPU-driven: the arena models go out as multi-draws; what's left (skinned, partly hidden) draws directly.
+    // GPU-driven: the arena models go out as multi-draws; what's left draws directly.
     // A cache only keeps a slot build: a transform build stages this frame's matrices.
     static DepthIndirectBuild scratch;
     const InstanceGroups* useGroups = nullptr;

@@ -5,7 +5,6 @@
 
 #include "CrashHandler.h"
 #include "Core/Paths.h"
-#include "Game/MotionMatching/MotionBake.h"
 #include "AssetDatabase.h"
 #include "LayerRegistry.h"
 #include "ProjectSettings.h"
@@ -31,11 +30,6 @@ int RunEarlyCliTool(const LaunchOptions& opt, const char* argv0) {
         case LaunchMode::BakeImpostors:
             CrashHandler::SetInteractive(false);
             return BakeImpostors(opt.inputs, opt.outPath, opt.bakeMatch, argv0);
-        // The motion matching bake (CPU only: the takes' clip-only imports, no GL).
-        case LaunchMode::BakeMotion:
-            CrashHandler::SetInteractive(false);
-            EnginePaths::Init(argv0); // ProjectPaths (the .mmconfig's paths) finds project/ from the exe
-            return MotionBake::Run(opt.bakeMotionConfig, opt.bakeMatch, opt.outPath);
         default: return -1;
     }
 }

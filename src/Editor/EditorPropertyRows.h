@@ -7,8 +7,8 @@
 // Changed writes once per edit, not once per frame of a drag.
 //
 //     PropertyRows r(150.0f * uiScale, changed);
-//     if (r.Section(ICON_FA_GUN, "Recoil", "0.28 s, hip x1.3")) {
-//         r.Float("Duration", recoil.Duration, 0.005f, 0.02f, 3.0f, "%.3f s", "Seconds one shot spans.");
+//     if (r.Section(ICON_FA_LIGHTBULB, "Flicker", "0.28 s")) {
+//         r.Float("Duration", flicker.Duration, 0.005f, 0.02f, 3.0f, "%.3f s", "Seconds one flicker spans.");
 //         ...
 //     }
 

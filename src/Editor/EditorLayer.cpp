@@ -12,7 +12,6 @@
 #include "AssetLibrary.h"
 #include "World.h"
 #include "GameModuleBuild.h"
-#include "MotionRebake.h"
 #include "EditorRestart.h"
 #include "Camera.h"
 #include "Model.h"
@@ -530,7 +529,6 @@ void EditorLayer::Shutdown() {
     AssetChangeHooks::Unregister(m_PrefabHook);
     m_ProjectSettingsHook = m_PrefabHook = 0;
     GameModuleBuild::Shutdown();
-    MotionRebake::Shutdown();
     EditorRestart::Shutdown(); // a restart build still running: wait, put the exe name back
     ThumbnailCache::FlushAsync(); // thumbnails rendered just before exit land while Log / paths still exist
 
@@ -1801,7 +1799,7 @@ void EditorLayer::DrawProjectSettingsBody(World& /*world*/) {
         if (ImGui::IsItemHovered())
             EditorUI::SetTooltip("Copies of the same static model with the same materials draw together, one draw\n"
                                  "call per pass instead of one per copy (camera, depth pre-passes and shadows).\n"
-                                 "Skinned, moving, transparent and partly hidden models still draw one by one.");
+                                 "Moving, transparent and partly hidden models still draw one by one.");
         SettingsLabel("Async uploads");
         if (EditorUIPrimitives::Checkbox("##Async uploads", &q.AsyncUploads)) ProjectSettings::Save();
         if (ImGui::IsItemHovered())
@@ -2124,7 +2122,7 @@ void EditorLayer::DrawPhysicsDebugWindow(World& world) {
             ImGui::SameLine();
             ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION);
             if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Not 1x - the game (physics, Player, animators, game module) runs\n"
+                EditorUI::SetTooltip("Not 1x - the game (physics, Player) runs\n"
                                      "faster/slower than real time this session.");
         }
         ImGui::SameLine();
@@ -2372,7 +2370,6 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     m_EditWorldPtr = &world;
     BeginGlobalUndoFrame(world);
     GameModuleBuild::Poll();
-    MotionRebake::Poll();
     EditorRestart::Poll();
 
     FreeRetiredThumbnailTextures(); // last frame's draw lists are rendered by now
@@ -2395,7 +2392,6 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     DrawSettingsWindow(world); // #4 item 3 — merged Preferences + Project Settings
     DrawLightingPanel(world); // #236 R2
     DrawAssetLibraryPanel(world, assets);
-    DrawAnimatorWindow(world); // Animator v2
     DrawPhysicsDebugWindow(world); // #185 debug tooling
     DrawPhysicsHud();             // #185 D
 

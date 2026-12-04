@@ -968,7 +968,7 @@ def strip_skipped(pack, roots, where):
             pack.report['player rigs / cameras left out (the engine has its own)'].append(f'{where}: {o.name}')
             continue
         if 'ParticleSystem' in kinds:
-            pack.report['particle systems left out (rebuild with the engine\'s Particle System)'].append(
+            pack.report['particle systems left out (the engine has none)'].append(
                 f'{where}: {o.name}')
         if 'Animator' in kinds or 'Animation' in kinds:
             pack.report['animated objects (doors and lifts became Openables; the rest stay static)'].append(
@@ -1037,9 +1037,9 @@ def write_scene(conv, path):
     tpl_path = os.path.join(pack.repo, 'tools', 'scenes', 'sandbox_template.json')
     tpl = read_json(tpl_path)
     scene = {k: v for k, v in tpl.items() if k not in ('boxes', 'empties', 'models', '_comment')}
-    keep = [e for e in tpl.get('empties', []) if e['name'] in ('Player Spawn', 'Sun', 'Player Body')]
+    keep = [e for e in tpl.get('empties', []) if e['name'] in ('Player Spawn', 'Sun')]
     ids = {e['id'] for e in keep}
-    for e in tpl.get('empties', []):  # the spawn's subtree (player body, weapons) comes with it
+    for e in tpl.get('empties', []):  # the spawn's subtree comes with it
         if e.get('parentId') in ids and e['id'] not in ids:
             keep.append(e)
             ids.add(e['id'])

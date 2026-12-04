@@ -64,15 +64,10 @@ void EnsureEngineComponents(); // UnitTests.cpp
     } while (0)
 
 // Each area appends its tests to the list; RunUnitTests runs them after the core table.
-void RegisterAnimationTests(UnitTestSupport::TestList& tests); // UnitTests_Animation.cpp
 void RegisterEditorTests(UnitTestSupport::TestList& tests);    // UnitTests_Editor.cpp
-void RegisterRecoilPortTests(UnitTestSupport::TestList& tests);
-void RegisterSwayPortTests(UnitTestSupport::TestList& tests);
 void RegisterEngineTests(UnitTestSupport::TestList& tests);    // UnitTests_Engine.cpp
 void RegisterCharacterMoverTests(UnitTestSupport::TestList& tests); // UnitTests_CharacterMover.cpp
 void RegisterLaunchOptionsTests(UnitTestSupport::TestList& tests); // UnitTests_LaunchOptions.cpp
-void RegisterMotionMatchingTests(UnitTestSupport::TestList& tests); // UnitTests_MotionMatching.cpp
-void RegisterMotionMatchingRuntimeTests(UnitTestSupport::TestList& tests); // UnitTests_MotionMatchingRuntime.cpp
 void RegisterRenderTests(UnitTestSupport::TestList& tests); // UnitTests_Render.cpp
 void RegisterGrassTests(UnitTestSupport::TestList& tests); // UnitTests_Grass.cpp
 void RegisterTerrainTests(UnitTestSupport::TestList& tests); // UnitTests_Terrain.cpp
@@ -80,13 +75,8 @@ void RegisterOpenableTests(UnitTestSupport::TestList& tests); // UnitTests_Opena
 void RegisterLightSwitchTests(UnitTestSupport::TestList& tests); // UnitTests_LightSwitch.cpp
 void RegisterGameplayTests(UnitTestSupport::TestList& tests);
 void RegisterDecalRenderTests(UnitTestSupport::TestList& tests); // UnitTests_DecalRender.cpp
-void RegisterDecalRuntimeTests(UnitTestSupport::TestList& tests); // UnitTests_DecalRuntime.cpp
 void RegisterDecalAssetTests(UnitTestSupport::TestList& tests); // UnitTests_DecalAssets.cpp
 void RegisterGizmoIconTests(UnitTestSupport::TestList& tests); // UnitTests_GizmoIcons.cpp
 void RegisterAssetLibraryTests(UnitTestSupport::TestList& tests); // UnitTests_AssetLibrary.cpp
-void RegisterFirstPersonBodyTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonBody.cpp
-void RegisterFirstPersonBridgeTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonBridge.cpp
-void RegisterOutfitsTests(UnitTestSupport::TestList& tests); // UnitTests_Outfits.cpp
-void RegisterFirstPersonWeaponsTests(UnitTestSupport::TestList& tests); // UnitTests_FirstPersonWeapons.cpp
 void RegisterCoreTests(UnitTestSupport::TestList& tests); // UnitTests_Core.cpp
 void RegisterAssetsTests(UnitTestSupport::TestList& tests); // UnitTests_Assets.cpp

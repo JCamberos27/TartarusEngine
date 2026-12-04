@@ -4,19 +4,11 @@
 #include <glm/glm.hpp>
 
 class AssetLibrary;
-class BulletHoleList;
 class Camera;
-class CombatFx;
-class CombatHud;
 class EditorLayer;
-class FirstPersonBody;
-class FirstPersonPresentation;
 struct Flashlight;
-class FxSprites;
 class GameViewPanel;
 class Player;
-class ShellCasings;
-class WeaponFxRenderer;
 class Window;
 class World;
 
@@ -39,8 +31,6 @@ struct PlayState {
     // #165 - whether Play runs the first-person player (the scene has a First Person Controller). Without one, Play
     // renders through the editor camera's pose at the moment Play started.
     bool UsesPlayer = true;
-    float BaseFov = 58.7f;         // the player's vertical FOV / mouse sensitivity; the
-    float BaseSensitivity = 0.1f;  // weapon's ADS zoom scales both from these each frame
     // The scene's First Person Controller while Playing: it rides the player's feet and yaw, so selecting it (and
     // Shift+F in the Scene view) tracks the player. Play reverts it on Stop.
     entt::entity ControllerEntity = entt::null;
@@ -53,15 +43,9 @@ struct PlayState {
 class PlaySession {
 public:
     PlaySession(PlayState& state, Window& window, World& world, AssetLibrary& assets,
-                EditorLayer& editor, GameViewPanel& gameView, Camera& editorCamera, Player& player, Flashlight& flashlight,
-                FirstPersonPresentation& presentation, FirstPersonBody& body,
-                CombatFx& combatFx, WeaponFxRenderer& weaponFx,
-                FxSprites& fxSprites, BulletHoleList& bulletHoles, ShellCasings& shellCasings)
+                EditorLayer& editor, GameViewPanel& gameView, Camera& editorCamera, Player& player, Flashlight& flashlight)
         : m_State(state), m_Window(window), m_World(world), m_Assets(assets), m_Editor(editor),
-          m_GameView(gameView), m_EditorCamera(editorCamera), m_Player(player), m_Flashlight(flashlight),
-          m_Presentation(presentation), m_Body(body), m_CombatFx(combatFx),
-          m_WeaponFx(weaponFx), m_FxSprites(fxSprites),
-          m_BulletHoles(bulletHoles), m_ShellCasings(shellCasings) {}
+          m_GameView(gameView), m_EditorCamera(editorCamera), m_Player(player), m_Flashlight(flashlight) {}
 
     void Start(); // no-op while playing
     void Stop();  // no-op while stopped
@@ -76,13 +60,6 @@ private:
     Camera& m_EditorCamera;
     Player& m_Player;
     Flashlight& m_Flashlight;
-    FirstPersonPresentation& m_Presentation;
-    FirstPersonBody& m_Body;
-    CombatFx& m_CombatFx;
-    WeaponFxRenderer& m_WeaponFx;
-    FxSprites& m_FxSprites;
-    BulletHoleList& m_BulletHoles;
-    ShellCasings& m_ShellCasings;
 };
 
 // #165 - the scene's First Person Controller (first active one in creation order), if any.

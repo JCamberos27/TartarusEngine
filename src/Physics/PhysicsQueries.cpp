@@ -71,73 +71,6 @@ bool Raycast(const float origin[3], const float dir[3], float maxDistance, Rayca
     RecordQuery(qr);
     return true;
 }
-
-// --- Shape queries (#185 PR 9) ----------------------------------------------------------
-
-bool SphereCast(const float origin[3], const float dir[3], float radius, float maxDistance,
-                RaycastHit& outHit) {
-    outHit = RaycastHit{};
-    if (!g_State || !g_State->scene || radius <= 0.0f || maxDistance <= 0.0f) return false;
-    PxVec3 d(dir[0], dir[1], dir[2]);
-    const float len = d.magnitude();
-    if (len < 1e-8f) return false;
-    d *= (1.0f / len);
-
-    ExcludeActorFilter filter; // the Player is skipped through PolicyRejects
-    PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER);
-    PxSweepBuffer buf;
-    const PxTransform pose(PxVec3(origin[0], origin[1], origin[2]));
-
-    QueryRecord qr; qr.kind = 1; qr.radius = radius;
-    qr.origin = PxVec3(origin[0], origin[1], origin[2]);
-    qr.dir = d; qr.dist = maxDistance;
-
-    if (!g_State->scene->sweep(PxSphereGeometry(radius), pose, d, maxDistance, buf,
-                               PxHitFlag::eDEFAULT, fd, &filter) || !buf.hasBlock) {
-        RecordQuery(qr);
-        return false;
-    }
-    const PxSweepHit& b = buf.block;
-    FillHit(b, outHit);
-    qr.hit = true; qr.dist = b.distance;
-    qr.hitPoint = b.position; qr.hitNormal = b.normal;
-    RecordQuery(qr);
-    return true;
-}
-
-int OverlapSphere(const float center[3], float radius, unsigned* out, int maxEntities) {
-    if (!g_State || !g_State->scene || radius <= 0.0f) return 0;
-    static thread_local std::vector<PxOverlapHit> hits(64);
-    PxOverlapBuffer buf;
-    const PxTransform pose(PxVec3(center[0], center[1], center[2]));
-    for (;;) { // grow until PhysX reports every overlap (it used to stop at 64)
-        buf = PxOverlapBuffer(hits.data(), (PxU32)hits.size());
-        if (!g_State->scene->overlap(PxSphereGeometry(radius), pose, buf)) return 0;
-        if (buf.getNbTouches() >= (PxU32)hits.size() && hits.size() < 4096) { hits.resize(hits.size() * 2); continue; }
-        break;
-    }
-
-    int count = 0;
-    const PxRigidActor* player = PlayerActor();
-    for (PxU32 i = 0; i < buf.getNbTouches(); ++i) {
-        const PxOverlapHit& h = buf.getTouch(i);
-        if (h.shape && (h.shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)) continue; // solids only
-        if (!h.actor || h.actor == player) continue;
-        const unsigned id = UserDataToEntity(h.actor->userData);
-        bool dup = false;
-        for (int k = 0; k < count; ++k) if (out && k < maxEntities && out[k] == id) { dup = true; break; }
-        if (dup) continue;
-        if (out && count < maxEntities) out[count] = id;
-        ++count;
-    }
-    if (g_QueryRecording) {
-        QueryRecord qr; qr.kind = 2; qr.radius = radius;
-        qr.origin = PxVec3(center[0], center[1], center[2]);
-        qr.hit = count > 0;
-        RecordQuery(qr);
-    }
-    return count;
-}
 } // namespace PhysicsWorld
 
 namespace PhysicsWorld {
@@ -153,16 +86,9 @@ struct LayerQueryFilter : PxQueryFilterCallback {
     PxU32 mask = 0xFFFFFFFFu;
     bool triggers = true;
     bool touchMode = false;
-    bool skipSimulated = false; // ignore simulated (non-kinematic) dynamic bodies
-    bool skipStartInside = false; // ignore a shape the ray starts inside (PhysX reports it at distance 0, normal -dir)
     PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor,
                                    PxHitFlags&) override {
         if (PolicyRejects(actor)) return PxQueryHitType::eNONE;
-        if (skipSimulated && actor) {
-            if (const PxRigidDynamic* dyn = actor->is<PxRigidDynamic>();
-                dyn && !(dyn->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC))
-                return PxQueryHitType::eNONE;
-        }
         if (shape) {
             if (!triggers && (shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)) return PxQueryHitType::eNONE;
             const PxU32 layerBit = shape->getSimulationFilterData().word0;
@@ -170,9 +96,8 @@ struct LayerQueryFilter : PxQueryFilterCallback {
         }
         return touchMode ? PxQueryHitType::eTOUCH : PxQueryHitType::eBLOCK;
     }
-    PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit& hit, const PxShape*,
+    PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit&, const PxShape*,
                                     const PxRigidActor*) override {
-        if (skipStartInside && static_cast<const PxLocationHit&>(hit).hadInitialOverlap()) return PxQueryHitType::eNONE;
         return touchMode ? PxQueryHitType::eTOUCH : PxQueryHitType::eBLOCK;
     }
 };
@@ -206,12 +131,11 @@ PxQuat ToQuat(const float rotation[4]) {
 namespace PhysicsWorld {
 namespace {
 bool SweepFiltered(const PxGeometry& geom, const PxTransform& pose, const float dir[3], float maxDistance,
-                   const QueryFilter& f, RaycastHit& outHit, bool skipSimulated = false) {
+                   const QueryFilter& f, RaycastHit& outHit) {
     outHit = RaycastHit{};
     PxVec3 d;
     if (!g_State || !g_State->scene || maxDistance <= 0.0f || !NormalizedDir(dir, d)) return false;
     LayerQueryFilter lf = MakeFilter(f);
-    lf.skipSimulated = skipSimulated;
     PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER);
     PxSweepBuffer buf;
     if (!g_State->scene->sweep(geom, pose, d, maxDistance, buf, PxHitFlag::eDEFAULT, fd, &lf) || !buf.hasBlock)
@@ -273,24 +197,6 @@ bool RaycastFiltered(const float origin[3], const float dir[3], float maxDistanc
     return true;
 }
 
-bool RaycastSolid(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f,
-                  RaycastHit& outHit, bool fromOutside) {
-    outHit = RaycastHit{};
-    PxVec3 d;
-    if (!g_State || !g_State->scene || maxDistance <= 0.0f || !NormalizedDir(dir, d)) return false;
-    LayerQueryFilter lf = MakeFilter(f);
-    lf.skipSimulated = true;
-    lf.skipStartInside = fromOutside;
-    PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER |
-                         (fromOutside ? PxQueryFlags(PxQueryFlag::ePOSTFILTER) : PxQueryFlags()));
-    PxRaycastBuffer buf;
-    if (!g_State->scene->raycast(PxVec3(origin[0], origin[1], origin[2]), d, maxDistance, buf, PxHitFlag::eDEFAULT, fd, &lf) ||
-        !buf.hasBlock)
-        return false;
-    FillHit(buf.block, outHit);
-    return true;
-}
-
 int RaycastAll(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f,
                RaycastHit* out, int maxHits) {
     PxVec3 d;
@@ -319,22 +225,6 @@ int RaycastAll(const float origin[3], const float dir[3], float maxDistance, con
     return (int)n;
 }
 
-bool SphereCastFiltered(const float origin[3], const float dir[3], float radius, float maxDistance,
-                        const QueryFilter& f, RaycastHit& outHit) {
-    outHit = RaycastHit{};
-    if (radius <= 0.0f) return false;
-    return SweepFiltered(PxSphereGeometry(radius), PxTransform(PxVec3(origin[0], origin[1], origin[2])),
-                         dir, maxDistance, f, outHit);
-}
-
-bool SphereCastSolid(const float origin[3], const float dir[3], float radius, float maxDistance,
-                     const QueryFilter& f, RaycastHit& outHit) {
-    outHit = RaycastHit{};
-    if (radius <= 0.0f) return false;
-    return SweepFiltered(PxSphereGeometry(radius), PxTransform(PxVec3(origin[0], origin[1], origin[2])),
-                         dir, maxDistance, f, outHit, /*skipSimulated=*/true);
-}
-
 bool BoxCast(const float center[3], const float halfExtents[3], const float rotation[4], const float dir[3],
              float maxDistance, const QueryFilter& f, RaycastHit& outHit) {
     outHit = RaycastHit{};
@@ -350,7 +240,7 @@ bool CapsuleCast(const float point1[3], const float point2[3], float radius, con
     const PxVec3 a(point1[0], point1[1], point1[2]), b(point2[0], point2[1], point2[2]);
     PxVec3 axis = b - a;
     const float len = axis.magnitude();
-    if (len < 1e-5f) return SphereCastFiltered(point1, dir, radius, maxDistance, f, outHit); // degenerate
+    if (len < 1e-5f) return SweepFiltered(PxSphereGeometry(radius), PxTransform(a), dir, maxDistance, f, outHit); // degenerate
     axis *= 1.0f / len;
     // PhysX capsules lie along local +X: rotate X onto the segment.
     const PxVec3 x(1.0f, 0.0f, 0.0f);
@@ -359,12 +249,6 @@ bool CapsuleCast(const float point1[3], const float point2[3], float radius, con
     PxQuat q = w < 1e-6f ? PxQuat(PxPi, PxVec3(0.0f, 1.0f, 0.0f)) : PxQuat(c.x, c.y, c.z, w).getNormalized();
     return SweepFiltered(PxCapsuleGeometry(radius, len * 0.5f), PxTransform((a + b) * 0.5f, q),
                          dir, maxDistance, f, outHit);
-}
-
-int OverlapSphereFiltered(const float center[3], float radius, const QueryFilter& f, unsigned* out, int maxEntities) {
-    if (radius <= 0.0f) return 0;
-    return OverlapFiltered(PxSphereGeometry(radius), PxTransform(PxVec3(center[0], center[1], center[2])),
-                           f, out, maxEntities);
 }
 
 int OverlapBox(const float center[3], const float halfExtents[3], const float rotation[4], const QueryFilter& f,
@@ -376,80 +260,4 @@ int OverlapBox(const float center[3], const float halfExtents[3], const float ro
 
 } // namespace PhysicsWorld
 
-namespace PhysicsWorld {
-namespace {
-// PhysX combines two materials' values with the higher-priority of their two combine modes
-// (eAVERAGE < eMIN < eMULTIPLY < eMAX).
-float CombineMaterialValue(float a, float b, PxCombineMode::Enum ma, PxCombineMode::Enum mb) {
-    switch (std::max(ma, mb)) {
-        case PxCombineMode::eMIN:      return std::min(a, b);
-        case PxCombineMode::eMULTIPLY: return a * b;
-        case PxCombineMode::eMAX:      return std::max(a, b);
-        default:                       return 0.5f * (a + b);
-    }
-}
 
-struct IgnoreSelfFilter : PxQueryFilterCallback {
-    const PxRigidActor* self = nullptr;
-    const PxRigidActor* player = nullptr;
-    PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor,
-                                   PxHitFlags&) override {
-        if (actor == self || actor == player) return PxQueryHitType::eNONE;
-        if (shape && (shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)) return PxQueryHitType::eNONE;
-        return PxQueryHitType::eBLOCK;
-    }
-    PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit&, const PxShape*, const PxRigidActor*) override {
-        return PxQueryHitType::eBLOCK;
-    }
-};
-} // namespace
-} // namespace PhysicsWorld
-
-namespace PhysicsWorld {
-bool SweepBody(unsigned entity, const float from[3], const float dir[3], float distance, RaycastHit& outHit,
-               float& outBounciness, float& outFriction) {
-    outHit = RaycastHit{};
-    if (!g_State || !g_State->scene || distance <= 0.0f) return false;
-    PxRigidDynamic* b = DynamicFor(entity);
-    PxShape* shape = nullptr;
-    if (!b || b->getNbShapes() < 1 || b->getShapes(&shape, 1) != 1 || !shape) return false;
-    PxVec3 d(dir[0], dir[1], dir[2]);
-    if (d.magnitudeSquared() < 1e-12f) return false;
-    d.normalize();
-
-    const PxTransform actorPose(PxVec3(from[0], from[1], from[2]), b->getGlobalPose().q);
-    const PxTransform shapePose = actorPose * shape->getLocalPose();
-    IgnoreSelfFilter filter;
-    filter.self = b;
-    filter.player = PlayerActor();
-    PxQueryFilterData fd;
-    fd.flags = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER;
-    PxSweepBuffer buf;
-    // Assume no initial overlap: the body starts where it's held, possibly touching something.
-    const PxHitFlags hitFlags = PxHitFlag::eDEFAULT | PxHitFlag::eASSUME_NO_INITIAL_OVERLAP;
-    if (!g_State->scene->sweep(shape->getGeometry(), shapePose, d, distance, buf, hitFlags, fd, &filter) ||
-        !buf.hasBlock)
-        return false;
-    const PxSweepHit& h = buf.block;
-    outHit.Hit = true;
-    outHit.Distance = h.distance;
-    outHit.Point[0] = h.position.x; outHit.Point[1] = h.position.y; outHit.Point[2] = h.position.z;
-    outHit.Normal[0] = h.normal.x;  outHit.Normal[1] = h.normal.y;  outHit.Normal[2] = h.normal.z;
-    outHit.Entity = h.actor ? UserDataToEntity(h.actor->userData) : 0xFFFFFFFFu;
-
-    PxMaterial* ma = nullptr;
-    PxMaterial* mb = nullptr;
-    shape->getMaterials(&ma, 1);
-    if (h.shape) h.shape->getMaterials(&mb, 1);
-    if (ma && mb) {
-        outBounciness = CombineMaterialValue(ma->getRestitution(), mb->getRestitution(),
-                                             ma->getRestitutionCombineMode(), mb->getRestitutionCombineMode());
-        outFriction = CombineMaterialValue(ma->getDynamicFriction(), mb->getDynamicFriction(),
-                                           ma->getFrictionCombineMode(), mb->getFrictionCombineMode());
-    } else {
-        outBounciness = 0.0f;
-        outFriction = 0.6f;
-    }
-    return true;
-}
-} // namespace PhysicsWorld

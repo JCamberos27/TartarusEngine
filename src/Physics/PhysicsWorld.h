@@ -1,6 +1,5 @@
 #pragma once
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -11,20 +10,17 @@
 // Play-mode Player sweeps through it. PR 4 added dynamic bodies (RigidbodyComponent -> PxRigidDynamic, with
 // pose write-back). PR 5 adds trigger dispatch: a collider with Is Trigger set reports
 // enter/stay/exit for anything overlapping it (Step() collects them from PhysX's onTrigger
-// plus a capsule overlap for the Player), surfaced through GameModuleHostAPI. Edit mode is
+// plus a capsule overlap for the Player). Edit mode is
 // still untouched; Play -> Stop restores the authored scene from its JSON snapshot as always.
 //
 // This header deliberately pulls in NO PhysX headers. Every PhysX type lives behind the pimpl
 // (PhysicsInternal.h and the Physics*.cpp files that include it) so the SDK's include surface (and its /MD,
 // exception, and alignment requirements) stays confined to those translation units. All PhysX-touching code is
-// host-only (TartarusEngine.exe) — never the reloadable TartarusGame / TartarusEditor DLLs.
+// host-only (TartarusEngine.exe), never the reloadable TartarusEditor DLL.
 
 class World;
-struct RaycastHit;   // GameModuleAPI.h — POD, shared with the gameplay-module ABI
-struct QueryFilter;  // GameModuleAPI.h (#170)
-struct TriggerEvent; // GameModuleAPI.h — POD, shared with the gameplay-module ABI
-struct ContactEvent; // GameModuleAPI.h — POD, shared with the gameplay-module ABI
-struct BodyState;    // GameModuleAPI.h — POD, shared with the gameplay-module ABI
+struct RaycastHit;   // PhysicsTypes.h
+struct QueryFilter;  // PhysicsTypes.h (#170)
 
 namespace PhysicsWorld {
 
@@ -59,13 +55,11 @@ int RefreshPhysicMaterial(const World& world, const std::string& absPath);
 // accumulated into fixed Time::FixedDeltaTime() sub-steps (at most 4 per call, so a long hitch
 // doesn't spiral). Before stepping, kinematic bodies are pushed from `world`'s
 // TransformComponents; after, dynamic bodies' simulated poses are written back into them.
-// `onFixedStep` (optional) runs before every sub-step with the fixed step length - the
-// game module's FixedUpdate (#144). No-op when the world isn't active.
-void Step(float dt, World& world, const std::function<void(float fixedDt)>& onFixedStep = {});
+void Step(float dt, World& world);
 
 // Closest hit of the ray `origin` + t*`dir` (dir need not be normalised) within `maxDistance`.
 // Returns true and fills `outHit` on a hit; false (with `outHit` left at defaults) on a miss
-// or when no world is active. Backs GameModuleHostAPI::Raycast.
+// or when no world is active.
 bool Raycast(const float origin[3], const float dir[3], float maxDistance, RaycastHit& outHit);
 
 // --- Player character (#185 PR 3) ---------------------------------------------------
@@ -115,60 +109,23 @@ bool CharacterFitsAt(float cylinderHalfHeight);
 int BoxOverlapsCharacters(const float centre[3], const float halfExtents[3], const float rotation[4]);
 
 // --- Triggers (#185 PR 5) --------------------------------------------------------------
-// Step() rebuilds this frame's enter/stay/exit list from PhysX's onTrigger callback (dynamic
-// and kinematic bodies) plus a capsule overlap for the Player. Backs
-// GameModuleHostAPI::GetTriggerEvents.
-
-// Copy up to `maxEvents` of this frame's transitions into `out`; return the total count.
-int GetTriggerEvents(TriggerEvent* out, int maxEvents);
-
 // True while something is inside the given trigger entity's volume — for the editor gizmo.
 bool IsTriggerOccupied(unsigned triggerEntity);
 
-// --- Forces & read-back (#185 PR 7) ---------------------------------------------------
-// `mode` is a GameModuleAPI ForceMode. All no-ops on an unknown / non-dynamic / kinematic
-// entity or outside Play.
-void AddForce(unsigned entity, const float force[3], unsigned mode);
-void AddTorque(unsigned entity, const float torque[3], unsigned mode);
-void AddForceAtPosition(unsigned entity, const float force[3], const float worldPos[3], unsigned mode);
+// --- Forces (#185 PR 7) ----------------------------------------------------------------
+// An impulse to every dynamic body within `radius` of `center`, scaled by distance (Play's G key).
 void AddExplosionForce(const float center[3], float radius, float strength, float upwardBias);
-void SetLinearVelocity(unsigned entity, const float v[3]);
 
-// Fills `out`; returns false (out.Valid == false) for anything but a live dynamic body.
-bool GetBodyState(unsigned entity, BodyState& out);
-
-// This frame's solid-contact transitions; same copy/return convention as GetTriggerEvents.
-int GetContactEvents(ContactEvent* out, int maxEvents);
-
-// --- Shape queries (#185 PR 9) --------------------------------------------------------
-bool SphereCast(const float origin[3], const float dir[3], float radius, float maxDistance,
-                RaycastHit& outHit);
-int  OverlapSphere(const float center[3], float radius, unsigned* out, int maxEntities);
-
-// #170 - layer-masked / trigger-aware versions and the remaining Unity shapes. See
-// GameModuleHostAPI for the parameter conventions (rotation = quaternion xyzw, null = identity).
+// --- Shape queries (#170) ------------------------------------------------------------
+// Layer-masked / trigger-aware (QueryFilter). Rotations are quaternions xyzw, null = identity.
 bool RaycastFiltered(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f,
                      RaycastHit& outHit);
 int  RaycastAll(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f,
                 RaycastHit* out, int maxHits);
-bool SphereCastFiltered(const float origin[3], const float dir[3], float radius, float maxDistance,
-                        const QueryFilter& f, RaycastHit& outHit);
-// RaycastFiltered that only hits the solid world (statics and kinematic bodies), not simulated props:
-// for the foot IK's ground probe, so a rolling ball is not ground. Engine-side only.
-// fromOutside: a shape the ray starts inside isn't hit (PhysX would report it at distance 0, facing back along the ray);
-// the ray goes on to the first surface it enters - for probes that must find a face, not the solid they begin in.
-bool RaycastSolid(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f, RaycastHit& outHit,
-                  bool fromOutside = false);
-// SphereCastFiltered that only hits the solid world: statics and kinematic bodies (doors,
-// platforms), not simulated props - for the weapon's wall and corner probes, so a rolling ball
-// isn't cover. Engine-side only (not in the gameplay-module API).
-bool SphereCastSolid(const float origin[3], const float dir[3], float radius, float maxDistance,
-                     const QueryFilter& f, RaycastHit& outHit);
 bool BoxCast(const float center[3], const float halfExtents[3], const float rotation[4], const float dir[3],
              float maxDistance, const QueryFilter& f, RaycastHit& outHit);
 bool CapsuleCast(const float point1[3], const float point2[3], float radius, const float dir[3],
                  float maxDistance, const QueryFilter& f, RaycastHit& outHit);
-int  OverlapSphereFiltered(const float center[3], float radius, const QueryFilter& f, unsigned* out, int maxEntities);
 int  OverlapBox(const float center[3], const float halfExtents[3], const float rotation[4], const QueryFilter& f,
                 unsigned* out, int maxEntities);
 
@@ -181,7 +138,7 @@ float PlatformYawDelta();
 // --- Debug tooling (#185) ==========================================================
 // A small, general-use visual debugger: shape wireframes, contacts/impacts, raycasts, and
 // velocity arrows in the Scene viewport, plus a slow-mo control. Everything here is a no-op /
-// empty result when no world is active. None of it touches the game-module ABI.
+// empty result when no world is active.
 
 struct PhysicsDebugStats {
     bool  Active = false;
@@ -226,7 +183,6 @@ void  StepOneSubstep(World& world);     // run exactly one fixed substep regardl
 // --- Query recorder ---------------------------------------------------------------
 // Enabled automatically whenever the Raycasts channel is on. Keeps the last 64 queries.
 void SetQueryRecording(bool on);
-bool GetQueryRecording();
 
 // --- Live editing while playing ------------------------------------------------------
 // Teleport a live actor to a world-space pose — lets the editor transform gizmo move a
@@ -235,23 +191,5 @@ bool GetQueryRecording();
 // Static: setGlobalPose. No-op outside Play or for an unknown entity.
 // Rotation is a normalized quaternion in x,y,z,w order.
 void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXYZW[4], bool zeroVelocity);
-
-// World position of the PhysX actor built for `entity` (dynamic, kinematic or static, triggers
-// included). False outside Play or for an entity without one.
-bool GetActorPosition(unsigned entity, float out[3]);
-// World rotation (quaternion xyzw) of the same actor; false outside Play / unknown entity.
-bool GetActorRotation(unsigned entity, float outXYZW[4]);
-// A dynamic body's linear damping (0 when it has none / isn't dynamic) - for throw prediction.
-float GetLinearDamping(unsigned entity);
-// Sweeps `entity`'s own collision shape (at its current rotation) from `from` along `dir` for
-// `distance`, ignoring the body itself, triggers and the Player. On a hit, fills outHit (Point,
-// Normal, Distance = how far the body's origin travelled) and the bounciness / dynamic friction
-// PhysX would use for that contact (both materials combined by their combine modes). For the
-// gravity gun's throw prediction.
-bool SweepBody(unsigned entity, const float from[3], const float dir[3], float distance, RaycastHit& outHit,
-               float& outBounciness, float& outFriction);
-// The bounding radius of `entity`'s collision shape about its origin (0 if unknown).
-float BodyRadius(unsigned entity);
-
 
 } // namespace PhysicsWorld

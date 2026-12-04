@@ -32,7 +32,7 @@ void Run(fs::path exe) {
     bool ok = false;
     const std::string fake = FakeBuild();
     if (fake.empty()) {
-        ok = GameModuleBuild::RunCMakeBuild(L"TartarusEngine TartarusGame TartarusEditor",
+        ok = GameModuleBuild::RunCMakeBuild(L"TartarusEngine TartarusEditor",
                                             GameModuleBuild::BinaryRoot() / "TartarusRestart.build.log", log);
     } else {
         ok = fake == "ok";

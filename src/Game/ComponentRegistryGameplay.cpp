@@ -12,122 +12,10 @@
 
 namespace ComponentRegistry {
 
-// Weapons and their attachments, light flicker / circuits / switches, openables.
+// Light flicker / circuits / switches, openables, the first-person controller.
 void RegisterGameplayComponents() {
     using T = ReflectFieldType;
 
-    Register<WeaponDefinitionComponent>({
-        "Weapon Definition", ICON_FA_CROSSHAIRS, "What this weapon prefab is: its animation set (rigs, animation, recoil and camera profiles), its gameplay\n"
-        "numbers and damage, and its muzzle light and smoke. Save prefab changes before starting Play.", "Gameplay",
-        {
-            {"Description", T::String, TARTARUS_REFLECT_FIELD(WeaponDefinitionComponent, Description)},
-            {"Animation Set", T::String, TARTARUS_REFLECT_FIELD(WeaponDefinitionComponent, AnimationSet), 0.0f, "Animation, gameplay, recoil and camera profiles for this weapon (.fpsanim)."},
-        }
-    });
-        { ReflectField f{"Muzzle Enabled",T::Bool,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.Enabled; },0.0f,"Enable this weapon's visual muzzle effects.",0.0f,0.0f}; f.Group="Overview"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flash Time",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlashTime; },0.001f,"Light duration in seconds.",0.001f,1.0f}; f.Group="Muzzle Light"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Light Intensity",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.LightIntensity; },0.1f,"Peak intensity before the player's scale.",0.0f,1000.0f}; f.Group="Muzzle Light"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Player Flash Scale",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.PlayerFlashScale; },0.01f,"Light multiplier for the player's own weapon.",0.0f,2.0f}; f.Group="Muzzle Light"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Light Range",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.LightRange; },0.1f,"Metres illuminated by the flash.",0.0f,100.0f}; f.Group="Muzzle Light"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Light Color",T::Color,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.LightColor; },0.0f,"Flash light tint.",0.0f,0.0f}; f.Group="Muzzle Light"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Texture",T::AssetRef,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameTexture; },0.0f,"Packed muzzle-flame mask texture.",0.0f,0.0f}; f.Group="Flame"; f.AssetKind=ReflectAssetKind::Texture; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Glow",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameGlow; },1.0f,"HDR flame emission.",0.0f,1000.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Scale",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameScale; },0.01f,"Flame length and width multiplier.",0.0f,10.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Color",T::Color,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameColor; },0.0f,"Flame emission tint.",0.0f,0.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Lifetime Min",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameLifetimeMin; },0.001f,"Seconds, sampled per shot.",0.0f,5.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Lifetime Max",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameLifetimeMax; },0.001f,"Seconds, sampled per shot.",0.0f,5.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Length Min",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameLengthMin; },0.001f,"Metres before Flame Scale.",0.0f,10.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Length Max",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameLengthMax; },0.001f,"Metres before Flame Scale.",0.0f,10.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Width Min",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameWidthMin; },0.001f,"Metres before Flame Scale.",0.0f,10.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flame Width Max",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlameWidthMax; },0.001f,"Metres before Flame Scale.",0.0f,10.0f}; f.Group="Flame"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Muzzle Style",T::Int,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.MuzzleStyle; },1.0f,"0: flame only. 1: layered flash, glow and smoke.",0.0f,1.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flash Sprite",T::String,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlashSprite; },0.0f,"Imported FX entry name, e.g. muzzle_star or muzzle_burst.",0.0f,0.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flash Lifetime",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlashLifetime; },0.001f,"Flash sprite lifetime in seconds.",0.001f,5.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flash Size Min",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlashSizeMin; },0.01f,"Minimum flash diameter in metres.",0.0f,10.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flash Size Max",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlashSizeMax; },0.01f,"Maximum flash diameter in metres.",0.0f,10.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Flash Intensity",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.FlashIntensity; },0.1f,"HDR flash sprite brightness.",0.0f,1000.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Side Jets",T::Bool,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.SideJets; },0.0f,"Emit the barrel's side jets.",0.0f,0.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Core Glow",T::Bool,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.CoreGlow; },0.0f,"Emit the muzzle core glow.",0.0f,0.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Spark Count",T::Int,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.SparkCount; },1.0f,"World-view sparks per shot.",0.0f,128.0f}; f.Group="Flash"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Smoke",T::Bool,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.Smoke; },0.0f,"Emit smoke and gas puffs.",0.0f,0.0f}; f.Group="Smoke"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Afterfire Smoke",T::Bool,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.AfterfireSmoke; },0.0f,"Emit the lingering barrel wisp.",0.0f,0.0f}; f.Group="Smoke"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Smoke Scale",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.SmokeScale; },0.01f,"Smoke size multiplier.",0.0f,10.0f}; f.Group="Smoke"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Smoke Lifetime Min",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.SmokeLifetimeMin; },0.01f,"Minimum smoke lifetime in seconds.",0.01f,30.0f}; f.Group="Smoke"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Smoke Lifetime Max",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.SmokeLifetimeMax; },0.01f,"Maximum smoke lifetime in seconds.",0.01f,30.0f}; f.Group="Smoke"; Storage().back().Meta.Fields.push_back(f); }
-        { ReflectField f{"Smoke Alpha",T::Float,[](void* p)->void* { return &static_cast<WeaponDefinitionComponent*>(p)->Muzzle.SmokeAlpha; },0.01f,"Gas puff opacity.",0.0f,1.0f}; f.Group="Smoke"; Storage().back().Meta.Fields.push_back(f); }
-
-    {
-        // Gameplay and Damage: FirstPersonWeaponGameplay, read by the first-person weapon and the soldiers' guns.
-#define WEAPON_GAMEPLAY(Member) [](void* p) -> void* { return &static_cast<WeaponDefinitionComponent*>(p)->Gameplay.Member; }
-        auto add = [](ReflectField f, const char* group) { f.Group = group; Storage().back().Meta.Fields.push_back(f); };
-        add({"Magazine", T::Int, WEAPON_GAMEPLAY(Magazine), 1.0f, "Rounds in a full magazine.", 1.0f, 10000.0f}, "Gameplay");
-        add({"Caliber", T::String, WEAPON_GAMEPLAY(Caliber), 0.0f, "The cartridge it takes, e.g. 5.45x39. An ammo box refills only the guns that take its caliber."}, "Gameplay");
-        add({"Rounds Per Minute", T::Float, WEAPON_GAMEPLAY(RoundsPerMinute), 1.0f, "Full-auto cadence.", 1.0f, 100000.0f}, "Gameplay");
-        add({"Allow Full Auto", T::Bool, WEAPON_GAMEPLAY(AllowFullAuto), 0.0f, "Off: a semi-only weapon (B does nothing)."}, "Gameplay");
-        add({"Burst Rounds", T::Int, WEAPON_GAMEPLAY(BurstRounds), 1.0f, "Above 1: a semi trigger fires this many rounds; letting go interrupts it.", 0.0f, 32.0f}, "Gameplay");
-        add({"Reload Hold Seconds", T::Float, WEAPON_GAMEPLAY(ReloadHoldSeconds), 0.01f, "R held this long checks the magazine instead of reloading.", 0.01f, 10.0f}, "Gameplay");
-        add({"Regrip Min", T::Float, WEAPON_GAMEPLAY(RegripMin), 0.1f, "Seconds of settled Idle before a Fidget (shortest).", 0.0f, 600.0f}, "Gameplay");
-        add({"Regrip Max", T::Float, WEAPON_GAMEPLAY(RegripMax), 0.1f, "Seconds of settled Idle before a Fidget (longest).", 0.0f, 600.0f}, "Gameplay");
-        add({"Impact Impulse", T::Float, WEAPON_GAMEPLAY(ImpactImpulse), 0.1f, "N*s each round gives the dynamic body it hits. 0 = rounds push nothing.", 0.0f, 1000.0f}, "Gameplay");
-        add({"Impact Max Speed", T::Float, WEAPON_GAMEPLAY(ImpactMaxSpeed), 0.1f, "Most velocity change (m/s) one round gives a body.", 0.0f, 100.0f}, "Gameplay");
-        add({"Bullet Hole Radius", T::Float, WEAPON_GAMEPLAY(BulletHoleRadius), 0.0005f, "Radius of the holes rounds leave, metres.", 0.0f, 0.1f}, "Gameplay");
-        add({"Zero Distance", T::Float, WEAPON_GAMEPLAY(ZeroDistance), 0.5f, "Metres out at which rounds cross the sight line. 0 = straight down the bore.", 0.0f, 10000.0f}, "Gameplay");
-        add({"Has Sight Line", T::Bool, WEAPON_GAMEPLAY(HasSightLine), 0.0f, "Use the Sight Origin and Direction below. Off: measured in Play the first time the sights settle."}, "Gameplay");
-        add({"Sight Origin", T::Vec3, WEAPON_GAMEPLAY(SightOrigin), 0.001f, "The eye's position with the sights up, weapon-root space."}, "Gameplay");
-        add({"Sight Direction", T::Vec3, WEAPON_GAMEPLAY(SightDirection), 0.001f, "The look direction with the sights up, weapon-root space."}, "Gameplay");
-        add({"Pellets", T::Int, WEAPON_GAMEPLAY(Pellets), 1.0f, "Rays per round (a shotgun).", 1.0f, 64.0f}, "Gameplay");
-        add({"Spread Hip", T::Float, WEAPON_GAMEPLAY(SpreadHip), 0.1f, "Half angle (degrees) of the pellets' cone from the hip.", 0.0f, 45.0f}, "Gameplay");
-        add({"Spread Ads", T::Float, WEAPON_GAMEPLAY(SpreadAds), 0.1f, "Half angle (degrees) of the pellets' cone with the sights up.", 0.0f, 45.0f}, "Gameplay");
-        {
-            ReflectField f{"Reload", T::Enum, WEAPON_GAMEPLAY(Reload), 0.0f, "Magazine: the Refill event fills it at once. Per Round: each LoadRound event adds one."};
-            f.EnumLabels = "Magazine\0Per Round\0"; f.EnumCount = 2;
-            add(f, "Gameplay");
-        }
-        add({"Cycle After Shot", T::Bool, WEAPON_GAMEPLAY(CycleAfterShot), 0.0f, "A manual action (pump, bolt, lever): the Cycle trigger is set after every round."}, "Gameplay");
-        add({"Cycle Delay", T::Float, WEAPON_GAMEPLAY(CycleDelay), 0.01f, "Seconds after a round before the Cycle trigger is set.", 0.0f, 2.0f}, "Gameplay");
-        add({"Damage", T::Float, WEAPON_GAMEPLAY(Damage), 0.5f, "Health a round (a pellet) takes from a character.", 0.0f, 10000.0f}, "Damage");
-        add({"Head Multiplier", T::Float, WEAPON_GAMEPLAY(HeadMultiplier), 0.05f, "Damage multiplier on the head.", 0.0f, 100.0f}, "Damage");
-        add({"Limb Multiplier", T::Float, WEAPON_GAMEPLAY(LimbMultiplier), 0.05f, "Damage multiplier on arms and legs.", 0.0f, 100.0f}, "Damage");
-        add({"Falloff Start", T::Float, WEAPON_GAMEPLAY(FalloffStart), 0.5f, "Metres where damage starts falling off.", 0.0f, 10000.0f}, "Damage");
-        add({"Falloff End", T::Float, WEAPON_GAMEPLAY(FalloffEnd), 0.5f, "Metres from which damage is at Falloff Min.", 0.0f, 10000.0f}, "Damage");
-        add({"Falloff Min", T::Float, WEAPON_GAMEPLAY(FalloffMin), 0.01f, "Share of the damage left past Falloff End.", 0.0f, 1.0f}, "Damage");
-#undef WEAPON_GAMEPLAY
-    }
-    for (ReflectField& f : Storage().back().Meta.Fields) {
-        if (std::strcmp(f.Name, "Description") == 0 || std::strcmp(f.Name, "Animation Set") == 0) f.Group = "Overview";
-        if (std::strcmp(f.Name, "Animation Set") == 0) f.AssetPath = true;
-        // Older prefab effects; child Particle Systems author the flash on current weapons.
-        if (f.Group && (std::strcmp(f.Group, "Flame") == 0 || std::strcmp(f.Group, "Flash") == 0)) f.EditorHidden = true;
-    }
-    Register<MuzzleAttachmentComponent>({
-        "Muzzle Attachment", ICON_FA_CROSSHAIRS,
-        "A weapon prefab child: one muzzle device (suppressor, brake...). One muzzle attachment is active at a time.\n"
-        "References are hierarchy paths relative to this object.", "Gameplay",
-        {
-            {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, Enabled), 0.0f, "Off: the weapon ignores this attachment."},
-            {"Muzzle Transform", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, MuzzleTransform), 0.0f, "Path to the muzzle transform below this object. Its local -Z axis is the bore direction."},
-            {"Muzzle Flash", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, MuzzleFlash), 0.0f, "Path to the muzzle flash Particle System below this object. Its Texture supplies the flash asset."},
-            {"Flash Scale", T::Float, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, FlashScale), 0.01f, "Scales the weapon's own muzzle flash, flame, sparks and light (a suppressor: well under 1).", 0.0f, 1.0f},
-            {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(MuzzleAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
-        }
-    });
-    Register<GripAttachmentComponent>({
-        "Grip Attachment", ICON_FA_HAND, "A weapon prefab child: one grip. One grip attachment is active at a time.", "Gameplay",
-        {
-            {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(GripAttachmentComponent, Enabled), 0.0f, "Off: the weapon ignores this attachment."},
-            {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(GripAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
-        }
-    });
-    Register<OpticAttachmentComponent>({
-        "Optic Attachment", ICON_FA_EYE, "A weapon prefab child: one sight. One optic attachment is active at a time.\n"
-        "References are hierarchy paths relative to this object.", "Gameplay",
-        {
-            {"Enabled", T::Bool, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, Enabled), 0.0f, "Off: the weapon ignores this attachment."},
-            {"Aim Point", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, AimPoint), 0.0f, "Path to the aim point below this object. Its local -Z axis points along the sight line."},
-            {"Default Optic", T::Bool, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, DefaultOptic), 0.0f, "Marks the iron-sight aim point as the reference for the weapon's existing ADS animation."},
-            {"Hide Weapon Nodes", T::String, TARTARUS_REFLECT_FIELD(OpticAttachmentComponent, HideWeaponNodes), 0.0f, "The gun's own bones (comma separated) hidden while this is on: the stock part it replaces."},
-        }
-    });
     {
         ReflectComponent m;
         m.Name = "Light Flicker"; m.Icon = ICON_FA_LIGHTBULB; m.Category = "Rendering";
@@ -212,6 +100,65 @@ void RegisterGameplayComponents() {
         m.Fields[0].EnumCount = 8;
         Register<OpenableComponent>(std::move(m));
     }
+
+    // The player in Play: a capsule that walks and looks (Player.h). No body.
+    Register<FirstPersonControllerComponent>({
+        "First Person Controller", ICON_FA_PERSON_WALKING,
+        "Play spawns the first-person player here (feet at this position, facing this object's "
+        "forward) with the settings below. WASD to move, Shift to sprint. Jumping is off unless Jump Enabled is ticked,\n"
+        "Left Ctrl crouches when Crouch Height is set.",
+        "Gameplay",
+        {
+            { "Move Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MoveSpeed), 0.05f,
+              "Walking speed, metres per second.", 0.0f, 100.0f },
+            { "Sprint Multiplier", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, SprintMultiplier), 0.01f,
+              "Speed multiplier while Shift is held.", 1.0f, 10.0f },
+            { "Jump Enabled", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpEnabled), 0.0f,
+              "Off: the player cannot jump at all and the Jump key does nothing. On: Jump Speed and the times below apply." },
+            { "Jump Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpSpeed), 0.05f,
+              "Upward launch speed. Jump height is about Jump Speed^2 / (2 x Gravity).", 0.0f, 50.0f },
+            { "Jump Buffer Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpBufferTime), 0.005f,
+              "A jump pressed this many seconds before landing still happens the moment you land.", 0.0f, 0.5f },
+            { "Coyote Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, CoyoteTime), 0.005f,
+              "A jump pressed this many seconds after stepping off an edge still counts.", 0.0f, 0.5f },
+            { "Ground Accel Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GroundAccelTime), 0.005f,
+              "How quickly the player gets up to speed on the ground: the time constant, in seconds (about 2.3x\n"
+              "this reaches 90% of full speed). 0 = instantly.", 0.0f, 1.0f },
+            { "Ground Decel Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GroundDecelTime), 0.005f,
+              "... and slows down on letting go. 0 = stops dead.", 0.0f, 1.0f },
+            { "Air Accel Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, AirAccelTime), 0.005f,
+              "How quickly the input steers the player in the air. Higher keeps more of the jump's momentum.\n"
+              "0 = full air control.", 0.0f, 5.0f },
+            { "Doorway Assist", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, DoorwayAssist), 0.01f,
+              "Clipping a doorway's jamb while walking into it eases the player sideways past it, up to this much of the\n"
+              "capsule's radius. 0 = off.", 0.0f, 1.0f },
+            { "Doorway Assist Max Angle", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, DoorwayAssistMaxAngle), 0.5f,
+              "... only when the jamb is met within this many degrees of head on (sliding along a wall never counts).", 0.0f, 80.0f },
+            { "Eye Height", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, EyeHeight), 0.01f,
+              "Camera height above the feet.", 0.1f, 10.0f },
+            { "Capsule Radius", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, CapsuleRadius), 0.01f,
+              "Collision capsule radius.", 0.05f, 5.0f },
+            { "Capsule Height", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, CapsuleHeight), 0.01f,
+              "Total collision capsule height, feet to head.", 0.2f, 10.0f },
+            { "Mouse Sensitivity", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MouseSensitivity), 0.005f,
+              "Degrees of turn per pixel of mouse movement.", 0.01f, 1.0f },
+            { "Invert Y", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, InvertY), 0.0f,
+              "Moving the mouse up looks down." },
+            { "Field of View", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, FieldOfView), 0.25f,
+              "Horizontal field of view in degrees, measured on a 16:9 screen (90 = the usual shooter FOV). "
+              "Wider screens see more at the sides.", 30.0f, 150.0f },
+            { "Kill Height", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, KillY), 0.5f,
+              "Falling below this world height respawns the player at this object.", -100000.0f, 100000.0f },
+            { "Gravity", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, Gravity), 0.1f,
+              "How hard the player falls, m/s\xC2\xB2. Separate from the physics world's gravity (Project\n"
+              "Settings > Physics, Earth's 9.81 by default): most games give the player a heavier,\n"
+              "snappier fall than real life. Jump height is about Jump Speed\xC2\xB2 / (2 x Gravity).", 0.0f, 200.0f },
+            { "Crouch Height", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, CrouchHeight), 0.01f,
+              "The capsule's height while crouching (hold Crouch, Left Ctrl by default). 0 = no crouching.", 0.0f, 3.0f },
+            { "Crouch Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, CrouchSpeed), 0.01f,
+              "The move speed while crouched, as a fraction of Move Speed.", 0.05f, 1.0f },
+        },
+    });
 }
 
 } // namespace ComponentRegistry

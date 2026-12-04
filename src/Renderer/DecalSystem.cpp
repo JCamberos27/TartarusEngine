@@ -192,7 +192,7 @@ DecalTextureArrays::Source SourceFor(const DecalAsset& a) {
     return src;
 }
 
-constexpr uint32_t kGhostEntity = 0xFFFFFFFFu, kRuntimeEntity = 0xFFFFFFFFu;
+constexpr uint32_t kGhostEntity = 0xFFFFFFFFu;
 
 } // namespace
 
@@ -342,21 +342,11 @@ struct DecalSystem::StaticDecal {
     std::uint64_t DrawnAt = 0; // the Prepare it last drew in (DecalPerf dropouts)
 };
 
-// A runtime decal's (or a pushed instance's) geometry, derived once per submission.
-struct DecalSystem::RuntimeExtra {
-    glm::vec4 WorldToBox[3];
-    Decals::GpuDecalBounds Bounds;
-    glm::vec3 Centre, Ext;
-    float ExtLen;
-    std::uint64_t SortKey;
-    std::uint32_t SortSeed;
-};
-
 // One decal this view draws: the sort's keys, its distance (the MAX_VISIBLE cut), and its record.
 struct DecalSystem::VisItem {
     std::uint64_t Key;
     std::uint32_t Seed;
-    std::uint32_t Seq; // category (components, the ghost, pushed, runtime) << 28 | gather order: the stable sort's ties
+    std::uint32_t Seq; // category (components, the ghost) << 28 | gather order: the stable sort's ties
     float Dist;
     std::uint32_t Ref; // m_ViewGpu / m_ViewBounds
 };
@@ -584,94 +574,12 @@ void DecalSystem::SetReveal(uint32_t entity, const std::string& aux, float thres
     r.Band = band;
 }
 
-// ---- runtime decals -------------------------------------------------------------------------------
-
-void DecalSystem::BeginRuntimeFrame() {
-    m_Runtime.clear();
-    m_RuntimeDecals.clear();
-    m_RuntimeDirty = true;
-}
-
-void DecalSystem::SubmitRuntime(const RuntimeDecal& d) {
-    if (d.Maps && !d.Maps->Albedo.empty()) {
-        m_RuntimeDecals.push_back(d);
-        m_RuntimeDirty = true;
-    }
-}
-
-void DecalSystem::DeriveRuntime() {
-    // Once per submission (not per view): each box's inverse, bounds and key, then the draw order -
-    // keys, then seeds, ties in submission order (pushed instances first), as the stable sort had it.
-    m_RuntimeDirty = false;
-    const size_t pushed = m_Runtime.size(), total = pushed + m_RuntimeDecals.size();
-    m_RuntimeExtra.resize(total);
-    for (size_t i = 0; i < total; ++i) {
-        RuntimeExtra& x = m_RuntimeExtra[i];
-        const glm::mat4& box = i < pushed ? m_Runtime[i].BoxToWorld : m_RuntimeDecals[i - pushed].BoxToWorld;
-        WorldToBoxRows(box, x.WorldToBox);
-        x.Bounds = BoundsFor(box);
-        x.Centre = glm::vec3(x.Bounds.Centre);
-        x.Ext = ExtentOf(x.Bounds);
-        x.ExtLen = glm::length(x.Ext);
-        if (i < pushed) {
-            x.SortKey = m_Runtime[i].SortKey;
-            x.SortSeed = m_Runtime[i].SortSeed;
-        } else {
-            const RuntimeDecal& r = m_RuntimeDecals[i - pushed];
-            const uint32_t k = (uint32_t)(i - pushed);
-            x.SortKey = PackSortKey(r.SortOrder, kRuntimeEntity);
-            x.SortSeed = r.Id ? r.Id : k;
-        }
-    }
-    m_RuntimeOrder.resize(total);
-    for (uint32_t i = 0; i < (uint32_t)total; ++i) m_RuntimeOrder[i] = i;
-    std::sort(m_RuntimeOrder.begin(), m_RuntimeOrder.end(), [&](uint32_t a, uint32_t b) {
-        const RuntimeExtra &x = m_RuntimeExtra[a], &y = m_RuntimeExtra[b];
-        return DrawOrderLess(x.SortKey, x.SortSeed, a, y.SortKey, y.SortSeed, b);
-    });
-}
-
 uint64_t DecalSystem::SortKeyFor(int sortOrder, uint32_t entity) { return PackSortKey(sortOrder, entity); }
 
 bool DecalSystem::Contributes(const Decals::GpuDecal& g) {
     using namespace Decals;
     const uint32_t ch = (g.Ids.x >> 16) & (CH_ALBEDO | CH_NORMAL | CH_ROUGHNESS | CH_METAL | CH_AO | CH_EMISSIVE);
     return ch != 0 || (g.Ids.x >> SUBSTRATE_SHIFT) != 0 || (g.Ids.z & (FLAG_SUBSTRATE_AUTO | FLAG_LIQUID)) != 0;
-}
-
-void DecalSystem::PackRuntime(const RuntimeDecal& r, const DecalTextureArrays::Slot& slot, Decals::GpuDecal& out, float fade) {
-    using namespace Decals;
-    const int cols = std::max(1, r.Cols), rows = std::max(1, r.Rows);
-    const int f = ((r.Frame % (cols * rows)) + cols * rows) % (cols * rows);
-    const float fw = slot.Rect.z / (float)cols, fh = slot.Rect.w / (float)rows;
-    out.Rect = glm::vec4(slot.Rect.x + (float)(f % cols) * fw, slot.Rect.y + (float)(f / cols) * fh, fw, fh);
-    int maxLod = slot.MaxLod;
-    const int frameTexels = slot.Alloc.Size / std::max(cols, rows);
-    while (maxLod > 0 && (frameTexels >> maxLod) < 4) --maxLod;
-
-    // The distance fade on every channel, as a component decal's opacity (PackDecal).
-    const float albedoOp = Unit(r.AlbedoOp) * fade;
-    const float normalOp = (slot.TexFlags & FLAG_HAS_NORMAL_TEX) ? Unit(r.NormalOp) * fade : 0.0f;
-    const float roughOp = Unit(r.RoughnessOp) * fade, metalOp = Unit(r.MetalOp) * fade, aoOp = Unit(r.AOOp) * fade;
-    uint32_t ch = 0;
-    if (albedoOp > 0.0f) ch |= CH_ALBEDO;
-    if (normalOp > 0.0f) ch |= CH_NORMAL;
-    if (roughOp > 0.0f) ch |= CH_ROUGHNESS;
-    if (metalOp > 0.0f) ch |= CH_METAL;
-    if (aoOp > 0.0f) ch |= CH_AO;
-    uint32_t flags = slot.TexFlags;
-    if (r.AffectStatic) flags |= FLAG_STATIC_RECEIVERS;
-    if (r.AffectDynamic) flags |= FLAG_DYNAMIC_RECEIVERS;
-    const bool reveal = r.Reveal && (slot.TexFlags & FLAG_HAS_AUX_TEX);
-    if (reveal) flags |= FLAG_REVEAL;
-    if (r.Liquid) flags |= FLAG_LIQUID;
-    out.Ids = glm::uvec4((uint32_t)slot.Alloc.Layer | (uint32_t)maxLod << 8 | ch << 16, 0xFFFFFFFFu, flags, 0u);
-    out.H0 = glm::uvec4(Half2(r.Tint.r, r.Tint.g), Half2(r.Tint.b, albedoOp), Half2(normalOp, roughOp), Half2(metalOp, aoOp));
-    // A liquid's cover gain sits where the glow colour would (runtime decals never glow).
-    out.H1 = glm::uvec4(Half2(r.Liquid ? std::max(r.CoverGain, 0.0f) : 0.0f, 0.0f), Half2(0.0f, 0.0f),
-                        Half2(r.AngleFadeStart, r.AngleFadeEnd), Half2(r.EdgeFade, 4.0f));
-    out.H2 = glm::uvec4(Half2(r.Roughness, r.Metal), Half2(0.0f, Unit(r.Wear)), Half2(Unit(r.Fade), 0.0f),
-                        reveal ? Half2(std::max(r.RevealThreshold, 0.0f), std::max(r.RevealBand, 1e-3f)) : Half2(0.0f, 0.0f));
 }
 
 void DecalSystem::SetGhost(const DecalComponent& d, const glm::mat4& boxWorld) {
@@ -855,7 +763,6 @@ int DecalSystem::Prepare(World& world, const glm::mat4& viewProj, const glm::vec
     } else if (&world != m_StaticWorld) {
         RefreshStatic(world);
     }
-    if (m_RuntimeDirty) DeriveRuntime();
     m_InPrepare = true;
 
     const Frustum frustum = Frustum::FromViewProj(viewProj);
@@ -976,37 +883,10 @@ int DecalSystem::Prepare(World& world, const glm::mat4& viewProj, const glm::vec
             }
         }
     }
-    const size_t ghostEnd = m_Vis.size();
 
-    // The runtime decals (blood, bullet holes, pushed instances), in their draw order.
-    const size_t pushed = m_Runtime.size();
-    for (uint32_t i = 0; i < (uint32_t)m_RuntimeOrder.size(); ++i) {
-        const uint32_t idx = m_RuntimeOrder[i];
-        const RuntimeExtra& x = m_RuntimeExtra[idx];
-        const float d = consider(x.Centre, x.Ext, x.ExtLen);
-        if (d < 0.0f) continue;
-        if (idx < pushed) {
-            g = m_Runtime[idx].Gpu;
-        } else {
-            const RuntimeDecal& r = m_RuntimeDecals[idx - pushed];
-            const DecalTextureArrays::Slot* slot = m_Textures->Request(r.Maps->Key ? r.Maps->Key : DecalTextureArrays::KeyOf(*r.Maps), *r.Maps);
-            if (!slot) continue;
-            PackRuntime(r, *slot, g, fadeAt(d));
-        }
-        for (int k = 0; k < 3; ++k) g.WorldToBox[k] = x.WorldToBox[k];
-        if (!Contributes(g)) continue;
-        emit(g, x.Bounds, x.SortKey, x.SortSeed, (idx < pushed ? 2u : 3u) << 28 | i, d);
-    }
-
-    // One draw order: the three runs (each already in order) merged - the components first on a tie, then
-    // the ghost, then the runtime decals, as the stable sort over the gather order had them.
+    // One draw order: the two runs (each already in order) merged - the components first on a tie, then the
+    // ghost, as the stable sort over the gather order had them.
     auto less = [](const VisItem& a, const VisItem& b) { return DrawOrderLess(a.Key, a.Seed, a.Seq, b.Key, b.Seed, b.Seq); };
-    if (ghostEnd > staticCount && m_Vis.size() > ghostEnd) { // the ghost into the runtime run
-        size_t at = ghostEnd;
-        while (at < m_Vis.size() && less(m_Vis[at], m_Vis[staticCount])) ++at;
-        std::rotate(m_Vis.begin() + (std::ptrdiff_t)staticCount, m_Vis.begin() + (std::ptrdiff_t)staticCount + 1,
-                    m_Vis.begin() + (std::ptrdiff_t)at);
-    }
     if (staticCount > 0 && m_Vis.size() > staticCount && less(m_Vis[staticCount], m_Vis[staticCount - 1])) {
         static std::vector<VisItem> merged;
         merged.resize(m_Vis.size());
@@ -1031,13 +911,11 @@ int DecalSystem::Prepare(World& world, const glm::mat4& viewProj, const glm::vec
     m_Visible = (int)m_Vis.size();
     m_UploadDecals.resize(m_Visible);
     m_UploadBounds.resize(m_Visible);
-    m_NearestDynamic = 1e30f;
     for (int i = 0; i < m_Visible; ++i) {
         const VisItem& v = m_Vis[i];
         m_UploadDecals[i] = m_ViewGpu[v.Ref];
         m_UploadDecals[i].Ids.w = (uint32_t)i;
         m_UploadBounds[i] = m_ViewBounds[v.Ref];
-        if (m_UploadDecals[i].Ids.z & Decals::FLAG_DYNAMIC_RECEIVERS) m_NearestDynamic = std::min(m_NearestDynamic, v.Dist);
     }
     // The next buffer of the ring: the last views' copies may still be read by the GPU.
     m_Ring = (m_Ring + 1) % kRing;

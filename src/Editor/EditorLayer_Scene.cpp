@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <future>
 #include <iterator>
-#include "FirstPersonBodyMotion.h"
 #include "EditorTheme.h"
 #include "EditorPanels.h"
 #include "MaterialAsset.h"
@@ -26,9 +25,7 @@
 #include "Texture.h"
 #include "Material.h"
 #include "SceneSerializer.h"
-#include "FirstPersonPresentation.h"
 #include "SceneSnapshotJson.h" // undo / redo load the snapshot UndoDelta::Pop already parsed
-#include "OutfitSystem.h"
 #include "AABB.h"
 #include "PhysicsWorld.h"
 #include "Log.h"
@@ -136,11 +133,6 @@ void EditorLayer::BeginSceneUndo(const World& world, const std::string& label) {
 
 void EditorLayer::BeginGlobalUndoFrame(const World& world) {
     m_BaselineFromStop = false; // P-55c: an editor frame runs from here; edits may follow
-    // #15 - an outfit change landed since last frame (a scene just opened rebuilding a stale body,
-    // or the async half of an outfit edit already on the undo stack): part of the baseline, not
-    // an unrecorded change for the next Undo to journal. Not while an edit is open: its commit
-    // (FinishGlobalUndo) takes the baseline itself, and RebaseAfterOutfitChanges catches up after.
-    if (!m_GlobalUndoActive) RebaseAfterOutfitChanges();
     // Initialize once per scene/history context, before any controls mutate it. Mouse/key
     // activity alone is not an authored edit (camera fly, scrollbars, search, docking, etc.).
     EnsureUndoScene(world);
@@ -200,7 +192,6 @@ void EditorLayer::FinishGlobalUndo(const World& world,bool force) {
     }
     if (m_GlobalUndoHasScene && !m_InPlayMode) {
         m_CurrentUndoScene=std::move(current);
-        m_OutfitLandedSeen=OutfitSystem::LandedGeneration(); // #15 - the new baseline has what landed during the edit
         m_ChangesOutsideUndo=0;
     }
     m_FileJournal.Clear();m_GlobalUndoActive=false;m_GlobalUndoHasScene=false;m_GlobalUndoScene.clear();m_GlobalUndoSelection.clear();
@@ -212,33 +203,11 @@ void EditorLayer::FinishGlobalUndo(const World& world,bool force) {
 // it ends the redo branch. The AssetLibrary half of the snapshot is left out of it: the Asset
 // Browser re-lists folders on its own (after an undo put files back, too), and that's no edit.
 // Costs a string compare per Undo / Redo (the scene was serialized anyway), two parses on a miss.
-void EditorLayer::RebaseAfterOutfitChanges() {
-    const unsigned landed = OutfitSystem::LandedGeneration();
-    if (landed == m_OutfitLandedSeen) return;
-    m_OutfitLandedSeen = landed;
-    m_CurrentUndoScene.clear();
-}
-
 bool EditorLayer::JournalUnrecordedChange(const World& world, const std::string& currentJson) {
     // --bake-gi has the doors posed for its captures: that is no edit, and no baseline either (nothing taken in, so
     // once RestoreDoors puts them back the scene matches the baseline again). Every caller passes through here.
     if (Openable::BakePosed()) return false;
-    // An outfit change landed since the baseline: it is the baseline's to take, not a step (see
-    // BeginGlobalUndoFrame). Checked here too, for one that landed after this frame's check.
-    if (OutfitSystem::LandedGeneration() != m_OutfitLandedSeen) {
-        m_OutfitLandedSeen = OutfitSystem::LandedGeneration();
-        if (!m_InPlayMode) { m_CurrentUndoScene = currentJson; m_ChangesOutsideUndo = 0; }
-        return false;
-    }
     if (m_InPlayMode || m_CurrentUndoScene.empty() || SceneSerializer::SameSceneContent(currentJson, m_CurrentUndoScene)) return false;
-    // Only the outfits' own pieces differ: rigid head wear placed on the head bone since the baseline
-    // (OutfitSystem::UpdateAttachments writes its fit into the piece's transform), in a scene opened
-    // with no landing after it to rebase. The baseline's too, like a landing, not a step.
-    if (SceneSerializer::SameSceneContentApartFromOutfits(currentJson, m_CurrentUndoScene)) {
-        m_CurrentUndoScene = currentJson;
-        m_ChangesOutsideUndo = 0;
-        return false;
-    }
     return PushUnrecordedChange(world, currentJson);
 }
 
@@ -261,18 +230,6 @@ bool EditorLayer::PushUnrecordedChange(const World& world, const std::string& cu
     m_CurrentUndoScene = currentJson;
     m_ChangesOutsideUndo = 0;
     return true;
-}
-
-void EditorLayer::JournalBeforeOutfitLanding(const World& world) {
-    // An open edit takes the landing into its own step when it commits (FinishGlobalUndo).
-    if (m_InPlayMode || m_GlobalUndoActive || m_GlobalUndoApplying || m_CurrentUndoScene.empty() || !m_AssetsPtr ||
-        Openable::BakePosed()) return;
-    // P-55c: Stop's baseline, nothing run since: the World is the snapshot Stop loaded, there is no change to keep.
-    if (m_BaselineFromStop && m_ChangesOutsideUndo == 0) return;
-    PROFILE_SCOPE("Undo Pre-Landing Check");
-    std::string current = SceneSerializer::SaveToString(world, *m_AssetsPtr);
-    if (SceneSerializer::SameSceneContentApartFromOutfits(current, m_CurrentUndoScene)) return;
-    PushUnrecordedChange(world, current);
 }
 
 void EditorLayer::JournalUnrecordedChange(const World& world) {
@@ -399,7 +356,7 @@ bool EditorLayer::WriteRecoverySnapshot(const World& world, const AssetLibrary& 
 
 bool EditorLayer::UndoBaselineIsCurrent() const {
     return !m_CurrentUndoScene.empty() && !m_InPlayMode && !InPrefabMode() && !m_GlobalUndoActive && !m_GlobalUndoApplying &&
-           m_ChangesOutsideUndo == 0 && OutfitSystem::LandedGeneration() == m_OutfitLandedSeen;
+           m_ChangesOutsideUndo == 0;
 }
 
 void EditorLayer::WaitRecoveryWrite() {
@@ -698,12 +655,8 @@ static bool FrameSpawn(World& world, Camera& cam) {
 
 bool EditorLayer::PlaceSceneCamera(World& world, Camera& cam, const std::string& path) {
     // Test and screenshot runs keep the old, fixed behaviour (their fixtures place the camera
-    // themselves): only a player body is framed.
-    if (m_DeterministicSceneCamera) {
-        const bool framed = FrameFirstPersonBody(world, cam);
-        if (framed) m_ViewTransition.Active = false;
-        return framed;
-    }
+    // themselves): the camera is left as it is.
+    if (m_DeterministicSceneCamera) return false;
     if (!path.empty()) {
         if (const EditorSettings::SceneCameraPose* saved = EditorSettings::Get().FindSceneCamera(path)) {
             cam.Position = glm::vec3(saved->X, saved->Y, saved->Z);
@@ -714,7 +667,7 @@ bool EditorLayer::PlaceSceneCamera(World& world, Camera& cam, const std::string&
             return true;
         }
     }
-    if (FrameSpawn(world, cam) || FrameFirstPersonBody(world, cam)) { m_ViewTransition.Active = false; return true; }
+    if (FrameSpawn(world, cam)) { m_ViewTransition.Active = false; return true; }
     // Neutral aim (never the Sandbox's), then pull back to fit the scene; snap rather than glide.
     cam.Position = glm::vec3(0.0f, 2.5f, 6.0f);
     cam.Yaw = -90.0f;
@@ -983,8 +936,7 @@ void EditorLayer::RestoreMaterialFile(AssetLibrary& assets, const std::string& p
         Log::Error("Undo: couldn't write '" + path + "'.");
         return;
     }
-    // A controller is read from disk each time it changes (the Animator window and a running Play both
-    // watch the file), so writing it back is the whole restore.
+    // Only a material is held in memory; for any other file, writing it back is the whole restore.
     if (std::filesystem::path(path).extension() != ".mat") return;
     // Reload in place: renderers and the Inspector hold this same shared_ptr.
     if (auto fresh = MaterialAsset::Load(path, &assets)) {
@@ -1056,7 +1008,6 @@ void EditorLayer::RefreshAfterHistoryFiles(const std::vector<EditorFileHistory::
     if (files.empty()) return;
     InvalidateScenesListing();
     InvalidateShadersListing();
-    InvalidateAnimationListing();
     InvalidateProjectAssetIndex();
     for (const auto& file : files) {
         const std::string path = file.Path.lexically_normal().string();
@@ -1114,7 +1065,7 @@ void EditorLayer::Undo(World& world, AssetLibrary& assets) {
     // #91 — Undo reloads the whole registry from a snapshot, which under a live PhysicsWorld
     // (actors keyed by entity id) scrambles the simulation; and anything done in Play reverts on
     // Stop anyway.
-    // (An asset-only entry - an Animator Controller edit - never touches the scene, so it works in Play.)
+    // (An asset-only entry never touches the scene, so it works in Play.)
     if (m_InPlayMode && !m_UndoStack.back().AssetOnly && !m_UndoStack.back().SelectionOnly) { Log::Info("Scene undo requires stopping Play; asset undo remains available."); return; }
 
     const std::string currentJson = SceneSerializer::SaveToString(world, assets);
@@ -1347,7 +1298,7 @@ void EditorLayer::OnExitPlayMode(World& world, AssetLibrary& assets) {
     if (m_PlayModeSnapshot.empty()) return;
 
     // What Play loaded into the library goes too (the snapshot is entities only): otherwise a
-    // Save after Stop writes Play's warm-ups (the whole wardrobe's textures) into the scene.
+    // Save after Stop writes Play's warm-ups into the scene.
     // Before the reload, so nothing the restored scene loads is forgotten.
     assets.EndPlayScope();
     if (!SceneSerializer::LoadFromString(world, assets, m_PlayModeSnapshot)) {
@@ -1407,7 +1358,6 @@ void EditorLayer::NewScene(World& world, AssetLibrary& assets) {
         return;
     }
     world = World();
-    SharedMotionDatabase::CancelPrefetch(); // the closed scene's body's database, read ahead for a Play that won't come
     InvalidateModelThumbnail();
     ClearSelection();
     m_SoloLights.clear();
@@ -1483,7 +1433,6 @@ void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::strin
     m_SavedUndoDepth = 0; // freshly loaded — empty history == on disk
     m_AutoSaveTimer = 0.0f;
     Log::Info("Opened scene '" + path + "'.");
-    FirstPersonPresentation::PrefetchPlayAssets(world, assets); // Play's guns and clips load while editing
     EnsureUndoScene(world);
 }
 
@@ -1635,7 +1584,7 @@ std::string EditorLayer::ImportDroppedFile(World& world, AssetLibrary& assets, C
         // wanted it available to drag in later. Explicit placement is now always the Asset
         // Browser -> Viewport drag (DrawViewportDropTarget's live ghost preview).
         const auto model = assets.LoadModel(projectPath);
-        if (!model || (model->MeshCount() == 0 && !model->HasAnimations())) {
+        if (!model || model->MeshCount() == 0) {
             Log::Error("Failed to import model '" + path + "' - see the lines above.");
             return {};
         }

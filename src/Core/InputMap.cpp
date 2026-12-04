@@ -66,35 +66,12 @@ std::vector<Action> Defaults() {
         act("Vertical",   GLFW_KEY_W, GLFW_KEY_S, GLFW_KEY_UP,    GLFW_KEY_DOWN),
         act("Jump",   GLFW_KEY_SPACE,      kNone, kNone, kNone),
         act("Sprint", GLFW_KEY_LEFT_SHIFT, kNone, kNone, kNone),
-        // Held: the stroll (a motion matching body's slow walk).
-        // Not Left Alt: that is Fire2's (aim) alternate key.
-        act("Walk",   GLFW_KEY_CAPS_LOCK,  kNone, kNone, kNone),
         act("Fire1",  kMouseBase + 0, kNone, kNone, kNone),
         act("Fire2",  kMouseBase + 1, kNone, GLFW_KEY_LEFT_ALT,     kNone),
         act("Crouch", GLFW_KEY_LEFT_CONTROL, kNone, kNone, kNone),
         act("Interact", GLFW_KEY_E, kNone, kNone, kNone),
         act("Cancel", GLFW_KEY_ESCAPE, kNone, kNone, kNone),
-        // First-person weapon actions (#165 FirstPersonPresentation). Fire/Aim reuse Fire1/Fire2
-        // rather than adding new mouse-bound actions - the two only ever apply to a controller
-        // with its gravity gun turned off, so the bindings never actually collide in one scene.
-        // Reload is tap/hold: a tap reloads (tactical or empty, from the magazine count), a hold
-        // checks the magazine - so neither EmptyReload nor MagCheck needs a key of its own.
-        act("Reload",   GLFW_KEY_R, kNone, kNone, kNone),
-        act("FireMode", GLFW_KEY_B, kNone, kNone, kNone), // semi <-> full auto
-        act("Inspect",  GLFW_KEY_I, kNone, kNone, kNone),
-        act("Melee",    GLFW_KEY_Q, kNone, kNone, kNone),
-        act("Holster",  GLFW_KEY_H, kNone, kNone, kNone),
-        // Weapon slots: 1 = the controller's Animation Set (the AK), 2 = its Secondary Animation Set (the
-        // Remington 870), 3 = its Sidearm (the .38 revolver), 4 = unarmed. The scroll wheel steps through them too.
-        act("Weapon1",  GLFW_KEY_1, kNone, kNone, kNone),
-        act("Weapon2",  GLFW_KEY_2, kNone, kNone, kNone),
-        act("Weapon3",  GLFW_KEY_3, kNone, kNone, kNone),
-        act("Weapon4",  GLFW_KEY_4, kNone, kNone, kNone),
         act("Flashlight", GLFW_KEY_F, kNone, kNone, kNone),
-        // The gun in hand's next muzzle attachment (the prefab's Muzzle Attachments: the AK's PBS-4 on and off).
-        act("CycleMuzzle", GLFW_KEY_J, kNone, kNone, kNone),
-        act("ToggleView", GLFW_KEY_V, kNone, kNone, kNone),   // first <-> third person
-        act("SwapShoulder", GLFW_KEY_X, kNone, kNone, kNone), // third person: the other shoulder
     };
 }
 

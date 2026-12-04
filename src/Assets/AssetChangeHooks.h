@@ -26,7 +26,7 @@ struct Event {
 // plays its "sync done" chime for changes made outside it.
 using Hook = std::function<bool(const Event&)>;
 
-// Every change to a file of `assetType` ("texture", "animatorcontroller", ...). Returns an id for
+// Every change to a file of `assetType` ("texture", "material", ...). Returns an id for
 // Unregister. Rescan (the OS journal overflowed: anything may have changed) reaches every hook.
 int Register(const std::string& assetType, Hook hook);
 // Every change to one file (absolute, or relative to the project folder), asset or not

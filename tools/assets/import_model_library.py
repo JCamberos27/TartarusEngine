@@ -1,5 +1,7 @@
-# Imports the model library in the shared Drive's Raw\Architecture, Raw\Furniture and Raw\Props into
-# project/assets, ready to drag into a scene:
+# Imports the model library from the shared Drive's Asset Library into project/assets, ready to drag into a scene.
+# PACKS paths are relative to the Asset Library (G:\My Drive\Tartarus Assets\Asset Library, <Category>\<Pack>).
+# Only the Props packs are still there; the Architecture and Furniture sources left the library (their imported
+# copies in project/assets are what's kept), so those packs find nothing unless --library points at an old copy.
 #   - models  -> <Pack>/Models/*.fbx, each .meta with its scale, pivot and a materialRemap onto the .mat files below
 #   - maps    -> <Pack>/Textures/<Set>/... (the ones the Standard shader uses; height / packed "Arm" maps are skipped)
 #   - .mat    -> <Pack>/Materials/M_<Set>.mat, one per texture set, shared by every model that uses it
@@ -7,8 +9,8 @@
 # the Drive's Used folder. The engine no longer reports model bounds or material names, so a new model gets no pivot
 # offset or material remap here; a model imported before keeps the ones its .meta already has.
 #
-#   python tools/assets/import_model_library.py <repo> [--raw <Raw dir>]
-#   python tools/assets/import_model_library.py <repo> --metas-only   (only the .meta node fixes, no Raw folder needed)
+#   python tools/assets/import_model_library.py <repo> [--library <Asset Library dir>]
+#   python tools/assets/import_model_library.py <repo> --metas-only   (only the .meta node fixes, no library folder needed)
 import argparse
 import json
 import os
@@ -17,7 +19,7 @@ import secrets
 import shutil
 import sys
 
-DEFAULT_RAW = r'G:\My Drive\Tartarus Assets\Raw'
+DEFAULT_LIBRARY = r'G:\My Drive\Tartarus Assets\Asset Library'
 
 # --- map types -------------------------------------------------------------------------------------------------
 # Suffix (after the set name) -> slot. Order matters: the first match wins.
@@ -44,8 +46,8 @@ def classify(stem):
 
 
 # --- packs -----------------------------------------------------------------------------------------------------
-# Each pack: dest folder under project/assets, its models (Raw-relative files) and its texture folders
-# (Raw-relative, each holding one or more sets). Set names are tidied by SET_NAMES.
+# Each pack: dest folder under project/assets, its models (library-relative files) and its texture folders
+# (library-relative, each holding one or more sets). Set names are tidied by SET_NAMES.
 def room(name):
     return {'dest': f'Furniture/{name}', 'models': [f'Furniture/{name}/Models/*.fbx'],
             'textures': [f'Furniture/{name}/Textures/*']}
@@ -70,9 +72,10 @@ PACKS = [
      'textures': ['Furniture/Seating/Arm_Chair_01/Textures', 'Furniture/Seating/Chesterfield_Sofa/Textures/4096',
                   'Furniture/Seating/Sofa_01/Textures', 'Furniture/Seating/Sofa_02/Textures', 'Furniture/Seating/Sofa_03/Textures']},
     {'dest': 'Props/Cross', 'models': ['Props/Cross/Cross.fbx'], 'textures': ['Props/Cross/Textures']},
-    {'dest': 'Props/Electrical', 'models': ['Props/Electrical/Light_Switches/Models/Light_Switches.fbx',
+    # The outlets left the library (Props/Electrical was cut down to its light switches).
+    {'dest': 'Props/Electrical', 'models': ['Props/Light_Switches/Models/Light_Switches.fbx',
                                             'Props/Electrical/Outlets/Outlet_Electrical.fbx', 'Props/Electrical/Outlets/Outlet_Gfi.fbx'],
-     'textures': ['Props/Electrical/Light_Switches/Light_Switches_Textures/*', 'Props/Electrical/Outlets/Textures/*']},
+     'textures': ['Props/Light_Switches/Light_Switches_Textures/*', 'Props/Electrical/Outlets/Textures/*']},
     {'dest': 'Props/Holy_Bible', 'models': ['Props/Holy_Bible/Holy_Bible.fbx'], 'textures': ['Props/Holy_Bible/Textures']},
     # D.fbx is a byte-for-byte twin of Knife.fbx in geometry; only the one is imported.
     {'dest': 'Props/Knife', 'models': ['Props/Knife/Models/Knife.fbx'], 'textures': []},
@@ -82,7 +85,7 @@ PACKS = [
     {'dest': 'Props/Money', 'models': ['Props/Money/Models/Money_Usa.fbx'], 'textures': ['Props/Money/Textures']},
 ]
 
-# Raw set key (from the file names) -> tidy set name.
+# Library set key (from the file names) -> tidy set name.
 SET_NAMES = {
     'Door_1_W_4_K': 'Door_White', 'Hardware_2_K_W': 'Door_Hardware_White', 'Hardware_2_K_D': 'Door_Hardware_Dark',
     'Numbers_Op1_2_K': 'Door_Numbers_A', 'Numbers_Op2_2_K': 'Door_Numbers_B',
@@ -237,9 +240,9 @@ def find_blender():
 BLENDER_SCRIPT_ARGS = ['-b', '--factory-startup', '--python-exit-code', '1', '--python']
 
 
-def glob_raw(raw, pattern):
+def glob_under(root, pattern):
     import glob
-    return sorted(glob.glob(os.path.join(raw, pattern.replace('/', os.sep))))
+    return sorted(glob.glob(os.path.join(root, pattern.replace('/', os.sep))))
 
 
 def read_json(path):
@@ -285,11 +288,11 @@ def write_meta(path, rel_folder, kind, extra=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('repo')
-    ap.add_argument('--raw', default=os.environ.get('TARTARUS_RAW', DEFAULT_RAW))
-    # Only bring the models already in project/assets up to date with the node fix tables above (no Raw folder needed).
+    ap.add_argument('--library', '--raw', dest='library', default=os.environ.get('TARTARUS_ASSET_LIBRARY', DEFAULT_LIBRARY))
+    # Only bring the models already in project/assets up to date with the node fix tables above (no library folder needed).
     ap.add_argument('--metas-only', action='store_true')
     args = ap.parse_args()
-    repo, raw = os.path.abspath(args.repo), os.path.abspath(args.raw)
+    repo, library = os.path.abspath(args.repo), os.path.abspath(args.library)
     assets = os.path.join(repo, 'project', 'assets')
     if args.metas_only:
         update_metas(repo)
@@ -299,7 +302,7 @@ def main():
     sets = {}  # name -> {'pack': dest, 'maps': {kind: abs src}}
     for pack in PACKS:
         for pattern in pack['textures']:
-            for folder in glob_raw(raw, pattern):
+            for folder in glob_under(library, pattern):
                 if not os.path.isdir(folder):
                     continue
                 for f in sorted(os.listdir(folder)):
@@ -321,7 +324,7 @@ def main():
     models = []  # {'pack', 'src', 'stem'}
     for pack in PACKS:
         for pattern in pack['models']:
-            for src in glob_raw(raw, pattern):
+            for src in glob_under(library, pattern):
                 if any(s in os.path.basename(src) for s in pack.get('skip', [])):
                     continue
                 models.append({'pack': pack['dest'], 'src': src, 'stem': os.path.splitext(os.path.basename(src))[0]})
@@ -491,7 +494,7 @@ def project_models(repo):
 
 
 def update_metas(repo):
-    """Brings the imported models' metas up to date with UP_AXIS, UNROTATE, MOVE and LOD_EXCLUDE, without the Raw folder."""
+    """Brings the imported models' metas up to date with UP_AXIS, UNROTATE, MOVE and LOD_EXCLUDE, without the library folder."""
     changed = 0
     library = project_models(repo)
     for pack, ms in library.items():
@@ -526,7 +529,7 @@ def update_metas(repo):
                 write_json(m['file'] + '.meta', meta)
                 changed += 1
     for name in sorted(DOUBLE_SIDED):
-        for path in glob_raw(os.path.join(repo, 'project', 'assets'), f'*/*/Materials/M_{name}.mat'):
+        for path in glob_under(os.path.join(repo, 'project', 'assets'), f'*/*/Materials/M_{name}.mat'):
             with open(path, encoding='utf-8') as f:
                 mat = json.load(f)
             if not mat['properties'].get('_DoubleSided'):

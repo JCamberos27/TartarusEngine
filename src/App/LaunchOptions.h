@@ -17,7 +17,6 @@ enum class LaunchMode {
     UnitTests,    // --unit-tests [filter]
     BakeImpostors, // --bake-impostors <scene.json>... --out <dir> [--match <text>]
     BakeGI,       // --bake-gi <scene.json> [--gi-only <name>] [--bake-gi-doors start|open|shut|hidden]
-    BakeMotion,   // --bake-motion <file.mmconfig> [--match <text>] [--out <prefix>]
     Help,         // --help
 };
 
@@ -42,14 +41,13 @@ struct LaunchOptions {
     std::string editorShotDir;      // --editor-shot <dir>
     std::string unitTestsFilter;    // --unit-tests [filter]
     std::string bakeGiScene;        // --bake-gi <scene.json>: bake its GI Volumes (GIBaker), write their .gi, exit
-    std::string bakeMotionConfig;   // --bake-motion <file.mmconfig>: the motion matching bake (MotionBake), exit
     std::vector<std::string> inputs; // --bake-impostors inputs
 
     // Modifiers.
     // --perf-res WxH (perf-bench, editor-shot, editor-tests): the window size, for repeatable runs.
     int perfResW = 0, perfResH = 0;
-    std::string outPath;          // --out <dir> (bake-impostors); --out <prefix> (bake-motion): the output files
-    std::string bakeMatch;        // --match <text> (bake-impostors): the model path the LOD 0s must draw; (bake-motion) the takes
+    std::string outPath;          // --out <dir> (bake-impostors): the output folder
+    std::string bakeMatch;        // --match <text> (bake-impostors): the model path the LOD 0s must draw
     std::string bakeGiOnly;       // --gi-only <name> (bake-gi): only the volumes whose name contains it
     std::string bakeGiDoors = "start"; // --bake-gi-doors start|open|shut|hidden (bake-gi): the doors in the captures
     // --project <dir> (any mode): open that project folder instead of the one next to the exe. Applied by the parse.

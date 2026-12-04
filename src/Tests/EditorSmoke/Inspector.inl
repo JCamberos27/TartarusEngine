@@ -70,12 +70,6 @@ Query InspAxisButton(int row) {
     Query q = ByExact("X", kInspector, row);
     return q;
 }
-// One of the Particle System section's Restart / Emit Burst / Clear buttons.
-Query InspParticleButton(const char* label) {
-    Query q = ByExact(label, kInspector);
-    q.Pred = [](const UiItem& it) { return Contains(it.Window, "Particle System"); };
-    return q;
-}
 // Opens a component section unless it is already open (open state is per object order and
 // survives between tests, so a section above may be open and push this header out of view).
 Step InspOpen(std::string component) {
@@ -244,67 +238,6 @@ void RegisterInspectorTests() {
          Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
          ExpectTrue("undo -> 1", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).VolumetricIntensity == 1.0f; })},
     }));
-    Add("inspector: Particle System int (typed) and colour (hex); undo each", InspCat({
-        {FreshScene(),
-         Do("add a Particle System", [](Ctx& c) {
-             X::PushUndo(c.E, c.W, "Add Particle System");
-             c.W.Registry.emplace<ParticleSystemComponent>(ByName(c.W, "Alpha"));
-         }), Wait(2),
-         SelectByName("Alpha"), Wait(3), InspOpen("Particle System"), InspUntilOpen("Particle System"), Wait(3),
-         Shot("groups", {kInspector}),
-         Expect("each field group has one header", [](Ctx&) {
-             std::set<std::string> seen;
-             for (const UiItem& it : g_Reg.Last)
-                 if (Contains(it.Window, "Particle System") && (it.Status & ImGuiItemStatusFlags_Openable) &&
-                     !seen.insert(std::string(Visible(it.Label))).second)
-                     return "two '" + std::string(Visible(it.Label)) + "' headers";
-             return std::string();
-         }),
-         // #13: the Restart / Emit Burst / Clear row ran past the right edge of a narrow Inspector.
-         InspReveal(InspParticleButton("Clear")), Wait(2),
-         Shot("buttons", {kInspector}),
-         Expect("Restart, Emit Burst and Clear fit inside the Inspector", [](Ctx&) {
-             for (const char* label : {"Restart", "Emit Burst", "Clear"}) {
-                 const UiItem* it = Find(InspParticleButton(label));
-                 if (!it) return std::string("no '") + label + "' button";
-                 if (it->Rect.Max.x > it->Clip.Max.x + 0.5f)
-                     return std::string("'") + label + "' ends at x=" + std::to_string((int)it->Rect.Max.x) +
-                            ", past the edge at " + std::to_string((int)it->Clip.Max.x);
-             }
-             return std::string();
-         }),
-         InspReveal(ByExact("Emission", kInspector)), Click(ByExact("Emission", kInspector)), Wait(3),
-         Until("Max Particles shown", [](Ctx&) { return Find(ByTag("field:Particle System/Max Particles")) != nullptr; })},
-        InspTypeInto(ByTag("field:Particle System/Max Particles"), "64"),
-        {ExpectTrue("Max Particles = 64", [](Ctx& c) { return c.W.Registry.get<ParticleSystemComponent>(ByName(c.W, "Alpha")).MaxParticles == 64; }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         ExpectTrue("undo -> default", [](Ctx& c) {
-             return c.W.Registry.get<ParticleSystemComponent>(ByName(c.W, "Alpha")).MaxParticles == ParticleSystemComponent{}.MaxParticles;
-         })},
-        [] {
-            // Start Color's hex field: the first ColorEdit hex input in the Particle System section.
-            // Off screen it has no label (clipped widgets aren't reported); InspReveal pages to it.
-            Query hex;
-            hex.Root = kInspector;
-            hex.Pred = [](const UiItem& it) { return it.Label == "##Text" && Contains(it.Window, "Particle System"); };
-            return std::vector<Step>{
-                InspReveal(ByExact("Lifetime", kInspector)), Click(ByExact("Lifetime", kInspector)), Wait(3),
-                InspReveal(hex), Click(hex), Wait(3),
-                Key(ImGuiKey_A, ImGuiMod_Ctrl), TypeText("FF0000"), Wait(2), Key(ImGuiKey_Enter), Wait(3),
-                ExpectTrue("Start Color = red", [](Ctx& c) {
-                    const glm::vec3 v = c.W.Registry.get<ParticleSystemComponent>(ByName(c.W, "Alpha")).StartColor;
-                    return InspNear(v.x, 1.0f) && InspNear(v.y, 0.0f) && InspNear(v.z, 0.0f);
-                }),
-                Shot("red", {kInspector}),
-                Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-                ExpectTrue("undo -> default colour", [](Ctx& c) {
-                    const glm::vec3 v = c.W.Registry.get<ParticleSystemComponent>(ByName(c.W, "Alpha")).StartColor;
-                    return glm::length(v - ParticleSystemComponent{}.StartColor) < 1e-3f;
-                }),
-            };
-        }(),
-    }));
-
     // ------------------------------------------------------------------ header card
     Add("inspector: header card: rename in the name field; undo", {
         FreshScene(), Wait(2), SelectByName("Alpha"), Wait(3),

@@ -2,20 +2,7 @@
 // Pure C++ like the rest of --unit-tests (no window, GL or audio device).
 #include "TimeService.h"
 #include "UnitTestSupport.h"
-#include "../Game/FirstPersonMovementInput.h"
 
-#include "AnimatorController.h"
-#include "AnimatorLint.h"
-#include "RootMotion.h"
-#include "FirstPersonBody.h"
-#include "FirstPersonBodyContract.h"
-#include "Curve.h"
-#include "IK.h"
-#include "FirstPersonWeaponWizard.h"
-#include "ClipAnalysis.h"
-#include "FirstPersonAnimation.h"
-#include "WeaponPrefab.h"
-#include "FirstPersonAdsCarry.h"
 #include <set>
 #include <map>
 #include "Log.h" // #178 stack traces
@@ -29,7 +16,7 @@
 #include "Utf8.h"
 #include "Camera.h"
 #include "PhysicsWorld.h"  // #201 - the physics sync regression test
-#include "GameModuleAPI.h"  // QueryFilter / RaycastHit
+#include "PhysicsTypes.h"  // QueryFilter / RaycastHit
 #include <cmath>   // #202 isfinite
 #include <limits>
 #include "ComponentReflection.h"
@@ -47,9 +34,6 @@
 #include "AssetImport.h" // folder import
 #include "ImportQueueManager.h"
 #include "SceneSerializer.h" // #121
-#include "AnimationSystem.h"           // #123 - the spin systems, driven frame by frame below
-#include "GameRules.h"
-#include "HotReloadGameModule.h"      // Spin / Transform Controller run inside TartarusGame.dll, not the exe
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -62,8 +46,6 @@
 #include "UndoDeltaChain.h"
 #include "World.h"
 #include "ImpostorLibrary.h"
-#include "BulletHoles.h"
-#include "ShellCasings.h"
 #include "RotationMath.h"
 #include "SkyAtmosphere.h"
 #include "SkySettings.h"
@@ -81,12 +63,8 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
-#include "Wardrobe.h"
-#include "OutfitCoverage.h"
-#include "OutfitSystem.h"
 #include "Texture.h"
 #include "PngWrite.h" // async decode test fixture
-#include "EditorLayerInternal.h" // ClipFilterMatch
 #include "Profiler.h"
 #include "Tests/PerfBench.h"
 #include <set>
@@ -139,7 +117,7 @@ void TestInputMap() {
     // debug binding shipped dead: Defaults() had it, the saved list did not.
     {
         nlohmann::json savedJson = nlohmann::json::array();
-        savedJson.push_back({{"name", "Reload"}, {"positive", 71}}); // a deliberate rebind (default is 82)
+        savedJson.push_back({{"name", "Interact"}, {"positive", 71}}); // a deliberate rebind (default is 69, E)
         auto saved = InputMap::FromJson(savedJson);
         InputMap::MergeDefaults(saved);
 
@@ -150,7 +128,7 @@ void TestInputMap() {
             return c;
         };
         CHECK(saved.size() == InputMap::Defaults().size()); // each default present exactly once
-        CHECK(count("Reload") == 1);
+        CHECK(count("Interact") == 1);
         CHECK(saved[0].Positive == 71);      // the file's own binding survives the merge
         CHECK(count("Flashlight") == 1); // the default the file predates comes back
     }
@@ -256,13 +234,13 @@ void TestPhysicsHitchCatchUp() {
     World world;
     PhysicsWorld::Create(world);
     const float fixed = PhysicsWorld::GetDebugStats().FixedStep;
-    PhysicsWorld::Step(1.0f, world, {});
+    PhysicsWorld::Step(1.0f, world);
     CHECK(PhysicsWorld::GetDebugStats().Substeps == 4);
-    PhysicsWorld::Step(fixed * 0.5f, world, {});
+    PhysicsWorld::Step(fixed * 0.5f, world);
     CHECK(PhysicsWorld::GetDebugStats().Substeps == 0);
-    PhysicsWorld::Step(fixed * 0.6f, world, {});
+    PhysicsWorld::Step(fixed * 0.6f, world);
     CHECK(PhysicsWorld::GetDebugStats().Substeps == 1);
-    PhysicsWorld::Step(fixed * 2.0f, world, {});
+    PhysicsWorld::Step(fixed * 2.0f, world);
     CHECK(PhysicsWorld::GetDebugStats().Substeps == 2);
     PhysicsWorld::Destroy();
 }
@@ -343,7 +321,7 @@ void TestPhysicsWorldSync() {
     auto resync = [&] {
         world.SyncActiveInHierarchy();
         world.RebuildWorldTransformCache();
-        PhysicsWorld::Step(0.0f, world, {}); // frozen step: sync only, no simulation
+        PhysicsWorld::Step(0.0f, world); // frozen step: sync only, no simulation
     };
 
     CHECK(hitsFloor()); // built at Play-enter
@@ -454,14 +432,12 @@ void TestPerfG0Keys() {
 // and each AddHalf key keeps its own samples (a lagged GPU key can trail the CPU ones).
 void TestPerfBenchHalves() {
     CHECK(std::string(PerfBench::CpuBucket("Physics Step")) == "physics");
-    CHECK(std::string(PerfBench::CpuBucket("Animators")) == "anim");
-    CHECK(std::string(PerfBench::CpuBucket("First Person IK")) == "anim");
-    CHECK(std::string(PerfBench::CpuBucket("Player Shots + Impacts")) == "sim");
+    CHECK(std::string(PerfBench::CpuBucket("Player Update")) == "sim");
     CHECK(std::string(PerfBench::CpuBucket("Audio Update")) == "audio");
     CHECK(std::string(PerfBench::CpuBucket("UI Module Draw")) == "ui");
     CHECK(std::string(PerfBench::CpuBucket("IBL Bake (Sky)")) == "render");
     CHECK(std::string(PerfBench::CpuBucket("Swap Buffers")) == "wait");
-    CHECK(std::string(PerfBench::CpuBucket("Asset Pump + Outfit Hiding")) == "assets");
+    CHECK(std::string(PerfBench::CpuBucket("Asset Pump")) == "assets");
     CHECK(std::string(PerfBench::CpuBucket("Nobody Mapped This")) == "other");
     CHECK(std::string(PerfBench::CpuBucket("UI")) == "other"); // "UI *" needs the space
     PerfBench bench;

@@ -9,7 +9,6 @@
 class Model;
 class Shader;
 struct MaterialAsset;
-class VisibleIndexBuffer;
 class World;
 
 // GPU instancing of repeated static models (Project Settings > Quality > GPU instancing). A pass groups the copies of
@@ -152,7 +151,6 @@ inline const void* Offset(std::uint32_t command) {
 struct DepthCaster {
     Model* Ref;
     const std::vector<std::shared_ptr<MaterialAsset>>* Slots;
-    const VisibleIndexBuffer* Visible; // an outfit piece's uncovered triangles (OutfitHideTag)
     const glm::mat4* Xform;
     bool TwoSided = false;  // drawn without back-face culling (Cast Shadows: Two Sided)
     int LayerFirst = 0;     // the sun's single-pass cascades: its first cascade and how many in a row
@@ -161,7 +159,7 @@ struct DepthCaster {
     float Fade = 0.0f;        // RenderableComponent::Dissolve: dithered (uLodFade), drawn on its own
 };
 // Draws the casters through a depth program (ShadowDepth.vert.glsl) whose uLightViewProj (or cascade matrices) the
-// caller set. Copies of an unskinned, whole model with the same materials, sidedness and cascades draw as one
+// caller set. Copies of a whole model with the same materials, sidedness and cascades draw as one
 // instanced draw when GPU instancing is on; the rest one by one with uModel. `firstLoc`: the program's uCascadeFirst
 // when drawing the sun's layered cascades, else -1. Returns the draw calls issued (one per model, not per mesh).
 // `sceneWorld`: the world the casters were gathered from. With it, the multi-draw copies read their transforms from
@@ -190,7 +188,7 @@ struct DepthIndirectBuild {
 
 // The sun's casters barely change from frame to frame (a forest: ~2.5k casters, the same list every frame while
 // nothing moves), yet grouping them and building their commands cost ~0.35 ms a frame. This keeps both while the list
-// is the same - caster for caster its model import, material slots, outfit mask, GPU scene slot, sidedness and cascade
+// is the same - caster for caster its model import, material slots, GPU scene slot, sidedness and cascade
 // run - and so are the render settings epoch (material depth fields, render queues: NoteRenderSettingsChanged) and the
 // GPU scene's slot count. Transforms aren't in it: the copies read theirs from the GPU scene by slot. A change nothing
 // reports (a streamed cutout texture landing on a caster no other pass draws, a model's meshes reaching the arena) is
@@ -219,16 +217,15 @@ public:
     static Totals AllTotals();
 
 private:
-    struct Entry { // 48 bytes, no padding: compared with memcmp
+    struct Entry { // 40 bytes, no padding: compared with memcmp
         const void* Ref;
         std::uint64_t Import;  // Model::ImportStamp: a re-import is a new list even at a reused address
         const void* SlotList;
         std::uint64_t SlotsHash; // the slot list's material pointers
-        const void* Visible;
         std::uint32_t Slot;
         std::int32_t Run; // two-sided, first cascade, cascade count
     };
-    static_assert(sizeof(Entry) == 48, "DepthCasterCache::Entry is compared with memcmp");
+    static_assert(sizeof(Entry) == 40, "DepthCasterCache::Entry is compared with memcmp");
     std::vector<Entry> m_Key, m_Next;
     Epochs m_Epochs;
     bool m_Valid = false;

@@ -20,18 +20,16 @@ class World;
 class Shader;
 class Model;
 struct MaterialAsset;
-class VisibleIndexBuffer;
 struct FrameLights;
 
 // A local (spot / point) caster's change signature: its id, model, every material slot and what each mesh's depth draw
-// reads from it (Model::DepthMeshState: queue, cull, cutout, sway), transform, hidden-triangle set (VisibleIndexBuffer
-// id, 0 = none) and Two Sided. A still light keeps its static depth while the signatures hold.
+// reads from it (Model::DepthMeshState: queue, cull, cutout, sway), transform and Two Sided. A still light keeps its static depth while the signatures hold.
 std::uint64_t LocalCasterHash(std::uint32_t id, const Model* model, const std::vector<std::shared_ptr<MaterialAsset>>& materials,
-                              const glm::mat4& xform, unsigned visibleId, bool twoSided);
+                              const glm::mat4& xform, bool twoSided);
 
 // G4-c: which local lights may keep their maps this frame without gathering their casters or hashing them. A light
 // turns quiet when a full look at it found nothing in it moving, animated or settling, its static cache built and its
-// live layer equal to that cache. It stays quiet until a logged slot change (GpuScene::TakeChangeLog: a moved, posed,
+// live layer equal to that cache. It stays quiet until a logged slot change (GpuScene::TakeChangeLog: a moved,
 // swapped, added or removed renderable, where it was and where it is) touches its reach, its own inputs (key: map,
 // resolution, matrices, position, range) change, it goes dark, a reported render-settings write lands
 // (RenderSettingsEpoch: a material or Cast Shadows edit), or the log says anything may have changed.
@@ -88,24 +86,19 @@ public:
     // Fits and renders the cascades to this view; a second view with the same matrices in the same frame reuses them.
     // False when the sun casts no shadows this frame. Restores the caller's framebuffer and viewport.
     bool RenderSun(const ShadowFrameInputs& in, const glm::mat4& fitView, const glm::mat4& fitProj);
-    // Spot and point maps. Call once per frame after the characters are pre-skinned. Restores the caller's
+    // Spot and point maps. Call once per frame. Restores the caller's
     // framebuffer and viewport.
     void RenderLocal(const ShadowFrameInputs& in);
 
     // The sun's caster list (GatherSunCasters' last step): m_Casting -> one SunCaster each, and the G4-d motion check
-    // that returns the held far cascades a moved or re-posed caster forces. The full loop refills every caster; when the
-    // gathered set is the one the list already holds (caster for caster: slot, entity, renderable), the render settings
-    // epoch and the outfit-hidden entities are unchanged, and `log` is this frame's GPU scene change log taken right
+    // that returns the held far cascades a moved caster forces. The full loop refills every caster; when the
+    // gathered set is the one the list already holds (caster for caster: slot, entity, renderable), and the render settings
+    // epoch is unchanged, and `log` is this frame's GPU scene change log taken right
     // after the one the list was last brought up to date with, the delta path refills and re-checks only the casters
-    // that can differ - those the log names, the skinned ones, the outfit-hidden ones - with the same per-caster code.
+    // that can differ - those the log names - with the same per-caster code.
     // When only the gathered set differs (LOD flips, casters in and out), the keyed path builds the list by GPU-scene slot:
-    // a caster the last list held at that slot (same entity and renderable), not in the log and not one re-checked every
-    // frame, is copied as it is; the rest are filled and checked as in the full loop. Every kSunFullEvery frames the full
+    // a caster the last list held at that slot (same entity and renderable), not in the log, is copied as it is; the rest are filled and checked as in the full loop. Every kSunFullEvery frames the full
     // loop runs anyway. TARTARUS_NO_SUN_CASTER_DELTA=1: always the full loop (no delta, no keyed).
-    struct SunCasterProbe { // what the loop asks a model (tests stand in a fake pose for a skinned one)
-        bool (*Skinned)(const Model*) = nullptr;
-        std::uint64_t (*Pose)(const Model*) = nullptr;
-    };
     struct SunListIn {
         World* world = nullptr;
         std::uint64_t frame = 0;      // this frame (ShadowFrameInputs::frame)
@@ -116,7 +109,6 @@ public:
         const GpuScene::ChangeLog* log = nullptr; // this frame's change log, or null when none was taken
         std::uint64_t logPrevFrame = ~0ull;       // the frame the change log before it was taken
         bool allowDelta = true;
-        SunCasterProbe probe;                     // unset: the model's own HasBones / PoseVersion
     };
     static constexpr std::uint64_t kSunFullEvery = 16;
     unsigned FillSunCasters(const SunListIn& in); // returns the cascades to force (G4-d)
@@ -191,7 +183,6 @@ private:
     struct SunCaster {
         Model* model;
         const std::vector<std::shared_ptr<MaterialAsset>>* materials;
-        const VisibleIndexBuffer* visible; // an outfit piece's uncovered triangles (OutfitHideTag)
         glm::mat4 xform;
         AABB bounds;
         bool bounded, twoSided;
@@ -201,22 +192,19 @@ private:
     struct LocalCaster {
         Model* model;
         const std::vector<std::shared_ptr<MaterialAsset>>* materials;
-        const VisibleIndexBuffer* visible; // an outfit piece's uncovered triangles (OutfitHideTag)
         glm::mat4 xform;
         AABB bounds;
         std::uint32_t id;
         std::uint32_t slot;        // VisibleRenderable::Slot (the GPU scene)
-        bool bounded, twoSided, animated;
+        bool bounded, twoSided;
         bool moving;               // moved within the last kMovingFrames (a rolling ball, a door)
-        bool settling;             // stopped moving / animating within the last kSettleFrames (see DynamicFor)
-        std::uint64_t settleStart; // the frame it stopped counting as moving / animated
-        bool player;               // the player's own body and gun (world copies): no shadow in their own flashlight
+        bool settling;             // stopped moving within the last kSettleFrames (see DynamicFor)
+        std::uint64_t settleStart; // the frame it stopped counting as moving
         float fade = 0.0f;         // RenderableComponent::Dissolve
         std::uint64_t hash;        // id, model, materials, transform and twoSided folded once (see HashCaster)
     };
-    // Per caster, its transform and when it last changed; drives LocalCaster::moving. A skinned caster counts as
-    // animated only while its pose changes (PoseVersion): a corpse at rest is a static caster like any prop.
-    struct CasterMotion { glm::mat4 xform; std::uint64_t moved; std::uint64_t pose = 0, posed = 0, seen = 0; };
+    // Per caster, its transform and when it last changed; drives LocalCaster::moving.
+    struct CasterMotion { glm::mat4 xform; std::uint64_t moved; std::uint64_t seen = 0; };
 
     void GatherLocalCasters(const ShadowFrameInputs& in);
     void RenderSpots(const ShadowFrameInputs& in);
@@ -225,10 +213,9 @@ private:
     void RenderPoints(const ShadowFrameInputs& in);
     bool DynamicFor(const LocalCaster& c, int turnSlot, std::uint64_t frame) const;
     // The collect + signature step RenderSpots and RenderPoints share: fills m_Visible / m_VisibleDynamic with the local
-    // casters inside `frustum` (a spot) or `range` (a point; the other is null), skipping the player's own copies when
-    // `skipPlayer`, and folds each static one's hash into `sig`. Returns whether any visible caster is dynamic.
-    // `busy`: some visible caster is moving, animated or settling (the light can't turn quiet).
-    bool CollectLocalCasters(const Frustum* frustum, const AABB* range, bool skipPlayer, int turnSlot, std::uint64_t frame,
+    // casters inside `frustum` (a spot) or `range` (a point; the other is null), and folds each static one's hash into `sig`. Returns whether any visible caster is dynamic.
+    // `busy`: some visible caster is moving or settling (the light can't turn quiet).
+    bool CollectLocalCasters(const Frustum* frustum, const AABB* range, int turnSlot, std::uint64_t frame,
                              std::uint64_t& sig, bool& busy);
     // A quiet light's verify check: it redrew something (`drawn`) though G4-c would have kept it.
     // Verify mode also names what changed: the static casters of this look against the light's last look.
@@ -299,7 +286,6 @@ private:
         const Model* Mesh = nullptr;
         std::uint64_t Materials = 0;
         glm::mat4 Xform{1.0f};
-        unsigned Visible = 0;
         bool TwoSided = false;
     };
     std::vector<VerifyCaster> m_VerifyNow;
@@ -307,9 +293,9 @@ private:
     int m_LookWhy = 0; // the last look's reasons to draw: 1 static changed, 2 animated now, 4 animated last frame
     std::vector<LocalCaster> m_LocalCasters;
     std::unordered_map<std::uint32_t, CasterMotion> m_CasterMotion;
-    // G4-d: each sun caster as last gathered, by GPU-scene slot (stable while the world is): a caster that moved or
-    // re-posed since redraws the held far cascades its shadow reaches, where it was and where it is.
-    struct SunMotion { std::uint32_t id = ~0u; std::uint64_t pose = 0; glm::mat4 xform{1.0f}; glm::vec3 lo{0.0f}, hi{0.0f}; bool bounded = false; };
+    // G4-d: each sun caster as last gathered, by GPU-scene slot (stable while the world is): a caster that moved
+    // since redraws the held far cascades its shadow reaches, where it was and where it is.
+    struct SunMotion { std::uint32_t id = ~0u; glm::mat4 xform{1.0f}; glm::vec3 lo{0.0f}, hi{0.0f}; bool bounded = false; };
     std::vector<SunMotion> m_SunMotion;
     // The sun caster list's delta path (FillSunCasters): the set the list was built from, field by field, and what it
     // re-checks each frame.
@@ -321,14 +307,12 @@ private:
     };
     std::vector<SunSetEntry> m_SunSet;
     std::uint32_t m_SunSetEpoch = 0;             // RenderSettingsEpoch when the full loop last ran
-    std::vector<std::uint32_t> m_SunHiddenSet;   // outfit-hidden entities (sorted) when the full loop last ran
     std::vector<std::int32_t> m_SunSlotIndex;    // GPU scene slot -> index in m_SunCasters, -1 none
-    std::vector<std::uint32_t> m_SunAlwaysCheck; // indices re-checked every delta frame: skinned and outfit-hidden casters
-    // The keyed path's scratch, kept between frames (no per-frame allocation): the list and set it builds, per-slot "in
-    // this frame's change log" marks and per-old-index "re-checked every frame" marks (the slot marks cleared after use).
+    // The keyed path's scratch, kept between frames (no per-frame allocation): the list and set it builds, and per-slot "in
+    // this frame's change log" marks (cleared after use).
     std::vector<SunCaster> m_SunCastersNext;
     std::vector<SunSetEntry> m_SunSetNext;
-    std::vector<std::uint8_t> m_SunSlotLogged, m_SunOldAlways;
+    std::vector<std::uint8_t> m_SunSlotLogged;
     std::uint64_t m_SunListFrame = ~0ull;        // the frame the list was last brought up to date
     std::uint64_t m_SunFullFrame = ~0ull;        // ...and last fully refilled
     bool m_SunListValid = false;
@@ -337,8 +321,8 @@ private:
     std::uint64_t m_ChangeLogFrame = ~0ull, m_ChangeLogPrevFrame = ~0ull; // when RenderLocal took m_ChangeLog, and the take before
     void FillSunCaster(World& world, const VisibleRenderable& v, SunCaster& sc);
     void TrackSunMotion(const SunListIn& in, const VisibleRenderable& v, const SunCaster& sc, unsigned& force);
-    // The full loop's bookkeeping: m_SunSet, m_SunSlotIndex, m_SunAlwaysCheck from m_Casting / m_SunCasters.
-    void RebuildSunSet(const std::vector<std::uint32_t>& hidden, bool (*skinned)(const Model*));
+    // The full loop's bookkeeping: m_SunSet and m_SunSlotIndex from m_Casting.
+    void RebuildSunSet();
     std::vector<const LocalCaster*> m_Visible;
     std::vector<std::uint8_t> m_VisibleDynamic; // per m_Visible entry: DynamicFor for the light being rendered
     std::uint64_t m_SpotShadowSig[SpotShadowMap::kMaxSpots] = {}; // the static casters'

@@ -48,9 +48,8 @@ public:
     void SetVec4(std::string_view name, const glm::vec4& v) const;
     void SetFloat(std::string_view name, float v) const;
     void SetInt(std::string_view name, int v) const;
-    // Uploads `count` consecutive matrices in one driver call — e.g. `SetMat4Array("uBones[0]",
-    // 100, bones.data())` for a whole GLSL `uniform mat4 uBones[100]` array, instead of 100
-    // separate SetMat4 calls (100 uniform-name lookups + 100 draw-call-adjacent GL calls).
+    // Uploads `count` consecutive matrices in one driver call — e.g. `SetMat4Array("uShadowMatrices[0]",
+    // n, mats)` for a whole GLSL `uniform mat4` array, instead of n separate SetMat4 calls.
     void SetMat4Array(std::string_view name, int count, const glm::mat4* data) const;
     // Same, for `uniform vec3[]` / `uniform float[]` — `data` must point at `count` contiguous
     // elements. One name lookup + one glUniform{3,1}fv instead of a per-index string-built loop
@@ -88,8 +87,7 @@ private:
     bool m_Instancing = false;
     unsigned int Compile(unsigned int type, const std::string& src);
     // glGetUniformLocation hashes the name string in the driver on every call — cheap in
-    // isolation, but adds up when called every frame for every uniform of every draw (and
-    // used to be called 100x/frame per animated model just for bone matrices). Cached here
+    // isolation, but adds up when called every frame for every uniform of every draw. Cached here
     // since a program's uniform locations never change after linking.
     // Keyed by a hash of the name so a lookup never builds a std::string: most call sites pass a
     // literal, and constructing + hashing a heap string per uniform per draw was measurable.
