@@ -13,7 +13,6 @@ std::vector<RegisteredComponent>& Storage();
 
 // RegisterEngineComponents' parts, called in this order (the order is the Add Component menu's and the serializer's).
 void RegisterGameplayComponents();
-void RegisterCharacterComponents();
 void RegisterSceneComponents();
 
 } // namespace ComponentRegistry

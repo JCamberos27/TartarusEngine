@@ -1,6 +1,6 @@
 // Dropping an Asset Browser item onto an object (the Scene viewport or a Hierarchy row), like
-// Unity: a material onto the part under the cursor, a texture as that part's albedo, an Animator
-// Controller / weapon definition onto the matching component, a .decal onto a placed decal. Models
+// Unity: a material onto the part under the cursor, a texture as that part's albedo, a .decal onto
+// a placed decal. Models
 // and prefabs are placed by the drop targets themselves (DrawViewportDropTarget /
 // InstantiateAssetDropInHierarchy).
 #include "EditorLayer.h"
@@ -65,12 +65,6 @@ std::string EditorLayer::AssetDropHint(World& world, entt::entity target, const 
         return (payloadType == "ASSET_MATERIAL_PATH" ? "Apply " + file + " to " : "Set " + file + " as the albedo of ") +
                name + SlotLabel(*rc, slot);
     }
-    if (payloadType == "ASSET_FILE_PATH" && onObject) {
-        if (ext == ".controller") return "Animate " + name + " with " + file;
-        if (ext == ".fpsanim")
-            return world.Registry.all_of<FirstPersonControllerComponent>(target) ? "Use " + file + " as " + name + "'s weapon"
-                                                                                : std::string();
-    }
     if (payloadType == "ASSET_DECAL_PATH")
         return onObject && world.Registry.all_of<DecalComponent>(target) ? "Swap " + name + " to " + file
                                                                          : std::string();
@@ -123,24 +117,6 @@ bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entit
         }
         m->Mat.AlbedoMap = tex;
         return true;
-    }
-
-    if (payloadType == "ASSET_FILE_PATH" && onObject) {
-        if (ext == ".controller") {
-            PushUndo(world, "Set Animator Controller");
-            world.Registry.get_or_emplace<AnimatorControllerComponent>(target).Controller = rel;
-            return true;
-        }
-        if (ext == ".fpsanim") {
-            auto* fpc = world.Registry.try_get<FirstPersonControllerComponent>(target);
-            if (!fpc) {
-                Log::Warn("'" + FileName(path) + "' goes on an object with a First Person Controller.");
-                return false;
-            }
-            PushUndo(world, "Set Weapon Definition");
-            fpc->AnimationSet = rel;
-            return true;
-        }
     }
 
     // Onto a placed decal: swap its look, keeping its placement and overrides.

@@ -27,14 +27,10 @@ struct RenderableComponent;
 // The one culling walk every pass shares (the camera view, the SSAO pre-pass, the sun and local shadow gathers):
 // each active, LOD-visible renderable with a model, in registry order, filtered by what the pass asks for.
 struct VisibilityQuery {
-    // Shadow casters: Cast Shadows not Off, and every copy of a split pose but the first-person one (the world copy
-    // casts in every view). Otherwise what a camera sees: not Shadows Only, and the view's own copy of a split pose.
+    // Shadow casters: Cast Shadows not Off. Otherwise what a camera sees: not Shadows Only.
     bool ShadowCasters = false;
-    bool OwnerView = false;          // camera views: the player's own camera (sees the first-person copy)
     bool EditorView = false;         // the editor Scene view: its per-entity hide and layer visibility apply
     unsigned LayerVisibleMask = ~0u; //   which layers it shows
-    bool SkipViewModels = false;     // ViewModelTag geometry left out
-    bool SkipPlayerBody = false;     // PlayerBodyTag pieces left out
     bool SkipTransparent = false;    // a transparent first material slot left out
     const Frustum* Cull = nullptr;   // when set, anything with bounds outside it is left out
     const AABB* Within = nullptr;    // when set, anything with bounds missing this box is left out (GI bake: the house)
@@ -60,7 +56,7 @@ struct VisibleRenderable {
     RenderableComponent* Renderable;
     glm::mat4 Xform;              // the cached world transform
     glm::mat3 Normal;             // transpose(inverse(mat3(Xform))), kept with it so the instance buffer needn't invert per frame
-    glm::vec3 LocalMin, LocalMax; // the model's bounds as posed (Model::PosedBounds)
+    glm::vec3 LocalMin, LocalMax; // the model's bounds (Model::BoundsMin/BoundsMax)
     // Those bounds in world space; Bounded is false when the model has none (a never-populated pair), which draws or
     // casts without a frustum test.
     glm::vec3 WorldMin, WorldMax;
@@ -121,12 +117,12 @@ enum SceneSlotFlag : std::uint16_t {
 struct SceneSlotChanges {
     bool Full = true;                  // every slot [0, Count) must be read again
     std::uint32_t Count = 0;           // slots in the list now
-    std::vector<std::uint32_t> Slots;  // when not Full: the slots changed since the last call, each once (posed ones always)
+    std::vector<std::uint32_t> Slots;  // when not Full: the slots changed since the last call, each once
 };
 // Brings the candidate list up to date for this frame (as GatherVisible would) and hands out what changed since the
 // last call. The first call turns the change tracking on (and is Full).
 void TakeSceneSlotChanges(World& world, SceneSlotChanges& out);
-// Slot `slot` as GatherVisible would read it now (posed bounds live). False past the list's end. Read after
+// Slot `slot` as GatherVisible would read it now. False past the list's end. Read after
 // TakeSceneSlotChanges in the same frame.
 bool ReadSceneSlot(std::uint32_t slot, SceneSlot& out);
 // A box holding every renderable GatherVisible knows (a superset of any query's result), cheaply: the sun's cascades
@@ -254,11 +250,10 @@ public:
     // Compiles, at load, every shader-variant program the world's materials will draw through
     // (otherwise each compiles on the first frame that draws it). Returns how many programs it touched.
     static int WarmShaderVariants(World& world);
-    // The same for one entity and everything under it: a body built mid-play (an NPC spawn, a new outfit
-    // piece) would otherwise compile its new variants on the frame that first draws it.
+    // The same for one entity and everything under it: a prefab spawned mid-play would
+    // otherwise compile its new variants on the frame that first draws it.
     static int WarmShaderVariants(World& world, entt::entity root);
-    // The combat effects' programs (particles, FX sprites, grass, impostors) compiled now: each used to compile
-    // on its first use, mid-fight. The scene's particle textures start decoding too.
+    // The grass and impostor programs compiled now: each used to compile on its first use.
     static void WarmEffects(const World& world);
 
     // Draws sky + the opaque and transparent scene geometry for one viewport. `ctx` carries the

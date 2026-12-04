@@ -1,40 +1,15 @@
 # Project asset organization
 
 Third-party payloads remain local or in the private asset library. Git tracks their metadata,
-materials, controllers and authored settings. Follow the root [README](../README.md) to fetch
+materials and authored settings. Follow the root [README](../README.md) to fetch
 the payloads and maintain `project/external_assets.csv`; never commit the models, textures,
-animation files or recordings themselves.
+audio or recordings themselves.
 
 The Asset Browser's `Assets` root represents `project/`. The lowercase `assets`
-folder contains the authored content. Each asset is listed in its own folder;
-the old virtual `Animation` collection has been retired because it displayed
-the same files in a second location without their extensions.
+folder contains the authored content. Each asset is listed in its own folder,
+with its file extension shown.
 
-## Weapons
-
-`project/assets/Weapons/AKS74U/`, `project/assets/Weapons/Remington870/` and
-`project/assets/Weapons/Revolver38/` ([.38 Special](WEAPON_REVOLVER38.md))
-each contain the complete weapon setup:
-
-| Extension / folder | Purpose |
-|---|---|
-| `.prefab` | Instantiable weapon model with its Weapon Definition component and Animator Controller |
-| `.fpsanim` | First-person presentation settings, animation clips and recoil/shake references; gameplay data lives in the prefab's Weapon Definition |
-| `.controller` | Animator state graph and transitions |
-| `.recoil` | Recoil profile |
-| `.camerashake` | Camera shake profile |
-| `FirstPerson/` | First-person arm animation clips |
-| `ThirdPerson/` | Third-person arm clips (`tools/weapons/author_3p.py`) |
-| `Weapon/` | Weapon model and animation clips |
-| `Materials/`, `Textures/` | Rendering assets |
-
-The AKS74U and Remington870 assets previously shown under `Animation` are these
-same files. The cleanup does not replace or regenerate any weapon settings,
-graphs, clips, import settings, or prefab identities. File extensions now remain
-visible so several assets named AKS74U are distinguishable.
-
-Body controllers live under `assets/Animations/Controllers`, motion capture under
-`assets/Animations/Mocap`. Engine, editor
+Engine, editor
 and gameplay code is under `src/` (see [Gameplay code](GAMEPLAY_CODE.md)). Scenes, screenshots, and custom shaders
 remain under `project/scenes`, `project/screenshots`, and `project/shaders`.
 
@@ -46,8 +21,7 @@ Console; deletion from disk also shows reference warnings. This is not a complet
 dependency graph.
 
 The cleanup compared SHA-256 content hashes throughout `project`, excluding
-generated `Library`, `bin`, `obj`, and asset metadata. No weapon asset duplicates
-were found. Matching payloads with matching import settings were consolidated:
+generated `Library`, `bin`, `obj`, and asset metadata. Matching payloads with matching import settings were consolidated:
 
 | Removed duplicate | Retained asset |
 |---|---|
@@ -60,12 +34,6 @@ updated. The rifle and shell sound banks retain their entries, keys, and
 playback settings, sharing one identical sample. Both skin variants retain
 their materials and share their identical occlusion maps. The retained image
 is the later of the two identical screenshots.
-
-The female and male Crime balaclava FBX files also have identical geometry but
-remain separate **logical wardrobe assets**: the wardrobe classifies their
-gender from their paths, and the female asset has an authored `fit: 1.06`
-override. Removing one would change outfit selection and fit. Their identities
-and settings are preserved.
 
 The cleanup's backup and its audit/change manifests were local build output on the machine that
 ran it; they are not part of a checkout.
@@ -103,5 +71,4 @@ A file listed in `external_assets.csv` that this checkout hasn't fetched shows a
 
 - Architecture gets a triangle-mesh collider, except for doors. Other models get no collider (the engine no longer
   reports model bounds to fit a box to); add one in the editor where it matters.
-- Characters are skipped, because their parts are wardrobe pieces used through `.outfit` files.
 - Run it with `--dry` to see counts. It skips prefabs that already exist unless given `--force`.

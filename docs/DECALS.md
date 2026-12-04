@@ -227,26 +227,6 @@ registration, the `.decal` round trip (every field, byte-stable), the forgiving 
 types, clamps, tier snapping, broken and missing files), and the Decal / Decal Grading scene
 round trip.
 
-## Runtime decals (bullet holes)
-
-Bullet holes are clustered decals like any other.
-
-- **Per game frame.** `BloodRenderer::BeginFrame` calls `DecalSystem::BeginRuntimeFrame`, then
-  `BulletHoleList::Submit` hands in the holes as `RuntimeDecal`s with `SubmitRuntime`. Every view's `Prepare`
-  draws that list until the next game frame, so leaving Play clears it.
-- **Maps.** `GeneratedDecalMaps` makes them once per machine into `project/Library/DecalMaps`
-  (git-ignored), and from there they go through the normal decal texture path. It makes:
-  - the Knife library entries (read back from their GL arrays);
-  - the procedural bullet hole.
-
-  The pure image makers are in `DecalBake` (`GeneratedDecalMaps.h`). Bump `kMapsVersion` in `BloodRenderer.cpp` when they change.
-- **Response.** It comes from `assets/Decals/Runtime/DA_BulletHole.decal` (channels, fades, roughness).
-  Holes take anything.
-- **Holes.** `BulletHoleList` keeps each hole in the struck entity's space and emits its box from the
-  entity's world transform every frame, so a hole in a crate goes with the crate. A Knife hole's rim cut
-  is a reveal on its distance-from-centre aux.
-- **Tests.** Unit tests: `--unit-tests "Decal runtime"`.
-
 ## Forest wall
 
 The Forest's boundary (`project/scenes/Forest.json`) is a 4 m concrete wall with posts every 6 m: an outdoor decal test
@@ -255,6 +235,6 @@ the trees and ground pieces keep 2.2 / 1.2 m off its line). Every panel gets a d
 the foot; 16 panels, a few per side, are dressed as one of: a firefight (bursts of dark `DA_Stain_596` / `_598` spall
 marks round a soot splat), an old grey paint patch (`DA_PeelingPaint_007` / `_013` with the `SB_Wall_Concrete` preset)
 with grime runs, or rust runs (`DA_Stain_594`). Each has a sodium wall lamp (a spot, no shadows). No graffiti.
-Peeling-paint maps don't make chips here - they reveal concrete, and the wall is concrete already. Bullet holes are the
-runtime ones: shoot the wall (its name gives the concrete hole set). Limits asserted: at most 300 decals and 12 unique
+Peeling-paint maps don't make chips here - they reveal concrete, and the wall is concrete already.
+Limits asserted: at most 300 decals and 12 unique
 maps (it uses about 290 and 7).

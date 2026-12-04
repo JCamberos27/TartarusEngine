@@ -37,7 +37,7 @@ struct ViewTargets {
 };
 
 // What the Scene and Game view render paths read, gathered once per frame (the Renderer/ShadowFrame pattern: pointers
-// to main's long-lived objects, no ownership). `playing` and `playUsesPlayer` are pointers because Play can start or
+// to main's long-lived objects, no ownership). `playing` is a pointer because Play can start or
 // stop between the Scene view's render and the Game view's (the action bar's Play/Stop runs in between).
 struct ViewPipelineInputs {
     World* world = nullptr;
@@ -45,10 +45,6 @@ struct ViewPipelineInputs {
     EditorLayer* editor = nullptr;
     Camera* editorCamera = nullptr;
     const bool* playing = nullptr;
-    const bool* playUsesPlayer = nullptr;
-    // The Game view looks through a third-person camera this frame (the animation debug overlay's, Shift+F10): it sees the
-    // world copy of a split pose (the world twins, the world gun) as every other view does, and no view-model sub-pass.
-    bool thirdPersonView = false;
 
     // The scene draw (drawScene): the renderer, its per-frame inputs and the sun's cascades.
     SceneRenderer* sceneRenderer = nullptr;
@@ -87,12 +83,8 @@ struct ViewPipelineInputs {
     ViewTargets game;
     Framebuffer* gameLdr = nullptr; // the internal-resolution tonemap target the upscaler scales from
     Upscaler* upscaler = nullptr;
-    std::function<float()> viewModelFov; // FirstPersonPresentation::ViewModelFov
-    // The weapon's world effects for one view (RenderFrameContext::WorldOverlay); empty = none.
-    std::function<std::function<void()>(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye, int h)> weaponOverlay;
-    // Into the HDR target after the world (the gravity gun's throw arc), and over the finished frame (the combat HUD).
+    // Into the HDR target after the world (the gravity gun's throw arc).
     std::function<void(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye)> worldExtras;
-    std::function<void(unsigned fbo, int w, int h, const glm::mat4& view, const glm::mat4& proj)> hud;
 };
 
 // The Scene view and game camera render paths: one pipeline both views call (HDR target set-up, the SSAO depth

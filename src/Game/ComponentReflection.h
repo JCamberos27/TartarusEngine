@@ -16,7 +16,7 @@ class World;
 //   - JSON save + load (SceneSerializer's generic pass)
 //   - an Inspector section with a widget per field
 //   - an Add Component menu entry
-// The per-frame behaviour still lives in a system (in TartarusGame.dll) — reflection describes
+// The per-frame behaviour still lives in a system (e.g. LightFlickerSystem) — reflection describes
 // the DATA, not the logic.
 //
 // v1 field types were deliberately just the four the first real component needed; String was the

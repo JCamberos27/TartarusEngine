@@ -308,7 +308,7 @@ void RegisterPanelsTests() {
     {
         struct Other { const char* Item; const char* Window; };
         static const Other kOther[] = {
-            {"Animator", EditorPanels::Animator}, {"Asset Library", EditorPanels::AssetLibrary},
+            {"Asset Library", EditorPanels::AssetLibrary},
         };
         Steps s = {FreshScene(), Wait(2)};
         for (const Other& o : kOther) {
@@ -329,10 +329,10 @@ void RegisterPanelsTests() {
             s.push_back(CloseByX(other.Window));
             s.push_back(UntilGone(other.Window));
         }
-        s.push_back(ExpectTrue("their flags cleared", [](Ctx& c) {
-            return !X::ShowAnimator(c.E) && !EditorSettings::Get().ShowAssetLibrary;
+        s.push_back(ExpectTrue("its flag cleared", [](Ctx&) {
+            return !EditorSettings::Get().ShowAssetLibrary;
         }));
-        Add("panels: Animator and Asset Library open from the Window menu, close with their x", s);
+        Add("panels: Asset Library opens from the Window menu, closes with its x", s);
     }
 
     Add("panels: Settings (Ctrl+,) opens and closes", {

@@ -340,48 +340,9 @@ PxRigidActor* ActorFor(const PhysicsState& s, std::uint32_t entity) {
     if (auto st = s.staticByEntity.find(entity); st != s.staticByEntity.end()) return st->second;
     return nullptr;
 }
-
-// --- Forces & read-back (#185 PR 7) --------------------------------------------------------
-
-// A non-kinematic dynamic body for `entity`, or null. bodyByEntity holds kinematics too, so
-// filter those out here — force/velocity calls on a kinematic body are meaningless.
-PxRigidDynamic* DynamicFor(unsigned entity) {
-    if (!g_State) return nullptr;
-    auto it = g_State->bodyByEntity.find(entity);
-    if (it == g_State->bodyByEntity.end()) return nullptr;
-    PxRigidDynamic* b = it->second;
-    return (b->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC) ? nullptr : b;
-}
 } // namespace PhysicsWorld::detail
 
 namespace PhysicsWorld {
-namespace {
-PxForceMode::Enum ToForceMode(unsigned mode) {
-    switch (mode) {
-        case 1:  return PxForceMode::eIMPULSE;
-        case 2:  return PxForceMode::eVELOCITY_CHANGE;
-        case 3:  return PxForceMode::eACCELERATION;
-        default: return PxForceMode::eFORCE;
-    }
-}
-} // namespace
-} // namespace PhysicsWorld
-
-namespace PhysicsWorld {
-void AddForce(unsigned entity, const float force[3], unsigned mode) {
-    if (PxRigidDynamic* b = DynamicFor(entity))
-        b->addForce(PxVec3(force[0], force[1], force[2]), ToForceMode(mode), /*autowake=*/true);
-}
-void AddTorque(unsigned entity, const float torque[3], unsigned mode) {
-    if (PxRigidDynamic* b = DynamicFor(entity))
-        b->addTorque(PxVec3(torque[0], torque[1], torque[2]), ToForceMode(mode), /*autowake=*/true);
-}
-void AddForceAtPosition(unsigned entity, const float force[3], const float worldPos[3], unsigned mode) {
-    if (PxRigidDynamic* b = DynamicFor(entity))
-        PxRigidBodyExt::addForceAtPos(*b, PxVec3(force[0], force[1], force[2]),
-                                      PxVec3(worldPos[0], worldPos[1], worldPos[2]),
-                                      ToForceMode(mode), /*wakeup=*/true);
-}
 void AddExplosionForce(const float center[3], float radius, float strength, float upwardBias) {
     if (!g_State || radius <= 0.0f) return;
     const PxVec3 c(center[0], center[1], center[2]);
@@ -398,28 +359,6 @@ void AddExplosionForce(const float center[3], float radius, float strength, floa
         b->addForce(dir * (strength * falloff), PxForceMode::eIMPULSE, /*autowake=*/true);
     }
 }
-void SetLinearVelocity(unsigned entity, const float v[3]) {
-    if (PxRigidDynamic* b = DynamicFor(entity))
-        b->setLinearVelocity(PxVec3(v[0], v[1], v[2]));
-}
-
-bool GetBodyState(unsigned entity, BodyState& out) {
-    out = BodyState{};
-    if (!g_State) return false;
-    auto it = g_State->bodyByEntity.find(entity);
-    if (it == g_State->bodyByEntity.end()) return false;
-    PxRigidDynamic* b = it->second;
-    const bool kin = (b->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC);
-    const PxVec3 v = b->getLinearVelocity();
-    const PxVec3 w = b->getAngularVelocity();
-    out.Valid = true;
-    out.Kinematic = kin;
-    out.Sleeping = !kin && b->isSleeping();
-    out.Velocity[0] = v.x; out.Velocity[1] = v.y; out.Velocity[2] = v.z;
-    out.AngularVelocity[0] = w.x; out.AngularVelocity[1] = w.y; out.AngularVelocity[2] = w.z;
-    return true;
-}
-
 void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXYZW[4], bool zeroVelocity) {
     if (!g_State) return;
     const glm::quat rotation(rotationXYZW[3], rotationXYZW[0], rotationXYZW[1], rotationXYZW[2]);
@@ -437,38 +376,6 @@ void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXY
     }
     if (auto st = g_State->staticByEntity.find(entity); st != g_State->staticByEntity.end())
         st->second->setGlobalPose(pose);
-}
-
-bool GetActorRotation(unsigned entity, float out[4]) {
-    if (!g_State) return false;
-    PxRigidActor* a = ActorFor(*g_State, entity);
-    if (!a) return false;
-    const PxQuat q = a->getGlobalPose().q;
-    out[0] = q.x; out[1] = q.y; out[2] = q.z; out[3] = q.w;
-    return true;
-}
-
-float BodyRadius(unsigned entity) {
-    PxRigidDynamic* b = g_State ? DynamicFor(entity) : nullptr;
-    PxShape* shape = nullptr;
-    if (!b || b->getNbShapes() < 1 || b->getShapes(&shape, 1) != 1 || !shape) return 0.0f;
-    const PxBounds3 bounds = PxShapeExt::getWorldBounds(*shape, *b);
-    return 0.5f * bounds.getDimensions().maxElement();
-}
-
-float GetLinearDamping(unsigned entity) {
-    if (!g_State) return 0.0f;
-    auto it = g_State->bodyByEntity.find(entity);
-    return it != g_State->bodyByEntity.end() ? it->second->getLinearDamping() : 0.0f;
-}
-
-bool GetActorPosition(unsigned entity, float out[3]) {
-    if (!g_State) return false;
-    PxRigidActor* a = ActorFor(*g_State, entity);
-    if (!a) return false;
-    const PxVec3 p = a->getGlobalPose().p;
-    out[0] = p.x; out[1] = p.y; out[2] = p.z;
-    return true;
 }
 
 int RefreshPhysicMaterial(const World& world, const std::string& absPath) {

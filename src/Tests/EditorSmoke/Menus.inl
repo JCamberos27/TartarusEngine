@@ -208,7 +208,7 @@ void RegisterMenusTests() {
         OpenMenu("File", "New Scene"),
         {Shot("file", {"##Menu_00"}),
          ExpectListed("File items", {"New Scene", "Open...", "Open Recent", "Save", "Save As...", "Revert Scene", "Import",
-                                     "Rebuild Game & Editor Modules", "Exit"}),
+                                     "Rebuild Editor Module", "Exit"}),
          ExpectListed("enabled", {"New Scene", "Open...", "Save As...", "Revert Scene", "Import", "Exit"}, true),
          ExpectTrue("Save enabled", [](Ctx&) { return ItemEnabled(MenuExact(ICON_FA_FLOPPY_DISK "  Save")); }),
          Click(MenuItem("Import")),
@@ -322,7 +322,7 @@ void RegisterMenusTests() {
             {"Cone", "Cone", 0}, {"Pyramid", "Pyramid", 0}, {"Donut", "Donut", 0}, {"Plane", "Plane", 0},
             {"Empty", "Empty", 1}, {"Point Light", "Point Light", 2},
             {"Spot Light", "Spot Light", 2}, {"Directional Light", "Directional Light", 2},
-            {"First Person Player", "Player Spawn", 3},
+            {"Player", "Player Spawn", 3},
         };
         Steps s = Cat({{FreshScene(), Wait(2)}, OpenMenu("Create", "Cube")});
         s.push_back(Shot("create", {"##Menu_00"}));
@@ -353,7 +353,7 @@ void RegisterMenusTests() {
                         if (std::string(kind.Name) == "Directional Light" && l->Kind != LightComponent::Type::Directional) return std::string("not directional");
                         return std::string();
                     }
-                    case 3: return r.all_of<FirstPersonControllerComponent, FirstPersonBodyComponent>(e) ? std::string() : std::string("no controller / body");
+                    case 3: return r.all_of<FirstPersonControllerComponent>(e) ? std::string() : std::string("no First Person Controller");
                     default: return EntityCount(c.W) == 4 ? std::string() : std::string("unexpected object count");
                 }
             }));
@@ -437,7 +437,7 @@ void RegisterMenusTests() {
         {FreshScene(), Wait(2)},
         OpenMenu("Window", "Hierarchy"),
         {Shot("window", {"##Menu_00"}),
-         ExpectListed("Window items", {"Scene", "Game", "Hierarchy", "Inspector", "Assets", "Asset Library", "Animator", "Lighting",
+         ExpectListed("Window items", {"Scene", "Game", "Hierarchy", "Inspector", "Assets", "Asset Library", "Lighting",
                                        "Console", "Statistics", "History", "Physics Debug", "Physics HUD overlay", "Reset Layout"}),
          ExpectTrue("Scene can't be closed (disabled)", [](Ctx&) {
              const UiItem* it = Find(MenuItem("Scene"));
@@ -479,7 +479,7 @@ void RegisterMenusTests() {
         // Optional panels: hidden by default, the menu shows and hides them.
         struct Opt { const char* Item; const char* Window; };
         static const Opt kOpt[] = {
-            {"Asset Library", EditorPanels::AssetLibrary}, {"Animator", EditorPanels::Animator},
+            {"Asset Library", EditorPanels::AssetLibrary},
             {"Lighting", EditorPanels::Lighting}, {"Console", EditorPanels::Console},
             {"Statistics", EditorPanels::Statistics}, {"History", EditorPanels::History},
             {"Physics Debug", EditorPanels::PhysicsDebug},

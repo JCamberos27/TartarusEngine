@@ -1,19 +1,12 @@
 // ModelFragment.glsl's uniforms and shading functions, split out so other fragment shaders can light a surface
-// exactly as a mesh is lit (grass, impostors, FX sprites). Expects vWorldPos to exist: ModelFragment's
+// exactly as a mesh is lit (grass, impostors). Expects vWorldPos to exist: ModelFragment's
 // input, or a global the includer fills before calling anything that reads it.
 #pragma once
 
 uniform vec3 uViewPos;
-// The player's own body (PlayerBodyTag): nothing of it within this many metres of the eye is drawn - the
-// near plane would slice it into slivers. 0 for everything else.
-uniform float uNearHide;
 // LOD cross-fade (World::LodFadeOf): 0 none; t > 0 this level fading in, drawn where the screen dither is under t;
 // -t fading out, drawn where it is t or over - complementary, so the two levels never overlap or leave holes.
 uniform float uLodFade;
-// Clothing's Near Hide reaches further to the sides (PlayerBodyTag::NearHideWidth, 0 = a sphere), along the
-// view's flat right, uNearHideRight.
-uniform float uNearHideWidth;
-uniform vec3 uNearHideRight;
 
 // Physical sky (SkyAtmosphere): aerial perspective and cloud shadows. Both default to off
 // (uniform 0) and their units always hold a valid neutral texture, so other sky modes and the

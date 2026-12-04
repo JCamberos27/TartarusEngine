@@ -3,8 +3,7 @@
 
 Every struct in the component headers (src/Game/Components*.h: Components.h is an include-only umbrella over
 ComponentsCore.h, ComponentsRender.h, ...) whose name ends in "Component" or "Tag", and every such struct defined in
-another src/ header that the code uses as an ECS type (view<>/get<>/emplace<>/...: FxHudSettingsComponent in
-src/Renderer/WeaponFxSettings.h), must be either:
+another src/ header that the code uses as an ECS type (view<>/get<>/emplace<>/...), must be either:
   * registered with ComponentRegistry (a `Register<Name>` call or a `TARTARUS_REFLECT_FIELD(Name, ...)`
     line in src/Game/ComponentRegistry*.cpp), which auto-generates its serialization + Inspector
     section + Add-Component entry, OR

@@ -1,44 +1,27 @@
 #include "App/PlaySession.h"
-#include "App/PlayAssetsWarmup.h"
-#include "Editor/GameModuleBuild.h"
 
 #include "App/LaunchOptions.h"
 #include "Core/Env.h"
-#include "Core/Profiler.h"
-#include <cstdlib>
 #include "AssetLibrary.h"
-#include "BulletHoles.h"
 #include "Camera.h"
-#include "Combat/CombatFx.h"
-#include "Combat/FxSprites.h"
 #include "Components.h"
 #include "EditorLayer.h"
 #include "EditorModuleAPI.h"
-#include "FirstPersonBody.h"
-#include "FirstPersonPresentation.h"
-#include "MeshArena.h"
 #include "Flashlight.h"
-#include "FxSpriteRenderer.h"
-#include "GameModuleAPI.h"
 #include "GameViewPanel.h"
 #include "HotReloadEditorModule.h"
-#include "KnifeFxLibrary.h"
 #include "Log.h"
-#include "OutfitSystem.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
 #include "ProjectSettings.h"
-#include "ShellCasings.h"
 #include "TimeService.h"
-#include "WeaponFxRenderer.h"
 #include "Window.h"
 #include "World.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
+#include <string>
 
 namespace {
 // The active entity with component C and a Transform that `keep` accepts, with the lowest Order (no Order: 0); the
@@ -71,40 +54,10 @@ void YawPitchFromWorld(const glm::mat4& m, float& yawDeg, float& pitchDeg) {
 
 void PlaySession::Start() {
     if (m_State.Playing) return;
-    // Not on a module that is mid-build or whose last build failed: Play would run stale code. A module loaded from disk
-    // with no build run yet counts as succeeded (GameModuleBuild starts true), so a fresh editor and the tests aren't held.
-    if (GameModuleBuild::Running() || !GameModuleBuild::LastSucceeded()) {
-        Log::Warn(GameModuleBuild::Running() ? "Play blocked: the game module is still building."
-                                             : "Play blocked: the game module failed to build. Fix the errors (Console) and rebuild.");
-        return;
-    }
     if (m_Editor.InPrefabMode()) m_Editor.ExitPrefabMode(m_World, m_Assets); // #176 - Play runs the scene
     if (EditorModuleHost::ConsoleState().ClearOnPlay) Log::Clear(); // #236 A5
     m_Editor.OnEnterPlayMode(m_World);
     m_Assets.BeginPlayScope(); // Stop forgets what Play loads (OnExitPlayMode)
-    { PROFILE_SCOPE("Skinned VAO Reserve"); MeshArena::SkinnedPlayBegin(); } // P-56: Play's vertex arrays now, not mid-Play
-    // Character Outfit's Randomize On Play: dressed afresh, after the snapshot so Stop brings the
-    // edited outfit back. It loads in the background; FirstPersonBody takes the new pieces once
-    // they're on (OutfitChanged). A body not built yet (untagged parts) is adopted first, or
-    // Randomize would build a second body over it.
-    for (auto [e, outfit] : m_World.Registry.view<CharacterOutfitComponent>(entt::exclude<InactiveTag>).each()) {
-        if (!outfit.RandomizeOnPlay) continue;
-        if (OutfitSystem::Pieces(m_World, e).empty()) OutfitSystem::AdoptExisting(m_World, m_Assets, e);
-        const auto r = OutfitSystem::Randomize(m_World, m_Assets, e,
-                                               (std::uint32_t)std::chrono::steady_clock::now().time_since_epoch().count() ^
-                                                   (std::uint32_t)entt::to_integral(e));
-        if (!r.Ok) Log::Warn("Character Outfit: Randomize On Play - " + r.Error);
-    }
-    // Bare Body (debug): every item off, so the wardrobe dresses the character in its
-    // own body parts - the animation and skinning seen without clothing. Undone by Stop like the above.
-    for (auto [e, outfit] : m_World.Registry.view<CharacterOutfitComponent>(entt::exclude<InactiveTag>).each()) {
-        if (!outfit.BareBody && !Env::Flag(Env::Var::BareBody)) continue; // (TARTARUS_BARE_BODY: the player's body too)
-        if (OutfitSystem::Pieces(m_World, e).empty()) OutfitSystem::AdoptExisting(m_World, m_Assets, e);
-        Wardrobe::Request bare = OutfitSystem::CurrentRequest(m_World, e);
-        bare.Items.clear();
-        const auto r = OutfitSystem::Submit(m_World, m_Assets, e, bare);
-        if (!r.Ok) Log::Warn("Character Outfit: Bare Body - " + r.Error);
-    }
     Time::SetTimeScale(ProjectSettings::Time().TimeScale); // #144 - each run starts from the project's scale
     m_State.ErrPauseSeen = Log::CountOf(LogLevel::Error); // ignore errors that predate this run
     m_State.Playing = true;
@@ -121,19 +74,6 @@ void PlaySession::Start() {
     // 18 m/s^2 when there's none), not the physics world's Earth gravity.
     m_State.UsesPlayer = false;
     m_State.ControllerEntity = FindFirstPersonController(m_World);
-    {   // the scene's effect and HUD tuning: the first FX / HUD Settings component, defaults when none
-        FxHudSettingsComponent fx;
-        if (const auto first = m_World.Registry.view<FxHudSettingsComponent>(); first.begin() != first.end()) { // the first one counts
-            const entt::entity e = *first.begin();
-            fx = m_World.Registry.get<FxHudSettingsComponent>(e);
-        }
-        m_CombatFx.Settings = fx;
-        m_WeaponFx.Settings = fx;
-    }
-    m_FxSprites.Clear();
-    // The Knife effects, once (a missing import just leaves them off): from the files the warm-up read on its
-    // worker (P-56), waiting for it if it is still going, else straight from disk.
-    PlayAssetsWarmup::Get().FinishForPlay();
     if (entt::entity ctrl = m_State.ControllerEntity; ctrl != entt::null) {
         m_State.UsesPlayer = true;
         const auto& fp = m_World.Registry.get<FirstPersonControllerComponent>(ctrl);
@@ -163,22 +103,15 @@ void PlaySession::Start() {
         m_Player.Size = glm::vec3(fp.CapsuleRadius * 2.0f, std::max(fp.CapsuleHeight, fp.CapsuleRadius * 2.0f + 0.1f),
                                 fp.CapsuleRadius * 2.0f);
         m_Player.MouseSensitivity = fp.MouseSensitivity;
-        m_State.BaseSensitivity = fp.MouseSensitivity;
-        m_State.BaseFov = fp.VerticalFov();
         m_Player.InvertY = fp.InvertY;
         m_Player.KillY = fp.KillY;
+        m_Player.CrouchHeight = fp.CrouchHeight;
+        m_Player.CrouchSpeedMultiplier = fp.CrouchSpeed;
         m_Player.Cam.Fov = fp.VerticalFov();
         const glm::mat4 spawn = m_World.ComposeWorldTransform(ctrl);
         m_Player.RespawnFeet = glm::vec3(spawn[3]);
         m_Player.Cam.Position = m_Player.RespawnFeet + glm::vec3(0.0f, m_Player.EyeHeight, 0.0f);
         YawPitchFromWorld(spawn, m_Player.Cam.Yaw, m_Player.Cam.Pitch);
-        // FPS presentation is opt-in on the controller (its Animation Set).
-        m_Presentation.Start(m_World, m_Assets, fp);
-        m_Body.Start(m_World, m_Player); // a First Person Body in the scene: root-motion movement
-        // The weapon's walk / sprint clip rates follow what the player really moves at (the body's speeds).
-        if (m_Body.IsActive() && m_Presentation.IsActive())
-            m_Presentation.SetLocomotionSpeeds(m_Player.MoveSpeed, m_Player.MoveSpeed * m_Player.SprintMultiplier);
-        m_CombatFx.Start(m_World); // the muzzle effects
     } else {
         m_Player.Cam.Position = m_EditorCamera.Position;
         m_Player.Cam.Yaw = m_EditorCamera.Yaw;
@@ -189,18 +122,6 @@ void PlaySession::Start() {
 
 void PlaySession::Stop() {
     if (!m_State.Playing) return;
-    // Runtime-only arms/weapon entities were created after the play snapshot. Remove
-    // them before restoring the authored world so they can never be serialized or leak
-    // into another scene after a stop.
-    m_Presentation.RemoveViewKick(m_Player.Cam);
-    m_CombatFx.Stop(m_World);
-    m_Presentation.Stop(m_World);
-    m_Body.Stop(m_World);
-    m_BulletHoles.Clear();
-    m_FxSprites.Clear();
-    FxSpriteRenderer::Get().BeginFrame();
-    m_ShellCasings.Clear(m_World);
-    MeshArena::SkinnedPlayEnd(); // P-56: what this Play took sizes the next one's reserve (before the reload's own takes)
     m_Editor.OnExitPlayMode(m_World, m_Assets);
     m_State.Playing = false;
     m_State.Paused = false;

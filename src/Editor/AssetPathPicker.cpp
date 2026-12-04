@@ -27,7 +27,6 @@ const char* const Images[] = {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".hdr", "
 const char* const Hdri[] = {".hdr", ".exr", nullptr};
 const char* const Models[] = {".fbx", ".gltf", ".glb", ".obj", ".dae", nullptr};
 const char* const Materials[] = {".mat", nullptr};
-const char* const Animations[] = {".fbx", ".gltf", ".glb", ".dae", nullptr};
 }
 
 namespace {

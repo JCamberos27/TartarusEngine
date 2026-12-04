@@ -255,7 +255,7 @@ void RegisterSettingsTests() {
         // A material whose folder comes from disk (its .meta has none), loaded before the scene
         // so the undo snapshot carries that folder - which the undo must not write to the .meta.
         {Do("load a material", [](Ctx& c) {
-             c.A.LoadMaterial(ProjectPaths::Resolve("assets/Characters/Quantum/Materials/Clothing/Tops/TShirt/M_TShirt_Gray.mat"));
+             c.A.LoadMaterial(ProjectPaths::Resolve("assets/Christumas_tree_fbx/Materials/Christmas_Gifts.mat"));
          }),
          FreshScene(), Wait(2)},
         OpenCategory(false, 4),
@@ -291,10 +291,10 @@ void RegisterSettingsTests() {
     }));
 
     // An undo restores every asset's import settings too. Settings held in memory only (like a
-    // guessed normal-map import) used to land in the asset's .meta, and a model's clip trims were
-    // dropped. Everything here is set in memory only, so no tracked file is touched.
-    Add("settings: an undo keeps in-memory import settings out of .meta and keeps clip trims", Cat({
-        {Do("a normal-map import and a clip trim, in memory only", [](Ctx& c) {
+    // guessed normal-map import) used to land in the asset's .meta, and a model's in-memory settings
+    // were dropped. Everything here is set in memory only, so no tracked file is touched.
+    Add("settings: an undo keeps in-memory import settings out of .meta and keeps model settings", Cat({
+        {Do("a normal-map import and a model simplify ratio, in memory only", [](Ctx& c) {
              g_Text = ProjectPaths::Resolve("assets/Test/UVTransform/uv_transform_quad.gltf");
              const std::string tex = ProjectPaths::Resolve(kGuessedTexture);
              c.A.LoadTexture(tex);
@@ -305,9 +305,9 @@ void RegisterSettingsTests() {
              normal.TextureType = TextureImportSettings::Type::NormalMap;
              c.A.SetTextureSettings(tex, normal, /*writeMeta=*/false);
              g_UndoModel = c.A.GetModelSettings(g_Text);
-             ModelImportSettings trimmed = g_UndoModel;
-             trimmed.ClipTrims.push_back({"SmokeTrim", 0.1f, 0.5f});
-             c.A.SetModelSettings(g_Text, trimmed, /*writeMeta=*/false);
+             ModelImportSettings simplified = g_UndoModel;
+             simplified.SimplifyRatio = 0.5f;
+             c.A.SetModelSettings(g_Text, simplified, /*writeMeta=*/false);
              g_MetaSince = std::filesystem::file_time_type::clock::now();
          }),
          FreshScene(), Wait(2)},
@@ -320,7 +320,7 @@ void RegisterSettingsTests() {
          ExpectTrue("the normal-map import is still in memory", [](Ctx& c) {
              return !c.A.GetTextureSettings(ProjectPaths::Resolve(kGuessedTexture)).IsSRGB;
          }),
-         ExpectTrue("the clip trim survived", [](Ctx& c) { return c.A.GetModelSettings(g_Text).ClipTrims.size() == g_UndoModel.ClipTrims.size() + 1; }),
+         ExpectTrue("the simplify ratio survived", [](Ctx& c) { return c.A.GetModelSettings(g_Text).SimplifyRatio == 0.5f; }),
          Do("put the texture and the model back", [](Ctx& c) {
              c.A.SetTextureSettings(ProjectPaths::Resolve(kGuessedTexture), g_UndoTexture, /*writeMeta=*/false);
              c.A.SetModelSettings(g_Text, g_UndoModel, /*writeMeta=*/false);

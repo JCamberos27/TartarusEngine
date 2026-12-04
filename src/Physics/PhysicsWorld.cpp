@@ -179,8 +179,8 @@ void Create(const World& world) {
     // Resting contacts (a corpse's sixteen parts on the floor) hold still instead of creeping (bodies opt in by their stabilization
     // threshold; PhysX's own default is tiny).
     desc.flags                  |= PxSceneFlag::eENABLE_STABILIZATION;
-    // TGS: the temporal Gauss-Seidel solver holds jointed chains and articulations (the ragdolls' joint limits under a falling
-    // body's weight) far better than the default PGS at the same iteration count.
+    // TGS: the temporal Gauss-Seidel solver holds stacks and jointed chains far better than the default PGS at the same
+    // iteration count.
     desc.solverType              = PxSolverType::eTGS;
     s->scene = s->physics->createScene(desc);
     if (!s->scene) {

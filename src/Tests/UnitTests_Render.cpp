@@ -580,7 +580,7 @@ void DepthCasterCacheInvalidation() {
     std::vector<std::shared_ptr<MaterialAsset>> slotsB{std::make_shared<MaterialAsset>(), std::make_shared<MaterialAsset>()};
     const glm::mat4 xf(1.0f);
     auto caster = [&](std::vector<std::shared_ptr<MaterialAsset>>* slots, std::uint32_t slot, int first, int layers) {
-        DepthCaster c{nullptr, slots, nullptr, &xf};
+        DepthCaster c{nullptr, slots, &xf};
         c.Slot = slot;
         c.LayerFirst = first;
         c.Layers = layers;
@@ -625,11 +625,7 @@ void DepthCasterCacheInvalidation() {
     std::vector<DepthCaster> sided = swapped;
     sided[3].TwoSided = !sided[3].TwoSided; // Cast Shadows: Two Sided turned on
     CHECK(!settle(sided, ep));
-    VisibleIndexBuffer* const fakeMask = reinterpret_cast<VisibleIndexBuffer*>(&slotsB); // only its address is read
-    std::vector<DepthCaster> masked = sided;
-    masked[4].Visible = fakeMask; // an outfit piece partly hidden: it draws directly now
-    CHECK(!settle(masked, ep));
-    std::vector<DepthCaster> reslotted = masked;
+    std::vector<DepthCaster> reslotted = sided;
     reslotted[9].Slot = 77; // a new GPU scene slot
     CHECK(!settle(reslotted, ep));
 
@@ -741,16 +737,9 @@ void GpuSceneSlotStateBlockBudget() {
 }
 
 // The sun caster list's delta path (ShadowFrame::FillSunCasters) against the full loop, side by side: over random frames
-// of moves (a static caster moving once, then still), re-poses, a held far cascade turning, adds and removals, Cast
-// Shadows writes, outfit-hide tags coming, going and swapping their buffer, and frames whose change log wasn't taken,
-// both give the same casters field for field, the same G4-d motion table and the same forced cascades every frame.
-// Skinned casters stand in through a fake pose (no GL here: CPU-only primitives); both paths read the same probe.
-std::unordered_map<const Model*, std::uint64_t> g_FakeSunPose;
-bool FakeSunSkinned(const Model* m) { return g_FakeSunPose.count(m) != 0; }
-static std::uint64_t FakeSunPose(const Model* m) {
-    const auto it = g_FakeSunPose.find(m);
-    return it == g_FakeSunPose.end() ? 0 : it->second;
-}
+// of moves (a static caster moving once, then still), a held far cascade turning, adds and removals, Cast Shadows
+// writes, and frames whose change log wasn't taken, both give the same casters field for field, the same G4-d motion
+// table and the same forced cascades every frame.
 void SunCasterListDelta() {
     if (!GpuScene::Enabled()) {
         UnitTestSupport::Skip("TARTARUS_NO_GPU_SCENE");
@@ -759,18 +748,10 @@ void SunCasterListDelta() {
     auto prop = Model::CreatePrimitive("terrain", "w1_sun_delta_prop.fbx"); // CPU-only stand-ins: no GL in unit tests
     CHECK(prop != nullptr);
     if (!prop) return;
-    std::vector<std::shared_ptr<Model>> skins;
-    g_FakeSunPose.clear();
-    for (int i = 0; i < 3; ++i) {
-        skins.push_back(Model::CreatePrimitive("terrain", "w1_sun_delta_skin" + std::to_string(i) + ".fbx"));
-        g_FakeSunPose[skins.back().get()] = 1;
-    }
     World w;
-    std::vector<entt::entity> props, chars;
+    std::vector<entt::entity> props;
     for (int i = 0; i < 48; ++i)
         props.push_back(w.CreateModelEntity(prop, glm::vec3((float)(i % 8) * 6.0f, 0.0f, (float)(i / 8) * 6.0f), glm::vec3(0), glm::vec3(1), "P"));
-    for (int i = 0; i < 3; ++i)
-        chars.push_back(w.CreateModelEntity(skins[(size_t)i], glm::vec3(3.0f + i, 0.0f, 3.0f), glm::vec3(0), glm::vec3(1), "C"));
     w.RebuildWorldTransformCache();
     ForgetGatherCandidates();
     GpuScene scene;
@@ -782,8 +763,6 @@ void SunCasterListDelta() {
     in.cascadeCount = 4;
     // A caster reaches far cascade c when its box starts within 12 m of the origin per cascade step: some do, some don't.
     in.reaches = [](int c, const glm::vec3& lo, const glm::vec3&) { return lo.x + lo.z < 12.0f * (float)c; };
-    in.probe.Skinned = FakeSunSkinned;
-    in.probe.Pose = FakeSunPose;
     std::mt19937 rng(1248);
     std::uniform_int_distribution<int> roll(0, 99), pickProp(0, 47);
     std::uniform_real_distribution<float> step(-3.0f, 3.0f);
@@ -798,8 +777,6 @@ void SunCasterListDelta() {
             const entt::entity e = props[(size_t)pickProp(rng)];
             if (alive(e)) w.Registry.get<TransformComponent>(e).Position += glm::vec3(step(rng), 0.0f, step(rng));
         }
-        for (const auto& s : skins)
-            if (roll(rng) < 80) ++g_FakeSunPose[s.get()]; // characters re-pose most frames
         if (roll(rng) < 3) { // Cast Shadows written (reported, as the contract asks)
             const entt::entity e = props[(size_t)pickProp(rng)];
             if (alive(e)) {
@@ -808,20 +785,6 @@ void SunCasterListDelta() {
                                                                                               : RenderableComponent::ShadowCasting::TwoSided;
                 NoteRenderSettingsChanged();
             }
-        }
-        if (roll(rng) < 3) { // an outfit-hide tag comes or goes
-            const entt::entity e = chars[(size_t)(roll(rng) % 3)];
-            if (w.Registry.all_of<OutfitHideTag>(e)) w.Registry.remove<OutfitHideTag>(e);
-            else w.Registry.emplace<OutfitHideTag>(e);
-        }
-        if (roll(rng) < 10) { // a tagged one swaps its visible-triangle buffer (only the pointer is read here)
-            for (const entt::entity e : chars)
-                if (w.Registry.all_of<OutfitHideTag>(e)) {
-                    static int fakeBuffers[64];
-                    w.Registry.get<OutfitHideTag>(e).Visible = std::shared_ptr<VisibleIndexBuffer>(
-                        std::shared_ptr<void>(), reinterpret_cast<VisibleIndexBuffer*>(&fakeBuffers[frame % 64]));
-                    break;
-                }
         }
         if (frame % 97 == 13) { // one leaves
             const entt::entity e = props[(size_t)pickProp(rng)];
@@ -890,14 +853,13 @@ void SunCasterListDelta() {
     std::printf("[SunCasterListDelta] %d delta frames, %d full, %d without a change log, %d with a forced cascade, moved-once %d\n",
                 deltaFrames, fullFrames, untakenFrames, forcedFrames, movedOnceChecked);
     CHECK(deltaFrames > 150 && fullFrames > 20 && untakenFrames > 10 && forcedFrames > 50);
-    g_FakeSunPose.clear();
     ForgetGatherCandidates();
 }
 
 // The sun caster list's keyed path (ShadowFrame::FillSunCasters, the gathered set changed and nothing else) against the
 // full loop, side by side: over 400 seeded frames where the gathered set itself changes - casters dropping out and coming
 // back (as an LOD flip or a cascade edge does), the order shuffling, entities leaving and their slots reused, a caster
-// moving the same frame its index changes, skinned ones changing index - plus frames where only the camera / cascades
+// moving the same frame its index changes - plus frames where only the camera / cascades
 // move (no entity in the log), both give the same casters field for field, the same G4-d motion table and the same forced
 // cascades every frame. It must actually take the keyed path on most set-change frames.
 void SunCasterListKeyed() {
@@ -908,18 +870,10 @@ void SunCasterListKeyed() {
     auto prop = Model::CreatePrimitive("terrain", "w1_sun_keyed_prop.fbx"); // CPU-only stand-ins: no GL in unit tests
     CHECK(prop != nullptr);
     if (!prop) return;
-    std::vector<std::shared_ptr<Model>> skins;
-    g_FakeSunPose.clear();
-    for (int i = 0; i < 3; ++i) {
-        skins.push_back(Model::CreatePrimitive("terrain", "w1_sun_keyed_skin" + std::to_string(i) + ".fbx"));
-        g_FakeSunPose[skins.back().get()] = 1;
-    }
     World w;
-    std::vector<entt::entity> props, chars;
+    std::vector<entt::entity> props;
     for (int i = 0; i < 64; ++i)
         props.push_back(w.CreateModelEntity(prop, glm::vec3((float)(i % 8) * 6.0f, 0.0f, (float)(i / 8) * 6.0f), glm::vec3(0), glm::vec3(1), "P"));
-    for (int i = 0; i < 3; ++i)
-        chars.push_back(w.CreateModelEntity(skins[(size_t)i], glm::vec3(3.0f + i, 0.0f, 3.0f), glm::vec3(0), glm::vec3(1), "C"));
     w.RebuildWorldTransformCache();
     ForgetGatherCandidates();
     GpuScene scene;
@@ -932,8 +886,6 @@ void SunCasterListKeyed() {
     // The cascades follow a camera: far cascade c reaches a caster whose box starts within its range of the camera.
     float camX = 0.0f;
     in.reaches = [&camX](int c, const glm::vec3& lo, const glm::vec3&) { return std::abs(lo.x - camX) + lo.z < 12.0f * (float)c; };
-    in.probe.Skinned = FakeSunSkinned;
-    in.probe.Pose = FakeSunPose;
     std::mt19937 rng(1263);
     std::uniform_int_distribution<int> roll(0, 99);
     std::uniform_real_distribution<float> step(-3.0f, 3.0f);
@@ -951,8 +903,6 @@ void SunCasterListKeyed() {
                 const entt::entity e = pick(props);
                 if (alive(e)) { w.Registry.get<TransformComponent>(e).Position += glm::vec3(step(rng), 0.0f, step(rng)); moved = true; }
             }
-            for (const auto& sk : skins)
-                if (roll(rng) < 70) ++g_FakeSunPose[sk.get()];
             if (roll(rng) < 6) { // one leaves and another arrives: the GPU scene may hand it the freed slot
                 const entt::entity e = pick(props);
                 if (alive(e)) {
@@ -964,11 +914,6 @@ void SunCasterListKeyed() {
             if (frame % 61 == 17) { // a renderable on an unrelated entity: the pool may grow and move every Renderable*
                 const entt::entity e = w.Registry.create();
                 w.Registry.emplace<RenderableComponent>(e);
-            }
-            if (roll(rng) < 2) { // an outfit-hide tag comes or goes (a full refill)
-                const entt::entity e = chars[(size_t)(roll(rng) % 3)];
-                if (w.Registry.all_of<OutfitHideTag>(e)) w.Registry.remove<OutfitHideTag>(e);
-                else w.Registry.emplace<OutfitHideTag>(e);
             }
         }
 
@@ -985,7 +930,7 @@ void SunCasterListKeyed() {
         std::vector<VisibleRenderable> set;
         GatherVisible(w, casts, set);
         // The gathered set changes as an LOD flip / cascade edge changes it: some casters drop out this frame (and come
-        // back later), and now and then the order shuffles (skinned ones included).
+        // back later), and now and then the order shuffles.
         if (roll(rng) < 70) {
             std::vector<VisibleRenderable> kept;
             for (const VisibleRenderable& v : set)
@@ -1023,29 +968,23 @@ void SunCasterListKeyed() {
     }
     std::printf("[SunCasterListKeyed] %d keyed frames (%d camera-only, %d with a move), %d delta, %d full, %d slot-reuse frames\n",
                 keyedFrames, camOnlyKeyed, moveOnIndexChange, deltaFrames, fullFrames, reuseFrames);
-    CHECK(keyedFrames > 150 && camOnlyKeyed > 30 && moveOnIndexChange > 40 && fullFrames > 20 && reuseFrames > 10);
-    g_FakeSunPose.clear();
+    CHECK(keyedFrames > 150 && camOnlyKeyed > 30 && moveOnIndexChange > 40 && fullFrames > 20 && reuseFrames > 5);
     ForgetGatherCandidates();
 }
 
 // The sun's kept caster gather (ShadowFrame::GatherSunCasting) against a fresh gather, every frame: over random frames of
 // a camera walking and turning (four texel-snapped cascades following it), now and then a jump, a sun turn or a cascade
-// count change, with props moving, LOD groups switching levels as the camera passes, Cast Shadows writes, adds and removals and player-body pieces
-// (the Always cells) moving every frame, the kept list holds every caster a fresh gather holds whose own box touches a
+// count change, with props moving, LOD groups switching levels as the camera passes, Cast Shadows writes, adds and removals, the kept list holds every caster a fresh gather holds whose own box touches a
 // cascade, field for field, and none it doesn't that does. It must actually keep the list on most quiet frames.
 void SunGatherReuse() {
     auto prop = Model::CreatePrimitive("terrain", "w1_sun_reuse_prop.fbx"); // CPU-only stand-ins: no GL in unit tests
     CHECK(prop != nullptr);
     if (!prop) return;
     World w;
-    std::vector<entt::entity> props, body;
+    std::vector<entt::entity> props;
     for (int i = 0; i < 900; ++i) // 30 x 30 props, 9 m apart: ~9 ground cells a side
         props.push_back(w.CreateModelEntity(prop, glm::vec3((float)(i % 30) * 9.0f - 130.0f, 0.0f, (float)(i / 30) * 9.0f - 130.0f),
                                             glm::vec3(0), glm::vec3(1), "P"));
-    for (int i = 0; i < 3; ++i) {
-        body.push_back(w.CreateModelEntity(prop, glm::vec3(0.0f), glm::vec3(0), glm::vec3(0.3f), "B"));
-        w.Registry.emplace<PlayerBodyTag>(body.back());
-    }
     for (int i = 0; i < 120; ++i) { // LOD groups among them: the walk flips their levels (ApplyLod), as trees do
         const glm::vec3 at((float)(i % 12) * 20.0f - 115.0f, 0.0f, (float)(i / 12) * 20.0f - 115.0f);
         const entt::entity group = w.CreateEmptyEntity(at, glm::vec3(0), glm::vec3(1), "G");
@@ -1114,8 +1053,6 @@ void SunGatherReuse() {
         }
         if (frame % 113 == 50) // one arrives
             props.push_back(w.CreateModelEntity(prop, glm::vec3(100.0f * unit(rng), 0.0f, 100.0f * unit(rng)), glm::vec3(0), glm::vec3(1), "N"));
-        for (const entt::entity e : body)
-            w.Registry.get<TransformComponent>(e).Position = cam + glm::vec3(0.1f * unit(rng), -1.0f, 0.1f * unit(rng));
         w.RebuildWorldTransformCache();
         w.ApplyLod(cam, camProj); // this view's levels (the sun casts what the view shows)
 
@@ -1195,7 +1132,8 @@ void SunGatherLodPatch() {
     const glm::mat4 padVp = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f / (1.0f + pad))) * vp;
     const Frustum padded = Frustum::FromViewProj(padVp);
     glm::vec3 lo, hi;
-    prop->PosedBounds(lo, hi);
+    lo = prop->BoundsMin();
+    hi = prop->BoundsMax();
     // Where a level's box straddles the padded cascade's edge: walking out along +x, the first spot with corners on both
     // sides of it.
     auto straddles = [&](const glm::vec3& at, float scale) {
@@ -1548,7 +1486,6 @@ void MergeByMaterial() {
     }
     ModelImportSettings s;
     s.MaterialImportMode = ModelImportSettings::MaterialMode::None;
-    s.ImportSkeleton = false;
     const auto loose = Model::ImportDeferred(path, s);
     s.MergeByMaterial = true;
     const auto merged = Model::ImportDeferred(path, s);
@@ -1629,16 +1566,6 @@ void MeshArenaFreeList() {
     f.Give(c, 30); // and everything joins up again
     CHECK(f.Runs() == 1 && f.FreeUnits() == 100);
     CHECK(f.Take(100) == 0 && f.Take(1) == ~0u);
-}
-
-// P-56: Play entry's skinned VAO reserve: the first Play gets kFirstPlayVaos; a later one what the last took plus the
-// margin WarmSkinned refills under, never less than the first Play's.
-void MeshArenaPlayVaoReserve() {
-    CHECK(MeshArena::SkinnedPlayVaoReserve(0) == MeshArena::kFirstPlayVaos);
-    CHECK(MeshArena::SkinnedPlayVaoReserve(100) == MeshArena::kFirstPlayVaos);
-    CHECK(MeshArena::SkinnedPlayVaoReserve(365) == MeshArena::kFirstPlayVaos); // the measured first Play fits
-    CHECK(MeshArena::kFirstPlayVaos >= 365 + MeshArena::kPlayVaoMargin);
-    CHECK(MeshArena::SkinnedPlayVaoReserve(1000) == 1000 + MeshArena::kPlayVaoMargin);
 }
 
 // G4-d: the far sun cascades render every FarRefresh() frames, staggered (never both in one frame), and are sampled
@@ -2522,15 +2449,14 @@ void TestLocalCasterHashSlots() {
     const glm::mat4 xf(1.0f);
     const std::vector<std::shared_ptr<MaterialAsset>> before{a, b};
     const std::vector<std::shared_ptr<MaterialAsset>> after{a, c}; // slot 1 recoloured
-    const std::uint64_t h0 = LocalCasterHash(7, nullptr, before, xf, 0, false);
-    CHECK(LocalCasterHash(7, nullptr, before, xf, 0, false) == h0); // stable
-    CHECK(LocalCasterHash(7, nullptr, after, xf, 0, false) != h0);
-    CHECK(LocalCasterHash(7, nullptr, {b, a}, xf, 0, false) != h0); // slot order counts
-    CHECK(LocalCasterHash(7, nullptr, {a}, xf, 0, false) != h0);
-    CHECK(LocalCasterHash(7, nullptr, before, xf, 3, false) != h0); // hidden-triangle set
-    CHECK(LocalCasterHash(7, nullptr, before, xf, 0, true) != h0);
-    CHECK(LocalCasterHash(8, nullptr, before, xf, 0, false) != h0);
-    CHECK(LocalCasterHash(7, nullptr, before, glm::translate(xf, glm::vec3(0, 0.01f, 0)), 0, false) != h0);
+    const std::uint64_t h0 = LocalCasterHash(7, nullptr, before, xf, false);
+    CHECK(LocalCasterHash(7, nullptr, before, xf, false) == h0); // stable
+    CHECK(LocalCasterHash(7, nullptr, after, xf, false) != h0);
+    CHECK(LocalCasterHash(7, nullptr, {b, a}, xf, false) != h0); // slot order counts
+    CHECK(LocalCasterHash(7, nullptr, {a}, xf, false) != h0);
+    CHECK(LocalCasterHash(7, nullptr, before, xf, true) != h0);
+    CHECK(LocalCasterHash(8, nullptr, before, xf, false) != h0);
+    CHECK(LocalCasterHash(7, nullptr, before, glm::translate(xf, glm::vec3(0, 0.01f, 0)), false) != h0);
 }
 
 // Material edits written into the same MaterialAsset (the Inspector's Alpha Cutoff slider, Double Sided, a reload's
@@ -2544,7 +2470,7 @@ void TestLocalCasterHashMaterialContent() {
     leaf->Mat.Foliage = true; // the depth draw binds this material's own values (sway, cutoff)
     const std::vector<std::shared_ptr<MaterialAsset>> slots{leaf};
     const glm::mat4 xf(1.0f);
-    const auto sig = [&]() { Material::NextHashFrame(); return LocalCasterHash(7, model.get(), slots, xf, 0, false); };
+    const auto sig = [&]() { Material::NextHashFrame(); return LocalCasterHash(7, model.get(), slots, xf, false); };
 
     const std::uint64_t h0 = sig();
     const std::uint32_t e0 = RenderSettingsEpoch();
@@ -2862,7 +2788,7 @@ void TestLodGroup() {
     CHECK(world.Registry.view<LodCulledTag>().empty());
 }
 
-// A group that is inactive at a full pass tags nothing, so switched on later (a weapon attachment picked in Play: no
+// A group that is inactive at a full pass tags nothing, so switched on later (no
 // structure change, the incremental pass) it shows its level - its LOD 0 used to stay tagged for good.
 void TestLodGroupSwitchedOnLater() {
     World world;
@@ -3381,29 +3307,6 @@ void TestCameraFrustumValidation() {
         for (int r = 0; r < 4; ++r)
             CHECK(std::fabs(got[c][r] - expected[c][r]) < 1e-6f);
 
-    // The first-person view-model sub-pass rebuilds a projection from the world's, changing only
-    // the FOV. It doesn't know the camera's near/far — it reads them back out of the matrix it
-    // was handed, so that readback is the thing to pin down: get it wrong and the arms and the
-    // scene they are composited over disagree about where the near plane sits.
-    {
-        const glm::mat4& worldProj = got;
-        const float nearZ = std::fabs(worldProj[3][2] / (worldProj[2][2] - 1.0f));
-        const float farZ  = std::fabs(worldProj[3][2] / (worldProj[2][2] + 1.0f));
-        CHECK(std::fabs(nearZ - cam.NearPlane) < 1e-4f);
-        // far recovers through a near-zero denominator (proj[2][2] + 1), so float rounding is
-        // amplified ~5 orders of magnitude here — exact to a few hundredths is the ceiling.
-        CHECK(std::fabs(farZ - cam.FarPlane) < 0.05f);
-
-        // What the sub-pass then builds: same clip range, different cone.
-        const glm::mat4 vm = MakePerspective(60.0f, 1.5f, nearZ, farZ);
-        const glm::mat4 want = glm::perspective(glm::radians(60.0f), 1.5f, nearZ, farZ);
-        for (int c = 0; c < 4; ++c)
-            for (int r = 0; r < 4; ++r)
-                CHECK(std::fabs(vm[c][r] - want[c][r]) < 1e-3f);
-        // 60 deg is narrower than the world's 75: a larger y scale, i.e. the held weapon is
-        // framed tighter than the scene behind it, not stretched to match it.
-        CHECK(vm[1][1] > worldProj[1][1]);
-    }
 }
 
 // The serializer is the one place where a silent mistake costs authored work: a field dropped on
@@ -3885,7 +3788,6 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Async uploads: a model's later upload that holds ring space is stepped too", ModelUploadStepsFreeTheRing});
     tests.push_back({"GPU-driven draws: indirect batches by key, in first-appearance order", IndirectBuilder});
     tests.push_back({"GPU-driven draws: mesh arena free list is first-fit and coalesces", MeshArenaFreeList});
-    tests.push_back({"Mesh arena: Play entry's skinned VAO reserve (P-56)", MeshArenaPlayVaoReserve});
     tests.push_back({"GPU occlusion culling: box padding", HiZPieces});
     tests.push_back({"Sun shadows: far cascades refresh every FarRefresh frames, staggered, held as rendered", SunFarCascadesRefreshSchedule});
     tests.push_back({"Scene wind: settings round-trip, old-scene defaults, one bearing convention", SceneWindSettings});

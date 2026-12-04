@@ -12,7 +12,6 @@
 
 #include "Components.h"
 #include "ComponentRegistry.h"
-#include "EditorLayerInternal.h" // ClipFilterMatch
 #include "World.h"
 
 
@@ -46,15 +45,6 @@ using UnitTestSupport::g_CurrentTest;
 using UnitTestSupport::g_Failures;
 
 namespace {
-
-// The clip pickers' search: every word, any case, anywhere in the path.
-void TestClipFilterMatch() {
-    using EditorInternal::ClipFilterMatch;
-    const std::string path = "Animations/Mocap/AF_Walk/Walk_Fwd_NoRM.fbx";
-    CHECK(ClipFilterMatch(nullptr, path) && ClipFilterMatch("", path) && ClipFilterMatch("   ", path));
-    CHECK(ClipFilterMatch("walk", path) && ClipFilterMatch("WALK fwd", path) && ClipFilterMatch("  norm  af_", path));
-    CHECK(!ClipFilterMatch("run", path) && !ClipFilterMatch("walk run", path) && !ClipFilterMatch("fwdx", path));
-}
 
 // Every test writes under temp_directory_path(), and several runs can go at once (worktrees, CI-style queues): two runs
 // sharing %TEMP% wiped each other's fixture folders mid-test (the watcher and asset-identity tests failed "under load").
@@ -98,30 +88,18 @@ void UnitTestSupport::EnsureEngineComponents() {
 
 int RunUnitTests(const char* filter) {
     const PrivateTempDir privateTemp;
-    UnitTestSupport::TestList tests = {
-        {"ClipFilterMatch", TestClipFilterMatch},
-    };
+    UnitTestSupport::TestList tests;
     RegisterLaunchOptionsTests(tests);
-    RegisterAnimationTests(tests);
-    RegisterMotionMatchingTests(tests); // UnitTests_MotionMatching.cpp
-    RegisterMotionMatchingRuntimeTests(tests); // UnitTests_MotionMatchingRuntime.cpp
     RegisterEditorTests(tests);
-    RegisterRecoilPortTests(tests);
-    RegisterSwayPortTests(tests);
     RegisterRenderTests(tests); // UnitTests_Render.cpp
     RegisterGrassTests(tests); // UnitTests_Grass.cpp
     RegisterTerrainTests(tests); // UnitTests_Terrain.cpp
     RegisterOpenableTests(tests); // UnitTests_Openable.cpp
     RegisterLightSwitchTests(tests); // UnitTests_LightSwitch.cpp
-    RegisterFirstPersonWeaponsTests(tests); // UnitTests_FirstPersonWeapons.cpp
-    RegisterOutfitsTests(tests); // UnitTests_Outfits.cpp
-    RegisterFirstPersonBodyTests(tests); // UnitTests_FirstPersonBody.cpp
-    RegisterFirstPersonBridgeTests(tests); // UnitTests_FirstPersonBridge.cpp
     RegisterCharacterMoverTests(tests); // UnitTests_CharacterMover.cpp
     RegisterEngineTests(tests);
     RegisterGameplayTests(tests);
     RegisterDecalRenderTests(tests); // UnitTests_DecalRender.cpp
-    RegisterDecalRuntimeTests(tests); // UnitTests_DecalRuntime.cpp
     RegisterDecalAssetTests(tests); // UnitTests_DecalAssets.cpp
     RegisterGizmoIconTests(tests); // UnitTests_GizmoIcons.cpp
     RegisterAssetLibraryTests(tests); // UnitTests_AssetLibrary.cpp

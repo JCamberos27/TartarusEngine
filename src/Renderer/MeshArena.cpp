@@ -86,20 +86,16 @@ bool CreatePageBuffers(Page& p, std::uint32_t verts, std::uint32_t indices) {
     return false;
 }
 
-// A list of pages with first-fit suballocation; used once for the static pages (which carry a VAO each) and once
-// for the skin pages (plain buffers).
+// A list of pages with first-fit suballocation, each page with its own VAO.
 class PagePool {
 public:
-    explicit PagePool(bool withVao) : m_WithVao(withVao) {}
 
     // Returns false if the page's buffer storage could not be allocated.
     bool NewPage(std::uint32_t verts, std::uint32_t indices, bool dedicated) {
         auto p = std::make_unique<Page>();
         if (!CreatePageBuffers(*p, verts, indices)) return false;
-        if (m_WithVao) {
-            glCreateVertexArrays(1, &p->Vao);
-            ConfigureModelVao(p->Vao, p->Vbo, p->Ebo);
-        }
+        glCreateVertexArrays(1, &p->Vao);
+        ConfigureModelVao(p->Vao, p->Vbo, p->Ebo);
         p->Verts.Reset(verts);
         p->Indices.Reset(indices);
         p->Dedicated = dedicated;
@@ -145,7 +141,7 @@ public:
         if (p.Dedicated) {
             glDeleteBuffers(1, &p.Vbo);
             glDeleteBuffers(1, &p.Ebo);
-            if (m_WithVao) glDeleteVertexArrays(1, &p.Vao);
+            glDeleteVertexArrays(1, &p.Vao);
             p.Vao = p.Vbo = p.Ebo = 0;
             p.Verts.Reset(0);
             p.Indices.Reset(0);
@@ -174,15 +170,12 @@ public:
     unsigned Vao(std::uint32_t page) const { return page && page <= m_Pages.size() ? m_Pages[page - 1]->Vao : 0u; }
     unsigned Vbo(std::uint32_t page) const { return page && page <= m_Pages.size() ? m_Pages[page - 1]->Vbo : 0u; }
     unsigned Ebo(std::uint32_t page) const { return page && page <= m_Pages.size() ? m_Pages[page - 1]->Ebo : 0u; }
-    const std::vector<std::unique_ptr<Page>>& Pages() const { return m_Pages; }
 
 private:
-    bool m_WithVao;
     std::vector<std::unique_ptr<Page>> m_Pages;
 };
 
-PagePool g_Static(true);
-PagePool g_Skin(false);
+PagePool g_Static;
 } // namespace
 
 bool Enabled() {
@@ -206,107 +199,5 @@ void Free(const Range& r) { g_Static.Give(r.Page, r.BaseVertex, r.VertexCount, r
 unsigned PageVao(std::uint32_t page) { return g_Static.Vao(page); }
 unsigned PageVbo(std::uint32_t page) { return g_Static.Vbo(page); }
 unsigned PageEbo(std::uint32_t page) { return g_Static.Ebo(page); }
-
-// --- Skinned pages ----------------------------------------------------------------------------------------------------
-namespace {
-std::vector<GLuint> g_SpareVaos;
-constexpr int kVaoBatch = 256;
-
-// The names come with the ModelVertex attribute layout already set (over no buffers): the driver builds a vertex
-// array on its first use, and that first use waited on the driver thread too (2-6 ms each mid-Play). A mesh taking
-// one then only points it at its page.
-void RefillVaos() {
-    GLuint ids[kVaoBatch];
-    glCreateVertexArrays(kVaoBatch, ids);
-    for (GLuint v : ids) ConfigureModelVao(v, 0, 0);
-    g_SpareVaos.insert(g_SpareVaos.end(), ids, ids + kVaoBatch);
-}
-
-// Vertices per SSBO offset step: PreSkin binds a mesh's range of its page, whose byte offset must be a multiple of
-// GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT. Every take is a multiple of this, so every offset is too.
-std::uint32_t SkinAlignVertices() {
-    static const std::uint32_t n = [] {
-        GLint align = 0;
-        glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &align);
-        if (align <= 0) align = 256;
-        std::uint32_t v = 1;
-        while ((v * sizeof(ModelVertex)) % (std::uint32_t)align) ++v;
-        return v;
-    }();
-    return n;
-}
-
-} // namespace
-
-bool SkinEnabled() {
-    static const bool on = !Env::Flag(Env::Var::NoSkinArena);
-    return on && Enabled();
-}
-
-namespace {
-std::size_t g_VaosTaken = 0, g_PlayVaosAtBegin = 0, g_LastPlayVaosTaken = 0;
-bool g_InPlay = false;
-} // namespace
-
-unsigned TakeVao() {
-    ++g_VaosTaken;
-    if (g_SpareVaos.empty()) RefillVaos();
-    const GLuint v = g_SpareVaos.back();
-    g_SpareVaos.pop_back();
-    return v;
-}
-
-std::size_t SkinnedPlayVaoReserve(std::size_t lastPlayTaken) {
-    return std::max<std::size_t>(kFirstPlayVaos, lastPlayTaken + kPlayVaoMargin);
-}
-
-void SkinnedPlayBegin() {
-    g_InPlay = true;
-    g_PlayVaosAtBegin = g_VaosTaken;
-    if (!SkinEnabled()) return;
-    const std::size_t want = SkinnedPlayVaoReserve(g_LastPlayVaosTaken);
-    if (g_SpareVaos.size() >= want) return;
-    // One batch: the wait is the driver thread draining, not the count.
-    std::vector<GLuint> ids(want - g_SpareVaos.size());
-    glCreateVertexArrays((GLsizei)ids.size(), ids.data());
-    for (GLuint v : ids) ConfigureModelVao(v, 0, 0);
-    g_SpareVaos.insert(g_SpareVaos.end(), ids.begin(), ids.end());
-}
-
-void SkinnedPlayEnd() {
-    if (!g_InPlay) return;
-    g_InPlay = false;
-    g_LastPlayVaosTaken = g_VaosTaken - g_PlayVaosAtBegin;
-}
-
-void WarmSkinned() {
-    if (!SkinEnabled()) return;
-    if (g_SpareVaos.size() < kVaoBatch / 4) RefillVaos();
-    std::uint32_t freeVerts = 0, freeIndices = 0;
-    for (const auto& p : g_Skin.Pages()) {
-        if (p->Dedicated || !p->Vbo) continue;
-        freeVerts += p->Verts.FreeUnits();
-        freeIndices += p->Indices.FreeUnits();
-    }
-    if (freeVerts < kPageVertices / 4 || freeIndices < kPageIndices / 4) g_Skin.NewPage(kPageVertices, kPageIndices, false);
-}
-
-bool AllocateSkinned(const ModelVertex* vertices, std::uint32_t vertexCount, const std::uint32_t* indices, std::uint32_t indexCount,
-                     SkinRange& out, unsigned srcBuffer, std::size_t srcVertexOffset, std::size_t srcIndexOffset) {
-    if (!SkinEnabled() || !vertexCount || !indexCount) return false;
-    const std::uint32_t align = SkinAlignVertices();
-    const std::uint32_t takeVerts = (vertexCount + align - 1) / align * align;
-    std::uint32_t v = ~0u, i = ~0u;
-    const std::uint32_t page = g_Skin.Reserve(takeVerts, indexCount, v, i);
-    if (page == ~0u) return false;
-    g_Skin.Upload(page, v, i, vertices, vertexCount, indices, indexCount, srcBuffer, srcVertexOffset, srcIndexOffset);
-    out = {page + 1, v, i, takeVerts, indexCount};
-    return true;
-}
-
-void FreeSkinned(const SkinRange& r) { g_Skin.Give(r.Page, r.FirstVertex, r.VertexCount, r.FirstIndex, r.IndexCount); }
-
-unsigned SkinPageVbo(std::uint32_t page) { return g_Skin.Vbo(page); }
-unsigned SkinPageEbo(std::uint32_t page) { return g_Skin.Ebo(page); }
 
 } // namespace MeshArena

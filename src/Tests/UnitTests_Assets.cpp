@@ -2,20 +2,7 @@
 // Pure C++ like the rest of --unit-tests (no window, GL or audio device).
 #include "TimeService.h"
 #include "UnitTestSupport.h"
-#include "../Game/FirstPersonMovementInput.h"
 
-#include "AnimatorController.h"
-#include "AnimatorLint.h"
-#include "RootMotion.h"
-#include "FirstPersonBody.h"
-#include "FirstPersonBodyContract.h"
-#include "Curve.h"
-#include "IK.h"
-#include "FirstPersonWeaponWizard.h"
-#include "ClipAnalysis.h"
-#include "FirstPersonAnimation.h"
-#include "WeaponPrefab.h"
-#include "FirstPersonAdsCarry.h"
 #include <set>
 #include "Log.h" // #178 stack traces
 #include "InputMap.h"
@@ -27,7 +14,7 @@
 #include "Utf8.h"
 #include "Camera.h"
 #include "PhysicsWorld.h"  // #201 - the physics sync regression test
-#include "GameModuleAPI.h"  // QueryFilter / RaycastHit
+#include "PhysicsTypes.h"  // QueryFilter / RaycastHit
 #include <cmath>   // #202 isfinite
 #include <limits>
 #include "ComponentReflection.h"
@@ -45,9 +32,6 @@
 #include "AssetImport.h" // folder import
 #include "ImportQueueManager.h"
 #include "SceneSerializer.h" // #121
-#include "AnimationSystem.h"           // #123 - the spin systems, driven frame by frame below
-#include "GameRules.h"
-#include "HotReloadGameModule.h"      // Spin / Transform Controller run inside TartarusGame.dll, not the exe
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -60,8 +44,6 @@
 #include "UndoDeltaChain.h"
 #include "World.h"
 #include "ImpostorLibrary.h"
-#include "BulletHoles.h"
-#include "ShellCasings.h"
 #include "RotationMath.h"
 #include "SkyAtmosphere.h"
 #include "SkySettings.h"
@@ -79,12 +61,8 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
-#include "Wardrobe.h"
-#include "OutfitCoverage.h"
-#include "OutfitSystem.h"
 #include "Texture.h"
 #include "PngWrite.h" // async decode test fixture
-#include "EditorLayerInternal.h" // ClipFilterMatch
 #include <set>
 #include <string>
 #include <thread>
@@ -145,32 +123,8 @@ void TestAssetGuid() {
 }
 
 // Async loading's CPU halves (AssetLibrary::RequestModelAsync's workers run these): no GL anywhere, so
-// they work here, headless. A deferred import is complete except for its GPU objects, and a texture decode
-// honours Max Size. The Vivian head/body also pin the female-import fix: upright, at head height.
+// they work here, headless. A texture decode honours Max Size.
 void TestAsyncImportCpu() {
-    auto deferred = [](const std::string& rel) {
-        return Model::ImportDeferred(ProjectPaths::Resolve(rel), ModelImportSettings{});
-    };
-    // The model half needs the Quantum pack's meshes (project content from the shared Drive, absent
-    // from a packaged engine and from a clone that hasn't fetched them).
-    const bool quantum = std::filesystem::exists(
-        ProjectPaths::Resolve("assets/Characters/Quantum/Models/Female/Body/Heads/SKM_F_Vivian_Head.fbx"));
-    if (quantum) {
-        const auto head = deferred("assets/Characters/Quantum/Models/Female/Body/Heads/SKM_F_Vivian_Head.fbx");
-        CHECK(head && head->NeedsGpuUpload());
-        CHECK(head && head->MeshCount() > 1);
-        CHECK(head && head->BoundsMax().y > 1.6f && head->BoundsMin().y > 1.3f); // on the neck, not lying at the feet
-        const auto body = deferred("assets/Characters/Quantum/Models/Female/Body/Parts/SKM_F_Vivian_Body.fbx");
-        CHECK(body && body->BoundsMax().y > 1.4f && body->BoundsMax().z < 0.5f); // upright, not stretched along Z
-        // Offsets carrying a group node's frame, not the mesh node's (the jackets' "Cloth" group): chest height.
-        const auto jacket = deferred("assets/Characters/Quantum/Models/Clothing/Male/Outerwear/SKM_Leather_Jacket.fbx");
-        CHECK(jacket && jacket->BoundsMax().y > 1.3f && jacket->BoundsMax().z < 0.6f);
-        const auto oldHead = deferred("assets/Characters/Quantum/Models/Female/Body/Heads/SKM_F_Vivian_Head_Old.fbx");
-        CHECK(oldHead && oldHead->BoundsMax().y > 1.6f && oldHead->BoundsMin().y > 1.3f);
-    } else {
-        UnitTestSupport::Skip("no Quantum pack: model checks");
-    } // the models are destroyed here with nothing uploaded, which must not touch GL
-
     const auto dir = TempDir();
     const std::string png = (dir / "async_decode.png").string();
     std::vector<unsigned char> px(64 * 32 * 4);
@@ -222,7 +176,7 @@ void TestAssetIdentity() {
 
     // Asset types by extension; .json only under project/scenes, never the editor's safety copies.
     CHECK(AssetDatabase::AssetType("x/a.PNG") == "texture");
-    CHECK(AssetDatabase::AssetType("x/a.controller") == "animatorcontroller");
+    CHECK(AssetDatabase::AssetType("x/a.physicmaterial") == "physicmaterial");
     CHECK(AssetDatabase::AssetType("x/a.tescript") == "script");
     CHECK(AssetDatabase::AssetType("x/a.shader") == "shader");
     CHECK(AssetDatabase::AssetType("x/a.txt").empty());
@@ -272,10 +226,10 @@ void TestAssetIdentity() {
 void TestAssetChangeHooks() {
     using E = AssetChangeHooks::Event;
     const std::string dir = (TempDir() / "hooks").string();
-    const std::string ctrl = dir + "/Run.controller", styles = dir + "/editor_ui_styles.json";
-    int ctrlHits = 0, styleHits = 0, decalHits = 0;
+    const std::string mat = dir + "/Run.physicmaterial", styles = dir + "/editor_ui_styles.json";
+    int matHits = 0, styleHits = 0, decalHits = 0;
     E last;
-    const int a = AssetChangeHooks::Register("animatorcontroller", [&](const E& e) { ++ctrlHits; last = e; return true; });
+    const int a = AssetChangeHooks::Register("physicmaterial", [&](const E& e) { ++matHits; last = e; return true; });
     const int b = AssetChangeHooks::RegisterFile(styles, [&](const E&) { ++styleHits; return false; });
     const int c = AssetChangeHooks::Register("decal", [&](const E&) { ++decalHits; return true; });
     CHECK(a > 0 && b > 0 && c > 0 && a != b && b != c);
@@ -285,23 +239,23 @@ void TestAssetChangeHooks() {
     auto make = [](E::Kind k, const std::string& path, const std::string& type, const std::string& old = {}) {
         E e; e.Type = k; e.Path = path; e.OldPath = old; e.AssetType = type; return e;
     };
-    // By type: only the controller hook runs, and the count is what reported applying something.
-    CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Modified, ctrl, "animatorcontroller")) == 1);
-    CHECK(ctrlHits == 1 && styleHits == 0 && decalHits == 0 && last.Path == ctrl);
+    // By type: only the physic material hook runs, and the count is what reported applying something.
+    CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Modified, mat, "physicmaterial")) == 1);
+    CHECK(matHits == 1 && styleHits == 0 && decalHits == 0 && last.Path == mat);
     // By file (a non-asset): runs, reports nothing applied; a differently spelled path still matches.
     std::string stylesAlt = styles;
     std::replace(stylesAlt.begin(), stylesAlt.end(), '/', '\\');
     CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Modified, stylesAlt, "")) == 0);
-    CHECK(styleHits == 1 && ctrlHits == 1);
-    // A move reaches the hooks of either end: a .controller renamed to .txt still tells the controller cache.
-    CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Moved, dir + "/Run.txt", "", ctrl)) == 1);
-    CHECK(ctrlHits == 2 && last.Type == E::Kind::Moved && last.OldPath == ctrl);
+    CHECK(styleHits == 1 && matHits == 1);
+    // A move reaches the hooks of either end: a .physicmaterial renamed to .txt still tells the material cache.
+    CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Moved, dir + "/Run.txt", "", mat)) == 1);
+    CHECK(matHits == 2 && last.Type == E::Kind::Moved && last.OldPath == mat);
     CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Moved, dir + "/x.json", "", styles)) == 0 && styleHits == 2);
     // Something nobody listens for.
     CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Added, dir + "/a.png", "texture")) == 0);
     // Rescan reaches every hook.
     CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Rescan, "", "")) == 2);
-    CHECK(ctrlHits == 3 && styleHits == 3 && decalHits == 1);
+    CHECK(matHits == 3 && styleHits == 3 && decalHits == 1);
     // A hook added from inside a hook runs from the next Dispatch on.
     int lateHits = 0, late = 0;
     const int d = AssetChangeHooks::Register("prefab", [&](const E&) {
@@ -318,7 +272,7 @@ void TestAssetChangeHooks() {
     // Unregistered hooks stop running.
     for (int id : {a, b, c, d, late, killer}) AssetChangeHooks::Unregister(id);
     CHECK(AssetChangeHooks::Dispatch(make(E::Kind::Rescan, "", "")) == 0);
-    CHECK(ctrlHits == 3 && styleHits == 3 && decalHits == 1 && lateHits == 1);
+    CHECK(matHits == 3 && styleHits == 3 && decalHits == 1 && lateHits == 1);
 }
 
 // --- #132: the project watcher reports adds, renames, moves, edits and deletes ----------------

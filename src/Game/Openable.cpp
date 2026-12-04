@@ -3,7 +3,7 @@
 #include "Components.h"
 #include "Model.h"
 #include "PhysicsWorld.h"
-#include "GameModuleAPI.h" // RaycastHit
+#include "PhysicsTypes.h" // RaycastHit
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>

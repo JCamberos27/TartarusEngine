@@ -31,41 +31,23 @@ struct RenderFrameContext {
     int  DebugView  = 0;     // model shader uDebugView: 1 Normals, 4-8 the light views
 
     // The caller's own HDR target for this viewport (Scene and Game each keep their own, sized independently):
-    // the passes that read its depth or keep per-view state (FX sprites, volumetric fog, aerial perspective). Null on
+    // the passes that read its depth or keep per-view state (volumetric fog, aerial perspective). Null on
     // the offscreen / preview paths.
     HdrTarget*       TxHdr     = nullptr;
 
     // The caller's per-viewport SSAO instance; null or !IsValid() -> the draw runs without AO.
     Ssao* SsaoSrc = nullptr;
 
-    // Vertical FOV in degrees for the view-model sub-pass, which draws ViewModelTag entities
-    // last, after a depth clear, instead of in the world pass. Non-positive (the -1 default)
-    // skips the sub-pass and leaves those entities in the world pass under this view's own
-    // projection — the editor Scene tab wants that; the Game view and maximized Play pass
-    // FirstPersonPresentation::ViewModelFov(). Only this sub-pass's projection changes: the
-    // world camera's FOV, and therefore everything the sky/cluster/shadow passes were fitted
-    // to, is untouched.
-    float ViewModelFov = -1.0f;
-
-    // Drawn once the world is down (opaque, transparent, particles) and before the view-model
-    // sub-pass clears depth: world-space effects that need the scene's depth - bullet holes, the
-    // weapon's laser - and that the arms and gun then cover. Empty = nothing.
-    std::function<void()> WorldOverlay;
-
-    // The player's own first-person view (Play, through the player's camera): only here is the player's
-    // body trimmed around the eye (PlayerBodyTag). Every other view - the Scene tab, a scene camera, a
-    // reflection or a mirror - draws the whole outfit.
-    bool OwnerView = false;
 
     // Set = SSAO takes its depth from this view's depth pre-pass instead of drawing the scene again: right after the
-    // pre-pass the renderer copies the depth into SsaoSrc's depth target, adds what the pre-pass leaves out (skinned
-    // and moving things), then calls this to compute + blur the occlusion, all before the opaque pass samples it.
+    // pre-pass the renderer copies the depth into SsaoSrc's depth target, adds what the pre-pass leaves out (moving
+    // things), then calls this to compute + blur the occlusion, all before the opaque pass samples it.
     // The caller sets it only when the pre-pass runs (Project Settings > Quality > Depth Pre-pass); otherwise it
     // draws SSAO's own depth pass before the scene, as before.
     std::function<void()> SsaoFromPrepass;
 
-    // A reflection probe's room capture (ReflectionProbeCapture): opaque geometry, sky and lights only - no view model,
-    // player body, transparents, particles, sprites or volumetric fog.
+    // A reflection probe's room capture (ReflectionProbeCapture): opaque geometry, sky and lights only - no
+    // transparents or volumetric fog.
     bool ProbeCapture = false;
 
     // A GI bake capture (GIBaker, with ProbeCapture): 1 = one light circuit alone - no sky drawn, no sky ambient;

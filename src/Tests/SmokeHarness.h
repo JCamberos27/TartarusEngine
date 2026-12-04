@@ -89,8 +89,8 @@ private:
     bool m_SceneLoadOk = false;
     // A scene whose filename contains "smoke_play" additionally gets two Play -> Stop cycles
     // driven during its frame budget (audit #368 / #389): CI then exercises play-mode entry
-    // / exit, snapshot save+restore, PhysX world create+destroy, the game module's systems
-    // running from TartarusGame.dll, and - via the normal process exit afterwards - the
+    // / exit, snapshot save+restore, PhysX world create+destroy, the game systems' play
+    // update, and - via the normal process exit afterwards - the
     // teardown ordering that #389 broke. m_PlayCycles counts completed Stop transitions.
     bool m_PlayScene = false;
     int m_PlayCycles = 0;

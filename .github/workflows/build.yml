@@ -237,7 +237,7 @@ jobs:
           $null = $p.Handle; $p.WaitForExit()
           if ($p.ExitCode -ne 0) { throw "unit tests reported $($p.ExitCode) failed check(s)" }
 
-      # What the smoke and editor jobs run: the exe, the engine's DLLs (TartarusEditor/TartarusGame, PhysX) and
+      # What the smoke and editor jobs run: the exe, the engine's DLLs (TartarusEditor, PhysX) and
       # the assets staged next to the exe by the POST_BUILD steps. NOT the pdb/lib/exp files (build-time only).
       # project/ comes from the test jobs' own checkout (ProjectPaths walks up from the exe to find it). The
       # hot-reload test's real module rebuild needs the CMake build tree, which is not shipped: GameModuleBuild::Available()
@@ -289,7 +289,7 @@ jobs:
           Write-Host "extracted to $root"
 
           $required = @(
-            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll", "TartarusGame.dll",
+            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll",
             "PhysX.dll", "PhysXCommon.dll", "PhysXFoundation.dll", "PhysXCooking.dll",
             "LICENSE", "THIRD-PARTY-NOTICES.md", "README-FIRST-RUN.txt",
             "assets\shaders\ModelFragment.glsl", "assets\fonts\fa-solid-900.ttf",
@@ -312,7 +312,7 @@ jobs:
           # adds the next dependency finds out from a red build rather than from a user.
           $expected = @(
             "assets", "project", "LICENSE", "README-FIRST-RUN.txt", "THIRD-PARTY-NOTICES.md",
-            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll", "TartarusGame.dll",
+            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll",
             "PhysX.dll", "PhysXCommon.dll", "PhysXCooking.dll", "PhysXFoundation.dll"
           )
           $actual = Get-ChildItem $root | ForEach-Object { $_.Name }

@@ -162,7 +162,6 @@ struct EditorSettings {
     std::vector<SceneCameraPose> SceneCameras;
     const SceneCameraPose* FindSceneCamera(const std::string& scenePath) const;
     void RememberSceneCamera(const SceneCameraPose& pose); // moves/inserts it at the front, trims to the cap
-    bool  ShowBodyDebug          = false; // the Gizmos > Player body overlay (foot IK rays, headings, eye anchor)
 
     // #185 — Debug physics harness while playing: G sets off a shockwave at the Player,
     // left-click raycasts from the eye and shoves whatever it hits. A dev/testing aid for the

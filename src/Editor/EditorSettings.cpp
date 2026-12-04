@@ -114,7 +114,6 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("volumeGizmosSelectedOnly", s.VolumeGizmosSelectedOnly);
     field("entityIconsMode", s.EntityIconsMode);
     field("entityIconsThroughWalls", s.EntityIconsThroughWalls);
-    field("showBodyDebug", s.ShowBodyDebug);
     field("physicsDebugInput", s.PhysicsDebugInput);
     field("showPhysicsPanel", s.ShowPhysicsPanel);
     field("showAssetLibrary", s.ShowAssetLibrary);
@@ -269,7 +268,6 @@ void EditorSettings::ResetViewDefaults() {
     VolumeGizmosSelectedOnly = d.VolumeGizmosSelectedOnly;
     EntityIconsMode = d.EntityIconsMode;
     EntityIconsThroughWalls = d.EntityIconsThroughWalls;
-    ShowBodyDebug = d.ShowBodyDebug;
     PhysicsDebugDrawFlags = d.PhysicsDebugDrawFlags;
     PlayDebugOverlay = d.PlayDebugOverlay;
     PostFxOff = d.PostFxOff;

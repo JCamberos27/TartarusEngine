@@ -120,8 +120,7 @@ void AssetImporterInspector::DrawTextureSettings(TextureImportSettings& settings
     ImGui::PopItemWidth();
 }
 
-void AssetImporterInspector::DrawModelSettings(ModelImportSettings& settings, bool& isDirty,
-                                               const std::vector<std::pair<std::string, float>>* clips) {
+void AssetImporterInspector::DrawModelSettings(ModelImportSettings& settings, bool& isDirty) {
     ImGui::PushItemWidth(-1.0f);
 
     Row("Import Scale", "Multiplies whatever unit-scale correction Assimp already derives\nfrom the file's own metadata (FBX/glTF commonly embed one; plain .obj\nusually doesn't). 1.0 = no extra correction.");
@@ -173,7 +172,7 @@ void AssetImporterInspector::DrawModelSettings(ModelImportSettings& settings, bo
     Row("Optimize Mesh", "Merges identical/duplicate vertices and welds mesh pieces that\nshare a material - fewer draw calls and less GPU memory, purely a\nperformance optimization with no visible difference.");
     isDirty |= EditorUIPrimitives::Checkbox("##OptimizeGraph", &settings.OptimizeGraph);
 
-    Row("Simplify", "The share of each mesh's triangles kept, 1 = as authored.\nFor a scanned prop or a character head far denser than any view\nof it needs: it is drawn in the view, the depth pre-pass and every\nshadow map. Skinned meshes keep their bone weights.");
+    Row("Simplify", "The share of each mesh's triangles kept, 1 = as authored.\nFor a scanned prop or a character head far denser than any view\nof it needs: it is drawn in the view, the depth pre-pass and every\nshadow map.");
     {
         float keep = settings.SimplifyRatio;
         ImGui::SetNextItemWidth(-1.0f);
@@ -183,60 +182,8 @@ void AssetImporterInspector::DrawModelSettings(ModelImportSettings& settings, bo
         }
     }
 
-    ImGui::Spacing();
-    EditorUIPrimitives::SectionHeader("Rig & Animation");
-
-    Row("Import Animation", "Reads animation clips embedded in the file. Off if this asset\nis only ever used as a static prop - skips clip data entirely.");
-    isDirty |= EditorUIPrimitives::Checkbox("##ImportAnim", &settings.ImportAnimations);
-
-    Row("Import Skeleton", "Reads bone weights so the mesh can be posed/animated. Off\nimports every mesh as static geometry, baked at its bind pose -\ncheaper, but Import Animation has nothing to play without this.");
-    isDirty |= EditorUIPrimitives::Checkbox("##ImportSkeleton", &settings.ImportSkeleton);
-
-    Row("Skin Ignores Mesh Node", "For an export whose skinned mesh shows up offset from its skeleton: the skin\nalready places the vertices, but the mesh node still carries a transform, applied\non top. On skips that node transform for skinned meshes. Apply to reimport.");
-    isDirty |= EditorUIPrimitives::Checkbox("##SkinIgnoresMeshNode", &settings.SkinIgnoresMeshNode);
-
-    Row("Root Node In Model Space", "For an export whose axis turn sits on the root node instead of the skeleton's\ntop bone (Unreal FBX: RootNode -> mesh -> root): bones pose in the same frame as\nthe vertices. Off, animated limbs bend in the wrong plane. Apply to reimport.");
-    isDirty |= EditorUIPrimitives::Checkbox("##RootNodeInModelSpace", &settings.RootNodeInModelSpace);
-
     Row("Merge By Material", "Static meshes that share a material become one mesh, so a kit of many\nparts draws once per material instead of once per part. Leave off\nif you need the parts' own nodes. Apply to reimport.");
     isDirty |= EditorUIPrimitives::Checkbox("##MergeByMaterial", &settings.MergeByMaterial);
-
-    // Clip trims: cut a clip to a range of its take.
-    Row("Clip Trims", "Cut a clip to a range (seconds) of the source take: only that range plays, and it is the\nclip's length everywhere (loops, blend trees, root motion, the Animator's analysis).\nEnd 0 = to the end of the take. Apply to reimport.");
-    {
-        int remove = -1;
-        for (int i = 0; i < (int)settings.ClipTrims.size(); ++i) {
-            auto& t = settings.ClipTrims[i];
-            ImGui::PushID(i);
-            char len[32] = "";
-            if (clips)
-                for (const auto& c : *clips)
-                    if (c.first == t.Clip) std::snprintf(len, sizeof len, " (%.2f s)", c.second);
-            ImGui::TextUnformatted((t.Clip + len).c_str());
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
-            isDirty |= ImGui::DragFloat("##ts", &t.StartSeconds, 0.01f, 0.0f, 10000.0f, "start %.2f s");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
-            isDirty |= ImGui::DragFloat("##te", &t.EndSeconds, 0.01f, 0.0f, 10000.0f, "end %.2f s");
-            ImGui::SameLine();
-            if (EditorUIPrimitives::DangerIconButton(ICON_FA_XMARK, "Remove", nullptr)) remove = i;
-            ImGui::PopID();
-        }
-        if (remove >= 0) { settings.ClipTrims.erase(settings.ClipTrims.begin() + remove); isDirty = true; }
-        if (ImGui::BeginCombo("##addtrim", "+ Trim a clip...")) {
-            if (clips)
-                for (const auto& c : *clips) {
-                    bool have = false;
-                    for (const auto& t : settings.ClipTrims) have |= t.Clip == c.first;
-                    if (!have && ImGui::Selectable(c.first.c_str())) {
-                        settings.ClipTrims.push_back({c.first, 0.0f, c.second});
-                        isDirty = true;
-                    }
-                }
-            else ImGui::TextDisabled("Select the model in the Asset Browser to list its clips.");
-            ImGui::EndCombo();
-        }
-    }
 
     ImGui::Spacing();
     EditorUIPrimitives::SectionHeader("Materials");

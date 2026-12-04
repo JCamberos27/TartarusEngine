@@ -216,7 +216,7 @@ void RegisterPlayModeTests() {
         ExpectTrue("nothing waits once the frame flushed", [](Ctx&) { return GLRetire::Pending() == 0; }),
     });
 
-    Add("playmode: a First Person Player on a floor plays and stops cleanly", {
+    Add("playmode: a Player on a floor plays and stops cleanly", {
         FreshScene(), Wait(2),
         // Project .wav files are gitignored (a fresh checkout, CI, has none): the landing foley can't load.
         AllowLogError("Audio: failed to load sound"),
@@ -229,7 +229,7 @@ void RegisterPlayModeTests() {
         }),
         RightClick(ByTag("row:Alpha")), Wait(2),
         Click(HierMenu(ICON_FA_PLUS "  Create")), Wait(2),
-        Click(HierMenu(ICON_FA_PERSON "  First Person Player")), Wait(3),
+        Click(HierMenu(ICON_FA_PERSON "  Player")), Wait(3),
         ExpectTrue("a Player Spawn exists", [](Ctx& c) { return ByName(c.W, "Player Spawn") != entt::null; }),
         Do("put it on the floor", [](Ctx& c) {
             X::PushUndo(c.E, c.W, "Move Player");

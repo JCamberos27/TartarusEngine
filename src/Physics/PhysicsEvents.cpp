@@ -14,9 +14,6 @@ const char* EntityLabel(const PhysicsState& s, std::uint32_t e, char buf[24]) {
 bool g_LogEvents = false; // #169 - SetEventLogging
 
 void PushTriggerEvent(PhysicsState& s, std::uint32_t kind, std::uint32_t trig, std::uint32_t other) {
-    TriggerEvent ev;
-    ev.Kind = kind; ev.Trigger = trig; ev.Other = other;
-    s.triggerEvents.push_back(ev);
     if (g_LogEvents && (kind == TriggerEvent::Enter || kind == TriggerEvent::Exit)) {
         char a[24], b[24];
         Log::Info(std::string("Trigger ") + (kind == TriggerEvent::Enter ? "enter: " : "exit:  ") +
@@ -164,28 +161,12 @@ void CollectPlayerTriggers(std::set<std::uint32_t>& out) {
 } // namespace PhysicsWorld::detail
 
 namespace PhysicsWorld {
-int GetTriggerEvents(TriggerEvent* out, int maxEvents) {
-    if (!g_State) return 0;
-    const int total = (int)g_State->triggerEvents.size();
-    const int n = (maxEvents < total) ? maxEvents : total;
-    for (int i = 0; i < n && out; ++i) out[i] = g_State->triggerEvents[(size_t)i];
-    return total;
-}
-
 bool IsTriggerOccupied(unsigned triggerEntity) {
     if (!g_State) return false;
     if (g_State->playerTriggers.count(triggerEntity)) return true;
     for (const auto& pr : g_State->triggerOverlaps)
         if (pr.first == triggerEntity) return true;
     return false;
-}
-
-int GetContactEvents(ContactEvent* out, int maxEvents) {
-    if (!g_State) return 0;
-    const int total = (int)g_State->contactEvents.size();
-    const int n = (maxEvents < total) ? maxEvents : total;
-    for (int i = 0; i < n && out; ++i) out[i] = g_State->contactEvents[(size_t)i];
-    return total;
 }
 
 void SetEventLogging(bool enabled) { g_LogEvents = enabled; }

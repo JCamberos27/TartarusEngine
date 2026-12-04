@@ -50,7 +50,7 @@ const std::vector<std::string>& ReloadableSources() {
 
 void Run() {
     std::string text;
-    const bool ok = RunCMakeBuild(L"TartarusGame TartarusEditor", BinaryRoot() / "TartarusModules.build.log", text);
+    const bool ok = RunCMakeBuild(L"TartarusEditor", BinaryRoot() / "TartarusModules.build.log", text);
     std::lock_guard<std::mutex> lock(g_Mutex);
     g_Log = std::move(text);
     g_Succeeded = ok;
@@ -157,7 +157,7 @@ bool IsReloadableSource(const fs::path& path) {
     std::error_code ec;
     const fs::path relative = fs::relative(fs::absolute(path, ec), SourceRoot(), ec).lexically_normal();
     if (ec) return false;
-    // A module source, or the header beside one (WeaponRules.h next to WeaponRules.cpp).
+    // A module source, or the header beside one (EditorModuleAPI.h-style headers next to their .cpp).
     const std::string file = relative.generic_u8string();
     const fs::path ext = relative.extension();
     const bool header = ext == ".h" || ext == ".hpp" || ext == ".inl";

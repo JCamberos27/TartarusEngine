@@ -12,8 +12,5 @@
 #include "ComponentsCore.h"
 #include "ComponentsRender.h"
 #include "ComponentsPhysics.h"
-#include "ComponentsAnimation.h"
 #include "ComponentsCharacter.h"
-#include "ComponentsWeapons.h"
 #include "ComponentsGameplay.h"
-#include "WeaponFxSettings.h" // FxHudSettingsComponent (the weapon FX renderer reads it)

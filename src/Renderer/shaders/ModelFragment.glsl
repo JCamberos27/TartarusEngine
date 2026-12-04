@@ -6,8 +6,6 @@ in mat3 vTBN;
 in vec4 vColor; // #113
 layout(location = 0) out vec4 FragColor;
 
-in float vHidden; // ModelVertex: the share of the vertex moved by uHideBones
-
 // G-MB: the opaque multi-draw's per-copy state (GpuScene::ObjectState, binding 38), read while uSlotState is 1 (the
 // per-draw hook sets it for batches reading the GPU scene; everything else binds the uniforms per draw): the GI volume
 // mask (Head.xy, through GIVolumes.glsl's GI_MASK_LO/HI) and the reflection probes (Head.z of them: Probe[2j] centre +
@@ -60,17 +58,6 @@ void main() {
         float n = Ign(gl_FragCoord.xy);
         if (uLodFade > 0.0 ? n >= uLodFade : n < -uLodFade) discard;
     }
-    if (uNearHide > 0.0) {
-        vec3 d = vWorldPos - uViewPos;
-        if (uNearHideWidth > 0.0) { // FirstPersonBodyNearHidden
-            float side = dot(d, uNearHideRight);
-            vec3 rest = d - uNearHideRight * side;
-            if ((side * side) / (uNearHideWidth * uNearHideWidth) + dot(rest, rest) / (uNearHide * uNearHide) < 1.0) discard;
-        } else if (dot(d, d) < uNearHide * uNearHide) {
-            discard;
-        }
-    }
-    if (vHidden > 0.5) discard;
     // Triplanar mode skips the mesh's own UVs entirely (they're what's stretching), sampling
     // every map from world position/normal instead, normal maps included (whiteout-blended per
     // plane below).

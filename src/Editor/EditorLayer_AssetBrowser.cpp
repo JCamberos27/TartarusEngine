@@ -11,8 +11,6 @@
 #include "World.h"
 #include "Camera.h"
 #include "Model.h"
-#include "FirstPersonWeaponWizard.h"
-#include "FirstPersonBodyContract.h"
 #include "Texture.h"
 #include "Material.h"
 #include "OsShell.h"
@@ -434,7 +432,7 @@ bool IsProjectFile(const std::string& key) {
     return lower(file).rfind(lower(root), 0) == 0;
 }
 
-// #178 - Unity's project-wide Find References: every scene, prefab, material, Animator Controller
+// #178 - Unity's project-wide Find References: every scene, prefab, material
 // and Physic Material file that mentions the asset, by its GUID (how scenes reference most
 // assets, #132) or by its project-relative path. Plain text search; files are small.
 std::vector<std::string> FindProjectReferences(const std::string& assetKey) {
@@ -456,7 +454,7 @@ std::vector<std::string> FindProjectReferences(const std::string& assetKey) {
         }
         if (!it->is_regular_file()) continue;
         const std::string ext = it->path().extension().string();
-        if (ext != ".json" && ext != ".prefab" && ext != ".mat" && ext != ".controller" && ext != ".fpsanim" && ext != ".physicmaterial") continue;
+        if (ext != ".json" && ext != ".prefab" && ext != ".mat" && ext != ".physicmaterial") continue;
         std::error_code ec2;
         if (std::filesystem::weakly_canonical(it->path(), ec2) == self) continue;
         std::ifstream in(it->path(), std::ios::binary);
@@ -765,7 +763,6 @@ void EditorLayer::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
         std::string dupExt = candidate.extension().string();
         for (char& c : dupExt) c = (char)tolower((unsigned char)c);
         if (dupExt == ".json") InvalidateScenesListing();
-        else if (dupExt == ".controller" || dupExt == ".fpsanim" || dupExt == ".recoil" || dupExt==".camerashake") InvalidateAnimationListing();
 
         std::string newPath = candidate.generic_string();
         std::string folder = assets.AssetFolder(key);
@@ -983,12 +980,8 @@ constexpr AssetKindInfo kAssetKinds[] = {
     {Cell::Kind::Scene,       "Scene",               "scene",       ICON_FA_MAP,             EditorTheme::KindScene,    1,  false},
     {Cell::Kind::Prefab,      "Prefab",              "prefab",      ICON_FA_BOX_ARCHIVE,     EditorTheme::KindPrefab,   2,  false},
     {Cell::Kind::Shader,      "Shader",              "shader",      ICON_FA_FILE_CODE,       EditorTheme::KindScript,   8,  false},
-    {Cell::Kind::Animator,    "Animator Controller", "animator",    ICON_FA_DIAGRAM_PROJECT, EditorTheme::KindAnim,     9,  true},
-    {Cell::Kind::Weapon,      "Weapon Definition",   "weapon",      ICON_FA_CROSSHAIRS,      EditorTheme::Warning,      10, true},
     {Cell::Kind::Hdri,        "HDRI",                "hdri",        ICON_FA_SUN,             EditorTheme::KindLight,    11, true},
     {Cell::Kind::Script,      "Script",              "script",      ICON_FA_SCROLL,          EditorTheme::KindScript,   12, true},
-    {Cell::Kind::Recoil,      "Recoil Profile",      "recoil",      ICON_FA_BURST,           EditorTheme::Warning,      10, true},
-    {Cell::Kind::CameraShake, "Camera Shake",        "camerashake", ICON_FA_VIDEO,           EditorTheme::Warning,      10, true},
     {Cell::Kind::Decal,       "Decal",               "decal",       ICON_FA_STAMP,           EditorTheme::KindMaterial, 5,  true},
 };
 const AssetKindInfo& KindInfo(Cell::Kind k) {
@@ -1055,7 +1048,6 @@ void StatAssetGridCell(const AssetGridCell& c) {
 void EditorLayer::RefreshAssetBrowser() {
     InvalidateScenesListing();
     InvalidateShadersListing();
-    InvalidateAnimationListing();
     InvalidateProjectAssetIndex();
     InvalidateModelThumbnail();          // clears every cached model thumbnail
     m_AssetThumbs.Clear();
@@ -1155,26 +1147,6 @@ void EditorLayer::RefreshShadersListingIfNeeded() {
     m_ShadersListingCache.valid = true;
 }
 
-// Animator Controllers and weapon definitions, wherever they live under the project.
-void EditorLayer::RefreshAnimationListingIfNeeded() {
-    if (m_AnimationListingCache.valid) return;
-    m_AnimationListingCache.paths.clear();
-    std::error_code ec;
-    const std::filesystem::path root(ProjectPaths::Root());
-    for (auto it = std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, ec);
-         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-        if (it.depth() == 0 && it->is_directory() && it->path().filename() == "Library") {
-            it.disable_recursion_pending();
-            continue;
-        }
-        const auto ext = it->path().extension();
-        if (it->is_regular_file() && (ext == ".controller" || ext == ".fpsanim" || ext == ".recoil" || ext==".camerashake"))
-            m_AnimationListingCache.paths.push_back(it->path().generic_string());
-    }
-    std::sort(m_AnimationListingCache.paths.begin(), m_AnimationListingCache.paths.end());
-    m_AnimationListingCache.valid = true;
-}
-
 bool EditorLayer::IsLibraryKind(const ProjectAssetFile& f) {
     return f.Kind == Cell::Kind::Prefab || f.Kind == Cell::Kind::Decal || f.Kind == Cell::Kind::Hdri;
 }
@@ -1269,10 +1241,6 @@ bool EditorLayer::ProjectAssetKindOf(ProjectAssetFile& f) {
         else if (type == "texture") f.Kind = Cell::Kind::Texture;
         else if (type == "material") f.Kind = Cell::Kind::Material;
         else if (type == "prefab") f.Kind = Cell::Kind::Prefab;
-        else if (type == "animatorcontroller") f.Kind = Cell::Kind::Animator;
-        else if (type == "firstpersonanimationset") f.Kind = Cell::Kind::Weapon;
-        else if (type == "recoil") f.Kind = Cell::Kind::Recoil;
-        else if (type == "camerashake") f.Kind = Cell::Kind::CameraShake;
         else if (type == "hdri") f.Kind = Cell::Kind::Hdri;
         else if (type == "script") f.Kind = Cell::Kind::Script;
         else if (type == "decal") f.Kind = Cell::Kind::Decal;
@@ -1330,7 +1298,7 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
         m_ListedAssetSignature = signature;
         m_ListedMoveGen = assets.FolderMoveGeneration();
         // The lists only append, except an unload or a rename. While every list just grew (its last listed entry still
-        // where it was), only the new entries are keyed: in Play the wardrobe warm-up adds models and textures most
+        // where it was), only the new entries are keyed: while a scene streams in, models and textures are added most
         // frames, and re-keying every path each time cost several ms a frame.
         const auto count = [&](int l) -> size_t {
             switch (l) {
@@ -1435,7 +1403,7 @@ bool EditorLayer::LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell) {
     switch (cell.kind) {
         case Cell::Kind::Model:
             cell.model = assets.LoadModel(cell.key);
-            ok = cell.model && (cell.model->MeshCount() > 0 || cell.model->HasAnimations());
+            ok = cell.model && cell.model->MeshCount() > 0;
             break;
         case Cell::Kind::Texture:  cell.texture = assets.LoadTexture(cell.key); ok = cell.texture != nullptr; break;
         case Cell::Kind::Material: cell.material = assets.LoadMaterial(cell.key); ok = cell.material != nullptr; break;
@@ -1532,7 +1500,6 @@ std::string EditorLayer::AssetBrowserTreeFrameSetup(AssetLibrary& assets) {
     if (focusGained || m_AssetListingRefreshTimer >= kAssetListingRefreshInterval) {
         m_AssetListingRefreshTimer = 0.0f;
         InvalidateScenesListing();
-        InvalidateAnimationListing();
     }
     assets.CreateFolder("Scenes");
     RefreshProjectAssetIndexIfNeeded(assets); // registers the folders of files nothing has loaded yet
@@ -1753,7 +1720,7 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
         !std::filesystem::is_directory(ProjectPaths::Resolve("Animation"), animationFolderEc)) {
         if (assets.CanDeleteFolder("Animation")) {
             assets.DeleteFolder("Animation");
-            if (m_CurrentAssetFolder == "Animation") NavigateAssetFolder("assets/Weapons");
+            if (m_CurrentAssetFolder == "Animation") NavigateAssetFolder("assets");
         }
     }
 
@@ -1877,14 +1844,6 @@ void AssetCellTooltip(const World& world, const Cell& cell) {
             EditorUI::SetTooltip("%s\n\nDouble-click to open externally.\nSelect to preview + compile status in the Inspector.",
                 cell.display.c_str());
             break;
-        case Cell::Kind::Animator:
-            EditorUI::SetTooltip("%s\n\nDouble-click to open in the Animator.", cell.display.c_str());
-            break;
-        case Cell::Kind::Weapon:
-        case Cell::Kind::Recoil:
-        case Cell::Kind::CameraShake:
-            EditorUI::SetTooltip("%s\n\nSelect to edit in the Inspector.", cell.display.c_str());
-            break;
         case Cell::Kind::Decal:
             EditorUI::SetTooltip("%s\n\nDrag onto a surface in the viewport to place it,\n"
                                  "or onto a placed decal to swap its look.\nSelect to edit in the Inspector.",
@@ -1927,8 +1886,7 @@ void EditorLayer::BuildAssetCellLook(const AssetGridCell& cell, AssetCellLook& l
     look.isFolder = cell.kind == Cell::Kind::Folder;
     look.isSelected = IsAssetSelected(cell.key, look.isFolder);
     look.isRenaming = m_RenamingAssetKey == cell.key && m_RenamingIsFolder == look.isFolder;
-    look.icon = cell.kind == Cell::Kind::Model && cell.model && cell.model->HasAnimations() ? ICON_FA_FILM
-              : KindInfo(cell.kind).Icon;
+    look.icon = KindInfo(cell.kind).Icon;
 }
 
 // One tile at the module's current cursor. `gridMode` false = the compact icon+name list row.
@@ -2152,16 +2110,12 @@ void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bo
     }
 }
 
-// Double-click opens: a folder navigates, a scene loads, a prefab enters Prefab Mode, a controller
-// opens in its editor, a shader or script opens externally.
+// Double-click opens: a folder navigates, a scene loads, a prefab enters Prefab Mode, a shader or script opens externally.
 void EditorLayer::HandleAssetCellOpen(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
     if (!ImGui::IsItemHovered() || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) return;
     switch (cell.kind) {
         case Cell::Kind::Folder: NavigateAssetFolder(cell.key); break;
         case Cell::Kind::Scene: RequestOpenScene(world, assets, cell.key); break;
-        case Cell::Kind::Animator:
-            OpenAnimatorWindow(ProjectPaths::Relativize(cell.key));
-            break;
         case Cell::Kind::Shader:
         case Cell::Kind::Script:
             OsShell::OpenFile(cell.key);
@@ -2517,16 +2471,6 @@ void EditorLayer::HandleAssetGridBackground(World& world, AssetLibrary& assets) 
         DrawAssetGridCreateMenu(world, assets);
         ImGui::EndPopup();
     }
-    DrawWeaponWizardPopup();
-}
-
-// A new asset file made from the Create menu: selected, listed in its folder without a manual refresh.
-void EditorLayer::SelectCreatedAssetFile(const std::string& path) {
-    AssetDatabase::EnsureGuid(path);
-    m_SelectedAssetKey = path;
-    m_SelectedAssetIsFolder = false;
-    InvalidateAnimationListing();
-    InvalidateProjectAssetIndex();
 }
 
 // The background's right-click menu: New Folder and Create <asset>, each made in the folder being viewed
@@ -2560,204 +2504,6 @@ void EditorLayer::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
         } else {
             Log::Error("Create Material: couldn't write '" + candidate + "'.");
         }
-    }
-    if (ImGui::MenuItem(ICON_FA_GUN "  Create First-Person Weapon...")) m_OpenWeaponWizard = true;
-    if (ImGui::MenuItem(ICON_FA_VIDEO "  Create Camera Shake")) {
-        const fs::path file = NewUniqueFile(fs::u8path(ProjectPaths::Resolve(NewAssetFolder("assets/CameraShake"))), "New Camera Shake", ".camerashake", false);
-        if (!file.empty() && CameraShakeAsset{}.SaveFile(file.u8string())) SelectCreatedAssetFile(file.u8string());
-        else Log::Error("Could not create camera shake asset.");
-    }
-    if (ImGui::MenuItem(ICON_FA_BURST "  Create Recoil Profile")) {
-        const fs::path file = NewUniqueFile(fs::u8path(ProjectPaths::Resolve(NewAssetFolder("assets/Recoil"))), "New Recoil", ".recoil", false);
-        if (!file.empty() && RecoilAsset{}.SaveFile(file.u8string())) SelectCreatedAssetFile(file.u8string());
-        else Log::Error("Could not create recoil profile.");
-    }
-    if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Create Animator Controller")) {
-        // Listed in its project folder and opened straight into the Animator window.
-        const std::string dirRel = NewAssetFolder("assets/Animations/Controllers");
-        const fs::path file = NewUniqueFile(fs::u8path(ProjectPaths::Resolve(dirRel)), "New Animator Controller", ".controller", true);
-        const std::string rel = dirRel + "/" + file.filename().u8string();
-        AnimatorController c;
-        AnimatorController::State idle;
-        idle.Name = "Idle";
-        idle.Motions.resize(c.Tracks.size());
-        c.Layers[0].States.push_back(std::move(idle));
-        c.Layers[0].DefaultState = "Idle";
-        if (!file.empty() && c.SaveFile(ProjectPaths::Resolve(rel))) {
-            InvalidateAnimationListing();
-            InvalidateProjectAssetIndex(); // listed in the folder without a manual refresh
-            OpenAnimatorWindow(rel);
-            Log::Info("Created " + rel + ".");
-        } else {
-            Log::Error("Create Animator Controller: couldn't write '" + rel + "'.");
-        }
-    }
-}
-
-// --- New First-Person Weapon wizard ----------------------------------------------------------
-// Arms + weapon model, the folders holding their animation files, one clip per state (guessed from the
-// file names, editable), then: <weapons/Name/Name.fpsanim> and the standard first-person controller.
-void EditorLayer::DrawWeaponWizardPopup() {
-    struct Wizard {
-        bool Open = false;
-        char Name[64] = "New Weapon";
-        std::string ArmsModel, WeaponModel, ArmsDir, WeaponDir;
-        std::vector<FPWizard::Pick> Picks;
-        std::string Error;
-    };
-    static Wizard w;
-    auto parentOf = [](const std::string& p) {
-        const size_t s = p.find_last_of('/');
-        return s == std::string::npos ? std::string() : p.substr(0, s);
-    };
-    auto filesIn = [&](const std::string& dir) {
-        std::vector<std::string> out;
-        for (const std::string& f : ProjectModelFiles())
-            if (parentOf(f) == dir) out.push_back(f);
-        return out;
-    };
-    auto autoAssign = [&]() {
-        const std::vector<std::string> armsFiles = filesIn(w.ArmsDir), weaponFiles = filesIn(w.WeaponDir);
-        w.Picks.clear();
-        for (const auto& s : FPWizard::States())
-            w.Picks.push_back({s.State, FPWizard::PickClip(s.State, armsFiles), FPWizard::PickClip(s.State, weaponFiles)});
-    };
-    // A model file combo.
-    auto modelCombo = [&](const char* id, std::string& path) {
-        bool changed = false;
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::SetNextWindowSizeConstraints(ImVec2(ImGui::GetFontSize() * 20.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetFontSize() * 24.0f));
-        if (ImGui::BeginCombo(id, path.empty() ? "(none)" : path.c_str())) {
-            static char filter[64] = "";
-            if (ImGui::IsWindowAppearing()) { filter[0] = 0; ImGui::SetKeyboardFocusHere(); }
-            ImGui::SetNextItemWidth(-FLT_MIN);
-            ImGui::InputTextWithHint("##f", ICON_FA_MAGNIFYING_GLASS " search", filter, sizeof filter);
-            std::string picked = path;
-            if (ProjectClipFileList(filter, picked, 200) && picked != path) { path = picked; changed = true; ImGui::CloseCurrentPopup(); }
-            ImGui::EndCombo();
-        }
-        return changed;
-    };
-    // A folder combo: every project folder that holds model files.
-    auto dirCombo = [&](const char* id, std::string& dir) {
-        bool changed = false;
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::SetNextWindowSizeConstraints(ImVec2(ImGui::GetFontSize() * 20.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetFontSize() * 24.0f));
-        if (ImGui::BeginCombo(id, dir.empty() ? "(pick a folder)" : dir.c_str())) {
-            static char filter[64] = "";
-            if (ImGui::IsWindowAppearing()) { filter[0] = 0; ImGui::SetKeyboardFocusHere(); }
-            ImGui::SetNextItemWidth(-FLT_MIN);
-            ImGui::InputTextWithHint("##f", ICON_FA_MAGNIFYING_GLASS " search", filter, sizeof filter);
-            std::set<std::string> dirs;
-            for (const std::string& f : ProjectModelFiles()) dirs.insert(parentOf(f));
-            for (const std::string& d : dirs) {
-                if (!ClipFilterMatch(filter, d)) continue;
-                const std::string label = (d.empty() ? std::string("(project root)") : d) + "##dir" + d;
-                if (ImGui::Selectable(label.c_str(), d == dir)) { dir = d; changed = true; ImGui::CloseCurrentPopup(); }
-            }
-            ImGui::EndCombo();
-        }
-        return changed;
-    };
-    auto clipCombo = [&](const char* id, std::string& clip, const std::string& dir) {
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        const std::string shown = clip.empty() ? std::string("(none)") : std::filesystem::u8path(clip).stem().u8string();
-        if (ImGui::BeginCombo(id, shown.c_str())) {
-            if (ImGui::Selectable("(none)", clip.empty())) clip.clear();
-            for (const std::string& f : filesIn(dir))
-                if (ImGui::Selectable(std::filesystem::u8path(f).stem().u8string().c_str(), f == clip)) clip = f;
-            ImGui::EndCombo();
-        }
-    };
-
-    if (m_OpenWeaponWizard) {
-        m_OpenWeaponWizard = false;
-        w = Wizard{};
-        autoAssign();
-        ImGui::OpenPopup("New First-Person Weapon");
-    }
-    ImGui::SetNextWindowSize(ImVec2(620.0f * m_UIScale, 640.0f * m_UIScale), ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("New First-Person Weapon", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::TextWrapped("Pick the arms and weapon models and the folders holding their animation files. Clips are matched to the "
-                           "standard first-person states by file name; fix any that are wrong, then Create.");
-        ImGui::Spacing();
-        ImGui::InputText("Name", w.Name, sizeof w.Name);
-        ImGui::TextUnformatted("Arms model");
-        modelCombo("##wa", w.ArmsModel);
-        ImGui::TextUnformatted("Weapon model");
-        modelCombo("##ww", w.WeaponModel);
-        ImGui::TextUnformatted("Arms animations folder");
-        if (dirCombo("##wad", w.ArmsDir)) autoAssign();
-        ImGui::TextUnformatted("Weapon animations folder");
-        if (dirCombo("##wwd", w.WeaponDir)) autoAssign();
-        if (EditorUIPrimitives::SecondaryButton("Re-match by name")) autoAssign();
-        ImGui::Separator();
-        if (ImGui::BeginChild("##wclips", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() * 2.5f), ImGuiChildFlags_Borders)) {
-            if (ImGui::BeginTable("##wt", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-                ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-                ImGui::TableSetupColumn("Arms clip", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-                ImGui::TableSetupColumn("Weapon clip", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-                ImGui::TableHeadersRow();
-                for (size_t i = 0; i < w.Picks.size(); ++i) {
-                    ImGui::PushID((int)i);
-                    ImGui::TableNextRow();
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(w.Picks[i].State.c_str());
-                    ImGui::TableNextColumn();
-                    clipCombo("##a", w.Picks[i].ArmsClip, w.ArmsDir);
-                    ImGui::TableNextColumn();
-                    clipCombo("##w", w.Picks[i].WeaponClip, w.WeaponDir);
-                    ImGui::PopID();
-                }
-                ImGui::EndTable();
-            }
-        }
-        ImGui::EndChild();
-        int filled = 0;
-        for (const auto& p : w.Picks) filled += !p.ArmsClip.empty() || !p.WeaponClip.empty();
-        const bool ready = w.Name[0] && !w.ArmsModel.empty() && !w.WeaponModel.empty() && filled > 0;
-        ImGui::TextDisabled("%d of %d states have a clip. Missing ones play the bind pose / nothing (Idle and Fire matter most).", filled, (int)w.Picks.size());
-        if (!w.Error.empty()) ImGui::TextColored(EditorUIPrimitives::DangerColor(), "%s", w.Error.c_str());
-        ImGui::BeginDisabled(!ready);
-        bool createClicked;
-        createClicked = EditorUIPrimitives::PrimaryButton("Create");
-        if (createClicked) {
-            std::string safe = w.Name;
-            for (char& c : safe) if (!std::isalnum((unsigned char)c) && c != '_' && c != '-' && c != ' ') c = '_';
-            const std::string dirRel = "assets/Weapons/" + safe;
-            const std::string setRel = dirRel + "/" + safe + ".fpsanim", ctrlRel = dirRel + "/" + safe + ".controller";
-            std::error_code ec;
-            std::filesystem::create_directories(std::filesystem::u8path(ProjectPaths::Resolve(dirRel)), ec);
-            FirstPersonAnimationSet set = FPWizard::Build(w.ArmsModel, w.WeaponModel, w.Picks);
-            if (std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(setRel)), ec)) {
-                w.Error = "'" + setRel + "' already exists: pick another name.";
-            } else if (!BuildFirstPersonController(set).SaveFile(ProjectPaths::Resolve(ctrlRel))) {
-                w.Error = "Couldn't write '" + ctrlRel + "'.";
-            } else {
-                set.Controller = ctrlRel;
-                set.Clips.clear();
-                RecoilAsset recoil;
-                set.Procedural.Recoil = recoil.Data;
-                set.Procedural.Recoil.HipProcedural = true;
-                set.RecoilProfile = dirRel + "/" + safe + ".recoil";
-                const bool profileSaved = recoil.SaveFile(ProjectPaths::Resolve(set.RecoilProfile));
-                if (profileSaved) {
-                    AssetDatabase::EnsureGuid(ProjectPaths::Resolve(set.RecoilProfile));
-                    set.RecoilProfileGuid = AssetDatabase::RefGuid(set.RecoilProfile);
-                }
-                if (profileSaved && set.SaveFile(ProjectPaths::Resolve(setRel))) {
-                    InvalidateAnimationListing();
-                    Log::Info("Created weapon " + setRel + " (controller " + ctrlRel + "). Select it in the Asset Browser to tune it.");
-                    ImGui::CloseCurrentPopup();
-                } else {
-                    w.Error = "Couldn't write '" + setRel + "'.";
-                }
-            }
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (EditorUIPrimitives::SecondaryButton("Cancel")) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
     }
 }
 

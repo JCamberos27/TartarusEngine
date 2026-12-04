@@ -56,7 +56,7 @@ public:
     void AddHalf(const std::string& key, double ms);
     // The key's latest sample, or -1 when it has none this phase.
     double LastHalf(const std::string& key) const;
-    // The cpu.* bucket a TOP-LEVEL CPU scope's time goes to ("sim", "anim", "physics", "ui", "audio", "assets", "render",
+    // The cpu.* bucket a TOP-LEVEL CPU scope's time goes to ("sim", "physics", "ui", "audio", "assets", "render",
     // "wait", "editor", "input"), or "other" for a scope nobody mapped yet (the HALF report names those).
     static const char* CpuBucket(const std::string& scope);
 
@@ -101,13 +101,6 @@ private:
     std::vector<Worst> m_Worst;
     Worst m_Pending;
     std::vector<FrameLoads::Event> m_Loads; // the frame's loads, from TakeFrameMs
-    // G5-0: the skinning counters (Model::SkinFrameStats) of the frame TakeFrameMs closed, and their phase sums.
-    struct SkinSums {
-        double Frames = 0, Listed = 0, Dispatched = 0, Idle = 0, Fallback = 0, Unseen = 0, Verts = 0, Offscreen = 0, OffscreenVerts = 0,
-               PosedDraws = 0, PosedMs = 0, PosedMsMax = 0;
-    };
-    SkinSums m_SkinFrame, m_Skin;
-    void ReportSkin(const char* mode);
     MachineLoad::Snapshot m_LoadStart;      // at the phase's first measured frame
     std::uint64_t m_QuietLive0 = 0, m_Quiet0 = 0; // ShadowFrame::LocalQuietTotals there (G4-c share per phase)
     CascadedShadowMap::FarTotals m_Far0;          // CascadedShadowMap::FarCascadeTotals there (G4-d, per phase)

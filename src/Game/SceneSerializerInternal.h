@@ -23,7 +23,6 @@
 #include "Log.h"
 #include "SpotShadowMap.h"
 #include "PointShadowMap.h"
-#include "OutfitSystem.h"
 
 #include <json.hpp>
 #include <fstream>

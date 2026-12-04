@@ -235,10 +235,6 @@ void BuildDefaultTable() {
     Register("play.timeScale",    "Time Scale: Next (1x, 1/2, 1/4, 1/10)", Ctx_App, Ck(ImGuiKey_F2));
     Register("play.step",         "Step One Frame",          Ctx_App, K(ImGuiKey_F3));
     Register("play.maximize",     "Maximize / Restore Game", Ctx_App, K(ImGuiKey_F4));
-    // F11-F12 spawn in Play (DevSpawner); Shift picks the next variant.
-    Register("fkey.spawnItem",    "F-Row: Drop Item",             Ctx_App, K(ImGuiKey_F11));
-    Register("fkey.nextItem",     "F-Row: Next Item",             Ctx_App, Sk(ImGuiKey_F11));
-    Register("fkey.clearSpawns",  "F-Row: Clear Spawned",         Ctx_App, K(ImGuiKey_F12));
     Register("view.screenshot",   "Screenshot Game View",         Ctx_App, Ck(ImGuiKey_F12));
     // Moved off the F-row: no default key, still in their menus and rebindable.
     Register("window.fullscreen", "Toggle Window Fullscreen",     Ctx_App, Chord{});
