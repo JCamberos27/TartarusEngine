@@ -1188,13 +1188,16 @@ void WarmControllerClips(const AnimatorController& ctrl, Sampler& smp) {
 }
 
 // The pose one layer's crossfade stack produces. `base` fills in for empty motions.
-// `top`, when given, also receives the current (topmost) state's own unblended pose.
+// `top`, when given, also receives the current (topmost) state's own unblended pose; `under`, the blend of the states
+// below it (what's being faded from; left empty when nothing is), and `topWeight` the top's weight in `out`.
 void SampleLayer(const AnimatorController::Layer& L, const AnimatorLayerRuntime& rt, Sampler& smp,
                  const std::vector<AnimatorParam>& params, const std::function<float(int, int)>& stateLength,
                  int layerIndex, const Pose& base, bool atPhaseZero, Pose& out, Pose* top = nullptr, bool cut = false,
-                 const std::string* track = nullptr) {
+                 const std::string* track = nullptr, Pose* under = nullptr, float* topWeight = nullptr) {
     out = base;
     if (top) *top = base;
+    if (under) under->clear();
+    if (topWeight) *topWeight = 1.0f;
     thread_local Pose item;
     bool first = true;
     // A cut track (the running transition's CutTracks) shows only the state being faded into.
@@ -1206,8 +1209,13 @@ void SampleLayer(const AnimatorController::Layer& L, const AnimatorLayerRuntime&
         if (!(len > 1e-4f)) len = 1.0f;
         if (!smp.Sample(s, atPhaseZero ? 0.0f : it.Phase, len, params, item)) item = base;
         if (top) *top = item;
-        if (first) { out = item; first = false; }
-        else BlendInto(out, item, TrackFadeWeight(L, it, track));
+        if (first) { out = item; first = false; continue; }
+        const float w = TrackFadeWeight(L, it, track);
+        if (k + 1 == rt.Stack.size()) {
+            if (under) *under = out;
+            if (topWeight) *topWeight = w;
+        }
+        BlendInto(out, item, w);
     }
 }
 
@@ -1260,8 +1268,10 @@ void PoseModel(const AnimatorController& ctrl, const AnimatorControllerComponent
     smp.RootNode = rootNode;
     smp.RM = rm;
     // Scratch kept between calls (every rig, every frame): sized once per rig size, not allocated per pose.
-    thread_local Pose bind, pose, layerPose, refPose, gripPose;
+    thread_local Pose bind, pose, layerPose, refPose, gripPose, gripFromPose;
     gripPose.clear(); // empty = no grip pose this frame (read below)
+    gripFromPose.clear(); // ... and the one being faded from (empty = none)
+    float gripWeight = 1.0f;
     model.BindLocalPose(bind);
     pose = bind;
     const bool heldBeforeLayers=ikRig && ikRig->Enabled && ikRig->Weight>0 &&
@@ -1274,9 +1284,12 @@ void PoseModel(const AnimatorController& ctrl, const AnimatorControllerComponent
         const bool cut = AnimatorTrackCuts(ctrl, ac, li, track);
         const std::string* trackName = track >= 0 && track < (int)ctrl.Tracks.size() ? &ctrl.Tracks[track] : nullptr;
         if (li == 0) {
-            // The grip the IK keeps comes from the state being faded into (see IK::ApplyRig).
-            SampleLayer(L, rt, smp, ac.Params, stateLength, li, bind, false, pose,
-                        ikRig && (rt.Stack.size() > 1 || preserveBaseGrip) ? &gripPose : nullptr, cut, trackName);
+            // The grip the IK keeps comes from the state being faded into (see IK::ApplyRig), eased in from the grip of the
+            // states it fades from by the fade's own weight: read whole from the first frame, the kept hand jumped to the new
+            // state's grip in one frame however long the fade (a melee's free hand leaving the gun: 9-13 cm).
+            const bool wantGrip = ikRig && (rt.Stack.size() > 1 || preserveBaseGrip);
+            SampleLayer(L, rt, smp, ac.Params, stateLength, li, bind, false, pose, wantGrip ? &gripPose : nullptr, cut,
+                        trackName, wantGrip ? &gripFromPose : nullptr, wantGrip ? &gripWeight : nullptr);
             if (motion && rootNode >= 0) {
                 // Each entry's travel, weighted by how much of it shows in the blended pose.
                 thread_local std::vector<float> fades;
@@ -1313,7 +1326,10 @@ void PoseModel(const AnimatorController& ctrl, const AnimatorControllerComponent
             for (size_t i = 0; i < pose.size(); ++i) {
                 const float w = layerWeight * mask[i];
                 if (w > 0.0f) pose[i] = LocalTRS::Blend(pose[i], layerPose[i], std::min(w, 1.0f));
-                if(heldBeforeLayers && !preserveBaseGrip && w>0) gripPose[i]=LocalTRS::Blend(gripPose[i],layerPose[i],std::min(w,1.0f));
+                if(heldBeforeLayers && !preserveBaseGrip && w>0) {
+                    gripPose[i]=LocalTRS::Blend(gripPose[i],layerPose[i],std::min(w,1.0f));
+                    if(i<gripFromPose.size()) gripFromPose[i]=LocalTRS::Blend(gripFromPose[i],layerPose[i],std::min(w,1.0f));
+                }
             }
         } else {
             const int reference=L.FindState(L.AdditiveReferenceState);
@@ -1326,11 +1342,16 @@ void PoseModel(const AnimatorController& ctrl, const AnimatorControllerComponent
                 SampleLayer(L, rt, smp, ac.Params, stateLength, li, bind, true, refPose, nullptr, cut, trackName);
             }
             IK::ApplyAdditivePose(pose, layerPose, refPose, mask, layerWeight);
-            if(heldBeforeLayers && !preserveBaseGrip) IK::ApplyAdditivePose(gripPose,layerPose,refPose,mask,layerWeight);
+            if(heldBeforeLayers && !preserveBaseGrip) {
+                IK::ApplyAdditivePose(gripPose,layerPose,refPose,mask,layerWeight);
+                if(!gripFromPose.empty()) IK::ApplyAdditivePose(gripFromPose,layerPose,refPose,mask,layerWeight);
+            }
         }
     }
     // Procedural offsets and IK run on the finished blend, so they see what the clips did.
-    if (ikRig) IK::ApplyRig(*ikRig, model, pose, gripPose.empty() ? nullptr : &gripPose,heldBeforeLayers);
+    if (ikRig)
+        IK::ApplyRig(*ikRig, model, pose, gripPose.empty() ? nullptr : &gripPose, heldBeforeLayers,
+                     gripFromPose.empty() || gripWeight >= 1.0f ? nullptr : &gripFromPose, gripWeight);
     model.ApplyLocalPose(pose);
 }
 

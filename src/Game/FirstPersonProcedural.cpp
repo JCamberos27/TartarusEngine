@@ -651,45 +651,59 @@ void WeaponProceduralState::Spring3::Step(const glm::vec3& target, float dt, con
     }
 }
 
-// How much a kick `k` spread over kLandKickSpread must be scaled to swing a spring `sp` - at x0, moving at v0, settling to 0 -
-// as far in the kick's direction as the same kick given in one frame. The spring is linear, so its path is the free motion
-// plus the kick's own response times the kick: both responses simulated once, then the scale found by bisection (a landing is
-// rare, the sums are cheap).
-float WeaponProceduralState::LandSpreadGain(const FirstPersonSpring& sp, float dt, float x0, float v0, float k) {
+float WeaponProceduralState::LandKickShare(float left, float dt) {
+    if (left <= 0.0f || dt <= 0.0f) return 0.0f;
+    // The raised cosine's running total: u - sin(2 pi u) / (2 pi), 0 at the start and 1 at the end, flat at both.
+    auto total = [](float u) { return u - std::sin(glm::two_pi<float>() * u) / glm::two_pi<float>(); };
+    const float u0 = std::clamp(1.0f - left / kLandKickSpread, 0.0f, 1.0f);
+    const float u1 = std::clamp(1.0f - (left - dt) / kLandKickSpread, 0.0f, 1.0f);
+    return total(u1) - total(u0);
+}
+
+// How much a kick `k` spread over kLandKickSpread must be scaled to swing a spring `sp` - at x0, moving at v0 - as far in the
+// kick's direction as the same kick given in one frame did with the spring settling straight to 0. Spread, the spring's target
+// is the in-air one let go as Update lets it go (`air` at blend `airBlend`, smoothstepped down over kLandKickSpread). The spring
+// is linear, so its path is the free motion plus the kick's own response times the kick: the responses simulated once, then
+// the scale found by bisection (a landing is rare, the sums are cheap).
+float WeaponProceduralState::LandSpreadGain(const FirstPersonSpring& sp, float dt, float x0, float v0, float k, float air, float airBlend) {
     if (dt <= 0.0f) dt = 1.0f / 60.0f;
     if (std::fabs(k) < 1e-6f) return 1.0f;
     constexpr int kSteps = 90;
-    float free[kSteps], once[kSteps], spread[kSteps];
-    Spring3 f, a, b;
-    f.X.x = x0;
-    f.V.x = v0;
+    float settle[kSteps], free[kSteps], once[kSteps], spread[kSteps];
+    Spring3 s0, f, a, b;
+    s0.X.x = f.X.x = x0;
+    s0.V.x = f.V.x = v0;
     a.V.x = 1.0f;
-    float left = kLandKickSpread;
+    float left = kLandKickSpread, blend = airBlend;
     for (int i = 0; i < kSteps; ++i) {
         if (left > 0.0f) {
-            b.V.x += std::min(dt, left) / kLandKickSpread;
+            b.V.x += LandKickShare(left, dt);
             left -= dt;
         }
-        f.Step(glm::vec3(0.0f), dt, sp);
+        blend = std::max(0.0f, blend - dt / kLandKickSpread);
+        const float target = air * blend * blend * (3.0f - 2.0f * blend);
+        s0.Step(glm::vec3(0.0f), dt, sp);
+        f.Step(glm::vec3(target, 0.0f, 0.0f), dt, sp);
         a.Step(glm::vec3(0.0f), dt, sp);
         b.Step(glm::vec3(0.0f), dt, sp);
+        settle[i] = s0.X.x;
         free[i] = f.X.x;
         once[i] = a.X.x;
         spread[i] = b.X.x;
     }
     const float dir = k > 0.0f ? 1.0f : -1.0f;
-    auto reach = [&](const float* response, float scale) {
+    auto reach = [&](const float* path, const float* response, float scale) {
         float most = -1e9f;
-        for (int i = 0; i < kSteps; ++i) most = std::max(most, dir * (free[i] + scale * k * response[i]));
+        for (int i = 0; i < kSteps; ++i) most = std::max(most, dir * (path[i] + scale * k * response[i]));
         return most;
     };
-    const float want = reach(once, 1.0f);
+    const float want = reach(settle, once, 1.0f);
     float lo = 1.0f, hi = 3.0f;
-    if (reach(spread, lo) >= want) return lo;
-    if (reach(spread, hi) <= want) return hi;
+    if (reach(free, spread, lo) >= want) return lo;
+    if (reach(free, spread, hi) <= want) return hi;
     for (int it = 0; it < 24; ++it) {
         const float mid = 0.5f * (lo + hi);
-        (reach(spread, mid) < want ? lo : hi) = mid;
+        (reach(free, spread, mid) < want ? lo : hi) = mid;
     }
     return 0.5f * (lo + hi);
 }
@@ -817,28 +831,38 @@ const WeaponProceduralPose& WeaponProceduralState::Update(const WeaponProcedural
     m_WasGrounded = in.Grounded;
     {
         const float jumpScale = adsMix(1.0f, jp.AdsScale);
-        glm::vec3 airPos(0.0f), airRot(0.0f);
-        if (jp.Enabled && !in.Grounded) {
-            airPos.y = SoftLimit(-in.VerticalVelocity * jp.AirPosition, jp.MaxPosition);
-            airRot.x = SoftLimit(-in.VerticalVelocity * jp.AirPitch, jp.MaxPitch);
+        // The in-air lag eases in at take-off and lets go at touchdown over kLandKickSpread. Switched in one frame, the
+        // springs' pull stepped there and the gun snapped ~0.9 degrees and ~0.5 cm on the touchdown frame (~0.7 degrees at
+        // take-off), in first person and on the world body's gun alike.
+        const bool aloft = jp.Enabled && !in.Grounded;
+        if (aloft) {
+            m_AirPos = glm::vec3(0.0f, SoftLimit(-in.VerticalVelocity * jp.AirPosition, jp.MaxPosition), 0.0f);
+            m_AirRot = glm::vec3(SoftLimit(-in.VerticalVelocity * jp.AirPitch, jp.MaxPitch), 0.0f, 0.0f);
         }
+        const float airBlendBefore = m_AirBlend;
+        m_AirBlend = std::clamp(m_AirBlend + (aloft ? dt : -dt) / kLandKickSpread, 0.0f, 1.0f);
+        const float airWeight = m_AirBlend * m_AirBlend * (3.0f - 2.0f * m_AirBlend);
+        const glm::vec3 airPos = m_AirPos * airWeight, airRot = m_AirRot * airWeight;
         const float hit = impact >= jp.MinImpact ? std::min(impact, std::max(jp.MaxImpact, jp.MinImpact)) : 0.0f;
         if (jp.Enabled && hit > 0.0f) {
             const float kick = glm::two_pi<float>() * std::max(jp.Spring.Frequency, 0.01f) * 1.6f;
             const float side = std::uniform_real_distribution<float>(0.0f, 1.0f)(m_Rng) < 0.5f ? -1.0f : 1.0f;
             m_LandPosKick = glm::vec3(0.0f, -hit * jp.LandPosition * kick * jumpScale, 0.0f);
             m_LandRotKick = glm::vec3(-hit * jp.LandPitch * kick * jumpScale, 0.0f, side * hit * jp.LandRoll * kick * jumpScale);
-            // Each axis scaled so the dip goes as deep as the one-frame kick's did, from where the air lag left the gun.
+            // Each axis scaled so the dip goes as deep as the one-frame kick's did, from where the air lag left the gun (with
+            // the air lag now let go over the spread, not dropped).
             for (int c = 0; c < 3; ++c) {
-                m_LandPosKick[c] *= LandSpreadGain(jp.Spring, dt, m_JumpPos.X[c], m_JumpPos.V[c], m_LandPosKick[c]);
-                m_LandRotKick[c] *= LandSpreadGain(jp.Spring, dt, m_JumpRot.X[c], m_JumpRot.V[c], m_LandRotKick[c]);
+                m_LandPosKick[c] *= LandSpreadGain(jp.Spring, dt, m_JumpPos.X[c], m_JumpPos.V[c], m_LandPosKick[c],
+                                                   m_AirPos[c] * jumpScale, airBlendBefore);
+                m_LandRotKick[c] *= LandSpreadGain(jp.Spring, dt, m_JumpRot.X[c], m_JumpRot.V[c], m_LandRotKick[c],
+                                                   m_AirRot[c] * jumpScale, airBlendBefore);
             }
             m_LandLeft = kLandKickSpread;
         }
         // The landing kick goes in over kLandKickSpread, not in one frame: all of it at once jumped the gun ~2 cm and ~3 degrees
         // in the frame of touchdown (and the world body's gun, which carries this pose, with it).
         if (m_LandLeft > 0.0f) {
-            const float share = std::min(dt, m_LandLeft) / kLandKickSpread;
+            const float share = LandKickShare(m_LandLeft, dt);
             m_JumpPos.V += m_LandPosKick * share;
             m_JumpRot.V += m_LandRotKick * share;
             m_LandLeft -= dt;
@@ -868,7 +892,7 @@ const WeaponProceduralPose& WeaponProceduralState::Update(const WeaponProcedural
             m_CamLandLeft = kLandKickSpread;
         }
         if (m_CamLandLeft > 0.0f) { // (spread as the gun's)
-            m_CamMotion.V += m_CamLandKick * (std::min(dt, m_CamLandLeft) / kLandKickSpread);
+            m_CamMotion.V += m_CamLandKick * LandKickShare(m_CamLandLeft, dt);
             m_CamLandLeft -= dt;
         }
         const float strafe = in.Grounded ? in.Velocity.x * cm.StrafeRoll * camScale : 0.0f;

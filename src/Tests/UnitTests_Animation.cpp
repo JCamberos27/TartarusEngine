@@ -435,6 +435,39 @@ void TestApplyRigPartialWeightKeepsHandOnGun() {
     bool same = true;
     for (size_t i = 0; i < p.size(); ++i) same = same && p[i].T == animated[i].T && p[i].R == animated[i].R && p[i].S == animated[i].S;
     CHECK(same);
+
+    // A crossfade into a state whose grip differs (a melee's free hand leaving the gun): the kept grip eases from the one
+    // being faded from to the new one by the fade's weight. Read whole from the new state, the hand jumped there on the
+    // fade's first frame (12.8 cm on the AK's melee, whatever the fade's length).
+    rig.Weight = 1.0f;
+    rig.LimbA.GripPosition = glm::vec3(0.0f);
+    rig.Offsets.clear();
+    IK::Pose into = animated; // the state faded into: the gun 12 cm off where the hand holds it
+    into[gunNode].T += glm::vec3(0.0f, 0.12f, 0.0f);
+    std::vector<glm::mat4> gi;
+    IK::ComputeGlobals(into, parents, gi);
+    const glm::mat4 relInto = glm::inverse(gi[gunNode]) * gi[hand];
+    const auto handOnGun = [&](float fade) {
+        IK::Pose q = animated;
+        IK::ApplyRig(rig, *model, q, &into, false, &animated, fade);
+        std::vector<glm::mat4> g;
+        IK::ComputeGlobals(q, parents, g);
+        return glm::vec3(glm::inverse(g[gunNode]) * glm::vec4(IK::Position(g[hand]), 1.0f));
+    };
+    const glm::vec3 from = IK::Position(relative), to = IK::Position(relInto);
+    std::printf("[anim] crossfade grip: weight 0 off the old grip %.3f mm, 0.5 off halfway %.3f mm, 1 off the new %.3f mm\n",
+                glm::length(handOnGun(0.0f) - from) * 1000.0f, glm::length(handOnGun(0.5f) - glm::mix(from, to, 0.5f)) * 1000.0f,
+                glm::length(handOnGun(1.0f) - to) * 1000.0f);
+    CHECK(glm::length(handOnGun(0.0f) - from) < 1e-3f);                         // the first frame: the old grip, no jump
+    CHECK(glm::length(handOnGun(0.5f) - glm::mix(from, to, 0.5f)) < 1e-3f);     // halfway through: halfway
+    CHECK(glm::length(handOnGun(1.0f) - to) < 1e-3f);                           // the end: the new grip
+    {   // No fade-from pose: the new grip whole, as before.
+        IK::Pose q = animated;
+        IK::ApplyRig(rig, *model, q, &into);
+        std::vector<glm::mat4> g;
+        IK::ComputeGlobals(q, parents, g);
+        CHECK(glm::length(glm::vec3(glm::inverse(g[gunNode]) * glm::vec4(IK::Position(g[hand]), 1.0f)) - to) < 1e-3f);
+    }
     std::filesystem::remove_all(dir, ec);
 }
 
