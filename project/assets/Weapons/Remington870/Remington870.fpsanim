@@ -1113,7 +1113,7 @@
     "releaseEnd": -70.0
   },
   "thirdPersonStow": {
-    "enabled": true,
+    "enabled": false,
     "bone": "spine_03",
     "position": [
       -0.059,

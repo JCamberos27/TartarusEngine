@@ -383,6 +383,14 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             firstPersonBody.SetThirdPersonBoreLift(glide, firstPersonPresentation.ShotDir(), firstPersonPresentation.BoreDir(),
                                                    std::max(firstPersonPresentation.ProceduralPose().AdsBlend, shot));
         }
+        {   // A gun with a place on the body: how much of it is in the hand (a draw, a holster), carried between the two.
+            if (firstPersonPresentation.IsActive()) firstPersonPresentation.UpdateStowDissolve(gameDt);
+            glm::mat4 stowGun(1.0f), firstPersonGun(1.0f), stowFrame(1.0f);
+            float travel = 0.0f;
+            if (!firstPersonPresentation.StowTravel(world, firstPersonBody, stowGun, firstPersonGun, stowFrame, travel)) travel = -1.0f;
+            firstPersonBody.SetStowTravel(stowGun, firstPersonGun, stowFrame, travel);
+            firstPersonBody.SetThirdPersonWorkLook(firstPersonPresentation.IsActive() && firstPersonPresentation.HoldsOnBody());
+        }
         firstPersonBody.SetWorldRigCorrection(firstPersonPresentation.WorldRigCorrection(),
                                               firstPersonPresentation.WorldBobCorrection());
         firstPersonBody.ArmsLateUpdate(world, firstPersonPresentation.ArmsEntity(),
@@ -392,8 +400,6 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (firstPersonPresentation.IsActive()) {
             glm::mat4 holdingHand(1.0f);
             const bool haveHolding = haveAnchor && firstPersonBody.BoneWorldMatrix(world, handAnchor.Hand, holdingHand);
-            // A gun with a place on the body: how much of it is in the hand this frame (dissolving in on a draw, out on a holster).
-            firstPersonPresentation.UpdateStowDissolve(gameDt);
             firstPersonPresentation.PlaceWorldWeapon(world, firstPersonBody.SplitPoses(), firstPersonBody.WorldGunDelta(),
                                                      haveHolding ? &holdingHand : nullptr);
             firstPersonPresentation.PlaceStowedGuns(world, firstPersonBody, firstPersonBody.SplitPoses());

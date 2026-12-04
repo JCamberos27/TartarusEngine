@@ -222,6 +222,16 @@ public:
     void SetThirdPersonBoreLift(float glide, const glm::vec3& shotDir, const glm::vec3& firstPersonBore, float weight) {
         m_TpGlide = glide; m_TpShotDir = shotDir; m_TpFpBore = firstPersonBore; m_TpLiftWant = weight;
     }
+    // A gun with a place on the body, on its way between it and the hands (a draw, a holster): the world gun is carried from
+    // the hold (`travel` 0) to `stowGun` (1, the gun model's world matrix on the body) around the torso, the right hand on
+    // its grip and the left letting go. `firstPersonGun` is the first-person gun's matrix the world gun is moved from;
+    // `frame` the body frame it rides (FirstPersonStowSettings). Set before ArmsLateUpdate; travel < 0: none under way.
+    // Whether the hands are working the gun this frame (a reload, an inspect, a mag check): the world body's head bows
+    // to them by Third Person Work Look, eased. Set before ArmsLateUpdate.
+    void SetThirdPersonWorkLook(bool working) { m_TpWorkWant = working ? 1.0f : 0.0f; }
+    void SetStowTravel(const glm::mat4& stowGun, const glm::mat4& firstPersonGun, const glm::mat4& frame, float travel) {
+        m_StowGun = stowGun; m_StowFpGun = firstPersonGun; m_StowFrame = frame; m_StowTravel = travel;
+    }
     // The view pitch (degrees) the world body's chest takes on top of the first-person view's: Body Motion's nod that the
     // first-person view leaves out (WeaponProceduralPose::WorldViewNod). Set before LateUpdate.
     void SetWorldViewNod(float degrees) { m_WorldViewNod = glm::radians(degrees); }
@@ -273,6 +283,9 @@ private:
     void MakeTwins(World& world);
     // Each twin onto its piece: transform, and the pose as posed so far (one body: the twins differ only in the arms).
     void SyncTwins(World& world);
+    // Third person, armed and standing: the twins' shooting stance (hips bladed and dropped, feet apart and staggered).
+    void ApplyThirdPersonStance(World& world, const FirstPersonBodyComponent& cfg, float dt);
+    float m_StanceWeight = 0.0f; // its eased weight
     // m_ArmsDrawIn / m_ArmsDrawWeight one step on (`follow`: the arms rig is up) or off, over `seconds`.
     void StepArmsDraw(bool follow, float dt, float seconds);
     // Twin k takes piece k's look (SyncLook), copying only what differs.
@@ -331,6 +344,9 @@ private:
     float m_AdsBlend = 0.0f; // SetAdsBlend
     float m_TpGlide = 0.0f, m_TpLiftWant = 0.0f, m_TpLift = 0.0f; // SetThirdPersonBoreLift; m_TpLift eased
     glm::vec3 m_TpShotDir{0.0f, 0.0f, -1.0f}, m_TpFpBore{0.0f, 0.0f, -1.0f};
+    glm::mat4 m_StowGun{1.0f}, m_StowFpGun{1.0f}, m_StowFrame{1.0f}; // SetStowTravel
+    float m_TpWorkWant = 0.0f, m_TpWork = 0.0f; // SetThirdPersonWorkLook; m_TpWork eased
+    float m_StowTravel = -1.0f; // < 0: no gun on its way to or from the body
     float m_WorldViewNod = 0.0f; // SetWorldViewNod (radians)
     // The share of m_TwinSpineFix that is the nod (radians: the pieces' share of the view's pitch, of it) - the world gun's view
     // nods already (WorldBobCorrection), so the gun and the shoulders' frame follow the chest without it (m_TwinChestMoveGun).

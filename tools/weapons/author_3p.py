@@ -43,10 +43,30 @@ GROUPS = {
     # Sprint (and the jog, which plays these clips in third person): a low-ready carry, muzzle down and in across the
     # body. The first-person sprint's own gun (offset only) stood the rifle upright in front of the face from outside.
     "sprint": {"carry": True, "base": "hip", "pitch": 20.0, "yaw": 15.0, "move": (0.0, -2.0, 0.0), "motion": 0.4},
-    "inspect": {"damp": 0.75, "base": "hip", "away": (0.0, -6.0, 10.0)},
-    "magcheck": {"damp": 0.8, "base": "hip", "away": (0.0, -4.0, 6.0)},
+    # Inspect / mag check: kept in at the chest (in and down as the clip takes the gun out). Out by 10 cm, the arms
+    # locked straight at shoulder height (2026-12-04 review).
+    "inspect": {"damp": 0.55, "base": "hip", "away": (-4.0, -10.0, -6.0)},
+    "magcheck": {"damp": 0.7, "base": "hip", "away": (-2.0, -6.0, -2.0)},
     "melee": {"damp": 0.6, "base": "hip", "away": (0.0, -4.0, 10.0)},
+    # The hip hold standing still (the Idle's first frame, no clip motion): where a sprint's start leaves from and its
+    # stop comes back to. On the hip group the first-person stop's own swing (the gun brought back up for the camera)
+    # swung the gun sideways and back.
+    "still": {"carry": True, "base": "hip", "pitch": 0.0, "yaw": 0.0, "move": (0.0, 0.0, 0.0), "motion": 0.0},
 }
+# Reloads: a carry (the clip's own gun motion kept at "motion", about its own average: "ref" "self") drawn in to the
+# chest, muzzle a little down and in across the body, the free hand's path kept on the gun. On the hip hold the
+# first-person clips tilt the gun up to the camera - from outside the gun stood muzzle-up in front of the face, the
+# right arm held it out one-handed and the free hand rested on the hip. "ramp": (in, out) fractions of the clip it
+# eases in from / out to the "from" hold over (0: none at that end).
+_RELOAD = {"carry": True, "base": "hip", "ref": "self", "pitch": -6.0, "yaw": 18.0, "move": (-1.0, -5.0, -8.0), "motion": 0.2}
+_RELOAD_870 = {"carry": True, "base": "hip", "ref": "self", "pitch": 10.0, "yaw": 15.0, "roll": -30.0,
+               "move": (2.0, -12.0, -10.0), "motion": 0.0}
+GROUPS.update({
+    "reload": dict(_RELOAD),
+    "reload_in": dict(_RELOAD, **{"from": "hip", "ramp": (0.25, 0.0)}),
+    "reload_out": dict(_RELOAD, **{"from": "hip", "ramp": (0.0, 0.3)}),
+    "reload_io": dict(_RELOAD, **{"from": "hip", "ramp": (0.15, 0.2)}),
+})
 
 AK = {
     "arms": "Armature", "weapon": "AK", "prefix": "AKS-74U",
@@ -68,11 +88,11 @@ AK = {
         "Inspect": ("A_FP_Inspect", "A_W_Inspect", "inspect"),
         "Mag_Check": ("A_FP_Mag_Check", "A_W_Mag_Check", "magcheck"),
         "Melee": ("A_FP_Melee", "A_W_Melee", "melee"),
-        "Tac_Reload": ("A_FP_Tac_Reload", "A_W_Tac_Reload", "hip"),
-        "Empty_Reload": ("A_FP_Empty_Reload", "A_W_Empty_Reload", "hip"),
+        "Tac_Reload": ("A_FP_Tac_Reload", "A_W_Tac_Reload", "reload_io"),
+        "Empty_Reload": ("A_FP_Empty_Reload", "A_W_Empty_Reload", "reload_io"),
         "Sprint": ("A_FP_Sprint", "A_W_Sprint", "sprint"),
-        "IdleToSprint": ("A_FP_IdleToSprint", "A_W_IdleToSprint", ("hip", "sprint")),
-        "SprintToIdle": ("A_FP_SprintToIdle", "A_W_SprintToIdle", ("sprint", "hip")),
+        "IdleToSprint": ("A_FP_IdleToSprint", "A_W_IdleToSprint", ("still", "sprint", 0.0, 0.5)),
+        "SprintToIdle": ("A_FP_SprintToIdle", "A_W_SprintToIdle", ("sprint", "still")),
         # In the 3P hold by 45% of the draw / until 55% of the holster: eased across the whole clip, mid-draw the gun
         # was held out at arm's length in front of the face (where the first-person clip has it, rising into the view).
         "Draw": ("A_FP_Draw", "A_W_ADS", (None, "hip", 0.0, 0.45)),
@@ -86,13 +106,17 @@ AK = {
     # sets off at once and takes twice as long out, a little longer back; still at the pouch at 124 (the magazine leaves
     # the hand there, on the clips' time).
     "fx": {
-        "Tac_Reload": {"hand": [(100, 142, "retime", [(100, 100), (102, 113), (124, 124), (141, 138), (142, 142)])]},
+        "Tac_Reload": {"hand": [(8, 44, "shrink", 0.4),
+                                (104, 138, "shrink", 0.4)]},
         "Melee": {"smooth": 2.0},
     },
 }
 
 REMINGTON = {
     "arms": "Armature", "weapon": "Armature.001", "prefix": "Remington870",
+    # The shell belt's pouch, where the first-person clips' other trips end (-19, 104, 1), a little ahead for the bladed
+    # third-person stance (the left hip turns forward) and down for its knees.
+    "pouch": (-18.0, 101.0, 7.0),
     # The Remington's own pocket offsets: with the AK's, its butt rode 3.6 cm over the shoulder joint and 9 cm ahead
     # of it on the sights. Measured in the engine and aimed at the
     # pocket: sights (-6, -4.5, +3) - below the clavicle, in the pocket (at +0.5 the butt sat on the collarbone) -
@@ -102,7 +126,15 @@ REMINGTON = {
         "hip": {"move": (0.5, -6.3, -3.5), "pitch": 13.0},
         "aim": {"move": (7.8, -12.8, -3.2), "pitch": 0.0},
         # The sprint's body leans ~25 deg forward on top of this: 15 here (23 with the hip's) reads as low ready.
-        "sprint": {"carry": True, "base": "hip", "pitch": 15.0, "yaw": 15.0, "move": (0.0, -2.0, 0.0), "motion": 0.4},
+        # (At 15 pitch, with the jog's lean, the muzzle pointed at the ground by the left foot.)
+        "sprint": {"carry": True, "base": "hip", "pitch": 6.0, "yaw": 12.0, "move": (0.0, -2.0, 0.0), "motion": 0.4},
+        # The shell loop is four clips in a row, each its own average: no clip motion, so they meet where they join.
+        # Loading: the stock out of the shoulder and tucked back under the arm at the ribs (the receiver at the belly), the muzzle ~25 degrees down and
+        # canted right so the loading port faces the feeding hand. At the shoulder (-6 pitch, butt 5 cm down) the gun
+        # was held up level like an aim while the left hand fed shells from chest height.
+        "reload": dict(_RELOAD_870),
+        "reload_in": dict(_RELOAD_870, **{"from": "hip", "ramp": (0.25, 0.0)}),
+        "reload_out": dict(_RELOAD_870, **{"from": "hip", "ramp": (0.0, 0.3)}),
     },
     # The support hand in third person (the engine's world bodies take the 3P clips' grip, not only their gun): the
     # first-person clips hold the pump at its very front with the elbow out to the side, for the camera - seen from
@@ -124,14 +156,14 @@ REMINGTON = {
         "Inspect": ("A_FP_Inspect", "A_W_Inspect", "inspect"),
         "Mag_Check": ("A_FP_Mag_Check", "A_W_Mag_Check", "magcheck"),
         "Melee": ("A_FP_Melee", "A_W_Idle", "melee"),
-        "Reload_Start": ("A_FP_reload_start", "A_W_Reload_start", "hip"),
-        "Reload_Start_Empty": ("A_FP_Reload_start_empty", "A_W_Reload_start_empty", "hip"),
-        "Reload_Loop": ("A_FP_Reload_loop", "A_W_Reload_loop", "hip"),
-        "Reload_Loop_End": ("A_FP_Reload_loop_end", "A_W_Reload_loop_end", "hip"),
-        "Reload_End": ("A_FP_Reload_end", "A_W_Reload_end", "hip"),
+        "Reload_Start": ("A_FP_reload_start", "A_W_Reload_start", "reload_in"),
+        "Reload_Start_Empty": ("A_FP_Reload_start_empty", "A_W_Reload_start_empty", "reload_in"),
+        "Reload_Loop": ("A_FP_Reload_loop", "A_W_Reload_loop", "reload"),
+        "Reload_Loop_End": ("A_FP_Reload_loop_end", "A_W_Reload_loop_end", "reload"),
+        "Reload_End": ("A_FP_Reload_end", "A_W_Reload_end", "reload_out"),
         "Sprint": ("A_FP_Sprint", "A_W_Idle", "sprint"),
-        "IdleToSprint": ("A_FP_Sprint_start", "A_W_Idle", ("hip", "sprint")),
-        "SprintToIdle": ("A_FP_Sprint_end", "A_W_Idle", ("sprint", "hip")),
+        "IdleToSprint": ("A_FP_Sprint_start", "A_W_Idle", ("still", "sprint", 0.0, 0.5)),
+        "SprintToIdle": ("A_FP_Sprint_end", "A_W_Idle", ("sprint", "still")),
         "Draw": ("A_FP_Draw", "A_W_Idle", (None, "hip", 0.0, 0.45)),
         "Holster": ("A_FP_Holster", "A_W_Idle", ("hip", None, 0.55, 1.0)),
         # The Remington has no aim action (export_remington.py solves it); the shipped 1P Aim FBX gives the socket.
@@ -140,7 +172,16 @@ REMINGTON = {
     # The reload's start: its last two frames snap the left hand 30 cm (back to a rest pose the loop never uses - the
     # loop starts where frame 28 is). Held at frame 28 instead.
     "fx": {
-        "Reload_Start": {"hand": [(28, 30, "hold")]},
+        # The shell trips (the hand 60-70 cm off the gun, to a belt the first person never sees): from outside, an elbow
+        # flung back past the hip, akimbo. Shrunk to 0.4: down to the belt in front of the hip.
+        # Every shell comes off the belt at the left hip ("fetch": out from the gun, a beat at "pouch", back to the gun).
+        # The first-person loop snaps the hand from the loading port to a spot 48 cm left at shoulder height, out of the
+        # view, and sweeps it back with the shell: seen from outside, the hand grabbed each shell out of the air.
+        "Reload_Start": {"hand": [(9, 30, "fetch", (19, 22))]},
+        "Reload_Start_Empty": {"hand": [(21, 41, "fetch", (30, 32)), (132, 160, "fetch", (148, 151))]},
+        "Reload_Loop": {"hand": [(36, 68, "fetch", (43, 46))]},
+        "Reload_Loop_End": {"hand": [(36, 50, "bridge")]},  # port to the pump (first person: a 6-frame snap)
+        "Reload_End": {"hand": [(0, 24, "bridge")]},
         "Melee": {"smooth": 2.0},
     },
 }
@@ -162,7 +203,11 @@ REVOLVER = {
         # Inspect: the 1P clip lifts the gun to the camera; from outside that put it out at arm's length. Kept nearer
         # the chest: less of the clip's swing, drawn down and only a little out (drawn in 8 cm, the arms crossed into the chest
         # as the view turned).
-        "inspect": {"damp": 0.6, "base": "hip", "away": (-2.0, -4.0, 2.0)},
+        "inspect": {"damp": 0.5, "base": "hip", "away": (-2.0, -12.0, -4.0)},
+        # The mag check the same way: at the default's height the gun came up beside the head, the arms crossed.
+        "magcheck": {"damp": 0.5, "base": "hip", "away": (-2.0, -12.0, -4.0)},
+        # The reload: the gun in at the chest (the clip's own tilts kept).
+        "reload_io": {"move": (6.0, -12.0, -8.0), "pitch": 10.0, "from": "hip", "ramp": (0.15, 0.2)},
     },
     # The 1P inspect turns the gun one-handed and drops the left hand out of view (f6-f240) before it works the crane:
     # from outside, a hand hanging at the hip. It stays on the grip (its f0 hold) and eases onto the crane by f240;
@@ -184,10 +229,10 @@ REVOLVER = {
         "Inspect": ("A_FP_Inspect", "A_W_Inspect_baked", "inspect"),
         "Mag_Check": ("A_FP_Mag_Check", "A_W_Mag_Check_baked", "magcheck"),
         "Melee": ("A_FP_Melee", "A_W_Idle_baked", "melee"),
-        "Reload": ("A_FP_Reload_fixed", "A_W_Reload_baked", "hip"),
+        "Reload": ("A_FP_Reload_fixed", "A_W_Reload_baked", "reload_io"),
         "Sprint": ("A_FP_Sprint", "A_W_Idle_baked", "sprint"),
-        "IdleToSprint": ("A_FP_Sprint_start", "A_W_Idle_baked", ("hip", "sprint")),
-        "SprintToIdle": ("A_FP_Sprint_end", "A_W_Idle_baked", ("sprint", "hip")),
+        "IdleToSprint": ("A_FP_Sprint_start", "A_W_Idle_baked", ("still", "sprint", 0.0, 0.5)),
+        "SprintToIdle": ("A_FP_Sprint_end", "A_W_Idle_baked", ("sprint", "still")),
         "Draw": ("A_FP_Draw", "A_W_Idle_baked", (None, "hip", 0.0, 0.45)),
         "Holster": ("A_FP_Holster", "A_W_Idle_baked", ("hip", None, 0.55, 1.0)),
         # Solved by export_revolver38.py; the shipped 1P Aim FBX gives the socket.
@@ -214,12 +259,14 @@ if os.path.basename(bpy.data.filepath).find("3P") < 0:
 
 
 G = dict(GROUPS, **CFG.get("groups", {}))
+POUCH = CFG.get("pouch", (0.0, 0.0, 0.0))  # "fetch" windows' belt pouch (rig space: right, up, forward cm off the feet)
 
 
 def turned(g, butt_world):
     """A group's move and turn about the butt (armature space, cm): right = -X, up = +Z, forward = -Y."""
     r, u, f = g["move"]
-    turn = M.Matrix.Rotation(math.radians(g.get("yaw", 0.0)), 4, "Z") @ M.Matrix.Rotation(math.radians(g["pitch"]), 4, "X")
+    turn = (M.Matrix.Rotation(math.radians(g.get("yaw", 0.0)), 4, "Z") @ M.Matrix.Rotation(math.radians(g["pitch"]), 4, "X") @
+            M.Matrix.Rotation(math.radians(g.get("roll", 0.0)), 4, "Y"))  # roll < 0: the gun's top to the right
     return M.Matrix.Translation(butt_world + M.Vector((-r, -f, u))) @ turn @ M.Matrix.Translation(-butt_world)
 
 
@@ -230,6 +277,19 @@ def rigid_mix(a, b, w):
 
 
 _carry = {}
+
+
+def mean_socket(socks):
+    """The average of a run of sockets: the translations averaged, the rotations summed on the first's side, normalised."""
+    t = sum((s.translation for s in socks), M.Vector()) / len(socks)
+    q0 = socks[0].to_quaternion()
+    acc = [0.0, 0.0, 0.0, 0.0]
+    for s in socks:
+        q = s.to_quaternion()
+        sign = -1.0 if q.dot(q0) < 0.0 else 1.0
+        for i, c in enumerate((q.w, q.x, q.y, q.z)):
+            acc[i] += sign * c
+    return M.Matrix.Translation(t) @ M.Quaternion(acc).normalized().to_matrix().to_4x4()
 
 
 def carry_frame(name):
@@ -274,6 +334,8 @@ def group_socket(group, m):
     if not g.get("carry"):
         return turned(g, m @ BUTT) @ m
     pose, mean = carry_frame(group)
+    if g.get("ref") == "self":
+        mean = _clip["mean"]
     sway = mean.inverted() @ m
     k = g.get("motion", 0.0)
     sway = rigid_mix(M.Matrix.Identity(4), sway, k)
@@ -284,6 +346,15 @@ def socket_3p(spec, t, m):
     """The 3P socket at clip time t (0..1): one group, or eased between two (None = the 1P gun) - across the clip, or
     across (from, to) of it."""
     if not isinstance(spec, tuple):
+        ramp = G[spec].get("ramp") if spec is not None else None
+        if ramp:
+            w = 1.0
+            if ramp[0] > 0.0:
+                w = min(w, min(t / ramp[0], 1.0))
+            if ramp[1] > 0.0:
+                w = min(w, min((1.0 - t) / ramp[1], 1.0))
+            w = w * w * (3.0 - 2.0 * w)
+            return rigid_mix(group_socket(G[spec]["from"], m), group_socket(spec, m), w)
         return group_socket(spec, m)
     a, b = spec[0], spec[1]
     t0, t1 = (spec[2], spec[3]) if len(spec) > 3 else (0.0, 1.0)
@@ -371,6 +442,7 @@ def author(name, arms_action, weapon_action, spec):
     # 2. The 3P sockets, frame by frame (and, for a clip that asks, smoothed in time).
     _clip["m0"] = src_m[0]
     _clip["reach"] = max((m.translation - src_m[0].translation).length for m in src_m)
+    _clip["mean"] = mean_socket(src_m)
     span = max(fe - fs, 1)
     socks = [socket_3p(spec, (f - fs) / span, m) for f, m in zip(frames, src_m)]
     if fx.get("smooth"):
@@ -502,6 +574,21 @@ def rework_hand(dst, frames, windows):
                 continue
             t = (f - fa) / max(fb - fa, 1)
             s = t * t * (3.0 - 2.0 * t)
+            if mode == "fetch":  # to the belt pouch (rig space, body-fixed) by window[3][0], held to [1], back by fb
+                fin, fout = window[3]
+                pouch = M.Vector((-POUCH[0], -POUCH[2], POUCH[1]))
+                line_h, line_p = gf @ rigid_mix(a_h, b_h, s), gf @ rigid_mix(a_p, b_p, s)
+                if f <= fin:
+                    u = (f - fa) / max(fin - fa, 1)
+                    pos = (gf @ a_h).translation.lerp(pouch, u * u * (3.0 - 2.0 * u))
+                elif f < fout:
+                    u, pos = 1.0, pouch.copy()
+                else:
+                    u = (fb - f) / max(fb - fout, 1)
+                    pos = pouch.lerp((gf @ b_h).translation, 1.0 - u * u * (3.0 - 2.0 * u))
+                move = M.Matrix.Translation(pos - line_h.translation)
+                want[f] = (move @ line_h, move @ line_p)
+                continue
             if mode == "shrink":  # the clip's own trip, only window[3] of the way off the line between its ends
                 (hf, pf, _), k = rec[f], window[3]
                 want[f] = (gf @ rigid_mix(rigid_mix(a_h, b_h, s), gf.inverted() @ hf, k),

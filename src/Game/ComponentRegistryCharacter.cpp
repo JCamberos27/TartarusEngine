@@ -583,6 +583,23 @@ void RegisterCharacterComponents() {
               "Third person only: degrees the world body's head cants toward the right shoulder with the sights up (the cheek\n"
               "onto the stock).", -20.0f, 20.0f });
         m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Third Person Work Look", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ThirdPersonWorkLook), 0.1f,
+              "Third person only: degrees the world body's head bows to look at its hands while they work the gun (a reload,\n"
+              "an inspect, a mag check).", 0.0f, 40.0f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Third Person Stance Blade", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ThirdPersonStanceBlade), 0.1f,
+              "Third person only, armed and standing: degrees the world body's hips turn toward the gun side (a bladed stance);\n"
+              "the chest stays on the gun. Fades out as the body walks.", 0.0f, 45.0f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Third Person Stance Drop", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ThirdPersonStanceDrop), 0.001f,
+              "Third person only, armed and standing: metres the world body's hips drop (soft knees).", 0.0f, 0.15f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Third Person Stance Width", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ThirdPersonStanceWidth), 0.001f,
+              "Third person only, armed and standing: metres each foot moves out to its side (feet apart).", 0.0f, 0.2f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
+        m.Fields.push_back({ "Third Person Stance Stagger", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ThirdPersonStanceStagger), 0.001f,
+              "Third person only, armed and standing: metres the support foot moves ahead and the gun-side foot back.", 0.0f, 0.2f });
+        m.Fields.back().Group = "Camera & Arms (advanced)";
         m.Fields.push_back({ "Arms Ease Off", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ArmsEaseOff), 0.005f,
               "Seconds the body takes to come off a holstered gun, the way Arms Ease In brings it on: the world body's arms let go\n"
               "of the grip and the view leaves the armed eye, starting and ending at rest. 0 = with Arms Ease Out.", 0.0f, 1.5f });

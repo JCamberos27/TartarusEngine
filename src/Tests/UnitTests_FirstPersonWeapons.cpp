@@ -602,13 +602,14 @@ void TestThirdPersonStow() {
         }
         FirstPersonAnimationSet w;
         CHECK(FirstPersonAnimationSet::LoadFile(path, w, &error));
-        CHECK(w.Stow.Enabled && w.Stow.Bone == bone);
-        CHECK(std::abs(w.Stow.Dissolve - 0.25f) < 1e-5f);
+        // Shipped with the place kept but off: no gun is drawn on the body, slung or holstered (the owner, 2026-12-04).
+        CHECK(!w.Stow.Enabled && w.Stow.Bone == bone);
     }
 }
-// The stow's cross-dissolve (FirstPersonStowDissolve): at every step of it, every pixel of the gun is drawn on exactly
-// one of the two copies (the one in the hand, the one on the body) - together always one whole gun, never neither and
-// never both - and a draw or holster moves it by no more than a frame's share of the dissolve, so nothing pops.
+// The stow's handover (FirstPersonStowDissolve): at every step of it, every pixel of the gun is drawn on exactly one of
+// the two copies (the one in the hand, the one on the body) - together always one whole gun, never neither and never
+// both, and never a dither across the two (the gun is carried onto the body: FirstPersonBody::SetStowTravel) - and a
+// draw or holster moves it by no more than a frame's share of its time, so nothing pops.
 void TestThirdPersonStowDissolve() {
     // A copy's coverage of one pixel, as ModelFragment / ShadowDepth draw it (uLodFade: + drawn under the dither, - at or over).
     auto drawn = [](bool shown, float dissolve, float n) {
@@ -628,7 +629,8 @@ void TestThirdPersonStowDissolve() {
             inHand += h;
         }
         CHECK(both == 0 && neither == 0);
-        CHECK(std::abs(inHand / 1000.0f - s) <= 0.0015f); // the hand's share is `shown`, the body's the rest
+        CHECK(inHand == (s > 0.0f ? 1000 : 0)); // whole, in the hand until it has arrived on the body
+        CHECK(d.InHandDissolve == 0.0f && d.OnBodyDissolve == 0.0f);
     }
     // The ends: all on the body (the hand's copy not drawn at all), all in the hand (the body's not drawn), each whole.
     CHECK(!FirstPersonStowDissolve::For(0.0f).InHand && FirstPersonStowDissolve::For(0.0f).OnBody &&

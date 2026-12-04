@@ -309,6 +309,16 @@ struct FirstPersonBodyComponent {
     // sights up the head's cant onto the stock toward the right shoulder (the cheek weld).
     float ThirdPersonLean = 6.0f;
     float ThirdPersonHeadTilt = 8.0f;
+    // Third person only, armed and standing: the world body's shooting stance - degrees its hips turn toward the gun side
+    // (bladed, the chest kept on the gun), metres they drop (soft knees), and each foot's move out to the side and ahead
+    // (support foot) or back (gun-side foot). The locomotion clips stand square with the feet together.
+    // Third person only: degrees the world body's head bows to look at its hands while they work the gun (a reload, an
+    // inspect, a mag check) - the view stays level there, and the head following it looked over the gun.
+    float ThirdPersonWorkLook = 18.0f;
+    float ThirdPersonStanceBlade = 18.0f;
+    float ThirdPersonStanceDrop = 0.035f;
+    float ThirdPersonStanceWidth = 0.05f;
+    float ThirdPersonStanceStagger = 0.07f;
     float TurnEndAngle = 8.0f; // Turn End Angle
     // Foot lock (IK::FootLock): a planted foot held in the world; the player body and the soldiers
     bool FootLockEnabled = true; // Foot Lock

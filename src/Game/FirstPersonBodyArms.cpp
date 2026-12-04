@@ -228,6 +228,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
     {
     PROFILE_SCOPE("FPB sync twins");
     SyncTwins(world);
+    ApplyThirdPersonStance(world, cfg, dt);
     // Armed, the twins' chest takes the capped spine aim (LateUpdate's m_TwinSpineFix: less pitch than the pieces'), as
     // ApplySpineAim spreads it; the neck and head take it back, so the world body's head still looks where the view does.
     // The world gun goes with the twins' chest (m_TwinChestMove, below), so their arms hold it as the pieces' hold theirs:
@@ -263,6 +264,12 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 m_TwinChestMoveGun = FirstPersonBodyBoreOnView(m_TwinChestMoveGun, glm::vec3(shoulder[3]), onView);
         }
     }
+    // Third Person Work Look: working the gun (a reload, an inspect), the head bows to the hands.
+    m_TpWork += (m_TpWorkWant - m_TpWork) * std::clamp(dt / 0.25f, 0.0f, 1.0f);
+    if (const float look = glm::radians(cfg.ThirdPersonWorkLook) * tpArmed * FirstPersonBodySmoothStep(std::clamp(m_TpWork, 0.0f, 1.0f));
+        !m_Twins.empty() && look > 1e-4f)
+        RotateChain({"neck_01", m_HeadBone}, [look](float n) { return glm::angleAxis(look / n, glm::vec3(1.0f, 0.0f, 0.0f)); },
+                    &m_TwinModels, nullptr);
     BodyDebug::Info().TwinBendDeg = BodyDebug::Info().TorsoBendDeg;
     for (size_t k = 0; k < m_Pieces.size() && k < m_TwinModels.size(); ++k) {
         glm::mat4 p(1.0f), c(1.0f);
@@ -737,6 +744,30 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                                   m_WorldGunDelta;
             }
         }
+        // Stow travel (a draw off the body, a holster onto it): the gun carried between the hold and its place on the body,
+        // its middle kept out of a column about the chest (round the right side, not through the torso). Before it the gun
+        // cross-dissolved from the body into the 3P Draw clip's grip: half of it hung in the air in front of the hands.
+        float letGo = 0.0f;
+        // The gun waits on the body until the hand has reached it (the draw's arm ease, a swap's fade from the last gun's
+        // holster), then goes with it: drawn at once, it was out in front while the hands were still coming up from the hip.
+        const float reach = m_StowTravel < 0.0f ? 1.0f : m_ArmsDrawWeight * FirstPersonBodySmoothStep(std::min(m_TwinSwapIn, 1.0f));
+        if (m_StowTravel >= 0.0f && 1.0f - (1.0f - m_StowTravel) * reach > 1e-4f) {
+            const float w = std::min(1.0f - (1.0f - m_StowTravel) * reach, 1.0f);
+            const glm::mat4 front = m_WorldGunDelta * m_StowFpGun;
+            const glm::vec3 scale(glm::length(glm::vec3(front[0])), glm::length(glm::vec3(front[1])), glm::length(glm::vec3(front[2])));
+            const glm::quat qf = IK::Rotation(front), qs = IK::Rotation(m_StowGun);
+            glm::vec3 p = glm::mix(glm::vec3(front[3]), glm::vec3(m_StowGun[3]), w);
+            const glm::vec3 chest(m_StowFrame[3]), right = -glm::normalize(glm::vec3(m_StowFrame[0]));
+            glm::vec3 out = p - chest;
+            out.y = 0.0f;
+            const float d = glm::length(out);
+            const glm::vec3 dir = d > 0.02f ? out / d : right;
+            const float clear = 0.30f;
+            if (d < clear) p += dir * (clear - d) * std::sin(w * glm::pi<float>());
+            const glm::mat4 gun = glm::translate(glm::mat4(1.0f), p) * glm::mat4_cast(glm::slerp(qf, qs, w)) * glm::scale(glm::mat4(1.0f), scale);
+            m_WorldGunDelta = gun * glm::inverse(m_StowFpGun);
+            letGo = FirstPersonBodySmoothStep(std::clamp(w * 2.5f, 0.0f, 1.0f));
+        }
         ArmTargets hold = firstPerson;
         glm::mat4 first(1.0f), third(1.0f);
         if (thirdPersonRig && !gunSocket.empty() && (int)thirdPersonRig->AppliedLocalPose().size() == thirdPersonRig->NodeCount() &&
@@ -749,6 +780,13 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
             hold.Palm[s] = turn * hold.Palm[s];
             hold.Shoulder[s] = glm::vec3(m_WorldGunDelta * glm::vec4(hold.Shoulder[s], 1.0f));
             hold.Elbow[s] = glm::vec3(m_WorldGunDelta * glm::vec4(hold.Elbow[s], 1.0f));
+        }
+        // The left hand lets go as the gun leaves the hold: down by the left thigh, off the body's left shoulder.
+        glm::mat4 leftShoulder(1.0f);
+        if (letGo > 1e-4f && hold.Have[0] && BoneWorldMatrix(world, FPBody::kBoneUpperArm[0], leftShoulder, true)) {
+            const glm::vec3 hang = glm::vec3(leftShoulder[3]) + glm::mat3(m_StowFrame) * glm::vec3(0.06f, -0.52f, 0.05f);
+            hold.Pos[0] = glm::mix(hold.Pos[0], hang, letGo);
+            hold.HaveElbow[0] = false;
         }
         solveArms(m_TwinModels, m_Twins, hold, m_WorldShoulderAnchor, m_WorldHaveShoulderAnchor, m_WorldElbowAim, m_WorldHaveElbowAim, false,
                   m_ArmsDrawWeight);

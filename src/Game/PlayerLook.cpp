@@ -5,6 +5,7 @@
 #include "World.h"
 #include "AssetLibrary.h"
 #include "GameShell.h"
+#include "Core/Env.h"
 #include <algorithm>
 #include <chrono>
 #include <string>
@@ -149,7 +150,9 @@ void PlayerLook::Update(World& world, AssetLibrary& assets, bool keys) {
         m_AheadStep = 0;
         for (const Look& l : looks)
             if (Key(l) == es.FRowLook) PutOn(world, assets, root, l);
-        if (es.FRowStyle >= 0 && es.FRowStyle <= bare) Dress(world, assets, root, w, es.FRowStyle, es.FRowOutfitSeed);
+        // Bare Body (or an --npc-test's NPC_TEST_BARE) wins over the kept clothes: PlaySession undressed it already.
+        const int style = outfit.BareBody || Env::Flag(Env::Var::NpcTestBare) ? bare : es.FRowStyle;
+        if (style >= 0 && style <= bare) Dress(world, assets, root, w, style, es.FRowOutfitSeed);
         m_Warm.clear();
         m_WarmAt = 0;
         OutfitSystem::WardrobeModels(*cat, (Wardrobe::Gender)outfit.Gender, m_Warm); // this body first, then the other
