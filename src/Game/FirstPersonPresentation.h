@@ -270,6 +270,12 @@ public:
     // (model metres, -1 = none), and whether one shows (in the hand) this frame.
     float SpareMagazineGap() const { return m_SpareMagGap; }
     bool SpareMagazineShown() const { return m_SpareMagGap >= 0.0f && m_SpareMagGap <= m_Set.SpareMagazineGrabDistance; }
+    // The third-person view (ThirdPersonView): rounds leave the world gun's muzzle for `target` (what its crosshair covers)
+    // instead of the first-person gun's for the view's zero point. Set before LateUpdate; off returns to first person.
+    void SetAimOverride(bool on, const glm::vec3& target = glm::vec3(0.0f)) {
+        m_AimOverride = on;
+        m_AimOverrideTarget = target;
+    }
     bool MuzzleRay(glm::vec3& origin, glm::vec3& direction) const {
         origin = m_Muzzle;
         direction = m_BoreDir;
@@ -455,6 +461,9 @@ private:
     float m_JogHold = 0.0f;       // s the jog arms stay off after a shot
     glm::vec3 m_Muzzle{0.0f}, m_BoreDir{0.0f, 0.0f, -1.0f}; // world, from the last PlaceRigs
     glm::vec3 m_ShotDir{0.0f, 0.0f, -1.0f}; // where rounds go, world: muzzle to the crosshair's zero point
+    glm::vec3 m_ShotFrom{0.0f};             // ... and where they leave: m_Muzzle, or the world gun's in third person
+    bool m_AimOverride = false;             // SetAimOverride
+    glm::vec3 m_AimOverrideTarget{0.0f};
     // Actions carried onto the sights while aiming (FirstPersonAdsCarry.h).
     AdsCarryResult m_AdsCarry;
     // The hand anchor: the free (not held) limb (0 = LimbA, 1 = LimbB, -1 = none), the gun mesh's

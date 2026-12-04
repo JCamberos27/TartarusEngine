@@ -6,6 +6,7 @@
 #include "App/LaunchOptions.h"
 #include "Core/Env.h"
 #include "Core/Profiler.h"
+#include <cstdlib>
 #include "AssetLibrary.h"
 #include "BloodRenderer.h"
 #include "BulletHoles.h"
@@ -190,6 +191,16 @@ void PlaySession::Start() {
         m_Player.CoyoteTime = fp.CoyoteTime;
         m_Player.GroundAccelTime = fp.GroundAccelTime;
         m_Player.GroundDecelTime = fp.GroundDecelTime;
+        if (Env::IsSet(Env::Var::GroundAccel)) { // TARTARUS_GROUND_ACCEL=accel,decel: the A/B recordings
+            const std::string times = Env::Str(Env::Var::GroundAccel);
+            char* rest = nullptr;
+            const float accelS = std::strtof(times.c_str(), &rest);
+            const float decelS = rest && *rest == ',' ? std::strtof(rest + 1, nullptr) : 0.0f;
+            if (accelS > 0.0f && decelS > 0.0f) {
+                m_Player.GroundAccelTime = accelS;
+                m_Player.GroundDecelTime = decelS;
+            }
+        }
         m_Player.AirAccelTime = fp.AirAccelTime;
         m_Player.DoorwayAssist = fp.DoorwayAssist;
         m_Player.DoorwayAssistMaxAngle = fp.DoorwayAssistMaxAngle;

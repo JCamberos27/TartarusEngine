@@ -103,6 +103,8 @@ std::vector<Action> Defaults() {
         act("Flashlight", GLFW_KEY_F, kNone, kNone, kNone, kNone, kNone, false),
         // The gun in hand's next muzzle attachment (the prefab's Muzzle Attachments: the AK's PBS-4 on and off).
         act("CycleMuzzle", GLFW_KEY_J, kNone, kNone, kNone, kNone, kNone, false),
+        act("ToggleView", GLFW_KEY_V, kNone, kNone, kNone, kNone, kNone, false),   // first <-> third person
+        act("SwapShoulder", GLFW_KEY_X, kNone, kNone, kNone, kNone, kNone, false), // third person: the other shoulder
     };
 }
 

@@ -1612,7 +1612,7 @@ void TestPredictMatchesCapsule() {
         {"npc start", glm::vec3(0.0f), run, true},     {"npc stop", run, glm::vec3(0.0f), true},
     };
     for (const Case& c : cases) {
-        const float accel = c.Npc ? 0.12f : 0.08f, decel = c.Npc ? 0.15f : 0.10f; // the NPCs' kStartTime / kStopTime, the player's pair
+        const float accel = c.Npc ? 0.12f : 0.15f, decel = c.Npc ? 0.15f : 0.25f; // the NPCs' kStartTime / kStopTime, the player's pair
         glm::vec3 cp[4], cv[4];
         {
             glm::vec3 x(0.0f), v = c.From;
