@@ -367,6 +367,12 @@ private:
     void AttachDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
     void TpViewDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
     void DecideDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    void TpPosesDrive(Player& player, FirstPersonPresentation& weapon, float dt, float& wantYaw, float& wantPitch);
+    void TpPosesAfter(const Player& player);
+    void TpPosesPose(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& weapon);
+    FILE* m_PosesTrace = nullptr;
+    float TpPosesSeconds() const;
+    float m_PosesT = -1.0f, m_PosesSpeed = 0.0f; // tpposes: the script's clock, the player's ground speed
     float m_DecideYaw = 0.0f; // decide
     float m_TpYaw = 0.0f; bool m_TpYawSet = false; int m_TpWant = -1; float m_TpSide = 1.0f; // tpview
     float m_AttachYaw = 0.0f; bool m_AttachYawSet = false; // the attach scenario's view: down the longest open line

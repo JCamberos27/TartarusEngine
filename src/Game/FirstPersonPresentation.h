@@ -257,6 +257,10 @@ public:
     // .. 1 in hand), stepped toward the hand over the first Dissolve seconds of the draw and back over the last of the
     // holster (FirstPersonStowSettings). 1 for a gun with no place on the body.
     void UpdateStowDissolve(float dt);
+    // That draw or holster as a carry (FirstPersonBody::SetStowTravel): the gun model on the body, the first-person gun, the
+    // body frame, and how far toward the body (0 in hand .. 1 on it). False (travel 0) with none under way.
+    bool StowTravel(const World& world, const FirstPersonBody& body, glm::mat4& stowGun, glm::mat4& firstPersonGun,
+                    glm::mat4& frame, float& travel) const;
     float StowShown() const { return m_StowShown < 0.0f ? 1.0f : m_StowShown; }
     // Every slot's gun that has a place on the body, drawn there (every view but the player's own) while it isn't in the world
     // body's hand: the others always, the one in hand while `body` has it on the body. Split poses only.
@@ -276,6 +280,12 @@ public:
         m_AimOverride = on;
         m_AimOverrideTarget = target;
     }
+    // Where this frame's rounds leave and go (the world gun's muzzle in third person), and the first-person gun's move
+    // onto the world gun (PlaceWorldWeapon): read-only, for the pose checks.
+    const glm::vec3& ShotFrom() const { return m_ShotFrom; }
+    const glm::vec3& ShotDir() const { return m_ShotDir; }
+    const glm::vec3& BoreDir() const { return m_BoreDir; } // the first-person gun's bore, world (last PlaceRigs)
+    const glm::mat4& WorldWeaponDelta() const { return m_WorldWeaponDelta; }
     bool MuzzleRay(glm::vec3& origin, glm::vec3& direction) const {
         origin = m_Muzzle;
         direction = m_BoreDir;

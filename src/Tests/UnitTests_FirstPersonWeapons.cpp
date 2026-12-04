@@ -602,13 +602,14 @@ void TestThirdPersonStow() {
         }
         FirstPersonAnimationSet w;
         CHECK(FirstPersonAnimationSet::LoadFile(path, w, &error));
-        CHECK(w.Stow.Enabled && w.Stow.Bone == bone);
-        CHECK(std::abs(w.Stow.Dissolve - 0.25f) < 1e-5f);
+        // Shipped with the place kept but off: no gun is drawn on the body, slung or holstered (the owner, 2026-12-04).
+        CHECK(!w.Stow.Enabled && w.Stow.Bone == bone);
     }
 }
-// The stow's cross-dissolve (FirstPersonStowDissolve): at every step of it, every pixel of the gun is drawn on exactly
-// one of the two copies (the one in the hand, the one on the body) - together always one whole gun, never neither and
-// never both - and a draw or holster moves it by no more than a frame's share of the dissolve, so nothing pops.
+// The stow's handover (FirstPersonStowDissolve): at every step of it, every pixel of the gun is drawn on exactly one of
+// the two copies (the one in the hand, the one on the body) - together always one whole gun, never neither and never
+// both, and never a dither across the two (the gun is carried onto the body: FirstPersonBody::SetStowTravel) - and a
+// draw or holster moves it by no more than a frame's share of its time, so nothing pops.
 void TestThirdPersonStowDissolve() {
     // A copy's coverage of one pixel, as ModelFragment / ShadowDepth draw it (uLodFade: + drawn under the dither, - at or over).
     auto drawn = [](bool shown, float dissolve, float n) {
@@ -628,7 +629,8 @@ void TestThirdPersonStowDissolve() {
             inHand += h;
         }
         CHECK(both == 0 && neither == 0);
-        CHECK(std::abs(inHand / 1000.0f - s) <= 0.0015f); // the hand's share is `shown`, the body's the rest
+        CHECK(inHand == (s > 0.0f ? 1000 : 0)); // whole, in the hand until it has arrived on the body
+        CHECK(d.InHandDissolve == 0.0f && d.OnBodyDissolve == 0.0f);
     }
     // The ends: all on the body (the hand's copy not drawn at all), all in the hand (the body's not drawn), each whole.
     CHECK(!FirstPersonStowDissolve::For(0.0f).InHand && FirstPersonStowDissolve::For(0.0f).OnBody &&
@@ -757,6 +759,16 @@ void TestFirstPersonHandAnchor() {
     CHECK(std::abs(glm::length(glm::vec3(half[0])) - 2.0f) < 1e-4f);
     const glm::quat turned = IK::Rotation(half) * glm::inverse(IK::Rotation(hand));
     CHECK(std::abs(glm::degrees(glm::angle(turned)) - 20.0f) < 0.01f);
+    // Third Person Bore On View: all of it - the pivot still goes where the move takes it, with none of the turn; none
+    // of it - the move itself; half - half the turn.
+    const glm::vec3 pivot(0.2f, 1.4f, 0.1f);
+    const glm::mat4 carry = FirstPersonBodyBoreOnView(move, pivot, 1.0f);
+    CHECK(glm::length(glm::vec3(carry * glm::vec4(pivot, 1.0f)) - glm::vec3(move * glm::vec4(pivot, 1.0f))) < 1e-4f);
+    CHECK(glm::degrees(glm::angle(IK::Rotation(carry))) < 0.01f);
+    CHECK(near(FirstPersonBodyBoreOnView(move, pivot, 0.0f), move));
+    const glm::mat4 halfTurn = FirstPersonBodyBoreOnView(move, pivot, 0.5f);
+    CHECK(std::abs(glm::degrees(glm::angle(IK::Rotation(halfTurn))) - 20.0f) < 0.01f);
+    CHECK(glm::length(glm::vec3(halfTurn * glm::vec4(pivot, 1.0f)) - glm::vec3(move * glm::vec4(pivot, 1.0f))) < 1e-4f);
 }
 
 // The third-person jank meter: a smooth ease is quiet, a one-frame step is one pop, a drift after the state has begun is a
@@ -914,12 +926,22 @@ void TestThirdPersonArmsTrack() {
                 const auto& a = s.MotionFor(arms);
                 const auto& b = s.MotionFor(third);
                 if (a.Clip.empty()) continue;
-                // First person only (tools/weapons/fp_only_locomotion.py): the walk bob and the jog's carry play on the
-                // first-person arms; third person has no motion there, so the additive layer samples its reference (a delta
-                // of exactly nothing - the reference's own clip, played at the walk's rate, would replay its breathing). The
-                // world gun's parts (the weapon track) likewise.
-                const bool fpOnly = (layer.Name == "Weapon Walk" && s.Name != layer.AdditiveReferenceState) ||
-                                    s.Name.rfind("Jog ", 0) == 0;
+                // First person only (tools/weapons/fp_only_locomotion.py): the walk bob plays on the first-person arms;
+                // third person has no motion there, so the additive layer samples its reference (a delta of exactly nothing
+                // - the reference's own clip, played at the walk's rate, would replay its breathing). The world gun's parts
+                // (the weapon track) likewise. The jog's carry ("Jog " copies): third person takes the original state's
+                // carry (muzzle down while jogging), the weapon track still none.
+                if (s.Name.rfind("Jog ", 0) == 0) {
+                    CHECK(layer.Mode == AnimatorController::Blending::Additive);
+                    const int weaponTrack = ctrl.TrackIndex("weapon");
+                    if (weaponTrack >= 0) CHECK(s.MotionFor(weaponTrack).Clip.empty());
+                    const auto original = std::find_if(layer.States.begin(), layer.States.end(),
+                                                       [&](const auto& o) { return o.Name == s.Name.substr(4); });
+                    CHECK(original != layer.States.end());
+                    if (original != layer.States.end()) CHECK(b.Clip == original->MotionFor(third).Clip && !b.Clip.empty());
+                    continue;
+                }
+                const bool fpOnly = layer.Name == "Weapon Walk" && s.Name != layer.AdditiveReferenceState;
                 if (fpOnly) {
                     CHECK(layer.Mode == AnimatorController::Blending::Additive);
                     CHECK(b.Clip.empty());

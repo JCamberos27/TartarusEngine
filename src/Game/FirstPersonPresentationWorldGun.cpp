@@ -290,6 +290,18 @@ void FirstPersonPresentation::UpdateStowDissolve(float dt) {
     if (state == "Draw" && changed && (was.empty() || was == "Holstered")) m_StowShown = 0.0f;
     m_StowShown = FirstPersonStowDissolve::Step(m_StowShown, target, dt, st.Dissolve);
 }
+bool FirstPersonPresentation::StowTravel(const World& world, const FirstPersonBody& body, glm::mat4& stowGun,
+                                         glm::mat4& firstPersonGun, glm::mat4& frame, float& travel) const {
+    travel = 0.0f;
+    if (!IsActive() || !m_Set.Stow.Enabled || m_StowShown < 0.0f || m_StowShown >= 1.0f) return false;
+    if (!body.StowFrame(world, m_Set.Stow.Bone, frame)) return false;
+    stowGun = frame * glm::translate(glm::mat4(1.0f), m_Set.Stow.Position) * glm::mat4_cast(QuaternionFromEulerYXZ(m_Set.Stow.Rotation)) *
+              glm::scale(glm::mat4(1.0f), glm::vec3(m_Scale));
+    firstPersonGun = m_WeaponWorld;
+    const float s = std::clamp(m_StowShown, 0.0f, 1.0f);
+    travel = 1.0f - s * s * (3.0f - 2.0f * s);
+    return true;
+}
 void FirstPersonPresentation::DestroyStowedGuns(World& world) {
     for (StowedGun& g : m_Stowed)
         if (g.Entity != entt::null && world.Registry.valid(g.Entity)) world.DestroyEntityAndChildren(g.Entity);

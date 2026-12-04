@@ -131,10 +131,11 @@ struct FirstPersonStowDissolve {
     static FirstPersonStowDissolve For(float shown) {
         FirstPersonStowDissolve d;
         const float s = shown < 0.0f ? 0.0f : shown > 1.0f ? 1.0f : shown;
+        // Handed over whole: the gun in hand is carried onto the body (FirstPersonBody::SetStowTravel) and swaps with its
+        // copy there once it has arrived. A dither across the two (in hand and on the body at once) read as a dotted
+        // ghost gun hanging in front of the hands.
         d.InHand = s > 0.0f;
-        d.OnBody = s < 1.0f;
-        d.InHandDissolve = d.InHand && s < 1.0f ? s : 0.0f;   // drawn where the dither is under s
-        d.OnBodyDissolve = d.OnBody && s > 0.0f ? -s : 0.0f;  // drawn where it is s or over
+        d.OnBody = !d.InHand;
         return d;
     }
     // `shown` moved toward `target` (0 or 1) by dt / seconds.

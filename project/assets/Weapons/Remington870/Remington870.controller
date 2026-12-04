@@ -1765,6 +1765,10 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_IdleToSprint.fbx",
               "clipGuid": "ec955e725647bbc5"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_IdleToSprint.fbx",
+              "clipGuid": "96d474e11e32b41d"
             }
           },
           "name": "Jog IdleToSprint",
@@ -1796,6 +1800,10 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Sprint.fbx",
               "clipGuid": "b548d762261e5f5f"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_Sprint.fbx",
+              "clipGuid": "e1aa1c155f88b5ea"
             }
           },
           "name": "Jog Sprint",
@@ -1815,6 +1823,10 @@
             "arms": {
               "clip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_SprintToIdle.fbx",
               "clipGuid": "18773d2bc32d2c08"
+            },
+            "arms3p": {
+              "clip": "assets/Weapons/Remington870/ThirdPerson/Remington870_A_3P_SprintToIdle.fbx",
+              "clipGuid": "a5b76f96b38c016f"
             }
           },
           "name": "Jog SprintToIdle",
