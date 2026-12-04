@@ -19,8 +19,8 @@ public:
     // Size.z is unused (kept for scene/pref compatibility). Eye height offset applied separately.
     glm::vec3 Size{0.6f, 1.8f, 0.6f};
     float EyeHeight = 1.6f;
-    float MoveSpeed = 6.0f;
-    float SprintMultiplier = 1.6f;
+    float MoveSpeed = 1.8f;   // walking, m/s
+    float SprintSpeed = 3.5f; // with Sprint held, m/s
     // Off: the player cannot jump at all (the Jump key does nothing). The test harness turns it on to drive its jump legs.
     bool JumpEnabled = false;
     float JumpSpeed = 5.5f;

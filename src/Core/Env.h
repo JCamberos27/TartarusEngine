@@ -34,7 +34,7 @@
     X(EditorTestExclude, "TARTARUS_EDITOR_TEST_EXCLUDE", List, "--editor-tests: test names to skip")                  \
     X(EditorTestShard, "TARTARUS_EDITOR_TEST_SHARD", Str, "--editor-tests: run shard i/n")                            \
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
-    /* Motion matching and animation tuning */                                                                                                     \
+    /* Player tuning */                                                                                                                            \
     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
@@ -47,7 +47,6 @@
     X(GiBakeFaceNudge, "TARTARUS_GI_FACE_NUDGE", Float, "--bake-gi: metres a box-face probe is captured inside (default 0.15; 0 = on the face)") \
     X(GiBakeTrace, "TARTARUS_GI_BAKE_TRACE", Flag, "--bake-gi: log the shadow-slot holders of every probe batch")     \
     X(GiBakeLiveClocks, "TARTARUS_GI_BAKE_LIVE_CLOCKS", Flag, "--bake-gi: leave the clocks running (A/B vs the pinned bake clock)") \
-    X(SkinAudit, "TARTARUS_SKIN_AUDIT", Flag, "log skinning audit")                                                   \
     X(TrisReport, "TARTARUS_TRIS_REPORT", Int, "print a triangle report on this frame")                               \
     X(HizStats, "TARTARUS_HIZ_STATS", Flag, "print Hi-Z culling stats")                                               \
     X(HoverEntity, "TARTARUS_HOVER_ENTITY", Str, "harness runs: hover pre-highlight this entity (by name), not the cursor") \
@@ -67,7 +66,6 @@
     X(NoTexturePrefetch, "TARTARUS_NO_TEXTURE_PREFETCH", Flag, "scene open: decode material textures one by one")    \
     X(TextureDigest, "TARTARUS_TEXTURE_DIGEST", Flag, "log a pixel hash for every texture file decoded")             \
     X(NoProgramCache, "TARTARUS_NO_PROGRAM_CACHE", Flag, "compile every shader program (skip Library/ShaderCache)")    \
-    X(NoSkinArena, "TARTARUS_NO_SKIN_ARENA", Flag, "disable the skinned mesh arena")                                  \
     X(NoAsyncUpload, "TARTARUS_NO_ASYNC_UPLOAD", Flag, "disable async texture/mesh uploads")                          \
     X(NoCascadeAlternate, "TARTARUS_NO_CASCADE_ALTERNATE", Flag, "render every sun cascade every frame")              \
     X(NoSunCasterCache, "TARTARUS_NO_SUN_CASTER_CACHE", Flag, "A/B: group + build the sun casters' multi-draws every frame (no reuse)") \

@@ -20,7 +20,7 @@ constexpr std::size_t kAlign = 256;
 // A retired region is reused kSafeFrames presented frames after the frame it was retired in, like InstanceBuffer's
 // ring: SwapBuffers never lets the CPU run more than a few frames ahead of the GPU, so by then the copy out of it is
 // long done - no fence, no fence query (each one waited for NVIDIA's driver thread: a 10-15 ms hitch whenever the
-// ring filled during Play's wardrobe warm-up).
+// ring filled during Play's first loads).
 constexpr std::uint64_t kSafeFrames = 16;
 
 struct Live {

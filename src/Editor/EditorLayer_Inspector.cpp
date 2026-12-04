@@ -4100,7 +4100,7 @@ void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectEx
 
 // #302: custom, editor-only controls a reflection-registered component wants inside its generic
 // Inspector section. Reflection covers the data (fields, serialization, Add/Remove, multi-edit);
-// anything that needs editor state the game module can't see (the Kelvin bar / viewport actions
+// anything that needs editor state the module-drawn Inspector can't see (the Kelvin bar / viewport actions
 // for Light) lives in the handlers above. Keyed by
 // ReflectComponent::Name; `phase` is Top (before the generic fields) or Bottom (after). A name
 // that isn't a registered component is reported once (a rename would otherwise drop its extras).

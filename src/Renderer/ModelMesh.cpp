@@ -12,8 +12,8 @@
 #include <vector>
 
 // Triangle order for the GPU's post-transform vertex cache: a vertex shared by neighbouring triangles
-// is shaded once instead of once per triangle. Imported meshes arrive in authoring order (the Quantum
-// heads shaded ~2.1 vertices per triangle, ~0.65 in this order), in every pass that draws the mesh. Only the
+// is shaded once instead of once per triangle. Imported meshes arrive in authoring order (a dense
+// head mesh shaded ~2.1 vertices per triangle, ~0.65 in this order), in every pass that draws the mesh. Only the
 // triangles move: vertex IDs and what's drawn are unchanged.
 static void OptimizeTriangleOrder(std::vector<unsigned int>& indices, size_t vertexCount) {
     if (indices.size() < 3 || indices.size() % 3 != 0 || vertexCount == 0) return;

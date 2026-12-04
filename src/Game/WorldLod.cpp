@@ -262,7 +262,7 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
         if (LodSmooth) st.LastChange = now;
         // Never into kLodSkipped (the group switched off): nothing of it is drawn, and the fade's end would tag the level
         // it faded out of - a skipped group must tag nothing, or that level stays hidden when the group comes back on
-        // (a weapon's silencer taken off and put back on in Play).
+        // (a group switched off and back on in Play).
         const bool fade = LodSmooth && settled && active != kLodSkipped &&
                           ((was >= 0 && was < levels) || was == kLodImpostor) && was != active;
         for (int i = 0; i < levels; ++i) {
@@ -281,7 +281,7 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
         }
     };
 
-    // A small structure change (an outfit piece created, attached or destroyed somewhere in a forest of 40k groups)
+    // A small structure change (a few entities created, re-parented or destroyed somewhere in a forest of 40k groups)
     // patches the records instead of the full clear-and-tag: the transform cache's structure delta says what came,
     // went or moved; the groups above each of those are measured again, and each new or moved subtree is re-tagged
     // to what the groups above it say. Returns false, having changed nothing, when only the full pass can tell: the
@@ -531,7 +531,7 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
             if (full) {
                 st.Active = (std::int8_t)active;
                 // An inactive group (kLodSkipped) tags nothing, as the incremental pass assumes when it comes back on:
-                // tagging its levels here left LOD 0 hidden for good (a weapon attachment switched on in Play).
+                // tagging its levels here left LOD 0 hidden for good (a group switched back on in Play).
                 if (active >= -1)
                     for (int i = 0; i < levels; ++i)
                         if (i != active) tagSubtree(st.Kids[i]);

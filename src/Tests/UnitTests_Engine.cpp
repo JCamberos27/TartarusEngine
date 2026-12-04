@@ -253,7 +253,7 @@ static void Test_CascadedShadowMap_SliceTestMatchesAllPairs() {
     }
     CHECK(disagree == 0);
     CHECK(culled > 1000); // the slices do cull: the test exercises both answers
-    // Cascade 0: everything at the eye (the view model, at its own FOV) and along the view inside the near slice casts;
+    // Cascade 0: everything at the eye and along the view inside the near slice casts;
     // something well behind the camera, outside the near slice's light-space box, doesn't.
     const glm::vec3 eye(3.0f, 1.7f, -2.0f), fwd = glm::normalize(glm::vec3(10.0f, 1.0f, 20.0f) - eye);
     const glm::vec3 side = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));

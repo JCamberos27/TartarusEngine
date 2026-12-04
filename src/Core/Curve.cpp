@@ -114,11 +114,3 @@ Curve Curve::EaseInOut() {
     return c;
 }
 
-Curve Curve::Kick(float peak) {
-    peak = std::clamp(peak, 0.01f, 0.9f);
-    Curve c;
-    c.Keys.push_back({0.0f, 0.0f, 0.0f, 2.0f / peak});
-    c.Keys.push_back({peak, 1.0f, 0.0f, 0.0f});
-    c.Keys.push_back({1.0f, 0.0f, 0.0f, 0.0f});
-    return c;
-}

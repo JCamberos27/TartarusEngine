@@ -111,8 +111,8 @@ void RegisterGameplayComponents() {
         {
             { "Move Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MoveSpeed), 0.05f,
               "Walking speed, metres per second.", 0.0f, 100.0f },
-            { "Sprint Multiplier", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, SprintMultiplier), 0.01f,
-              "Speed multiplier while Shift is held.", 1.0f, 10.0f },
+            { "Sprint Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, SprintSpeed), 0.05f,
+              "Speed while Shift is held, metres per second.", 0.0f, 100.0f },
             { "Jump Enabled", T::Bool, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpEnabled), 0.0f,
               "Off: the player cannot jump at all and the Jump key does nothing. On: Jump Speed and the times below apply." },
             { "Jump Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, JumpSpeed), 0.05f,

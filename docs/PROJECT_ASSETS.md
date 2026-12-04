@@ -67,7 +67,7 @@ The code is in `src/Editor/ModularSnap.h`, with its tests in `UnitTests_AssetLib
 
 A file listed in `external_assets.csv` that this checkout hasn't fetched shows as a greyed tile where it would be. Dragging it says to run `tools/assets/fetch-assets.ps1`.
 
-`tools/assets/make_model_prefabs.py` gives every model in Furniture, Architecture, Props and Environments/Apartment a prefab beside it:
+`tools/assets/make_model_prefabs.py` gives every model in Architecture, Props and Environments/Apartment a prefab beside it:
 
 - Architecture gets a triangle-mesh collider, except for doors. Other models get no collider (the engine no longer
   reports model bounds to fit a box to); add one in the editor where it matters.

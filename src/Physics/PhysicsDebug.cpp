@@ -198,7 +198,7 @@ int CopyDebugLines(float* out, int maxLines) {
         }
     }
 
-    // --- The custom character mover's last move (the Player's and every soldier's): what it slid along, the floor, the
+    // --- The custom character mover's last move (the Player's): what it slid along, the floor, the
     // steps it tried.
     auto drawMove = [&](const MoverDebug& d) {
         for (const auto& pl : d.Planes) {

@@ -124,7 +124,7 @@ void ResizeBody(PhysicsState& s, CharacterBody& b, float cylinderHalfHeight) {
 }
 
 // Where a character's body is for everyone else's sweeps this same frame, as well as for the simulation: a kinematic target
-// only lands at the next simulate, and two soldiers in one doorway each met the other where he had been a frame before.
+// only lands at the next simulate, and two characters in one doorway each met the other where it had been a frame before.
 // setGlobalPose is a deliberate teleport here (the feet stay put while the capsule's centre moves with its length, or a
 // body is put down at new feet); the target is set to the same pose so the last move's target can't pull it back.
 void PlaceBody(CharacterBody& b) {

@@ -148,7 +148,7 @@ void RegisterSceneComponents() {
             { "Use Gravity", T::Bool, TARTARUS_REFLECT_FIELD(RigidbodyComponent, UseGravity), 0.0f,
               "When off the body still collides but doesn't fall." },
             { "Is Kinematic", T::Bool, TARTARUS_REFLECT_FIELD(RigidbodyComponent, IsKinematic), 0.0f,
-              "Driven from this object's Transform each frame (e.g. an Animator-moved platform) "
+              "Driven from this object's Transform each frame (e.g. a moving platform) "
               "instead of by forces - pushes other bodies, isn't pushed back." },
             { "Initial Velocity", T::Vec3, TARTARUS_REFLECT_FIELD(RigidbodyComponent, InitialVelocity), 0.1f,
               "Linear velocity (units/sec) applied once, the moment Play starts." },

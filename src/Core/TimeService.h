@@ -11,10 +11,10 @@
 //                      load) becomes one long-but-bounded step instead of a simulation spiral.
 //                      Editor camera, UI animation, anything that must ignore the time scale.
 //   DeltaTime          UnscaledDeltaTime * the effective time scale. Everything that is part of
-//                      the running game: physics, Player, animators, the game module.
+//                      the running game: physics, Player, light flicker.
 //
 // The effective time scale is TimeScale (the game's own, Unity's Time.timeScale: seeded from
-// Project Settings when Play starts, settable by the game module) times DebugTimeScale (the
+// Project Settings when Play starts, settable by gameplay code) times DebugTimeScale (the
 // editor's Physics-panel slow-mo slider, a session-only testing aid).
 //
 // Main thread only.

@@ -7,7 +7,7 @@
 #include "LruMap.h"
 #include "RestartState.h"
 #include "EditorRestart.h"
-#include "GameModuleBuild.h"
+#include "EditorModuleBuild.h"
 #include "EditorFileStat.h"
 #include "DecalAsset.h"
 #include "AssetDatabase.h"
@@ -899,14 +899,14 @@ void TestRestartRelaunchArgs() {
 void TestRebuildNeedsExeInBuildTree() {
     namespace fs = std::filesystem;
     const fs::path root = L"C:\\eng\\b";
-    CHECK(GameModuleBuild::InsideBuildTree(root / L"Release" / L"TartarusEngine.exe", root));
-    CHECK(GameModuleBuild::InsideBuildTree(root / L"TartarusEngine.exe", root));
-    CHECK(!GameModuleBuild::InsideBuildTree(L"C:\\copy\\TartarusEngine.exe", root));
-    CHECK(!GameModuleBuild::InsideBuildTree(L"C:\\eng\\b_copy\\TartarusEngine.exe", root)); // sibling, not inside
-    CHECK(!GameModuleBuild::InsideBuildTree(fs::path(), root));
-    CHECK(!GameModuleBuild::InsideBuildTree(root / L"x.exe", fs::path()));
+    CHECK(EditorModuleBuild::InsideBuildTree(root / L"Release" / L"TartarusEngine.exe", root));
+    CHECK(EditorModuleBuild::InsideBuildTree(root / L"TartarusEngine.exe", root));
+    CHECK(!EditorModuleBuild::InsideBuildTree(L"C:\\copy\\TartarusEngine.exe", root));
+    CHECK(!EditorModuleBuild::InsideBuildTree(L"C:\\eng\\b_copy\\TartarusEngine.exe", root)); // sibling, not inside
+    CHECK(!EditorModuleBuild::InsideBuildTree(fs::path(), root));
+    CHECK(!EditorModuleBuild::InsideBuildTree(root / L"x.exe", fs::path()));
     // Restart shares the module rebuild's rule and reason.
-    CHECK(EditorRestart::UnavailableReason() == GameModuleBuild::RebuildUnavailableReason());
+    CHECK(EditorRestart::UnavailableReason() == EditorModuleBuild::RebuildUnavailableReason());
 }
 
 // Rebuild & Restart moves the exe and its DLLs aside as one set: a failed build puts the whole old

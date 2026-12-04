@@ -101,7 +101,7 @@ std::string AssetPathForWriteUncached(const std::string& path, const std::filesy
 
 // The GUID of a path about to be written. The database keys absolute paths, and a relative one is
 // made absolute against the working directory there, so a project-relative path (a component's
-// default, e.g. the muzzle flame texture) is resolved under the project root first, the way a load
+// default texture, say) is resolved under the project root first, the way a load
 // resolves it. Without that a fresh component saved a bare path but loaded back as {path, pathGuid}.
 static AssetGuid GuidForWrite(const std::string& path) {
     const bool relative = !IsSyntheticRef(path) && std::filesystem::path(path).is_relative();

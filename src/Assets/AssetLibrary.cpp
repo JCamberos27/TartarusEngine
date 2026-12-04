@@ -157,7 +157,7 @@ typename Map::iterator FindAnySpelling(Map& cache, Index& index, std::uint64_t e
 }
 
 // A cache entry was just added: an index that was current before it takes the one key, rather than every load's next
-// lookup re-keying the whole cache (1.3-2 ms a texture with ~1000 loaded, every frame of Play's wardrobe warm-up).
+// lookup re-keying the whole cache (1.3-2 ms a texture with ~1000 loaded, every frame of a big load).
 template <typename Map, typename Index>
 void NoteCacheInsert(const Map& cache, Index& index, std::uint64_t epoch, size_t sizeBefore, const std::string& key) {
     if (cache.size() != sizeBefore + 1 || index.Size != sizeBefore || index.Epoch != epoch) return; // replaced, or stale

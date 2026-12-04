@@ -11,7 +11,7 @@
 #include "SystemFonts.h"
 #include "AssetLibrary.h"
 #include "World.h"
-#include "GameModuleBuild.h"
+#include "EditorModuleBuild.h"
 #include "EditorRestart.h"
 #include "Camera.h"
 #include "Model.h"
@@ -528,7 +528,7 @@ void EditorLayer::Shutdown() {
     AssetChangeHooks::Unregister(m_ProjectSettingsHook);
     AssetChangeHooks::Unregister(m_PrefabHook);
     m_ProjectSettingsHook = m_PrefabHook = 0;
-    GameModuleBuild::Shutdown();
+    EditorModuleBuild::Shutdown();
     EditorRestart::Shutdown(); // a restart build still running: wait, put the exe name back
     ThumbnailCache::FlushAsync(); // thumbnails rendered just before exit land while Log / paths still exist
 
@@ -1734,7 +1734,7 @@ void EditorLayer::DrawProjectSettingsBody(World& /*world*/) {
         ImGui::DragFloat3("##grav", &p.Gravity.x, 0.1f, -200.0f, 200.0f, "%.2f");
         if (ImGui::IsItemDeactivatedAfterEdit()) { ProjectSettings::Save(); PhysicsWorld::ApplySettings(); }
         if (ImGui::IsItemHovered())
-            EditorUI::SetTooltip("World gravity for rigid bodies and particles (all three axes), applied when Play\n"
+            EditorUI::SetTooltip("World gravity for rigid bodies (all three axes), applied when Play\n"
                                  "starts and to a running Play. Earth's is 9.81. The player's fall is the First Person\n"
                                  "Controller's own Gravity.");
 
@@ -1771,7 +1771,7 @@ void EditorLayer::DrawProjectSettingsBody(World& /*world*/) {
         ImGui::DragFloat("##Time scale", &tm.TimeScale, 0.01f, 0.0f, 100.0f, "%.2fx");
         if (ImGui::IsItemDeactivatedAfterEdit()) ProjectSettings::Save();
         if (ImGui::IsItemHovered())
-            EditorUI::SetTooltip("Game speed when Play starts (Unity's Time.timeScale). The game module can change\n"
+            EditorUI::SetTooltip("Game speed when Play starts (Unity's Time.timeScale). Gameplay code can change\n"
                                  "it while playing; the Physics panel's Slow-mo multiplies on top for testing.");
 
         EditorUIPrimitives::SectionHeader("Quality");
@@ -1816,7 +1816,7 @@ void EditorLayer::DrawProjectSettingsBody(World& /*world*/) {
             EditorUI::SetTooltip("With GPU-driven draws: copies the depth pre-pass already hides skip the opaque pass,\n"
                                  "tested on the GPU against a depth pyramid (no waiting, nothing visible is skipped).");
 
-        // #145 - Unity's Input Manager: named actions the Player and the game module read by name.
+        // #145 - Unity's Input Manager: named actions the Player and gameplay code read by name.
         EditorUIPrimitives::SectionHeader("Input");
         {
             auto& actions = InputMap::Actions();
@@ -2369,7 +2369,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     m_EditorCameraPtr = &editorCamera;
     m_EditWorldPtr = &world;
     BeginGlobalUndoFrame(world);
-    GameModuleBuild::Poll();
+    EditorModuleBuild::Poll();
     EditorRestart::Poll();
 
     FreeRetiredThumbnailTextures(); // last frame's draw lists are rendered by now

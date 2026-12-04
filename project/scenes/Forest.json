@@ -8394,8 +8394,8 @@
         "Jump Speed": 5.5,
         "Kill Height": -20.0,
         "Mouse Sensitivity": 0.029999999329447746,
-        "Move Speed": 4.0,
-        "Sprint Multiplier": 1.600000023841858
+        "Move Speed": 1.7999999523162842,
+        "Sprint Speed": 3.5
       },
       "id": 22361,
       "name": "Player Spawn",

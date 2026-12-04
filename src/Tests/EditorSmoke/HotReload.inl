@@ -4,12 +4,12 @@
 // The editor module host (HotReloadEditorModule) polls its DLL's write time every 0.35 s and swaps
 // in a fresh copy when it changes, so the cheapest real reload is to bump that time on the
 // already-built DLL next to the exe. The slow test runs the real "Rebuild Editor Module" (cmake
-// --build of the TartarusEditor target, GameModuleBuild.cpp) when the editor runs from its CMake
+// --build of the TartarusEditor target, EditorModuleBuild.cpp) when the editor runs from its CMake
 // build tree.
 
 } // namespace
 #include "Core/Paths.h"
-#include "GameModuleBuild.h"
+#include "EditorModuleBuild.h"
 #include "EditorRestart.h"
 #include "RestartState.h"
 struct EditorSmokeAccess_HotReload {
@@ -76,7 +76,7 @@ void RegisterHotReloadTests() {
         Click(ByExact("File", "##Toolbar")), Wait(2),
         Until("the rebuild item is listed", [](Ctx&) { return Find(MenuItem(kRebuildItem)) != nullptr; }),
         Expect("enabled exactly when a build can start", [](Ctx&) {
-            const bool want = GameModuleBuild::CanRebuild() && !GameModuleBuild::Running();
+            const bool want = EditorModuleBuild::CanRebuild() && !EditorModuleBuild::Running();
             const bool enabled = !ItemDisabled(Find(MenuItem(kRebuildItem)));
             return enabled == want ? std::string() : std::string(enabled ? "enabled" : "disabled") + " but a build " +
                 (want ? "can start" : "can't start (no build tree, or one is running)");
@@ -309,7 +309,7 @@ void RegisterHotReloadTests() {
             Step click = Click(MenuItem(kRebuildItem));
             click.Name += " (when a build tree exists)";
             click.Fn = [inner = click.Fn](Ctx& c) {
-                if (!GameModuleBuild::CanRebuild()) { ImGui::ClosePopupsExceptModals(); return true; }
+                if (!EditorModuleBuild::CanRebuild()) { ImGui::ClosePopupsExceptModals(); return true; }
                 return inner(c);
             };
             return click;
@@ -319,11 +319,11 @@ void RegisterHotReloadTests() {
             SelectByName("Beta"), Wait(3),
             Do("note the reload count; touch one editor source", [](Ctx&) {
                 g_Vec = glm::vec3(0.0f, (float)LogCount(kEditorReloaded), 0.0f);
-                if (!GameModuleBuild::CanRebuild()) {
-                    std::printf("    [hotreload] can't rebuild here: %s\n", GameModuleBuild::RebuildUnavailableReason().c_str());
+                if (!EditorModuleBuild::CanRebuild()) {
+                    std::printf("    [hotreload] can't rebuild here: %s\n", EditorModuleBuild::RebuildUnavailableReason().c_str());
                     return;
                 }
-                const fs::path src = GameModuleBuild::SourceRoot() / "src";
+                const fs::path src = EditorModuleBuild::SourceRoot() / "src";
                 if (!Touch(src / "Editor" / "EditorModuleStats.cpp")) Fail("no src/Editor/EditorModuleStats.cpp");
             }),
             // Reported by the explicit check below, with the compiler output.
@@ -332,24 +332,24 @@ void RegisterHotReloadTests() {
             Expect("the item is enabled exactly when a build tree exists", [](Ctx&) {
                 const UiItem* it = Find(MenuItem(kRebuildItem));
                 if (!it) return std::string("item missing");
-                return ItemDisabled(it) == !GameModuleBuild::CanRebuild() ? std::string() : std::string("wrong enabled state");
+                return ItemDisabled(it) == !EditorModuleBuild::CanRebuild() ? std::string() : std::string("wrong enabled state");
             }),
             clickRebuild(), Wait(3),
-            ExpectTrue("a module build is running", [](Ctx&) { return !GameModuleBuild::CanRebuild() || GameModuleBuild::Running(); }),
+            ExpectTrue("a module build is running", [](Ctx&) { return !EditorModuleBuild::CanRebuild() || EditorModuleBuild::Running(); }),
             Click(ByExact("File", "##Toolbar")), Wait(3),
             ExpectTrue("the item is disabled while it builds", [](Ctx&) {
-                return !GameModuleBuild::CanRebuild() || !GameModuleBuild::Running() || ItemDisabled(Find(MenuItem(kRebuildItem)));
+                return !EditorModuleBuild::CanRebuild() || !EditorModuleBuild::Running() || ItemDisabled(Find(MenuItem(kRebuildItem)));
             }),
             Shot("building"),
             CloseMenus(), Wait(2),
-            UntilSeconds("the build finished", [](Ctx&) { return !GameModuleBuild::Running(); }, 360),
+            UntilSeconds("the build finished", [](Ctx&) { return !EditorModuleBuild::Running(); }, 360),
             Expect("the build succeeded", [](Ctx&) {
-                if (!GameModuleBuild::CanRebuild() || GameModuleBuild::LastSucceeded()) return std::string();
-                const std::string out = GameModuleBuild::LastLog();
+                if (!EditorModuleBuild::CanRebuild() || EditorModuleBuild::LastSucceeded()) return std::string();
+                const std::string out = EditorModuleBuild::LastLog();
                 return "cmake --build failed: ..." + Trim(out.size() > 1500 ? out.substr(out.size() - 1500) : out, 1600);
             }),
             UntilSeconds("the editor module hot reloaded", [](Ctx&) {
-                return !GameModuleBuild::CanRebuild() || (float)LogCount(kEditorReloaded) > g_Vec.y;
+                return !EditorModuleBuild::CanRebuild() || (float)LogCount(kEditorReloaded) > g_Vec.y;
             }, 30),
             Wait(10),
             Expect("scene intact", [](Ctx& c) { return SceneIntact(c, "Gamma"); }),

@@ -28,12 +28,6 @@ struct RenderableComponent {
     enum class ShadowCasting { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 };
     ShadowCasting CastShadows = ShadowCasting::On;
     bool ReceiveShadows = true;
-    // Runtime only (never saved): a screen-door dissolve, drawn and shadowed through the same dither as a LOD
-    // cross-fade (World::LodFadeOf). 0 whole; t in (0, 1] dissolving in, drawn where the dither is under t; -t dissolving
-    // out, drawn where it is t or over. Two copies at +t and -t (the same t) tile the screen exactly: one dissolves
-    // into the other with no gap and no overlap. Game code writes it every frame it wants it (the third-person gun's
-    // draw and holster: FirstPersonPresentation::PlaceStowedGuns).
-    float Dissolve = 0.0f;
 };
 
 // Holds the mesh that was on a RenderableComponent when the user removed "Mesh Renderer" from

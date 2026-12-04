@@ -27,24 +27,24 @@ void TestSceneReferences() {
     using namespace Gameplay;
     World world;
     const auto root=world.CreateEmptyEntity({}, {}, {1,1,1}, "Lamp");
-    const auto muzzle=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Attachment");
-    const auto flash=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Flash");
-    const auto optic=world.CreateEmptyEntity({}, {}, {1,1,1}, "Optic");
-    world.AttachChildRaw(muzzle,root);world.AttachChildRaw(flash,muzzle);world.AttachChildRaw(optic,root);
-    CHECK(SceneReferencePath(world,muzzle,flash)==std::optional<std::string>("Muzzle Flash"));
-    CHECK(ResolveSceneReference(world,muzzle,"Muzzle Flash")==flash);
-    CHECK(ResolveSceneReference(world,muzzle,"")==entt::null);
-    CHECK(SceneReferencePath(world,muzzle,muzzle)==std::optional<std::string>("."));
-    CHECK(SceneReferencePath(world,muzzle,optic)==std::optional<std::string>("../Optic"));
+    const auto shade=world.CreateEmptyEntity({}, {}, {1,1,1}, "Shade");
+    const auto bulb=world.CreateEmptyEntity({}, {}, {1,1,1}, "Bulb");
+    const auto sw=world.CreateEmptyEntity({}, {}, {1,1,1}, "Switch");
+    world.AttachChildRaw(shade,root);world.AttachChildRaw(bulb,shade);world.AttachChildRaw(sw,root);
+    CHECK(SceneReferencePath(world,shade,bulb)==std::optional<std::string>("Bulb"));
+    CHECK(ResolveSceneReference(world,shade,"Bulb")==bulb);
+    CHECK(ResolveSceneReference(world,shade,"")==entt::null);
+    CHECK(SceneReferencePath(world,shade,shade)==std::optional<std::string>("."));
+    CHECK(SceneReferencePath(world,shade,sw)==std::optional<std::string>("../Switch"));
     // Resolve the saved reference in another instance, with different entity IDs.
-    const auto clone=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Attachment");
-    const auto cloneFlash=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Flash");
-    world.AttachChildRaw(cloneFlash,clone);
-    CHECK(ResolveSceneReference(world,clone,*SceneReferencePath(world,muzzle,flash))==cloneFlash);
-    const auto duplicate=world.CreateEmptyEntity({}, {}, {1,1,1}, "Muzzle Flash");
-    world.AttachChildRaw(duplicate,muzzle);
-    CHECK(!SceneReferencePath(world,muzzle,duplicate));
-    CHECK(ResolveSceneReference(world,muzzle,"Missing")==entt::null);
+    const auto clone=world.CreateEmptyEntity({}, {}, {1,1,1}, "Shade");
+    const auto cloneBulb=world.CreateEmptyEntity({}, {}, {1,1,1}, "Bulb");
+    world.AttachChildRaw(cloneBulb,clone);
+    CHECK(ResolveSceneReference(world,clone,*SceneReferencePath(world,shade,bulb))==cloneBulb);
+    const auto duplicate=world.CreateEmptyEntity({}, {}, {1,1,1}, "Bulb");
+    world.AttachChildRaw(duplicate,shade);
+    CHECK(!SceneReferencePath(world,shade,duplicate));
+    CHECK(ResolveSceneReference(world,shade,"Missing")==entt::null);
 }
 } // namespace
 

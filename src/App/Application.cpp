@@ -827,8 +827,8 @@ private:
 
     EditorShot editorShot{opt}; // --editor-shot: each view gets 150 frames - set up halfway, captured at the end.
 
-    // Monotonically increasing per-frame counter, used by Model::TickAnimationOnce() to
-    // dedupe animation updates for models shared by more than one entity (#106) without a
+    // Monotonically increasing per-frame counter (#106), for per-frame work on models shared by
+    // more than one entity without a
     // per-frame heap allocation.
     uint64_t frameIndex = 0;
 
@@ -1200,11 +1200,11 @@ bool AppSession::Frame() {
     // in this frame's rebuild.
     {
     PROFILE_SCOPE("Asset Pump");
-    assets.PumpAsync(AssetLibrary::PumpBudgetMs(playing, false, lastFrameWorkMs));
+    assets.PumpAsync(AssetLibrary::PumpBudgetMs(playing, lastFrameWorkMs));
     }
 
     // Every world matrix this frame's render passes need, computed once, top-down
-    // (#173). Placed here deliberately: player/animator/animation updates above have
+    // (#173). Placed here deliberately: the player update above has
     // finished writing transforms, and the shadow + scene passes below (which each used
     // to re-derive the same entity's parent chain per cascade, per spot, per cube face
     // and per viewport) now just read it back. Editor edits — gizmo drags, Inspector

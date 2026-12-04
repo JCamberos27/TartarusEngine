@@ -4,7 +4,7 @@
 
 #include "EditorLayer.h"
 #include "Shortcuts.h"
-#include "GameModuleBuild.h"
+#include "EditorModuleBuild.h"
 #include "EditorPanels.h"
 #include "EditorLayerInternal.h"
 #include "EditorIcons.h"
@@ -331,7 +331,7 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
     // A mono label plus a thin bar (track Hairline, fill Accent, like the launcher's loading bar),
     // just left of the right cluster; hidden when idle. A module rebuild wins over an import; an
     // indeterminate bar runs a segment across the track.
-    const bool rebuilding = GameModuleBuild::Running();
+    const bool rebuilding = EditorModuleBuild::Running();
     if (rebuilding || m_ImportQueue.IsActive()) {
         int total = m_ImportQueue.BatchTotal();
         int done = std::max(0, total - m_ImportQueue.PendingCount());
@@ -615,12 +615,12 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
             }
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_CODE "  Rebuild Editor Module", nullptr, false,
-                                GameModuleBuild::CanRebuild() && !GameModuleBuild::Running()))
-                GameModuleBuild::Start();
+                                EditorModuleBuild::CanRebuild() && !EditorModuleBuild::Running()))
+                EditorModuleBuild::Start();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                EditorUI::SetTooltip("%s", GameModuleBuild::CanRebuild()
+                EditorUI::SetTooltip("%s", EditorModuleBuild::CanRebuild()
                     ? "Compiles TartarusEditor; the running editor hot reloads it."
-                    : GameModuleBuild::RebuildUnavailableReason().c_str());
+                    : EditorModuleBuild::RebuildUnavailableReason().c_str());
             // Same path as the window's close button, so unsaved changes still prompt first.
             if (ImGui::MenuItem(ICON_FA_RIGHT_FROM_BRACKET "  Exit", "Alt+F4") && m_Window)
                 glfwSetWindowShouldClose(m_Window, GLFW_TRUE);

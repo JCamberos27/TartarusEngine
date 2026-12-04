@@ -769,7 +769,7 @@ private:
     // into `targetFolder`, a '/'-joined virtual Asset Browser path. Split out so a dropped
     // folder can route each of its contents into its own mirrored subfolder.
     void ExtractMaterialsFor(World& world, AssetLibrary& assets, const std::string& modelKey);
-    // Returns what it imported ("model", "animation", "texture", "sound", "prefab", "scene"),
+    // Returns what it imported ("model", "texture", "sound", "prefab", "scene"),
     // or "" when the file failed or isn't something the importer handles.
     std::string ImportDroppedFile(World& world, AssetLibrary& assets, Camera& editorCamera,
         const std::string& path, const std::string& targetFolder);
@@ -1054,14 +1054,14 @@ private:
     // that a Save just cleared.
     std::future<bool> m_RecoveryWrite;
     // Scene changes no undo step recorded since m_CurrentUndoScene was last taken from the World
-    // (an external rename rewriting references, a failed restore, ...). While non-zero, or while
-    // an outfit landing isn't in the baseline yet, the auto-save reads the World itself; otherwise
+    // (an external rename rewriting references, a failed restore, ...). While non-zero the auto-save
+    // reads the World itself; otherwise
     // it writes the baseline (the same bytes, without walking every entity on the UI thread).
     unsigned m_ChangesOutsideUndo = 0;
     void NoteChangeOutsideUndo() { ++m_ChangesOutsideUndo; m_BaselineFromStop = false; }
     // P-55c: Stop just made the baseline from the Play snapshot it loaded back, and no editor frame has run since
     // (cleared by the next BeginGlobalUndoFrame, any undo push, NoteChangeOutsideUndo, Play, a history clear). Until
-    // then the World is that baseline, so an outfit landing due before that frame needs no pre-landing save.
+    // then the World is that baseline.
     bool m_BaselineFromStop = false;
     bool UndoBaselineIsCurrent() const;
     void WaitRecoveryWrite();
@@ -2171,7 +2171,7 @@ private:
     void DrawAddComponentMenu(World& world, AssetLibrary& assets, entt::entity entity);
     // #302: editor-only custom controls a reflection-registered component wants inside its
     // otherwise auto-generated Inspector section — e.g. Camera's "Align to View" or Light's
-    // colour / Kelvin control, which need editor state the game module can't see. Called once
+    // colour / Kelvin control, which need editor state the module-drawn Inspector can't see. Called once
     // per reflected section at each phase: Top (before the generic field widgets) and Bottom
     // (after them). A no-op for components with nothing extra.
     enum class ReflectExtraPhase { Top, Bottom };
