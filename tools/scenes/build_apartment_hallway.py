@@ -8,7 +8,7 @@
 # Writes tests/scenes/Apartment Hallway.json (+ .meta, its guid kept across rebuilds). The committed scene has hand
 # edits (the 301 test room) and dress_corridor.py / dress_apartments.py decals this script doesn't make, so it refuses
 # to overwrite an existing file unless --force is given. Render settings and the
-# player's rig come from tests/scenes/Arena.json.
+# player's rig come from tools/scenes/sandbox_template.json.
 #
 # See-through walls: every wall face is a single-sided plane (Plane_1m) facing into its own room, so from inside the
 # walls are solid and from outside (the editor's scene view) back-face culling shows straight into the rooms. Inside
@@ -72,7 +72,7 @@ ZOUT = HALL + D       # outside wall lines z = +-ZOUT
 HALL_WINDOWS = [('v', 0.0, 0.0), ('v', L, 0.0)]   # an end window each end of the corridor (world axis/line/centre)
 
 TUBE_K, BULB_K = 4000.0, 2700.0
-TEST_ROOM = 'Apartment 301/Living Room'   # the NPC / animation test room (its dummies come from NpcTest)
+TEST_ROOM = 'Apartment 301/Living Room'   # the hand-edited test room
 NORTH_TARGET = (0.74, 0.42, 0.52)   # where the moon should hang (direction to it): 35 deg south of east, 25 deg up
 
 
@@ -499,14 +499,14 @@ class Hallway(k.Scene):
                 'Clip': 'assets/Audio/Ambience/worklight_hum_1.wav', 'Volume': 0.12, 'Loop': True, 'Play On Start': True,
                 'Output': 'Ambient', '3D Sound': True, 'Volume Rolloff': 'Linear', 'Min Distance': 0.6,
                 'Max Distance': 5.0, 'Doppler Level': 0.0}})
-        self.empty('Foley', grp, (0, 0, 0), **{'Foley Audio': {'Footwear': 'Boots', 'NPC Footwear': 'Boots'}})
+        self.empty('Foley', grp, (0, 0, 0), **{'Foley Audio': {'Footwear': 'Boots'}})
 
     # --- player -------------------------------------------------------------------------------------------------------------
     def player(self, arena):
-        """Arena's player (controller, AKS-74U + Remington 870, first-person body) at the corridor's west end, facing
+        """The template's player (controller, AKS-74U + Remington 870, first-person body) at the corridor's west end, facing
         east down it: bare chest, black classic pants and shoes, a black balaclava."""
         r = self.repo
-        # Arena's 0.3 m capsule (0.7 m wide with PhysX's contact offset) scrapes the 0.87 m a door leaves open; 0.22
+        # The template's 0.3 m capsule (0.7 m wide with PhysX's contact offset) scrapes the 0.87 m a door leaves open; 0.22
         # is a person's shoulders seen from above
         bid = self.copy_player(arena, (1.0 - L / 2, 0.0, 0.0), yaw=-90.0, controller={   # facing +X
             'Primary Weapon Prefab': 'assets/Weapons/AKS74U/AKS74U.prefab',
@@ -525,7 +525,7 @@ class Hallway(k.Scene):
 
 
 def build(repo):
-    with open(os.path.join(repo, 'tests', 'scenes', 'Arena.json'), encoding='utf-8') as f:
+    with open(os.path.join(repo, 'tools', 'scenes', 'sandbox_template.json'), encoding='utf-8') as f:
         arena = json.load(f)
     s = Hallway(arena, repo)
     d = s.data

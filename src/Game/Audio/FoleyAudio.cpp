@@ -79,8 +79,6 @@ void FoleyAudio::Start(World& world) {
 }
 
 void FoleyAudio::Stop() {
-    m_NpcSteppers.clear();
-    m_NpcFeet.clear();
     m_Active = false;
 }
 
@@ -130,11 +128,6 @@ void FoleyAudio::Play(const std::string& surface, const std::string& element, fl
     r.OverridePitchMin = std::min(m_T.PitchMin, m_T.PitchMax);
     r.OverridePitchMax = std::max(m_T.PitchMin, m_T.PitchMax);
     r.OverrideJitterDb = m_T.VolumeJitterDb;
-    if (!at2D) {
-        r.OverrideDistance = true;
-        r.OverrideMinDistance = m_T.NpcStepMinDistance;
-        r.OverrideMaxDistance = m_T.NpcStepMaxDistance;
-    }
     r.At2D = at2D;
     r.Position = pos;
     r.Gain = gain * m_T.Volume;
@@ -217,49 +210,3 @@ void FoleyAudio::UpdatePlayer(World& world, float dt, const FoleyPlayerInput& in
     m_PrevVy = in.Grounded ? 0.0f : std::min(m_PrevVy, in.Velocity.y); // the fastest fall since leaving the ground
 }
 
-void FoleyAudio::NpcStep(World& world, const glm::vec3& feet, bool sprint) {
-    if (!m_Active || !m_T.Enabled) return;
-    Play(StepCategory(SurfaceAt(world, feet), m_T.NpcFootwear), sprint ? "run" : "walk", m_T.NpcStepVolume * (sprint ? m_T.RunVolume : m_T.WalkVolume) / std::max(m_T.WalkVolume, 0.01f), false, feet);
-}
-
-void FoleyAudio::NpcGone(int id) {
-    m_NpcSteppers.erase(id);
-    m_NpcFeet.erase(id);
-}
-
-void FoleyAudio::NpcWalk(World& world, int id, const glm::vec3& feet, const glm::vec3& velocity, bool sprint, float dt) {
-    if (!m_Active || dt <= 0.0f) return;
-    const float speed = glm::length(glm::vec2(velocity.x, velocity.z));
-    FoleyStepper& st = m_NpcSteppers[id];
-    if (speed < m_T.MinStepSpeed) {
-        st.Reset();
-        return;
-    }
-    FoleyPlayerInput in;
-    in.Sprinting = sprint;
-    if (st.Advance(speed * dt, StepDistance(m_T, in)) > 0) {
-        if (m_StepListener) m_StepListener(id, feet, velocity, -1);
-        if (glm::length(feet - WeaponAudio::Get().m_Listener) <= m_T.NpcStepMaxDistance) NpcStep(world, feet, sprint);
-    }
-}
-
-bool FoleyAudio::NpcFeet(World& world, int id, const glm::vec3& feet, const float height[2], bool sprint, float speed, float dt) {
-    if (!m_Active) return true;
-    if (!m_T.StepsFromFeet) return false;
-    // Tracked at any range (the feet stay primed), heard within the NPC step range.
-    FootContactDetector& fd = m_NpcFeet[id];
-    const int down = fd.Update(height, dt, LiftHeight(m_T, speed), m_T.FootContactHeight);
-    static const bool feetLog = Env::Flag(Env::Var::FoleyFeetLog);
-    if (feetLog) {
-        static std::unordered_map<int, double> clock;
-        std::printf("[NpcFeet] %d %.3f h %.3f %.3f floor %.3f %.3f up %d %d down %d at %.3f %.3f\n", id, clock[id] += dt, height[0], height[1],
-                    fd.Floor[0], fd.Floor[1], (int)fd.Lifted[0], (int)fd.Lifted[1], down, feet.x, feet.z);
-    }
-    if (down && m_StepListener)
-        for (int s = 0; s < 2; ++s)
-            if (down & (1 << s)) m_StepListener(id, feet, glm::vec3(0.0f), s);
-    if (down && glm::length(feet - WeaponAudio::Get().m_Listener) <= m_T.NpcStepMaxDistance)
-        for (int s = 0; s < 2; ++s)
-            if (down & (1 << s)) NpcStep(world, feet, sprint);
-    return true;
-}

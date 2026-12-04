@@ -13,7 +13,7 @@ namespace {
 // The names the F5 / F6 pills use (FKeyRow.cpp), for the log line.
 const char* const kDrawNames[] = {"Shaded", "Wireframe", "Unlit", "Normals", "Shadow Cascades", "Mip / Texel"};
 const char* const kLightNames[] = {"Off", "Lighting Only", "Albedo", "Roughness / Metal", "Light Complexity", "GI Only"};
-const char* const kOverlayNames[] = {"Off", "Physics", "AI", "Nav", "Hitboxes"};
+const char* const kOverlayNames[] = {"Off", "Physics"};
 
 template <std::size_t N>
 std::string NameOf(const char* const (&names)[N], int i) {

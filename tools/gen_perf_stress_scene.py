@@ -5,7 +5,7 @@
 # points, 160 unshadowed points, 24 casters spinning in Play (so the spot / point caches redraw), 300 wall decals +
 # 100 floor decals, 6 particle systems, 8 glass spheres, a reflection probe, physical sky with volumetric clouds and
 # cloud shadows, SSAO, bloom, MSAA 4x and the froxel fog.
-# No NPCs: their models live on the asset Drive. The Apartment Hallway bench covers skinning.
+# The Apartment Hallway bench covers skinning.
 # Deterministic: same script, same file.
 # Usage: python tools/gen_perf_stress_scene.py [repo root]
 import json

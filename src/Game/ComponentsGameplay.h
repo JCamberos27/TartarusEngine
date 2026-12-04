@@ -1,5 +1,5 @@
 #pragma once
-// Interactables and gameplay state: transform controllers, doors, lights, health, NPC spawns, squads.
+// Interactables and gameplay state: transform controllers, doors, lights.
 // Part of the component set; Components.h includes every part.
 
 #include <string>
@@ -132,32 +132,3 @@ struct LightFlickerComponent {
     std::uint32_t Rng = 1;
 };
 
-// Hit points. Rounds that hit an entity with one take Current down (Combat/Damage.h); at 0 it
-// is dead. Current is runtime-only: it starts at Max each Play.
-struct HealthComponent {
-    float Max = 100.0f;
-    bool Invulnerable = false;
-    // --- runtime (not serialized)
-    float Current = -1.0f; // < 0 = not started yet (reads as Max)
-};
-
-// Where a training dummy appears in Play (NpcDirector), facing this object's forward: an unarmed body that wanders
-// the navigation mesh, flinches when shot, bleeds, and dies into a ragdoll.
-struct NpcSpawnComponent {
-    bool Roam = true;      // wanders the navigation mesh near its spawn (off: stands where it was placed)
-};
-
-// The dummies' rules, on any object in the scene (the first one counts).
-struct SquadSettingsComponent {
-    bool Respawn = true;
-    float RespawnDelay = 8.0f;
-    float HeavyHitDamage = 40.0f;
-    float StaggerTime = 0.4f;
-    float CorpseTime = 180.0f;
-    int MaxCorpses = 12;
-    float UnseenTime = 3.0f;
-    float FallGravity = 18.0f;
-    float HitboxRange = 60.0f;
-    float FootIKRange = 25.0f;
-    std::string BodyPrefab = "assets/AI/Soldier.json";
-};

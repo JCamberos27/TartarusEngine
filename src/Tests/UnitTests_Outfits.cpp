@@ -8,7 +8,6 @@
 #include "AnimatorLint.h"
 #include "RootMotion.h"
 #include "FirstPersonBody.h"
-#include "WeaponJankMeter.h"
 #include "FirstPersonBodyContract.h"
 #include "Curve.h"
 #include "IK.h"
@@ -28,8 +27,6 @@
 #include "Utf8.h"
 #include "Camera.h"
 #include "PhysicsWorld.h"  // #201 - the physics sync regression test
-#include "Combat/Damage.h" // hit regions, damage zones
-#include "Npc/NpcRagdoll.h" // the soldier's part table
 #include "GameModuleAPI.h"  // QueryFilter / RaycastHit
 #include <cmath>   // #202 isfinite
 #include <limits>
@@ -720,7 +717,7 @@ void TestWardrobeQuantum() {
     CHECK(Wardrobe::FindStyle(cat->W, "Formal") && Wardrobe::FindStyle(cat->W, "Formal")->Gender == 0);
 }
 
-// A ragdoll keeps its root where the NPC stood while the body lies a body length away. The culling bounds
+// A posed body can lie a body length away from its root (a fall, a big root-motion offset). The culling bounds
 // (Model::PosedBounds) must hold every skinned vertex of the posed piece; the bind box padded 1.75x didn't (a
 // fallen head was culled whenever the spot it stood on left the view - parts blinking out up close). Needs the pack.
 void TestPosedBounds() {

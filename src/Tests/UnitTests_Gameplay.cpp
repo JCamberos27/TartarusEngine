@@ -245,12 +245,6 @@ void TestScriptDefinitionConversion() {
     CHECK(weapon.at("Description")=="Authored description" && weapon.at("Animation Set").at("pathGuid")==guid);
     CHECK(weapon.at("Light Color")==Json::array({.2,.4,.6}) && weapon.at("Light Intensity")==27 && weapon.at("Smoke")==false);
     CHECK(node.at("Optic Attachment").at("Aim Point")=="Sight" && node.at("Grip Attachment").at("Enabled")==false);
-    // A definition that was the only script removes the C# component entirely.
-    Json only={{"C# Script",{{"Class","Tartarus.Gameplay.SquadDefinition"},{"Fields JSON",R"({"HeavyHitDamage":55,"CorpseTime":90})"},{"Enabled",true}}}};
-    CHECK(ConvertScriptDefinitions(only));
-    // (the converted block carries the component's name, or its old key when the migration table still uses that)
-    const Json& rules=only.contains("Dummy Settings")?only.at("Dummy Settings"):only.at("Squad Settings");
-    CHECK(!only.contains("C# Script") && rules.at("Heavy Hit Damage")==55 && rules.at("Corpse Time")==90);
     // Older snapshots convert on read and save as native components.
     Json legacy=node;legacy.erase("Weapon Definition");legacy.erase("Optic Attachment");legacy.erase("Grip Attachment");
     legacy["C# Script"]["Scripts"]=Json::array({{{"id",11},{"class","Tartarus.Gameplay.WeaponDefinition"},{"fields",weaponFields},{"enabled",true}}}).dump();
@@ -426,36 +420,6 @@ void TestProjectWeaponLoadout(){
     loadout.Operation=0;loadout.Slot=0;loadout.Pending=-1;loadout.Value=1;loadout.Equipped=1;WeaponRules::UpdateLoadout(loadout);CHECK(loadout.Pending==1 && !loadout.Equipped && loadout.Commands==12);
     loadout.Operation=2;loadout.Requested=0;loadout.Burst=3;WeaponRules::UpdateLoadout(loadout);CHECK(loadout.Pending==-1 && loadout.Burst==0 && loadout.Commands==6);
 }
-void TestProjectNpcConfiguration() {
-    using namespace Gameplay;using Json=nlohmann::json;
-    // Scenes saved while the spawn and squad rules were C# definitions read back as the native Dummy Spawn / Dummy Settings components.
-    Json legacy={{"id",0},{"name","NPC config"},
-        {"C# Script",{{"Class","Tartarus.Gameplay.Bob"},{"Enabled",false},{"Fields JSON","{}"},{"Next Script ID",9},{"Scripts",Json::array({
-            {{"id",7},{"class","Tartarus.Gameplay.NpcDefinition"},{"fields",{{"OutfitSeed",5},{"Bare",true},{"Roam",false}}},{"enabled",true}},
-            {{"id",8},{"class","Tartarus.Gameplay.SquadDefinition"},{"fields",{{"HeavyHitDamage",55},{"CorpseTime",90},{"MaxCorpses",7},{"RespawnDelay",2.5}}},{"enabled",true}}}).dump()}}}};
-    World world;AssetLibrary assets;
-    CHECK(SceneSerializer::LoadFromString(world,assets,Json{{"formatVersion",4},{"empties",Json::array({legacy})}}.dump()));
-    auto converted=world.Registry.view<NpcSpawnComponent,SquadSettingsComponent>();
-    CHECK(converted.begin()!=converted.end());
-    if(converted.begin()==converted.end())return;
-    const auto entity=converted.front();
-    const auto& spawn=world.Registry.get<NpcSpawnComponent>(entity);
-    const auto& squad=world.Registry.get<SquadSettingsComponent>(entity);
-    CHECK(!spawn.Roam); // (its old OutfitSeed / Bare are dropped: every dummy spawns bare)
-    CHECK(std::abs(squad.HeavyHitDamage-55.f)<1e-6f && std::abs(squad.CorpseTime-90.f)<1e-6f && squad.MaxCorpses==7 && std::abs(squad.RespawnDelay-2.5f)<1e-6f);
-    const auto snapshot=SceneSerializer::SaveToString(world);
-    CHECK(snapshot.find("NpcDefinition")==std::string::npos && snapshot.find("SquadDefinition")==std::string::npos);
-    World restored;CHECK(SceneSerializer::LoadFromString(restored,assets,snapshot));
-    const auto views=restored.Registry.view<NpcSpawnComponent,SquadSettingsComponent>();CHECK(views.begin()!=views.end());
-    if(views.begin()!=views.end()) {
-        CHECK(!views.get<NpcSpawnComponent>(views.front()).Roam);
-        CHECK(std::abs(views.get<SquadSettingsComponent>(views.front()).HeavyHitDamage-55.f)<1e-6f);
-    }
-    const SquadSettingsComponent defaults;
-    const NpcSpawnComponent spawnDefaults;
-    CHECK(defaults.Respawn && defaults.HeavyHitDamage==40.f && spawnDefaults.Roam);
-    CHECK(!defaults.BodyPrefab.empty());
-}
 void TestLightFlickerMigration() {
     using namespace Gameplay;using Json=nlohmann::json;
     // The C# LightFlicker script became the native Light Flicker component.
@@ -474,20 +438,6 @@ void TestLightFlickerMigration() {
     }
     const auto saved=SceneSerializer::SaveToString(world);
     CHECK(saved.find("Light Flicker")!=std::string::npos && saved.find("C# Script")==std::string::npos);
-}
-void TestHealthMigration() {
-    using namespace Gameplay;using Json=nlohmann::json;
-    // A Health script slot from the C# era becomes the native Health component, next to the scripts that stay.
-    Json node={{"C# Script",{{"Class","Tartarus.Gameplay.Bob"},{"Fields JSON","{}"},{"Next Script ID",9},
-        {"Scripts",Json::array({{{"id",8},{"class","Tartarus.Gameplay.Health"},{"fields",{{"Max",150},{"Invulnerable",true}}},{"enabled",true}}}).dump()}}}};
-    CHECK(ConvertScriptDefinitions(node));CHECK(!ConvertScriptDefinitions(node));
-    CHECK(node.at("C# Script").at("Class")=="Tartarus.Gameplay.Bob" && Json::parse(node.at("C# Script").at("Scripts").get<std::string>()).empty());
-    CHECK(node.at("Health").at("Max")==150 && node.at("Health").at("Invulnerable")==true);
-    // The native block loads as the component again (Current starts unset: Play fills it).
-    World world;AssetLibrary assets;
-    CHECK(SceneSerializer::LoadFromString(world,assets,Json{{"formatVersion",4},{"empties",Json::array({{{"id",0},{"name","Crate"},{"Health",{{"Max",40},{"Invulnerable",false}}}}})}}.dump()));
-    auto healthy=world.Registry.view<HealthComponent>();CHECK(healthy.size()==1);
-    if(healthy.size()==1){const auto& h=healthy.get<HealthComponent>(healthy.front());CHECK(h.Max==40 && !h.Invulnerable && h.Current<0);}
 }
 }
 // The host calls a loaded game module's weapon/body rules only when the module was built against
@@ -594,8 +544,6 @@ void RegisterGameplayTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Scene: a non-finite float field saves and loads",TestSceneNonFiniteFloat);
     tests.emplace_back("Game module weapon/body rules dispatch",TestGameRulesDispatch);
     tests.emplace_back("Native weapon loadout rules",TestProjectWeaponLoadout);
-    tests.emplace_back("Project NPC configuration and scene migration",TestProjectNpcConfiguration);
-    tests.emplace_back("Health script slot becomes the native component",TestHealthMigration);
     tests.emplace_back("LightFlicker script becomes the native Light Flicker",TestLightFlickerMigration);
     tests.emplace_back("Prefab-relative draggable script references",TestSceneReferences);
     tests.emplace_back("Native weapon rules, fire modes and pump",TestNativeWeaponRules);

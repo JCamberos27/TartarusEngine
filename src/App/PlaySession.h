@@ -9,7 +9,6 @@ class BulletHoleList;
 class Camera;
 class CombatFx;
 class CombatHud;
-class DevPanel;
 class EditorLayer;
 class FirstPersonBody;
 class FirstPersonPresentation;
@@ -17,13 +16,9 @@ struct Flashlight;
 class FxSprites;
 class GameViewPanel;
 class GravityGun;
-class NpcDirector;
-class NpcTest;
 class Player;
-class PlayerVitals;
 class ShellCasings;
 class WeaponFxRenderer;
-class WeaponLab;
 class Window;
 class World;
 
@@ -53,8 +48,6 @@ struct PlayState {
     // The scene's First Person Controller while Playing: it rides the player's feet and yaw, so selecting it (and
     // Shift+F in the Scene view) tracks the player. Play reverts it on Stop.
     entt::entity ControllerEntity = entt::null;
-    glm::vec3 DeathCamOffset{0.0f}; // the death camera's drop, on the camera only after the late pose
-    float DeathCamRoll = 0.0f;
     int ErrPauseSeen = 0; // #236 A5 - error count baseline for "Error Pause", re-armed each Play
 };
 
@@ -67,14 +60,12 @@ public:
                 EditorLayer& editor, GameViewPanel& gameView, Camera& editorCamera, Player& player, Flashlight& flashlight,
                 GravityGun& gravityGun, FirstPersonPresentation& presentation, FirstPersonBody& body,
                 CombatFx& combatFx, WeaponFxRenderer& weaponFx, BloodFx& bloodFx,
-                FxSprites& fxSprites, PlayerVitals& playerVitals, NpcDirector& npcDirector, DevPanel& devPanel,
-                BulletHoleList& bulletHoles, ShellCasings& shellCasings, WeaponLab* weaponLab, NpcTest* npcTest)
+                FxSprites& fxSprites, BulletHoleList& bulletHoles, ShellCasings& shellCasings)
         : m_State(state), m_Window(window), m_World(world), m_Assets(assets), m_Editor(editor),
           m_GameView(gameView), m_EditorCamera(editorCamera), m_Player(player), m_Flashlight(flashlight),
           m_GravityGun(gravityGun), m_Presentation(presentation), m_Body(body), m_CombatFx(combatFx),
           m_WeaponFx(weaponFx), m_BloodFx(bloodFx), m_FxSprites(fxSprites),
-          m_PlayerVitals(playerVitals), m_NpcDirector(npcDirector), m_DevPanel(devPanel), m_BulletHoles(bulletHoles),
-          m_ShellCasings(shellCasings), m_WeaponLab(weaponLab), m_NpcTest(npcTest) {}
+          m_BulletHoles(bulletHoles), m_ShellCasings(shellCasings) {}
 
     void Start(); // no-op while playing
     void Stop();  // no-op while stopped
@@ -96,13 +87,8 @@ private:
     WeaponFxRenderer& m_WeaponFx;
     BloodFx& m_BloodFx;
     FxSprites& m_FxSprites;
-    PlayerVitals& m_PlayerVitals;
-    NpcDirector& m_NpcDirector;
-    DevPanel& m_DevPanel;
     BulletHoleList& m_BulletHoles;
     ShellCasings& m_ShellCasings;
-    WeaponLab* m_WeaponLab;
-    NpcTest* m_NpcTest;
 };
 
 // #165 - the scene's First Person Controller (first active one in creation order), if any.

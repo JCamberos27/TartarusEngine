@@ -19,7 +19,7 @@ Run `python tools/assets/check_git_assets.py` before committing or pushing.
 [Gameplay code](GAMEPLAY_CODE.md): where player, weapon and body code lives, components, and
 hot-reloading the game and editor modules. Everything is native C++.
 
-[Motion Matching](MOTION_MATCHING.md): how the player's body and the NPC dummies are posed from the mocap database - the
+[Motion Matching](MOTION_MATCHING.md): how the player's body is posed from the mocap database - the
 data, the bake, the runtime, tuning and tests ([implementation notes](MOTION_MATCHING_HANDOFF.md): decisions, what each phase shipped, testing, open issues).
 
 [Animation debug overlay](ANIM_DEBUG_OVERLAY.md): F10 in Play - the body's feet, step rhythm, clip and bounce over the
@@ -35,13 +35,11 @@ variant; Ctrl is the key's second action.
 | F3 Step one frame (paused) | | |
 | F4 Maximize the Game view | | |
 | F5 View: draw modes, then the light views | back | back to Shaded |
-| F6 Overlay: Physics, AI, Nav, Hitboxes | back | off |
+| F6 Overlay: Physics | back | off |
 | F7 New random outfit (Play) | next look (body + race) | next outfit style |
-| F8 Dev panel: god mode, infinite ammo, time scale, Blood Lab, the dummies (Play) | | |
-| F9 Spawn a dummy (Play) | next variant | |
-| F10 Animation debug overlay (Play) | its camera | save the moment |
+| F10 Animation debug overlay (Play) | its camera | |
 | F11 Drop an item (Play) | next item | |
-| F12 Clear what F9 / F11 spawned (Play) | | screenshot of the Game view |
+| F12 Clear what F11 spawned (Play) | | screenshot of the Game view |
 
 ## Related engine systems
 

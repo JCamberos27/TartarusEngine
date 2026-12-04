@@ -11,9 +11,6 @@
 #include "../Game/AnimationSystem.h"
 #include "../Game/HotReloadGameModule.h"
 #include "../Game/GravityGun.h"
-#include "../Game/DevPanel.h"
-#include "../Game/AI/NpcDirector.h"
-#include "../Game/Combat/PlayerVitals.h"
 #include "../Game/Combat/CombatFx.h"
 #include "../Renderer/WeaponFxRenderer.h"
 #include "AssetLibrary.h"
@@ -84,14 +81,11 @@ static void Test_FirstPersonController_NewFieldsRoundTrip() {
     in.AssistRange = 12.0f;
     in.AssistConeDeg = 11.0f;
     in.ScrollTurnDeg = 33.0f;
-    in.MaxHealth = 150.0f;
-    in.SpawnProtection = 4.0f;
     FirstPersonControllerComponent out;
     CHECK(RoundTrip(world, assets, "First Person Controller", in, out));
     CHECK(out.StickLookDegPerSec == 222.0f && out.EyeRadius == 0.2f);
     CHECK(out.GrabRange == 55.0f && out.AssistRange == 12.0f);
     CHECK(out.AssistConeDeg == 11.0f && out.ScrollTurnDeg == 33.0f);
-    CHECK(out.MaxHealth == 150.0f && out.SpawnProtection == 4.0f);
 }
 
 static void Test_FxHudSettings_RoundTrip() {
@@ -173,17 +167,6 @@ static void Test_FxHud_SettingsDrivePureHelpers() {
     // Changed values change the result.
     s.BeamRange = 60.0f;
     CHECK(WeaponFxRenderer::BeamLength(s, 200.0f) == 60.0f);
-}
-
-// The dev panel's reset.
-static void Test_DevPanelReset() {
-    DevPanel panel;
-    panel.Open = panel.InfiniteAmmo = true;
-    PlayerVitals vitals;
-    vitals.GodMode = true;
-    panel.Reset(vitals);
-    CHECK(!panel.Open && !panel.InfiniteAmmo);
-    CHECK(!vitals.GodMode);
 }
 
 static glm::mat4 RandomAffine(std::mt19937& rng) {
@@ -1431,14 +1414,10 @@ static void Test_SceneReload_SameResult() {
         {"empties", json::array({
             {{"id", 0}, {"name", "Crate"}, {"position", {1, 2, 3}}, {"order", 0},
              {"tag", "Loot"}, {"layer", 3}, {"static", true}, {"active", false},
-             {"collider", {{"isTrigger", true}}}, {"Health", {{"Max", 250.0}}}},
-            // Both keys: the current one wins, as before.
-            {{"id", 1}, {"name", "Spawn A"}, {"parentId", 0}, {"order", 1},
-             {"Dummy Spawn", {{"Roam", false}}}, {"NPC Spawn", {{"Roam", true}}}},
-            // Only the legacy key: still read.
-            {{"id", 2}, {"name", "Spawn B"}, {"parentId", 1}, {"order", 2}, {"NPC Spawn", {{"Roam", false}}}},
+             {"collider", {{"isTrigger", true}}}, {"Light Switch", {{"Rocker Angle", 25.0}}}},
+            {{"id", 1}, {"name", "Child"}, {"parentId", 0}, {"order", 1}},
             // A non-object under a component's key adds the component with its defaults, as before.
-            {{"id", 3}, {"name", "Odd"}, {"order", 3}, {"Health", 5}},
+            {{"id", 3}, {"name", "Odd"}, {"order", 3}, {"Light Switch", 5}},
         })},
     };
 
@@ -1449,16 +1428,14 @@ static void Test_SceneReload_SameResult() {
         for (auto [e, n] : world.Registry.view<NameComponent>().each()) if (n.Name == name) return e;
         return entt::entity{entt::null};
     };
-    const entt::entity crate = byName(w, "Crate"), a = byName(w, "Spawn A"), b = byName(w, "Spawn B"), odd = byName(w, "Odd");
-    CHECK(crate != entt::null && a != entt::null && b != entt::null && odd != entt::null);
+    const entt::entity crate = byName(w, "Crate"), child = byName(w, "Child"), odd = byName(w, "Odd");
+    CHECK(crate != entt::null && child != entt::null && odd != entt::null);
     if (crate != entt::null) {
-        const auto* hp = w.Registry.try_get<HealthComponent>(crate);
-        CHECK(hp && hp->Max == 250.0f);
+        const auto* sw = w.Registry.try_get<LightSwitchComponent>(crate);
+        CHECK(sw && sw->RockerAngle == 25.0f);
         CHECK((w.Registry.all_of<ColliderComponent, TagComponent, LayerComponent, StaticTag, DeactivatedTag>(crate)));
     }
-    if (a != entt::null) { const auto* s = w.Registry.try_get<NpcSpawnComponent>(a); CHECK(s && !s->Roam); }
-    if (b != entt::null) { const auto* s = w.Registry.try_get<NpcSpawnComponent>(b); CHECK(s && !s->Roam); }
-    if (odd != entt::null) { const auto* h = w.Registry.try_get<HealthComponent>(odd); CHECK(h && h->Max == HealthComponent{}.Max); }
+    if (odd != entt::null) { const auto* h = w.Registry.try_get<LightSwitchComponent>(odd); CHECK(h && h->RockerAngle == LightSwitchComponent{}.RockerAngle); }
 
     // Save, reload, save: the same bytes and the same entities every time.
     const std::string first = SceneSerializer::SaveToString(w, assets);
@@ -1512,7 +1489,6 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"BloodSettings::RoundTrip", Test_BloodSettings_RoundTrip});
     tests.push_back({"GravityGun::AssistReach", Test_GravityGun_AssistReach});
     tests.push_back({"Model::PreSkinSkipsUnseen", Test_Model_PreSkinSkipsUnseen});
-    tests.push_back({"DevPanel reset", Test_DevPanelReset});
     tests.push_back({"Model::AffinePaletteMatchesGeneric", Test_Model_AffinePaletteMatchesGeneric});
     tests.push_back({"Model::AxisCorrection", Test_Model_AxisCorrection});
     tests.push_back({"SceneRenderer::WarmShaderVariantsSkipsShaderless", Test_SceneRenderer_WarmShaderVariantsSkipsShaderless});

@@ -16,7 +16,7 @@ namespace {
 // 3D distance fields of the audio components that recipes/mix.json "distance" (the manifest's mix.distance) now decides: the engine
 // still reads them when no manifest is loaded, the inspector does not offer them.
 bool MixOwnsDistanceField(const char* name) {
-    for (const char* n : {"Shot Min Distance", "Bass Min Distance", "Event Min Distance", "Event Max Distance", "Max Distance", "Far Max Distance", "NPC Step Min Distance", "NPC Step Max Distance", "Casing Min Distance", "Casing Max Distance", "Impact Min Distance", "Impact Max Distance", "Flyby Min Distance", "Flyby Max Distance"})
+    for (const char* n : {"Shot Min Distance", "Bass Min Distance", "Event Min Distance", "Event Max Distance", "Max Distance", "Far Max Distance", "Casing Min Distance", "Casing Max Distance", "Impact Min Distance", "Impact Max Distance"})
         if (std::strcmp(name, n) == 0) return true;
     return false;
 }
@@ -318,24 +318,18 @@ void RegisterAudioComponents() {
             { "Land Min Speed", T::Float, TARTARUS_REFLECT_FIELD(Fo, LandMinSpeed), 0.05f, "m/s of fall below which a landing is silent.", 0.0f, 30.0f },
             { "Land Full Speed", T::Float, TARTARUS_REFLECT_FIELD(Fo, LandFullSpeed), 0.05f, "m/s of fall at which a landing is at Land Volume.", 0.1f, 40.0f },
             { "Land Heavy Speed", T::Float, TARTARUS_REFLECT_FIELD(Fo, LandHeavySpeed), 0.05f, "m/s of fall from which the heavy landing plays (the light one below).", 0.0f, 40.0f },
-            { "NPC Step Volume", T::Float, TARTARUS_REFLECT_FIELD(Fo, NpcStepVolume), 0.01f, "Gain of soldiers' footsteps.", 0.0f, 2.0f },
-            { "NPC Step Min Distance", T::Float, TARTARUS_REFLECT_FIELD(Fo, NpcStepMinDistance), 0.1f, "Metres inside which a soldier's step is full volume.", 0.1f, 50.0f },
-            { "NPC Step Max Distance", T::Float, TARTARUS_REFLECT_FIELD(Fo, NpcStepMaxDistance), 0.5f, "Metres a soldier's step carries.", 1.0f, 200.0f },
             { "Footwear", T::Enum, TARTARUS_REFLECT_FIELD(Fo, Footwear), 0.0f, "The player's footsteps: Boots, or Barefoot (Foley/barefoot_<surface>; the boots' take where there is no barefoot one)." },
-            { "NPC Footwear", T::Enum, TARTARUS_REFLECT_FIELD(Fo, NpcFootwear), 0.0f, "The soldiers' footsteps: Boots or Barefoot." },
             { "Default Surface", T::String, TARTARUS_REFLECT_FIELD(Fo, DefaultSurface), 0.0f, "Surface when the ground matches nothing in the table." },
             { "Surface Table", T::String, TARTARUS_REFLECT_FIELD(Fo, SurfaceTable), 0.0f, "surface=word,word;surface=word. The first surface with a word in the ground's physics material, tag or name. Surfaces are foley categories (Audio/Foley/<surface>/)." },
         };
         for (ReflectField& f : m.Fields)
-            if (std::strcmp(f.Name, "Footwear") == 0 || std::strcmp(f.Name, "NPC Footwear") == 0) { f.EnumLabels = "Boots\0Barefoot\0"; f.EnumCount = 2; }
+            if (std::strcmp(f.Name, "Footwear") == 0) { f.EnumLabels = "Boots\0Barefoot\0"; f.EnumCount = 2; }
         const std::pair<const char*, const char*> groups[] = {
             {"Footwear", "Footsteps"}, {"Walk Volume", "Footsteps"}, {"Run Volume", "Footsteps"}, {"Crouch Volume", "Footsteps"}, {"Volume Jitter dB", "Footsteps"},
             {"Pitch Min", "Footsteps"}, {"Pitch Max", "Footsteps"}, {"Step Stride Scale", "Footsteps"}, {"Crouch Stride Scale", "Footsteps"},
             {"Min Step Speed", "Footsteps"}, {"Run Speed", "Footsteps"}, {"Steps From Feet", "Footsteps"}, {"Foot Lift Height", "Footsteps"}, {"Foot Lift Moving", "Footsteps"},
             {"Foot Contact Height", "Footsteps"}, {"Settle Volume", "Footsteps"}, {"Settle Quiet", "Footsteps"}, {"Min Step Interval", "Footsteps"},
-            {"Jump Volume", "Jump / Land"}, {"Land Volume", "Jump / Land"}, {"Land Min Speed", "Jump / Land"}, {"Land Heavy Speed", "Jump / Land"}, {"Land Full Speed", "Jump / Land"},
-            
-            {"NPC Footwear", "NPC Footsteps"}, {"NPC Step Volume", "NPC Footsteps"}, {"NPC Step Min Distance", "NPC Footsteps"}, {"NPC Step Max Distance", "NPC Footsteps"}};
+            {"Jump Volume", "Jump / Land"}, {"Land Volume", "Jump / Land"}, {"Land Min Speed", "Jump / Land"}, {"Land Heavy Speed", "Jump / Land"}, {"Land Full Speed", "Jump / Land"}};
         for (ReflectField& f : m.Fields) {
             for (const auto& [n, g] : groups)
                 if (std::strcmp(f.Name, n) == 0) f.Group = g;
@@ -350,7 +344,7 @@ void RegisterAudioComponents() {
                     "The surface is the struck collider's physics material / tag / name against the Surface Table. One per scene (the first counts).";
         using I = ImpactAudioComponent;
         m.Fields = {
-            { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(I, Enabled), 0.0f, "Off: no impact, casing or flyby sounds from here." },
+            { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(I, Enabled), 0.0f, "Off: no impact or casing sounds from here." },
             { "Surface Table", T::String, TARTARUS_REFLECT_FIELD(I, SurfaceTable), 0.0f, "surface=word,word;surface=word. The first surface with a word in the collider's material, tag or name." },
             { "Default Surface", T::String, TARTARUS_REFLECT_FIELD(I, DefaultSurface), 0.0f, "Surface when nothing matches, and for a surface with no recorded takes." },
             { "Casings Enabled", T::Bool, TARTARUS_REFLECT_FIELD(I, CasingsEnabled), 0.0f, "Spent cases sound when they land." },
@@ -371,22 +365,13 @@ void RegisterAudioComponents() {
             { "Impact Min Interval", T::Float, TARTARUS_REFLECT_FIELD(I, ImpactMinInterval), 0.005f, "Seconds between impacts of one surface (a shotgun's pellets are not nine voices).", 0.0f, 1.0f },
             { "Flesh Uses Recordings", T::Bool, TARTARUS_REFLECT_FIELD(I, FleshUsesRecordings), 0.0f, "The flesh-hit cue plays the recorded snd.impact.flesh instead of the placeholder wav (never both)." },
             { "Flesh Volume", T::Float, TARTARUS_REFLECT_FIELD(I, FleshVolume), 0.01f, "Gain of the flesh impact.", 0.0f, 2.0f },
-            { "Flyby Enabled", T::Bool, TARTARUS_REFLECT_FIELD(I, FlybyEnabled), 0.0f, "Soldiers' rounds passing the listener whip by (the recorded flyby replaces the placeholder whizz)." },
-            { "Flyby Radius", T::Float, TARTARUS_REFLECT_FIELD(I, FlybyRadius), 0.1f, "Metres: a round that passes closer than this to the listener is heard.", 0.2f, 30.0f },
-            { "Flyby Volume", T::Float, TARTARUS_REFLECT_FIELD(I, FlybyVolume), 0.01f, "Master gain of the flyby.", 0.0f, 2.0f },
-            { "Flyby Min Interval", T::Float, TARTARUS_REFLECT_FIELD(I, FlybyMinInterval), 0.005f, "Seconds between flybys (a burst reads as a few cracks).", 0.0f, 2.0f },
-            { "Flyby Min Distance", T::Float, TARTARUS_REFLECT_FIELD(I, FlybyMinDistance), 0.1f, "Metres inside which a flyby is full volume.", 0.1f, 20.0f },
-            { "Flyby Max Distance", T::Float, TARTARUS_REFLECT_FIELD(I, FlybyMaxDistance), 0.5f, "Metres a flyby carries.", 1.0f, 100.0f },
-            { "Flyby Far Gain", T::Float, TARTARUS_REFLECT_FIELD(I, FlybyFarGain), 0.01f, "Gain of a round at the edge of the radius (1 at zero miss).", 0.0f, 1.0f },
         };
         const std::pair<const char*, const char*> groups[] = {
             {"Casings Enabled", "Casings"}, {"Casing Max Contacts", "Casings"}, {"Casing Min Speed", "Casings"}, {"Casing Full Speed", "Casings"},
             {"Casing Gain Min", "Casings"}, {"Casing Volume", "Casings"}, {"Casing Min Distance", "Casings"}, {"Casing Max Distance", "Casings"},
             {"Casing Max Voices", "Casings"}, {"Shell Radius", "Casings"},
             {"Impacts Enabled", "Impacts"}, {"Impact Volume", "Impacts"}, {"Impact Min Distance", "Impacts"}, {"Impact Max Distance", "Impacts"},
-            {"Impact Max Voices", "Impacts"}, {"Impact Min Interval", "Impacts"}, {"Flesh Uses Recordings", "Impacts"}, {"Flesh Volume", "Impacts"},
-            {"Flyby Enabled", "Flyby"}, {"Flyby Radius", "Flyby"}, {"Flyby Volume", "Flyby"}, {"Flyby Min Interval", "Flyby"},
-            {"Flyby Min Distance", "Flyby"}, {"Flyby Max Distance", "Flyby"}, {"Flyby Far Gain", "Flyby"}};
+            {"Impact Max Voices", "Impacts"}, {"Impact Min Interval", "Impacts"}, {"Flesh Uses Recordings", "Impacts"}, {"Flesh Volume", "Impacts"}};
         for (ReflectField& f : m.Fields) {
             for (const auto& [n, g] : groups)
                 if (std::strcmp(f.Name, n) == 0) f.Group = g;

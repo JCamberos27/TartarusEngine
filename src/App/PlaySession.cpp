@@ -14,9 +14,7 @@
 #include "Combat/BloodFx.h"
 #include "Combat/CombatFx.h"
 #include "Combat/FxSprites.h"
-#include "Combat/PlayerVitals.h"
 #include "Components.h"
-#include "DevPanel.h"
 #include "EditorLayer.h"
 #include "EditorModuleAPI.h"
 #include "FirstPersonBody.h"
@@ -37,18 +35,14 @@
 #include "ShellCasings.h"
 #include "TimeService.h"
 #include "WeaponFxRenderer.h"
-#include "WeaponLab.h"
 #include "Window.h"
 #include "World.h"
-#include "AI/NpcDirector.h"
-#include "AI/NpcTest.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 
 namespace {
 // The active entity with component C and a Transform that `keep` accepts, with the lowest Order (no Order: 0); the
@@ -118,7 +112,7 @@ void PlaySession::Start() {
     // Bare Body (debug): every item off, so the wardrobe dresses the character in its
     // own body parts - the animation and skinning seen without clothing. Undone by Stop like the above.
     for (auto [e, outfit] : m_World.Registry.view<CharacterOutfitComponent>(entt::exclude<InactiveTag>).each()) {
-        if (!outfit.BareBody && !Env::Flag(Env::Var::NpcTestBare)) continue; // (an --npc-test's NPC_TEST_BARE: the player's body too)
+        if (!outfit.BareBody && !Env::Flag(Env::Var::BareBody)) continue; // (TARTARUS_BARE_BODY: the player's body too)
         if (OutfitSystem::Pieces(m_World, e).empty()) OutfitSystem::AdoptExisting(m_World, m_Assets, e);
         Wardrobe::Request bare = OutfitSystem::CurrentRequest(m_World, e);
         bare.Items.clear();
@@ -234,32 +228,8 @@ void PlaySession::Start() {
         // The weapon's walk / sprint clip rates follow what the player really moves at (the body's speeds).
         if (m_Body.IsActive() && m_Presentation.IsActive())
             m_Presentation.SetLocomotionSpeeds(m_Player.MoveSpeed, m_Player.MoveSpeed * m_Player.SprintMultiplier);
-        PlayerVitalsSettings vitals;
-        vitals.MaxHealth = fp.MaxHealth;
-        vitals.RegenDelay = fp.RegenDelay;
-        vitals.RegenRate = fp.RegenRate;
-        vitals.RespawnDelay = fp.RespawnDelay;
-        vitals.SpawnProtection = fp.SpawnProtection;
-        m_PlayerVitals.Reset(vitals);
-        // The training dummies, when the scene has Dummy Spawns.
-        if (m_NpcTest) m_NpcTest->Assets = &m_Assets;
-        // (--npc-test npcloco: a scene with no Dummy Spawn, its one dummy put down by the test.)
-        const bool squadStarted = m_NpcDirector.Start(m_World, m_Assets, m_NpcTest && m_NpcTest->StartsEmptyDirector());
-        if (m_NpcTest) std::printf("[NpcTest] dummies %s (%zu spawn points)\n", squadStarted ? "started" : "not started", m_NpcDirector.SpawnPoints().size());
-        if (squadStarted) {
-            m_DevPanel.Reset(m_PlayerVitals);
-            m_CombatFx.Start(m_World);
-            if (m_NpcTest && !m_NpcTest->RecordDir().empty()) {
-                std::error_code ec;
-                std::filesystem::create_directories(m_NpcTest->RecordDir(), ec);
-                m_CombatFx.SetAudioLog((std::filesystem::path(m_NpcTest->RecordDir()) / "audio.txt").string());
-            }
-        }
-        // Play-mode audio (the guns' report layers, gear sounds, foley) and the muzzle effects don't wait for the dummies:
-        // a scene with no Dummy Spawns has the player's gun too.
-        if (!m_CombatFx.Active()) {
-            m_CombatFx.Start(m_World);
-        }
+        // Play-mode audio (the guns' report layers, gear sounds, foley) and the muzzle effects.
+        m_CombatFx.Start(m_World);
     } else if ((m_State.CameraEntity = FindActiveSceneCamera(m_World)) != entt::null) {
         m_State.UsesPlayer = false;
         m_State.GravityGun = false;
@@ -273,17 +243,11 @@ void PlaySession::Start() {
 
 void PlaySession::Stop() {
     if (!m_State.Playing) return;
-    if (m_WeaponLab) m_WeaponLab->OnPlayStopped();
     // Runtime-only arms/weapon entities were created after the play snapshot. Remove
     // them before restoring the authored world so they can never be serialized or leak
     // into another scene after a stop.
     m_Presentation.RemoveViewKick(m_Player.Cam);
     m_CombatFx.Stop(m_World);
-    m_NpcDirector.Stop(m_World);
-    m_Player.Cam.Position -= m_State.DeathCamOffset;
-    m_Player.Cam.Roll -= m_State.DeathCamRoll;
-    m_State.DeathCamOffset = glm::vec3(0.0f);
-    m_State.DeathCamRoll = 0.0f;
     m_Presentation.Stop(m_World);
     m_Body.Stop(m_World);
     m_BulletHoles.Clear();

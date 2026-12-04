@@ -9,7 +9,7 @@
 namespace GameShell {
 
 // The feedback sounds gameplay plays (the editor's sound set answers them).
-enum class Sound { FKeyCycle, FKeyCycleBack, SpawnNpc, SpawnItem, ClearSpawns, Blocked, TimeFaster, TimeSlower, TimeReset };
+enum class Sound { FKeyCycle, FKeyCycleBack, SpawnItem, ClearSpawns, Blocked, TimeFaster, TimeSlower, TimeReset };
 
 // The F7 / F8 look and outfit picked in Play, kept between sessions.
 struct LookPrefs {

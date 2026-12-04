@@ -10,18 +10,6 @@ PxFilterFlags EngineFilterShader(
         const PxU32 la = filterData0.word1 & 31u, lb = filterData1.word1 & 31u;
         if (((mask[la] >> lb) & 1u) == 0u) return PxFilterFlag::eKILL;
     }
-    // The parts of one ragdoll (word2: its id + 1 in the low half, the part in the high half) collide with each other unless
-    // either one's word3 has the other's bit: parent and child, or a pair that overlapped when the body was built (until it
-    // separates).
-    {
-        const PxU32 r0 = filterData0.word2 & 0xFFFFu, r1 = filterData1.word2 & 0xFFFFu;
-        if (r0 != r1 && ((filterData0.word1 | filterData1.word1) & kPassBodies) && IsRagdollPart(filterData0) && IsRagdollPart(filterData1))
-            return PxFilterFlag::eKILL;
-        if (r0 != 0u && r0 == r1) {
-            const PxU32 p0 = (filterData0.word2 >> 16) & 31u, p1 = (filterData1.word2 >> 16) & 31u;
-            if (((filterData0.word3 >> p1) & 1u) || ((filterData1.word3 >> p0) & 1u)) return PxFilterFlag::eKILL;
-        }
-    }
     if (PxFilterObjectIsTrigger(attributes0) || PxFilterObjectIsTrigger(attributes1)) {
         pairFlags = PxPairFlag::eTRIGGER_DEFAULT;
         return PxFilterFlag::eDEFAULT;
@@ -64,11 +52,10 @@ PhysicsCore::~PhysicsCore() {
     if (foundation) foundation->release();
 }
 
-// Reverse construction order: the joints (#185 PR 11), the ragdolls' own PhysX objects, then the scene, whose release drops
+// Reverse construction order: the joints (#185 PR 11), then the scene, whose release drops
 // every actor/shape it owns. The borrowed PhysicsCore pieces are never released here.
 PhysicsState::~PhysicsState() {
     for (PxJoint* j : joints)               if (j) j->release(); // #185 PR 11 — before the scene
-    for (auto& r : ragdolls) { if (r.Frozen && r.Art) { r.Art->release(); r.Art = nullptr; } if (r.Good) { r.Good->release(); r.Good = nullptr; } if (r.Mat) { r.Mat->release(); r.Mat = nullptr; } if (r.SlickMat) { r.SlickMat->release(); r.SlickMat = nullptr; } } // (the articulations go with the scene)
     if (scene)           scene->release();
 }
 } // namespace PhysicsWorld::detail
@@ -215,7 +202,7 @@ void Destroy() {
     PhysicsState* s = g_State;
     g_State = nullptr; // clear first so a re-entrant Step() during teardown is a no-op
 
-    // ~PhysicsState releases in reverse construction order: the joints, the ragdolls' PhysX objects, then the scene
+    // ~PhysicsState releases in reverse construction order: the joints, then the scene
     // (which drops every actor/shape it owns). The core (physics, dispatcher, materials, cooked meshes) stays up for the
     // next Play (#167).
     delete s;
@@ -262,18 +249,6 @@ bool ApplySettings() {
         // A body asleep under the old gravity would hang in the air until something touched it.
         if (gravityChanged)
             if (auto* d = a->is<PxRigidDynamic>(); d && !(d->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC)) d->wakeUp();
-    }
-    // Ragdolls are articulations: their links aren't in getActors.
-    std::vector<PxArticulationReducedCoordinate*> arts(s->scene->getNbArticulations());
-    if (!arts.empty()) s->scene->getArticulations(arts.data(), static_cast<PxU32>(arts.size()));
-    std::vector<PxArticulationLink*> links;
-    for (PxArticulationReducedCoordinate* art : arts) {
-        if (layersChanged) {
-            links.resize(art->getNbLinks());
-            art->getLinks(links.data(), static_cast<PxU32>(links.size()));
-            for (PxArticulationLink* l : links) s->scene->resetFiltering(*l);
-        }
-        if (gravityChanged) art->wakeUp();
     }
     Log::Info(std::string("Physics settings re-applied to the running world (") + (gravityChanged ? "gravity" : "") +
               (gravityChanged && layersChanged ? ", " : "") + (layersChanged ? "layer collision" : "") + ").");

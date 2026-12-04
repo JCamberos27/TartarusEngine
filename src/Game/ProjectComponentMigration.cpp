@@ -14,8 +14,6 @@ using Json=nlohmann::json;
 struct Definition { const char* Class; const char* Component; };
 constexpr Definition kDefinitions[]={
     {"Tartarus.Gameplay.PlayerDefinition","First Person Controller"},
-    {"Tartarus.Gameplay.NpcDefinition","Dummy Spawn"},
-    {"Tartarus.Gameplay.SquadDefinition","Dummy Settings"},
     {"Tartarus.Gameplay.EffectsDefinition","FX & HUD Settings"},
     {"Tartarus.Gameplay.WeaponAudioDefinition","Weapon Audio"},
     {"Tartarus.Gameplay.FoleyDefinition","Foley Audio"},
@@ -24,7 +22,6 @@ constexpr Definition kDefinitions[]={
     {"Tartarus.Gameplay.MuzzleAttachment","Muzzle Attachment"},
     {"Tartarus.Gameplay.GripAttachment","Grip Attachment"},
     {"Tartarus.Gameplay.OpticAttachment","Optic Attachment"},
-    {"Tartarus.Gameplay.Health","Health"},
     {"Tartarus.Gameplay.LightFlicker","Light Flicker"},
 };
 // C# field names that are not the native label with its spaces taken out.

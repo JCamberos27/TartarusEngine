@@ -4,7 +4,7 @@
 # MCP:  exec(open(r"<repo>/tools/weapons/author_3p.py").read(), {"ARGS": {"out": r"<repo>/project/assets/Weapons/AKS74U/ThirdPerson"}})
 # or:   blender --background "<copy>.blend" --python tools/weapons/author_3p.py -- <out dir> [save]
 #
-# Why: in third person the world body and the NPCs hold the gun where the first-person clips put it - under the
+# Why: in third person the world body holds the gun where the first-person clips put it - under the
 # eye, on the view's centreline, so it reads too high and too centred. The 3P clips are the same clips with the
 # gun carried into the right shoulder pocket. The engine samples a state's 3P clip beside its 1P clip and moves
 # the third-person gun and hands by the difference of their gun sockets (ik_hand_gun), so only CB_Gun matters

@@ -1,5 +1,4 @@
-# Shared pieces of the prototype-grid test scenes (tools/gen_arena_scene.py, gen_blood_scene.py,
-# gen_perf_stress_scene.py): ids counted from 0, the prototype grid materials, and entities copied out of
+# Shared pieces of the prototype-grid test scenes (tools/gen_perf_stress_scene.py): ids counted from 0, the prototype grid materials, and entities copied out of
 # sandbox_template.json (the player rig, the Sun) with their whole subtree.
 import json
 import os

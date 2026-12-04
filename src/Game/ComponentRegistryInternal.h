@@ -15,7 +15,6 @@ std::vector<RegisteredComponent>& Storage();
 void RegisterGameplayComponents();
 void RegisterCharacterComponents();
 void RegisterSceneComponents();
-void RegisterPhysicsComponents();
 void RegisterAudioComponents();
 
 } // namespace ComponentRegistry

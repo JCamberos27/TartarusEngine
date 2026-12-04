@@ -6,7 +6,7 @@ Select the prefab root and expand its **Weapon Definition**. Its Inspector group
 into **Overview**, **Muzzle Light** and **Smoke**; child Particle Systems author the flash.
 Legacy flame/flash values remain serialized but hidden. Save the prefab before leaving Prefab Mode.
 
-Each shot uses that weapon's settings, including NPC shots. Changing a prefab on disk while
+Each shot uses that weapon's settings, Changing a prefab on disk while
 the player's presentation runs refreshes muzzle values on its normal quarter-second poll.
 Live flames and lights retain their shot's texture, tint, brightness and duration when switching weapons.
 Scene **FX & HUD Settings** now exposes laser/HUD controls; old muzzle fields remain serialized

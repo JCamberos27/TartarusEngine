@@ -50,7 +50,6 @@
 
 class Model;
 struct LocalTRS;
-namespace MmPlayerDebug { struct Snapshot; }
 
 // Experiment knobs (TARTARUS_MM_TUNE="Key=value,..."): the value for `key` when the variable sets it, else `fallback`. Read at
 // startup in .cpp files, so an experiment needs no rebuild (docs/MOTION_MATCHING_HANDOFF.md, "Fast iteration"). The keys are
@@ -224,10 +223,6 @@ public:
 
     Settings Config;
 
-    // Where this body's diagnostics go (Start / Stop clear it; Tick fills it): the player's is MmPlayerDebug::Info() (FirstPersonBody
-    // sets it), an NPC's its own. Null: none kept (and no debug lines drawn).
-    void SetDebug(MmPlayerDebug::Snapshot* d) { m_Debug = d; }
-
     // Binds the stream to every piece (the driver's pelvis height sets the translation scale for all). False (with
     // `error`) when the database or a binding is missing. `carry`: a stopped body's motion (the same database) plays on from
     // where it was - the frame, its reselect history, the facings, the air state - instead of from the start frame (an
@@ -236,13 +231,6 @@ public:
     bool Start(const std::vector<std::shared_ptr<Model>>& models, size_t driver, std::string& error,
                const FirstPersonBodyMotion* carry = nullptr);
     void Stop();
-    // Harness only (--npc-test animreplay, a saved moment played again): the fresh matcher starts at database frame
-    // `frame` - the one the recording played - instead of the start frame, so the replay's steps are in step with the
-    // recording's. No logic of its own: the matcher's own Reset, right after Start, before the first Tick. Never called
-    // in play.
-    void SeedForReplay(std::uint32_t frame) {
-        if (m_Shared && frame < m_Shared->Db.FrameCount()) m_Matcher.Reset(&m_Shared->Db, frame);
-    }
     bool Active() const { return m_Shared != nullptr; }
     // The database was rebaked since Start (SharedMotionDatabase::Invalidate): Start again to play the new one.
     bool Stale() const { return m_Shared && m_Generation != SharedMotionDatabase::Generation(); }
@@ -268,9 +256,6 @@ public:
     // The matched frame's own root speed (m/s, as captured) and the capsule's, this step.
     float AnimSpeed() const { return m_AnimSpeed; }
     float CapsuleSpeed() const { return m_CapsuleSpeed; }
-    // The debug draw (MotionDebugDraw, HUD line format): the wanted trajectory (yellow), the matched frame's (magenta),
-    // the root (green), the matched frame's feet.
-    const std::vector<float>& Lines() const { return m_Lines; }
 
     // One step of the character facing: `yaw` turned by the matched clip's own root turn (`clipTurn`, radians), pulled
     // toward the simulation facing `simYaw` (CharacterFacingHalflife), then clamped to MaxFacingOffset off it.
@@ -308,48 +293,6 @@ private:
     std::uint32_t m_AirLast = 0;
     float m_WarpRate = 1.0f, m_AnimSpeed = 0.0f, m_CapsuleSpeed = 0.0f;
     int m_MoveStyle = -1; // the style of the last move (the quick stops search its stops: Settings::QuickStopStyle)
-    MotionPose m_LastOut; // the last update's output pose (the pose-step metric)
-    std::vector<float> m_Lines;
     float m_GroupWeight[MotionFeature::GroupCount] = {}; // the search's feature weights (MotionSearchParams' defaults, or MmTune's)
-    MmPlayerDebug::Snapshot* m_Debug = nullptr;
 };
 
-// What the player's motion matching did this frame, for the Inspector and --npc-test mmplayer (like BodyDebug).
-namespace MmPlayerDebug {
-struct Snapshot {
-    bool Valid = false;
-    std::uint32_t Frame = 0;
-    std::string Clip;
-    std::uint8_t Flags = 0, Gait = 0;
-    int DesiredGait = -1;
-    int DesiredStyle = -1, Style = 0; // the style asked for (-1: none, standing still) and the matched frame's
-    bool Crouch = false, Sprint = false, Airborne = false, Locked = false, Still = false, Turning = false;
-    bool Searched = false, Jumped = false;
-    int Searches = 0, Jumps = 0, ForcedByInput = 0, ForcedByEnd = 0;
-    std::array<int, MotionMatcher::CauseCount> SearchesBy{}, JumpsBy{}; // MotionMatcher's, by cause (since Start)
-    bool Idle = false;   // MotionMatcher::Idle this update
-    int IdleRefits = 0;  // idle searches because the continuation stopped fitting (since Start)
-    int ForcedByExcluded = 0; // searches forced because the playing frame ran into an excluded one (since Start)
-    int RelaxedAvoid = 0, RelaxedRunway = 0, RelaxedStyle = 0, SearchFailed = 0; // MotionMatcher's relaxed searches (since Start)
-    int IdleGestureCuts = -1; // SharedMotionDatabase::IdleGestureCuts
-    float LastCost = 0.0f, PlayingCost = 0.0f; // the last search: the winner's cost, the playing frame's (-1: it didn't pass)
-    double SearchMsAvg = 0.0, SearchMsMax = 0.0;
-    float PlayRate = 1.0f, AnimSpeed = 0.0f, CapsuleSpeed = 0.0f;
-    float Yaw = 0.0f, DesiredYaw = 0.0f, YawRate = 0.0f, TurnInPlaceRate = 0.0f;
-    float SimYaw = 0.0f;       // the simulation facing (radians)
-    float FacingOffset = 0.0f; // the character facing off the simulation's (radians, wrapped)
-    float ClipTurn = 0.0f;     // the matched clip's own root turn this update (radians)
-    float TrajErr = 0.0f;   // the last search: the matched frame's root at +1 s off the wanted one (m)
-    float PoseStepDeg = 0.0f; // the worst stream bone's turn between this output pose and the last, per 60 Hz frame (deg) ...
-    std::string PoseStepBone; // ... and which bone
-    float Query[27] = {}, Matched[27] = {}; // the last search's raw query and the matched frame's raw features
-    float MatchedTravel = 0.0f, MatchedTravelDeg = 0.0f; // the matched frame's root 1 s on: how far, and how far off ahead (deg)
-    float MatchedAccel = 0.0f; // the matched frame's root acceleration over +-0.5 s in its take (m/s^2): cruising, or a dash's rise / brake
-    float RootOffset = 0.0f; // the drawn body's root off the capsule's feet (m, horizontal): the clamp keeps it 0
-    std::vector<float> Lines; // FirstPersonBodyMotion::Lines() (the mmplayer scenario draws them)
-};
-Snapshot& Info();
-// Whether the player's body fills Info() (FirstPersonBody::Start): only something that reads it asks (the npc tests). Filled
-// every frame it cost the clip name, a copy of the drawn lines and the pose, and three feature arrays, read by nothing in Play.
-bool& Wanted();
-} // namespace MmPlayerDebug

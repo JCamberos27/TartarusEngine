@@ -2,24 +2,9 @@
 
 namespace PhysicsWorld {
 namespace {
-// ScopedQueryPolicy's stack (see the header). Empty = the default: skip the Player, hit NPCs.
-struct QueryPolicy { std::uint32_t ignoreEntity = 0xFFFFFFFFu; bool hitPlayer = false; bool hitCharacters = true; };
-thread_local std::vector<QueryPolicy> t_QueryPolicy;
-
-// Whether the active policy drops `actor` from a query. `solidOnly`: the query is after the solid
-// world, so characters never count.
-bool PolicyRejects(const PxRigidActor* actor, bool solidOnly = false) {
-    if (!actor || !g_State) return false;
-    const QueryPolicy p = t_QueryPolicy.empty() ? QueryPolicy{} : t_QueryPolicy.back();
-    if (actor == PlayerActor()) return !p.hitPlayer || solidOnly;
-    if (p.ignoreEntity != 0xFFFFFFFFu && UserDataToEntity(actor->userData) == p.ignoreEntity) return true;
-    if ((solidOnly || !p.hitCharacters) && g_State->npcActors.count(actor)) return true;
-    // Hitboxes answer the unscoped queries (the player's); a scoped one (an NPC's) and the solid ones use the capsule.
-    if (!g_State->hitboxActors.empty()) {
-        if (g_State->hitboxActors.count(actor)) return solidOnly || !t_QueryPolicy.empty();
-        if (t_QueryPolicy.empty() && !solidOnly && g_State->hitboxedCapsules.count(actor)) return true;
-    }
-    return false;
+// Whether a query drops `actor`: the Player's own capsule never answers a scene query.
+bool PolicyRejects(const PxRigidActor* actor) {
+    return actor && g_State && actor == PlayerActor();
 }
 
 // Drop the Player capsule from scene queries — a "from the player" ray/sweep almost never
@@ -65,7 +50,7 @@ bool Raycast(const float origin[3], const float dir[3], float maxDistance, Rayca
     if (len < 1e-8f || maxDistance <= 0.0f) return false;
     d *= (1.0f / len);
 
-    ExcludeActorFilter filter; // the Player is skipped through PolicyRejects (unless a policy says otherwise)
+    ExcludeActorFilter filter; // the Player is skipped through PolicyRejects
     PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER);
     PxRaycastBuffer buf;
 
@@ -98,7 +83,7 @@ bool SphereCast(const float origin[3], const float dir[3], float radius, float m
     if (len < 1e-8f) return false;
     d *= (1.0f / len);
 
-    ExcludeActorFilter filter; // the Player is skipped through PolicyRejects (unless a policy says otherwise)
+    ExcludeActorFilter filter; // the Player is skipped through PolicyRejects
     PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER);
     PxSweepBuffer buf;
     const PxTransform pose(PxVec3(origin[0], origin[1], origin[2]));
@@ -172,13 +157,11 @@ struct LayerQueryFilter : PxQueryFilterCallback {
     bool skipStartInside = false; // ignore a shape the ray starts inside (PhysX reports it at distance 0, normal -dir)
     PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor,
                                    PxHitFlags&) override {
-        if (PolicyRejects(actor, skipSimulated)) return PxQueryHitType::eNONE;
+        if (PolicyRejects(actor)) return PxQueryHitType::eNONE;
         if (skipSimulated && actor) {
             if (const PxRigidDynamic* dyn = actor->is<PxRigidDynamic>();
                 dyn && !(dyn->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC))
                 return PxQueryHitType::eNONE;
-            if (actor->is<PxArticulationLink>()) return PxQueryHitType::eNONE; // a ragdoll's part
-            if (shape && BodyPartKindOf(shape->userData) == kBodyPartRagdoll) return PxQueryHitType::eNONE; // a frozen one's
         }
         if (shape) {
             if (!triggers && (shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)) return PxQueryHitType::eNONE;
@@ -195,7 +178,7 @@ struct LayerQueryFilter : PxQueryFilterCallback {
 };
 
 LayerQueryFilter MakeFilter(const QueryFilter& f, bool touchMode = false) {
-    LayerQueryFilter lf; // the Player / self / characters are dropped by PolicyRejects
+    LayerQueryFilter lf; // the Player is dropped by PolicyRejects
     lf.mask = f.LayerMask;
     lf.triggers = f.HitTriggers != 0;
     lf.touchMode = touchMode;
@@ -391,13 +374,6 @@ int OverlapBox(const float center[3], const float halfExtents[3], const float ro
                            f, out, maxEntities);
 }
 
-
-ScopedQueryPolicy::ScopedQueryPolicy(unsigned ignoreEntity, bool hitPlayer, bool hitCharacters) {
-    t_QueryPolicy.push_back(QueryPolicy{ignoreEntity, hitPlayer, hitCharacters});
-}
-ScopedQueryPolicy::~ScopedQueryPolicy() {
-    if (!t_QueryPolicy.empty()) t_QueryPolicy.pop_back();
-}
 } // namespace PhysicsWorld
 
 namespace PhysicsWorld {

@@ -2,7 +2,6 @@
 
 #include "AnimRecorder.h"
 #include "Camera.h"
-#include "FirstPersonJankMeter.h"
 #include "IK.h"
 #include "MotionMatching/MotionMatcher.h"
 #include "PoseRing.h"
@@ -97,25 +96,6 @@ public:
     bool ThirdPerson() const { return m_Cam != CamMode::FirstPerson && m_HaveBody; }
     // The overlay over the Game view's image rect (ImGui foreground), while on.
     void Draw(ImVec2 min, ImVec2 max) const;
-    // Ctrl+F10: the recording, the input with it, saved to MomentsDir() as MomentFileName(now) (AnimMoment.h) for a session
-    // to replay (--npc-test animreplay). `path` gets the file; false with `error` set when nothing was recorded (the
-    // overlay and Always Record off) or the file couldn't be written.
-    bool SaveMoment(const std::string& scene, const std::string& build, std::string& path, std::string& error) const;
-
-    // --- The playback (--npc-test animreplay, a saved moment with poses) ----------------------------------------------------
-    // This frame, once captured, the body shows the saved pose `pose` (PoseRing::Save's bytes; null or empty: none) and the
-    // cameras follow `recorded` - what was seen, not simulated. Both must outlive the frame (the replay's moment holds them).
-    void SetPlayback(const std::vector<unsigned char>* pose, const Frame* recorded);
-    // After Capture (PlayFrame): puts this frame's pose on the body (by place in the body's list of entities), then checks
-    // it - the foot bones against the ones the recording read.
-    void Playback(World& world, const FirstPersonBody& body);
-    struct PlaybackStats {
-        int Shown = 0, NoPose = 0, Failed = 0;
-        int FeetChecked = 0;  // foot bones compared (two a shown frame)
-        float FootErr = 0.0f; // m: the worst foot bone off the recording's
-        std::string Error;    // the first frame that couldn't go on
-    };
-    const PlaybackStats& Played() const { return m_Played; }
 
     // --- The rewind (paused Play, the overlay on) -------------------------------------------------------------------------
     // What the keys and the mouse did this frame (App fills it before the frame's simulation).
@@ -142,12 +122,8 @@ public:
     bool CursorHasPose() const;
 
     const Recorder& Rec() const { return m_Rec; }
-    // The body's foot lock as it stood after recorded frame `i` (0 = oldest; a saved moment's replay starts from it).
-    const IK::FootLock& LockAt(std::size_t i) const { return m_Locks[m_Rec.SlotOf(i)]; }
     // The take's name (empty: no database or out of range).
     std::string ClipName(int clip) const;
-    // The motion database the recording's clip indices are into: its frames and takes (false: none seen yet).
-    bool DbShape(std::uint32_t& frames, std::uint32_t& clips) const;
 
 private:
     void CaptureFrame(const World& world, const FirstPersonBody& body, const FirstPersonPresentation& presentation,
@@ -155,13 +131,6 @@ private:
     void DrawOverlay(ImVec2 min, ImVec2 max) const;
     void StepCursor(long frames);
     Recorder m_Rec;
-    std::vector<IK::FootLock> m_Locks; // the body's foot lock with each frame, in m_Rec's slots (LockAt)
-    // The playback.
-    const std::vector<unsigned char>* m_PlayPose = nullptr;
-    const Frame* m_PlayFrame = nullptr;   // set for this frame (SetPlayback)
-    const Frame* m_PlayedFrame = nullptr; // played this frame (View's first-person eye)
-    PoseRing m_PlayRing;                  // (ApplySaved's scratch and caches)
-    PlaybackStats m_Played;
     PoseRing m_Poses;                 // the body as drawn, in step with m_Rec (empty frames while the overlay was off)
     PoseRing m_Live;                   // the body as it stood when the rewind first put a recorded pose on (put back after)
     std::vector<entt::entity> m_Placed; // the entities the pose ring records (as of the last capture)
@@ -192,8 +161,6 @@ private:
     std::array<int, MotionMatcher::CauseCount> m_PrevSearchesBy{};
     int m_PrevSearches = -1;
     const MotionDatabase* m_Db = nullptr;
-    FirstPersonJankMeter m_Jank;
-    std::size_t m_JankSeen = 0;
     IK::FootSlideMeter m_Slide;
 };
 

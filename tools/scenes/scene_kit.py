@@ -206,11 +206,11 @@ class Scene:
 
     # --- the player ------------------------------------------------------------------------------------------------
     def copy_player(self, arena, pos, yaw=0.0, controller=None):
-        """Arena's player at pos: its spawn (First Person Controller, `controller` keys overriding Arena's), body and
+        """A source scene's player at pos: its spawn (First Person Controller, `controller` keys overriding the source's), body and
         the body's Torso / Head / Arms pieces. Returns the body's id, for the caller's outfit_piece()s."""
-        spawn = first((e for e in arena['empties'] if 'First Person Controller' in e), "Arena's player spawn")
+        spawn = first((e for e in arena['empties'] if 'First Person Controller' in e), "the source's player spawn")
         body = first((e for e in arena['empties'] if e.get('parentId') == spawn['id'] and 'First Person Body' in e),
-                     "Arena's player body")
+                     "the source's player body")
         ctrl = {k: v for k, v in spawn.items() if k[0].isupper()}
         ctrl['First Person Controller'] = {**ctrl['First Person Controller'], **(controller or {})}
         sid = self.empty('Player Spawn', -1, pos, yaw=yaw, **ctrl)

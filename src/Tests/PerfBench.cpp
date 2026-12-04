@@ -464,19 +464,6 @@ void PerfBench::PrintScopeTable() {
     }
 }
 
-void PerfBench::ReportCombat(const std::string& sceneFile, int draws, int tris, int width, int height) {
-    std::printf("[PerfBench] %s (combat)  frames=%d  avg=%.3f ms (%.1f fps)  worst=%.3f ms  draws=%d tris=%d  window=%dx%d\n",
-                sceneFile.c_str(), m_Frame.N,
-                m_Frame.Sum / m_Frame.N, m_Frame.Sum > 0.0 ? 1000.0 * m_Frame.N / m_Frame.Sum : 0.0,
-                m_Frame.Max, draws, tris, width, height);
-    ReportHitches(sceneFile, "combat");
-    PrintScopeTable();
-    ReportHalves(sceneFile, "combat");
-    m_G0.Report(sceneFile, "combat");
-    std::fflush(stdout);
-    m_Cpu.clear(); m_Gpu.clear(); m_Frame = {}; m_Skin = {};
-}
-
 void PerfBench::ReportPhase(const std::string& sceneFile, const char* mode, int draws, int tris, int width, int height,
                             bool perfSample) {
     std::printf("[PerfBench] %s (%s)  frames=%d  avg=%.3f ms (%.1f fps)  worst=%.3f ms  draws=%d tris=%d  window=%dx%d\n",

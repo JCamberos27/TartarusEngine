@@ -128,14 +128,6 @@ struct FirstPersonControllerComponent {
     glm::vec3 ViewModelRotation{};
     float ViewModelScale = 1.0f;
     float ViewModelFov = 60.0f;
-    // The player's health (Combat/PlayerVitals.h): enemies' rounds take it, it comes back
-    // RegenRate per second after RegenDelay seconds unhurt, and at 0 the player dies and respawns
-    // here RespawnDelay seconds later, untouchable for SpawnProtection seconds.
-    float MaxHealth = 100.0f;
-    float RegenDelay = 5.0f;
-    float RegenRate = 30.0f;
-    float RespawnDelay = 3.0f;
-    float SpawnProtection = 2.0f;
 };
 
 // True first person (FirstPersonBody.h): the player's own full body, drawn in the world under the
@@ -340,22 +332,6 @@ struct FirstPersonBodyComponent {
     // --- Arm IK (Player body: elbow tracking and clearance) ---
     float ElbowEase = 0.06f; // Elbow Ease
     float ElbowMaxRate = 540.0f; // Elbow Max Rate (degrees/s)
-    // --- NPC body tuning (copied to NPC soldiers from the scene's player body) ---
-    // NPC body heading and turns
-    float NpcTurnThreshold = glm::degrees(1.15f); // NPC Turn Threshold (degrees; ~66 deg body can lag before turning on the spot)
-    float NpcFaceEase = 0.09f; // NPC Face Ease (seconds; heading easing while moving)
-    // NPC spine and body aim
-    // NPC head look
-    float NpcHeadMaxYaw = glm::degrees(1.2f); // NPC Head Max Yaw (degrees; ~70 deg head turns past chest)
-    float NpcHeadMaxPitch = glm::degrees(0.6f); // NPC Head Max Pitch (degrees; ~35 deg nod up/down)
-    // NPC foot IK
-    float NpcFootIKMaxDrop = 0.35f; // NPC Foot IK Max Drop (metres)
-    float NpcFootIKMaxRaise = 0.35f; // NPC Foot IK Max Raise (metres)
-    float NpcFootIKPelvisRaise = 0.08f; // NPC Foot IK Pelvis Raise (metres; pelvis height adjustment)
-    float NpcFootIKTiltMax = glm::degrees(0.5f); // NPC Foot IK Tilt Max (degrees; max foot angle to ground normal)
-    float NpcFootOffsetEase = 0.05f; // NPC Foot Offset Ease (seconds; vertical foot adjustment easing)
-    float NpcFootNormalEase = 0.08f; // NPC Foot Normal Ease (seconds; ground normal easing)
-    float NpcFootIKFade = 0.15f; // NPC Foot IK Fade (seconds; foot IK enable/disable easing)
 };
 
 // A character dressed from a wardrobe (docs/CHARACTER_OUTFITS.md): put it on the body's root. Its children

@@ -529,7 +529,7 @@ void DrawOutfitFooter(OutfitCtx& c) {
         return c.reg.all_of<AnimatorControllerComponent>(kv.second);
     });
     if (!animated)
-        ImGui::TextDisabled(ICON_FA_CIRCLE_INFO "  No piece has an Animator Controller: only motion matching (the player's body, the dummies) animates it.");
+        ImGui::TextDisabled(ICON_FA_CIRCLE_INFO "  No piece has an Animator Controller: only motion matching (the player's body) animates it.");
 }
 
 } // namespace

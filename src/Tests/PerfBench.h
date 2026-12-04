@@ -14,8 +14,7 @@
 #include <vector>
 
 // --perf-bench's measuring: every frame's time and the profiler's CPU / GPU scopes over a phase, the worst frames (with
-// what each spent its time on), and the two reports (a scene's edit / play / play-max phase, and the --npc-test combat
-// bench). Driven from SmokeHarness; the control flow around it (Play toggles, phase boundaries) stays with the caller.
+// what each spent its time on), and a scene's edit / play / play-max phase report. Driven from SmokeHarness; the control flow around it (Play toggles, phase boundaries) stays with the caller.
 // Each worst frame lists its top CPU scopes, its top GPU scopes (attached once they're read back, a few frames late)
 // and what loaded during it (Core/FrameLoads.h). TARTARUS_PERF_CSV also appends the hitch report to a CSV file.
 class PerfBench {
@@ -46,8 +45,6 @@ public:
     // Frames sampled since the last report.
     int Samples() const { return m_Frame.N; }
 
-    // The combat bench's one report (frames, hitches, then the CPU / GPU table), then clears the phase.
-    void ReportCombat(const std::string& sceneFile, int draws, int tris, int width, int height);
     // A phase's report: the summary line, textures, the CPU / GPU table, hitches, then (perfSample) the sampling report,
     // then clears the phase. `mode` is "edit", "play" or "play-max".
     void ReportPhase(const std::string& sceneFile, const char* mode, int draws, int tris, int width, int height, bool perfSample);

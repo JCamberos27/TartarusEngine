@@ -345,16 +345,6 @@ void RegisterCharacterComponents() {
               "Independent of the world camera's FOV: this changes how the held weapon is framed,\n"
               "never the scene behind it. Narrower than the world FOV by default, which is what\n"
               "keeps the weapon reading as held instead of stretched.", 20.0f, 150.0f },
-            { "Max Health", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MaxHealth), 1.0f,
-              "The player's health. Enemy rounds take it; at 0 the player dies and respawns here.", 1.0f, 100000.0f },
-            { "Regen Delay", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, RegenDelay), 0.05f,
-              "Seconds without being hit before health starts coming back.", 0.0f, 120.0f },
-            { "Regen Rate", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, RegenRate), 0.5f,
-              "Health per second coming back after Regen Delay. 0 = no regeneration.", 0.0f, 10000.0f },
-            { "Respawn Delay", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, RespawnDelay), 0.05f,
-              "Seconds from death to respawning here.", 0.0f, 60.0f },
-            { "Spawn Protection", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, SpawnProtection), 0.05f,
-              "Seconds after a respawn when nothing can hurt the player.", 0.0f, 60.0f },
         },
     });
 
@@ -661,39 +651,6 @@ void RegisterCharacterComponents() {
         m.Fields.push_back({ "Elbow Max Rate", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, ElbowMaxRate), 10.0f,
               "The fastest (degrees per second) a player-body elbow may swing toward its target.", 30.0f, 3600.0f });
         m.Fields.back().Group = "Arms";
-        m.Fields.push_back({ "NPC Turn Threshold", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcTurnThreshold), 1.0f,
-              "NPCs: a still body this many degrees off its aim turns on the spot. NPCs copy this from the scene's player body when Play starts.", 0.0f, 180.0f });
-        m.Fields.back().Group = "NPC Body";
-        m.Fields.push_back({ "NPC Face Ease", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFaceEase), 0.005f,
-              "NPCs: seconds the body heading takes to ease toward the movement direction while walking.", 0.005f, 1.0f });
-        m.Fields.back().Group = "NPC Body";
-        m.Fields.push_back({ "NPC Head Max Yaw", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcHeadMaxYaw), 1.0f,
-              "NPCs: the most (degrees) the head turns left or right past the chest to look at a target.", 0.0f, 120.0f });
-        m.Fields.back().Group = "NPC Head";
-        m.Fields.push_back({ "NPC Head Max Pitch", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcHeadMaxPitch), 1.0f,
-              "NPCs: the most (degrees) the head nods up or down to look at a target.", 0.0f, 90.0f });
-        m.Fields.back().Group = "NPC Head";
-        m.Fields.push_back({ "NPC Foot IK Max Drop", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootIKMaxDrop), 0.01f,
-              "NPCs: the most (metres) the pelvis drops to let the lower foot reach the ground.", 0.0f, 1.0f });
-        m.Fields.back().Group = "NPC Foot IK";
-        m.Fields.push_back({ "NPC Foot IK Max Raise", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootIKMaxRaise), 0.01f,
-              "NPCs: the most (metres) a foot is lifted to meet higher ground.", 0.0f, 1.0f });
-        m.Fields.back().Group = "NPC Foot IK";
-        m.Fields.push_back({ "NPC Foot IK Pelvis Raise", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootIKPelvisRaise), 0.005f,
-              "NPCs: the most (metres) the pelvis may rise when both feet are on higher ground.", 0.0f, 0.5f });
-        m.Fields.back().Group = "NPC Foot IK";
-        m.Fields.push_back({ "NPC Foot IK Tilt Max", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootIKTiltMax), 1.0f,
-              "NPCs: the most (degrees) a planted foot tilts to lie on a slope.", 0.0f, 60.0f });
-        m.Fields.back().Group = "NPC Foot IK";
-        m.Fields.push_back({ "NPC Foot Offset Ease", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootOffsetEase), 0.005f,
-              "NPCs: seconds the ground height under each foot takes to follow the ray.", 0.005f, 1.0f });
-        m.Fields.back().Group = "NPC Foot IK";
-        m.Fields.push_back({ "NPC Foot Normal Ease", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootNormalEase), 0.005f,
-              "NPCs: seconds the ground's slope under each foot takes to follow the ray.", 0.005f, 1.0f });
-        m.Fields.back().Group = "NPC Foot IK";
-        m.Fields.push_back({ "NPC Foot IK Fade", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, NpcFootIKFade), 0.005f,
-              "NPCs: seconds foot IK takes to fade in and out.", 0.005f, 1.0f });
-        m.Fields.back().Group = "NPC Foot IK";
         m.Fields.push_back({ "Grip Inset", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonBodyComponent, GripInset), 0.001f,
               "Metres each hand moves toward its palm while holding a gun: for a body with no flesh on its hands (a skeleton),\n"
               "whose bones sit short of where the rig's skinned palm meets the gun. 0 for a skinned body.", 0.0f, 0.05f });

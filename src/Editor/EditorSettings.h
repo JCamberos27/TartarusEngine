@@ -271,7 +271,7 @@ struct EditorSettings {
     float    PhysicsSimTimeScale   = 1.0f;
     bool     PlayDebugOverlay      = false;  // F6 Physics: draw the collider wireframes + debug channels
     // The F-row's cycling states (FKeyRow.h), kept across Play and restarts.
-    int      FRowOverlay           = 0;      // F6: 0 Off, 1 Physics, 2 AI, 3 Nav, 4 Hitboxes
+    int      FRowOverlay           = 0;      // F6: 0 Off, 1 Physics
     int      FRowLightDebug        = 0;      // F5 light views: 0 Off, 1 Lighting, 2 Albedo, 3 Roughness/Metal, 4 Light complexity, 5 GI only
     bool     PostFxOff             = false;  // no post chain, fog or AO (fkey.postFx, no default key)
     // The animation debug overlay over the Game view in Play (F10, AnimDebug::Session) and its camera (Shift+F10: 0 first

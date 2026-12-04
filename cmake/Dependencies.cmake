@@ -131,14 +131,3 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(meshoptimizer)
 
-# --- Recast & Detour (navigation meshes, pathfinding and crowd steering for the enemy AI) ---
-# Source only, like meshoptimizer: the engine compiles Recast (navmesh building), Detour (queries)
-# and DetourCrowd (local avoidance) itself rather than building the library targets, whose install
-# rules would land in the package.
-FetchContent_Declare(
-  recastnavigation
-  GIT_REPOSITORY https://github.com/recastnavigation/recastnavigation.git
-  GIT_TAG v1.6.0
-  SOURCE_SUBDIR tartarus-no-cmake # source only: MakeAvailable fetches it without add_subdirectory
-)
-FetchContent_MakeAvailable(recastnavigation)
