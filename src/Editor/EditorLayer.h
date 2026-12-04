@@ -2,7 +2,6 @@
 #include "UndoDeltaChain.h" // UndoEntry::Delta
 #include "UndoInPlace.h" // UndoEntry::Step
 #include "EditorFileHistory.h"
-#include "AnimatorController.h"
 #include "KeepAfterPlay.h" // m_PlayKeep
 #include <filesystem>
 #include <imgui.h> // ImGuiID, ImVec2
@@ -38,7 +37,6 @@
 #include <optional>
 
 struct GLFWwindow;
-struct RootMotionOptions;
 class World;
 class Camera;
 class AssetLibrary;
@@ -65,7 +63,7 @@ enum class ReflectAssetKind; // ComponentReflection.h
 struct ReflectField;        // ComponentReflection.h
 
 struct AssetGridCell {
-    enum class Kind { Folder, Model, Texture, Material, Scene, Prefab, Shader, Animator, Weapon, Hdri, Script, Recoil, CameraShake, Decal } kind;
+    enum class Kind { Folder, Model, Texture, Material, Scene, Prefab, Shader, Hdri, Script, Decal } kind;
     std::string key;
     std::string display;
     std::shared_ptr<Model> model;
@@ -89,8 +87,6 @@ struct AssetGridCell {
 // entities, manipulate them with viewport gizmos. Toggle with F1; gameplay pauses
 // while the editor is open.
 
-struct AnimatorWindowState; // the Animator window's state (EditorLayer_Animator*.cpp)
-
 
 class EditorLayer {
     friend struct EditorHistoryTestAccess;
@@ -104,7 +100,6 @@ class EditorLayer {
     friend struct EditorSmokeAccess_Prefabs;
     friend struct EditorSmokeAccess_SaveLoad;
     friend struct EditorSmokeAccess_Assets;
-    friend struct EditorSmokeAccess_Animator;
     friend struct EditorSmokeAccess_HotReload;
     friend struct EditorSmokeAccess_Settings;
     friend struct EditorSmokeAccess_Scenes;
@@ -157,13 +152,10 @@ public:
     // aim. No-op on an empty scene. Called once on startup so the editor doesn't open staring
     // at empty space next to the geometry (audit #87).
     void FrameSceneBounds(World& world, Camera& editorCamera);
-    // A scene with a First Person Body: put the camera in front of it, a couple of metres off, looking
-    // at it, so its outfit is in view. False (camera untouched) when the scene has none.
-    static bool FrameFirstPersonBody(World& world, Camera& editorCamera);
     void FrameOpenedScene(World& world, const std::string& path);
     // The Scene camera per scene (EditorSettings::SceneCameras). PlaceSceneCamera puts `cam` where
-    // `path` was last left; with no saved pose: behind the Player Spawn, else in front of a First
-    // Person Body, else pulled back to fit the scene. Snaps (no glide). RememberSceneCamera stores
+    // `path` was last left; with no saved pose: behind the Player Spawn, else pulled back to fit
+    // the scene. Snaps (no glide). RememberSceneCamera stores
     // `cam` for `path`. Both do nothing saved/restored while SetDeterministicSceneCamera is on
     // (smoke / screenshot runs always take the fallback chain). It also keeps the real OS cursor
     // out of the hover pre-highlight (UpdateHoverPick).
@@ -265,7 +257,6 @@ public:
     // --editor-shot: draw every Inspector component open, so a capture shows their contents.
     void SetExpandAllComponents(bool on) { m_ExpandAllComponents = on; }
     void SetShowLighting(bool on) { m_ShowLighting = on; }
-    void SetShowAnimator(bool on) { m_ShowAnimator = on; }
     void CloseSettingsWindow() { m_ShowPreferences = false; }
     // Settings at a given category: `project` picks the THIS PROJECT group.
     void OpenSettingsCategory(bool project, int index) {
@@ -665,12 +656,6 @@ public:
         m_PrefabRefreshQueue.push_back(path);
         if (joinUndo && m_GlobalUndoActive && !m_GlobalUndoApplying) m_PrefabRefreshJoinsUndo = true;
     }
-    // #15 - call right before OutfitSystem::UpdatePending when OutfitSystem::LandingDue: the landing makes
-    // the next frame take the whole scene as the undo baseline (RebaseAfterOutfitChanges), so a scene
-    // change made since the last baseline without an undo step is journaled first, as "Unrecorded
-    // Change". Only a change outside the outfits (SceneSerializer::SameSceneContentApartFromOutfits):
-    // their own pieces move on the frames after a landing (OutfitSystem::UpdateAttachments).
-    void JournalBeforeOutfitLanding(const World& world);
     void EnterPrefabMode(World& world, AssetLibrary& assets, const std::string& path);
     void ExitPrefabMode(World& world, AssetLibrary& assets, bool save = true);
     bool SavePrefabMode(World& world);
@@ -1298,7 +1283,7 @@ private:
         // .mat file is already saved.
         std::string AssetPath;
         std::string AssetJson;
-        // An edit to a non-scene file (an Animator Controller): popping it only rewrites the file,
+        // An edit to a non-scene file: popping it only rewrites the file,
         // and never reloads the scene - so it also works in Play, where the scene must not be touched.
         bool AssetOnly = false;
         std::vector<EditorFileHistory::State> Files;
@@ -1323,7 +1308,6 @@ private:
     // P-55c: SaveToString's text of the scene as Play started. Stop loads that scene back, so with the live
     // AssetLibrary half swapped in it is the baseline again: no full save of the scene the frame after Stop.
     std::string m_PrePlayBaseline;
-    unsigned m_OutfitLandedSeen = 0; // OutfitSystem::LandedGeneration() as of the last baseline (#15)
     unsigned m_ExternalSyncs = 0;    // SyncProjectChanges passes that applied outside-the-editor changes
     int m_ProjectSettingsHook = 0;   // AssetChangeHooks id: settings.json edited outside the editor reloads + re-applies physics
     int m_PrefabHook = 0;            // AssetChangeHooks id: an edited .prefab queues its placed instances' refresh
@@ -1346,11 +1330,9 @@ private:
     // changes) or set the history aside (Play, Prefab Mode): a change made before them would
     // otherwise end up in the new baseline, and the next Ctrl+Z would revert it unseen.
     void JournalUnrecordedChange(const World& world);
-    // Pushes the "Unrecorded Change" step from m_CurrentUndoScene to `currentJson` (both
-    // JournalUnrecordedChange and JournalBeforeOutfitLanding have found them to differ).
+    // Pushes the "Unrecorded Change" step from m_CurrentUndoScene to `currentJson` (JournalUnrecordedChange
+    // has found them to differ).
     bool PushUnrecordedChange(const World& world, const std::string& currentJson);
-    // Drops the baseline when an outfit change landed since it was taken (OutfitSystem::LandedGeneration).
-    void RebaseAfterOutfitChanges();
     void ReloadHistoryFiles(AssetLibrary& assets,const std::vector<EditorFileHistory::State>& files);
     void TrimUndoHistory(); // drops the oldest step past kMaxHistory (EditorLayer_Scene.cpp)
     void RefreshAfterHistoryFiles(const std::vector<EditorFileHistory::State>& files);
@@ -1398,7 +1380,7 @@ private:
     // the NEW one, not the pre-change snapshot every UndoEntry is supposed to hold.
     // #107 — records a .mat asset edit: `before` is the file's contents before the save that
     // just happened. Undo/Redo swap the file back and reload the material in place.
-    // `assetOnly`: the edit is to a non-scene file (an Animator Controller), see UndoEntry::AssetOnly.
+    // `assetOnly`: the edit is to a non-scene file, see UndoEntry::AssetOnly.
     void PushAssetUndo(const World& world, const std::string& matPath, std::string before, const std::string& label,
                        bool assetOnly = false);
     // Writes `json` to the .mat at `path` and reloads the library's MaterialAsset in place, so
@@ -1575,8 +1557,6 @@ private:
     void EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, const std::string& key);
     void SelectSceneReferences(World& world, const AssetGridCell& cell);
     void DrawAssetGridCreateMenu(World& world, AssetLibrary& assets);
-    void SelectCreatedAssetFile(const std::string& path);
-    void DrawWeaponWizardPopup();
     // Whether the Asset Browser's list and folder summaries are reused between frames during Play (above, and
     // RebuildFolderSummariesIfNeeded). TARTARUS_NO_UI_THROTTLE=1 turns it off for A/B benches.
     static bool PlayUiThrottle();
@@ -1686,7 +1666,6 @@ private:
     std::uint64_t m_ModelPreviewKey = 0;
     unsigned int m_ModelPreviewHandle = 0;
     float m_ModelPreviewAge = 0.0f;
-    ModelPreviewRenderer m_OutfitPreview; // the Character Outfit editor's spinnable item preview
 
     // Asset Browser model thumbnails (#18 P18): each Model rendered once into its own small GL
     // texture and cached, so a folder of FBXs shows real previews instead of a generic cube
@@ -1764,9 +1743,6 @@ private:
     AssetDirListingCache m_ScenesListingCache;
     // Same idea for project/shaders/ — Phase 6 item 15's "browsable" Shaders folder.
     AssetDirListingCache m_ShadersListingCache;
-    // Animator Controllers (.controller) and weapon definitions (.fpsanim) anywhere under the
-    // project, cached for the weapon Inspector's asset pickers.
-    AssetDirListingCache m_AnimationListingCache;
     float m_AssetListingRefreshTimer = 0.0f;   // ticks up in DrawAssetBrowser; see kAssetListingRefreshInterval
     bool m_AssetBrowserFocusedLastFrame = false; // edge-detects m_AssetBrowserFocused for "just gained focus"
     void RefreshScenesListingIfNeeded();
@@ -1777,13 +1753,11 @@ private:
     unsigned m_LibraryIndexGen = 0; // bumped on each m_LibraryIndex.Load: a scan grouped by older rules is regrouped
     size_t m_LibraryViewKey = (size_t)-1;
     void RefreshShadersListingIfNeeded();
-    void RefreshAnimationListingIfNeeded();
     void InvalidateScenesListing() { m_ScenesListingCache.valid = false; }
     void InvalidateShadersListing() { m_ShadersListingCache.valid = false; }
-    void InvalidateAnimationListing() { m_AnimationListingCache.valid = false; }
     // Every model / texture / material / sound / prefab file under the project, so the grid lists
     // the ones nothing has loaded yet (like Unity's Project window) - without loading them - plus
-    // the files that are never library entries (Animator Controllers, weapon definitions, HDRIs,
+    // the files that are never library entries (HDRIs,
     // scripts), which the grid lists straight from here, in their folder on disk. Rescanned
     // on a worker thread (~0.5 s for a few thousand files) only when invalidated: asset files or
     // folders changing on disk (SyncProjectChanges), Refresh, a rename. The last scan stays listed
@@ -1851,7 +1825,6 @@ private:
     // An unloaded tile the user is acting on (click, drag, right-click): load it into the library
     // so the rest of the cell code sees a normal asset. False if it failed to load.
     bool LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell);
-    bool m_OpenWeaponWizard = false; // the Asset Browser's "Create First-Person Weapon" was chosen
 public:
     // #236 G — Refresh / Reimport All (Ctrl+R): bust every Asset Browser cache so the next frame
     // re-scans the scenes/ and screenshots/ folders and re-renders thumbnails from disk.
@@ -2202,41 +2175,14 @@ private:
     // per reflected section at each phase: Top (before the generic field widgets) and Bottom
     // (after them). A no-op for components with nothing extra.
     enum class ReflectExtraPhase { Top, Bottom };
-    // #175 Part B - Animator Controller component: picker, live parameters, controller editor
-    // (EditorLayer_Animator.cpp). The working copy is re-read when the file changes on disk.
-    void DrawAnimatorControllerExtra(World& world, entt::entity entity);
-    // The Root Motion group's extras on an Animation / Animator Controller component: the root
-    // bone picker, what was found, warnings, and the live motion while playing.
-    void DrawRootMotionExtra(World& world, entt::entity entity, RootMotionOptions& opts, Model* model);
-public:
-    // Animator v2 - the node-graph Animator window (EditorLayer_Animator.cpp): layers, parameters,
-    // a pan/zoom state graph and the selection's properties, with its own undo and live Play view.
-    // `entity` (optional) supplies the rig whose clips the pickers offer and whose state is shown live.
-    void OpenAnimatorWindow(const std::string& controllerRel, entt::entity entity = entt::null);
 private:
-    void DrawAnimatorWindow(World& world);
-    void DrawRecoilAssetEditor(const std::string& path);
-    void DrawCameraShakeAssetEditor(const std::string& path);
-    // Inspector panels for a selected .fpsanim (weapon definition) / .controller asset.
-    void DrawWeaponDefinitionEditor(const std::string& path);
-    void DrawControllerAssetInspector(const std::string& path);
-    bool m_ShowAnimator = false;
-    std::shared_ptr<AnimatorWindowState> m_AnimatorWin; // shared_ptr: the type is only complete in EditorLayer_Animator.cpp
     void DrawReflectedComponentExtra(const char* componentName, World& world, entt::entity entity,
                                      ReflectExtraPhase phase);
     // Its handlers, one per component (EditorLayer_Inspector.cpp's name -> handler table).
-    void DrawAnimatorComponentExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawParticleSystemExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
     void DrawRigidbodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawCharacterOutfitExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
     void DrawReflectionProbeExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawFirstPersonBodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawFirstPersonControllerExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawIKRigExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
     void DrawLightExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
     void DrawColliderExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    // The Character Outfit component's editor (EditorLayer_Outfit.cpp).
-    void DrawCharacterOutfitEditor(World& world, entt::entity root);
     // Multi-select counterpart: `sel` is every selected entity that has this component.
     void DrawReflectedComponentExtraMulti(const char* componentName, World& world,
                                           const std::vector<entt::entity>& sel, ReflectExtraPhase phase);
@@ -2394,7 +2340,7 @@ private:
 
     // Dropping an Asset Browser item onto an object (EditorLayer_AssetDrop.cpp): a material onto
     // the slot under the cursor, a texture as its albedo, a sound as its Audio Source (or a new
-    // one at `dropPosition` when `target` is null), an Animator Controller / weapon definition /
+    // one at `dropPosition` when `target` is null), a
     // script onto its component, an .hdr as the sky. `payloadType` is the ImGui drag type.
     // AssetDropHint is what it would do (""= nothing), for the hover text.
     std::string AssetDropHint(World& world, entt::entity target, const std::string& payloadType,

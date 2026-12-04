@@ -1,8 +1,7 @@
 #pragma once
 
-// The one hot-reload lifecycle both module hosts share (#172 / #187): HotReloadGameModule
-// (TartarusGame.dll) and HotReloadEditorModule (TartarusEditor.dll). Header-only because the two
-// hosts' API structs are unrelated types that merely agree on these members:
+// The hot-reload lifecycle of the module host (#172 / #187): HotReloadEditorModule (TartarusEditor.dll).
+// Header-only and generic over the host's API struct, which provides these members:
 //
 //     bool        (*OnLoad)(const void* state, std::size_t stateSize);  // may be null
 //     void        (*OnUnload)();                                        // may be null

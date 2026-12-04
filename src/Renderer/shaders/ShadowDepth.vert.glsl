@@ -8,10 +8,6 @@ layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aNormal; // the foliage wind's leaf flutter (FoliageWind.glsl), as the model VS
 layout (location = 2) in vec2 aUV;
 layout (location = 7) in vec4 aColor; // vertex colour (white when none): the foliage wind mask
-layout (location = 4) in ivec4 aBoneIDs;
-layout (location = 5) in vec4 aWeights;
-layout (location = 8) in ivec4 aBoneIDs2; // influences 5-8 (MAX_BONE_INFLUENCE 8)
-layout (location = 9) in vec4 aWeights2;
 uniform mat4 uModel;
 uniform mat4 uLightViewProj;
 // The camera depth pre-pass (SceneRenderer): uProj * (uView * world), the model VS's own expression, so both passes
@@ -30,13 +26,6 @@ uniform mat4 uCascadeViewProj[4];
 // to the texels its receivers can read. Needs GL_ARB_shader_viewport_layer_array; the engine sets it only then.
 uniform int uCascadeViewport;
 #include "FoliageWind.glsl"
-#include "SkinnedVertex.glsl"
-uniform int uUseSkinning;
-layout(std430, binding = 1) readonly buffer BoneBlock { mat4 uBones[]; }; // shared with the model VS (#104)
-#include "Skin.glsl" // SkinPalette
-// uUseSkinning 2: skinned once this frame already (Model::PreSkin, SkinnedVertex.glsl); only the position is read.
-layout(std430, binding = 26) readonly buffer SkinnedBlock { uint uSkinned[]; };
-uniform int uSkinBase;
 // Instanced draws (InstanceBatch.h): uInstanceLayers instances per caster (its cascades, 1 elsewhere), each caster's
 // transform at entry (uInstanceBase + gl_InstanceID / uInstanceLayers) * 2 of the per-frame buffer.
 uniform int uInstanced;
@@ -50,13 +39,6 @@ out vec2 vUV;
 out vec3 vWorldPos; // used by the local-light (spot/point) depth FS; the sun FS ignores it
 void main() {
     vec4 localPos = vec4(aPos, 1.0);
-    if (uUseSkinning == 2) {
-        uint s = uint(gl_VertexID - gl_BaseVertex + uSkinBase) * kSkinnedWords;
-        localPos = vec4(uintBitsToFloat(uSkinned[s]), uintBitsToFloat(uSkinned[s + 1u]), uintBitsToFloat(uSkinned[s + 2u]), 1.0);
-    } else if (uUseSkinning == 1) {
-        mat4 skinMat = SkinPalette();
-        localPos = skinMat * localPos;
-    }
     vUV = aUV;
     mat4 model = uModel;
     int layerOffset = gl_InstanceID;

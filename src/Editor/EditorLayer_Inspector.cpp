@@ -22,18 +22,12 @@
 #include "SceneSerializer.h"
 #include "AABB.h"
 #include "Log.h"
-#include "AnimationSystem.h" // Animation component clip references (#175)
-#include "IK.h"              // IK Rig bone validation
-#include "FirstPersonBodyContract.h" // First Person Body setup check
-#include "SetupChecksUI.h"
-#include "BodyDebugDraw.h"
 #include "EditorSettings.h"
 #include "EditorFileStat.h"   // cached exists / mtime for per-frame rows
 #include "EditorUIHelpers.h"
 #include "AssetImporterInspector.h"
 #include "ComponentRegistry.h"
 #include "ReflectAttributes.h" // vInspector attributes: EvaluateFieldState
-#include "ParticleSystem.h"
 #include <json.hpp>
 #include "Shortcuts.h" // vInspector hover keys
 #include <cstring>
@@ -165,32 +159,6 @@ bool InputTextString(const char* label, const char* hint, std::string& str) {
     };
     return ImGui::InputTextWithHint(label, hint, str.data(), str.capacity() + 1,
                                     ImGuiInputTextFlags_CallbackResize, cb, &str);
-}
-
-// Which files a ReflectField::AssetPath string may point at (extensions as the loaders read them:
-// AnimatorController .controller, FirstPersonAnimationSet .fpsanim, OutfitSystem .wardrobe).
-AssetPathPickerOptions AssetPathFieldOptions(const char* component, const char* field) {
-    static const char* const kController[] = {".controller", nullptr};
-    static const char* const kWeapon[]     = {".fpsanim", nullptr};
-    static const char* const kPrefab[]     = {".prefab", nullptr};
-    static const char* const kWardrobe[]   = {".wardrobe", nullptr};
-    AssetPathPickerOptions o;
-    auto is = [&](const char* c, const char* f) { return !std::strcmp(component, c) && !std::strcmp(field, f); };
-    if (is("Animator Controller", "Controller")) {
-        o.Extensions = kController; o.DragPayload = "ASSET_FILE_PATH"; o.DialogFilter = "Animator Controller\0*.controller\0All Files\0*.*\0";
-    } else if (is("First Person Controller", "Primary Weapon Prefab") || is("First Person Controller", "Secondary Weapon Prefab")) {
-        o.Extensions = kPrefab; o.DragPayload = "ASSET_PREFAB_PATH"; o.DialogFilter = "Weapon Prefab\0*.prefab\0All Files\0*.*\0";
-    } else if (!std::strcmp(component, "First Person Controller")) {
-        o.Extensions = kWeapon; o.DragPayload = "ASSET_FILE_PATH"; o.DialogFilter = "Weapon Animation Set\0*.fpsanim\0All Files\0*.*\0";
-    } else if (is("Character Outfit", "Wardrobe")) {
-        o.Extensions = kWardrobe; o.DragPayload = "ASSET_FILE_PATH"; o.DialogFilter = "Wardrobe\0*.wardrobe\0All Files\0*.*\0";
-    } else if (is("Outfit Piece", "Item")) {
-        o.Extensions = AssetExts::Models; o.DragPayload = "ASSET_MODEL_PATH";
-        o.DialogFilter = "Models\0*.fbx;*.gltf;*.glb;*.obj;*.dae\0All Files\0*.*\0";
-    } else { // Animation Clip (hidden here, its own dropdown) and any future animation-source field
-        o.Extensions = AssetExts::Animations; o.DragPayload = "ASSET_MODEL_PATH";
-    }
-    return o;
 }
 
 // Editable name field bound to a std::string, without depending on imgui_stdlib.h — copies
@@ -933,11 +901,6 @@ void EditorLayer::DrawShaderPreviewInspector(AssetLibrary& assets, const std::st
 // scene entity) is selected in the Asset Browser. Only textures and models have any settings to
 // show — assets/Audio/prefabs/scenes just get a name/path readout, matching Unity (not every asset
 // type has an importer with configurable options).
-namespace {
-// The model whose clip is playing in the Inspector preview (see DrawAssetImportInspector).
-std::weak_ptr<Model> s_PreviewPlaying;
-} // namespace
-
 void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, const std::string& key) {
     std::string ext = LowerExt(key);
     bool isTexture = (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp");
@@ -1033,16 +996,6 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
         auto model = assets.LoadModel(key);
         if (model) {
             ImGui::Text("%u triangles, %u vertices, %d mesh(es)", model->TriangleCount(), model->VertexCount(), model->MeshCount());
-            if (model->HasAnimations()) ImGui::Text("%d animation clip(s)", model->AnimationCount());
-
-            // A clip played from the list below animates this preview. Only one model plays at a
-            // time: selecting another asset stops the previous one, so its thumbnail and later
-            // previews start from the rest pose again.
-            if (auto prev = s_PreviewPlaying.lock(); prev && prev != model) {
-                prev->StopAnimation();
-                s_PreviewPlaying.reset();
-            }
-            if (model->IsPlayingAnimation()) model->UpdateAnimation(ImGui::GetIO().DeltaTime);
 
             float previewSize = 220.0f;
             ImVec2 previewDims(previewSize, previewSize);
@@ -1066,7 +1019,7 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
             }
             constexpr float kModelPreviewRefresh = 0.5f;
             m_ModelPreviewAge += ImGui::GetIO().DeltaTime;
-            if (!m_ModelPreviewHandle || previewKey != m_ModelPreviewKey || model->IsPlayingAnimation() ||
+            if (!m_ModelPreviewHandle || previewKey != m_ModelPreviewKey ||
                 m_ModelPreviewAge >= kModelPreviewRefresh) {
                 m_ModelPreviewHandle = m_ModelPreview.Render(*model, m_ModelPreviewYaw, m_ModelPreviewPitch,
                     m_ModelPreviewDistance, (int)previewDims.x * 2, (int)previewDims.y * 2, previewSlots);
@@ -1113,10 +1066,7 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
 
         ImGui::Spacing();
         EditorUIPrimitives::SectionHeader("Model Import Settings");
-        std::vector<std::pair<std::string, float>> clipList;
-        if (model)
-            for (int ci = 0; ci < model->OwnAnimationCount(); ++ci) clipList.push_back({model->AnimationName(ci), model->AnimationLength(ci)});
-        AssetImporterInspector::DrawModelSettings(m_PendingModelSettings, m_ImportSettingsDirty, &clipList);
+        AssetImporterInspector::DrawModelSettings(m_PendingModelSettings, m_ImportSettingsDirty);
         AssetImporterInspector::DrawApplyRevertFooter(m_ImportSettingsDirty,
             [&]() {
                 PushUndo(world, "Reimport Model");
@@ -1193,49 +1143,6 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
                              "(existing ones are kept) and use them on this model's placed objects.",
                              false, ImVec2(-1.0f, 0.0f)))
                 ExtractMaterialsFor(world, assets, key);
-        }
-
-        // Its animation clips: name and length, and (when there's a mesh to see) play / stop in
-        // the preview above. Clips attached from other files are listed too, marked as such.
-        if (model && model->HasAnimations()) {
-            ImGui::Spacing();
-            char clipsHeader[48];
-            std::snprintf(clipsHeader, sizeof(clipsHeader), "Animation Clips (%d)###animclips", model->AnimationCount());
-            if (EditorUIPrimitives::Foldout(clipsHeader, ImGuiTreeNodeFlags_DefaultOpen)) {
-                const bool canPreview = model->MeshCount() > 0;
-                if (!canPreview) HintText("Animation only - place it on a matching character to see it.");
-                if (ImGui::BeginTable("##animclipstbl", canPreview ? 3 : 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-                    ImGui::TableSetupColumn("Clip", ImGuiTableColumnFlags_WidthStretch, 0.7f);
-                    ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthStretch, 0.3f);
-                    if (canPreview) ImGui::TableSetupColumn("##play", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
-                    for (int c = 0; c < model->AnimationCount(); ++c) {
-                        ImGui::TableNextRow();
-                        ImGui::TableNextColumn();
-                        const std::string& clipName = model->AnimationName(c);
-                        ImGui::TextUnformatted(clipName.empty() ? "(unnamed)" : clipName.c_str());
-                        if (c >= model->OwnAnimationCount() && ImGui::IsItemHovered())
-                            EditorUI::SetTooltip("Attached from another file.");
-                        ImGui::TableNextColumn();
-                        ImGui::Text("%.2f s", model->AnimationLength(c));
-                        if (canPreview) {
-                            ImGui::TableNextColumn();
-                            ImGui::PushID(c);
-                            const bool playing = model->CurrentAnimation() == c;
-                            if (ActionButton(playing ? ICON_FA_STOP : ICON_FA_PLAY, playing ? "Stop" : "Play in the preview", playing)) {
-                                if (playing) {
-                                    model->StopAnimation();
-                                    s_PreviewPlaying.reset();
-                                } else {
-                                    model->PlayAnimation(c);
-                                    s_PreviewPlaying = model;
-                                }
-                            }
-                            ImGui::PopID();
-                        }
-                    }
-                    ImGui::EndTable();
-                }
-            }
         }
 
         // Sub-asset list (#236 G): the meshes this file imported to, with their geometry counts
@@ -2190,7 +2097,7 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             PrefabOverrideLabelMulti(world, sel, rc.Meta.Name, ReflectFieldKey(f), f.Name, f.Tooltip);
             // A file path is picked, never typed. One-shot edit like the AssetRef case below.
             if (f.AssetPath) {
-                AssetPathPickerOptions opt = AssetPathFieldOptions(rc.Meta.Name, f.Name);
+                AssetPathPickerOptions opt; // any file
                 opt.AllowNone = !mixed;
                 if (mixed) opt.NoneLabel = "(multiple values)"; // the preview text; no clear entry while mixed
                 opt.Owner = m_Window;
@@ -2765,14 +2672,6 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             ImGui::PushID(m_SelectedAssetKey.c_str());
             if (LowerExt(m_SelectedAssetKey) == ".mat")
                 DrawMaterialAssetEditor(world, assets, m_SelectedAssetKey);
-            else if (LowerExt(m_SelectedAssetKey) == ".fpsanim")
-                DrawWeaponDefinitionEditor(m_SelectedAssetKey);
-            else if (LowerExt(m_SelectedAssetKey) == ".recoil")
-                DrawRecoilAssetEditor(m_SelectedAssetKey);
-            else if (LowerExt(m_SelectedAssetKey) == ".camerashake")
-                DrawCameraShakeAssetEditor(m_SelectedAssetKey);
-            else if (LowerExt(m_SelectedAssetKey) == ".controller")
-                DrawControllerAssetInspector(m_SelectedAssetKey);
             else
                 DrawAssetImportInspector(world, assets, m_SelectedAssetKey);
             ImGui::PopID();
@@ -3159,20 +3058,6 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 PropertyLabel("Color", "Solid tint for this box's surface. Click the swatch\nfor the full color picker, or type a hex value.");
                 EditorUI::ColorEditLinear("##Color", &renderable->ModelRef->MeshMaterial(0).BaseColor.x, ImGuiColorEditFlags_DisplayHex);
                 if (ImGui::IsItemActivated()) PushUndo(world, "Edit Color");
-            }
-
-            if (renderable->ModelRef->HasAnimations()) {
-                for (int i = 0; i < renderable->ModelRef->AnimationCount(); ++i) {
-                    ImGui::PushID(i);
-                    if (EditorUIPrimitives::ActionButton(ICON_FA_PLAY, "Play this clip", &EditorInternal::ForwardHostTooltip)) renderable->ModelRef->PlayAnimation(i);
-                    if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Play this animation clip");
-                    ImGui::SameLine();
-                    ImGui::TextUnformatted(renderable->ModelRef->AnimationName(i).c_str());
-                    ImGui::PopID();
-                }
-                if (renderable->ModelRef->IsPlayingAnimation() && EditorUIPrimitives::SecondaryButton(ICON_FA_STOP "  Stop Animation")) {
-                    renderable->ModelRef->PlayAnimation(-1);
-                }
             }
 
             // One row does everything: shows what's assigned, tells you its stats and full
@@ -3923,51 +3808,11 @@ void EditorLayer::PrefabOverrideLabelMulti(World& world, const std::vector<entt:
     }
 }
 
-// The model on `entity`'s Mesh Renderer, or null.
-static Model* ModelOn(entt::registry& registry, entt::entity entity) {
-    const auto* rc = registry.try_get<RenderableComponent>(entity);
-    return rc ? rc->ModelRef.get() : nullptr;
-}
-
-void EditorLayer::DrawParticleSystemExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Bottom) return;
-    auto& registry = world.Registry;
-    auto* ps=registry.try_get<ParticleSystemComponent>(entity);if(!ps)return;
-    // A narrow Inspector clipped "Clear" past the right edge: a button that doesn't fit after
-    // the previous one wraps onto the next line (as the X/Y/Z rows do).
-    auto nextButton=[](const char* label) {
-        ImGui::SameLine();
-        if(ImGui::GetContentRegionAvail().x<ButtonWidth(label))ImGui::NewLine();
-    };
-    if(ImGui::Button("Restart"))RestartParticleSystem(*ps);
-    nextButton("Emit Burst");
-    if(ImGui::Button("Emit Burst"))EmitParticleBurst(world,entity,std::max(1,ps->BurstCount));
-    nextButton("Clear");if(ImGui::Button("Clear"))ps->Live.clear();
-    ImGui::TextDisabled("%zu / %d particles",ps->Live.size(),ps->MaxParticles);
-}
-
-// #128 — Unity's "needs a Collider" box: a Rigidbody with no Collider isn't added to the
-// physics world at all, so it silently never falls or collides.
 void EditorLayer::DrawRigidbodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
     if (phase != ReflectExtraPhase::Top) return;
     if (world.Registry.all_of<ColliderComponent>(entity)) return;
     ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  %s",
                        "No Collider - this Rigidbody won't simulate. Add a Collider.");
-}
-
-// #175 Part B: the controller picker and editor up top; the Root Motion group's extras below.
-void EditorLayer::DrawAnimatorComponentExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase == ReflectExtraPhase::Top) {
-        DrawAnimatorControllerExtra(world, entity);
-        return;
-    }
-    auto& registry = world.Registry;
-    if (auto* ac = registry.try_get<AnimatorControllerComponent>(entity))
-        DrawRootMotionExtra(world, entity, ac->RootMotion, ModelOn(registry, entity));
-}
-
-void EditorLayer::DrawCharacterOutfitExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase == ReflectExtraPhase::Bottom) DrawCharacterOutfitEditor(world, entity);
 }
 
 // Reflection Probe: captures only redo on their own when a probe moves; lights and props moving don't.
@@ -3978,187 +3823,6 @@ void EditorLayer::DrawReflectionProbeExtra(World& /*world*/, entt::entity /*enti
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Render every Capture Scene probe's room again (a few frames each).\n"
                              "They capture at scene load and when a probe moves; after moving lights or props, press this.");
-}
-
-// First Person Body: check the setup against what the body needs (the controller's parameters and
-// states, bones, piece names) so a missing piece is said out loud instead of a feature silently
-// doing nothing. FPBody::Validate is the same table.
-void EditorLayer::DrawFirstPersonBodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Top) return;
-    auto& registry = world.Registry;
-    const auto* cfg = registry.try_get<FirstPersonBodyComponent>(entity);
-    if (!cfg) return;
-    FPBody::ValidationInput in;
-    in.Config = cfg;
-    in.BodyCount = (int)registry.view<FirstPersonBodyComponent>().size();
-    std::vector<entt::entity> pieces;
-    auto rigged = [&](entt::entity e) {
-        const auto* rc = registry.try_get<RenderableComponent>(e);
-        return rc && rc->ModelRef && rc->ModelRef->NodeCount() > 0;
-    };
-    if (rigged(entity)) pieces.push_back(entity);
-    if (const auto* h = registry.try_get<HierarchyComponent>(entity))
-        for (entt::entity child : h->Children)
-            if (registry.valid(child) && rigged(child)) pieces.push_back(child);
-    in.HasPieces = !pieces.empty();
-    // The driver: the piece with the whole skeleton (FirstPersonBody::Start picks the same), named through the Bone Map.
-    entt::entity driver = entt::null;
-    {
-        const auto map = FPBody::ParseBoneMap(cfg->BoneMap);
-        const auto bone = [&](const std::string& b) { const auto it = map.find(b); return it != map.end() ? it->second : b; };
-        for (entt::entity e : pieces) {
-            const Model& m = *registry.get<RenderableComponent>(e).ModelRef;
-            if (m.NodeIndex(bone(FPBody::kBonePelvis)) >= 0 && m.NodeIndex(bone(cfg->HeadBone)) >= 0 && m.NodeIndex(bone(FPBody::kBoneHand[1])) >= 0) {
-                driver = e;
-                break;
-            }
-        }
-    }
-    in.HasDriverPiece = driver != entt::null;
-    for (entt::entity e : pieces)
-        if (const auto* n = registry.try_get<NameComponent>(e)) in.PieceNames.push_back(n->Name);
-    Model* driverModel = nullptr;
-    if (driver != entt::null) driverModel = registry.get<RenderableComponent>(driver).ModelRef.get();
-    if (driverModel) in.HasBone = [driverModel](const std::string& b) { return driverModel->NodeIndex(b) >= 0; };
-
-    SetupChecksUI::Draw(FPBody::Validate(in), "Setup: everything the body needs is there", "##bodysetup");
-    ImGui::Spacing();
-    // Live: what the body is doing right now (Play only).
-    const BodyDebug::Snapshot& d = BodyDebug::Info();
-    if (d.Valid && ImGui::TreeNodeEx("##bodylive", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth, "Live (Play)")) {
-        auto row = [](const char* label, const char* fmt, auto... args) {
-            ImGui::TextDisabled("%s", label);
-            ImGui::SameLine(190.0f * EditorTheme::Scale());
-            ImGui::Text(fmt, args...);
-        };
-        row("Animator state", "%s  (%.0f%% of the pass)", d.AnimatorState.c_str(), (d.StateTime - std::floor(d.StateTime)) * 100.0f);
-        row("Move / clips carry", "%.2f / %.2f m/s", d.MoveSpeed, d.RootSpeed);
-        row("Turning", "%s   view %+.0f deg off, chest twist %+.0f deg", d.Turning ? "yes" : "no", d.ViewOffsetDeg, d.TwistDeg);
-        row("Idle / run time", "%.2f s  /  %.2f s%s", d.IdleTime, d.MoveTime, d.Still ? "   (standing still)" : "");
-        if (!d.LastTrigger.empty()) row("Last trigger", "%s  %.1f s ago", d.LastTrigger.c_str(), d.LastTriggerAgo);
-        row("Foot IK", "%.0f%%   L %+.0f cm %s %.0f%%   R %+.0f cm %s %.0f%%", d.FootWeight * 100.0f,
-            d.FootOffset[0] * 100.0f, d.FootPlanted[0] ? "planted" : "air", d.FootLock[0] * 100.0f,
-            d.FootOffset[1] * 100.0f, d.FootPlanted[1] ? "planted" : "air", d.FootLock[1] * 100.0f);
-        row("Stair ease", "%+.1f cm", d.StepOffset * 100.0f);
-        row("Arms / eye", "arms follow weapon %.0f%%,  eye off shoulders %.1f cm", d.ArmsWeight * 100.0f, d.EyeSlack * 100.0f);
-        row("Arm steadying", "shoulders held L %.1f cm  R %.1f cm", d.ArmSteadyShift[0] * 100.0f, d.ArmSteadyShift[1] * 100.0f);
-        row("Shoulder shrug", "toward the gun L %.1f cm  R %.1f cm", d.ShrugShift[0] * 100.0f, d.ShrugShift[1] * 100.0f);
-        row("Reach", "L %.0f%%  R %.0f%% of the arm", d.Reach[0] * 100.0f, d.Reach[1] * 100.0f);
-        row("Hands off the gun", "L %.1f cm  R %.1f cm", d.HandGap[0] * 100.0f, d.HandGap[1] * 100.0f);
-        row("Shoulders vs rig", "L %.1f cm  R %.1f cm", d.ShoulderGap[0] * 100.0f, d.ShoulderGap[1] * 100.0f);
-        row("Shoulder line", "rig %+.1f deg  chest %+.1f deg", d.RigBlade, d.ChestBlade);
-        row("Reach lean", "chest toward the gun %.1f deg", d.ReachLean);
-        row("Eye to upper arm", "rig's L %.1f cm  R %.1f cm   body's L %.1f cm  R %.1f cm   (near plane %.1f cm)",
-            d.EyeToUpperArmRig[0] * 100.0f, d.EyeToUpperArmRig[1] * 100.0f, d.EyeToUpperArmBody[0] * 100.0f,
-            d.EyeToUpperArmBody[1] * 100.0f, d.NearPlane * 100.0f);
-        if (!d.ProbePiece.empty())
-            row("Nearest in view", "%s  %.1f cm ahead  (bone %s, %s pass)", d.ProbePiece.c_str(), d.ProbeDepth * 100.0f,
-                d.ProbeBone.c_str(), d.ProbeViewModel ? "view-model" : "world");
-        row("Scene overlay", "%s   %d lines", BodyDebug::Enabled() ? "on" : "off (Gizmos > Player body)", (int)(BodyDebug::Verts().size() / 14));
-        ImGui::TreePop();
-    }
-    ImGui::Spacing();
-}
-
-// First Person Controller: the weapon's tuning (recoil, sway, bob, IK, ...) lives in its
-// weapon definition, stored alongside the weapon's prefab and animation controller.
-void EditorLayer::DrawFirstPersonControllerExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Bottom) return;
-    auto& registry = world.Registry;
-    const auto* fp = registry.try_get<FirstPersonControllerComponent>(entity);
-    if (!fp) return;
-    for(const auto& slot:{std::pair<const char*,const std::string*>{"Edit Primary Weapon Definition",&fp->PrimaryWeaponPrefab},
-                          {"Edit Secondary Weapon Definition",&fp->SecondaryWeaponPrefab},
-                          {"Edit Sidearm Weapon Definition",&fp->SidearmWeaponPrefab}}) {
-        if(slot.second->empty())continue;
-        ImGui::BeginDisabled(m_InPlayMode);
-        if(ActionButton(slot.first,"Open the weapon prefab's Definition and muzzle-effect tabs",false,ImVec2(-FLT_MIN,0)))
-            m_InspectorRequestedPrefab=ProjectPaths::Resolve(*slot.second);
-        ImGui::EndDisabled();
-    }
-    if (fp->AnimationSet.empty()) return;
-    const std::string path = std::filesystem::u8path(ProjectPaths::Resolve(fp->AnimationSet)).generic_u8string();
-    const bool exists = EditorFileStat::Exists(std::filesystem::u8path(path));
-    ImGui::BeginDisabled(!exists);
-    if (ActionButton(ICON_FA_CROSSHAIRS "  Edit Animation Set",
-                     exists ? "Open this weapon's recoil, sway, bob, lean and IK tuning in the Inspector"
-                            : "The Animation Set file doesn't exist",
-                     false, ImVec2(-FLT_MIN, 0.0f))) {
-        ClearSelection();
-        m_SelectedAssetKey = path;
-        m_SelectedAssetIsFolder = false;
-        ClearExtraAssetSelection();
-        if (m_AssetsPtr) NavigateAssetFolder(m_AssetsPtr->DiskFolderFor(path));
-    }
-    ImGui::EndDisabled();
-}
-
-// IK Rig: say why it would do nothing (no controller, no model, bones the model doesn't
-// have), and offer the common rigs' bone names so nobody has to type them.
-void EditorLayer::DrawIKRigExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
-    if (phase != ReflectExtraPhase::Top) return;
-    auto& registry = world.Registry;
-    auto* rig = registry.try_get<IKRigComponent>(entity);
-    if (!rig) return;
-    const ImVec4 warn = EditorUIPrimitives::WarningColor();
-    const auto warning = [&](const std::string& text) {
-        ImGui::PushStyleColor(ImGuiCol_Text, warn);
-        ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", text.c_str());
-        ImGui::PopStyleColor();
-    };
-    const auto* rc = registry.try_get<RenderableComponent>(entity);
-    const Model* model = rc ? rc->ModelRef.get() : nullptr;
-    if (!registry.all_of<AnimatorControllerComponent>(entity))
-        warning("Needs an Animator Controller on this object: the rig works on the controller's pose.");
-    if (!model) {
-        warning("Needs a Mesh Renderer with a rigged model.");
-    } else {
-        const std::vector<std::string> missing = IK::MissingBones(*rig, *model);
-        if (!missing.empty()) {
-            std::string list;
-            for (const auto& m : missing) list += (list.empty() ? "" : ", ") + m;
-            warning("Not on this model: " + list + ". The parts that use them are skipped.");
-        }
-    }
-    if (!rig->LimbA.Enabled && !rig->LimbB.Enabled && !rig->LookAtEnabled)
-        ImGui::TextDisabled(ICON_FA_CIRCLE_INFO "  Enable a limb or the look-at below, or pick a preset.");
-
-    if (EditorUIPrimitives::SecondaryButton(ICON_FA_WAND_MAGIC_SPARKLES "  Presets", ImVec2(-FLT_MIN, 0.0f))) ImGui::OpenPopup("##ikpresets");
-    if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Fill in the bone names of a common skeleton");
-    if (ImGui::BeginPopup("##ikpresets")) {
-        const auto limb = [](IKLimb& l, const char* upper, const char* lower, const char* end, const char* target) {
-            l.Enabled = true;
-            l.Upper = upper;
-            l.Lower = lower;
-            l.End = end;
-            l.Target = target;
-        };
-        if (ImGui::MenuItem("UE5 Mannequin: arms to IK hand bones")) {
-            PushUndo(world, "IK Rig Preset");
-            limb(rig->LimbA, "upperarm_r", "lowerarm_r", "hand_r", "ik_hand_r");
-            limb(rig->LimbB, "upperarm_l", "lowerarm_l", "hand_l", "ik_hand_l");
-            rig->LimbA.KeepAnimatedOffset = rig->LimbB.KeepAnimatedOffset = false;
-        }
-        if (ImGui::MenuItem("UE5 Mannequin: legs to IK foot bones")) {
-            PushUndo(world, "IK Rig Preset");
-            limb(rig->LimbA, "thigh_r", "calf_r", "foot_r", "ik_foot_r");
-            limb(rig->LimbB, "thigh_l", "calf_l", "foot_l", "ik_foot_l");
-            rig->LimbA.KeepAnimatedOffset = rig->LimbB.KeepAnimatedOffset = false;
-        }
-        if (ImGui::MenuItem("Mixamo: arms")) {
-            PushUndo(world, "IK Rig Preset");
-            limb(rig->LimbA, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand", "");
-            limb(rig->LimbB, "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand", "");
-        }
-        if (ImGui::MenuItem("Mixamo: legs")) {
-            PushUndo(world, "IK Rig Preset");
-            limb(rig->LimbA, "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "");
-            limb(rig->LimbB, "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "");
-        }
-        ImGui::Separator();
-        HintText("Mixamo rigs have no IK target bones:\nset each limb's Target yourself.");
-        ImGui::EndPopup();
-    }
 }
 
 void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
@@ -4295,7 +3959,7 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
 // Shape (see ComponentRegistry.cpp's registration comment), so it stays hand-coded here,
 // same escape hatch Light's Kelvin bar uses.
 // #170 - Physic Material asset: pick / create a shared .physicmaterial and edit it in place
-// (saved straight to the file, like an Animator Controller). Its values replace this
+// (saved straight to the file). Its values replace this
 // collider's own surface fields below when the PhysX shape is built.
 void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
     auto& registry = world.Registry;
@@ -4454,14 +4118,8 @@ void EditorLayer::DrawReflectedComponentExtra(const char* componentName, World& 
                                               entt::entity entity, ReflectExtraPhase phase) {
     using ExtraFn = void (EditorLayer::*)(World&, entt::entity, ReflectExtraPhase);
     static const std::unordered_map<std::string_view, ExtraFn> kExtras = {
-        {"Particle System", &EditorLayer::DrawParticleSystemExtra},
         {"Rigidbody", &EditorLayer::DrawRigidbodyExtra},
-        {"Animator Controller", &EditorLayer::DrawAnimatorComponentExtra},
-        {"Character Outfit", &EditorLayer::DrawCharacterOutfitExtra},
         {"Reflection Probe", &EditorLayer::DrawReflectionProbeExtra},
-        {"First Person Body", &EditorLayer::DrawFirstPersonBodyExtra},
-        {"First Person Controller", &EditorLayer::DrawFirstPersonControllerExtra},
-        {"IK Rig", &EditorLayer::DrawIKRigExtra},
         {"Light", &EditorLayer::DrawLightExtra},
         {"Collider", &EditorLayer::DrawColliderExtra},
     };
@@ -4617,7 +4275,7 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
         reflectedFor("Scripts");
     }
 
-    // Every other category (Gameplay: First Person Body, Character Outfit, Goal Trigger ...), in the
+    // Every other category (Gameplay: First Person Controller, Openable ...), in the
     // order they were registered - a component in a new category is never missing from the menu.
     std::vector<const char*> others;
     for (const auto& rc : ComponentRegistry::All()) {

@@ -21,7 +21,6 @@ inline constexpr const char* History      = ICON_FA_CLOCK_ROTATE_LEFT "  History
 inline constexpr const char* Lighting     = ICON_FA_LIGHTBULB "  Lighting###Lighting";
 inline constexpr const char* Settings     = ICON_FA_GEAR "  Settings###Settings";
 inline constexpr const char* PhysicsDebug = ICON_FA_CUBES "  Physics Debug###PhysicsDebug";
-inline constexpr const char* Animator     = ICON_FA_DIAGRAM_PROJECT "  Animator###Animator";
 inline constexpr const char* AssetLibrary = ICON_FA_BOX_ARCHIVE "  Asset Library###AssetLibrary";
 
 // Layouts saved before the panels had stable ids (imgui.ini) name the windows by
@@ -39,7 +38,6 @@ inline std::string MigrateIni(std::string ini) {
         {ICON_FA_LIGHTBULB "  Lighting", Lighting},
         {ICON_FA_GEAR "  Settings", Settings},
         {ICON_FA_CUBES "  Physics Debug", PhysicsDebug},
-        {ICON_FA_DIAGRAM_PROJECT "  Animator", Animator},
         {ICON_FA_BOX_ARCHIVE "  Asset Library", AssetLibrary},
     };
     for (const auto& r : kRenames) {

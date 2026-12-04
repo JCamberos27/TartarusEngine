@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-// Rebuild & Restart (File menu, Ctrl+Alt+R): builds the whole editor (exe + both modules) from the
+// Rebuild & Restart (File menu, Ctrl+Alt+R): builds the whole editor (exe + editor module) from the
 // CMake tree it came from, then starts the new exe and lets this one close, handing over the open
 // scene, its unsaved edits, the selection and Play through a RestartState file.
 //

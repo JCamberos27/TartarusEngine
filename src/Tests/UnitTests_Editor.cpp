@@ -16,7 +16,6 @@
 #include "World.h"
 #include "AssetLibrary.h"
 #include "SceneSerializer.h"
-#include "OutfitSystem.h"
 #include "Components.h"
 #include "Profiler.h"
 #include "Core/Paths.h"
@@ -163,7 +162,7 @@ void TestPrefabToolbarReturn() {
             ImGui::SetNextWindowPos({0,30},ImGuiCond_Always);
             ImGui::SetNextWindowSize({800,570},ImGuiCond_Always);
             ImGui::Begin("##DockHost",nullptr,ImGuiWindowFlags_NoSavedSettings);
-            ImGui::BeginChild(scene?"Scene":"Animator");
+            ImGui::BeginChild(scene?"Scene":"Other");
             ImGui::Dummy({600,400}); ImGui::EndChild(); ImGui::End();
             editor.DrawViewportActionBar(world,assets,false,false,false);
             ImGui::Render();
@@ -336,70 +335,6 @@ void TestDeletedDiskFolderStaysOut() {
     }
     fs::remove_all(fs::u8path(ProjectPaths::Resolve(top)),ec);
 }
-// #15 - an outfit landing (OutfitSystem::UpdatePending) makes the next frame's baseline the whole scene. Right
-// before one, a change made without an undo step is journaled - but not the outfits' own pieces moving or
-// coming and going (UpdateAttachments places rigid head wear on the frames after a landing), there or at Undo. The outfit
-// assets are on Drive only, so this drives the check itself, with hand-made pieces and no wardrobe.
-void TestOutfitLandingKeepsUnrecordedChange() {
-    auto* previous=ImGui::GetCurrentContext();auto* context=ImGui::CreateContext();
-    auto& io=ImGui::GetIO();io.DisplaySize={800,600};io.DeltaTime=1.0f/60;io.IniFilename=nullptr;
-    unsigned char* pixels;int width,height;io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
-    {
-        World world;AssetLibrary assets;EditorLayer editor;
-        const auto character=world.CreateEmptyEntity({0,0,0},{0,0,0},{1,1,1},"Character");
-        world.Registry.emplace<CharacterOutfitComponent>(character).Wardrobe="no-such.wardrobe"; // no catalog: nothing rebuilds
-        auto piece=[&](const char* slot) {
-            const auto e=world.CreateEmptyEntity({0,0,0},{0,0,0},{1,1,1},slot);
-            world.AttachChildRaw(e,character);
-            world.Registry.emplace<OutfitPieceComponent>(e,OutfitPieceComponent{slot,std::string("Hat.fbx"),OutfitPieceHeadAttached});
-            return e;
-        };
-        const auto hat=piece("Hat");
-        const auto feather=world.CreateEmptyEntity({0,0,0},{0,0,0},{1,1,1},"Feather");world.AttachChildRaw(feather,hat);
-        const auto glasses=piece("Glasses"); // written before the prop: its going renumbers the prop
-        const auto prop=world.CreateEmptyEntity({1,2,3},{0,0,0},{1,1,1},"Prop");
-        CHECK(OutfitSystem::LandingDue(world)); // a body not checked against its wardrobe yet
-        OutfitSystem::UpdatePending(world,assets);
-        CHECK(!OutfitSystem::LandingDue(world));
-
-        auto frame=[&] {ImGui::NewFrame();EditorHistoryTestAccess::Begin(editor,world,assets);EditorHistoryTestAccess::Finish(editor,world);ImGui::Render();};
-        frame();
-        const auto baseline=EditorHistoryTestAccess::Current(editor);
-        CHECK(!baseline.empty());
-
-        // Outfit-derived changes only: no step.
-        world.Registry.get<TransformComponent>(hat).Position={0,1.7f,0};world.Registry.get<TransformComponent>(feather).Position={0,0.2f,0};
-        world.Registry.get<CharacterOutfitComponent>(character).Race="Other";
-        world.DestroyEntityAndChildren(glasses);piece("Boots");
-        CHECK(!SceneSerializer::SameSceneContent(SceneSerializer::SaveToString(world,assets),baseline));
-        CHECK(SceneSerializer::SameSceneContentApartFromOutfits(SceneSerializer::SaveToString(world,assets),baseline));
-        editor.JournalBeforeOutfitLanding(world);
-        CHECK(EditorHistoryTestAccess::Count(editor)==0);CHECK(EditorHistoryTestAccess::Current(editor)==baseline);
-
-        // A change outside the outfit, among them: its own step, which Undo takes back alone.
-        world.Registry.get<TransformComponent>(prop).Position={4,5,6};
-        world.Registry.get<CharacterOutfitComponent>(character).Locks="Hair";
-        CHECK(!SceneSerializer::SameSceneContentApartFromOutfits(SceneSerializer::SaveToString(world,assets),baseline));
-        const auto changed=SceneSerializer::SaveToString(world,assets);
-        editor.JournalBeforeOutfitLanding(world);
-        CHECK(EditorHistoryTestAccess::Count(editor)==1);CHECK(EditorHistoryTestAccess::TopLabel(editor)=="Unrecorded Change");
-        CHECK(EditorHistoryTestAccess::Current(editor)==changed);
-        editor.JournalBeforeOutfitLanding(world); // nothing new since
-        CHECK(EditorHistoryTestAccess::Count(editor)==1);
-        // The hat placed again since (UpdateAttachments, every frame): Undo folds that into the baseline
-        // rather than journaling it, and takes back the step above.
-        world.Registry.get<TransformComponent>(hat).Position={0,1.8f,0};
-        EditorHistoryTestAccess::Undo(editor,world,assets);
-        CHECK(EditorHistoryTestAccess::Count(editor)==0);
-        CHECK(SceneSerializer::SaveToString(world,assets)==baseline);
-        EditorHistoryTestAccess::Redo(editor,world,assets);
-        CHECK(SceneSerializer::SameSceneContentApartFromOutfits(SceneSerializer::SaveToString(world,assets),changed)); // the hat where it was placed last
-        for(auto [e,name,t]:world.Registry.view<NameComponent,TransformComponent>().each())
-            if(name.Name=="Prop") CHECK(t.Position==glm::vec3(4,5,6)); // the registry was replaced: found by name
-    }
-    AtomicFile::SetChangeObserver({});ImGui::DestroyContext(context);ImGui::SetCurrentContext(previous);
-}
-
 // X-33 C: undo / redo of a move, rotate, scale or rename writes those fields onto the live entities
 // instead of reloading the scene, and leaves exactly what the full reload would (the verify mode
 // also compares every in-place step with the snapshot). A structural step still reloads.
@@ -1058,20 +993,12 @@ static void TestPlaySnapshotsOneWalk() {
         EditorHistoryTestAccess::ExitPlay(editor,world,assets);
         CHECK(SceneSerializer::SaveToString(world,assets)==before);
         CHECK(EditorHistoryTestAccess::Current(editor)==before); // P-55c: Stop takes the pre-Play save back, byte for byte
-        // P-55c: until the next editor frame, a landing needs no pre-landing save (nothing ran since the reload).
+        // P-55c: until the next editor frame the baseline is Stop's (nothing ran since the reload).
         CHECK(EditorHistoryTestAccess::FromStop(editor));
-        editor.JournalBeforeOutfitLanding(world);
-        CHECK(EditorHistoryTestAccess::Count(editor)==0 && EditorHistoryTestAccess::FromStop(editor));
         nextFrame();
         CHECK(!EditorHistoryTestAccess::FromStop(editor)); // the editor frame ends it
         CHECK(EditorHistoryTestAccess::Current(editor)==before);
         CHECK(EditorHistoryTestAccess::Count(editor)==0);
-        // After that frame the pre-landing check is back: an unrecorded change becomes its own step before a landing.
-        world.Render.ExposureEV=0.75f;
-        editor.JournalBeforeOutfitLanding(world);
-        CHECK(EditorHistoryTestAccess::Count(editor)==1 && EditorHistoryTestAccess::TopLabel(editor)=="Unrecorded Change");
-        world.Render.ExposureEV=0.5f;
-        EditorHistoryTestAccess::Clear(editor);
         nextFrame();
         CHECK(EditorHistoryTestAccess::Current(editor)==before);
         // A change noted outside undo right after Stop ends it too.
@@ -1125,7 +1052,6 @@ void RegisterEditorTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("UndoTriggerSkipsNavigation",TestUndoTriggerSkipsNavigation);
     tests.emplace_back("Asset folders: only the user's are saved to project settings",TestAssetFoldersPersistOnlyUserFolders);
     tests.emplace_back("Asset folders: a folder deleted in the browser stays out while its files are on disk",TestDeletedDiskFolderStaysOut);
-    tests.emplace_back("Outfit landing: an unrecorded change before it stays its own undo step",TestOutfitLandingKeepsUnrecordedChange);
     tests.emplace_back("Editor prefs v2: clean view migration, restore defaults, per-scene cameras",TestPrefsMigrationToCleanView);
     tests.emplace_back("Editor search: filters, t: / l: syntax, search tokens",TestEditorSearch);
     tests.push_back({"UndoDeltaChain", TestUndoDeltaChain});

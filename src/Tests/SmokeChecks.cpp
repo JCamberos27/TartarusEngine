@@ -9,12 +9,10 @@
 #include "EditorLayer.h"
 #include "Log.h"
 #include "Model.h"
-#include "ParticleSystem.h"
 #include "PhysicsWorld.h"
-#include "AnimatorController.h"
 #include "App/ScratchProfile.h"
 #include "Camera.h"
-#include "GameModuleAPI.h"
+#include "PhysicsTypes.h" // RaycastHit / QueryFilter
 #include "MaterialAsset.h"
 #include "MaterialPreviewRenderer.h"
 #include "Core/Paths.h"
@@ -366,7 +364,7 @@ void PlayProbe(World& world, const Camera& playCamera, bool playUsesPlayer) {
             if (world.Registry.valid(hitE)) {
                 world.Registry.emplace_or_replace<DeactivatedTag>(hitE);
                 world.RebuildWorldTransformCache(); // derives InactiveTag
-                PhysicsWorld::Step(0.0f, world, {});
+                PhysicsWorld::Step(0.0f, world);
                 RaycastHit after;
                 const bool again = PhysicsWorld::RaycastFiltered(o, down, 100.0f, all, after) &&
                                    after.Entity == hits[0].Entity;
@@ -376,29 +374,9 @@ void PlayProbe(World& world, const Camera& playCamera, bool playUsesPlayer) {
                 // cycles re-run it), so the probe must not leave a mark.
                 world.Registry.remove<DeactivatedTag>(hitE);
                 world.RebuildWorldTransformCache();
-                PhysicsWorld::Step(0.0f, world, {});
+                PhysicsWorld::Step(0.0f, world);
             }
         }
-    }
-    for (auto [ae, ac] : world.Registry.view<const AnimatorControllerComponent>().each()) { // #175 Part B
-        const auto* arc = world.Registry.try_get<RenderableComponent>(ae);
-        const Model* am = arc ? arc->ModelRef.get() : nullptr;
-        std::cout << "[SmokeTest]   animator " << entt::to_integral(ae) << " state=" << ac.StateName
-                  << " clip=" << (am && am->CurrentAnimation() >= 0 ? am->AnimationName(am->CurrentAnimation()) : std::string("(none)"))
-                  << " params=" << ac.Params.size();
-        if (ac.RootMotion.Mode != 0) { // where root motion has taken the object
-            const glm::vec3 p = world.WorldSpaceTransform(ae).Position;
-            std::cout << " rootMotion=" << ac.RootMotion.Mode << " bone=" << ac.RootMotion.ResolvedBone
-                      << " speed=" << ac.RootMotion.Speed << " pos=(" << p.x << ", " << p.y << ", " << p.z << ")";
-        }
-        std::cout << "\n";
-    }
-    for (auto [pe, ps] : world.Registry.view<const ParticleSystemComponent>().each()) { // #177
-        glm::vec3 lo(1e9f), hi(-1e9f);
-        for (const auto& pt : ps.Live) { lo = glm::min(lo, pt.Pos); hi = glm::max(hi, pt.Pos); }
-        std::cout << "[SmokeTest]   particles " << entt::to_integral(pe) << " live=" << ps.Live.size();
-        if (!ps.Live.empty()) std::cout << " y=[" << lo.y << ", " << hi.y << "]";
-        std::cout << "\n";
     }
 }
 

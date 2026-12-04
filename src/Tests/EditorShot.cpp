@@ -22,7 +22,7 @@
 EditorShot::EditorShot(const LaunchOptions& opt)
     : m_Dir(opt.editorShotDir),
       m_Views{"overview", "inspector", "console", "game", "settings", "settings-viewport", "settings-performance",
-              "project-settings", "project-tags", "lighting", "animator"} {}
+              "project-settings", "project-tags", "lighting"} {}
 
 void EditorShot::BeforeUi(EditorLayer& editor, World& world) {
     // --editor-shot: set up the next view a second ahead of its capture (AfterFrame).
@@ -62,10 +62,6 @@ void EditorShot::BeforeUi(EditorLayer& editor, World& world) {
         else if (view == "project-settings") editor.OpenProjectSettings();
         else if (view == "project-tags") editor.OpenSettingsCategory(true, 1);
         else if (view == "lighting") { editor.CloseSettingsWindow(); editor.SetShowLighting(true); }
-        else if (view == "animator") {
-            editor.SetShowLighting(false);
-            editor.OpenAnimatorWindow("assets/Weapons/Revolver38/Revolver38.controller");
-        }
     }
 }
 

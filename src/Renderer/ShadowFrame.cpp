@@ -21,7 +21,6 @@
 #include "GLStateScope.h"
 #include "GrassRenderer.h"
 #include "ImpostorRenderer.h"
-#include "SkinHideBuffer.h"
 #include "TimeService.h"
 #include "gl.h"
 #include "LightGather.h"
@@ -58,7 +57,7 @@ void ReportSunTris(const std::vector<DepthCaster>& draws, int cascadeCount) {
     long long perCascade[CascadedShadowMap::kMaxCascades] = {};
     std::unordered_map<std::string, std::pair<long long, int>> byModel; // tris over all cascades, draws
     for (const auto& d : draws) {
-        const long long t = d.Visible ? (long long)d.Visible->Triangles() : (long long)d.Ref->TriangleCount();
+        const long long t = (long long)d.Ref->TriangleCount();
         for (int k = 0; k < d.Layers; ++k) perCascade[d.LayerFirst + k] += t;
         auto& r = byModel[d.Ref->Path()];
         r.first += t * d.Layers;
@@ -80,7 +79,7 @@ void ReportSunTris(const std::vector<DepthCaster>& draws, int cascadeCount) {
 // A change signature, not an identity: 64-bit words through a multiply-xorshift mix. Every material slot counts: a
 // colourway swaps one slot in place (same count), and its cutout or cull state changes the depth.
 std::uint64_t LocalCasterHash(std::uint32_t id, const Model* model, const std::vector<std::shared_ptr<MaterialAsset>>& materials,
-                              const glm::mat4& xform, unsigned visibleId, bool twoSided) {
+                              const glm::mat4& xform, bool twoSided) {
     std::uint64_t h = kFnvOffset;
     h = HashWord(h, id);
     h = HashWord(h, (std::uint64_t)(std::uintptr_t)model);
@@ -101,7 +100,6 @@ std::uint64_t LocalCasterHash(std::uint32_t id, const Model* model, const std::v
     std::uint64_t xw[8];
     std::memcpy(xw, &xform, sizeof xw);
     for (const std::uint64_t w : xw) h = HashWord(h, w);
-    h = HashWord(h, visibleId); // the outfit's hidden-triangle set
     return HashWord(h, twoSided ? 1u : 0u);
 }
 
@@ -189,7 +187,7 @@ void ShadowFrame::GatherSunCasters(SunPass& p, const glm::mat4& fitView, const g
     const bool reused = GatherSunCasting(world, vp, shadowMap.Count(), shadowMap.Resolution(), fl.SunDir, casterCells, p.frame);
     m_SceneWorld = &world;
     if (reused && CacheVerify()) VerifySunGather(p);
-    // The caster list, and G4-d's held far cascades a moved or re-posed caster forces (FillSunCasters).
+    // The caster list, and G4-d's held far cascades a moved caster forces (FillSunCasters).
     SunListIn li;
     li.world = &world;
     li.frame = p.inFrame;
@@ -425,30 +423,26 @@ void ShadowFrame::VerifySunGather(SunPass& p) {
 
 namespace {
 ShadowFrame::SunListTotals g_SunListTotals;
-bool RealSkinned(const Model* m) { return m->HasBones(); }
-std::uint64_t RealPose(const Model* m) { return m->HasBones() ? m->PoseVersion() : 0; }
 } // namespace
 
 ShadowFrame::SunListTotals ShadowFrame::SunListTotalsSoFar() { return g_SunListTotals; }
 
 // One caster's fields: the full loop and the delta path both fill a caster only through here.
-void ShadowFrame::FillSunCaster(World& world, const VisibleRenderable& v, SunCaster& sc) {
+void ShadowFrame::FillSunCaster(World&, const VisibleRenderable& v, SunCaster& sc) {
     const auto& r = *v.Renderable;
     sc.model = r.ModelRef.get();
     sc.materials = &r.Materials;
-    const auto* hide = world.Registry.try_get<OutfitHideTag>(v.Entity);
-    sc.visible = hide ? hide->Visible.get() : nullptr;
     sc.xform = v.Xform;
     sc.slot = v.Slot;
     // #163 - Cast Shadows: Two Sided draws without back-face culling.
     sc.twoSided = r.CastShadows == RenderableComponent::ShadowCasting::TwoSided;
-    // As posed (Model::PosedBounds), the bounds the main pass culls with.
+    // The bounds the main pass culls with.
     sc.bounded = v.Bounded;
     sc.bounds = AABB{v.WorldMin, v.WorldMax};
     sc.fade = r.Dissolve;
 }
 
-// G4-d: the held far layers a caster that moved or re-posed since its last gather reaches (CasterReachesSlice, what
+// G4-d: the held far layers a caster that moved since its last gather reaches (CasterReachesSlice, what
 // receivers read now - not the hold margin), where it was or is now: its old shadow must go as its new one lands. One
 // new to its slot (first seen, a world switch) counts as moved. Unbounded movers reach every cascade.
 void ShadowFrame::TrackSunMotion(const SunListIn& in, const VisibleRenderable& v, const SunCaster& sc, unsigned& force) {
@@ -459,33 +453,25 @@ void ShadowFrame::TrackSunMotion(const SunListIn& in, const VisibleRenderable& v
     if (v.Slot >= m_SunMotion.size()) m_SunMotion.resize((size_t)v.Slot + 1);
     SunMotion& m = m_SunMotion[v.Slot];
     const std::uint32_t id = static_cast<std::uint32_t>(v.Entity);
-    const std::uint64_t pose = (in.probe.Pose ? in.probe.Pose : RealPose)(sc.model);
-    if (m.id != id || m.pose != pose || m.xform != sc.xform) {
+    if (m.id != id || m.xform != sc.xform) {
         if (in.held & ~force) {
             reach(sc.bounded, v.WorldMin, v.WorldMax);
             if (m.id == id) reach(m.bounded, m.lo, m.hi);
         }
-        m = SunMotion{id, pose, sc.xform, v.WorldMin, v.WorldMax, sc.bounded};
+        m = SunMotion{id, sc.xform, v.WorldMin, v.WorldMax, sc.bounded};
     }
 }
 
 unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
     PROFILE_SCOPE("Sun: Caster List");
     World& world = *in.world;
-    bool (*skinned)(const Model*) = in.probe.Skinned ? in.probe.Skinned : RealSkinned;
     unsigned force = 0;
-
-    // The outfit-hidden entities now (a handful): a tag added or removed is a full refill.
-    static std::vector<std::uint32_t> hidden;
-    hidden.clear();
-    for (const entt::entity e : world.Registry.view<OutfitHideTag>()) hidden.push_back(static_cast<std::uint32_t>(e));
-    std::sort(hidden.begin(), hidden.end());
 
     // The delta path: only when every check holds; anything else is the keyed path or the full loop below. `sameRun`:
     // every check but the gathered set itself, which is all the keyed path needs.
     const bool sameRun = in.allowDelta && m_SunListValid && in.log && !in.log->All && m_SunListFrame == in.logPrevFrame &&
                          in.frame > m_SunFullFrame && in.frame - m_SunFullFrame < kSunFullEvery &&
-                         m_SunSetEpoch == RenderSettingsEpoch() && hidden == m_SunHiddenSet && m_SunCasters.size() == m_SunSet.size();
+                         m_SunSetEpoch == RenderSettingsEpoch() && m_SunCasters.size() == m_SunSet.size();
     m_SunLastKeyed = false;
     bool delta = sameRun && m_SunSet.size() == m_Casting.size();
     for (std::size_t i = 0; delta && i < m_Casting.size(); ++i) {
@@ -493,16 +479,14 @@ unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
         delta = m_SunSet[i] == SunSetEntry{v.Slot, static_cast<std::uint32_t>(v.Entity), v.Renderable};
     }
     if (delta) {
-        // Refill and re-check what can differ: the casters the change log names (moved, re-bounded, posed), and every
-        // skinned and outfit-hidden one. The rest are as the list holds them, and the motion check would find them
-        // unchanged (same entity, pose 0, same transform).
+        // Refill and re-check what can differ: the casters the change log names (moved, re-bounded). The rest are as
+        // the list holds them, and the motion check would find them unchanged (same entity, same transform).
         auto redo = [&](std::uint32_t i) {
             FillSunCaster(world, m_Casting[i], m_SunCasters[i]);
             TrackSunMotion(in, m_Casting[i], m_SunCasters[i], force);
         };
         for (const GpuScene::SlotChange& c : in.log->Changes)
             if (c.Slot < m_SunSlotIndex.size() && m_SunSlotIndex[c.Slot] >= 0) redo((std::uint32_t)m_SunSlotIndex[c.Slot]);
-        for (const std::uint32_t i : m_SunAlwaysCheck) redo(i);
         m_SunListFrame = in.frame;
         m_SunLastDelta = true;
         ++g_SunListTotals.Delta;
@@ -511,7 +495,7 @@ unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
 
     if (sameRun) {
         // The keyed path: the set changed, nothing else did. By slot: a caster the list held there - the same set entry
-        // (slot, entity, renderable), not in this frame's change log, not skinned, outfit-hidden or outfit-visible -
+        // (slot, entity, renderable), not in this frame's change log -
         // holds exactly what the full loop would refill it to (nothing unlogged changes a caster's fields), and its
         // motion check would find it unchanged, so it is copied. The list holds no per-cascade data: a moved camera or
         // cascade only matters through TrackSunMotion, which acts on a changed caster alone. The rest: filled and
@@ -519,13 +503,10 @@ unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
         if (m_SunSlotLogged.size() < m_SunSlotIndex.size()) m_SunSlotLogged.resize(m_SunSlotIndex.size(), 0);
         for (const GpuScene::SlotChange& c : in.log->Changes)
             if (c.Slot < m_SunSlotLogged.size()) m_SunSlotLogged[c.Slot] = 1;
-        m_SunOldAlways.assign(m_SunSet.size(), 0);
-        for (const std::uint32_t i : m_SunAlwaysCheck) m_SunOldAlways[i] = 1;
         // One pass builds the new list and its bookkeeping. Slots are unique in m_Casting, so each caster reads its own
         // slot's old index before writing the new one; slots that left are cleared after.
         m_SunCastersNext.resize(m_Casting.size());
         m_SunSetNext.resize(m_Casting.size());
-        m_SunAlwaysCheck.clear();
         std::uint64_t copied = 0;
         for (std::size_t i = 0; i < m_Casting.size(); ++i) {
             const VisibleRenderable& v = m_Casting[i];
@@ -538,15 +519,13 @@ unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
             m_SunSlotIndex[v.Slot] = (std::int32_t)i;
             m_SunSetNext[i] = key;
             SunCaster& sc = m_SunCastersNext[i];
-            if (j >= 0 && m_SunSet[(std::size_t)j] == key && !m_SunSlotLogged[v.Slot] && !m_SunOldAlways[(std::size_t)j]) {
+            if (j >= 0 && m_SunSet[(std::size_t)j] == key && !m_SunSlotLogged[v.Slot]) {
                 sc = m_SunCasters[(std::size_t)j];
                 ++copied;
                 continue;
             }
             FillSunCaster(world, v, sc);
             TrackSunMotion(in, v, sc, force);
-            if (skinned(sc.model) || sc.visible || std::binary_search(hidden.begin(), hidden.end(), key.entity))
-                m_SunAlwaysCheck.push_back((std::uint32_t)i);
         }
         // A slot that left still holds its old index, where the new set has another slot (slots are unique).
         for (const SunSetEntry& e : m_SunSet) {
@@ -573,8 +552,7 @@ unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
         FillSunCaster(world, v, sc);
         TrackSunMotion(in, v, sc, force);
     }
-    RebuildSunSet(hidden, skinned);
-    m_SunHiddenSet = hidden;
+    RebuildSunSet();
     m_SunSetEpoch = RenderSettingsEpoch();
     m_SunListValid = true;
     m_SunListFrame = m_SunFullFrame = in.frame;
@@ -584,18 +562,14 @@ unsigned ShadowFrame::FillSunCasters(const SunListIn& in) {
 }
 
 // What the next frames' delta and keyed paths compare against and re-check (the keyed path keeps its own in one pass).
-void ShadowFrame::RebuildSunSet(const std::vector<std::uint32_t>& hidden, bool (*skinned)(const Model*)) {
+void ShadowFrame::RebuildSunSet() {
     for (std::int32_t& s : m_SunSlotIndex) s = -1;
     m_SunSet.resize(m_Casting.size());
-    m_SunAlwaysCheck.clear();
     for (std::size_t i = 0; i < m_Casting.size(); ++i) {
         const VisibleRenderable& v = m_Casting[i];
         m_SunSet[i] = SunSetEntry{v.Slot, static_cast<std::uint32_t>(v.Entity), v.Renderable};
         if (v.Slot >= m_SunSlotIndex.size()) m_SunSlotIndex.resize((std::size_t)v.Slot + 1, -1);
         m_SunSlotIndex[v.Slot] = (std::int32_t)i;
-        if (skinned(m_SunCasters[i].model) || m_SunCasters[i].visible ||
-            std::binary_search(hidden.begin(), hidden.end(), static_cast<std::uint32_t>(v.Entity)))
-            m_SunAlwaysCheck.push_back((std::uint32_t)i);
     }
 }
 
@@ -615,7 +589,7 @@ bool ShadowFrame::SameSunListAs(const ShadowFrame& o) const {
     for (std::size_t i = 0; i < m_SunCasters.size(); ++i) {
         const SunCaster& a = m_SunCasters[i];
         const SunCaster& b = o.m_SunCasters[i];
-        if (a.model != b.model || a.materials != b.materials || a.visible != b.visible || a.xform != b.xform ||
+        if (a.model != b.model || a.materials != b.materials || a.xform != b.xform ||
             a.bounds.Min != b.bounds.Min || a.bounds.Max != b.bounds.Max || a.bounded != b.bounded || a.twoSided != b.twoSided ||
             a.slot != b.slot)
             return false;
@@ -625,7 +599,7 @@ bool ShadowFrame::SameSunListAs(const ShadowFrame& o) const {
         const SunMotion none{};
         const SunMotion& a = s < m_SunMotion.size() ? m_SunMotion[s] : none;
         const SunMotion& b = s < o.m_SunMotion.size() ? o.m_SunMotion[s] : none;
-        if (a.id != b.id || a.pose != b.pose || a.xform != b.xform || a.lo != b.lo || a.hi != b.hi || a.bounded != b.bounded)
+        if (a.id != b.id || a.xform != b.xform || a.lo != b.lo || a.hi != b.hi || a.bounded != b.bounded)
             return false;
     }
     return true;
@@ -687,7 +661,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
                 if (!(mask & (1u << c))) { ++c; continue; }
                 int end = c;
                 while (end + 1 < cascadeCount && (mask & (1u << (end + 1)))) ++end;
-                m_Draws.push_back({sc.model, sc.materials, sc.visible, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot, sc.fade});
+                m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot, sc.fade});
                 c = end + 1;
             }
         }
@@ -727,7 +701,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
             m_Draws.clear();
             for (const SunCaster& sc : m_SunCasters)
                 if (castsInto(sc, c, cascadeFrustum))
-                    m_Draws.push_back({sc.model, sc.materials, sc.visible, &sc.xform, sc.twoSided, 0, 1, sc.slot, sc.fade});
+                    m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, 0, 1, sc.slot, sc.fade});
             DrawDepthCasters(shadowShader, m_Draws, -1, m_SceneWorld);
         }
     }
@@ -795,12 +769,12 @@ void ShadowFrame::DrawSunGrass(SunPass& p, const glm::mat4& fitView) {
     }
 }
 
-// Drawn with the moving casters for this light, this frame: animated, moving, or settling before the light's turn
+// Drawn with the moving casters for this light, this frame: moving, or settling before the light's turn
 // (kSettleFrames). `turnSlot` spreads the lights over the turns (point lights offset from spots). A settling caster
 // stays with the moving ones until the light's first turn since it settled, and is static from then on (so the
 // light's static signature changes once, on its turn).
 bool ShadowFrame::DynamicFor(const LocalCaster& c, int turnSlot, std::uint64_t frame) const {
-    if (c.animated || c.moving) return true;
+    if (c.moving) return true;
     if (!c.settling) return false;
     const std::uint64_t k = kSettleFrames;
     const std::uint64_t turn = c.settleStart + ((std::uint64_t)turnSlot % k + k - c.settleStart % k) % k;
@@ -840,7 +814,6 @@ void ShadowFrame::VerifyQuiet(bool wasQuiet, bool drawn, const char* kind, int l
             if (it->Mesh != n.Mesh) f += " model";
             if (it->Materials != n.Materials) f += " materials";
             if (it->Xform != n.Xform) f += " transform";
-            if (it->Visible != n.Visible) f += " hidden-triangles";
             if (it->TwoSided != n.TwoSided) f += " two-sided";
             if (!f.empty()) note(name(n) + ":" + f);
         }
@@ -915,8 +888,7 @@ void LodToggleWake::Append(World& world, GpuScene::ChangeLog& log) {
         if (!r || !r->ModelRef || r->CastShadows == RenderableComponent::ShadowCasting::Off) continue; // casts nothing
         GpuScene::SlotChange c;
         c.Slot = ~0u; // no slot moved: the renderer itself
-        glm::vec3 lo, hi;
-        r->ModelRef->PosedBounds(lo, hi);
+        const glm::vec3 lo = r->ModelRef->BoundsMin(), hi = r->ModelRef->BoundsMax();
         c.Bounded = lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z;
         if (c.Bounded) {
             const AABB wb = AABB{lo, hi}.Transformed(world.GetCachedWorldTransform(e));
@@ -944,19 +916,17 @@ void ShadowFrame::RenderLocal(const ShadowFrameInputs& in) {
         return;
     }
     // Each light's reach (a spot's map frustum, the box of a point's range) and the key of its own inputs: the map,
-    // its size, the light's matrices, position and range (and for a spot, whether it leaves the player out).
+    // its size, the light's matrices, position and range.
     const unsigned spotArray = in.spotMap->DepthArray(), pointArray = in.pointMap->DepthCubeArray();
     const int spotRes = in.spotMap->Resolution() * 64 + in.spotMap->Layers();
     const int pointRes = in.pointMap->Resolution() * 64 + in.pointMap->Cubes();
     for (int s = 0; s < fl.SpotCount; ++s) {
         m_SpotReach[s] = Frustum::FromViewProj(fl.SpotVP[s]);
-        const bool torch = s == fl.TorchShadowSlot;
         std::uint64_t k = HashBytes(kFnvOffset, &spotArray, sizeof spotArray);
         k = HashBytes(k, &spotRes, sizeof spotRes);
         k = HashBytes(k, &fl.SpotVP[s], sizeof fl.SpotVP[s]);
         k = HashBytes(k, &fl.SpotPos[s], sizeof fl.SpotPos[s]);
-        k = HashBytes(k, &fl.SpotFar[s], sizeof fl.SpotFar[s]);
-        m_SpotKey[s] = HashBytes(k, &torch, sizeof torch);
+        m_SpotKey[s] = HashBytes(k, &fl.SpotFar[s], sizeof fl.SpotFar[s]);
     }
     for (int p = 0; p < fl.PointCount; ++p) {
         m_PointRange[p] = AABB{fl.PointPos[p] - glm::vec3(fl.PointFar[p]), fl.PointPos[p] + glm::vec3(fl.PointFar[p])};
@@ -975,7 +945,7 @@ void ShadowFrame::RenderLocal(const ShadowFrameInputs& in) {
             // Its own scope: most of Wake's cost is this Sync, which moved here from the draw's SyncOnce (that one now
             // finds the scene up to date), so it isn't new work.
             PROFILE_SCOPE("Local Shadow Wake Sync");
-            scene.Sync(world); // this frame's changes, posed slots included (SyncOnce skips a frame whose transforms held)
+            scene.Sync(world); // this frame's changes (SyncOnce skips a frame whose transforms held)
             scene.TakeChangeLog(world, m_ChangeLog);
             m_ChangeLogPrevFrame = m_ChangeLogFrame; // the sun's caster list reads it too (FillSunCasters)
             m_ChangeLogFrame = in.frame;
@@ -1049,35 +1019,25 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         LocalCaster& lc = m_LocalCasters.emplace_back();
         lc.model = r.ModelRef.get();
         lc.materials = &r.Materials;
-        const auto* hide = world.Registry.try_get<OutfitHideTag>(entity);
-        lc.visible = hide ? hide->Visible.get() : nullptr;
         lc.xform = v.Xform;
         lc.slot = v.Slot;
         lc.id = static_cast<std::uint32_t>(entity);
         lc.twoSided = r.CastShadows == RenderableComponent::ShadowCasting::TwoSided;
-        lc.player = world.Registry.any_of<HiddenFromOwnerTag, PlayerBodyTag>(entity);
         lc.fade = r.Dissolve;
-        // Skinned, not "has its own clips": a character whose clips live in other files (every NPC and outfit piece)
-        // animates too, and its shadow must follow. First seen counts as settled (unsigned wrap keeps that true on
-        // early frames).
-        auto [motion, first] = m_CasterMotion.try_emplace(lc.id, CasterMotion{lc.xform, now - kMovingFrames - kSettleFrames, lc.model->PoseVersion(), now - kMovingFrames - kSettleFrames, now});
+        // First seen counts as settled (unsigned wrap keeps that true on early frames).
+        auto [motion, first] = m_CasterMotion.try_emplace(lc.id, CasterMotion{lc.xform, now - kMovingFrames - kSettleFrames, now});
         // A record not touched for a while belongs to a gone entity: a recycled id starts fresh, not with its history.
         if (!first && now - motion->second.seen > kStaleFrames)
-            motion->second = CasterMotion{lc.xform, now - kMovingFrames - kSettleFrames, lc.model->PoseVersion(), now - kMovingFrames - kSettleFrames, now};
+            motion->second = CasterMotion{lc.xform, now - kMovingFrames - kSettleFrames, now};
         motion->second.seen = now;
         if (motion->second.xform != lc.xform) { motion->second.xform = lc.xform; motion->second.moved = now; }
         lc.moving = now - motion->second.moved < kMovingFrames;
-        if (lc.model->HasBones() && motion->second.pose != lc.model->PoseVersion()) {
-            motion->second.pose = lc.model->PoseVersion();
-            motion->second.posed = now;
-        }
-        lc.animated = lc.model->HasBones() && now - motion->second.posed < kMovingFrames;
-        lc.settleStart = std::max(motion->second.moved, lc.model->HasBones() ? motion->second.posed : 0) + kMovingFrames;
-        lc.settling = !lc.moving && !lc.animated && now - lc.settleStart < kSettleFrames;
-        lc.bounded = v.Bounded; // as posed, like the main pass
+        lc.settleStart = motion->second.moved + kMovingFrames;
+        lc.settling = !lc.moving && now - lc.settleStart < kSettleFrames;
+        lc.bounded = v.Bounded; // like the main pass
         lc.bounds = AABB{v.WorldMin, v.WorldMax};
-        lc.hash = LocalCasterHash(lc.id, lc.model, *lc.materials, lc.xform, lc.visible ? lc.visible->Id() : 0u, lc.twoSided);
-        if (lc.fade != 0.0f) { // a dissolve under way redraws a held local shadow each step (its pose and place may not move)
+        lc.hash = LocalCasterHash(lc.id, lc.model, *lc.materials, lc.xform, lc.twoSided);
+        if (lc.fade != 0.0f) { // a dissolve under way redraws a held local shadow each step (its place may not move)
             std::uint32_t bits;
             std::memcpy(&bits, &lc.fade, sizeof bits);
             lc.hash = HashWord(lc.hash, bits);
@@ -1090,12 +1050,12 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
 }
 
 // A local shadow map is only redrawn when something it sees changed: its light, the map itself, or any caster inside it
-// (moved, swapped model or materials, or animated). Everything static - most lamps, most of the time - keeps last
+// (moved, swapped model or materials). Everything static - most lamps, most of the time - keeps last
 // frame's depth. Each caster's own hash is computed once when it is gathered; a light folds it into its signature with
 // one multiply instead of re-hashing ~100 bytes per caster per light.
 static std::uint64_t HashCaster(std::uint64_t h, std::uint64_t casterHash) { return (h ^ casterHash) * 1099511628211ull; }
 
-bool ShadowFrame::CollectLocalCasters(const Frustum* frustum, const AABB* range, bool skipPlayer, int turnSlot,
+bool ShadowFrame::CollectLocalCasters(const Frustum* frustum, const AABB* range, int turnSlot,
                                       std::uint64_t frame, std::uint64_t& sig, bool& busy) {
     m_Visible.clear();
     m_VisibleDynamic.clear();
@@ -1104,17 +1064,16 @@ bool ShadowFrame::CollectLocalCasters(const Frustum* frustum, const AABB* range,
     m_VerifyNow.clear();
     for (const LocalCaster& c : m_LocalCasters) {
         if (c.bounded && (frustum ? !frustum->Intersects(c.bounds) : !range->Intersects(c.bounds))) continue;
-        if (c.player && skipPlayer) continue;
         m_Visible.push_back(&c);
         const bool dynamic = DynamicFor(c, turnSlot, frame);
         m_VisibleDynamic.push_back(dynamic);
         anyDynamic = anyDynamic || dynamic;
-        busy = busy || c.moving || c.animated || c.settling;
+        busy = busy || c.moving || c.settling;
         if (!dynamic) sig = HashCaster(sig, c.hash);
         if (!dynamic && g_CacheVerify) {
             std::uint64_t mats = kFnvOffset;
             for (const auto& m : *c.materials) mats = HashWord(mats, (std::uint64_t)(std::uintptr_t)m.get());
-            m_VerifyNow.push_back({c.id, c.model, mats, c.xform, c.visible ? c.visible->Id() : 0u, c.twoSided});
+            m_VerifyNow.push_back({c.id, c.model, mats, c.xform, c.twoSided});
         }
     }
     return anyDynamic;
@@ -1144,7 +1103,7 @@ void ShadowFrame::DrawLocalCasters(Shader& shader, bool animatedOnes, const Frus
         const LocalCaster* c = m_Visible[vi];
         if ((m_VisibleDynamic[vi] != 0) != animatedOnes) continue;
         if (clip && c->bounded && !clip->Intersects(c->bounds)) continue;
-        m_Draws.push_back({c->model, c->materials, c->visible, &c->xform, c->twoSided, 0, 1, c->slot, c->fade});
+        m_Draws.push_back({c->model, c->materials, &c->xform, c->twoSided, 0, 1, c->slot, c->fade});
     }
     m_Stats.CasterDraws += (int)m_Draws.size();
     if (m_CountingStatic) m_Stats.StaticCasterDraws += (int)m_Draws.size();
@@ -1179,8 +1138,8 @@ bool ShadowFrame::RenderSpot(const ShadowFrameInputs& in, const LocalPassLocs& l
     sig = HashBytes(sig, &fl.SpotPos[s], sizeof fl.SpotPos[s]);
     sig = HashBytes(sig, &fl.SpotFar[s], sizeof fl.SpotFar[s]);
     // Animated or recently moved casters are drawn over the cached static depth every frame; the rest are the
-    // static signature. The torch is in the player's hand: no player shadow in its own light.
-    const bool animated = CollectLocalCasters(&lf, nullptr, s == fl.TorchShadowSlot, s, frame, sig, busy);
+    // static signature.
+    const bool animated = CollectLocalCasters(&lf, nullptr, s, frame, sig, busy);
     const bool staticChanged = sig != m_SpotShadowSig[s];
     // Drawn whole when the light last moved, nothing has changed or moved in it since, and it isn't this light's
     // turn: that layer is still right. Its cache is built on its turn, not all at once the frame after a batch of
@@ -1304,7 +1263,7 @@ void ShadowFrame::RenderPoints(const ShadowFrameInputs& in) {
         // signature (as the spot maps do). A face redraws only when the static casters changed or a moving one is in it
         // (or was, last frame): an NPC walking past a lamp used to redraw all six faces of every cube in reach.
         bool busy = false, drawn = false, anyFaceDynamic = false;
-        CollectLocalCasters(nullptr, &range, false, s + 2, frame, sig, busy);
+        CollectLocalCasters(nullptr, &range, s + 2, frame, sig, busy);
         const bool staticChanged = sig != m_PointShadowSig[s];
         m_PointShadowSig[s] = sig;
         const glm::mat4 proj = MakePerspective(90.0f, 1.0f, fl.PointNear[s], reach); // #202

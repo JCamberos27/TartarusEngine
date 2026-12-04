@@ -10,7 +10,7 @@
 # doesn't map to $<CONFIG>. ExternalProject runs it in an isolated CMake invocation instead;
 # tools/physx_harvest.cmake then stages the output into a plain Debug/ Release/ layout.
 #
-# Host-only: linked into TartarusEngine, never the reloadable TartarusGame / TartarusEditor
+# Host-only: linked into TartarusEngine, never the reloadable TartarusEditor
 # DLLs. The libraries the engine uses are listed in _physx_link_libs below (core, cooking,
 # extensions, PVD); add one there when new code needs it.
 include(ExternalProject)

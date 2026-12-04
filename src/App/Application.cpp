@@ -1,5 +1,4 @@
 #include "App/Application.h"
-#include "App/GameShellWiring.h"
 #include "TerrainSystem.h"
 
 #include "Window.h"
@@ -12,17 +11,11 @@
 #include "Shader.h"
 #include "Camera.h"
 #include "Player.h"
-#include "FirstPersonPresentation.h"
-#include "BodyDebugDraw.h"
-#include "FirstPersonBody.h"
 #include "World.h"
 #include "Components.h"
 #include "gl.h"
 
 #include "AssetLibrary.h"
-#include "KnifeFxLibrary.h"
-#include "Combat/FxSprites.h"
-#include "HotReloadGameModule.h"
 #include "HotReloadEditorModule.h"
 #include "EditorModuleAPI.h" // EditorConsoleState (Clear on Play / Error Pause — #236 A5)
 #include "EditorLayer.h"
@@ -40,7 +33,6 @@
 #include "TimeOfDay.h"
 #include "Material.h"
 #include "ShaderLibrary.h"
-#include "App/PlayAssetsWarmup.h"
 #include "GpuScene.h"
 #include "TintOverlayRenderer.h"
 #include "HdrTarget.h"
@@ -66,15 +58,12 @@
 #include "ShadowFrame.h"
 #include "SelectionOutline.h"
 #include "ViewPipeline.h"
-#include "StillModelCache.h"
 #include "App/PlayFrame.h"
-#include "App/CombatWiring.h"
 #include "IblProbe.h"
 #include "ReflectionProbeArray.h"  // PR14: placed reflection probes
 #include "ReflectionProbeCapture.h" // probes that capture the room around them
 #include "GIVolumes.h"              // baked GI volumes
 #include "GIBaker.h"                // --bake-gi
-#include "OutfitSystem.h"          // character outfits: skin hidden under clothing
 #include "Ssao.h"                  // PR15: depth pre-pass + screen-space ambient occlusion
 #include "RenderFrameContext.h"    // audit #359 — per-viewport scene-draw inputs
 #include "SceneRenderer.h"         // audit #359 pass 2 — host-owned scene-draw pass
@@ -84,14 +73,6 @@
 #include "Profiler.h"
 #include "PhysicsWorld.h" // #185 — PhysX world stepped during Play
 #include "Flashlight.h" // F: the player's torch
-#include "WeaponFxRenderer.h" // the weapon's laser and bullet holes
-#include "BulletHoles.h"
-#include "ShellCasings.h"
-#include "Combat/CombatFx.h"
-#include "Combat/ImpactFx.h"
-#include "ThirdPersonView.h"   // V: the over-the-shoulder view
-#include "CombatHud.h"          // the third-person crosshair
-#include "DevSpawner.h"         // F9-F12 spawns
 #include "GameViewPanel.h"
 #include "EditorPanels.h"
 #include "Core/Paths.h"
@@ -149,9 +130,6 @@ static std::string DescribeShadowHolders(const World& world, const LightGather& 
     return "spots" + names(gather.SpotSlotHolders()) + " | points" + names(gather.PointSlotHolders());
 }
 
-// Renderables that never animate, skipped by the animation tick and the pre-skin gather (Renderer/StillModelCache.h).
-static StillModelCache s_StillModels;
-
 Application::Application(const LaunchOptions& opt, const char* argv0) : m_Opt(opt), m_Argv0(argv0) {}
 
 // Everything between the command line and the engine's window: the unattended runs' scratch folders, the paths, the
@@ -197,7 +175,6 @@ int Application::Run() {
                   std::to_string(EditorRestart::kWaitOldEditorMs / 1000) + " s; going on.");
     // The dumps go to the user folder; each keeps a copy of this run's log beside it.
     CrashHandler::SetReportLocation(UserPaths::Root(), logPath.empty() ? std::string(logName) : logPath);
-    WireGameShell(); // gameplay's keys come from the editor
     return RunSession();
 }
 
@@ -236,7 +213,6 @@ private:
     void ShutdownEditor() {
         if (giBaker) giBaker->RestoreDoors(world); // a bake closed before Finish leaves no posed door behind
         editor.Shutdown();
-        SharedMotionDatabase::ReleaseKept(); // the motion database kept between Plays (and scenes) until now
         editorModule.Shutdown();
         GLRetire::Flush(); // anything a render target retired after the last frame, while the context still lives
     }
@@ -298,15 +274,8 @@ private:
     // declared before every local below, so it is destroyed after all of them (the player and the world
     // may still release PhysX objects in their own destructors).
     struct CoreShutdownGuard {
-        ~CoreShutdownGuard() { PlayAssetsWarmup::Get().Shutdown(); PhysicsWorld::Shutdown(); }
+        ~CoreShutdownGuard() { PhysicsWorld::Shutdown(); }
     } coreShutdownGuard;
-    Step stepPrefetchRunner{[&] {
-        // The first Play's motion database reads on the Play warm-up worker (FirstPersonPresentation::PrefetchPlayAssets).
-        SharedMotionDatabase::SetPrefetchRunner(
-            [](SharedMotionDatabase::PrefetchJob job) { PlayAssetsWarmup::Get().Enqueue(std::move(job)); },
-            [](bool waiting) { waiting ? PlayAssetsWarmup::Get().BeginWait() : PlayAssetsWarmup::Get().EndWait(); });
-    }};
-
     Step step16{[&] {
         ShaderLibrary::Init(EnginePaths::Resolve("assets/shaders"));
         GpuScene::InitSlotStateSupport(); // before any model program compiles: may add _NO_SLOT_STATE
@@ -432,26 +401,23 @@ private:
     // Same reasoning as gameBloom above — SSAO needs its own depth pre-pass FBO per viewport.
     Ssao gameSsao;
 
-    // Declaration order is load-bearing for shutdown: the game and editor modules are
-    // hot-reload DLLs, and EnTT lazily instantiates a component's registry storage in
-    // whichever translation unit first calls registry.view<T>() / storage<T>(). During Play
-    // the game module's systems and the editor
-    // module's Stats panel do exactly that from inside their DLLs, so those storages' vtables
-    // / destructor thunks live in DLL code. If ~World (the registry teardown) ran after the
-    // modules' dtors FreeLibrary'd those DLLs, it would call into unmapped memory -> access
-    // violation on exit (only after Play, which is when the storages get created). Declaring
-    // the modules first makes ~World run before ~HotReload*Module.
-    HotReloadGameModule gameModule;
+    // Declaration order is load-bearing for shutdown: the editor module is a hot-reload DLL,
+    // and EnTT lazily instantiates a component's registry storage in whichever translation
+    // unit first calls registry.view<T>() / storage<T>(). The editor module's Stats panel
+    // does exactly that from inside its DLL, so those storages' vtables / destructor thunks
+    // live in DLL code. If ~World (the registry teardown) ran after the module's dtor
+    // FreeLibrary'd that DLL, it would call into unmapped memory -> access violation on exit.
+    // Declaring the module first makes ~World run before ~HotReloadEditorModule.
     HotReloadEditorModule editorModule;
     World world;
 
     // Belt-and-suspenders for the same crash (#389): force *this* (exe) translation unit to
     // own the registry storage for every component the hot-reload DLLs later touch via
     // view<>/all_of<>, so a basic_storage<T> is never first-instantiated inside
-    // TartarusGame.dll / TartarusEditor.dll — whose code is FreeLibrary'd on shutdown while
+    // TartarusEditor.dll, whose code is FreeLibrary'd on shutdown while
     // the registry still holds that storage. The declaration order above is the primary
     // guard; this makes a future reorder non-fatal. Keep in sync with the component types
-    // named in the game module's systems / the editor Stats panel.
+    // named in the editor Stats panel.
     Step step29{[&] {
         (void)world.Registry.storage<TransformComponent>();
     }};
@@ -473,66 +439,19 @@ private:
             std::error_code ec;
             std::filesystem::path executable = std::filesystem::absolute(argv0, ec);
             if (ec) executable = std::filesystem::current_path(ec) / "TartarusEngine.exe";
-            // Filenames come from the build system (TARTARUS_GAME_MODULE_FILENAME /
-            // TARTARUS_EDITOR_MODULE_FILENAME, see CMakeLists.txt) rather than being hardcoded
-            // here, so they follow whatever the linker produced for the active config.
-            gameModule.Initialize(executable.parent_path() / TARTARUS_GAME_MODULE_FILENAME, LiveReload::Enabled());
+            // The filename comes from the build system (TARTARUS_EDITOR_MODULE_FILENAME, see
+            // CMakeLists.txt) rather than being hardcoded here, so it follows whatever the linker
+            // produced for the active config.
             // The window handle is what native dialogs the module opens (the Console's "Save...")
             // are parented to.
             editorModule.Initialize(executable.parent_path() / TARTARUS_EDITOR_MODULE_FILENAME, window.Handle());
         }
     }};
     Player player;
-    FirstPersonPresentation firstPersonPresentation;
-    FirstPersonBody firstPersonBody; // #405 - true first person: the player's own body
     Flashlight flashlight;
-    WeaponFxRenderer weaponFx;  // the weapon's laser beam / spot and the bullet holes
-    BulletHoleList bulletHoles; // where this Play's rounds struck
-    CombatFx combatFx;          // the player's gunfire, flashes and hits
-    FxSprites fxSprites;        // the Knife flipbook particles: impact dust and debris, muzzle smoke
-    ImpactFx impactFx;          // rounds into the world: per-surface holes and bursts
-    CombatWiring combatWiring;  // Play's combat hooked together (App/CombatWiring.h), declared after everything it hooks
-    Step step40{[&] {
-        CombatWiringInputs cw;
-        cw.world = &world;
-        cw.combatFx = &combatFx;
-        cw.impactFx = &impactFx;
-        cw.fxSprites = &fxSprites;
-        cw.bulletHoles = &bulletHoles;
-        combatWiring.Wire(cw);
-    }};
-    ThirdPersonView thirdPersonView; // V / X in Play: the over-the-shoulder camera (App/PlayFrame drives it)
-    CombatHud combatHud;        // the third-person crosshair
-    DevSpawner devSpawner;      // the F-key dev spawns: items at the crosshair
     PlayState play; // Play's state bits (App/PlaySession.h); the locals named after them alias its fields
-    ShellCasings shellCasings;  // the spent cases on the ground
     PlayFrame playFrame;        // Play's per-frame simulation step (App/PlayFrame.h)
     bool& playUsesPlayer = play.UsesPlayer;
-    // The third-person view's crosshair (first person has none: the sights are the aim).
-    void drawCrosshair(unsigned fbo, int w, int h) {
-        if(!playUsesPlayer)return;
-        CombatHudInput in;
-        in.Fbo = fbo;
-        in.Width = w;
-        in.Height = h;
-        combatHud.Draw(in);
-    }
-    // The weapon's world effects for one view, drawn inside the scene pass (after the world,
-    // before the arms and gun, so they cover the beam where it leaves the muzzle): the laser
-    // (this Play's bullet holes are clustered decals, BulletHoleList::Submit). Empty (nothing drawn) outside first-person Play.
-    std::function<void()> weaponOverlay(bool on, const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h) {
-        if (!on) return {};
-        return [&, v, p, eye, h] {
-            FirstPersonPresentation::Laser laser;
-            if (firstPersonPresentation.IsActive() && firstPersonPresentation.LaserBeam(laser)) {
-                // Already from the barrel as seen (FirstPersonPresentation aims from the view
-                // model's on-screen barrel), so the beam is a straight line.
-                weaponFx.AddBeam(laser.From, laser.To, laser.BeamColor, 1.0f);
-                if (laser.Hit) weaponFx.AddSpot(laser.To, laser.Normal, laser.SpotColor);
-            }
-            weaponFx.Draw(v, p, eye, h, (float)glfwGetTime());
-        };
-    }
     // Default spawn/editor-camera start: south of the Sandbox's Character Plaza, looking north
     // over it with the physics playground (east) and movement course (west) in view either side.
     Step step41{[&] {
@@ -640,7 +559,6 @@ private:
         if (sceneLoaded) {
             std::cout << "Loaded scene from " << scenePath << std::endl;
             // As the editor's scene open: Play's guns and clips load while the first frames run.
-            if (!headless && !giBakeMode) FirstPersonPresentation::PrefetchPlayAssets(world, assets);
         }
     }};
 
@@ -808,9 +726,6 @@ private:
     Step step73{[&] {
         editorCamera.Pitch = player.Cam.Pitch;
     }};
-    // A scene with a First Person Body opens looking at it from the front, a couple of metres off,
-    // so its outfit is in view from the start. The interactive editor only: the smoke test goes on to
-    // load its own scenes through this camera, and aimed at the startup scene's player it saw nothing.
     Step step74{[&] {
         editorCamera.Fov = EditorSettings::Get().SceneCameraFov; // #236 R2 — persisted editor camera
     }};
@@ -883,11 +798,9 @@ private:
 
     // Entering and leaving Play (App/PlaySession.h): snapshot on Play, restore on Stop.
     int& errPauseSeen = play.ErrPauseSeen;
-    PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight,
-                            firstPersonPresentation, firstPersonBody, combatFx, weaponFx, fxSprites,
-                            bulletHoles, shellCasings};
+    PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight};
     void startPlay() { playSession.Start(); }
-    void stopPlay() { devSpawner.Forget(); playSession.Stop(); }
+    void stopPlay() { playSession.Stop(); }
     void togglePlay() { if (playing) stopPlay(); else startPlay(); }
     // Fullscreen/Restore button next to Stop: maximize the Game view over the editor panels
     // (equivalent to the old whole-window Play look), or drop back to windowed in-panel play.
@@ -1005,7 +918,6 @@ bool AppSession::Frame() {
     Profiler::BeginFrame();
     Material::NextHashFrame(); // materials may have been edited since the last frame's hashes
     GLStateCache::ResetFrameStats();
-    Model::BeginRenderFrame(); // next slice of the bone-palette ring
 
     // Frame-pacing preferences are live: changing VSync / FPS Limit in Preferences takes
     // effect on the very next frame. SetVSync only touches the driver on an actual change.
@@ -1189,14 +1101,6 @@ bool AppSession::Frame() {
     // The camera the Game view (and maximized play) renders from: the player while playing (with no First Person
     // Controller, the editor camera's pose when Play started), otherwise the editor's own free camera.
     Camera* gameCam = playing ? &player.Cam : &editorCamera;
-    // A new Play starts the third-person view where it was left (on or off), without the glide.
-    {
-        static bool tpWasPlaying = false;
-        const bool tpPlay = playing && playUsesPlayer;
-        if (tpPlay && !tpWasPlaying) thirdPersonView.Snap();
-        tpWasPlaying = tpPlay;
-    }
-
     // "Does the running game own the mouse/keyboard this frame?" — the cursor-lock state
     // while maximized, the click-to-focus latch while in a panel.
     bool gameHasInput = playing && (playMaximized ? window.IsCursorLocked() : gameInputEngaged);
@@ -1250,7 +1154,6 @@ bool AppSession::Frame() {
     }
 
     // P-56: the first Play's effect-file reads, on a worker once a playable scene is open.
-    PlayAssetsWarmup::Get().Tick(world, assets.AsyncInFlight(), playing);
 
     // Whether gameplay actually advances this frame: playing and not paused, or a
     // single-frame Step was requested while paused (#236). Everything else about play mode
@@ -1264,38 +1167,23 @@ bool AppSession::Frame() {
     {
         const EditorSettings& es = EditorSettings::Get();
         PhysicsWorld::SetDebugDrawFlags(es.PhysicsDebugDrawFlags);
-        // The player-body overlay costs ~4.5 ms a frame (its camera probe walks every skinned vertex), so a
-        // benchmark measures the game without it even when the editor has it switched on.
-        BodyDebug::SetEnabled(playing && es.ShowBodyDebug && !opt.perfBenchMode);
         PhysicsWorld::SetEventLogging(es.LogPhysicsEvents || opt.smokeTestMode); // #169
         PhysicsWorld::SetQueryRecording((es.PhysicsDebugDrawFlags & PhysicsWorld::PDD_Raycasts) != 0u);
     }
 
-    // Play's simulation step (App/PlayFrame.h): physics, the player, the animator controllers, first-person IK,
-    // shots and impacts; then the game module, particles and animations every frame.
+    // Play's simulation step (App/PlayFrame.h): interact, physics, the player and the flashlight; then the light
+    // flickers.
     PlayFrameInputs playIn;
     playIn.dt = dt;
     playIn.gameDt = gameDt;
     playIn.simThisFrame = simThisFrame;
     playIn.gameHasInput = gameHasInput;
-    playIn.devKeys = devKeys;
     playIn.frameIndex = frameIndex;
     playIn.play = &play;
     playIn.world = &world;
     playIn.assets = &assets;
-    playIn.gameModule = &gameModule;
-    playIn.stillModels = &s_StillModels;
     playIn.player = &player;
-    playIn.firstPersonPresentation = &firstPersonPresentation;
-    playIn.firstPersonBody = &firstPersonBody;
-    playIn.thirdPersonView = &thirdPersonView;
     playIn.flashlight = &flashlight;
-    playIn.devSpawner = &devSpawner;
-    playIn.combatFx = &combatFx;
-    playIn.combat = &combatWiring;
-    playIn.fxSprites = &fxSprites;
-    playIn.bulletHoles = &bulletHoles;
-    playIn.shellCasings = &shellCasings;
     if (simThisFrame) playFrame.Simulate(playIn);
 
     playFrame.Advance(playIn);
@@ -1308,22 +1196,11 @@ bool AppSession::Frame() {
         editor.KeepDockspaceAlive();
     }
 
-    // Background asset loads: a few ms of GL uploads per frame, then any outfit change whose
-    // models and materials are now all in memory lands in one frame. Before the Transform Cache below, so the
-    // landed pieces (and the ones they replace) are in this frame's rebuild: the transform, LOD and gather caches
-    // take the new structure in the landing frame instead of the next one (a landing used to cost two frames).
-    // Nothing here reads the cache. The player's first-person body still takes the new pieces next frame
-    // (PlayFrame's OutfitChanged runs before this).
+    // Background asset loads: a few ms of GL uploads per frame. Before the Transform Cache below, so what lands is
+    // in this frame's rebuild.
     {
-    PROFILE_SCOPE("Asset Pump + Outfit Hiding");
-    { PROFILE_SCOPE("Clip Prefetch"); PrefetchAnimatorClips(world, assets); } // clip files for Play, loaded behind the editor
-    { PROFILE_SCOPE("Asset Pump"); assets.PumpAsync(AssetLibrary::PumpBudgetMs(playing, OutfitSystem::AnyPending(), lastFrameWorkMs)); }
-    { PROFILE_SCOPE("Outfit Pending");
-      // #15 - an edit made without an undo step stays its own step, not part of the baseline the landing makes.
-      // (Not while --bake-gi has the doors posed: the editor checks Openable::BakePosed itself.)
-      if (OutfitSystem::LandingDue(world)) editor.JournalBeforeOutfitLanding(world);
-      OutfitSystem::UpdatePending(world, assets); }
-    { PROFILE_SCOPE("Outfit Hiding"); OutfitSystem::UpdateHiding(world); } // outfit skin under clothing (only when an outfit's pieces changed)
+    PROFILE_SCOPE("Asset Pump");
+    assets.PumpAsync(AssetLibrary::PumpBudgetMs(playing, false, lastFrameWorkMs));
     }
 
     // Every world matrix this frame's render passes need, computed once, top-down
@@ -1338,8 +1215,7 @@ bool AppSession::Frame() {
     // Entities SPAWNED after this point still resolve correctly — GetCachedWorldTransform
     // falls back to composing on demand for anything the cache doesn't hold.
     {
-    PROFILE_SCOPE("Outfits + Transform Cache");
-    { PROFILE_SCOPE("Outfit Attachments"); OutfitSystem::UpdateAttachments(world); } // rigid head wear onto the head bone, now it's posed
+    PROFILE_SCOPE("Terrain + Transform Cache");
     { PROFILE_SCOPE("Terrain Sync"); TerrainSystem::Sync(world); } // a Terrain edited in the Inspector, duplicated or reloaded
     { PROFILE_SCOPE("Transform Cache"); world.RebuildWorldTransformCache(); }
     }
@@ -1411,27 +1287,6 @@ bool AppSession::Frame() {
         const Camera& lodCam = playing ? *gameCam : editorCamera;
         PROFILE_SCOPE("LOD Select");
         world.ApplyLod(lodCam.Position, lodCam.ProjectionMatrix(1.0f));
-    }
-    // Skin every character once, here, before the first pass that draws one: the shadow maps, the SSAO
-    // pre-pass and each view then read the skinned vertices instead of each re-skinning ~1M triangles in
-    // its own vertex shader (#552's "skinned characters drawn in every pass"). Anything left out (a model
-    // posed after this point, an editor preview) skins in the vertex shader as before.
-    {
-        PROFILE_SCOPE("Pre-Skin");
-        PROFILE_GPU_SCOPE("Pre-Skin");
-        static std::vector<Model*> s_PreSkinModels;
-        s_PreSkinModels.clear();
-        // no bones (StillModelCache); shared with the Animation Update gather when it ran this frame
-        for (auto preSkinEntity : s_StillModels.GatherCached(world, frameIndex)) {
-            if (!world.Registry.valid(preSkinEntity)) continue; // destroyed since the shared gather
-            const auto* preSkinRend = world.Registry.try_get<RenderableComponent>(preSkinEntity);
-            Model* preSkinModel = preSkinRend ? preSkinRend->ModelRef.get() : nullptr;
-            if (!preSkinModel) continue;
-            if (!world.Registry.all_of<TransformComponent>(preSkinEntity)) continue;
-            if (world.Registry.any_of<InactiveTag, LodCulledTag, PoseSourceTag>(preSkinEntity)) continue; // not drawn
-            if (preSkinModel->BoneCount() > 0) s_PreSkinModels.push_back(preSkinModel);
-        }
-        Model::PreSkin(s_PreSkinModels);
     }
     shadowFrame.RenderLocal(shadowIn); // spot and point maps (#119), once per frame
 
@@ -1534,11 +1389,7 @@ bool AppSession::Frame() {
     viewIn.editor = &editor;
     viewIn.editorCamera = &editorCamera;
     viewIn.playing = &playing;
-    viewIn.playUsesPlayer = &playUsesPlayer;
-    // V: the gameplay over-the-shoulder view, once it is out of the head.
-    const bool shoulderView = playing && playUsesPlayer && thirdPersonView.Rendering();
-    const Camera* gameViewCam = shoulderView ? &thirdPersonView.Cam() : gameCam;
-    viewIn.thirdPersonView = shoulderView;
+    const Camera* gameViewCam = gameCam;
     viewIn.sceneRenderer = &sceneRenderer;
     viewIn.sceneInputs = &sceneInputs;
     viewIn.shadowFrame = &shadowFrame;
@@ -1565,15 +1416,6 @@ bool AppSession::Frame() {
     viewIn.game = {&gameHdr, &gameSsao, &gameBloom};
     viewIn.gameLdr = &gameLdr;
     viewIn.upscaler = &upscaler;
-    viewIn.viewModelFov = [&] { return firstPersonPresentation.ViewModelFov(); };
-    viewIn.weaponOverlay = [&](const glm::mat4& v, const glm::mat4& p, const glm::vec3& eye, int h) {
-        return weaponOverlay(playing && playUsesPlayer, v, p, eye, h);
-    };
-    // No HUD in first person (the sights are the aim) until it is redesigned; over the shoulder, the crosshair.
-    viewIn.hud = [&](unsigned fbo, int w, int h, const glm::mat4&, const glm::mat4&) {
-        if (playing && playUsesPlayer && shoulderView) drawCrosshair(fbo, w, h);
-    };
-
     // Reflection probe room captures (ReflectionProbeCapture): this frame's share - at most one cube face
     // rendered and one prefiltered - before any view draws, so the views see the frame's finished layers.
     if (giBakeMode && !giBakeDone) {

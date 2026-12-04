@@ -15,7 +15,6 @@
 #include "EditorLayer.h"
 #include "EditorSettings.h"
 #include "Tests/HarnessView.h"
-#include "FirstPersonPresentation.h"
 #include "Framebuffer.h"
 #include "GLDebug.h"
 #include "gl.h"
@@ -245,10 +244,7 @@ void SmokeHarness::LoadScene() {
             Log::Error("[SmokeTest] texture cache pin check: " + std::to_string(missing) + " of this scene's entries evicted, " +
                        std::to_string(inFlight) + " decodes still in flight");
     }
-    if (m_SceneLoadOk) {
-        SmokeChecks::SceneLoaded(world, m_Ctx.assets, path);
-        FirstPersonPresentation::PrefetchPlayAssets(world, m_Ctx.assets); // as the editor's scene open
-    }
+    if (m_SceneLoadOk) SmokeChecks::SceneLoaded(world, m_Ctx.assets, path);
     m_FramesRendered = 0;
     m_PerfPlay = 1;
     m_PerfReplay = false;
@@ -276,15 +272,6 @@ void SmokeHarness::BeginFrame() {
     if (m_SceneActive && m_FramesRendered == 15 &&
         path.find("smoke_materials") != std::string::npos) {
         SmokeChecks::MaterialPreviews(world);
-    }
-
-    // smoke_min: the once-per-frame GPU skinning (Model::PreSkin) against the CPU's blend. The committed scenes
-    // have no skinned characters, so this is what runs its shader on CI.
-    if (m_SceneActive && m_FramesRendered == 15 &&
-        path.find("smoke_min") != std::string::npos) {
-        std::string preSkinWhy;
-        if (Model::PreSkinSelfTest(preSkinWhy)) std::cout << "[SmokeTest]   pre-skin matches the CPU skinning" << std::endl;
-        else Log::Error("[SmokeTest] pre-skin: " + preSkinWhy);
     }
 
     // smoke_min: the persistent GPU scene's buffers (G-1), read back slot by slot against the candidate list. Nothing

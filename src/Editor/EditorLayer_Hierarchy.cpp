@@ -628,7 +628,7 @@ void EditorLayer::DuplicateSelection(World& world, AssetLibrary& assets, bool in
     // Routed through the same save-fragment/append-fragment path Copy/Paste already use (see
     // PasteClipboard above) instead of hand-copying components branch by branch. That old code
     // silently dropped whatever component wasn't in its particular branch's copy list (Collider,
-    // Camera, Animator, Tag, Static/Inactive...), never copied HierarchyComponent at all (so a
+    // Camera, Tag, Static/Inactive...), never copied HierarchyComponent at all (so a
     // duplicated parent lost its children and a duplicated child came out unparented with its
     // local-space Position reinterpreted as world-space), and offset every copy including
     // children by (1,0,1) instead of only roots. The serializer path already solves all of that
@@ -766,15 +766,12 @@ void EditorLayer::DrawAddEntityItems(World& world, AssetLibrary& assets, Camera&
     if (ImGui::MenuItem(ICON_FA_SUN "  Directional Light")) {
         MakeDirectionalLight(world, CreateEmptyAt(world, &editorCamera, "Directional Light", true));
     }
-    if (ImGui::MenuItem(ICON_FA_PERSON "  First Person Player")) {
-        // The player root: a First Person Controller (capsule, look, weapon) and a First Person Body. Add the
-        // rigged body pieces as its children and an Animator Controller on one of them (Asset Browser > Create >
-        // Create Body Locomotion Controller); the body's Setup box lists what is still missing.
+    if (ImGui::MenuItem(ICON_FA_PERSON "  Player")) {
+        // The player: a First Person Controller (capsule, walk, mouse look). Play spawns the walker here.
         entt::entity e = CreateEmptyAt(world, &editorCamera, "Player Spawn", false);
         world.Registry.emplace_or_replace<FirstPersonControllerComponent>(e);
-        world.Registry.emplace_or_replace<FirstPersonBodyComponent>(e);
         SelectItem(e, false);
-        Log::Info("Added a Player Spawn with a First Person Controller and Body. Next: add the body pieces as children (motion matching poses them); the Body's Setup box lists what is missing.");
+        Log::Info("Added a Player Spawn with a First Person Controller. Play walks from here.");
     }
 }
 
@@ -1455,8 +1452,8 @@ void EditorLayer::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt:
                 mdl ? (const char*)mdl->Data : nullptr,
                 pfb ? (const char*)pfb->Data : nullptr, entity);
         }
-        // A material (slot 0), a texture (slot 0's albedo), a sound, an Animator Controller, a
-        // weapon definition, a script or a decal (swapping a Decal's asset) onto the row's object -
+        // A material (slot 0), a texture (slot 0's albedo), a sound, a script or a decal (swapping a
+        // Decal's asset) onto the row's object -
         // the viewport's drop, minus the slot under the cursor (EditorLayer_AssetDrop.cpp).
         for (const char* type : {"ASSET_MATERIAL_PATH", "ASSET_TEXTURE_PATH", "ASSET_SOUND_PATH", "ASSET_FILE_PATH",
                                  "ASSET_DECAL_PATH"}) {

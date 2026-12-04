@@ -1,6 +1,5 @@
 #include "DebugLineGather.h"
 
-#include "BodyDebugDraw.h"
 #include "World.h"
 #include "Components.h"
 #include "Model.h"
@@ -225,6 +224,4 @@ void DebugLineGather::Gather(const World& world, bool drawShapes, const std::fun
             V.resize(base + (size_t)n * 14);
         }
     }
-    // The true-first-person body's overlay (BodyDebug, filled by FirstPersonBody while it plays).
-    if (BodyDebug::Enabled() && !BodyDebug::Verts().empty()) V.insert(V.end(), BodyDebug::Verts().begin(), BodyDebug::Verts().end());
 }

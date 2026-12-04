@@ -34,7 +34,6 @@ json BuildAssetMetaJson(const AssetLibrary& assets) {
         json& mi = findOrCreate(key)["modelImport"];
         mi = {
             {"globalScale", m.GlobalScale}, {"importNormals", m.ImportNormals},
-            {"importAnimations", m.ImportAnimations}, {"importSkeleton", m.ImportSkeleton},
             {"optimizeGraph", m.OptimizeGraph}, {"materialImportMode", (int)m.MaterialImportMode},
         };
         if (m.SourceUpAxis != ModelImportSettings::UpAxis::Y) mi["upAxis"] = Model::UpAxisName(m.SourceUpAxis);
@@ -53,14 +52,7 @@ json BuildAssetMetaJson(const AssetLibrary& assets) {
             for (const auto& n : m.MoveNodes) moves.push_back({{"node", n.Node}, {"by", {n.By.x, n.By.y, n.By.z}}});
             mi["moveNodes"] = moves;
         }
-        if (m.SkinIgnoresMeshNode) mi["skinIgnoresMeshNode"] = true;
         if (m.MergeByMaterial) mi["mergeByMaterial"] = true;
-        if (m.RootNodeInModelSpace) mi["rootNodeInModelSpace"] = true;
-        if (!m.ClipTrims.empty()) {
-            json trims = json::array();
-            for (const auto& t : m.ClipTrims) trims.push_back({{"clip", t.Clip}, {"start", t.StartSeconds}, {"end", t.EndSeconds}});
-            mi["clipTrims"] = trims;
-        }
     }
     return meta;
 }
@@ -186,15 +178,11 @@ void ApplyAssetLibraryJson(AssetLibrary& assets, const json& root, bool fromUndo
                 ModelImportSettings sm;
                 sm.GlobalScale = m.value("globalScale", 1.0f);
                 sm.ImportNormals = m.value("importNormals", true);
-                sm.ImportAnimations = m.value("importAnimations", true);
-                sm.ImportSkeleton = m.value("importSkeleton", true);
                 sm.OptimizeGraph = m.value("optimizeGraph", true);
                 sm.SimplifyRatio = std::clamp(m.value("simplify", 1.0f), 0.01f, 1.0f);
                 sm.MaterialImportMode = (ModelImportSettings::MaterialMode)std::clamp(m.value("materialImportMode", 0), 0, 2); // #122
                 sm.SourceUpAxis = Model::ParseUpAxis(m.value("upAxis", std::string("Y")));
-                sm.SkinIgnoresMeshNode = m.value("skinIgnoresMeshNode", false);
                 sm.MergeByMaterial = m.value("mergeByMaterial", false);
-                sm.RootNodeInModelSpace = m.value("rootNodeInModelSpace", false);
                 if (m.contains("pivotOffset") && m["pivotOffset"].is_array() && m["pivotOffset"].size() == 3)
                     sm.PivotOffset = {m["pivotOffset"][0].get<float>(), m["pivotOffset"][1].get<float>(), m["pivotOffset"][2].get<float>()};
                 if (m.contains("excludeNodes") && m["excludeNodes"].is_array())
@@ -213,10 +201,6 @@ void ApplyAssetLibraryJson(AssetLibrary& assets, const json& root, bool fromUndo
                         if (n.is_object() && n.contains("by") && n["by"].is_array() && n["by"].size() == 3)
                             sm.MoveNodes.push_back({n.value("node", std::string()),
                                                     {n["by"][0].get<float>(), n["by"][1].get<float>(), n["by"][2].get<float>()}});
-                if (m.contains("clipTrims") && m["clipTrims"].is_array())
-                    for (const auto& t : m["clipTrims"])
-                        if (t.is_object() && t.value("clip", std::string()).size())
-                            sm.ClipTrims.push_back({t.value("clip", std::string()), t.value("start", 0.0f), t.value("end", 0.0f)});
                 assets.SetModelSettings(path, sm, metaHasImporter);
             }
         }

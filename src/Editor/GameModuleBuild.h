@@ -2,9 +2,9 @@
 #include <filesystem>
 #include <string>
 
-// Rebuilds the reloadable C++ modules (TartarusGame, TartarusEditor) from inside the editor with the
-// same CMake build tree the editor came from. The running editor picks the new DLLs up through
-// HotReloadGameModule / HotReloadEditorModule, so a save in the Script IDE plays without a restart.
+// Rebuilds the reloadable C++ editor module (TartarusEditor) from inside the editor with the
+// same CMake build tree the editor came from. The running editor picks the new DLL up through
+// HotReloadEditorModule, so an edit to an editor panel shows without a restart.
 namespace GameModuleBuild {
 // The engine's source checkout and CMake build tree both exist (false in a packaged build).
 bool Available();

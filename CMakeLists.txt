@@ -69,7 +69,6 @@ set(TARTARUS_MODEL_COOK_INPUTS
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelCache.h
   ${CMAKE_SOURCE_DIR}/src/Renderer/Model.h
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelVertex.h
-  ${CMAKE_SOURCE_DIR}/src/Renderer/Animation.h
   ${ASSIMP_LOCAL_PATCHES}
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TARTARUS_MODEL_COOK_INPUTS})
@@ -83,18 +82,8 @@ string(SUBSTRING ${_model_cook} 0 16 _model_cook)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/src/Renderer/ModelCache.cpp PROPERTIES
   COMPILE_DEFINITIONS "TARTARUS_MODEL_COOK_CODE=0x${_model_cook}ull")
 
-# Gameplay code lives in a separately-built DLL so it can be rebuilt and reloaded while the
-# editor executable remains open. Keep module entry points and systems out of the host target.
-# The reloadable modules' sources. Module-only files leave the engine; the first-person rules are
-# shared: the engine keeps its own copy (used until a module with matching frames loads, and by
-# the unit tests) and TartarusGame compiles another, so editing them hot-reloads.
-set(TARTARUS_GAME_MODULE_ONLY_SOURCES
-  ${CMAKE_SOURCE_DIR}/src/Game/GameModule.cpp
-  ${CMAKE_SOURCE_DIR}/src/Game/LightFlickerSystem.cpp
-)
-set(TARTARUS_GAME_SHARED_SOURCES
-  ${CMAKE_SOURCE_DIR}/src/Game/WeaponRules.cpp
-)
+# Editor tools live in a separately-built DLL so they can be rebuilt and reloaded while the
+# editor executable remains open. Keep module entry points out of the host target.
 set(TARTARUS_EDITOR_MODULE_SOURCES
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModule.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleToolbar.cpp
@@ -105,13 +94,13 @@ set(TARTARUS_EDITOR_MODULE_SOURCES
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleStats.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleHistory.cpp
 )
-list(REMOVE_ITEM ENGINE_SOURCES ${TARTARUS_GAME_MODULE_ONLY_SOURCES} ${TARTARUS_EDITOR_MODULE_SOURCES}
+list(REMOVE_ITEM ENGINE_SOURCES ${TARTARUS_EDITOR_MODULE_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/Editor/ImGuiTestHooks.cpp) # built with ImGui itself (tartarus_imgui_core)
 
-# Rebuild & Restart rebuilds the modules from these sources (GameModuleBuild.cpp reads
+# Rebuild & Restart rebuilds the editor module from these sources (GameModuleBuild.cpp reads
 # this list), so the list lives here once instead of being copied into the editor.
 set(_tartarus_module_manifest "")
-foreach(_src IN LISTS TARTARUS_GAME_MODULE_ONLY_SOURCES TARTARUS_GAME_SHARED_SOURCES TARTARUS_EDITOR_MODULE_SOURCES)
+foreach(_src IN LISTS TARTARUS_EDITOR_MODULE_SOURCES)
   file(RELATIVE_PATH _rel ${CMAKE_SOURCE_DIR} ${_src})
   string(APPEND _tartarus_module_manifest "${_rel}\n")
 endforeach()
@@ -180,8 +169,6 @@ endif()
 add_executable(TartarusEngine ${ENGINE_SOURCES} ${IMGUI_SOURCES} ${MESHOPT_SOURCES}
   $<TARGET_OBJECTS:tartarus_imgui_core>)
 
-add_library(TartarusGame SHARED ${TARTARUS_GAME_MODULE_ONLY_SOURCES} ${TARTARUS_GAME_SHARED_SOURCES})
-
 # Reloadable editor tools intentionally use a narrow host callback table rather than sharing
 # EditorLayer's ImGui/undo/scene lifetime across a DLL boundary. That lets a tool panel reload
 # live without invalidating an open scene or an active ImGui frame.
@@ -209,34 +196,18 @@ target_compile_options(TartarusEditor PRIVATE
 )
 tartarus_enable_release_debug_info(TartarusEditor)
 
-target_include_directories(TartarusGame PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/src/Core
-  ${CMAKE_SOURCE_DIR}/src/Game
-  ${CMAKE_SOURCE_DIR}/src/Physics
-  ${CMAKE_SOURCE_DIR}/src/Renderer # MaterialAsset (header-only use: the Score Digit segments' emission)
-)
-target_link_libraries(TartarusGame PRIVATE glm::glm EnTT::EnTT)
-target_compile_definitions(TartarusGame PRIVATE GLM_ENABLE_EXPERIMENTAL)
-target_compile_options(TartarusGame PRIVATE
-  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX /MP>
-  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>
-)
-tartarus_enable_release_debug_info(TartarusGame)
+# A normal TartarusEngine build also produces its current editor module next to the exe.
+add_dependencies(TartarusEngine TartarusEditor)
 
-# A normal TartarusEngine build also produces its current gameplay module next to the exe.
-add_dependencies(TartarusEngine TartarusGame TartarusEditor)
-
-# The actual DLL filenames the host watches for (rather than a hardcoded "TartarusGame.dll"):
+# The actual DLL filename the host watches for (rather than a hardcoded "TartarusEditor.dll"):
 # No CMAKE_DEBUG_POSTFIX is set in this project, so today the names are the same in every
-# config. If a postfix is ever added (globally or per target), it would apply to these two
-# library targets in Debug builds and a hardcoded name would silently stop matching.
+# config. If a postfix is ever added (globally or per target), it would apply to this
+# library target in Debug builds and a hardcoded name would silently stop matching.
 # $<TARGET_FILE_NAME:...> always resolves to whatever the linker actually produced for the
 # active config.
 target_compile_definitions(TartarusEngine PRIVATE
-  TARTARUS_GAME_MODULE_FILENAME="$<TARGET_FILE_NAME:TartarusGame>"
   TARTARUS_EDITOR_MODULE_FILENAME="$<TARGET_FILE_NAME:TartarusEditor>"
-  # Rebuild & Restart rebuilds the reloadable modules in place (GameModuleBuild.cpp). A packaged
+  # Rebuild & Restart rebuilds the reloadable editor module in place (GameModuleBuild.cpp). A packaged
   # player has no source tree here and simply reports the rebuild as unavailable.
   TARTARUS_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   TARTARUS_BINARY_DIR="${CMAKE_BINARY_DIR}"
@@ -327,10 +298,10 @@ set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
 # --- TartarusCore.dll (the engine core as its own module, a step toward hot reload) ---------
 # The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: Core, Renderer,
 # Physics, Assets, the scene data model they use (World, WorldLod, SkySettings,
-# TimeOfDay, RootMotion, PostProcessVolume, TerrainSystem), and the vendored code (glloader, stb,
+# TimeOfDay, PostProcessVolume, TerrainSystem), and the vendored code (glloader, stb,
 # meshoptimizer, ImGui with its backends, ImGuizmo). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
 # (GetContext), so the exe's inline calls and a core copy of the rest would each see their own. That leaves one copy of every global those layers share (ImGui's context, the
-# GL function pointers, the material wind) and is the base a reloadable gameplay/editor DLL sits on.
+# GL function pointers, the material wind) and is the base the reloadable editor DLL sits on.
 #
 # Functions are exported wholesale (WINDOWS_EXPORT_ALL_SYMBOLS). Exported DATA needs
 # TARTARUS_CORE_API (src/Core/CoreApi.h) or IMGUI_API on its declaration, and core state must not
@@ -340,7 +311,7 @@ if(TARTARUS_CORE_DLL)
   set(_core_sources "")
   foreach(_s IN LISTS _exe_sources)
     if(_s MATCHES "/src/(Core|Renderer|Physics|Assets)/"
-       OR _s MATCHES "/src/Game/(World|WorldLod|SkySettings|TimeOfDay|RootMotion|PostProcessVolume|TerrainSystem)[.]cpp$"
+       OR _s MATCHES "/src/Game/(World|WorldLod|SkySettings|TimeOfDay|PostProcessVolume|TerrainSystem)[.]cpp$"
        OR _s MATCHES "/extern/glloader/"
        OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl)[.]cpp$"
        OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$") # the GL reads of the patched ImGui backend
@@ -382,7 +353,7 @@ if(TARTARUS_CORE_DLL)
   set_property(TARGET TartarusEditor PROPERTY SOURCES ${_editor_sources})
   target_compile_definitions(TartarusEditor PRIVATE ${_imgui_import})
   target_link_libraries(TartarusEditor PRIVATE TartarusCore)
-  foreach(_t TartarusCore TartarusEngine TartarusEditor TartarusGame)
+  foreach(_t TartarusCore TartarusEngine TartarusEditor)
     target_compile_definitions(${_t} PRIVATE TARTARUS_CORE_DLL_ON)
   endforeach()
   target_link_libraries(TartarusEngine PRIVATE TartarusCore)
@@ -466,11 +437,10 @@ endforeach()
 # enumerated instead, and the CI package check diffs the staged assets tree against the packaged
 # one so a new POST_BUILD asset directory cannot be forgotten here without failing the build.
 
-# Executable and the two hot-reloadable modules. $<TARGET_FILE:...> is the .dll for a SHARED
+# Executable and the hot-reloadable editor module. $<TARGET_FILE:...> is the .dll for a SHARED
 # library on Windows, which skips the .lib/.exp import pair an end user has no use for.
 install(TARGETS TartarusEngine RUNTIME DESTINATION ".")
 install(FILES
-  $<TARGET_FILE:TartarusGame>
   $<TARGET_FILE:TartarusEditor>
   DESTINATION "."
 )
@@ -494,9 +464,8 @@ endforeach()
 # The sample project, as an ALLOW-LIST of directories rather than "project/ minus exclusions".
 #
 # That choice is load-bearing. project/assets/sky/ (Poly Haven HDRIs) is gitignored and absent
-# on CI, but it DOES exist in a developer's working tree; and the third-party packs under
-# assets/Characters/, assets/Weapons/ and assets/Animations/Mocap/ were never part of the sample
-# (Mixamo-style licences don't allow redistributing such files). An exclude-list that someone
+# on CI, but it DOES exist in a developer's working tree; and third-party packs were never part
+# of the sample (their licences don't allow redistributing such files). An exclude-list that someone
 # later edits wrongly ships them; an allow-list
 # that someone later forgets to extend merely omits a folder from the sample. Wrong in the safe
 # direction.
@@ -508,8 +477,7 @@ endforeach()
 # the Apartment's baked textures and the prop packs' meshes and textures under assets/Props/.
 # Absent on CI, present locally - so they are excluded here too. What remains is what git
 # tracks (the Apartment meshes, the prop materials and .meta sidecars, ...).
-foreach(_projdir scenes assets/Audio assets/Environments assets/Props assets/Materials assets/Test
-                 assets/Animations/Controllers)
+foreach(_projdir scenes assets/Audio assets/Environments assets/Props assets/Materials assets/Test)
   if(EXISTS "${CMAKE_SOURCE_DIR}/project/${_projdir}")
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/project/${_projdir}/"
             DESTINATION "project/${_projdir}"

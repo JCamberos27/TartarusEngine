@@ -171,9 +171,8 @@ void RegisterHierarchyTests() {
             if (!why.empty()) return why;
             return r.get<LightComponent>(e).Shadow.Enabled ? std::string() : std::string("a new sun should cast shadows");
         }},
-        {ICON_FA_PERSON "  First Person Player", "Player Spawn", [](entt::registry& r, entt::entity e) {
-            return r.all_of<FirstPersonControllerComponent>(e) && r.all_of<FirstPersonBodyComponent>(e)
-                ? std::string() : std::string("missing the First Person Controller or Body");
+        {ICON_FA_PERSON "  Player", "Player Spawn", [](entt::registry& r, entt::entity e) {
+            return r.all_of<FirstPersonControllerComponent>(e) ? std::string() : std::string("missing the First Person Controller");
         }},
     };
     for (const HierCreateCase& cc : creates) {

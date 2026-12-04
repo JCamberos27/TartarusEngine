@@ -1,5 +1,5 @@
 #pragma once
-// What draws: meshes, lights, cameras, particles, terrain, grass, probes, GI, decals, view tags.
+// What draws: meshes, lights, terrain, grass, probes, GI, decals.
 // Part of the component set; Components.h includes every part.
 
 #include <memory>
@@ -12,7 +12,6 @@
 class Model;
 struct TerrainGrid; // TerrainComponent (TerrainGrid.h)
 struct GrassDensityMap; // GrassAreaComponent (GrassDensityMap.h)
-struct ParticleCurveCache;
 struct MaterialAsset; // full definition in MaterialAsset.h; shared_ptr<MaterialAsset> is valid here
 
 // What to draw. Every entity — including former "boxes", which now render through the same
@@ -58,34 +57,6 @@ struct LODGroupComponent {
 // using (see LODGroupComponent). Draw and shadow passes skip it; unlike InactiveTag it doesn't
 // affect physics, scripts or the Hierarchy.
 struct LodCulledTag {};
-
-// Runtime only, never saved: set by FirstPersonPresentation on the arms and weapon entities it
-// creates for Play, and read by the renderer's view-model sub-pass. Tagged entities are drawn
-// last, after a depth clear, projected with FirstPersonControllerComponent::ViewModelFov instead
-// of the view's own FOV — the depth clear is what stops world geometry (metres away) from
-// clipping hands that sit ~0.3 m from the eye, and the separate, usually narrower FOV is what
-// makes a held weapon read as held rather than stretched into the scene.
-//
-// A caller that leaves RenderFrameContext::ViewModelFov at its default — the editor Scene tab,
-// which previews through its own camera — has no sub-pass to run, so tagged entities are drawn
-// there as ordinary scene geometry exactly as before.
-struct ViewModelTag {};
-
-// Animated but never drawn: no camera pass, no shadow, no SSAO depth, no search tint. The first-person
-// arms rig once the body's arms take its hands (FirstPersonBody::ArmsLateUpdate): it keeps posing (its
-// hands are the targets, the sights stay camera-locked) but the body's own arms are what is seen and
-// what casts the shadow. Runtime only, like ViewModelTag.
-struct PoseSourceTag {};
-
-// Split first-person / world poses (FirstPersonBody with Weapon Arms, in Play). The player's own camera
-// shows the first-person pose - the arms and gun exactly as the animations have them - while every other
-// view (the Scene view, other players) and every shadow shows the world copy: the same animations, the gun
-// placed on the body's shoulder and clear of its head, the body's hands on it there. Runtime only.
-//   OwnerViewOnlyTag   - drawn only in the player's own camera; no other view, no shadow, no SSAO elsewhere.
-//   HiddenFromOwnerTag - the world copy: every view but the player's own camera; casts the shadows.
-struct OwnerViewOnlyTag {};
-
-struct HiddenFromOwnerTag {};
 
 // A dynamic light. Point/Spot use the entity's world position; Directional (the sun) ignores
 // position and takes its travel direction from the entity's -Z axis (rotate the entity to aim
@@ -141,89 +112,6 @@ struct LightComponent {
         float Softness   = 1.0f;    // x the PCF radius
         float NearPlane  = 0.05f;   // perspective near for spot/point depth
     } Shadow;
-};
-
-// #177 - a basic Unity-style Particle System: emits camera-facing soft sprites from the entity's
-// origin in a cone around its local +Y, fading/shrinking over their lifetime. Simulated every
-// frame (edit mode too, so you can tune it without pressing Play); drawn after transparent
-// geometry. Everything below `Live` is runtime state, never serialized.
-struct ParticleSystemComponent {
-    bool  Emitting = true;
-    float Rate = 20.0f;           // particles per second
-    int   MaxParticles = 500;
-    float Lifetime = 2.0f;        // seconds
-    float StartSpeed = 3.0f;      // metres per second
-    float Spread = 25.0f;         // cone half-angle around local +Y, degrees (0 = a straight jet)
-    float StartSize = 0.25f;      // metres
-    float EndSize = 0.05f;
-    glm::vec3 StartColor{1.0f, 0.75f, 0.3f};
-    glm::vec3 EndColor{1.0f, 0.2f, 0.05f};
-    float StartAlpha = 1.0f;
-    float EndAlpha = 0.0f;
-    float Intensity = 1.0f;       // HDR brightness multiplier (above 1 feeds Bloom)
-    float GravityModifier = 0.0f; // x project gravity (1 = falls like a rigidbody)
-    int   BlendMode = 1;          // 0 Alpha Blended, 1 Additive
-    // Modules. Defaults preserve the original continuous point/cone emitter.
-    bool Looping = true;
-    float Duration = 5.0f, StartDelay = 0.0f;
-    int BurstCount = 0;
-    float BurstInterval = 0.0f; // zero: once at the start of each cycle
-    float RateOverDistance = 0.0f;
-    int Shape = 0; // point, cone volume, sphere, box, disc
-    float ShapeRadius = 0.5f, ShapeLength = 1.0f;
-    glm::vec3 ShapeBox{1.0f};
-    bool ShapeSurface = false, LocalSpace = false;
-    float LifetimeRandomness = 0.15f, SpeedRandomness = 0.0f, SizeRandomness = 0.0f;
-    glm::vec3 VelocityOverLife{0.0f}, Acceleration{0.0f};
-    float Drag = 0.0f;
-    float RotationMin = 0.0f, RotationMax = 0.0f;
-    float AngularVelocityMin = 0.0f, AngularVelocityMax = 0.0f;
-    int Alignment = 0; // camera plane, velocity stretch, horizontal
-    float VelocityStretch = 0.1f;
-    int ShaderMode = 0; // default sprite/soft disc, procedural smoke
-    float SmokeDensity = 1.8f, SmokeNoiseScale = 3.0f;
-    float SmokeTurbulence = 0.35f, SmokeSoftness = 0.65f, SmokeEvolution = 0.65f;
-    // Project-relative sprite texture; used only by the default shader.
-    std::string Texture;
-    int TextureChannels = 0; // RGBA, red/green/blue/alpha as opacity mask
-    float PivotX = 0.0f, PivotY = 0.0f; // normalized sprite anchor; zero is the centre
-    int SheetColumns = 1, SheetRows = 1;
-    float SheetFPS = 0.0f; // zero: traverse the sheet once over the particle's life
-    bool RandomStartFrame = false, BlendFrames = true;
-    int Collision = 0; // off, horizontal plane, PhysX world (Play)
-    float CollisionPlaneY = 0.0f, CollisionRadius = 0.01f;
-    float Bounce = 0.3f, CollisionFriction = 0.1f, CollisionLifeLoss = 0.0f;
-    int MaxBounces = 4;
-    // JSON curve keys are reflected for undo/prefabs. Their previews open the shared curve editor.
-    std::string SizeCurve = "[[0,1,0,0],[1,1,0,0]]";
-    std::string AlphaCurve = "[[0,1,0,0],[1,1,0,0]]";
-    std::string SpeedCurve = "[[0,1,0,0],[1,1,0,0]]";
-    std::string EmissionCurve = "[[0,1,0,0],[1,1,0,0]]";
-
-    // The flame extras: a particle with Length > 0 (and a Texture set) is drawn as a tongue standing
-    // on Pos and pointing along Axis, growing from nothing to Length x Width metres over its life
-    // (the system's sizes and colours are ignored). Seed (0..1) picks its shape, Glow scales its
-    // emission and Alpha its smoky body.
-    struct Particle {
-        glm::vec3 Pos{0.0f}, Vel{0.0f};
-        float Age = 0.0f, Life = 1.0f;
-        glm::vec3 Axis{0.0f, 0.0f, -1.0f};
-        float Length = 0.0f, Width = 0.0f, Seed = 0.0f, Glow = 1.0f, Alpha = 1.0f;
-        float Rotation = 0.0f, Spin = 0.0f, SizeScale = 1.0f;
-        float IntensityScale = 1.0f;
-        glm::vec3 Tint{1.0f};
-        bool Local = false;
-        int FirstFrame = 0, Bounces = 0;
-        std::string TextureOverride; // shot-owned flame texture
-    };
-    std::vector<Particle> Live;
-    float EmitAccumulator = 0.0f;
-    std::uint32_t Rng = 0x9E3779B9u;
-    float Clock = 0.0f, DistanceAccumulator = 0.0f;
-    bool WasEmitting = false, HavePreviousPosition = false;
-    glm::vec3 PreviousPosition{0.0f};
-    std::string EditorCurveIdentity; // hidden, persisted identity for curve-window undo
-    std::shared_ptr<ParticleCurveCache> Curves;
 };
 
 // Grass Area (GrassRenderer): a rectangle of procedural grass blades on the plane at this entity's position, SizeX

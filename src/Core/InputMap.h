@@ -9,7 +9,7 @@
 // #145 - Unity's Input Manager: named actions ("Horizontal", "Jump", ...) bound to keys, mouse
 // buttons, edited in Project Settings > Input and saved with the project.
 // Gameplay reads actions by name (GetAxis / GetButton*), so rebinding never touches code. The
-// built-in Player and the game module (GameModuleHostAPI v12) both go through it.
+// built-in Player goes through it.
 //
 // Every action is an axis: the positive side (Positive / Alt Positive) pushes toward +1, the
 // negative side toward -1. A "button"

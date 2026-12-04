@@ -13,7 +13,7 @@
 #include "World.h"
 #include "Components.h"
 #include "Model.h"
-#include "GameModuleAPI.h" // RaycastHit / TriggerEvent / ContactEvent / BodyState / ForceMode, kPlayerEntity
+#include "PhysicsTypes.h" // RaycastHit / QueryFilter / TriggerEvent / ContactEvent, kPlayerEntity
 
 #include <PxPhysicsAPI.h>
 #include <unordered_set>
@@ -177,12 +177,10 @@ struct PhysicsState {
     std::unordered_map<PxRigidDynamic*, SettledWrite> settled;
     // #185 PR 5 — trigger state. triggerOverlaps: rigidbody pairs currently inside a trigger
     // (maintained by onTrigger). playerTriggers: trigger entities the Player capsule is inside
-    // (maintained by a per-frame overlap query). triggerEvents: this frame's transitions,
-    // rebuilt each Step and drained by GetTriggerEvents. enteredThisFrame: dedup so a pair that
+    // (maintained by a per-frame overlap query). enteredThisFrame: dedup so a pair that
     // fired Enter this frame doesn't also get a synthetic Stay.
     std::set<TriggerPair>       triggerOverlaps;
     std::set<std::uint32_t>     playerTriggers;
-    std::vector<TriggerEvent>   triggerEvents;
     std::set<TriggerPair>       enteredThisFrame;
     // #185 PR 7 — one PxMaterial per distinct (friction, bounciness) rounded to 1/100; the
     // per-entity dynamic-body lookup for the force API; this frame's solid-contact events.
@@ -339,11 +337,6 @@ using CharacterBody = PhysicsState::CharacterBody;
 
 bool FiniteVec3(const float v[3]);
 
-// --- Forces & read-back (#185 PR 7) --------------------------------------------------------
-
-// A non-kinematic dynamic body for `entity`, or null. bodyByEntity holds kinematics too, so
-// filter those out here — force/velocity calls on a kinematic body are meaningless.
-PxRigidDynamic* DynamicFor(unsigned entity);
 
 bool NormalizedDir(const float dir[3], PxVec3& out);
 

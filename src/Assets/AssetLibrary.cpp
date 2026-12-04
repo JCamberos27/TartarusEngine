@@ -58,8 +58,6 @@ bool ParseModelImporter(const json& j, ModelImportSettings& s) {
     const auto& imp = j["importer"];
     s.GlobalScale        = imp.value("globalScale",       1.0f);
     s.ImportNormals      = imp.value("importNormals",     true);
-    s.ImportAnimations   = imp.value("importAnimations",  true);
-    s.ImportSkeleton     = imp.value("importSkeleton",    true);
     s.OptimizeGraph      = imp.value("optimizeGraph",     true);
     s.SimplifyRatio      = std::clamp(imp.value("simplify", 1.0f), 0.01f, 1.0f);
     s.MaterialImportMode = (ModelImportSettings::MaterialMode)imp.value("materialImportMode",
@@ -89,14 +87,7 @@ bool ParseModelImporter(const json& j, ModelImportSettings& s) {
             if (n.is_object() && n.value("node", std::string()).size() && n.contains("by") && n["by"].is_array() && n["by"].size() == 3)
                 s.MoveNodes.push_back({n.value("node", std::string()),
                                        {n["by"][0].get<float>(), n["by"][1].get<float>(), n["by"][2].get<float>()}});
-    s.SkinIgnoresMeshNode = imp.value("skinIgnoresMeshNode", false);
     s.MergeByMaterial = imp.value("mergeByMaterial", false);
-    s.RootNodeInModelSpace = imp.value("rootNodeInModelSpace", false);
-    s.ClipTrims.clear();
-    if (imp.contains("clipTrims") && imp["clipTrims"].is_array())
-        for (const auto& t : imp["clipTrims"])
-            if (t.is_object() && t.value("clip", std::string()).size())
-                s.ClipTrims.push_back({t.value("clip", std::string()), t.value("start", 0.0f), t.value("end", 0.0f)});
     return true;
 }
 
@@ -198,48 +189,6 @@ std::shared_ptr<Model> AssetLibrary::LoadModel(const std::string& path) {
     FrameLoads::Note("model load (sync)", path,
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     return model;
-}
-
-std::shared_ptr<Model> AssetLibrary::LoadAnimationSource(const std::string& path) {
-    if (HasModel(path)) return LoadModel(path);
-    const std::string key = AssetDatabase::PathKey(path);
-    if (auto it = m_ClipSourceCache.find(key); it != m_ClipSourceCache.end()) return it->second;
-    if (ClaimAsyncClipSource(key)) return m_ClipSourceCache[key];
-    PrepareModelImport(path);
-    ModelImportSettings settings = GetModelSettings(path);
-    settings.AnimationOnly = true;
-    auto model = std::make_shared<Model>(path, settings);
-    m_ClipSourceCache[key] = model;
-    return model;
-}
-
-int AssetLibrary::PreloadAnimationSources(const std::vector<std::string>& paths) {
-    // The settings (each file's .meta: its scale, clip trims) are read here, on this thread; the imports - Assimp and
-    // the clip copy, no GL - run on workers.
-    struct Job { std::string Path, Key; ModelImportSettings Settings; std::shared_ptr<Model> Result; };
-    std::vector<Job> jobs;
-    for (const std::string& p : paths) {
-        const std::string key = AssetDatabase::PathKey(p);
-        if (HasModel(p) || m_ClipSourceCache.count(key)) continue;
-        if (std::any_of(jobs.begin(), jobs.end(), [&](const Job& j) { return j.Key == key; })) continue;
-        if (ClaimAsyncClipSource(key)) continue; // the scene-open prefetch got there
-        PrepareModelImport(p);
-        Job j{p, key, GetModelSettings(p), nullptr};
-        j.Settings.AnimationOnly = true;
-        jobs.push_back(std::move(j));
-    }
-    if (jobs.empty()) return 0;
-    const unsigned hw = std::max(2u, std::thread::hardware_concurrency());
-    const size_t workers = std::min<size_t>({jobs.size(), (size_t)std::min(6u, hw - 1u)});
-    std::atomic<size_t> next{0};
-    std::vector<std::thread> pool;
-    for (size_t w = 0; w < workers; ++w)
-        pool.emplace_back([&] {
-            for (size_t i = next++; i < jobs.size(); i = next++) jobs[i].Result = std::make_shared<Model>(jobs[i].Path, jobs[i].Settings);
-        });
-    for (std::thread& t : pool) t.join();
-    for (Job& j : jobs) m_ClipSourceCache[j.Key] = std::move(j.Result);
-    return (int)jobs.size();
 }
 
 bool AssetLibrary::HasModel(const std::string& path) { return FindAnySpelling(m_ModelCache, m_ModelKeys, m_KeyEpoch, path) != m_ModelCache.end(); }
@@ -928,8 +877,6 @@ json ModelImporterJson(const ModelImportSettings& settings) {
     json imp;
     imp["globalScale"]       = ShortFloat(settings.GlobalScale);
     imp["importNormals"]     = settings.ImportNormals;
-    imp["importAnimations"]  = settings.ImportAnimations;
-    imp["importSkeleton"]    = settings.ImportSkeleton;
     imp["optimizeGraph"]     = settings.OptimizeGraph;
     if (settings.SimplifyRatio < 1.0f) imp["simplify"] = ShortFloat(settings.SimplifyRatio);
     imp["materialImportMode"]= (int)settings.MaterialImportMode;
@@ -950,15 +897,7 @@ json ModelImporterJson(const ModelImportSettings& settings) {
             moves.push_back({{"node", n.Node}, {"by", {ShortFloat(n.By.x), ShortFloat(n.By.y), ShortFloat(n.By.z)}}});
         imp["moveNodes"] = moves;
     }
-    if (settings.SkinIgnoresMeshNode) imp["skinIgnoresMeshNode"] = true;
     if (settings.MergeByMaterial) imp["mergeByMaterial"] = true;
-    if (settings.RootNodeInModelSpace) imp["rootNodeInModelSpace"] = true;
-    if (!settings.ClipTrims.empty()) {
-        json trims = json::array();
-        for (const auto& t : settings.ClipTrims)
-            trims.push_back({{"clip", t.Clip}, {"start", ShortFloat(t.StartSeconds)}, {"end", ShortFloat(t.EndSeconds)}});
-        imp["clipTrims"] = trims;
-    }
     return imp;
 }
 
@@ -1057,11 +996,8 @@ bool AssetLibrary::RenamePath(const std::string& oldPath, const std::string& new
     RenameInList(m_TexturePaths, oldPath, newPath);
     RenameInList(m_MaterialPaths, oldPath, newPath);
     RenameInList(m_Prefabs, oldPath, newPath);
-    // Side caches keyed by path: a renamed clip source keeps its import, a model keeps its remap, and a scene
-    // asset stays eligible for ReleaseUnreferenced under its new key.
-    RekeyMap(m_ClipSourceCache, oldPath, AssetDatabase::PathKey(newPath));
-    if (auto it = m_ClipSourceCache.find(AssetDatabase::PathKey(newPath)); it != m_ClipSourceCache.end() && it->second)
-        it->second->SetPath(newPath);
+    // Side caches keyed by path: a model keeps its remap, and a scene asset stays eligible for ReleaseUnreferenced
+    // under its new key.
     RekeyMap(m_MaterialRemap, oldPath, AssetDatabase::PathKey(newPath));
     for (auto it = m_MaterialRemap.begin(); it != m_MaterialRemap.end();) { // a renamed .mat: re-read those remaps from the .meta
         bool uses = false;
@@ -1095,7 +1031,6 @@ int AssetLibrary::ForgetRemoved(const std::string& path) {
     for (auto& m : mats) { RemoveMaterial(m); ++count; }
     for (const std::string& s : std::vector<std::string>(m_Prefabs)) if (gone(s)) { RemovePrefab(s); ++count; }
     for (auto it = m_ShaderCache.begin(); it != m_ShaderCache.end();) it = gone(it->first) ? m_ShaderCache.erase(it) : std::next(it);
-    for (auto it = m_ClipSourceCache.begin(); it != m_ClipSourceCache.end();) it = gone(it->first) ? m_ClipSourceCache.erase(it) : std::next(it);
     for (auto it = m_MaterialRemap.begin(); it != m_MaterialRemap.end();) it = gone(it->first) ? m_MaterialRemap.erase(it) : std::next(it);
     for (std::set<std::string>* keys : {&m_SceneKeys.Models, &m_SceneKeys.Materials, &m_SceneKeys.Textures})
         for (auto it = keys->begin(); it != keys->end();) it = gone(*it) ? keys->erase(it) : std::next(it);

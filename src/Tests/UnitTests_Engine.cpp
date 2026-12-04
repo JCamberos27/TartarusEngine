@@ -6,11 +6,6 @@
 #include "../Game/ComponentReflection.h"
 #include "../Game/RotationMath.h"
 #include "../Game/Player.h"
-#include "../Game/GameRules.h"
-#include "../Game/AnimationSystem.h"
-#include "../Game/HotReloadGameModule.h"
-#include "../Game/Combat/CombatFx.h"
-#include "../Renderer/WeaponFxRenderer.h"
 #include "AssetLibrary.h"
 #include "AssetDatabase.h"
 #include "AtomicFile.h"
@@ -20,7 +15,6 @@
 #include "World.h"
 #include "../Renderer/Model.h"
 #include "../Core/Paths.h"
-#include "../Renderer/Animation.h"
 #include "../Renderer/SceneRenderer.h"
 #include "../Renderer/MaterialAsset.h"
 #include "../Renderer/ShaderVariant.h"
@@ -71,75 +65,11 @@ static bool RoundTrip(World& world, const char* name, const T& value, T& out) {
 static void Test_FirstPersonController_NewFieldsRoundTrip() {
     World world;
     FirstPersonControllerComponent in;
-    in.EyeRadius = 0.2f;
+    in.EyeHeight = 1.42f;
+    in.MouseSensitivity = 0.37f;
     FirstPersonControllerComponent out;
     CHECK(RoundTrip(world, "First Person Controller", in, out));
-    CHECK(out.EyeRadius == 0.2f);
-}
-
-static void Test_FxHudSettings_RoundTrip() {
-    World world;
-    FxHudSettingsComponent in;
-    in.FlashTime = 0.1f;
-    in.PlayerFlashScale = 0.5f;
-    in.FlameGlow = 90.0f;
-    in.FlameScale = 2.5f;
-    in.BeamRange = 60.0f;
-    in.BeamHalfWidth = 0.003f;
-    in.BeamFalloff = 5.0f;
-    in.BeamBend = 8.0f;
-    FxHudSettingsComponent out;
-    CHECK(RoundTrip(world, "FX & HUD Settings", in, out));
-    CHECK(out.FlashTime == 0.1f && out.PlayerFlashScale == 0.5f && out.FlameGlow == 90.0f && out.FlameScale == 2.5f);
-    CHECK(out.BeamRange == 60.0f && out.BeamHalfWidth == 0.003f && out.BeamFalloff == 5.0f && out.BeamBend == 8.0f);
-    // A scene saved while the kill feed's fields existed still loads (the old keys are skipped).
-    World old;
-    AssetLibrary oldAssets;
-    CHECK(SceneSerializer::LoadFromString(old, oldAssets, R"({"formatVersion":4,"empties":[{"id":0,"name":"Fx",)"
-                                                          R"("FX & HUD Settings":{"Beam Range":42,"Feed Life":9,"Streak Window":2}}]})"));
-    int seen = 0;
-    for (entt::entity e : old.Registry.view<FxHudSettingsComponent>()) {
-        ++seen;
-        CHECK(old.Registry.get<FxHudSettingsComponent>(e).BeamRange == 42.0f);
-    }
-    CHECK(seen == 1);
-}
-static void Test_Model_PreSkinSkipsUnseen() {
-    CHECK(!Model::PreSkinSkipsUnseen(9, 10));  // drawn last frame: pre-skinned
-    CHECK(!Model::PreSkinSkipsUnseen(10, 10)); // drawn already this frame: pre-skinned
-    CHECK(Model::PreSkinSkipsUnseen(8, 10));   // drawn two frames ago: skipped
-    CHECK(Model::PreSkinSkipsUnseen(0, 2));    // never drawn (the render frame count starts at 2): skipped
-}
-
-static void Test_FxHud_SettingsDrivePureHelpers() {
-    FxHudSettingsComponent s;
-    // Defaults are the old fixed values.
-    CHECK(WeaponFxRenderer::BeamLength(s, 200.0f) == 150.0f && WeaponFxRenderer::BeamLength(s, 40.0f) == 40.0f);
-    // Changed values change the result.
-    s.BeamRange = 60.0f;
-    CHECK(WeaponFxRenderer::BeamLength(s, 200.0f) == 60.0f);
-}
-
-static glm::mat4 RandomAffine(std::mt19937& rng) {
-    std::uniform_real_distribution<float> d(-2.0f, 2.0f), a(-3.0f, 3.0f), sc(0.2f, 2.5f);
-    const glm::quat q = glm::normalize(glm::quat(a(rng), a(rng), a(rng), a(rng) + 4.0f));
-    return glm::translate(glm::mat4(1.0f), glm::vec3(d(rng), d(rng), d(rng))) * glm::mat4_cast(q) *
-           glm::scale(glm::mat4(1.0f), glm::vec3(sc(rng), sc(rng), sc(rng)));
-}
-
-// The skinning palette uses affine products; they must equal the generic 4x4 ones.
-static void Test_Model_AffinePaletteMatchesGeneric() {
-    std::mt19937 rng(1234);
-    float worst = 0.0f;
-    for (int n = 0; n < 500; ++n) {
-        const glm::mat4 gi = RandomAffine(rng), g = RandomAffine(rng), off = RandomAffine(rng);
-        const glm::mat4 ref = gi * g * off;
-        const glm::mat4 got = AffineMul(AffineMul(gi, g), off);
-        for (int c = 0; c < 4; ++c)
-            for (int r = 0; r < 4; ++r)
-                worst = std::max(worst, std::abs(ref[c][r] - got[c][r]) / std::max(1.0f, std::abs(ref[c][r])));
-    }
-    CHECK(worst < 1e-5f);
+    CHECK(out.EyeHeight == 1.42f && out.MouseSensitivity == 0.37f);
 }
 
 // FBX axis systems: Y-up is untouched, a 3ds Max / Maya Z-up file (up +Z, front -Y) stands upright.
@@ -192,8 +122,8 @@ static void Test_SceneRenderer_WarmShaderVariantsSkipsShaderless() {
 
 // The entity-ray test falls back to a unit box when a collider's renderer has no model, instead of
 // dereferencing it.
-// The prefab override diff: components with a hand-written JSON block (Collider, Joint) and the
-// Animation component are looked up by their JSON key. An untouched instance has no overrides,
+// The prefab override diff: components with a hand-written JSON block (Collider, Joint) are looked
+// up by their JSON key. An untouched instance has no overrides,
 // an edited field is one entry, and a component the instance removed is recorded and survives a
 // reload.
 static nlohmann::json PrefabOverrides(const std::string& scene) {
@@ -432,41 +362,6 @@ static void Test_Texture_NormalMapBC5Renormalized() {
     const glm::vec3 mean = glm::normalize(sum);
     CHECK(glm::dot(last, mean) > 0.998f);
     CHECK(std::abs(glm::length(glm::vec2(last)) - glm::length(glm::vec2(mean))) < 0.03f);
-}
-
-// BoneAnimChannel::Finalize's fast paths (constant tracks, evenly spaced keys) sample exactly what the general
-// search does, including at and between keys, outside the clip, and on unevenly spaced tracks.
-static void Test_BoneAnimChannel_FinalizeMatchesSearch() {
-    std::mt19937 rng(11);
-    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
-    BoneAnimChannel ch;
-    for (int k = 0; k < 40; ++k) {
-        const float t = 2.0f + 1.5f * (float)k; // evenly spaced
-        ch.Positions.push_back({glm::vec3(u(rng), u(rng), u(rng)), t});
-        ch.Rotations.push_back({glm::normalize(glm::quat(1.0f + u(rng) * 0.2f, u(rng) * 0.2f, u(rng) * 0.2f, u(rng) * 0.2f)), t});
-        ch.Scales.push_back({glm::vec3(1.0f), t}); // constant
-    }
-    BoneAnimChannel uneven = ch;
-    for (size_t k = 0; k < uneven.Rotations.size(); ++k) uneven.Rotations[k].TimeTicks += (k % 3 == 1) ? 0.4f : 0.0f;
-    BoneAnimChannel fast = ch, fastUneven = uneven;
-    fast.Finalize();
-    fastUneven.Finalize();
-    CHECK(fast.PositionInfo.Uniform && !fast.PositionInfo.Constant && fast.ScaleInfo.Constant);
-    CHECK(!fastUneven.RotationInfo.Uniform);
-    LocalTRS bind;
-    float worst = 0.0f;
-    for (int s = -20; s < 2000; ++s) {
-        const float t = (float)s * 0.0371f;
-        for (int pass = 0; pass < 2; ++pass) {
-            const LocalTRS a = (pass ? uneven : ch).Sample(t, bind), b = (pass ? fastUneven : fast).Sample(t, bind);
-            worst = std::max({worst, glm::length(a.T - b.T), glm::length(a.S - b.S), 1.0f - std::abs(glm::dot(a.R, b.R))});
-        }
-        // Exactly on a key.
-        const float k = 2.0f + 1.5f * (float)(s % 40);
-        const LocalTRS a = ch.Sample(k, bind), b = fast.Sample(k, bind);
-        worst = std::max({worst, glm::length(a.T - b.T), 1.0f - std::abs(glm::dot(a.R, b.R))});
-    }
-    CHECK(worst < 1e-5f);
 }
 
 // Point PCF (fix-3 S2): Softness 0 / negative / NaN keeps the old hard single compare (kernel 0); a positive Softness is
@@ -898,18 +793,6 @@ void TestHierarchyCycleRepair() {
 // The player's acceleration: 0 = the move is the input (as before); otherwise an exponential approach
 // that lands in the same place whatever the frame rate, and arrives rather than creeping.
 void TestPlayerAcceleration() {
-    // Body clips have different root travel by direction; sprint input must have equal speed.
-    for (const glm::vec3 direction : {glm::vec3(0,0,1),glm::vec3(0,0,-1),glm::vec3(1,0,0),
-                                     glm::vec3(-1,0,0),glm::normalize(glm::vec3(1,0,1))}) {
-        const glm::vec3 wish=direction*6.8f;
-        for (float weight : {0.0f,0.5f,1.0f}) {
-            const glm::vec3 target=PlayerMovementTarget(wish,direction*2.0f,weight,true);
-            CHECK(glm::length(target-wish)<1e-5f);
-            CHECK(std::abs(glm::length(target)-6.8f)<1e-5f);
-        }
-    }
-    CHECK(PlayerMovementTarget(glm::vec3(0,0,4),glm::vec3(0,0,2),0.5f,false)==glm::vec3(0,0,3));
-    CHECK(PlayerMovementTarget(glm::vec3(0),glm::vec3(0,0,2),1.0f,true)==glm::vec3(0,0,2));
     const glm::vec3 run(0.0f, 0.0f, 4.5f);
     CHECK(PlayerApproachVelocity(glm::vec3(0.0f), run, 1.0f / 60.0f, 0.0f, 0.0f) == run);
     CHECK(PlayerApproachVelocity(run, glm::vec3(0.0f), 1.0f / 60.0f, 0.07f, 0.0f) == glm::vec3(0.0f)); // no decel time: stops dead
@@ -1189,7 +1072,7 @@ static void Test_HarnessView_ForcesLit() {
     const auto restore = [&] {
         es.PostFxOff = saved.PostFxOff;
         es.PlayDebugOverlay = saved.PlayDebugOverlay; es.PhysicsDebugDrawFlags = saved.PhysicsDebugDraw;
-        es.ShowColliders = saved.Colliders; es.ShowBodyDebug = saved.BodyDebug;
+        es.ShowColliders = saved.Colliders;
     };
     int shading = 0;
     HarnessView::Apply(shading, es);
@@ -1204,10 +1087,9 @@ static void Test_HarnessView_ForcesLit() {
         case 4: es.PlayDebugOverlay = true; break;
         case 5: es.PhysicsDebugDrawFlags = 1; break;
         case 6: es.ShowColliders = true; break;
-        case 7: es.ShowBodyDebug = true; break;
         }
     };
-    for (int which = 0; which < 8; ++which) {
+    for (int which = 0; which < 7; ++which) {
         spoil(which);
         const HarnessView::Mode bad = HarnessView::Read(shading, es);
         CHECK(!HarnessView::Lit(bad));
@@ -1216,7 +1098,7 @@ static void Test_HarnessView_ForcesLit() {
         CHECK(HarnessView::Lit(HarnessView::Read(shading, es)));
     }
     // All at once, as a prefs file could hold them.
-    for (int which = 0; which < 8; ++which) spoil(which);
+    for (int which = 0; which < 7; ++which) spoil(which);
     CHECK(HarnessView::Describe(HarnessView::Read(shading, es)).find("post FX off") != std::string::npos);
     HarnessView::Apply(shading, es);
     CHECK(HarnessView::Lit(HarnessView::Read(shading, es)));
@@ -1297,7 +1179,6 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"SceneSerializer::SnapshotBytesPinned", Test_SceneSnapshot_BytesPinned});
     tests.push_back({"PngWrite::LevelPerCallUnderThreads", Test_PngWrite_LevelPerCallUnderThreads});
     tests.push_back({"AssetDatabase::NonObjectMetaIsRewritten", Test_AssetDatabase_NonObjectMetaIsRewritten});
-    tests.push_back({"BoneAnimChannel::FinalizeMatchesSearch", Test_BoneAnimChannel_FinalizeMatchesSearch});
     tests.push_back({"Material::HashCachePerFrame", Test_Material_HashCachePerFrame});
     tests.push_back({"Material::ExtraPropsHashPerFrame", Test_Material_ExtraPropsHashPerFrame});
     tests.push_back({"Texture::NormalMapBC5Renormalized", Test_Texture_NormalMapBC5Renormalized});
@@ -1307,13 +1188,9 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"SpotShadowMap::KernelTexels", Test_SpotShadowMap_KernelTexels});
     tests.push_back({"PrefabInstance::HandWrittenComponentsDiffByJsonKey", Test_PrefabInstance_HandWrittenComponentsDiffByJsonKey});
     tests.push_back({"FirstPersonController::NewFieldsRoundTrip", Test_FirstPersonController_NewFieldsRoundTrip});
-    tests.push_back({"FxHudSettings::RoundTrip", Test_FxHudSettings_RoundTrip});
-    tests.push_back({"Model::PreSkinSkipsUnseen", Test_Model_PreSkinSkipsUnseen});
-    tests.push_back({"Model::AffinePaletteMatchesGeneric", Test_Model_AffinePaletteMatchesGeneric});
     tests.push_back({"Model::AxisCorrection", Test_Model_AxisCorrection});
     tests.push_back({"SceneRenderer::WarmShaderVariantsSkipsShaderless", Test_SceneRenderer_WarmShaderVariantsSkipsShaderless});
     tests.push_back({"ShaderVariant: engine bits", Test_ShaderVariant_EngineBits});
-    tests.push_back({"FxHud::SettingsDrivePureHelpers", Test_FxHud_SettingsDrivePureHelpers});
     tests.push_back({"ComponentPreset", TestComponentPreset});
     tests.push_back({"SceneRoundTrip", TestSceneRoundTrip});
     tests.push_back({"ComponentRegistry", TestComponentRegistry});

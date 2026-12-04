@@ -84,8 +84,7 @@ void WritePng(const std::string& path, unsigned char r, unsigned char g, unsigne
 // to collide with (only the suite's last test deletes the whole scratch folder).
 void RemoveCreated() {
     std::error_code ec;
-    for (const char* f : {"New Folder", "Smoke Folder", "New Material.mat", "Smoke Mat.mat", "New Animator Controller.controller",
-                          "New Recoil.recoil", "New Camera Shake.camerashake"}) {
+    for (const char* f : {"New Folder", "Smoke Folder", "New Material.mat", "Smoke Mat.mat"}) {
         AtomicFile::NoteSelfWrite(fs::u8path(DirFile(f)));
         fs::remove_all(fs::u8path(DirFile(f)), ec);
         fs::remove(fs::u8path(DirFile(std::string(f) + ".meta")), ec);
@@ -490,7 +489,7 @@ void RegisterAssetsTests() {
     }
 
     // ------------------------------------------------------------------ the grid's background menu
-    Add("assets: New Folder + rename, Create Material / Animator Controller / Recoil / Camera Shake", Cat({
+    Add("assets: New Folder + rename, Create Material", Cat({
         {FreshScene(), Wait(2), Do("remove what a previous run created", [](Ctx& c) { RemoveCreated(); AX::Refresh(c.E); }), Wait(3)},
         EnsureScratch(),
         {Navigate(kFolder), Wait(4), UntilListed("Smoke Tex.png"),
@@ -522,21 +521,7 @@ void RegisterAssetsTests() {
         {Until("renamed on disk to Smoke Mat.mat", [](Ctx&) {
              return FileExists(DirFile("Smoke Mat.mat")) && !FileExists(DirFile("New Material.mat"));
          }, 60),
-         UntilListed("Smoke Mat.mat")},
-        BackgroundMenu("Create Animator Controller"),
-        {Until("New Animator Controller.controller written", [](Ctx&) { return FileExists(DirFile("New Animator Controller.controller")); }, 60),
-         ExpectTrue("it opened in the Animator", [](Ctx& c) { return X::ShowAnimator(c.E); }),
-         Do("close the Animator", [](Ctx& c) { X::ShowAnimator(c.E) = false; }), Wait(3)},
-        BackgroundMenu("Create Recoil Profile"),
-        {Until("New Recoil.recoil written", [](Ctx&) { return FileExists(DirFile("New Recoil.recoil")); }, 60),
-         ExpectTrue("and selected", [](Ctx& c) { return Leaf(X::AssetKey(c.E)) == "New Recoil.recoil"; })},
-        BackgroundMenu("Create Camera Shake"),
-        {Until("New Camera Shake.camerashake written", [](Ctx&) { return FileExists(DirFile("New Camera Shake.camerashake")); }, 60),
-         ExpectTrue("and selected", [](Ctx& c) { return Leaf(X::AssetKey(c.E)) == "New Camera Shake.camerashake"; })},
-        // (Create Body Locomotion Controller went with the legacy locomotion, motion matching Phase 6.)
-        {// The new files show up in the folder without a manual refresh.
-         UntilListed("New Animator Controller.controller", 300), UntilListed("New Recoil.recoil", 300),
-         UntilListed("New Camera Shake.camerashake", 300),
+         UntilListed("Smoke Mat.mat"),
          Shot("created", {kAssets})},
     }), [](Ctx&) { RemoveCreated(); });
 
@@ -946,7 +931,6 @@ void RegisterAssetsTests() {
         FreshScene(), Wait(2),
         Do("browser state back to normal", [](Ctx& c) {
             AX::Search(c.E).clear();
-            X::ShowAnimator(c.E) = false;
         }),
         Navigate(""), Wait(4),
         Do("find the folder (search for it)", [](Ctx& c) { AX::Search(c.E) = kFolder; }), Wait(4),

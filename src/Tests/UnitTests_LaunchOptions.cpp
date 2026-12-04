@@ -142,11 +142,11 @@ void Test_ScratchProfile_InstanceNames() {
 void Test_ModuleCopies_OwnerPid() {
     // The hot-reload sweep keeps copies a running instance owns; it reads the pid from the name.
     CHECK(ModuleCopies::OwnerPid(L"TartarusEditor_1234_1.dll", L"TartarusEditor_") == 1234u);
-    CHECK(ModuleCopies::OwnerPid(L"TartarusGame_7_12.dll", L"TartarusGame_") == 7u);
-    CHECK(!ModuleCopies::OwnerPid(L"TartarusGame_3.dll", L"TartarusGame_"));       // old style: no pid
-    CHECK(!ModuleCopies::OwnerPid(L"TartarusGame_x_1.dll", L"TartarusGame_"));
-    CHECK(!ModuleCopies::OwnerPid(L"TartarusEditor_5_1.dll", L"TartarusGame_"));
-    CHECK(!ModuleCopies::OwnerPid(L"TartarusGame_99999999999_1.dll", L"TartarusGame_"));
+    CHECK(ModuleCopies::OwnerPid(L"TartarusEditor_7_12.dll", L"TartarusEditor_") == 7u);
+    CHECK(!ModuleCopies::OwnerPid(L"TartarusEditor_3.dll", L"TartarusEditor_"));       // old style: no pid
+    CHECK(!ModuleCopies::OwnerPid(L"TartarusEditor_x_1.dll", L"TartarusEditor_"));
+    CHECK(!ModuleCopies::OwnerPid(L"TartarusCore_5_1.dll", L"TartarusEditor_"));
+    CHECK(!ModuleCopies::OwnerPid(L"TartarusEditor_99999999999_1.dll", L"TartarusEditor_"));
 }
 
 // --perf-bench's machine line: other processes' CPU share, and which watched processes took CPU during the phase.

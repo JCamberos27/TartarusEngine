@@ -178,34 +178,6 @@ class Scene:
         self.data.update({'boxes': self.boxes, 'empties': self.empties, 'models': self.models})
         write_json(path, self.data)
 
-    # --- the player ------------------------------------------------------------------------------------------------
-    def copy_player(self, arena, pos, yaw=0.0, controller=None):
-        """A source scene's player at pos: its spawn (First Person Controller, `controller` keys overriding the source's), body and
-        the body's Torso / Head / Arms pieces. Returns the body's id, for the caller's outfit_piece()s."""
-        spawn = first((e for e in arena['empties'] if 'First Person Controller' in e), "the source's player spawn")
-        body = first((e for e in arena['empties'] if e.get('parentId') == spawn['id'] and 'First Person Body' in e),
-                     "the source's player body")
-        ctrl = {k: v for k, v in spawn.items() if k[0].isupper()}
-        ctrl['First Person Controller'] = {**ctrl['First Person Controller'], **(controller or {})}
-        sid = self.empty('Player Spawn', -1, pos, yaw=yaw, **ctrl)
-        bid = self.empty('Player Body', sid, tuple(body['position']), **{k: v for k, v in body.items() if k[0].isupper()})
-        for p in arena['models']:
-            if p.get('parentId') == body['id'] and p.get('Outfit Piece', {}).get('Slot') in ('Torso', 'Head', 'Arms'):
-                e = self._common(p['name'], bid, tuple(p['position']), 0.0)
-                e['rotation'] = p['rotation']
-                e.update({k: v for k, v in p.items() if k in ('path', 'pathGuid', 'materials', 'Outfit Piece')})
-                self.models.append(e)
-        return bid
-
-    def outfit_piece(self, repo, body, slot, path, mat, flags):
-        """A worn piece under the player's body: the model at path in the .mat mat (Outfit Piece Flags: 1 body
-        part, 0 clothing, 2 a rigid attachment)."""
-        m = ref(repo, path)
-        e = self._common(slot, body, (0.0, 0.0, 0.0), 0.0)
-        e.update({**m, 'materials': [{'guid': ref(repo, mat)['pathGuid'], 'path': mat}],
-                  'Outfit Piece': {'Flags': flags, 'Item': m, 'Slot': slot}})
-        self.models.append(e)
-
 
 def decal(asset, size, seed, sort, opacity=1.0, tint=None, jitter=(0.0, 0.0), flip=False):
     """The native "Decal" component: static surfaces only; jitter is (rotation, scale)."""

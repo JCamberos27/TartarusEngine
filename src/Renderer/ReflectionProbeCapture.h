@@ -14,7 +14,7 @@ struct RenderFrameContext;
 //
 // ReflectionProbeArray alone only parallax-corrects the sky's specular cube, so indoor metal reflected the sky. This
 // renders the scene itself around each capturing probe - six 90-degree faces at kFaceSize, opaque geometry + sky +
-// lights, no transparents, particles, view model or post (RenderFrameContext::ProbeCapture) - and GGX-prefilters
+// lights, no transparents or post (RenderFrameContext::ProbeCapture) - and GGX-prefilters
 // each into one layer of a cube-map array with the sky specular cube's mip layout (IblProbe::PrefilterIntoArray), so
 // the model shader samples a captured probe exactly like the sky one (uProbeCubes / uProbeLayer).
 //

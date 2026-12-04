@@ -1,6 +1,5 @@
 // Model: construction, deferred import and GPU upload, instances, primitives and mesh counts.
-// Import: ModelImport.cpp. Textures: ModelTextures.cpp. Animation: ModelAnimation.cpp.
-// Skinning: ModelSkinning.cpp. Drawing: ModelDraw.cpp.
+// Import: ModelImport.cpp. Textures: ModelTextures.cpp. Drawing: ModelDraw.cpp.
 
 #include "Model.h"
 #include "Log.h"
@@ -73,9 +72,6 @@ std::shared_ptr<Model> Model::CreateInstance() const {
     std::shared_ptr<Model> inst(new Model());
     inst->m_D = m_D;       // #96 — shared import: no Assimp, no new GPU buffers or textures
     inst->m_Path = m_Path;
-    // Only a rig needs its own palette: MAX_BONES matrices are 32 KB, and a forest places ~150k unskinned copies
-    // (~5 GB). EvaluatePose / ResolvePalette grow it on first use, and the readers fall back to the bind pose.
-    if (m_D->BoneCounter > 0) inst->m_FinalBoneMatrices.assign(MAX_BONES, glm::mat4(1.0f));
     return inst;
 }
 
@@ -89,11 +85,10 @@ std::shared_ptr<Model> Model::CreatePrimitive(const std::string& kind, const std
     }
     std::shared_ptr<Model> model(new Model());
     model->m_Path = path;
-    model->m_D->GlobalInverseTransform = glm::mat4(1.0f);
 
     // One mesh per primitive kind: every placed sphere, cube... draws from the same GPU buffers (it used to
     // generate and upload its own, 139 spheres of 1152 triangles in the Sandbox) and has its own material.
-    // Process-lifetime like the bone ring, so no GL delete runs after the context is gone.
+    // Process-lifetime, so no GL delete runs after the context is gone.
     static std::map<std::string, std::unique_ptr<ModelMesh>>* const s_Templates = new std::map<std::string, std::unique_ptr<ModelMesh>>();
     const std::string key = kind == "sphere" || kind == "cylinder" || kind == "cone" || kind == "plane" ||
                             kind == "pyramid" || kind == "donut" || kind == "capsule" ? kind : std::string("cube");
@@ -118,8 +113,6 @@ std::shared_ptr<Model> Model::CreatePrimitive(const std::string& kind, const std
         model->m_D->BoundsMax = glm::max(model->m_D->BoundsMax, p);
     }
     model->m_D->Meshes.push_back(std::make_unique<ModelMesh>(*tmpl, ModelMesh::ShareGeometry{}));
-
-    model->m_FinalBoneMatrices.assign(MAX_BONES, glm::mat4(1.0f));
     return model;
 }
 
@@ -130,7 +123,6 @@ std::shared_ptr<Model> Model::CreateTerrain(const TerrainGrid& grid, float uvTil
     if (verts.empty()) return CreatePrimitive("cube", path);
     std::shared_ptr<Model> model(new Model());
     model->m_Path = path;
-    model->m_D->GlobalInverseTransform = glm::mat4(1.0f);
     for (const ModelVertex& v : verts) {
         model->m_D->BoundsMin = glm::min(model->m_D->BoundsMin, v.Position);
         model->m_D->BoundsMax = glm::max(model->m_D->BoundsMax, v.Position);
@@ -141,7 +133,6 @@ std::shared_ptr<Model> Model::CreateTerrain(const TerrainGrid& grid, float uvTil
     if (glCreateBuffers) mesh->FinishUpload();
     mesh->Mat.BaseColor = glm::vec3(0.75f);
     model->m_D->Meshes.push_back(std::move(mesh));
-    model->m_FinalBoneMatrices.assign(MAX_BONES, glm::mat4(1.0f));
     return model;
 }
 
@@ -194,5 +185,4 @@ bool Model::FindNearestVertexToScreenPoint(const glm::mat4& modelMatrix, const g
     return found;
 }
 
-std::atomic<uint64_t> Model::s_AnimationEpoch{0};
 std::atomic<std::uint64_t> Model::s_ImportStamps{0};

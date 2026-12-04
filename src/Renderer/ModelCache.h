@@ -5,13 +5,12 @@
 #include <utility>
 #include <vector>
 #include <glm/glm.hpp>
-#include "Animation.h"
 #include "ModelVertex.h"
 
 struct ModelImportSettings;
 
 // The cooked model cache (project/Library/Models, git-ignored): what an import of a model file produces - its meshes
-// after merge and Simplify, the skeleton, the node tree, the clips - kept on disk so the next import of the same file
+// after merge and Simplify - kept on disk so the next import of the same file
 // with the same settings skips Assimp and meshoptimizer entirely. A forest scene imports ~860 FBX files (~410 MB) on
 // every open; from the cache that is a read of the cooked data.
 //
@@ -64,33 +63,15 @@ struct MaterialSource {
 struct MeshRecord {
     std::vector<ModelVertex> Vertices;
     std::vector<unsigned int> Indices;
-    std::vector<glm::vec3> Posed; // a skinned mesh's bind-pose positions (ModelMesh::SetLocalPositions); empty otherwise
     unsigned int MaterialIndex = 0;
     bool VertexColors = false;
-    bool Skinned = false;
-};
-
-struct Bone {
-    std::string Name;
-    int Id = 0;
-    glm::mat4 Offset{1.0f};
 };
 
 // Everything one import produces apart from GPU objects and textures.
 struct Cooked {
     std::vector<MaterialSource> Materials;
     std::vector<MeshRecord> Meshes; // in the model's mesh order
-    std::vector<Bone> Bones;
-    int BoneCounter = 0;
-    int SkinVertices = 0, SkinOverflow = 0, SkinMaxInfluences = 0;
-    float SkinMaxDropped = 0.0f;
-    glm::mat4 GlobalInverseTransform{1.0f};
-    std::vector<AnimNode> Nodes;
-    std::vector<AnimationClip> Animations; // channels' TrackInfo is rebuilt (Finalize) on load
-    std::vector<glm::mat4> BindPoseBones;
     glm::vec3 BoundsMin{1e30f}, BoundsMax{-1e30f};
-    std::vector<glm::vec3> BoneBoxMin, BoneBoxMax;
-    glm::vec3 UnweightedMin{1e30f}, UnweightedMax{-1e30f};
 };
 
 struct Key {
@@ -109,8 +90,7 @@ struct Key {
 // Whether imports go through the cache: off with TARTARUS_NO_MODEL_CACHE=1 (A/B runs, the same-output check).
 bool Enabled();
 // The key of importing `path` with `settings`: reads and hashes the whole file. Invalid when the cache is off, the
-// file isn't an FBX / GLB or can't be read, or the settings ask for something a fresh import does differently
-// (TARTARUS_SKIN_AUDIT).
+// file isn't an FBX / GLB or can't be read.
 Key MakeKey(const std::string& path, const ModelImportSettings& settings);
 // Hashes of the settings and the importer that a key mixes in (exposed for the unit tests).
 std::uint64_t HashSettings(const ModelImportSettings& settings);

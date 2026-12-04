@@ -24,7 +24,6 @@
     X(TexturePruneAfterOpenMb, "TARTARUS_TEXTURE_PRUNE_AFTER_OPEN_MB", Int,                                           \
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
-    X(BareBody, "TARTARUS_BARE_BODY", Flag, "Play: the player's body without clothing (replaces NPC_TEST_BARE)") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \
     X(RestartFakeBuild, "TARTARUS_RESTART_FAKE_BUILD", Str, "Rebuild & Restart test hook: ok|fail, no CMake/relaunch")  \
     X(EditorTestScale, "TARTARUS_EDITOR_TEST_SCALE", Float, "--editor-tests: UI scale override")                      \
@@ -36,11 +35,7 @@
     X(EditorTestShard, "TARTARUS_EDITOR_TEST_SHARD", Str, "--editor-tests: run shard i/n")                            \
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
     /* Motion matching and animation tuning */                                                                                                     \
-    X(MmTune, "TARTARUS_MM_TUNE", Str, "motion matching experiments: tuning overrides read at startup, 'Key=value,...' (MmTune in FirstPersonBodyMotion.cpp lists the keys) - no rebuild") \
-    X(MmCatchUp, "TARTARUS_MM_CATCHUP", Str, "motion matching: '1' turns the First Person Body's MM Body Catch-Up on, '0' off, for this run (unset: the component's)") \
-    X(ArmSteadyRide, "TARTARUS_ARM_STEADY_RIDE", Float, "the First Person Body's Arm Steady Ride (0..1) for this run (unset: the component's)") \
     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
-    X(MmPoseDump, "TARTARUS_MM_POSE_DUMP", Str, "motion matching: when the database loads with a rig, write each frame's arm pose (upper arms out from the shoulder line, elbows bent; from FK on the rig) and its exclusions to this CSV") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
     X(MicroBench, "TARTARUS_MICROBENCH", Flag, "unit tests: print opt-in micro-timings")                              \
@@ -88,7 +83,6 @@
     X(NoUiThrottle, "TARTARUS_NO_UI_THROTTLE", Flag, "disable the asset browser UI throttle")                         \
     /* Paths           */                                                                                               \
     X(AssetRoot, "TARTARUS_ASSET_ROOT", Str, "engine asset folder override")                                          \
-    X(MmSource, "TARTARUS_MM_SOURCE", Str, "--bake-motion: the mocap pack folder (anims, rig, manifest.json)")        \
     X(LocalAppData, "LOCALAPPDATA", Str, "(Windows) user data root")
 
 namespace Env {

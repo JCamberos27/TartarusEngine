@@ -37,7 +37,7 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[4] = {'T', 'M', 'D', 'L'};
 // Bump on any change to the entry layout below.
-constexpr std::uint32_t kFormatVersion = 1;
+constexpr std::uint32_t kFormatVersion = 2; // 2: static meshes only (no skin, nodes or clips)
 // A forest's ~860 models cook to about a gigabyte; the cap leaves room for a few scenes' worth.
 constexpr std::uint64_t kMaxCacheBytes = 8ull * 1024 * 1024 * 1024;
 constexpr auto kUnusedAge = std::chrono::hours(24 * 30);
@@ -213,57 +213,11 @@ void WriteBody(Writer& w, const Cooked& c) {
     for (const auto& m : c.Meshes) {
         w.Vec(m.Vertices);
         w.Vec(m.Indices);
-        w.Vec(m.Posed);
         w.Pod(m.MaterialIndex);
         w.Pod(m.VertexColors);
-        w.Pod(m.Skinned);
     }
-    w.Pod((std::uint32_t)c.Bones.size());
-    for (const auto& b : c.Bones) {
-        w.Str(b.Name);
-        w.Pod(b.Id);
-        w.Pod(b.Offset);
-    }
-    w.Pod(c.BoneCounter);
-    w.Pod(c.SkinVertices);
-    w.Pod(c.SkinOverflow);
-    w.Pod(c.SkinMaxInfluences);
-    w.Pod(c.SkinMaxDropped);
-    w.Pod(c.GlobalInverseTransform);
-    w.Pod((std::uint32_t)c.Nodes.size());
-    for (const auto& n : c.Nodes) {
-        w.Str(n.Name);
-        w.Pod(n.Parent);
-        w.Pod(n.BindLocal);
-        w.Pod(n.BindTRS.T);
-        w.Pod(n.BindTRS.R);
-        w.Pod(n.BindTRS.S);
-        w.Pod(n.BoneId);
-        w.Pod(n.BoneOffset);
-    }
-    w.Pod((std::uint32_t)c.Animations.size());
-    for (const auto& a : c.Animations) {
-        w.Str(a.Name);
-        w.Pod(a.DurationTicks);
-        w.Pod(a.TicksPerSecond);
-        w.Pod(a.StartTicks);
-        w.Pod(a.EndTicks);
-        w.Pod((std::uint32_t)a.Channels.size());
-        for (const auto& ch : a.Channels) {
-            w.Str(ch.BoneName);
-            w.Vec(ch.Positions);
-            w.Vec(ch.Rotations);
-            w.Vec(ch.Scales);
-        }
-        w.Vec(a.NodeChannel);
-    }
-    w.Vec(c.BindPoseBones);
     w.Pod(c.BoundsMin);
     w.Pod(c.BoundsMax);
-    w.Vec(c.BoneBoxMin);
-    w.Vec(c.BoneBoxMax);
-    w.Pod(c.UnweightedMin);
-    w.Pod(c.UnweightedMax);
 }
 
 bool ReadBody(Reader& r, Cooked& c) {
@@ -279,71 +233,14 @@ bool ReadBody(Reader& r, Cooked& c) {
     for (auto& m : c.Meshes) {
         r.Vec(m.Vertices);
         r.Vec(m.Indices);
-        r.Vec(m.Posed);
         r.Pod(m.MaterialIndex);
         r.Pod(m.VertexColors);
-        r.Pod(m.Skinned);
         if (!r.Ok) return false;
         for (unsigned int i : m.Indices)
             if (i >= m.Vertices.size()) return false; // corrupt: a draw would read past the vertices
     }
-    if (!count(n)) return false;
-    c.Bones.resize(n);
-    for (auto& b : c.Bones) {
-        r.Str(b.Name);
-        r.Pod(b.Id);
-        r.Pod(b.Offset);
-    }
-    r.Pod(c.BoneCounter);
-    r.Pod(c.SkinVertices);
-    r.Pod(c.SkinOverflow);
-    r.Pod(c.SkinMaxInfluences);
-    r.Pod(c.SkinMaxDropped);
-    r.Pod(c.GlobalInverseTransform);
-    if (!count(n)) return false;
-    c.Nodes.resize(n);
-    for (auto& node : c.Nodes) {
-        r.Str(node.Name);
-        r.Pod(node.Parent);
-        r.Pod(node.BindLocal);
-        r.Pod(node.BindTRS.T);
-        r.Pod(node.BindTRS.R);
-        r.Pod(node.BindTRS.S);
-        r.Pod(node.BoneId);
-        r.Pod(node.BoneOffset);
-        if (!r.Ok || node.Parent >= (int)c.Nodes.size()) return false;
-    }
-    if (!count(n)) return false;
-    c.Animations.resize(n);
-    for (auto& a : c.Animations) {
-        r.Str(a.Name);
-        r.Pod(a.DurationTicks);
-        r.Pod(a.TicksPerSecond);
-        r.Pod(a.StartTicks);
-        r.Pod(a.EndTicks);
-        std::uint32_t channels = 0;
-        if (!count(channels)) return false;
-        a.Channels.resize(channels);
-        for (auto& ch : a.Channels) {
-            r.Str(ch.BoneName);
-            r.Vec(ch.Positions);
-            r.Vec(ch.Rotations);
-            r.Vec(ch.Scales);
-            if (!r.Ok) return false;
-            ch.Finalize();
-        }
-        r.Vec(a.NodeChannel);
-        if (!r.Ok) return false;
-        for (int ch : a.NodeChannel)
-            if (ch >= (int)a.Channels.size()) return false;
-    }
-    r.Vec(c.BindPoseBones);
     r.Pod(c.BoundsMin);
     r.Pod(c.BoundsMax);
-    r.Vec(c.BoneBoxMin);
-    r.Vec(c.BoneBoxMax);
-    r.Pod(c.UnweightedMin);
-    r.Pod(c.UnweightedMax);
     return r.Ok && r.P == r.End;
 }
 
@@ -355,7 +252,7 @@ std::uint64_t ImporterHash() {
             (std::uint64_t)aiGetVersionMajor(), (std::uint64_t)aiGetVersionMinor(), (std::uint64_t)aiGetVersionPatch(),
             (std::uint64_t)aiGetVersionRevision(),
             (std::uint64_t)MESHOPTIMIZER_VERSION,
-            (std::uint64_t)sizeof(ModelVertex), (std::uint64_t)MAX_BONE_INFLUENCE, (std::uint64_t)MAX_BONES,
+            (std::uint64_t)sizeof(ModelVertex),
             (std::uint64_t)TARTARUS_MODEL_COOK_CODE,
         };
         return HashBytes(parts, sizeof parts, 0x4D444C43ull);
@@ -378,13 +275,11 @@ std::uint64_t HashSettings(const ModelImportSettings& s) {
     // Every field: a new one must be added here, or two imports that differ in it would share an entry. The size check
     // below catches a field added to the struct without this function (MSVC x64 release layout).
 #if defined(_MSC_VER) && defined(_WIN64) && !defined(_DEBUG)
-    static_assert(sizeof(ModelImportSettings) == 232, "ModelImportSettings changed: hash the new field in ModelCache::HashSettings, then update this size");
+    static_assert(sizeof(ModelImportSettings) == 200, "ModelImportSettings changed: hash the new field in ModelCache::HashSettings, then update this size");
 #endif
     Writer w;
     w.Pod(s.GlobalScale);
     w.Pod(s.ImportNormals);
-    w.Pod(s.ImportAnimations);
-    w.Pod(s.ImportSkeleton);
     w.Pod(s.OptimizeGraph);
     w.Pod(s.SimplifyRatio);
     w.Pod(s.SourceUpAxis);
@@ -402,25 +297,13 @@ std::uint64_t HashSettings(const ModelImportSettings& s) {
         w.Pod(m.By);
     }
     w.Pod(s.MergeByMaterial);
-    w.Pod(s.SkinIgnoresMeshNode);
-    w.Pod(s.RootNodeInModelSpace);
     w.Pod(s.MaterialImportMode);
-    w.Pod((std::uint32_t)s.ClipTrims.size());
-    for (const auto& t : s.ClipTrims) {
-        w.Str(t.Clip);
-        w.Pod(t.StartSeconds);
-        w.Pod(t.EndSeconds);
-    }
-    w.Pod(s.AnimationOnly);
     return HashBytes(w.Out.data(), w.Out.size(), ImporterHash());
 }
 
 Key MakeKey(const std::string& path, const ModelImportSettings& settings) {
     Key key;
     if (!Enabled() || s_Bypass.load() || !IsCookedFormat(path)) return key;
-    // The skin audit imports with Assimp's influence cap off (ImportFromFile): never cooked, never read.
-    static const bool s_SkinAudit = Env::Flag(Env::Var::SkinAudit);
-    if (s_SkinAudit) return key;
     if (!SourceStamp(path, key.StampSize, key.StampTime)) return key; // before the read: Store compares against it
     key.Path = path;
     std::ifstream f(fs::u8path(path), std::ios::binary);

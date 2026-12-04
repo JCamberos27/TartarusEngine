@@ -1,11 +1,11 @@
 // Editor smoke suite: HotReload. Included by src/Tests/EditorUiTests.cpp inside its anonymous namespace
 // (see README.md in this folder).
 //
-// The module hosts (HotReloadEditorModule / HotReloadGameModule) poll their DLL's write time every
-// 0.35 s and swap in a fresh copy when it changes, so the cheapest real reload is to bump that
-// time on the already-built DLL next to the exe. The slow test runs the real "Rebuild Game &
-// Editor Modules" (cmake --build of both module targets, GameModuleBuild.cpp) when the editor
-// runs from its CMake build tree.
+// The editor module host (HotReloadEditorModule) polls its DLL's write time every 0.35 s and swaps
+// in a fresh copy when it changes, so the cheapest real reload is to bump that time on the
+// already-built DLL next to the exe. The slow test runs the real "Rebuild Editor Module" (cmake
+// --build of the TartarusEditor target, GameModuleBuild.cpp) when the editor runs from its CMake
+// build tree.
 
 } // namespace
 #include "Core/Paths.h"
@@ -36,14 +36,8 @@ constexpr const char* kEditorDll = TARTARUS_EDITOR_MODULE_FILENAME;
 #else
 constexpr const char* kEditorDll = "TartarusEditor.dll";
 #endif
-#ifdef TARTARUS_GAME_MODULE_FILENAME
-constexpr const char* kGameDll = TARTARUS_GAME_MODULE_FILENAME;
-#else
-constexpr const char* kGameDll = "TartarusGame.dll";
-#endif
 constexpr const char* kEditorReloaded = "Editor hot reload: TartarusEditor module reloaded.";
-constexpr const char* kGameReloaded = "Hot reload: TartarusGame module reloaded.";
-constexpr const char* kRebuildItem = "Rebuild Game & Editor Modules";
+constexpr const char* kRebuildItem = "Rebuild Editor Module";
 
 // Marks a file as just written (what the module watchers look at); false when it doesn't exist.
 bool Touch(const fs::path& p) {
@@ -77,7 +71,7 @@ void RegisterHotReloadTests() {
     using namespace smoke_hotreload;
 
     // ------------------------------------------------------------------ status UI
-    Add("hotreload: File > Rebuild Game & Editor Modules reflects the build state; IDE shows module status", {
+    Add("hotreload: File > Rebuild Editor Module reflects the build state; IDE shows module status", {
         FreshScene(), Wait(2),
         Click(ByExact("File", "##Toolbar")), Wait(2),
         Until("the rebuild item is listed", [](Ctx&) { return Find(MenuItem(kRebuildItem)) != nullptr; }),
@@ -120,27 +114,6 @@ void RegisterHotReloadTests() {
         HoverPanel(kHierarchy), Wait(2),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo after the swap restores Gamma", [](Ctx& c) { return ByName(c.W, "Gamma") != entt::null; }),
-    });
-
-    // ------------------------------------------------------------------ game module swap
-    Add("hotreload: the game module swap keeps the scene; Play still runs", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(2),
-        Do("note the reload count, then touch the game DLL", [](Ctx&) {
-            g_Vec.x = (float)LogCount(kGameReloaded);
-            if (!Touch(ExeFile(kGameDll))) Fail("no game module at " + ExeFile(kGameDll).string());
-        }),
-        UntilSeconds("the game module reloaded", [](Ctx&) { return (float)LogCount(kGameReloaded) > g_Vec.x; }, 15),
-        Wait(5),
-        Expect("scene intact", [](Ctx& c) { return SceneIntact(c, "Gamma"); }),
-        Expect("Alpha still selected", [](Ctx& c) { return ExpectSelected(c, "Alpha"); }),
-        Do("play", [](Ctx& c) { X::RequestPlayStop(c.E); }),
-        UntilSeconds("in play", [](Ctx& c) { return X::InPlay(c.E); }, 20),
-        WaitSeconds(1.0),
-        Shot("play-after-game-swap", {kHierarchy}),
-        Do("stop", [](Ctx& c) { X::RequestPlayStop(c.E); }),
-        UntilSeconds("stopped", [](Ctx& c) { return !X::InPlay(c.E); }, 20), Wait(3),
-        Expect("scene intact after Play", [](Ctx& c) { return SceneIntact(c, "Gamma"); }),
     });
 
     // ------------------------------------------------------------------ project watcher (ProjectSync)
@@ -327,9 +300,9 @@ void RegisterHotReloadTests() {
     }
 
     // ------------------------------------------------------------------ the real rebuild
-    // cmake --build <build> --config <cfg> --target TartarusGame TartarusEditor, as the menu item
-    // runs it. Touching one source of each module makes the build compile one file per module and
-    // relink both DLLs, which the watchers then swap in. Without a build tree (a packaged editor)
+    // cmake --build <build> --config <cfg> --target TartarusEditor, as the menu item runs it.
+    // Touching one editor source makes the build compile that file and relink the DLL, which the
+    // watcher then swaps in. Without a build tree (a packaged editor)
     // the item must be disabled and the test checks only that.
     {
         auto clickRebuild = [] {
@@ -341,17 +314,16 @@ void RegisterHotReloadTests() {
             };
             return click;
         };
-        Add("hotreload: rebuild modules (slow)", {
+        Add("hotreload: rebuild the editor module (slow)", {
             FreshScene(), Wait(2),
             SelectByName("Beta"), Wait(3),
-            Do("note reload counts; touch one source of each module", [](Ctx&) {
-                g_Vec = glm::vec3((float)LogCount(kGameReloaded), (float)LogCount(kEditorReloaded), 0.0f);
+            Do("note the reload count; touch one editor source", [](Ctx&) {
+                g_Vec = glm::vec3(0.0f, (float)LogCount(kEditorReloaded), 0.0f);
                 if (!GameModuleBuild::CanRebuild()) {
                     std::printf("    [hotreload] can't rebuild here: %s\n", GameModuleBuild::RebuildUnavailableReason().c_str());
                     return;
                 }
                 const fs::path src = GameModuleBuild::SourceRoot() / "src";
-                if (!Touch(src / "Game" / "LightFlickerSystem.cpp")) Fail("no src/Game/LightFlickerSystem.cpp");
                 if (!Touch(src / "Editor" / "EditorModuleStats.cpp")) Fail("no src/Editor/EditorModuleStats.cpp");
             }),
             // Reported by the explicit check below, with the compiler output.
@@ -376,9 +348,8 @@ void RegisterHotReloadTests() {
                 const std::string out = GameModuleBuild::LastLog();
                 return "cmake --build failed: ..." + Trim(out.size() > 1500 ? out.substr(out.size() - 1500) : out, 1600);
             }),
-            UntilSeconds("both modules hot reloaded", [](Ctx&) {
-                return !GameModuleBuild::CanRebuild() ||
-                       ((float)LogCount(kGameReloaded) > g_Vec.x && (float)LogCount(kEditorReloaded) > g_Vec.y);
+            UntilSeconds("the editor module hot reloaded", [](Ctx&) {
+                return !GameModuleBuild::CanRebuild() || (float)LogCount(kEditorReloaded) > g_Vec.y;
             }, 30),
             Wait(10),
             Expect("scene intact", [](Ctx& c) { return SceneIntact(c, "Gamma"); }),

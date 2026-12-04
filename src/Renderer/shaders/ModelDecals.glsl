@@ -23,7 +23,7 @@ layout(binding = 24) uniform sampler2DArray uDecalSurface; // BC3: r rough, g me
 layout(binding = 25) uniform sampler2DArray uDecalAux;     // BC4: emissive mask, or the peel mask
 
 uniform int uDecalCount;        // visible decals this view; 0 skips everything below in one uniform branch
-uniform int uDecalStatic;       // this draw: 1 the static world, 0 skinned / rigidbody
+uniform int uDecalStatic;       // this draw: 1 the static world, 0 rigidbody
 uniform int uReceiveDecals;     // the material's Receive Decals
 uniform float uDecalBlacklight; // how much UV-paint glows (no UV light exists yet: 0)
 
