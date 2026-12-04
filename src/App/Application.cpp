@@ -115,6 +115,7 @@
 #include "Combat/PlayerVitals.h" // the player's health, death and respawn
 #include "Combat/ImpactFx.h"
 #include "Combat/BloodLab.h"
+#include "ThirdPersonView.h"   // V: the over-the-shoulder view
 #include "CombatHud.h"          // the AI overlay and the F-row's world lines over Play
 #include "DevPanel.h"           // the dev overlay in Play
 #include "DevSpawner.h"         // F9-F12 spawns
@@ -672,6 +673,7 @@ private:
         }
     }};
     PlayerVitals playerVitals;  // the player's health in Play
+    ThirdPersonView thirdPersonView; // V / X in Play: the over-the-shoulder camera (App/PlayFrame drives it)
     CombatHud combatHud;        // the AI debug overlay and the F-row's world lines
     DevPanel devPanel;          // dev tools in Play (no default keys)
     DevSpawner devSpawner;      // F9-F12: dummies and items at the crosshair
@@ -718,7 +720,8 @@ private:
         out.insert(out.end(), meshLines.begin(), meshLines.end());
     }
     // The debug overlay (the AI overlay, the F-row's world lines) for one view.
-    void drawCombatHud(unsigned fbo, int w, int h, const glm::mat4& v, const glm::mat4& p) {
+    // `crosshair`: the third-person view's (first person has none: the sights are the aim).
+    void drawCombatHud(unsigned fbo, int w, int h, const glm::mat4& v, const glm::mat4& p, bool crosshair = false) {
         if(!playUsesPlayer)return;
         CombatHudInput in;
         in.Fbo = fbo;
@@ -727,6 +730,7 @@ private:
         in.ViewProj = p * v;
         in.CamPos = player.Cam.Position;
         in.AiOverlay = FKeyRow::CurrentOverlay() == FKeyRow::OverlayAi; // (F6)
+        in.Crosshair = crosshair;
         // F6 Nav / Hitboxes: world lines the HUD projects like the AI overlay's.
         static std::vector<float> fRowLines;
         fRowLines.clear();
@@ -1686,6 +1690,13 @@ bool AppSession::Frame() {
         }
     }
     Camera* gameCam = !playing ? &editorCamera : playUsesPlayer ? &player.Cam : &playSceneCam;
+    // A new Play starts the third-person view where it was left (on or off), without the glide.
+    {
+        static bool tpWasPlaying = false;
+        const bool tpPlay = playing && playUsesPlayer;
+        if (tpPlay && !tpWasPlaying) thirdPersonView.Snap();
+        tpWasPlaying = tpPlay;
+    }
 
     // "Does the running game own the mouse/keyboard this frame?" — the cursor-lock state
     // while maximized, the click-to-focus latch while in a panel.
@@ -1810,6 +1821,7 @@ bool AppSession::Frame() {
     playIn.player = &player;
     playIn.firstPersonPresentation = &firstPersonPresentation;
     playIn.firstPersonBody = &firstPersonBody;
+    playIn.thirdPersonView = &thirdPersonView;
     playIn.playerVitals = &playerVitals;
     playIn.gravityGun = &gravityGun;
     playIn.flashlight = &flashlight;
@@ -2167,8 +2179,11 @@ bool AppSession::Frame() {
     viewIn.playUsesPlayer = &playUsesPlayer;
     // Shift+F10: the Game view through the animation debug overlay's third-person camera (null: the game camera).
     const Camera* animViewCam = playing ? AnimDebug::Session::Get().View(*gameCam, dt) : nullptr;
-    const Camera* gameViewCam = animViewCam ? animViewCam : gameCam;
-    viewIn.thirdPersonView = animViewCam != nullptr && AnimDebug::Session::Get().ThirdPerson(); // (a rewound first-person view: the eye)
+    // V: the gameplay over-the-shoulder view (under the debug cameras), once it is out of the head.
+    const bool shoulderView = !animViewCam && playing && playUsesPlayer && thirdPersonView.Rendering();
+    const Camera* gameViewCam = animViewCam ? animViewCam : shoulderView ? &thirdPersonView.Cam() : gameCam;
+    viewIn.thirdPersonView = (animViewCam != nullptr && AnimDebug::Session::Get().ThirdPerson()) || // (a rewound first-person view: the eye)
+                             shoulderView;
     viewIn.dt = dt;
     viewIn.sceneRenderer = &sceneRenderer;
     viewIn.sceneInputs = &sceneInputs;
@@ -2212,8 +2227,8 @@ bool AppSession::Frame() {
     // No crosshair, vitals HUD or combat HUD player half (ammo, kill feed, radio subtitles, awareness chevrons) until
     // they are redesigned. The combat HUD still draws the AI debug overlay (F9, a dev tool) when it's on.
     viewIn.hud = [&](unsigned fbo, int w, int h, const glm::mat4& v, const glm::mat4& p) {
-        if (playing && playUsesPlayer && (npcDirector.Active() || FKeyRow::CurrentOverlay() >= FKeyRow::OverlayNav))
-            drawCombatHud(fbo, w, h, v, p);
+        if (playing && playUsesPlayer && (shoulderView || npcDirector.Active() || FKeyRow::CurrentOverlay() >= FKeyRow::OverlayNav))
+            drawCombatHud(fbo, w, h, v, p, shoulderView);
     };
 
     // Reflection probe room captures (ReflectionProbeCapture): this frame's share - at most one cube face

@@ -1,5 +1,6 @@
 #include "FirstPersonBody.h"
 #include "FirstPersonBodyInternal.h"
+#include "Core/Env.h"
 #include "Profiler.h"
 #include "BodyDebugDraw.h"
 #include "AnimatorController.h"
@@ -446,7 +447,10 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
         // shoulders are held in that frame, which moves with the camera; with the camera stabilized (Eye Ride 0) they stood
         // still while the torso bounced under them - out of step with the jog. Added back to the hold, they ride the bounce.
         glm::vec3 ride(0.0f);
-        if (firstPersonView && steady > 0.0f && cfg.ArmSteadyRide > 0.0f) {
+        // (TARTARUS_ARM_STEADY_RIDE overrides it for a run: the A/B recordings.)
+        static const float s_RideEnv = Env::IsSet(Env::Var::ArmSteadyRide) ? Env::Float(Env::Var::ArmSteadyRide, 1.0f) : -1.0f;
+        const float armSteadyRide = s_RideEnv >= 0.0f ? s_RideEnv : cfg.ArmSteadyRide;
+        if (firstPersonView && steady > 0.0f && armSteadyRide > 0.0f) {
             int top = -1;
             for (int b = 4; b >= 0 && top < 0; --b) top = m.NodeIndex(Bone(FPBody::kBoneSpine[b]));
             if (top >= 0) {
@@ -457,7 +461,7 @@ void FirstPersonBody::ArmsLateUpdate(World& world, entt::entity weaponArms, floa
                 // forward that the bounce barely showed in it (walking looking down kept 17 mm out of step).
                 const glm::vec3 up(0.0f, 1.0f, 0.0f);
                 const glm::vec3 bounce = glm::vec3(frame * glm::vec4(chestIn - m_ChestRideAnchor, 0.0f));
-                ride = up * glm::dot(bounce, up) * std::clamp(cfg.ArmSteadyRide, 0.0f, 1.0f);
+                ride = up * glm::dot(bounce, up) * std::clamp(armSteadyRide, 0.0f, 1.0f);
             }
         }
 

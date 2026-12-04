@@ -40,6 +40,7 @@
 #include "EditorSettings.h"
 #include "FirstPersonBody.h"
 #include "FirstPersonPresentation.h"
+#include "ThirdPersonView.h"
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
 #include "GameModuleAPI.h" // kPlayerEntity
@@ -179,6 +180,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         firstPersonPresentation.RemoveViewKick(player.Cam);
         // Last frame's ADS zoom: the look slows with the view so the sights track the same.
         player.MouseSensitivity = playBaseSensitivity * firstPersonPresentation.LookScale(playBaseFov);
+        // Over the shoulder the sights zoom less than the eye's: the look slows by that view's zoom instead.
+        if (const ThirdPersonView* tp = in.thirdPersonView; tp && tp->Rendering() && playBaseFov > 0.0f)
+            player.MouseSensitivity = playBaseSensitivity * std::tan(glm::radians(tp->Cam().Fov * 0.5f)) /
+                                      std::tan(glm::radians(playBaseFov * 0.5f));
         firstPersonBody.BeforePlayerMove(player, player.Cam); // camera out of the head, root motion in
         if (npcTest) npcTest->Drive(player, firstPersonPresentation, npcDirector, playerVitals, gameDt);
         player.AimHeld=firstPersonPresentation.IsActive() && firstPersonPresentation.IsEquipped() && !playerVitals.IsDead() &&
@@ -334,6 +339,9 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         // report counts the first as anim and the second as sim.
         {
         PROFILE_SCOPE("First Person IK");
+        // The shoulder view's pivot: the capsule's eye, before the body seats the camera in the head (that eye leans onto
+        // the sights in ADS, which would pull the shoulder camera in with it).
+        const glm::vec3 shoulderPivot = player.Cam.Position;
         {
         PROFILE_SCOPE("FP Body LateUpdate");
         // With the sights up the armed eye rides Eye Ride ADS of the shoulders' motion instead of Eye Ride.
@@ -341,6 +349,19 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         firstPersonBody.SetWorldViewNod(firstPersonPresentation.ProceduralPose().WorldViewNod);
         firstPersonBody.LateUpdate(world, player.Cam, gameDt, firstPersonPresentation.ArmsEntity(),
                                    firstPersonPresentation.CameraBone()); // camera into the body's head
+        }
+        // V / X: the over-the-shoulder view off the eye just placed, and the rounds aimed at what its crosshair covers.
+        if (ThirdPersonView* tp = in.thirdPersonView) {
+            if (gameHasInput && !playerVitals.IsDead()) {
+                if (InputMap::GetButtonDown("ToggleView")) tp->Toggle();
+                if (InputMap::GetButtonDown("SwapShoulder") && tp->Wanted()) tp->SwapShoulder();
+            }
+            if (npcTest && npcTest->ThirdPersonWanted() >= 0) { // --npc-test tpview
+                tp->SetWanted(npcTest->ThirdPersonWanted() == 1);
+                tp->SetShoulder(npcTest->ThirdPersonSide());
+            }
+            tp->Update(player.Cam, shoulderPivot, firstPersonPresentation.ProceduralPose().AdsBlend, gameDt, true, playBaseFov);
+            firstPersonPresentation.SetAimOverride(tp->HasAimTarget(), tp->AimTarget());
         }
         {
         PROFILE_SCOPE("FP Presentation LateUpdate");
