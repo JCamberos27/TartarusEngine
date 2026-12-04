@@ -54,6 +54,7 @@ extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsign
 #include <chrono>
 #include <fstream>
 #include <cmath>
+#include "ProjectSettings.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -699,6 +700,12 @@ Step Click(Query q, int mods = 0, int button = 0, int clicks = 1) {
             }
             default: {
                 const int k = *phase - 1;            // 0,1 = press,release of click 1; 2,3 of click 2...
+                // A double-click's presses land a frame apart each, so on a slow renderer (CI's llvmpipe, ~0.1 s a
+                // frame) they can drift past ImGui's 0.3 s window: after the first press (judged with the normal
+                // window, so it never chains onto an earlier click), the later ones get a wide window; the default
+                // is back once the last press has been seen.
+                static const float s_DoubleClickTime = io.MouseDoubleClickTime;
+                if (clicks > 1) io.MouseDoubleClickTime = (k == 0 || k + 1 >= clicks * 2) ? s_DoubleClickTime : 5.0f;
                 io.AddMouseButtonEvent(button, (k % 2) == 0);
                 ++*phase;
                 if (k + 1 >= clicks * 2) { Mods(mods, false); return true; }
