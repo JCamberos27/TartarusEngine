@@ -3287,19 +3287,6 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
         m_SelectAssetBrowserTabFrames = 90;  // land on Asset Browser, not Console - and Inspector, not Statistics
         m_FocusSceneTabRequested = true;     // and the Scene view, not the last-docked Script IDE
     }
-    if (m_SplitSceneGameRequested) {
-        m_SplitSceneGameRequested = false;
-        ImGuiWindow* scene = ImGui::FindWindowByName(EditorPanels::Scene);
-        ImGuiWindow* game = ImGui::FindWindowByName(EditorPanels::Game);
-        ImGuiID node = scene && scene->DockId ? scene->DockId : m_SceneGameDockNodeId;
-        if (node && (!game || game->DockId == node || game->DockId == 0)) {
-            ImGuiID left = 0;
-            const ImGuiID right = ImGui::DockBuilderSplitNode(node, ImGuiDir_Right, 0.5f, nullptr, &left);
-            ImGui::DockBuilderDockWindow(EditorPanels::Scene, left);
-            ImGui::DockBuilderDockWindow(EditorPanels::Game, right);
-            ImGui::DockBuilderFinish(dockspaceId);
-        }
-    }
     // NoWindowMenuButton drops the little "▼" tab-list button from every dock node's tab bar —
     // it only listed the tabs already visible right next to it, so it was pure clutter.
     // NoCloseButton drops the node-level x at the right end of every tab bar (each tab keeps its

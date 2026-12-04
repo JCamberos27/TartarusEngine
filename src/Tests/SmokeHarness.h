@@ -23,7 +23,6 @@ class Framebuffer;
 class GIVolumes;
 class HdrTarget;
 class LightGather;
-class NpcTest;
 class ShadowFrame;
 class Window;
 class World;
@@ -39,7 +38,6 @@ struct SmokeContext {
     ClusterGrid& clusterGrid;
     DecalSystem& decalSystem;
     Window& window;
-    NpcTest* npcTest;                // null outside --npc-test
     const bool& playing;
     const bool& playMaximized;
     const bool& playUsesPlayer;
@@ -54,7 +52,7 @@ struct SmokeContext {
     const ShadowFrame* shadowFrame = nullptr;   // --gi-tour: what the local shadow maps redrew (tour_perf.csv)
 };
 
-// --smoke-test (audit #187), and --perf-bench / --npc-test / --smoke-shots, which ride on it. Deliberately driven from
+// --smoke-test (audit #187), and --perf-bench / --smoke-shots, which ride on it. Deliberately driven from
 // inside the normal render loop rather than a separate loop of its own, so it exercises the exact same per-frame path
 // (light gather, shadow passes, drawScene, editor.Draw/EndFrame) as an interactive session - the whole point of the
 // harness is catching a regression that path could introduce, not a hand-rolled approximation of it.
@@ -146,7 +144,7 @@ private:
     size_t m_SceneIndex = 0;
     int m_FramesRendered = 0;
     double m_SceneStartSeconds = 0.0; // glfwGetTime() at the scene's load: its wall time and fps in the summary line
-    int m_WallFrames = 0;             // frames really rendered (an npc test that is done jumps m_FramesRendered ahead)
+    int m_WallFrames = 0;             // frames really rendered (a perf-bench stream hold renders a frame again)
     int m_UnfocusedFrames = 0;        // frames the visible window spent without focus (they must change nothing)
     int m_BaselineGlErrors = 0;
     int m_BaselineLogErrors = 0;
@@ -168,7 +166,4 @@ private:
     std::string m_ViewNotLit;     // this scene drew a frame not Shaded and lit (HarnessView): what it was; fails the scene
     int m_ShotHold = 0;           // frames the current capture has waited for decal textures to stream in
     int m_PerfHold = 0;           // --perf-bench: frames the edit phase has waited for the scene to stream in
-    bool m_Sampling = false;      // --npc-test --perf-sample's profile is running
-    int m_CombatPlayFrame = 0;    // the combat bench's maximized Play frames so far
-    bool m_CombatReported = false;
 };

@@ -114,12 +114,10 @@ const std::vector<std::string>& MissingExternalFiles() {
     }();
     return names;
 }
-// A step allowing the log errors that name those files (and the one the Dummy logs without a
-// name when its external body meshes are missing).
+// A step allowing the log errors that name those files.
 Step AllowMissingExternal() {
     return Do("allow errors naming the external files missing here", [](Ctx&) {
         for (const std::string& name : MissingExternalFiles()) g_AllowLog.push_back(name);
-        if (!MissingExternalFiles().empty()) g_AllowLog.push_back("Dummies: the body has no animated skeleton");
     });
 }
 Query Row(int nth) {

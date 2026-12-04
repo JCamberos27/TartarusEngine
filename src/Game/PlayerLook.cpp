@@ -150,8 +150,8 @@ void PlayerLook::Update(World& world, AssetLibrary& assets, bool keys) {
         m_AheadStep = 0;
         for (const Look& l : looks)
             if (Key(l) == es.FRowLook) PutOn(world, assets, root, l);
-        // Bare Body (or an --npc-test's NPC_TEST_BARE) wins over the kept clothes: PlaySession undressed it already.
-        const int style = outfit.BareBody || Env::Flag(Env::Var::NpcTestBare) ? bare : es.FRowStyle;
+        // Bare Body (or TARTARUS_BARE_BODY) wins over the kept clothes: PlaySession undressed it already.
+        const int style = outfit.BareBody || Env::Flag(Env::Var::BareBody) ? bare : es.FRowStyle;
         if (style >= 0 && style <= bare) Dress(world, assets, root, w, style, es.FRowOutfitSeed);
         m_Warm.clear();
         m_WarmAt = 0;

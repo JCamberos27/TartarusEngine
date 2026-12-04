@@ -1,5 +1,4 @@
 #include "DevSpawner.h"
-#include "AI/NpcDirector.h"
 #include "FirstPersonPresentation.h"
 #include "Components.h"
 #include "World.h"
@@ -14,14 +13,9 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
-#include <regex>
-#include <sstream>
 
 namespace {
 
-struct NpcVariant { const char* Name; bool Roam; };
-const NpcVariant kNpcs[] = {{"Dummy", true}, {"Dummy (Standing)", false}};
 // F11's items. An ammo box is picked up with Interact and refills the guns that take its Caliber (none yet for 9x18); the
 // present is a physics prop to shove and shoot. Size (metres, Y up) is the stand-in cube's in a checkout without the
 // Drive's models.
@@ -31,7 +25,6 @@ const ItemVariant kItems[] = {
     {"Volkov 9x18 Ammo", "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918.fbx", {0.12f, 0.06f, 0.03f}, 0.4f, "9x18", true},
     {"Christmas Present", "assets/Props/Christmas_Present/Models/SM_ChristmasPresent.fbx", {0.171f, 0.197f, 0.15f}, 1.5f, "", false},
 };
-constexpr int kNpcCount = (int)(sizeof(kNpcs) / sizeof(kNpcs[0]));
 constexpr int kItemCount = (int)(sizeof(kItems) / sizeof(kItems[0]));
 
 bool Ray(const glm::vec3& from, const glm::vec3& dir, float maxDist, glm::vec3& point, glm::vec3& normal) {
@@ -69,24 +62,6 @@ entt::entity Item(World& world, AssetLibrary& assets, const ItemVariant& v, cons
     return e;
 }
 
-// The models and materials a prefab (or scene fragment) names, started loading in the background: the first F9 /
-// F11 of a Play then finds them in memory instead of importing them on the spot.
-void WarmPrefab(AssetLibrary& assets, const std::string& rel) {
-    std::ifstream in(std::filesystem::u8path(ProjectPaths::Resolve(rel)));
-    if (!in) return;
-    std::stringstream ss;
-    ss << in.rdbuf();
-    static const std::regex kPath("\"(assets/[^\"]+\\.(fbx|FBX|glb|gltf|obj|mat))\"");
-    const std::string text = ss.str();
-    for (std::sregex_iterator it(text.begin(), text.end(), kPath), end; it != end; ++it) {
-        const std::string path = ProjectPaths::Resolve((*it)[1].str());
-        std::error_code ec;
-        if (!std::filesystem::exists(std::filesystem::u8path(path), ec)) continue; // (a checkout without the Drive's assets)
-        if ((*it)[2].str() == "mat") assets.RequestMaterialAsync(path);
-        else assets.RequestModelAsync(path);
-    }
-}
-
 } // namespace
 
 void DevSpawner::Place(const Context& c, glm::vec3& at, float& yawDeg) const {
@@ -113,59 +88,19 @@ void DevSpawner::Place(const Context& c, glm::vec3& at, float& yawDeg) const {
 
 void DevSpawner::Update(const Context& c) {
     if (!c.WorldPtr || !c.Assets) return;
-    // Once a Play, as soon as the dummies' settings name a body prefab.
-    if (!m_Warmed && c.Npcs && !c.Npcs->Settings().BodyPrefab.empty()) {
-        WarmPrefab(*c.Assets, c.Npcs->Settings().BodyPrefab);
-        m_Warmed = true;
-    }
-    // The first F9 in a scene with no Dummy Spawn started the dummies: their navmesh is up after a Think.
-    if (m_WaitSquad && c.Npcs && c.Npcs->Started()) { m_WaitSquad = false; SpawnNpc(c); }
     if (c.Keys) {
         auto variant = [&](int& cur, int count, const char* key, const char* title, const char* const* names) {
             cur = (cur + 1) % count;
             GameShell::PlaySound(GameShell::Sound::FKeyCycle, -1.0f, 1.0f + 0.05f * (float)cur);
             GameShell::FRowShow(key, title, std::string(names[cur]) + "  (next)", cur, count);
         };
-        static const char* npcNames[kNpcCount];
-        for (int i = 0; i < kNpcCount; ++i) npcNames[i] = kNpcs[i].Name;
-        if (GameShell::ShortcutTriggered("fkey.nextNpc")) variant(m_Npc, kNpcCount, "F9", "Dummy", npcNames);
         static const char* itemNames[kItemCount];
         for (int i = 0; i < kItemCount; ++i) itemNames[i] = kItems[i].Name;
         if (GameShell::ShortcutTriggered("fkey.nextItem")) variant(m_Item, kItemCount, "F11", "Item", itemNames);
-        if (GameShell::ShortcutTriggered("fkey.spawnNpc")) SpawnNpc(c);
         if (GameShell::ShortcutTriggered("fkey.spawnItem")) SpawnItem(c);
         if (GameShell::ShortcutTriggered("fkey.clearSpawns")) Clear(c);
     }
     Pickups(c);
-}
-
-void DevSpawner::SpawnNpc(const Context& c) {
-    const NpcVariant& v = kNpcs[m_Npc];
-    if (!c.Npcs) return;
-    if (!c.Npcs->Active()) {
-        // No Dummy Spawn here: start the dummies on this press (a one-off navmesh build, cached after).
-        if (c.StartSquad && c.StartSquad()) {
-            m_WaitSquad = true;
-            GameShell::FRowShow("F9", "Dummy", "Building the navmesh...");
-        } else {
-            GameShell::FRowShow("F9", "Dummy", "Can't start dummies here");
-            GameShell::PlaySound(GameShell::Sound::Blocked);
-        }
-        return;
-    }
-    if (!c.Npcs->Started()) { m_WaitSquad = true; return; }
-    glm::vec3 at;
-    float yaw = 0.0f;
-    Place(c, at, yaw);
-    const int idx = c.Npcs->SpawnAt(*c.WorldPtr, *c.Assets, at, yaw, v.Roam);
-    if (idx < 0) {
-        GameShell::FRowShow("F9", "Dummy", "No room there");
-        GameShell::PlaySound(GameShell::Sound::Blocked);
-        return;
-    }
-    m_NpcIds.push_back(idx);
-    GameShell::PlaySound(GameShell::Sound::SpawnNpc);
-    GameShell::FRowShow("F9", "Dummy", v.Name, m_Npc, kNpcCount);
 }
 
 void DevSpawner::SpawnItem(const Context& c) {
@@ -214,17 +149,12 @@ void DevSpawner::Pickups(const Context& c) {
 void DevSpawner::Clear(const Context& c) {
     World& world = *c.WorldPtr;
     const int n = Spawned();
-    if (c.Npcs)
-        for (int idx : m_NpcIds)
-            if (const Npc* npc = c.Npcs->Find(idx); npc && npc->DevSpawned) c.Npcs->Remove(world, idx); // the slot may be a scene dummy's now
     Stop(world);
     GameShell::PlaySound(GameShell::Sound::ClearSpawns);
     GameShell::FRowShow("F12", "Cleared", std::to_string(n) + (n == 1 ? " thing" : " things"));
 }
 
 void DevSpawner::Stop(World& world) {
-    m_NpcIds.clear();
-    m_WaitSquad = false;
     for (const Pickup& p : m_Pickups)
         if (world.Registry.valid(p.Entity)) world.DestroyEntityAndChildren(p.Entity);
     m_Pickups.clear();
@@ -234,13 +164,10 @@ void DevSpawner::Stop(World& world) {
 }
 
 void DevSpawner::Forget() {
-    m_Warmed = false;
-    m_NpcIds.clear();
     m_Props.clear();
     m_Pickups.clear();
-    m_WaitSquad = false;
 }
 
 int DevSpawner::Spawned() const {
-    return (int)(m_NpcIds.size() + m_Props.size() + m_Pickups.size());
+    return (int)(m_Props.size() + m_Pickups.size());
 }

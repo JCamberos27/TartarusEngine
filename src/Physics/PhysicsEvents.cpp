@@ -128,7 +128,7 @@ namespace {
 // Trigger entities whose volume the Player capsule currently overlaps. One overlap query per
 // Step — cheap for the handful of trigger shapes a scene has.
 // Accepts only trigger shapes whose layer can collide with the Player's layer (the matrix row, as
-// MoveCharacter uses); everything else (floors, props, ragdoll links) never reaches the hit buffer.
+// MoveCharacter uses); everything else (floors, props) never reaches the hit buffer.
 struct PlayerTriggerFilter : PxQueryFilterCallback {
     PxU32 mask = 0xFFFFFFFFu;
     PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor*, PxHitFlags&) override {

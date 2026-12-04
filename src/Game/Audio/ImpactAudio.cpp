@@ -18,7 +18,6 @@ void ImpactAudio::Start(World& world) {
         m_T = world.Registry.get<ImpactAudioComponent>(e);
     }
     m_LastImpact.clear();
-    m_LastFlyby = -1e9;
     m_Played = Counts{};
     m_Active = true;
 }
@@ -34,12 +33,6 @@ bool ImpactAudio::CasingContactAudible(const ImpactAudioComponent& t, int contac
 float ImpactAudio::CasingGain(const ImpactAudioComponent& t, float speed) {
     const float k = std::clamp((speed - t.CasingMinSpeed) / std::max(t.CasingFullSpeed - t.CasingMinSpeed, 1e-3f), 0.0f, 1.0f);
     return t.CasingVolume * (t.CasingGainMin + (1.0f - t.CasingGainMin) * k);
-}
-
-float ImpactAudio::FlybyGain(const ImpactAudioComponent& t, float miss) {
-    if (miss > t.FlybyRadius || t.FlybyRadius <= 1e-4f) return 0.0f;
-    const float k = std::clamp(miss / t.FlybyRadius, 0.0f, 1.0f);
-    return t.FlybyVolume * (1.0f + (t.FlybyFarGain - 1.0f) * k);
 }
 
 std::string ImpactAudio::SurfaceOf(const World& world, std::uint32_t entity) const {
@@ -124,29 +117,5 @@ bool ImpactAudio::Flesh(const glm::vec3& pos, bool at2D, float gain) {
     if (set->Files.empty()) return false;
     wa.PlayKeyed(*set, pos, at2D, m_T.FleshVolume * gain);
     ++m_Played.Flesh;
-    return true;
-}
-
-bool ImpactAudio::Flyby(const glm::vec3& point, float miss) {
-    if (!m_Active || !m_T.Enabled || !m_T.FlybyEnabled) return false;
-    WeaponAudio& wa = WeaponAudio::Get();
-    if (!wa.Active()) return false;
-    SoundSet* set = wa.KeySet("snd.flyby", [&](SoundSet& s) {
-        s.MinDistance = m_T.FlybyMinDistance;
-        s.MaxDistance = m_T.FlybyMaxDistance;
-        s.MaxVoices = 4;
-        s.StealFadeTime = 0.03f;
-        s.PitchMin = 0.95f;
-        s.PitchMax = 1.05f;
-        s.VolumeJitterDb = 1.0f;
-    });
-    if (set->Files.empty()) return false;
-    const float g = FlybyGain(m_T, miss);
-    const double now = wa.Player().Now();
-    if (g <= 0.0f) return false;
-    if (now - m_LastFlyby < m_T.FlybyMinInterval) return true; // a burst reads as a few cracks: this one is swallowed, not replaced by the placeholder
-    m_LastFlyby = now;
-    wa.PlayKeyed(*set, point, false, g);
-    ++m_Played.Flybys;
     return true;
 }

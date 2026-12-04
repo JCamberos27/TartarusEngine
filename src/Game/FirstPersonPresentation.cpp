@@ -453,7 +453,7 @@ bool FirstPersonPresentation::StartSet(World& world, AssetLibrary& assets, int s
     }
     m_Procedural.Reset();
     m_CameraShake.Reset(); m_ShakePose={};
-    if (g_FixedSeed) m_Rng.seed(*g_FixedSeed); // --npc-test (FixRandomSeed): the same patterns every run
+    if (g_FixedSeed) m_Rng.seed(*g_FixedSeed); // --perf-bench shots (FixRandomSeed): the same patterns every run
     m_Procedural.Seed(m_Rng()); // a fresh recoil pattern every Play, not the same one each time
     m_CameraShake.Seed(m_Rng()); // and camera shake
     m_UsesIK = SetupIK();

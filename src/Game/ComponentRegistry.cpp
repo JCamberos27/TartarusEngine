@@ -49,7 +49,6 @@ void RegisterEngineComponents() {
     RegisterGameplayComponents();
     RegisterCharacterComponents();
     RegisterSceneComponents();
-    RegisterPhysicsComponents();
     RegisterAudioComponents();
 
     // #132 - String fields that hold asset paths: tracked by GUID so renaming or moving the file

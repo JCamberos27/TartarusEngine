@@ -114,7 +114,7 @@ public:
     // clamps - then cleared. (Setting Cam.Yaw directly skips those clamps.)
     float ScriptLookYaw = 0.0f;
     // Out, per Update: the input it read (the move axes and keys, scripted or not) and the look it ended with, before the
-    // weapon's kick goes back on - what a saved moment replays (the animation debug overlay's Ctrl+F10, --npc-test animreplay).
+    // weapon's kick goes back on (the animation debug overlay records it).
     struct InputRead {
         glm::vec2 Move{0.0f};
         bool Sprint = false, Crouch = false, Walk = false, Jump = false;

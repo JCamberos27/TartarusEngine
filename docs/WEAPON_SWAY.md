@@ -13,7 +13,7 @@ frequency-based engine spring. Stiffness must be nonnegative to keep its square 
 The input bindings are supplied by the host: raw player look deltas (horizontal, vertical)
 before camera limits; movement action axes (right, forward) before speed and collision;
 and the aiming input. Mouse sensitivity and stick integration are applied once by the
-player controller. Scripted/NPC presentations without explicit movement input use local
+player controller. Scripted presentations without explicit movement input use local
 velocity divided by walk speed, limited to unit length, as their input adapter.
 
 Movement targets are `(right, forward, forward)` for position and

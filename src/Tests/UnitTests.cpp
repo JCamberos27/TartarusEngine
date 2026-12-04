@@ -141,7 +141,6 @@ int RunUnitTests(const char* filter) {
         {"PostProcessVolume", TestPostProcessVolume},
         {"ClipFilterMatch", TestClipFilterMatch},
     };
-    RegisterRagdollTests(tests);
     RegisterLaunchOptionsTests(tests);
     RegisterAnimationTests(tests);
     RegisterMotionMatchingTests(tests); // UnitTests_MotionMatching.cpp
@@ -162,8 +161,7 @@ int RunUnitTests(const char* filter) {
     RegisterFirstPersonWeaponsTests(tests); // UnitTests_FirstPersonWeapons.cpp
     RegisterOutfitsTests(tests); // UnitTests_Outfits.cpp
     RegisterFirstPersonBodyTests(tests); // UnitTests_FirstPersonBody.cpp
-    RegisterFirstPersonJankTests(tests); // UnitTests_FirstPersonJank.cpp
-    RegisterCombosTests(tests); // UnitTests_Combos.cpp
+    RegisterFirstPersonBridgeTests(tests); // UnitTests_FirstPersonBridge.cpp
     RegisterCharacterMoverTests(tests); // UnitTests_CharacterMover.cpp
     RegisterEngineTests(tests);
     RegisterGameplayTests(tests);

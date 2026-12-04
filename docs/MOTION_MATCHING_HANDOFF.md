@@ -2,7 +2,8 @@
 
 **Status.** All six phases are done: analysis, test infrastructure, the motion bake, the runtime, the first-person player,
 the NPC dummies, and the removal of the legacy locomotion in Phase 6. Motion matching (MM) is now the only body locomotion
-for the player and the dummies. [MOTION_MATCHING.md](MOTION_MATCHING.md) describes the system as it is. This file keeps the
+for the player. The NPCs and the `--npc-test` scenario harness were removed on 2026-12-04; what is written below about
+them is history. [MOTION_MATCHING.md](MOTION_MATCHING.md) describes the system as it is. This file keeps the
 decisions, the asset gaps, what each phase left in the code, how to test, and the issues that are still open.
 Reference facts about the exported mocap pack: [MOCAP_EXPORT_FINDINGS.md](MOCAP_EXPORT_FINDINGS.md). The take audit:
 [mm_audit.md](mm_audit.md).
@@ -12,12 +13,9 @@ Reference facts about the exported mocap pack: [MOCAP_EXPORT_FINDINGS.md](MOCAP_
 Scope and rules (settled, don't re-open):
 - **Scope.** MM replaces body locomotion only. These stay: the `AnimatorController` runtime and editor (the weapons use
   them), the weapon and arms rigs, procedural sway and recoil, foot IK and `FootLock`, spine aim, the world twins,
-  ragdoll and flinch.
+  and the weapons' procedural layers.
 - **Unarmed first.** MM is built and verified unarmed. Weapons come after.
 - **Capsule-led movement.** MM picks the pose. Speed and orientation warping apply. The camera stays on the capsule.
-  - One narrow exception: a dummy setting off from a stand with its way more than 90 deg behind its facing is held while
-    its body turns on the spot. It sets off once the body is within its Turn Threshold of the way (2 s at most). Only those
-    starts. See `kTurnFirstOver` in `NpcDirector.cpp`.
 - **Airborne.** Jump, fall and land are label-locked MM segment playback from the baked jump frames, with inertialization.
   There is no `.controller` for it.
 - **Exaggerated takes (`_S`) and the dodges** are left out of the database. The `_S` takes stay tagged.
@@ -53,12 +51,11 @@ Technical decisions:
 9. **Inertialization** is dead blending (0.2 s). The blend picks its quaternion hemisphere once, so a pair about 180 deg
    apart can't flip mid-blend (`InertializationMath::SlerpAsSigned`).
 10. **Trajectory.** Critically damped springs plus a collision-aware sweep through a host callback. The player's sweep uses
-    two spheres (just over step height, and head height). The dummies follow their navmesh corners
-    (`TrajectoryPredictor::PredictAlong`).
+    two spheres (just over step height, and head height).
 11. **Facing model (player).** A simulation facing (spring to the facing wanted) and a character facing (the clip's root turn,
     pulled toward the simulation and clamped): `FirstPersonBodyMotion::StepCharacterFacing`. Spine Twist is additive.
-12. **Speeds = the measured gait table** (`GaitSpeedTable`, `MotionGait.h`), per style and direction. Player and dummies move
-    at the mocap's own pace. Only small speed warping is used.
+12. **Speeds = the measured gait table** (`GaitSpeedTable`, `MotionGait.h`), per style and direction. The player moves at the
+    mocap's own pace. Only small speed warping is used.
 
 ## Asset gaps
 
@@ -80,10 +77,8 @@ The pack doesn't have these. They are not faked:
 ## What shipped
 
 **Phase 1: test infrastructure.**
-- `TARTARUS_UNLOCKED_FPS` (VSync off, FPS cap 0). Smoke, npc and perf runs ignore input devices, so focus loss can't pause
+- `TARTARUS_UNLOCKED_FPS` (VSync off, FPS cap 0). Smoke and perf runs ignore input devices, so focus loss can't pause
   Play (`Input::SetIgnoreDevices`). The `[SmokeTest]` line reports `rendered= wall= fps= unfocused=`.
-- `tools/mm_smoke.ps1` (build, unit, smoke, the npc scenarios, perf bench, pass/fail table) and
-  `tools/mm/baseline_summary.py` (a run's summary, to compare two runs). `tools/npc_test_runs.py` runs scenarios directly.
 - Files: `src/App/Application.cpp`, `src/Core/Input.cpp`, `src/Core/Env.h`, `src/Tests/SmokeHarness.cpp`.
 
 **Phase 2: bake and root generation.**
@@ -95,19 +90,15 @@ The pack doesn't have these. They are not faked:
   more rolled than the capture. Rolled bone-frames fell from 43,181 (the old repair) to 861 (3,357 as captured).
 - `project/assets/Animations/MotionMatching/Manny.mmconfig`: bones, statics, RootSynth parameters, label thresholds, budgets.
 - `tools/mm/gen_takes.py` writes `tools/mm/takes.csv`. `tools/mm/audit.py` with `tools/mm/audit.mmconfig` writes
-  `docs/mm_audit.md`. `tools/mm/frames_to_video.py` turns recorded frames into an MP4.
-- `--npc-test mmview` (`src/Game/AI/NpcTest_MmView.cpp`): validates every frame on the Quantum rig, then plays cooked takes
-  with the root drawn.
+  `docs/mm_audit.md`.
 - Unit tests: `src/Tests/UnitTests_MotionMatching.cpp`.
 
 **Phase 3: runtime.**
 - `MotionDatabase` (normalized features, boxes, runway, frame exclusion), `MotionSearch` (+ `MotionSearchSchedule`),
-  `Inertialization`, `TrajectoryPredictor`, `MotionMatcher`, `MotionGait`, `MotionDebugDraw`.
+  `Inertialization`, `TrajectoryPredictor`, `MotionMatcher`, `MotionGait`.
 - `MotionMatcher` has `PlayRate`, `Locked` / `HoldFrame` / `ForceFrame`, `ForcedPoseWeight`, an idle mode, and a reselect
   history (`MotionSearchParams::Avoid`). `MinRunway` keeps the search off frames about to hit a crouch, airborne or excluded
   dead end.
-- `--npc-test mmdb` (`src/Game/AI/NpcTest_MmDb.cpp`): search time, equality with brute force, the gait table, left/right
-  coverage, and a live run on a bare body.
 - Unit tests: `src/Tests/UnitTests_MotionMatchingRuntime.cpp`.
 
 **Phase 4: first-person player.**
@@ -124,113 +115,40 @@ The pack doesn't have these. They are not faked:
   (`Spine Aim Max Up` / `Max Down`), and Spine Aim fading with speed.
 - Foot work in `src/Game/IK.{h,cpp}`: a foot pivot on its ball, `FootLockSettings::RestFloor`, and a slide meter that
   judges a plant from where it settles (`SettleHeight`).
-- `--npc-test mmplayer` (parts A, C and M of the testbed) and `--npc-test mmstress` (part S), both in
-  `src/Game/AI/NpcTest_Testbed.cpp`, on `project/scenes/AnimTestbed.json`.
-
-**Phase 5: NPC dummies.**
-- Each dummy runs its own `FirstPersonBodyMotion` (`NpcBody::m_Mm`) on the shared database. `NpcBody::StepMotionMatching`
-  steps it in `LateUpdate`. A frame the animation LOD holds doesn't step the matcher; the next one steps it over the whole held
-  time.
-- Pace comes from the gait table (`SpeedFor(Gait, NpcBody)` and `StyleFor` in `NpcDirector.cpp`). The trajectory follows
-  `NavCrowd::Corners`. The turn-first rule is `kTurnFirstOver` and `Npc::TurningFirst`.
-- `--npc-test npcloco` (`NpcTest_NpcLoco.cpp`, per-leg speed, jump rate, pose step, style and slide checks), testbed part E,
-  and `--npc-test npcperf` (`NpcTest_NpcPerf.cpp`). Twelve roaming dummies cost about 0.7 ms less a frame than the legacy
-  controllers did.
-- Tests moved off the apartments onto light scenes: `tests/scenes/LocomotionLab.json` (labloco, mmview, mmdb, npcloco,
-  stopsteps), `project/scenes/AnimTestbed.json` (testbed, mmplayer, mmstress), `tests/scenes/Arena.json` (feet),
-  `tests/scenes/DoorsLab.json` (roam, doors, decals; built by `tools/scenes/build_doors_lab.py`).
+**Phase 5: NPC dummies.** Shipped, then removed with the rest of the NPC code (2026-12-04).
 
 **Phase 6: legacy removal.**
 - Removed: `BodyLocomotion`, `GameRules::UpdateBodyMotion` (game module API version 14), the template-to-controller builder,
-  the legacy `Tick` paths of `FirstPersonBody` and `NpcBody`, the locomotion source switch, the body locomotion
+  the legacy `Tick` paths of `FirstPersonBody` and the NPC body, the locomotion source switch, the body locomotion
   controllers, their generators, and the legacy locomotion mocap (293 clips). The body pieces' controller components were
   pruned from the scenes.
 - The pieces need no controller: the driver is the piece with the whole skeleton. Without the database (CI), the player body
-  is off with a warning, and a dummy stands in its bind pose.
-- Kept: `Locomotion_V2/AM_Jog` (the sprint is baked from it). The `locomotion` scenario is retired; `mmplayer` covers the
-  player. The editor shot (`--editor-shot`) opens `Spider.controller` instead.
+  is off with a warning.
+- Kept: `Locomotion_V2/AM_Jog` (the sprint is baked from it). The editor shot (`--editor-shot`) opens `Spider.controller` instead.
 
 ## Test protocol and fast iteration
 
-- Harness runs are hidden by default. Set `TARTARUS_SHOW=1` (or `-Show` on `mm_smoke.ps1`) to watch one.
-- Runs use unlocked FPS (`TARTARUS_UNLOCKED_FPS=1`) and a fixed 1/60 s game step (`--npc-test` mode), so results don't depend
-  on frame rate. Runs are deterministic: the same legs alone or alongside others give identical logs.
-- **Jittered frame time:** `TARTARUS_NPC_STEP_JITTER=<seed>` (any non-zero integer; off by default) varies the game step frame
-  to frame, the same steps every run for one seed (`NpcTest::StepDt`). The run is cut into stretches of 0.3-1.2 s of game
-  time: a steady rate between 30 and 144 fps (+-10 % per step; 60 % of stretches), every step drawn anew between 1/144 and
-  1/30 s (25 %), or 1/144 and 1/30 s by turns (15 %); about one step in 90 is a 50-100 ms spike. Time's clocks follow the
-  step. The scenario keeps its own game seconds (legs and the end are timed on the game clock); only the frame count changes
-  (seed 1 on mmplayer: 16,738 steps over 281.6 s, mean 16.8 ms, 182 spikes - printed as `[NpcTest] jittered steps:`).
-  `TARTARUS_NPC_STEP_HZ` (a fixed other rate) and `TARTARUS_NPC_STEP_HITCH` still work; the jitter overrides both.
-  Run it as `$env:TARTARUS_NPC_STEP_JITTER='1'; tools\mm_smoke.ps1 mmplayer -SkipUnit -SkipSmoke` (and seeds 2, 3).
-  - Everything the checks count is in game time: frame counts in `MmStats` are 60 Hz frames (each frame adds its step over
-    1/60 s), the pose step is scaled to a 60 Hz frame (`MmPlayerDebug::Snapshot::PoseStepDeg`), the slide meter's heel-down
-    filter is 1/30 s, and the jank meters' pops compare each frame with the path the last two put it on over their own steps.
-    At the pinned 1/60 s each of these is exactly what it was (the pinned logs are bit-identical).
-  - Expect individual legs to differ: the matcher's choices are discrete, so a different step sequence can pick another take
-    (as an upstream change does on the course). Compare across seeds; a check red on every seed, or on legs that match the
-    same takes as the pinned run, is a frame-time defect.
-- Run as little as answers the question. Don't re-run a failure whose cause is known. Diagnose first, repeat only to check
-  for flakiness.
-- Results appear as `[SmokeTest] PASS|FAIL` and `[NpcTest] PASS|FAIL` lines. Engine `[error]` lines go to stderr.
-  `-AllowErrors <regex>` turns a run that failed only on matching log errors into `PASS*` (for a known broken local asset).
-
-| Tier | Command | When |
-|---|---|---|
-| Iterate | `tools\mm_smoke.ps1 mmplayer -SkipUnit -SkipSmoke -Legs "M sprint*,M jog"` | every change while working (about 30 s) |
-| Quick | `tools\mm_smoke.ps1 -Quick` (unit, mmplayer, mmstress) | before committing MM work |
-| Quick + bake | `tools\mm_smoke.ps1 -Quick mmview mmdb` | when the bake or the database changed |
-| Full | `tools\mm_smoke.ps1 -Full` (unit, smoke, testbed, npcloco, stopsteps, feet, labloco, mmview, mmdb, mmplayer, npcperf, mmstress, `tests\perf-scenes\perf_stress.json`) | once per PR |
-
-- **mmplayer runs twice per PR:** the course and one `-Start canonical` run. The left/right strafe checks
-  (`kTbAlikePairs`) only run when every leg starts afresh, so the course alone never checks them.
-- Run as `powershell -ExecutionPolicy Bypass -File tools\mm_smoke.ps1 ...`. Other options: `-Runs`, `-LogDir`, `-TraceDir`,
-  `-UnitFilter`, `-SkipBuild`, `-Parallel` (default 3; the timing checks `mmdb` and `npcperf` run alone), `-Exe`.
-- Run one script at a time. Several at once swap the machine and can fail the unit tests' load-time budget.
-- **A subset of legs:** `-Legs` or `TARTARUS_TESTBED_LEGS` (comma-separated, `*` wildcards) on testbed, mmplayer and mmstress.
-  Each matching leg starts as on the whole course. Checks naming a leg that didn't run are skipped, and whole-course checks
-  are skipped under a filter.
-- **Where legs start:** on the course each leg starts from wherever the legs before it left the body (the motion playing,
-  its reselect history, the facings, the speed), so a change in one leg can flip a later leg red or green with no change of
-  its own. `M jog` and `M crouch strafe right` both do: changing only the walk and jog takes, which play before them, moved
-  them across their limits. `-Start` or `TARTARUS_TESTBED_START` on testbed, mmplayer and mmstress (default: the course):
-  - `canonical`: every leg starts from the fresh body (stopped and started again: nothing carried over), placed where its
-    part's last placement leg puts it and standing 1.5 s, then plays the one leg before it unmeasured (a stop needs its
-    move), unless that leg is a placement. A leg's numbers then depend only on that leg and the one before it. About 2.5x
-    the course's length. The strafes checked left against right (`kTbAlikePairs`: the jog's and the stroll's) both play
-    the left one's lead-in, so they enter alike; on the plain course, where the right one enters from the left one, that
-    check is skipped.
-  - `leg=from;...`: only those legs run (`*` wildcards), each from the fresh, settled body and then `from`, unmeasured:
-    course legs joined by `+` (`M stroll strafe left=M stroll`), or `state:<gait>[,move=x/y][,view=deg][,secs=s]` - the
-    gait (`idle stroll walk jog sprint crouch crouchidle`) held `secs` (default 2.5) with the stick at `move` (default
-    `0/1`), the view `deg` off the leg's own so the body arrives turned that far from the view. Empty `from`: the settled
-    body alone. A name that matches nothing fails the run.
-  - Compare a leg's verdict on the course and under `canonical`: a leg whose verdict differs depends on where it starts.
-    On main 9f24f9784 that was `M crouch strafe right`, `M idle` and `M sprint turning` (PASS on the course, FAIL from a
-    fresh start).
-  - Under either, the whole-course checks (`mmplayer: ...`) are skipped: the matcher's counters restart with each fresh
-    body.
+The `--npc-test` scenario harness (testbed, mmplayer, mmstress, mmview, mmdb, npcloco, ...), `tools/mm_smoke.ps1`,
+`tools/mm_exp.ps1` and the fixed/jittered game-step options were removed on 2026-12-04. MM work is now checked by:
+- Unit tests: `build\Release\TartarusEngine.exe --unit-tests "Motion matching"` (synthetic clips; tests that need the pack
+  SKIP).
+- The smoke and perf harnesses (`--smoke-test`, `--perf-bench`), and playing it: F10 opens the animation debug overlay.
+- Motion footage: the Cinematic recorder (`TARTARUS_CINEMATIC`; frames piped to ffmpeg, path in `TARTARUS_FFMPEG`).
 - **Tuning without a rebuild:** `TARTARUS_MM_TUNE="Key=value,..."` overrides at startup (`MmTune` in
   `FirstPersonBodyMotion.cpp`, logged `[MmTune]`). Keys include `MinWarp MaxWarp SimFacingHalflife CharacterFacingHalflife
-  MaxFacingOffset TransitionCost MinRunway ForcedPoseWeight SprintCharacterFacingHalflife SprintTrajPosWeight BlendTime DecayHalflife IdleEntryBlendTime CrouchBlendTime QuickStopSeconds QuickStopStyle` and
+  MaxFacingOffset TransitionCost MinRunway ForcedPoseWeight SprintCharacterFacingHalflife SprintTrajPosWeight BlendTime
+  DecayHalflife IdleEntryBlendTime CrouchBlendTime QuickStopSeconds QuickStopStyle` and
   `FootLock.{Height,Lift,Speed,SprintSpeed,Reach,MaxDrift,Release,StepHeight,StepMax,LiftFirst,RestFloor,HeelRolls,WalkOnTurn,WalkOnSteady}`,
-  and `FootLock.Log=1` (every lock and let-go, with why) or `=2` (every held frame too: the clip's foot over the ground, the clip root
-  against the capsule). A new knob is one more
+  and `FootLock.Log=1` (every lock and let-go, with why) or `=2` (every held frame too). A new knob is one more
   `MmTune("Key", default)` call in a .cpp.
-- **Code experiments side by side:** `tools\mm_exp.ps1 -Name <exp>` copies the runnable build to `work\exp\<exp>\`.
 - **Slow rebuilds:** the widely included headers (`IK.h`, `FirstPersonBody.h`, `FirstPersonBodyMotion.h`, `MotionSearch.h`,
   `MotionDatabase.h`, `MotionFeatures.h`, `Player.h`, `Components.h`, `Core/Env.h`) rebuild most of the engine (2.5-5 min).
   Keep experiment knobs in .cpp files or `MmTune`.
 - Build: `cmake --build build --config Release --parallel`.
-  Unit tests: `build\Release\TartarusEngine.exe --unit-tests "Motion matching"`.
-  A scenario: `build\Release\TartarusEngine.exe --npc-test <scenario>`; `--perf-sample` adds a sampling CPU profile.
 - Bake (needs the licensed pack): set `TARTARUS_MM_SOURCE` to the pack's export folder (`anims\`, `rig\`, `manifest.json`),
   then `build\Release\TartarusEngine.exe --bake-motion assets/Animations/MotionMatching/Manny.mmconfig` (about 1 min).
   `--match <text>` bakes some takes, `--out <prefix>` writes elsewhere (use a scratch folder). The report goes to
   `work/mm_bake/<name>.report.json`. Regenerate the take list with `python tools/mm/gen_takes.py`.
-- Only `testbed` and `labloco` write `NPC_TEST_TRACE` folders. `npcloco` and `stopsteps` log their metrics
-  (`[NpcLoco]`, `[StopSteps]`, `[Slide]`).
-- No footage is needed to verify MM work: the checks and the logged measurements decide.
 
 ## Code map
 
@@ -241,37 +159,28 @@ The pack doesn't have these. They are not faked:
 
 **Motion matching core** (`src/Game/MotionMatching/`)
 - `MotionMath.h`, `RootSynth`, `MotionClipStream`, `MotionFeatures`, `MotionBake`, `MotionDatabase`, `MotionSearch`,
-  `Inertialization`, `TrajectoryPredictor`, `MotionMatcher`, `MotionGait`, `MotionDebugDraw`.
+  `Inertialization`, `TrajectoryPredictor`, `MotionMatcher`, `MotionGait`.
 - Assets: `project/assets/Animations/MotionMatching/Manny.mmconfig`; the cooked `Manny.mmanim` and `Manny.mmdb` beside it.
-- Tools: `tools/mm/gen_takes.py`, `tools/mm/takes.csv`, `tools/mm/audit.py`, `tools/mm/audit.mmconfig`,
-  `tools/mm/baseline_summary.py`, `tools/mm/frames_to_video.py`.
+- Tools: `tools/mm/gen_takes.py`, `tools/mm/takes.csv`, `tools/mm/audit.py`, `tools/mm/audit.mmconfig`.
 
 **Player**
-- `src/Game/FirstPersonBodyMotion.{h,cpp}` (the MM driver, `SharedMotionDatabase`, `MmPlayerDebug`).
+- `src/Game/FirstPersonBodyMotion.{h,cpp}` (the MM driver, `SharedMotionDatabase`).
 - `src/Game/FirstPersonBody.{h,cpp}` and its parts: `FirstPersonBodyArms.cpp`, `FirstPersonBodyEye.cpp`,
   `FirstPersonBodyFeet.cpp`, `FirstPersonBodyProbes.cpp`, `FirstPersonBodySpine.cpp`.
 - `src/Game/Player.{h,cpp}` (`DirectionalSpeeds`, `SprintHeld`, `MinPitch`), `src/Physics/CharacterMover.cpp`.
 
-**NPCs**
-- `src/Game/Npc/NpcBody.{h,cpp}` (`StepMotionMatching`, `MmDebug`), `src/Game/AI/NpcDirector.cpp` (`SpeedFor`, `StyleFor`,
-  `kTurnFirstOver`), `src/Game/AI/NavMesh.cpp` (`NavCrowd::Corners`), `project/assets/AI/Soldier.json`.
-
-**Frame order** (`src/App/PlayFrame.cpp`): `Player::Update`, `firstPersonBody.Tick`, `npcDirector.Think`,
-`UpdateAnimatorControllers`, `firstPersonBody.LateUpdate`, presentation, `npcDirector.LateUpdate`.
+**Frame order** (`src/App/PlayFrame.cpp`): `Player::Update`, `firstPersonBody.Tick`,
+`UpdateAnimatorControllers`, `firstPersonBody.LateUpdate`, presentation.
 
 **Tests**
-- `src/Tests/SmokeHarness.cpp` (the scenario-to-scene map), `src/Game/AI/NpcTest*.cpp` (`NpcTest_MmView`, `NpcTest_MmDb`,
-  `NpcTest_Testbed` for mmplayer / mmstress, `NpcTest_NpcLoco`, `NpcTest_NpcPerf`, `NpcTest_LabLoco`, `NpcTest_StopSteps`).
 - Unit tests: `src/Tests/UnitTests_MotionMatching.cpp`, `src/Tests/UnitTests_MotionMatchingRuntime.cpp`,
   `src/Tests/UnitTests_Animation.cpp`.
 - Launch flags: `src/App/LaunchOptions.cpp`. Env vars: `src/Core/Env.h` (every env var must be listed there).
-- Scripts: `tools/mm_smoke.ps1`, `tools/mm_exp.ps1`, `tools/npc_test_runs.py`.
-- Scenes: `project/scenes/AnimTestbed.json`, `tests/scenes/LocomotionLab.json`, `tests/scenes/DoorsLab.json`,
-  `tests/scenes/Arena.json`, `tests/perf-scenes/perf_stress.json`, `tests/smoke-scenes/`.
+- Scenes: `tests/perf-scenes/perf_stress.json`, `tests/smoke-scenes/`.
 
 ## Open issues
 
-Measured failures (all in `src/Game/AI/NpcTest_Testbed.cpp` unless noted). One leg is locked in `lockedJumps` at its
+Measured failures, as last measured by the removed testbed harness (the names are its legs). One leg is locked in `lockedJumps` at its
 measured jump rate + ~10 % instead of the relative limit, and the lock is debt that comes off when its fix lands:
 `M walk looking about` locked 7.5 (measured 6.8; comes off when turns can be stepped while moving, or per-gait search
 weights bring it under). Still red and not locked: `M jog looking about`. No other limit has been loosened.
@@ -297,7 +206,7 @@ Fixed, and kept here only as outcomes:
   out, until the ball is down, for `kHeelRollTime`) and, at full stretch on the ball with the other foot in its swing, a
   flat let-go (no arc; `FootLock::Foot::Stepping` keeps it from planting until it has caught up). Both only while walking on
   steadily (a walk gait, the body turning under 0.15 rad/s eased, for 1 s: `FirstPersonBody::m_WalkingOn`); turns keep the
-  old hold. Now 0 flights and 0 re-plants at 60 Hz; at 144 Hz (`TARTARUS_NPC_STEP_HZ=144`) the armed walk 0, the unarmed one
+  old hold. Now 0 flights and 0 re-plants at 60 Hz; at 144 Hz the armed walk 0, the unarmed one
   walk flight of 0.08 s. The walk's speed is now the walk takes' own cruise (1.16 m/s, was 1.27: `GaitSpeedTable::kWalkTakes`):
   at 1.27 a straight walk matched the run and acceleration takes' walk-backs as well as the walk takes (Run_CardLong,
   AccelerationDeceleration in the owner's recording); jumps on the long walk 1.15 -> 0.72 a second. Still red:
@@ -312,21 +221,14 @@ Fixed, and kept here only as outcomes:
   it settles (1.9-2.7 cm).
 - Bake twist roll: bones rolled between clips by the old flip repair. Fixed in `RepairGlitches` (see Phase 2).
 - `M strafe right (walk)` clip/capsule speed (0.72): fixed to 0.95 by mirroring the walk's strafes.
-- `npcloco` `walk left` jump rate (2.40, limit 2.30): fixed by turn-first starts for dummies.
 
 Still open, not yet checked against a limit or a fix:
 - **Capture glitches** are excluded at load (`MotionDatabase::kGlitchDegrees`, 35 deg). The bake's repair leaves about 200
   frames; a better repair would return them.
-- **The dummies' starts.** The director's capsule reaches pace in about 0.3 s (`kStartTime`), faster than the pack's starts,
-  so the first match is a mid-walk frame and a start take comes in later. The same capsule-led choice as the player's.
-- **The dummies' spot turn.** Its first match is a jog take's standing frame, and `walk left` / `walk right` plant 3.5-4.2 cm
-  against 0.6-1.3 without turn-first. Standing-only takes and a rate-limited facing were tried and dropped (they drag
-  a foot on other legs).
-- **Variable frame time** is exercised by `TARTARUS_NPC_STEP_JITTER` (see the test protocol); the per-frame measurements and
-  the foot lock's reach lookahead are per-second now. A frame over 1/60 s runs the player's foot lock and its reach test in
+- **Variable frame time:** the per-frame measurements and the foot lock's reach lookahead are per-second. A frame over 1/60 s runs the player's foot lock and its reach test in
   1/60 s sub-steps (`IK::FootLockSubStep`, from `FirstPersonBody::ApplyFootIK`): a held foot lets go within a long frame
   instead of at its end, with the reach clamp dragging it the whole frame's overshoot. At 1/60 s or less it is one step, as
-  before. The NPCs' foot pass (`NpcBody`) still steps once a frame. What still differs under jitter is in
+  before. What still differs under jitter is in
   `work/tp_audit/REPORT_variable_dt.md`.
 - **The root keeps most of the stride's side-to-side sway.** Sigma 0.10 s passes about 82 % of a 1 Hz sway
   (`RootValidation::PathWobble`: walk 4.5, jog 6.3, run 10.5 cm). If trajectory features look noisy, raise `posSigma` per tag
@@ -339,8 +241,6 @@ Still open, not yet checked against a limit or a fix:
 - **The search weights and dead-blend times** are the published defaults, not tuned for this pack. Tuning on the whole course
   found no change better on balance.
 - **Takes.** `Crouch_Strafe_Star_Take001` is an incomplete pattern (kept); the `_FO` suffix is unexplained by the info sheet.
-- **Not done:** `[MmPosture]`-style metrics for the dummy beyond `npcloco`'s; a per-scenario steady-state frame cost for npc
-  scenarios (their `fps=` includes scene loading).
 - **Tooling:** `asset_manifest.py build` also lists local, uncommitted work; add only the rows you mean to.
 
 The full session log is in git history (this file before 2026-11-20).

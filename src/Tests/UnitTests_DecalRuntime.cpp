@@ -1,7 +1,6 @@
 #include "UnitTestSupport.h"
 #include "../Game/BulletHoles.h"
 #include "../Game/Components.h"
-#include "../Game/SprayCan.h"
 #include "../Game/World.h"
 #include "../Graffiti/GraffitiTimeline.h"
 #include "../Renderer/BloodRenderer.h"
@@ -13,7 +12,7 @@
 #include <vector>
 
 // Decals P4's runtime decals (docs/DECALS.md, "Runtime decals"): blood stains and bullet holes on the
-// clustered decals, the maps the engine makes for them, and the gameplay spray can's pose and reveal.
+// clustered decals, the maps the engine makes for them, and a graffiti piece's reveal.
 // Pure CPU. Run with --unit-tests "Decal runtime".
 namespace {
 
@@ -128,20 +127,7 @@ void BoxesFromBloodAndHoles() {
     CHECK(holes.Emit(world, out, [](int d, RuntimeDecal&) { return d < 0; }) == 1);
 }
 
-void SprayCanPose() {
-    // On a wall: +Z out of it, the image's top up the wall, right-handed.
-    const glm::mat3 m = glm::mat3_cast(SprayCanSystem::WallRotation(glm::vec3(0, 0, 1), glm::vec3(0, 0, -1)));
-    CHECK(Near(m[2], glm::vec3(0, 0, 1)) && Near(m[1], glm::vec3(0, 1, 0)) && Near(m[0], glm::vec3(1, 0, 0)));
-    // On a floor: the top away from the can.
-    const glm::mat3 f = glm::mat3_cast(SprayCanSystem::WallRotation(glm::vec3(0, 1, 0), glm::vec3(1, -1, 0)));
-    CHECK(Near(f[2], glm::vec3(0, 1, 0)) && Near(f[1], glm::vec3(1, 0, 0)));
-
-    // An NPC's can: from its hand along the way it faces (+Z of its transform), named after it.
-    World world;
-    const entt::entity npc = world.CreateEmptyEntity(glm::vec3(2, 0, 1), glm::vec3(0, 180, 0), glm::vec3(1), "Tenant");
-    const SprayCanAction a = SprayCanAction::ForCharacter(world, npc, "assets/x.graffiti", 1.3f);
-    CHECK(Near(a.From, glm::vec3(2, 1.3f, 1)) && Near(a.Direction, glm::vec3(0, 0, -1)) && a.Painter == "Tenant");
-
+void GraffitiReveal() {
     // The piece goes on over its duration: nothing at the start, all of it at the end, never back.
     CHECK(Graffiti::RevealThreshold(0.0f, 0.04f) >= 1.0f && Graffiti::RevealThreshold(1.0f, 0.04f) == 0.0f);
     float last = 2.0f;
@@ -152,12 +138,6 @@ void SprayCanPose() {
         last = t;
     }
     CHECK(falling);
-    SprayPaintComponent sp;
-    sp.Seconds = 8.0f;
-    sp.Elapsed = 2.0f;
-    CHECK(std::abs(SprayCanSystem::Progress(sp) - 0.25f) < 1e-6f);
-    sp.Elapsed = 20.0f;
-    CHECK(SprayCanSystem::Progress(sp) == 1.0f);
 }
 
 } // namespace
@@ -167,5 +147,5 @@ void RegisterDecalRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Decal runtime: bullet hole maps and the rim cut", HoleMaps});
     tests.push_back({"Decal runtime: a runtime decal packed for the GPU", PackRuntimeDecal});
     tests.push_back({"Decal runtime: blood and bullet hole boxes (entity space)", BoxesFromBloodAndHoles});
-    tests.push_back({"Decal runtime: spray can pose, NPC can and reveal", SprayCanPose});
+    tests.push_back({"Decal runtime: a graffiti piece's reveal over its duration", GraffitiReveal});
 }

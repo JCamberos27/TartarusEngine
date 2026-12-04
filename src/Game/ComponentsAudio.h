@@ -110,13 +110,9 @@ struct FoleyAudioComponent {
     float LandMinSpeed = 2.5f;
     float LandFullSpeed = 9.0f;
     float LandHeavySpeed = 6.0f;
-    float NpcStepVolume = 1.0f;
-    float NpcStepMaxDistance = 28.0f;
-    float NpcStepMinDistance = 2.5f;
     // Which step takes play: 0 boots (Foley/step_<surface>), 1 barefoot (Foley/barefoot_<surface>, the boots' where a
-    // barefoot take is missing). The player's own, and the soldiers'.
+    // barefoot take is missing).
     int Footwear = 0;
-    int NpcFootwear = 0;
     std::string DefaultSurface = "concrete";
     std::string SurfaceTable = "wood=wood,plank,floor,parquet;metal=metal,steel,iron,grate;glass=glass;carpet=carpet,rug;water=water,puddle;grass=grass;gravel=gravel;concrete=concrete,asphalt,tile,stone,dirt,soil,sand";
 };
@@ -327,11 +323,4 @@ struct ImpactAudioComponent {
     float ImpactMinInterval = 0.03f;
     bool FleshUsesRecordings = true;
     float FleshVolume = 1.0f;
-    bool FlybyEnabled = true;
-    float FlybyRadius = 5.0f;
-    float FlybyVolume = 1.0f;
-    float FlybyMinInterval = 0.07f;
-    float FlybyMinDistance = 0.5f;
-    float FlybyMaxDistance = 14.0f;
-    float FlybyFarGain = 0.35f;
 };

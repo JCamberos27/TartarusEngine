@@ -73,12 +73,10 @@ struct Frame {
     float HandGap[2] = {0.0f, 0.0f};      // m each body hand off the rig's (armed)
     float TwinHandGap[2] = {-1.0f, -1.0f}; // m each world twin's hand off the world gun (-1: none)
     float ArmsWeight = 0.0f;
-    std::uint8_t Jank = 0; // a bit (1 << FirstPersonJankEvent::Kind) per kind the first-person jank meter flagged this frame
     // The player's eye as the arms and the body were placed against it (the rewind views a first-person frame through it).
     glm::vec3 EyePos{0.0f};
     float EyeYaw = 0.0f, EyePitch = 0.0f, EyeRoll = 0.0f, EyeFov = 0.0f;
-    // The player's input this frame (Player::LastInput), what a saved moment replays (AnimMoment, --npc-test animreplay): the
-    // move axes, the keys (InputKey bits), and the look the player's own update ended with (before the weapon's kick).
+    // The player's input this frame (Player::LastInput): the move axes, the keys (InputKey bits), and the look the player's own update ended with (before the weapon's kick).
     glm::vec2 InMove{0.0f};
     std::uint8_t InKeys = 0;
     float InYaw = 0.0f, InPitch = 0.0f;

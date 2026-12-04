@@ -8,7 +8,6 @@
 #include "AnimatorLint.h"
 #include "RootMotion.h"
 #include "FirstPersonBody.h"
-#include "WeaponJankMeter.h"
 #include "FirstPersonBodyContract.h"
 #include "Curve.h"
 #include "IK.h"
@@ -31,8 +30,6 @@
 #include "Utf8.h"
 #include "Camera.h"
 #include "PhysicsWorld.h"  // #201 - the physics sync regression test
-#include "Combat/Damage.h" // hit regions, damage zones
-#include "Npc/NpcRagdoll.h" // the soldier's part table
 #include "GameModuleAPI.h"  // QueryFilter / RaycastHit
 #include <cmath>   // #202 isfinite
 #include <limits>

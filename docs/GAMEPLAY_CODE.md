@@ -11,7 +11,7 @@ native components on read (`src/Game/ProjectComponentMigration.cpp`).
 | Player movement and stance | `src/Game/Player.{h,cpp}` |
 | Weapon fire, reload, ADS and inspect rules | `src/Game/WeaponRules.{h,cpp}` (pure functions over `WeaponFrame` / `WeaponLoadoutFrame`) |
 | Weapon presentation, shots and effects | `src/Game/FirstPersonPresentation.cpp`, `MuzzleEffects.h`, `Combat/` |
-| First-person body and NPC locomotion | motion matching: `src/Game/FirstPersonBodyMotion.{h,cpp}`, `src/Game/MotionMatching/`, `FirstPersonBody*.cpp`, `Npc/NpcBody.cpp` ([Motion Matching](MOTION_MATCHING.md)) |
+| First-person body locomotion | motion matching: `src/Game/FirstPersonBodyMotion.{h,cpp}`, `src/Game/MotionMatching/`, `FirstPersonBody*.cpp` ([Motion Matching](MOTION_MATCHING.md)) |
 | Weapon prefabs and attachments | `src/Game/WeaponPrefab.{h,cpp}`, `WeaponAttachments.h` |
 | Frame structs shared by the rules | `src/Game/GameFrames.h` |
 | Reloadable systems | `src/Game/GameModule.cpp`, `TransformControllerSystem.cpp`, `LightFlickerSystem.cpp` |

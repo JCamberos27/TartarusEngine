@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-// The harnesses' framebuffer-to-PNG captures (--smoke-shots, --npc-test, --editor-shot, F12).
+// The harnesses' framebuffer-to-PNG captures (--smoke-shots, --editor-shot, F12).
 namespace FrameCapture {
 
 // Read `w` x `h` RGBA8 pixels out of the bound READ framebuffer from (x, y), GL's bottom-left origin.

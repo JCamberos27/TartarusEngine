@@ -3,7 +3,6 @@
 #include "UnitTestSupport.h"
 
 #include "../Game/AnimDebug/AnimDebugSession.h"
-#include "../Game/AnimDebug/AnimMoment.h"
 #include "../Game/AnimDebug/AnimRecorder.h"
 #include "../Game/ThirdPersonView.h"
 #include "../Game/World.h" // ComposeTransform
@@ -12,10 +11,6 @@
 
 #include <cmath>
 #include <cstring>
-#include <ctime>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -439,161 +434,6 @@ void TestRewind() {
     CHECK(glm::length(cam.Cam().Position - behind) < 1e-4f);
 }
 
-// A saved moment (Ctrl+F10): the file holds the frames bit for bit and the header; a damaged or foreign file is refused;
-// the comparison a replay prints.
-void TestMoment() {
-    Recorder r = Walk(3.0f, 1.1f, 0.65f, 0.55f);
-    CHECK(r.Size() == 180);
-    // (Walk leaves the input empty: give the frames some, and a take.)
-    std::vector<Frame> frames;
-    for (std::size_t i = 0; i < r.Size(); ++i) {
-        Frame f = r.At(i);
-        f.InMove = glm::vec2(0.25f, 1.0f);
-        f.InKeys = (std::uint8_t)(kKeySprint | (i % 2 ? kKeyAim : 0));
-        f.InYaw = 10.0f + (float)i;
-        f.InPitch = -3.0f;
-        f.Velocity = glm::vec3(0.0f, 0.0f, 1.3f);
-        f.Feet = glm::vec3(0.0f, 0.0f, 1.3f * f.Time);
-        f.Clip = (int)(i / 60);
-        f.WeaponSlot = 1;
-        frames.push_back(f);
-    }
-    r.Clear();
-    for (const Frame& f : frames) r.Push(f);
-
-    std::tm tm{};
-    tm.tm_year = 2026 - 1900;
-    tm.tm_mon = 10;
-    tm.tm_mday = 29;
-    tm.tm_hour = 17;
-    tm.tm_min = 30;
-    tm.tm_sec = 12;
-    tm.tm_isdst = -1;
-    const std::time_t when = std::mktime(&tm);
-    CHECK(MomentFileName(when) == "moment_20261129_173012.tanim");
-    std::size_t first = 99;
-    Moment m = MomentOf(r, "scenes/AnimTestbed.json", "v-test", when, &first);
-    CHECK(first == 0);
-    m.BodyLock = {1, 2, 3, 250, 0, 7}; // (opaque bytes: the body's foot lock)
-    m.DbFrames = 512345;
-    m.DbClips = 131;
-    CHECK(m.Saved == "2026-11-29 17:30:12");
-    CHECK(m.Frames.size() == r.Size());
-    { // a longer recording keeps its last 10 s
-        const Moment longer = MomentOf(Walk(12.5f, 1.1f, 0.65f, 0.55f), "", "", when);
-        CHECK(longer.Frames.size() == 600 || longer.Frames.size() == 601); // (10 s at 60 fps, the end inclusive to float rounding)
-        CHECK(!longer.Frames.empty() && longer.Frames.back().Time - longer.Frames.front().Time <= Recorder::kSeconds + 1e-3f);
-    }
-
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "tartarus_unit_moment";
-    std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-    const std::string path = (dir / "m.tanim").u8string(); // (the save makes the folder)
-    std::string error;
-    CHECK(SaveMoment(path, m, &error));
-    Moment back;
-    CHECK(LoadMoment(path, back, &error));
-    CHECK(back.Scene == m.Scene && back.Saved == m.Saved && back.Build == m.Build);
-    CHECK(back.BodyLock == m.BodyLock);
-    CHECK(back.DbFrames == 512345 && back.DbClips == 131);
-    CHECK(back.Frames.size() == m.Frames.size());
-    CHECK(back.Frames.size() == m.Frames.size() && std::memcmp(back.Frames.data(), m.Frames.data(), m.Frames.size() * sizeof(Frame)) == 0);
-    Moment header;
-    CHECK(LoadMoment(path, header, &error, true) && header.Scene == m.Scene && header.Frames.empty());
-
-    // Damaged files are refused, the error saying why.
-    std::string bytes;
-    {
-        std::ifstream f(std::filesystem::u8path(path), std::ios::binary);
-        bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-    }
-    auto refused = [&](const std::string& damaged, const char* why) {
-        const std::string at = (dir / "bad.tanim").u8string();
-        {
-            std::ofstream f(std::filesystem::u8path(at), std::ios::binary | std::ios::trunc);
-            f.write(damaged.data(), (std::streamsize)damaged.size());
-        }
-        Moment out;
-        out.Scene = "kept";
-        std::string e;
-        const bool loaded = LoadMoment(at, out, &e);
-        CHECK(!loaded);
-        CHECK(e.find(why) != std::string::npos);
-        CHECK(out.Scene == "kept"); // (left as it was)
-    };
-    std::string magic = bytes;
-    magic[0] = 'X';
-    refused(magic, "not a saved moment");
-    std::string version = bytes;
-    version[8] = (char)99;
-    refused(version, "version");
-    std::string size = bytes;
-    size[12] = (char)(size[12] + 4); // a Frame 4 bytes bigger
-    refused(size, "bytes, this build's are");
-    refused(bytes.substr(0, bytes.size() - 10), "cut short");
-    refused(bytes.substr(0, 20), "cut short");
-    Moment none;
-    CHECK(!LoadMoment((dir / "missing.tanim").u8string(), none, &error));
-
-    // The comparison: a replay that matches; one that strays from 2 s; one with a frame it didn't record.
-    std::vector<Frame> same = m.Frames;
-    Divergence d = Compare(m.Frames, same, 1.0f);
-    CHECK(d.Frames == 120);
-    CHECK(d.FeetMax == 0.0f && d.FootMax == 0.0f && d.SameClip == 1.0f && d.FirstApartAt < 0.0f);
-    std::vector<Frame> strays = m.Frames;
-    for (Frame& f : strays)
-        if (f.Time >= 2.0f) { // the whole body 10 cm over, on another take
-            f.Feet.x += 0.1f;
-            f.Foot[0].x += 0.1f;
-            f.Foot[1].x += 0.1f;
-            f.Clip += 7;
-        }
-    d = Compare(m.Frames, strays, 1.0f);
-    CHECK(std::abs(d.FeetMax - 0.1f) < 1e-4f);
-    CHECK(std::abs(d.FirstApartAt - 2.0f) < 0.02f);
-    CHECK(std::abs(d.SameClip - 0.5f) < 0.02f);
-    CHECK(d.FootMax < 1e-4f); // (the feet go with their capsule)
-    std::vector<Frame> gap = m.Frames;
-    gap[150].Time = -1.0f;
-    gap[150].Feet = glm::vec3(100.0f);
-    d = Compare(m.Frames, gap, 1.0f);
-    CHECK(d.Frames == 119 && d.FeetMax == 0.0f);
-    std::filesystem::remove_all(dir, ec);
-
-    // The poses: a frame saved from one registry goes on another's entities by place in the list (a replay's body has
-    // other ids), and is refused - nothing changed - where the list doesn't fit.
-    {
-        entt::registry was;
-        const entt::entity a = was.create(), b = was.create();
-        was.emplace<TransformComponent>(a).Position = glm::vec3(1.0f, 2.0f, 3.0f);
-        was.emplace<TransformComponent>(b).Rotation = glm::angleAxis(0.5f, glm::vec3(0.0f, 1.0f, 0.0f));
-        PoseRing ring;
-        ring.Reserve(2);
-        ring.Push(was, {a, entt::null, b});
-        std::vector<unsigned char> saved;
-        CHECK(ring.Save(0, saved) && !saved.empty());
-        ring.Push(was, {});
-        std::vector<unsigned char> empty{1};
-        CHECK(!ring.Save(1, empty) && empty.empty()); // (no body that frame)
-
-        entt::registry now;
-        const entt::entity other = now.create(); // (other ids)
-        const entt::entity x = now.create(), y = now.create();
-        CHECK(other != x);
-        now.emplace<TransformComponent>(x);
-        now.emplace<TransformComponent>(y);
-        PoseRing play;
-        CHECK(play.ApplySaved(now, {x, entt::null, y}, saved, &error));
-        CHECK(now.get<TransformComponent>(x).Position == glm::vec3(1.0f, 2.0f, 3.0f));
-        CHECK(std::fabs(glm::angle(now.get<TransformComponent>(y).Rotation) - 0.5f) < 1e-5f);
-        now.get<TransformComponent>(x).Position = glm::vec3(0.0f);
-        CHECK(!play.ApplySaved(now, {x, entt::null}, saved, &error) && error.find("place 2") != std::string::npos);
-        CHECK(now.get<TransformComponent>(x).Position == glm::vec3(0.0f)); // (nothing put on)
-        std::vector<unsigned char> cut(saved.begin(), saved.end() - 5);
-        CHECK(!play.ApplySaved(now, {x, entt::null, y}, cut, &error) && error.find("cut short") != std::string::npos);
-    }
-}
-
 // The gameplay over-the-shoulder view (V / X): the glide out of the head and back, the shoulder swap, the sights' push-in,
 // and the crosshair's line down the camera's centre. No world (collide off): the wanted placement.
 void TestShoulderView() {
@@ -671,7 +511,6 @@ void TestShoulderView() {
 } // namespace
 
 void RegisterAnimDebugTests(UnitTestSupport::TestList& tests) {
-    tests.push_back({"Anim debug: a saved moment (the file, damaged files, the replay's comparison)", TestMoment});
     tests.push_back({"Anim debug: a foot's sole is down through the heel strike and the push-off", TestFootContactSole});
     tests.push_back({"Anim debug: short steps (a shuffle) against a walk's", TestShortSteps});
     tests.push_back({"Anim debug: the recorder's ring", TestRingWraps});

@@ -5,7 +5,6 @@
 #include "Core/Paths.h"
 #include "Model.h"
 #include "MotionMatching/MotionBake.h"
-#include "MotionMatching/MotionDebugDraw.h"
 #include "MotionMatching/MotionMath.h"
 #include "MotionMatching/MotionSearch.h"
 
@@ -765,7 +764,6 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         m_AnimSpeed = carry->m_AnimSpeed;
         m_CapsuleSpeed = carry->m_CapsuleSpeed;
         m_MoveStyle = carry->m_MoveStyle;
-        m_LastOut = carry->m_LastOut;
     } else {
         m_Matcher.Reset(&m_Shared->Db, m_Shared->StartFrame);
         m_MoveStyle = -1;
@@ -801,7 +799,6 @@ bool FirstPersonBodyMotion::Start(const std::vector<std::shared_ptr<Model>>& mod
         m_Air = Air::None;
         m_WarpRate = 1.0f;
     }
-    if (m_Debug) *m_Debug = MmPlayerDebug::Snapshot{};
     return true;
 }
 
@@ -809,9 +806,7 @@ void FirstPersonBodyMotion::Stop() {
     m_Shared.reset();
     m_Bind.clear();
     m_BindPose.clear();
-    m_Lines.clear();
     m_Matcher = MotionMatcher{};
-    if (m_Debug) *m_Debug = MmPlayerDebug::Snapshot{};
 }
 
 void FirstPersonBodyMotion::EnterAir(const Input& in, const MotionMatcher::Input& query) {
@@ -847,7 +842,6 @@ void FirstPersonBodyMotion::EnterAir(const Input& in, const MotionMatcher::Input
 }
 
 void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
-    m_Lines.clear();
     if (!m_Shared || !(in.Dt > 0.0f)) return;
     const MotionDatabase& db = m_Shared->Db;
     const float dt = in.Dt;
@@ -1047,100 +1041,6 @@ void FirstPersonBodyMotion::Tick(const Input& in, float& yaw) {
         yaw = StepCharacterFacing(yaw, clipTurn, m_SimYaw, Config, dt);
     }
     m_YawRate = Wrap(yaw - prevYaw) / dt;
-
-    // Diagnostics (none kept: SetDebug's null).
-    if (!m_Debug) return;
-    MmPlayerDebug::Snapshot& d = *m_Debug;
-    const MotionMatcher& m = m_Matcher;
-    d.Valid = true;
-    d.Frame = m.Frame();
-    d.Clip = db.Clip(db.ClipOf(m.Frame())).Name;
-    d.Flags = db.Flags(m.Frame());
-    d.Gait = db.Gait(m.Frame());
-    d.DesiredGait = gait;
-    d.DesiredStyle = params.DesiredStyle;
-    d.Style = db.Style(m.Frame());
-    d.Crouch = crouch;
-    d.Sprint = in.Sprint;
-    d.Airborne = m_Air != Air::None;
-    d.Locked = m.Locked;
-    d.Idle = m.Idle;
-    d.IdleRefits = m.IdleRefits;
-    d.ForcedByExcluded = m.ForcedByExcluded;
-    d.RelaxedAvoid = m.RelaxedAvoid;
-    d.RelaxedRunway = m.RelaxedRunway;
-    d.RelaxedStyle = m.RelaxedStyle;
-    d.SearchFailed = m.SearchFailed;
-    d.IdleGestureCuts = m_Shared->IdleGestureCuts;
-    d.Still = m_Still;
-    d.Turning = m_Turning;
-    d.Searched = m.SearchedThisUpdate();
-    d.Jumped = m.JumpedThisUpdate();
-    d.Searches = m.Searches;
-    d.Jumps = m.Jumps;
-    d.ForcedByInput = m.Schedule.ForcedByInput;
-    d.ForcedByEnd = m.Schedule.ForcedByEnd;
-    d.SearchesBy = m.SearchesBy;
-    d.JumpsBy = m.JumpsBy;
-    d.LastCost = m.LastResult().Cost;
-    d.PlayingCost = m.LastResult().CurrentCost;
-    d.SearchMsAvg = m.Searches > 0 ? m.SearchMsTotal / m.Searches : 0.0;
-    d.SearchMsMax = m.SearchMsMax;
-    d.PlayRate = m.PlayRate;
-    d.AnimSpeed = m_AnimSpeed;
-    d.CapsuleSpeed = m_CapsuleSpeed;
-    d.Yaw = yaw;
-    d.DesiredYaw = m_DesiredYaw;
-    d.YawRate = m_YawRate;
-    d.SimYaw = m_SimYaw;
-    d.FacingOffset = Wrap(yaw - m_SimYaw);
-    d.ClipTurn = clipTurn;
-    d.TurnInPlaceRate = m_Shared->TurnInPlaceRate;
-    {
-        const auto raw = db.Raw(m.Frame()); // where the matched frame's root is 1 s on, in its own root space (+Z ahead)
-        const float x = raw[15 + 4], z = raw[15 + 5];
-        d.MatchedTravel = std::hypot(x, z);
-        d.MatchedTravelDeg = d.MatchedTravel > 1e-4f ? std::fabs(std::atan2(x, z)) * 180.0f / kPi : 0.0f;
-        const auto& clip = db.Clip(db.ClipOf(m.Frame()));
-        const std::uint32_t half = (std::uint32_t)std::lround(0.5f * db.Fps());
-        const std::uint32_t a = std::max(clip.First, m.Frame() >= half ? m.Frame() - half : 0u);
-        const std::uint32_t b = std::min(clip.First + clip.Count - 1, m.Frame() + half);
-        d.MatchedAccel = b > a ? (RootSpeed(db, b) - RootSpeed(db, a)) * db.Fps() / (float)(b - a) : 0.0f;
-    }
-    // Scaled to a 60 Hz frame (the turn over this update times 1/60 s over its dt), so the reading and the limits on it
-    // don't depend on the frame time: at 144 fps a bone turns 0.42x as far a frame, at 30 fps 2x. (Exactly the turn itself
-    // at the harness's pinned 1/60 s: the scale is then 1.)
-    d.PoseStepDeg = 0.0f;
-    const float per60 = (1.0f / 60.0f) / dt;
-    for (size_t i = 0; i < m.Pose().Rot.size() && i < m_LastOut.Rot.size(); ++i) {
-        const float a = MotionMath::QuatAngle(m.Pose().Rot[i], m_LastOut.Rot[i]) * 180.0f / kPi * per60;
-        if (a > d.PoseStepDeg) {
-            d.PoseStepDeg = a;
-            d.PoseStepBone = db.Stream().Bones()[i];
-        }
-    }
-    m_LastOut = m.Pose();
-    d.RootOffset = 0.0f; // the body is placed at the capsule's feet (FirstPersonBody): the root is clamped there
-    if (m.SearchedThisUpdate()) {
-        const auto raw = db.Raw(m.Frame());
-        for (int k = 0; k < 27; ++k) {
-            d.Query[k] = m.LastQueryRaw()[k];
-            d.Matched[k] = raw[(size_t)k];
-        }
-        const float* a = m.LastQueryRaw() + 15;
-        d.TrajErr = std::hypot(a[4] - raw[15 + 4], a[5] - raw[15 + 5]);
-    }
-
-    // Debug draw.
-    const float rest = db.Stream().RestYaw;
-    MotionDebugDraw::Trajectory(m_Lines, now.Position, yaw, rest, m.LastQueryRaw() + 15, glm::vec4(1.0f, 0.85f, 0.1f, 1.0f), 0.04f);
-    const auto matched = db.Raw(m.Frame());
-    MotionDebugDraw::Trajectory(m_Lines, now.Position, yaw, rest, matched.data() + 15, glm::vec4(1.0f, 0.2f, 0.9f, 1.0f), 0.06f);
-    MotionDebugDraw::Character(m_Lines, now.Position, yaw, glm::vec4(0.2f, 1.0f, 0.3f, 1.0f));
-    MotionDebugDraw::Feet(m_Lines, now.Position, yaw, rest, matched.data(), d.Flags);
-    if (m.JumpedThisUpdate())
-        MotionDebugDraw::Line(m_Lines, now.Position + glm::vec3(0, 2.0f, 0), now.Position + glm::vec3(0, 2.3f, 0), glm::vec4(1, 0.2f, 0.9f, 1));
-    d.Lines = m_Lines;
 }
 
 void FirstPersonBodyMotion::Pose(const std::vector<std::shared_ptr<Model>>& models) {
@@ -1153,15 +1053,3 @@ void FirstPersonBodyMotion::Pose(const std::vector<std::shared_ptr<Model>>& mode
         models[k]->ApplyLocalPose(m_Scratch);
     }
 }
-
-namespace MmPlayerDebug {
-bool& Wanted() {
-    static bool wanted = false;
-    return wanted;
-}
-
-Snapshot& Info() {
-    static Snapshot s;
-    return s;
-}
-} // namespace MmPlayerDebug

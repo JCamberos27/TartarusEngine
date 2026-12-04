@@ -1,5 +1,5 @@
 #pragma once
-// The harness wait for an outfit change's loads (--npc-test, --perf-bench --smoke-shots): keep waiting while the loads
+// The harness wait for an outfit change's loads (--perf-bench --smoke-shots): keep waiting while the loads
 // are still in flight, give up only at a hard cap, so a slow machine or a long queue of textures never leaves a picture
 // of a half-loaded outfit. A header of its own so the unit tests can drive it with a fake clock.
 

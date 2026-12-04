@@ -536,16 +536,14 @@ EVENTS = {
     "FolderZoomOut": tone("cue", [L(KBELL, len_ms=300, st=7.0, glide=-7.0, frac=0.01, fade_in_ms=2.0)],
                           220, 120, hp=200.0, lp=3500.0, phase=8),
     # F-row (FKeyRow.cpp): a view cycles forward = KDE's pop gliding up a fourth with a high modifier glint, back = the
-    # mirror (gliding down), a view back at its default = the pop falling and dulled. Spawns: an NPC = two low key ticks
-    # (a footfall pair), an item = the octave bell's thunk an octave down,
+    # mirror (gliding down), a view back at its default = the pop falling and dulled. Spawns: an item = the octave bell's
+    # thunk an octave down,
     # clear = a paper crackle sweep out of Yaru's trash-empty
     "FKeyCycle": tick([L(KVOL, st=2.0, len_ms=70, glide=5.0, frac=0.03), L(MOD, st=14.0, len_ms=25, at_ms=35, db=-6.0)],
                       85, 30, peak=-23.0, lp=6000.0, phase=9),
     "FKeyCycleBack": tick([L(KVOL, st=7.0, len_ms=70, glide=-5.0, frac=0.03), L(MOD, st=9.0, len_ms=25, at_ms=35, db=-6.0)],
                           85, 30, peak=-23.0, lp=5000.0, phase=9),
     "FKeyOff": tick([L(KVOL, st=0.0, len_ms=80, glide=-7.0, frac=0.03)], 80, 35, peak=-24.0, lp=2200.0, phase=9),
-    "SpawnNpc": tick([L(PRESS, st=-7.0, len_ms=35), L(PRESS, st=-5.0, len_ms=40, at_ms=45, db=-1.5)], 105, 35, lp=1600.0,
-                     phase=9),
     "SpawnItem": tone("cue", [L(KBELL, len_ms=220, st=-12.0, frac=0.01, fade_in_ms=2.0)], 200, 110, hp=120.0, lp=3000.0,
                       phase=9),
     "ClearSpawns": tone("cue", [L(TRASH_Y, len_ms=260, frac=0.01, fade_in_ms=4.0),

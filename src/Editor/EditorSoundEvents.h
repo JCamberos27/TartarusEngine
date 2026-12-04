@@ -201,7 +201,6 @@ enum class Event : uint8_t {
     FKeyCycle,         // F5-F7: a view steps forward (pitch climbs with the step)
     FKeyCycleBack,     // ...Shift: steps back
     FKeyOff,           // ...lands back on its default (Shaded, Off, Post FX on)
-    SpawnNpc,          // F9
     SpawnItem,         // F11
     ClearSpawns,       // F12
     // Asset Library (docs/PROJECT_ASSETS.md)

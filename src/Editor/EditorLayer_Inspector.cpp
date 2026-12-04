@@ -3123,7 +3123,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
     m_LastSelectedName = name.Name; // remembered for the empty-state panel
 
     // Scopes every CollapsingHeader ID below to this entity — otherwise ImGui remembers a
-    // header's open/closed state by its label text alone, so collapsing e.g. "Health" on one
+    // header's open/closed state by its label text alone, so collapsing e.g. "Light" on one
     // object would also show it collapsed on the next, unrelated object that happens to have
     // the same component. Keyed by a value that SURVIVES an undo/redo snapshot reload (which
     // recreates the entity with a fresh handle) so expanded sections don't snap shut on every

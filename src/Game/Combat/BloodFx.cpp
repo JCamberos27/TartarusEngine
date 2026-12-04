@@ -161,15 +161,7 @@ void BloodFx::EnsureHooks() {
         };
     if (!m_Ray) m_Ray = PhysicsRay;
     if (!m_BodyRay)
-        m_BodyRay = [](const glm::vec3& o, const glm::vec3& d, float maxD, unsigned& entity, int& part, glm::vec3& point) {
-            const float oo[3] = {o.x, o.y, o.z}, dd[3] = {d.x, d.y, d.z};
-            PhysicsWorld::BodyPartHit bp;
-            if (!PhysicsWorld::RaycastBodyParts(oo, dd, maxD, bp)) return false;
-            entity = bp.Entity;
-            part = bp.Part;
-            point = glm::vec3(bp.Point[0], bp.Point[1], bp.Point[2]);
-            return true;
-        };
+        m_BodyRay = [](const glm::vec3&, const glm::vec3&, float, unsigned&, int&, glm::vec3&) { return false; };
 }
 
 void BloodFx::AddSplat(unsigned entity, int part, bool corpse, const glm::vec3& point, const glm::vec3& normal, const glm::vec3& along,

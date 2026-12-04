@@ -21,30 +21,6 @@ namespace {
 constexpr int kFlashLights = 6;
 constexpr float kFlameAhead = 0.01f;   // the flame's seat ahead of the muzzle face
 
-// The recorded one-shots CombatFx plays itself (manifest keys, tools/audio build_ui.py): the hitmarker ticks and a body falling.
-// Each is a keyed set of WeaponAudio, so the manifest's mix_db is its level; nothing here scales it.
-SoundSet* UiSet(const char* key) {
-    return WeaponAudio::Get().KeySet(key, [](SoundSet& s) {
-        s.MaxVoices = 4;
-        s.StealFadeTime = 0.01f;
-        s.ReverbSend = 0.0f; // a HUD tick is not in the room
-        s.Occlusion = 0;
-    });
-}
-SoundSet* BodyFallSet() {
-    return WeaponAudio::Get().KeySet("snd.body_fall", [](SoundSet& s) {
-        s.MinDistance = 2.0f;
-        s.MaxDistance = 30.0f;
-        s.MaxVoices = 4;
-        s.PitchMin = 0.95f;
-        s.PitchMax = 1.05f;
-        s.VolumeJitterDb = 1.0f;
-    });
-}
-void PlaySet(SoundSet* set, const glm::vec3& pos, bool at2D, float volume) {
-    if (set && !set->Files.empty()) WeaponAudio::Get().PlayKeyed(*set, pos, at2D, volume);
-}
-
 entt::entity MakeParticles(World& world, const char* name, float life, float startSize, float endSize, const glm::vec3& c0,
                            const glm::vec3& c1, float a0, float a1, float intensity, int blend) {
     const entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), name);
@@ -81,7 +57,6 @@ void CombatFx::Start(World& world) {
     Stop(world);
     m_Active = true;
     m_Now = 0.0f;
-    m_ShotsHeard = m_Whizzes = 0;
     WeaponAudio::Get().Start(world); // the guns' report layers, gear sounds and the foley (Play-mode audio, whatever else is in the scene)
     WeaponAudio::Get().SetLogFile(m_Log);
     ImpactAudio::Get().Start(world);
@@ -96,9 +71,6 @@ void CombatFx::Start(World& world) {
         l.Range = 0.01f;
         m_Flashes.push_back(f);
     }
-    // Sparks: the flash itself, a few hot additive specks thrown forward that die in a frame or three.
-    m_Sparks = MakeParticles(world, "[Runtime] Muzzle Flash", 0.05f, 0.075f, 0.015f, glm::vec3(1.0f, 0.85f, 0.5f),
-                             glm::vec3(1.0f, 0.4f, 0.1f), 1.0f, 0.0f, 9.0f, 1);
     // The muzzle flame from the Tactical Shooter pack (P_AK105_MuzzleFlash / P_SRM12_MuzzleFlash,
     // M_Muzzle): one tongue per shot (ParticleRenderer runs its curves). The colour is its emission's
     // hue, the custom-data gradient times the graph's colour; the intensity, the AK's peak, is what
@@ -107,7 +79,7 @@ void CombatFx::Start(World& world) {
     // camera, on the first-person gun and drawn with it in the view-model pass (its projection, its
     // depth), and one on the world copy of the gun that every other view sees.
     struct FlameSystem { entt::entity* E; const char* Name; };
-    for (const FlameSystem& f : {FlameSystem{&m_Flame, "[Runtime] Muzzle Flame"}, FlameSystem{&m_PlayerFlame, "[Runtime] Player Muzzle Flame"},
+    for (const FlameSystem& f : {FlameSystem{&m_PlayerFlame, "[Runtime] Player Muzzle Flame"},
                                  FlameSystem{&m_PlayerWorldFlame, "[Runtime] Player Muzzle Flame (world)"}}) {
         *f.E = MakeParticles(world, f.Name, 0.15f, 0.0f, 0.0f, glm::vec3(1.0f), glm::vec3(0.0f), 1.0f, 0.0f, 1.0f, 1);
         world.Registry.get<ParticleSystemComponent>(*f.E).Texture = "assets/Effects/Muzzle/T_MuzzleFlame.png";
@@ -117,8 +89,6 @@ void CombatFx::Start(World& world) {
     world.Registry.emplace<HiddenFromOwnerTag>(m_PlayerWorldFlame);
     m_Smoke = MakeParticles(world, "[Runtime] Muzzle Smoke", 0.9f, 0.05f, 0.3f, glm::vec3(0.45f, 0.44f, 0.43f),
                             glm::vec3(0.55f, 0.54f, 0.53f), 0.09f, 0.0f, 0.6f, 0);
-    m_Tracers = MakeParticles(world, "[Runtime] Tracers", 0.06f, 0.035f, 0.025f, glm::vec3(1.0f, 0.75f, 0.35f),
-                              glm::vec3(1.0f, 0.55f, 0.2f), 1.0f, 0.6f, 14.0f, 1);
 }
 
 CombatFx::~CombatFx() { SetAudioLog(std::string()); }
@@ -139,19 +109,17 @@ void CombatFx::Stop(World& world) {
     for (Flash& f : m_Flashes)
         if (world.Registry.valid(f.Light)) world.DestroyEntityAndChildren(f.Light);
     m_Flashes.clear();
-    for (entt::entity* e : {&m_Sparks, &m_Flame, &m_PlayerFlame, &m_PlayerWorldFlame, &m_Smoke, &m_Tracers}) {
+    for (entt::entity* e : {&m_PlayerFlame, &m_PlayerWorldFlame, &m_Smoke}) {
         if (*e != entt::null && world.Registry.valid(*e)) world.DestroyEntityAndChildren(*e);
         *e = entt::null;
     }
     m_Active = false;
 }
 
-void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::vec3& end, bool fromPlayer, bool tracer,
-                    std::uint32_t shooter, const MuzzleEffectSettings* muzzle) {
+void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::vec3& end, const MuzzleEffectSettings* muzzle) {
     if (!m_Active) return;
-    ++m_ShotsHeard;
     const bool shotgun = gun == Gun::Shotgun;
-    // The report: every layer of this gun's audio (close, mech, sub, tail, far), weighted by distance for the squad's guns.
+    // The report: every layer of this gun's audio (close, mech, sub, tail, far), 2D on the player.
     WeaponAudio::Get().SetListener(m_Listener);
     auto& audio = WeaponAudio::Get();
     if (muzzle && !muzzle->FiringSounds.empty()) {
@@ -165,9 +133,9 @@ void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::v
             while (std::getline(files, file, ';')) if (!file.empty()) set.Files.push_back(file);
             found = m_AttachmentSounds.emplace(muzzle->FiringSounds, std::make_unique<SoundSet>(std::move(set))).first;
         }
-        SoundPlayer::Request request; request.Position = origin; request.At2D = fromPlayer;
+        SoundPlayer::Request request; request.Position = origin; request.At2D = true;
         audio.Player().Play(*found->second, request);
-    } else audio.Shot(muzzle && !muzzle->FiringSoundProfile.empty() ? muzzle->FiringSoundProfile : shotgun ? kShotgunGunId : kDefaultGunId, origin, fromPlayer, shooter);
+    } else audio.Shot(muzzle && !muzzle->FiringSoundProfile.empty() ? muzzle->FiringSoundProfile : shotgun ? kShotgunGunId : kDefaultGunId, origin, true);
     std::optional<MuzzleEffectSettings> fallbackStore; // only a gun with no muzzle settings of its own builds one
     if (!muzzle) {
         MuzzleEffectSettings& fallback = fallbackStore.emplace();
@@ -188,33 +156,20 @@ void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::v
     const float len = glm::length(dir);
     dir = len > 1e-4f ? dir / len : glm::vec3(0.0f, 0.0f, -1.0f);
 
-    // The light: off the muzzle a hand's width, so the gun and the shooter's hands catch it. The
-    // player's is softer: its hands are right there, and it's the flash they see most of (looking
-    // down the bore, the flame mostly hides behind the gun).
+    // The light: off the muzzle a hand's width, so the gun and the hands catch it, softened by Player Flash Scale: the
+    // hands are right there, and it's the flash they see most of (looking down the bore, the flame mostly hides behind the gun).
     if (fx.Enabled && !m_Flashes.empty()) {
         Flash& f = m_Flashes[m_NextFlash++ % m_Flashes.size()];
         if (world.Registry.valid(f.Light)) {
             world.Registry.get<TransformComponent>(f.Light).Position = origin + dir * 0.12f;
-            f.Peak = std::max(0.0f,fx.LightIntensity) * (fromPlayer ? std::max(0.0f,fx.PlayerFlashScale) : 1.0f);
+            f.Peak = std::max(0.0f,fx.LightIntensity) * std::max(0.0f,fx.PlayerFlashScale);
             f.Left = f.Duration = std::max(0.001f,fx.FlashTime);
             f.Range = std::max(0.0f,fx.LightRange);
             world.Registry.get<LightComponent>(f.Light).Color=fx.LightColor;
         }
     }
-    // The flash: a hot core plus a fan of sparks along the bore, then a puff of smoke drifting up.
+    // The flame, then a puff of smoke drifting up.
     const glm::vec3 side = AnyPerpendicular(dir), up = glm::cross(side, dir);
-    if (auto* ps = world.Registry.try_get<ParticleSystemComponent>(m_Sparks); ps && !fromPlayer && fx.Enabled && !fx.PrefabParticles) {
-        const int n = std::clamp(fx.SparkCount,0,128);
-        for (int i = 0; i < n; ++i) {
-            ParticleSystemComponent::Particle p;
-            const float a = Rand01() * 6.2831853f, r = Rand01() * (i == 0 ? 0.0f : 0.35f);
-            const glm::vec3 v = glm::normalize(dir + (side * std::cos(a) + up * std::sin(a)) * r);
-            p.Pos = origin + dir * 0.03f;
-            p.Vel = v * (i == 0 ? 0.5f : 6.0f + 10.0f * Rand01());
-            p.Life = (i == 0 ? 0.035f : 0.03f + 0.03f * Rand01()) * (shotgun ? 1.4f : 1.0f);
-            ps->Live.push_back(p);
-        }
-    }
     if(fx.Enabled && !fx.PrefabParticles && fx.FlameScale>0.0f && !fx.FlameTexture.empty()) {
         // The flame's one particle, on the muzzle's face (kFlameAhead), 0.04-0.06 m
         // wide when grown (start size 0.5-0.75, times 0.08 over its life). The AK's (P_AK105) is
@@ -233,7 +188,7 @@ void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::v
         p.Alpha = 0.5f + 0.5f * Rand01();
         p.Life = std::max(.01f,range(fx.FlameLifetimeMin,fx.FlameLifetimeMax));
         p.Age = 0.008f; // half a frame in (a burst comes out partly simulated): grown from nothing it'd be unseen the frame it fires
-        for (entt::entity e : {fromPlayer ? m_PlayerFlame : m_Flame, fromPlayer ? m_PlayerWorldFlame : entt::entity(entt::null)}) {
+        for (entt::entity e : {m_PlayerFlame, m_PlayerWorldFlame}) {
             if (!world.Registry.valid(e)) continue;
             if (auto* ps = world.Registry.try_get<ParticleSystemComponent>(e); ps && ps->Live.size() < 100) ps->Live.push_back(p);
         }
@@ -250,40 +205,26 @@ void CombatFx::Shot(World& world, Gun gun, const glm::vec3& origin, const glm::v
             ps->Live.push_back(p);
         }
     }
-    if (fx.Enabled && fx.MuzzleStyle >= 1) MuzzleSpritesFor(shotgun, fromPlayer, origin, dir,fx);
-    // A tracer: a short dashed streak flying down the line at a few hundred metres a second.
-    if (tracer && len > 2.0f) {
-        if (auto* ps = world.Registry.try_get<ParticleSystemComponent>(m_Tracers)) {
-            const float speed = 320.0f, life = std::min(0.5f, (len - 1.5f) / speed);
-            for (int i = 0; i < 7 && ps->Live.size() < 1900; ++i) {
-                ParticleSystemComponent::Particle p;
-                p.Pos = origin + dir * (1.2f + 0.22f * (float)i);
-                p.Vel = dir * speed;
-                p.Life = std::max(0.02f, life - 0.22f * (float)i / speed);
-                ps->Live.push_back(p);
-            }
-        }
-    }
+    if (fx.Enabled && fx.MuzzleStyle >= 1) MuzzleSpritesFor(shotgun, origin, dir,fx);
 }
 
 // PRO Effects' muzzle flash (Shoot FX: Assault Rifle / Shotgun MuzzleflashEmitter + AfterfireSmoke), as flipbook sprites over
 // the flame: the star (rifle, 0.08 s, 0.8-1.1 Unity units ~ 0.25-0.35 m here, +-15 degrees) or the shotgun's burst (0.12 s),
 // side jets along the bore, a core glow, the gas puff (alpha ~0.06-0.1) and a thin column of barrel smoke that thickens
 // as the shots pile up.
-void CombatFx::MuzzleSpritesFor(bool shotgun, bool fromPlayer, const glm::vec3& origin, const glm::vec3& dir, const MuzzleEffectSettings& settings) {
+void CombatFx::MuzzleSpritesFor(bool shotgun, const glm::vec3& origin, const glm::vec3& dir, const MuzzleEffectSettings& settings) {
     if (!m_Sprites) return;
     FxSprites& fx = *m_Sprites;
-    const int follow = fromPlayer ? 1 : 0;
     const glm::vec3 hot=settings.LightColor;
     auto add = [&](FxSprites::Emit e) {
-        e.ViewModel = fromPlayer && e.Mode == FxSprites::Shade::Additive; // the player's flash with the gun; smoke in the world
-        e.Follow = e.ViewModel ? follow : 0;
+        e.ViewModel = e.Mode == FxSprites::Shade::Additive; // the flash with the gun; smoke in the world
+        e.Follow = e.ViewModel ? 1 : 0;
         fx.Spawn(e);
     };
     // Seen from behind the gun, half a metre from the eye, the flash is mostly hidden by the gun and must not white out the
-    // view: the player's own is a third of the size and a fraction of the light of what a soldier's reads as across a room.
-    const float k = settings.FlameScale / 1.75f * (fromPlayer ? 0.5f : 1.0f);
-    const float heat = fromPlayer ? 0.4f : 1.0f;
+    // view: half the size and a fraction of the light it would read as from across a room.
+    const float k = settings.FlameScale / 1.75f * 0.5f;
+    const float heat = 0.4f;
     if (const int flash = fx.Entry(settings.FlashSprite); flash >= 0 && !settings.FlashSprite.empty() && !settings.PrefabParticles) {
         FxSprites::Emit e;
         e.Entry = flash;
@@ -378,33 +319,9 @@ void CombatFx::FollowMuzzle(World& world, const glm::vec3& firstPerson, const gl
     }
 }
 
-int CombatFx::TracersLive(const World& world) const {
-    const auto* ps = world.Registry.valid(m_Tracers) ? world.Registry.try_get<ParticleSystemComponent>(m_Tracers) : nullptr;
-    return ps ? (int)ps->Live.size() : 0;
-}
-
-float CombatFx::FlybyReach() const { return std::max(1.6f, ImpactAudio::Get().FlybyRadius()); }
-
 void CombatFx::Impact(World& world, std::uint32_t entity, const glm::vec3& point) {
     if (!m_Active) return;
     ImpactAudio::Get().Impact(world, entity, point);
-}
-
-void CombatFx::Whizz(const glm::vec3& point, float miss) {
-    if (!m_Active) return;
-    const int before = ImpactAudio::Get().Played().Flybys;
-    if (ImpactAudio::Get().Flyby(point, miss) && ImpactAudio::Get().Played().Flybys > before) ++m_Whizzes; // the recorded flyby (snd.flyby)
-}
-
-void CombatFx::Play(Cue cue, const glm::vec3& pos, bool at2D, float volume) {
-    if (!m_Active) return;
-    // (The pump, the reload and the dry fire are the weapons' own: an animator's snd.* event plays the recorded take.)
-    switch (cue) {
-    case Cue::BodyFall: PlaySet(BodyFallSet(), pos, at2D, volume); break;
-    case Cue::FleshHit: ImpactAudio::Get().Flesh(pos, at2D, volume); break; // the recorded flesh impact (snd.impact.flesh)
-    case Cue::Hitmarker: PlaySet(UiSet("snd.ui.hitmarker"), pos, true, volume); break;
-    case Cue::HitmarkerKill: PlaySet(UiSet("snd.ui.hitmarker_kill"), pos, true, volume); break;
-    }
 }
 
 void CombatFx::Update(World& world, float dt) {
@@ -415,7 +332,6 @@ void CombatFx::Update(World& world, float dt) {
     m_Now += dt;
     WeaponAudio::Get().SetListener(m_Listener);
     WeaponAudio::Get().Update(dt);
-    m_Lit = 0.0f;
     for (Flash& f : m_Flashes) {
         if (!world.Registry.valid(f.Light)) continue;
         auto& l = world.Registry.get<LightComponent>(f.Light);
@@ -428,7 +344,6 @@ void CombatFx::Update(World& world, float dt) {
         const float k = std::clamp(f.Left / std::max(f.Duration, 1e-4f), 0.0f, 1.0f);
         l.Intensity = f.Peak * k * k;
         l.Range = f.Range;
-        if (l.Intensity > m_Lit) { m_Lit = l.Intensity; m_LitAt = world.Registry.get<TransformComponent>(f.Light).Position; }
         f.Left -= dt;
     }
 }

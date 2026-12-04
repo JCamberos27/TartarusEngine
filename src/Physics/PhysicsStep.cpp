@@ -15,15 +15,8 @@ void RunOneSubstep(PhysicsState& s, float fixedStep) {
         s.preStepVel.Set(body, body->getLinearVelocity());
         s.prevPose.Set(body, body->getGlobalPose()); // #168
     }
-    for (auto& rd : s.ragdolls) {
-        if (rd.Frozen) continue;
-        rd.Prev.resize(rd.Bodies.size());
-        for (size_t i = 0; i < rd.Bodies.size(); ++i) rd.Prev[i] = rd.Bodies[i]->getGlobalPose();
-        RagdollBeforeSubstep(s, rd);
-    }
     s.scene->simulate(fixedStep);
     s.scene->fetchResults(/*block=*/true);
-    for (auto& rd : s.ragdolls) RagdollAfterSubstep(rd);
     ++s.frameIndex;
     s.simClock += fixedStep;
 }
@@ -156,8 +149,7 @@ void UpdateTriggerEvents() {
             PushTriggerEvent(*g_State, TriggerEvent::Stay, t, kPlayerEntity);
 }
 
-void EndFrame(World& world, int steps, float fixedStep, float alpha, bool exactPose) {
-    if (steps) FreezeRestingRagdolls(*g_State, fixedStep * (float)steps);
+void EndFrame(World& world, float fixedStep, float alpha, bool exactPose) {
     WriteBackDynamics(world, fixedStep, alpha, exactPose);
     UpdateTriggerEvents();
 }
@@ -198,7 +190,7 @@ void Step(float dt, World& world, const std::function<void(float fixedDt)>& onFi
     g_State->lastStepMillis = steps ? std::chrono::duration<float, std::milli>(
         std::chrono::steady_clock::now() - t0).count() : 0.0f;
     const float alpha = std::clamp(g_State->stepAccumulator / fixedStep, 0.0f, 1.0f);
-    EndFrame(world, steps, fixedStep, alpha, /*exactPose=*/false);
+    EndFrame(world, fixedStep, alpha, /*exactPose=*/false);
 }
 
 void StepOneSubstep(World& world) {
@@ -209,6 +201,6 @@ void StepOneSubstep(World& world) {
     RunOneSubstep(*g_State, fixedStep);
     g_State->lastSubsteps = 1;
     g_State->lastStepMillis = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    EndFrame(world, 1, fixedStep, /*alpha=*/1.0f, /*exactPose=*/true);
+    EndFrame(world, fixedStep, /*alpha=*/1.0f, /*exactPose=*/true);
 }
 } // namespace PhysicsWorld

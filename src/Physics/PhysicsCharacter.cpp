@@ -1,31 +1,17 @@
 #include "PhysicsInternal.h"
 
 namespace {
-// What a character's move does to what it runs into: a dynamic body (a crate, a corpse's part) is shoved along the move, a
-// frozen corpse is thawed to be shoved from the next step, and a kinematic one stood on (a moving platform) carries the
-// Player from then on. `n` is the touch's normal, `dir` the move's direction.
-void HandleCharacterHit(PhysicsState& s, PxRigidActor* actor, const PxShape* shape, const PxVec3& n, const PxVec3& dir,
+// What a character's move does to what it runs into: a dynamic body (a crate) is shoved along the move, and a kinematic
+// one stood on (a moving platform) carries the Player from then on. `n` is the touch's normal, `dir` the move's direction.
+void HandleCharacterHit(PhysicsState& s, PxRigidActor* actor, const PxShape* /*shape*/, const PxVec3& n, const PxVec3& dir,
                         const PxVec3& pos) {
     if (!actor) return;
-    // A corpse's part (an articulation link) is pushed like any other body.
-    PxRigidBody* body = actor->is<PxRigidDynamic>() ? static_cast<PxRigidBody*>(actor->is<PxRigidDynamic>())
-                                                    : static_cast<PxRigidBody*>(actor->is<PxArticulationLink>());
-    // A frozen corpse (a static copy of its parts): thawed before the next step, and pushed from then on.
-    if (!body && shape && BodyPartKindOf(shape->userData) == kBodyPartRagdoll) {
-        const PxU32 id = shape->getQueryFilterData().word2;
-        if (id > 0u) s.thawRequests.push_back((int)id - 1);
-        return;
-    }
+    PxRigidBody* body = actor->is<PxRigidDynamic>();
     if (!body) return;
     const bool kin = (body->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC);
 
     if (kin) {
         PxRigidDynamic* platform = actor->is<PxRigidDynamic>();
-        // (Not a soldier's hitbox: they are the rounds' to find, not ground - stood over a crawler, the Player rode his hitboxes,
-        // and they were released under him when he died.)
-        if (platform && s.hitboxActors.count(platform)) platform = nullptr;
-        // Nor a soldier's capsule: nobody stands on anybody's head (it rode him around the room).
-        if (platform && s.npcActors.count(platform)) platform = nullptr;
         if (platform && n.y > 0.4f) { // standing on top of a moving platform
             if (s.playerGround != platform) {
                 s.playerGround = platform;
@@ -99,7 +85,7 @@ PxShape* MakeBodyShape(PhysicsState& s, PxRigidDynamic& a, const MoverCapsule& c
     return sh;
 }
 
-// A kinematic capsule in the scene, standing at `feet`: what rays, sight lines, ragdolls and bodies meet of the character.
+// A kinematic capsule in the scene, standing at `feet`: what rays and bodies meet of the character.
 std::unique_ptr<CharacterBody> MakeBody(PhysicsState& s, const MoverCapsule& cap, const glm::vec3& feet, std::uint32_t entity,
                                         const PxFilterData& sim) {
     auto b = std::make_unique<CharacterBody>();
@@ -172,8 +158,6 @@ struct PhysxMoverWorld : IMoverWorld {
     PhysicsState& S;
     const PxRigidActor* Self = nullptr;
     PxU32 Mask = 0xFFFFFFFFu;
-    // A soldier's: everything of his own entity (his hitboxes), and the dead while he crawls over them.
-    std::uint32_t SelfEntity = 0xFFFFFFFFu;
     PhysxMoverWorld(PhysicsState& s, const PxRigidActor* self, PxU32 mask) : S(s), Self(self), Mask(mask) {}
 
     struct Filter : PxQueryFilterCallback {
@@ -182,7 +166,6 @@ struct PhysxMoverWorld : IMoverWorld {
         bool Touch = false; // overlaps: every one; sweeps: the first
         PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor, PxHitFlags&) override {
             if (actor == W->Self || (shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)) return PxQueryHitType::eNONE;
-            if (W->SelfEntity != 0xFFFFFFFFu && actor && UserDataToEntity(actor->userData) == W->SelfEntity) return PxQueryHitType::eNONE;
             const PxU32 layer = shape->getSimulationFilterData().word1 & 31u;
             if (!((W->Mask >> layer) & 1u)) return PxQueryHitType::eNONE;
             return Touch ? PxQueryHitType::eTOUCH : PxQueryHitType::eBLOCK;
@@ -195,8 +178,7 @@ struct PhysxMoverWorld : IMoverWorld {
         }
     };
     bool IsCharacter(const PxRigidActor* a) const {
-        return a && (S.npcActors.count(a) || S.hitboxActors.count(a) ||
-                     (S.playerBody && a == S.playerBody->Actor));
+        return a && S.playerBody && a == S.playerBody->Actor;
     }
     static PxTransform Pose(const MoverCapsule& cap, const glm::vec3& feet) {
         return PxTransform(ToPx(feet + glm::vec3(0.0f, cap.Radius + cap.HalfHeight, 0.0f)), kCapsuleUp);
@@ -400,134 +382,12 @@ bool CharacterFitsAt(float cylinderHalfHeight) {
 } // namespace PhysicsWorld
 
 namespace PhysicsWorld {
-namespace {
-// --- NPC characters --------------------------------------------------------------------
-NpcCharacter* NpcSlot(CharacterId id) {
-    NpcCharacter* n = g_State ? HandleTarget(g_State->npcs, id) : nullptr;
-    return n && n->Used() ? n : nullptr;
-}
-CharacterBody* NpcBody(CharacterId id) {
-    const NpcCharacter* n = NpcSlot(id);
-    return n ? n->body.get() : nullptr;
-}
-} // namespace
-} // namespace PhysicsWorld
-
-namespace PhysicsWorld::detail {
-PxRigidActor* NpcActor(CharacterId id) {
-    const NpcCharacter* n = NpcSlot(id);
-    return n ? n->Actor() : nullptr;
-}
-} // namespace PhysicsWorld::detail
-
-namespace PhysicsWorld {
-namespace {
-CharacterId AddNpcSlot(NpcCharacter&& n) {
-    const int slot = AcquireSlot(g_State->npcs, [](const NpcCharacter& x) { return !x.Used(); });
-    if (slot < 0) return kNoCharacter;
-    NpcCharacter& dst = g_State->npcs[(size_t)slot];
-    n.Gen = NextGen(dst.Gen);
-    dst = std::move(n);
-    return MakeHandle((size_t)slot, dst.Gen);
-}
-} // namespace
-} // namespace PhysicsWorld
-
-namespace PhysicsWorld {
-CharacterId CreateNpcCharacter(unsigned entity, float radius, float cylinderHalfHeight, const float footPos[3]) {
-    if (!g_State || !g_State->scene || !(radius > 0.0f) || !(cylinderHalfHeight > 0.0f) || !FiniteVec3(footPos)) return kNoCharacter;
-    NpcCharacter n;
-    n.entity = entity;
-    n.body = MakeBody(*g_State, MoverCapsule{radius, cylinderHalfHeight}, glm::vec3(footPos[0], footPos[1], footPos[2]), entity,
-                      PxFilterData(1u, 0u, 0u, 0u)); // the Default layer
-    if (!n.body) return kNoCharacter; // (MakeBody logged why)
-    PxRigidDynamic* actor = n.body->Actor;
-    const CharacterId id = AddNpcSlot(std::move(n));
-    if (id == kNoCharacter) { Log::Error("PhysX: out of NPC character slots."); actor->release(); return kNoCharacter; }
-    g_State->npcActors.insert(actor);
-    return id;
-}
-
-void DestroyNpcCharacter(CharacterId id) {
-    NpcCharacter* n = NpcSlot(id);
-    if (!n) return;
-    PxRigidActor* a = n->Actor();
-    g_State->npcActors.erase(a);
-    // The Player standing on this soldier's capsule (a kinematic: his ground, MoveCharacter carries him with it) lets go of it
-    // first - released, the next move read the freed actor.
-    if (a && g_State->playerGround == a) g_State->playerGround = nullptr;
-    ForgetHitboxCapsule(*g_State, a);
-    if (n->body) n->body->Actor->release();
-    const std::uint16_t gen = n->Gen;
-    *n = NpcCharacter{};
-    n->Gen = gen;
-}
-
-unsigned MoveNpcCharacter(CharacterId id, const float disp[3], float dt) {
-    NpcCharacter* n = NpcSlot(id);
-    if (!n || !(dt > 0.0f) || !std::isfinite(dt) || !FiniteVec3(disp)) return 0; // a NaN move is dropped: the feet stay at the last good ones
-    if (CharacterBody* b = n->body.get()) {
-        // The same collision-matrix row, his own hitboxes skipped, as the Default layer's body.
-        PhysxMoverWorld w(*g_State, b->Actor, ProjectSettings::Physics().LayerCollisionMask[0]);
-        w.SelfEntity = n->entity;
-        const glm::vec3 delta(disp[0], disp[1], disp[2]);
-        // Walking keeps to the floor down steps and slopes; anything going up is left to his own gravity.
-        const bool snap = b->Grounded && delta.y <= 0.0f;
-        RunMover(*b, w, delta / dt, delta, ProjectMoverSettings(), snap);
-        PlaceBody(*b);
-        return b->Last.Flags;
-    }
-    return 0;
-}
-
-void SetNpcFootPosition(CharacterId id, const float footPos[3]) {
-    if (!FiniteVec3(footPos)) return;
-    if (CharacterBody* b = NpcBody(id)) {
-        b->Feet = glm::vec3(footPos[0], footPos[1], footPos[2]);
-        PlaceBody(*b);
-    }
-}
-
-bool GetNpcCapsule(CharacterId id, float outFootPos[3], float* outRadius, float* outCylHalfHeight) {
-    if (const CharacterBody* b = NpcBody(id)) {
-        outFootPos[0] = b->Feet.x; outFootPos[1] = b->Feet.y; outFootPos[2] = b->Feet.z;
-        if (outRadius)        *outRadius = b->Cap.Radius;
-        if (outCylHalfHeight) *outCylHalfHeight = b->Cap.HalfHeight;
-        return true;
-    }
-    return false;
-}
-
-bool ResizeNpcCharacter(CharacterId id, float cylinderHalfHeight) {
-    if (cylinderHalfHeight <= 0.0f) return false;
-    if (CharacterBody* b = NpcBody(id)) {
-        ResizeBody(*g_State, *b, cylinderHalfHeight);
-        PlaceBody(*b);
-        return true;
-    }
-    return false;
-}
-
-bool NpcFitsAt(CharacterId id, float cylinderHalfHeight) {
-    if (!NpcSlot(id) || cylinderHalfHeight <= 0.0f) return false;
-    const CharacterBody* b = NpcBody(id);
-    ScopedQueryPolicy self(NpcSlot(id)->entity, /*hitPlayer=*/true);
-    return CapsuleFitsAt(b->Feet, b->Cap.Radius, cylinderHalfHeight);
-}
-
-CharacterId NpcCharacterOf(unsigned entity) {
-    if (!g_State) return kNoCharacter;
-    for (size_t i = 0; i < g_State->npcs.size(); ++i)
-        if (g_State->npcs[i].Used() && g_State->npcs[i].entity == entity) return MakeHandle(i, g_State->npcs[i].Gen);
-    return kNoCharacter;
-}
-
 int BoxOverlapsCharacters(const float centre[3], const float halfExtents[3], const float rotation[4]) {
     if (!g_State || !g_State->scene) return 0;
     struct CharactersOnly : PxQueryFilterCallback {
         const PxRigidActor* Player = nullptr;
         PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape*, const PxRigidActor* actor, PxHitFlags&) override {
-            return actor && (actor == Player || g_State->npcActors.count(actor)) ? PxQueryHitType::eTOUCH : PxQueryHitType::eNONE;
+            return actor && actor == Player ? PxQueryHitType::eTOUCH : PxQueryHitType::eNONE;
         }
         PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit&, const PxShape*, const PxRigidActor*) override {
             return PxQueryHitType::eTOUCH;

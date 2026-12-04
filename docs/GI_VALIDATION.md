@@ -25,7 +25,7 @@ dark spots) are not affected.
 
 ## Setup (identical for baseline and after)
 
-* Scene: `project/scenes/Forest.json`, Play lighting state, every switch at its Start On value, flashlight off, no NPCs.
+* Scene: `project/scenes/Forest.json`, Play lighting state, every switch at its Start On value, flashlight off.
 * Tool: `--gi-tour <scene.json> --out <dir>` with the waypoint file `tools/gi/forest_house_tour.json`
   (stationary captures plus the continuous walk routes).
 * Resolution `--perf-res 1920x1080`, fixed time of day, hidden window (the default for harness runs; `TARTARUS_SHOW=1` shows it).

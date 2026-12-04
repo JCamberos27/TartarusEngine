@@ -1525,7 +1525,7 @@ void UpdateAnimatorControllers(World& world, AssetLibrary& assets, float dt) {
         if (ac.SkipUpdate) {
             // Held this frame (animation LOD): the pose stays, the time is kept for the next update. The root motion is zero, and
             // the next update's covers dt + SkippedTime at once: a reader dividing it by its own frame's dt must use that instead
-            // (NpcBody::Tick works it out from SkippedTime, which is > 0 exactly after a held frame).
+            // (SkippedTime is > 0 exactly after a held frame).
             ac.SkippedTime += dt;
             ac.RootMotion.DeltaPosition = glm::vec3(0.0f);
             ac.RootMotion.DeltaYaw = 0.0f;
@@ -1717,40 +1717,6 @@ void PrefetchAnimatorClips(World& world, AssetLibrary& assets) {
         if (ready) s_Ready.insert(readyKey);
         return ready;
     };
-    // The training dummies are built at Play from their body prefab: its controllers' clips are loaded too, or the first
-    // dummy spawned stalls its frame on them.
-    if (!world.Registry.view<NpcSpawnComponent>().empty()) {
-        static std::vector<std::string> s_SoldierControllers;
-        static std::string s_Path;auto path=SquadSettingsComponent{}.BodyPrefab;
-        // The first active Dummy Settings' body prefab (a loop that always breaks is C4702 in Debug).
-        const auto squads = world.Registry.view<SquadSettingsComponent>(entt::exclude<InactiveTag>);
-        if (squads.begin() != squads.end()) path = world.Registry.get<SquadSettingsComponent>(*squads.begin()).BodyPrefab;
-        if(s_Path!=path){
-            s_Path=path;s_SoldierControllers.clear();
-            std::ifstream in(fs::u8path(ProjectPaths::Resolve(path)),std::ios::binary);
-            const json doc = json::parse(in, nullptr, /*allow_exceptions=*/false);
-            // Every "Controller" string anywhere in the prefab: the body's pieces each carry one.
-            const std::function<void(const json&)> collect = [&](const json& j) {
-                if (j.is_object()) {
-                    for (auto it = j.begin(); it != j.end(); ++it) {
-                        if (it.key() == "Controller" && it->is_string()) {
-                            const std::string ref = it->get<std::string>();
-                            if (!ref.empty() && std::find(s_SoldierControllers.begin(), s_SoldierControllers.end(), ref) ==
-                                                    s_SoldierControllers.end())
-                                s_SoldierControllers.push_back(ref);
-                        } else {
-                            collect(*it);
-                        }
-                    }
-                } else if (j.is_array()) {
-                    for (const json& e : j) collect(e);
-                }
-            };
-            if (!doc.is_discarded()) collect(doc);
-        }
-        for (const std::string& ref : s_SoldierControllers)
-            if (const auto ctrl = GetAnimatorController(ref)) request(*ctrl, -1);
-    }
     auto view = world.Registry.view<AnimatorControllerComponent, RenderableComponent>();
     for (auto e : view) {
         Model* m = view.get<RenderableComponent>(e).ModelRef.get();

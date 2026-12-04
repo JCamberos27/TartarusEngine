@@ -1,18 +1,13 @@
 #pragma once
 #include <cstdint>
-#include <vector>
-
-#include "AI/NpcDirector.h" // PlayerSnapshot
-#include "AI/NpcTest.h"     // NpcTest::BloodView
-#include "BulletHoles.h"    // BulletHoleList::Placed
 
 class AssetLibrary;
 class BloodFx;
+class BulletHoleList;
 class Camera;
 class CombatFx;
 class CombatHud;
 class CombatWiring;
-class DevPanel;
 class DevSpawner;
 class EditorLayer;
 class FirstPersonBody;
@@ -21,15 +16,11 @@ struct Flashlight;
 class FxSprites;
 class GravityGun;
 class HotReloadGameModule;
-class ImpactFx;
 class Player;
-class PlayerVitals;
 class ShellCasings;
-class SprayCanSystem;
 class ThirdPersonView;
 struct StillModelCache;
 struct PlayState;
-class WeaponLab;
 class World;
 
 // What Play's per-frame simulation step reads, gathered once per frame (the Renderer/ShadowFrame pattern: pointers to
@@ -55,31 +46,22 @@ struct PlayFrameInputs {
     Player* player = nullptr;
     FirstPersonPresentation* firstPersonPresentation = nullptr;
     FirstPersonBody* firstPersonBody = nullptr;
-    PlayerVitals* playerVitals = nullptr;
     GravityGun* gravityGun = nullptr;
     Flashlight* flashlight = nullptr;
     ThirdPersonView* thirdPersonView = nullptr; // V: the over-the-shoulder view (null: first person only)
-    WeaponLab* weaponLab = nullptr;           // --weapon-lab, else null
-    NpcTest* npcTest = nullptr;               // --npc-test, else null
-    NpcTest::BloodView* npcTestBlood = nullptr;
 
-    // The enemies, the dev tools and combat's effects
-    NpcDirector* npcDirector = nullptr;
+    // The dev spawns and combat's effects
     DevSpawner* devSpawner = nullptr;
-    DevPanel* devPanel = nullptr;
     CombatFx* combatFx = nullptr;
     const CombatWiring* combat = nullptr; // WorldImpact: a round into the world
     BloodFx* bloodFx = nullptr;
-    ImpactFx* impactFx = nullptr;
     FxSprites* fxSprites = nullptr;
     BulletHoleList* bulletHoles = nullptr;
     ShellCasings* shellCasings = nullptr;
-    SprayCanSystem* sprayCans = nullptr;
 };
 
 // Play's per-frame simulation: the gravity gun and dev spawns, the physics step, the player and first-person update,
-// the enemy AI, the animators, first-person IK, the player's shots and their impacts, shell casings, the
-// squad's impacts and flesh hits, combat FX and foley, blood, and the player's vitals. Then, every frame, the game
+// the animators, first-person IK, the player's shots and their impacts, shell casings, combat FX and foley, and blood. Then, every frame, the game
 // module's tick, particles and the models' animation advance.
 class PlayFrame {
 public:
@@ -93,10 +75,4 @@ private:
     // With a weapon (Animation Set) on the controller, the gravity gun is the unarmed slot:
     // live only while the weapon is holstered (2 / scroll / Holster), off while it's in hand.
     static bool GravityGunLive(const PlayFrameInputs& in);
-
-    PlayerSnapshot m_PlayerSnap;                       // the player this frame, for the dummies
-    int m_BigHeadshots = 0;                            // big headshot kills (the gore sound), for --npc-test blood
-    float m_NpcTestBloodGpuSum = 0.0f;                 // --npc-test blood: the blood sprays' GPU time
-    int m_NpcTestBloodGpuFrames = 0;
-    std::vector<BulletHoleList::Placed> m_PlacedHoles; // --npc-test blood: the holes resolved, reused frame to frame
 };

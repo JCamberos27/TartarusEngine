@@ -3,25 +3,19 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <functional>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "AI/Npc.h"
-#include "AI/NpcDirector.h"
-#include "AI/NpcTest.h"
 #include "AnimDebug/AnimDebugSession.h"
 #include "AnimationSystem.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
 #include "Audio/FoleyAudio.h"
-#include "Audio/ImpactAudio.h"
 #include "AudioEngine.h"
 #include "BloodRenderer.h"
 #include "BulletHoles.h"
@@ -29,12 +23,9 @@
 #include "Combat/BloodFx.h"
 #include "Combat/CombatFx.h"
 #include "Combat/FxSprites.h"
-#include "Combat/ImpactFx.h"
-#include "Combat/PlayerVitals.h"
 #include "CombatWiring.h"
 #include "Components.h"
 #include "Core/Env.h"
-#include "DevPanel.h"
 #include "DevSpawner.h"
 #include "EditorLayer.h"
 #include "EditorSettings.h"
@@ -57,10 +48,7 @@
 #include "Player.h"
 #include "Profiler.h"
 #include "ShellCasings.h"
-#include "Shortcuts.h"
-#include "SprayCan.h"
 #include "StillModelCache.h"
-#include "WeaponLab.h"
 #include "Window.h"
 #include "World.h"
 
@@ -77,22 +65,14 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     Player& player = *in.player;
     FirstPersonPresentation& firstPersonPresentation = *in.firstPersonPresentation;
     FirstPersonBody& firstPersonBody = *in.firstPersonBody;
-    PlayerVitals& playerVitals = *in.playerVitals;
     GravityGun& gravityGun = *in.gravityGun;
     Flashlight& flashlight = *in.flashlight;
-    WeaponLab* const weaponLab = in.weaponLab;
-    NpcTest* const npcTest = in.npcTest;
-    NpcTest::BloodView& npcTestBlood = *in.npcTestBlood;
-    NpcDirector& npcDirector = *in.npcDirector;
     DevSpawner& devSpawner = *in.devSpawner;
-    DevPanel& devPanel = *in.devPanel;
     CombatFx& combatFx = *in.combatFx;
     BloodFx& bloodFx = *in.bloodFx;
-    ImpactFx& impactFx = *in.impactFx;
     FxSprites& fxSprites = *in.fxSprites;
     BulletHoleList& bulletHoles = *in.bulletHoles;
     ShellCasings& shellCasings = *in.shellCasings;
-    SprayCanSystem& sprayCans = *in.sprayCans;
     Camera* const gameCam = in.gameCam;
     const float gameDt = in.gameDt;
     const bool gameHasInput = in.gameHasInput;
@@ -103,19 +83,13 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     const float playBaseFov = play.BaseFov;
     const float playBaseSensitivity = play.BaseSensitivity;
     const entt::entity playControllerEntity = play.ControllerEntity;
-    glm::vec3& deathCamOffset = play.DeathCamOffset;
-    float& deathCamRoll = play.DeathCamRoll;
-    PlayerSnapshot& playerSnap = m_PlayerSnap;
-    int& bigHeadshots = m_BigHeadshots;
-    float& npcTestBloodGpuSum = m_NpcTestBloodGpuSum;
-    int& npcTestBloodGpuFrames = m_NpcTestBloodGpuFrames;
     const CombatWiring& combat = *in.combat;
     auto worldImpact = [&combat](std::uint32_t entity, const glm::vec3& point, const glm::vec3& normal, const glm::vec3& dir,
                                  float radius) { combat.WorldImpact(entity, point, normal, dir, radius); };
 
     // The gravity gun (#185, promoted off its old debug harness) is a normal part of
     // Play mode, not a debug tool — always live whenever the game has input focus.
-    if (gameHasInput && playUsesPlayer && GravityGunLive(in) && !playerVitals.IsDead()) {
+    if (gameHasInput && playUsesPlayer && GravityGunLive(in)) {
         gravityGun.Update(gameDt, player);
     }
     // F9-F12 (DevSpawner.h) and the items they drop, picked up with Interact.
@@ -123,24 +97,18 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         DevSpawner::Context dc;
         dc.WorldPtr = &world;
         dc.Assets = &assets;
-        dc.Npcs = &npcDirector;
         dc.Gun = &firstPersonPresentation;
         dc.Eye = player.Cam.Position;
         dc.Front = player.Cam.Front();
         dc.Dt = gameDt;
         dc.Keys = devKeys && playUsesPlayer && !editor.ScriptIDEHasKeyboardFocus();
-        dc.Interact = gameHasInput && playUsesPlayer && !playerVitals.IsDead() && InputMap::GetButtonDown("Interact");
-        dc.StartSquad = [&]() {
-            auto fps = world.Registry.view<FirstPersonControllerComponent>();
-            const FirstPersonControllerComponent* fp = fps.begin() != fps.end() ? &fps.get<FirstPersonControllerComponent>(*fps.begin()) : nullptr;
-            return fp && npcDirector.Start(world, assets, /*allowEmpty=*/true);
-        };
+        dc.Interact = gameHasInput && playUsesPlayer && InputMap::GetButtonDown("Interact");
         if (playUsesPlayer) devSpawner.Update(dc);
     }
     // Doors, drawers and lids (Openable) and light switches / lamps (LightSwitch): Interact works whichever of them is
     // nearest under the crosshair; the openables all move.
     {
-        const bool interact = gameHasInput && playUsesPlayer && !playerVitals.IsDead() && InputMap::GetButtonDown("Interact");
+        const bool interact = gameHasInput && playUsesPlayer && InputMap::GetButtonDown("Interact");
         float doorAt = 1e30f, switchAt = 1e30f;
         if (interact) {
             if (Openable::Pick(world, player.Cam.Position, player.Cam.Front(), &doorAt) == entt::null) doorAt = 1e30f;
@@ -170,11 +138,6 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     }
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player + FP Update");
-        // The death camera's drop comes off before anything reads the camera as the player's.
-        player.Cam.Position -= deathCamOffset;
-        player.Cam.Roll -= deathCamRoll;
-        deathCamOffset = glm::vec3(0.0f);
-        deathCamRoll = 0.0f;
         // The weapon's view punch / lean comes off before the player integrates
         // its own look and position, and goes back on in Update below.
         firstPersonPresentation.RemoveViewKick(player.Cam);
@@ -185,11 +148,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             player.MouseSensitivity = playBaseSensitivity * std::tan(glm::radians(tp->Cam().Fov * 0.5f)) /
                                       std::tan(glm::radians(playBaseFov * 0.5f));
         firstPersonBody.BeforePlayerMove(player, player.Cam); // camera out of the head, root motion in
-        if (npcTest) npcTest->Drive(player, firstPersonPresentation, npcDirector, playerVitals, gameDt);
-        player.AimHeld=firstPersonPresentation.IsActive() && firstPersonPresentation.IsEquipped() && !playerVitals.IsDead() &&
-            ((gameHasInput && InputMap::GetButton("Fire2")) || (npcTest && npcTest->Aiming()));
+        player.AimHeld=firstPersonPresentation.IsActive() && firstPersonPresentation.IsEquipped() &&
+            gameHasInput && InputMap::GetButton("Fire2");
         player.SprintBlocked=firstPersonPresentation.ActionBlocksSprint();
-        player.Update(gameDt, gameHasInput && !playerVitals.IsDead());
+        player.Update(gameDt, gameHasInput);
         // Before the body places itself: it is the controller's child, posed in world space.
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.Cam.Yaw); // Camera forward = (cos, 0, sin)
@@ -197,34 +159,23 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         // An outfit piece changed in Play: take the new pieces. A rebaked motion database: take the new database.
-        if (npcTest && npcTest->TakeBodyReset()) { // a testbed leg starting from the fresh body (no motion carried over)
-            firstPersonBody.Stop(world);
-            firstPersonBody.Start(world, player);
-            // --npc-test animreplay: the body starts as the recording's first frame left it (its clip frame, its feet held).
-            if (const std::int64_t seed = npcTest->TakeMotionSeed(); seed >= 0) firstPersonBody.SeedMotionForReplay((std::uint32_t)seed);
-            if (const std::vector<unsigned char> lock = npcTest->TakeFootLockSeed(); lock.size() == sizeof(IK::FootLock)) {
-                static_assert(std::is_trivially_copyable_v<IK::FootLock>, "the foot lock is saved as its bytes");
-                IK::FootLock seeded;
-                std::memcpy(&seeded, lock.data(), sizeof seeded);
-                firstPersonBody.SeedFootLockForReplay(seeded);
-            }
-        } else if (firstPersonBody.OutfitChanged(world) || firstPersonBody.MotionStale()) {
+        if (firstPersonBody.OutfitChanged(world) || firstPersonBody.MotionStale()) {
             firstPersonBody.Restart(world, player);
         } else if (firstPersonBody.OutfitLookChanged(world)) { // only a colourway: the twins take it, no rebuild
             firstPersonBody.SyncLook(world);
         }
         firstPersonBody.Tick(world, player, player.Cam, gameDt);
         if (firstPersonPresentation.IsActive()) {
-            if (!npcTest) firstPersonPresentation.SetPlayerLookInput(player.LookDeltaInput);
-            if (!npcTest) firstPersonPresentation.SetPlayerMoveInput(player.MoveInput);
+            firstPersonPresentation.SetPlayerLookInput(player.LookDeltaInput);
+            firstPersonPresentation.SetPlayerMoveInput(player.MoveInput);
             firstPersonPresentation.Update(world, player.Cam);
             firstPersonPresentation.SetCrouch(player.CrouchBlend); // the crouched ADS pose eases in with the eye height
             // The weapon owns Fire1/Fire2/FireMode/Reload/Inspect/Melee while it's in
             // hand. With the gravity gun on the controller, holstering hands the mouse
             // to it instead (gravityGunLive), so the two never read the same frame.
             // Weapon1..Weapon4/Holster always switch between them; F is the flashlight.
-            const bool weaponInput = gameHasInput && !GravityGunLive(in) && !playerVitals.IsDead();
-            if (gameHasInput && !playerVitals.IsDead()) {
+            const bool weaponInput = gameHasInput && !GravityGunLive(in);
+            if (gameHasInput) {
                 const bool wasEquipped = firstPersonPresentation.IsEquipped();
                 // 1 = the Animation Set, 2 = the secondary, 3 = the sidearm, 4 = unarmed (the gravity gun).
                 static constexpr const char* kSlotKeys[] = {"Weapon1", "Weapon2", "Weapon3"};
@@ -257,12 +208,6 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             } else {
                 firstPersonPresentation.ResetReloadKey(); // focus lost mid-press: never resolve it as a tap
             }
-            if (npcTest && !playerVitals.IsDead()) {
-                firstPersonPresentation.UpdateTrigger(npcTest->Firing(), npcTest->Firing());
-                if (npcTest->WantsReload()) firstPersonPresentation.Reload();
-                // Here, not in Drive: Update (above) drops any trigger set before it.
-                if (!npcTest->Action().empty()) firstPersonPresentation.TriggerAction(npcTest->Action());
-            }
             // No lean key: aiming at a corner peeks around it (the presentation's corner peek).
             // Shift is the jog, and the gun stays up through it: the arms never take the lowered sprint. The jog's
             // pace shows in the walk layer's rate and the bob blending toward its jog settings by speed.
@@ -276,34 +221,15 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                 // The body's own motion (last LateUpdate's) for the gun's trail and the view's nod (Body Motion).
                 firstPersonPresentation.SetBodyMotion(firstPersonBody.EyeMotion(), firstPersonBody.ShoulderRoll());
             }
-            firstPersonPresentation.SetJogging(!player.Crouched && ((gameHasInput && InputMap::GetButton("Sprint")) ||
-                                                                 (npcTest && player.ScriptedMove && player.ScriptSprint)));
+            firstPersonPresentation.SetJogging(!player.Crouched && gameHasInput && InputMap::GetButton("Sprint"));
             firstPersonPresentation.Tick(gameDt, player.Velocity, false,
-                                         (weaponInput && InputMap::GetButton("Fire2")) || (npcTest && npcTest->Aiming()), 0.0f,
+                                         weaponInput && InputMap::GetButton("Fire2"), 0.0f,
                                          player.Grounded);
             // This frame's recoil on the view (Tick just worked it out), not last frame's.
             firstPersonPresentation.RefreshViewKick(player.Cam);
         }
         player.Cam.Fov = firstPersonPresentation.WorldFov(playBaseFov);
     }
-    // The training dummies (scenes with Dummy Spawns): they wander and move before the animators pose everyone.
-    if (npcDirector.Active()) {
-        PROFILE_SCOPE("Dummies");
-        playerSnap = PlayerSnapshot{};
-        playerSnap.Valid = playUsesPlayer && PhysicsWorld::HasCharacter();
-        if (playerSnap.Valid) {
-            float foot[3], r = 0.3f, cyl = 0.6f;
-            PhysicsWorld::GetCharacterCapsule(foot, &r, &cyl);
-            playerSnap.Feet = glm::vec3(foot[0], foot[1], foot[2]);
-            playerSnap.Radius = r;
-            playerSnap.Height = 2.0f * (r + cyl);
-            playerSnap.Eye = player.Cam.Position;
-            playerSnap.Velocity = player.Velocity;
-            playerSnap.Forward = player.Cam.Front();
-        }
-        npcDirector.Think(world, assets, gameDt, playerSnap);
-    }
-    if (devPanel.InfiniteAmmo && firstPersonPresentation.IsActive()) firstPersonPresentation.SetAmmo(firstPersonPresentation.MagazineSize()); // (F8's Dev panel, with dummies or not)
     // The Play-mode camera is the ears: positional sources (#201) attenuate and pan
     // against wherever the player is looking from, updated after the move so the
     // listener matches the frame that's about to be rendered.
@@ -352,13 +278,9 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         }
         // V / X: the over-the-shoulder view off the eye just placed, and the rounds aimed at what its crosshair covers.
         if (ThirdPersonView* tp = in.thirdPersonView) {
-            if (gameHasInput && !playerVitals.IsDead()) {
+            if (gameHasInput) {
                 if (InputMap::GetButtonDown("ToggleView")) tp->Toggle();
                 if (InputMap::GetButtonDown("SwapShoulder") && tp->Wanted()) tp->SwapShoulder();
-            }
-            if (npcTest && npcTest->ThirdPersonWanted() >= 0) { // --npc-test tpview
-                tp->SetWanted(npcTest->ThirdPersonWanted() == 1);
-                tp->SetShoulder(npcTest->ThirdPersonSide());
             }
             tp->Update(player.Cam, shoulderPivot, firstPersonPresentation.ProceduralPose().AdsBlend, gameDt, true, playBaseFov);
             firstPersonPresentation.SetAimOverride(tp->HasAimTarget(), tp->AimTarget());
@@ -404,23 +326,12 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                                      haveHolding ? &holdingHand : nullptr);
             firstPersonPresentation.PlaceStowedGuns(world, firstPersonBody, firstPersonBody.SplitPoses());
         }
-        if (weaponLab) weaponLab->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
-        if (npcTest) npcTest->AfterPose(world, firstPersonBody, firstPersonPresentation, player.Cam, gameDt);
         // F10: the animation debug overlay's recorder takes the pose as drawn (nothing while it is off).
         AnimDebug::Session::Get().Capture(world, firstPersonBody, firstPersonPresentation, player, gameDt);
-        AnimDebug::Session::Get().Playback(world, firstPersonBody); // (--npc-test animreplay: the recorded pose, after the capture)
         }
         // This frame's rounds, down the bore from the muzzle: a hole where each struck.
         PROFILE_SCOPE("Player Shots + Impacts");
         for (const FirstPersonPresentation::ShotHit& hit : firstPersonPresentation.TakeShotHits()) {
-            if (npcDirector.Active()) {
-                bool killed = false, head = false, aliveWhenHit = false;
-                if (npcDirector.OnPlayerHit(world, hit.Entity, hit.Point, hit.Origin, hit.Direction,
-                                            firstPersonPresentation.Set().Gameplay, &killed, &head, &aliveWhenHit)) {
-                    if (aliveWhenHit) combatFx.Play(killed ? CombatFx::Cue::HitmarkerKill : CombatFx::Cue::Hitmarker, hit.Point);
-                    continue; // a dummy, not a wall: no hole
-                }
-            }
             combatFx.Impact(world, hit.Entity, glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]));
             worldImpact(hit.Entity, hit.Point, hit.Normal, glm::vec3(hit.Direction[0], hit.Direction[1], hit.Direction[2]), hit.HoleRadius);
         }
@@ -428,57 +339,23 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         for (const FirstPersonPresentation::ShotTrace& t : firstPersonPresentation.TakeShotTraces()) {
             if (t.FirstPellet)
                 combatFx.Shot(world, firstPersonPresentation.Set().Gameplay.Pellets > 1 ? CombatFx::Gun::Shotgun : CombatFx::Gun::Rifle,
-                              t.Origin, t.End, true, false, 0, firstPersonPresentation.MuzzleEffects());
+                              t.Origin, t.End, firstPersonPresentation.MuzzleEffects());
         }
         // The player's muzzle flames (this frame's too) ride the gun as it kicks and turns.
         if (glm::vec3 fpMuzzle, worldMuzzle, bore; combatFx.Active() && firstPersonPresentation.IsActive() &&
                                                    firstPersonPresentation.MuzzleFrames(fpMuzzle, worldMuzzle, bore))
             combatFx.FollowMuzzle(world, fpMuzzle, worldMuzzle, bore);
         // The spent cases out of the port, then every case on the ground moved on.
-        for (const CasingSpawn& spawn : firstPersonPresentation.TakeEjections()) {
-            if (npcTest) npcTest->OnPlayerEjection(spawn.Model);
-            shellCasings.Spawn(world, assets, spawn);
-        }
+        for (const CasingSpawn& spawn : firstPersonPresentation.TakeEjections()) shellCasings.Spawn(world, assets, spawn);
         {
         PROFILE_SCOPE("Shell Casings");
         shellCasings.Update(world, gameDt, player.Cam, player.Cam.Position);
         }
     }
-    // The dummies' late pose (foot IK, the look, the hitboxes on the bones), then what the player's rounds did to them.
-    if (npcDirector.Active()) {
-        PROFILE_SCOPE("Dummies Late");
-        npcDirector.LateUpdate(world, gameDt, playerSnap);
-        PROFILE_SCOPE("Dummy Flesh Hits");
-        // Every round that went into a dummy this frame bleeds.
-        for (const NpcDirector::FleshHit& f : npcDirector.TakeFleshHits()) {
-            BloodFx::Hit h;
-            h.Point = f.Point;
-            h.Direction = f.Direction;
-            h.Entity = f.Entity;
-            h.Part = f.Part;
-            h.Damage = f.Damage;
-            h.Killed = f.Killed;
-            h.Head = f.Head;
-            h.Corpse = f.Corpse;
-            h.Player = f.Entity == kPlayerEntity;
-            h.Pellets = f.Pellets;
-            h.Origin = f.Origin;
-            h.ByPlayer = f.ByPlayer;
-            bloodFx.OnFleshHit(h);
-            // A big headshot kill: the wet crunch over the flesh hit (AE Master's gore takes).
-            if (bloodFx.Config.Enabled && BloodFx::BigHeadshot(h, bloodFx.LastEnergy(), bloodFx.Config.Gore)) {
-                ImpactAudio::Get().Gore(h.Point, 1.0f);
-                ++bigHeadshots;
-            }
-        }
-        if (npcTest) npcTest->After(world, npcDirector, playerVitals, player);
-    } else if (npcTest && npcTest->RunsWithoutSquad()) {
-        npcTest->After(world, npcDirector, playerVitals, player);
-    }
     combatFx.SetListener(player.Cam.Position, player.Cam.Front());
     {
     PROFILE_SCOPE("Combat FX + Foley");
-    combatFx.Update(world, gameDt); // (a no-op until Start: runs with or without a squad)
+    combatFx.Update(world, gameDt); // (a no-op until Start)
     if (playUsesPlayer && combatFx.Active()) {
         FoleyPlayerInput fi;
         fi.Velocity = player.Velocity;
@@ -507,69 +384,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         BloodRenderer::Get().BeginFrame();
         bloodFx.Submit(BloodRenderer::Get());
         bulletHoles.Submit(world); // every hole a clustered decal, following what it's in (after the blood's BeginFrame)
-        if (playUsesPlayer && gameHasInput) sprayCans.PlayerKeys(world, player.Cam.Position, player.Cam.Front(), Shortcuts::TriggeredGlfw("dev.sprayCan"));
-        sprayCans.Update(world, gameDt, player.Cam.Position);
         FxSpriteRenderer::Get().BeginFrame();
         fxSprites.Submit(FxSpriteRenderer::Get());
-        if (npcTest) {
-            npcTestBlood.Loaded = BloodRenderer::Get().Loaded();
-            npcTestBlood.SpraysSpawned = bloodFx.SpraysSpawned();
-            npcTestBlood.ActiveSprays = (int)bloodFx.Sprays().size();
-            npcTestBlood.LastSprayClipped = bloodFx.LastSprayClipped();
-            npcTestBlood.DecalsSpawned = bloodFx.DecalsSpawned();
-            npcTestBlood.PoolsSpawned = bloodFx.PoolsSpawned();
-            npcTestBlood.SplatsSpawned = bloodFx.SplatsSpawned();
-            npcTestBlood.Puffs = bloodFx.PuffsSpawned();
-            npcTestBlood.LastExited = bloodFx.LastExited();
-            npcTestBlood.LastExitFound = bloodFx.LastExitFound();
-            npcTestBlood.BigHeadshots = bigHeadshots;
-            npcTestBlood.Impacts = impactFx.Spawned();
-            npcTestBlood.TexturedHoles = 0;
-            {
-                std::vector<BulletHoleList::Placed>& all = m_PlacedHoles;
-                bulletHoles.Resolve(world, all);
-                for (const auto& hole : all) npcTestBlood.TexturedHoles += hole.Decal >= 0;
-            }
-            npcTestBlood.GearSplats = 0;
-            for (const BloodFx::Splat& s : bloodFx.Splats()) npcTestBlood.GearSplats += s.Group == kPlayerEntity;
-            for (const Profiler::Entry& e : Profiler::GetLastFrameGpu()) {
-                if (e.Name != "Blood Sprays") continue;
-                npcTestBloodGpuSum += e.Milliseconds;
-                ++npcTestBloodGpuFrames;
-                npcTestBlood.GpuMsMax = std::max(npcTestBlood.GpuMsMax, e.Milliseconds);
-            }
-            npcTestBlood.GpuMsAvg = npcTestBloodGpuFrames ? npcTestBloodGpuSum / (float)npcTestBloodGpuFrames : 0.0f;
-        }
-    }
-    if (playUsesPlayer) {
-        playerVitals.Tick(gameDt);
-        if (playerVitals.JustDied()) {
-            firstPersonPresentation.SetEquipped(false);
-            if (PhysicsWorld::IsGrabbing()) PhysicsWorld::ReleaseBody(false, nullptr);
-            gravityGun.Reset();
-        }
-        if (playerVitals.WantsRespawn()) {
-            // Back at the spawn, full health and ammo, weapon drawn, a moment untouchable.
-            const float f[3] = {player.RespawnFeet.x, player.RespawnFeet.y, player.RespawnFeet.z};
-            PhysicsWorld::SetCharacterFootPosition(f);
-            player.Velocity = glm::vec3(0.0f);
-            player.Cam.Position = player.RespawnFeet + glm::vec3(0.0f, player.EyeHeight, 0.0f);
-            if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity))
-                YawPitchFromWorld(world.ComposeWorldTransform(playControllerEntity), player.Cam.Yaw, player.Cam.Pitch);
-            playerVitals.Respawned();
-            firstPersonPresentation.RefillAmmo();
-            firstPersonPresentation.SetEquipped(true);
-        }
-        // Dead: the view sinks to the floor and rolls over, on the camera only (taken off
-        // again at the top of the next frame).
-        if (playerVitals.IsDead()) {
-            const float t = std::clamp(playerVitals.DeadTime() / 0.9f, 0.0f, 1.0f);
-            const float ease = t * t * (3.0f - 2.0f * t);
-            deathCamOffset = glm::vec3(0.0f, -(player.EyeHeight - 0.35f) * ease, 0.0f);
-            deathCamRoll = 32.0f * ease;
-            player.Cam.Position += deathCamOffset;
-            player.Cam.Roll += deathCamRoll;
-        }
     }
 }
 
