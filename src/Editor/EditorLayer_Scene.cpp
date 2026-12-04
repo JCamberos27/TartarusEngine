@@ -1599,7 +1599,7 @@ std::string EditorLayer::ImportDroppedFile(World& world, AssetLibrary& assets, C
                           ProjectPaths::Relativize(ex.Folder) + "'.");
         }
         Log::Info("Imported model '" + name + "'.");
-        return model->MeshCount() == 0 ? "animation" : "model";
+        return "model";
     } else if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp") {
         std::string projectPath = CopyAssetIntoProject(path, "Textures");
         // A normal / data map (by its name: "_Normal", "_Roughness", "_AO", ...) is saved as one

@@ -247,7 +247,7 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
         const float step = dt / std::max(o.OpenTime, 0.01f);
         const float next = o.Target > o.Progress ? std::min(o.Target, o.Progress + step) : std::max(o.Target, o.Progress - step);
         auto& t = view.get<TransformComponent>(e);
-        // Swinging into somebody (the player, a soldier, either way it moves): it stops short, eases back a little the way it
+        // Swinging into somebody (the player, either way it moves): it stops short, eases back a little the way it
         // came, and stays there until it's used again. (Already in someone - spawned there - it carries on, not to trap them.)
         if (SwingsIntoSomebody(world, e, o, t, o.Progress, next) && !InSomebody(world, e, o, t, o.Progress)) {
             const float back = std::clamp(o.Progress + (next > o.Progress ? -kBounceBack : kBounceBack), 0.0f, 1.0f);

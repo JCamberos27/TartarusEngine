@@ -6,7 +6,7 @@
 // Recent use), left to settle, looked at through the Hierarchy and Inspector, then played for a
 // couple of seconds. Nothing is saved: each test ends back on the scratch scene.
 //
-// CI has none of the files project/external_assets.csv lists (Mixamo characters, the sky HDRIs,
+// CI has none of the files project/external_assets.csv lists (the sky HDRIs,
 // the furniture packs...). The loaders mostly downgrade an unfetched external file to the asset
 // scan's warning (AssetDatabase::IsUnfetchedExternal), but a few still log an error naming the
 // file - "Model: async import of '<path>' produced nothing." (AssetLibraryAsync.cpp),
@@ -229,7 +229,7 @@ void RegisterScenesTests() {
             Expect("still the same scene after Stop", [path](Ctx& c) {
                 return X::ScenePath(c.E) == path ? std::string() : "open scene is '" + X::ScenePath(c.E) + "'";
             }),
-            // #15: what the editor does to a scene it just opened (an outfit rebuilding its body) is
+            // #15: what the editor does to a scene it just opened is
             // no "Unrecorded Change" for Play to journal.
             Expect("opening, clicking and playing made no undo step and left it clean", [](Ctx& c) {
                 const std::string steps = SA::EditSteps(c.E);

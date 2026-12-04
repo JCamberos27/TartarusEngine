@@ -261,7 +261,7 @@ void BuildDepthIndirect(const std::vector<DepthCaster>& casters, const InstanceG
         bool slotless = false;
         for (std::uint32_t k = 0; sceneSlots && k < grp.Count && !slotless; ++k)
             slotless = casters[groups.Order[grp.First + k]].Slot >= sceneCount;
-        if (!lead.Ref->InArena() || slotless || lead.Fade != 0.0f) {
+        if (!lead.Ref->InArena() || slotless) {
             for (std::uint32_t k = 0; k < grp.Count; ++k) rest.push_back(groups.Order[grp.First + k]);
             continue;
         }
@@ -341,7 +341,7 @@ const InstanceGroups& GroupCasters(const std::vector<DepthCaster>& casters, bool
         casters.size(),
         [&](std::uint32_t i) -> std::uint64_t {
             const DepthCaster& c = casters[i];
-            if (!instancing || c.Fade != 0.0f) return kNoBatch;
+            if (!instancing) return kNoBatch;
             std::uint64_t seed = (std::uint64_t)(std::uintptr_t)c.Ref->ImportId() * 0x9E3779B97F4A7C15ull;
             seed ^= (std::uint64_t)c.TwoSided | ((std::uint64_t)c.LayerFirst << 8) | ((std::uint64_t)c.Layers << 16);
             return HashSlots(*c.Slots, seed);
@@ -381,7 +381,6 @@ int DrawDepthCastersDirect(Shader& shader, const std::vector<DepthCaster>& caste
     const int instancedLoc = shader.Loc("uInstanced");
     const int baseLoc = shader.Loc("uInstanceBase");
     const int layersLoc = shader.Loc("uInstanceLayers");
-    const int fadeLoc = shader.Loc("uLodFade");
     int instancedNow = -1, firstNow = -1, draws = 0;
     for (std::size_t g = 0; g < groups.Groups.size(); ++g) {
         const auto& grp = groups.Groups[g];
@@ -404,9 +403,7 @@ int DrawDepthCastersDirect(Shader& shader, const std::vector<DepthCaster>& caste
             lead.Ref->DrawDepthOnly(shader, *lead.Slots, (int)grp.Count * lead.Layers);
         } else {
             shader.SetMat4(modelLoc, *lead.Xform);
-            if (lead.Fade != 0.0f) shader.SetFloat(fadeLoc, lead.Fade);
             lead.Ref->DrawDepthOnly(shader, *lead.Slots, lead.Layers);
-            if (lead.Fade != 0.0f) shader.SetFloat(fadeLoc, 0.0f);
         }
         if (lead.TwoSided) glEnable(GL_CULL_FACE);
         ++draws;
@@ -435,7 +432,7 @@ bool DepthCasterCache::Reuse(const std::vector<DepthCaster>& casters, const Epoc
             for (const auto& m : *c.Slots) h = (h ^ (std::uint64_t)(std::uintptr_t)m.get()) * 0x100000001b3ull;
         e.SlotsHash = h;
         e.Slot = c.Slot;
-        e.Run = (c.TwoSided ? 1 : 0) | (c.LayerFirst << 1) | (c.Layers << 8) | ((c.Fade != 0.0f ? 1 : 0) << 20);
+        e.Run = (c.TwoSided ? 1 : 0) | (c.LayerFirst << 1) | (c.Layers << 8);
     }
     const bool same = m_Valid && frame >= m_BuiltFrame && frame - m_BuiltFrame < kMaxAgeFrames && epochs == m_Epochs &&
                       m_Next.size() == m_Key.size() &&

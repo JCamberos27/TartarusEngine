@@ -156,7 +156,6 @@ struct DepthCaster {
     int LayerFirst = 0;     // the sun's single-pass cascades: its first cascade and how many in a row
     int Layers = 1;
     std::uint32_t Slot = ~0u; // VisibleRenderable::Slot: its transform in the GPU scene (GpuScene.h), ~0u = none
-    float Fade = 0.0f;        // RenderableComponent::Dissolve: dithered (uLodFade), drawn on its own
 };
 // Draws the casters through a depth program (ShadowDepth.vert.glsl) whose uLightViewProj (or cascade matrices) the
 // caller set. Copies of a whole model with the same materials, sidedness and cascades draw as one

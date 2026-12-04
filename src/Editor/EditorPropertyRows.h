@@ -1,7 +1,7 @@
 #pragma once
 
 // Labelled property rows for asset inspectors that edit a plain struct and save it on commit
-// (the weapon definition, for one). Every row is "label | widget" with the label in a fixed
+// (the Inspector's reflected components, for one). Every row is "label | widget" with the label in a fixed
 // column; hovering either shows the tooltip. Edits are reported through `Changed` only when they
 // COMMIT (a drag released, a checkbox clicked, a typed value entered), so a caller that saves on
 // Changed writes once per edit, not once per frame of a drag.

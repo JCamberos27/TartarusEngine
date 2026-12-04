@@ -58,14 +58,10 @@ public:
     // GetAsset's pointers re-fetches it when this moves.
     std::uint32_t AssetGeneration() const { return m_AssetGen; }
     DecalTextureArrays& Textures() { return *m_Textures; }
-    // A .decal whose maps were just rewritten (a graffiti bake): re-reads it and re-decodes only its
+    // A .decal whose files were just rewritten (saved in the editor): re-reads it and re-decodes only its
     // textures now, instead of waiting for the hot-reload poll.
-    // Resident: its textures are in and it draws (the Designer keeps its live overlay until then).
     void Refresh(const std::string& path);
-    bool Resident(const std::string& path);
-    // The same for one entity's decal, with its reveal order in place of the aux map while it has one (SetReveal).
-    bool Resident(const std::string& path, uint32_t entity);
-    // The one the renderer uses (main.cpp owns it): the editor reaches it for Refresh / Resident.
+    // The one the renderer uses (main.cpp owns it): the editor reaches it for Refresh.
     // Null before it exists or after it's gone.
     static DecalSystem* Current();
 
@@ -75,18 +71,6 @@ public:
     // includeGhost: also gather the editor's placement ghost (SetGhost), for the editor's own views.
     int Prepare(World& world, const glm::mat4& viewProj, const glm::vec3& cameraPos,
                 float maxDistance, const DecalGrading& grading, bool includeGhost = false);
-    // Per-entity reveal on a DecalComponent (a spray-can piece going on): the aux map replaced by `Aux`
-    // (a reveal order), FLAG_REVEAL with this threshold / band, glow off. Kept until cleared. While it
-    // has one, the piece's own maps are asked for too, so they're in when the reveal is cleared.
-    struct RevealOverride {
-        std::string Aux; // absolute
-        float Threshold = 0.0f, Band = 0.04f;
-    };
-    void SetReveal(uint32_t entity, const RevealOverride& r) { SetReveal(entity, r.Aux, r.Threshold, r.Band); }
-    // The same, updating the one in place (no string copy once its order is set).
-    void SetReveal(uint32_t entity, const std::string& aux, float threshold, float band);
-    void ClearReveal(uint32_t entity) { m_Reveals.erase(entity); }
-    bool HasReveal(uint32_t entity) const { return m_Reveals.count(entity) != 0; }
     // The editor's Place Decal / Decal Brush ghost: one decal, built like a component's, that stays
     // until ClearGhost(). `boxWorld` is the entity's world transform (the box's Size is applied on top).
     void SetGhost(const DecalComponent& d, const glm::mat4& boxWorld);
@@ -127,7 +111,7 @@ public:
     // (SortOrder, entity) -> the sort key, ascending = drawn first; the seed breaks ties after it
     // (the decal's seed). The editor ghost uses entity 0xFFFFFFFF.
     static uint64_t SortKeyFor(int sortOrder, uint32_t entity);
-    // Whether a packed record changes anything: a channel with opacity, a substrate, or a liquid film.
+    // Whether a packed record changes anything: a channel with opacity or a substrate.
     static bool Contributes(const Decals::GpuDecal& g);
 
 private:
@@ -137,8 +121,8 @@ private:
 
     std::unique_ptr<DecalTextureArrays> m_Textures;
     std::unordered_map<std::string, std::unique_ptr<AssetEntry>> m_Assets; // by NormalPath(absolute)
-    // The same entries by the path exactly as callers spell it, so a repeat lookup (the editor ghost each view,
-    // the spray can's Resident checks each frame) builds no strings. Entries are never erased: the pointers stay valid.
+    // The same entries by the path exactly as callers spell it, so a repeat lookup (the editor ghost each view)
+    // builds no strings. Entries are never erased: the pointers stay valid.
     std::unordered_map<std::string, AssetEntry*> m_AssetsByCallerPath;
     std::vector<AssetEntry*> m_AssetList;                                 // hot reload's round robin
     std::size_t m_ReloadCursor = 0;
@@ -156,7 +140,6 @@ private:
     void RefreshStatic(World& world);
     void PackStatic(StaticDecal& s, const DecalTextureArrays::Slot& slot);
 
-    std::unordered_map<uint32_t, RevealOverride> m_Reveals;
     std::unique_ptr<DecalComponent> m_Ghost;
     glm::mat4 m_GhostWorld{1.0f};
     bool m_GhostActive = false;
@@ -167,7 +150,7 @@ private:
     int m_Visible = 0;
     DecalGrading m_Grading;
     std::uint64_t m_LastFrame = ~0ull; // Time::FrameCount() of the frame's bookkeeping
-    void BeginFrame(World& world);
+    void BeginFrame();
 
     // Per view scratch.
     std::vector<VisItem> m_Vis;

@@ -1,5 +1,5 @@
 // Clustered PBR decals (docs/DECALS.md), applied to the surface after its material and Grunge are
-// sampled and before blood and lighting. DecalSystem uploads the visible decals (SSBO 11),
+// sampled and before lighting. DecalSystem uploads the visible decals (SSBO 11),
 // ClusterDecalCull.comp.glsl bins them per froxel (13, 14), and each fragment walks its froxel's
 // list bottom to top, so a higher SortOrder lands on top. Included from ModelFragment.glsl only.
 
@@ -32,7 +32,7 @@ const uint DECAL_CH_ALBEDO = 1u, DECAL_CH_NORMAL = 2u, DECAL_CH_ROUGH = 4u, DECA
            DECAL_CH_EMISSIVE = 32u, DECAL_CH_HEIGHT = 64u, DECAL_CH_PAINT = 128u;
 const uint DECAL_STATIC = 1u, DECAL_DYNAMIC = 2u, DECAL_UV_PAINT = 4u, DECAL_HAS_NORMAL = 8u, DECAL_HAS_SURFACE = 16u,
            DECAL_HAS_AUX = 32u, DECAL_LUMA = 64u, DECAL_INVERT = 128u;
-const uint DECAL_SUB_AUTO = 256u, DECAL_REVEAL = 512u, DECAL_LIQUID = 1024u;
+const uint DECAL_SUB_AUTO = 256u;
 const float DECAL_PAGE = 4096.0; // Decals::PAGE_SIZE
 
 // ---- Substrates (Substrate.h): the PBR material under the paint -----------------------------------
@@ -203,7 +203,6 @@ void ApplyDecals(inout vec3 albedo, inout vec3 N, inout float roughness, inout f
         float cover = (flags & DECAL_LUMA) != 0u ? dot(col.rgb, vec3(0.2126, 0.7152, 0.0722)) : col.a;
         if ((flags & DECAL_LUMA) != 0u) col.rgb = vec3(1.0); // a white-on-black alpha: the tint is the colour
         if ((flags & DECAL_INVERT) != 0u) cover = 1.0 - cover;
-        if ((flags & DECAL_LIQUID) != 0u) cover = min(cover * unpackHalf2x16(h1.x).x, 1.0); // its gain, after filtering
         a *= cover;
         if (a <= 0.001) continue;
 
@@ -212,17 +211,12 @@ void ApplyDecals(inout vec3 albedo, inout vec3 N, inout float roughness, inout f
         a *= 1.0 - fb.x;
         // Faded out: nothing below brings it back (the height blend only re-weights a cover above 0).
         if (a <= 0.0) continue;
-        // The aux map is read only where something uses it: a reveal order or the peel mask (each only
-        // with a threshold / peel set), or the emissive mask.
+        // The aux map is read only where something uses it: the peel mask (with a peel set) or the
+        // emissive mask.
         float aux = -1.0;
         if ((flags & DECAL_HAS_AUX) != 0u && (pb.x > 0.0 || (ch & DECAL_CH_EMISSIVE) != 0u))
             aux = textureGrad(uDecalAux, tc3, gx, gy).r;
         vec2 seed = vec2(r0.w, r1.w) * 0.173;
-        if ((flags & DECAL_REVEAL) != 0u) {
-            // A reveal order in aux (FLAG_REVEAL): (threshold, band) in place of (peel, buff).
-            if (pb.x > 0.0) a *= aux >= 0.0 ? clamp((aux - pb.x) / max(pb.y, 1e-3), 0.0, 1.0) : 0.0;
-            pb = vec2(0.0);
-        }
         if (pb.x > 0.0) {
             float m = (aux >= 0.0 && (ch & DECAL_CH_EMISSIVE) == 0u) ? aux
                     : DecalNoise(boxUV * 6.0 + seed) * 0.65 + DecalNoise(boxUV * 19.0 + seed) * 0.35;
@@ -279,16 +273,7 @@ void ApplyDecals(inout vec3 albedo, inout vec3 N, inout float roughness, inout f
             c = mix(c, mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), vec3(1.0), 0.35), fb.y);
             albedo = mix(albedo, c, a * h01.y);
         }
-        if ((flags & DECAL_LIQUID) != 0u) {
-            // A film fills the surface's relief: the geometric normal, bent by the film's own slope.
-            vec3 tn = (ch & DECAL_CH_NORMAL) != 0u && (flags & DECAL_HAS_NORMAL) != 0u
-                          ? UnpackNormal(vec3(textureGrad(uDecalNormal, tc3, gx, gy).rg, 0.0)) : vec3(0.0, 0.0, 1.0);
-            tn.xy *= h02.x;
-            vec3 T = normalize(r0.xyz), B = normalize(r1.xyz);
-            vec3 g = dot(geoN, Z) > 0.0 ? geoN : Z;
-            vec3 Tg = normalize(T - g * dot(T, g)), Bg = cross(g, Tg) * sign(dot(cross(g, Tg), B));
-            N = normalize(mix(N, normalize(Tg * tn.x + Bg * tn.y + g * max(tn.z, 0.2)), a));
-        } else if ((ch & DECAL_CH_NORMAL) != 0u && (flags & DECAL_HAS_NORMAL) != 0u) {
+        if ((ch & DECAL_CH_NORMAL) != 0u && (flags & DECAL_HAS_NORMAL) != 0u) {
             // Whiteout blend in the box's own frame (x along u, y up the image, z out of the surface).
             vec3 tn = UnpackNormal(vec3(textureGrad(uDecalNormal, tc3, gx, gy).rg, 0.0));
             if ((ch & DECAL_CH_PAINT) != 0u) tn.xy *= 1.0 + relief.x * 2.0;

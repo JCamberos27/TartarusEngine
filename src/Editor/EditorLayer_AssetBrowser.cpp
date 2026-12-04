@@ -1342,7 +1342,7 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
 std::string EditorLayer::NewAssetFolder(const std::string& fallback) const {
     const std::string& f = m_CurrentAssetFolder;
     // The virtual folders listing special directories are not places to create assets in.
-    if (f.empty() || f == "Scenes" || f == "Shaders" || f == "Animation" ||
+    if (f.empty() || f == "Scenes" || f == "Shaders" ||
         f.find("..") != std::string::npos || f.find(':') != std::string::npos)
         return fallback;
     std::string lower = f;
@@ -1707,20 +1707,6 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
                 c.unfetched = f.Unfetched;
                 cells.push_back(std::move(c));
             }
-        }
-    }
-
-    // Animation assets use their real project folders, like prefabs and scripts.
-    // Retire the old all-project shortcut when it has no authored folder behind it.
-    // DeleteFolder only changes the browser folder list; it does not delete files.
-    // The folder list first: the disk is only asked while there is a shortcut to retire.
-    std::error_code animationFolderEc;
-    const auto& browserFolders = assets.Folders();
-    if (std::find(browserFolders.begin(), browserFolders.end(), "Animation") != browserFolders.end() &&
-        !std::filesystem::is_directory(ProjectPaths::Resolve("Animation"), animationFolderEc)) {
-        if (assets.CanDeleteFolder("Animation")) {
-            assets.DeleteFolder("Animation");
-            if (m_CurrentAssetFolder == "Animation") NavigateAssetFolder("assets");
         }
     }
 
@@ -2137,7 +2123,7 @@ void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, co
             ImGui::EndDragDropSource();
         }
         if (!AssetLibraryView::IsLibraryFolder(cell.key) && ImGui::BeginDragDropTarget()) {
-            // Every asset kind the browser files by AssetFolder (#184: materials too; controllers, weapon
+            // Every asset kind the browser files by AssetFolder (#184: materials too;
             // definitions, scripts and decals are files, filed the same way).
             for (const char* type : {"ASSET_MODEL_PATH", "ASSET_TEXTURE_PATH", "ASSET_PREFAB_PATH",
                                      "ASSET_MATERIAL_PATH", "ASSET_FILE_PATH", "ASSET_DECAL_PATH"})

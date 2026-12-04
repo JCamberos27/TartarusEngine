@@ -97,7 +97,7 @@ set(TARTARUS_EDITOR_MODULE_SOURCES
 list(REMOVE_ITEM ENGINE_SOURCES ${TARTARUS_EDITOR_MODULE_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/Editor/ImGuiTestHooks.cpp) # built with ImGui itself (tartarus_imgui_core)
 
-# Rebuild & Restart rebuilds the editor module from these sources (GameModuleBuild.cpp reads
+# Rebuild & Restart rebuilds the editor module from these sources (EditorModuleBuild.cpp reads
 # this list), so the list lives here once instead of being copied into the editor.
 set(_tartarus_module_manifest "")
 foreach(_src IN LISTS TARTARUS_EDITOR_MODULE_SOURCES)
@@ -207,7 +207,7 @@ add_dependencies(TartarusEngine TartarusEditor)
 # active config.
 target_compile_definitions(TartarusEngine PRIVATE
   TARTARUS_EDITOR_MODULE_FILENAME="$<TARGET_FILE_NAME:TartarusEditor>"
-  # Rebuild & Restart rebuilds the reloadable editor module in place (GameModuleBuild.cpp). A packaged
+  # Rebuild & Restart rebuilds the reloadable editor module in place (EditorModuleBuild.cpp). A packaged
   # player has no source tree here and simply reports the rebuild as unavailable.
   TARTARUS_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   TARTARUS_BINARY_DIR="${CMAKE_BINARY_DIR}"

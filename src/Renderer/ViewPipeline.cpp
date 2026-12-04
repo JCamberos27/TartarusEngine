@@ -347,7 +347,7 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
     {
         const bool showShapes = EditorSettings::Get().ShowColliders;
         const bool showDebug  = EditorSettings::Get().PhysicsDebugDrawFlags != 0u;
-        if ((showShapes || showDebug) && !editor.OverlaysHidden() && !editor.CleanShots() && !in.harnessCleanViews) {
+        if ((showShapes || showDebug) && !editor.OverlaysHidden() && !editor.CleanShots()) {
             overlayDrawn = true;
             PROFILE_SCOPE("Collider Overlay");
             PROFILE_GPU_SCOPE("Collider Overlay");
@@ -381,7 +381,7 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
     // them out of bloom. The grid quad sits at a constant depth and
     // never occluded against the scene, so no depth test is lost by drawing here.
     sceneFramebuffer.Bind();
-    if (editor.ShowGrid() && !editor.OverlaysHidden() && !in.harnessCleanViews) { // (no grid lines through a test's shots)
+    if (editor.ShowGrid() && !editor.OverlaysHidden()) {
         PROFILE_GPU_SCOPE("Grid");
         const GLboolean gridHadDepthTest = glIsEnabled(GL_DEPTH_TEST);
         glDisable(GL_DEPTH_TEST);
@@ -444,7 +444,6 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
         DrawDebugLines(in, world, view, proj, EditorSettings::Get().ShowColliders, nullptr);
         glDepthMask(GL_TRUE);
     }
-    if (in.worldExtras) in.worldExtras(view, proj, eye);
 
     gameHdr.ResolveTo();
     {

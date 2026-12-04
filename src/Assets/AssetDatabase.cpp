@@ -107,8 +107,6 @@ const std::unordered_map<std::string, std::string>& KnownExtensions() {
         {".glsl",  "shadersource"}, {".vert", "shadersource"}, {".frag", "shadersource"},
         {".comp",  "shadersource"},
         // #132 / #175 - gameplay scripts are referenced from scenes too.
-        {".recoil", "recoil"},
-        {".camerashake", "camerashake"},
         {".tescript", "script"},
         {".physicmaterial", "physicmaterial"}, // #170
         {".preset", "preset"},                 // #178 - saved component settings
@@ -194,7 +192,7 @@ bool WriteMetaFile(const std::string& metaPath, AssetGuid guid, const std::strin
 //
 // Memoised for absolute inputs: std::filesystem::absolute is a system call on Windows (~1.6 us),
 // and AssetLibrary's any-spelling cache lookups key every entry on a miss - with a few hundred
-// assets loaded, one outfit change made tens of thousands of these calls (a ~100 ms hitch). An
+// assets loaded, one model swap made tens of thousands of these calls (a ~100 ms hitch). An
 // absolute path's key never changes; a relative one depends on the working directory, so it isn't
 // memoised.
 std::string Key(const std::string& path) {

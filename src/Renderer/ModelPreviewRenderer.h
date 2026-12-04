@@ -27,7 +27,7 @@ public:
     // model's material remap, so the preview matches what placing it gives.
     // `shading`: Lit (the PBR path), Unlit (flat albedo), or Wireframe (lit, with the triangle edges drawn
     // over it). `studio`: the key light follows the camera, with a fill and a rim light, so whichever side
-    // is turned toward you is lit (the Character Outfit editor's spinnable item preview).
+    // is turned toward you is lit (a spinnable item preview).
     enum class Shading { Lit, Unlit, Wireframe };
     unsigned int Render(Model& model, float yaw, float pitch, float distance, int previewW, int previewH,
                         const std::vector<std::shared_ptr<MaterialAsset>>& slots = {}, Shading shading = Shading::Lit,

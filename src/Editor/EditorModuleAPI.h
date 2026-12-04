@@ -118,7 +118,7 @@
 //        stable OrderComponent value ("entity #12"), because raw entt ids are recycled on every
 //        undo/redo, Play->Stop and scene reload, so an old Console link selected the wrong one.
 //   32 - #172 / #187: OnLoad(state, size) -> bool and SaveState, the reload contract shared with
-//        the game module (Core/HotReloadSwap.h): a build whose OnLoad fails is rolled back to the
+//        Core/HotReloadSwap.h: a build whose OnLoad fails is rolled back to the
 //        previous one, and module-held UI state can be carried across a reload.
 //   33 - #184: Help menu actions - OpenAbout, OpenDocumentation, OpenLogFolder, ReportBug.
 //   34 - #146: LogGetEntryContext, the structured entity / asset link of a log entry.
@@ -523,7 +523,7 @@ struct EditorModuleHostAPI {
 
 struct EditorModuleAPI {
     std::uint32_t Version = kEditorModuleAPIVersion;
-    // Reload contract (#172/#187, shared with the game module; see Core/HotReloadSwap.h): the
+    // Reload contract (#172/#187; see Core/HotReloadSwap.h): the
     // host validates a rebuilt DLL, asks the OLD module to SaveState, calls its OnUnload and frees
     // it, and only then calls the NEW module's OnLoad with that state. The two never overlap.
     //   OnLoad: `state` is whatever the previous module's SaveState wrote (nullptr/0 on the first

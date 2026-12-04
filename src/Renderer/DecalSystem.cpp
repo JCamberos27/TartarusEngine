@@ -335,10 +335,6 @@ struct DecalSystem::StaticDecal {
     std::uint32_t SlotFlags = 0;
     std::uint64_t GradingGen = 0;
     Decals::GpuDecal Gpu{};
-    // A reveal (SetReveal): its maps, the aux swapped for the order.
-    bool RevealValid = false;
-    std::string RevealAux;
-    DecalTextureArrays::Source RevealSrc;
     std::uint64_t DrawnAt = 0; // the Prepare it last drew in (DecalPerf dropouts)
 };
 
@@ -551,35 +547,12 @@ void DecalSystem::Refresh(const std::string& path) {
     Reload(*a);
 }
 
-bool DecalSystem::Resident(const std::string& path) {
-    const AssetEntry* a = Asset(path);
-    return a->Asset && !a->Asset->Missing && m_Textures->Resident(a->Src);
-}
-
-bool DecalSystem::Resident(const std::string& path, uint32_t entity) {
-    const auto reveal = m_Reveals.find(entity);
-    if (reveal == m_Reveals.end()) return Resident(path);
-    const AssetEntry* a = Asset(path);
-    if (!a->Asset || a->Asset->Missing || reveal->second.Aux.empty()) return false;
-    DecalTextureArrays::Source src = a->Src;
-    src.Aux = reveal->second.Aux; // as Prepare asks for it while the piece goes on
-    src.Key = 0;
-    return m_Textures->Resident(src);
-}
-
-void DecalSystem::SetReveal(uint32_t entity, const std::string& aux, float threshold, float band) {
-    RevealOverride& r = m_Reveals[entity];
-    if (r.Aux != aux) r.Aux = aux;
-    r.Threshold = threshold;
-    r.Band = band;
-}
-
 uint64_t DecalSystem::SortKeyFor(int sortOrder, uint32_t entity) { return PackSortKey(sortOrder, entity); }
 
 bool DecalSystem::Contributes(const Decals::GpuDecal& g) {
     using namespace Decals;
     const uint32_t ch = (g.Ids.x >> 16) & (CH_ALBEDO | CH_NORMAL | CH_ROUGHNESS | CH_METAL | CH_AO | CH_EMISSIVE);
-    return ch != 0 || (g.Ids.x >> SUBSTRATE_SHIFT) != 0 || (g.Ids.z & (FLAG_SUBSTRATE_AUTO | FLAG_LIQUID)) != 0;
+    return ch != 0 || (g.Ids.x >> SUBSTRATE_SHIFT) != 0 || (g.Ids.z & FLAG_SUBSTRATE_AUTO) != 0;
 }
 
 void DecalSystem::SetGhost(const DecalComponent& d, const glm::mat4& boxWorld) {
@@ -615,7 +588,7 @@ int DecalSystem::FrameFor(int seed, int frames) {
 
 // ---- the frame ------------------------------------------------------------------------------------
 
-void DecalSystem::BeginFrame(World& world) {
+void DecalSystem::BeginFrame() {
     m_Textures->SetBudgetMB(ProjectSettings::Quality().DecalTextureBudgetMB);
     // Hot reload (editor and development builds): an edited .decal is re-read, and only its maps
     // re-decoded, within about a second. Each frame stats its share of the cached files, round robin.
@@ -637,9 +610,6 @@ void DecalSystem::BeginFrame(World& world) {
     // otherwise pop off and back on as the view turns away and the decals' textures make room.
     for (uint32_t i = 0; i < (uint32_t)m_Subs.size(); ++i)
         if (m_FrameNo - m_Subs[i].Used < 600) RefreshSubstrate(i);
-    auto& reg = world.Registry;
-    for (auto it = m_Reveals.begin(); it != m_Reveals.end();) // a reveal whose entity is gone (Play stopped)
-        it = reg.valid((entt::entity)it->first) ? std::next(it) : m_Reveals.erase(it);
 }
 
 void DecalSystem::RefreshStatic(World& world) {
@@ -671,7 +641,6 @@ void DecalSystem::RefreshStatic(World& world) {
         s.World = boxWorld;
         s.AssetGen = m_AssetGen;
         s.Packed = false;
-        s.RevealValid = false;
         s.Sub = {};
         s.HasSub = s.SubAuto = false;
         s.Asset = nullptr;
@@ -758,7 +727,7 @@ int DecalSystem::Prepare(World& world, const glm::mat4& viewProj, const glm::vec
     const std::uint64_t frame = Time::FrameCount();
     if (frame != m_LastFrame) {
         m_LastFrame = frame;
-        BeginFrame(world);
+        BeginFrame();
         RefreshStatic(world);
     } else if (&world != m_StaticWorld) {
         RefreshStatic(world);
@@ -788,7 +757,6 @@ int DecalSystem::Prepare(World& world, const glm::mat4& viewProj, const glm::vec
     };
 
     // The components, in their (cached) draw order.
-    const bool anyReveal = !m_Reveals.empty();
     Decals::GpuDecal g;
     for (StaticDecal* sp : m_StaticSorted) {
         StaticDecal& s = *sp;
@@ -796,52 +764,22 @@ int DecalSystem::Prepare(World& world, const glm::mat4& viewProj, const glm::vec
         if (d < 0.0f) continue;
         const float fade = fadeAt(d);
         const DecalAsset& asset = *s.Asset->Asset;
-        const auto reveal = anyReveal ? m_Reveals.find(s.Entity) : m_Reveals.end();
-        if (reveal == m_Reveals.end()) {
-            // Only resident textures draw; the rest decode in the background and show up a frame or so later.
-            const DecalTextureArrays::Slot* slot = m_Textures->Request(s.Asset->Src.Key, s.Asset->Src);
-            if (!slot) {
-                dropout(s.DrawnAt);
-                continue;
-            }
-            if (!s.Packed || s.GradingGen != m_GradingGen || s.Slot != slot || s.SlotAlloc.Layer != slot->Alloc.Layer ||
-                s.SlotAlloc.X != slot->Alloc.X || s.SlotAlloc.Y != slot->Alloc.Y || s.SlotAlloc.Size != slot->Alloc.Size ||
-                s.SlotRect != slot->Rect || s.SlotLod != slot->MaxLod || s.SlotFlags != slot->TexFlags)
-                PackStatic(s, *slot);
-            if (fade < 1.0f) { // in the distance fade's band: packed again at this opacity
-                PackDecal(asset, s.Comp, *slot, m_Grading, fade, s.Frame, g);
-                for (int r = 0; r < 3; ++r) g.WorldToBox[r] = s.WorldToBox[r];
-                if (s.SubAuto) g.Ids.z |= Decals::FLAG_SUBSTRATE_AUTO;
-            } else {
-                g = s.Gpu;
-            }
-        } else {
-            // A piece going on (SetReveal): its reveal order in place of the aux map. Its own maps are asked
-            // for too, so they're resident by the time the reveal is cleared (it doesn't blink out then).
-            const RevealOverride& rv = reveal->second;
-            if (!s.RevealValid || s.RevealAux != rv.Aux) {
-                s.RevealSrc = s.Asset->Src;
-                s.RevealSrc.Aux = rv.Aux;
-                s.RevealSrc.Seal();
-                s.RevealAux = rv.Aux;
-                s.RevealValid = true;
-            }
-            m_Textures->Request(s.Asset->Src.Key, s.Asset->Src);
-            const DecalTextureArrays::Slot* slot = m_Textures->Request(s.RevealSrc.Key, s.RevealSrc);
-            if (!slot) {
-                dropout(s.DrawnAt);
-                continue;
-            }
+        // Only resident textures draw; the rest decode in the background and show up a frame or so later.
+        const DecalTextureArrays::Slot* slot = m_Textures->Request(s.Asset->Src.Key, s.Asset->Src);
+        if (!slot) {
+            dropout(s.DrawnAt);
+            continue;
+        }
+        if (!s.Packed || s.GradingGen != m_GradingGen || s.Slot != slot || s.SlotAlloc.Layer != slot->Alloc.Layer ||
+            s.SlotAlloc.X != slot->Alloc.X || s.SlotAlloc.Y != slot->Alloc.Y || s.SlotAlloc.Size != slot->Alloc.Size ||
+            s.SlotRect != slot->Rect || s.SlotLod != slot->MaxLod || s.SlotFlags != slot->TexFlags)
+            PackStatic(s, *slot);
+        if (fade < 1.0f) { // in the distance fade's band: packed again at this opacity
             PackDecal(asset, s.Comp, *slot, m_Grading, fade, s.Frame, g);
             for (int r = 0; r < 3; ++r) g.WorldToBox[r] = s.WorldToBox[r];
-            if (!(slot->TexFlags & Decals::FLAG_HAS_AUX_TEX)) { // the order didn't decode: nothing shows yet
-                dropout(s.DrawnAt);
-                continue;
-            }
-            g.Ids.x &= ~((uint32_t)Decals::CH_EMISSIVE << 16); // the aux is the order now, not the glow mask
-            g.Ids.z |= Decals::FLAG_REVEAL;
-            g.H2.w = Half2(std::max(rv.Threshold, 0.0f), std::max(rv.Band, 1e-3f));
             if (s.SubAuto) g.Ids.z |= Decals::FLAG_SUBSTRATE_AUTO;
+        } else {
+            g = s.Gpu;
         }
         const uint32_t sub = s.HasSub ? TouchSubstrate(s.Sub, s.SubDesc) : 0;
         g.Ids.x |= sub << Decals::SUBSTRATE_SHIFT;

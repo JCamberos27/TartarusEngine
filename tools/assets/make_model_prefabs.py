@@ -1,6 +1,6 @@
 """One .prefab (and .meta) next to every library model, so the models appear in the asset browser as droppable prefabs.
 
-For each .fbx/.obj/.glb/.gltf under project/assets/{Furniture,Architecture,Props,Environments/Apartment} (Characters is
+For each .fbx/.obj/.glb/.gltf under project/assets/{Architecture,Props,Environments/Apartment} (Characters is
 never touched) this writes <stem>.prefab beside the model: one model entity pointing at the model's guid, plus a collider.
 Materials are not written: the model's own .meta materialRemap (import_model_library.py) already binds them, so the
 prefab instance gets the same ones.
@@ -18,7 +18,7 @@ import os
 
 from import_model_library import write_json, write_meta
 
-ROOTS = ['Furniture', 'Architecture', 'Props', 'Environments/Apartment']
+ROOTS = ['Architecture', 'Props', 'Environments/Apartment']
 MODEL_EXT = ('.fbx', '.obj', '.glb', '.gltf')
 
 

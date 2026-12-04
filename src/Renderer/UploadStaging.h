@@ -9,7 +9,7 @@
 
 // Background asset uploads without the main-thread memcpy (AssetLibrary::PumpAsync). A big texture or mesh used to go
 // up in one glTextureSubImage2D / glNamedBufferStorage from client memory: the driver copies the whole thing before
-// the call returns, 4-9 ms for a 4K map or a dense skinned mesh, and Play's first seconds on the night scenes hitched.
+// the call returns, 4-9 ms for a 4K map or a dense mesh, and Play's first seconds on the night scenes hitched.
 //
 // Now the bytes are copied on a worker thread into a persistently mapped staging ring (one GL buffer, write-only,
 // coherent), and the main thread only issues the GL copy out of it (a pixel-unpack upload or glCopyNamedBufferSubData),

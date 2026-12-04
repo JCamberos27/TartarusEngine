@@ -40,7 +40,7 @@ bool PropertyRows::Commit(bool committed) {
 }
 
 void PropertyRows::Label(const char* label, const char* tip) {
-    // The Inspector's one label column (EditorTheme::PropertyLabelWidth), so the weapon / outfit
+    // The Inspector's one label column (EditorTheme::PropertyLabelWidth), so the
     // editors line up with every other component.
     const float x = ImGui::GetCursorPosX();
     const float w = EditorTheme::PropertyLabelWidth();

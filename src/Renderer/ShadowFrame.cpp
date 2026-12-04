@@ -439,7 +439,6 @@ void ShadowFrame::FillSunCaster(World&, const VisibleRenderable& v, SunCaster& s
     // The bounds the main pass culls with.
     sc.bounded = v.Bounded;
     sc.bounds = AABB{v.WorldMin, v.WorldMax};
-    sc.fade = r.Dissolve;
 }
 
 // G4-d: the held far layers a caster that moved since its last gather reaches (CasterReachesSlice, what
@@ -661,7 +660,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
                 if (!(mask & (1u << c))) { ++c; continue; }
                 int end = c;
                 while (end + 1 < cascadeCount && (mask & (1u << (end + 1)))) ++end;
-                m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot, sc.fade});
+                m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot});
                 c = end + 1;
             }
         }
@@ -701,7 +700,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
             m_Draws.clear();
             for (const SunCaster& sc : m_SunCasters)
                 if (castsInto(sc, c, cascadeFrustum))
-                    m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, 0, 1, sc.slot, sc.fade});
+                    m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, 0, 1, sc.slot});
             DrawDepthCasters(shadowShader, m_Draws, -1, m_SceneWorld);
         }
     }
@@ -1023,7 +1022,6 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         lc.slot = v.Slot;
         lc.id = static_cast<std::uint32_t>(entity);
         lc.twoSided = r.CastShadows == RenderableComponent::ShadowCasting::TwoSided;
-        lc.fade = r.Dissolve;
         // First seen counts as settled (unsigned wrap keeps that true on early frames).
         auto [motion, first] = m_CasterMotion.try_emplace(lc.id, CasterMotion{lc.xform, now - kMovingFrames - kSettleFrames, now});
         // A record not touched for a while belongs to a gone entity: a recycled id starts fresh, not with its history.
@@ -1037,11 +1035,6 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         lc.bounded = v.Bounded; // like the main pass
         lc.bounds = AABB{v.WorldMin, v.WorldMax};
         lc.hash = LocalCasterHash(lc.id, lc.model, *lc.materials, lc.xform, lc.twoSided);
-        if (lc.fade != 0.0f) { // a dissolve under way redraws a held local shadow each step (its place may not move)
-            std::uint32_t bits;
-            std::memcpy(&bits, &lc.fade, sizeof bits);
-            lc.hash = HashWord(lc.hash, bits);
-        }
     }
     // Drop the records of casters gone for a while so the map doesn't grow across scene loads.
     if ((now & 255) == 0)
@@ -1103,7 +1096,7 @@ void ShadowFrame::DrawLocalCasters(Shader& shader, bool animatedOnes, const Frus
         const LocalCaster* c = m_Visible[vi];
         if ((m_VisibleDynamic[vi] != 0) != animatedOnes) continue;
         if (clip && c->bounded && !clip->Intersects(c->bounds)) continue;
-        m_Draws.push_back({c->model, c->materials, &c->xform, c->twoSided, 0, 1, c->slot, c->fade});
+        m_Draws.push_back({c->model, c->materials, &c->xform, c->twoSided, 0, 1, c->slot});
     }
     m_Stats.CasterDraws += (int)m_Draws.size();
     if (m_CountingStatic) m_Stats.StaticCasterDraws += (int)m_Draws.size();
@@ -1187,7 +1180,7 @@ bool ShadowFrame::RenderSpot(const ShadowFrameInputs& in, const LocalPassLocs& l
         return true; // drawn whole
     }
     // Static casters into the cache only when they changed; then the live layer is that depth plus this frame's
-    // animated casters (an NPC standing in the spot used to redraw the whole arena into it every frame).
+    // moving casters (one standing in the spot used to redraw the whole arena into it every frame).
     if (staticChanged) {
         ++m_Stats.SpotStaticRedraws;
         spotShadowMap.BeginStatic(s);
@@ -1261,7 +1254,7 @@ void ShadowFrame::RenderPoints(const ShadowFrameInputs& in) {
         sig = HashBytes(sig, &reach, sizeof reach);
         // Animated or recently moved casters are drawn over each face's cached static depth; the rest make the static
         // signature (as the spot maps do). A face redraws only when the static casters changed or a moving one is in it
-        // (or was, last frame): an NPC walking past a lamp used to redraw all six faces of every cube in reach.
+        // (or was, last frame): a body moving past a lamp used to redraw all six faces of every cube in reach.
         bool busy = false, drawn = false, anyFaceDynamic = false;
         CollectLocalCasters(nullptr, &range, s + 2, frame, sig, busy);
         const bool staticChanged = sig != m_PointShadowSig[s];

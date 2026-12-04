@@ -240,7 +240,7 @@ jobs:
       # What the smoke and editor jobs run: the exe, the engine's DLLs (TartarusEditor, PhysX) and
       # the assets staged next to the exe by the POST_BUILD steps. NOT the pdb/lib/exp files (build-time only).
       # project/ comes from the test jobs' own checkout (ProjectPaths walks up from the exe to find it). The
-      # hot-reload test's real module rebuild needs the CMake build tree, which is not shipped: GameModuleBuild::Available()
+      # hot-reload test's real module rebuild needs the CMake build tree, which is not shipped: EditorModuleBuild::Available()
       # is false in the test jobs and that test skips its rebuild (it ran in the old single job).
       - name: Upload the Release runtime for the test jobs
         uses: actions/upload-artifact@v4
@@ -298,11 +298,10 @@ jobs:
           $missing = $required | Where-Object { -not (Test-Path (Join-Path $root $_)) }
           if ($missing) { throw "package is missing: $($missing -join ', ')" }
 
-          # Mixamo's licence does not allow redistributing the character FBX files, and the sky
-          # HDRIs are too large to ship. Neither exists on a runner, so this asserts the install
-          # rules stay an allow-list - on a developer machine, where both DO exist, an
+          # The sky HDRIs are too large to ship. They don't exist on a runner, so this asserts the
+          # install rules stay an allow-list - on a developer machine, where they DO exist, an
           # exclude-list edited wrongly would quietly put them in the ZIP.
-          foreach ($banned in @("project\assets\characters", "project\assets\sky")) {
+          foreach ($banned in @("project\assets\sky")) {
             if (Test-Path (Join-Path $root $banned)) { throw "package must not contain $banned" }
           }
 
