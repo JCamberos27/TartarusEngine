@@ -110,7 +110,7 @@ bool KnifeFxLibrary::Load(const FileData* prefetched) {
         }
     }
     if (m_Entries.empty()) {
-        Log::Warn("KnifeFx: no Knife texture libraries in assets/Effects/Knife (convert the extracted Knife packs with --import-knife <dir>)");
+        Log::Warn("KnifeFx: no Knife texture libraries in assets/Effects/Knife");
         return false;
     }
     m_Loaded = true;

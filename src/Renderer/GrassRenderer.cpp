@@ -374,7 +374,6 @@ void GrassRenderer::DrawDepth(const glm::mat4& view, const glm::mat4& proj) {
     Shader& prog = *m_Draw;
     prog.Bind();
     prog.SetInt("uDepthOnly", 1);
-    prog.SetInt("uTaaVelocity", 0);
     Draw(prog, view, proj);
 }
 
@@ -384,7 +383,6 @@ void GrassRenderer::DrawShadow(const glm::mat4& lightViewProj, int nearSegments)
     Shader& prog = *m_Draw;
     prog.Bind();
     prog.SetInt("uDepthOnly", 1);
-    prog.SetInt("uTaaVelocity", 0);
     // The near command's vertex count to the coarser strip (the next Cull resets it).
     const std::uint32_t verts = (std::uint32_t)(2 * nearSegments + 1);
     glNamedBufferSubData(m_CmdBuf, 0, (GLsizeiptr)sizeof(verts), &verts);

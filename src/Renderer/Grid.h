@@ -5,7 +5,7 @@
 class Shader;
 
 // The grid's colours, passed in by the editor so the Renderer stays free of Editor headers. The
-// defaults are the Enhancers palette's red / green / blue (EditorTheme::AxisX/Y/Z) and a calm grey.
+// defaults are the editor theme's red / green / blue (EditorTheme::AxisX/Y/Z) and a calm grey.
 struct GridColors {
     // Display (sRGB) colours: the grid draws into the tonemapped LDR image, not the HDR scene.
     glm::vec3 AxisX = glm::vec3(0xFF, 0x5F, 0x57) / 255.0f;

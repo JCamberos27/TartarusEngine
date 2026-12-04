@@ -7,7 +7,7 @@
 //             Cloudscapes of Horizon: Zero Dawn", 2015).
 //   uMode 1 - detail, 32^3 RGBA8: Worley fBm at three frequencies, for the wispy edge erosion.
 //   uMode 2 - weather map, 2048^2 RGBA8: R = coverage field (where clouds form), G = cloud-type
-//             variation, B = streaky cirrus field, A = fine cirrus detail.
+//             variation, B = a streaky field (unused), A = fine detail (the layer's base height jitter).
 //
 // Everything tiles, so the textures can repeat across the sky without seams.
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
@@ -104,7 +104,7 @@ void main() {
         float cells = WorleyFbm(p, 6.0);
         float coverage = smoothstep(0.34, 0.66, 0.8 * perlin + 0.2 * cells);
         float type = clamp(PerlinFbm(p + vec3(0.21, 0.63, 0.0), 2.0, 3) * 0.75 + 0.5, 0.0, 1.0);
-        // Cirrus: stretched along X (the shader rotates it to the wind) for streaks.
+        // Stretched along X for streaks (B: nothing reads it since the cirrus layer left; kept so A stays the same).
         vec3 ps = vec3(p.x, p.y * 1.0, 0.71);
         float streak = PerlinFbm(vec3(ps.x * 1.0, ps.y * 4.0, ps.z), 4.0, 5) * 0.5 + 0.5;
         float fine = PerlinFbm(p + vec3(0.5, 0.1, 0.3), 16.0, 4) * 0.5 + 0.5;

@@ -61,23 +61,14 @@ struct Material {
     std::shared_ptr<Texture> AOMap;
     std::shared_ptr<Texture> EmissiveMap;
 
-    // PR10: Clear Coat + Anisotropy
-    float ClearCoat           = 0.0f;   // layer strength [0,1]; 0 = disabled
-    float ClearCoatRoughness  = 0.5f;
+    // PR10: Anisotropy
     float Anisotropy          = 0.0f;   // [-1,1]; 0 = isotropic
     float AnisotropyRotation  = 0.0f;   // [0,1] maps to [0°,360°] in tangent plane
-    std::shared_ptr<Texture> ClearCoatMap; // optional mask (.r channel)
 
-    // PR11: Sheen/cloth + Subsurface translucency
-    glm::vec3 Sheen{0.0f};             // tint color; zero = sheen disabled
-    float SheenRoughness      = 0.5f;
+    // PR11: Subsurface translucency
     glm::vec3 SubsurfaceColor{1.0f, 0.8f, 0.6f}; // transmitted tint
     float Thickness           = 0.5f;  // surface thickness [0,1]
     std::shared_ptr<Texture> ThicknessMap; // optional per-texel thickness (.r)
-
-    // PR12: Transmission + refraction
-    float TransmissionStrength = 0.0f; // [0,1]; 0 = opaque
-    float IOR                  = 1.5f; // index of refraction (glass=1.5, water=1.33)
 
     // #354: the ShaderAsset variant selector turns a lobe's `#ifdef` on when its authored
     // strength is nonzero. Subsurface and reflection probes have no natural "off" value
@@ -113,7 +104,6 @@ struct Material {
     float GrungeStrength = 0.0f;          // 0 = off
     float GrungeScale    = 0.5f;          // tiles per metre
     bool  ReceiveDecals  = true;          // clustered decals project onto this surface
-    bool  NoWetness      = false;         // _NoWetness: World rain wetness / puddles skip it (interiors)
     // Foliage (docs: FoliageWind.glsl). Opt-in; off = the vertex and fragment shaders behave exactly as before.
     // Vertex wind, in three layers (FoliageWind.glsl): the whole plant leans with the scene's gusts on a height mask
     // (the mesh's local Y over WindHeight, or the vertex colour's red when UseVertexColor is on), its branches bob,
@@ -130,27 +120,6 @@ struct Material {
     // paint is gone it shows instead (colour, normal, roughness, AO), and peeling-paint decals on Auto
     // reveal it too. Its maps live in the decal texture arrays (uMaterialSubstrate), not on units.
     SubstrateDesc Substrate;
-
-    // Shell fur (FurRenderer): after the surface itself, copies of it pushed out along the (skinned) normal, each
-    // alpha-tested against per-strand cells so the stack reads as hair. Only the opaque camera pass draws them:
-    // they cast no shadows (the surface does) and skip the SSAO pre-pass. Not part of Hash(): the surface's own
-    // BindMaterial reads none of it, and FurRenderer binds its own uniforms.
-    struct FurDesc {
-        bool  Enabled = false;
-        float Length  = 0.015f;            // metres from the skin to the longest tips (white in the mask)
-        float Density = 220.0f;            // strand cells per UV unit, across the 0-1 square
-        int   Shells  = 16;                // the most shells drawn, up close; fewer with distance, none far away
-        float Gravity = 0.3f;              // droop at the tips, as a share of Length
-        glm::vec3 Tint{1.0f};              // x the albedo map
-        float Rim     = 0.35f;             // back-lit sheen along the silhouette
-        std::shared_ptr<Texture> Mask;     // R: where it grows and how long; none = everywhere, full length
-        bool operator==(const FurDesc& o) const {
-            return Enabled == o.Enabled && Length == o.Length && Density == o.Density && Shells == o.Shells &&
-                   Gravity == o.Gravity && Tint == o.Tint && Rim == o.Rim && Mask == o.Mask;
-        }
-    };
-    FurDesc Fur;
-    static constexpr int kMaxFurShells = 32;
 
     // Values of a linked shader's custom (non-built-in) properties, keyed by property name
     // ("_Foo"), pushed as `u<Foo>` uniforms by BindMaterialDataDriven. Lives here rather than on
@@ -192,14 +161,12 @@ struct Material {
         // Foliage wind: one clock value per frame, so the depth pre-pass, the shadow passes and the main pass bend a
         // vertex identically (a mismatch fails the main pass's LEQUAL against the pre-pass depth).
         // Game-clock time (Time::UnscaledTimeSinceStartup): the wall clock but for hitches, and fixed-step under
-        // --perf-bench --smoke-shots, so the picture's leaves are in the same place every run.
+        // --perf-bench, so the picture's leaves are in the same place every run.
         // --bake-gi (PinWindTime): one fixed moment, so leaves and houseplants stand the same way in every capture.
-        s_PrevWindTime = s_WindPinned ? 0.0f : s_WindTime; // TAA: the wind's motion vectors need where the leaves were last frame
         s_WindTime = s_WindPinned ? 0.0f : (float)Time::UnscaledTimeSinceStartup();
     }
     static std::uint32_t HashFrame() { return s_HashFrame; }
     static float WindTime() { return s_WindTime; }
-    static float PrevWindTime() { return s_PrevWindTime; }
     static void PinWindTime(bool pin) { s_WindPinned = pin; }
     static glm::vec2 WindDirection() { return s_WindDir; }
     static void SetWindDirection(glm::vec2 d) { if (glm::dot(d, d) > 1e-6f) s_WindDir = glm::normalize(d); }
@@ -254,10 +221,9 @@ struct Material {
             BaseColor.x, BaseColor.y, BaseColor.z, Metallic, Roughness,
             EmissiveColor.x * EmissiveStrength, EmissiveColor.y * EmissiveStrength,
             EmissiveColor.z * EmissiveStrength, TriplanarScale, TriplanarBreakup,
-            ClearCoat, ClearCoatRoughness, Anisotropy, AnisotropyRotation,
-            Sheen.x, Sheen.y, Sheen.z, SheenRoughness,
+            Anisotropy, AnisotropyRotation,
             SubsurfaceColor.x, SubsurfaceColor.y, SubsurfaceColor.z, Thickness,
-            TransmissionStrength, IOR, AlphaCutoff,
+            AlphaCutoff,
             UVTiling.x, UVTiling.y, UVOffset.x, UVOffset.y, NormalStrength, ParallaxScale,
             DetailTiling.x, DetailTiling.y, GrungeStrength, GrungeScale,
             WindStrength, WindFrequency, WindFlutter, WindHeight, Translucency,
@@ -273,13 +239,12 @@ struct Material {
                                   | (SpecularHighlights ? 0u : 128u)
                                   | (GlossyReflections ? 0u : 256u)
                                   | (ReceiveDecals ? 0u : 512u)
-                                  | (Foliage ? 1024u : 0u)
-                                  | (NoWetness ? 2048u : 0u);
+                                  | (Foliage ? 1024u : 0u);
         put(&flags, sizeof(flags));
         const Texture* const texs[] = {
             AlbedoMap.get(), NormalMap.get(), MetallicRoughnessMap.get(), MetallicMap.get(),
             RoughnessMap.get(), AOMap.get(), EmissiveMap.get(),
-            ClearCoatMap.get(), ThicknessMap.get(),
+            ThicknessMap.get(),
             HeightMap.get(), DetailAlbedoMap.get(), DetailNormalMap.get(), GrungeMap.get(),
         };
         static_assert(sizeof(scalars) + sizeof(flags) + sizeof(texs) <= sizeof(words), "Material::Hash words");
@@ -328,7 +293,6 @@ private:
     // copy per module that reads it, so the frame stamp and the wind would differ between the DLL and the exe.
     static TARTARUS_CORE_API std::uint32_t s_HashFrame;
     static TARTARUS_CORE_API float s_WindTime;
-    static TARTARUS_CORE_API float s_PrevWindTime;
     static TARTARUS_CORE_API bool s_WindPinned;
     static TARTARUS_CORE_API glm::vec2 s_WindDir; // world XZ, unit length
     static TARTARUS_CORE_API WindField s_Wind;

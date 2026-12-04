@@ -11,7 +11,6 @@
 #include "FirstPersonBodyContract.h"
 #include "FirstPersonAnimation.h"
 #include "Components.h"
-#include "CurveEditor.h"
 #include "AssetLibrary.h"
 #include "Log.h"
 #include "Model.h"
@@ -32,7 +31,6 @@
 #include <map>
 #include <unordered_map>
 #include "EditorLayer_AnimatorInternal.h"
-#include "Glass/GlassMotion.h" // the preview scrub coasts after a flick
 
 using namespace EditorInternal;
 using namespace AnimatorUI;
@@ -228,10 +226,8 @@ void SelectionPanel::DrawStateBasics(int si, AC::State& s) {
     row("Default");
     if (si == L.DefaultStateIndex()) ImGui::TextDisabled(ICON_FA_STAR "  Layer default");
     else {
-        EditorSoundEvents::ScopedClickSilence quiet; // DefaultState instead of the click
         if (ActionButton("Set as Default", "Make this the state the layer starts in")) {
             L.DefaultState = s.Name;
-            EditorSound::Play(EditorSound::Event::DefaultState, EditorSound::LastItemScreenX());
             changed = true;
         }
     }
@@ -339,7 +335,7 @@ void SelectionPanel::DrawStateTravel(AC::State& s) {
         // Preview (Edit mode): pose the rig in this state's motion and scrub or play it. A blend tree is
         // shown at the parameter values below (their defaults to start with).
         if (!live) {
-            struct Preview { bool On = false, Play = false, Scrubbing = false; float T = 0.0f; std::string Key; std::map<std::string, float> Params; };
+            struct Preview { bool On = false, Play = false; float T = 0.0f; std::string Key; std::map<std::string, float> Params; };
             static Preview pv;
             const std::string key = W.Rel + "|" + s.Name + "|" + std::to_string(D.TrackIndex(rigAc ? rigAc->Track : std::string()));
             if (pv.Key != key) { pv.Key = key; pv.Params.clear(); pv.T = 0.0f; }
@@ -356,20 +352,6 @@ void SelectionPanel::DrawStateTravel(AC::State& s) {
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 ImGui::SliderFloat("##pvt", &pv.T, 0.0f, 1.0f, "%.2f of the state");
-                // A flick of the scrub coasts on and settles (Inertia), wrapping like the loop it previews. The
-                // track is the slider's px; the coast is read back the same way. Play or a new grab stops it.
-                {
-                    Glass::ImAnimContext& M = Glass::Motion();
-                    const ImGuiID scrubId = ImGui::GetItemID() ^ 0x5C2B0B1Au;
-                    const float trackW = std::max(1.0f, ImGui::GetItemRectSize().x);
-                    if (ImGui::IsItemActivated() || pv.Play) M.InertiaStop(scrubId);
-                    if (ImGui::IsItemActive()) { M.InertiaTrack(scrubId, ImVec2(ImGui::GetIO().MouseDelta.x, 0.0f)); pv.Scrubbing = true; }
-                    else if (pv.Scrubbing) { pv.Scrubbing = false; M.InertiaRelease(scrubId); }
-                    else if (const float dx = M.InertiaDelta(scrubId).x; dx != 0.0f) {
-                        pv.T += dx / trackW;
-                        pv.T -= std::floor(pv.T);
-                    }
-                }
                 // Blend-tree parameters.
                 auto paramOf = [&](const std::string& name) {
                     auto it = pv.Params.find(name);
@@ -503,13 +485,40 @@ void SelectionPanel::DrawStateCurves(AC::State& s) {
                                  "(0..1 scales on the arm IK, each hand and the look-at); any other name is for game code.");
         ImGui::SameLine();
         if (DangerIconButton(ICON_FA_TRASH, "Remove this curve", ImVec2(ImGui::GetFrameHeight(), 0.0f))) removeCurve = ci;
-        ::Curve curve;
-        for(const auto& k:cv.Keys)curve.Keys.push_back({k.Time,k.Value,k.InTangent,k.OutTangent,k.Interpolation});
-        CurveEditor::AssetScope curves(W.Abs,W.Saved,[](const std::string& text,std::string& error){AC doc;return AC::FromJsonString(text,doc,&error);});
-        const auto escape=[](const std::string& name){std::string result;for(char c:name){if(c=='~')result+="~0";else if(c=='/')result+="~1";else result+=c;}return result;};
-        curves.Bind(curve,"/layers/@"+escape(L.Name)+"/states/@"+escape(s.Name)+"/curves/@"+escape(cv.Name)+"/keys",L.Name+" / "+s.Name+" / "+cv.Name);
-        CurveEditor::Options options;options.Title=cv.Name.c_str();options.LinearFallback=true;
-        row("");CurveEditor::Draw("##curve",curve,{0,ImGui::GetFrameHeight()*3},options);
+        // The keys as plain rows (time 0..1 of the state, weight); tangents are recomputed after an edit.
+        {
+            ::Curve curve;
+            for (const auto& k : cv.Keys) curve.Keys.push_back({k.Time, k.Value, k.InTangent, k.OutTangent, k.Interpolation});
+            bool keysChanged = false;
+            int removeKey = -1;
+            for (int k = 0; k < (int)curve.Keys.size(); ++k) {
+                ImGui::PushID(k);
+                row(k == 0 ? "Keys" : "");
+                float tv[2] = {curve.Keys[k].Time, curve.Keys[k].Value};
+                ImGui::SetNextItemWidth(-FLT_MIN - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+                if (ImGui::DragFloat2("##key", tv, 0.005f, 0.0f, 0.0f, "%.3f")) {
+                    curve.Keys[k].Time = std::max(tv[0], 0.0f);
+                    curve.Keys[k].Value = tv[1];
+                    keysChanged = true;
+                }
+                ImGui::SameLine();
+                if (DangerIconButton(ICON_FA_XMARK, "Remove this key", ImVec2(ImGui::GetFrameHeight(), 0.0f))) removeKey = k;
+                ImGui::PopID();
+            }
+            if (removeKey >= 0) { curve.Keys.erase(curve.Keys.begin() + removeKey); keysChanged = true; }
+            row(curve.Keys.empty() ? "Keys" : "");
+            if (SecondaryButton(ICON_FA_PLUS " Key")) {
+                curve.AddKey(curve.Keys.empty() ? 0.0f : std::min(curve.EndTime() + 0.1f, 1.0f));
+                keysChanged = true;
+            }
+            if (keysChanged) {
+                curve.Sort();
+                curve.AutoTangents();
+                cv.Keys.clear();
+                for (const auto& k : curve.Keys) cv.Keys.push_back({k.Time, k.Value, k.InTangent, k.OutTangent, k.Interpolation});
+                changed = true;
+            }
+        }
         ImGui::PopID();
     }
     if (removeCurve >= 0) { s.Curves.erase(s.Curves.begin() + removeCurve); changed = true; }
@@ -794,7 +803,6 @@ void SelectionPanel::DrawMultiState() {
         each([&](AC::State& st) { st.Tags.erase(std::remove(st.Tags.begin(), st.Tags.end(), std::string(s_tag)), st.Tags.end()); });
     ImGui::EndDisabled();
     ImGui::Spacing();
-    EditorSoundEvents::ScopedClickSilence quiet; // DeleteStates plays StateDelete
     if (ActionButton(ICON_FA_TRASH " Delete", "Delete the selected states and their transitions")) DeleteStates(cx, L, W.SelStates);
 }
 
@@ -1033,10 +1041,8 @@ void SelectionPanel::DrawTransitionConditions(AC::Transition& tr) {
         ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  %s",
                            "Never fires: add a condition or an exit time.");
     ImGui::Spacing();
-    EditorSoundEvents::ScopedClickSilence quiet; // TransitionBreak instead of the click
     if (ActionButton(ICON_FA_TRASH " Delete Transition", "Remove this transition")) {
         L.Transitions.erase(L.Transitions.begin() + W.SelTransition);
-        EditorSound::Play(EditorSound::Event::TransitionBreak, EditorSound::LastItemScreenX());
         W.ClearSelection();
         changed = true;
     }
@@ -1055,7 +1061,6 @@ void SelectionPanel::DrawSpecial() {
                 for (const auto& s : L.States)
                     if (ImGui::Selectable(s.Name.c_str(), s.Name == L.DefaultState) && s.Name != L.DefaultState) {
                         L.DefaultState = s.Name;
-                        EditorSound::Play(EditorSound::Event::DefaultState);
                         changed = true;
                     }
                 ImGui::EndCombo();

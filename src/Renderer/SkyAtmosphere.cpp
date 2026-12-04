@@ -93,12 +93,10 @@ bool SameMedium(const SkySettings& a, const SkySettings& b) {
            a.MieHeightKm == b.MieHeightKm;
 }
 
-// Settings that change what the environment capture sees, apart from the clock (the sun's
-// movement is tracked by angle instead, so a running clock doesn't re-capture every frame).
+// Settings that change what the environment capture sees, apart from the time of day (the sun's
+// movement is tracked by angle instead).
 bool SameLook(SkySettings a, SkySettings b) {
     a.TimeOfDayHours = b.TimeOfDayHours = 0.0f;
-    a.DayLengthMinutes = b.DayLengthMinutes = 0.0f;
-    a.AnimateInEditor = b.AnimateInEditor = false;
     a.CloudQuality = b.CloudQuality = 0;
     return a == b;
 }
@@ -222,15 +220,9 @@ glm::vec3 SkyAtmosphere::Transmittance(const SkySettings& s, float altitudeKm, c
     return glm::exp(-od) * fade;
 }
 
-void SkyAtmosphere::Tick(const SkySettings& s, float dt, bool playing) {
+void SkyAtmosphere::Tick(const SkySettings& s, float dt) {
     dt = std::clamp(dt, 0.0f, 0.25f);
     m_RealSeconds += dt;
-    const bool clockRuns = !m_BakeClock && s.TimeOfDayEnabled && s.DayLengthMinutes > 0.0f && (playing || s.AnimateInEditor);
-    if (clockRuns)
-        m_ClockOffsetHours = WrapHours(m_ClockOffsetHours + dt / (s.DayLengthMinutes * 60.0f) * 24.0f);
-    // Stop -> back to the authored time, like every other Play-mode change.
-    if ((m_WasPlaying && !playing) || (!playing && !s.AnimateInEditor)) m_ClockOffsetHours = 0.0f;
-    m_WasPlaying = playing;
     if (!m_BakeClock) m_Clouds.Tick(s, dt); // baking: the clouds stay where they started (m_RealSeconds still runs, for capture scheduling)
 }
 
@@ -238,7 +230,7 @@ SkyLighting SkyAtmosphere::ResolveLighting(const SkySettings& s, const glm::vec3
                                            const glm::vec3& sunIlluminance, float angularSizeDeg,
                                            const glm::vec3& cameraWorld) const {
     SkyLighting L;
-    const float hours = WrapHours(s.TimeOfDayHours + m_ClockOffsetHours);
+    const float hours = WrapHours(s.TimeOfDayHours);
     L.ClockHours = hours;
     const float phase = TimeOfDay::MoonPhase(s.DayOfYear, hours, s.MoonPhaseOffset);
     if (s.TimeOfDayEnabled) {
@@ -473,9 +465,8 @@ void SkyAtmosphere::CaptureEnvironment(const SkySettings& s, ViewResources& fv) 
     m_Clouds.BindNoise();
     m_EnvShader->Bind();
     m_EnvShader->SetInt("uSize", kEnvSize);
-    // The same clouds the view draws (RenderClouds): the main layer and/or the cirrus, so a cirrus-only sky shows
-    // in the ambient light and the reflections too.
-    m_EnvShader->SetInt("uClouds", s.CloudsEnabled && (s.CloudCoverage > 0.0f || s.CirrusCoverage > 0.0f) ? 1 : 0);
+    // The same clouds the view draws (RenderClouds), so they show in the ambient light and the reflections too.
+    m_EnvShader->SetInt("uClouds", s.CloudsEnabled && s.CloudCoverage > 0.0f ? 1 : 0);
     glBindImageTexture(0, m_EnvCube, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA16F);
     m_EnvShader->DispatchCompute(Groups(kEnvSize, 8), Groups(kEnvSize, 8), 6);
     glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
@@ -531,7 +522,7 @@ void SkyAtmosphere::RenderView(const void* viewKey, const glm::mat4& view, const
 void SkyAtmosphere::RenderCloudsFor(ViewResources& vr, const glm::mat4& view, const glm::mat4& proj,
                                     const glm::vec3& cameraWorld, const int vp[4], unsigned int sceneDepth) {
     const SkySettings& s = m_Settings;
-    if (!(s.CloudsEnabled && (s.CloudCoverage > 0.0f || s.CirrusCoverage > 0.0f))) return;
+    if (!(s.CloudsEnabled && s.CloudCoverage > 0.0f)) return;
     PROFILE_SCOPE("Volumetric Clouds");
     PROFILE_GPU_SCOPE("Volumetric Clouds");
     BindLuts(vr);

@@ -54,8 +54,7 @@ public:
     // Does nothing if settings for `path` are already known (in-memory settings win).
     // `metaJson`: the texture's .meta, already read (AsyncAssetLoader reads it on a worker).
     void ResolveTextureSettings(const std::string& path, TextureUse use, const std::string* metaJson = nullptr);
-    void RegisterSound(const std::string& path); // sounds are played by path via AudioEngine
-    // Prefabs are tracked by path only (like sounds) rather than loaded into memory — a prefab
+    // Prefabs are tracked by path only rather than loaded into memory — a prefab
     // file is read fresh on each instantiate, so editing one on disk affects the next instance.
     void RegisterPrefab(const std::string& path);
 
@@ -85,7 +84,6 @@ public:
     // Flat path list parallel to Textures() — returned as const ref so AssetRefPathList can
     // return it without copying. Kept in sync by LoadTexture / RemoveTexture.
     const std::vector<std::string>& TexturePaths() const { return m_TexturePaths; }
-    const std::vector<std::string>& Sounds() const { return m_Sounds; }
     const std::vector<std::string>& Prefabs() const { return m_Prefabs; }
 
     // Loads a .mat file and registers it in the material library (no-op if already loaded).
@@ -132,12 +130,11 @@ public:
     int ReleaseUnreferenced(const CacheKeys& before, const std::set<std::string>& keepModels); // returns how many assets were dropped
     // Removes an asset from the browser/cache only — safe to call even while placed objects
     // still reference it, since they hold their own shared_ptr (Model/Texture) or plain path
-    // string (Sound) that keeps working independently. It just means a future LoadModel/
+    // string (Prefab) that keeps working independently. It just means a future LoadModel/
     // LoadTexture for that same path re-imports fresh rather than reusing this instance, and
     // the entry stops appearing in the Asset Browser.
     void RemoveModel(const std::shared_ptr<Model>& model);
     void RemoveTexture(const std::shared_ptr<Texture>& texture);
-    void RemoveSound(const std::string& path);
     void RemovePrefab(const std::string& path);
 
     // Virtual folders for browsing only (Unity Project-window style) — these never touch
@@ -170,7 +167,7 @@ public:
     // dot should show), so it must not allocate/rebuild a fresh set each call (#177).
     const std::set<std::string>& AllKnownLabels() const;
 
-    // Removes any currently-loaded model/texture/sound/prefab/folder whose path isn't in the
+    // Removes any currently-loaded model/texture/prefab/folder whose path isn't in the
     // corresponding keep-set — used by undo/redo's snapshot restore to make loading a prior
     // state a true replace (an asset created after that point disappears again) without
     // reimporting anything that's staying. Cheap: dropping a cache entry costs nothing, and
@@ -179,8 +176,7 @@ public:
     // Load*() call afterward, by whoever calls this. Deliberately NOT used by File > Open: that
     // path stays additive (opening a different scene isn't "forget every known asset").
     void PruneToKeepSet(const std::set<std::string>& modelPaths, const std::set<std::string>& texturePaths,
-        const std::set<std::string>& soundPaths, const std::set<std::string>& prefabPaths,
-        const std::set<std::string>& folderPaths,
+        const std::set<std::string>& prefabPaths, const std::set<std::string>& folderPaths,
         const std::set<std::string>& materialPaths = {});
 
     // Clears only folder assignments, display names, labels and import settings - NOT the loaded
@@ -199,7 +195,7 @@ public:
     bool CanDeleteFolder(const std::string& folderPath) const;
     void DeleteFolder(const std::string& folderPath);
     // Like DeleteFolder, but doesn't require the folder to be empty first — removes every
-    // model/texture/sound/prefab filed under it (directly or in a subfolder) and every
+    // model/texture/prefab filed under it (directly or in a subfolder) and every
     // subfolder itself. Real, irreversible-except-via-undo data loss if misused, which is why
     // the Asset Browser only offers this behind a confirmation dialog.
     void DeleteFolderRecursive(const std::string& folderPath);
@@ -209,10 +205,6 @@ public:
     const std::vector<std::string>& RemovedDiskFolders() const { return m_RemovedDiskFolders; }
     void SetRemovedDiskFolders(std::vector<std::string> marks) { m_RemovedDiskFolders = std::move(marks); }
     const std::vector<std::string>& Folders() const { return m_Folders; }
-    // Fired after a folder is renamed / moved (newPath = where it went) or deleted (newPath "") -
-    // for data keyed by folder path elsewhere (Editor Enhancers folder styles and bookmarks).
-    // Every rename/delete call site goes through these three functions, so one hook covers them.
-    std::function<void(const std::string& oldPath, const std::string& newPath)> OnFolderPathChanged;
 
     // Writes m_SavedFolders back to project/settings.json (#121).
     void PersistFolders();
@@ -323,7 +315,7 @@ public:
     ~AssetLibrary();
 
 private:
-    // Drops an (empty) folder from the lists and the saved folder list; no OnFolderPathChanged.
+    // Drops an (empty) folder from the lists and the saved folder list.
     void EraseFolder(const std::string& folderPath);
     struct AsyncLoader;
     std::unique_ptr<AsyncLoader> m_Async;
@@ -358,7 +350,7 @@ private:
     struct PlayMark {
         bool Active = false;
         std::uint32_t Gen = 0;
-        std::set<std::string> Models, Textures, Materials, Sounds, Prefabs, Folders;
+        std::set<std::string> Models, Textures, Materials, Prefabs, Folders;
         std::set<std::string> FolderKeys, NameKeys, LabelKeys, TextureSettingKeys, ModelSettingKeys;
     };
     PlayMark m_PlayMark;
@@ -377,7 +369,6 @@ private:
     std::map<std::string, std::filesystem::file_time_type> m_TextureWriteTime; // #132 - at load/reimport
     std::vector<std::shared_ptr<MaterialAsset>> m_MaterialList;
     std::vector<std::string> m_MaterialPaths;   // parallel to m_MaterialList, kept in sync
-    std::vector<std::string> m_Sounds;
     std::vector<std::string> m_Prefabs;
 
     std::map<std::string, std::string> m_AssetFolder;  // asset key -> folder path ("" = root)

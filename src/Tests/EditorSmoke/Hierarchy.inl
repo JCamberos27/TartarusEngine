@@ -5,8 +5,8 @@
 // row context menu's Create submenu (every entity type), row selection (click / Ctrl / Shift /
 // Ctrl+A / arrows / type-ahead), rename (F2, menu, double-click), the clipboard, Duplicate,
 // Delete, parenting (drag, menu, Group, Unparent, drop on empty space), sibling order, the
-// selection menu items, active / scene visibility toggles, favorites, row styles, hover keys,
-// the search box, the type filter and sort popups, and expand / collapse. Structural edits are
+// selection menu items, active / scene visibility toggles, the search box, the type filter and
+// sort popups, and expand / collapse. Structural edits are
 // undone and compared against the exact previous tree (names, parents, sibling order).
 
 } // namespace
@@ -14,7 +14,6 @@ struct EditorSmokeAccess_Hierarchy {
     static const std::vector<entt::entity>& Visible(EditorLayer& e) { return e.m_HierarchyVisibleOrder; }
     static entt::entity Renaming(EditorLayer& e) { return e.m_RenamingEntity; }
     static bool ClipboardEmpty(EditorLayer& e) { return e.m_Clipboard.empty(); }
-    static entt::entity DefaultParent(EditorLayer& e, World& w) { return e.ResolveDefaultParent(w); }
     static void ClearFilter(EditorLayer& e) { e.m_HierarchyFilter.clear(); }
     static const std::string& Filter(EditorLayer& e) { return e.m_HierarchyFilter; }
     static void SetFilter(EditorLayer& e, const std::string& f) { e.m_HierarchyFilter = f; }
@@ -162,12 +161,8 @@ void RegisterHierarchyTests() {
         {ICON_FA_LIFE_RING "  Donut", "Donut", [](entt::registry& r, entt::entity e) { return HierPrimitive(r, e, Shape::Mesh); }},
         {ICON_FA_SQUARE "  Plane", "Plane", [](entt::registry& r, entt::entity e) { return HierPrimitive(r, e, Shape::Mesh); }},
         {ICON_FA_DIAGRAM_PROJECT "  Empty", "Empty", [](entt::registry& r, entt::entity e) {
-            return r.all_of<RenderableComponent>(e) || r.all_of<LightComponent>(e) || r.all_of<CameraComponent>(e)
-                ? std::string("the Empty carries a mesh, light or camera") : std::string();
-        }},
-        {ICON_FA_GRIP_LINES "  Separator", "Separator", [](entt::registry& r, entt::entity e) {
-            const auto* s = r.try_get<HierarchyStyleComponent>(e);
-            return s && s->Separator ? std::string() : std::string("not styled as a separator row");
+            return r.all_of<RenderableComponent>(e) || r.all_of<LightComponent>(e)
+                ? std::string("the Empty carries a mesh or light") : std::string();
         }},
         {ICON_FA_LIGHTBULB "  Point Light", "Point Light", [](entt::registry& r, entt::entity e) { return HierLight(r, e, LightComponent::Type::Point); }},
         {ICON_FA_BULLSEYE "  Spot Light", "Spot Light", [](entt::registry& r, entt::entity e) { return HierLight(r, e, LightComponent::Type::Spot); }},
@@ -179,9 +174,6 @@ void RegisterHierarchyTests() {
         {ICON_FA_PERSON "  First Person Player", "Player Spawn", [](entt::registry& r, entt::entity e) {
             return r.all_of<FirstPersonControllerComponent>(e) && r.all_of<FirstPersonBodyComponent>(e)
                 ? std::string() : std::string("missing the First Person Controller or Body");
-        }},
-        {ICON_FA_VIDEO "  Camera", "Camera", [](entt::registry& r, entt::entity e) {
-            return r.all_of<CameraComponent>(e) ? std::string() : std::string("no Camera component");
         }},
     };
     for (const HierCreateCase& cc : creates) {
@@ -210,32 +202,22 @@ void RegisterHierarchyTests() {
     }
 
     // ------------------------------------------------------------------ populated shot
-    Add("hierarchy: populated tree (children, separator, styled and inactive rows)", {
+    Add("hierarchy: populated tree (children and an inactive row)", {
         FreshScene(), HierFresh(),
         Do("build a tree", [](Ctx& c) {
             const glm::vec3 zero(0.0f), one(1.0f);
-            const entt::entity sep = c.W.CreateEmptyEntity(zero, zero, one, "Lights");
-            HierarchyStyleComponent st;
-            st.Separator = true;
-            st.Color = IM_COL32(230, 160, 60, 255);
-            c.W.Registry.emplace<HierarchyStyleComponent>(sep, st);
-            c.W.SetParent(ByName(c.W, "Beta"), sep);
-            c.W.SetParent(ByName(c.W, "Gamma"), sep);
+            const entt::entity group = c.W.CreateEmptyEntity(zero, zero, one, "Lights");
+            c.W.SetParent(ByName(c.W, "Beta"), group);
+            c.W.SetParent(ByName(c.W, "Gamma"), group);
             const entt::entity cube = c.W.CreateModelEntity(c.A.CreatePrimitive("cube"), zero, zero, one, "Crate");
             c.W.SetParent(cube, ByName(c.W, "Alpha"));
             const entt::entity child = c.W.CreateEmptyEntity(zero, zero, one, "Crate Lid");
             c.W.SetParent(child, cube);
-            HierarchyStyleComponent tint;
-            tint.Color = IM_COL32(80, 160, 240, 255);
-            tint.FillMode = HierarchyStyleComponent::Flat;
-            c.W.Registry.emplace<HierarchyStyleComponent>(cube, tint);
             c.W.Registry.emplace<DeactivatedTag>(ByName(c.W, "Gamma"));
-            const entt::entity cam = c.W.CreateEmptyEntity(glm::vec3(0, 2, 8), zero, one, "Main Camera");
-            c.W.Registry.emplace<CameraComponent>(cam);
         }), Wait(3),
         HierExpandAll(), Wait(3),
         SelectByName("Crate"), Wait(3),
-        Until("every row is drawn", [](Ctx& c) { return HierVisible(c) == 7; }),
+        Until("every row is drawn", [](Ctx& c) { return HierVisible(c) == 6; }),
         ExpectTrue("Crate Lid is listed under Crate", [](Ctx& c) { return HierParentOf(c.W, "Crate Lid") == "Crate"; }),
         HoverPanel(kScene), Wait(2),
         Shot("populated", {kHierarchy}),
@@ -374,22 +356,6 @@ void RegisterHierarchyTests() {
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         HierExpectRestored("undo restores the tree"),
     });
-    Add("hierarchy: Duplicate Array dialog makes copies, undo removes them", {
-        FreshScene(), HierFresh(), Wait(2),
-        Do("default counts", [](Ctx& c) { X::SetArrayDup(c.E, 3, 1, 1, glm::vec3(2.0f, 0.0f, 0.0f)); }),
-        HierRemember(),
-        RightClick(ByTag("row:Alpha")), Wait(2),
-        Click(HierMenu(ICON_FA_TABLE_CELLS "  Duplicate Array\xE2\x80\xA6")), Wait(3),
-        ExpectTrue("dialog open", [](Ctx& c) { return X::ArrayDupShown(c.E); }),
-        Shot("dialog"),
-        Click(ByExact("Create", "##ArrayDup")), Wait(3),
-        ExpectTrue("two copies (3 x 1 x 1)", [](Ctx& c) {
-            return ByName(c.W, "Alpha (1)") != entt::null && ByName(c.W, "Alpha (2)") != entt::null && HierCount(c.W) == 5;
-        }),
-        ExpectTrue("dialog closed", [](Ctx& c) { return !X::ArrayDupShown(c.E); }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        HierExpectRestored("undo restores the tree"),
-    });
     Add("hierarchy: Ctrl+C / Ctrl+V pastes a copy; Ctrl+X cuts; undo both", {
         FreshScene(), HierFresh(), Wait(2),
         HierRemember(),
@@ -424,7 +390,7 @@ void RegisterHierarchyTests() {
         ExpectTrue("a pasted copy of Beta with its components", [](Ctx& c) {
             if (HierCount(c.W) != 4 || HierCountNamed(c.W, "Beta") != 2) return false;
             const entt::entity s = X::Selected(c.E);
-            return s != entt::null && c.W.Registry.all_of<LightComponent>(s) && c.W.Registry.all_of<AudioSourceComponent>(s);
+            return s != entt::null && c.W.Registry.all_of<LightComponent>(s);
         }),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         HierExpectRestored("undo removes the paste"),
@@ -595,74 +561,6 @@ void RegisterHierarchyTests() {
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo shows it again", [](Ctx& c) { return !c.W.Registry.all_of<HiddenInSceneTag>(ByName(c.W, "Alpha")); }),
     });
-    Add("hierarchy: Favorite from the row menu toggles a favorite", {
-        FreshScene(), HierFresh(), Wait(2),
-        RightClick(ByTag("row:Gamma")), Wait(2),
-        Click(HierMenu(ICON_FA_STAR "  Favorite")), Wait(3),
-        ExpectTrue("Gamma is a favorite", [](Ctx&) {
-            for (const auto& p : Enhancers::EnhancerUserState::Get().FavoritePages)
-                for (const auto& it : p.Items) if (it.Label == "Gamma") return true;
-            return false;
-        }),
-        RightClick(ByTag("row:Gamma")), Wait(2),
-        Click(HierMenu(ICON_FA_STAR "  Favorite")), Wait(3),
-        ExpectTrue("clicked again: removed", [](Ctx&) {
-            for (const auto& p : Enhancers::EnhancerUserState::Get().FavoritePages)
-                for (const auto& it : p.Items) if (it.Label == "Gamma") return false;
-            return true;
-        }),
-    });
-    Add("hierarchy: Row Style > Separator Row, then Clear Style; undo", {
-        FreshScene(), HierFresh(), Wait(2),
-        RightClick(ByTag("row:Alpha")), Wait(2),
-        Click(HierMenu(ICON_FA_PALETTE "  Row Style")), Wait(2),
-        Click(HierMenu(ICON_FA_GRIP_LINES "  Separator Row")), Wait(3),
-        ExpectTrue("Alpha is a separator row", [](Ctx& c) {
-            const auto* s = c.W.Registry.try_get<HierarchyStyleComponent>(ByName(c.W, "Alpha"));
-            return s && s->Separator;
-        }),
-        Shot("separator", {kHierarchy}),
-        RightClick(ByTag("row:Alpha")), Wait(2),
-        Click(HierMenu(ICON_FA_PALETTE "  Row Style")), Wait(2),
-        Click(HierMenu(ICON_FA_ERASER "  Clear Style")), Wait(3),
-        ExpectTrue("style removed", [](Ctx& c) { return !c.W.Registry.all_of<HierarchyStyleComponent>(ByName(c.W, "Alpha")); }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo -> separator again", [](Ctx& c) {
-            const auto* s = c.W.Registry.try_get<HierarchyStyleComponent>(ByName(c.W, "Alpha"));
-            return s && s->Separator;
-        }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo -> unstyled", [](Ctx& c) { return !c.W.Registry.all_of<HierarchyStyleComponent>(ByName(c.W, "Alpha")); }),
-    });
-    Add("hierarchy: Default Parent (menu and D) receives new objects", {
-        FreshScene(), HierFresh(), Wait(2),
-        RightClick(ByTag("row:Beta")), Wait(2),
-        Click(HierMenu(ICON_FA_ARROW_RIGHT_TO_BRACKET "  Default Parent")), Wait(3),
-        ExpectTrue("Beta is the default parent", [](Ctx& c) { return HX::DefaultParent(c.E, c.W) == ByName(c.W, "Beta"); }),
-        RightClick(ByTag("row:Alpha")), Wait(2),
-        Click(HierMenu(ICON_FA_PLUS "  Create")), Wait(2),
-        Click(HierMenu(ICON_FA_DIAGRAM_PROJECT "  Empty")), Wait(3),
-        Expect("the new Empty went under Beta", [](Ctx& c) { return HierParentOf(c.W, "Empty") == "Beta" ? std::string() : "parent " + HierParentOf(c.W, "Empty"); }),
-        MoveToItem(ByTag("row:Beta")), Wait(2),
-        Key(ImGuiKey_D), Wait(3),
-        ExpectTrue("D over Beta clears it", [](Ctx& c) { return HX::DefaultParent(c.E, c.W) == entt::null; }),
-    });
-    Add("hierarchy: hover keys A (active) and X (delete) act on the row under the mouse; undo", {
-        FreshScene(), HierFresh(), Wait(2),
-        SelectByName("Alpha"), Wait(2),
-        MoveToItem(ByTag("row:Beta")), Wait(2),
-        Key(ImGuiKey_A), Wait(3),
-        ExpectTrue("A deactivated Beta", [](Ctx& c) { return c.W.Registry.all_of<DeactivatedTag>(ByName(c.W, "Beta")); }),
-        ExpectTrue("Alpha untouched", [](Ctx& c) { return !c.W.Registry.all_of<DeactivatedTag>(ByName(c.W, "Alpha")); }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo", [](Ctx& c) { return !c.W.Registry.all_of<DeactivatedTag>(ByName(c.W, "Beta")); }),
-        HierRemember(),
-        MoveToItem(ByTag("row:Gamma")), Wait(2),
-        Key(ImGuiKey_X), Wait(3),
-        ExpectTrue("X deleted Gamma", [](Ctx& c) { return ByName(c.W, "Gamma") == entt::null; }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        HierExpectRestored("undo restores Gamma"),
-    });
 
     // ------------------------------------------------------------------ search / filter / sort / expand
     Add("hierarchy: the search box filters by name and t:Tag", {
@@ -756,7 +654,7 @@ void RegisterHierarchyTests() {
             return v.size() == 1 && v[0] != ByName(c.W, "Gamma");
         }),
     }, HierReset);
-    Add("hierarchy: chevron, Expand all / Collapse all buttons and the E hover key", {
+    Add("hierarchy: chevron and the Expand all / Collapse all buttons", {
         FreshScene(), HierFresh(), HierParent("Gamma", "Alpha"), Wait(2), HierExpandAll(), Wait(3),
         Until("expanded: 3 rows", [](Ctx& c) { return HierVisible(c) == 3; }),
         Click(HierChevron("Alpha")), Wait(3),
@@ -768,11 +666,5 @@ void RegisterHierarchyTests() {
         ExpectTrue("Collapse all", [](Ctx& c) { return HierVisible(c) == 2; }),
         Click(ByExact(ICON_FA_ANGLES_DOWN, kHierarchy)), Wait(3),
         ExpectTrue("Expand all", [](Ctx& c) { return HierVisible(c) == 3; }),
-        MoveToItem(ByTag("row:Alpha")), Wait(2),
-        Key(ImGuiKey_E), Wait(3),
-        ExpectTrue("E over Alpha collapses it", [](Ctx& c) { return HierVisible(c) == 2; }),
-        MoveToItem(ByTag("row:Alpha")), Wait(2),
-        Key(ImGuiKey_E), Wait(3),
-        ExpectTrue("E again expands it", [](Ctx& c) { return HierVisible(c) == 3; }),
     });
 }

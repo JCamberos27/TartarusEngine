@@ -106,20 +106,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(imguizmo)
 
-# --- ImAnim (tweens, springs and easing for Dear ImGui; the opt-in Glass editor theme) ---
-# Source only: one .cpp/.h pair compiled into the host (src/Editor/Glass/GlassMotion.cpp is its
-# only user). Its own CMakeLists builds a demo against every ImPlatform backend, and its
-# submodules (the demo's ImGui, ImPlatform, Sharpmake) are not needed, so they're not fetched.
-# Pinned to a commit on "main" (no tagged releases); upgrade alongside ImGui.
-FetchContent_Declare(
-  imanim
-  GIT_REPOSITORY https://github.com/soufianekhiat/ImAnim.git
-  GIT_TAG 1ea19a55a28d54acb7f7f22a617f969aec2a073e # main
-  GIT_SUBMODULES ""
-  SOURCE_SUBDIR tartarus-no-cmake # source only: MakeAvailable fetches it without add_subdirectory
-)
-FetchContent_MakeAvailable(imanim)
-
 # --- meshoptimizer (triangle order for the GPU's post-transform vertex cache) ---
 # Source only: the engine compiles the files it uses (vertex cache optimizer, simplifier, vertex fetch, index generator, allocator)
 # rather than building the library target, whose install rules would land in the package.

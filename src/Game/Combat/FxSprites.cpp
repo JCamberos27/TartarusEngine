@@ -17,15 +17,11 @@ int FxSprites::Entry(const std::string& name) {
     for (const Cached& c : m_Cache)
         if (c.Name == name) return c.Id;
     Cached c{name, -1, {}};
-    if (m_Lookup) {
-        c.Id = m_Lookup(name, c.Info);
-    } else {
-        const KnifeFxLibrary& lib = KnifeFxLibrary::Get();
-        c.Id = lib.Find(name);
-        if (const auto* e = lib.At(c.Id)) c.Info = {e->Frames, e->Aspect};
-    }
+    const KnifeFxLibrary& lib = KnifeFxLibrary::Get();
+    c.Id = lib.Find(name);
+    if (const auto* e = lib.At(c.Id)) c.Info = {e->Frames, e->Aspect};
     // A miss isn't cached while the library hasn't loaded yet (it loads with the first Play frame).
-    if (c.Id >= 0 || m_Lookup || KnifeFxLibrary::Get().Loaded()) m_Cache.push_back(c);
+    if (c.Id >= 0 || lib.Loaded()) m_Cache.push_back(c);
     return c.Id;
 }
 
@@ -38,7 +34,7 @@ void FxSprites::Spawn(const Emit& e) {
         bool cached = false;
         for (const Cached& c : m_Cache)
             if (c.Id == e.Entry) { p.Frames = std::max(1, c.Info.Frames); p.Aspect = c.Info.Aspect; cached = true; break; }
-        if (!cached && !m_Lookup)
+        if (!cached)
             if (const auto* le = KnifeFxLibrary::Get().At(e.Entry)) { p.Frames = std::max(1, le->Frames); p.Aspect = le->Aspect; }
     }
     if (p.E.Frame < 0) p.E.Frame = std::min(p.Frames - 1, (int)(Rand() * (float)p.Frames));

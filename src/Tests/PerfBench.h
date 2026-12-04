@@ -45,9 +45,9 @@ public:
     // Frames sampled since the last report.
     int Samples() const { return m_Frame.N; }
 
-    // A phase's report: the summary line, textures, the CPU / GPU table, hitches, then (perfSample) the sampling report,
-    // then clears the phase. `mode` is "edit", "play" or "play-max".
-    void ReportPhase(const std::string& sceneFile, const char* mode, int draws, int tris, int width, int height, bool perfSample);
+    // A phase's report: the summary line, textures, the CPU / GPU table and hitches, then clears the phase. `mode` is
+    // "edit", "play" or "play-max".
+    void ReportPhase(const std::string& sceneFile, const char* mode, int draws, int tris, int width, int height);
 
     // The frame's halves: named per-frame values ("cpu.sim", "gpu.frame", "p48.Scene Draw"...) reported per phase as
     // avg / p50 / p95 / p99 / max (the HALF lines, and "half" rows in TARTARUS_PERF_CSV). Each key keeps its own

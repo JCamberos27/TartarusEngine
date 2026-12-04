@@ -16,8 +16,6 @@ import scene_kit as k
 SWITCH_MODELS = 'assets/Props/Electrical/Models/'
 SWITCH_H = 1.15                 # the switch's middle above the floor
 SWITCH_OFF = 0.17               # ... and past the opening's edge (the jamb's face), along the wall: clear of the trim
-CLICK_ON = 'assets/Audio/Foley/door/switch_on_1.wav;assets/Audio/Foley/door/switch_on_2.wav;assets/Audio/Foley/door/switch_on_3.wav'   # a wall switch flicked (dr19, Freesound CC0), softened
-CLICK_OFF = 'assets/Audio/Foley/door/switch_off_1.wav;assets/Audio/Foley/door/switch_off_2.wav;assets/Audio/Foley/door/switch_off_3.wav'
 # The toggle is a lit one (an old illuminated switch): a dim warm orange while its room is dark, out once the light is
 # on, so a switch can be found in a black room.
 ROCKER_MAT = 'assets/Props/Electrical/Materials/M_Light_Switch_White.mat'
@@ -318,8 +316,7 @@ class Wiring:
                  'path': plate_path, 'pathGuid': k.guid(self.repo, plate_path), 'static': False, 'castShadows': 0,
                  'collider': {'center': [0.005, 0.0, 0.0], 'friction': 0.6, 'halfExtents': [0.005, 0.057, 0.035],
                               'isTrigger': False, 'shape': 0},
-                 'Light Switch': {'Circuit': circuit, 'Start On': start_on, 'Rocker': 'Rocker', 'Rocker Angle': 12.0,
-                                  'On Sound': CLICK_ON, 'Off Sound': CLICK_OFF}}
+                 'Light Switch': {'Circuit': circuit, 'Start On': start_on, 'Rocker': 'Rocker', 'Rocker Angle': 12.0}}
         rid = s._next()
         rocker = {'id': rid, 'order': rid, 'parentId': pid, 'name': 'Rocker', 'position': [0.0, 0.0, 0.0],
                   'rotation': [0.0, 0.0, 0.0, 1.0], 'scale': [1.0, 1.0, 1.0], 'path': rocker_path,
@@ -757,8 +754,7 @@ def wire(s, lay, pk, repo, notes):
         n_circuits += 1
         circuit = f'{st} {n_circuits:02d}'
         f = FIT[st]
-        e['Light Switch'] = {'Circuit': circuit, 'Start On': True, 'Rocker': '', 'Rocker Angle': 0.0,
-                             'On Sound': CLICK_ON, 'Off Sound': CLICK_OFF}
+        e['Light Switch'] = {'Circuit': circuit, 'Start On': True, 'Rocker': '', 'Rocker Angle': 0.0}
         if not upright(i):
             dead(i)
             continue

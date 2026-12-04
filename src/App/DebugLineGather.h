@@ -10,8 +10,8 @@ class World;
 
 // The debug lines the collider overlay shows (#185), as a world-space GL_LINES list for the Renderer's
 // DebugLineRenderer (7 floats per vertex: pos.xyz, rgba). Lives in the App because it reads Physics
-// (trigger occupancy, the character capsule, the visual-debugger channels), Audio (reverb zones, probe
-// rays) and Game (BodyDebug) state; the Renderer only draws the result. Rebuilt from the live registry
+// (trigger occupancy, the character capsule, the visual-debugger channels) and Game (BodyDebug)
+// state; the Renderer only draws the result. Rebuilt from the live registry
 // on every call, so it always reflects the current collider data.
 //
 // Wireframes: solid colliders green, trigger colliders yellow, a trigger with something inside it

@@ -16,7 +16,6 @@
 #include "FirstPersonAnimation.h"
 #include "WeaponPrefab.h"
 #include "FirstPersonAdsCarry.h"
-#include "AudioEngine.h"
 #include <set>
 #include "Log.h" // #178 stack traces
 #include "InputMap.h"
@@ -36,10 +35,8 @@
 #include "AssetLibrary.h" // #178 preset apply
 #include "MaterialAsset.h"
 #include "PhysicMaterialAsset.h"
-#include "PlayerConfig.h" // #174 - player.json round-trip
 #include "ProjectSettings.h"
 #include "Player.h"
-#include "PostProcessVolume.h"
 #include "Tonemapper.h"
 #include "Core/Paths.h"
 #include "ProjectWatcher.h"

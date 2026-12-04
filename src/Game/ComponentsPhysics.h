@@ -79,23 +79,3 @@ struct RigidbodyComponent {
     // lag, can overshoot on impact).
     int   Interpolation = 1;
 };
-
-// A PhysX joint constraining this entity's body to another (or to a fixed world frame) while
-// playing (#185 PR 11). Needs a RigidbodyComponent on this entity; the other end is the entity
-// whose OrderComponent value is ConnectedOrder (also needs a Rigidbody), or the world when
-// ConnectedOrder < 0. Hand-serialised like ColliderComponent (a joint's "other end" isn't a
-// plain reflectable field). Play -> Stop restores the authored scene as usual.
-struct JointComponent {
-    enum class Type { Fixed = 0, Hinge = 1, Ball = 2, Slider = 3, Distance = 4 };
-    Type Kind = Type::Fixed;
-    int  ConnectedOrder = -1;        // OrderComponent.Value of the other body; <0 = world
-    glm::vec3 Anchor{0.0f};          // joint point, this entity's local space
-    glm::vec3 Axis{1.0f, 0.0f, 0.0f}; // hinge / slider axis, this entity's local space
-    float BreakForce  = 0.0f;        // 0 = unbreakable
-    float BreakTorque = 0.0f;
-    // Optional motion limits. Hinge: LimitLower/Upper are degrees about Axis. Slider: units
-    // along Axis. Distance: LimitLower = min separation, LimitUpper = max. Ignored by Fixed/Ball.
-    bool  UseLimit   = false;
-    float LimitLower = -45.0f;
-    float LimitUpper =  45.0f;
-};

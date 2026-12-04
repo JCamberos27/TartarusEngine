@@ -4,37 +4,14 @@
 #include "Model.h"
 #include "PhysicsWorld.h"
 #include "GameModuleAPI.h" // RaycastHit
-#include "Audio/WeaponAudio.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <sstream>
 
 namespace Openable {
-
-// One of `files` (';'-separated audio assets) at `pos`, pitch jittered a little so repeats don't sound stamped.
-void PlaySound(const std::string& files, const glm::vec3& pos) {
-    if (files.empty()) return;
-    WeaponAudio& wa = WeaponAudio::Get();
-    if (!wa.Active()) return;
-    SoundSet set;
-    set.Key = "openable." + files;
-    set.FilesExplicit = true;
-    std::istringstream in(files);
-    for (std::string f; std::getline(in, f, ';');)
-        if (!f.empty()) set.Files.push_back(f);
-    set.PitchMin = 0.96f;
-    set.PitchMax = 1.04f;
-    set.VolumeJitterDb = 1.0f;
-    set.MinDistance = 1.0f;
-    set.MaxDistance = 25.0f;
-    SoundPlayer::Request r;
-    r.Position = pos;
-    wa.Player().Play(set, r);
-}
 
 namespace {
 using Kind = OpenableComponent::MotionKind;
@@ -279,11 +256,6 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
         }
         o.Progress = next;
         Apply(o, t);
-        if (o.Progress == 0.0f) { // landed shut
-            const glm::vec3 at(world.GetCachedWorldTransform(e)[3]);
-            PlaySound(o.CloseSound, at);
-            PlaySound(o.LatchSound, at);
-        }
     }
 }
 
@@ -418,7 +390,6 @@ bool Open(World& world, entt::entity e) {
     auto* o = world.Registry.valid(e) ? world.Registry.try_get<OpenableComponent>(e) : nullptr;
     if (!o || !o->Started || o->Target > 0.5f) return false;
     o->Target = 1.0f;
-    PlaySound(o->OpenSound, glm::vec3(world.GetCachedWorldTransform(e)[3]));
     return true;
 }
 

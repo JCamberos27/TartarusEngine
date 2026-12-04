@@ -1,10 +1,9 @@
 // ModelFragment.glsl's uniforms and shading functions, split out so other fragment shaders can light a surface
-// exactly as a mesh is lit (the volumetric blood sprays). Expects vWorldPos to exist: ModelFragment's
+// exactly as a mesh is lit (grass, impostors, FX sprites). Expects vWorldPos to exist: ModelFragment's
 // input, or a global the includer fills before calling anything that reads it.
 #pragma once
 
 uniform vec3 uViewPos;
-uniform int uTaaVelocity; // TAA: 1 = write motion vectors (ModelVertex / ModelFragment)
 // The player's own body (PlayerBodyTag): nothing of it within this many metres of the eye is drawn - the
 // near plane would slice it into slivers. 0 for everything else.
 uniform float uNearHide;
@@ -15,37 +14,6 @@ uniform float uLodFade;
 // view's flat right, uNearHideRight.
 uniform float uNearHideWidth;
 uniform vec3 uNearHideRight;
-
-// #162 - distance fog (Unity's Lighting > Fog), applied to lit surfaces in linear HDR. The sky
-// isn't fogged (same as Unity), so pick a fog colour close to the horizon.
-uniform int   uFogMode;          // 0 off, 1 linear, 2 exponential, 3 exponential squared
-uniform vec3  uFogColor;         // linear
-uniform float uFogDensity;
-uniform float uFogStart;
-uniform float uFogEnd;
-uniform float uFogHeightFalloff; // 0 = uniform; >0 = thins out above uFogBaseHeight
-uniform float uFogBaseHeight;
-
-vec3 ApplyFog(vec3 c) {
-    if (uFogMode == 0) return c;
-    vec3 ray = vWorldPos - uViewPos;
-    float dist = length(ray);
-    float fog;
-    if (uFogMode == 1) {
-        fog = clamp((dist - uFogStart) / max(uFogEnd - uFogStart, 1e-3), 0.0, 1.0);
-    } else {
-        float optical = uFogDensity * dist;
-        if (uFogHeightFalloff > 0.0) {
-            // Exponential height fog: density * exp(-k (y - base)) integrated along the ray.
-            float k = uFogHeightFalloff;
-            float t = k * ray.y;
-            float along = abs(t) > 1e-4 ? (1.0 - exp(-t)) / t : 1.0;
-            optical *= exp(-k * (uViewPos.y - uFogBaseHeight)) * along;
-        }
-        fog = uFogMode == 2 ? 1.0 - exp(-optical) : 1.0 - exp(-optical * optical);
-    }
-    return mix(c, uFogColor, clamp(fog, 0.0, 1.0));
-}
 
 // Physical sky (SkyAtmosphere): aerial perspective and cloud shadows. Both default to off
 // (uniform 0) and their units always hold a valid neutral texture, so other sky modes and the
@@ -218,12 +186,6 @@ uniform int   uProbeLayer[2];
 layout(binding = 26) uniform samplerCubeArray uProbeCubes;
 #endif
 
-// Puddle screen-space reflections (PuddleSsr): this view's half-res traced reflection, rgb = radiance, a = confidence
-// (0 = missed / off screen -> the probe or sky reflection stays). Unit 29 (the full map is TextureUnits.h);
-// only read when uSsrEnabled == 1.
-layout(binding = 29) uniform sampler2D uSsrMap;
-uniform int uSsrEnabled;
-
 // Fresnel with a roughness term: a rough surface's grazing-angle reflectance must not exceed
 // its own specular colour, which the plain Schlick form (which goes to white at 90 degrees)
 // gets badly wrong for ambient, where every direction is grazing for someone.
@@ -237,8 +199,7 @@ uniform int uUnlit;
 
 // Scene-view debug draw modes (#236 R2). 0 = off (normal path).
 //   1 Normals   — world-space normal as RGB.
-//   2 Cascades  — tint by which sun-shadow cascade covers this fragment.
-//   3 Mip       — texture LOD of the albedo map as a colour ramp.
+//   4-8         — the light views (lighting only, albedo, roughness/metallic, light complexity, GI only).
 uniform int uDebugView;
 
 // 0 (the real scene path): output LINEAR HDR — the shared Tonemapper pass does exposure +
@@ -311,24 +272,10 @@ uniform int uHasDetailAlbedoMap;       uniform sampler2D uDetailAlbedoMap;  // x
 uniform int uHasDetailNormalMap;       uniform sampler2D uDetailNormalMap;
 uniform vec2  uDetailTiling;   // (0,0) = unset -> (1,1)
 
-// PR10 — Clear Coat (#ifdef _CLEARCOAT; zero-keyword variant: dead code, bit-identical to PR9)
-#ifdef _CLEARCOAT
-uniform float uClearCoat;           // layer strength [0,1]
-uniform float uClearCoatRoughness;  // CC microfacet roughness [0,1]
-uniform int   uHasClearCoatMap;
-uniform sampler2D uClearCoatMap;    // masks uClearCoat via .r channel
-#endif
-
 // PR10 — Anisotropy (#ifdef _ANISO; zero-keyword variant: dead code, bit-identical to PR9)
 #ifdef _ANISO
 uniform float uAnisotropy;          // [-1,1]: +1 = highlight along T, -1 = along B
 uniform float uAnisotropyRotation;  // [0,1] maps to [0°,360°] rotation in tangent plane
-#endif
-
-// PR11 — Sheen/cloth (#ifdef _SHEEN; zero-keyword variant: dead code, bit-identical to PR10)
-#ifdef _SHEEN
-uniform vec3  uSheen;               // tint color (rgb); zero = sheen disabled
-uniform float uSheenRoughness;      // cloth microfacet roughness [0,1]
 #endif
 
 // PR11 — Subsurface translucency (#ifdef _SUBSURFACE; zero-keyword variant: dead code)
@@ -339,15 +286,8 @@ uniform int   uHasThicknessMap;
 uniform sampler2D uThicknessMap;    // per-texel thickness (.r channel)
 #endif
 
-// Viewport size in pixels — used by Transmission (PR12) for NDC->UV and SSAO (PR15) for screenUV.
+// Viewport size in pixels — used by SSAO (PR15) for screenUV.
 uniform vec2 uScreenSize;
-
-// PR12 — Transmission + refraction (#ifdef _TRANSMISSION; zero-keyword variant: dead code)
-#ifdef _TRANSMISSION
-uniform sampler2D uOpaqueColor;         // resolved opaque scene color with mip chain (unit 14)
-uniform float     uTransmissionStrength;// [0,1]
-uniform float     uIOR;                 // index of refraction
-#endif
 
 // PR15 — Screen-space ambient occlusion. uSSAOEnabled == 0 (the GL default) = no occlusion.
 // Fixed on unit 15 like the other frame maps: left at the GL default (unit 0) with SSAO off, it shared unit 0 with the
@@ -386,23 +326,6 @@ vec3 FresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (1.0 - F0) * (x2 * x2 * x); // x^5 without pow (exp2/log2) per light per fragment
 }
 
-// PR10 — Clear coat lobe: isotropic GGX with fixed F0 = 0.04. Returns scalar specular term.
-#ifdef _CLEARCOAT
-float ClearCoatLobe(vec3 N, vec3 V, vec3 L, float ccRoughness) {
-    vec3 H = normalize(V + L);
-    float NDF = DistributionGGX(N, H, ccRoughness);
-    float G   = GeometrySmith(N, V, L, ccRoughness);
-    float F   = FresnelSchlick(max(dot(H, V), 0.0), vec3(0.04)).r;
-    return (NDF * G * F) / (4.0 * max(dot(N, V), 0.0) * max(dot(N, L), 0.0) + 1e-4);
-}
-
-// CC attenuation factor on the base lobe: FresnelSchlick(NdotV, 0.04) * strength.
-// Applied once to Lo and ambient after all lights are accumulated.
-float ClearCoatFresnel(float NdotV, float ccStrength) {
-    return FresnelSchlick(NdotV, vec3(0.04)).r * ccStrength;
-}
-#endif
-
 // PR10 — Anisotropic BRDF (Burley / Filament §4.9). Only compiled in _ANISO variants.
 #ifdef _ANISO
 // Anisotropic GGX distribution (Heitz / Filament).
@@ -438,38 +361,6 @@ vec3 ShadeLightAniso(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, vec3 F0
     vec3 kD = (1.0 - F) * (1.0 - metallic);
     if (uNoSpecularHighlights == 1) { specular = vec3(0.0); kD = vec3(1.0 - metallic); }
     return (kD * albedo / PI + specular) * radiance * NdotL;
-}
-#endif
-
-// PR11 — Sheen/cloth (Charlie D + Neubelt V + Estevez-Kulla analytic DFG, no new LUT)
-#ifdef _SHEEN
-// Charlie inverted-sine distribution (Estevez & Kulla 2017).
-float D_Charlie(float NdotH, float roughness) {
-    float r2 = roughness * roughness;
-    float sin2h = max(1.0 - NdotH * NdotH, 0.0078125);
-    return (2.0 + 1.0 / r2) * pow(sin2h, 0.5 / r2) / (2.0 * PI);
-}
-
-// Neubelt visibility for cloth (numerically stable, no division by NdotV*NdotL).
-float V_Neubelt(float NdotV, float NdotL) {
-    return clamp(1.0 / (4.0 * (NdotL + NdotV - NdotL * NdotV)), 0.0, 1.0);
-}
-
-// Estevez-Kulla analytic DFG for sheen (avoids a separate BRDF-LUT sample).
-// Approximates the sheen directional albedo as a function of NdotV and roughness.
-float SheenDFG(float NdotV, float roughness) {
-    return mix(0.0, clamp(1.0 - pow(1.0 - NdotV, 2.0 + 4.0 * roughness), 0.0, 1.0), roughness);
-}
-
-// Sheen lobe contribution for one light. Returns vec3 (colored by uSheen tint).
-vec3 SheenLobe(vec3 N, vec3 V, vec3 L, float sheenRoughness) {
-    vec3 H = normalize(V + L);
-    float NdotH = max(dot(N, H), 0.0);
-    float NdotV = max(dot(N, V), 0.0);
-    float NdotL = max(dot(N, L), 0.0);
-    float D   = D_Charlie(NdotH, max(sheenRoughness, 0.045));
-    float Vis = V_Neubelt(NdotV, NdotL);
-    return uSheen * D * Vis * NdotL;
 }
 #endif
 
@@ -781,7 +672,7 @@ bool PointSpotLight(uint i, vec3 N, vec3 geoN, out vec3 L, out vec3 radiance) {
     return true;
 }
 
-// Callers without a separate geometric normal (grass, fur, sprites, impostors: no normal maps) use N for both.
+// Callers without a separate geometric normal (grass, sprites, impostors: no normal maps) use N for both.
 bool PointSpotLight(uint i, vec3 N, out vec3 L, out vec3 radiance) { return PointSpotLight(i, N, N, L, radiance); }
 
 // Full shading for one point or spot light: its Lo contribution, or zero. The decal and sprite

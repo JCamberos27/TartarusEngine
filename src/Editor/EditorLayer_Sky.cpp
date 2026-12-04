@@ -3,7 +3,6 @@
 #include "EditorLayerInternal.h"
 #include "EditorUIHelpers.h"
 #include "EditorUIPrimitives.h"
-#include "EditorSound.h"
 #include "SkySettings.h"
 #include "TimeOfDay.h"
 #include "World.h"
@@ -70,7 +69,6 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
                 if (ImGui::Selectable(SkyPresetName((SkyPreset)i), preset == i)) {
                     PushUndo(world, std::string("Sky Preset: ") + SkyPresetName((SkyPreset)i));
                     ApplySkyPreset(s, (SkyPreset)i);
-                    EditorSound::Play(EditorSound::Event::PresetApply);
                     preset = i;
                 }
             }
@@ -111,13 +109,6 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
                 FormatClock(sunset, set, sizeof(set));
                 ImGui::TextDisabled("Sunrise %s, sunset %s", rise, set);
             }
-            slider("Day length", &s.DayLengthMinutes, 0.0f, 120.0f, s.DayLengthMinutes > 0.0f ? "%.1f min" : "Frozen",
-                   "Real minutes for a full 24 hours while the clock runs (in Play, or with\n"
-                   "Animate in Editor). 0 keeps the time fixed.");
-            if (s.DayLengthMinutes > 0.0f)
-                checkbox("Animate in editor", &s.AnimateInEditor,
-                         "Run the clock in the editor too, not just in Play. The scene's saved time\n"
-                         "doesn't change; the clock resets to it when you turn this off or stop Play.");
             if (m_SkyClockRunning) {
                 char now[16];
                 FormatClock(m_SkyClockHours, now, sizeof(now));
@@ -227,13 +218,6 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
                 slider("Horizon fade", &s.CloudHorizonHaze, 0.0f, 0.2f, "%.3f",
                        "How quickly distant clouds fade into the sky's colour.");
                 ImGui::TreePop();
-            }
-            EditorUIPrimitives::SectionHeader("Cirrus");
-            slider("Cirrus coverage", &s.CirrusCoverage, 0.0f, 1.0f, "%.2f", "High, thin ice cloud streaked by the wind.");
-            if (s.CirrusCoverage > 0.0f) {
-                slider("Cirrus altitude", &s.CirrusAltitudeMeters, 4000.0f, 15000.0f, "%.0f m", "Height of the cirrus sheet.");
-                slider("Cirrus size", &s.CirrusScale, 0.25f, 4.0f, "%.2f x", "Size of the cirrus streaks.",
-                       ImGuiSliderFlags_Logarithmic);
             }
             EditorUIPrimitives::SectionHeader("Shadows and quality");
             checkbox("Cloud shadows", &s.CloudShadows, "Clouds shade the sun (or moon) on the scene below them.");

@@ -5,22 +5,13 @@ in vec2 vUV;
 in mat3 vTBN;
 in vec4 vColor; // #113
 layout(location = 0) out vec4 FragColor;
-// TAA motion vectors (TemporalAA.h): this pixel's screen motion since last frame, in UV units (current - previous).
-// Only reaches a texture while the HDR target has its velocity attachment enabled (the opaque and view-model passes);
-// every other target leaves location 1 at GL_NONE, where it is discarded.
-layout(location = 1) out vec2 oVelocity;
-in vec4 vCurClip;
-in vec4 vPrevClip;
-const float kVelocityUnknown = 4.0; // also TemporalAA's clear value: reproject this pixel from depth instead
 
 in float vHidden; // ModelVertex: the share of the vertex moved by uHideBones
-in vec3 vBindPos;    // the surface in the mesh's bind-pose space (ModelVertex)
-in vec3 vBindNormal;
 
 // G-MB: the opaque multi-draw's per-copy state (GpuScene::ObjectState, binding 38), read while uSlotState is 1 (the
 // per-draw hook sets it for batches reading the GPU scene; everything else binds the uniforms per draw): the GI volume
 // mask (Head.xy, through GIVolumes.glsl's GI_MASK_LO/HI) and the reflection probes (Head.z of them: Probe[2j] centre +
-// layer, Probe[2j + 1] half size + blend). _NO_SLOT_STATE: a vertex program without vSlot (BloodVat).
+// layer, Probe[2j + 1] half size + blend). _NO_SLOT_STATE: a GPU without the SSBO budget (GpuScene.h).
 #ifndef _NO_SLOT_STATE
 flat in uint vSlot;
 struct SlotState {
@@ -33,28 +24,9 @@ uniform int uSlotState;
 #define GI_MASK_HI (uSlotState == 1 ? int(uSlotStates[vSlot].Head.y) : uGIMaskHi)
 #endif
 
-// Every uniform and shading function (lights, shadows, IBL, fog): ModelShading.glsl.
+// Every uniform and shading function (lights, shadows, IBL): ModelShading.glsl.
 #include "ModelShading.glsl"
 
-// Blood splats on this mesh: the BloodRenderer's list for the entity, in the mesh's bind-pose
-// space. Each is a box like a world decal - projected along its normal - that turns what it covers into blood
-// before the surface is lit. The images are the blood sets' maps in the shared decal arrays (ModelDecals.glsl's
-// units 22 and 25: albedo shading + coverage, the aux reveal order), sampled in bind space rather than through
-// the clustered list. uBloodSplatCount 0 (every draw that has none) costs a branch.
-struct BloodSplat {
-    vec4 CenterRadius; // xyz centre, w the box's half-size (bind units)
-    vec4 NormalDepth;  // xyz out of the surface, w the projection's half-depth
-    vec4 Tangent;      // xyz the decal's u axis, w the slot's deepest mip
-    vec4 Rect;         // the set's slot in its decal-array layer (uv offset, size)
-    vec4 Params;       // x cutout, y dryness, z opacity, w the layer
-};
-layout(std430, binding = 6) readonly buffer BloodSplats { BloodSplat uBloodSplats[]; };
-uniform int uBloodSplatFirst;
-uniform int uBloodSplatCount;
-uniform vec4 uBloodFresh; // BloodPalette: rgb fresh, a its roughness on cloth / skin
-uniform vec4 uBloodDried; // rgb dried, a its roughness
-
-// How much of this fragment is under blood (x), its pooled core (y) and how dried (z).
 // A normal map's tangent-space normal. A BC5 one (Texture.cpp EncodeNormalBC5) stores only x and y, so it
 // samples with blue 0: z is rebuilt from the unit length. Three-channel maps keep their own z.
 vec3 UnpackNormal(vec3 s) {
@@ -66,87 +38,9 @@ vec3 UnpackNormal(vec3 s) {
 // Clustered decals and the material's Grunge map (ApplyDecals, ApplyGrunge).
 #include "ModelDecals.glsl"
 
-// --- Global rain wetness (World::Wetness / PuddleAmount / PuddleScale) ------------------------------------------
-// Lagarde's wet surfaces, simplified. Wetness: porous (rough, non-metal) albedo darkens and roughness drops, scaled by
-// how much the surface faces the sky (walls get a little, undersides none) and by its AO map (crevices are sheltered).
-// Puddles: a world-space value-noise mask on near-flat ground (geometric normal y > ~0.7), flooded to PuddleAmount;
-// there the surface is water - the flat geometric normal, roughness 0.02, the albedo seen darkened through a tinted film.
-// There is no rain-occlusion map: what stays dry indoors is opted out per material (_NoWetness -> uNoWetness).
-uniform float uWetness;
-uniform float uPuddleAmount;
-uniform float uPuddleScale;
-uniform int   uNoWetness;
 uniform int   uFoliageSurface; // Material::Foliage (ModelDraw.cpp)
 
-#include "Noise.glsl" // WetNoise, Ign
-
-float gPuddle = 0.0; // this fragment's standing water (ApplyWetness): where the puddle SSR replaces the reflection
-
-void ApplyWetness(inout vec3 albedo, inout vec3 N, inout float roughness, inout float metallic, vec3 geoN, float ao) {
-    if (uNoWetness == 1 || (uWetness <= 0.0 && uPuddleAmount <= 0.0)) return;
-    float sky = smoothstep(-0.1, 0.4, geoN.y) * mix(0.35, 1.0, clamp(geoN.y, 0.0, 1.0)); // facing the rain
-    float shelter = mix(0.4, 1.0, clamp(ao, 0.0, 1.0));
-    float wet = clamp(uWetness * sky * shelter, 0.0, 1.0);
-
-    float puddle = 0.0;
-    if (uPuddleAmount > 0.0 && geoN.y > 0.65 && uFoliageSurface == 0) { // no puddles on leaves or grass
-        vec2 q = vWorldPos.xz / max(uPuddleScale, 0.05);
-        float n = WetNoise(q) * 0.65 + WetNoise(q * 2.7 + 17.3) * 0.35;
-        float t = 1.0 - uPuddleAmount * 0.75;                        // 0 -> none, 1 -> most of the ground
-        float level = smoothstep(0.7, 0.9, geoN.y) * shelter;
-        puddle = smoothstep(t, t + 0.04, n) * level;
-        wet = max(wet, smoothstep(t - 0.12, t, n) * level * max(uPuddleAmount, uWetness)); // the soaked rim
-    }
-    if (wet <= 0.0 && puddle <= 0.0) return;
-
-    // Porosity: rough dielectrics soak (brick, concrete, wood); metals and glossy paint just bead.
-    float porosity = (1.0 - metallic) * smoothstep(0.25, 0.8, roughness);
-    albedo *= mix(1.0, mix(0.85, 0.45, porosity), wet);
-    roughness = mix(roughness, mix(0.12, 0.3, porosity * 0.5) * mix(1.0, roughness, 0.35), wet);
-    N = normalize(mix(N, geoN, wet * 0.35)); // water fills the fine relief a little
-
-    gPuddle = puddle;
-    if (puddle > 0.0) {
-        const vec3 kWaterTint = vec3(0.55, 0.6, 0.58);
-        albedo = mix(albedo, albedo * 0.35 * kWaterTint, puddle);
-        roughness = mix(roughness, 0.02, puddle);
-        metallic = mix(metallic, 0.0, puddle);
-        N = normalize(mix(N, geoN, puddle));
-    }
-}
-
-vec3 BloodSplatCover() {
-    vec3 acc = vec3(0.0);
-    vec3 bn = normalize(vBindNormal);
-    // The maps are read inside a loop that skips splats per fragment, where implicit derivatives are undefined:
-    // the mip comes from the surface's own footprint instead (bind units per pixel), taken out here.
-    float footprint = max(length(fwidth(vBindPos)), 1e-7);
-    for (int i = 0; i < uBloodSplatCount; ++i) {
-        BloodSplat s = uBloodSplats[uBloodSplatFirst + i];
-        if (s.Params.z <= 0.0) continue;
-        vec3 d = vBindPos - s.CenterRadius.xyz;
-        float r = s.CenterRadius.w;
-        if (dot(d, d) > 3.0 * r * r) continue;
-        vec3 n = s.NormalDepth.xyz, t = s.Tangent.xyz, b = cross(n, t);
-        vec3 l = vec3(dot(d, t), dot(d, n), dot(d, b)) / vec3(2.0 * r, 2.0 * s.NormalDepth.w, 2.0 * r);
-        if (any(greaterThan(abs(l), vec3(0.5)))) continue;
-        float facing = smoothstep(-0.2, 0.35, dot(bn, n)); // wraps a little round the curve of a limb
-        vec2 uv = vec2(l.x, -l.z) + 0.5;
-        float lod = clamp(log2(max(footprint / (2.0 * r) * s.Rect.z * DECAL_PAGE, 1e-4)), 0.0, s.Tangent.w);
-        float inset = 0.5 * exp2(lod) / DECAL_PAGE;
-        vec2 tc = clamp(s.Rect.xy + vec2(uv.x, 1.0 - uv.y) * s.Rect.zw, s.Rect.xy + inset, s.Rect.xy + s.Rect.zw - inset);
-        vec3 tc3 = vec3(tc, s.Params.w);
-        vec4 col = textureLod(uDecalAlbedo, tc3, lod);       // shade (the pooled core darker), coverage
-        float reveal = textureLod(uDecalAux, tc3, lod).r;    // the reveal order
-        float coverage = min(col.a * 2.0, 1.0); // the set keeps its raw alpha (DecalBake::BloodSet): its gain
-        float a = clamp((reveal - s.Params.x) * 20.0, 0.0, 1.0) * coverage * facing * s.Params.z;
-        float core = clamp((1.0 - col.r) / 0.4, 0.0, 1.0) * clamp((reveal - s.Params.x) * 5.0, 0.0, 1.0);
-        if (a > acc.x) acc.z = s.Params.y;
-        acc.x = max(acc.x, a);
-        acc.y = max(acc.y, core * facing);
-    }
-    return acc;
-}
+#include "Noise.glsl" // Ign
 
 // Captured room cubes (ReflectionProbeCapture) hold the room's UNCLAMPED HDR radiance: a bare lamp or its glare is hundreds of times a
 // lit wall. Reflected by a smooth metal that is a blown-out, wrongly coloured glow (the red room's bed frame and closet hardware),
@@ -161,16 +55,8 @@ vec3 ClampRoomSpec(vec3 c) {
 }
 
 void main() {
-    // uTaaVelocity 1: the vertex stage carried both clip positions (w 0 = a stage that can't, e.g. the blood VAT).
-    // 0: the view-model sub-pass (it moves with the camera: no motion) or TAA off (discarded anyway).
-    oVelocity = vec2(0.0);
-    if (uTaaVelocity == 1) {
-        oVelocity = vec2(kVelocityUnknown);
-        if (vCurClip.w > 1e-5 && vPrevClip.w > 1e-5)
-            oVelocity = (vCurClip.xy / vCurClip.w - vPrevClip.xy / vPrevClip.w) * 0.5;
-    }
     if (uLodFade != 0.0) {
-        // Interleaved gradient noise: a fine, even dither that TAA resolves to a smooth dissolve.
+        // Interleaved gradient noise: a fine, even dither for the LOD dissolve.
         float n = Ign(gl_FragCoord.xy);
         if (uLodFade > 0.0 ? n >= uLodFade : n < -uLodFade) discard;
     }
@@ -324,7 +210,7 @@ void main() {
         }
     }
 #endif
-    // Material -> Grunge -> decals -> blood -> lighting (docs/DECALS.md).
+    // Material -> Grunge -> decals -> lighting (docs/DECALS.md).
     vec3 geoN = backFace ? -normalize(vNormal) : normalize(vNormal);
     // This fragment's froxel, once: the decal list and the light loop below both read it.
     bool clustered = uClusterEnabled == 1;
@@ -339,18 +225,6 @@ void main() {
 #ifndef _ENGINE_NO_DECALS // ShaderVariant.h: no clustered decal in this view
     ApplyDecals(albedo, N, roughness, metallic, ao, decalEmissive, geoN, cluster, dpx, dpy);
 #endif
-    if (uBloodSplatCount > 0) {
-        // Soaked in: fabric and skin take the blood's colour, darker where it pooled, glossy while wet.
-        vec3 blood = BloodSplatCover();
-        if (blood.x > 0.0) {
-            vec3 bloodAlbedo = mix(uBloodFresh.rgb, uBloodDried.rgb, blood.z) * mix(1.0, 0.6, blood.y);
-            albedo = mix(albedo, bloodAlbedo, blood.x * 0.95);
-            roughness = mix(roughness, mix(uBloodFresh.a, uBloodDried.a, blood.z), blood.x);
-            metallic = mix(metallic, 0.0, blood.x);
-        }
-    }
-
-    ApplyWetness(albedo, N, roughness, metallic, geoN, ao); // after decals and blood: the rain is on top of them
 
     // --- Debug draw modes (#236 R2; 4-7 the F7 light views) ---
 #ifndef _ENGINE_NO_DEBUG_VIEW // ShaderVariant.h: the view draws no debug mode
@@ -365,22 +239,8 @@ void main() {
             float t = clamp(n / 16.0, 0.0, 1.0);
             vec3 heat = t < 0.5 ? mix(vec3(0.05, 0.1, 0.5), vec3(0.1, 0.9, 0.3), t * 2.0) : mix(vec3(0.1, 0.9, 0.3), vec3(1.0, 0.15, 0.1), t * 2.0 - 1.0);
             FragColor = vec4(n == 0.0 ? vec3(0.03) : heat, 1.0);
-        } else if (uDebugView == 1) {     // Normals
+        } else {                          // 1 = Normals
             FragColor = vec4(N * 0.5 + 0.5, 1.0);
-        } else if (uDebugView == 2) {     // Shadow cascades
-            if (uShadowEnabled == 0) { FragColor = vec4(0.30, 0.30, 0.32, 1.0); return; }
-            float vz = -(uView * vec4(vWorldPos, 1.0)).z;
-            int ci = 0;
-            if (vz > uCascadeSplits.x) ci = 1;
-            if (vz > uCascadeSplits.y) ci = 2;
-            if (vz > uCascadeSplits.z) ci = 3;
-            vec3 cc[4] = vec3[4](vec3(0.95,0.35,0.35), vec3(0.35,0.9,0.4),
-                                 vec3(0.4,0.6,1.0),    vec3(1.0,0.95,0.4));
-            FragColor = vec4(mix(albedo, cc[ci], 0.55), 1.0);
-        } else {                          // 3 = Mip / texel density
-            float lod = uHasAlbedoMap == 1 ? textureQueryLod(uAlbedoMap, uv).x : 0.0;
-            float t = clamp(lod / 6.0, 0.0, 1.0);
-            FragColor = vec4(mix(vec3(0.15,0.5,1.0), vec3(1.0,0.25,0.15), t), 1.0);
         }
         return;
     }
@@ -407,18 +267,6 @@ void main() {
     float anisoC = cos(anisoAngle), anisoS = sin(anisoAngle);
     vec3 anisoT = anisoC * vTBN[0] + anisoS * vTBN[1];
     vec3 anisoB = -anisoS * vTBN[0] + anisoC * vTBN[1];
-#endif
-#ifdef _CLEARCOAT
-    vec3 LoCc = vec3(0.0);
-    float ccStrength = uClearCoat;
-    if (uHasClearCoatMap == 1) ccStrength *= texture(uClearCoatMap, uv).r;
-    float ccRough = max(uClearCoatRoughness * uClearCoatRoughness, 0.001);
-    float Fc = ClearCoatFresnel(max(dot(N, V), 0.0), ccStrength);
-#endif
-#ifdef _SHEEN
-    vec3 LoSheen = vec3(0.0);
-    float sheenRough = max(uSheenRoughness, 0.045);
-    float sheenDFG = SheenDFG(max(dot(N, V), 0.0), sheenRough);
 #endif
 #ifdef _SUBSURFACE
     vec3 LoSSS = vec3(0.0);
@@ -472,12 +320,6 @@ void main() {
             // (it was 0.35 of that, and a leaf seen from below stayed dark at noon), plus the forward-scatter glow.
             Lo += albedo * rad * (back * (1.0 + 1.4 * fwd) * uTranslucency / PI);
         }
-#ifdef _CLEARCOAT
-        LoCc += radiance * max(dot(N, L), 0.0) * ClearCoatLobe(N, V, L, ccRough) * ccStrength;
-#endif
-#ifdef _SHEEN
-        LoSheen += SheenLobe(N, V, L, sheenRough) * radiance;
-#endif
 #ifdef _SUBSURFACE
         // Wrap the base diffuse and accumulate back-lit transmission for directional lights.
         float wrapDot = WrappedDiffuse(dot(N, L), 0.5);
@@ -507,12 +349,6 @@ void main() {
 #else
         Lo += ShadeLight(N, V, L, radiance, albedo, F0, metallic, roughness);
 #endif
-#ifdef _CLEARCOAT
-        LoCc += radiance * max(dot(N, L), 0.0) * ClearCoatLobe(N, V, L, ccRough) * ccStrength;
-#endif
-#ifdef _SHEEN
-        LoSheen += SheenLobe(N, V, L, sheenRough) * radiance;
-#endif
 #ifdef _SUBSURFACE
         LoSSS += SubsurfaceTransmission(N, L, radiance, sssThickness);
 #endif
@@ -534,7 +370,6 @@ void main() {
     // and only what used to be a flat vec3(0.03) is different. Without probes (the offscreen
     // preview renderers, which have no sky to bake from) it falls back to that old constant.
     vec3 ambient;
-    vec3 ssrAdd = vec3(0.0); // puddle SSR, added after the SSAO (it carries its own occlusion)
     if (uIBLEnabled == 1) {
         float NdotV = max(dot(N, V), 0.0);
         vec3 F = FresnelSchlickRoughness(NdotV, F0, roughness);
@@ -661,63 +496,17 @@ void main() {
         vec3 diffuseIBL = irradiance * albedo; // already in Ambient-intensity terms (see above)
         const float specIntensity = mix(uIBLIntensity, 1.0, clamp(roomSpecW, 0.0, 1.0)); // the sky's share keeps Ambient intensity
         ambient = (kD * diffuseIBL + specularIBL * specIntensity) * ao;
-        // Puddle SSR: where the traced ray found the scene, its radiance replaces the probe / sky reflection (which is
-        // in ambient's ao * intensity terms; the trace is already radiance). Rough water fades back to the probe.
-        if (uSsrEnabled == 1 && gPuddle > 0.0 && uNoGlossyReflections == 0) {
-            vec4 ssr = texture(uSsrMap, gl_FragCoord.xy / uScreenSize);
-            float w = ssr.a * gPuddle * (1.0 - smoothstep(0.08, 0.3, roughness));
-            if (w > 0.0 && !any(isnan(ssr.rgb)) && !any(isinf(ssr.rgb))) ssrAdd = (ssr.rgb - prefiltered * ao * specIntensity * ssaoFactor) * specW * w;
-        }
     } else {
         ambient = vec3(0.03) * albedo * ao;
     }
     ambient *= ssaoFactor;
-    ambient += ssrAdd;
     vec3 emissive = emissiveEarly;
     if (uGIBake == 1) emissive *= uGIBakeEmissive;
 
-#ifdef _CLEARCOAT
-    // Clear coat intercepts energy before it reaches the base: attenuate Lo and ambient by (1-Fc).
-    Lo *= (1.0 - Fc);
-    ambient *= (1.0 - Fc);
-#endif
-#ifdef _SHEEN
-    // Sheen energy conservation: reduce base by (1 - sheenDFG * max(uSheen)).
-    float sheenConserve = 1.0 - sheenDFG * max(uSheen.r, max(uSheen.g, uSheen.b));
-    Lo *= sheenConserve;
-    ambient *= sheenConserve;
-#endif
     vec3 color = ambient + Lo + emissive;
-#ifdef _CLEARCOAT
-    color += LoCc;
-#endif
-#ifdef _SHEEN
-    color += LoSheen;
-#endif
 #ifdef _SUBSURFACE
     color += LoSSS;
 #endif
-#ifdef _TRANSMISSION
-    {
-        // Screen-space refraction: refract view ray through the surface, project to screen UVs,
-        // then sample the opaque color with roughness-based LOD for frosted-glass blur.
-        float eta = 1.0 / max(uIOR, 1.001);
-        vec3 refrDir = refract(-V, N, eta);
-        // #102 — the bend is how far the refracted ray deviates from the straight-through view
-        // ray, measured in VIEW space so it maps onto the screen (it used the world-space ray's
-        // xy, which pointed the wrong way and rotated with the camera).
-        vec3 viewIn  = normalize(mat3(uView) * -V);
-        vec3 viewOut = normalize(mat3(uView) * refrDir);
-        float screenAspect = uScreenSize.x / max(uScreenSize.y, 1.0);
-        vec2 refrOffset = (viewOut.xy - viewIn.xy) * vec2(1.0 / screenAspect, 1.0) * 0.25 * uTransmissionStrength;
-        vec2 screenUV = gl_FragCoord.xy / uScreenSize;
-        float maxLod = log2(max(uScreenSize.x, uScreenSize.y));
-        float refrLod = roughness * maxLod * 0.5;
-        vec3 refrColor = textureLod(uOpaqueColor, clamp(screenUV + refrOffset, vec2(0.001), vec2(0.999)), refrLod).rgb;
-        color = mix(color, refrColor, uTransmissionStrength * (1.0 - metallic));
-    }
-#endif
-    color = ApplyFog(color); // #162
     color = ApplyAerialPerspective(color);
     color = ApplyVolumetricFog(color); // the air nearest the eye goes on last
 

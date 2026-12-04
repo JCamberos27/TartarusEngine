@@ -7,7 +7,6 @@
 inline void SetWindFieldUniforms(const Shader& s) {
     const Material::WindField& w = Material::Wind();
     s.SetFloat("uWindTime", Material::WindTime());
-    s.SetFloat("uPrevWindTime", Material::PrevWindTime());
     s.SetVec2("uWindDir", Material::WindDirection());
     s.SetFloat("uWindGlobal", w.Strength);
     s.SetFloat("uWindGustiness", w.Gustiness);

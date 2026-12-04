@@ -296,37 +296,6 @@ void SetInteractive(bool interactive) {
 void SetEmergencySave(EmergencySaveFn fn) { g_EmergencySave = fn; }
 } // namespace CrashHandler
 
-namespace {
-struct PureBase {
-    PureBase() { CallPure(); } // calls the pure virtual while the derived part doesn't exist yet
-    void CallPure() { Pure(); }
-    virtual void Pure() = 0;
-    virtual ~PureBase() = default;
-};
-struct PureDerived : PureBase { void Pure() override {} };
-
-#pragma warning(push)
-#pragma warning(disable: 4717) // recursive on all control paths: that's the point
-__declspec(noinline) int Recurse(volatile int depth) {
-    volatile char pad[4096];
-    pad[0] = (char)depth;
-    return Recurse(depth + 1) + pad[0];
-}
-#pragma warning(pop)
-} // namespace
-
-namespace CrashHandler {
-void CrashForTest(const char* kind) {
-    const std::string k = kind ? kind : "";
-    if (k == "av") { volatile int* p = nullptr; *p = 1; }
-    else if (k == "overflow") { Recurse(0); }
-    else if (k == "abort") { std::abort(); }
-    else if (k == "purecall") { PureDerived d; (void)d; }
-    else if (k == "invalidparam") { char buf[4]; strcpy_s(buf, sizeof(buf), "too long for this"); }
-    else if (k == "terminate") { std::terminate(); }
-}
-} // namespace CrashHandler
-
 #else
-namespace CrashHandler { void Install() {} void SetReportLocation(const std::string&, const std::string&) {} void SetInteractive(bool) {} void SetEmergencySave(EmergencySaveFn) {} void CrashForTest(const char*) {} }
+namespace CrashHandler { void Install() {} void SetReportLocation(const std::string&, const std::string&) {} void SetInteractive(bool) {} void SetEmergencySave(EmergencySaveFn) {} }
 #endif

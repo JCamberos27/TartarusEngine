@@ -41,17 +41,11 @@ json MaterialSlotsToJson(const std::vector<std::shared_ptr<MaterialAsset>>& matS
             };
             // #120 — the advanced lobes and surface settings were not persisted for embedded
             // materials either. Written only when not default, to keep scene diffs small.
-            if (smat.ClearCoat != 0.0f)            em["clearCoat"] = smat.ClearCoat;
-            if (smat.ClearCoatRoughness != 0.5f)   em["clearCoatRoughness"] = smat.ClearCoatRoughness;
             if (smat.Anisotropy != 0.0f)           em["anisotropy"] = smat.Anisotropy;
             if (smat.AnisotropyRotation != 0.0f)   em["anisotropyRotation"] = smat.AnisotropyRotation;
-            if (smat.Sheen != glm::vec3(0.0f))     em["sheen"] = Vec3ToJson(smat.Sheen);
-            if (smat.SheenRoughness != 0.5f)       em["sheenRoughness"] = smat.SheenRoughness;
             if (smat.SubsurfaceEnabled)            em["subsurface"] = true;
             if (smat.SubsurfaceColor != glm::vec3(1.0f, 0.8f, 0.6f)) em["subsurfaceColor"] = Vec3ToJson(smat.SubsurfaceColor);
             if (smat.Thickness != 0.5f)            em["thickness"] = smat.Thickness;
-            if (smat.TransmissionStrength != 0.0f) em["transmission"] = smat.TransmissionStrength;
-            if (smat.IOR != 1.5f)                  em["ior"] = smat.IOR;
             if (smat.TriplanarBreakup != 0.0f)     em["triplanarBreakup"] = smat.TriplanarBreakup;
             if (smat.ReflectionProbes)             em["reflectionProbes"] = true;
             // #102 / #113 surface options
@@ -71,19 +65,6 @@ json MaterialSlotsToJson(const std::vector<std::shared_ptr<MaterialAsset>>& matS
             if (smat.GrungeStrength != 0.0f)       em["grungeStrength"] = smat.GrungeStrength;
             if (smat.GrungeScale != 0.5f)          em["grungeScale"] = smat.GrungeScale;
             if (!smat.ReceiveDecals)               em["receiveDecals"] = false;
-            if (smat.NoWetness)                    em["noWetness"] = true;
-            // Shell fur (Material::FurDesc), non-defaults only, as a .mat writes it.
-            {
-                const Material::FurDesc def;
-                if (smat.Fur.Enabled)                  em["furEnabled"] = true;
-                if (smat.Fur.Length != def.Length)     em["furLength"] = smat.Fur.Length;
-                if (smat.Fur.Density != def.Density)   em["furDensity"] = smat.Fur.Density;
-                if (smat.Fur.Shells != def.Shells)     em["furShells"] = smat.Fur.Shells;
-                if (smat.Fur.Gravity != def.Gravity)   em["furGravity"] = smat.Fur.Gravity;
-                if (smat.Fur.Tint != def.Tint)         em["furTint"] = {smat.Fur.Tint.x, smat.Fur.Tint.y, smat.Fur.Tint.z};
-                if (smat.Fur.Rim != def.Rim)           em["furRim"] = smat.Fur.Rim;
-                if (smat.Fur.Mask)                     em["furMask"] = PathRef(PathOrEmpty(smat.Fur.Mask));
-            }
             if (!smat.Substrate.Albedo.empty())
                 em["substrate"] = SubstrateJson::Write<json>(smat.Substrate, [](const std::string& p) { return PathRef(ProjectPaths::Resolve(p)); });
             if (smat.AlphaCutoff != 0.5f)          em["alphaCutoff"] = smat.AlphaCutoff;
@@ -113,17 +94,11 @@ std::shared_ptr<MaterialAsset> ReadEmbeddedMat(AssetLibrary& assets, const json&
     ma->Mat.AOMap                = LoadIfPresent(assets, mj, "aoMap");
     ma->Mat.EmissiveMap          = LoadIfPresent(assets, mj, "emissiveMap");
     MaterialAsset::UpgradeLegacyMapFactors(ma->Mat, mj.value("factorsScaleMaps", false));
-    ma->Mat.ClearCoat            = mj.value("clearCoat", 0.0f);
-    ma->Mat.ClearCoatRoughness   = mj.value("clearCoatRoughness", 0.5f);
     ma->Mat.Anisotropy           = mj.value("anisotropy", 0.0f);
     ma->Mat.AnisotropyRotation   = mj.value("anisotropyRotation", 0.0f);
-    ma->Mat.Sheen                = JsonToVec3(mj.value("sheen", json::array({0, 0, 0})));
-    ma->Mat.SheenRoughness       = mj.value("sheenRoughness", 0.5f);
     ma->Mat.SubsurfaceEnabled    = mj.value("subsurface", false);
     ma->Mat.SubsurfaceColor      = JsonToVec3(mj.value("subsurfaceColor", json::array({1.0, 0.8, 0.6})), glm::vec3(1.0f, 0.8f, 0.6f));
     ma->Mat.Thickness            = mj.value("thickness", 0.5f);
-    ma->Mat.TransmissionStrength = mj.value("transmission", 0.0f);
-    ma->Mat.IOR                  = mj.value("ior", 1.5f);
     ma->Mat.ReflectionProbes     = mj.value("reflectionProbes", false);
     { // #102 / #113 surface options
         auto vec2Or = [&](const char* k, glm::vec2 def) {
@@ -147,20 +122,6 @@ std::shared_ptr<MaterialAsset> ReadEmbeddedMat(AssetLibrary& assets, const json&
         ma->Mat.GrungeStrength  = mj.value("grungeStrength", 0.0f);
         ma->Mat.GrungeScale     = mj.value("grungeScale", 0.5f);
         ma->Mat.ReceiveDecals   = mj.value("receiveDecals", true);
-        ma->Mat.NoWetness       = mj.value("noWetness", false);
-        {
-            Material::FurDesc& fur = ma->Mat.Fur;
-            const Material::FurDesc def;
-            fur.Enabled = mj.value("furEnabled", def.Enabled);
-            fur.Length  = std::max(0.0f, mj.value("furLength", def.Length));
-            fur.Density = std::max(1.0f, mj.value("furDensity", def.Density));
-            fur.Shells  = std::clamp(mj.value("furShells", def.Shells), 0, Material::kMaxFurShells);
-            fur.Gravity = mj.value("furGravity", def.Gravity);
-            if (auto t = mj.find("furTint"); t != mj.end() && t->is_array() && t->size() >= 3)
-                fur.Tint = glm::vec3((*t)[0].get<float>(), (*t)[1].get<float>(), (*t)[2].get<float>());
-            fur.Rim  = std::max(0.0f, mj.value("furRim", def.Rim));
-            fur.Mask = LoadIfPresent(assets, mj, "furMask");
-        }
         // Substrate (Substrate.h): {path, pathGuid} refs, kept project-relative in memory like a .decal's.
         if (auto sub = mj.find("substrate"); sub != mj.end())
             SubstrateJson::Read(*sub, ma->Mat.Substrate, [](const json& v) {

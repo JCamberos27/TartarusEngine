@@ -1,6 +1,5 @@
 #include "App/PlaySession.h"
 #include "App/PlayAssetsWarmup.h"
-#include "EditorSound.h"
 #include "Editor/GameModuleBuild.h"
 
 #include "App/LaunchOptions.h"
@@ -8,10 +7,8 @@
 #include "Core/Profiler.h"
 #include <cstdlib>
 #include "AssetLibrary.h"
-#include "BloodRenderer.h"
 #include "BulletHoles.h"
 #include "Camera.h"
-#include "Combat/BloodFx.h"
 #include "Combat/CombatFx.h"
 #include "Combat/FxSprites.h"
 #include "Components.h"
@@ -24,7 +21,6 @@
 #include "FxSpriteRenderer.h"
 #include "GameModuleAPI.h"
 #include "GameViewPanel.h"
-#include "GravityGun.h"
 #include "HotReloadEditorModule.h"
 #include "KnifeFxLibrary.h"
 #include "Log.h"
@@ -65,20 +61,12 @@ entt::entity FindFirstPersonController(World& world) {
     return LowestOrder<FirstPersonControllerComponent>(world, [](const FirstPersonControllerComponent&) { return true; });
 }
 
-entt::entity FindActiveAudioListener(const World& world) {
-    return LowestOrder<AudioListenerComponent>(world, [](const AudioListenerComponent& l) { return l.Enabled; });
-}
-
 void YawPitchFromWorld(const glm::mat4& m, float& yawDeg, float& pitchDeg) {
     glm::vec3 f = -glm::vec3(m[2]);
     const float len = glm::length(f);
     f = len > 1e-6f ? f / len : glm::vec3(0.0f, 0.0f, -1.0f);
     yawDeg = glm::degrees(std::atan2(f.z, f.x));
     pitchDeg = std::clamp(glm::degrees(std::asin(std::clamp(f.y, -1.0f, 1.0f))), -89.0f, 89.0f);
-}
-
-entt::entity FindActiveSceneCamera(const World& world) {
-    return LowestOrder<CameraComponent>(world, [](const CameraComponent&) { return true; });
 }
 
 void PlaySession::Start() {
@@ -88,7 +76,6 @@ void PlaySession::Start() {
     if (GameModuleBuild::Running() || !GameModuleBuild::LastSucceeded()) {
         Log::Warn(GameModuleBuild::Running() ? "Play blocked: the game module is still building."
                                              : "Play blocked: the game module failed to build. Fix the errors (Console) and rebuild.");
-        EditorSound::Play(EditorSound::Event::Blocked);
         return;
     }
     if (m_Editor.InPrefabMode()) m_Editor.ExitPrefabMode(m_World, m_Assets); // #176 - Play runs the scene
@@ -96,7 +83,6 @@ void PlaySession::Start() {
     m_Editor.OnEnterPlayMode(m_World);
     m_Assets.BeginPlayScope(); // Stop forgets what Play loads (OnExitPlayMode)
     { PROFILE_SCOPE("Skinned VAO Reserve"); MeshArena::SkinnedPlayBegin(); } // P-56: Play's vertex arrays now, not mid-Play
-    EditorSound::Play(EditorSound::Event::PlayEnter);
     // Character Outfit's Randomize On Play: dressed afresh, after the snapshot so Stop brings the
     // edited outfit back. It loads in the background; FirstPersonBody takes the new pieces once
     // they're on (OutfitChanged). A body not built yet (untagged parts) is adopted first, or
@@ -125,20 +111,15 @@ void PlaySession::Start() {
     m_State.Maximized = false;
     m_State.EditorUIVisible = true;
     m_State.GameInputEngaged = false;
-    m_GameView.OnPlayStateChanged(true);
     m_Editor.RequestGameTabFocus(); // show what you just started
     // #165 - pick what Play runs: a First Person Controller entity (spawn there, with its
-    // settings), else the scene's Camera (no player), else the legacy default player
-    // dropped in at the editor camera so Play inspects what you were just working on.
+    // settings), else the view from the editor camera so Play inspects what you were just working on.
     // The editor camera is left where it is — the Scene tab stays usable during play.
     m_Player = Player{};
     m_Flashlight = Flashlight{};
     // The player's fall is its own game-feel value (the First Person Controller's Gravity,
     // 18 m/s^2 when there's none), not the physics world's Earth gravity.
     m_State.UsesPlayer = false;
-    m_State.GravityGun = false;
-    m_GravityGun.Settings = GravityGunSettings{};
-    m_State.CameraEntity = entt::null;
     m_State.ControllerEntity = FindFirstPersonController(m_World);
     {   // the scene's effect and HUD tuning: the first FX / HUD Settings component, defaults when none
         FxHudSettingsComponent fx;
@@ -149,32 +130,12 @@ void PlaySession::Start() {
         m_CombatFx.Settings = fx;
         m_WeaponFx.Settings = fx;
     }
-    m_BloodFx.Clear();
     m_FxSprites.Clear();
-    {   // the scene's blood tuning: the first Blood Settings component, defaults when none
-        BloodSettingsComponent b;
-        if (const auto all = m_World.Registry.view<BloodSettingsComponent>(); all.begin() != all.end())
-            b = m_World.Registry.get<BloodSettingsComponent>(*all.begin());
-        m_BloodFx.Config.Enabled = b.Enabled;
-        m_BloodFx.Config.Size = b.Size;
-        m_BloodFx.Config.MaxSprays = b.MaxSprays;
-        m_BloodFx.Config.MaxDecals = b.MaxStains;
-        m_BloodFx.Config.DecalLifetime = b.StainLifetime;
-        m_BloodFx.Config.DrySeconds = b.DrySeconds;
-        m_BloodFx.Config.Speed = b.Speed;
-        m_BloodFx.Config.Pools = b.Pools;
-        m_BloodFx.Config.BodySplats = b.BodySplats;
-        m_BloodFx.Config.GearSpatter = b.GearSpatter;
-        m_BloodFx.Config.EnergyScale = b.EnergyScale;
-        m_BloodFx.Config.ImpactPuffs = b.ImpactPuffs;
-        m_BloodFx.Config.Gore = b.Gore;
-    }
-    // The blood and Knife effects, once (a missing import just leaves them off): from the files the warm-up read on its
+    // The Knife effects, once (a missing import just leaves them off): from the files the warm-up read on its
     // worker (P-56), waiting for it if it is still going, else straight from disk.
     PlayAssetsWarmup::Get().FinishForPlay();
     if (entt::entity ctrl = m_State.ControllerEntity; ctrl != entt::null) {
-        m_State.UsesPlayer=true;
-        m_GravityGun.Reset();
+        m_State.UsesPlayer = true;
         const auto& fp = m_World.Registry.get<FirstPersonControllerComponent>(ctrl);
         m_Player.MoveSpeed = fp.MoveSpeed;
         m_Player.Gravity = -std::abs(fp.Gravity);
@@ -205,34 +166,19 @@ void PlaySession::Start() {
         m_State.BaseSensitivity = fp.MouseSensitivity;
         m_State.BaseFov = fp.VerticalFov();
         m_Player.InvertY = fp.InvertY;
-        m_Player.StickLookDegPerSec = fp.StickLookDegPerSec;
         m_Player.KillY = fp.KillY;
         m_Player.Cam.Fov = fp.VerticalFov();
-        m_State.GravityGun = fp.GravityGun;
-        m_GravityGun.Settings.GrabRange = fp.GrabRange;
-        m_GravityGun.Settings.AssistRange = fp.AssistRange;
-        m_GravityGun.Settings.AssistConeDeg = fp.AssistConeDeg;
-        m_GravityGun.Settings.ScrollTurnDeg = fp.ScrollTurnDeg;
-        m_GravityGun.Settings.MinThrowSpeed = fp.MinThrowSpeed;
-        m_GravityGun.Settings.MaxThrowSpeed = std::max(fp.MaxThrowSpeed, fp.MinThrowSpeed);
-        m_GravityGun.Settings.ChargeTime = fp.ThrowChargeTime;
-        m_GravityGun.Settings.BackspinRevPerSec = fp.ThrowBackspin;
         const glm::mat4 spawn = m_World.ComposeWorldTransform(ctrl);
         m_Player.RespawnFeet = glm::vec3(spawn[3]);
         m_Player.Cam.Position = m_Player.RespawnFeet + glm::vec3(0.0f, m_Player.EyeHeight, 0.0f);
         YawPitchFromWorld(spawn, m_Player.Cam.Yaw, m_Player.Cam.Pitch);
-        // FPS presentation is opt-in on the controller (its Animation Set). With the
-        // gravity gun also on, that becomes the unarmed slot - see gravityGunLive.
+        // FPS presentation is opt-in on the controller (its Animation Set).
         m_Presentation.Start(m_World, m_Assets, fp);
         m_Body.Start(m_World, m_Player); // a First Person Body in the scene: root-motion movement
         // The weapon's walk / sprint clip rates follow what the player really moves at (the body's speeds).
         if (m_Body.IsActive() && m_Presentation.IsActive())
             m_Presentation.SetLocomotionSpeeds(m_Player.MoveSpeed, m_Player.MoveSpeed * m_Player.SprintMultiplier);
-        // Play-mode audio (the guns' report layers, gear sounds, foley) and the muzzle effects.
-        m_CombatFx.Start(m_World);
-    } else if ((m_State.CameraEntity = FindActiveSceneCamera(m_World)) != entt::null) {
-        m_State.UsesPlayer = false;
-        m_State.GravityGun = false;
+        m_CombatFx.Start(m_World); // the muzzle effects
     } else {
         m_Player.Cam.Position = m_EditorCamera.Position;
         m_Player.Cam.Yaw = m_EditorCamera.Yaw;
@@ -251,20 +197,16 @@ void PlaySession::Stop() {
     m_Presentation.Stop(m_World);
     m_Body.Stop(m_World);
     m_BulletHoles.Clear();
-    m_BloodFx.Clear();
-    BloodRenderer::Get().BeginFrame(); // nothing of Play's blood left in the editor
     m_FxSprites.Clear();
     FxSpriteRenderer::Get().BeginFrame();
     m_ShellCasings.Clear(m_World);
     MeshArena::SkinnedPlayEnd(); // P-56: what this Play took sizes the next one's reserve (before the reload's own takes)
     m_Editor.OnExitPlayMode(m_World, m_Assets);
     m_State.Playing = false;
-    EditorSound::Play(EditorSound::Event::PlayExit);
     m_State.Paused = false;
     m_State.Maximized = false;
     m_State.EditorUIVisible = true;
     m_State.GameInputEngaged = false;
-    m_GameView.OnPlayStateChanged(false);
     m_Editor.RequestSceneTabFocus();
     m_Window.SetCursorLocked(false);
 }

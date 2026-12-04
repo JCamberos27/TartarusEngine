@@ -15,7 +15,6 @@
 #include "FirstPersonAnimation.h"
 #include "WeaponPrefab.h"
 #include "FirstPersonAdsCarry.h"
-#include "AudioEngine.h"
 #include <set>
 #include "Log.h" // #178 stack traces
 #include "InputMap.h"
@@ -34,10 +33,8 @@
 #include "AssetLibrary.h" // #178 preset apply
 #include "MaterialAsset.h"
 #include "PhysicMaterialAsset.h"
-#include "PlayerConfig.h" // #174 - player.json round-trip
 #include "ProjectSettings.h"
 #include "Player.h"
-#include "PostProcessVolume.h"
 #include "Tonemapper.h"
 #include "Core/Paths.h"
 #include "ProjectWatcher.h"
@@ -134,9 +131,6 @@ void TestRecoilProfile() {
     weapon.Procedural.Recoil.BoltBone = "action";
     weapon.Procedural.Recoil.BoltTravel = {0.0f, 0.0f, 0.02f};
     weapon.Procedural.Recoil.BoltCycle = 0.08f;
-    weapon.Gameplay = FirstPersonWeaponGameplay{};
-    weapon.HasLegacyGameplay = true; // explicitly exercise old descriptor compatibility
-    weapon.Gameplay.BurstRounds = 3;
     const auto definition = TempDir() / "profile-weapon.fpsanim";
     CHECK(weapon.SaveFile(definition.u8string()));
     FirstPersonAnimationSet resolved;
@@ -144,7 +138,6 @@ void TestRecoilProfile() {
     CHECK(resolved.Procedural.Recoil.Unity.VerticalRecoil == glm::vec2(1.0f));
     CHECK(resolved.Procedural.Recoil.HipProcedural);
     CHECK(resolved.Procedural.Recoil.BoltBone == "action" && resolved.Procedural.Recoil.BoltTravel.z == 0.02f);
-    CHECK(resolved.Gameplay.BurstRounds == 3);
     asset.Data.Unity.VerticalRecoil = glm::vec2(2.0f);
     CHECK(asset.SaveFile(profile.u8string()));
     CHECK(FirstPersonAnimationSet::LoadFile(definition.u8string(), resolved, &why));
@@ -673,28 +666,14 @@ void TestFirstPersonShotgunSet() {
             CHECK(text.find(key) == std::string::npos);
     }
 
+    // The mount offset round-trips (the gameplay numbers live on the weapon prefab, not in the set).
     CHECK(FirstPersonAnimationSet::FromJsonString(
         R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller","weaponSocket":"ik_hand_gun","weaponRoot":"Main",
-            "weaponMountRotation":[-90,90,90],"weaponMountOffset":[0,0,-0.016],
-            "gameplay":{"magazine":6,"allowFullAuto":false,"pellets":8,"spread":{"hip":3.5,"ads":2.2},
-                        "reload":"perRound","cycle":{"enabled":true,"delay":0.12}}})", set, &error));
-    CHECK(set.Gameplay.Pellets == 8 && std::abs(set.Gameplay.SpreadHip - 3.5f) < 1e-5f && std::abs(set.Gameplay.SpreadAds - 2.2f) < 1e-5f);
-    CHECK(set.Gameplay.Reload == G::ReloadMode::PerRound);
-    CHECK(set.Gameplay.CycleAfterShot && std::abs(set.Gameplay.CycleDelay - 0.12f) < 1e-5f);
+            "weaponMountRotation":[-90,90,90],"weaponMountOffset":[0,0,-0.016]})", set, &error));
     CHECK(std::abs(set.WeaponMountOffset.z + 0.016f) < 1e-6f);
     FirstPersonAnimationSet back;
     CHECK(FirstPersonAnimationSet::FromJsonString(set.ToJsonString(), back, &error));
-    CHECK(back.Gameplay.Pellets == 8 && back.Gameplay.Reload == G::ReloadMode::PerRound && back.Gameplay.CycleAfterShot);
-    CHECK(std::abs(back.Gameplay.SpreadAds - 2.2f) < 1e-5f && std::abs(back.WeaponMountOffset.z + 0.016f) < 1e-6f);
-
-    // Out-of-range numbers clamp; an unknown reload mode is a typo worth failing the load for.
-    CHECK(FirstPersonAnimationSet::FromJsonString(
-        R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller","gameplay":{"pellets":0,"spread":{"hip":-4,"ads":90}}})",
-        set, &error));
-    CHECK(set.Gameplay.Pellets == 1 && set.Gameplay.SpreadHip == 0.0f && set.Gameplay.SpreadAds == 45.0f);
-    CHECK(!FirstPersonAnimationSet::FromJsonString(
-        R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller","gameplay":{"reload":"tube"}})", set, &error));
-    CHECK(error.find("gameplay.reload") != std::string::npos);
+    CHECK(std::abs(back.WeaponMountOffset.z + 0.016f) < 1e-6f);
 
     // Pellets stay inside their cone, and fill it (not all bunched at the centre).
     const glm::vec3 bore = glm::normalize(glm::vec3(0.2f, -0.1f, -1.0f));
@@ -1291,27 +1270,17 @@ void TestFirstPersonAnimationFSM() {
     CHECK(ac.StateName == "Idle");                // the trigger lets the fidget go
     ac.SetBool(K::kTrigger, false);
 
-    // A v2 weapon definition names its controller and carries its gameplay numbers.
+    // A v2 weapon definition names its controller.
     FirstPersonAnimationSet v2;
     std::string error;
     CHECK(FirstPersonAnimationSet::FromJsonString(R"({"armsModel":"a.fbx","weaponModel":"w.fbx",
-        "controller":"weapons/w.controller","gameplay":{"magazine":20,"rpm":600,"allowFullAuto":false,
-        "recoil":{"pitch":2.0}}})", v2, &error));
+        "controller":"weapons/w.controller"})", v2, &error));
     CHECK(v2.Controller == "weapons/w.controller");
-    CHECK(v2.Gameplay.Magazine == 20 && v2.Gameplay.RoundsPerMinute == 600.0f && !v2.Gameplay.AllowFullAuto);
-    // A pre-procedural recoil block becomes the old kick's shape (rise, then settle; defaults for what's unspecified),
-    // converted: the curves span the old duration and the 2 degree kick stays (it was ADS only, so it is the base).
-    const RecoilAnimData& oldKick = v2.Procedural.Recoil.Unity;
-    CHECK(std::fabs(oldKick.SemiRotCurve.Length() - (0.035f + 5.0f * 0.08f)) < 1e-4f);
-    CHECK(std::fabs(oldKick.SemiRotCurve.X.Evaluate(0.035f) - 1.0f) < 1e-3f); // normalised curve, peak at the rise
-    CHECK(std::fabs(oldKick.Pitch.x + 2.0f) < 1e-4f && oldKick.Pitch.x == oldKick.Pitch.y);
     FirstPersonAnimationSet again;
     CHECK(FirstPersonAnimationSet::FromJsonString(v2.ToJsonString(), again, &error));
-    CHECK(again.Controller == v2.Controller && again.Gameplay.Magazine == 20 && !again.Gameplay.AllowFullAuto);
+    CHECK(again.Controller == v2.Controller);
     CHECK(!FirstPersonAnimationSet::FromJsonString(R"({"armsModel":"a.fbx","weaponModel":"w.fbx"})", v2, &error));
     CHECK(error.find("controller") != std::string::npos);
-    CHECK(!FirstPersonAnimationSet::FromJsonString(R"({"armsModel":"a.fbx","weaponModel":"w.fbx",
-        "controller":"c.controller","gameplay":{"rpm":0}})", v2, &error));
 
     // Regrip fidget: 10-20 s of idle, whatever the random sample.
     CHECK(FirstPersonRegripDelay(0.0f) == 10.0f);
@@ -1326,17 +1295,15 @@ void TestFirstPersonAds() {
     std::string error;
     const std::string head = R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"c.controller",)";
 
-    // Legacy: the zoom under gameplay still loads, into the ads block.
-    FirstPersonAnimationSet legacy;
-    CHECK(FirstPersonAnimationSet::FromJsonString(
-        head + R"("gameplay":{"adsZoom":1.5,"adsViewModelZoom":1.2,"adsZoomTime":0.1}})", legacy, &error));
-    CHECK(legacy.Ads.Zoom == 1.5f && legacy.Ads.ViewModelZoom == 1.2f && legacy.Ads.ZoomTime == 0.1f);
-    CHECK(legacy.Ads.ReferenceState == "Aim" && legacy.Ads.CarryTag == K::kTagAdsCarry);
+    // Defaults with no block.
+    FirstPersonAnimationSet plain;
+    CHECK(FirstPersonAnimationSet::FromJsonString(head + R"("weaponMountRotation":[0,0,0]})", plain, &error));
+    CHECK(plain.Ads.ReferenceState == "Aim" && plain.Ads.CarryTag == K::kTagAdsCarry);
 
-    // The block wins over the legacy keys, clamps, and round-trips.
+    // The block loads, clamps, and round-trips.
     FirstPersonAnimationSet set;
     CHECK(FirstPersonAnimationSet::FromJsonString(
-        head + R"("gameplay":{"adsZoom":3.0},"ads":{"zoom":1.3,"viewModelZoom":99,"zoomTime":0.16,
+        head + R"("ads":{"zoom":1.3,"viewModelZoom":99,"zoomTime":0.16,
         "referenceState":"Sights","carryTag":"Carry","matchElbows":false,"matchTwist":false,"aimHoldTime":0.3}})",
         set, &error));
     CHECK(set.Ads.Zoom == 1.3f && set.Ads.ViewModelZoom == 4.0f && set.Ads.ZoomTime == 0.16f);
@@ -2052,35 +2019,17 @@ void TestBulletHoles() {
     CHECK(holes.Size() == 0);
 }
 
-// Zeroing settings: a zero distance and a saved sight line survive a save/load; no sight line
-// stays none, and a zero-length direction is rejected as none.
+// The barrel and laser settings survive a save/load (zeroing lives on the prefab's Weapon Definition now).
 void TestWeaponZero() {
     FirstPersonAnimationSet set;
     std::string error;
     CHECK(FirstPersonAnimationSet::FromJsonString(
         R"({"armsModel":"a.fbx","weaponModel":"w.fbx","controller":"w.controller"})", set, &error));
-    set.Gameplay.ZeroDistance = 50.0f;
-    set.HasLegacyGameplay = true; // old descriptor write/read compatibility; current prefabs own these stats
-    set.Gameplay.HasSightLine = true;
-    set.Gameplay.SightOrigin = glm::vec3(0.28f, 0.058f, 0.0f);
-    set.Gameplay.SightDirection = glm::normalize(glm::vec3(-1.0f, -0.004f, 0.0f));
     auto roundTrip = [&](const FirstPersonAnimationSet& in, FirstPersonAnimationSet& out) {
         return FirstPersonAnimationSet::FromJsonString(in.ToJsonString(), out, &error);
     };
-    FirstPersonAnimationSet back;
-    const bool loaded = roundTrip(set, back);
-    CHECK(loaded);
-    if (!loaded) return;
-    CHECK(std::abs(back.Gameplay.ZeroDistance - 50.0f) < 1e-4f);
-    CHECK(back.Gameplay.HasSightLine);
-    CHECK(glm::length(back.Gameplay.SightOrigin - set.Gameplay.SightOrigin) < 1e-5f);
-    CHECK(glm::length(back.Gameplay.SightDirection - set.Gameplay.SightDirection) < 1e-5f);
-    set.Gameplay.HasSightLine = false;
-    FirstPersonAnimationSet none;
-    CHECK(roundTrip(set, none) && !none.Gameplay.HasSightLine);
-
-    // The barrel and laser: defaults, then a hand-set muzzle, a laser and a hole size round trip.
-    CHECK(none.Muzzle.Auto && none.Laser.Enabled && std::abs(none.Gameplay.BulletHoleRadius - 0.004f) < 1e-6f);
+    // The barrel and laser: defaults, then a hand-set muzzle and a laser round trip.
+    CHECK(set.Muzzle.Auto && set.Laser.Enabled);
     set.Muzzle.Auto = false;
     set.Muzzle.Origin = glm::vec3(0.0f, 0.05f, -0.4f);
     set.Muzzle.Direction = glm::vec3(0.0f, 0.0f, -2.0f);
@@ -2088,14 +2037,12 @@ void TestWeaponZero() {
     set.Laser.Color = glm::vec3(0.02f, 1.0f, 0.05f);
     set.Laser.BeamBrightness = 0.5f;
     set.Laser.SpotBrightness = 4.0f;
-    set.Gameplay.BulletHoleRadius = 0.0028f;
     FirstPersonAnimationSet barrel;
     CHECK(roundTrip(set, barrel));
     CHECK(!barrel.Muzzle.Auto && glm::length(barrel.Muzzle.Origin - set.Muzzle.Origin) < 1e-5f);
     CHECK(glm::length(barrel.Muzzle.Direction - glm::vec3(0.0f, 0.0f, -1.0f)) < 1e-5f); // normalized on load
     CHECK(!barrel.Laser.Enabled && glm::length(barrel.Laser.Color - set.Laser.Color) < 1e-5f);
     CHECK(std::abs(barrel.Laser.BeamBrightness - 0.5f) < 1e-5f && std::abs(barrel.Laser.SpotBrightness - 4.0f) < 1e-5f);
-    CHECK(std::abs(barrel.Gameplay.BulletHoleRadius - 0.0028f) < 1e-6f);
     // A hand-set muzzle needs a direction.
     FirstPersonAnimationSet bad;
     CHECK(!FirstPersonAnimationSet::FromJsonString(

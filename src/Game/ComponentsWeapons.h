@@ -8,7 +8,7 @@
 #include "FirstPersonWeaponGameplay.h"
 
 // A weapon prefab's root: what the weapon is and how it plays. The .fpsanim Animation Set owns the
-// animator, rigs, recoil, shake and audio; the gameplay numbers and the muzzle effects live here.
+// animator, rigs, recoil and shake; the gameplay numbers and the muzzle effects live here.
 struct WeaponDefinitionComponent {
     std::string Description;
     std::string AnimationSet;
@@ -24,8 +24,6 @@ struct MuzzleAttachmentComponent {
     bool Enabled = true;
     std::string MuzzleTransform = "Muzzle"; // its local -Z is the bore direction
     std::string MuzzleFlash = "Muzzle";     // the flash Particle System
-    std::string FiringSounds;               // audio assets; empty uses the gun's layered audio
-    std::string FiringSoundProfile;         // "", "ak", "870" or "revolver38": the layered profile when Firing Sounds is empty
     float FlashScale = 1.0f;                // the weapon's own flash, flame, sparks and light (a suppressor: well under 1)
     std::string HideWeaponNodes;
 };

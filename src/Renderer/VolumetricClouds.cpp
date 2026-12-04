@@ -18,15 +18,13 @@ constexpr int kDetailSize = 32;
 // threshold this map, showed its bilinear texels as straight segments. Mipmapped, so distant
 // clouds read a level that matches their footprint. CloudsCommon.glsl's kWeatherTexels mirrors it.
 constexpr int kWeatherSize = 2048;
-// How far (km, at CloudScale / CirrusScale 1) each texture repeats. The wind offsets wrap at
+// How far (km, at CloudScale 1) each texture repeats. The wind offsets wrap at
 // these exact periods, so wrapping never moves the pattern.
 constexpr float kWeatherTileKm = 45.0f;
 constexpr float kShapeTileKm = 7.0f;   // the detail noise (0.7 km) repeats 10x inside it
 constexpr float kDetailTileKm = 0.7f;
-constexpr float kCirrusTileKm = 25.0f;
 
 float CloudScale(const SkySettings& s) { return std::max(s.CloudScale, 0.05f); }
-float CirrusScale(const SkySettings& s) { return std::max(s.CirrusScale, 0.05f); }
 
 // v mod period, per component, in [0, period).
 void WrapOffset(glm::vec2& v, float period) {
@@ -158,20 +156,16 @@ void VolumetricClouds::Tick(const SkySettings& s, float dt) {
     const glm::vec2 dir = BearingToXZ(s.CloudWindDirectionDegrees, s.NorthOffsetDegrees);
     const glm::vec2 velKm = dir * (s.CloudWindSpeed * 0.001f); // km/s
     // Texture offsets move opposite to the air so the pattern travels with the wind. The shape
-    // noise drifts a little faster than the weather so clouds evolve while they travel, and the
-    // cirrus rides the faster winds aloft.
+    // noise drifts a little faster than the weather so clouds evolve while they travel.
     m_WeatherOffset -= velKm * dt;
     m_ShapeOffset -= velKm * dt * 1.3f;
-    m_CirrusOffset -= glm::vec2(glm::length(velKm) * 2.5f, 0.0f) * dt;
     // Keep the offsets small, wrapping each at a whole number of its texture's tiles so the wrap
     // itself never shows. (They used to wrap at thousands of km, which isn't a whole number of
     // tiles: a frame's tiny step then rounded away against the large value, the offset flipped
     // between 0 and the period every frame, and the whole cloud field jumped back and forth
-    // between two layouts instead of drifting.) The cirrus's second octave is 3.1x its first:
-    // ten tiles keep both whole.
+    // between two layouts instead of drifting.)
     WrapOffset(m_WeatherOffset, kWeatherTileKm * CloudScale(s));
     WrapOffset(m_ShapeOffset, kShapeTileKm * CloudScale(s));
-    WrapOffset(m_CirrusOffset, kCirrusTileKm * 10.0f * CirrusScale(s));
 }
 
 void VolumetricClouds::UpdateUniforms(const SkySettings& s, const SkyLighting& lit) {
@@ -194,10 +188,8 @@ void VolumetricClouds::UpdateUniforms(const SkySettings& s, const SkyLighting& l
     u.LightIllum = glm::vec4(lit.CloudLightIlluminance, std::clamp(s.CloudForwardScattering, 0.0f, 0.95f));
     u.Ambient = glm::vec4(std::max(s.CloudAmbient, 0.0f), std::clamp(s.CloudPowder, 0.0f, 1.0f),
                           1.0f / (kWeatherTileKm * scale), std::clamp(s.CloudMultiScattering, 0.0f, 1.5f));
-    u.Misc = glm::vec4(60.0f, s.CloudsEnabled ? std::clamp(s.CirrusCoverage, 0.0f, 1.0f) : 0.0f,
-                       std::max(s.CirrusAltitudeMeters, s.CloudBaseMeters + s.CloudThicknessMeters + 100.0f) * 0.001f,
-                       1.0f / (kCirrusTileKm * CirrusScale(s)));
-    u.Misc2 = glm::vec4(m_CirrusOffset, std::max(s.CloudWindShear, 0.0f), s.CloudSeed * 0.1317f);
+    u.Misc = glm::vec4(60.0f, 0.0f, 0.0f, 0.0f);
+    u.Misc2 = glm::vec4(0.0f, 0.0f, std::max(s.CloudWindShear, 0.0f), s.CloudSeed * 0.1317f);
     u.WindDir = glm::vec4(windDir, 0.5f, std::max(s.CloudHorizonHaze, 0.0f));
     glNamedBufferSubData(m_Ubo, 0, sizeof(u), &u);
     glBindBufferBase(GL_UNIFORM_BUFFER, 3, m_Ubo);

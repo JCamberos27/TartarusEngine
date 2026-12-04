@@ -222,7 +222,6 @@ glm::vec3 ClampReach(const glm::vec3& root, const glm::vec3& target, float lengt
 class FootLock {
 public:
     void Reset() { *this = FootLock{}; }
-    void ResetFoot(int s) { m_Foot[s] = Foot{}; }
     // One foot, one frame. The animated foot is `root` + `facing` * `local`: `root` the body's root on the ground (world),
     // `facing` its heading, `local` the clip's foot relative to it (the model's space, scaled to metres). `height`: the
     // foot's height over the capsule's ground (m). Returns the world offset that puts the foot where it should be drawn:
@@ -335,7 +334,6 @@ struct FootSlideMeterTotals {
     // With the balls given (Step's `ball`): per plant the lesser of the ankle's drift and the ball's - a foot pivoting on its
     // heel or on its ball is turning, not sliding (a slide moves both). 0 when no balls were given.
     float SumContactDrift = 0.0f, MaxContactDrift = 0.0f;
-    float MeanContactCm() const { return Plants ? SumContactDrift * 100.0f / (float)Plants : 0.0f; }
     float ContactTime = 0.0f;   // seconds of foot-on-ground (both feet summed)
     // The worst plants measured from the contact's third frame instead (before 2026-11-18): the swing's end counted too.
     struct { float MaxDrift = 0.0f, MaxContactDrift = 0.0f; } FromContact;
@@ -359,9 +357,5 @@ private:
     std::vector<RunFrame> m_Run[2]; // this contact's frames once the heel is down (its first 1/30 s left out)
     bool m_Balls = false;
 };
-// The meters the --npc-test scenarios read (one per body: "player", or an NPC's name). Only fed while a test asks for them.
-bool FootSlideMeterOn();
-void SetFootSlideMeterOn(bool on);
-FootSlideMeter& FootSlideMeterFor(const std::string& who);
 
 } // namespace IK

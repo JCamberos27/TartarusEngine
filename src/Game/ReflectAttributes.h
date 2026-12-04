@@ -4,7 +4,7 @@
 
 #include <cstring>
 
-// vInspector attributes (Editor Enhancers Phase 3b) for reflected components: a fluent way to
+// vInspector attributes for reflected components: a fluent way to
 // set ReflectField's attribute members at a registration site, and the one function the
 // Inspector uses to resolve them.
 //

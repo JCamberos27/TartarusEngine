@@ -1,8 +1,7 @@
 #version 460 core
 // #107 - backdrop behind the material preview (Inspector sphere + Asset Browser thumbnails).
-// Drawn twice per preview: once in linear HDR into the refraction source (uTonemap = 0, so a
-// _TRANSMISSION material bends the same backdrop the viewer sees), and once tonemapped into the
-// visible target (uTonemap = 1, the same Reinhard + gamma the model shader applies there).
+// Drawn tonemapped into the visible target (uTonemap = 1, the same Reinhard + gamma the model shader
+// applies there); uTonemap = 0 draws it linear.
 in vec2 vUV;
 out vec4 FragColor;
 

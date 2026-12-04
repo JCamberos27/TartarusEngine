@@ -42,7 +42,6 @@ void MigrateLegacyPrefsIfNeeded() {
 // shutdown) does the one real write (audit CPP-206 / PERF-211).
 bool g_PrefsDirty = false;
 bool g_LayoutResetRequested = false; // Load() migrated an older file: rebuild the default dock once
-int g_SavedThemeId = -1; // >= 0: SetThemeForRun changed the theme for this run only; this is the one to keep
 
 // #126 — root.value(key, default) THROWS json::type_error when the key exists with the wrong
 // type (a hand edit, an older/newer build), and nothing caught it, so one bad key in
@@ -63,10 +62,9 @@ T SafeValue(const json& root, const char* key, const T& fallback) {
 
 // Every preference that is just a value under its own key, listed once: Load() reads each with
 // SafeValue (a missing or mistyped key keeps the default) and Flush() writes each back. Keys with
-// their own rules (window placement, the last scene's GUID, recent scenes, the sound mastering
-// reset, mute-app names, the per-run theme, scene cameras) are handled by hand around this list,
+// their own rules (window placement, the last scene's GUID, recent scenes, scene cameras) are handled by hand around this list,
 // and ranges are clamped after loading.
-// Not here on purpose: "editorTheme" (the removed theme picker; an old file's key is ignored),
+// Not here on purpose: "editorTheme"/"glassTheme" (removed themes; an old file's key is ignored),
 // exposureEV/tonemapOperator/msaaSamples/ssaoEnabled/bloom*/shadow* (#9: moved to scene data;
 // SceneSerializer reads an old file's keys directly to migrate a pre-v3 scene) and
 // PhysicsSimTimeScale (session-only, so a slowed or frozen session never carries over).
@@ -90,25 +88,13 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("gridShowAxisLines", s.GridShowAxisLines);
     field("gridAxisThickness", s.GridAxisThickness);
     field("lastScenePath", s.LastScenePath);
-    field("gameViewMaximizeOnPlay", s.GameViewMaximizeOnPlay);
-    field("playTransitionGlide", s.PlayTransitionGlide);
     field("gameViewShowStats", s.GameViewShowStats);
     field("sceneShowStats", s.SceneShowStats);
     field("sceneCameraFov", s.SceneCameraFov);
     field("sceneCameraFlySpeed", s.SceneCameraFlySpeed);
     field("sceneCameraNear", s.SceneCameraNear);
     field("sceneCameraFar", s.SceneCameraFar);
-    field("audioMuted", s.AudioMuted);
-    field("editorSoundsEnabled", s.EditorSoundsEnabled);
-    field("editorSoundsVolume", s.EditorSoundsVolume);
-    field("editorSoundsPremium", s.EditorSoundsPremium);
-    field("editorSoundCategoryOn", s.EditorSoundCategoryOn);
-    field("editorSoundCategoryVolume", s.EditorSoundCategoryVolume);
-    field("muteAppsWhileMoving", s.MuteAppsWhileMoving);
     field("assetSearchGlobal", s.AssetSearchGlobal);
-    field("gameViewPresetLabel", s.GameViewPresetLabel);
-    field("gameViewPresetWidth", s.GameViewPresetWidth);
-    field("gameViewPresetHeight", s.GameViewPresetHeight);
     field("assetBrowserTreeWidth", s.AssetBrowserTreeWidth);
     field("assetBrowserIconSize", s.AssetBrowserIconSize);
     field("assetSortMode", s.AssetSortMode);
@@ -117,22 +103,6 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("hierarchySortMode", s.HierarchySortMode);
     field("hierarchySortDesc", s.HierarchySortDesc);
     field("hierarchyTypeFilterMask", s.HierarchyTypeFilterMask);
-    field("reduceMotion", s.ReduceMotion);
-    field("motionSpeed", s.MotionSpeed);
-    field("motionThemeTweens", s.MotionThemeTweens);
-    field("motionInertia", s.MotionInertia);
-    field("motionGradients", s.MotionGradients);
-    field("motionRollingNumbers", s.MotionRollingNumbers);
-    field("motionViewport", s.MotionViewport);
-    field("motionStartup", s.MotionStartup);
-    field("glassViewportHuds", s.GlassViewportHuds);
-    field("glassFrostedBlur", s.GlassFrostedBlur);
-    field("glassStatsPill", s.GlassStatsPill);
-    field("glassSeeThroughWindow", s.GlassSeeThroughWindow);
-    field("showGlassHierarchy", s.ShowGlassHierarchy);
-    field("showGlassInspector", s.ShowGlassInspector);
-    field("showGlassAssets", s.ShowGlassAssets);
-    field("defaultLayoutPreset", s.DefaultLayoutPreset);
     field("showLightGizmos", s.ShowLightGizmos);
     field("lightGizmoSelectedOnly", s.LightGizmoSelectedOnly);
     field("lightGizmoOpacity", s.LightGizmoOpacity);
@@ -141,28 +111,10 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("collidersSelectedOnly", s.CollidersSelectedOnly);
     field("showDecalGizmos", s.ShowDecalGizmos);
     field("showProbeGizmos", s.ShowProbeGizmos);
-    field("showVolumeGizmos", s.ShowVolumeGizmos);
     field("volumeGizmosSelectedOnly", s.VolumeGizmosSelectedOnly);
     field("entityIconsMode", s.EntityIconsMode);
     field("entityIconsThroughWalls", s.EntityIconsThroughWalls);
     field("showBodyDebug", s.ShowBodyDebug);
-    field("decalFavorites", s.DecalFavorites);
-    field("decalRecent", s.DecalRecent);
-    field("decalPalette", s.DecalPalette);
-    field("decalSourceCategory", s.DecalSourceCategory);
-    field("decalLibraryTile", s.DecalLibraryTile);
-    field("decalBrushRadius", s.DecalBrushRadius);
-    field("decalBrushSpacing", s.DecalBrushSpacing);
-    field("decalBrushDensity", s.DecalBrushDensity);
-    field("decalBrushSize", s.DecalBrushSize);
-    field("decalBrushSizeJitter", s.DecalBrushSizeJitter);
-    field("decalBrushRotationJitter", s.DecalBrushRotationJitter);
-    field("decalBrushOpacity", s.DecalBrushOpacity);
-    field("decalBrushAlign", s.DecalBrushAlign);
-    field("decalBrushFollowStroke", s.DecalBrushFollowStroke);
-    field("decalGrimeSpacing", s.DecalGrimeSpacing);
-    field("decalGrimeDensity", s.DecalGrimeDensity);
-    field("decalGrimeMax", s.DecalGrimeMax);
     field("physicsDebugInput", s.PhysicsDebugInput);
     field("showPhysicsPanel", s.ShowPhysicsPanel);
     field("showAssetLibrary", s.ShowAssetLibrary);
@@ -171,15 +123,7 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("physicsDebugDrawFlags", s.PhysicsDebugDrawFlags);
     field("logPhysicsEvents", s.LogPhysicsEvents);
     field("playDebugOverlay", s.PlayDebugOverlay);
-    field("fRowOverlay", s.FRowOverlay);
-    field("animOverlay", s.AnimOverlay);
-    field("animCamera", s.AnimCamera);
-    field("animAlwaysRecord", s.AnimAlwaysRecord);
-    field("fRowLightDebug", s.FRowLightDebug);
     field("postFxOff", s.PostFxOff);
-    field("fRowLook", s.FRowLook);
-    field("fRowStyle", s.FRowStyle);
-    field("fRowOutfitSeed", s.FRowOutfitSeed);
     field("layerVisibleMask", s.LayerVisibleMask);
     field("layerPickLockMask", s.LayerPickLockMask);
     field("viewShowGrid", s.ViewShowGrid);
@@ -195,34 +139,6 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("gizmoPivotCenter", s.GizmoPivotCenter);
     field("activeTool", s.ActiveTool);
     field("shadingMode", s.ShadingMode);
-    field("enhancerHoverKeys", s.EnhancerHoverKeys);
-    field("hierarchyRowStyles", s.HierarchyRowStyles);
-    field("hierarchyTreeLines", s.HierarchyTreeLines);
-    field("hierarchyMinimal", s.HierarchyMinimal);
-    field("hierarchyZebra", s.HierarchyZebra);
-    field("hierarchyMinimap", s.HierarchyMinimap);
-    field("hierarchyMinimapMax", s.HierarchyMinimapMax);
-    field("hierarchyMinimapWhen", s.HierarchyMinimapWhen);
-    field("hierarchyNavBar", s.HierarchyNavBar);
-    field("folderStyles", s.FolderStyles);
-    field("folderTreeLines", s.FolderTreeLines);
-    field("folderRowWash", s.FolderRowWash);
-    field("folderZebra", s.FolderZebra);
-    field("folderMinimal", s.FolderMinimal);
-    field("folderMinimap", s.FolderMinimap);
-    field("folderNavBar", s.FolderNavBar);
-    field("inspectorNavBar", s.InspectorNavBar);
-    field("bookmarkChips", s.BookmarkChips);
-    field("inspectorAnimations", s.InspectorAnimations);
-    field("inspectorMinimal", s.InspectorMinimal);
-    field("inspectorTabs", s.InspectorTabs);
-    field("assetTabs", s.AssetTabs);
-    field("panelTabColors", s.PanelTabColors);
-    field("componentHeaderColors", s.ComponentHeaderColors);
-    field("favorites", s.Favorites);
-    field("favoritesHoldAlt", s.FavoritesHoldAlt);
-    field("ruler", s.Ruler);
-    field("measureFeet", s.MeasureFeet);
 }
 }
 
@@ -266,20 +182,6 @@ void EditorSettings::Load() {
     s.RecentScenes.clear();
     if (auto it = root.find("recentScenes"); it != root.end() && it->is_array())
         for (const auto& p : *it) if (p.is_string() && !p.get<std::string>().empty()) s.RecentScenes.push_back(p.get<std::string>());
-    // The P6 remaster made every file about 10 dB louder, so a volume set against the old files (most likely turned all the
-    // way up because they were too quiet) would now be far too loud: it starts again from the new default, once.
-    s.EditorSoundsMastering = SafeValue(root, "editorSoundsMastering", 1);
-    if (s.EditorSoundsMastering < 2) {
-        s.EditorSoundsVolume = 0.70f; // the default above
-        s.EditorSoundsMastering = 2;
-    }
-    if (auto it = root.find("muteAppNames"); it != root.end() && it->is_array()) {
-        s.MuteAppNames.clear();
-        for (const auto& n : *it) if (n.is_string() && !n.get<std::string>().empty()) s.MuteAppNames.push_back(n.get<std::string>());
-    }
-    // "glassTheme", not the retired "editorTheme": old prefs files still carry that key with
-    // values from the removed theme picker, and must not switch Glass on by accident.
-    s.EditorThemeId = std::clamp(SafeValue(root, "glassTheme", s.EditorThemeId), kTartarusTheme, kGlassTheme);
     s.SceneCameras.clear();
     if (auto it = root.find("sceneCameras"); it != root.end() && it->is_array()) {
         for (const auto& c : *it) {
@@ -329,16 +231,12 @@ void EditorSettings::Load() {
     clampF(s.SnapRotationDeg, 0.1f, 180.0f, 15.0f);
     clampF(s.SnapScale, 0.001f, 10.0f, 0.1f);
     s.ActiveTool = std::clamp(s.ActiveTool, 0, 4);   // GizmoOp::Translate..Universal
-    s.ShadingMode = std::clamp(s.ShadingMode, 0, 5); // EditorLayer::ShadingMode::Shaded..Mip
+    s.ShadingMode = std::clamp(s.ShadingMode, 0, 3); // EditorLayer::ShadingMode::Shaded..Normals
     s.RenderHeight = std::clamp(s.RenderHeight, 0, 4320);
     s.RenderSharpness = std::clamp(s.RenderSharpness, 0.0f, 1.0f);
     s.FullscreenMode = std::clamp(s.FullscreenMode, 0, 1);
     s.FullscreenMonitor = std::clamp(s.FullscreenMonitor, -1, 15);
-    s.MotionSpeed = std::clamp(s.MotionSpeed, 0.5f, 2.0f);
     s.EntityIconsMode = std::clamp(s.EntityIconsMode, 0, 2);
-    s.DecalLibraryTile = std::clamp(s.DecalLibraryTile, 48.0f, 200.0f);
-    s.HierarchyMinimapMax = std::clamp(s.HierarchyMinimapMax, 1, 12);
-    s.HierarchyMinimapWhen = std::clamp(s.HierarchyMinimapWhen, 0, 1);
 
     // A file from before kPrefsVersion (no "prefsVersion" key = v1): move it forward once and
     // write it straight back, so the migration never runs twice.
@@ -359,9 +257,6 @@ void EditorSettings::Save() {
 
 void EditorSettings::ResetViewDefaults() {
     const EditorSettings d;
-    EditorThemeId = d.EditorThemeId;
-    GlassViewportHuds = d.GlassViewportHuds;
-    GlassStatsPill = d.GlassStatsPill;
     SceneShowStats = d.SceneShowStats;
     ShowLightGizmos = d.ShowLightGizmos;
     LightGizmoSelectedOnly = d.LightGizmoSelectedOnly;
@@ -371,22 +266,13 @@ void EditorSettings::ResetViewDefaults() {
     CollidersSelectedOnly = d.CollidersSelectedOnly;
     ShowDecalGizmos = d.ShowDecalGizmos;
     ShowProbeGizmos = d.ShowProbeGizmos;
-    ShowVolumeGizmos = d.ShowVolumeGizmos;
     VolumeGizmosSelectedOnly = d.VolumeGizmosSelectedOnly;
     EntityIconsMode = d.EntityIconsMode;
     EntityIconsThroughWalls = d.EntityIconsThroughWalls;
     ShowBodyDebug = d.ShowBodyDebug;
     PhysicsDebugDrawFlags = d.PhysicsDebugDrawFlags;
     PlayDebugOverlay = d.PlayDebugOverlay;
-    FRowOverlay = d.FRowOverlay;
-    AnimOverlay = d.AnimOverlay;
-    AnimCamera = d.AnimCamera;
-    AnimAlwaysRecord = d.AnimAlwaysRecord;
-    FRowLightDebug = d.FRowLightDebug;
     PostFxOff = d.PostFxOff;
-    FRowLook = d.FRowLook;
-    FRowStyle = d.FRowStyle;
-    FRowOutfitSeed = d.FRowOutfitSeed;
     LayerVisibleMask = d.LayerVisibleMask;
     ViewShowGrid = d.ViewShowGrid;
     ViewShowGizmo = d.ViewShowGizmo;
@@ -429,11 +315,6 @@ void EditorSettings::RememberSceneCamera(const SceneCameraPose& pose) {
     if ((int)SceneCameras.size() > kMaxSceneCameras) SceneCameras.resize(kMaxSceneCameras);
 }
 
-void EditorSettings::SetThemeForRun(int themeId) {
-    if (g_SavedThemeId < 0) g_SavedThemeId = Get().EditorThemeId;
-    Get().EditorThemeId = themeId;
-}
-
 void EditorSettings::Flush() {
     if (!g_PrefsDirty) return;
     g_PrefsDirty = false;
@@ -461,9 +342,6 @@ void EditorSettings::Flush() {
         const AssetGuid g = AssetDatabase::GuidForPath(Get().LastScenePath);
         if (g.IsValid()) root["lastSceneGuid"] = g.ToString();
     }
-    root["editorSoundsMastering"] = Get().EditorSoundsMastering;
-    root["muteAppNames"] = Get().MuteAppNames;
-    root["glassTheme"] = g_SavedThemeId >= 0 ? g_SavedThemeId : Get().EditorThemeId;
     {
         json cams = json::array();
         for (const SceneCameraPose& p : Get().SceneCameras)

@@ -9,7 +9,6 @@
 #include "WeaponPrefab.h"
 
 #include "AnimationSystem.h"
-#include "Audio/WeaponAudio.h"
 #include "AnimatorController.h"
 #include "AssetLibrary.h"
 #include "Camera.h"
@@ -609,8 +608,6 @@ void FirstPersonPresentation::ApplyMuzzleAttachment() {
         fx.SideJets = fx.SideJets && k >= 0.5f;
         fx.CoreGlow = fx.CoreGlow && k >= 0.25f;
     }
-    fx.FiringSounds = muzzle ? muzzle->FiringSounds : std::string{};
-    fx.FiringSoundProfile = muzzle ? muzzle->FiringSoundProfile : std::string{};
     glm::mat4 pose(1);
     if (m_Attachments.Pose(*m_World, m_WeaponParticles, Gameplay::AttachmentKind::Muzzle, pose)) {
         pose = m_ParticleBindInverse * pose;
@@ -1014,8 +1011,6 @@ void FirstPersonPresentation::Tick(float dt, const glm::vec3& velocity, bool spr
     ac->SetBool(K::kSprint, sprinting);
     // The aim press drives the corner peek, even up against cover; tucked off a wall with no
     // peek to lean out on, the sights can't come up.
-    if (aiming != m_Aiming && m_Equipped && !ac->HasTag(K::kTagHidden)) WeaponSound(m_SetFile, aiming ? "ads_in" : "ads_out");
-    WeaponAudio::Get().SetFocus(aiming && m_Equipped); // the mix's focus: the world comes forward down the sights
     m_Aiming = aiming;
     if (WallBlocked() && m_PeekSide == 0) aiming = false;
     ac->SetBool(K::kAim, aiming);
@@ -1228,9 +1223,6 @@ void FirstPersonPresentation::Update(World& world, Camera& camera) {
             m_PendingEjects += n;
         }
         RunGameplay(8,0.0f,false,false,(ac->EventFired(K::kEventRefill)?1:0)|(ac->EventFired(K::kEventLoadRound)?2:0));
-        // The audio the controller's states carry: events named snd.<gun>.<element> play that set.
-        for (const std::string& e : ac->FiredEvents)
-            if (e.rfind("snd.", 0) == 0) WeaponSound(m_SetFile, e);
         ac->FiredEvents.clear();
         // Triggers live for exactly one controller update: an input the controller refused
         // (fire during a reload, say) is dropped rather than firing late.

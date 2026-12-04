@@ -205,20 +205,6 @@ bool IsOn(World& world, const std::string& circuit) {
     return false;
 }
 
-std::vector<std::string> StartOnConflicts(World& world) {
-    std::unordered_map<std::string, bool> first;
-    std::vector<std::string> out;
-    auto sv = world.Registry.view<LightSwitchComponent>();
-    for (auto e : sv) {
-        const auto& s = sv.get<LightSwitchComponent>(e);
-        const auto [it, fresh] = first.emplace(s.Circuit, s.StartOn);
-        if (!fresh && it->second != s.StartOn && std::find(out.begin(), out.end(), s.Circuit) == out.end())
-            out.push_back(s.Circuit);
-    }
-    std::sort(out.begin(), out.end());
-    return out;
-}
-
 entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, float* outDist) {
     auto view = world.Registry.view<LightSwitchComponent, RenderableComponent>(entt::exclude<InactiveTag>);
     const glm::vec3 dir = glm::normalize(forward);
@@ -248,9 +234,8 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
     if (e == entt::null) return;
     const auto& s = world.Registry.get<LightSwitchComponent>(e);
     const bool on = !s.On;
-    const std::string circuit = s.Circuit, sound = on ? s.OnSound : s.OffSound;
+    const std::string circuit = s.Circuit;
     Set(world, circuit, on);
-    Openable::PlaySound(sound, glm::vec3(world.GetCachedWorldTransform(e)[3]));
     // The room's reflections were captured with the old lighting: retake the probes round the circuit's lights (spread
     // over a few frames, ~6 a probe), not every probe in the scene.
     bool any = false;

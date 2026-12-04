@@ -2,7 +2,6 @@
 #include <mutex>
 #include <cstring>
 #include <unordered_map>
-#include <unordered_set>
 #include "Log.h"
 #include "AssetDatabase.h"
 #include "gl.h"
@@ -673,22 +672,11 @@ TextureCpuData Decode(const std::string& path, std::vector<unsigned char> memory
 } // namespace
 
 namespace {
-// --mem-report: every Texture that has uploaded, so the report can list them without a second owner.
-struct LiveTextures {
-    // Never destroyed: a Texture a static still holds is freed after these statics would have been, at exit, and
-    // its destructor still calls Remove (a destroyed set crashed the editor tests on shutdown).
-    static std::mutex& Mu() { static std::mutex* m = new std::mutex; return *m; }
-    static std::unordered_set<const Texture*>& Set() { static auto* s = new std::unordered_set<const Texture*>; return *s; }
-    static void Add(const Texture* t) { std::lock_guard<std::mutex> l(Mu()); Set().insert(t); }
-    static void Remove(const Texture* t) { std::lock_guard<std::mutex> l(Mu()); Set().erase(t); }
-};
-}
-
-namespace {
 // Byte-identical uploads (the packs' constant MaskMap_Metallic / AO100 maps and the like) share one GL texture.
 // Main thread only (Upload / Reimport / ~Texture all run there), so no lock.
 struct SharedGl { unsigned int Id = 0; int Refs = 0; size_t Bytes = 0; const char* Format = ""; };
-// Never destroyed, for the same exit-order reason as LiveTextures (~Texture -> ReleaseGl looks it up).
+// Never destroyed: a Texture a static still holds is freed at exit after this map would have been, and
+// ~Texture -> ReleaseGl still looks it up.
 std::unordered_map<uint64_t, SharedGl>& SharedGlMap() { static auto* m = new std::unordered_map<uint64_t, SharedGl>; return *m; }
 
 uint64_t HashBytes(const unsigned char* p, size_t n, uint64_t h) {
@@ -711,12 +699,6 @@ void ReleaseGl(unsigned int& id, uint64_t key) {
     glDeleteTextures(1, &id);
     id = 0;
 }
-}
-
-void Texture::ForEachLive(const std::function<void(const Texture&)>& fn) {
-    std::vector<const Texture*> all;
-    { std::lock_guard<std::mutex> l(LiveTextures::Mu()); all.assign(LiveTextures::Set().begin(), LiveTextures::Set().end()); }
-    for (const Texture* t : all) fn(*t);
 }
 
 TextureCpuData Texture::DecodeFile(const std::string& path, const TextureImportSettings& settings) {
@@ -836,8 +818,6 @@ void Texture::Upload(const TextureCpuData& data, bool staged, std::size_t staged
             m_GpuBytes = 0; // the first holder already owns these bytes
             m_GpuFormatName = it->second.Format;
             m_Settings = data.Settings;
-            m_UpW = uploadW; m_UpH = uploadH;
-            LiveTextures::Add(this);
             return;
         }
     }
@@ -930,8 +910,6 @@ void Texture::Upload(const TextureCpuData& data, bool staged, std::size_t staged
     SharedGlMap()[shareKey] = SharedGl{m_ID, 1, m_GpuBytes, m_GpuFormatName};
     m_ShareKey = shareKey;
     m_Settings = data.Settings;
-    m_UpW = uploadW; m_UpH = uploadH;
-    LiveTextures::Add(this);
     const double uploadMs = MsSince(uploadStart);
     TextureLoadStats::AddUpload(uploadMs, m_GpuBytes);
     FrameLoads::Note("texture upload", m_Path, uploadMs);
@@ -969,7 +947,6 @@ bool Texture::Reimport(const TextureImportSettings& settings) {
 
 Texture::~Texture() {
     UploadStaging::Abandon(m_Stage);
-    LiveTextures::Remove(this);
     ReleaseGl(m_ID, m_ShareKey);
 }
 

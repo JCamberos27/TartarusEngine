@@ -15,11 +15,8 @@ ShaderVariantKey ShaderVariantKeyFor(const Material& m, const ShaderAsset& sa) {
             if (kw[i] == name) { key |= (ShaderVariantKey{1} << i); return; }
     };
 
-    bit("_CLEARCOAT",         m.ClearCoat > 0.0f);
     bit("_ANISO",             m.Anisotropy != 0.0f);
-    bit("_SHEEN",             m.Sheen.x > 0.0f || m.Sheen.y > 0.0f || m.Sheen.z > 0.0f);
     bit("_SUBSURFACE",        m.SubsurfaceEnabled);
-    bit("_TRANSMISSION",      m.TransmissionStrength > 0.0f);
     bit("_REFLECTION_PROBES", m.ReflectionProbes);
     {   // the cover layer (moss / snow over up-facing surfaces) costs nothing on materials without it
         const auto it = m.ExtraProps.find("_CoverStrength");

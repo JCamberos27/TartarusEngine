@@ -3,12 +3,9 @@
 // framing / look-through navigation they share. Split out of EditorLayer.cpp (#179).
 
 #include "EditorLayer.h"
-#include "EditorSound.h"
-#include "Enhancers/EnhancerCore.h"
 #include "EditorPanels.h"
 #include "EditorLayerInternal.h"
 #include "EditorTheme.h"
-#include "Glass/GlassMotion.h" // EaseProgress, CameraFrame
 #include "FileDialog.h"
 #include "AssetLibrary.h"
 #include "World.h"
@@ -16,14 +13,12 @@
 #include "Model.h"
 #include "Texture.h"
 #include "Material.h"
-#include "AudioEngine.h"
 #include "SceneSerializer.h"
 #include "AABB.h"
 #include "ModularSnap.h"
 #include "Log.h"
 #include "EditorSettings.h"
 #include "GizmoIconMath.h"
-#include "Shortcuts.h" // vRuler: Shift+R is a held binding
 #include "EditorUIHelpers.h"
 #include "PhysicsWorld.h"   // #185 — mirror gizmo edits into the live actor while playing
 #include "AssetImporterInspector.h"
@@ -122,7 +117,7 @@ inline bool ReaimKeepingRoll(const glm::mat4& lightWorld, const glm::mat4& paren
 
 // An empty / light / camera on a layer hidden in the Scene view (the layer visibility mask, as
 // DrawEntityIcons uses) can't be clicked or marquee-selected there. The Entity icons mode is not
-// a pick rule: empties stay clickable at their origin with icons set to Lights & cameras.
+// a pick rule: empties stay clickable at their origin with icons set to Lights.
 inline bool IconHiddenForPick(const World& world, entt::entity e, bool /*selected*/) {
     const auto* lc = world.Registry.try_get<LayerComponent>(e);
     const int layer = lc ? lc->Layer : 0;
@@ -212,37 +207,13 @@ SurfaceHit RaycastRenderables(const World& world, const glm::vec3& origin, const
 }
 
 // A decal's world rotation on a surface with normal `n`: +Z out of the surface, +X along `right`
-// (the view's right) flattened onto it, so a placed decal reads upright from where it was placed.
+// (the view's right) flattened onto it, so a decal snapped to a surface reads upright.
 glm::mat3 DecalSurfaceBasis(const glm::vec3& n, const glm::vec3& right) {
     glm::vec3 x = right - n * glm::dot(right, n);
     if (glm::dot(x, x) < 1e-6f) // looking straight down the normal: any in-plane axis will do
         x = glm::cross(std::abs(n.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), n);
     x = glm::normalize(x);
     return glm::mat3(x, glm::cross(n, x), n);
-}
-
-// The decal's box (the unit cube under its Size) in world space.
-glm::mat4 DecalBoxToWorld(const World& world, entt::entity e, const DecalComponent& d) {
-    return world.ComposeWorldTransform(e) * glm::scale(glm::mat4(1.0f), d.Size);
-}
-
-// Ray parameter where the ray enters the decal's box (0 when it starts inside), or -1 for a miss.
-float RayDecalBox(const glm::mat4& boxToWorld, const glm::vec3& origin, const glm::vec3& dir) {
-    const glm::mat4 inv = glm::inverse(boxToWorld);
-    const glm::vec3 o(inv * glm::vec4(origin, 1.0f)), d(inv * glm::vec4(dir, 0.0f));
-    float t0 = 0.0f, t1 = 1e30f;
-    for (int a = 0; a < 3; ++a) {
-        if (std::abs(d[a]) < 1e-12f) {
-            if (o[a] < -0.5f || o[a] > 0.5f) return -1.0f;
-            continue;
-        }
-        float ta = (-0.5f - o[a]) / d[a], tb = (0.5f - o[a]) / d[a];
-        if (ta > tb) std::swap(ta, tb);
-        t0 = std::max(t0, ta);
-        t1 = std::min(t1, tb);
-        if (t0 > t1) return -1.0f;
-    }
-    return t0;
 }
 
 const char* GizmoOpUndoLabel(GizmoOp op) {
@@ -255,60 +226,6 @@ const char* GizmoOpUndoLabel(GizmoOp op) {
         default:                 return "Move";
     }
 }
-
-// Motion v2 — gizmo hover springs. ImGuizmo draws the hovered / dragged handle in its SELECTION
-// colour and every handle with the style's stroke sizes, so both are eased here for one Manipulate
-// call and put back right after (the base values belong to the theme). The hovered handle comes
-// from last frame's Manipulate, which is a frame late and invisible at a spring's pace. While the
-// pointer is on the gizmo its strokes grow (GizmoHoverGrow), the handle under it crosses from its
-// axis colour toward white, and the axis being dragged breathes slightly brighter at GizmoActiveHz.
-// Nothing hovered and settled: no state and the style untouched.
-int GizmoHandleAxis(ImGuizmo::MOVETYPE t) {
-    switch (t) {
-        case ImGuizmo::MT_MOVE_X: case ImGuizmo::MT_ROTATE_X: case ImGuizmo::MT_SCALE_X: return 0;
-        case ImGuizmo::MT_MOVE_Y: case ImGuizmo::MT_ROTATE_Y: case ImGuizmo::MT_SCALE_Y: return 1;
-        case ImGuizmo::MT_MOVE_Z: case ImGuizmo::MT_ROTATE_Z: case ImGuizmo::MT_SCALE_Z: return 2;
-        default: return -1; // planes, screen-space rotate, uniform scale
-    }
-}
-
-ImGuizmo::Style PushGizmoMotionStyle() {
-    ImGuizmo::Style& st = ImGuizmo::GetStyle();
-    const ImGuizmo::Style saved = st;
-    Glass::ImAnimContext& motion = Glass::Motion();
-    if (!motion.CategoryOn(Glass::MotionCategory::Viewport)) return saved;
-    const ImGuizmo::MOVETYPE active = ImGuizmo::IsUsing() ? ImGuizmo::GetActiveHandleType() : ImGuizmo::MT_NONE;
-    const ImGuizmo::MOVETYPE hot = active != ImGuizmo::MT_NONE ? active : ImGuizmo::GetHoveredHandleType();
-
-    static const ImGuiID kGrowId = ImHashStr("##gizmoHoverGrow");
-    const float grow = motion.Animate(kGrowId, hot != ImGuizmo::MT_NONE ? 1.0f : 0.0f, 0.0f, Glass::GizmoHover);
-    if (grow != 0.0f) {
-        const float k = 1.0f + Glass::GizmoHoverGrow * grow;
-        st.TranslationLineThickness *= k;
-        st.TranslationLineArrowSize *= k;
-        st.ScaleLineThickness *= k;
-        st.ScaleLineCircleSize *= k;
-        st.CenterCircleSize *= k;
-        st.RotationLineThickness *= k;
-        st.RotationOuterLineThickness *= k;
-    }
-    if (hot != ImGuizmo::MT_NONE) {
-        // One channel per handle, so sliding from one handle onto the next lights the new one from
-        // its own colour instead of it arriving already white.
-        static const ImGuiID kLitId = ImHashStr("##gizmoHandleLit");
-        const float lit = ImClamp(motion.Animate(kLitId + (ImGuiID)hot, 1.0f, 0.0f, Glass::GizmoHover), 0.0f, 1.0f);
-        const int axis = GizmoHandleAxis(hot);
-        const ImVec4 base = axis >= 0 ? saved.Colors[ImGuizmo::DIRECTION_X + axis] : saved.Colors[ImGuizmo::SELECTION];
-        float toWhite = 0.55f * lit;
-        if (active != ImGuizmo::MT_NONE) toWhite += 0.14f * (0.5f + 0.5f * motion.Oscillate(Glass::GizmoActiveHz));
-        ImVec4 c = Glass::MixOklab(base, ImVec4(1.0f, 1.0f, 1.0f, 1.0f), ImClamp(toWhite, 0.0f, 1.0f));
-        c.w = 1.0f;
-        st.Colors[ImGuizmo::SELECTION] = c;
-    }
-    return saved;
-}
-
-void PopGizmoMotionStyle(const ImGuizmo::Style& saved) { ImGuizmo::GetStyle() = saved; }
 
 } // namespace
 
@@ -395,7 +312,6 @@ void EditorLayer::FrameSceneBounds(World& world, Camera& editorCamera) {
     if (!std::isfinite(targetPos.x) || !std::isfinite(targetPos.y) || !std::isfinite(targetPos.z)) return;
 
     // Glide there rather than teleport — same eased transition FocusOnSelection uses.
-    SettleViewMorph(editorCamera); // Motion v2: never inherit a half-finished ortho morph
     BeginViewTransition(editorCamera);
     m_ViewTransition.ToPos = targetPos;
     // aim unchanged
@@ -406,7 +322,6 @@ void EditorLayer::FrameSceneBounds(World& world, Camera& editorCamera) {
 void EditorLayer::FocusOnSelection(World& world, Camera& editorCamera) {
     glm::vec3 boundsMin, boundsMax;
     if (!ComputeSelectionBounds(world, boundsMin, boundsMax)) return;
-    if (!m_QuietFrameSelection) EditorSound::Play(EditorSound::Event::FrameSelected);
 
     glm::vec3 center = (boundsMin + boundsMax) * 0.5f;
     float radius = glm::length(boundsMax - boundsMin) * 0.5f;
@@ -420,7 +335,6 @@ void EditorLayer::FocusOnSelection(World& world, Camera& editorCamera) {
     if (!std::isfinite(targetPos.x) || !std::isfinite(targetPos.y) || !std::isfinite(targetPos.z)) return;
 
     // Glide there rather than teleport — same eased transition SnapToView uses (audit follow-up).
-    SettleViewMorph(editorCamera); // Motion v2: never inherit a half-finished ortho morph
     BeginViewTransition(editorCamera);
     m_ViewTransition.ToPos = targetPos;
     // aim unchanged
@@ -528,7 +442,6 @@ void EditorLayer::SnapSelectionToGround(World& world) {
         SetWorldPosition(world, e, {worldOrigin.x, worldOrigin.y + (groundY - lowestY), worldOrigin.z});
     }
     // Nothing had a model to drop (e.g. a failed import): a refusal, not a landing.
-    EditorSound::Play(snapped > 0 ? EditorSound::Event::SnapGround : EditorSound::Event::Blocked);
 }
 
 bool EditorLayer::ComputeSceneBounds(World& world, glm::vec3& outMin, glm::vec3& outMax) const {
@@ -590,8 +503,6 @@ void EditorLayer::ComputeViewPivot(World& world, Camera& editorCamera, glm::vec3
 }
 
 void EditorLayer::SnapToView(World& world, Camera& editorCamera, float yaw, float pitch, bool orthographic) {
-    EditorSound::Play(EditorSound::Event::ViewPreset);
-    SettleViewMorph(editorCamera); // a retarget mid-morph starts from a real projection
     glm::vec3 pivot;
     float frameRadius = 0.0f;
     ComputeViewPivot(world, editorCamera, pivot, frameRadius);
@@ -621,7 +532,6 @@ void EditorLayer::SnapToView(World& world, Camera& editorCamera, float yaw, floa
     newFront.z = sin(glm::radians(yaw)) * cos(glm::radians(pitch));
     newFront = glm::normalize(newFront);
 
-    SettleViewMorph(editorCamera); // Motion v2: never inherit a half-finished ortho morph
     BeginViewTransition(editorCamera);
     m_ViewTransition.ToYaw = yaw;
     m_ViewTransition.ToPitch = pitch;
@@ -630,92 +540,7 @@ void EditorLayer::SnapToView(World& world, Camera& editorCamera, float yaw, floa
     // jump in how big everything suddenly looks.
     m_ViewTransition.ToOrthoHalfHeight = orthographic ? (distance * halfFovTan) : editorCamera.OrthoHalfHeight;
 
-    // Motion v2: orbit the pivot rather than cutting a chord through it, and morph the projection
-    // instead of popping it: toward ortho the field of view narrows while the camera pulls back
-    // (the pivot keeps its size) and the projection goes flat on landing; from ortho it starts
-    // nearly flat, far back, and widens in. Viewport motion off: the projection switches at once.
-    m_ViewOrbit = ViewOrbit{};
-    if (Glass::Motion().CategoryOn(Glass::MotionCategory::Viewport)) {
-        m_ViewOrbit.On = true;
-        m_ViewOrbit.Stamp = m_ViewTransition.FromPos;
-        m_ViewOrbit.Pivot = pivot;
-        m_ViewOrbit.FromDist = editorCamera.Orthographic ? editorCamera.OrthoHalfHeight / halfFovTan
-                                                         : glm::length(editorCamera.Position - pivot);
-        m_ViewOrbit.ToDist = distance;
-        m_ViewOrbit.Fov = editorCamera.Fov;
-        if (orthographic != editorCamera.Orthographic) {
-            m_ViewOrbit.Morph = orthographic ? 1 : -1;
-            m_ViewOrbit.FromHalfH = m_ViewOrbit.FromDist * halfFovTan;
-            m_ViewOrbit.ToHalfH = distance * halfFovTan;
-            if (!orthographic) {
-                editorCamera.Orthographic = false; // perspective now, but nearly flat (see Apply)
-                ApplyViewTransition(editorCamera, 0.0f, 0.0f);
-            }
-            return; // toward ortho, the projection flips when the morph lands
-        }
-    }
     editorCamera.Orthographic = orthographic; // switches immediately; only angle/position/size animate
-}
-
-bool EditorLayer::ViewOrbitLive() const {
-    return m_ViewOrbit.On && m_ViewTransition.Active && m_ViewOrbit.Stamp == m_ViewTransition.FromPos;
-}
-
-// The tangent of half the morph's field of view at morph progress `u` (0 the camera's own fov, 1
-// nearly flat), log-spaced so the flattening reads evenly. Capped so the pulled-back camera stays
-// well inside the far plane.
-static float MorphTanHalf(const Camera& cam, float halfH, float fovDeg, float u) {
-    const float base = std::tan(glm::radians(fovDeg) * 0.5f);
-    float flat = std::tan(glm::radians(Glass::ViewMorphMinFovDeg) * 0.5f);
-    flat = std::max(flat, halfH / std::max(1.0f, cam.FarPlane * 0.35f));
-    flat = std::min(flat, base);
-    return base * std::pow(flat / base, glm::clamp(u, 0.0f, 1.0f));
-}
-
-void EditorLayer::ApplyViewTransition(Camera& editorCamera, float eased, float easedLinear) {
-    auto lerpAngle = [](float from, float to, float f) {
-        float delta = fmodf(to - from + 540.0f, 360.0f) - 180.0f; // shortest path, wrapped to [-180,180)
-        return from + delta * f;
-    };
-    editorCamera.Yaw = lerpAngle(m_ViewTransition.FromYaw, m_ViewTransition.ToYaw, eased);
-    editorCamera.Pitch = m_ViewTransition.FromPitch + (m_ViewTransition.ToPitch - m_ViewTransition.FromPitch) * eased;
-
-    if (!ViewOrbitLive()) {
-        editorCamera.Position = glm::mix(m_ViewTransition.FromPos, m_ViewTransition.ToPos, eased);
-        editorCamera.OrthoHalfHeight = m_ViewTransition.FromOrthoHalfHeight +
-            (m_ViewTransition.ToOrthoHalfHeight - m_ViewTransition.FromOrthoHalfHeight) * eased;
-        editorCamera.Fov = m_ViewTransition.FromFov + (m_ViewTransition.ToFov - m_ViewTransition.FromFov) * eased;
-        return;
-    }
-    editorCamera.Pitch = glm::clamp(editorCamera.Pitch, -89.0f, 89.0f); // a spring's overshoot past a pole
-    const glm::vec3 front = editorCamera.Front();
-    if (m_ViewOrbit.Morph == 0) {
-        const float dist = m_ViewOrbit.FromDist + (m_ViewOrbit.ToDist - m_ViewOrbit.FromDist) * easedLinear;
-        editorCamera.Position = m_ViewOrbit.Pivot - front * dist;
-        editorCamera.OrthoHalfHeight = m_ViewTransition.FromOrthoHalfHeight +
-            (m_ViewTransition.ToOrthoHalfHeight - m_ViewTransition.FromOrthoHalfHeight) * easedLinear;
-        return;
-    }
-    const float halfH = m_ViewOrbit.FromHalfH + (m_ViewOrbit.ToHalfH - m_ViewOrbit.FromHalfH) * easedLinear;
-    const float u = m_ViewOrbit.Morph > 0 ? easedLinear : 1.0f - easedLinear;
-    const float tanHalf = MorphTanHalf(editorCamera, halfH, m_ViewOrbit.Fov, u);
-    editorCamera.Fov = glm::degrees(2.0f * std::atan(tanHalf));
-    editorCamera.Position = m_ViewOrbit.Pivot - front * (halfH / tanHalf);
-    editorCamera.OrthoHalfHeight = halfH;
-}
-
-void EditorLayer::SettleViewMorph(Camera& editorCamera) {
-    // Whatever follows (a new transition, manual control) owns the camera: the orbit is done.
-    if (!ViewOrbitLive() || m_ViewOrbit.Morph == 0) { m_ViewOrbit.On = false; return; }
-    const float tanBase = std::tan(glm::radians(m_ViewOrbit.Fov) * 0.5f);
-    const float halfH = editorCamera.OrthoHalfHeight; // ApplyViewTransition keeps it current
-    editorCamera.Fov = m_ViewOrbit.Fov;
-    if (m_ViewOrbit.Morph > 0) {
-        editorCamera.Orthographic = true;
-    } else {
-        editorCamera.Position = m_ViewOrbit.Pivot - editorCamera.Front() * (halfH / tanBase);
-    }
-    m_ViewOrbit.On = false;
 }
 
 void EditorLayer::ToggleOrthographic(World& world, Camera& editorCamera) {
@@ -738,48 +563,28 @@ void EditorLayer::UpdateViewTransition(Camera& editorCamera, float dt) {
             ImGui::IsKeyDown(ImGuiKey_S) || ImGui::IsKeyDown(ImGuiKey_D) ||
             ImGui::IsKeyDown(ImGuiKey_Q) || ImGui::IsKeyDown(ImGuiKey_E)));
     if (manualInput) {
-        SettleViewMorph(editorCamera); // never leave the camera mid-morph (a narrow fov)
         m_ViewTransition.Active = false;
         return;
     }
 
-    // Lands the transition exactly on its target, finishing a projection morph.
-    auto land = [&]() {
-        const bool orbit = ViewOrbitLive();
-        const int morph = orbit ? m_ViewOrbit.Morph : 0;
-        editorCamera.Yaw = m_ViewTransition.ToYaw;
-        editorCamera.Pitch = m_ViewTransition.ToPitch;
-        editorCamera.Position = m_ViewTransition.ToPos;
-        editorCamera.OrthoHalfHeight = morph < 0 ? m_ViewOrbit.ToHalfH : m_ViewTransition.ToOrthoHalfHeight;
-        editorCamera.Fov = morph != 0 ? m_ViewOrbit.Fov : m_ViewTransition.ToFov;
-        if (morph > 0) editorCamera.Orthographic = true;
-        m_ViewOrbit.On = false;
-        m_ViewTransition.Active = false;
-    };
-
-    // Phase 6 item 12 — Reduce Motion snaps straight to the target instead of easing over
-    // kDuration below.
-    if (EditorSettings::Get().ReduceMotion || Glass::Motion().ReduceMotion()) {
-        land();
-        return;
-    }
-
-    // The Glass "smooth" curve (Glass::CameraFrame), so the camera lands like the UI does. A longer
-    // trip takes a little longer, capped so framing never feels slow. A nav-gizmo click turns the
-    // view on the ViewCubeTurn spring instead (the cube visibly swings into place and settles).
-    // Stepped on the motion clock (Glass::Motion().Dt()), so the speed preference applies.
-    (void)dt;
-    const bool spring = ViewOrbitLive() && m_ViewOrbit.Spring;
+    // An ease-in-out over a short time; a longer trip takes a little longer, capped so framing
+    // never feels slow.
     const float dist = glm::length(m_ViewTransition.ToPos - m_ViewTransition.FromPos);
-    const float kDuration = spring ? Glass::ViewCubeTurn.durationMs * 0.001f
-        : std::min(Glass::CameraFrameMaxMs,
-                   Glass::CameraFrame.durationMs + Glass::CameraFramePerOctaveMs * std::log2(1.0f + dist)) * 0.001f;
-    m_ViewTransition.T = std::min(1.0f, m_ViewTransition.T + Glass::Motion().Dt() / kDuration);
+    const float duration = std::min(0.56f, 0.34f + 0.04f * std::log2(1.0f + dist));
+    m_ViewTransition.T = std::min(1.0f, m_ViewTransition.T + dt / duration);
     const float t = m_ViewTransition.T;
-    const float linear = Glass::EaseProgress(Glass::CameraFrame, t);
-    const float eased = spring ? Glass::EaseProgress(Glass::ViewCubeTurn, t) : linear;
-    if (t >= 1.0f) { land(); return; }
-    ApplyViewTransition(editorCamera, eased, linear);
+    const float eased = t < 0.5f ? 4.0f * t * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) * 0.5f;
+    auto lerpAngle = [](float from, float to, float f) {
+        float delta = fmodf(to - from + 540.0f, 360.0f) - 180.0f; // shortest path, wrapped to [-180,180)
+        return from + delta * f;
+    };
+    editorCamera.Yaw = lerpAngle(m_ViewTransition.FromYaw, m_ViewTransition.ToYaw, eased);
+    editorCamera.Pitch = m_ViewTransition.FromPitch + (m_ViewTransition.ToPitch - m_ViewTransition.FromPitch) * eased;
+    editorCamera.Position = glm::mix(m_ViewTransition.FromPos, m_ViewTransition.ToPos, eased);
+    editorCamera.OrthoHalfHeight = m_ViewTransition.FromOrthoHalfHeight +
+        (m_ViewTransition.ToOrthoHalfHeight - m_ViewTransition.FromOrthoHalfHeight) * eased;
+    editorCamera.Fov = m_ViewTransition.FromFov + (m_ViewTransition.ToFov - m_ViewTransition.FromFov) * eased;
+    if (t >= 1.0f) m_ViewTransition.Active = false;
 }
 
 // --- Look through light (#140 phase 4) -------------------------------------------------------
@@ -811,7 +616,6 @@ void EditorLayer::LookThroughLight(World& world, Camera& editorCamera, entt::ent
                 : lc.Kind == LightComponent::Type::Point ? 90.0f
                 : editorCamera.Fov;
 
-    SettleViewMorph(editorCamera); // Motion v2: never inherit a half-finished ortho morph
     BeginViewTransition(editorCamera);
     m_ViewTransition.ToPos = pos;
     m_ViewTransition.ToYaw = yaw;
@@ -830,7 +634,6 @@ void EditorLayer::LookThroughLight(World& world, Camera& editorCamera, entt::ent
 void EditorLayer::ExitLookThrough(Camera& editorCamera) {
     if (!m_LookThroughActive) return;
     const CameraPose& r = m_LookThroughRestore;
-    SettleViewMorph(editorCamera); // Motion v2: never inherit a half-finished ortho morph
     BeginViewTransition(editorCamera);
     m_ViewTransition.ToPos = r.Pos;
     m_ViewTransition.ToYaw = r.Yaw;
@@ -1100,7 +903,6 @@ void EditorLayer::ApplyModularSnap(World& world, entt::entity sel, const glm::ma
     const ModularSnap::Result r = ModularSnap::Solve(box, module, NearbyBoxes(world, box, module, sel));
     auto& transform = world.Registry.get<TransformComponent>(sel);
     transform.Position += glm::vec3(glm::inverse(parentWorld) * glm::vec4(r.Delta, 0.0f));
-    if (r.Snapped && !m_ModularSnapWasActive) EditorSound::Play(EditorSound::Event::ModularSnap);
     m_ModularSnapFaceActive = r.Snapped;
     m_ModularSnapFace = r.Face;
 }
@@ -1109,12 +911,7 @@ void EditorLayer::DrawModularSnapFace(Camera& editorCamera) {
     const bool active = m_ModularSnapFaceActive;
     m_ModularSnapWasActive = active;
     m_ModularSnapFaceActive = false; // re-set by this frame's snap, if any
-    // A short flare each time a piece comes flush (Reduce Motion: the steady outline only).
-    static const ImGuiID kSnapFlare = ImHashStr("##modular_snap_flare");
-    if (active && !m_ModularSnapWasPrev) Glass::Motion().Pulse(kSnapFlare, 0.25f);
-    m_ModularSnapWasPrev = active;
     if (!active || m_ViewportSize.x <= 0.0f || m_ViewportSize.y <= 0.0f) return;
-    const float flare = 1.0f - Glass::Motion().PulseProgress(kSnapFlare);
     const glm::mat4 vp = editorCamera.ProjectionMatrix(m_ViewportSize.x / m_ViewportSize.y) * editorCamera.ViewMatrix();
     const AABB& f = m_ModularSnapFace;
     int flat = 0;
@@ -1132,8 +929,8 @@ void EditorLayer::DrawModularSnapFace(Camera& editorCamera) {
         pts[i] = ImVec2(m_ViewportPos.x + (clip.x / clip.w * 0.5f + 0.5f) * m_ViewportSize.x,
                         m_ViewportPos.y + (0.5f - clip.y / clip.w * 0.5f) * m_ViewportSize.y);
     }
-    ImGui::GetForegroundDrawList()->AddPolyline(pts, 4, IM_COL32(255, 255, 255, 180 + (int)(75.0f * flare)),
-                                                ImDrawFlags_Closed, (1.5f + 2.0f * flare) * m_UIScale);
+    ImGui::GetForegroundDrawList()->AddPolyline(pts, 4, IM_COL32(255, 255, 255, 180), ImDrawFlags_Closed,
+                                                1.5f * m_UIScale);
 }
 
 const std::vector<EditorLayer::DragPreview::Part>& EditorLayer::PrefabGhostParts(AssetLibrary& assets,
@@ -1183,7 +980,6 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
     bool isModelDrag = peek && peek->IsDataType("ASSET_MODEL_PATH");
     bool isPrefabDrag = peek && peek->IsDataType("ASSET_PREFAB_PATH");
     // A .decal lands on the surface under the cursor, or swaps the look of a decal it's over.
-    const bool isDecalDrag = peek && peek->IsDataType("ASSET_DECAL_PATH");
     // Everything else the Asset Browser drags applies to what's under the cursor (or, for an
     // .hdr / a sound, to the scene) - see ApplyAssetDrop.
     const char* applyType = nullptr;
@@ -1191,7 +987,7 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
         if (peek && peek->IsDataType(t)) applyType = t;
     // Only active while an asset is actually being dragged, so this fullscreen overlay never
     // otherwise sits over the viewport intercepting camera input.
-    if ((!isModelDrag && !isPrefabDrag && !isDecalDrag && !applyType) || m_ViewportSize.x <= 0.0f || m_ViewportSize.y <= 0.0f) {
+    if ((!isModelDrag && !isPrefabDrag && !applyType) || m_ViewportSize.x <= 0.0f || m_ViewportSize.y <= 0.0f) {
         m_DragPreview.Active = false;
         if (!peek) m_PrefabGhostPath.clear(); // the drag is over: the next one re-reads its prefab
         RestoreMaterialDropPreview(world); // the drag ended somewhere else, or was cancelled
@@ -1231,7 +1027,6 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
     // Live preview: recomputed every frame while a model or prefab is being dragged over the
     // viewport, so main.cpp can render a translucent ghost at the exact pose that would be
     // committed if the mouse were released right now (TintOverlayRenderer, via GetDragPreview()).
-    const bool ghostWasActive = m_DragPreview.Active;
     m_DragPreview.Active = false;
     if ((isModelDrag || isPrefabDrag) && hoveringViewport) {
         const std::string path((const char*)peek->Data);
@@ -1246,12 +1041,7 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
             m_DragPreview.Active = true;
             m_DragPreview.Position = pose.Position;
             m_DragPreview.Rotation = pose.Rotation;
-            // The ghost fades in over ~0.18 s as it enters (Reduce Motion: at once).
-            static const ImGuiID kGhostFade = ImHashStr("##drop_ghost_fade");
-            if (!ghostWasActive) Glass::Motion().Pulse(kGhostFade, 0.18f);
-            const float t = Glass::Motion().PulseProgress(kGhostFade);
-            m_DragPreview.Alpha = 0.45f * (1.0f - (1.0f - t) * (1.0f - t));
-            if (pose.Snapped && !m_ModularSnapWasActive) EditorSound::Play(EditorSound::Event::ModularSnap);
+            m_DragPreview.Alpha = 0.45f;
             m_ModularSnapFaceActive = pose.Snapped;
             m_ModularSnapFace = pose.Face;
         }
@@ -1270,14 +1060,7 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
         fg->AddText(at, EditorUIPrimitives::kHudTextColor, hint.c_str());
     };
 
-    DecalSpot decalSpot;
-    if (isDecalDrag && hoveringViewport) {
-        decalSpot = DecalSpotUnderMouse(world, editorCamera);
-        if (decalSpot.Decal != entt::null || decalSpot.OnSurface)
-            drawDropHint(AssetDropHint(world, decalSpot.Decal, "ASSET_DECAL_PATH", (const char*)peek->Data, -1));
-    }
-
-    // Material / texture / sound / controller / script / HDRI: find what's under the cursor, show
+    // Material / texture / controller / script / HDRI: find what's under the cursor, show
     // what the drop would do beside it, and preview a material on the hovered part (Unity does).
     entt::entity applyTarget = entt::null;
     int applySlot = -1;
@@ -1311,13 +1094,6 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
     }
 
     if (ImGui::BeginDragDropTarget()) {
-        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("ASSET_DECAL_PATH")) {
-            const std::string path((const char*)p->Data);
-            if (decalSpot.Decal != entt::null)
-                ApplyAssetDrop(world, assets, decalSpot.Decal, "ASSET_DECAL_PATH", path, -1, decalSpot.Point);
-            else if (decalSpot.OnSurface)
-                PlaceDecal(world, path, decalSpot.Point, decalSpot.Normal, editorCamera.Right());
-        }
         if (applyType) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(applyType)) {
                 const std::string path((const char*)p->Data);
@@ -1383,67 +1159,6 @@ void EditorLayer::HandleViewportPicking(World& world, Camera& editorCamera) {
     float w = vpSize.x, h = vpSize.y;
     if (w <= 0 || h <= 0) return;
 
-    // Eyedropper (#236 R2): armed by a colour field. The next viewport click captures the
-    // pixel for main.cpp to sample off the tonemapped scene FBO; right-click / Esc cancels.
-    if (EyedropperArmed() && !WantsCaptureMouse() && !m_ViewGizmoBlocking) {
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            CancelEyedropper();
-            EditorSound::Play(EditorSound::Event::ClickCancel);
-            return;
-        }
-        if (leftPressed) {
-            m_EyedropperClickPos = { io.MousePos.x, io.MousePos.y };
-            m_EyedropperSampleRequested = true;
-            return;
-        }
-        return; // armed — swallow every viewport click
-    }
-
-    // Graffiti Designer: Spray in Scene view owns the left button (a stroke that started here keeps
-    // it even while the cursor crosses a panel, so its release always ends the stroke).
-    if (GraffitiViewportSprayActive() &&
-        HandleGraffitiViewportSpray(world, editorCamera, leftPressed && !WantsCaptureMouse() && !m_ViewGizmoBlocking, leftDown))
-        return;
-
-    // Measure / ruler tool (#236 R2, Phase 3 item 7): clicks drop endpoints instead of
-    // selecting — never falls through to picking / box-select below. Each left-click APPENDS a
-    // point, chaining segments end to end (used to reset back to a single fresh segment after
-    // the second click); right-click (or Esc, handled in the shortcut block) clears the chain.
-    // vRuler (hold Shift+R): a click shows the measured object's size instead of selecting.
-    if (RulerHeldNow() && !WantsCaptureMouse() && !m_ViewGizmoBlocking) {
-        if (leftPressed) m_RulerBounds = m_RulerBounds == m_RulerHitEntity ? entt::null : m_RulerHitEntity;
-        return;
-    }
-    // Screen x of the cursor, as Play's pan.
-    const float cursorX01 = io.DisplaySize.x > 0.0f ? io.MousePos.x / io.DisplaySize.x : -1.0f;
-    if (m_MeasureTool && !WantsCaptureMouse() && !m_ViewGizmoBlocking && !m_GizmoEngaged) {
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-            if (!m_MeasurePoints.empty()) EditorSound::Play(EditorSound::Event::MeasureClear, cursorX01);
-            m_MeasurePoints.clear();
-            return;
-        }
-        if (leftPressed) {
-            glm::vec3 hit;
-            if (RaycastViewportSurface(world, editorCamera, {io.MousePos.x, io.MousePos.y}, hit)) {
-                m_MeasurePoints.push_back(hit);
-                EditorSound::Play(EditorSound::Event::MeasurePoint, cursorX01);
-            } else {
-                EditorSound::Play(EditorSound::Event::Blocked, cursorX01); // nothing under the cursor to measure to
-            }
-            return;
-        }
-        return; // tool active — never fall through to selection / box-select
-    }
-
-    // Place Decal / Decal Brush: clicks place and paint instead of selecting. The update also runs with
-    // the cursor off the viewport, to close a stroke whose button came up out there.
-    if (m_DecalTool != DecalToolMode::None && !m_Radial.Open) {
-        const bool free = !WantsCaptureMouse() && !m_ViewGizmoBlocking && !m_GizmoEngaged && !io.KeyAlt &&
-                          !ImGui::IsAnyItemHovered();
-        UpdateDecalTool(world, editorCamera, free, leftPressed, leftDown);
-        if (free) return; // never fall through to selection / box-select
-    }
-
     const float kDragThreshold = 6.0f; // pixels of movement before a press-drag-release counts as a box select rather than a click
 
     if (leftPressed) {
@@ -1466,7 +1181,6 @@ void EditorLayer::HandleViewportPicking(World& world, Camera& editorCamera) {
 
     if (leftDown) {
         if (isDragging) {
-            if (!s_BoxSelectDragging) EditorSound::Play(EditorSound::Event::BoxSelectStart, cursorX01);
             s_BoxSelectDragging = true;
             ImVec2 a(m_BoxSelectStart.x, m_BoxSelectStart.y), b(current.x, current.y);
             ImGui::GetForegroundDrawList()->AddRectFilled(a, b, EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, 0.12f)));
@@ -1605,11 +1319,6 @@ void EditorLayer::HandleViewportPicking(World& world, Camera& editorCamera) {
             AddToSelectionIfAbsent(entity);
         }
     }
-
-    // Same frame as the selection change, so SelectionFrame stays quiet; higher for a bigger catch.
-    const int boxCount = (int)GetSelectedItems().size();
-    EditorSound::Play(EditorSound::Event::BoxSelectEnd, cursorX01,
-                      boxCount > 0 ? 0.9f + 0.25f * (float)std::min(boxCount, 16) / 16.0f : 0.85f);
 }
 
 bool EditorLayer::FindVertexUnderCursor(World& world, Camera& editorCamera, glm::vec3& outLocalPos) const {
@@ -1769,7 +1478,7 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
         ImVec2 Screen;
         glm::vec3 Pos;
         float Dist;
-        bool Selected, Inactive, IsLight, IsCamera;
+        bool Selected, Inactive, IsLight;
         glm::vec3 Light; // the light's own colour (IsLight only)
     };
     std::vector<Item> items;
@@ -1788,9 +1497,8 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
         }
         const bool selected = IsSelected(entity);
         const auto* light = world.Registry.try_get<LightComponent>(entity);
-        const bool isCamera = world.Registry.all_of<CameraComponent>(entity);
-        // Lights & cameras mode: everything else only shows once it is selected.
-        if (!allKinds && !selected && !light && !isCamera) continue;
+        // Lights mode: everything else only shows once it is selected.
+        if (!allKinds && !selected && !light) continue;
 
         // This frame's cached matrix (the meshes are drawn from the same one), not a parent-chain
         // walk per icon (P-23).
@@ -1813,18 +1521,12 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
             glyph = light->Kind == LightComponent::Type::Spot        ? ICON_FA_BULLSEYE
                   : light->Kind == LightComponent::Type::Directional ? ICON_FA_SUN
                                                                      : ICON_FA_LIGHTBULB; // Point
-        } else if (isCamera) {
-            glyph = ICON_FA_VIDEO;
         } else if (world.Registry.all_of<ReflectionProbeComponent>(entity)) {
             glyph = ICON_FA_GLOBE;
         } else if (world.Registry.all_of<GIVolumeComponent>(entity)) {
             glyph = ICON_FA_CUBES;
         } else if (world.Registry.all_of<DecalComponent>(entity)) {
             glyph = ICON_FA_SPRAY_CAN;
-        } else if (world.Registry.all_of<PostProcessVolumeComponent>(entity)) {
-            glyph = ICON_FA_SLIDERS;
-        } else if (world.Registry.all_of<AudioSourceComponent>(entity)) {
-            glyph = ICON_FA_VOLUME_HIGH;
         } else if (nameC && nameC->Name.find("Spawn") != std::string::npos) {
             glyph = ICON_FA_LOCATION_DOT;
         } else if (colC && colC->IsTrigger) {
@@ -1834,7 +1536,7 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
         }
 
         items.push_back({entity, glyph, screen, wp, dist, selected,
-                         world.Registry.all_of<InactiveTag>(entity), light != nullptr, isCamera,
+                         world.Registry.all_of<InactiveTag>(entity), light != nullptr,
                          light ? glm::clamp(light->Color, 0.0f, 1.0f) : glm::vec3(1.0f)});
     }
 
@@ -1939,7 +1641,7 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
         c.Id = (int)i;
         c.X = it.Screen.x;
         c.Y = it.Screen.y;
-        c.Priority = it.Selected ? 0 : it.IsLight ? 1 : it.IsCamera ? 2 : 3;
+        c.Priority = it.Selected ? 0 : it.IsLight ? 1 : 2;
         c.Distance = it.Dist;
         cands.push_back(c);
     }
@@ -1989,17 +1691,8 @@ void EditorLayer::DrawEntityIcons(World& world, Camera& editorCamera) {
                       color, it.Glyph);
 
         // Selected state = a subtle ring, not extra geometry inside the marker.
-        // Motion v2: it sweeps on clockwise from the top like the mesh outline does.
-        if (it.Selected) {
-            const float reveal = SelectionOutlineReveal();
-            if (reveal >= 1.0f) {
-                draw->AddCircle(screen, iconPx * 0.72f, EditorTheme::U32(EditorTheme::Accent), 0, 1.5f * m_UIScale);
-            } else if (reveal > 0.0f) {
-                const float a0 = -IM_PI * 0.5f;
-                draw->PathArcTo(screen, iconPx * 0.72f, a0, a0 + reveal * 2.0f * IM_PI, 32);
-                draw->PathStroke(EditorTheme::U32(EditorTheme::Accent), ImDrawFlags_None, 1.5f * m_UIScale);
-            }
-        }
+        if (it.Selected)
+            draw->AddCircle(screen, iconPx * 0.72f, EditorTheme::U32(EditorTheme::Accent), 0, 1.5f * m_UIScale);
     }
 
     draw->PopClipRect();
@@ -2220,21 +1913,6 @@ void EditorLayer::DrawReflectionProbeGizmos(World& world, Camera& editorCamera) 
                     draw->AddCircleFilled(s, r, IM_COL32((int)(dc.r * 255), (int)(dc.g * 255), (int)(dc.b * 255), 235), 10);
                     draw->AddCircle(s, r, IM_COL32(0, 0, 0, 120), 10, 1.0f);
                 }
-    }
-
-    // #162 / #203 - local Post-process Volumes: their (oriented) box.
-    const ImU32 kVolumeColor = IM_COL32(120, 230, 150, 170);
-    auto volumeView = world.Registry.view<const TransformComponent, const PostProcessVolumeComponent>();
-    for (auto [entity, tc, vol] : volumeView.each()) {
-        if (!vprefs.ShowVolumeGizmos || !showVolume(entity)) continue;
-        if (vol.Global || world.Registry.all_of<InactiveTag>(entity)) continue;
-        const glm::mat4 wt = world.GetCachedWorldTransform(entity);
-        const glm::vec3 h = glm::abs(vol.Size) * 0.5f;
-        glm::vec3 c[8];
-        for (int i = 0; i < 8; ++i)
-            c[i] = glm::vec3(wt * glm::vec4((i & 1) ? h.x : -h.x, (i & 2) ? h.y : -h.y, (i & 4) ? h.z : -h.z, 1.0f));
-        const ImU32 col = IsSelected(entity) ? kProbeSelected : kVolumeColor;
-        for (auto& e : kCornerBitEdges) strokeEdge(c[e[0]], c[e[1]], col, kThick);
     }
 
     // Decals: the projection box (its Size; the Scale gizmo edits it). The +Z face (out of the
@@ -2562,13 +2240,6 @@ void EditorLayer::EndGizmoOverlay() {
 }
 
 void EditorLayer::DrawGizmo(World& world, Camera& editorCamera) {
-    // Motion v2: the radial menu is up (it's about to change the tool anyway); the handles step
-    // aside so they neither cover it nor grab its click.
-    if (m_Radial.Open) {
-        m_GizmoEngaged = false;
-        m_GizmoUsing = false;
-        return;
-    }
     if (HasGroupSelection()) {
         DrawGroupGizmo(world, editorCamera);
         return;
@@ -2641,16 +2312,12 @@ void EditorLayer::DrawGizmo(World& world, Camera& editorCamera) {
     const float* boundsPtr = (m_GizmoOp == GizmoOp::Rect) ? bounds : nullptr;
 
     const glm::mat4 matrixBeforeDrag = matrix;
-    const ImGuizmo::Style gizmoStyle = PushGizmoMotionStyle(); // Motion v2: hover springs
     ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj), op, gizmoMode,
         glm::value_ptr(matrix), nullptr, snapActive ? snapValues : nullptr, boundsPtr);
-    PopGizmoMotionStyle(gizmoStyle);
     m_GizmoEngaged = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
     m_GizmoUsing = ImGuizmo::IsUsing();
-    EditorSound::GizmoFrame(m_GizmoUsing, matrix != matrixBeforeDrag, snapActive);
 
     bool isUsingNow = ImGuizmo::IsUsing();
-    const bool dragStarted = isUsingNow && !m_GizmoWasUsing;
     if (isUsingNow && !m_GizmoWasUsing) {
         // Drag just started this frame: snapshot the still-unmodified transform (pos/rot/scale
         // below haven't been written yet) so undo restores to exactly where the drag began, and
@@ -2659,7 +2326,6 @@ void EditorLayer::DrawGizmo(World& world, Camera& editorCamera) {
         m_GizmoDragStartPos = transform.Position;
         m_GizmoDragStartRot = transform.EulerDegrees();
     }
-    if (!isUsingNow && m_GizmoWasUsing && snapActive) GlassNotifySnap(); // Glass theme: the snap ring
     m_GizmoWasUsing = isUsingNow;
 
     if (isUsingNow) {
@@ -2725,14 +2391,7 @@ void EditorLayer::DrawGizmo(World& world, Camera& editorCamera) {
         const glm::vec3& shownScale = decalPtr ? decalPtr->Size : transform.Scale;
         DrawGizmoDragReadout(transform.Position, transform.EulerDegrees(), shownScale);
         PushGizmoEditToPhysics(m_Selected, parentWorld * ComposeTransform(transform)); // #185
-        if (snapActive) {
-            // Motion v2: a tick for each snap step crossed, measured on the readout's own value.
-            if (m_GizmoOp == GizmoOp::Rotate)     NoteGizmoSnapStep(transform.EulerDegrees() - m_GizmoDragStartRot, dragStarted, 0, "\xC2\xB0");
-            else if (m_GizmoOp == GizmoOp::Scale) NoteGizmoSnapStep(shownScale, dragStarted, 2, nullptr);
-            else                                  NoteGizmoSnapStep(transform.Position - m_GizmoDragStartPos, dragStarted, 2, nullptr);
-        }
     }
-    DrawSnapTicks();
 
     EndGizmoOverlay();
 }
@@ -2750,256 +2409,31 @@ void EditorLayer::PushGizmoEditToPhysics(entt::entity e, const glm::mat4& worldM
 
 
 // #236 E — a small readout near the cursor while a gizmo is dragging: the delta from where the
-// drag started, in the units that match the active tool. Motion v2: each number rolls like a
-// mechanical counter as it changes (Glass Odometer, category RollingNumbers; off = plain digits).
+// drag started, in the units that match the active tool.
 void EditorLayer::DrawGizmoDragReadout(const glm::vec3& pos, const glm::vec3& rot, const glm::vec3& scale) {
-    const char* tag = "T";
-    glm::vec3 v = pos - m_GizmoDragStartPos;
-    int decimals = 2;
-    const char* suffix = nullptr;
-    bool showLength = true;
+    char buf[160];
     switch (m_GizmoOp) {
-        case GizmoOp::Rotate: tag = "R"; v = rot - m_GizmoDragStartRot; decimals = 1; suffix = " deg"; showLength = false; break;
-        case GizmoOp::Scale:  tag = "S"; v = scale; decimals = 3; showLength = false; break;
-        default: break; // Translate / Rect / Universal
+        case GizmoOp::Rotate: {
+            const glm::vec3 v = rot - m_GizmoDragStartRot;
+            std::snprintf(buf, sizeof(buf), "R  %.1f  %.1f  %.1f deg", v.x, v.y, v.z);
+            break;
+        }
+        case GizmoOp::Scale:
+            std::snprintf(buf, sizeof(buf), "S  %.3f  %.3f  %.3f", scale.x, scale.y, scale.z);
+            break;
+        default: { // Translate / Rect / Universal
+            const glm::vec3 v = pos - m_GizmoDragStartPos;
+            std::snprintf(buf, sizeof(buf), "T  %.2f  %.2f  %.2f  (|%.2f|)", v.x, v.y, v.z, glm::length(v));
+            break;
+        }
     }
-    Glass::ImAnimContext& motion = Glass::Motion();
-    const float gap = ImGui::CalcTextSize("  ").x;
-    const float lenW = showLength ? ImGui::CalcTextSize("  (||)").x + Glass::ImAnimContext::OdometerWidth(glm::length(v), decimals) : 0.0f;
-    float w = ImGui::CalcTextSize(tag).x + lenW;
-    for (int a = 0; a < 3; ++a) w += gap + Glass::ImAnimContext::OdometerWidth(v[a], decimals, a == 2 ? suffix : nullptr);
-
     const ImVec2 mp = ImGui::GetIO().MousePos;
     const ImVec2 at(mp.x + 18.0f, mp.y + 18.0f);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    const float lineH = ImGui::GetTextLineHeight();
-    dl->AddRectFilled(ImVec2(at.x - 5.0f, at.y - 3.0f), ImVec2(at.x + w + 5.0f, at.y + lineH + 3.0f),
+    const ImVec2 ts = ImGui::CalcTextSize(buf);
+    dl->AddRectFilled(ImVec2(at.x - 5.0f, at.y - 3.0f), ImVec2(at.x + ts.x + 5.0f, at.y + ts.y + 3.0f),
                       EditorUIPrimitives::kHudPlateColor, 3.0f * m_UIScale);
-    const ImU32 col = EditorUIPrimitives::kHudTextColor;
-    float x = at.x;
-    dl->AddText(ImVec2(x, at.y), col, tag);
-    x += ImGui::CalcTextSize(tag).x;
-    static const ImGuiID kIds[4] = {ImHashStr("##gzReadX"), ImHashStr("##gzReadY"), ImHashStr("##gzReadZ"), ImHashStr("##gzReadL")};
-    for (int a = 0; a < 3; ++a) {
-        x += gap;
-        x += motion.Odometer(kIds[a], dl, ImVec2(x, at.y), v[a], decimals, col, a == 2 ? suffix : nullptr);
-    }
-    if (showLength) {
-        dl->AddText(ImVec2(x, at.y), col, "  (|");
-        x += ImGui::CalcTextSize("  (|").x;
-        x += motion.Odometer(kIds[3], dl, ImVec2(x, at.y), glm::length(v), decimals, col);
-        dl->AddText(ImVec2(x, at.y), col, "|)");
-    }
-}
-
-// Ray from a screen pixel into the scene; returns the nearest renderable-AABB hit, or a point
-// ~20 units out along the ray when nothing is hit (so the ruler still gets a usable endpoint
-// over empty space). Shared by the Measure tool (#236 R2).
-bool EditorLayer::RaycastViewportSurface(World& world, Camera& cam, const glm::vec2& screenPx,
-                                         glm::vec3& outHit) const {
-    glm::vec3 origin, dir;
-    if (!ViewportRay(cam, screenPx, origin, dir)) return false;
-
-    // #116 — measure against real surfaces, not bounding boxes.
-    const SurfaceHit surf = RaycastRenderables(world, origin, dir, [](entt::entity) { return false; });
-    outHit = origin + dir * (surf.Entity != entt::null ? surf.T : 20.0f);
-    return true;
-}
-
-// EditorSettings::MeasureFeet ? feet/inches : metric — the scene's native unit is always meters, so this
-// only affects display formatting, never the stored point data. Shared with vRuler through
-// Enhancers::FormatLength (adaptive mm/cm/m/km; ft' in" / mi).
-static void FormatMeasureLength(float meters, bool feet, char* buf, size_t n) {
-    Enhancers::FormatLength(meters, feet, buf, n);
-}
-
-namespace {
-// vRuler / Measure drawing: theme colours, Px-scaled lines over a dark halo so they read on a bright
-// sky, dashes anchored to the segment start (they don't crawl as it moves), points as a dot with a
-// ring, and labels on HUD plates that stay inside the viewport and step aside instead of overlapping.
-constexpr int kBoxEdges[12][2] = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
-
-ImU32 RulerAlpha(ImU32 c, float a) {
-    const float ca = (float)((c >> IM_COL32_A_SHIFT) & 0xFF) * a;
-    return (c & ~IM_COL32_A_MASK) | ((ImU32)ca << IM_COL32_A_SHIFT);
-}
-ImU32 RulerHalo(ImU32 c) { return RulerAlpha(IM_COL32(0, 0, 0, 160), (float)((c >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f); }
-
-void RulerLine(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float thick) {
-    dl->AddLine(a, b, RulerHalo(col), thick + EditorTheme::Px(2.5f));
-    dl->AddLine(a, b, col, thick);
-}
-
-void RulerDashes(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float thick) {
-    const ImVec2 d(b.x - a.x, b.y - a.y);
-    const float len = std::sqrt(d.x * d.x + d.y * d.y);
-    if (len < 1.0f) return;
-    const ImVec2 u(d.x / len, d.y / len);
-    const float dash = EditorTheme::Px(6.0f), step = dash + EditorTheme::Px(4.0f);
-    for (int pass = 0; pass < 2; ++pass) // every halo first, so no halo covers a dash
-        for (float t = 0.0f; t < len; t += step) {
-            const float t2 = std::min(t + dash, len);
-            dl->AddLine(ImVec2(a.x + u.x * t, a.y + u.y * t), ImVec2(a.x + u.x * t2, a.y + u.y * t2),
-                        pass == 0 ? RulerHalo(col) : col, pass == 0 ? thick + EditorTheme::Px(2.5f) : thick);
-        }
-}
-
-// A measured segment: a 2px line (or dashes), with end ticks when it is a real measurement.
-void RulerSegment(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, bool dashed, bool ticks) {
-    const ImVec2 d(b.x - a.x, b.y - a.y);
-    const float len = std::sqrt(d.x * d.x + d.y * d.y);
-    if (len < 1.0f) return;
-    const float thick = EditorTheme::Px(2.0f);
-    if (dashed) RulerDashes(dl, a, b, col, thick); else RulerLine(dl, a, b, col, thick);
-    if (!ticks) return;
-    const ImVec2 n(-d.y / len * EditorTheme::Px(5.0f), d.x / len * EditorTheme::Px(5.0f));
-    RulerLine(dl, ImVec2(a.x - n.x, a.y - n.y), ImVec2(a.x + n.x, a.y + n.y), col, thick);
-    RulerLine(dl, ImVec2(b.x - n.x, b.y - n.y), ImVec2(b.x + n.x, b.y + n.y), col, thick);
-}
-
-void RulerPoint(ImDrawList* dl, ImVec2 p, ImU32 col) {
-    const float r = EditorTheme::Px(3.5f), ring = EditorTheme::Px(7.5f);
-    dl->AddCircle(p, ring, RulerHalo(col), 0, EditorTheme::Px(3.5f));
-    dl->AddCircle(p, ring, RulerAlpha(col, 0.7f), 0, EditorTheme::Px(1.5f));
-    dl->AddCircleFilled(p, r + EditorTheme::Px(1.5f), RulerHalo(col));
-    dl->AddCircleFilled(p, r, col);
-}
-
-// Labels placed one after another: each is clamped into the viewport and, when it would overlap
-// one already placed, steps along `push` (away from its line) until it is clear.
-struct RulerLabels {
-    ImVec2 ClipMin, ClipMax;
-    std::vector<std::pair<ImVec2, ImVec2>> Placed;
-    void Draw(ImDrawList* dl, ImVec2 at, ImVec2 push, const char* text, ImU32 col) {
-        EditorTheme::PushMonoSmall();
-        ImFont* font = ImGui::GetFont();
-        const float fs = ImGui::GetFontSize();
-        const ImVec2 ts = ImGui::CalcTextSize(text);
-        ImGui::PopFont();
-        const float px = EditorTheme::Px(6.0f), py = EditorTheme::Px(3.0f), margin = EditorTheme::Px(4.0f);
-        const ImVec2 half(std::floor(ts.x * 0.5f + px), std::floor(ts.y * 0.5f + py));
-        const float pl = std::sqrt(push.x * push.x + push.y * push.y);
-        push = pl < 1e-3f ? ImVec2(0.0f, 1.0f) : ImVec2(push.x / pl, push.y / pl);
-        const float stepLen = half.y * 2.0f + EditorTheme::Px(2.0f);
-        ImVec2 c = at;
-        for (int tries = 0; tries < 6; ++tries) {
-            c.x = std::max(ClipMin.x + half.x + margin, std::min(c.x, ClipMax.x - half.x - margin));
-            c.y = std::max(ClipMin.y + half.y + margin, std::min(c.y, ClipMax.y - half.y - margin));
-            bool overlaps = false;
-            for (const auto& r : Placed)
-                if (c.x - half.x < r.second.x && c.x + half.x > r.first.x && c.y - half.y < r.second.y && c.y + half.y > r.first.y) { overlaps = true; break; }
-            if (!overlaps) break;
-            c.x += push.x * stepLen; c.y += push.y * stepLen;
-        }
-        const ImVec2 mn(std::floor(c.x - half.x), std::floor(c.y - half.y)), mx(mn.x + half.x * 2.0f, mn.y + half.y * 2.0f);
-        Placed.push_back({mn, mx});
-        EditorUIPrimitives::DrawHudPlate(dl, mn, mx, EditorTheme::Px(4.0f));
-        dl->AddRect(mn, mx, RulerAlpha(col, 0.35f), EditorTheme::Px(4.0f), 0, EditorTheme::Px(1.0f));
-        dl->AddText(font, fs, ImVec2(mn.x + px, mn.y + py), col, text);
-    }
-};
-} // namespace
-
-void EditorLayer::DrawMeasurement(Camera& cam) {
-    if (m_MeasurePoints.empty()) return;
-    const float w = m_ViewportSize.x, h = m_ViewportSize.y;
-    if (w <= 1.0f || h <= 1.0f) return;
-    const glm::mat4 vp = cam.ProjectionMatrix(w / h) * cam.ViewMatrix();
-    auto toScreen = [&](const glm::vec3& p, ImVec2& out) { return WorldToViewport(vp, p, out); };
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
-    const ImU32 col = EditorTheme::U32(EditorTheme::Info);
-    RulerLabels labels{ImVec2(m_ViewportPos.x, m_ViewportPos.y), ImVec2(m_ViewportPos.x + w, m_ViewportPos.y + h), {}};
-
-    // Phase 3 item 7 — chained segments: every consecutive pair of points is its own dashed leg
-    // with its own length label, and the total across the whole chain feeds the HUD below.
-    std::vector<ImVec2> screenPts(m_MeasurePoints.size());
-    std::vector<bool> valid(m_MeasurePoints.size());
-    for (size_t i = 0; i < m_MeasurePoints.size(); ++i) valid[i] = toScreen(m_MeasurePoints[i], screenPts[i]);
-
-    float totalMeters = 0.0f;
-    for (size_t i = 0; i + 1 < m_MeasurePoints.size(); ++i) {
-        totalMeters += glm::length(m_MeasurePoints[i + 1] - m_MeasurePoints[i]);
-        if (valid[i] && valid[i + 1]) RulerSegment(dl, screenPts[i], screenPts[i + 1], col, true, false);
-    }
-    for (size_t i = 0; i < m_MeasurePoints.size(); ++i)
-        if (valid[i]) RulerPoint(dl, screenPts[i], col);
-    // Labels last, over every line: above their leg, hidden on legs too short to carry one.
-    for (size_t i = 0; i + 1 < m_MeasurePoints.size(); ++i) {
-        if (!valid[i] || !valid[i + 1]) continue;
-        const ImVec2 s0 = screenPts[i], s1 = screenPts[i + 1];
-        const ImVec2 d(s1.x - s0.x, s1.y - s0.y);
-        const float len = std::sqrt(d.x * d.x + d.y * d.y);
-        if (len < EditorTheme::Px(24.0f)) continue;
-        ImVec2 n(-d.y / len, d.x / len);
-        if (n.y > 0.0f) n = ImVec2(-n.x, -n.y);
-        char segBuf[32];
-        FormatMeasureLength(glm::length(m_MeasurePoints[i + 1] - m_MeasurePoints[i]), EditorSettings::Get().MeasureFeet, segBuf, sizeof(segBuf));
-        const ImVec2 mid((s0.x + s1.x) * 0.5f, (s0.y + s1.y) * 0.5f);
-        labels.Draw(dl, ImVec2(mid.x + n.x * EditorTheme::Px(16.0f), mid.y + n.y * EditorTheme::Px(16.0f)), n, segBuf, col);
-    }
-
-    // Persistent HUD (audit's "Clear/Copy/unit toggle") — a real ImGui window, not just draw-list
-    // text, so it can host buttons. Shown whenever there's at least one point, same as the chain
-    // itself (m_MeasureTool || !m_MeasurePoints.empty() at the call site), so the reading stays
-    // on screen after switching to another tool, until explicitly cleared.
-    {
-        const float barBottomMargin = 14.0f * m_UIScale; // above the viewport's bottom edge
-        ImGui::SetNextWindowPos(ImVec2(m_ViewportPos.x + m_ViewportSize.x * 0.5f,
-                                       m_ViewportPos.y + m_ViewportSize.y - barBottomMargin),
-                                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, EditorUIPrimitives::kHudPlateColor);
-        ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::kHudTextColor);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * m_UIScale, 6.0f * m_UIScale));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 4.0f * m_UIScale);
-        ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
-            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize;
-        ImGui::Begin("##MeasureHud", nullptr, flags);
-
-        char totalBuf[48];
-        FormatMeasureLength(totalMeters, EditorSettings::Get().MeasureFeet, totalBuf, sizeof(totalBuf));
-        EditorTheme::PushMono();
-        if (m_MeasurePoints.size() > 2) {
-            ImGui::Text(ICON_FA_RULER "  Total: %s  (%d segments)", totalBuf, (int)m_MeasurePoints.size() - 1);
-        } else {
-            ImGui::Text(ICON_FA_RULER "  %s", totalBuf);
-        }
-        ImGui::PopFont();
-        ImGui::SameLine();
-
-        if (ActionButton(ICON_FA_COPY, "Copy the total distance") && !m_MeasurePoints.empty()) {
-            ImGui::SetClipboardText(totalBuf);
-        }
-        ImGui::SameLine();
-        if (ActionButton(EditorSettings::Get().MeasureFeet ? "ft" : "m", "Toggle meters / feet (the Shift+R ruler uses the same units)")) {
-            EditorSettings::Get().MeasureFeet = !EditorSettings::Get().MeasureFeet;
-            EditorSettings::Save();
-        }
-        ImGui::SameLine();
-        bool clearClicked = false;
-        {
-            EditorSoundEvents::ScopedClickSilence silence; // MeasureClear instead of the generic click
-            clearClicked = ActionButton(ICON_FA_XMARK, "Clear (right-click in the viewport does the same)");
-        }
-        if (clearClicked) {
-            EditorSound::Play(m_MeasurePoints.empty() ? EditorSound::Event::ClickCancel : EditorSound::Event::MeasureClear,
-                              EditorSound::LastItemScreenX());
-            m_MeasurePoints.clear();
-        }
-
-        ImGui::End();
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor(2);
-    }
-}
-
-// --- Editor Enhancers / vRuler ------------------------------------------------------------
-// Hold Shift+R over the Scene view. The surface under the cursor is measured along its normal to
-// the next surface (and through its own object to the far side); the wheel steps to the next
-// object behind along the ray; a click shows that object's bounds. Shares the Measure tool's
-// ray, surface query and units (EditorSettings::MeasureFeet, Enhancers::FormatLength).
-bool EditorLayer::RulerHeldNow() const {
-    return EditorSettings::Get().Ruler && Shortcuts::Held("viewport.ruler");
+    dl->AddText(at, EditorUIPrimitives::kHudTextColor, buf);
 }
 
 bool EditorLayer::WorldToViewport(const glm::mat4& viewProj, const glm::vec3& p, ImVec2& out) const {
@@ -3023,214 +2457,6 @@ bool EditorLayer::ViewportRay(Camera& cam, const glm::vec2& screenPx, glm::vec3&
     origin = glm::vec3(nearP);
     dir = glm::normalize(glm::vec3(farP) - glm::vec3(nearP));
     return true;
-}
-
-namespace {
-constexpr int kRulerMaxDepth = 8;      // objects collected along the cursor ray
-constexpr float kRulerReach = 10000.0f; // farthest surface the normal probe looks for
-
-// World-space bounds of a renderable (model bounds through its world transform); false if none.
-bool RenderableWorldBounds(const World& world, entt::entity e, AABB& out) {
-    const auto* r = world.Registry.valid(e) ? world.Registry.try_get<RenderableComponent>(e) : nullptr;
-    if (!r || !r->ModelRef || r->ModelRef->MeshCount() == 0) return false;
-    out = AABB{r->ModelRef->BoundsMin(), r->ModelRef->BoundsMax()}.Transformed(world.ComposeWorldTransform(e));
-    return true;
-}
-} // namespace
-
-void EditorLayer::DrawRuler(World& world, Camera& cam) {
-    const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 mouse = io.MousePos;
-    const bool overViewport = mouse.x >= m_ViewportPos.x && mouse.x < m_ViewportPos.x + m_ViewportSize.x &&
-                              mouse.y >= m_ViewportPos.y && mouse.y < m_ViewportPos.y + m_ViewportSize.y;
-    m_RulerHeld = overViewport && RulerHeldNow();
-    if (!m_RulerHeld) { m_RulerDepth = 0; m_RulerBounds = entt::null; m_RulerWheel = 0.0f; m_RulerHeldSince = -1.0; m_RulerOutlineValid = false; return; }
-    const bool feet = EditorSettings::Get().MeasureFeet;
-
-    glm::vec3 origin, dir;
-    if (!ViewportRay(cam, {mouse.x, mouse.y}, origin, dir)) return;
-    const float w = m_ViewportSize.x, h = m_ViewportSize.y;
-    const glm::mat4 vp = cam.ProjectionMatrix(w / h) * cam.ViewMatrix();
-    auto toScreen = [&](const glm::vec3& p, ImVec2& out) { return WorldToViewport(vp, p, out); };
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
-    dl->PushClipRect(ImVec2(m_ViewportPos.x, m_ViewportPos.y), ImVec2(m_ViewportPos.x + w, m_ViewportPos.y + h), true);
-    const ImU32 info = EditorTheme::U32(EditorTheme::Info), warn = EditorTheme::U32(EditorTheme::Warning);
-    RulerLabels labels{ImVec2(m_ViewportPos.x, m_ViewportPos.y), ImVec2(m_ViewportPos.x + w, m_ViewportPos.y + h), {}};
-    struct PendingLabel { ImVec2 At, Push; std::string Text; ImU32 Col; };
-    std::vector<PendingLabel> pending; // drawn last, over every line
-    // A measured segment; its label sits off to one side (away from `awayFrom` when given) and is
-    // hidden when the segment is too short on screen to carry one.
-    auto segment = [&](const glm::vec3& a, const glm::vec3& b, ImU32 col, bool dashed, bool ticks, const char* text, const ImVec2* awayFrom) {
-        ImVec2 sa, sb;
-        if (!toScreen(a, sa) || !toScreen(b, sb)) return;
-        RulerSegment(dl, sa, sb, col, dashed, ticks);
-        const ImVec2 d(sb.x - sa.x, sb.y - sa.y);
-        const float len = std::sqrt(d.x * d.x + d.y * d.y);
-        if (!text || len < EditorTheme::Px(24.0f)) return;
-        ImVec2 n(-d.y / len, d.x / len);
-        const ImVec2 mid((sa.x + sb.x) * 0.5f, (sa.y + sb.y) * 0.5f);
-        if (awayFrom ? n.x * (mid.x - awayFrom->x) + n.y * (mid.y - awayFrom->y) < 0.0f : n.x < 0.0f) n = ImVec2(-n.x, -n.y);
-        pending.push_back({ImVec2(mid.x + n.x * EditorTheme::Px(16.0f), mid.y + n.y * EditorTheme::Px(16.0f)), n, text, col});
-    };
-    // A box: the three edges meeting at the corner farthest from the camera are behind it, so they
-    // are dashed and dim.
-    auto box = [&](const glm::vec3& mn, const glm::vec3& mx, ImU32 col, float thick) {
-        const glm::vec3 c[8] = {{mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
-                                {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z}};
-        int farIdx = 0;
-        float farD = -1.0f;
-        for (int k = 0; k < 8; ++k) {
-            const glm::vec3 off = c[k] - cam.Position;
-            const float dd = glm::dot(off, off);
-            if (dd > farD) { farD = dd; farIdx = k; }
-        }
-        for (const auto& e : kBoxEdges) {
-            ImVec2 a, bb;
-            if (!toScreen(c[e[0]], a) || !toScreen(c[e[1]], bb)) continue;
-            if (e[0] == farIdx || e[1] == farIdx) RulerDashes(dl, a, bb, RulerAlpha(col, 0.4f), thick);
-            else RulerLine(dl, a, bb, col, thick);
-        }
-    };
-
-    // Every object along the ray, nearest first.
-    SurfaceHit hits[kRulerMaxDepth];
-    int count = 0;
-    while (count < kRulerMaxDepth) {
-        const SurfaceHit hit = RaycastRenderables(world, origin, dir, [&](entt::entity e) {
-            for (int i = 0; i < count; ++i) if (hits[i].Entity == e) return true;
-            return false;
-        });
-        if (hit.Entity == entt::null) break;
-        hits[count++] = hit;
-    }
-
-    // The wheel picks which of them is measured (one notch, one object).
-    m_RulerWheel += io.MouseWheel;
-    if (count > 0) {
-        if (m_RulerWheel <= -1.0f) { m_RulerDepth = (m_RulerDepth + 1) % count; m_RulerWheel = 0.0f; }
-        else if (m_RulerWheel >= 1.0f) { m_RulerDepth = (m_RulerDepth + count - 1) % count; m_RulerWheel = 0.0f; }
-    }
-    m_RulerDepth = count > 0 ? std::clamp(m_RulerDepth, 0, count - 1) : 0;
-    char buf[48], buf2[48];
-    std::string objName, primary, thick;
-    bool open = false;
-
-    if (count > 0) {
-        const SurfaceHit& hit = hits[m_RulerDepth];
-        const glm::vec3 p = origin + dir * hit.T;
-        glm::vec3 n = glm::length(hit.Normal) > 1e-6f ? glm::normalize(hit.Normal) : glm::vec3(0, 1, 0);
-        if (glm::dot(n, dir) > 0.0f) n = -n; // face the camera
-        const float eps = 1e-3f;
-        // The measured object, outlined faintly when there is a choice (wheel to change it); the
-        // outline eases from the last object to the next.
-        AABB ob;
-        if (count > 1 && RenderableWorldBounds(world, hit.Entity, ob)) {
-            const float k = m_RulerOutlineValid ? 1.0f - std::exp(-io.DeltaTime * 18.0f) : 1.0f;
-            m_RulerOutlineMin = glm::mix(m_RulerOutlineMin, ob.Min, k);
-            m_RulerOutlineMax = glm::mix(m_RulerOutlineMax, ob.Max, k);
-            m_RulerOutlineValid = true;
-            box(m_RulerOutlineMin, m_RulerOutlineMax, RulerAlpha(info, 0.45f), EditorTheme::Px(1.0f));
-        } else {
-            m_RulerOutlineValid = false;
-        }
-        // Outward: this surface to the next one along its normal (floor -> ceiling, wall -> wall).
-        const SurfaceHit out = RaycastRenderables(world, p + n * eps, n, [](entt::entity) { return false; }, kRulerReach);
-        // Inward: through this object to its far side (its thickness here).
-        const SurfaceHit in = RaycastRenderables(world, p - n * eps, -n, [&](entt::entity e) { return e != hit.Entity; }, kRulerReach);
-        if (out.Entity != entt::null) {
-            Enhancers::FormatLength(out.T + eps, feet, buf, sizeof(buf));
-            segment(p, p + n * (out.T + eps), info, false, true, buf, nullptr);
-            primary = buf;
-        } else {
-            segment(p, p + n * 0.5f, RulerAlpha(info, 0.45f), true, false, nullptr, nullptr);
-            primary = "open";
-            open = true;
-        }
-        if (in.Entity != entt::null) {
-            Enhancers::FormatLength(in.T + eps, feet, buf2, sizeof(buf2));
-            segment(p, p - n * (in.T + eps), warn, true, true, buf2, nullptr);
-            thick = buf2;
-        }
-        ImVec2 sp;
-        if (toScreen(p, sp)) RulerPoint(dl, sp, info);
-        const auto* nm = world.Registry.try_get<NameComponent>(hit.Entity);
-        objName = nm && !nm->Name.empty() ? nm->Name : "object";
-    } else {
-        m_RulerOutlineValid = false;
-    }
-
-    // Clicked object's bounds: its three sizes on three different edges, so the labels don't pile
-    // onto one corner: width along the front bottom edge, height up its far end, depth back along
-    // the near side. Labels sit outside the box.
-    AABB b;
-    if (m_RulerBounds != entt::null && RenderableWorldBounds(world, m_RulerBounds, b)) {
-        const glm::vec3 size = b.Max - b.Min;
-        const glm::vec3 center = (b.Min + b.Max) * 0.5f;
-        const float x0 = cam.Position.x > center.x ? b.Max.x : b.Min.x;
-        const float z0 = cam.Position.z > center.z ? b.Max.z : b.Min.z;
-        const float x1 = x0 == b.Max.x ? b.Min.x : b.Max.x;
-        const float z1 = z0 == b.Max.z ? b.Min.z : b.Max.z;
-        box(b.Min, b.Max, warn, EditorTheme::Px(1.5f));
-        ImVec2 cs;
-        const ImVec2* away = toScreen(center, cs) ? &cs : nullptr;
-        Enhancers::FormatLength(size.x, feet, buf, sizeof(buf));
-        segment(glm::vec3(x1, b.Min.y, z0), glm::vec3(x0, b.Min.y, z0), warn, false, true, buf, away);
-        Enhancers::FormatLength(size.y, feet, buf, sizeof(buf));
-        segment(glm::vec3(x1, b.Min.y, z0), glm::vec3(x1, b.Max.y, z0), warn, false, true, buf, away);
-        Enhancers::FormatLength(size.z, feet, buf, sizeof(buf));
-        segment(glm::vec3(x0, b.Min.y, z0), glm::vec3(x0, b.Min.y, z1), warn, false, true, buf, away);
-    } else {
-        m_RulerBounds = entt::null;
-    }
-    for (const PendingLabel& l : pending) labels.Draw(dl, l.At, l.Push, l.Text.c_str(), l.Col);
-    dl->PopClipRect();
-
-    // Read-out card by the cursor: the object, the main distance large and mono, one secondary
-    // line; the usage hint only for the first two seconds of a hold.
-    const double now = ImGui::GetTime();
-    if (m_RulerHeldSince < 0.0) m_RulerHeldSince = now;
-    const bool showHint = now - m_RulerHeldSince < 2.0;
-    std::string title = count > 0 ? objName : std::string("No surface under the cursor");
-    if (count > 1) title += "   " + std::to_string(m_RulerDepth + 1) + "/" + std::to_string(count);
-    std::string second = thick.empty() ? std::string() : "thick " + thick;
-    if (count > 1) second += std::string(second.empty() ? "" : "   ") + "wheel: next object";
-    const std::string hint = std::string("Click: object size   ") + (feet ? "feet / inches" : "metric");
-    const float pad = EditorTheme::Px(10.0f), gap = EditorTheme::Px(3.0f);
-    const ImVec2 titleSz = ImGui::CalcTextSize(title.c_str());
-    ImVec2 primSz(0.0f, 0.0f), secSz(0.0f, 0.0f), hintSz(0.0f, 0.0f);
-    if (count > 0) { ImGui::PushFont(EditorTheme::MonoFont(), EditorTheme::Px(20.0f)); primSz = ImGui::CalcTextSize(primary.c_str()); ImGui::PopFont(); }
-    if (!second.empty()) { EditorTheme::PushMonoSmall(); secSz = ImGui::CalcTextSize(second.c_str()); ImGui::PopFont(); }
-    if (showHint) hintSz = ImGui::CalcTextSize(hint.c_str());
-    const float cw = std::floor(std::max(std::max(titleSz.x, primSz.x), std::max(secSz.x, hintSz.x)) + pad * 2.0f);
-    const float ch = std::floor(pad * 2.0f + titleSz.y + (primSz.y > 0.0f ? gap + primSz.y : 0.0f) +
-                                (secSz.y > 0.0f ? gap + secSz.y : 0.0f) + (hintSz.y > 0.0f ? gap * 2.0f + hintSz.y : 0.0f));
-    ImVec2 cp(mouse.x + EditorTheme::Px(18.0f), mouse.y + EditorTheme::Px(18.0f));
-    cp.x = std::floor(std::max(m_ViewportPos.x + EditorTheme::Px(8.0f), std::min(cp.x, m_ViewportPos.x + w - cw - EditorTheme::Px(8.0f))));
-    cp.y = std::floor(std::max(m_ViewportPos.y + EditorTheme::Px(8.0f), std::min(cp.y, m_ViewportPos.y + h - ch - EditorTheme::Px(8.0f))));
-    const ImVec2 cmx(cp.x + cw, cp.y + ch);
-    EditorUIPrimitives::DrawSoftShadow(dl, cp, cmx, EditorTheme::Px(6.0f), EditorTheme::Px(8.0f), 0.5f);
-    EditorUIPrimitives::DrawHudPlate(dl, cp, cmx, EditorTheme::Px(6.0f));
-    dl->AddRect(cp, cmx, EditorTheme::U32(EditorTheme::Hairline), EditorTheme::Px(6.0f), 0, EditorTheme::Px(1.0f));
-    float y = cp.y + pad;
-    dl->AddText(ImVec2(cp.x + pad, y), EditorTheme::U32(EditorTheme::Secondary), title.c_str());
-    y += titleSz.y;
-    if (primSz.y > 0.0f) {
-        y += gap;
-        ImGui::PushFont(EditorTheme::MonoFont(), EditorTheme::Px(20.0f));
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(cp.x + pad, y), open ? EditorTheme::U32(EditorTheme::Dim) : info, primary.c_str());
-        ImGui::PopFont();
-        y += primSz.y;
-    }
-    if (secSz.y > 0.0f) {
-        y += gap;
-        EditorTheme::PushMonoSmall();
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(cp.x + pad, y), thick.empty() ? EditorTheme::U32(EditorTheme::Dim) : warn, second.c_str());
-        ImGui::PopFont();
-        y += secSz.y;
-    }
-    if (hintSz.y > 0.0f) dl->AddText(ImVec2(cp.x + pad, y + gap * 2.0f), EditorTheme::U32(EditorTheme::Dim), hint.c_str());
-
-    m_RulerHitEntity = count > 0 ? hits[m_RulerDepth].Entity : entt::null;
 }
 
 void EditorLayer::ApplySurfaceSnap(World& world, Camera& editorCamera, entt::entity sel,
@@ -3291,105 +2517,6 @@ void EditorLayer::ApplySurfaceSnap(World& world, Camera& editorCamera, entt::ent
     }
 }
 
-// --- Decals (docs/DECALS.md) -------------------------------------------------------------------
-EditorLayer::DecalSpot EditorLayer::DecalSpotUnderMouse(World& world, Camera& editorCamera) const {
-    DecalSpot spot;
-    if (m_ViewportSize.x <= 0.0f || m_ViewportSize.y <= 0.0f) return spot;
-    const ImVec2 mouse = ImGui::GetMousePos();
-    glm::vec3 origin, dir;
-    if (!ViewportRay(editorCamera, {mouse.x, mouse.y}, origin, dir)) return spot;
-
-    const SurfaceHit h = RaycastRenderables(world, origin, dir, [](entt::entity) { return false; }, 5000.0f);
-    if (h.Entity != entt::null) {
-        spot.OnSurface = true;
-        spot.Receiver = h.Entity;
-        spot.Point = origin + dir * h.T;
-        spot.Normal = glm::dot(h.Normal, dir) > 0.0f ? -h.Normal : h.Normal; // the side facing the camera
-    }
-    // A placed decal's box straddles its surface, so the ray enters the box before the surface:
-    // the nearest box entered no later than the surface hit is the decal under the cursor.
-    float best = h.Entity != entt::null ? h.T : 1e30f;
-    for (auto [e, d] : world.Registry.view<const DecalComponent>(entt::exclude<InactiveTag>).each()) {
-        const float t = RayDecalBox(DecalBoxToWorld(world, e, d), origin, dir);
-        if (t >= 0.0f && t <= best) { best = t; spot.Decal = e; }
-    }
-    return spot;
-}
-
-entt::entity EditorLayer::PlaceDecal(World& world, const std::string& path, const glm::vec3& point,
-                                     const glm::vec3& normal, const glm::vec3& viewRight) {
-    PushUndo(world, "Place Decal");
-    // "DA_Tag_Crown" places as "Tag_Crown": the prefix names the file type, not the object.
-    std::string name = std::filesystem::u8path(path).stem().u8string();
-    if (name.rfind("DA_", 0) == 0 && name.size() > 3) name = name.substr(3);
-    const entt::entity e = world.CreateEmptyEntity(point, glm::vec3(0.0f), glm::vec3(1.0f),
-                                                   UniqueNameFor(world, name.empty() ? "Decal" : name));
-    world.Registry.get<TransformComponent>(e).SetRotationQuaternion(
-        QuaternionFromMatrix(glm::mat4(DecalSurfaceBasis(glm::normalize(normal), viewRight))));
-    DecalComponent dc;
-    dc.AssetPath = path;
-    if (const auto asset = DecalAsset::Load(path); asset && !asset->Missing) dc.Size = asset->DefaultSize;
-    // Every placement gets its own seed, so a run of the same decal doesn't repeat its jitter.
-    static std::mt19937 rng{std::random_device{}()};
-    dc.Seed = (int)(rng() & 0x7FFFFFFF);
-    world.Registry.emplace<DecalComponent>(e, dc);
-    SelectItem(e, false);
-    return e;
-}
-
-void EditorLayer::AlignCameraToView(World& world, entt::entity camera, const Camera& view) {
-    if (!world.Registry.valid(camera) || !world.Registry.all_of<TransformComponent, CameraComponent>(camera)) return;
-    PushUndo(world, "Align Camera to View");
-    // The editor pose is world space; a parented camera stores local values (#224).
-    const glm::mat4 worldPose = glm::translate(glm::mat4(1.0f), view.Position) *
-        glm::inverse(glm::lookAt(glm::vec3(0.0f), glm::normalize(view.Front()), glm::vec3(0.0f, 1.0f, 0.0f)));
-    const glm::mat4 local = glm::inverse(ParentWorldMatrix(world, camera)) * worldPose;
-    auto& t = world.Registry.get<TransformComponent>(camera);
-    t.Position = glm::vec3(local[3]);
-    t.SetRotationQuaternion(QuaternionFromMatrix(local));
-    world.Registry.get<CameraComponent>(camera).FovDegrees = view.Fov;
-}
-
-bool EditorLayer::FitDecalToSurface(World& world, entt::entity entity) {
-    auto* d = world.Registry.try_get<DecalComponent>(entity);
-    if (!d || !world.Registry.all_of<TransformComponent>(entity)) return false;
-    const glm::mat4 w = world.ComposeWorldTransform(entity);
-    const glm::vec3 centre(w[3]);
-    const glm::vec3 z = glm::normalize(glm::vec3(w[2])), x = glm::normalize(glm::vec3(w[0]));
-    // From in front of the box along -Z (the projection direction), far enough to find the
-    // surface whether the decal floats off it or has sunk through it.
-    const float reach = std::max(2.0f, d->Size.z * 4.0f);
-    const glm::vec3 origin = centre + z * (reach * 0.5f);
-    const SurfaceHit h = RaycastRenderables(world, origin, -z, [](entt::entity) { return false; }, reach);
-    if (h.Entity == entt::null) return false;
-    const glm::vec3 n = glm::dot(h.Normal, z) < 0.0f ? -h.Normal : h.Normal; // out of the surface, toward +Z
-
-    entt::entity parent = entt::null;
-    if (const auto* hier = world.Registry.try_get<HierarchyComponent>(entity)) parent = hier->Parent;
-    const glm::mat4 parentInv = glm::inverse(parent != entt::null ? world.ComposeWorldTransform(parent) : glm::mat4(1.0f));
-    PushUndo(world, "Fit Decal to Surface");
-    auto& t = world.Registry.get<TransformComponent>(entity);
-    t.Position = glm::vec3(parentInv * glm::vec4(origin - z * h.T, 1.0f));
-    t.SetRotationQuaternion(QuaternionFromMatrix(parentInv * glm::mat4(DecalSurfaceBasis(n, x))));
-    return true;
-}
-
-bool EditorLayer::CastDecalRay(World& world, const glm::vec3& origin, const glm::vec3& dir, float maxT, glm::vec3& point,
-                               glm::vec3& normal, entt::entity* entity) const {
-    const SurfaceHit h = RaycastRenderables(world, origin, dir, [](entt::entity) { return false; }, maxT);
-    if (h.Entity == entt::null) return false;
-    point = origin + dir * h.T;
-    normal = glm::dot(h.Normal, dir) > 0.0f ? -h.Normal : h.Normal; // the side facing the ray
-    if (entity) *entity = h.Entity;
-    return true;
-}
-
-bool EditorLayer::IsDynamicDecalReceiver(World& world, entt::entity entity) const {
-    if (entity == entt::null || !world.Registry.valid(entity) || world.Registry.all_of<StaticTag>(entity)) return false;
-    const auto* r = world.Registry.try_get<RenderableComponent>(entity);
-    return (r && r->ModelRef && r->ModelRef->HasBones()) || world.Registry.all_of<RigidbodyComponent>(entity);
-}
-
 void EditorLayer::DrawViewGizmo(World& world, Camera& editorCamera) {
     m_ViewGizmoBlocking = false;
     if (m_ViewportSize.x <= 0.0f || m_ViewportSize.y <= 0.0f) return;
@@ -3400,7 +2527,6 @@ void EditorLayer::DrawViewGizmo(World& world, Camera& editorCamera) {
     // scale 0.5 gives an 80px plate; the dots are sized up from its default to carry a letter.
     // It rests at 70% and comes up to full strength while the pointer is on it.
     ImViewGuizmo::Style& style = ImViewGuizmo::GetStyle();
-    const bool glass = GlassThemeActive();
     style.scale = m_UIScale * 0.5f;
     style.circleRadius = 17.0f;  // ~8.5px dots
     style.lineWidth = 3.0f;      // 1.5px spokes
@@ -3411,11 +2537,11 @@ void EditorLayer::DrawViewGizmo(World& world, Camera& editorCamera) {
     style.axisColors[0] = EditorTheme::U32(EditorTheme::AxisX);
     style.axisColors[1] = EditorTheme::U32(EditorTheme::AxisY);
     style.axisColors[2] = EditorTheme::U32(EditorTheme::AxisZ);
-    style.highlightColor = EditorTheme::U32(glass ? Glass::AccentBright : EditorTheme::AccentBright);
+    style.highlightColor = EditorTheme::U32(EditorTheme::AccentBright);
     style.labelColor = IM_COL32(8, 8, 8, 255);
-    style.plateColor = EditorTheme::U32(glass ? Glass::OverlayTint : ImVec4(EditorTheme::Raised.x, EditorTheme::Raised.y, EditorTheme::Raised.z, 0.85f));
-    style.plateEdgeColor = EditorTheme::U32(glass ? Glass::GlassEdge : EditorTheme::Hairline);
-    style.bigCircleColor = EditorTheme::U32(glass ? Glass::WashHover : ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
+    style.plateColor = EditorTheme::U32(ImVec4(EditorTheme::Raised.x, EditorTheme::Raised.y, EditorTheme::Raised.z, 0.85f));
+    style.plateEdgeColor = EditorTheme::U32(EditorTheme::Hairline);
+    style.bigCircleColor = EditorTheme::U32(ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
 
     // Placed by the plate (not the library's larger invisible box) `margin` from the corner, on
     // whole pixels so the letters stay crisp.
@@ -3428,7 +2554,6 @@ void EditorLayer::DrawViewGizmo(World& world, Camera& editorCamera) {
     if (!ImGui::Begin(EditorPanels::Scene)) {
         m_ViewGizmoBlocking = false;
         ImGui::End();
-        UpdateRadialMenu(world, editorCamera, false); // hidden Scene: the menu closes
         return;
     }
     glm::vec3 camPos = editorCamera.Position;
@@ -3446,37 +2571,22 @@ void EditorLayer::DrawViewGizmo(World& world, Camera& editorCamera) {
         pivot = camPos + editorCamera.Front() * 6.0f;
     }
 
-    // Motion v2: an axis click no longer runs the library's own snap tween (a fixed 0.5 s ease-out
-    // quad on wall-clock time). The library snaps instantly, and that target becomes an orbiting
-    // view transition on the ViewCubeTurn spring, so the cube swings into place and settles, the
-    // speed preference applies, and Reduce Motion lands it at once.
+    // An axis click doesn't run the library's own snap tween: the library snaps instantly, and
+    // that target becomes the editor's view transition (the same ease as the view presets).
     style.animateSnap = false;
     const bool wasOrbitDrag = ImViewGuizmo::GetContext().activeTool == ImViewGuizmo::TOOL_GIZMO;
     // Smoke-test screenshots leave the nav gizmo out (the radial below still runs).
     bool modified = !m_CleanShots && ImViewGuizmo::Rotate(camPos, camRot, pivot, rotatePos);
     if (modified && !wasOrbitDrag && ImViewGuizmo::GetContext().activeTool == ImViewGuizmo::TOOL_NONE) {
         const glm::vec3 forward = glm::normalize(camRot * glm::vec3(0.0f, 0.0f, -1.0f));
-        SettleViewMorph(editorCamera);
         BeginViewTransition(editorCamera);
         m_ViewTransition.ToPos = camPos;
         m_ViewTransition.ToPitch = glm::clamp(glm::degrees(asinf(glm::clamp(forward.y, -1.0f, 1.0f))), -89.0f, 89.0f);
         // Straight up / down has no heading of its own: keep the current one rather than spinning
         // to whatever the degenerate atan2 gives.
         m_ViewTransition.ToYaw = std::fabs(forward.y) > 0.999f ? editorCamera.Yaw : glm::degrees(atan2f(forward.z, forward.x));
-        m_ViewOrbit = ViewOrbit{};
-        if (Glass::Motion().CategoryOn(Glass::MotionCategory::Viewport)) {
-            m_ViewOrbit.On = true;
-            m_ViewOrbit.Stamp = m_ViewTransition.FromPos;
-            m_ViewOrbit.Pivot = pivot;
-            m_ViewOrbit.FromDist = glm::length(editorCamera.Position - pivot);
-            m_ViewOrbit.ToDist = glm::length(camPos - pivot);
-            m_ViewOrbit.Fov = editorCamera.Fov;
-            m_ViewOrbit.Spring = true;
-        }
-        EditorSound::Play(EditorSound::Event::ViewPreset);
         modified = false; // the transition moves the camera from here
     } else if (modified && m_ViewTransition.Active) {
-        SettleViewMorph(editorCamera); // dragging the ring takes the camera back
         m_ViewTransition.Active = false;
     }
     m_ViewGizmoBlocking = !m_CleanShots && (ImViewGuizmo::IsOver() || ImViewGuizmo::IsUsing());
@@ -3510,17 +2620,7 @@ void EditorLayer::DrawViewGizmo(World& world, Camera& editorCamera) {
         editorCamera.Position = camPos;
     }
 
-    // Motion v2: the hold-Space radial menu needs the Scene window hovered (child windows too, so
-    // the tool rail counts) and the pointer over the 3D view itself.
-    const ImVec2 mp = ImGui::GetIO().MousePos;
-    const bool sceneHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-        mp.x >= m_ViewportPos.x && mp.y >= m_ViewportPos.y &&
-        mp.x < m_ViewportPos.x + m_ViewportSize.x && mp.y < m_ViewportPos.y + m_ViewportSize.y;
     ImGui::End();
-    const bool radialWasOpen = m_Radial.Open;
-    UpdateRadialMenu(world, editorCamera, sceneHovered);
-    // Its clicks pick an item, not the scene (including the click that closes it).
-    if (radialWasOpen || m_Radial.Open) m_ViewGizmoBlocking = true;
 }
 
 void EditorLayer::DrawGroupGizmo(World& world, Camera& editorCamera) {
@@ -3576,30 +2676,15 @@ void EditorLayer::DrawGroupGizmo(World& world, Camera& editorCamera) {
     if (m_GizmoOp == GizmoOp::Rotate) snapValues[0] = snapValues[1] = snapValues[2] = m_SnapRotationDeg;
     else if (m_GizmoOp == GizmoOp::Scale) snapValues[0] = snapValues[1] = snapValues[2] = m_SnapScale;
 
-    const ImGuizmo::Style gizmoStyle = PushGizmoMotionStyle(); // Motion v2: hover springs
     ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj), op, gizmoMode,
         glm::value_ptr(m_GroupGizmoMatrix), nullptr, snapActive ? snapValues : nullptr);
-    PopGizmoMotionStyle(gizmoStyle);
     m_GizmoEngaged = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
     m_GizmoUsing = ImGuizmo::IsUsing();
-    EditorSound::GizmoFrame(m_GizmoUsing, m_GroupGizmoMatrix != matrixBefore, snapActive);
 
     bool isUsingNow = ImGuizmo::IsUsing();
-    const bool dragStarted = isUsingNow && !m_GizmoWasUsing;
     if (isUsingNow && !m_GizmoWasUsing) {
         PushUndo(world, GizmoOpUndoLabel(m_GizmoOp));
-        m_GroupSnapStartPos = glm::vec3(matrixBefore[3]);
     }
-    if (isUsingNow && snapActive) {
-        // Motion v2: snap ticks. The pivot frame starts as a pure translation, so its decomposed
-        // rotation and scale are the drag's own delta angle and scale.
-        float nt[3], nr[3], ns[3];
-        ImGuizmo::DecomposeMatrixToComponents(glm::value_ptr(m_GroupGizmoMatrix), nt, nr, ns);
-        if (m_GizmoOp == GizmoOp::Rotate)     NoteGizmoSnapStep(glm::vec3(nr[0], nr[1], nr[2]), dragStarted, 0, "\xC2\xB0");
-        else if (m_GizmoOp == GizmoOp::Scale) NoteGizmoSnapStep(glm::vec3(ns[0], ns[1], ns[2]), dragStarted, 2, nullptr);
-        else NoteGizmoSnapStep(glm::vec3(nt[0], nt[1], nt[2]) - m_GroupSnapStartPos, dragStarted, 2, nullptr);
-    }
-
     if (isUsingNow) {
         // The pivot moved by `delta` this frame — apply that same rigid transform to every
         // selected object's own world matrix, so the group rotates/scales around the shared
@@ -3625,9 +2710,7 @@ void EditorLayer::DrawGroupGizmo(World& world, Camera& editorCamera) {
             PushGizmoEditToPhysics(r.entity, newWorld); // #185
         }
     }
-    if (!isUsingNow && m_GizmoWasUsing && snapActive) GlassNotifySnap(); // Glass theme: the snap ring
     m_GizmoWasUsing = isUsingNow;
-    DrawSnapTicks();
 
     EndGizmoOverlay();
 }
@@ -3649,7 +2732,7 @@ void EditorLayer::UpdateHoverPick(World& world, Camera& editorCamera) {
         return;
     }
     ImGuiIO& io = ImGui::GetIO();
-    const bool idle = !m_InPlayMode && !m_MeasureTool && m_DecalTool == DecalToolMode::None &&
+    const bool idle = !m_InPlayMode &&
                       !m_GizmoEngaged && !m_ViewGizmoBlocking && !m_LightHandleEngaged &&
                       !ImGuizmo::IsUsing() && !ImGuizmo::IsOver() &&
                       !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&

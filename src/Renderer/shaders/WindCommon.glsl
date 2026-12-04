@@ -5,7 +5,6 @@
 // bit-identical depth.
 #pragma once
 uniform float uWindTime;      // seconds, one value per frame (Material::WindTime)
-uniform float uPrevWindTime;  // last frame's, for TAA motion vectors
 uniform vec2  uWindDir;       // world XZ the wind blows toward, unit length
 uniform float uWindGlobal;    // scene strength: x every bend, lean and flutter
 uniform float uWindGustiness; // 0 steady .. 1 strong gusts and lulls

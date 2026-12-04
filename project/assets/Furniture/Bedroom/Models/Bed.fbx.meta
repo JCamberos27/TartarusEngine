@@ -20,7 +20,6 @@
   },
   "materialRemap": {
     "Bed_blanket": "assets/Furniture/Bedroom/Materials/M_Bed_Blanket_Clean.mat",
-    "Bed_pillows_mattress": "assets/Furniture/Bedroom/Materials/M_Bed_Pillows_Mattress_Clean.mat",
     "Bed_woodenframes": "assets/Furniture/Bedroom/Materials/M_Bed_Woodenframes_Clean.mat"
   },
   "metaVersion": 1,

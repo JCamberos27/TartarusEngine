@@ -2,7 +2,7 @@
 # set round each room), one engine run for the lot (--smoke-test --smoke-shots), then contact sheets.
 #
 #   python tools/scenes/house_shots.py <inventory.json> <out dir> [--rooms] [--pieces] [--room NAME]... [--group G]...
-#                                      [--ids 1,2,3] [--lights 0|1] [--only 'Circuit;...'] [--walls] [--day]
+#                                      [--ids 1,2,3] [--lights 0|1] [--only 'Circuit;...'] [--walls]
 #                                      [--angles eye,high,low,side] [--size 320]
 #
 # <inventory.json> comes from house_inventory.py. --rooms: five views of every room (four corners and the middle,
@@ -212,7 +212,7 @@ def main():
     if not cams:
         print('no cameras')
         return
-    scene = 'ForestDay.json' if '--day' in a else 'Forest.json'
+    scene = 'Forest.json'
     print(f'{len(cams)} shots -> {out}')
     rc = run_engine(cams, out, None if lights is None else lights == '1', scene, opt('--only'))
     made = []

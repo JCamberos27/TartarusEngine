@@ -49,7 +49,7 @@ json ReflectFieldToJson(const ReflectField& f, const void* fp) {
     return nullptr;
 }
 
-void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v, AssetLibrary* assets) {
+void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v) {
     switch (f.Type) {
         case ReflectFieldType::Bool:   *static_cast<bool*>(fp)  = v.get<bool>(); break;
         case ReflectFieldType::Int:    *static_cast<int*>(fp)   = v.get<int>(); break;
@@ -59,14 +59,9 @@ void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v, AssetL
         case ReflectFieldType::String:
             *static_cast<std::string*>(fp) = f.AssetPath ? AssetPathStringFromJson(v) : v.get<std::string>(); // #132
             break;
-        case ReflectFieldType::AssetRef: {
-            auto& path = *static_cast<std::string*>(fp);
-            path = ResolveAssetRef(v);  // handles both v1 plain string and v2 {path,pathGuid}
-            // Make the referenced asset list in the library even if nothing else imported it,
-            // so the Inspector's picker can still show / re-select it.
-            if (assets && !path.empty() && f.AssetKind == ReflectAssetKind::Sound) assets->RegisterSound(path);
+        case ReflectFieldType::AssetRef:
+            *static_cast<std::string*>(fp) = ResolveAssetRef(v); // handles both v1 plain string and v2 {path,pathGuid}
             break;
-        }
         case ReflectFieldType::Enum:
             if      (v.is_string())         *static_cast<int*>(fp) = ReflectEnumIndex(f, v.get<std::string>().c_str());
             else if (v.is_number_integer()) *static_cast<int*>(fp) = v.get<int>();
@@ -103,47 +98,6 @@ bool ReflectJsonNearlyEqual(ReflectFieldType t, const json& a, const json& b) {
     }
 }
 
-// Editor Enhancers / vHierarchy row style ("hierStyle"). Colour as "#RRGGBB[AA]" so a scene
-// diff reads; every key optional, and the whole object omitted for an unstyled row.
-json HierStyleToJson(const HierarchyStyleComponent& st) {
-    json h = json::object();
-    if (!st.Icon.empty()) h["icon"] = st.Icon;
-    if (st.Color != 0) {
-        const unsigned r = st.Color & 255, g = (st.Color >> 8) & 255, b = (st.Color >> 16) & 255, a = (st.Color >> 24) & 255;
-        char buf[10];
-        if (a == 255) std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
-        else          std::snprintf(buf, sizeof(buf), "#%02X%02X%02X%02X", r, g, b, a);
-        h["color"] = buf;
-    }
-    if (st.FillMode != HierarchyStyleComponent::Gradient) h["fill"] = (int)st.FillMode;
-    if (st.Separator) h["separator"] = true;
-    return h;
-}
-
-void ReadHierStyle(const json& j, World& world, entt::entity entity) {
-    const auto it = j.find("hierStyle");
-    if (it == j.end() || !it->is_object()) return;
-    HierarchyStyleComponent st;
-    if (auto ic = it->find("icon"); ic != it->end() && ic->is_string()) st.Icon = ic->get<std::string>();
-    if (auto c = it->find("color"); c != it->end() && c->is_string()) {
-        std::string hex = c->get<std::string>();
-        if (!hex.empty() && hex[0] == '#') hex.erase(0, 1);
-        unsigned v[4] = {0, 0, 0, 255};
-        bool ok = hex.size() == 6 || hex.size() == 8;
-        for (size_t k = 0; ok && k < hex.size() / 2; ++k) {
-            char* end = nullptr;
-            const std::string byte = hex.substr(k * 2, 2);
-            v[k] = (unsigned)std::strtoul(byte.c_str(), &end, 16);
-            ok = end && *end == '\0';
-        }
-        if (ok) st.Color = v[0] | (v[1] << 8) | (v[2] << 16) | (v[3] << 24);
-    }
-    if (auto f = it->find("fill"); f != it->end() && f->is_number_integer())
-        st.FillMode = (std::uint8_t)std::clamp(f->get<int>(), 0, 2);
-    if (auto sp = it->find("separator"); sp != it->end() && sp->is_boolean()) st.Separator = sp->get<bool>();
-    if (!st.IsEmpty()) world.Registry.emplace_or_replace<HierarchyStyleComponent>(entity, std::move(st));
-}
-
 // Components that any entity kind can carry, written/read as one shared block so a box, a
 // placed model, and a bare (Renderable-less) entity all round-trip them identically. Each is
 // omitted entirely when absent, keeping saves of simple scenes as small as they were before
@@ -160,8 +114,6 @@ void WriteCommonComponents(json& j, const World& world, entt::entity entity) {
         j["layer"] = layer->Layer;
     if (world.Registry.all_of<HiddenInSceneTag>(entity)) j["sceneHidden"] = true; // #236 B — editor SceneVis
     if (world.Registry.all_of<SceneLockedTag>(entity)) j["sceneLocked"] = true;
-    if (const auto* hs = world.Registry.try_get<HierarchyStyleComponent>(entity); hs && !hs->IsEmpty())
-        j["hierStyle"] = HierStyleToJson(*hs); // Editor Enhancers / vHierarchy
 
     // LightComponent moved onto reflection (#302 Wave 2b) — it round-trips through the generic
     // "Light" block below. The old flat "light" object (incl. the legacy "castShadows" bool and
@@ -187,33 +139,9 @@ void WriteCommonComponents(json& j, const World& world, entt::entity entity) {
         if (!collider->Material.empty())    cj["material"]        = collider->Material; // #170
         j["collider"] = std::move(cj);
     }
-    // Joint (#185 PR 11) — hand-serialised (its "other end" isn't a plain reflectable field).
-    if (const auto* joint = world.Registry.try_get<JointComponent>(entity)) {
-        j["joint"] = {
-            {"type", (int)joint->Kind},
-            {"connectedOrder", joint->ConnectedOrder},
-            {"anchor", {joint->Anchor.x, joint->Anchor.y, joint->Anchor.z}},
-            {"axis", {joint->Axis.x, joint->Axis.y, joint->Axis.z}},
-            {"breakForce", joint->BreakForce},
-            {"breakTorque", joint->BreakTorque},
-            {"useLimit", joint->UseLimit},
-            {"limitLower", joint->LimitLower},
-            {"limitUpper", joint->LimitUpper},
-        };
-    }
-    // CameraComponent moved onto reflection (#302 Wave 1a) — it now round-trips through the
-    // generic "Camera" block below. The old flat "camera" object is still READ (see LoadEntity)
-    // for scenes authored before the migration.
-
     // #184: components registered through the reflection system serialize generically — one JSON
     // object per component keyed by its Meta.Name, one entry per reflected field. No per-component
-    // code here; adding a reflected component adds nothing to this file. TransformController was
-    // the first migration off hand-written code onto this path (was a "transformController" object
-    // with its own key names; no shipped scene ever set it, since it had no Inspector section).
-    // Animator is the second — unlike TransformController, real scenes DO carry authored
-    // "animator" blocks (it's ship-visible: moving colour-cycling lights), so ReadCommonComponents
-    // below keeps a permanent legacy-format read fallback even though this write path only ever
-    // emits the new "Animator" key from here on.
+    // code here; adding a reflected component adds nothing to this file.
     for (const auto& rc : ComponentRegistry::All()) {
         if (!rc.Meta.GenericSerialize) continue; // hand-coded elsewhere (e.g. Mesh Renderer)
         if (!rc.Has(world.Registry, entity)) continue;
@@ -226,7 +154,7 @@ void WriteCommonComponents(json& j, const World& world, entt::entity entity) {
     }
 }
 
-// The hand-written "collider" / "joint" blocks <-> components. Shared by the scene loader and the
+// The hand-written "collider" block <-> component. Shared by the scene loader and the
 // prefab override diff, which has to decode a prefab's pristine block to compare it field by field.
 ColliderComponent ColliderFromJson(const json& c) {
     ColliderComponent collider;
@@ -253,23 +181,6 @@ ColliderComponent ColliderFromJson(const json& c) {
     collider.BounceCombine   = combine("bounceCombine");
     if (c.contains("material") && c["material"].is_string()) collider.Material = c["material"].get<std::string>();
     return collider;
-}
-
-JointComponent JointFromJson(const json& jc) {
-    JointComponent joint;
-    int ty = jc.value("type", 0);
-    joint.Kind = (ty >= 0 && ty <= 4) ? (JointComponent::Type)ty : JointComponent::Type::Fixed;
-    if (joint.Kind != (JointComponent::Type)ty)
-        Log::Warn("Scene: joint type " + std::to_string(ty) + " is not a known type; loaded as Fixed.");
-    joint.ConnectedOrder = jc.value("connectedOrder", -1);
-    if (jc.contains("anchor")) joint.Anchor = JsonToVec3(jc["anchor"], glm::vec3(0.0f));
-    if (jc.contains("axis"))   joint.Axis   = JsonToVec3(jc["axis"], glm::vec3(1.0f, 0.0f, 0.0f));
-    joint.BreakForce  = jc.value("breakForce", 0.0f);
-    joint.BreakTorque = jc.value("breakTorque", 0.0f);
-    joint.UseLimit    = jc.value("useLimit", false);
-    joint.LimitLower  = jc.value("limitLower", -45.0f);
-    joint.LimitUpper  = jc.value("limitUpper", 45.0f);
-    return joint;
 }
 
 namespace {
@@ -313,7 +224,7 @@ const ComponentKeyIndex& KeyIndex() {
 
 // A component block (an object under a capitalised key, the way the generic pass writes them) that no registered
 // component reads: a component that was renamed without a LegacyKeys entry, or removed. Its data is dropped on the
-// next save, so say so, once per key per run. (The hand-written blocks are lowercase: "collider", "joint", ...)
+// next save, so say so, once per key per run. (The hand-written blocks are lowercase: "collider", ...)
 void WarnUnknownComponentBlocks(const json& j) {
     static std::mutex warnedMutex;
     static std::set<std::string> warned;
@@ -328,14 +239,7 @@ void WarnUnknownComponentBlocks(const json& j) {
     }
 }
 
-void ReadCommonComponents(const json& j, World& world, AssetLibrary& assets, entt::entity entity) {
-    if(j.contains("C# Script")) {
-        auto migrated=j;
-        if(Gameplay::ConvertScriptDefinitions(migrated)) {
-            ReadCommonComponents(migrated,world,assets,entity);
-            return;
-        }
-    }
+void ReadCommonComponents(const json& j, World& world, entt::entity entity) {
     if (j.contains("tag")) world.Registry.emplace_or_replace<TagComponent>(entity, j["tag"].get<std::string>());
     if (!j.value("active", true)) world.Registry.emplace_or_replace<DeactivatedTag>(entity);
     if (j.value("static", false)) world.Registry.emplace_or_replace<StaticTag>(entity);
@@ -343,7 +247,6 @@ void ReadCommonComponents(const json& j, World& world, AssetLibrary& assets, ent
         world.Registry.emplace_or_replace<LayerComponent>(entity, LayerComponent{layer});
     if (j.value("sceneHidden", false)) world.Registry.emplace_or_replace<HiddenInSceneTag>(entity); // #236 B
     if (j.value("sceneLocked", false)) world.Registry.emplace_or_replace<SceneLockedTag>(entity);
-    ReadHierStyle(j, world, entity); // Editor Enhancers / vHierarchy
 
     // Legacy pre-#302 format: LightComponent moved onto reflection (keyed "Light" below), but
     // scenes authored before the migration carry the old flat "light" object with its own key
@@ -382,48 +285,6 @@ void ReadCommonComponents(const json& j, World& world, AssetLibrary& assets, ent
     }
     if (j.contains("collider"))
         world.Registry.emplace_or_replace<ColliderComponent>(entity, ColliderFromJson(j["collider"]));
-    if (j.contains("joint")) // #185 PR 11
-        world.Registry.emplace_or_replace<JointComponent>(entity, JointFromJson(j["joint"]));
-    // Legacy pre-#302 format: CameraComponent moved onto reflection (keyed "Camera" below), but
-    // scenes authored before the migration carry the old flat "camera" object — read it only
-    // when the new key is absent, so a re-saved file goes through the generic path instead.
-    if (!j.contains("Camera") && j.contains("camera")) {
-        const json& c = j["camera"];
-        CameraComponent cam;
-        cam.FovDegrees = c.value("fov", 60.0f);
-        cam.NearPlane = c.value("near", 0.1f);
-        cam.FarPlane = c.value("far", 1000.0f);
-        world.Registry.emplace_or_replace<CameraComponent>(entity, cam);
-    }
-    // Legacy pre-#184 format: AnimatorComponent moved onto reflection (keyed "Animator" below),
-    // but real authored scenes carry the old flat "animator" object, so it's still read here —
-    // only when the new key is absent, so a re-saved file goes through the generic path instead.
-    if (!j.contains("Animator") && j.contains("animator")) {
-        const json& a = j["animator"];
-        AnimatorComponent anim;
-        anim.SpinDegPerSec = JsonToVec3(a.value("spin", json::array({0, 0, 0})));
-        anim.OrbitAxis = JsonToVec3(a.value("orbitAxis", json::array({0, 1, 0})), glm::vec3(0.0f, 1.0f, 0.0f));
-        anim.OrbitDegPerSec = a.value("orbitDegPerSec", 0.0f);
-        anim.OrbitRadius = a.value("orbitRadius", 0.0f);
-        anim.BobAmplitude = a.value("bobAmplitude", 0.0f);
-        anim.BobFreqHz = a.value("bobFreqHz", 0.0f);
-        anim.ColorCycleHzPerSec = a.value("colorCycleHzPerSec", 0.0f);
-        world.Registry.emplace_or_replace<AnimatorComponent>(entity, anim);
-    }
-
-    // Legacy pre-#302 format: AudioSourceComponent moved onto reflection (keyed "Audio Source"
-    // below). Scenes authored before the migration carry flat "sound*" keys on the model object.
-    // Read them only when the new key is absent, so a re-saved file goes through the generic path.
-    if (!j.contains("Audio Source")) {
-        const std::string soundPath = j.value("soundPath", std::string());
-        if (!soundPath.empty()) {
-            assets.RegisterSound(soundPath);
-            auto& audio = world.Registry.emplace_or_replace<AudioSourceComponent>(entity, soundPath);
-            audio.Volume = j.value("soundVolume", 1.0f);
-            audio.Loop = j.value("soundLoop", false);
-            audio.PlayOnStart = j.value("soundPlayOnStart", false);
-        }
-    }
 
     // #184: mirror of the generic write — restore each registered component present in `j`.
     // Missing fields keep the component's own default (the component was just default-added).
@@ -455,10 +316,10 @@ void ReadCommonComponents(const json& j, World& world, AssetLibrary& assets, ent
             // field's old key (before an Inspector-label rename) still loads instead of silently
             // keeping the component's default for that field.
             const char* key = ReflectFieldKey(f);
-            if (cj.contains(key)) { ReflectFieldFromJson(f, f.Address(comp), cj.at(key), &assets); continue; }
+            if (cj.contains(key)) { ReflectFieldFromJson(f, f.Address(comp), cj.at(key)); continue; }
             for (int i = 0; i < f.LegacyNameCount; ++i) {
                 if (f.LegacyNames[i] && cj.contains(f.LegacyNames[i])) {
-                    ReflectFieldFromJson(f, f.Address(comp), cj.at(f.LegacyNames[i]), &assets);
+                    ReflectFieldFromJson(f, f.Address(comp), cj.at(f.LegacyNames[i]));
                     break;
                 }
             }
@@ -479,10 +340,10 @@ bool ReadComponentJson(const char* component, const json& block, void* instance)
         for (const auto& f : rc.Meta.Fields) {
             if (f.NonSerialized) continue;
             const char* key = ReflectFieldKey(f);
-            if (block.contains(key)) { ReflectFieldFromJson(f, f.Address(instance), block.at(key), nullptr); continue; }
+            if (block.contains(key)) { ReflectFieldFromJson(f, f.Address(instance), block.at(key)); continue; }
             for (int i = 0; i < f.LegacyNameCount; ++i)
                 if (f.LegacyNames[i] && block.contains(f.LegacyNames[i])) {
-                    ReflectFieldFromJson(f, f.Address(instance), block.at(f.LegacyNames[i]), nullptr);
+                    ReflectFieldFromJson(f, f.Address(instance), block.at(f.LegacyNames[i]));
                     break;
                 }
         }
@@ -525,8 +386,7 @@ std::string SceneSerializer::PresetComponentName(const std::string& presetJson) 
     return FindSerialisableComponent(name.c_str()) ? name : std::string();
 }
 
-bool SceneSerializer::ApplyComponentPresetJson(World& world, AssetLibrary& assets, entt::entity entity,
-                                               const std::string& presetJson) {
+bool SceneSerializer::ApplyComponentPresetJson(World& world, entt::entity entity, const std::string& presetJson) {
     json j = json::parse(presetJson, nullptr, false);
     if (j.is_discarded() || !j.is_object() || !world.Registry.valid(entity)) return false;
     const auto cit = j.find("component");
@@ -544,10 +404,10 @@ bool SceneSerializer::ApplyComponentPresetJson(World& world, AssetLibrary& asset
     for (const auto& f : rc->Meta.Fields) {
         if (f.NonSerialized) continue;
         const char* key = ReflectFieldKey(f);
-        if (fit->contains(key)) { ReflectFieldFromJson(f, f.Address(comp), fit->at(key), &assets); continue; }
+        if (fit->contains(key)) { ReflectFieldFromJson(f, f.Address(comp), fit->at(key)); continue; }
         for (int i = 0; i < f.LegacyNameCount; ++i) {
             if (f.LegacyNames[i] && fit->contains(f.LegacyNames[i])) {
-                ReflectFieldFromJson(f, f.Address(comp), fit->at(f.LegacyNames[i]), &assets);
+                ReflectFieldFromJson(f, f.Address(comp), fit->at(f.LegacyNames[i]));
                 break;
             }
         }

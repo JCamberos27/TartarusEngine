@@ -29,8 +29,6 @@ const char* kMaxBar = "##ViewportActionBar";  // the slim transport over maximiz
 Step Tap(int glfwKey, const char* what) {
     return Do(std::string("press ") + what, [glfwKey](Ctx&) { Input::SimulateKeyTap(glfwKey); });
 }
-// The crate the tests watch fall: a 1 m cube with a box collider and a rigidbody, 10 m up.
-// Plus a camera looking at it so the Game view has something to show.
 // A sun, so the Game view shots show the scene instead of an unlit black frame.
 void AddSun(Ctx& c) {
     const entt::entity sun = c.W.CreateEmptyEntity(glm::vec3(0, 8, 0), glm::vec3(-40, 50, 0), glm::vec3(1.0f), "Sun");
@@ -38,14 +36,13 @@ void AddSun(Ctx& c) {
     l.Kind = LightComponent::Type::Directional;
     l.Intensity = 6.0f;
 }
+// The crate the tests watch fall: a 1 m cube with a box collider and a rigidbody, 10 m up.
 Step CrateScene() {
-    return Do("add a falling crate and a camera", [](Ctx& c) {
+    return Do("add a falling crate", [](Ctx& c) {
         const glm::vec3 zero(0.0f), one(1.0f);
         const entt::entity crate = c.W.CreateModelEntity(c.A.CreatePrimitive("cube"), glm::vec3(0, 10, 0), zero, one, "Crate");
         c.W.Registry.emplace<ColliderComponent>(crate).Kind = ColliderComponent::Shape::Box;
         c.W.Registry.emplace<RigidbodyComponent>(crate);
-        const entt::entity cam = c.W.CreateEmptyEntity(glm::vec3(0, 5, 14), glm::vec3(12, 0, 0), one, "Main Camera");
-        c.W.Registry.emplace<CameraComponent>(cam);
         AddSun(c);
         PA::ClearUndo(c.E);
     });
@@ -55,9 +52,9 @@ float CrateY(Ctx& c) {
     return e == entt::null ? NAN : c.W.Registry.get<TransformComponent>(e).Position.y;
 }
 bool Paused() { return Find(ByLabel("Resume", kBar)) != nullptr; }
-// The unified viewport showing the game (the Play dissolve finished).
+// The unified viewport showing the game.
 bool GameShown(Ctx& c) {
-    return c.E.GetViewportMode() == EditorLayer::ViewportMode::Game && !c.E.ViewFadeActive() && ChromeUi::Shown(EditorPanels::Scene);
+    return c.E.GetViewportMode() == EditorLayer::ViewportMode::Game && ChromeUi::Shown(EditorPanels::Scene);
 }
 std::string g_Before;     // the scene dump taken before Play
 size_t g_UndoBefore = 0;  // undo depth before Play
@@ -86,7 +83,7 @@ void RegisterPlayModeTests() {
         FreshScene(), CrateScene(), Wait(3),
         Tap(GLFW_KEY_F1, "F1"),
         Until("in play", [](Ctx& c) { return X::InPlay(c.E); }, 300),
-        WaitSeconds(1.0), // the Play glide and dissolve run in real time
+        WaitSeconds(1.0), // the Play transition runs in real time
         Until("the Game view is shown", [](Ctx& c) { return GameShown(c); }),
         Until("the crate falls", [](Ctx& c) { return CrateY(c) < 9.5f; }, 300),
         Shot("game", {"###Scene"}),
@@ -98,8 +95,15 @@ void RegisterPlayModeTests() {
         }),
         Tap(GLFW_KEY_F3, "F3"), Wait(3),
         Expect("one step moved it a little", [](Ctx& c) {
+            // One frame of game time: at most the 0.1 s frame clamp (TimeService) and a physics step of catch-up.
+            // The crate falls freely from 10 m, so its speed is sqrt(2 g h); a slow renderer (CI's llvmpipe) takes
+            // the longer frames, so the bound follows the speed rather than a fixed distance.
+            const float g = std::abs(ProjectSettings::Physics().Gravity.y);
+            const float dt = 0.1f + ProjectSettings::Physics().FixedTimestep;
+            const float most = std::sqrt(2.0f * g * std::max(0.0f, 10.0f - g_Y)) * dt + 0.5f * g * dt * dt;
             const float d = g_Y - CrateY(c);
-            return d > 0.0f && d < 0.5f ? std::string() : "a step moved it by " + std::to_string(d);
+            return d > 0.0f && d < most ? std::string()
+                                        : "a step moved it by " + std::to_string(d) + " (most " + std::to_string(most) + ")";
         }),
         ExpectTrue("still paused after the step", [](Ctx&) { return Paused(); }),
         Do("note the height", [](Ctx& c) { g_Y = CrateY(c); }), Wait(10),

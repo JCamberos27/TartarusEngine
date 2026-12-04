@@ -7,7 +7,7 @@
 class Shader;
 
 // #162 - everything the final HDR -> display pass applies, gathered so call sites don't grow
-// a parameter per effect. Defaults are neutral (grading off, no FXAA).
+// a parameter per effect. Defaults are neutral (grading off).
 struct PostSettings {
     float ExposureEV = 0.0f;
     int Operator = 1; // Tonemapper::Operator
@@ -18,26 +18,7 @@ struct PostSettings {
     float Temperature = 0.0f, Tint = 0.0f, Contrast = 0.0f, Saturation = 0.0f;
     float ColorFilter[3] = {1.0f, 1.0f, 1.0f};
 
-    // #162 - depth of field. Needs DepthTexture (this view's resolved depth) and the view's
-    // projection terms (proj[2][2], proj[3][2]) to turn it back into distance.
-    bool  DepthOfField = false;
-    float FocusDistance = 10.0f; // metres
-    float FocusRange = 3.0f;     // width of the sharp band
-    float MaxBlur = 8.0f;        // blur radius in pixels at 1080p
-    unsigned int DepthTexture = 0;
-    float ProjA = 0.0f, ProjB = 0.0f;
-    bool  Ortho = false;
-
-    bool Fxaa = false;
     bool Dither = true;
-
-    // #162 - auto exposure (Unity's Exposure > Automatic). The meter eases toward the scene's
-    // average luminance; Min/Max bound the correction in EV around 18% grey.
-    bool  AutoExposure = false;
-    float AutoExposureMinEV = -4.0f, AutoExposureMaxEV = 4.0f;
-    float AutoExposureSpeedUp = 2.0f, AutoExposureSpeedDown = 1.0f;
-    float DeltaTime = 0.0f;  // seconds since this view's last frame; <= 0 snaps instantly
-    int   ExposureSlot = 0;  // which adaptation history to use: each view adapts on its own
 };
 
 // Fullscreen HDR -> LDR resolve. Samples a linear RGBA16F texture (the resolved HdrTarget),
@@ -62,25 +43,11 @@ public:
     // bloomIntensity: additive scale for the glow before the tone curve.
     void Apply(unsigned int srcHdrTexture, unsigned int dstFbo, int dstW, int dstH, const PostSettings& post);
 
-    // Builds the tone-map and FXAA programs now (load-time warm-up) instead of on the first frame.
+    // Builds the tone-map program now (load-time warm-up) instead of on the first frame.
     void WarmUp() { EnsureCreated(); }
 
 private:
     void EnsureCreated();
-    // #162 - meters srcHdrTexture and updates the slot's adapted EV; returns that 1x1 texture.
-    unsigned int UpdateAutoExposure(unsigned int srcHdrTexture, const PostSettings& post);
 
-    // #162 - blurs srcHdrTexture by depth into m_Dof (w x h) and returns it.
-    unsigned int ApplyDepthOfField(unsigned int srcHdrTexture, int w, int h, const PostSettings& post);
-
-    static constexpr int kExposureSlots = 2;
-    std::unique_ptr<Shader> m_Shader, m_Fxaa, m_DofShader;
-    ColorTarget m_Ldr; // #162 - the tone-mapped image FXAA reads from
-    ColorTarget m_Dof;
-
-    std::unique_ptr<Shader> m_LumShader, m_AdaptShader; // #162 - auto exposure
-    ColorTarget m_Lum;                                  // log2 luminance, 64x64 with its mip chain
-    ColorTarget m_Ev[kExposureSlots][2];                // 1x1 adapted EV per view, ping-pong
-    int  m_EvCur[kExposureSlots] = {};
-    bool m_EvValid[kExposureSlots] = {};
+    std::unique_ptr<Shader> m_Shader;
 };

@@ -3,7 +3,7 @@
 
 // The depth texture array behind the three shadow maps (SpotShadowMap, PointShadowMap, CascadedShadowMap): a
 // DEPTH_COMPONENT32F array with the hardware-compare sampler state, an optional depth-only FBO pair, an optional
-// lazily made static-cache copy, and its GpuMemTrack entries. The owning map keeps its public API and its layer
+// lazily made static-cache copy. The owning map keeps its public API and its layer
 // bookkeeping (a spot's layer, a point light's cube * 6 + face); the Begin steps behind it live here.
 class DepthArrayTarget {
 public:
@@ -13,7 +13,7 @@ public:
         int layers = 0;              // texture depth (a cube array: cubes * 6)
         bool borderClamp = true;     // true: CLAMP_TO_BORDER with a white border (outside = lit); false: CLAMP_TO_EDGE (+R)
         bool fbos = true;            // also make the live FBO and the static FBO (a depth-only FBO each)
-        const char* liveName = "";   // GpuMemTrack key names, keyed per owner
+        const char* liveName = "";   // names for the framebuffer completeness checks
         const char* staticName = nullptr; // null: no static cache
     };
 
@@ -22,8 +22,8 @@ public:
     DepthArrayTarget(const DepthArrayTarget&) = delete;
     DepthArrayTarget& operator=(const DepthArrayTarget&) = delete;
 
-    // (Re)creates everything; releases first. `owner` makes the GpuMemTrack keys per instance.
-    void Create(const Desc& desc, const void* owner);
+    // (Re)creates everything; releases first.
+    void Create(const Desc& desc);
     void Release();
 
     // The static-cache texture (a plain 2D array of the same format and layer count), made on first use.
@@ -34,8 +34,6 @@ public:
 
     unsigned int Texture() const { return m_Texture; }
     unsigned int Fbo() const { return m_Fbo; }
-    unsigned int StaticTexture() const { return m_Static; }
-    unsigned int StaticFbo() const { return m_StaticFbo; }
     // Points the live / static FBO's depth attachment at `layer`.
     void AttachLayer(int layer) const;
     void AttachStaticLayer(int layer) const;
@@ -58,6 +56,5 @@ private:
     mutable bool m_LiveChecked = false, m_StaticChecked = false; // audit #358: one completeness check each, once a
                                                                 // layer is attached (a layered FBO is incomplete before)
     int ClampLayer(int layer) const { return layer < 0 ? 0 : layer >= m_Layers ? (m_Layers > 0 ? m_Layers - 1 : 0) : layer; }
-    const void* m_Owner = nullptr;
     std::string m_LiveName, m_StaticName;
 };

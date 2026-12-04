@@ -62,19 +62,15 @@ void Draw(const EditorModuleHostAPI& host) {
             bool on = (typeMask & bit) != 0;
             if (ImGui::MenuItem(label, nullptr, &on)) {
                 typeMask ^= bit;
-                // At the pick, so the observer's generic menu Click drops.
-                EditorUIPrimitives::ClickSound(on ? EditorSoundEvents::Event::ToggleOn : EditorSoundEvents::Event::ToggleOff);
                 if (host.SetHierarchyTypeFilter) host.SetHierarchyTypeFilter(typeMask);
             }
         };
         kind(ICON_FA_CUBE "  Meshes", kHierarchyFilterMesh);
         kind(ICON_FA_LIGHTBULB "  Lights", kHierarchyFilterLight);
-        kind(ICON_FA_VIDEO "  Cameras", kHierarchyFilterCamera);
         kind(ICON_FA_VECTOR_SQUARE "  Empties and other", kHierarchyFilterOther);
         ImGui::Separator();
         if (ImGui::MenuItem("Show everything", nullptr, false, typeMask != 0) && host.SetHierarchyTypeFilter) {
             host.SetHierarchyTypeFilter(0);
-            EditorUIPrimitives::ClickSound(EditorSoundEvents::Event::ClickCancel); // every filter off at once
         }
         ImGui::EndPopup();
     }
@@ -112,9 +108,6 @@ void Draw(const EditorModuleHostAPI& host) {
     ImGui::PopStyleVar();
     EditorUIPrimitives::EndPanelToolbar();
     if (expandRequest >= 0 && host.HierarchyExpandAll) host.HierarchyExpandAll(expandRequest == 1);
-
-    // Editor Enhancers / vHierarchy: scene selector, Back/Forward, bookmark chips (API v39).
-    if (host.DrawHierarchyNavBar) host.DrawHierarchyNavBar();
 
     if (host.DrawHierarchyTreeBody) host.DrawHierarchyTreeBody();
 

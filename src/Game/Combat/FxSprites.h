@@ -45,10 +45,8 @@ public:
         float FollowAhead = 0.0f;    // ... this far along the emitter's axis
     };
 
-    // Entry name -> id (KnifeFxLibrary by default; tests replace it). Frames / cols come with it.
+    // Entry name -> id (KnifeFxLibrary). Frames / cols come with it.
     struct EntryInfo { int Frames = 1; float Aspect = 1.0f; };
-    using LookupFn = std::function<int(const std::string& name, EntryInfo& info)>;
-    void SetLookup(LookupFn fn) { m_Lookup = std::move(fn); }
     int Entry(const std::string& name); // cached; -1 when the library lacks it
 
     int MaxLive = 1500; // the oldest go first past this
@@ -74,7 +72,6 @@ public:
 
 private:
     std::vector<Particle> m_Live;
-    LookupFn m_Lookup;
     struct Cached { std::string Name; int Id; EntryInfo Info; };
     std::vector<Cached> m_Cache;
     int m_Spawned = 0;

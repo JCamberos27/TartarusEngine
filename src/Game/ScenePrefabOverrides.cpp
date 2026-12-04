@@ -59,7 +59,7 @@ void DiffPrefabEntity(const World& world, entt::entity live, const json& pristin
         // sits in the prefab's "boxes" / "models" array), so there is nothing to diff.
         if (!rc.Meta.GenericSerialize && !rc.Meta.GenericInspector) continue;
         // The component's JSON key, not its display Name: a hand-written block predating reflection
-        // lives under a different key ("collider" / "joint", see ReflectComponent::Key). Looking up
+        // lives under a different key ("collider", see ReflectComponent::Key). Looking up
         // the Name found nothing, so a live Collider read as "added" with every field overridden,
         // and one the instance had removed was never recorded.
         const char* jsonKey = ReflectComponentKey(rc.Meta);
@@ -89,16 +89,10 @@ void DiffPrefabEntity(const World& world, entt::entity live, const json& pristin
             // A hand-written block uses its own key names, so the reflected keys below would find
             // nothing in it. Decode it into a scratch component the way a load would and compare the
             // reflected fields' values instead.
-            ColliderComponent pristineCollider;
-            JointComponent pristineJoint;
-            const void* was = nullptr;
-            if (std::strcmp(jsonKey, "collider") == 0) { pristineCollider = ColliderFromJson(pc); was = &pristineCollider; }
-            else if (std::strcmp(jsonKey, "joint") == 0) { pristineJoint = JointFromJson(pc); was = &pristineJoint; }
-            if (!was) continue;
+            if (std::strcmp(jsonKey, "collider") != 0) continue;
+            const ColliderComponent pristineCollider = ColliderFromJson(pc);
+            const void* was = &pristineCollider;
             for (const auto& f : rc.Meta.Fields) {
-                // A joint's partner is an OrderComponent value, repointed at the partner's copy when
-                // the prefab is instantiated (#119), so it can never equal the file's value.
-                if (std::strcmp(f.Name, "ConnectedOrder") == 0) continue;
                 json now = ReflectFieldToJson(f, f.Address(const_cast<void*>(comp)));
                 json then = ReflectFieldToJson(f, f.Address(const_cast<void*>(was)));
                 if (!ReflectJsonNearlyEqual(f.Type, now, then)) emit(rc.Meta.Name, ReflectFieldKey(f), std::move(now));
@@ -143,7 +137,7 @@ void DiffPrefabEntity(const World& world, entt::entity live, const json& pristin
 }
 
 // Apply one loaded override entry to a live instance entity.
-void ApplyPrefabOverride(World& world, AssetLibrary& assets, entt::entity e,
+void ApplyPrefabOverride(World& world, entt::entity e,
                          const std::string& comp, const std::string& field, const json& v) {
     if (comp == "Transform") {
         auto& t = world.Registry.get<TransformComponent>(e);
@@ -161,7 +155,7 @@ void ApplyPrefabOverride(World& world, AssetLibrary& assets, entt::entity e,
         if (!rc.Has(world.Registry, e)) rc.Add(world.Registry, e);
         void* c = rc.Get(world.Registry, e);
         for (const auto& f : rc.Meta.Fields)
-            if (ReflectFieldMatchesKey(f, field.c_str())) { ReflectFieldFromJson(f, f.Address(c), v, &assets); return; }
+            if (ReflectFieldMatchesKey(f, field.c_str())) { ReflectFieldFromJson(f, f.Address(c), v); return; }
         return;
     }
 }
@@ -204,7 +198,7 @@ PristineHit FindPristineEntity(const World& world, entt::entity entity) {
 // The pristine JSON value for (component, field) on `hit.ent`, or a null json if absent.
 // `component` is a ReflectComponent::Name (a display label, e.g. from PrefabOverrideLabel/
 // DrawReflectedField) — translated to its JSON Key before touching `hit.ent`, since a
-// GenericSerialize=false component (Collider/Joint) can have a legacy JSON key that differs from
+// GenericSerialize=false component (Collider) can have a legacy JSON key that differs from
 // its Name (see ReflectComponent::Key). Using Name directly here would find nothing under the
 // pristine entity's actual (differently-spelled) key and silently report "not overridden" for
 // every field of such a component, no matter what the live value actually is.
@@ -318,13 +312,12 @@ bool SceneSerializer::IsPrefabFieldOverridden(const World& world, entt::entity e
     return false;
 }
 
-void SceneSerializer::RevertPrefabField(World& world, AssetLibrary& assets, entt::entity entity,
-                                        const char* component, const char* field) {
+void SceneSerializer::RevertPrefabField(World& world, entt::entity entity, const char* component, const char* field) {
     PristineHit hit = FindPristineEntity(world, entity);
     if (!hit.ent) return;
     const json pristine = PristineFieldValue(hit, component, field);
     if (pristine.is_null()) return;
-    ApplyPrefabOverride(world, assets, entity, component, field, pristine);
+    ApplyPrefabOverride(world, entity, component, field, pristine);
 }
 
 bool SceneSerializer::ApplyPrefabField(World& world, entt::entity entity,
@@ -365,7 +358,7 @@ bool SceneSerializer::ApplyPrefabField(World& world, entt::entity entity,
     else {
         // `component` is a display Name; translate to its JSON Key before writing (see
         // ReflectComponent::Key / PristineFieldValue's comment) — a GenericSerialize=false
-        // component (Collider/Joint) can have a legacy JSON key that differs from its Name.
+        // component (Collider) can have a legacy JSON key that differs from its Name.
         const char* jsonKey = component;
         for (const auto& rc : ComponentRegistry::All())
             if (std::strcmp(rc.Meta.Name, component) == 0) { jsonKey = ReflectComponentKey(rc.Meta); break; }
@@ -391,7 +384,7 @@ bool SceneSerializer::IsPrefabComponentAdded(const World& world, entt::entity en
     for (const auto& rc : ComponentRegistry::All())
         if (std::strcmp(rc.Meta.Name, component) == 0)
             // ReflectComponentKey, not `component` (a display Name) directly — a
-            // GenericSerialize=false component (Collider/Joint) can have a legacy JSON key that
+            // GenericSerialize=false component (Collider) can have a legacy JSON key that
             // differs from its Name (see ReflectComponent::Key). Checking Name here would find no
             // "Collider" key in the pristine JSON (it's stored as "collider") and misreport every
             // prefab instance's real, unmodified Collider as user-added.
@@ -430,7 +423,7 @@ bool SceneSerializer::ApplyPrefabComponent(World& world, entt::entity entity, co
     for (const auto& f : rcp->Meta.Fields)
         if (!f.NonSerialized) cj[ReflectFieldKey(f)] = ReflectFieldToJson(f, f.Address(const_cast<void*>(comp)));
     // ReflectComponentKey, not `component` (a display Name) directly — see IsPrefabComponentAdded's
-    // comment above for why (Collider/Joint's legacy lowercase JSON key).
+    // comment above for why (Collider's legacy lowercase JSON key).
     (*pe)[ReflectComponentKey(rcp->Meta)] = std::move(cj);
 
     if (!AtomicFile::WriteJson(std::filesystem::u8path(pi.SourcePath), prefab)) return false; // #82

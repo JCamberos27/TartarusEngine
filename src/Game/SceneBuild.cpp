@@ -40,7 +40,6 @@ const SkyFloatField kSkyFloatFields[] = {
     {"dayOfYear", &SkySettings::DayOfYear, 1.0f, 365.0f},
     {"latitude", &SkySettings::LatitudeDegrees, -90.0f, 90.0f},
     {"northOffset", &SkySettings::NorthOffsetDegrees, -360.0f, 360.0f},
-    {"dayLengthMinutes", &SkySettings::DayLengthMinutes, 0.0f, 1440.0f},
     {"sunDiscBrightness", &SkySettings::SunDiscBrightness, 0.0f, 100.0f},
     {"sunDiscScale", &SkySettings::SunDiscScale, 0.05f, 50.0f},
     {"moonBrightness", &SkySettings::MoonBrightness, 0.0f, 1.0f},
@@ -83,13 +82,9 @@ const SkyFloatField kSkyFloatFields[] = {
     {"cloudHorizonHaze", &SkySettings::CloudHorizonHaze, 0.0f, 1.0f},
     {"cloudSeed", &SkySettings::CloudSeed, -1.0e6f, 1.0e6f},
     {"cloudShadowStrength", &SkySettings::CloudShadowStrength, 0.0f, 1.0f},
-    {"cirrusCoverage", &SkySettings::CirrusCoverage, 0.0f, 1.0f},
-    {"cirrusAltitudeMeters", &SkySettings::CirrusAltitudeMeters, 1000.0f, 30000.0f},
-    {"cirrusScale", &SkySettings::CirrusScale, 0.05f, 20.0f},
 };
 const SkyBoolField kSkyBoolFields[] = {
     {"timeOfDay", &SkySettings::TimeOfDayEnabled},
-    {"animateInEditor", &SkySettings::AnimateInEditor},
     {"atmosphereTintsSun", &SkySettings::AtmosphereTintsSun},
     {"showGround", &SkySettings::ShowGround},
     {"moon", &SkySettings::MoonEnabled},
@@ -140,27 +135,8 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
     // version too even though they still omit scene environment settings.
     root["formatVersion"] = kSceneFormatVersion;
     if (!only) {
-        root["skyHorizonColor"] = Vec3ToJson(world.Render.SkyHorizonColor);
-        root["skyZenithColor"] = Vec3ToJson(world.Render.SkyZenithColor);
         root["skyAmbientIntensity"] = world.Render.SkyAmbientIntensity; // #196
-        // PR13: HDRI sky source (defaults omitted for backwards compatibility)
-        if (world.Render.SkySourceMode != World::SkySource::Procedural)
-            root["skySource"] = (int)world.Render.SkySourceMode;
-        // The physical sky's settings: written when the scene uses it or has changed them.
-        if (world.Render.SkySourceMode == World::SkySource::Atmosphere || !(world.Render.Sky == SkySettings{}))
-            root["sky"] = SkySettingsToJson(world.Render.Sky);
-        if (!world.Render.SkyHdriPath.empty()) {
-            root["skyHdriPath"] = AssetPathForWrite(world.Render.SkyHdriPath); // audit #364 — was stored absolute
-            // #132 — and by GUID, so renaming/moving the .hdr doesn't break the sky.
-            AssetGuid g = AssetDatabase::GuidForPath(world.Render.SkyHdriPath); // registered by ScanProject
-            if (g.IsValid()) root["skyHdriGuid"] = g.ToString();
-        }
-        if (world.Render.SkyRotationDegrees != 0.0f)
-            root["skyRotationDegrees"] = world.Render.SkyRotationDegrees;
-        if (world.Render.SkyHdriSun != World::HdriSunMode::Auto)
-            root["skyHdriSun"] = (int)world.Render.SkyHdriSun; // #277
-        if (world.Render.SkyHdriSunThreshold != 50.0f)
-            root["skyHdriSunThreshold"] = world.Render.SkyHdriSunThreshold;
+        root["sky"] = SkySettingsToJson(world.Render.Sky); // the physical sky's settings
 
         // #9, Phase M item 1 — post-processing/shadow settings, scene-authored since v3.
         root["exposureEV"] = world.Render.ExposureEV;
@@ -174,41 +150,11 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         root["bloomThreshold"] = world.Render.BloomThreshold;
         root["bloomKnee"] = world.Render.BloomKnee;
         root["bloomIntensity"] = world.Render.BloomIntensity;
-        // #162
-        root["fxaa"] = world.Render.FxaaEnabled;
-        root["autoExposure"] = world.Render.AutoExposure;
-        root["autoExposureMinEV"] = world.Render.AutoExposureMinEV;
-        root["autoExposureMaxEV"] = world.Render.AutoExposureMaxEV;
-        root["autoExposureSpeedUp"] = world.Render.AutoExposureSpeedUp;
-        root["autoExposureSpeedDown"] = world.Render.AutoExposureSpeedDown;
         root["gradeTemperature"] = world.Render.GradeTemperature;
         root["gradeTint"] = world.Render.GradeTint;
         root["gradeContrast"] = world.Render.GradeContrast;
         root["gradeSaturation"] = world.Render.GradeSaturation;
         root["gradeColorFilter"] = {world.Render.GradeColorFilter.r, world.Render.GradeColorFilter.g, world.Render.GradeColorFilter.b};
-    root["depthOfField"] = world.Render.DepthOfField;
-    root["focusDistance"] = world.Render.FocusDistance;
-    // Anti-aliasing mode: written only when it says more than msaaSamples + fxaa already do (TAA), so
-    // scenes that never touch it save byte-for-byte as before. Rain wetness likewise only when set.
-    if (world.Render.AntiAliasing != World::LegacyAntiAliasing(world.Render.MsaaSamples, world.Render.FxaaEnabled)) {
-        static const char* const kAa[] = {"Off", "FXAA", "MSAA", "TAA"};
-        root["antiAliasing"] = kAa[std::clamp((int)world.Render.AntiAliasing, 0, 3)];
-    }
-    if (world.Render.TaaSharpness != 0.35f) root["taaSharpness"] = world.Render.TaaSharpness;
-    if (world.Render.Wetness != 0.0f) root["wetness"] = world.Render.Wetness;
-    if (world.Render.PuddleAmount != 0.0f) root["puddleAmount"] = world.Render.PuddleAmount;
-    if (world.Render.PuddleScale != 4.0f) root["puddleScale"] = world.Render.PuddleScale;
-    if (world.Render.PuddleSsr) root["puddleSsr"] = true;
-    root["focusRange"] = world.Render.FocusRange;
-    root["dofMaxBlur"] = world.Render.DofMaxBlur;
-        root["fogEnabled"] = world.Render.FogEnabled;
-        root["fogMode"] = world.Render.FogMode;
-        root["fogColor"] = {world.Render.FogColor.r, world.Render.FogColor.g, world.Render.FogColor.b};
-        root["fogDensity"] = world.Render.FogDensity;
-        root["fogStart"] = world.Render.FogStart;
-        root["fogEnd"] = world.Render.FogEnd;
-        root["fogHeightFalloff"] = world.Render.FogHeightFalloff;
-        root["fogBaseHeight"] = world.Render.FogBaseHeight;
         root["volumetricEnabled"] = world.Render.VolumetricEnabled; // VolumetricFog
         root["volDensity"] = world.Render.VolumetricDensity;
         root["volAnisotropy"] = world.Render.VolumetricAnisotropy;
@@ -390,9 +336,6 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         m["position"] = Vec3ToJson(transform.Position);
         m["rotation"] = QuatToJson(transform.Rotation);
         m["scale"] = Vec3ToJson(transform.Scale);
-        // AudioSourceComponent moved onto reflection (#302 Wave 3): it now round-trips through
-        // the generic "Audio Source" block written by WriteCommonComponents below (for every
-        // entity kind, not just models). The old flat "sound*" keys are still READ.
         m["id"] = idOf[entity];
         m["parentId"] = parentIdOf(entity);
 
@@ -431,8 +374,6 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
             // WriteCommonComponents).
             if (world.Registry.all_of<HiddenInSceneTag>(e)) s["sceneHidden"] = true;
             if (world.Registry.all_of<SceneLockedTag>(e)) s["sceneLocked"] = true;
-            if (const auto* hs = world.Registry.try_get<HierarchyStyleComponent>(e); hs && !hs->IsEmpty())
-                s["hierStyle"] = HierStyleToJson(*hs); // a styled prefab-instance root keeps its row style
 
             // #302 Part B — per-field overrides: diff each live instance entity against its
             // pristine counterpart, by prefab-local index. The pristine is the content the

@@ -6,7 +6,6 @@
 #include "EditorLayerInternal.h"
 #include "EditorUIHelpers.h"
 #include "EditorUIPrimitives.h"
-#include "EditorSound.h"
 #include "AssetLibrary.h"
 #include "Components.h"
 #include "Log.h"
@@ -137,11 +136,6 @@ struct OutfitCtx {
         if (!r.Ok) Log::Warn("Character Outfit: " + r.Error);
         ui.Notes = r.Notes;
     }
-    // The same, with the change's own sound (Blocked when it failed).
-    void ReportSound(const OutfitSystem::Result& r, EditorSound::Event e) {
-        EditorSound::Play(r.Ok ? e : EditorSound::Event::Blocked);
-        Report(r);
-    }
     void ReadPieces() { pieces = OutfitSystem::Pieces(world, root); }
     void ReadWorn() {
         worn = pieces.find(ui.Slot);
@@ -183,10 +177,9 @@ void DrawOutfitMenu(OutfitCtx& c) {
     ImGui::SameLine();
     bool save;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // Save / Blocked instead of the click
         save = EditorUIPrimitives::PrimaryButton("Save");
     }
-    if (save && ui.PresetName[0] == '\0') { EditorSound::Play(EditorSound::Event::Blocked); ui.Notes = {"Name the preset first."}; }
+    if (save && ui.PresetName[0] == '\0') { ui.Notes = {"Name the preset first."}; }
     else if (save) {
         // The name is a file name: no folders or characters Windows refuses.
         std::string name = ui.PresetName;
@@ -196,14 +189,13 @@ void DrawOutfitMenu(OutfitCtx& c) {
         std::filesystem::create_directories(ProjectPaths::Resolve("assets/Characters/Outfits"), ec);
         std::string err;
         const bool saved = OutfitSystem::SavePreset(c.world, c.assets, c.root, path, &err);
-        EditorSound::Play(saved ? EditorSound::Event::Save : EditorSound::Event::Blocked);
         ui.Notes = {saved ? "Saved " + path : err};
         if (saved) ScanPresets(); // the new preset shows in the list below at once
     }
     for (const auto& [rel, label] : g_PresetFiles) {
         if (ImGui::MenuItem(label.c_str())) {
             c.pushUndo("Load Outfit Preset");
-            c.ReportSound(OutfitSystem::LoadPreset(c.world, c.assets, c.root, rel), EditorSound::Event::PresetApply);
+            c.Report(OutfitSystem::LoadPreset(c.world, c.assets, c.root, rel));
             c.ReadPieces(); // the old pieces may be gone
         }
     }
@@ -217,7 +209,7 @@ void DrawOutfitMenu(OutfitCtx& c) {
         c.pushUndo("Clear Outfit");
         Wardrobe::Request req = OutfitSystem::CurrentRequest(c.world, c.root);
         req.Items.clear();
-        c.ReportSound(OutfitSystem::Submit(c.world, c.assets, c.root, req), EditorSound::Event::Unequip);
+        c.Report(OutfitSystem::Submit(c.world, c.assets, c.root, req));
         c.ReadPieces();
     }
     if (ImGui::MenuItem(ICON_FA_ROTATE "  Rescan wardrobe")) OutfitSystem::LoadCatalog(c.assets, c.outfit.Wardrobe, true);
@@ -243,14 +235,12 @@ void DrawOutfitIdentity(OutfitCtx& c) {
     ImGui::SameLine(right - 2.0f * ImGui::GetFrameHeight() - style.ItemSpacing.x);
     bool randomize;
     {
-        EditorSoundEvents::ScopedClickSilence quiet; // Randomize instead of the click
         randomize = EditorInternal::ActionButton(ICON_FA_DICE, "Randomize (locked slots stay)");
     }
     if (randomize) {
         c.pushUndo("Randomize Outfit");
-        c.ReportSound(OutfitSystem::Randomize(c.world, c.assets, c.root,
-                                              (std::uint32_t)std::chrono::steady_clock::now().time_since_epoch().count()),
-                      EditorSound::Event::Randomize);
+        c.Report(OutfitSystem::Randomize(c.world, c.assets, c.root,
+                                              (std::uint32_t)std::chrono::steady_clock::now().time_since_epoch().count()));
         c.ReadPieces(); // Randomize can drop or replace pieces
     }
     ImGui::SameLine();
@@ -266,7 +256,6 @@ void DrawOutfitIdentity(OutfitCtx& c) {
         ImGui::PushID(race.Name.c_str());
         const ImVec2 p = ImGui::GetCursorScreenPos();
         if (ImGui::InvisibleButton("##race", ImVec2(2.0f * r + 4.0f, 2.0f * r + 4.0f)) && race.Name != c.outfit.Race) {
-            ClickSound(EditorSoundEvents::Event::SwatchPick);
             c.pushUndo("Change Race");
             c.Report(OutfitSystem::SetRace(c.world, c.assets, c.root, race.Name));
             c.ReadPieces();
@@ -339,7 +328,7 @@ void DrawSlotHeader(OutfitCtx& c, const Wardrobe::SlotDef& slot) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
         if (ImGui::Button("Remove##outfitRemove")) {
             c.pushUndo("Remove " + slot.Label);
-            c.ReportSound(OutfitSystem::Equip(c.world, c.assets, c.root, c.ui.Slot, std::string()), EditorSound::Event::Unequip);
+            c.Report(OutfitSystem::Equip(c.world, c.assets, c.root, c.ui.Slot, std::string()));
             c.ReadPieces();
             c.ReadWorn();
         }
@@ -392,7 +381,7 @@ const Wardrobe::Item* DrawItemList(OutfitCtx& c) {
         const bool selected = it == c.wornItem;
         if (ImGui::Selectable(it->Name.c_str(), selected, 0, ImVec2(0.0f, row - style.ItemSpacing.y)) && !selected) {
             c.pushUndo("Equip " + it->Name);
-            c.ReportSound(OutfitSystem::Equip(c.world, c.assets, c.root, c.ui.Slot, it->Path), EditorSound::Event::Equip);
+            c.Report(OutfitSystem::Equip(c.world, c.assets, c.root, c.ui.Slot, it->Path));
             c.ReadPieces();
             c.ReadWorn();
         }

@@ -40,7 +40,7 @@ is applied, edited or baked from this plan unless a room is marked.
 ### Phase 3 flow for a trim
 1. After the Phase 2 fixes and the rebake, rooms are marked "darker" or "lighter" on the sign-off sheet (default OK).
 2. For each marked room, edit only that room's GI Volume `Intensity` fields (minimal JSON edit; diff must show only those lines).
-3. Re-run `--gi-tour`, show the marked rooms before/after for confirmation. Unmarked rooms must be byte-identical in GI-only terms
+3. Re-run `--gi-tour` (removed 2026-12-04; this plan predates it), show the marked rooms before/after for confirmation. Unmarked rooms must be byte-identical in GI-only terms
    (and note the runtime-GI bistability finding in `GI_VALIDATION.md`: compare on a deterministic run).
 
 ---

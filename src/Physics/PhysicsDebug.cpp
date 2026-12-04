@@ -66,9 +66,6 @@ PhysicsDebugStats GetDebugStats() {
     for (auto& [b, e] : g_State->dynamics) (b->isSleeping() ? s.AsleepBodies : s.AwakeBodies)++;
     s.ContactsThisFrame = (int)g_State->contactEvents.size();
     s.TriggerOverlaps = (int)g_State->triggerOverlaps.size() + (int)g_State->playerTriggers.size();
-    s.Joints = (int)g_State->joints.size();
-    for (PxJoint* j : g_State->joints)
-        if (j && (j->getConstraintFlags() & PxConstraintFlag::eBROKEN)) s.BrokenJoints++;
     const PxVec3 g = g_State->scene->getGravity();
     s.Gravity[0] = g.x; s.Gravity[1] = g.y; s.Gravity[2] = g.z;
     s.FixedStep = FixedStep();

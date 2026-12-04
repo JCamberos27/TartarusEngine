@@ -1,6 +1,5 @@
 #include "GameModuleAPI.h"
 #include "WeaponRules.h"
-#include "TransformControllerSystem.h"
 #include "LightFlickerSystem.h"
 
 namespace {
@@ -10,11 +9,10 @@ namespace {
 bool OnLoad(const void* /*state*/, std::size_t /*stateSize*/) { return true; }
 void OnUnload() {}
 
-// Gameplay systems hosted in the reloadable module. Edit one (or add another here), save it in
-// the Script IDE or build TartarusGame, and the open editor picks the new code up without
+// Gameplay systems hosted in the reloadable module. Edit one (or add another here), build
+// TartarusGame, and the open editor picks the new code up without
 // restarting.
 void Update(const GameModuleHostAPI&, World& world, float deltaTime) {
-    UpdateTransformControllers(world, deltaTime);
     UpdateLightFlickers(world, deltaTime);
 }
 

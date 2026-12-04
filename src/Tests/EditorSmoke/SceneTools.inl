@@ -2,17 +2,17 @@
 // (see README.md in this folder).
 //
 // The Scene view's own tools: the viewport header strip (EditorLayer_ToolPalette.cpp) clicked button by
-// button, the same tools from their viewport shortcuts (Q/W/E/R/T/Y/M with the Scene hovered, the
+// button, the same tools from their viewport shortcuts (Q/W/E/R/T/Y with the Scene hovered, the
 // Alt chords for space / pivot / grid / snap / draw mode), view presets (1/3/7, Ctrl for the
 // opposite face, 0, 5 and the nav gizmo's axis bubbles), Frame Selected, picking and box select
 // in the viewport, and a real ImGuizmo drag. Then a long mixed undo/redo chain checked against a
 // full SceneSerializer dump (and the selection) at every depth, and the History panel's rows
-// against the undo stack. The View menu copies of these (presets, Orthographic, Measure, Transform
-// Gizmo) are in the Menus suite.
+// against the undo stack. The View menu copies of these (presets, Orthographic, Transform Gizmo) are
+// in the Menus suite.
 //
 // The header is one row above the image; in CI's ~1044x788 window its right group may drop its
-// labels (icons stay), which the queries below allow for. Measure and Duplicate Array live in its
-// Tools dropdown, the grid/snap and gizmo popovers behind their carets.
+// labels (icons stay), which the queries below allow for. The grid/snap and gizmo popovers sit
+// behind their carets.
 
 } // namespace
 #ifdef _MSC_VER
@@ -27,8 +27,6 @@
 struct EditorSmokeAccess_SceneTools {
     static int GizmoOp(EditorLayer& e) { return (int)e.m_GizmoOp; }
     static bool Hand(EditorLayer& e) { return e.m_HandTool; }
-    static bool Measure(EditorLayer& e) { return e.m_MeasureTool; }
-    static size_t MeasurePoints(EditorLayer& e) { return e.m_MeasurePoints.size(); }
     static bool Local(EditorLayer& e) { return e.m_GizmoLocalSpace; }
     static bool Center(EditorLayer& e) { return e.m_GizmoPivotCenter; }
     static bool Grid(EditorLayer& e) { return e.m_ShowGrid; }
@@ -67,8 +65,6 @@ struct EditorSmokeAccess_SceneTools {
     static void Defaults(EditorLayer& e) {
         e.m_GizmoOp = ::GizmoOp::Translate;
         e.m_HandTool = false;
-        e.m_MeasureTool = false;
-        e.m_MeasurePoints.clear();
         e.m_GizmoLocalSpace = false;
         e.m_GizmoPivotCenter = false;
         e.m_ShowGrid = true;
@@ -79,7 +75,6 @@ struct EditorSmokeAccess_SceneTools {
         e.m_ShadingMode = EditorLayer::ShadingMode::Shaded;
         e.m_LockViewToSelection = false;
         e.m_SurfaceSnap = false;
-        e.m_ShowArrayDuplicate = false;
         e.m_ViewTransition.Active = false;
     }
 };
@@ -115,7 +110,6 @@ Steps RoomForRail() {
     };
 }
 // The header's Tools dropdown, then one of its items.
-Query ToolsButton() { return ByLabel("Tools", kMainBar); }
 Query SnapCaret() { return ByExact(ICON_FA_CARET_DOWN "##snapcaret", kMainBar); }
 // The header's Show menu: the grid and the gizmo popover's body.
 Query ShowButton() { return ByLabel("Show", kScene); }
@@ -414,7 +408,7 @@ void RegisterSceneToolsTests() {
         Add("scenetools: the palette picks Hand, Translate, Rotate, Scale, Rect and Universal", s);
     }
 
-    Add("scenetools: Q W E R T Y and M switch tools over the Scene view", Cat({
+    Add("scenetools: Q W E R T Y switch tools over the Scene view", Cat({
         ToolScene(),
         {SelectByName("Cube"), HoverPanel(kScene), Wait(2),
          Key(ImGuiKey_Q), Wait(2),
@@ -429,10 +423,8 @@ void RegisterSceneToolsTests() {
          ExpectTrue("Y: Universal", [](Ctx& c) { return ST::GizmoOp(c.E) == 4; }),
          Key(ImGuiKey_W), Wait(2),
          ExpectTrue("W: Translate", [](Ctx& c) { return ST::GizmoOp(c.E) == 0; }),
-         Key(ImGuiKey_M), Wait(2),
-         ExpectTrue("M: Measure on", [](Ctx& c) { return ST::Measure(c.E); }),
          Key(ImGuiKey_Q), Wait(2),
-         ExpectTrue("Q leaves Measure for Hand", [](Ctx& c) { return ST::Hand(c.E) && !ST::Measure(c.E); }),
+         ExpectTrue("Q: Hand again", [](Ctx& c) { return ST::Hand(c.E); }),
          Key(ImGuiKey_W), Wait(2),
          ExpectTrue("W leaves Hand", [](Ctx& c) { return !ST::Hand(c.E) && ST::GizmoOp(c.E) == 0; }),
          // Typing in a text field never switches tools.
@@ -459,77 +451,6 @@ void RegisterSceneToolsTests() {
              if (X::UndoDepth(c.E) != (size_t)g_Number) return "undo history: " + ST::TopLabel(c.E);
              const std::string now = SceneSerializer::SaveToString(c.W, c.A);
              return now == g_Text ? ExpectSelected(c, "Beta") : FirstDifference(g_Text, now);
-         })},
-        Tidy(),
-    }));
-
-    Add("scenetools: Measure chains points by click, right-click clears, Escape exits", Cat({
-        ToolScene(),
-        {SelectByName("Beta"), Wait(2),
-         Click(ToolsButton()), Until("the Tools menu", [](Ctx&) { return Find(MenuItem("Measure")) != nullptr; }),
-         Click(MenuItem("Measure")), Wait(2),
-         ExpectTrue("Measure on", [](Ctx& c) { return ST::Measure(c.E) && ST::MeasurePoints(c.E) == 0; }),
-         ClickAt("a first point", AtSpot(0.6f, 0.8f)),
-         ClickAt("a second point", AtSpot(0.85f, 0.7f)), Wait(2),
-         ExpectTrue("two points", [](Ctx& c) { return ST::MeasurePoints(c.E) == 2; }),
-         ClickAt("on Gamma", AtObject("Gamma")), Wait(2),
-         Expect("a third point, and the click selected nothing", [](Ctx& c) {
-             if (ST::MeasurePoints(c.E) != 3) return "points: " + std::to_string(ST::MeasurePoints(c.E));
-             return ExpectSelected(c, "Beta");
-         }),
-         Shot("three-points", {kScene}),
-         ClickAt("right-click", AtSpot(0.7f, 0.8f), 0, 1), Wait(2),
-         ExpectTrue("right-click cleared them, still measuring", [](Ctx& c) { return ST::MeasurePoints(c.E) == 0 && ST::Measure(c.E); }),
-         ClickAt("one more point", AtSpot(0.6f, 0.8f)), Wait(2),
-         Key(ImGuiKey_Escape), Wait(2),
-         ExpectTrue("Escape exits Measure and drops the points", [](Ctx& c) { return !ST::Measure(c.E) && ST::MeasurePoints(c.E) == 0; }),
-         ExpectDepth("measuring pushed no undo step", 1)},
-        Tidy(),
-    }));
-
-    Add("scenetools: Duplicate Array from the palette lays out a 3 x 1 x 2 grid; undo removes it", Cat({
-        ToolScene(),
-        {Do("nothing selected", [](Ctx& c) { X::Deselect(c.E); }), Wait(2),
-         Click(ToolsButton()), Until("the Tools menu", [](Ctx&) { return Find(MenuItem("Duplicate Array")) != nullptr; }),
-             Click(MenuItem("Duplicate Array")), Wait(3),
-         ExpectTrue("with nothing selected the dialog does not open", [](Ctx& c) { return !X::ArrayDupShown(c.E); }),
-         SelectByName("Gamma"), Wait(2),
-         Do("note the scene", [](Ctx& c) { g_Text = SceneSerializer::SaveToString(c.W, c.A); }),
-         Click(ToolsButton()), Until("the Tools menu", [](Ctx&) { return Find(MenuItem("Duplicate Array")) != nullptr; }),
-             Click(MenuItem("Duplicate Array")),
-         Until("the dialog", [](Ctx&) { return Find(ByExact("Create", "##ArrayDup")) != nullptr; }),
-         Do("3 x 1 x 2 cells, 2 m apart in X and 1.5 m in Z", [](Ctx& c) { X::SetArrayDup(c.E, 3, 1, 2, glm::vec3(2.0f, 0.0f, 1.5f)); }),
-         Wait(2),
-         Shot("dialog"),
-         Click(ByExact("Create", "##ArrayDup")), Wait(3),
-         Expect("five copies on the grid", [](Ctx& c) {
-             std::vector<std::string> got, want;
-             for (auto [e, n] : c.W.Registry.view<const NameComponent>().each())
-                 if (n.Name.rfind("Gamma", 0) == 0) {
-                     const glm::vec3 p = c.W.Registry.get<TransformComponent>(e).Position;
-                     char buf[64];
-                     std::snprintf(buf, sizeof buf, "(%.2f,%.2f,%.2f)", p.x, p.y, p.z);
-                     got.push_back(buf);
-                 }
-             for (int z = 0; z < 2; ++z)
-                 for (int x = 0; x < 3; ++x) {
-                     char buf[64];
-                     std::snprintf(buf, sizeof buf, "(%.2f,%.2f,%.2f)", 3.0f + 2.0f * x, 0.0f, 1.5f * z);
-                     want.push_back(buf);
-                 }
-             std::sort(got.begin(), got.end());
-             std::sort(want.begin(), want.end());
-             std::string g, w;
-             for (const auto& x : got) g += x;
-             for (const auto& x : want) w += x;
-             return g == w ? std::string() : "Gammas at " + g + ", expected " + w;
-         }),
-         ExpectTrue("dialog closed", [](Ctx& c) { return !X::ArrayDupShown(c.E); }),
-         Shot("grid", {kScene}),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         Expect("one undo removes every copy", [](Ctx& c) {
-             const std::string now = SceneSerializer::SaveToString(c.W, c.A);
-             return now == g_Text ? std::string() : FirstDifference(g_Text, now);
          })},
         Tidy(),
     }));
@@ -590,13 +511,13 @@ void RegisterSceneToolsTests() {
         struct Mode { const char* Name; const char* Icon; };
         static const Mode kModes[] = {
             {"Wireframe", EDITOR_ICON_WIREFRAME_MODE}, {"Unlit", EDITOR_ICON_UNLIT_MODE}, {"Normals", EDITOR_ICON_NORMALS_MODE},
-            {"Shadow Cascades", EDITOR_ICON_CASCADES_MODE}, {"Mip / Texel Density", EDITOR_ICON_MIP_MODE}, {"Shaded", EDITOR_ICON_SHADED_MODE},
+            {"Shaded", EDITOR_ICON_SHADED_MODE},
         };
         Steps s = Cat({ToolScene(), RoomForRail(), {SelectByName("Cube"), Wait(2)}});
         const char* icon = EDITOR_ICON_SHADED_MODE;
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 4; ++i) {
             const Mode mode = kModes[i];
-            const int index = (i + 1) % 6;
+            const int index = (i + 1) % 4;
             s.push_back(Click(Rail(icon)));
             s.push_back(Until("the draw mode popup", [](Ctx&) { return Find(MenuItem("Wireframe")) != nullptr; }));
             if (i == 0) s.push_back(Shot("draw-mode-popup"));
@@ -613,7 +534,7 @@ void RegisterSceneToolsTests() {
                  HoverPanel(kScene), Key(ImGuiKey_D, ImGuiMod_Alt), Wait(2),
                  ExpectTrue("Alt+D: next mode (Wireframe)", [](Ctx& c) { return ST::Shading(c.E) == 1; }),
                  Key(ImGuiKey_D, ImGuiMod_Alt | ImGuiMod_Shift), Wait(2), Key(ImGuiKey_D, ImGuiMod_Alt | ImGuiMod_Shift), Wait(2),
-                 ExpectTrue("Alt+Shift+D twice: wraps back to Mip", [](Ctx& c) { return ST::Shading(c.E) == 5; }),
+                 ExpectTrue("Alt+Shift+D twice: wraps back to Normals", [](Ctx& c) { return ST::Shading(c.E) == 3; }),
                  Key(ImGuiKey_D, ImGuiMod_Alt), Wait(2),
                  ExpectTrue("Alt+D wraps forward to Shaded", [](Ctx& c) { return ST::Shading(c.E) == 0; }),
                  ExpectDepth("draw modes pushed no undo step", 1),
@@ -919,10 +840,7 @@ void RegisterSceneToolsTests() {
                  X::PushUndo(c.E, c.W, "Dim Gamma");
                  c.W.Registry.get<LightComponent>(ByName(c.W, "Gamma")).Intensity = 0.25f;
              }), Wait(3), Record("dimming Gamma"),
-             Do("Duplicate Array 3 x 1 x 1", [](Ctx& c) { X::SetArrayDup(c.E, 3, 1, 1, glm::vec3(0.0f, 0.0f, 2.0f)); }),
-             Click(ToolsButton()), Until("the Tools menu", [](Ctx&) { return Find(MenuItem("Duplicate Array")) != nullptr; }),
-             Click(MenuItem("Duplicate Array")),
-             Click(ByExact("Create", "##ArrayDup")), Wait(3), Record("Duplicate Array"),
+             HoverPanel(kScene), Key(ImGuiKey_D, ImGuiMod_Ctrl), Wait(3), Record("Ctrl+D on Gamma"),
              Click(Rail(EDITOR_ICON_ROTATE)), Wait(2),
              ClickAt("the cube", AtObject("Cube")), Wait(3), Record("picking the cube")},
             {HoverGizmoAxis(glm::vec3(1, 0, 0))}, // the rotate gizmo's rings are crossed on the way in

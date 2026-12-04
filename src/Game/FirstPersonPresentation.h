@@ -104,7 +104,6 @@ public:
     // The gun in hand's next attachment of a kind (the prefab's Muzzle / Grip / Optic Attachments, in order); the
     // pick is kept per weapon slot for the rest of Play. Logs it to the Console (no weapon HUD yet).
     void CycleAttachment(Gameplay::AttachmentKind kind);
-    bool IsFullAuto() const { return m_FullAuto; }
     void SetPlayerLookInput(glm::vec2 pitchYaw) { m_RawLookInput=pitchYaw; m_HaveRawLookInput=true; }
     void SetPlayerMoveInput(glm::vec2 rightForward) { m_SwayMoveInput=rightForward; m_HaveSwayMoveInput=true; }
     // The R key: tap = Reload, hold = MagCheck (the weapon rules' reload key, gameplay.reloadHoldSeconds).
@@ -138,7 +137,6 @@ public:
     // case-insensitive) are filled - the one in hand at once and chambered, the others when drawn. Returns how many.
     int RefillCaliber(const std::string& caliber);
     // In a reload state (the controller's Reload tag).
-    bool IsReloading() const { return HasTag("Reload"); }
     // A reload, mag check, inspect or melee - accepted, or still in the base-layer fade - suspends sprint: the
     // sprint arms layered over those clips pull the hands off the gun, so the player drops to a run for them.
     // The caller keeps reading sprint intent, so it resumes when this becomes false.
@@ -164,9 +162,6 @@ public:
     // The arms3p clips' own pose (their hands, elbows and fingers on their gun), null without an arms3p track; and the
     // arms rig's gun socket that both are measured at.
     const Model* ThirdPersonArms() const { return m_ArmsClip3PModel.get(); }
-    // Per carried bone (the hand anchor's magazines / shell): how much the first-person clips have it in the free hand this
-    // frame (0..1), and the most-held one's centre's distance from the hand (m). False without a hand anchor.
-    bool CarriedHeld(std::vector<float>& held, float* heldGap = nullptr) const;
     const std::string& GunSocket() const { return m_Set.WeaponSocket.empty() ? m_Set.Procedural.IK.GunBone : m_Set.WeaponSocket; }
     // A state whose clips reach off the gun to the body - a reload (the pouch, the shells), a mag check, an inspect: the
     // world body's free hand is held to its chest then (FirstPersonBody's hand anchor), and soldiers level their aim.
@@ -224,7 +219,6 @@ public:
     // ShellCasings. The list empties.
     std::vector<CasingSpawn> TakeEjections();
     const std::string& CurrentState() const;
-    const std::string& LastError() const { return m_LastError; }
     const WeaponProceduralPose& ProceduralPose() const { return m_Procedural.Pose(); }
     // The weapon definition this is running, and whether IK carries the procedural motion (the
     // arms rig has the gun bone and both arm chains) or the whole view model does.
@@ -236,13 +230,9 @@ public:
     bool UsesIK() const { return m_UsesIK; }
     // Where an arms-rig node was drawn last frame, in the camera's view space (-Z ahead; metres).
     bool ArmsNodeInView(const std::string& node, glm::vec3& out) const;
-    bool WeaponNodeInView(const std::string& node, glm::vec3& out) const;
     // The gun's butt - its mesh's rearmost vertices along the bore,
     // skinned as posed - and the bore's forward, world space, as last drawn.
     bool StockWorld(glm::vec3& butt, glm::vec3& forward) const;
-    // Split poses: this frame's first-person gun and how the world copy is placed off it, for
-    // FirstPersonBody::ArmsLateUpdate. False with no gun in hand.
-    bool WorldGunInput(FirstPersonWorldGunInput& out) const;
     // Split poses: the world copy of the gun (every view but the player's camera, and the shadow) at the
     // first-person gun moved by `worldFromFirstPerson` (rigid, world); the first-person gun is then the player's
     // camera's only. Off (no body to split for): the one gun shows everywhere, as before.
@@ -270,10 +260,6 @@ public:
     // Where rounds leave from this frame, world space: the muzzle and the (zeroed) bore.
     float PlanarSpeed() const { return m_PlanarSpeed; } // the player's, from the last Tick (m/s)
     bool Grounded() const { return m_Grounded; }        // ... and whether they were on the ground
-    // The spare magazine / shell (FirstPersonAnimationSet::SpareMagazineBones): the nearest one's distance to the left hand
-    // (model metres, -1 = none), and whether one shows (in the hand) this frame.
-    float SpareMagazineGap() const { return m_SpareMagGap; }
-    bool SpareMagazineShown() const { return m_SpareMagGap >= 0.0f && m_SpareMagGap <= m_Set.SpareMagazineGrabDistance; }
     // The third-person view (ThirdPersonView): rounds leave the world gun's muzzle for `target` (what its crosshair covers)
     // instead of the first-person gun's for the view's zero point. Set before LateUpdate; off returns to first person.
     void SetAimOverride(bool on, const glm::vec3& target = glm::vec3(0.0f)) {
@@ -286,12 +272,7 @@ public:
     const glm::vec3& ShotDir() const { return m_ShotDir; }
     const glm::vec3& BoreDir() const { return m_BoreDir; } // the first-person gun's bore, world (last PlaceRigs)
     const glm::mat4& WorldWeaponDelta() const { return m_WorldWeaponDelta; }
-    bool MuzzleRay(glm::vec3& origin, glm::vec3& direction) const {
-        origin = m_Muzzle;
-        direction = m_BoreDir;
-        return m_AimPointValid;
-    }
-    // The muzzle where the gun really is, world space, from the last PlaceRigs (MuzzleRay's is where it's
+    // The muzzle where the gun really is, world space, from the last PlaceRigs (the aim point's muzzle is where it's
     // SEEN, stretched by the view-model FOV): the first-person gun's (drawn in the view-model pass), the
     // world copy's every other view sees (PlaceWorldWeapon; the same as the first when poses aren't
     // split), and the bore as modelled.

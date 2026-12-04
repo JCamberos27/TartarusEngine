@@ -28,7 +28,7 @@ void SpotShadowMap::Configure(int resolution, int layers) {
     d.borderClamp = true;
     d.liveName = "SpotShadowMap (live)";
     d.staticName = "SpotShadowMap (static cache)";
-    m_Target.Create(d, this);
+    m_Target.Create(d);
 
     if (!m_Target.Fbo() || !m_Target.Texture())
         Log::Error("SpotShadowMap: failed to create depth array (" + std::to_string(resolution) + ")");

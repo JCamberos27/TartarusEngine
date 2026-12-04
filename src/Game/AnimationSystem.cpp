@@ -19,85 +19,6 @@
 #include <glm/gtc/constants.hpp>
 #include <cmath>
 
-namespace {
-
-// h in [0,1), s and v in [0,1]. Standard HSV->RGB.
-glm::vec3 HsvToRgb(float h, float s, float v) {
-    h = h - std::floor(h);
-    float i = std::floor(h * 6.0f);
-    float f = h * 6.0f - i;
-    float p = v * (1.0f - s);
-    float q = v * (1.0f - f * s);
-    float t = v * (1.0f - (1.0f - f) * s);
-    switch (static_cast<int>(i) % 6) {
-        case 0:  return {v, t, p};
-        case 1:  return {q, v, p};
-        case 2:  return {p, v, t};
-        case 3:  return {p, q, v};
-        case 4:  return {t, p, v};
-        default: return {v, p, q};
-    }
-}
-
-// An orthonormal pair spanning the plane perpendicular to `axis` (assumed non-zero).
-void PerpBasis(const glm::vec3& axis, glm::vec3& u, glm::vec3& v) {
-    glm::vec3 a = glm::normalize(axis);
-    glm::vec3 ref = (std::abs(a.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
-    u = glm::normalize(glm::cross(a, ref));
-    v = glm::cross(a, u);
-}
-
-} // namespace
-
-void UpdateAnimators(World& world, float dt) {
-    auto view = world.Registry.view<AnimatorComponent, TransformComponent>(entt::exclude<InactiveTag>); // #199 - an inactive object is paused, not just hidden
-    for (auto entity : view) {
-        auto& anim = view.get<AnimatorComponent>(entity);
-        auto& transform = view.get<TransformComponent>(entity);
-        auto* light = world.Registry.try_get<LightComponent>(entity);
-
-        if (!anim.Initialized) {
-            anim.BasePosition = transform.Position;
-            anim.BaseRotation = transform.Rotation;
-            anim.BaseColor = light ? light->Color : glm::vec3(1.0f);
-            anim.Elapsed = 0.0f;
-            anim.Initialized = true;
-        }
-        anim.Elapsed += dt;
-        const float t = anim.Elapsed;
-
-        // Spin: authored base turned by offset(Elapsed), same reversible form as orbit/bob (#109) —
-        // no unbounded accumulation. SpinDegPerSec is an angular velocity, so
-        // the turn is |w| * t about w's own direction (#123); adding it to the Euler components
-        // would only match that for a single principal axis. The angle is wrapped to one turn so
-        // a long-running scene doesn't lose float precision. A zero spin leaves the base as-is.
-        const float spinRate = glm::length(anim.SpinDegPerSec);
-        transform.SetRotationQuaternion(spinRate > 0.0f
-            ? RotateAboutLocalAxis(anim.BaseRotation, anim.SpinDegPerSec, std::fmod(spinRate * t, 360.0f))
-            : anim.BaseRotation);
-
-        // Position = authored base + orbit + bob.
-        glm::vec3 pos = anim.BasePosition;
-        if (anim.OrbitRadius != 0.0f && glm::dot(anim.OrbitAxis, anim.OrbitAxis) > 1e-8f) {
-            glm::vec3 u, v;
-            PerpBasis(anim.OrbitAxis, u, v);
-            float ang = glm::radians(anim.OrbitDegPerSec * t);
-            pos += (std::cos(ang) * u + std::sin(ang) * v) * anim.OrbitRadius;
-        }
-        if (anim.BobAmplitude != 0.0f && anim.BobFreqHz != 0.0f) {
-            pos.y += std::sin(glm::two_pi<float>() * anim.BobFreqHz * t) * anim.BobAmplitude;
-        }
-        transform.Position = pos;
-
-        // Light hue cycle: keep the authored brightness, sweep the hue.
-        if (light && anim.ColorCycleHzPerSec != 0.0f) {
-            float brightness = glm::max(glm::max(anim.BaseColor.r, anim.BaseColor.g),
-                                       glm::max(anim.BaseColor.b, 0.35f));
-            light->Color = HsvToRgb(anim.ColorCycleHzPerSec * t, 0.85f, brightness);
-        }
-    }
-}
-
 void ApplyRootMotion(World& world, entt::entity entity, RootMotionOptions& opts, const RootMotionDelta& motion, float dt) {
     opts.DeltaPosition = glm::vec3(0.0f);
     opts.DeltaYaw = 0.0f;
@@ -150,16 +71,6 @@ void ApplyRootMotion(World& world, entt::entity entity, RootMotionOptions& opts,
     if (motion.IsZero()) return;
     transform->Position += parentDelta;
     if (motion.Yaw != 0.0f) transform->SetRotationQuaternion(turned);
-}
-
-void ApplyModelRootMotion(World& world, entt::entity entity, Model& model, RootMotionOptions& opts, float dt) {
-    const bool on = opts.Mode != (int)RootMotionMode::Off;
-    opts.ResolvedBone = on ? model.FindRootMotionNode(opts.Bone) : -1;
-    RootMotionSettings s;
-    s.Rotation = opts.Rotation;
-    s.Vertical = opts.Vertical;
-    model.SetRootMotion(opts.ResolvedBone, s);
-    ApplyRootMotion(world, entity, opts, model.ConsumeRootMotion(), dt);
 }
 
 std::string AnimationClipRef(const Model& source, int sourceClip) {
@@ -243,44 +154,3 @@ int ResolveAnimationClip(Model& model, const std::string& clipRef, AssetLibrary&
     return i;
 }
 
-void UpdateSkeletalAnimations(World& world, AssetLibrary& assets, float dt) {
-    // #175 Part B - an Animator Controller on the same entity owns the model's clip.
-    auto view = world.Registry.view<SkeletalAnimationComponent, RenderableComponent>(
-        entt::exclude<InactiveTag, AnimatorControllerComponent>);
-    for (auto e : view) {
-        auto& anim = view.get<SkeletalAnimationComponent>(e);
-        Model* model = view.get<RenderableComponent>(e).ModelRef.get();
-        if (!model) continue;
-
-        const AnimationWrapMode wrap = (AnimationWrapMode)std::clamp(anim.WrapMode, 0, 3);
-        if (!anim.Started) model->ConsumeRootMotion(); // nothing an edit-mode preview collected
-        ApplyModelRootMotion(world, e, *model, anim.RootMotion, dt);
-        if (!anim.Started) {
-            anim.Started = true;
-            anim.IsPlaying = anim.PlayAutomatically;
-            anim.PlayingClip.clear();
-            if (!anim.IsPlaying) model->StopAnimation();
-        }
-        int want = ResolveAnimationClip(*model, anim.Clip, assets);
-        if (want < 0) want = model->OwnAnimationCount() > 0 ? 0 : -1; // missing clip -> the first one
-        if (want < 0) continue; // nothing this model can play
-
-        if (!anim.IsPlaying) {
-            if (model->IsPlayingAnimation() && !anim.PlayingClip.empty()) model->PlayAnimation(-1, anim.CrossFade);
-            anim.PlayingClip.clear();
-            continue;
-        }
-        const std::string& wantName = model->AnimationName(want);
-        if (anim.PlayingClip != wantName) {
-            // First start snaps; a change while already playing crossfades.
-            model->PlayAnimation(want, anim.PlayingClip.empty() ? 0.0f : anim.CrossFade, wrap, anim.Speed);
-            anim.PlayingClip = wantName;
-        } else if (!model->IsPlayingAnimation()) {
-            anim.IsPlaying = false; // a Once clip ran out
-            anim.PlayingClip.clear();
-        } else {
-            model->SetAnimationSpeed(anim.Speed); // live edits / game code
-            model->SetAnimationWrapMode(wrap);
-        }
-    }
-}

@@ -7,12 +7,12 @@
 #include <json.hpp>
 
 // #145 - Unity's Input Manager: named actions ("Horizontal", "Jump", ...) bound to keys, mouse
-// buttons and gamepad controls, edited in Project Settings > Input and saved with the project.
+// buttons, edited in Project Settings > Input and saved with the project.
 // Gameplay reads actions by name (GetAxis / GetButton*), so rebinding never touches code. The
 // built-in Player and the game module (GameModuleHostAPI v12) both go through it.
 //
-// Every action is an axis: the positive side (Positive / Alt Positive / Gamepad Button) pushes
-// toward +1, the negative side toward -1, and a gamepad axis adds its analog value. A "button"
+// Every action is an axis: the positive side (Positive / Alt Positive) pushes toward +1, the
+// negative side toward -1. A "button"
 // is simply an action whose positive side is held. Values are raw (no Unity gravity/smoothing).
 namespace InputMap {
 
@@ -25,16 +25,11 @@ struct Action {
     std::string Name;
     int  Positive = kNone, Negative = kNone;
     int  AltPositive = kNone, AltNegative = kNone;
-    int  GamepadButton = kNone;    // GLFW_GAMEPAD_BUTTON_*, counts as the positive side
-    int  GamepadAxis = kNone;      // GLFW_GAMEPAD_AXIS_*
-    bool InvertGamepadAxis = false; // e.g. Vertical: stick up reads -1 in GLFW
 };
 
 // What the evaluators read. Live queries use Input's per-frame snapshot; tests pass fakes.
 struct Source {
     std::function<bool(int binding)> BindingDown;
-    std::function<bool(int button)>  PadButtonDown;
-    std::function<float(int axis)>   PadAxis;
 };
 float Evaluate(const Action& a, const Source& src);       // -1..1
 bool  EvaluateButton(const Action& a, const Source& src); // positive side held
@@ -57,12 +52,8 @@ bool  GetBinding(int code);
 bool  GetBindingDown(int code);
 bool  GetBindingUp(int code);
 
-// Display names ("Space", "W", "Mouse 0", "A (South)", "Left Stick X").
+// Display names ("Space", "W", "Mouse 0").
 std::string BindingName(int code);
-const char* GamepadButtonName(int button);
-const char* GamepadAxisName(int axis);
-constexpr int kGamepadButtonCount = 15;
-constexpr int kGamepadAxisCount = 6;
 
 // Project Settings persistence. FromJson skips malformed entries (wrong types never throw).
 nlohmann::json ToJson(const std::vector<Action>& actions);

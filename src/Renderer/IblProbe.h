@@ -11,9 +11,9 @@ class Shader;
 // standard split-sum IBL approximation, so unlit-side surfaces pick up the sky's colour and
 // metals actually reflect something. Three products, all owned here:
 //
-//   1. Environment cube  (RGB16F, 128 px/face, full mip chain) — the Sky.cpp gradient
-//      rasterized into a cubemap. This is the input the other two convolve; it exists only
-//      because the sky is procedural (no authored HDRI), and its mip chain is what makes the
+//   1. Environment cube  (RGB16F, 128 px/face, full mip chain) — a horizon/zenith gradient
+//      rasterized into a cubemap (Bake: the material preview's neutral sky). This is the input the other
+//      two convolve, and its mip chain is what makes the
 //      prefilter pass' importance sampling cheap enough to not alias.
 //   2. Irradiance cube   (RGB16F, 32 px/face) — cosine-convolved over the hemisphere. Sampled
 //      by the surface normal for the diffuse ambient term. 32 px is plenty: the result is a
@@ -57,13 +57,13 @@ public:
 
 
     // PR13: convolve irradiance + specular cubes from an externally supplied env cubemap
-    // (e.g. loaded via Cubemap::LoadHdr). Skips the sky-gradient pass. envCube must be a
+    // (the physical sky's SkyAtmosphere::EnvironmentCube). Skips the sky-gradient pass. envCube must be a
     // GL_TEXTURE_CUBE_MAP with a mip chain already generated.
-    // #108 — rotationRadians: the HDRI's Y rotation (World::SkyRotationDegrees), applied while
+    // #108 — rotationRadians: the environment's Y rotation, applied while
     // convolving so diffuse / specular lighting match the rotated sky. faceSize: envCube's base
     // face size, for the prefilter's mip-selection heuristic (was a fixed 128).
     // #277 - radianceClamp > 0 caps each env sample's brightest channel (hue kept) during both
-    // convolutions, which removes an HDRI's sun from ambient/reflections when a directional
+    // convolutions, which removes a bright sun from ambient/reflections when a directional
     // light already provides it. 0 = no clamp.
     void BakeFromCubemap(unsigned int envCube, int faceSize, float rotationRadians, float radianceClamp = 0.0f);
 

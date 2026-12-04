@@ -52,10 +52,9 @@ PhysicsCore::~PhysicsCore() {
     if (foundation) foundation->release();
 }
 
-// Reverse construction order: the joints (#185 PR 11), then the scene, whose release drops
-// every actor/shape it owns. The borrowed PhysicsCore pieces are never released here.
+// The scene's release drops every actor/shape it owns. The borrowed PhysicsCore pieces are never
+// released here.
 PhysicsState::~PhysicsState() {
-    for (PxJoint* j : joints)               if (j) j->release(); // #185 PR 11 — before the scene
     if (scene)           scene->release();
 }
 } // namespace PhysicsWorld::detail
@@ -194,7 +193,6 @@ void Create(const World& world) {
     Log::Info("PhysX world created (" + std::to_string(g_Core->workers) + " worker threads).");
 
     BuildActors(*s, world);
-    BuildJoints(*s, world); // #185 PR 11
 }
 
 void Destroy() {
@@ -202,7 +200,7 @@ void Destroy() {
     PhysicsState* s = g_State;
     g_State = nullptr; // clear first so a re-entrant Step() during teardown is a no-op
 
-    // ~PhysicsState releases in reverse construction order: the joints, then the scene
+    // ~PhysicsState releases the scene
     // (which drops every actor/shape it owns). The core (physics, dispatcher, materials, cooked meshes) stays up for the
     // next Play (#167).
     delete s;

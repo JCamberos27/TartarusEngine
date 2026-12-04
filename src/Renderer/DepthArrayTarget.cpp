@@ -1,6 +1,5 @@
 #include "DepthArrayTarget.h"
 #include "GLFramebufferCheck.h"
-#include "GpuMemTrack.h"
 #include "gl.h"
 
 #include <algorithm>
@@ -13,19 +12,14 @@ unsigned int DepthArrayTarget::CreateDepthFbo() {
 }
 
 void DepthArrayTarget::Release() {
-    if (m_Owner) {
-        GpuMemTrack::Set(GpuMemTrack::Key(m_LiveName, m_Owner), 0);
-        if (!m_StaticName.empty()) GpuMemTrack::Set(GpuMemTrack::Key(m_StaticName, m_Owner), 0);
-    }
     if (m_Fbo)       { glDeleteFramebuffers(1, &m_Fbo);       m_Fbo = 0; }
     if (m_Texture)   { glDeleteTextures(1, &m_Texture);       m_Texture = 0; }
     if (m_StaticFbo) { glDeleteFramebuffers(1, &m_StaticFbo); m_StaticFbo = 0; }
     if (m_Static)    { glDeleteTextures(1, &m_Static);        m_Static = 0; }
 }
 
-void DepthArrayTarget::Create(const Desc& d, const void* owner) {
+void DepthArrayTarget::Create(const Desc& d) {
     Release();
-    m_Owner = owner;
     m_LiveChecked = m_StaticChecked = false; // re-check after a resolution change
     m_Resolution = d.resolution;
     m_Layers = d.layers;
@@ -50,7 +44,6 @@ void DepthArrayTarget::Create(const Desc& d, const void* owner) {
     glTextureParameteri(m_Texture, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
     glTextureParameteri(m_Texture, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 
-    GpuMemTrack::Set(GpuMemTrack::Key(m_LiveName, owner), (size_t)d.resolution * d.resolution * d.layers * 4);
     if (d.fbos) {
         m_Fbo = CreateDepthFbo();
         m_StaticFbo = CreateDepthFbo();
@@ -62,7 +55,6 @@ void DepthArrayTarget::EnsureStatic() const {
     if (m_Static) return;
     glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &m_Static);
     glTextureStorage3D(m_Static, 1, GL_DEPTH_COMPONENT32F, m_Resolution, m_Resolution, m_Layers);
-    GpuMemTrack::Set(GpuMemTrack::Key(m_StaticName, m_Owner), (size_t)m_Resolution * m_Resolution * m_Layers * 4);
 }
 
 void DepthArrayTarget::AttachLayer(int layer) const {

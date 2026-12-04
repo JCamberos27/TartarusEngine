@@ -5,7 +5,6 @@
 #include "Components.h"
 #include "Model.h"
 #include "PhysicsWorld.h"
-#include "Audio/WeaponAudio.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/euler_angles.hpp> // eulerAngleYXZ — must match World::ComposeTransform's order
@@ -214,8 +213,6 @@ void DebugLineGather::Gather(const World& world, bool drawShapes, const std::fun
             arc(bot, Z, -UR, kCircleSegs / 2);
         }
     }
-
-    AppendAudioDebugLines(world, V, drawShapes); // Reverb Zone volumes (with the colliders) and, in Play, the audio probe rays (Env Debug Draw)
 
     // Physics visual debugger (#185): fading contact sparks, raycasts, velocity + sleep markers,
     // pre-coloured with alpha carrying the fade. 7 floats per vertex (pos.xyz, rgba); 14/line.

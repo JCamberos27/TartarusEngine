@@ -27,7 +27,8 @@ dark spots) are not affected.
 
 * Scene: `project/scenes/Forest.json`, Play lighting state, every switch at its Start On value, flashlight off.
 * Tool: `--gi-tour <scene.json> --out <dir>` with the waypoint file `tools/gi/forest_house_tour.json`
-  (stationary captures plus the continuous walk routes).
+  (stationary captures plus the continuous walk routes). Both were removed in December 2026; this page records how the
+  house lighting was validated.
 * Resolution `--perf-res 1920x1080`, fixed time of day, hidden window (the default for harness runs; `TARTARUS_SHOW=1` shows it).
 * Luminance = mean luminance of the tone-mapped frame over the **static-surface mask** (depth-tested static geometry only;
   no player body, particles or sky), as the tour tool writes it. Units: relative luminance 0-1 of the final sRGB image, so
@@ -136,7 +137,6 @@ priority or while the machine is in use are **not** perf numbers. Three timed `-
 | Scene | Target | Rule |
 |---|---|---|
 | Forest | 90 fps (11.1 ms) | median of 3 not worse than the Phase 0 baseline median by more than 3%; goal 90 fps |
-| Apartment Hallway | 120 fps (8.3 ms) | median of 3 not worse than its baseline median by more than 3% |
 | Spread | | max-min of the 3 runs <= 5% of the median, else the machine was not quiet: rerun |
 | GI-specific | | GI pass GPU time and shadow-slot cost reported separately, before and after |
 

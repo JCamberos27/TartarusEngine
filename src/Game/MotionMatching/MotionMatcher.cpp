@@ -44,11 +44,6 @@ void MotionMatcher::WritePose(const MotionPose& pose, const MotionClipStream& st
     if (b.Pelvis >= 0 && b.Pelvis < (int)out.size()) out[(size_t)b.Pelvis].T = pose.Pelvis * b.PelvisScale;
 }
 
-const char* MotionMatcher::CauseName(int cause) {
-    static const char* const kNames[CauseCount] = {"start", "timer", "velocity", "facing", "filter", "take end", "nosearch",
-                                                   "excluded", "refused", "idle refit", "forced"};
-    return cause >= 0 && cause < CauseCount ? kNames[cause] : "?";
-}
 
 void MotionMatcher::Reset(const MotionDatabase* db, std::uint32_t frame) {
     m_Db = db;

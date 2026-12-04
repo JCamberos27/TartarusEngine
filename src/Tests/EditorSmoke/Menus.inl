@@ -20,12 +20,10 @@
 struct EditorSmokeAccess_Menus {
     static bool& ShowGizmos(EditorLayer& e) { return e.m_ShowGizmos; }
     static bool& ShowGrid(EditorLayer& e) { return e.m_ShowGrid; }
-    static bool& MeasureTool(EditorLayer& e) { return e.m_MeasureTool; }
     static bool& FrameOnSelect(EditorLayer& e) { return e.m_FrameOnSelect; }
     static bool& ShowHierarchy(EditorLayer& e) { return e.m_ShowHierarchy; }
     static bool& ShowInspector(EditorLayer& e) { return e.m_ShowInspector; }
     static bool& ShowLighting(EditorLayer& e) { return e.m_ShowLighting; }
-    static bool& ShowAudio(EditorLayer& e) { return e.m_ShowAudioDebug; }
     static void RequestMaximizeToggle(EditorLayer& e) { e.m_MaximizeToggleRequested = true; }
     static bool& ShowSettings(EditorLayer& e) { return e.m_ShowPreferences; }
     static bool& SettingsIsProject(EditorLayer& e) { return e.m_SettingsGroupIsProject; }
@@ -37,8 +35,7 @@ struct EditorSmokeAccess_Menus {
     static std::string& CapturingShortcut(EditorLayer& e) { return e.m_PrefsCapturingId; }
     static bool GameOpen(EditorLayer& e) { return e.m_GameViewOpenCached; }
     static bool HandTool(EditorLayer& e) { return e.m_HandTool; }
-    static bool LayoutPending(EditorLayer& e) { return e.m_ResetLayoutRequested || !e.m_PendingLayoutIni.empty(); }
-    static bool& ShowSaveLayout(EditorLayer& e) { return e.m_ShowSaveLayout; }
+    static bool LayoutPending(EditorLayer& e) { return e.m_ResetLayoutRequested; }
     static size_t SoloCount(EditorLayer& e) { return e.m_SoloLights.size(); }
     static void ClearSoloMute(EditorLayer& e) { e.m_SoloLights.clear(); e.m_MutedLights.clear(); }
     static bool RevertPrompt(EditorLayer& e) { return e.m_RevertPromptPending; }
@@ -319,13 +316,13 @@ void RegisterMenusTests() {
 
     // ---------------------------------------------------------------------------------- Create
     {
-        struct Kind { const char* Item; const char* Name; int Check; }; // Check: 0 model, 1 empty, 2 light, 3 player, 4 camera, 5 separator
+        struct Kind { const char* Item; const char* Name; int Check; }; // Check: 0 model, 1 empty, 2 light, 3 player
         static const Kind kKinds[] = {
             {"Cube", "Cube", 0}, {"Sphere", "Sphere", 0}, {"Cylinder", "Cylinder", 0}, {"Capsule", "Capsule", 0},
             {"Cone", "Cone", 0}, {"Pyramid", "Pyramid", 0}, {"Donut", "Donut", 0}, {"Plane", "Plane", 0},
-            {"Empty", "Empty", 1}, {"Separator", "Separator", 5}, {"Point Light", "Point Light", 2},
+            {"Empty", "Empty", 1}, {"Point Light", "Point Light", 2},
             {"Spot Light", "Spot Light", 2}, {"Directional Light", "Directional Light", 2},
-            {"First Person Player", "Player Spawn", 3}, {"Camera", "Camera", 4},
+            {"First Person Player", "Player Spawn", 3},
         };
         Steps s = Cat({{FreshScene(), Wait(2)}, OpenMenu("Create", "Cube")});
         s.push_back(Shot("create", {"##Menu_00"}));
@@ -357,11 +354,6 @@ void RegisterMenusTests() {
                         return std::string();
                     }
                     case 3: return r.all_of<FirstPersonControllerComponent, FirstPersonBodyComponent>(e) ? std::string() : std::string("no controller / body");
-                    case 4: return r.all_of<CameraComponent>(e) ? std::string() : std::string("no camera component");
-                    case 5: {
-                        const auto* style = r.try_get<HierarchyStyleComponent>(e);
-                        return style && style->Separator ? std::string() : std::string("not a separator row");
-                    }
                     default: return EntityCount(c.W) == 4 ? std::string() : std::string("unexpected object count");
                 }
             }));
@@ -379,7 +371,7 @@ void RegisterMenusTests() {
         OpenMenu("View", "Frame Selected"),
         {Shot("view", {"##Menu_00"}),
          ExpectListed("View items", {"Frame Selected", "Frame All", "Selection Back", "Selection Forward", "Transform Gizmo",
-                                     "Measure Tool", "Frame on Select", "Mute Audio", "Orthographic"}),
+                                     "Frame on Select", "Orthographic"}),
          Expect("snap-to-view items", [](Ctx&) {
              for (const char* v : {"  Iso", "  Front", "  Back", "  Right", "  Left", "  Top", "  Bottom"})
                  if (!Find(MenuExact(v))) return std::string("missing") + v;
@@ -399,17 +391,12 @@ void RegisterMenusTests() {
          ResetCamera()},
     }));
 
-    Add("menus: View toggles - Transform Gizmo, Measure Tool, Frame on Select, Mute Audio", Cat({
+    Add("menus: View toggles - Transform Gizmo, Frame on Select", Cat({
         {FreshScene(), ResetCamera(), Wait(2), Do("note", [](Ctx& c) { g_Number = A::ShowGizmos(c.E) ? 1.0 : 0.0; })},
         MenuClick("View", "Frame Selected", "Transform Gizmo"),
         {ExpectTrue("gizmo toggled", [](Ctx& c) { return A::ShowGizmos(c.E) != Noted(); })},
         MenuClick("View", "Frame Selected", "Transform Gizmo"),
         {ExpectTrue("gizmo back", [](Ctx& c) { return A::ShowGizmos(c.E) == Noted(); })},
-        MenuClick("View", "Frame Selected", "Measure Tool"),
-        {ExpectTrue("measure tool on", [](Ctx& c) { return A::MeasureTool(c.E); }),
-         Shot("measure", {"###Scene"})},
-        MenuClick("View", "Frame Selected", "Measure Tool"),
-        {ExpectTrue("measure tool off", [](Ctx& c) { return !A::MeasureTool(c.E); })},
         MenuClick("View", "Frame Selected", "Frame on Select"),
         {ExpectTrue("frame on select on", [](Ctx& c) { return A::FrameOnSelect(c.E); }),
          UntilPref("viewFrameOnSelect", true),
@@ -418,13 +405,6 @@ void RegisterMenusTests() {
         MenuClick("View", "Frame Selected", "Frame on Select"),
         {ExpectTrue("frame on select off", [](Ctx& c) { return !A::FrameOnSelect(c.E); }),
          UntilPref("viewFrameOnSelect", false),
-         Do("note mute", [](Ctx&) { g_Number = EditorSettings::Get().AudioMuted ? 1.0 : 0.0; })},
-        MenuClick("View", "Frame Selected", "Mute Audio"),
-        {ExpectTrue("mute toggled", [](Ctx&) { return EditorSettings::Get().AudioMuted != Noted(); }),
-         UntilPrefBool("audioMuted", [] { return !Noted(); })},
-        MenuClick("View", "Frame Selected", "Mute Audio"),
-        {ExpectTrue("mute restored", [](Ctx&) { return EditorSettings::Get().AudioMuted == Noted(); }),
-         UntilPrefBool("audioMuted", [] { return Noted(); }),
          ResetCamera()},
     }));
 
@@ -458,13 +438,11 @@ void RegisterMenusTests() {
         OpenMenu("Window", "Hierarchy"),
         {Shot("window", {"##Menu_00"}),
          ExpectListed("Window items", {"Scene", "Game", "Hierarchy", "Inspector", "Assets", "Asset Library", "Animator", "Lighting",
-                                       "Audio", "Console", "Statistics", "History", "Script IDE", "Physics Debug",
-                                       "Physics HUD overlay", "Reset Layout", "Layout Presets"}),
+                                       "Console", "Statistics", "History", "Physics Debug", "Physics HUD overlay", "Reset Layout"}),
          ExpectTrue("Scene can't be closed (disabled)", [](Ctx&) {
              const UiItem* it = Find(MenuItem("Scene"));
              return it && (it->ItemFlags & ImGuiItemFlags_Disabled);
          }),
-         ExpectTrue("no Glass Workspace outside the Glass theme", [](Ctx&) { return Find(MenuItem("Glass Workspace")) == nullptr; }),
          CloseMenus(), Wait(2)},
     }));
 
@@ -502,7 +480,7 @@ void RegisterMenusTests() {
         struct Opt { const char* Item; const char* Window; };
         static const Opt kOpt[] = {
             {"Asset Library", EditorPanels::AssetLibrary}, {"Animator", EditorPanels::Animator},
-            {"Lighting", EditorPanels::Lighting}, {"Audio", EditorPanels::Audio}, {"Console", EditorPanels::Console},
+            {"Lighting", EditorPanels::Lighting}, {"Console", EditorPanels::Console},
             {"Statistics", EditorPanels::Statistics}, {"History", EditorPanels::History},
             {"Physics Debug", EditorPanels::PhysicsDebug},
         };
@@ -526,13 +504,8 @@ void RegisterMenusTests() {
         });
     }
 
-    Add("menus: Window > Script IDE and Physics HUD overlay", Cat({
-        {FreshScene(), Wait(2)},
-        MenuClick("Window", "Hierarchy", "Script IDE"),
-        {UntilShown("Script IDE"), Wait(3),
-         Shot("script-ide", {"Script IDE"}),
-         CloseByX("Script IDE"), UntilGone("Script IDE"),
-         BringToFront(EditorPanels::Scene), UntilShown(EditorPanels::Scene),
+    Add("menus: Window > Physics HUD overlay", Cat({
+        {FreshScene(), Wait(2),
          Do("note", [](Ctx&) { g_Number = EditorSettings::Get().PhysicsHudOverlay ? 1.0 : 0.0; })},
         MenuClick("Window", "Hierarchy", "Physics HUD overlay"),
         {ExpectTrue("overlay toggled", [](Ctx&) { return EditorSettings::Get().PhysicsHudOverlay != Noted(); }),
@@ -542,109 +515,17 @@ void RegisterMenusTests() {
          UntilPrefBool("physicsHudOverlay", [] { return Noted(); })},
     }));
 
-    {
-        // Window > Layout Presets > Default Layouts > <name>.
-        auto preset = [](const char* name) {
-            Steps s = OpenMenu("Window", "Hierarchy");
-            s.push_back(Click(MenuItem("Layout Presets")));
-            s.push_back(Until("Layout Presets open", [](Ctx&) { return Find(MenuItem("Default Layouts")) != nullptr; }));
-            s.push_back(Click(MenuItem("Default Layouts")));
-            s.push_back(Until("Default Layouts open", [](Ctx&) { return Find(MenuExact("Focus")) != nullptr; }));
-            s.push_back(Click(MenuExact(name)));
-            s.push_back(Until(std::string(name) + " layout applied", [](Ctx& c) { return !A::LayoutPending(c.E); }));
-            s.push_back(Wait(8));
-            return s;
-        };
-        // The Hierarchy's share of the window's width / the Assets panel's share of its height.
-        auto widthOf = [](const char* name) -> double {
-            ImGuiWindow* w = Win(name);
-            const float total = ImGui::GetMainViewport()->Size.x;
-            return w && total > 0.0f ? (double)(w->Size.x / total) : 0.0;
-        };
-        auto heightOf = [](const char* name) -> double {
-            ImGuiWindow* w = Win(name);
-            const float total = ImGui::GetMainViewport()->Size.y;
-            return w && total > 0.0f ? (double)(w->Size.y / total) : 0.0;
-        };
-        static double s_DefaultW = 0.0, s_DefaultH = 0.0, s_WideW = 0.0;
-        Add("menus: Window > Layout Presets: Default, Wide, Tall, Focus, Reset Layout", Cat({
-            {FreshScene(), Wait(2)},
-            preset("Default"),
-            {UntilShown(EditorPanels::Hierarchy), UntilShown(EditorPanels::Inspector),
-             Do("measure Default", [widthOf, heightOf](Ctx&) { s_DefaultW = widthOf(EditorPanels::Hierarchy); s_DefaultH = heightOf(EditorPanels::Assets); }),
-             Shot("default", {"###Scene", "###Hierarchy", "###Inspector", "###Assets"})},
-            preset("Wide"),
-            {UntilShown(EditorPanels::Hierarchy),
-             Expect("Wide: narrower side panels", [widthOf](Ctx&) {
-                 s_WideW = widthOf(EditorPanels::Hierarchy);
-                 return s_WideW > 0.0 && s_WideW < s_DefaultW - 0.01 ? std::string()
-                     : "Hierarchy " + std::to_string(s_WideW) + " vs default " + std::to_string(s_DefaultW);
-             }),
-             Shot("wide", {"###Scene", "###Hierarchy"})},
-            preset("Tall"),
-            {UntilShown(EditorPanels::Assets),
-             Expect("Tall: a taller bottom strip", [heightOf](Ctx&) {
-                 const double h = heightOf(EditorPanels::Assets);
-                 return h > s_DefaultH + 0.02 ? std::string() : "Assets " + std::to_string(h) + " vs default " + std::to_string(s_DefaultH);
-             }),
-             Shot("tall", {"###Scene", "###Assets"})},
-            preset("Focus"),
-            {Until("Focus hides Hierarchy and Inspector", [](Ctx& c) {
-                 return !A::ShowHierarchy(c.E) && !A::ShowInspector(c.E) && Gone(EditorPanels::Hierarchy) && Gone(EditorPanels::Inspector);
-             }),
-             Shot("focus", {"###Scene"})},
-            MenuClick("Window", "Hierarchy", "Reset Layout"),
-            {Until("Reset Layout restores the panels", [](Ctx& c) {
-                 return !A::LayoutPending(c.E) && Shown(EditorPanels::Hierarchy) && Shown(EditorPanels::Inspector) && Open(EditorPanels::Assets);
-             }),
-             Wait(5),
-             Expect("default proportions again", [widthOf](Ctx&) {
-                 const double w = widthOf(EditorPanels::Hierarchy);
-                 return std::fabs(w - s_DefaultW) < 0.02 ? std::string() : "Hierarchy " + std::to_string(w) + " vs " + std::to_string(s_DefaultW);
-             })},
-        }));
-    }
-
-    {
-        // Window > Layout Presets > Save Current Layout..., load it, delete it (two clicks).
-        auto openPresets = []() {
-            Steps s = OpenMenu("Window", "Hierarchy");
-            s.push_back(Click(MenuItem("Layout Presets")));
-            s.push_back(Until("Layout Presets open", [](Ctx&) { return Find(MenuItem("Save Current Layout")) != nullptr; }));
-            s.push_back(Wait(1));
-            return s;
-        };
-        static const std::string kFile = "Smoke Layout.ini";
-        auto presetPath = []() { return (std::filesystem::path(UserPaths::Resolve("layouts")) / kFile).string(); };
-        Add("menus: Window > Layout Presets: save, load and delete a preset", Cat({
-            {FreshScene(), Wait(2), Do("no preset yet", [presetPath](Ctx&) { std::error_code ec; std::filesystem::remove(presetPath(), ec); })},
-            openPresets(),
-            {Click(MenuItem("Save Current Layout")),
-             Until("the name prompt", [](Ctx& c) { return A::ShowSaveLayout(c.E) && Find(ByExact("##layoutname")) != nullptr; }), Wait(2),
-             Shot("save-layout", {"Save Layout"}),
-             TypeText("Smoke Layout"), Wait(2),
-             Click(ByExact("Save", "Save Layout")),
-             Until("saved", [presetPath](Ctx& c) { return !A::ShowSaveLayout(c.E) && std::filesystem::exists(presetPath()); })},
-            openPresets(),
-            {ExpectTrue("listed", [](Ctx&) { return Find(MenuExact("Smoke Layout")) != nullptr; }),
-             Shot("presets", {"##Menu_01"}),
-             Click(MenuExact("Smoke Layout")),
-             Until("loaded", [](Ctx& c) { return !A::LayoutPending(c.E); }), Wait(5),
-             UntilShown(EditorPanels::Hierarchy)},
-            openPresets(),
-            {Click(ByExact(ICON_FA_TRASH, "##Menu")),
-             Until("armed", [](Ctx&) { return Find(ByLabel("Delete?", "##Menu")) != nullptr; }),
-             ExpectTrue("not deleted on the first click", [presetPath](Ctx&) { return std::filesystem::exists(presetPath()); }),
-             Click(ByLabel("Delete?", "##Menu")),
-             Until("deleted", [presetPath](Ctx&) { return !std::filesystem::exists(presetPath()); }),
-             CloseMenus(), Wait(2)},
-        }), [presetPath](Ctx&) {
-            // Pass or fail: no Smoke Layout preset left in the user's layouts folder.
-            ImGui::ClosePopupsExceptModals();
-            std::error_code ec;
-            std::filesystem::remove(presetPath(), ec);
-        });
-    }
+    Add("menus: Window > Reset Layout brings closed panels back", Cat({
+        {FreshScene(), Wait(2),
+         Do("close Hierarchy and Inspector", [](Ctx& c) { A::ShowHierarchy(c.E) = false; A::ShowInspector(c.E) = false; }),
+         UntilGone(EditorPanels::Hierarchy), UntilGone(EditorPanels::Inspector)},
+        MenuClick("Window", "Assets", "Reset Layout"),
+        {Until("Reset Layout restores the panels", [](Ctx& c) {
+             return !A::LayoutPending(c.E) && Shown(EditorPanels::Hierarchy) && Shown(EditorPanels::Inspector) && Open(EditorPanels::Assets);
+         }),
+         Wait(5),
+         Shot("reset", {"###Scene", "###Hierarchy", "###Inspector", "###Assets"})},
+    }));
 
     // ---------------------------------------------------------------------------------- Help
     Add("menus: Help lists its items; Shortcuts and About open the Settings window", Cat({
@@ -659,7 +540,7 @@ void RegisterMenusTests() {
          ExpectTrue("on Shortcuts", [](Ctx& c) { return !A::SettingsIsProject(c.E) && A::PrefsCategory(c.E) == 5; }),
          Shot("shortcuts", {"###Settings"})},
         MenuClick("Help", "Shortcuts", "About Tartarus Engine"),
-        {Until("on About", [](Ctx& c) { return !A::SettingsIsProject(c.E) && A::PrefsCategory(c.E) == 8; }),
+        {Until("on About", [](Ctx& c) { return !A::SettingsIsProject(c.E) && A::PrefsCategory(c.E) == 6; }),
          Wait(2),
          Shot("about", {"###Settings"}),
          CloseByX(EditorPanels::Settings), UntilGone(EditorPanels::Settings)},

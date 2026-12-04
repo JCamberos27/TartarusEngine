@@ -2,7 +2,6 @@
 
 #include "EditorLayer.h"
 #include "EditorSettings.h"
-#include "FKeyRow.h"
 #include "Core/Log.h"
 
 #include <iostream>
@@ -10,10 +9,8 @@
 namespace HarnessView {
 
 namespace {
-// The names the F5 / F6 pills use (FKeyRow.cpp), for the log line.
-const char* const kDrawNames[] = {"Shaded", "Wireframe", "Unlit", "Normals", "Shadow Cascades", "Mip / Texel"};
-const char* const kLightNames[] = {"Off", "Lighting Only", "Albedo", "Roughness / Metal", "Light Complexity", "GI Only"};
-const char* const kOverlayNames[] = {"Off", "Physics"};
+// The draw mode names, for the log line.
+const char* const kDrawNames[] = {"Shaded", "Wireframe", "Unlit", "Normals"};
 
 template <std::size_t N>
 std::string NameOf(const char* const (&names)[N], int i) {
@@ -24,8 +21,6 @@ std::string NameOf(const char* const (&names)[N], int i) {
 Mode Read(int shading, const EditorSettings& es) {
     Mode m;
     m.Shading = shading;
-    m.LightView = es.FRowLightDebug;
-    m.Overlay = es.FRowOverlay;
     m.PostFxOff = es.PostFxOff;
     m.PlayDebugOverlay = es.PlayDebugOverlay;
     m.PhysicsDebugDraw = es.PhysicsDebugDrawFlags;
@@ -35,7 +30,7 @@ Mode Read(int shading, const EditorSettings& es) {
 }
 
 bool Lit(const Mode& m) {
-    return m.Shading == 0 && m.LightView == FKeyRow::LightOff && m.Overlay == FKeyRow::OverlayOff && !m.PostFxOff &&
+    return m.Shading == 0 && !m.PostFxOff &&
            !m.PlayDebugOverlay && m.PhysicsDebugDraw == 0 && !m.Colliders && !m.BodyDebug;
 }
 
@@ -44,8 +39,6 @@ std::string Describe(const Mode& m) {
     std::string s;
     const auto add = [&](const std::string& part) { s += (s.empty() ? "" : ", ") + part; };
     if (m.Shading != 0) add("draw mode " + NameOf(kDrawNames, m.Shading));
-    if (m.LightView != FKeyRow::LightOff) add("F5 " + NameOf(kLightNames, m.LightView));
-    if (m.Overlay != FKeyRow::OverlayOff) add("F6 " + NameOf(kOverlayNames, m.Overlay));
     if (m.PostFxOff) add("post FX off");
     if (m.PlayDebugOverlay) add("play debug overlay");
     if (m.PhysicsDebugDraw) add("physics debug draw");
@@ -56,8 +49,6 @@ std::string Describe(const Mode& m) {
 
 void Apply(int& shading, EditorSettings& es) {
     shading = 0;
-    es.FRowLightDebug = FKeyRow::LightOff;
-    es.FRowOverlay = FKeyRow::OverlayOff;
     es.PostFxOff = false;
     es.PlayDebugOverlay = false;
     es.PhysicsDebugDrawFlags = 0;

@@ -108,19 +108,6 @@ void SimEventCallback::onContact(const PxContactPairHeader& header, const PxCont
         }
     }
 }
-
-void SimEventCallback::onConstraintBreak(PxConstraintInfo* constraints, PxU32 count) {
-    if (!owner) return;
-    for (PxU32 i = 0; i < count; ++i) {
-        PxU32 typeID = 0xFFFFFFFF;
-        void* ext = constraints[i].constraint ? constraints[i].constraint->getExternalReference(typeID) : nullptr;
-        if (typeID != PxConstraintExtIDs::eJOINT || !ext) continue;
-        auto it = owner->jointOwner.find(static_cast<PxJoint*>(ext));
-        const std::uint32_t owE = it != owner->jointOwner.end() ? it->second : 0xFFFFFFFFu;
-        char label[24];
-        if (g_LogEvents) Log::Info(std::string("Joint broke on ") + EntityLabel(*owner, owE, label) + ".");
-    }
-}
 } // namespace PhysicsWorld::detail
 
 namespace PhysicsWorld {

@@ -4,7 +4,6 @@
 #include <functional>
 
 class HdrTarget;
-class OpaqueColorCopy;
 class Ssao;
 
 // Per-viewport inputs for one scene draw (audit #359, pass 1).
@@ -29,13 +28,12 @@ struct RenderFrameContext {
 
     bool Unlit      = false; // shading mode: skip all lighting, sky-ambient only
     bool EditorView = false; // Scene tab only — honors per-entity / per-layer visibility hides
-    int  DebugView  = 0;     // model shader uDebugView: 1 Normals, 2 Cascades, 3 Mip
+    int  DebugView  = 0;     // model shader uDebugView: 1 Normals, 4-8 the light views
 
-    // Transparent-pass refraction source: the caller's own HDR target + opaque-color copy for
-    // this viewport (Scene and Game each keep their own, sized independently). Both null =
-    // no refraction capture (offscreen / preview paths).
+    // The caller's own HDR target for this viewport (Scene and Game each keep their own, sized independently):
+    // the passes that read its depth or keep per-view state (FX sprites, volumetric fog, aerial perspective). Null on
+    // the offscreen / preview paths.
     HdrTarget*       TxHdr     = nullptr;
-    OpaqueColorCopy* TxCapture = nullptr;
 
     // The caller's per-viewport SSAO instance; null or !IsValid() -> the draw runs without AO.
     Ssao* SsaoSrc = nullptr;
@@ -59,12 +57,6 @@ struct RenderFrameContext {
     // reflection or a mirror - draws the whole outfit.
     bool OwnerView = false;
 
-    // TAA (TemporalAA.h): Proj already carries this frame's jitter; the model shaders write motion vectors
-    // (current minus last frame, jitter removed) into TxHdr's velocity attachment. Off = no motion vectors.
-    bool      TaaVelocity = false;
-    glm::vec2 TaaJitterNdc{0.0f};
-    glm::mat4 TaaPrevViewProj{1.0f}; // last frame, unjittered
-
     // Set = SSAO takes its depth from this view's depth pre-pass instead of drawing the scene again: right after the
     // pre-pass the renderer copies the depth into SsaoSrc's depth target, adds what the pre-pass leaves out (skinned
     // and moving things), then calls this to compute + blur the occlusion, all before the opaque pass samples it.
@@ -73,7 +65,7 @@ struct RenderFrameContext {
     std::function<void()> SsaoFromPrepass;
 
     // A reflection probe's room capture (ReflectionProbeCapture): opaque geometry, sky and lights only - no view model,
-    // player body, transparents, particles, sprites, labels, volumetric fog or puddle reflections.
+    // player body, transparents, particles, sprites or volumetric fog.
     bool ProbeCapture = false;
 
     // A GI bake capture (GIBaker, with ProbeCapture): 1 = one light circuit alone - no sky drawn, no sky ambient;

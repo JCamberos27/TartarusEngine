@@ -7,8 +7,7 @@
 // typing, Transform position / rotation / scale, checkbox, enum combo, colour hex, string);
 // the header card (name, active, Static, Tag); the object actions menu; the component menus
 // (Reset, Copy / Paste Component, Save / Apply Preset); multi-selection editing; the lock.
-// Enhancer-specific section behaviour (hover keys, picking, pinned windows, Reset to Default on
-// a field, Keep Changes After Play) is covered by the tests in EditorUiTests.cpp.
+// Reset to Default on a field and Keep Changes After Play are covered by the tests in EditorUiTests.cpp.
 
 } // namespace
 struct EditorSmokeAccess_Inspector {
@@ -109,8 +108,6 @@ std::vector<Step> InspCat(std::vector<std::vector<Step>> parts) {
 }
 bool InspNear(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) <= eps; }
 std::string InspPresetDir() { return ProjectPaths::Resolve("presets"); }
-// A throwaway folder inside the project for files a test needs the editor to find; tests delete it.
-std::string InspScratchDir() { return ProjectPaths::Resolve("editor-smoke-scratch"); }
 std::set<std::string> InspListDir(const std::string& dir) {
     std::set<std::string> out;
     std::error_code ec;
@@ -146,37 +143,6 @@ void RegisterInspectorTests() {
             ExpectTrue("redo removes it again", [rcp](Ctx& c) { return !rcp->Has(c.W.Registry, ByName(c.W, "Alpha")); }),
         });
     }
-    // Joint > Connected: the list is built when the combo opens and only its visible rows are drawn; picking a row
-    // aims the joint there in one undo step.
-    // The Joint is added through Add Component so it is part of the undo history (undo rewinds to that step).
-    std::string jointEntry = "  Joint";
-    for (const RegisteredComponent& rc : ComponentRegistry::All())
-        if (rc.Meta.Name && std::string(rc.Meta.Name) == "Joint") jointEntry = std::string(rc.Meta.Icon ? rc.Meta.Icon : "") + "  Joint";
-    // Alpha's joint target, or -2 when Alpha has no Joint.
-    const auto alphaTarget = [](Ctx& c) {
-        const auto* j = c.W.Registry.try_get<JointComponent>(ByName(c.W, "Alpha"));
-        return j ? j->ConnectedOrder : -2;
-    };
-    Add("inspector: Joint Connected picks another object from its list; undo", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        InspReveal(ByLabel("Add Component", kInspector)),
-        Click(ByLabel("Add Component", kInspector)), Wait(3),
-        TypeText("Joint"), Wait(3),
-        Click(InspPopup(jointEntry)), Wait(3),
-        ExpectTrue("Alpha has a Joint anchored to World", [alphaTarget](Ctx& c) { return alphaTarget(c) == -1; }),
-        InspOpen("Joint"), InspUntilOpen("Joint"), WaitSeconds(0.3),
-        InspReveal(ByExact("##JointConnected", kInspector)),
-        Click(ByExact("##JointConnected", kInspector)), Wait(2),
-        ExpectTrue("Alpha itself isn't offered", [](Ctx&) { return Find(InspComboItem("Alpha")) == nullptr; }),
-        Click(InspComboItem("Beta")), Wait(3),
-        ExpectTrue("Connected = Beta", [alphaTarget](Ctx& c) {
-            const auto* beta = c.W.Registry.try_get<OrderComponent>(ByName(c.W, "Beta"));
-            return beta && alphaTarget(c) == beta->Value;
-        }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo -> World", [alphaTarget](Ctx& c) { return alphaTarget(c) == -1; }),
-    });
     Add("inspector: Add Component > Mesh Renderer: mesh, Lighting fields, Material; remove keeps the mesh; undo, redo", {
         FreshScene(), Wait(2),
         SelectByName("Alpha"), Wait(3),
@@ -236,7 +202,13 @@ void RegisterInspectorTests() {
             const UiItem* it = Find(InspPopup(ICON_FA_LIGHTBULB "  Light"));
             return it && (it->ItemFlags & ImGuiItemFlags_Disabled);
         }),
-        ExpectTrue("Audio Source filtered out", [](Ctx&) { return Find(InspPopup(ICON_FA_VOLUME_HIGH "  Audio Source")) == nullptr; }),
+        ExpectTrue("Rigidbody filtered out", [](Ctx&) {
+            Query q;
+            q.Pred = [](const UiItem& it) {
+                return (Contains(it.Root, "##Popup") || Contains(it.Root, "##Menu")) && Contains(Visible(it.Label), "Rigidbody");
+            };
+            return Find(q) == nullptr;
+        }),
         Shot("filtered"),
         Key(ImGuiKey_Escape), Wait(2), Key(ImGuiKey_Escape), Wait(2),
     });
@@ -262,25 +234,6 @@ void RegisterInspectorTests() {
          Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
          ExpectTrue("undo -> -3", [](Ctx& c) { return InspNear(c.W.Registry.get<TransformComponent>(ByName(c.W, "Alpha")).Position.x, -3.0f); })},
     }));
-    Add("inspector: Audio Source float (typed), checkbox and enum combo; undo each", InspCat({
-        {FreshScene(), Wait(2), SelectByName("Beta"), Wait(3), InspOpen("Audio Source"), InspUntilOpen("Audio Source"), Wait(3)},
-        InspTypeInto(ByTag("field:Audio Source/Max Distance"), "25"),
-        {ExpectTrue("Max Distance = 25", [](Ctx& c) { return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).MaxDistance == 25.0f; }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         ExpectTrue("undo -> 500", [](Ctx& c) { return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).MaxDistance == AudioSourceComponent{}.MaxDistance; }),
-         InspReveal(ByTag("field:Audio Source/Loop")),
-         Click(ByTag("field:Audio Source/Loop")), Wait(3),
-         ExpectTrue("Loop on", [](Ctx& c) { return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Loop; }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         ExpectTrue("undo -> off", [](Ctx& c) { return !c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Loop; }),
-         InspReveal(ByTag("field:Audio Source/Output")),
-         Click(ByTag("field:Audio Source/Output")), Wait(2),
-         Shot("output combo"),
-         Click(InspComboItem("Music")), Wait(3),
-         ExpectTrue("Output = Music", [](Ctx& c) { return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Output == 1; }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         ExpectTrue("undo -> SFX", [](Ctx& c) { return c.W.Registry.get<AudioSourceComponent>(ByName(c.W, "Beta")).Output == 0; })},
-    }));
     Add("inspector: Light's Volumetric Intensity (typed); undo", InspCat({
         {FreshScene(), Wait(2), SelectByName("Beta"), Wait(3), InspOpen("Light"), InspUntilOpen("Light"), Wait(3),
          ExpectTrue("defaults to 1", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).VolumetricIntensity == 1.0f; })},
@@ -291,94 +244,6 @@ void RegisterInspectorTests() {
          Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
          ExpectTrue("undo -> 1", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).VolumetricIntensity == 1.0f; })},
     }));
-    Add("inspector: Transform Controller vec3 (typed Z) and string field; undo each", InspCat({
-        {FreshScene(),
-         Do("add a Transform Controller", [](Ctx& c) {
-             X::PushUndo(c.E, c.W, "Add Transform Controller");
-             c.W.Registry.emplace<TransformControllerComponent>(ByName(c.W, "Alpha"));
-         }), Wait(2),
-         SelectByName("Alpha"), Wait(3), InspOpen("Transform Controller"), InspUntilOpen("Transform Controller"), Wait(3)},
-        InspTypeInto(ByTag("field:Transform Controller/Rotation Deg/Sec"), "90"),
-        {ExpectTrue("Rotation Deg/Sec Z = 90", [](Ctx& c) {
-             return c.W.Registry.get<TransformControllerComponent>(ByName(c.W, "Alpha")).RotationDegPerSec.z == 90.0f;
-         }),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         ExpectTrue("undo -> default", [](Ctx& c) {
-             return c.W.Registry.get<TransformControllerComponent>(ByName(c.W, "Alpha")).RotationDegPerSec.z ==
-                    TransformControllerComponent{}.RotationDegPerSec.z;
-         }),
-         // Script Path is an asset picker (a searchable dropdown of the project's .tescript files),
-         // not a text field. The project ships none, so make one in a scratch folder (deleted at
-         // the end) and wait out the picker's 4 s project-scan cache.
-         Do("make a scratch script", [](Ctx&) {
-             if (!WriteFile(std::filesystem::u8path(InspScratchDir() + "/spin.tescript"), "// editor smoke test\n"))
-                 Fail("couldn't write the scratch script");
-         }),
-         // The field's tag sits on its last item, the browse button (a native dialog: never
-         // clicked unattended); the dropdown is the item to its left on the same row.
-         InspReveal(ByTag("field:Transform Controller/Script Path")),
-         Click([] {
-             Query q;
-             q.Root = kInspector;
-             q.Pred = [](const UiItem& it) {
-                 const UiItem* browse = Find(ByTag("field:Transform Controller/Script Path"));
-                 return browse && it.Id != browse->Id && it.Rect.Max.x <= browse->Rect.Min.x &&
-                        it.Rect.Max.x > browse->Rect.Min.x - 40.0f &&
-                        it.Rect.GetCenter().y > browse->Rect.Min.y && it.Rect.GetCenter().y < browse->Rect.Max.y;
-             };
-             return q;
-         }()), Wait(3),
-         TypeText("spin"),
-         // The picker re-walks the project at most every 4 s, and only while open: an earlier
-         // scan this run may still be cached, so keep it open until the new file is listed.
-         Until("the scratch script is listed", [](Ctx&) {
-             for (const UiItem& it : g_Reg.Last) if (it.Label == "##row" && Contains(it.Root, "##Combo")) return true;
-             return false;
-         }, 360),
-         Shot("picker", {kInspector}),
-         Click([] {
-             Query q;
-             q.Exact = "##row";
-             q.Pred = [](const UiItem& it) { return Contains(it.Root, "##Combo"); };
-             return q;
-         }()), Wait(3),
-         Expect("Script Path picked", [](Ctx& c) {
-             const std::string p = c.W.Registry.get<TransformControllerComponent>(ByName(c.W, "Alpha")).ScriptPath;
-             return p.find("spin.tescript") != std::string::npos ? std::string() : "Script Path is '" + p + "'";
-         }),
-         Shot("edited", {kInspector}),
-         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-         ExpectTrue("undo -> default", [](Ctx& c) {
-             return c.W.Registry.get<TransformControllerComponent>(ByName(c.W, "Alpha")).ScriptPath ==
-                    TransformControllerComponent{}.ScriptPath;
-         }),
-         Wait(1)},
-    }), [](Ctx&) {
-        // Pass or fail: the scratch folder goes (project/editor-smoke-scratch).
-        std::error_code ec;
-        std::filesystem::remove_all(InspScratchDir(), ec);
-    });
-    // #12: Add Component gave a new Transform Controller a Script Path that doesn't exist, so the
-    // field was red (missing) from the start.
-    Add("inspector: a new Transform Controller's Script Path isn't missing", {
-        FreshScene(), Wait(2),
-        SelectByName("Alpha"), Wait(3),
-        InspReveal(ByLabel("Add Component", kInspector)),
-        Click(ByLabel("Add Component", kInspector)), Wait(3),
-        TypeText("Transform Controller"), Wait(3),
-        Click(InspPopup(ICON_FA_ARROWS_UP_DOWN_LEFT_RIGHT "  Transform Controller")), Wait(3),
-        InspOpen("Transform Controller"), InspUntilOpen("Transform Controller"),
-        InspReveal(ByTag("field:Transform Controller/Script Path")), Wait(2),
-        Shot("script path", {kInspector}),
-        Expect("Script Path is empty or names a file that exists", [](Ctx& c) {
-            const auto* tc = c.W.Registry.try_get<TransformControllerComponent>(ByName(c.W, "Alpha"));
-            if (!tc) return std::string("no Transform Controller on Alpha");
-            std::error_code ec;
-            if (tc->ScriptPath.empty() || std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(tc->ScriptPath)), ec))
-                return std::string();
-            return "'" + tc->ScriptPath + "' doesn't exist";
-        }),
-    });
     Add("inspector: Particle System int (typed) and colour (hex); undo each", InspCat({
         {FreshScene(),
          Do("add a Particle System", [](Ctx& c) {
@@ -407,19 +272,6 @@ void RegisterInspectorTests() {
                             ", past the edge at " + std::to_string((int)it->Clip.Max.x);
              }
              return std::string();
-         }),
-         // The curves header's title was cut off mid-word at the right edge of a narrow Inspector.
-         InspReveal(ParticleCurvesHeader()), Wait(2),
-         Expect("the curves header's title fits inside the Inspector", [](Ctx&) {
-             const UiItem* it = Find(ParticleCurvesHeader());
-             if (!it) return std::string("no curves header");
-             const ImGuiStyle& st = ImGui::GetStyle();
-             const std::string title(Visible(it->Label));
-             // A framed header draws its title after the arrow: font size + 3 frame paddings in.
-             const float textEnd = it->Rect.Min.x + ImGui::GetFontSize() + st.FramePadding.x * 3.0f + ImGui::CalcTextSize(title.c_str()).x;
-             const float edge = std::min(it->Rect.Max.x - st.FramePadding.x, it->Clip.Max.x);
-             return textEnd <= edge + 0.5f ? std::string()
-                 : "'" + title + "' ends at x=" + std::to_string((int)textEnd) + ", past the edge at " + std::to_string((int)edge);
          }),
          InspReveal(ByExact("Emission", kInspector)), Click(ByExact("Emission", kInspector)), Wait(3),
          Until("Max Particles shown", [](Ctx&) { return Find(ByTag("field:Particle System/Max Particles")) != nullptr; })},
@@ -507,27 +359,6 @@ void RegisterInspectorTests() {
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo restores Alpha", [](Ctx& c) { return ByName(c.W, "Alpha") != entt::null; }),
     });
-    Add("inspector: object actions: Copy All Components, Paste Components as New; undo", {
-        FreshScene(), Wait(2), SelectByName("Beta"), Wait(3),
-        Click(ObjectMenu()), Wait(2),
-        Click(InspPopup(ICON_FA_COPY "  Copy All Components")), Wait(2),
-        ExpectTrue("clipboard holds Beta's components", [](Ctx& c) { return X::Clipboard(c.E).size() >= 2; }),
-        SelectByName("Alpha"), Wait(3),
-        Click(ObjectMenu()), Wait(2),
-        Click(MenuItem("Paste Components as New")), Wait(3),
-        Expect("Alpha got the Light and the Audio Source", [](Ctx& c) {
-            const entt::entity a = ByName(c.W, "Alpha");
-            const auto* l = c.W.Registry.try_get<LightComponent>(a);
-            const auto* s = c.W.Registry.try_get<AudioSourceComponent>(a);
-            if (!l || !s) return std::string("missing a component");
-            return l->Intensity == 9.0f && s->Volume == 0.3f ? std::string() : std::string("values not copied");
-        }),
-        Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
-        ExpectTrue("undo removes both", [](Ctx& c) {
-            const entt::entity a = ByName(c.W, "Alpha");
-            return !c.W.Registry.all_of<LightComponent>(a) && !c.W.Registry.all_of<AudioSourceComponent>(a);
-        }),
-    });
 
     // ------------------------------------------------------------------ component menus
     Add("inspector: component menu Copy Component / Paste Component Values; undo", {
@@ -542,7 +373,7 @@ void RegisterInspectorTests() {
         ExpectTrue("Gamma's intensity = 9", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Gamma")).Intensity == 9.0f; }),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo -> 1", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Gamma")).Intensity == 1.0f; }),
-        ExpectTrue("Gamma shows its Light and no Audio Source", [](Ctx&) { return Find(Header("Light")) && !Find(Header("Audio Source")); }),
+        ExpectTrue("Gamma shows its Light", [](Ctx&) { return Find(Header("Light")) != nullptr; }),
     });
     Add("inspector: Transform menu Reset, Copy Component and Paste onto another object; undo", {
         FreshScene(), Wait(2), SelectByName("Alpha"), Wait(3),
@@ -567,7 +398,6 @@ void RegisterInspectorTests() {
         Click(MoreButton("Light")), Wait(2),
         Click(InspPopup(ICON_FA_ROTATE_LEFT "  Reset")), Wait(3),
         ExpectTrue("Light back to defaults", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).Intensity == LightComponent{}.Intensity; }),
-        ExpectTrue("still has its Audio Source", [](Ctx& c) { return c.W.Registry.all_of<AudioSourceComponent>(ByName(c.W, "Beta")); }),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo -> 9", [](Ctx& c) { return c.W.Registry.get<LightComponent>(ByName(c.W, "Beta")).Intensity == 9.0f; }),
     });
@@ -653,9 +483,10 @@ void RegisterInspectorTests() {
     }));
     Add("inspector: multi-selection shows only shared components (Light on Beta + Gamma)", {
         FreshScene(), Wait(2),
+        Do("a Rigidbody on Beta only", [](Ctx& c) { c.W.Registry.emplace<RigidbodyComponent>(ByName(c.W, "Beta")); }),
         Do("select Beta and Gamma", [](Ctx& c) { IX::SelectMany(c.E, {ByName(c.W, "Beta"), ByName(c.W, "Gamma")}); }), Wait(3),
         Until("a shared Light section", [](Ctx&) { return Find(Header("Light")) != nullptr; }),
-        ExpectTrue("no Audio Source (only Beta has one)", [](Ctx&) { return Find(Header("Audio Source")) == nullptr; }),
+        ExpectTrue("no Rigidbody (only Beta has one)", [](Ctx&) { return Find(Header("Rigidbody")) == nullptr; }),
         InspOpen("Light"), InspUntilOpen("Light"), WaitSeconds(0.3),
         Shot("shared light", {kInspector}),
     });

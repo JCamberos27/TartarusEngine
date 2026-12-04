@@ -39,19 +39,15 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
 // `target`, part of it, or no nearer than it. Shared by everything Interact reaches (Openable, LightSwitch).
 bool Unblocked(World& world, const glm::vec3& eye, const glm::vec3& dir, entt::entity target, float dist);
 
-// One of `files` (';'-separated audio assets) at `pos`, pitch jittered a little.
-void PlaySound(const std::string& files, const glm::vec3& pos);
-
 // One Play frame: with `interact` (the Interact button went down), the nearest openable under the crosshair within
 // kReach, and not behind a wall, opens or shuts; then every openable moves toward its target.
 void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool interact, float dt);
 
-// Opens `e`'s openable as Interact does (its open sound, the same swing). False
+// Opens `e`'s openable as Interact does (the same swing). False
 // when it isn't one, hasn't started (its first Play frame) or is open or opening already.
 bool Open(World& world, entt::entity e);
 
-// Every openable straight to open (t = 1) or shut (0), outside Play too: --smoke-shots with TARTARUS_OPEN_ALL=1 shows
-// them all open, to check each hinge.
+// Every openable straight to open (t = 1) or shut (0), outside Play too (--bake-gi opens them all).
 void SetAll(World& world, float t);
 
 // Every openable's transform and state as they are now, to put back exactly with Restore (--bake-gi poses the doors for

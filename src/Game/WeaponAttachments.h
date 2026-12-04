@@ -11,8 +11,6 @@ struct WeaponAttachment {
     entt::entity Entity = entt::null;
     entt::entity Point = entt::null;
     entt::entity Flash = entt::null;
-    std::string FiringSounds;
-    std::string FiringSoundProfile;
     float FlashScale = 1.0f;
     bool DefaultOptic = false;
     std::vector<std::string> HideNodes;  // the gun's bones hidden while this is on (Hide Weapon Nodes)

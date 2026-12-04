@@ -5,7 +5,7 @@ struct FxSprite {
     vec4 Color;    // rgb linear, a opacity
     vec4 Params;   // x erosion, y softness, z aspect (w / h), w cell blend
     ivec4 Tex;     // x colour layer (-1 procedural), y normal layer (-1 none), z cell a, w cell b
-    ivec4 Info;    // x cols, y rows, z mode (0 blood, 1 lit, 2 additive), w entry flags
+    ivec4 Info;    // x cols, y rows, z mode (1 lit, 2 additive; FxSprites::Shade), w entry flags
     vec4 Extra;    // x smoothness, y seed
 };
 layout(std430, binding = 10) readonly buffer FxSprites { FxSprite uSprites[]; };

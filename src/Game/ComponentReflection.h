@@ -19,8 +19,8 @@ class World;
 // The per-frame behaviour still lives in a system (in TartarusGame.dll) — reflection describes
 // the DATA, not the logic.
 //
-// v1 field types were deliberately just the four the first real component needed; String is the
-// second addition (TransformControllerComponent's ScriptPath). Add more (Int-as-enum, asset
+// v1 field types were deliberately just the four the first real component needed; String was the
+// second addition. Add more (Int-as-enum, asset
 // refs, entity refs) when a component actually wants them; the generic serializer + Inspector
 // switch on this enum in one place each.
 
@@ -42,7 +42,7 @@ enum class ReflectFieldType {
 };
 
 // Which AssetLibrary list an AssetRef field draws from / registers into.
-enum class ReflectAssetKind { Sound, Model, Texture, Material, Script, Decal };
+enum class ReflectAssetKind { Model, Texture, Material, Decal };
 
 struct ReflectField {
     const char* Name = "";          // Inspector label
@@ -71,7 +71,7 @@ struct ReflectField {
     int EnumCount = 0;                 // number of labels in EnumLabels
 
     // --- AssetRef (ReflectFieldType::AssetRef) -----------------------------------------
-    ReflectAssetKind AssetKind = ReflectAssetKind::Sound;
+    ReflectAssetKind AssetKind = ReflectAssetKind::Model;
 
     // --- Conditional visibility (Inspector only; the field is always serialized) -----------
     // Shown only when the sibling field named VisibleIfField (an Int or Enum field of the same
@@ -115,7 +115,7 @@ struct ReflectField {
     // string (older scenes, or a value that isn't a file, e.g. an own clip name) still loads.
     bool AssetPath = false;
 
-    // --- vInspector attributes (Editor Enhancers Phase 3b) ---------------------------------
+    // --- vInspector attributes ---------------------------------
     // Appended last so every positional brace-init above keeps compiling. Set them at the
     // registration site directly or through the fluent builder in ReflectAttributes.h. The
     // Inspector resolves them through EvaluateFieldState (ReflectAttributes.h).
@@ -221,9 +221,7 @@ struct ReflectComponent {
     const char* Icon = "";          // ICON_FA_* string
     const char* Tooltip = nullptr;  // section / menu tooltip
     // Add Component menu grouping — matches the hand-coded menu's SeparatorText headings
-    // ("Rendering", "Physics", "Audio", "Scripts"). Defaults to "Scripts": the first three
-    // reflected components (Spin, Transform Controller, Animator) are all script-like behaviours,
-    // and a non-script component (Camera) sets this explicitly.
+    // ("Rendering", "Physics", "Scripts"). Defaults to "Scripts"; other components set it explicitly.
     const char* Category = "Scripts";
     std::vector<ReflectField> Fields;
 

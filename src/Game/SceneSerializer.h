@@ -106,8 +106,7 @@ namespace SceneSerializer {
 
     // ADDS the fragment's entities to `world` without clearing it (unlike LoadFromString, which
     // replaces the whole scene), appending every newly created entity to outCreated. Used for
-    // paste and for stamping out a prefab instance. Joints whose ConnectedOrder points at another
-    // entity inside the same fragment are repointed at that entity's copy (#119).
+    // paste and for stamping out a prefab instance.
     // outSourceOrder (optional): each fragment entity's saved OrderComponent value -> its new
     // copy, so a caller can map a copy back to the entity it was made from.
     bool AppendEntitiesFromString(World& world, AssetLibrary& assets, const std::string& data,
@@ -132,8 +131,7 @@ namespace SceneSerializer {
     bool IsPrefabFieldOverridden(const World& world, entt::entity entity,
                                  const char* component, const char* field);
     // Set (component, field) on `entity` back to its .prefab value. No-op if not overridden.
-    void RevertPrefabField(World& world, AssetLibrary& assets, entt::entity entity,
-                           const char* component, const char* field);
+    void RevertPrefabField(World& world, entt::entity entity, const char* component, const char* field);
     // Write (component, field)'s current value on `entity` INTO its .prefab file, so the field
     // is no longer an override on this instance and every other instance picks up the new value
     // on its next load. Mutates the .prefab on disk (dump(2)); not undoable, like SavePrefab.
@@ -163,8 +161,7 @@ namespace SceneSerializer {
     // Writes a preset produced by ComponentToPresetJson onto `entity`, adding the component if
     // it is missing. Returns false if the JSON is malformed or names an unknown component.
     // The caller owns undo: push before calling.
-    bool ApplyComponentPresetJson(World& world, AssetLibrary& assets, entt::entity entity,
-                                  const std::string& presetJson);
+    bool ApplyComponentPresetJson(World& world, entt::entity entity, const std::string& presetJson);
 
     // The component name a preset file targets, or "" if it is not a readable preset. Lets the
     // UI offer only the presets that fit the component being edited.

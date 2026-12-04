@@ -49,7 +49,6 @@ public:
     void Stop();
     void Update(const RecoilAnimData&,bool aiming,float dt,std::mt19937&);
     void UpdateDeltaInput(glm::vec2 input) { m_DeltaInput=input; }
-    bool IsFiring() const { return m_IsFiring; }
     bool IsPlaying() const { return m_IsPlaying; }
     bool IsLooping() const { return m_IsLooping; }
     glm::vec3 OutLoc{0};

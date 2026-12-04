@@ -59,17 +59,8 @@ void main() {
     CloudAmbientColors(ambTop, ambBottom);
     CloudResult c = MarchClouds(ro, rd, uSteps, uLightSteps, jitter, true, uPixelAngle, ambTop, ambBottom);
 
-    // Cirrus sits above the main layer (or below it, seen from an aircraft above).
-    vec4 cirrus = CirrusLayer(ro, rd, uCloudLightIllum.rgb, ambTop, uPixelAngle);
-    vec3 radiance;
-    float T;
-    bool cirrusBehind = length(ro) < uAtmRadii.x + uCloudMisc.z;
-    if (cirrusBehind) {
-        radiance = c.radiance + c.transmittance * cirrus.rgb;
-    } else {
-        radiance = cirrus.rgb + cirrus.a * c.radiance;
-    }
-    T = c.transmittance * cirrus.a;
+    vec3 radiance = c.radiance;
+    float T = c.transmittance;
 
     // Aerial perspective on the clouds themselves: distant ones fade into the sky's own colour,
     // which is what sells their distance near the horizon.

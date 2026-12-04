@@ -93,5 +93,5 @@ private:
     bool m_HaveList = false;
     int m_DrawCalls = 0;
     // The instance upload ring (persistently mapped, reused by frame age - never re-specified: a driver drain).
-    MappedRing m_Ring{4ull << 20, "ImpostorRenderer instance ring"}; // ~0.17 MB a frame in the Forest (the view and the sun)
+    MappedRing m_Ring{4ull << 20}; // ~0.17 MB a frame in the Forest (the view and the sun)
 };

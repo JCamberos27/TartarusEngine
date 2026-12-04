@@ -1,6 +1,5 @@
 #include "WeaponPrefab.h"
 #include "WeaponAttachments.h"
-#include "ProjectComponentMigration.h"
 #include "ComponentJson.h"
 #include "Core/Paths.h"
 #include "LiveReload.h"
@@ -59,16 +58,12 @@ CachedPrefab& PrefabEntry(const std::string& prefab) {
     return c;
 }
 // The prefab's JSON, parsed once per version (null when it can't be opened; a parse error throws, as before).
-// A prefab saved while weapons were C# scripts reads as the native components it holds now.
 std::shared_ptr<const nlohmann::json> PrefabJson(const std::string& prefab) {
     CachedPrefab& c = PrefabEntry(prefab);
     if (!c.Json) {
         std::ifstream file(std::filesystem::u8path(ProjectPaths::Resolve(prefab)));
         if (!file) return nullptr;
-        auto json = nlohmann::json::parse(file);
-        for (const char* collection : {"empties", "models", "boxes"})
-            if (json.contains(collection)) for (auto& node : json.at(collection)) ConvertScriptDefinitions(node);
-        c.Json = std::make_shared<const nlohmann::json>(std::move(json));
+        c.Json = std::make_shared<const nlohmann::json>(nlohmann::json::parse(file));
     }
     return c.Json;
 }
@@ -197,8 +192,6 @@ void WeaponAttachments::Load(World& world, entt::entity root, std::array<int, 3>
     for (auto e : ordered) {
         if (const auto* m = world.Registry.try_get<MuzzleAttachmentComponent>(e); m && m->Enabled) {
             auto* a = add(e, 0, m->MuzzleTransform, m->MuzzleFlash, m->HideWeaponNodes);
-            a->FiringSounds = m->FiringSounds;
-            a->FiringSoundProfile = m->FiringSoundProfile;
             a->FlashScale = std::clamp(m->FlashScale, 0.0f, 1.0f);
         }
         if (const auto* g = world.Registry.try_get<GripAttachmentComponent>(e); g && g->Enabled) add(e, 1, "", "", g->HideWeaponNodes);
@@ -337,17 +330,6 @@ bool ResolveWeaponGameplay(const std::string& prefab,FirstPersonWeaponGameplay& 
         const nlohmann::json* block=WeaponBlock(*jsonPtr);
         if(!block){error="Prefab has no Weapon Definition";return false;}
         WeaponDefinitionComponent weapon;
-        // Old prefabs take their stats from their old animation descriptor's gameplay block; the prefab's own values win.
-        if(!block->contains("Magazine")) {
-            ReadComponentJson("Weapon Definition",*block,&weapon);
-            std::ifstream descriptor(std::filesystem::u8path(ProjectPaths::Resolve(weapon.AnimationSet)));
-            if(descriptor) {
-                const auto legacy=nlohmann::json::parse(descriptor);
-                if(!ImportLegacyWeaponGameplay(legacy.value("gameplay",nlohmann::json::object()),weapon.Gameplay,error)) {
-                    error="Legacy weapon stats could not migrate: "+error;return false;
-                }
-            }
-        }
         ReadComponentJson("Weapon Definition",*block,&weapon);
         if(!NormalizeWeaponGameplay(weapon.Gameplay,error))return false;
         gameplay=weapon.Gameplay;

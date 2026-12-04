@@ -46,27 +46,6 @@
     "assets/Animations/Mocap/RootMotion/React_Bump",
     "assets/Animations/Mocap/RootMotion/Ready",
     "assets/Animations/Mocap/RootMotion/Wave",
-    "assets/Audio",
-    "assets/Audio/Ambience",
-    "assets/Audio/Body",
-    "assets/Audio/Casings",
-    "assets/Audio/Casings/rifle",
-    "assets/Audio/Casings/shell",
-    "assets/Audio/Foley",
-    "assets/Audio/Foley/move",
-    "assets/Audio/Foley/step_carpet",
-    "assets/Audio/Foley/step_concrete",
-    "assets/Audio/Foley/step_glass",
-    "assets/Audio/Foley/step_metal",
-    "assets/Audio/Foley/step_water",
-    "assets/Audio/Foley/step_wood",
-    "assets/Audio/Foley/weapon",
-    "assets/Audio/Impacts",
-    "assets/Audio/IR",
-    "assets/Audio/UI",
-    "assets/Audio/Weapons",
-    "assets/Audio/Weapons/AKS74U",
-    "assets/Audio/Weapons/Remington870",
     "assets/Characters/Quantum/FirstPerson",
     "assets/Characters/Quantum/Materials",
     "assets/Characters/Quantum/Materials/Characters",
@@ -220,9 +199,7 @@
     "assets/Weapons/Revolver38/Textures",
     "assets/Weapons/Revolver38/Weapon",
     "scripts",
-    "assets/Architecture",
-    "assets/Architecture/Building",
-    "assets/Architecture/Building/Textures",
+    "assets/Architecture",
     "assets/Architecture/Doors",
     "assets/Architecture/Doors/Textures",
     "assets/Characters/Quantum/Textures/Clothing/Accessories",
@@ -334,7 +311,6 @@
     "assets/Characters/Quantum/Textures/Hair/F_Headband_Haircut_Braids",
     "assets/Characters/Quantum/Textures/Hair/Hair_Short",
     "assets/Characters/Quantum/Textures/Hair/Haircut_Braids",
-    "assets/Effects/Blood",
     "assets/Furniture",
     "assets/Furniture/Bathroom",
     "assets/Furniture/Bathroom/Textures",
@@ -368,36 +344,10 @@
     "assets/Props/Money",
     "assets/Props/Money/Textures"
   ],
-  "audio": {
-    "busVolumes": [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
-    ],
-    "masterVolume": 1.0
-  },
-  "build": {
-    "developmentBuild": false,
-    "fullscreen": true,
-    "height": 720,
-    "iconPath": "",
-    "outputDir": "",
-    "productName": "My Game",
-    "sceneGuids": [],
-    "scenes": [],
-    "splashPath": "",
-    "vsync": true,
-    "width": 1280
-  },
   "input": [
     {
       "altNegative": 263,
       "altPositive": 262,
-      "gamepadAxis": 0,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Horizontal",
       "negative": 65,
       "positive": 68
@@ -405,9 +355,6 @@
     {
       "altNegative": 264,
       "altPositive": 265,
-      "gamepadAxis": 1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": true,
       "name": "Vertical",
       "negative": 83,
       "positive": 87
@@ -415,9 +362,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": 0,
-      "invertGamepadAxis": false,
       "name": "Jump",
       "negative": -1,
       "positive": 32
@@ -425,9 +369,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": 9,
-      "invertGamepadAxis": false,
       "name": "Sprint",
       "negative": -1,
       "positive": 340
@@ -435,9 +376,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": 8,
-      "invertGamepadAxis": false,
       "name": "Crouch",
       "negative": -1,
       "positive": 341
@@ -445,9 +383,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": 5,
-      "invertGamepadAxis": false,
       "name": "Fire1",
       "negative": -1,
       "positive": 1000
@@ -455,9 +390,6 @@
     {
       "altNegative": -1,
       "altPositive": 342,
-      "gamepadAxis": -1,
-      "gamepadButton": 4,
-      "invertGamepadAxis": false,
       "name": "Fire2",
       "negative": -1,
       "positive": 1001
@@ -465,9 +397,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": 2,
-      "invertGamepadAxis": false,
       "name": "Interact",
       "negative": -1,
       "positive": 69
@@ -475,9 +404,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": 7,
-      "invertGamepadAxis": false,
       "name": "Cancel",
       "negative": -1,
       "positive": 256
@@ -485,9 +411,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Reload",
       "negative": -1,
       "positive": 82
@@ -495,9 +418,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Inspect",
       "negative": -1,
       "positive": 73
@@ -505,9 +425,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Melee",
       "negative": -1,
       "positive": 81
@@ -515,9 +432,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Holster",
       "negative": -1,
       "positive": 72
@@ -525,9 +439,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Weapon1",
       "negative": -1,
       "positive": 49
@@ -535,9 +446,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Weapon2",
       "negative": -1,
       "positive": 50
@@ -545,9 +453,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Weapon3",
       "negative": -1,
       "positive": 51
@@ -555,9 +460,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "FireMode",
       "negative": -1,
       "positive": 66
@@ -565,9 +467,6 @@
     {
       "altNegative": -1,
       "altPositive": -1,
-      "gamepadAxis": -1,
-      "gamepadButton": -1,
-      "invertGamepadAxis": false,
       "name": "Flashlight",
       "negative": -1,
       "positive": 70

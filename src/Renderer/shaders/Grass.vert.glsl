@@ -15,18 +15,12 @@ uniform mat4  uProj;
 uniform int   uInstanceBase;
 uniform int   uSegments;
 #include "WindCommon.glsl" // the scene wind, shared with plants and trees
-// TAA motion vectors, as ModelVertex.glsl
-uniform int  uTaaVelocity;
-uniform mat4 uPrevViewProj;
-uniform vec2 uTaaJitter;
 
 out vec3 vWorldPos;
 out vec3 vNormal;
 out float vT;              // 0 at the root, 1 at the tip
 flat out vec4 vBlade;      // rand, dry, area, tuft hue
 out float vSide;           // -1 the blade's left edge, +1 its right
-out vec4 vCurClip;
-out vec4 vPrevClip;
 invariant gl_Position;
 
 vec3 BladePoint(GrassBlade b, float t, float side, float time, out vec3 tangent, out vec3 right) {
@@ -73,14 +67,4 @@ void main() {
     vBlade = b.C;
     vSide = side * 2.0 - 1.0;
     gl_Position = uProj * (uView * vec4(world, 1.0));
-    if (uTaaVelocity == 1) {
-        vCurClip = gl_Position;
-        vCurClip.xy -= uTaaJitter * gl_Position.w;
-        vec3 Tp, Rp;
-        vec3 prev = BladePoint(b, t, side, uPrevWindTime, Tp, Rp);
-        vPrevClip = uPrevViewProj * vec4(prev, 1.0);
-    } else {
-        vCurClip = vec4(0.0, 0.0, 0.0, 1.0);
-        vPrevClip = vec4(0.0, 0.0, 0.0, 1.0);
-    }
 }

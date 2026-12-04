@@ -57,9 +57,7 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_SOURCE_DIR}/extern/glloader/*.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
-  ${CMAKE_SOURCE_DIR}/extern/miniaudio_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/ImViewGuizmo_impl.cpp
-  ${CMAKE_SOURCE_DIR}/extern/ImGuiColorTextEdit/TextEditor.cpp
 )
 
 # The cooked model cache (src/Renderer/ModelCache.h, project/Library/Models) keys every entry on the code that decides
@@ -92,7 +90,6 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/src/Renderer/ModelCache.cpp PROP
 # the unit tests) and TartarusGame compiles another, so editing them hot-reloads.
 set(TARTARUS_GAME_MODULE_ONLY_SOURCES
   ${CMAKE_SOURCE_DIR}/src/Game/GameModule.cpp
-  ${CMAKE_SOURCE_DIR}/src/Game/TransformControllerSystem.cpp
   ${CMAKE_SOURCE_DIR}/src/Game/LightFlickerSystem.cpp
 )
 set(TARTARUS_GAME_SHARED_SOURCES
@@ -111,7 +108,7 @@ set(TARTARUS_EDITOR_MODULE_SOURCES
 list(REMOVE_ITEM ENGINE_SOURCES ${TARTARUS_GAME_MODULE_ONLY_SOURCES} ${TARTARUS_EDITOR_MODULE_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/Editor/ImGuiTestHooks.cpp) # built with ImGui itself (tartarus_imgui_core)
 
-# The Script IDE asks for a module rebuild when it saves one of these (GameModuleBuild.cpp reads
+# Rebuild & Restart rebuilds the modules from these sources (GameModuleBuild.cpp reads
 # this list), so the list lives here once instead of being copied into the editor.
 set(_tartarus_module_manifest "")
 foreach(_src IN LISTS TARTARUS_GAME_MODULE_ONLY_SOURCES TARTARUS_GAME_SHARED_SOURCES TARTARUS_EDITOR_MODULE_SOURCES)
@@ -164,7 +161,6 @@ set(IMGUI_SOURCES
   ${IMGUI_GLFW_BACKEND}
   ${IMGUI_GL3_BACKEND}
   ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp
-  ${imanim_SOURCE_DIR}/im_anim.cpp
 )
 set(MESHOPT_SOURCES
   ${meshoptimizer_SOURCE_DIR}/src/allocator.cpp
@@ -240,7 +236,7 @@ add_dependencies(TartarusEngine TartarusGame TartarusEditor)
 target_compile_definitions(TartarusEngine PRIVATE
   TARTARUS_GAME_MODULE_FILENAME="$<TARGET_FILE_NAME:TartarusGame>"
   TARTARUS_EDITOR_MODULE_FILENAME="$<TARGET_FILE_NAME:TartarusEditor>"
-  # The Script IDE rebuilds the reloadable modules in place (GameModuleBuild.cpp). A packaged
+  # Rebuild & Restart rebuilds the reloadable modules in place (GameModuleBuild.cpp). A packaged
   # player has no source tree here and simply reports the rebuild as unavailable.
   TARTARUS_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   TARTARUS_BINARY_DIR="${CMAKE_BINARY_DIR}"
@@ -272,16 +268,13 @@ target_include_directories(TartarusEngine PRIVATE
   ${CMAKE_SOURCE_DIR}/src/Renderer
   ${CMAKE_SOURCE_DIR}/src/Game
   ${CMAKE_SOURCE_DIR}/src/Physics
-  ${CMAKE_SOURCE_DIR}/src/Audio
   ${CMAKE_SOURCE_DIR}/src/Editor
   ${CMAKE_SOURCE_DIR}/src/Assets
-  ${CMAKE_SOURCE_DIR}/src/Graffiti # the Graffiti Designer's model, paint program and compositor
   ${CMAKE_SOURCE_DIR}/extern/glloader
   ${CMAKE_SOURCE_DIR}/extern
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
   ${imguizmo_SOURCE_DIR}/src
-  ${imanim_SOURCE_DIR}
   ${meshoptimizer_SOURCE_DIR}/src
 )
 
@@ -317,7 +310,7 @@ target_compile_options(TartarusEngine PRIVATE
 tartarus_enable_release_debug_info(TartarusEngine)
 
 # Vendored sources compiled directly into this target (ImGui, ImGuizmo, ImViewGuizmo, stb_image,
-# miniaudio) are third-party code we don't own and aren't the "fallout" #180 means to fix — dial
+# meshoptimizer) are third-party code we don't own and aren't the "fallout" #180 means to fix — dial
 # them back to the default warning level rather than flooding the build with warnings in code we
 # can't reasonably change.
 set(TARTARUS_VENDORED_SOURCES
@@ -325,7 +318,6 @@ set(TARTARUS_VENDORED_SOURCES
   ${MESHOPT_SOURCES}
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
-  ${CMAKE_SOURCE_DIR}/extern/miniaudio_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/ImViewGuizmo_impl.cpp
 )
 set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
@@ -334,10 +326,9 @@ set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
 
 # --- TartarusCore.dll (the engine core as its own module, a step toward hot reload) ---------
 # The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: Core, Renderer,
-# Physics, Audio, Assets, Graffiti, the scene data model they use (World, WorldLod, SkySettings,
+# Physics, Assets, the scene data model they use (World, WorldLod, SkySettings,
 # TimeOfDay, RootMotion, PostProcessVolume, TerrainSystem), and the vendored code (glloader, stb,
-# miniaudio, meshoptimizer, ImGui with its backends, ImGuizmo, im_anim, the code
-# editor). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
+# meshoptimizer, ImGui with its backends, ImGuizmo). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
 # (GetContext), so the exe's inline calls and a core copy of the rest would each see their own. That leaves one copy of every global those layers share (ImGui's context, the
 # GL function pointers, the material wind) and is the base a reloadable gameplay/editor DLL sits on.
 #
@@ -348,18 +339,17 @@ if(TARTARUS_CORE_DLL)
   get_target_property(_exe_sources TartarusEngine SOURCES)
   set(_core_sources "")
   foreach(_s IN LISTS _exe_sources)
-    if(_s MATCHES "/src/(Core|Renderer|Physics|Audio|Assets|Graffiti)/"
+    if(_s MATCHES "/src/(Core|Renderer|Physics|Assets)/"
        OR _s MATCHES "/src/Game/(World|WorldLod|SkySettings|TimeOfDay|RootMotion|PostProcessVolume|TerrainSystem)[.]cpp$"
        OR _s MATCHES "/extern/glloader/"
-       OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
-       OR _s MATCHES "/extern/ImGuiColorTextEdit/"
+       OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl)[.]cpp$"
        OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$") # the GL reads of the patched ImGui backend
       list(APPEND _core_sources ${_s})
     endif()
   endforeach()
   # Renderer files that call into the editor/gameplay layer (outline/hover filters, the GI light
-  # switches, weapon audio debug lines). Nothing in the core calls them, so they stay in the exe.
-  list(FILTER _core_sources EXCLUDE REGEX "/src/Renderer/(ViewPipeline|GIBaker|ColliderGizmo)[.]cpp$")
+  # switches). Nothing in the core calls them, so they stay in the exe.
+  list(FILTER _core_sources EXCLUDE REGEX "/src/Renderer/(ViewPipeline|GIBaker)[.]cpp$")
   list(APPEND _core_sources ${IMGUI_SOURCES} ${MESHOPT_SOURCES})
   list(REMOVE_ITEM _exe_sources ${_core_sources} "$<TARGET_OBJECTS:tartarus_imgui_core>")
   set_property(TARGET TartarusEngine PROPERTY SOURCES ${_exe_sources})
@@ -409,17 +399,13 @@ endif()
 # Each entry: "<source, relative to the repo>|<destination folder>[|<new file name>]". A source
 # folder copies its contents.
 #   - fonts: Font Awesome Free (icons), Inter (UI text, #48), JetBrains Mono (Console, numbers); SIL OFL 1.1
-#   - editor_sounds: EditorSound's UI sounds (CC BY-SA adaptations, see resources/EditorSounds/LICENSE.md)
 #   - shaders: read by ShaderLibrary from assets/shaders
-#   - licenses: the vendored code editor's MIT attribution
 #   - test-scenes: engine-owned smoke scenes for --smoke-test (audit TEST-101), independent of project/
 set(TARTARUS_STAGED_ASSETS
   "extern/fonts/fa-solid-900.ttf|assets/fonts"
   "extern/fonts/InterVariable.ttf|assets/fonts"
   "extern/fonts/JetBrainsMono-Regular.ttf|assets/fonts"
-  "resources/EditorSounds|assets/editor_sounds"
   "src/Renderer/shaders|assets/shaders"
-  "extern/ImGuiColorTextEdit/LICENSE|assets/licenses|ImGuiColorTextEdit.txt"
   "tests/smoke-scenes|assets/test-scenes"
 )
 # One staged entry: its source (relative to the repo), destination folder and file name (the source's own unless
@@ -515,8 +501,7 @@ endforeach()
 # that someone later forgets to extend merely omits a folder from the sample. Wrong in the safe
 # direction.
 #
-# Library/ and screenshots/ are per-user output, not content. .shutter.wav is the exception -
-# the Screenshots folder's own sound, which is tracked and has to come along.
+# Library/ and screenshots/ are per-user output, not content.
 #
 # The allowed folders also hold third-party files a developer fetched from the shared Drive
 # (project/external_assets.csv lists them): the recorded sounds under assets/Audio/<category>/,
@@ -536,11 +521,6 @@ foreach(_projdir scenes assets/Audio assets/Environments assets/Props assets/Mat
             REGEX "/assets/Props/.*\\.(png|fbx)$" EXCLUDE)
   endif()
 endforeach()
-install(FILES
-  "${CMAKE_SOURCE_DIR}/project/screenshots/.shutter.wav"
-  "${CMAKE_SOURCE_DIR}/project/screenshots/.shutter.wav.meta"
-  DESTINATION "project/screenshots"
-)
 
 # Licences and the first-run notes (which explain the two asset sets the ZIP cannot carry).
 configure_file(

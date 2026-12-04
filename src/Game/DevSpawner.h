@@ -8,7 +8,7 @@ class World;
 class AssetLibrary;
 class FirstPersonPresentation;
 
-// F11 / F12 in Play (FKeyRow.h): F11 an item at the crosshair, facing the player; Shift picks the next variant without
+// F11 / F12 in Play: F11 an item at the crosshair, facing the player; Shift picks the next variant without
 // spawning. F12 takes away everything it made. The items are real things on the floor: a Volkov ammo box the player picks up with Interact (E), which refills the guns of its caliber,
 // or a Christmas present to knock about.
 class DevSpawner {

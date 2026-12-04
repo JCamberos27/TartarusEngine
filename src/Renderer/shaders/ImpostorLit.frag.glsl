@@ -1,9 +1,8 @@
 #version 460 core
 // Octahedral impostors, lit (ImpostorRenderer.h): the blended frames' albedo, normal and mask lit as ModelFragment.glsl
 // lights a foliage surface - the sun with its shadow and leaf transmission, the clustered lamps, the sky's ambient and
-// reflections with SSAO, then the fog. Drawn GL_EQUAL over the pre-pass's depth (ImpostorSurface.glsl's offset).
+// reflections with SSAO, then the volumetric fog. Drawn GL_EQUAL over the pre-pass's depth (ImpostorSurface.glsl's offset).
 layout(location = 0) out vec4 FragColor;
-layout(location = 1) out vec2 oVelocity;
 vec3 vWorldPos = vec3(0.0); // ModelShading.glsl reads it: the surface ImpostorResolve finds (initialised: Mesa warns otherwise)
 #include "ModelShading.glsl"
 #define IMPOSTOR_HAS_VIEW
@@ -14,9 +13,6 @@ vec3 vWorldPos = vec3(0.0); // ModelShading.glsl reads it: the surface ImpostorR
 layout(binding = 3) uniform sampler2DMS uImpViewDepth;
 layout(binding = 37) uniform sampler2D uImpViewDepth1; // the same at one sample (uImpDepthSamples -1)
 uniform int uImpDepthSamples;
-uniform mat4 uPrevViewProj; // TAA (ModelVertex.glsl's): last frame's, unjittered
-uniform vec2 uTaaJitter;
-const float kVelocityUnknown = 4.0;
 
 void main() {
     ImpostorFrag f;
@@ -44,14 +40,6 @@ void main() {
     // A blended normal can lean away from the viewer: bent back to the view's horizon, as a two-sided leaf's is.
     float nv = dot(N, V);
     if (nv < 0.02) N = normalize(N + V * (0.02 - nv));
-
-    oVelocity = vec2(0.0);
-    if (uTaaVelocity == 1) {
-        vec4 cur = uProj * (uView * vec4(vWorldPos, 1.0));
-        cur.xy -= uTaaJitter * cur.w;
-        vec4 prev = uPrevViewProj * vec4(vWorldPos, 1.0);
-        oVelocity = cur.w > 1e-5 && prev.w > 1e-5 ? (cur.xy / cur.w - prev.xy / prev.w) * 0.5 : vec2(kVelocityUnknown);
-    }
 
 #ifndef _ENGINE_NO_DEBUG_VIEW
     if (uDebugView == 4) albedo = vec3(0.75);
@@ -112,7 +100,6 @@ void main() {
         ambient = vec3(0.03) * albedo * ao;
     }
     vec3 color = ambient * ssaoFactor + Lo;
-    color = ApplyFog(color);
     color = ApplyAerialPerspective(color);
     color = ApplyVolumetricFog(color);
     if (uApplyTonemap == 1) {

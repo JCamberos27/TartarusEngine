@@ -1,5 +1,4 @@
 #include "MotionRebake.h"
-#include "EditorSound.h"
 #include "FirstPersonBodyMotion.h"
 #include "Log.h"
 #include "Core/Paths.h"
@@ -101,7 +100,6 @@ bool Start(const std::string& config) {
     g_Running = true;
     Log::Info("Rebaking the motion matching database (" + ProjectPaths::Relativize(config) +
               "); a body in Play switches to it when the bake finishes.");
-    EditorSound::Play(EditorSound::Event::BuildStart);
     g_Worker = std::thread(Run, config);
     return true;
 }
@@ -151,7 +149,6 @@ void Poll() {
             std::lock_guard<std::mutex> lock(g_Mutex);
             output = g_Output; config = g_Config; log = g_Log; ok = g_Succeeded;
         }
-        EditorSound::Play(ok ? EditorSound::Event::BuildSuccess : EditorSound::Event::BuildFail);
         if (ok) {
             SharedMotionDatabase::Invalidate(output);
             g_LastOutput = output;

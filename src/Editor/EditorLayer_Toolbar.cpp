@@ -3,7 +3,6 @@
 // History panels. Split out of EditorLayer.cpp for build time (#179).
 
 #include "EditorLayer.h"
-#include "EditorSound.h"
 #include "Shortcuts.h"
 #include "GameModuleBuild.h"
 #include "EditorPanels.h"
@@ -16,7 +15,6 @@
 #include "Model.h"
 #include "Texture.h"
 #include "Material.h"
-#include "AudioEngine.h"
 #include "OsShell.h"
 #include "SceneSerializer.h"
 #include "AABB.h"
@@ -25,10 +23,6 @@
 #include "EditorUIHelpers.h"
 #include "EditorUIPrimitives.h"
 #include "EditorTheme.h"
-#include "Glass/GlassMotion.h"        // the Play/Stop morph
-#include "Glass/GlassMotionHooks.h"   // DrawTransportGlyph
-#include "Glass/GlassFeedbackMotion.h" // the save check, the busy shimmer
-#include "Glass/GlassTokens.h"
 #include "PhysicsWorld.h"             // #185 — PDD_* debug-draw channel flags
 #include "EditorModuleAPI.h"          // EditorConsoleState — the Console panel lives in the module now
 #include "HotReloadEditorModule.h"    // EditorModuleHost::ConsoleState()
@@ -78,62 +72,6 @@ std::string KeyHint(const char* id) {
 }
 #define KEY_HINT(id) (KeyHint(id).c_str())
 
-// A run of action-bar buttons that folds away when it doesn't apply (Play mode) and comes back
-// after: its width and alpha ease together (Glass ToolbarFold), so the bar around it narrows and
-// re-centres instead of jumping. Draw-only clipping: the items keep their natural layout inside a
-// group, the part folded away is clipped (and so not clickable), and the layout advances only by
-// the visible width. At rest (fully shown or fully gone) it holds no motion entry.
-class ToolbarFoldRun {
-public:
-    // `shown` now; `wasShown` is last frame's, updated here.
-    ToolbarFoldRun(const char* strId, bool shown, bool& wasShown) {
-        const ImGuiID id = ImGui::GetID(strId);
-        Glass::ImAnimContext& m = Glass::Motion();
-        m_T = m.CategoryOn(Glass::MotionCategory::ThemeTweens)
-                  ? m.AnimateToggle(id, shown, wasShown, Glass::ToolbarFold, Glass::ToolbarFold)
-                  : (shown ? 1.0f : 0.0f);
-        wasShown = shown;
-        if (m_T <= 0.0f) return;
-        m_Ease = m_T >= 1.0f ? 1.0f : Glass::EaseProgress(Glass::ToolbarFold, m_T);
-        m_WidthKey = id ^ 0x464F4C44u; // "FOLD": its natural width last frame (window storage)
-        ImGuiWindow* w = ImGui::GetCurrentWindow();
-        m_Start = ImGui::GetCursorScreenPos();
-        m_SavedMax = w->DC.CursorMaxPos;
-        m_SavedIdeal = w->DC.IdealMaxPos;
-        if (m_Ease < 1.0f) {
-            const float natural = ImGui::GetStateStorage()->GetFloat(m_WidthKey, 0.0f);
-            ImGui::PushClipRect(ImVec2(m_Start.x, w->ClipRect.Min.y), ImVec2(m_Start.x + natural * m_Ease, w->ClipRect.Max.y), true);
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * m_Ease);
-            m_Clipped = true;
-        }
-        ImGui::BeginGroup();
-    }
-    ~ToolbarFoldRun() {
-        if (m_T <= 0.0f) return;
-        ImGui::EndGroup();
-        const float natural = ImGui::GetItemRectSize().x;
-        ImGui::GetStateStorage()->SetFloat(m_WidthKey, natural);
-        if (!m_Clipped) return;
-        ImGui::PopStyleVar();
-        ImGui::PopClipRect();
-        // Advance the layout (and the auto-resizing bar) by the visible width only.
-        ImGuiWindow* w = ImGui::GetCurrentWindow();
-        const float right = m_Start.x + natural * m_Ease;
-        w->DC.CursorPosPrevLine.x = right;
-        w->DC.CursorMaxPos.x = ImMax(m_SavedMax.x, right);
-        w->DC.IdealMaxPos.x = ImMax(m_SavedIdeal.x, right);
-    }
-    ToolbarFoldRun(const ToolbarFoldRun&) = delete;
-    ToolbarFoldRun& operator=(const ToolbarFoldRun&) = delete;
-    bool Visible() const { return m_T > 0.0f; }
-    bool Settled() const { return m_T >= 1.0f; }
-private:
-    float   m_T = 0.0f, m_Ease = 1.0f;
-    ImGuiID m_WidthKey = 0;
-    ImVec2  m_Start, m_SavedMax, m_SavedIdeal;
-    bool    m_Clipped = false;
-};
-
 } // namespace
 
 
@@ -151,56 +89,29 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
     // buttons the same way EditorUIPrimitives::ActionButton does.
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
-    // Play and Stop are one button whose glyph morphs, triangle into square (Glass category 7),
-    // while its colour crosses from the green Play to the red Stop in OKLAB (the traffic lights'
-    // green and red, EditorTheme::Signal*). Play is the one
+    // Play and Stop are one button: green Play, red Stop (the traffic lights' green and red,
+    // EditorTheme::Signal*). Play is the one
     // control every other toolbar button treatment defers to — Unity's own Play button is the
     // single green accent in an otherwise monochrome toolbar, so it reads as "the important one".
     {
-        static bool s_WasPlaying = playing;
-        const ImGuiID morphId = ImGui::GetID("##transportMorph");
-        const float stopT = Glass::Motion().AnimateToggle(morphId, playing, s_WasPlaying,
-                                                          Glass::TransportMorph, Glass::TransportMorph);
-        s_WasPlaying = playing;
-        const ImVec4 col = Glass::MixOklab(EditorTheme::SignalGreen, EditorTheme::SignalRed, stopT);
-        const char* text = playing ? "  Stop" : "  Play";
-        const ImVec2 pad = ImGui::GetStyle().FramePadding;
-        const float glyphW = ImGui::CalcTextSize(ICON_FA_PLAY).x;
-        const ImVec2 textSz = ImGui::CalcTextSize(text);
+        const ImVec4 col = playing ? EditorTheme::SignalRed : EditorTheme::SignalGreen;
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(col.x, col.y, col.z, 0.20f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(col.x, col.y, col.z, 0.32f));
-        const int vtx = EditorUIPrimitives::PressBegin();
-        // Labelled Play / Stop (one ###transport ID, so the morph keeps its state) for tooltips,
-        // tests and screen readers; the label itself is drawn transparent, the glyph and text below.
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        const bool pressed = ImGui::Button(playing ? "  Stop###transport" : "  Play###transport",
-                                           ImVec2(glyphW + textSz.x + pad.x * 2.0f, ImGui::GetFrameHeight()));
-        ImGui::PopStyleColor();
-        if (pressed) m_PlayStopRequested = true;
-        const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float cy = (mn.y + mx.y) * 0.5f;
-        const float gs = ImGui::GetFontSize() * 0.78f;
-        Glass::DrawTransportGlyph(dl, ImVec2(mn.x + pad.x + glyphW * 0.5f, cy), gs, stopT, EditorTheme::U32(col));
-        dl->AddText(ImVec2(mn.x + pad.x + glyphW, cy - textSz.y * 0.5f), EditorTheme::U32(col), text);
-        EditorUIPrimitives::PressEnd(vtx);
-        ImGui::PopStyleColor(2);
+        ImGui::PushStyleColor(ImGuiCol_Text, col);
+        // One ###transport ID for Play and Stop (tooltips, tests and screen readers find it either way).
+        if (ImGui::Button(playing ? ICON_FA_STOP "  Stop###transport" : ICON_FA_PLAY "  Play###transport"))
+            m_PlayStopRequested = true;
+        ImGui::PopStyleColor(3);
         if (ImGui::IsItemHovered())
             EditorUI::SetTooltip(playing ? "Stop and revert the scene (F1)" : "Play the scene in the Game panel (F1)");
     }
-    // Pause, Step and Fullscreen only mean something while playing: they unfold beside Stop on Play
-    // and fold away on Stop (disabled while they go).
-    static bool s_PlayControlsWas = playing;
-    ImGui::SameLine();
-    {
-    ToolbarFoldRun playControls("##foldPlayControls", playing, s_PlayControlsWas);
-    if (playControls.Visible()) {
-        if (!playing) ImGui::BeginDisabled();
+    // Pause, Step and Fullscreen only mean something while playing: they show beside Stop on Play.
+    if (playing) {
+        ImGui::SameLine();
 
         // Pause toggle + single-frame Step (#236). Pause reads as pressed-in while active; Step
         // is only meaningful (and only enabled) once paused.
         { // Pause / Resume / Step sound when the state changes (main.cpp), not as clicks
-        EditorSoundEvents::ScopedClickSilence quiet;
         if (ActionButton(paused ? ICON_FA_PLAY "  Resume" : ICON_FA_PAUSE "  Pause",
                          paused ? "Resume simulation (F2)" : "Freeze simulation, keep rendering (F2)", paused)) {
             m_PauseToggleRequested = true;
@@ -214,13 +125,10 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
 
         ImGui::SameLine();
         const char* fsLabel = maximized ? ICON_FA_COMPRESS "  Restore" : ICON_FA_EXPAND "  Fullscreen";
-        EditorSoundEvents::ScopedClickSilence quietMaximize; // ViewMaximize / ViewRestore play when it lands
         if (ActionButton(fsLabel, maximized ? "Back to windowed play (editor panels return) (F4)"
                                             : "Maximize the Game view over the editor panels (F4)")) {
             m_MaximizeToggleRequested = true;
         }
-        if (!playing) ImGui::EndDisabled();
-    }
     }
 
     ImGui::PopStyleVar();
@@ -233,10 +141,8 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
 // a slim transport over the game.
 void EditorLayer::DrawViewportActionBar(World& world, AssetLibrary& assets,
                                          bool playing, bool maximized, bool paused) {
-    if (playing && !m_MotionPlaying) m_PlayStartedAt = ImGui::GetTime();
-    m_MotionPlaying = playing; // the play-mode frame (Glass::DrawPlayFrame, EndFrame)
-    m_MotionPaused = paused;
-    m_TransportMaximized = maximized;
+    if (playing && !m_TransportPlaying) m_PlayStartedAt = ImGui::GetTime();
+    m_TransportPlaying = playing;
     const bool prefab = InPrefabMode() || !m_InspectorRequestedPrefab.empty();
     if (!maximized) DrawMainToolbar(world, assets, playing, paused, /*transport=*/!prefab);
     if (prefab) {
@@ -373,19 +279,10 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
             segs.push_back({b, EditorTheme::Warning, s_HitchTip.c_str(), 1});
         }
     }
-    // Saving (dirty -> clean with a file): the unsaved dot gives way to a check that draws on,
-    // holds and fades (a Glass keyframe clip, kSaveClip). The check is drawn over two spaces that
-    // stand in for the dot while it plays.
-    static bool s_WasDirty = m_Dirty;
-    if (s_WasDirty && !m_Dirty && !m_CurrentScenePath.empty()) Glass::PlaySaveCheck();
-    s_WasDirty = m_Dirty;
-    const bool saveCheck = Glass::SaveCheckPlaying();
-    float sceneSegX = -1.0f, sceneSegW = 0.0f;
     {
         std::string sceneName = std::filesystem::path(m_CurrentScenePath).filename().string();
         if (sceneName.empty()) sceneName = "Untitled";
         if (m_Dirty) sceneName += " \xe2\x80\xa2"; // a dot: unsaved changes
-        else if (saveCheck) sceneName += "   ";    // room for the save check
         segs.push_back({sceneName, m_Dirty ? EditorTheme::Accent : EditorTheme::Secondary,
                         m_CurrentScenePath.empty() ? "Untitled scene: save it to give it a file"
                                                    : "Show the scene file in its folder", 2});
@@ -410,7 +307,6 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
         const float w = ImGui::CalcTextSize(segs[i].Text.c_str()).x;
         x -= w;
         char id[16]; snprintf(id, sizeof(id), "s%zu", i);
-        if (segs[i].Action == 2) { sceneSegX = x; sceneSegW = w; }
         if (segment(x, segs[i].Text.c_str(), segs[i].Color, segs[i].Tip, id)) {
             switch (segs[i].Action) {
                 case 1: EditorSettings::Get().SceneShowStats = true; EditorSettings::Save(); break;
@@ -431,40 +327,24 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
         }
     }
 
-    if (saveCheck && sceneSegX >= 0.0f) {
-        const float sz = textH * 0.8f;
-        const float cx = sceneSegX + sceneSegW - ImGui::CalcTextSize("  ").x * 0.5f - sz * 0.5f;
-        Glass::DrawSaveCheck(dl, ImVec2(cx, textY + (textH - sz) * 0.5f), sz, EditorTheme::Accent);
-    }
-
-    // --- progress: a build, a module rebuild or an asset import in flight -------------------------
+    // --- progress: a module rebuild or an asset import in flight ---------------------------------
     // A mono label plus a thin bar (track Hairline, fill Accent, like the launcher's loading bar),
-    // just left of the right cluster; hidden when idle. A build wins over a module rebuild, which
-    // wins over an import. The fill glides to each new value; an indeterminate bar shimmers.
-    float buildFrac = 0.0f;
-    std::string buildLabel;
-    const bool building = BuildProgressInfo(buildFrac, buildLabel);
-    const bool rebuilding = !building && GameModuleBuild::Running();
-    // The busy sheen across the menu and status bars (Glass::DrawChromeSheen, at the frame's end).
-    m_ChromeBusy = building || GameModuleBuild::Running() || m_ImportQueue.IsActive();
-    if (building || rebuilding || m_ImportQueue.IsActive()) {
+    // just left of the right cluster; hidden when idle. A module rebuild wins over an import; an
+    // indeterminate bar runs a segment across the track.
+    const bool rebuilding = GameModuleBuild::Running();
+    if (rebuilding || m_ImportQueue.IsActive()) {
         int total = m_ImportQueue.BatchTotal();
         int done = std::max(0, total - m_ImportQueue.PendingCount());
         char label[64];
-        if (building) {
-            snprintf(label, sizeof(label), "%s", buildLabel.c_str());
-            total = buildFrac >= 0.0f ? 1000 : 0;
-            done = (int)(buildFrac * 1000.0f);
-        }
-        else if (rebuilding) { snprintf(label, sizeof(label), "Rebuilding modules..."); total = 0; }
+        if (rebuilding) { snprintf(label, sizeof(label), "Rebuilding modules..."); total = 0; }
         else if (total > 0) snprintf(label, sizeof(label), "Importing %d/%d", std::min(done + 1, total), total);
         else snprintf(label, sizeof(label), "Importing...");
         const float labelW = ImGui::CalcTextSize(label).x;
         const float barW = EditorTheme::Px(90.0f);
         const float barH2 = EditorTheme::Px(3.0f);
         const float inner = EditorTheme::Px(8.0f);
-        // A determinate bar reads its percentage beside it, as rolling digits.
-        const float pctW = total > 0 ? inner + Glass::ProgressPercentWidth() : 0.0f;
+        // A determinate bar reads its percentage beside it.
+        const float pctW = total > 0 ? inner + ImGui::CalcTextSize("100%").x : 0.0f;
         const float x0 = leftLimit - gap * 1.5f - (labelW + inner + barW + pctW);
         dl->AddText(ImVec2(x0, textY), EditorTheme::U32(EditorTheme::Secondary), label);
         const float bx = x0 + labelW + inner;
@@ -472,24 +352,18 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
         dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW, by + barH2), EditorTheme::U32(EditorTheme::Hairline));
         if (total > 0) {
             const float f = std::clamp((float)done / (float)total, 0.0f, 1.0f);
-            // Glides forward; a new batch starting over from 0 snaps rather than sliding back.
-            static float s_LastFill = 0.0f;
-            const float prev = f < s_LastFill ? f : s_LastFill;
-            s_LastFill = f;
-            const float fg = std::clamp(Glass::Motion().Follow(ImGui::GetID("##progressFill"), f, prev, Glass::ProgressGlide), 0.0f, 1.0f);
-            dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW * fg, by + barH2), EditorTheme::U32(EditorTheme::Accent));
-            Glass::DrawProgressPercent(ImGui::GetID("##progressPct"), dl, ImVec2(bx + barW + inner, textY), f,
-                                       EditorTheme::U32(EditorTheme::Secondary));
+            dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW * f, by + barH2), EditorTheme::U32(EditorTheme::Accent));
+            char pct[8];
+            snprintf(pct, sizeof(pct), "%d%%", (int)(f * 100.0f + 0.5f));
+            dl->AddText(ImVec2(bx + barW + inner, textY), EditorTheme::U32(EditorTheme::Secondary), pct);
         } else {
-            // Indeterminate: an accent segment easing across the track, its width and brightness
-            // drifting on smooth noise so it reads as work, not a metronome (Glass::BusyShimmer).
-            float segFrac = 0.3f, bright = 1.0f, t = 0.0f;
-            Glass::BusyShimmer((float)ImGui::GetTime(), t, segFrac, bright);
-            const float segW = barW * segFrac;
+            // Indeterminate: an accent segment running across the track.
+            const float t = (float)std::fmod(ImGui::GetTime() * 0.8, 1.0);
+            const float segW = barW * 0.3f;
             const float sx = bx - segW + (barW + segW) * t;
             dl->PushClipRect(ImVec2(bx, by), ImVec2(bx + barW, by + barH2), true);
             dl->AddRectFilled(ImVec2(sx, by), ImVec2(sx + segW, by + barH2),
-                              EditorTheme::U32(EditorTheme::WithAlpha(EditorTheme::Accent, bright)), barH2 * 0.5f);
+                              EditorTheme::U32(EditorTheme::Accent), barH2 * 0.5f);
             dl->PopClipRect();
         }
         leftLimit = x0;
@@ -772,35 +646,9 @@ void EditorLayer::DrawViewMenuBody(World& world, Camera& editorCamera) {
             // just the toggles that have no viewport-control home.
             EditorUIPrimitives::SectionHeader("Options");
             ImGui::MenuItem(EDITOR_ICON_TOGGLE_GIZMOS "  Transform Gizmo", nullptr, &m_ShowGizmos);
-            if (ImGui::MenuItem(ICON_FA_RULER "  Measure Tool", "M", m_MeasureTool)) {
-                m_MeasureTool = !m_MeasureTool;
-                m_MeasurePoints.clear();
-                if (m_MeasureTool) m_DecalTool = DecalToolMode::None;
-            }
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Click to chain measurement points; right-click clears.");
-            if (ImGui::MenuItem(ICON_FA_STAMP "  Place Decal Tool", "P", m_DecalTool == DecalToolMode::Place))
-                SetDecalTool(DecalToolMode::Place);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Click a surface to stamp the Decal Library's selected decal. Scroll turns it, Shift+Scroll sizes it.");
-            if (ImGui::MenuItem(ICON_FA_SPRAY_CAN "  Decal Brush", "B", m_DecalTool == DecalToolMode::Brush))
-                SetDecalTool(DecalToolMode::Brush);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Paint decals from a palette or category along a stroke. Ctrl erases; hold Space to pick what to paint.");
             ImGui::MenuItem(ICON_FA_CROSSHAIRS "  Frame on Select", nullptr, &m_FrameOnSelect);
             if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Move the camera to frame each object as you select it.");
 
-            {
-                bool muted = EditorSettings::Get().AudioMuted;
-                if (ImGui::MenuItem(muted ? ICON_FA_VOLUME_XMARK "  Mute Audio"
-                                          : ICON_FA_VOLUME_HIGH "  Mute Audio", nullptr, muted)) {
-                    EditorSettings::Get().AudioMuted = !muted;
-                    AudioEngine::SetMuted(!muted);
-                    EditorSettings::Save();
-                }
-                if (ImGui::IsItemHovered())
-                    EditorUI::SetTooltip("Master-mute the audio engine (editor previews and Play-mode sound).");
-            }
             if (ImGui::MenuItem(EDITOR_ICON_ORTHOGRAPHIC "  Orthographic", "5", editorCamera.Orthographic)) {
                 ToggleOrthographic(world, editorCamera);
             }
@@ -850,18 +698,6 @@ void EditorLayer::DrawWindowMenuBody() {
             ImGui::MenuItem(ICON_FA_LIGHTBULB "  Lighting", nullptr, &m_ShowLighting);
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Environment (sky / ambient), post-processing (exposure / tone map) and shadow settings in one place.");
-            ImGui::MenuItem(ICON_FA_VOLUME_HIGH "  Audio", nullptr, &m_ShowAudioDebug);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Live audio: loudness / peak meters per bus, the master limiter, the reverb's rooms and impulse responses, ambience beds, voices.");
-            ImGui::MenuItem(ICON_FA_STAMP "  Decal Library", nullptr, &m_ShowDecalLibrary);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Browse every decal by category, search, favourite, preview on a wall, and drag one onto a surface.");
-            ImGui::MenuItem(ICON_FA_SPRAY_CAN "  Graffiti Designer", nullptr, &m_ShowGraffitiDesigner);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Build graffiti pieces from layers (spray, letters, stamps, fills), bake them into decals, and spray straight onto walls.");
-            ImGui::MenuItem(ICON_FA_MUSIC "  Sound Board", nullptr, &m_ShowSoundBoard);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("The editor's own UI sounds: every event, its files, and a button to hear each one.");
             {
                 bool consoleOpen = EditorModuleHost::ConsoleState().Visible;
                 if (ImGui::MenuItem(ICON_FA_TERMINAL "  Console", nullptr, &consoleOpen))
@@ -870,17 +706,6 @@ void EditorLayer::DrawWindowMenuBody() {
             if (ImGui::MenuItem(ICON_FA_CHART_SIMPLE "  Statistics", nullptr, &EditorSettings::Get().SceneShowStats))
                 EditorSettings::Save();
             ImGui::MenuItem(ICON_FA_CLOCK_ROTATE_LEFT "  History", nullptr, &m_ShowHistory);
-            if(ImGui::MenuItem("Script IDE"))OpenScriptIDE();
-            // The Glass theme's own panels (EditorLayer_Glass.cpp); listed only while it's selected.
-            if (GlassThemeActive() && ImGui::BeginMenu(ICON_FA_TABLE_CELLS_LARGE "  Glass Workspace")) {
-                EditorSettings& gs = EditorSettings::Get();
-                if (ImGui::MenuItem(ICON_FA_LIST "  Objects", nullptr, &gs.ShowGlassHierarchy)) EditorSettings::Save();
-                if (ImGui::MenuItem(ICON_FA_SLIDERS "  Properties", nullptr, &gs.ShowGlassInspector)) EditorSettings::Save();
-                if (ImGui::MenuItem(ICON_FA_TABLE_CELLS_LARGE "  Library", nullptr, &gs.ShowGlassAssets)) EditorSettings::Save();
-                ImGui::Separator();
-                if (ImGui::MenuItem(ICON_FA_GAUGE_HIGH "  Viewport HUDs", nullptr, &gs.GlassViewportHuds)) EditorSettings::Save();
-                ImGui::EndMenu();
-            }
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_CUBES "  Physics Debug", nullptr, &EditorSettings::Get().ShowPhysicsPanel))
                 EditorSettings::Save();
@@ -890,134 +715,14 @@ void EditorLayer::DrawWindowMenuBody() {
                 EditorSettings::Save();
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Corner text overlay on the Scene viewport while playing.");
-            ImGui::MenuItem(ICON_FA_WAND_MAGIC_SPARKLES "  Motion Debugger", nullptr, &m_ShowMotionDebugger);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Slow motion for every editor animation, the live motion entries, and ImAnim's inspector and profiler.");
             ImGui::Separator();
             // Console, Statistics, History and every panel above also keep their existing toolbar
             // toggle (#148) — the menu entry is a second, discoverable path to the same state, not
             // a replacement. The engine mark lives in Preferences ▸ Viewport. Project Settings
             // moved to its own menu-bar item beside Preferences (it's a settings window, not a
             // dock panel).
-            // LayoutApply at the pick (this frame, so the menu's generic click drops); the re-dock it causes is quiet.
             if (ImGui::MenuItem(ICON_FA_WINDOW_RESTORE "  Reset Layout")) {
                 m_ResetLayoutRequested = true;
-                EditorSound::Play(EditorSound::Event::LayoutApply);
-            }
-
-            // Layout presets (#236 R2, extended Phase 6 item 10) — named ImGui-ini snapshots in
-            // the user's layouts folder (#184), plus four shipped arrangements that need no file.
-            if (ImGui::BeginMenu(ICON_FA_TABLE_COLUMNS "  Layout Presets")) {
-                if (ImGui::BeginMenu(ICON_FA_TABLE_CELLS "  Default Layouts")) {
-                    auto applyKind = [this](LayoutKind kind) {
-                        RequestDefaultLayout(kind);
-                        EditorSound::Play(EditorSound::Event::LayoutApply);
-                    };
-                    if (ImGui::MenuItem("Default")) applyKind(LayoutKind::Default);
-                    if (ImGui::IsItemHovered()) EditorUI::SetTooltip("The standard arrangement: Hierarchy / Scene / Inspector, Asset Browser + Console below.");
-                    if (ImGui::MenuItem("Wide")) applyKind(LayoutKind::Wide);
-                    if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Narrower side panels, more viewport width — for ultrawide monitors.");
-                    if (ImGui::MenuItem("Tall")) applyKind(LayoutKind::Tall);
-                    if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Taller Asset Browser / Console strip — for portrait or stacked monitors.");
-                    if (ImGui::MenuItem("Focus")) applyKind(LayoutKind::Focus);
-                    if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Hides Hierarchy and Inspector to maximize the Scene viewport.");
-                    ImGui::EndMenu();
-                }
-                ImGui::Separator();
-                const std::vector<std::string> presets = LayoutPresetNames();
-                if (presets.empty()) ImGui::TextDisabled("(none saved yet)");
-                for (const std::string& name : presets) {
-                    ImGui::PushID(name.c_str());
-                    if (m_RenamingLayoutPreset == name) {
-                        ImGui::SetNextItemWidth(150.0f * m_UIScale);
-                        bool enter = ImGui::InputText("##Rename", m_RenameLayoutBuf, sizeof(m_RenameLayoutBuf),
-                                                       ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-                        if (ImGui::IsWindowAppearing() || ImGui::IsItemActivated()) ImGui::SetKeyboardFocusHere(-1);
-                        if (enter) {
-                            RenameLayoutPreset(name, m_RenameLayoutBuf);
-                            m_RenamingLayoutPreset.clear();
-                        }
-                        ImGui::SameLine();
-                        bool renameClicked = false;
-                        {
-                            EditorSoundEvents::ScopedClickSilence quiet; // RenameLayoutPreset sounds the outcome
-                            renameClicked = ActionButton(ICON_FA_CHECK, "Rename");
-                        }
-                        if (renameClicked) { RenameLayoutPreset(name, m_RenameLayoutBuf); m_RenamingLayoutPreset.clear(); }
-                        ImGui::SameLine();
-                        if (ActionButton(ICON_FA_XMARK, "Cancel")) m_RenamingLayoutPreset.clear();
-                    } else {
-                        const bool isDefault = EditorSettings::Get().DefaultLayoutPreset == name;
-                        std::string label = isDefault ? (ICON_FA_STAR "  " + name) : name;
-                        // MenuItem spans the full row by default, so without AllowOverlap it eats
-                        // the click before it ever reaches the rename/duplicate/star/delete
-                        // buttons drawn on top of it below (same fix as EditorLayer_Inspector.cpp).
-                        ImGui::SetNextItemAllowOverlap();
-                        if (ImGui::MenuItem(label.c_str())) {
-                            RequestLoadLayoutPreset(name);
-                            // Queued (applied next frame) or not found.
-                            EditorSound::Play(m_PendingLayoutIni.empty() ? EditorSound::Event::Blocked : EditorSound::Event::LayoutApply);
-                        }
-                        if (ImGui::IsItemHovered() && isDefault) EditorUI::SetTooltip("Startup default — Reset Layout rebuilds to this preset.");
-                        ImGui::SameLine();
-                        if (ActionButton(ICON_FA_PEN, "Rename this preset")) {
-                            m_RenamingLayoutPreset = name;
-                            std::snprintf(m_RenameLayoutBuf, sizeof(m_RenameLayoutBuf), "%s", name.c_str());
-                        }
-                        if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Rename this preset");
-                        ImGui::SameLine();
-                        // Duplicate / star / delete sound their outcome, not a click.
-                        bool duplicateClicked = false, starClicked = false;
-                        {
-                            EditorSoundEvents::ScopedClickSilence quiet;
-                            duplicateClicked = ActionButton(ICON_FA_COPY, "Duplicate this preset");
-                        }
-                        if (duplicateClicked) DuplicateLayoutPreset(name);
-                        if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Duplicate this preset");
-                        ImGui::SameLine();
-                        {
-                            EditorSoundEvents::ScopedClickSilence quiet;
-                            starClicked = ActionButton(ICON_FA_STAR, isDefault ? "Unset as startup default"
-                                                                               : "Set as startup default (Reset Layout rebuilds to this)", isDefault);
-                        }
-                        if (starClicked) {
-                            EditorSettings::Get().DefaultLayoutPreset = isDefault ? std::string() : name;
-                            EditorSettings::Save();
-                            EditorSound::Play(isDefault ? EditorSound::Event::ToggleOff : EditorSound::Event::ToggleOn,
-                                              EditorSound::LastItemScreenX());
-                        }
-                        if (ImGui::IsItemHovered()) EditorUI::SetTooltip(isDefault ? "Unset as startup default" : "Set as startup default (Reset Layout rebuilds to this)");
-                        ImGui::SameLine();
-                        // #184: a preset is gone for good once deleted (no undo), so the first
-                        // click only arms the row; a second click on "Delete?" confirms. Opening
-                        // the menu again or arming another row disarms it.
-                        if (ImGui::IsWindowAppearing()) m_ConfirmDeleteLayoutPreset.clear();
-                        if (m_ConfirmDeleteLayoutPreset == name) {
-                            ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::DangerColor());
-                            bool confirmed = false;
-                            {
-                                EditorSoundEvents::ScopedClickSilence quiet; // DeleteLayoutPreset plays Delete
-                                confirmed = DangerIconButton(ICON_FA_TRASH "  Delete?", "Click again to delete this preset");
-                            }
-                            ImGui::PopStyleColor();
-                            if (confirmed) {
-                                DeleteLayoutPreset(name);
-                                m_ConfirmDeleteLayoutPreset.clear();
-                            }
-                            if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Click again to delete this preset permanently");
-                        } else {
-                            if (DangerIconButton(ICON_FA_TRASH, "Delete this preset")) m_ConfirmDeleteLayoutPreset = name;
-                            if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Delete this preset");
-                        }
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::Separator();
-                if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save Current Layout\xE2\x80\xA6")) {
-                    m_SaveLayoutName[0] = '\0';
-                    m_ShowSaveLayout = true;
-                }
-                ImGui::EndMenu();
             }
 }
 
@@ -1109,7 +814,7 @@ void EditorLayer::DrawGizmosPopupBody() {
 
     EditorUIPrimitives::SectionHeader("Icons");
     {
-        static const char* kIconModes[] = {"All", "Lights & cameras", "None"};
+        static const char* kIconModes[] = {"All", "Lights", "None"};
         int mode = std::clamp(gp.EntityIconsMode, 0, 2);
         ImGui::SetNextItemWidth(160.0f * m_UIScale);
         if (ImGui::Combo("##EntityIconsMode", &mode, kIconModes, IM_ARRAYSIZE(kIconModes))) {
@@ -1129,8 +834,7 @@ void EditorLayer::DrawGizmosPopupBody() {
     if (gp.ShowColliders) pref("Selected colliders only", gp.CollidersSelectedOnly, nullptr);
     pref("Decals", gp.ShowDecalGizmos, "The projection box of each decal.");
     pref("Reflection probes", gp.ShowProbeGizmos, "The influence box of each reflection probe.");
-    pref("Volumes", gp.ShowVolumeGizmos, "The box of each local post-process volume.");
-    pref("Selected only (decals, probes, volumes)", gp.VolumeGizmosSelectedOnly,
+    pref("Selected only (decals, probes)", gp.VolumeGizmosSelectedOnly,
          "Draw those boxes only for the selected object and its children.");
     ImGui::EndDisabled();
 
@@ -1172,18 +876,10 @@ void EditorLayer::DrawGizmosPopupBody() {
 
     ImGui::Separator();
     EditorUIPrimitives::Checkbox("Show grid", &m_ShowGrid); // independent of the master switch, like Unity's grid
-    if (GlassThemeActive()) {
-        pref("Stats pill", gp.GlassStatsPill, "The small FPS / frame-time pill over the Scene view (Glass theme only).");
-    }
     ImGui::Spacing();
     if (EditorUIPrimitives::SecondaryButton("Restore clean view")) {
-        // Back to the clean defaults: the theme goes through the pending-theme path so it tweens
-        // like any other switch, and the live copies of the grid / gizmo toggles follow the prefs.
-        const int oldTheme = gp.EditorThemeId;
+        // Back to the clean defaults; the live copies of the grid / gizmo toggles follow the prefs.
         gp.ResetViewDefaults();
-        const int newTheme = gp.EditorThemeId;
-        gp.EditorThemeId = oldTheme;
-        if (newTheme != oldTheme) m_PendingThemeId = newTheme;
         m_ShowGrid = gp.ViewShowGrid;
         m_ShowGizmos = gp.ViewShowGizmo;
         m_GizmosMasterVisible = true;

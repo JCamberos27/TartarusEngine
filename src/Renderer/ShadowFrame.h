@@ -162,8 +162,7 @@ public:
     bool GatherSunCasting(World& world, const glm::mat4* vp, int count, int resolution, const glm::vec3& sunDir,
                           const Frustum* cells, std::uint64_t frame);
 
-    // What the last RenderLocal redrew (GI Phase 1 perf: slot re-renders vs per-caster cost; --gi-tour writes it per
-    // frame). A "static redraw" rebuilds a cache from scratch - what a slot changing hands costs; a "dynamic" pass only
+    // What the last RenderLocal redrew (GI Phase 1 perf: slot re-renders vs per-caster cost). A "static redraw" rebuilds a cache from scratch - what a slot changing hands costs; a "dynamic" pass only
     // draws the moving casters over the cache.
     struct LocalStats {
         int SpotLive = 0, SpotStaticRedraws = 0, SpotDynamicPasses = 0, SpotWholeRedraws = 0;

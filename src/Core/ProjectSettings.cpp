@@ -1,5 +1,4 @@
 #include "ProjectSettings.h"
-#include "PlayerConfigJson.h"
 #include "InputMap.h"
 #include "Log.h"
 #include "Paths.h"
@@ -32,8 +31,6 @@ namespace {
 PhysicsSettings g_Physics;
 TimeSettings g_Time;
 QualitySettings g_Quality;
-AudioSettings g_Audio; // #171
-BuildSettings g_Build; // #174
 std::string g_StartupScene;
 std::vector<std::string> g_Tags;
 std::vector<std::string> g_AssetFolders; // #121
@@ -69,10 +66,6 @@ const TimeSettings&    Time()           { return g_Time; }
 TimeSettings&          MutableTime()    { return g_Time; }
 const QualitySettings& Quality()        { return g_Quality; }
 QualitySettings&       MutableQuality() { return g_Quality; }
-const AudioSettings&   Audio()          { return g_Audio; }
-AudioSettings&         MutableAudio()   { return g_Audio; }
-const BuildSettings&   Build()          { return g_Build; }
-BuildSettings&         MutableBuild()   { return g_Build; }
 
 const std::vector<std::string>& Tags() { return g_Tags; }
 
@@ -98,8 +91,6 @@ void Load() {
     g_Physics = PhysicsSettings{};
     g_Time = TimeSettings{};
     g_Quality = QualitySettings{};
-    g_Audio = AudioSettings{};
-    g_Build = BuildSettings{};
     g_StartupScene.clear();
     g_Tags.clear();
     g_AssetFolders.clear();
@@ -192,14 +183,6 @@ void Load() {
         g_Quality.DecalMaxDistance = std::clamp(num("decalMaxDistance", 60.0f), 1.0f, 1000.0f);
     }
 
-    if (const auto it = root.find("audio"); it != root.end() && it->is_object()) { // #171
-        const auto mv = it->find("masterVolume");
-        g_Audio.MasterVolume = std::clamp((mv != it->end() && mv->is_number()) ? mv->get<float>() : 1.0f, 0.0f, 1.0f);
-        if (const auto b = it->find("busVolumes"); b != it->end() && b->is_array())
-            for (int i = 0; i < 5 && i < (int)b->size(); ++i)
-                if ((*b)[i].is_number()) g_Audio.BusVolume[i] = std::clamp((*b)[i].get<float>(), 0.0f, 1.0f);
-    }
-
     // #145 - Input Manager actions. A missing or empty list means the defaults; a non-empty one
     // keeps its own entries but is topped up with any default it predates (see MergeDefaults) -
     // otherwise an action added after the file was written silently never registers. That is
@@ -213,33 +196,6 @@ void Load() {
         else
             InputMap::MergeDefaults(actions);
         InputMap::Actions() = std::move(actions);
-    }
-
-    if (const auto it = root.find("build"); it != root.end() && it->is_object()) { // #174
-        const json& b = *it;
-        BuildFieldsFromJson(b, g_Build);
-        if (const auto f = b.find("outputDir"); f != b.end() && f->is_string()) g_Build.OutputDir = f->get<std::string>();
-        // #132 - "sceneGuids" is parallel to the raw "scenes" array (blanks included). A scene
-        // renamed or moved since follows its GUID, looked up only when the path is gone.
-        const auto guids = b.find("sceneGuids");
-        const auto s = b.find("scenes");
-        if (guids != b.end() && guids->is_array() && s != b.end() && s->is_array()) {
-            size_t kept = 0; // index into g_Build.Scenes, which FieldsFromJson filled minus the blanks
-            for (size_t i = 0; i < s->size() && kept < g_Build.Scenes.size(); ++i) {
-                const json& sc = (*s)[i];
-                if (!sc.is_string() || sc.get<std::string>().empty()) continue;
-                std::string& rel = g_Build.Scenes[kept++];
-                std::error_code ec;
-                if (i < guids->size() && (*guids)[i].is_string() && !std::filesystem::exists(ProjectPaths::Resolve(rel), ec)) {
-                    const std::string moved = g_SceneRefs.PathForGuid ? g_SceneRefs.PathForGuid((*guids)[i].get<std::string>()) : std::string();
-                    if (!moved.empty() && std::filesystem::exists(moved, ec)) {
-                        const std::string movedRel = ProjectPaths::Relativize(moved);
-                        Log::Info("Build Settings: scene '" + rel + "' moved to '" + movedRel + "'.");
-                        rel = movedRel;
-                    }
-                }
-            }
-        }
     }
 
     if (const auto it = root.find("tags"); it != root.end() && it->is_array()) {
@@ -286,19 +242,6 @@ void Save() {
                        {"gpuInstancing", g_Quality.GpuInstancing}, {"gpuDrivenDraws", g_Quality.GpuDrivenDraws}, {"gpuOcclusionCulling", g_Quality.GpuOcclusionCulling}, {"impostors", g_Quality.Impostors}, {"asyncUploads", g_Quality.AsyncUploads}, {"decalTextureBudgetMB", g_Quality.DecalTextureBudgetMB},
                        {"decalMaxDistance", g_Quality.DecalMaxDistance}};
     root["input"] = InputMap::ToJson(InputMap::Actions()); // #145
-    root["audio"] = {
-        {"masterVolume", g_Audio.MasterVolume},
-        {"busVolumes", std::vector<float>(std::begin(g_Audio.BusVolume), std::end(g_Audio.BusVolume))},
-    };
-    json build = json::object();
-    BuildFieldsToJson(g_Build, build);
-    build["outputDir"] = g_Build.OutputDir;
-    json guids = json::array(); // #132 - parallel to "scenes", so a moved scene can be followed
-    for (const std::string& sc : g_Build.Scenes) {
-        guids.push_back(SceneGuid(ProjectPaths::Resolve(sc)));
-    }
-    build["sceneGuids"] = std::move(guids);
-    root["build"] = std::move(build);
     root["tags"] = g_Tags;
     root["assetFolders"] = g_AssetFolders; // #121
 

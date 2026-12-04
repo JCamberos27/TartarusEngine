@@ -132,8 +132,8 @@ The `--npc-test` scenario harness (testbed, mmplayer, mmstress, mmview, mmdb, np
 `tools/mm_exp.ps1` and the fixed/jittered game-step options were removed on 2026-12-04. MM work is now checked by:
 - Unit tests: `build\Release\TartarusEngine.exe --unit-tests "Motion matching"` (synthetic clips; tests that need the pack
   SKIP).
-- The smoke and perf harnesses (`--smoke-test`, `--perf-bench`), and playing it: F10 opens the animation debug overlay.
-- Motion footage: the Cinematic recorder (`TARTARUS_CINEMATIC`; frames piped to ffmpeg, path in `TARTARUS_FFMPEG`).
+- The smoke and perf harnesses (`--smoke-test`, `--perf-bench`), and playing it. (The F10 animation debug overlay and the
+  Cinematic recorder were removed on 2026-12-04.)
 - **Tuning without a rebuild:** `TARTARUS_MM_TUNE="Key=value,..."` overrides at startup (`MmTune` in
   `FirstPersonBodyMotion.cpp`, logged `[MmTune]`). Keys include `MinWarp MaxWarp SimFacingHalflife CharacterFacingHalflife
   MaxFacingOffset TransitionCost MinRunway ForcedPoseWeight SprintCharacterFacingHalflife SprintTrajPosWeight BlendTime

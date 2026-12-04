@@ -1,18 +1,16 @@
-# Put a freshly built Forest house (forest_house.py) into the committed Forest and ForestDay scenes, leaving the rest of
-# each scene exactly as it is. The Forest scene carries hand edits build_forest.py doesn't make (mushrooms out, shadows
+# Put a freshly built Forest house (forest_house.py) into the committed Forest scene, leaving the rest of
+# the scene exactly as it is. The Forest scene carries hand edits build_forest.py doesn't make (mushrooms out, shadows
 # off on ground cover), so the house is swapped in rather than the whole Forest rebuilt.
 #
 #   python tools/scenes/forest_house_into.py [<repo>]
 # Builds the Forest in memory, takes its 'Abandoned House', its 'Yard', the house's two reflection probes (they sit
 # under the Forest root, not the house) and the Forest Grass density mask (the lawn follows the walk and the driveway),
-# replaces those in project/scenes/Forest.json, then derives ForestDay.json from it
-# (build_forest_day.py), so the night Forest keeps its own sky, fog and grade.
+# replaces those in project/scenes/Forest.json, so the night Forest keeps its own sky, fog and grade.
 import json
 import os
 import sys
 
 import build_forest as bf
-import build_forest_day as bfd
 import scene_kit as k
 
 
@@ -69,8 +67,6 @@ def main():
         'sealed doors opened', 'out of doorways', 'knocked over', 'shoved', 'fell off', 'taken', 'rubbish',
         'books on the floor', 'leaves blown in', 'decals', 'quiet shadows')) +
           '; ' + ', '.join(f'{n} {a} -> {b}' for n, (a, b) in moved.items()) + f' entities -> {path}')
-    sys.argv = [sys.argv[0], repo]
-    bfd.main()
 
 
 if __name__ == '__main__':

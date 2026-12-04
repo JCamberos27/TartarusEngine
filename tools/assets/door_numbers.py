@@ -1,11 +1,10 @@
 # Door_Op_1_Leaf carries ten brass number plates (Number_0..Number_9) stacked in one spot, meant to be shown one
 # at a time. This exports each plate as its own model, Door_Number_<d>.fbx next to the leaf, so a scene can spell
 # out an apartment number plate by plate. Each .meta is the leaf's (same scale, numbers material) with nothing
-# excluded and a bottom-centre pivot; the plate's face is the model's +Z.
+# excluded and no pivot offset (the engine no longer reports bounds to centre it from); the plate's face is the model's +Z.
 #
-#   python tools/assets/door_numbers.py <repo> [--blender <blender.exe>] [--exe <TartarusEngine.exe>]
-# runs itself inside Blender to cut the plates out, then re-centres each pivot from the engine's --model-report, so
-# the exe must be built.
+#   python tools/assets/door_numbers.py <repo> [--blender <blender.exe>]
+# runs itself inside Blender to cut the plates out.
 import json
 import os
 import subprocess
@@ -44,11 +43,10 @@ def build():
 def main():
     import argparse
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from import_model_library import BLENDER_SCRIPT_ARGS, find_blender, guid, model_report, write_json
+    from import_model_library import BLENDER_SCRIPT_ARGS, find_blender, guid, write_json
     ap = argparse.ArgumentParser()
     ap.add_argument('repo')
     ap.add_argument('--blender', default=find_blender())
-    ap.add_argument('--exe')
     args = ap.parse_args()
     repo = os.path.abspath(args.repo)
     out = subprocess.run([args.blender, *BLENDER_SCRIPT_ARGS, os.path.abspath(__file__), '--', repo],
@@ -70,16 +68,7 @@ def main():
         meta['importer']['excludeNodes'] = []
         meta['importer']['pivotOffset'] = [0.0, 0.0, 0.0]
         write_json(rel + '.meta', meta)
-    # Pivot: bottom centre of the plate.
-    exe = args.exe or os.path.join(repo, 'build', 'Release', 'TartarusEngine.exe')
-    report = model_report(exe, made)
-    for rel in made:
-        lo, hi = report[os.path.normcase(os.path.normpath(rel))]['min'], report[os.path.normcase(os.path.normpath(rel))]['max']
-        with open(rel + '.meta', encoding='utf-8') as f:
-            meta = json.load(f)
-        meta['importer']['pivotOffset'] = [round(-(lo[0] + hi[0]) / 2, 4), round(-lo[1], 4), round(-(lo[2] + hi[2]) / 2, 4)]
-        write_json(rel + '.meta', meta)
-        print('door_numbers:', rel, 'size', [round(b - a, 4) for a, b in zip(lo, hi)])
+        print('door_numbers:', rel)
 
 
 if bpy:
