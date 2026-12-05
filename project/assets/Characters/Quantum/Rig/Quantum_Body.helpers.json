@@ -1,0 +1,45 @@
+{
+  "_notes": [
+    "Helper-bone rules for Quantum_Body_Full (MetaHuman helpers on the UE5 core skeleton). Read by Anim::HelperBoneSolver after IK.",
+    "Values are deliberately conservative: twist bones take their share of the roll, each corrective root takes half its joint's bend (the half-angle ring that keeps the inside of the joint from pinching), and a few helpers get a small push (<= 6 mm) as the joint flexes.",
+    "Covered: upperarm/lowerarm/thigh/calf twist_01/02, upperarm/lowerarm/thigh/calf correctiveRoot (their in/out/fwd/bck children ride on them), lowerarm_bck/fwd, calf_knee, upperarm_bicep, both sides.",
+    "Not driven (follow their parents at bind): *_twistCor_*, clavicle_out/scap/pec, spine_04_latissimus, wrist_inner/outer, ankle_bck/fwd, upperarm_tricep, thigh_*_lwr, calf_kneeBack, finger helpers (*_bulge, *_half, *_in, *_mcp, *_pip, *_dip, *_palm*, *_side_*, *_metacarpal_slide), toes, face.",
+    "Flex angles: the elbow (lowerarm) and knee (calf) bend about their local -Z, so measure axis [0,0,-1] reads flexion beyond the bind pose (bind already has the elbow at 39 deg, the knee at 5 deg)."
+  ],
+  "twist": [
+    {"bone": "upperarm_twist_01_l", "segment": "upperarm_l", "end": "lowerarm_l", "mode": "undo"},
+    {"bone": "upperarm_twist_02_l", "segment": "upperarm_l", "end": "lowerarm_l", "mode": "undo"},
+    {"bone": "lowerarm_twist_01_l", "segment": "lowerarm_l", "end": "hand_l", "mode": "carry"},
+    {"bone": "lowerarm_twist_02_l", "segment": "lowerarm_l", "end": "hand_l", "mode": "carry"},
+    {"bone": "thigh_twist_01_l", "segment": "thigh_l", "end": "calf_l", "mode": "undo"},
+    {"bone": "thigh_twist_02_l", "segment": "thigh_l", "end": "calf_l", "mode": "undo"},
+    {"bone": "calf_twist_01_l", "segment": "calf_l", "end": "foot_l", "mode": "carry"},
+    {"bone": "calf_twist_02_l", "segment": "calf_l", "end": "foot_l", "mode": "carry"},
+    {"bone": "upperarm_twist_01_r", "segment": "upperarm_r", "end": "lowerarm_r", "mode": "undo"},
+    {"bone": "upperarm_twist_02_r", "segment": "upperarm_r", "end": "lowerarm_r", "mode": "undo"},
+    {"bone": "lowerarm_twist_01_r", "segment": "lowerarm_r", "end": "hand_r", "mode": "carry"},
+    {"bone": "lowerarm_twist_02_r", "segment": "lowerarm_r", "end": "hand_r", "mode": "carry"},
+    {"bone": "thigh_twist_01_r", "segment": "thigh_r", "end": "calf_r", "mode": "undo"},
+    {"bone": "thigh_twist_02_r", "segment": "thigh_r", "end": "calf_r", "mode": "undo"},
+    {"bone": "calf_twist_01_r", "segment": "calf_r", "end": "foot_r", "mode": "carry"},
+    {"bone": "calf_twist_02_r", "segment": "calf_r", "end": "foot_r", "mode": "carry"}
+  ],
+  "correctives": [
+    {"bone": "upperarm_correctiveRoot_l", "driver": "upperarm_l", "follow": 0.5},
+    {"bone": "lowerarm_correctiveRoot_l", "driver": "lowerarm_l", "follow": 0.5},
+    {"bone": "thigh_correctiveRoot_l", "driver": "thigh_l", "follow": 0.5},
+    {"bone": "calf_correctiveRoot_l", "driver": "calf_l", "follow": 0.5},
+    {"bone": "lowerarm_bck_l", "driver": "lowerarm_l", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.006},
+    {"bone": "lowerarm_fwd_l", "driver": "lowerarm_l", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.004},
+    {"bone": "upperarm_bicep_l", "driver": "lowerarm_l", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.004},
+    {"bone": "calf_knee_l", "driver": "calf_l", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.006},
+    {"bone": "upperarm_correctiveRoot_r", "driver": "upperarm_r", "follow": 0.5},
+    {"bone": "lowerarm_correctiveRoot_r", "driver": "lowerarm_r", "follow": 0.5},
+    {"bone": "thigh_correctiveRoot_r", "driver": "thigh_r", "follow": 0.5},
+    {"bone": "calf_correctiveRoot_r", "driver": "calf_r", "follow": 0.5},
+    {"bone": "lowerarm_bck_r", "driver": "lowerarm_r", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.006},
+    {"bone": "lowerarm_fwd_r", "driver": "lowerarm_r", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.004},
+    {"bone": "upperarm_bicep_r", "driver": "lowerarm_r", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.004},
+    {"bone": "calf_knee_r", "driver": "calf_r", "measure": {"type": "twist", "axis": [0, 0, -1]}, "curve": [[0, 0], [110, 1]], "push": 0.006}
+  ]
+}
