@@ -313,11 +313,13 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
     if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
 
-    // Sights up: the aim pose, with a firing clip's motion (its frames against its first) on top, so the kick reads.
+    // Sights up: the aim pose, with an aimable action's motion (its frames against its first) on top, so a fire's kick
+    // and a pump's stroke read.
     if (aimWeight > 0.0f && m_AimClip.Valid()) {
         m_AdsPose = m_ArmsBind;
         m_AimClip.Apply(0.0f, m_AdsPose);
-        if (ac && action == "fire" && ac->Arms.Valid()) {
+        const WeaponAction* playing = ac ? m_Def.FindAction(action) : nullptr;
+        if (playing && playing->Aimable && ac->Arms.Valid()) {
             std::vector<LocalTRS> first = m_ArmsBind;
             ac->Arms.Apply(0.0f, first);
             for (size_t i = 0; i < m_AdsPose.size(); ++i) {

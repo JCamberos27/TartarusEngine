@@ -121,6 +121,7 @@ const std::pair<const char*, WeaponFireMode> kModes[] = {{"semi", WeaponFireMode
 const std::pair<const char*, WeaponHolsterSlot> kSlots[] = {{"back_primary", WeaponHolsterSlot::BackPrimary},
                                                             {"back_secondary", WeaponHolsterSlot::BackSecondary},
                                                             {"hip", WeaponHolsterSlot::Hip}};
+const std::pair<const char*, WeaponCycle> kCycles[] = {{"self", WeaponCycle::Self}, {"pump", WeaponCycle::Pump}};
 
 template <typename E, std::size_t N>
 const char* EnumName(E v, const std::pair<const char*, E> (&table)[N]) {
@@ -158,6 +159,7 @@ nlohmann::ordered_json OEvents(const std::vector<WeaponEvent>& events) {
 const char* WeaponClassName(WeaponClass c) { return EnumName(c, kClasses); }
 const char* WeaponFireModeName(WeaponFireMode m) { return EnumName(m, kModes); }
 const char* WeaponHolsterSlotName(WeaponHolsterSlot s) { return EnumName(s, kSlots); }
+const char* WeaponCycleName(WeaponCycle c) { return EnumName(c, kCycles); }
 
 WeaponReloadKind WeaponReloadKindFor(WeaponClass c) {
     return c == WeaponClass::Shotgun ? WeaponReloadKind::PerRound : WeaponReloadKind::Magazine;
@@ -239,6 +241,9 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Int(*f, "magazine", d.Fire.Magazine, "fire.", true);
         r.Bool(*f, "chamber", d.Fire.Chamber, "fire.");
         r.Num(*f, "range", d.Fire.Range, "fire.", false);
+        std::string cycle;
+        r.Str(*f, "cycle", cycle, "fire.", false);
+        if (!cycle.empty() && !ParseEnum(cycle, kCycles, d.Fire.Cycle)) r.Fail("fire.cycle", "must be \"self\" or \"pump\"");
         auto modes = f->find("modes");
         if (modes == f->end()) r.Fail("fire.modes", "missing");
         else if (!modes->is_array() || modes->empty()) r.Fail("fire.modes", "must be a list such as [\"auto\", \"semi\"]");
@@ -299,7 +304,9 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             const json& a = it.value();
             WeaponAction act;
             act.Id = it.key();
+            act.Aimable = act.Id == "fire";
             r.Num(a, "duration", act.Duration, p, true);
+            r.Bool(a, "aimable", act.Aimable, p);
             r.Events(a, "events", act.Events, p);
             if (const json* fp = r.Obj(a, "firstPerson", p, false)) {
                 r.Str(*fp, "arms", act.FirstPerson.Arms, p + "firstPerson.", false);
@@ -411,6 +418,21 @@ bool WeaponDefinition::Validate(std::string& error) const {
                 return fail(std::string("actions.") + id + ": chamber must not come before ammo_refill");
         }
     }
+    if (ReloadKind() == WeaponReloadKind::PerRound) {
+        for (const char* id : {"reload_start_empty", "reload_loop_end"})
+            if (const WeaponAction* a = FindAction(id); a && !a->FindEvent("round_in"))
+                return fail(std::string("actions.") + id + ".events.round_in: missing");
+        if (const WeaponAction* a = FindAction("reload_start_empty"); a && !Fire.Chamber)
+            return fail("actions.reload_start_empty: loads the chamber, and this gun has none (fire.chamber)");
+    }
+    if (Fire.Cycle == WeaponCycle::Pump) {
+        if (!Fire.Chamber) return fail("fire.cycle: a pump gun needs a chamber (fire.chamber)");
+        const WeaponAction* pump = FindAction("pump");
+        if (!pump) return fail("actions.pump: a pump gun needs it");
+        if (!pump->FindEvent("chamber")) return fail("actions.pump.events.chamber: missing");
+        if (pump->FirstPerson.Arms.empty() && pump->FirstPerson.Weapon.empty())
+            return fail("actions.pump.firstPerson: names no clip");
+    }
     if (const WeaponEvent* shot = FindAction("fire")->FindEvent("shot"); shot && shot->Time != 0.0f)
         return fail("actions.fire.events.shot: the shot leaves at 0 (the trigger press starts the action)");
     return true;
@@ -442,6 +464,7 @@ std::string WeaponDefinition::ToJsonString() const {
     fire["magazine"] = Fire.Magazine;
     fire["chamber"] = Fire.Chamber;
     fire["range"] = Fire.Range;
+    if (Fire.Cycle != WeaponCycle::Self) fire["cycle"] = WeaponCycleName(Fire.Cycle);
     j["fire"] = fire;
     const WeaponFirstPersonView& v = FirstPerson;
     oj fp;
@@ -477,6 +500,7 @@ std::string WeaponDefinition::ToJsonString() const {
         oj o;
         o["duration"] = a.Duration;
         o["events"] = OEvents(a.Events);
+        if (a.Aimable != (a.Id == "fire")) o["aimable"] = a.Aimable;
         oj f;
         if (!a.FirstPerson.Arms.empty()) f["arms"] = a.FirstPerson.Arms;
         if (!a.FirstPerson.Weapon.empty()) f["weapon"] = a.FirstPerson.Weapon;

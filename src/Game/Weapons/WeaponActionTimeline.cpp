@@ -28,19 +28,36 @@ void WeaponController::Reset(const WeaponDefinition& def, bool draw) {
     m_Holstered = false;
     m_Cooldown = 0.0f;
     m_Shots = 0;
+    m_ReloadCancel = m_FireQueued = false;
     m_Events.clear();
     if (draw)
         if (const WeaponAction* a = def.FindAction("draw")) Begin(*a);
 }
 
 bool WeaponController::AimAllowed() const {
-    return m_Def && !m_Holstered && (!m_Timeline.Playing() || m_Timeline.Is("fire"));
+    return m_Def && !m_Holstered && (!m_Timeline.Playing() || m_Timeline.Action()->Aimable);
+}
+
+int WeaponController::RoundsWanted() const {
+    if (!m_Def) return 0;
+    return std::max(0, m_Def->Fire.Magazine - m_Ammo.Magazine) + (m_Def->Fire.Chamber && !m_Ammo.Chambered ? 1 : 0);
+}
+
+bool WeaponController::PerRoundReloading() const {
+    return m_Timeline.Is("reload_start") || m_Timeline.Is("reload_start_empty") || m_Timeline.Is("reload_loop");
 }
 
 std::string WeaponController::ReloadAction() const {
     if (!m_Def) return {};
-    if (m_Def->ReloadKind() == WeaponReloadKind::PerRound)
-        return m_Ammo.Magazine < m_Def->Fire.Magazine ? "reload_start" : std::string();
+    if (m_Def->ReloadKind() == WeaponReloadKind::PerRound) {
+        if (RoundsWanted() == 0) return {};
+        const bool chamberEmpty = m_Def->Fire.Chamber && !m_Ammo.Chambered;
+        // A full tube behind an empty chamber: a pump gun just pumps.
+        if (chamberEmpty && m_Ammo.Magazine >= m_Def->Fire.Magazine && m_Def->Fire.Cycle == WeaponCycle::Pump)
+            return "pump";
+        if (chamberEmpty && m_Def->FindAction("reload_start_empty")) return "reload_start_empty";
+        return "reload_start";
+    }
     if (m_Ammo.Magazine >= m_Def->Fire.Magazine && (m_Ammo.Chambered || !m_Def->Fire.Chamber)) return {};
     return m_Ammo.Magazine > 0 || m_Ammo.Chambered ? "tac_reload" : "empty_reload";
 }
@@ -71,7 +88,7 @@ void WeaponController::Dispatch(const WeaponEvent& e) {
     if (e.Name == "shot") {
         if (f.Chamber) {
             m_Ammo.Chambered = false;
-            if (m_Ammo.Magazine > 0) { // the bolt strips the next round
+            if (f.Cycle == WeaponCycle::Self && m_Ammo.Magazine > 0) { // the bolt strips the next round
                 --m_Ammo.Magazine;
                 m_Ammo.Chambered = true;
             }
@@ -100,21 +117,55 @@ void WeaponController::Fire() {
     m_Cooldown += m_Def->Fire.CycleSeconds();
 }
 
+const WeaponAction* WeaponController::Next(const std::string& finished) {
+    const WeaponDefinition& d = *m_Def;
+    if (finished == "fire") return d.Fire.Cycle == WeaponCycle::Pump ? d.FindAction("pump") : nullptr;
+    if (d.ReloadKind() != WeaponReloadKind::PerRound) return nullptr;
+    if (finished == "reload_start" || finished == "reload_start_empty" || finished == "reload_loop") {
+        const int wanted = RoundsWanted();
+        if (m_ReloadCancel || wanted == 0) return d.FindAction("reload_end");
+        if (wanted == 1)
+            if (const WeaponAction* last = d.FindAction("reload_loop_end")) return last;
+        return d.FindAction("reload_loop");
+    }
+    return nullptr;
+}
+
 void WeaponController::Update(float dt, const WeaponInput& in) {
     m_Events.clear();
     m_Shots = 0;
     if (!m_Def) return;
     dt = std::max(dt, 0.0f);
 
-    // The playing action moves on; its events run its gameplay.
-    if (m_Timeline.Playing()) {
+    // The trigger during a per-round reload: finish the round in hand, then out (only if there is something to fire),
+    // and fire as it ends if the trigger is still down.
+    if (in.FirePressed && (m_Ammo.Chambered || m_Ammo.Magazine > 0)) {
+        if (PerRoundReloading()) m_ReloadCancel = m_FireQueued = true;
+        if (m_Timeline.Is("reload_end") || m_Timeline.Is("reload_loop_end")) m_FireQueued = true;
+    }
+
+    // The playing action moves on; its events run its gameplay. One that ends hands the rest of the step to the next
+    // in its chain (a few at most: every action lasts more than 0).
+    bool fireAfterReload = false;
+    float step = dt;
+    for (int i = 0; i < 8 && m_Timeline.Playing(); ++i) {
+        const float before = m_Timeline.Time();
         m_Fired.clear();
-        m_Timeline.Advance(dt, m_Fired);
+        m_Timeline.Advance(step, m_Fired);
         for (const WeaponEvent* e : m_Fired) Dispatch(*e);
-        if (m_Timeline.Finished()) {
-            if (m_Timeline.Is("holster")) m_Holstered = true;
-            m_Timeline.Stop();
+        if (!m_Timeline.Finished()) break;
+        step = std::max(0.0f, step - (m_Timeline.Action()->Duration - before));
+        const std::string id = m_Timeline.Action()->Id;
+        if (id == "holster") m_Holstered = true;
+        m_Timeline.Stop();
+        if (id == "reload_end" || id == "reload_loop_end") {
+            fireAfterReload = m_FireQueued && in.FireHeld;
+            m_ReloadCancel = m_FireQueued = false;
         }
+        const WeaponAction* next = Next(id);
+        if (!next) break;
+        Begin(*next);
+        if (!(step > 0.0f)) break;
     }
 
     // New actions.
@@ -134,8 +185,13 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
     // The trigger: a semi gun fires once per press, an auto one while held, never faster than the cycle. The cooldown
     // runs down in step time and is never banked past zero while the trigger rests.
     m_Cooldown -= dt;
-    const bool wantFire = m_Mode == WeaponFireMode::Auto ? in.FireHeld : in.FirePressed;
+    bool wantFire = m_Mode == WeaponFireMode::Auto ? in.FireHeld : in.FirePressed;
+    if (fireAfterReload) wantFire = true;
     const bool idleOrFiring = !m_Holstered && (!m_Timeline.Playing() || m_Timeline.Is("fire"));
+    // A pump gun with nothing in the chamber: the trigger works the pump instead.
+    if (wantFire && m_Def->Fire.Cycle == WeaponCycle::Pump && !m_Ammo.Chambered && m_Ammo.Magazine > 0 &&
+        !m_Holstered && !m_Timeline.Playing())
+        TryStart("pump");
     if (wantFire && idleOrFiring) {
         const bool canShoot = m_Def->Fire.Chamber ? m_Ammo.Chambered : m_Ammo.Magazine > 0;
         if (canShoot && m_Cooldown <= 0.0f) Fire();
