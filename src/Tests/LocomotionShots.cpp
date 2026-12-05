@@ -1,0 +1,387 @@
+#include "Tests/LocomotionShots.h"
+
+#include "ComponentsRender.h"
+#include "Log.h"
+#include "PhysicsTypes.h"
+#include "PhysicsWorld.h"
+#include "Player.h"
+#include "PlayerBody.h"
+#include "World.h"
+
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+namespace {
+// The third-person boom for these shots (aiming too): further back than play's over-the-shoulder view, so the whole body
+// is in frame.
+void WideBoom(Player& p, float back, float pitch) {
+    p.View.Config.BoomLength = p.View.Config.AimBoomLength = back;
+    p.View.Config.ShoulderOffset = p.View.Config.AimShoulderOffset = 0.35f;
+    p.View.Config.ShoulderHeight = p.View.Config.AimShoulderHeight = 0.0f;
+    p.Cam.Pitch = pitch;
+}
+
+void Input(Player& p, glm::vec2 move, bool walk = false, bool sprint = false, bool crouch = false, bool jump = false, bool aim = false) {
+    p.ScriptedMove = true;
+    p.ScriptMove = move;
+    p.ScriptWalk = walk;
+    p.ScriptSprint = sprint;
+    p.ScriptCrouch = crouch;
+    p.ScriptJump = jump;
+    p.ScriptAim = aim;
+    p.ScriptToggleView = p.ScriptSwapShoulder = false;
+}
+} // namespace
+
+LocomotionShots::LocomotionShots(std::string dir) : m_Dir(std::move(dir)) { Build(); }
+
+int LocomotionShots::FramesNeeded() const {
+    int n = 0;
+    for (const Segment& s : m_Segs) n += s.Frames;
+    return n + 60;
+}
+
+void LocomotionShots::Reset() {
+    m_Seg = m_Frame = m_Failures = m_VideoFrames = m_TotalFrames = 0;
+    m_WasAirborne = false;
+    m_SinceLanding = -1;
+    m_LandingShot = false;
+    m_HaveHome = false;
+    m_Fill = entt::null;
+    m_Log.clear();
+    m_AllLog.clear();
+}
+
+void LocomotionShots::PlaceFill(World& world, const Player& p) {
+    if (m_Fill == entt::null || !world.Registry.valid(m_Fill)) {
+        m_Fill = world.CreateEmptyEntity(p.Cam.Position, glm::vec3(0.0f), glm::vec3(1.0f), "Capture fill light");
+        LightComponent& l = world.Registry.emplace<LightComponent>(m_Fill);
+        l.Kind = LightComponent::Type::Point;
+        l.Color = glm::vec3(0.85f, 0.9f, 1.0f);
+        l.Intensity = 6.0f;
+        l.Range = 9.0f;
+        l.VolumetricIntensity = 0.0f;
+    }
+    // Beside and above the camera, a little toward the body.
+    const float yaw = glm::radians(p.Cam.Yaw);
+    const glm::vec3 fwd(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
+    const glm::vec3 at = p.Cam.Position + glm::vec3(0.0f, 1.2f, 0.0f) + fwd * 0.8f - right * 1.0f;
+    world.SetWorldPose(m_Fill, at, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+}
+
+void LocomotionShots::ShortGrass(bool shorten) {
+    if (!m_World) return;
+    auto view = m_World->Registry.view<GrassAreaComponent>();
+    if (shorten) {
+        m_GrassHeights.clear();
+        for (entt::entity e : view) {
+            GrassAreaComponent& g = view.get<GrassAreaComponent>(e);
+            m_GrassHeights.push_back({e, g.Height});
+            g.Height *= 0.15f;
+        }
+    } else {
+        for (const auto& [e, h] : m_GrassHeights)
+            if (m_World->Registry.valid(e))
+                if (auto* g = m_World->Registry.try_get<GrassAreaComponent>(e)) g->Height = h;
+        m_GrassHeights.clear();
+    }
+}
+
+void LocomotionShots::Build() {
+    const glm::vec2 right(1.0f, 0.0f), left(-1.0f, 0.0f), none(0.0f);
+    auto seg = [&](const char* name, int frames, bool video, std::function<void(Player&, PlayerBody*, int)> drive,
+                   std::vector<Shot> shots = {}) { m_Segs.push_back({name, frames, video, std::move(drive), std::move(shots)}); };
+    // The video run (the run goes to the camera's right: a side view).
+    seg("idle", 60, true, [=](Player& p, PlayerBody* b, int f) {
+        if (f == 0) {
+            p.JumpEnabled = true;
+            p.View.SetThirdPerson(true);
+            p.View.SetShoulder(1.0f);
+            WideBoom(p, 3.4f, -10.0f);
+            FindRunway(p);
+            if (b)
+                for (const PlayerBody::TravelCheck& t : b->TravelChecks())
+                    std::printf("[LocoShots] travel %s: placed at %.0f, its feet say %.0f (%.2f m/s)%s\n", t.Clip.c_str(), t.Labelled,
+                                t.Measured, t.Speed, t.Ok ? "" : "  MISMATCH");
+            p.View.Snap();
+            if (b) b->ResetMeters();
+        }
+        Input(p, none);
+    }, {{50, "tp_idle"}});
+    seg("jog start", 180, true, [=](Player& p, PlayerBody*, int) { Input(p, right); }, {{14, "tp_start"}, {150, "tp_jog"}});
+    seg("run", 180, true, [=](Player& p, PlayerBody*, int) { Input(p, right, false, true); }, {{150, "tp_run"}});
+    seg("180 pivot", 150, true, [=](Player& p, PlayerBody*, int) { Input(p, left, false, true); }, {{22, "tp_pivot180"}, {40, "tp_pivot180_late"}});
+    seg("stop", 120, true, [=](Player& p, PlayerBody*, int) { Input(p, none); }, {{20, "tp_stop"}});
+    seg("walk", 210, true, [=](Player& p, PlayerBody*, int) { Input(p, right, true); }, {{190, "tp_walk"}}); // a turning start's 2.3 s, then the loop
+    seg("crouch walk", 200, true, [=](Player& p, PlayerBody*, int f) { Input(p, f < 40 ? none : right, false, false, true); },
+        {{30, "tp_crouch"}, {170, "tp_crouch_walk"}});
+    seg("stand", 60, true, [=](Player& p, PlayerBody*, int) { Input(p, none); });
+    seg("jump", 150, true, [=](Player& p, PlayerBody*, int f) { Input(p, left, false, false, false, f == 70); }, {{92, "tp_jump_air"}});
+    seg("settle", 60, true, [=](Player& p, PlayerBody*, int) { Input(p, none); });
+    // Stills.
+    seg("turn in place", 150, false, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            WideBoom(p, 3.0f, -12.0f);
+            p.View.Snap();
+        }
+        // Aiming holds a still body's facing; the view swings 110 degrees right past it, the body turns in place after.
+        if (f >= 20 && f < 40) p.Cam.Yaw += 110.0f / 20.0f;
+        Input(p, none, false, false, false, false, true);
+    }, {{60, "tp_turn_in_place"}, {90, "tp_turn_in_place_late"}});
+    seg("slope", 240, false, [=](Player& p, PlayerBody* b, int f) {
+        if (f == 0) {
+            if (!PlaceOnSlope(p)) {
+                Log::Error("[LocoShots] no slope near the spawn");
+                ++m_Failures;
+            }
+            // Close, looking down from the side, the view's pivot at the hips (not the head) so the feet are in frame.
+            WideBoom(p, 2.0f, -28.0f);
+            p.View.Config.ShoulderHeight = p.View.Config.AimShoulderHeight = -0.85f;
+            p.View.Snap();
+            if (b) b->ResetMeters();
+        }
+        // The feet are the subject: the grass is cut short for this shot (put back after).
+        if (f == 0) ShortGrass(true);
+        if (f == 239) ShortGrass(false);
+        // Stand on it, then walk across it and back.
+        Input(p, f < 60 ? none : (f < 150 ? right : left), true);
+    }, {{55, "tp_slope_feet"}, {120, "tp_slope_walk"}});
+    seg("first person", 150, false, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Pitch = -80.0f; // looking down at the feet
+            ShortGrass(true);     // the legs are the subject (put back after)
+        }
+        if (f == 149) ShortGrass(false);
+        Input(p, f < 70 ? none : glm::vec2(0.0f, 1.0f), true);
+    }, {{60, "fp_legs"}, {130, "fp_legs_walk"}});
+}
+
+namespace {
+// The ground under (x, z), from above: false when there's none within 30 m.
+bool GroundAt(float x, float z, float aboveY, glm::vec3& point, glm::vec3& normal) {
+    QueryFilter f;
+    f.HitTriggers = 0;
+    const glm::vec3 from(x, aboveY + 10.0f, z), down(0.0f, -1.0f, 0.0f);
+    RaycastHit hit;
+    if (!PhysicsWorld::RaycastFiltered(&from.x, &down.x, 30.0f, f, hit) || !hit.Hit) return false;
+    point = glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]);
+    normal = glm::normalize(glm::vec3(hit.Normal[0], hit.Normal[1], hit.Normal[2]));
+    return true;
+}
+
+// How far a sphere gets from `from` along `dir` (up to `reach`).
+float Clearance(const glm::vec3& from, const glm::vec3& dir, float radius, float reach) {
+    QueryFilter f;
+    f.HitTriggers = 0;
+    RaycastHit hit;
+    if (PhysicsWorld::SphereCast(&from.x, radius, &dir.x, reach, f, hit) && hit.Hit) return hit.Distance;
+    return reach;
+}
+} // namespace
+
+bool LocomotionShots::FindRunway(Player& p) {
+    if (!PhysicsWorld::IsActive() || !PhysicsWorld::HasCharacter()) return false;
+    // The route goes ~32 m to the camera's right and comes back; the camera rides ~3.4 m to the side of the body. A
+    // start (the spawn, then rings around it) and a heading where the whole band between the body's path and the
+    // camera's (and a little either side) is clear and the ground stays even: the first that passes, nearest the spawn,
+    // or failing that the clearest found.
+    const float reach = 36.0f;
+    const float lateral[] = {-1.0f, 0.0f, 1.2f, 2.4f, 3.4f, 4.4f}; // toward the camera (heading + 90)
+    const float heights[] = {0.5f, 1.4f, 2.4f};
+    float bestScore = -1.0f, bestHeading = 0.0f;
+    glm::vec3 bestStart(0.0f);
+    for (int ring = 0; ring <= 6 && bestScore < reach; ++ring) {
+        const int around = ring == 0 ? 1 : 16;
+        for (int k = 0; k < around && bestScore < reach; ++k) {
+            const float a = glm::radians(360.0f * k / around);
+            glm::vec3 start, n;
+            if (!GroundAt(p.Feet.x + std::cos(a) * 8.0f * ring, p.Feet.z + std::sin(a) * 8.0f * ring, p.Feet.y + 20.0f, start, n)) continue;
+            if (n.y < std::cos(glm::radians(6.0f))) continue;
+            for (int h = 0; h < 36 && bestScore < reach; ++h) {
+                const float hd = glm::radians(10.0f * h);
+                const glm::vec3 dir(std::cos(hd), 0.0f, std::sin(hd));
+                const glm::vec3 camSide(-dir.z, 0.0f, dir.x); // the camera's back: heading + 90
+                // Even ground first (cheap): no step over 0.5 m between samples 2 m apart, within 2.5 m of the start.
+                bool even = true;
+                glm::vec3 prev = start;
+                for (int s = 1; even && s <= (int)(reach / 2.0f); ++s) {
+                    glm::vec3 q, qn;
+                    const glm::vec3 at = start + dir * (2.0f * s);
+                    if (!GroundAt(at.x, at.z, start.y + 3.0f, q, qn) || std::fabs(q.y - prev.y) > 0.5f || std::fabs(q.y - start.y) > 2.5f)
+                        even = false;
+                    prev = q;
+                }
+                if (!even) continue;
+                // The band: the start must be clear out to the camera's side, then every line clear along the way.
+                float score = Clearance(start + glm::vec3(0, 1.5f, 0), camSide, 0.35f, 4.4f) >= 4.4f ? reach : 0.0f;
+                score = std::min(score, Clearance(start + glm::vec3(0, 0.6f, 0), -dir, 0.4f, 4.0f) >= 4.0f ? reach : 0.0f);
+                for (float l : lateral)
+                    for (float y : heights) {
+                        if (score <= bestScore) break;
+                        score = std::min(score, Clearance(start + camSide * l + glm::vec3(0, y, 0), dir, 0.4f, reach));
+                    }
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestHeading = 10.0f * h;
+                    bestStart = start;
+                }
+            }
+        }
+    }
+    if (bestScore <= 0.0f) {
+        std::cout << "[LocoShots] no clear runway near the spawn; running from where the player stands" << std::endl;
+        return false;
+    }
+    m_Home = bestStart + glm::vec3(0.0f, 0.05f, 0.0f);
+    m_Heading = bestHeading - 90.0f; // the camera's right is the run's way: yaw = heading - 90
+    std::cout << "[LocoShots] the run starts at (" << m_Home.x << ", " << m_Home.y << ", " << m_Home.z << ") heading "
+              << bestHeading << " degrees, " << bestScore << " m clear" << std::endl;
+    m_HaveHome = true;
+    GoHome(p);
+    return true;
+}
+
+void LocomotionShots::GoHome(Player& p) {
+    if (!m_HaveHome) return;
+    PhysicsWorld::SetCharacterFootPosition(&m_Home.x);
+    p.Feet = m_Home;
+    p.Pivot = m_Home + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+    p.Velocity = glm::vec3(0.0f);
+    p.Cam.Yaw = m_Heading;
+    p.FacingYaw = m_Heading;
+}
+
+bool LocomotionShots::PlaceOnSlope(Player& p) {
+    if (!PhysicsWorld::IsActive() || !PhysicsWorld::HasCharacter()) return false;
+    QueryFilter f;
+    f.HitTriggers = 0;
+    const glm::vec3 down(0.0f, -1.0f, 0.0f);
+    float best = 0.0f;
+    glm::vec3 bestPoint(0.0f), bestNormal(0.0f, 1.0f, 0.0f);
+    for (int r = 3; r <= 30; r += 3)
+        for (int k = 0; k < 36; ++k) {
+            const float a = glm::radians(10.0f * k);
+            const glm::vec3 from = p.Feet + glm::vec3(std::cos(a) * r, 8.0f, std::sin(a) * r);
+            RaycastHit hit;
+            if (!PhysicsWorld::RaycastFiltered(&from.x, &down.x, 20.0f, f, hit) || !hit.Hit) continue;
+            const glm::vec3 n = glm::normalize(glm::vec3(hit.Normal[0], hit.Normal[1], hit.Normal[2]));
+            const float deg = glm::degrees(std::acos(glm::clamp(n.y, -1.0f, 1.0f)));
+            // Steep but walkable, and the same slope a step either side (not a rock's edge).
+            if (deg < 10.0f || deg > 26.0f || deg <= best) continue;
+            bool even = true;
+            for (int s = -1; s <= 1 && even; s += 2) {
+                const glm::vec3 side = from + glm::vec3(-std::sin(a), 0.0f, std::cos(a)) * (0.6f * s);
+                RaycastHit h2;
+                if (!PhysicsWorld::RaycastFiltered(&side.x, &down.x, 20.0f, f, h2) || !h2.Hit || h2.Normal[1] < std::cos(glm::radians(deg + 6.0f)))
+                    even = false;
+            }
+            if (!even) continue;
+            best = deg;
+            bestPoint = glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]);
+            bestNormal = n;
+        }
+    if (best <= 0.0f) return false;
+    // Across the slope (the move goes to the camera's right): the camera looks up or down the fall line.
+    const glm::vec2 fall = glm::normalize(glm::vec2(bestNormal.x, bestNormal.z));
+    const glm::vec3 feet = bestPoint + glm::vec3(0.0f, 0.05f, 0.0f);
+    PhysicsWorld::SetCharacterFootPosition(&feet.x);
+    p.Feet = feet;
+    p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+    p.Velocity = glm::vec3(0.0f);
+    p.Cam.Yaw = glm::degrees(std::atan2(-fall.y, -fall.x)); // looking up the slope
+    p.FacingYaw = p.Cam.Yaw + 90.0f;
+    std::cout << "[LocoShots] slope " << best << " degrees at (" << feet.x << ", " << feet.y << ", " << feet.z << ")" << std::endl;
+    return true;
+}
+
+void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body) {
+    if (!Enabled() || Done()) return;
+    Segment& s = m_Segs[(size_t)m_Seg];
+    if (m_Frame == 0) std::cout << "[LocoShots] segment " << s.Name << " at video frame " << m_VideoFrames << std::endl;
+    m_World = &world;
+    s.Drive(p, body, m_Frame);
+    PlaceFill(world, p);
+}
+
+void LocomotionShots::Still(Player& p, PlayerBody* body, const Capture& capture, const std::string& name) {
+    const bool ok = capture(m_Dir, name);
+    char info[512];
+    std::snprintf(info, sizeof(info), "state=%s clip=%s speed=%.2f facing=%.1f grounded=%d crouched=%d hideUpper=%d",
+                  body ? body->StateName().c_str() : "-", body ? body->LeadClipName().c_str() : "-",
+                  std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, (int)p.Grounded, (int)p.Crouched,
+                  (int)p.HideThirdPersonHeadFromCamera());
+    std::cout << "[LocoShots] " << name << (ok ? "" : " FAILED to capture") << ": " << info << std::endl;
+    if (!ok) ++m_Failures;
+}
+
+void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& capture) {
+    if (!Enabled() || Done()) return;
+    Segment& s = m_Segs[(size_t)m_Seg];
+    if (s.Video && (m_TotalFrames % 2) == 0) {
+        char name[64];
+        std::snprintf(name, sizeof(name), "frame_%05d", m_VideoFrames);
+        if (!capture(m_Dir + "/video", name)) ++m_Failures;
+        char line[512];
+        std::snprintf(line, sizeof(line), "%d,%.3f,%s,%s,%s,%.2f,%.1f,%d,%d,%.2f,%.2f,%.1f,%.1f,%d", m_VideoFrames, m_VideoFrames / 30.0,
+                      s.Name.c_str(), body ? body->StateName().c_str() : "-", body ? body->LeadClipName().c_str() : "-",
+                      std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, (int)p.Grounded, body ? body->FootstepCount : 0,
+                      p.Velocity.y, p.Feet.y, body ? body->LastSlide(0) : -1.0f, body ? body->LastSlide(1) : -1.0f,
+                      (int)p.HideThirdPersonHeadFromCamera());
+        m_Log.push_back(line);
+        ++m_VideoFrames;
+    }
+    {
+        char line[512];
+        std::snprintf(line, sizeof(line), "%d,%s,%d,%s,%s,%.2f,%.1f,%d,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", m_TotalFrames, s.Name.c_str(), m_Frame,
+                      body ? body->StateName().c_str() : "-", body ? body->LeadClipName().c_str() : "-",
+                      std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, (int)p.Grounded, p.Feet.y,
+                      body ? body->LastSlide(0) : -1.0f, body ? body->LastSlide(1) : -1.0f,
+                      body ? body->LastAnkleSlide(0) : -1.0f, body ? body->LastAnkleSlide(1) : -1.0f,
+                      body ? body->LastBallSlide(0) : -1.0f, body ? body->LastBallSlide(1) : -1.0f);
+        m_AllLog.push_back(line);
+    }
+    ++m_TotalFrames;
+    for (const Shot& shot : s.Shots)
+        if (shot.Frame == m_Frame) Still(p, body, capture, shot.Name);
+    // The landing: a few frames after the feet are down again.
+    if (s.Name == "jump") {
+        if (!p.Grounded) m_WasAirborne = true;
+        else if (m_WasAirborne && m_SinceLanding < 0) m_SinceLanding = 0;
+        if (m_SinceLanding >= 0 && m_SinceLanding++ == 5 && !m_LandingShot) {
+            Still(p, body, capture, "tp_landing");
+            m_LandingShot = true;
+        }
+    }
+    if (++m_Frame >= s.Frames) {
+        if (body && s.Name == "settle") {
+            std::printf("[LocoShots] slide on flat ground (foot locks on): %.2f cm/s mean, %.1f max over %d foot-frames; "
+                        "as animated %.2f mean\n", body->Slide[0].Mean(), body->Slide[0].Max, body->Slide[0].Frames, body->RawSlide[0].Mean());
+            std::printf("[LocoShots] slide on slopes during the run: %.2f cm/s mean over %d; footsteps %d\n", body->Slide[1].Mean(),
+                        body->Slide[1].Frames, body->FootstepCount);
+        }
+        if (body && s.Name == "slope")
+            std::printf("[LocoShots] slide on the slope (foot locks on): %.2f cm/s mean, %.1f max over %d; as animated %.2f; "
+                        "flat frames there %d (%.2f)\n", body->Slide[1].Mean(), body->Slide[1].Max, body->Slide[1].Frames,
+                        body->RawSlide[1].Mean(), body->Slide[0].Frames, body->Slide[0].Mean());
+        std::fflush(stdout);
+        m_Frame = 0;
+        ++m_Seg;
+        if (Done()) {
+            p.ScriptedMove = false;
+            std::ofstream csv(std::filesystem::u8path(m_Dir + "/video/frames.csv"));
+            csv << "frame,t,segment,state,clip,speed,facing,grounded,footsteps,vy,feetY,slideL,slideR,firstPerson\n";
+            for (const std::string& l : m_Log) csv << l << "\n";
+            std::ofstream all(std::filesystem::u8path(m_Dir + "/frames_all.csv"));
+            all << "step,segment,frame,state,clip,speed,facing,grounded,feetY,slideL,slideR,ankleL,ankleR,ballL,ballR\n";
+            for (const std::string& l : m_AllLog) all << l << "\n";
+            std::cout << "[LocoShots] done: " << m_VideoFrames << " video frames" << std::endl;
+        }
+    }
+}

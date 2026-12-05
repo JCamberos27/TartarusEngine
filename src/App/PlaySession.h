@@ -9,6 +9,7 @@ class EditorLayer;
 struct Flashlight;
 class GameViewPanel;
 class Player;
+class PlayerBody;
 class Window;
 class World;
 
@@ -43,9 +44,10 @@ struct PlayState {
 class PlaySession {
 public:
     PlaySession(PlayState& state, Window& window, World& world, AssetLibrary& assets,
-                EditorLayer& editor, GameViewPanel& gameView, Camera& editorCamera, Player& player, Flashlight& flashlight)
+                EditorLayer& editor, GameViewPanel& gameView, Camera& editorCamera, Player& player, Flashlight& flashlight,
+                PlayerBody& body)
         : m_State(state), m_Window(window), m_World(world), m_Assets(assets), m_Editor(editor),
-          m_GameView(gameView), m_EditorCamera(editorCamera), m_Player(player), m_Flashlight(flashlight) {}
+          m_GameView(gameView), m_EditorCamera(editorCamera), m_Player(player), m_Flashlight(flashlight), m_Body(body) {}
 
     void Start(); // no-op while playing
     void Stop();  // no-op while stopped
@@ -60,6 +62,7 @@ private:
     Camera& m_EditorCamera;
     Player& m_Player;
     Flashlight& m_Flashlight;
+    PlayerBody& m_Body;
 };
 
 // #165 - the scene's First Person Controller (first active one in creation order), if any.

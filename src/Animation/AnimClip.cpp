@@ -67,6 +67,65 @@ float ClipMeta::LeftHandIKAt(float t) const {
     return LeftHandIK.back().Value;
 }
 
+RootMotionKey ClipMeta::RootMotionAt(float t) const {
+    RootMotionKey k;
+    if (RootMotion.empty()) {
+        if (Length > 0.0f) k.YawRate = TurnDeg / Length;
+        return k;
+    }
+    t = Wrap(t);
+    const float x = std::max(0.0f, t * RootMotionRate);
+    const size_t i = std::min((size_t)x, RootMotion.size() - 1);
+    const size_t j = std::min(i + 1, RootMotion.size() - 1);
+    const float f = std::clamp(x - (float)i, 0.0f, 1.0f);
+    const RootMotionKey& a = RootMotion[i];
+    const RootMotionKey& b = RootMotion[j];
+    k.Forward = a.Forward + (b.Forward - a.Forward) * f;
+    k.Right = a.Right + (b.Right - a.Right) * f;
+    k.YawRate = a.YawRate + (b.YawRate - a.YawRate) * f;
+    return k;
+}
+
+glm::vec3 ClipMeta::RootDelta(float t0, float t1) const {
+    glm::vec3 d(0.0f);
+    if (!(t1 > t0) || !HasRootMotion()) return d;
+    if (!Loop) {
+        t0 = std::clamp(t0, 0.0f, Length);
+        t1 = std::clamp(t1, 0.0f, Length);
+    }
+    const float step = 1.0f / std::max(1.0f, RootMotionRate * 4.0f);
+    float yaw = 0.0f; // degrees turned since t0
+    for (float t = t0; t < t1 - 1e-6f; t += step) {
+        const float h = std::min(step, t1 - t);
+        const RootMotionKey k = RootMotionAt(t + 0.5f * h); // midpoint
+        const float mid = glm::radians(yaw + 0.5f * k.YawRate * h);
+        const float c = std::cos(mid), s = std::sin(mid);
+        // The body's forward and right after turning `mid` to the right: forward (sin, cos), right (cos, -sin) in (x, y).
+        d.x += (k.Forward * s + k.Right * c) * h;
+        d.y += (k.Forward * c - k.Right * s) * h;
+        yaw += k.YawRate * h;
+    }
+    d.z = yaw;
+    return d;
+}
+
+float ClipMeta::SpeedMatchTime(float speed) const {
+    if (RootMotion.empty()) return 0.0f;
+    auto at = [&](size_t i) { return std::hypot(RootMotion[i].Forward, RootMotion[i].Right); };
+    // Whether the clip speeds up (a start) or slows down (a stop) is its own curve's, not the entry speed's: a stop
+    // entered faster than it ever moves starts at its beginning.
+    const bool rising = at(0) < at(RootMotion.size() - 1);
+    if (rising ? speed <= at(0) : speed >= at(0)) return 0.0f;
+    for (size_t i = 1; i < RootMotion.size(); ++i) {
+        const float a = at(i - 1), b = at(i);
+        if (rising ? b >= speed : b <= speed) {
+            const float f = std::fabs(b - a) > 1e-6f ? std::clamp((speed - a) / (b - a), 0.0f, 1.0f) : 1.0f;
+            return std::min(Length, ((float)(i - 1) + f) / RootMotionRate);
+        }
+    }
+    return Length;
+}
+
 int ClipMeta::MarkerBefore(float t, float& secondsSince) const {
     secondsSince = 0.0f;
     if (SyncMarkers.empty()) return -1;

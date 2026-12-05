@@ -8,6 +8,8 @@
 // baked and a report (JSON + markdown) of their quality meters is written to --out (default: the temp folder). With an
 // .fbx instead of a config it prints that file's skeleton, clips and mesh bounds (for writing bone maps).
 
+#include "Animation.h" // LocalTRS
+
 #include <glm/glm.hpp>
 
 #include <string>
@@ -64,6 +66,20 @@ bool GlobMatch(const std::string& pattern, const std::string& path);
 // The left-hand IK weight a clip starts with (0 while the support hand leaves the gun: reloads, holster, equip,
 // unjam, weapon swaps; else 1).
 float LeftHandIkWeight(const std::string& sourceName);
+
+// Loop closing, per bone: corrected fully, all but the horizontal (x, z) translation (the pelvis: its travel is the
+// motion), or left alone (the root, and bones rebuilt from others afterwards).
+enum class LoopCloseMode : unsigned char { Full, KeepHorizontal, Skip };
+// How the jump at the wrap is read per bone: from the next frame the last two predict to the first frame
+// (Extrapolated), or the step across the wrap less the mean of the steps either side of it (Central: a limb on a tight
+// curve there isn't taken for a jump).
+enum class LoopJump : unsigned char { Central, Extrapolated };
+// Closes a looping clip's seam in local space. `frames` is the loop's distinct frames (frames x bones; the frame after
+// the last is the first again). Per bone the jump at the wrap is split in half: the last `window` frames ease toward the
+// first frame by half of it, the first `window` frames ease back from it by the other half (smoothstep weights, flat at
+// both ends). The pose joins up across the wrap and keeps its velocity; frames away from the seam are untouched.
+void CloseLoop(std::vector<std::vector<LocalTRS>>& frames, const std::vector<LoopCloseMode>& modes, int window,
+               LoopJump jump = LoopJump::Central);
 
 // The tool. `configPath` a bake config or an .fbx (probe); `outDir` the report folder; `match` limits the bake to
 // clips whose source name contains it; `spotCheck` bakes only the config's spot-check list and writes the report.

@@ -19,6 +19,7 @@
 #include "PhysicsWorld.h"
 #include "PlaySession.h"
 #include "Player.h"
+#include "PlayerBody.h"
 #include "Profiler.h"
 #include "World.h"
 
@@ -65,6 +66,11 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
         player.Update(gameDt, gameHasInput);
+        if (in.body) {
+            PROFILE_SCOPE("Player Body");
+            in.body->Update(world, player, gameDt);
+            if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
+        }
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)
             world.SetWorldPose(playControllerEntity, player.Pivot - glm::vec3(0.0f, player.EyeHeight, 0.0f),

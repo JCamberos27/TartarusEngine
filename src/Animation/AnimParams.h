@@ -34,6 +34,14 @@ struct AnimParams {
     std::uint32_t WeaponClass = 0; // Anim::AnimHash of the class name ("rifle", "shotgun"); 0 = unarmed
     bool Grounded = true;
     std::uint32_t Events = 0;  // AnimEventFlag bits
+    // Locomotion: what the move input asks for, and speeds as gait coordinates (0 still, 1 walk, 2 jog, 3 run: the
+    // speed placed between the gaits' measured speeds for its direction), so a blend space's rows are the gaits.
+    float WishSpeed = 0.0f;     // m/s the input asks for
+    float WishDirection = 0.0f; // the input's heading relative to the facing (+ right)
+    float GaitSpeed = 0.0f;     // Speed as a gait coordinate
+    float WishGait = 0.0f;      // WishSpeed as a gait coordinate
+    float FacingError = 0.0f;   // degrees the body has still to turn to face where it should (+ right)
+    bool Strafe = false;        // the facing is held (first person, aiming): the body moves in any direction without turning
 
     void Raise(AnimEventFlag e) { Events |= (std::uint32_t)e; }
     bool Has(AnimEventFlag e) const { return (Events & (std::uint32_t)e) != 0; }
@@ -47,6 +55,8 @@ AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponC
 // The parameters a transition condition can read, by name in the graph JSON.
 enum class AnimParamId : std::uint8_t {
     Speed, Direction, Stance, Posture, AimYaw, AimPitch, FacingYaw, HitDirection, WeaponClass, Grounded,
+    WishSpeed, WishDirection, GaitSpeed, WishGait, FacingError, Strafe,
+    TransitionClip, // 1 while the layer plays a transition clip (the graph's own): guards a state's transition to itself
     StateTime,      // seconds in the layer's current state (the graph's own)
     NormalizedTime, // the current state's leading clip, 0..1 of its length (a loop's cycles counted: 1.5 = halfway through the 2nd)
     Count
@@ -55,7 +65,7 @@ bool ParseAnimParam(const std::string& name, AnimParamId& out);
 bool ParseAnimEvent(const std::string& name, std::uint32_t& flag);
 // Stance / posture names ("relaxed", "aim", "stand", "crouch") as the numbers a condition compares against.
 bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out);
-// A parameter's value (StateTime / NormalizedTime: 0, the graph supplies them).
+// A parameter's value (TransitionClip / StateTime / NormalizedTime: 0, the graph supplies them).
 float AnimParamValue(const AnimParams& p, AnimParamId id);
 
 } // namespace Anim

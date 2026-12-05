@@ -24,6 +24,7 @@
 #include "SceneSerializer.h"
 #include "ShadowFrame.h"
 #include "Tests/SmokeChecks.h"
+#include "TimeService.h"
 #include "Window.h"
 #include "World.h"
 #include "Renderer/ImpostorLibrary.h"
@@ -125,7 +126,8 @@ void Start() {
 #include <iostream>
 
 SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
-    : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)) {
+    : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)),
+      m_Loco(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::LocoShots)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
     m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;
 
@@ -258,6 +260,9 @@ void SmokeHarness::LoadScene() {
     m_PlayCycles = 0;
     m_ShotScene = m_Shots.Enabled() && !m_PlayScene && m_Ctx.player && m_Ctx.captureGameView;
     m_Shots.Reset();
+    m_LocoScene = m_Loco.Enabled() && !m_PlayScene && m_Ctx.player && m_Ctx.captureGameView;
+    if (m_LocoScene) m_ShotScene = false; // one shot set per run
+    m_Loco.Reset();
 }
 
 void SmokeHarness::BeginFrame() {
@@ -336,6 +341,22 @@ void SmokeHarness::BeginFrame() {
         }
     }
 
+    // TARTARUS_LOCO_SHOTS: Play at frame 20 with the torch on, then drive the body through its locomotion.
+    if (m_SceneActive && m_LocoScene) {
+        if (m_FramesRendered == 20 && !m_Ctx.playing) {
+            std::cout << "[SmokeTest]   -> Play (locomotion shots, 60 Hz frames)" << std::endl;
+            Time::SetFixedFrameDelta(1.0f / 60.0f); // the run's timeline is in 60 Hz frames, whatever the render rate
+            m_Ctx.togglePlay();
+            if (m_Ctx.setTorch) m_Ctx.setTorch(true);
+        } else if (m_FramesRendered > 20 && m_Ctx.playing) {
+            if (!m_Ctx.playUsesPlayer) {
+                Log::Error("[LocoShots] the scene has no First Person Controller: nothing to drive");
+                m_LocoScene = false;
+            } else {
+                m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body);
+            }
+        }
+    }
     // TARTARUS_CAMERA_SHOTS: Play at frame 20 with the torch on, then pose the player camera for each shot.
     if (m_SceneActive && m_ShotScene) {
         if (m_FramesRendered == 20 && !m_Ctx.playing) {
@@ -404,6 +425,7 @@ void SmokeHarness::PerfFrame() {
 }
 
 void SmokeHarness::ScoreScene() {
+    Time::SetFixedFrameDelta(0.0f); // the locomotion shots' fixed steps end with their scene
     int newErrors    = GLDebug::ErrorCount() - m_BaselineGlErrors;
     int newLogErrors = Log::CountOf(LogLevel::Error) - m_BaselineLogErrors;
     int drawCalls    = m_Ctx.editor.GetRenderStats().DrawCalls;
@@ -476,7 +498,9 @@ void SmokeHarness::EndFrame() {
     if (glfwGetWindowAttrib(m_Ctx.window.Handle(), GLFW_FOCUSED) == 0) ++m_UnfocusedFrames;
     PerfFrame();
     if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.weapon, m_Ctx.captureGameView);
-    const bool shooting = m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded();
+    if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
+    const bool shooting = (m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded()) ||
+                          (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded());
     if (m_FramesRendered >= m_FrameBudget && !shooting) ScoreScene();
 }
 

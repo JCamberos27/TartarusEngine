@@ -23,6 +23,11 @@ namespace Time {
 // Advances the frame. Call exactly once at the top of every frame.
 void BeginFrame();
 
+// Captures and recordings: > 0 makes every frame advance exactly this many seconds (unscaled), however long it took to
+// render, so a run captured at a few frames a second plays back at its real speed. 0 (the default) = measured.
+void  SetFixedFrameDelta(float seconds);
+float FixedFrameDelta();
+
 float DeltaTime();
 float UnscaledDeltaTime();
 float RealDeltaTime();

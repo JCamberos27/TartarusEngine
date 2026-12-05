@@ -13,6 +13,7 @@
 #include "Log.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
+#include "PlayerBody.h"
 #include "ProjectSettings.h"
 #include "TimeService.h"
 #include "Window.h"
@@ -68,6 +69,7 @@ void PlaySession::Start() {
     // #165 - pick what Play runs: a First Person Controller entity (spawn there, with its
     // settings), else the view from the editor camera so Play inspects what you were just working on.
     // The editor camera is left where it is — the Scene tab stays usable during play.
+    m_Body.Stop(m_Player);
     m_Player = Player{};
     m_Flashlight = Flashlight{};
     // The player's fall is its own game-feel value (the First Person Controller's Gravity,
@@ -121,6 +123,10 @@ void PlaySession::Start() {
         m_Player.Cam.Position = m_Player.Pivot;
         YawPitchFromWorld(spawn, m_Player.Cam.Yaw, m_Player.Cam.Pitch);
         m_Player.FacingYaw = WrapDegrees(m_Player.Cam.Yaw);
+        // The body (Quantum, animated) when its assets are here; without them the player stays the bodiless walker.
+        std::string why;
+        if (!Env::IsSet(Env::Var::NoPlayerBody) && !m_Body.Start(m_World, m_Assets, m_Player, &why))
+            Log::Info("Play: no player body (" + why + ")");
     } else {
         m_Player.Cam.Position = m_EditorCamera.Position;
         m_Player.Cam.Yaw = m_EditorCamera.Yaw;
@@ -131,6 +137,7 @@ void PlaySession::Start() {
 
 void PlaySession::Stop() {
     if (!m_State.Playing) return;
+    m_Body.Stop(m_Player);
     m_Editor.OnExitPlayMode(m_World, m_Assets);
     m_State.Playing = false;
     m_State.Paused = false;
