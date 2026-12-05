@@ -769,6 +769,74 @@ void TestR870() {
         if (gun) CHECK(gun->Length() <= a.FirstPerson.Timing.Length + frame);
     }
 }
+// Abuse: random presses and steps (0 to 0.4 s, some exactly 0) on every gun. The rules that must hold whatever the
+// player does: the rounds stay in range and only a reload event adds any; a shot needs a round and a drawn gun; the
+// sights only with an aimable action (or none); nothing plays forever; the same inputs give the same result.
+void TestControllerFuzz() {
+    std::vector<WeaponDefinition> guns{MakeShotgun(true, true), MakeShotgun(false, false)};
+    for (const char* file : {kAkFile, k870File}) {
+        WeaponDefinition d;
+        std::string err;
+        if (std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file))) &&
+            WeaponDefinition::LoadFile(ProjectPaths::Resolve(file), d, err))
+            guns.push_back(d);
+    }
+    for (const WeaponDefinition& d : guns) {
+        auto run = [&](unsigned seed, std::vector<int>* trace) {
+            WeaponController c;
+            c.Reset(d, seed % 2 == 0);
+            unsigned x = seed * 2654435761u + 1u;
+            auto rnd = [&] { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; };
+            bool ok = true;
+            float playingFor = 0.0f, lastTime = 0.0f;
+            std::string playing;
+            const int cap = d.Fire.Magazine + (d.Fire.Chamber ? 1 : 0);
+            for (int i = 0; i < 4000; ++i) {
+                WeaponInput in;
+                const unsigned r = rnd();
+                in.FireHeld = (r & 3) != 0 && (r & 64);
+                in.FirePressed = in.FireHeld && (r & 8);
+                in.ReloadPressed = (r % 23) == 0;
+                in.HolsterPressed = (r % 97) == 0;
+                in.InspectPressed = (r % 131) == 0;
+                in.ModePressed = (r % 61) == 0;
+                in.AimHeld = (r & 16) != 0;
+                const float dt = (r % 11) == 0 ? 0.0f : float(rnd() % 400) / 1000.0f;
+                const int before = c.Ammo().Total();
+                const bool holstered = c.Holstered();
+                c.Update(dt, in);
+                const WeaponAmmo& a = c.Ammo();
+                ok = ok && a.Magazine >= 0 && a.Magazine <= d.Fire.Magazine && a.Total() <= cap;
+                bool refilled = false;
+                for (const WeaponEventRecord& e : c.Events())
+                    refilled = refilled || e.Event == "ammo_refill" || e.Event == "round_in" || e.Event == "chamber";
+                ok = ok && (a.Total() <= before || refilled);                    // rounds only come from a reload
+                ok = ok && a.Total() >= before - c.ShotsThisStep();               // and only leave by the shot
+                ok = ok && (c.ShotsThisStep() == 0 || (!holstered && before > 0)); // no shot from nothing
+                if (c.AimAllowed()) ok = ok && !c.Holstered() && (!c.Timeline().Playing() || c.Timeline().Action()->Aimable);
+                const std::string now = c.Timeline().Playing() ? c.Timeline().Action()->Id : std::string();
+                const float t = c.Timeline().Time();
+                // The same action still going (not ended and started again this step: its time went on).
+                playingFor = now == playing && !now.empty() && t >= lastTime ? playingFor + dt : 0.0f;
+                playing = now;
+                lastTime = t;
+                ok = ok && playingFor < 6.0f; // the longest action is 5 s: nothing is stuck on one
+                if (trace) trace->push_back(a.Total() * 1000 + c.ShotsThisStep() * 100 + (int)now.size());
+                if (!ok) {
+                    std::cout << "[UnitTest]   " << d.Id << " seed " << seed << " step " << i << ": ammo " << a.Magazine
+                              << "+" << a.Chambered << " before " << before << " action '" << now << "'\n";
+                    break;
+                }
+            }
+            return ok;
+        };
+        for (unsigned seed = 1; seed <= 24; ++seed) CHECK(run(seed, nullptr));
+        std::vector<int> t1, t2;
+        run(7, &t1);
+        run(7, &t2);
+        CHECK(t1 == t2);
+    }
+}
 } // namespace
 
 void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
@@ -783,4 +851,5 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: first-person arms walk and sprint", TestFpMovementLayer});
     tests.push_back({"weapons: shotgun pump and per-round reload", TestShotgunGameplay});
     tests.push_back({"weapons: the 870 file, its clip events and its reload", TestR870});
+    tests.push_back({"weapons: the controller under random abuse", TestControllerFuzz});
 }
