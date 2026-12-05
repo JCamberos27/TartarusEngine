@@ -13,6 +13,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <string>
@@ -134,6 +135,14 @@ void TestBoneMapParse() {
     CHECK(!AnimBake::ParseBoneMap(R"({"bones":{}})", m, err));
     CHECK(!AnimBake::ParseBoneMap(R"({"bones":{"head":3}})", m, err) && err.find("head") != std::string::npos);
     CHECK(!AnimBake::ParseBoneMap(R"({"bones":{"head":"head"},"prop":{"target":"ik_hand_gun"}})", m, err));
+
+    // Rest-relative bones: a list of target bone names.
+    CHECK(AnimBake::ParseBoneMap(R"({"bones":{"head":"head"},"restRelative":["clavicle_l","clavicle_r"]})", m, err));
+    CHECK(m.RestRelative.size() == 2 && m.RestRelative[0] == "clavicle_l" && m.RestRelative[1] == "clavicle_r");
+    CHECK(AnimBake::ParseBoneMap(R"({"bones":{"head":"head"}})", m, err) && m.RestRelative.empty());
+    CHECK(!AnimBake::ParseBoneMap(R"({"bones":{"head":"head"},"restRelative":"clavicle_l"})", m, err) &&
+          err.find("restRelative") != std::string::npos);
+    CHECK(!AnimBake::ParseBoneMap(R"({"bones":{"head":"head"},"restRelative":[3]})", m, err));
 }
 
 void TestShippedBoneMapsLoad() {
@@ -149,6 +158,11 @@ void TestShippedBoneMapsLoad() {
         std::string err;
         CHECK(AnimBake::LoadBoneMap((dir / f).u8string(), m, err));
         CHECK(m.Bones.size() >= 50 && m.Prop.Present);
+        // The UE4 mannequin's and MotusMan's clavicles point ~27 degrees further back at rest than Quantum's: they are
+        // retargeted rest-relative (or Quantum's shoulders are held back). UE5 shares Quantum's rest and needs none.
+        const bool clavicles = std::find(m.RestRelative.begin(), m.RestRelative.end(), "clavicle_l") != m.RestRelative.end() &&
+                               std::find(m.RestRelative.begin(), m.RestRelative.end(), "clavicle_r") != m.RestRelative.end();
+        CHECK(clavicles == (std::string(f) != "bonemap_ue5.json"));
     }
 }
 
@@ -214,6 +228,51 @@ void TestRetargetDifferentRest() {
     few[1] = 1;
     AnimRetargeter bad;
     CHECK(!bad.Init(s, t, few, err) && !err.empty());
+}
+
+void TestRetargetRestRelative() {
+    // A source whose forearm points 27 degrees further back at rest than the target's (a skeleton design difference, like
+    // the UE4 mannequin's clavicles against Quantum's): by default the retarget swings the target's upperarm to point
+    // where the source's does, so the source's REST comes out bent; listed rest-relative, the upperarm keeps the target's
+    // own rest and carries only the source's turn from its rest.
+    const std::vector<AnimNode> t = Biped(1.0f, 0.0f);
+    std::vector<AnimNode> s = t;
+    for (AnimNode& n : s)
+        if (n.Name == "lowerarm_r") {
+            n.BindTRS.T = glm::angleAxis(glm::radians(27.0f), glm::vec3(0, 1, 0)) * n.BindTRS.T; // -X arm, swung toward -Z
+            n.BindLocal = n.BindTRS.ToMatrix();
+        }
+    const std::vector<int> match = RetargetMatchByMap(s, t, SameNames());
+    int arm = -1;
+    for (int i = 0; i < (int)t.size(); ++i)
+        if (t[(size_t)i].Name == "upperarm_r") arm = i;
+    CHECK(arm >= 0);
+    if (arm < 0) return;
+    const std::vector<glm::mat4> srcRest = AnimRestGlobals(s), tgtRest = AnimRestGlobals(t);
+    std::string err;
+
+    AnimRetargeter aligned, relative;
+    CHECK(aligned.Init(s, t, match, err));
+    CHECK(relative.Init(s, t, match, err, {"upperarm_r"}));
+    std::vector<glm::mat4> outA, outR;
+    aligned.Apply(srcRest, outA);
+    relative.Apply(srcRest, outR);
+    CHECK(AngleDeg(RotOfM(outA[(size_t)arm]), RotOfM(tgtRest[(size_t)arm])) > 20.0f); // the source's rest shape imposed
+    CHECK(AngleDeg(RotOfM(outR[(size_t)arm]), RotOfM(tgtRest[(size_t)arm])) < 0.05f); // the target's own rest
+    for (size_t i = 0; i < t.size(); ++i) // nothing else changes
+        if ((int)i != arm && t[i].Name != "lowerarm_r" && t[i].Name != "hand_r")
+            CHECK(AngleDeg(RotOfM(outA[i]), RotOfM(outR[i])) < 0.05f);
+
+    // Posed: the rest-relative upperarm turns from the target's rest exactly as the source's turns from its rest.
+    const std::vector<glm::mat4> src = Posed(s, SomePose(), glm::vec3(0.0f));
+    relative.Apply(src, outR);
+    const glm::quat ds = RotOfM(src[(size_t)arm]) * glm::inverse(RotOfM(srcRest[(size_t)arm]));
+    const glm::quat dt = RotOfM(outR[(size_t)arm]) * glm::inverse(RotOfM(tgtRest[(size_t)arm]));
+    CHECK(AngleDeg(ds, dt) < 0.05f);
+
+    // A name that isn't a matched target bone is refused with a reason.
+    AnimRetargeter bad;
+    CHECK(!bad.Init(s, t, match, err, {"clavicle_r"}) && err.find("clavicle_r") != std::string::npos);
 }
 
 // --- Contacts, plants, gait, seams -----------------------------------------------------------------------------------
@@ -446,6 +505,7 @@ void RegisterAnimBakeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimBake: the shipped bone maps load", TestShippedBoneMapsLoad);
     tests.emplace_back("AnimBake: retarget onto the same skeleton is the identity", TestRetargetIdentity);
     tests.emplace_back("AnimBake: retarget across rest poses keeps each bone's turn", TestRetargetDifferentRest);
+    tests.emplace_back("AnimBake: rest-relative bones keep the target's rest shape", TestRetargetRestRelative);
     tests.emplace_back("AnimBake: foot contacts from a height curve", TestContactDetection);
     tests.emplace_back("AnimBake: plant slide and height", TestPlantSlide);
     tests.emplace_back("AnimBake: speed = stride x cadence", TestGaitIdentity);

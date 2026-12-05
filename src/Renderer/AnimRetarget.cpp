@@ -110,11 +110,19 @@ std::vector<int> RetargetMatchByMap(const std::vector<AnimNode>& source, const s
 }
 
 bool AnimRetargeter::Init(const std::vector<AnimNode>& source, const std::vector<AnimNode>& target,
-                          const std::vector<int>& match, std::string& error) {
+                          const std::vector<int>& match, std::string& error, const std::vector<std::string>& restRelative) {
     *this = AnimRetargeter();
     if (match.size() != target.size()) {
         error = "match list does not cover the target skeleton";
         return false;
+    }
+    for (const std::string& name : restRelative) {
+        const auto named = [&](const AnimNode& node) { return node.Name == name; };
+        const auto it = std::find_if(target.begin(), target.end(), named);
+        if (it == target.end() || match[(size_t)(it - target.begin())] < 0) {
+            error = "restRelative bone '" + name + "' is not a matched bone of the target skeleton";
+            return false;
+        }
     }
     m_Target = target;
     m_Match = match;
@@ -184,6 +192,7 @@ bool AnimRetargeter::Init(const std::vector<AnimNode>& source, const std::vector
             if (pc > pb || (pc == pb && subtree[(size_t)c] > subtree[(size_t)best])) best = c;
         }
         if (best >= 0 && ChildPriority(target[(size_t)best].Name) < 0) best = -1;
+        if (std::find(restRelative.begin(), restRelative.end(), target[(size_t)i].Name) != restRelative.end()) best = -1;
         if (best >= 0) {
             const glm::vec3 td = PositionOf(m_TgtRest[(size_t)best]) - PositionOf(m_TgtRest[(size_t)i]);
             const glm::vec3 sd = m_Fm * (PositionOf(m_SrcRest[(size_t)match[(size_t)best]]) - PositionOf(m_SrcRest[(size_t)match[(size_t)i]]));
