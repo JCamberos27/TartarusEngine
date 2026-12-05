@@ -12,7 +12,7 @@
 
 namespace ComponentRegistry {
 
-// Light flicker / circuits / switches, openables, the first-person controller.
+// Light flicker / circuits / switches, openables, scripted NPCs, the first-person controller.
 void RegisterGameplayComponents() {
     using T = ReflectFieldType;
 
@@ -99,6 +99,21 @@ void RegisterGameplayComponents() {
         m.Fields[0].EnumLabels = "Hinge Left\0Hinge Right\0Lid\0Flap Down\0Flap Up\0Slide Out\0Slide Left\0Slide Right\0";
         m.Fields[0].EnumCount = 8;
         Register<OpenableComponent>(std::move(m));
+    }
+
+    {
+        ReflectComponent m;
+        m.Name = "Scripted NPCs"; m.Icon = ICON_FA_PERSON_WALKING; m.Category = "Gameplay";
+        m.Tooltip = "Play spawns the NPCs of an NPC file here: each walks its route of waypoints (walk, jog or run), waits, "
+                    "fidgets, holds a conversation with its partner and reacts to shots and bumps, on the player's own body "
+                    "and animation graph. Positions in the file are relative to this object.";
+        m.Fields = {
+            { "File", T::String, TARTARUS_REFLECT_FIELD(NpcScriptComponent, File), 0.0f,
+              "The NPC file, project-relative (npcs/*.npcs.json). Its format is at the top of Game/Npc/NpcSystem.h." },
+            { "Enabled", T::Bool, TARTARUS_REFLECT_FIELD(NpcScriptComponent, Enabled), 0.0f,
+              "Spawn them in Play." },
+        };
+        Register<NpcScriptComponent>(std::move(m));
     }
 
     // The player in Play: a capsule that walks and looks (Player.h). No body.

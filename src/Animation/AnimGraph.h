@@ -56,7 +56,7 @@
 //       ] } ]
 // }
 // Conditions: "param" one of speed, direction, stance, posture, aimYaw, aimPitch, facingYaw, hitDirection, weaponClass,
-// grounded, wishSpeed, wishDirection, gaitSpeed, wishGait, facingError, strafe, transitionClip (1 while one plays), stateTime,
+// grounded, wishSpeed, wishDirection, gaitSpeed, wishGait, facingError, strafe, act, transitionClip (1 while one plays), stateTime,
 // normalizedTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
 // crouch, a weapon class); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
 #include "AnimBlend.h"

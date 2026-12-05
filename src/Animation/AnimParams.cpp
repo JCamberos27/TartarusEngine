@@ -30,6 +30,7 @@ bool ParseAnimParam(const std::string& name, AnimParamId& out) {
         {"wishSpeed", AnimParamId::WishSpeed}, {"wishDirection", AnimParamId::WishDirection},
         {"gaitSpeed", AnimParamId::GaitSpeed}, {"wishGait", AnimParamId::WishGait},
         {"facingError", AnimParamId::FacingError}, {"strafe", AnimParamId::Strafe},
+        {"act", AnimParamId::Act},
         {"transitionClip", AnimParamId::TransitionClip},
         {"stateTime", AnimParamId::StateTime}, {"normalizedTime", AnimParamId::NormalizedTime},
     };
@@ -86,6 +87,7 @@ float AnimParamValue(const AnimParams& p, AnimParamId id) {
     case AnimParamId::WishGait: return p.WishGait;
     case AnimParamId::FacingError: return p.FacingError;
     case AnimParamId::Strafe: return p.Strafe ? 1.0f : 0.0f;
+    case AnimParamId::Act: return (float)p.Act;
     default: return 0.0f;
     }
 }

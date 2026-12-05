@@ -42,6 +42,9 @@ struct AnimParams {
     float WishGait = 0.0f;      // WishSpeed as a gait coordinate
     float FacingError = 0.0f;   // degrees the body has still to turn to face where it should (+ right)
     bool Strafe = false;        // the facing is held (first person, aiming): the body moves in any direction without turning
+    // A standing act the driver asks for by number, 0 none: an NPC's idle fidget, a line of a conversation, a bump react.
+    // The graph's states say which number is theirs (act == n); the numbers mean nothing here.
+    int Act = 0;
 
     void Raise(AnimEventFlag e) { Events |= (std::uint32_t)e; }
     bool Has(AnimEventFlag e) const { return (Events & (std::uint32_t)e) != 0; }
@@ -55,7 +58,7 @@ AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponC
 // The parameters a transition condition can read, by name in the graph JSON.
 enum class AnimParamId : std::uint8_t {
     Speed, Direction, Stance, Posture, AimYaw, AimPitch, FacingYaw, HitDirection, WeaponClass, Grounded,
-    WishSpeed, WishDirection, GaitSpeed, WishGait, FacingError, Strafe,
+    WishSpeed, WishDirection, GaitSpeed, WishGait, FacingError, Strafe, Act,
     TransitionClip, // 1 while the layer plays a transition clip (the graph's own): guards a state's transition to itself
     StateTime,      // seconds in the layer's current state (the graph's own)
     NormalizedTime, // the current state's leading clip, 0..1 of its length (a loop's cycles counted: 1.5 = halfway through the 2nd)

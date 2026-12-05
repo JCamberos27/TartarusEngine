@@ -45,7 +45,7 @@ bool GpuStarvedFrame(double frameMs, const std::vector<Profiler::Entry>& cpu) {
 struct BucketRule { const char* Scope; const char* Bucket; };
 constexpr BucketRule kCpuBuckets[] = {
     {"Physics Step", "physics"},
-    {"Player Update", "sim"}, {"Light Flickers", "sim"}, {"Transform Cache", "sim"}, {"AI *", "sim"},
+    {"Player Update", "sim"}, {"Light Flickers", "sim"}, {"Transform Cache", "sim"}, {"AI *", "sim"}, {"NPCs", "sim"},
     {"Audio Update", "audio"}, {"Audio Listener", "audio"},
     {"Editor UI Build", "ui"}, {"Game View UI", "ui"}, {"ImGui Render", "ui"}, {"UI *", "ui"},
     {"Asset Pump", "assets"},

@@ -99,3 +99,10 @@ struct LightFlickerComponent {
     std::uint32_t Rng = 1;
 };
 
+
+// Scripted test NPCs (Game/Npc/NpcSystem.h): Play spawns the NPCs of the NPC file here, its positions and yaws relative
+// to this object, on the player's rig and animation graph, each with its own capsule.
+struct NpcScriptComponent {
+    std::string File; // project-relative, e.g. npcs/npc_test.npcs.json
+    bool Enabled = true;
+};
