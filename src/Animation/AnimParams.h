@@ -1,6 +1,6 @@
 #pragma once
 // The parameters the animation graph reads: one struct that every driver writes (the player's, an AI's) and nothing
-// else. A generalized PlayerAnimParams: prone, a weapon class and one-shot events added. Angles are degrees in the
+// else. A generalized PlayerAnimParams: a weapon class and one-shot events added. Angles are degrees in the
 // player's conventions (PlayerAnimParams.h): a relative angle is in [-180, 180), + to the right.
 #include <cstdint>
 #include <string>
@@ -10,7 +10,7 @@ struct PlayerAnimParams;
 namespace Anim {
 
 enum class AnimStance : std::uint8_t { Relaxed = 0, Aim = 1 };
-enum class AnimPosture : std::uint8_t { Stand = 0, Crouch = 1, Prone = 2 };
+enum class AnimPosture : std::uint8_t { Stand = 0, Crouch = 1 };
 
 // One-shot events: set for the frame they happen on, cleared by the driver (or AnimParams::ClearEvents) after Update.
 enum AnimEventFlag : std::uint32_t {
@@ -53,7 +53,7 @@ enum class AnimParamId : std::uint8_t {
 };
 bool ParseAnimParam(const std::string& name, AnimParamId& out);
 bool ParseAnimEvent(const std::string& name, std::uint32_t& flag);
-// Stance / posture names ("relaxed", "aim", "stand", "crouch", "prone") as the numbers a condition compares against.
+// Stance / posture names ("relaxed", "aim", "stand", "crouch") as the numbers a condition compares against.
 bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out);
 // A parameter's value (StateTime / NormalizedTime: 0, the graph supplies them).
 float AnimParamValue(const AnimParams& p, AnimParamId id);

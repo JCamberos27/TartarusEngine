@@ -52,7 +52,7 @@
 // }
 // Conditions: "param" one of speed, direction, stance, posture, aimYaw, aimPitch, facingYaw, hitDirection, weaponClass,
 // grounded, stateTime, normalizedTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
-// crouch / prone, a weapon class); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
+// crouch, a weapon class); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
 #include "AnimBlend.h"
 #include "AnimClip.h"
 #include "AnimParams.h"

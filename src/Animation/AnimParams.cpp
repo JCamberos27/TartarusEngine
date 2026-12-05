@@ -57,7 +57,6 @@ bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out) 
     } else if (param == AnimParamId::Posture) {
         if (name == "stand") { out = 0.0f; return true; }
         if (name == "crouch") { out = 1.0f; return true; }
-        if (name == "prone") { out = 2.0f; return true; }
     } else if (param == AnimParamId::Grounded) {
         if (name == "true") { out = 1.0f; return true; }
         if (name == "false") { out = 0.0f; return true; }
