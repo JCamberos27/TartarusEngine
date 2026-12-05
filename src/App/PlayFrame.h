@@ -42,7 +42,11 @@ public:
     void Advance(const PlayFrameInputs& in);
 
     // Play is over (called every frame while not playing): the weapon's rig entities go.
-    void EndPlay(World& world) { m_Weapon.Despawn(world); }
+    void EndPlay(World& world) {
+        m_Weapon.Despawn(world);
+        m_Weapon.ThirdPersonMuzzle = nullptr;
+        m_BodyArmFailed = false;
+    }
 
     // The player's gun (Game/Weapons): its first-person arms and weapon, ammo and actions.
     FirstPersonWeapon& Weapon() { return m_Weapon; }
@@ -50,8 +54,10 @@ public:
     static constexpr const char* kStartingWeapon = "weapons/aks74u.weapon.json";
 
 private:
-    void UpdateWeapon(const PlayFrameInputs& in);
+    // Loads and spawns the weapon (once) and runs its gameplay step; false when there is no weapon.
+    bool StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f);
 
     FirstPersonWeapon m_Weapon;
     bool m_WeaponLoadTried = false;
+    bool m_BodyArmFailed = false; // the body's gun could not be made this Play (logged once)
 };

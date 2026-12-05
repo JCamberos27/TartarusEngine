@@ -4,8 +4,14 @@
 //
 // Per frame, after Player::Update:
 //   the player's move -> AnimParams (speed and the input as gait coordinates from the clips' measured speeds) ->
-//   the locomotion graph (project/animations/graphs/quantum_unarmed.graph.json) -> foot grounding on the ground under
-//   it (the terrain grid, else a physics ray) with foot locks in contact windows -> helper bones -> the skinned body.
+//   the graph (project/animations/graphs/quantum_rifle.graph.json) -> foot grounding on the ground under it (the
+//   terrain grid, else a physics ray) with foot locks in contact windows -> the gun's hands -> helper bones -> the
+//   skinned body, and the gun (ThirdPersonWeapon) placed on it.
+// The gun picks the locomotion set: holstered, the unarmed (Mobility) loops with the gun on the back; drawn, the Rifle
+// pack's relaxed loops (the gun low, the body turning to the move), or its aim loops (the gun up, the facing on the
+// camera, strafing; no run) while Aim is held, for a moment after a shot, and first person unless sprinting. Each set
+// has its own measured speeds (Player::Gaits is the one in use). Holstering hands back to the unarmed graph because
+// the Rifle pack's relaxed loops all carry the gun in the hands: there is no rifle-on-the-back locomotion to play.
 // While an authored clip with root motion plays (a start, stop, pivot or turn in place) the body hands the player that
 // clip's motion for the next frame (Player::BodyMotion), so the capsule goes where the clip goes; the loops move by the
 // player's own speed, the gaits' measured ones (Player::Gaits).
@@ -17,6 +23,7 @@
 #include "Animation/AnimCharacter.h"
 #include "Animation/LibraryClips.h"
 #include "Animation/LocomotionGaits.h"
+#include "Game/Weapons/ThirdPersonWeapon.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
@@ -37,14 +44,26 @@ public:
     static constexpr const char* kBody = "assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx";
     static constexpr const char* kHelpers = "assets/Characters/Quantum/Rig/Quantum_Body.helpers.json";
     static constexpr const char* kManifest = "animations/library.manifest.json";
-    static constexpr const char* kGraph = "animations/graphs/quantum_unarmed.graph.json";
+    static constexpr const char* kGraph = "animations/graphs/quantum_rifle.graph.json";
 
     // Loads the body, the clip library and the graph, spawns the body in `world` and hands the player its gaits. False
     // (nothing changed) when an asset is missing or doesn't bind; `why` says which.
     bool Start(World& world, AssetLibrary& assets, Player& player, std::string* why = nullptr);
     // Forgets the body (Play's snapshot restore removes its entity) and gives the player back its own speeds.
     void Stop(Player& player);
-    void Update(World& world, Player& player, float dt);
+    // The gun on the body (after Start): its model, the third-person clips measured. False (the body stays unarmed)
+    // when the weapon's assets are missing; `why` says which.
+    bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr);
+    // The weapon's state this frame: its gameplay (stepped already) and what the crosshair is on.
+    struct WeaponFrame {
+        const WeaponController* Controller = nullptr;
+        glm::vec3 AimPoint{0.0f};
+    };
+    void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
+    const ThirdPersonWeapon& Gun() const { return m_Gun; }
+    bool AimStance() const { return m_AimStance; }
+    // The gun's muzzle in the world (where the shot leaves from in both views). False without a gun.
+    bool MuzzleWorld(glm::mat4& out) const { return m_Active && m_Gun.MuzzleWorld(out); }
     bool Active() const { return m_Active; }
 
     // The debug panel (F7 in Play): state per layer, blend weights, clip vs capsule speed, foot contacts and locks, the
@@ -82,9 +101,11 @@ public:
 
     // Read-only views for tests and the harness.
     const Anim::AnimCharacter* Character() const { return m_Character.get(); }
-    const Anim::LocomotionGaits& Gaits() const { return m_Gaits; }
+    const Anim::LocomotionGaits& Gaits() const { return m_Gaits; }            // unarmed
+    const Anim::LocomotionGaits& RifleGaits(bool aim) const { return aim ? m_AimGaits : m_RifleGaits; }
     const Anim::LibraryClipProvider& Clips() const { return m_Clips; }
     std::string LeadClipName() const;
+    const Anim::AnimParams& LastParams() const { return m_LastParams; } // what the graph read last frame
     std::string StateName() const;
     entt::entity Entity() const { return m_Entity; }
     // The in-place loops' travel measured from their feet, against the direction their blend-space sample says.
@@ -105,7 +126,10 @@ private:
     Anim::AnimGraphDef m_Graph;
     Anim::LibraryClipProvider m_Clips;
     Anim::HelperBoneSolver m_Helpers;
-    Anim::LocomotionGaits m_Gaits;
+    Anim::LocomotionGaits m_Gaits, m_RifleGaits, m_AimGaits;
+    ThirdPersonWeapon m_Gun;
+    int m_ActionLayer = -1;
+    bool m_AimStance = false;
     std::unique_ptr<Anim::AnimCharacter> m_Character;
     std::vector<TravelCheck> m_Travel;
     bool m_HidingUpper = false;

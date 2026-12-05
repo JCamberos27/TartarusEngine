@@ -33,7 +33,9 @@
 //   "eventWeightThreshold": 0.3, "playRateDeviation": 0.1,
 //   "masks": { "upperBody": [ { "bone": "spine_01", "weight": 0.5, "descendants": false },
 //                             { "bone": "spine_02", "weight": 1.0 } ] },
+//   "carry": [ { "bone": "ik_hand_gun", "with": "hand_r" } ],
 //   "blendSpaces": { "move": { "x": "direction", "y": "speed", "xPeriod": 360, "sync": "markers" | "phase",
+//                              "fill": "nearest" | "interpolate",
 //                              "samples": [ { "clip": "Idle", "y": 0, "anyX": true },
 //                                           { "clip": "Walk_F", "x": 0, "y": 1.5 }, ... ] } },
 //   "layers": [
@@ -42,7 +44,8 @@
 //       "states": [ { "name": "Idle", "clip": "Idle" },
 //                   { "name": "Move", "blendSpace": "move", "speedMatch": true, "rate": 1 },
 //                   { "name": "None", "empty": true },
-//                   { "name": "Aim", "blendSpace": "aimOffset", "additiveRef": "Aim_C", "additiveRefTime": 0 } ],
+//                   { "name": "Aim", "blendSpace": "aimOffset", "additiveRef": "Aim_C", "additiveRefTime": 0 },
+//                   { "name": "Reload", "clip": "Reload", "time": "actionTime" } ],
 //       "transitions": [
 //         { "from": "Idle", "to": "Move", "kind": "clip", "angleParam": "direction", "blendOut": 0.2,
 //           "when": [ { "param": "speed", "op": ">", "value": 0.3 } ],
@@ -57,8 +60,16 @@
 // }
 // Conditions: "param" one of speed, direction, stance, posture, aimYaw, aimPitch, facingYaw, hitDirection, weaponClass,
 // grounded, wishSpeed, wishDirection, gaitSpeed, wishGait, facingError, strafe, transitionClip (1 while one plays), stateTime,
-// normalizedTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
+// normalizedTime, action, actionTime, fire, fireTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
 // crouch, a weapon class); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
+//
+// Driven time: a state with "time": "<param>" plays its clip at that parameter's seconds instead of advancing it by dt
+// (a weapon action's clip held to the weapon's own clock, WeaponTimeWarp). Its events fire as the time crosses them.
+//
+// Carry: a bone the rig parents away from the hand that holds it (ik_hand_gun hangs off the root) is re-placed after
+// layering so it keeps the relation to its "with" bone that the override layers' clips give it (blended as they
+// blend). Additive layers (aim offset, recoil) move the hand; the carried bone goes with it, and so does the foot
+// grounding's pelvis (AnimCharacter re-applies it).
 #include "AnimBlend.h"
 #include "AnimClip.h"
 #include "AnimParams.h"
@@ -116,6 +127,7 @@ struct AnimStateDef {
     int Loop = -1;           // -1: as the clip says, 0 / 1: forced
     std::string AdditiveRef; // additive layers: the reference clip (default: the state's own clip / first sample)
     float AdditiveRefTime = 0.0f;
+    AnimParamId TimeParam = AnimParamId::Count; // driven time (Count: advanced by dt)
 };
 
 enum class LayerBlend : std::uint8_t { Override, Additive, MeshAdditive };
@@ -137,7 +149,12 @@ struct AnimBlendSpaceDef {
     bool SyncMarkers = true; // foot markers when every sample has the same ones, else normalized phase
 };
 
+struct AnimCarryDef {
+    std::string Bone, With;
+};
+
 struct AnimGraphDef {
+    std::vector<AnimCarryDef> Carries;
     std::vector<std::string> MaskNames;
     std::vector<std::vector<MaskEntry>> Masks;
     std::vector<AnimBlendSpaceDef> BlendSpaces;
@@ -200,6 +217,14 @@ public:
     float StrideWarp() const { return m_StrideWarp; }             // speed left over after play-rate matching (1 = none)
     float PlayRate(int layer) const { return m_Layers[(size_t)layer].Rate; }
     FootPhase CurrentFootPhase() const;
+
+    // Carried bones (the graph's "carry"): re-places each in `pose` from its "with" bone by the relation the last Update
+    // found, `globals` (model space, matching `pose`) kept in step. Update applies it already; a stage that moves the
+    // "with" bone afterwards (foot grounding) calls it again.
+    void ApplyCarries(Pose& pose, std::vector<glm::mat4>& globals) const;
+    int CarryCount() const { return (int)m_Carry.size(); }
+    // The carried bone in its "with" bone's frame, as the last Update blended it.
+    const glm::mat4& CarryRelation(int i) const { return m_Carry[(size_t)i].Rel; }
 
 private:
     struct Play {
@@ -270,6 +295,13 @@ private:
     std::vector<LayerRt> m_Layers;
     std::vector<AnimEventOut> m_Events;
     std::vector<glm::quat> m_ScratchA, m_ScratchB;
+    struct CarryRt {
+        int Bone = -1, With = -1;
+        glm::mat4 Rel{1.0f};
+    };
+    std::vector<CarryRt> m_Carry;
+    std::vector<glm::mat4> m_CarryGlobals;
+    glm::mat4 CarryRelationIn(const Pose& pose, const CarryRt& c) const;
     float m_Contact[2] = {0.0f, 0.0f};
     float m_LeftHandIK = 1.0f;
     float m_StrideWarp = 1.0f;

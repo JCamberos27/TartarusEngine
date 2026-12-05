@@ -231,6 +231,8 @@ bool BlendSpace2D::Finalize(std::string* error) {
         explicitPoint[at] = 1;
         Grid[at] = (int)k;
     }
+    Explicit.assign(nx * ny, 0);
+    for (size_t i = 0; i < nx * ny; ++i) Explicit[i] = explicitPoint[i] || (Grid[i] >= 0 && Samples[(size_t)Grid[i]].AnyX);
     // Fill the gaps of each row from its nearest sample.
     for (size_t yi = 0; yi < ny; ++yi) {
         bool any = false;
@@ -294,8 +296,30 @@ int BlendSpace2D::Evaluate(float x, float y, int* sample, float* weight) const {
             fx = std::clamp((xc - Xs[x0]) / std::max(1e-6f, Xs[x1] - Xs[x0]), 0.0f, 1.0f);
         }
     }
-    const int ids[4] = {Grid[y0 * nx + x0], Grid[y0 * nx + x1], Grid[y1 * nx + x0], Grid[y1 * nx + x1]};
-    const float ws[4] = {(1.0f - fx) * (1.0f - fy), fx * (1.0f - fy), (1.0f - fx) * fy, fx * fy};
+    int ids[4] = {Grid[y0 * nx + x0], Grid[y0 * nx + x1], Grid[y1 * nx + x0], Grid[y1 * nx + x1]};
+    float ws[4] = {(1.0f - fx) * (1.0f - fy), fx * (1.0f - fy), (1.0f - fx) * fy, fx * fy};
+    if (FillInterpolate && XPeriod <= 0.0f && nx > 1 && std::isfinite(x) && Explicit.size() == nx * ny) {
+        // Each row between the samples it has on either side of x.
+        const float xc = std::clamp(x, Xs.front(), Xs.back());
+        for (int r = 0; r < 2; ++r) {
+            const size_t row = r == 0 ? y0 : y1;
+            int lo = -1, hi = -1;
+            for (size_t i = 0; i < nx; ++i) {
+                if (!Explicit[row * nx + i]) continue;
+                if (Xs[i] <= xc) lo = (int)i;
+                if (Xs[i] >= xc && hi < 0) hi = (int)i;
+            }
+            if (lo < 0) lo = hi;
+            if (hi < 0) hi = lo;
+            if (lo < 0) continue; // a row of filled points only (not possible after Finalize)
+            const float f = hi == lo ? 0.0f : std::clamp((xc - Xs[(size_t)lo]) / std::max(1e-6f, Xs[(size_t)hi] - Xs[(size_t)lo]), 0.0f, 1.0f);
+            const float wy = r == 0 ? 1.0f - fy : fy;
+            ids[r * 2] = Grid[row * nx + (size_t)lo];
+            ids[r * 2 + 1] = Grid[row * nx + (size_t)hi];
+            ws[r * 2] = (1.0f - f) * wy;
+            ws[r * 2 + 1] = f * wy;
+        }
+    }
     int count = 0;
     float total = 0.0f;
     for (int k = 0; k < 4; ++k) {

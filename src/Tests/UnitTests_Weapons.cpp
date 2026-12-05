@@ -72,7 +72,10 @@ void TestAkFile() {
         CHECK(a != nullptr);
         if (!a) continue;
         CHECK(!a->FirstPerson.Arms.empty());
-        CHECK(!a->ThirdPerson.Body.empty()); // placeholders until the third-person body lands
+        // Every action but inspect has a third-person clip from the library (the Rifle pack has no inspect: the body
+        // keeps holding the gun while the first-person view plays it).
+        CHECK(a->ThirdPerson.Body.empty() == (std::string(id) == "inspect"));
+        CHECK(a->ThirdPerson.Body.rfind("RFL_", 0) == 0 || a->ThirdPerson.Body.empty());
     }
     const WeaponAction* tac = d.FindAction("tac_reload");
     const WeaponAction* empty = d.FindAction("empty_reload");
