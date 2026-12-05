@@ -44,7 +44,7 @@ bool LoadBoneMap(const std::string& path, BoneMap& out, std::string& error);
 glm::mat4 MayaLocal(const glm::vec3& translateCm, const glm::vec3& rotateDeg, const std::string& order);
 
 // The library's one naming scheme, <Pack>_<Stance>_<Gait>_<Dir>_<Kind>, from a source clip name:
-// "MOB1_CrouchWalk_F_Loop_IPC" -> MOB_CrouchRelaxed_Walk_F_Loop. Stance = posture (Stand / Crouch / Prone) + mode
+// "MOB1_CrouchWalk_F_Loop_IPC" -> MOB_CrouchRelaxed_Walk_F_Loop. Stance = posture (Stand / Crouch) + mode
 // (Relaxed / Aim / Hip / Ironsights / Fight, `defaultMode` when the name has none); Gait = Idle / Walk / Jog / Run /
 // Sprint / Jump / Hop or Static; Dir = F / B / L / R / FL / FR / BL / BR or a turn (L90, R180) or N; Kind = the rest
 // (Loop, Start, ToStandRelaxed, Reload...), "Turn" for a bare turn, "Pose" when nothing is left.

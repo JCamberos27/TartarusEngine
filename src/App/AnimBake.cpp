@@ -1427,7 +1427,7 @@ ClipName ParseClipName(const std::string& pack, const std::string& stem, const s
         if (!prefix) break;
         tok.erase(tok.begin());
     }
-    static const std::map<std::string, std::string> postures = {{"stand", "Stand"}, {"crouch", "Crouch"}, {"prone", "Prone"}};
+    static const std::map<std::string, std::string> postures = {{"stand", "Stand"}, {"crouch", "Crouch"}};
     static const std::map<std::string, std::string> modes = {{"relaxed", "Relaxed"}, {"rlx", "Relaxed"}, {"aim", "Aim"},
                                                              {"fgt", "Fight"}, {"fight", "Fight"}, {"hip", "Hip"},
                                                              {"ironsights", "Ironsights"}};
