@@ -57,6 +57,7 @@ void ScriptedNpcDriver::Begin(const Script& s, const MotionData& m, const std::v
     m_HitPending = false;
     m_BlockedFor = m_HoldFor = m_DetourFor = 0.0f;
     m_SinceHold = 10.0f;
+    m_DetourSide = 1.0f;
     m_Intent = Intent{};
     m_WaitTime = 0.0f;
     if (s.Route.empty()) {
@@ -145,9 +146,17 @@ const Intent& ScriptedNpcDriver::Update(const Sense& s, float dt) {
         m_BlockedFor = s.Blocked && !s.InTransitionClip ? m_BlockedFor + dt : 0.0f;
         if (m_BlockedFor > 0.3f) {
             // Held up: stand a moment, then step round it (to the right of the line) for a while; held up again soon after,
-            // step round straight away.
-            if (m_SinceHold < 5.0f) m_DetourFor = 2.5f;
-            else m_HoldFor = 1.2f;
+            // step round straight away. Held up on the way round too (a crowd): stand again, then try the other side -
+            // never walking on the spot into someone for more than the moment it takes to notice.
+            if (m_DetourFor > 0.0f) {
+                m_HoldFor = 1.2f;
+                m_DetourFor = 0.0f;
+                m_DetourSide = -m_DetourSide;
+            } else if (m_SinceHold < 5.0f) {
+                m_DetourFor = 2.5f;
+            } else {
+                m_HoldFor = 1.2f;
+            }
             m_BlockedFor = 0.0f;
             m_SinceHold = 0.0f;
         }
@@ -184,7 +193,7 @@ const Intent& ScriptedNpcDriver::Update(const Sense& s, float dt) {
                 const float along = std::clamp(glm::dot(Flat(pos - a), legDir), 0.0f, legLen);
                 const float look = std::clamp(speedNow * 0.6f, 0.8f, 2.0f);
                 const glm::vec3 aim = along + look >= legLen ? b : a + legDir * (along + look);
-                const glm::vec3 side = m_DetourFor > 0.0f ? glm::vec3(-legDir.z, 0.0f, legDir.x) * 0.9f : glm::vec3(0.0f);
+                const glm::vec3 side = m_DetourFor > 0.0f ? glm::vec3(-legDir.z, 0.0f, legDir.x) * (0.9f * m_DetourSide) : glm::vec3(0.0f);
                 in.WishDir = FlatDir(aim + side - pos);
                 if (FlatLength(aim + side - pos) < 1e-3f) in.WishDir = legDir;
             }

@@ -55,6 +55,9 @@ private:
         std::function<void(Ctx&, int frame)> Drive;
     };
     void Build();
+    void BuildAbuse();
+    void AbuseCheck(Npc::NpcSystem& n, const std::string& seg);
+    void AbuseReport(const std::string& seg);
     void Cameraman(Player& p, const glm::vec3& feet, float yaw, float pitch, float boom);
     void ShowBody(bool show);
     void Still(const std::string& name, const std::string& info);
@@ -92,4 +95,14 @@ private:
     int m_PerfFrames = 0;
     std::vector<std::string> m_PerfRows;
     std::vector<std::string> m_Log;
+    // Hostile QA (TARTARUS_NPC_ABUSE).
+    struct AbuseTrack {
+        glm::vec3 Anchor{0.0f};
+        int Since = 0, InPlace = 0;
+        bool Fell = false, Fast = false, BadPose = false, Stuck = false;
+    };
+    std::vector<AbuseTrack> m_AbuseTrack;
+    unsigned m_AbuseSeed = 12345u;
+    int m_AbuseShots = 0, m_AbuseHits = 0, m_AbuseFindings = 0, m_AbusePrinted = 0, m_AbuseOverlapFrames = 0, m_AbuseStuck = 0, m_AbuseInPlace = 0;
+    float m_AbuseDeepest = 1e9f;
 };

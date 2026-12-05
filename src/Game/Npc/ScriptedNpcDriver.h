@@ -193,6 +193,7 @@ private:
     float m_HitDirection = 0.0f;
     // Blocked by another character: wait it out, then step round it.
     float m_BlockedFor = 0.0f, m_HoldFor = 0.0f, m_SinceHold = 10.0f, m_DetourFor = 0.0f;
+    float m_DetourSide = 1.0f; // 1: round to the right of the line, -1: the left (flipped when one side is blocked too)
     std::vector<Arrival> m_Arrivals;
     Intent m_Intent;
     int m_Depth = 0;

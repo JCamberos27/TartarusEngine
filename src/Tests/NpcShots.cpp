@@ -1,6 +1,7 @@
 #include "Tests/NpcShots.h"
 
 #include "Components.h"
+#include "Env.h"
 #include "Npc/NpcSystem.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
@@ -93,6 +94,10 @@ void NpcShots::Reset() {
     }
     m_HaveLast = false;
     m_ShotTarget = -1;
+    m_AbuseTrack.clear();
+    m_AbuseSeed = 12345u;
+    m_AbuseShots = m_AbuseHits = m_AbuseFindings = m_AbusePrinted = m_AbuseOverlapFrames = m_AbuseStuck = m_AbuseInPlace = 0;
+    m_AbuseDeepest = 1e9f;
 }
 
 void NpcShots::Cameraman(Player& p, const glm::vec3& feet, float yaw, float pitch, float boom) {
@@ -120,7 +125,151 @@ void NpcShots::ShowBody(bool show) {
 
 void NpcShots::Still(const std::string& name, const std::string& info) { m_PendingStills.push_back({name, info}); }
 
+// Hostile QA: no filming. Crowds spawned shoulder to shoulder and then all on one spot, shot from every side several
+// times a second, the player dropped into the thick of them every 1.5 s and walking about; every NPC checked every frame
+// (AbuseCheck): finite, on the ground, not flung, a sane pose, not stuck, capsules not sunk into each other.
+void NpcShots::BuildAbuse() {
+    struct Crowd {
+        const char* Name;
+        int Count;
+        float Spacing;
+    };
+    static const Crowd crowds[] = {{"abuse shoulder to shoulder", 20, 0.5f}, {"abuse one spot", 8, 0.0f}, {"abuse spread", 20, 3.0f}};
+    for (const Crowd& cr : crowds) {
+        m_Segs.push_back({cr.Name, 3600, false, [cr](Ctx& c, int f) {
+                              NpcShots& s = c.Self;
+                              auto rnd = [&s]() {
+                                  s.m_AbuseSeed ^= s.m_AbuseSeed << 13;
+                                  s.m_AbuseSeed ^= s.m_AbuseSeed >> 17;
+                                  s.m_AbuseSeed ^= s.m_AbuseSeed << 5;
+                                  return s.m_AbuseSeed;
+                              };
+                              auto rnd01 = [&]() { return (float)(rnd() % 10000u) / 10000.0f; };
+                              if (f == 0) {
+                                  c.N.Clear(c.W);
+                                  if (c.Assets) c.N.SpawnCrowd(c.W, *c.Assets, cr.Count, glm::vec3(-10.0f, 0.0f, -14.0f), cr.Spacing);
+                                  s.ShowBody(true);
+                                  c.P.View.SetThirdPerson(true);
+                                  c.P.View.Snap();
+                                  s.m_AbuseTrack.clear();
+                              }
+                              NoInput(c.P);
+                              const auto& agents = c.N.Agents();
+                              if (agents.empty()) return;
+                              static glm::vec2 move(0.0f);
+                              static bool sprint = false;
+                              if (f % 30 == 0) {
+                                  const float a = 6.2831853f * rnd01();
+                                  move = rnd() % 4 == 0 ? glm::vec2(0.0f) : glm::vec2(std::cos(a), std::sin(a));
+                                  sprint = rnd() % 2 == 0;
+                              }
+                              c.P.ScriptMove = move;
+                              c.P.ScriptSprint = sprint;
+                              if (f % 90 == 45) { // into someone
+                                  const Agent& a = *agents[rnd() % agents.size()];
+                                  Teleport(c.P, a.Mover.State.Feet + Forward(360.0f * rnd01()) * 0.3f + glm::vec3(0.0f, 0.05f, 0.0f));
+                              }
+                              if (f % 8 == 0) { // ~7 shots a second, at the chest from 2 - 8 m on any side
+                                  const Agent& a = *agents[rnd() % agents.size()];
+                                  const glm::vec3 chest = a.Mover.State.Feet + glm::vec3(0.0f, 1.3f, 0.0f);
+                                  const glm::vec3 from = chest + Forward(360.0f * rnd01()) * (2.0f + 6.0f * rnd01()) +
+                                                         glm::vec3(0.0f, 0.4f * rnd01(), 0.0f);
+                                  ++s.m_AbuseShots;
+                                  if (c.N.Shoot(from, chest) >= 0) ++s.m_AbuseHits;
+                              }
+                          }});
+    }
+}
+
+void NpcShots::AbuseCheck(Npc::NpcSystem& n, const std::string& seg) {
+    const auto& agents = n.Agents();
+    if (m_AbuseTrack.size() != agents.size()) {
+        m_AbuseTrack.assign(agents.size(), AbuseTrack{});
+        for (size_t i = 0; i < agents.size(); ++i) m_AbuseTrack[i].Anchor = agents[i]->Mover.State.Feet;
+    }
+    auto finding = [&](const std::string& what) {
+        ++m_AbuseFindings;
+        if (m_AbusePrinted++ < 60) std::cout << "[NpcShots] abuse " << seg << " frame " << m_Frame << ": " << what << std::endl;
+    };
+    auto finite = [](const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+    for (size_t i = 0; i < agents.size(); ++i) {
+        Agent& a = *agents[i];
+        AbuseTrack& t = m_AbuseTrack[i];
+        const glm::vec3 p = a.Mover.State.Feet, v = a.Mover.State.Velocity;
+        if (!finite(p) || !finite(v)) {
+            if (!t.BadPose) finding(a.S.Name + ": position or velocity not finite");
+            t.BadPose = true;
+            continue;
+        }
+        if (p.y < -1.0f && !t.Fell) {
+            t.Fell = true;
+            finding(a.S.Name + ": fell through the ground (y " + std::to_string(p.y) + ")");
+        }
+        const float speed = std::hypot(v.x, v.z);
+        if (speed > 12.0f && !t.Fast) {
+            t.Fast = true;
+            finding(a.S.Name + ": flung at " + std::to_string(speed) + " m/s");
+        }
+        if (const Anim::AnimCharacter* ch = a.Body.Character(); ch && !t.BadPose) {
+            for (const glm::mat4& g : ch->Globals())
+                if (!finite(glm::vec3(g[3])) || std::fabs(g[3].y) > 10.0f) {
+                    t.BadPose = true;
+                    finding(a.S.Name + ": a bone not finite or 10 m off its body");
+                    break;
+                }
+        }
+        // Walking on the spot: a move state's loop playing while it goes nowhere, 2 s running.
+        if (a.Body.StateName(0).find("Move") != std::string::npos && speed < 0.05f) {
+            if (++t.InPlace == 120) {
+                ++m_AbuseInPlace;
+                finding(a.S.Name + ": walking on the spot 2 s, " + Describe(a));
+            }
+        } else {
+            t.InPlace = 0;
+        }
+        // Stuck: meaning to move (its driver's moving phase) and not 0.3 m from where it was 10 s ago.
+        if (a.Driver.CurrentPhase() == Npc::ScriptedNpcDriver::Phase::Moving) {
+            if (glm::length(glm::vec2(p.x - t.Anchor.x, p.z - t.Anchor.z)) > 0.3f) {
+                t.Anchor = p;
+                t.Since = 0;
+            } else if (++t.Since == 600) {
+                ++m_AbuseStuck;
+                finding(a.S.Name + ": no headway in 10 s (boxed in), " + Describe(a));
+            }
+        } else {
+            t.Anchor = p;
+            t.Since = 0;
+        }
+        // Capsules sunk into each other (after a second to push apart from the spawn): centre to centre under 0.3 m.
+        if (m_Frame >= 60)
+            for (size_t j = i + 1; j < agents.size(); ++j) {
+                const glm::vec3 q = agents[j]->Mover.State.Feet;
+                const float d = std::hypot(p.x - q.x, p.z - q.z);
+                if (std::fabs(p.y - q.y) < 1.0f && d < 0.3f) {
+                    if (m_AbuseOverlapFrames++ == 0)
+                        finding(a.S.Name + " and " + agents[j]->S.Name + " sunk into each other (" + std::to_string(d) + " m apart)");
+                    m_AbuseDeepest = std::min(m_AbuseDeepest, d);
+                }
+            }
+    }
+}
+
+void NpcShots::AbuseReport(const std::string& seg) {
+    char line[320];
+    std::snprintf(line, sizeof(line), "abuse %s: %d NPCs, %d shots (%d struck someone), %d finding(s), %d walking on the spot, %d boxed in 10 s, %d frame-pairs sunk (closest %.3f m)",
+                  seg.c_str(), m_Npcs ? (int)m_Npcs->Agents().size() : 0, m_AbuseShots, m_AbuseHits, m_AbuseFindings, m_AbuseInPlace, m_AbuseStuck,
+                  m_AbuseOverlapFrames, m_AbuseOverlapFrames ? m_AbuseDeepest : 0.0f);
+    std::cout << "[NpcShots] " << line << std::endl;
+    m_Results.push_back(line);
+    m_AbuseShots = m_AbuseHits = m_AbuseFindings = m_AbusePrinted = m_AbuseOverlapFrames = m_AbuseStuck = m_AbuseInPlace = 0;
+    m_AbuseDeepest = 1e9f;
+}
+
 void NpcShots::Build() {
+    if (Env::Int(Env::Var::NpcAbuse, 0) != 0) {
+        BuildAbuse();
+        return;
+    }
     auto seg = [&](const char* name, int frames, bool video, std::function<void(Ctx&, int)> drive) {
         m_Segs.push_back({name, frames, video, std::move(drive)});
     };
@@ -361,6 +510,8 @@ void NpcShots::AfterFrame(Player& p, PlayerBody* body, Npc::NpcSystem* npcs, con
     if (!Enabled() || Done() || !npcs) return;
     Segment& s = m_Segs[(size_t)m_Seg];
     const bool perf = s.Name.rfind("perf", 0) == 0;
+    const bool abuse = s.Name.rfind("abuse", 0) == 0;
+    if (abuse) AbuseCheck(*npcs, s.Name);
     // Frame time (wall clock between frames), for the perf table.
     const auto now = std::chrono::steady_clock::now();
     if (perf && m_HaveLast && m_Frame >= 60) {
@@ -435,6 +586,8 @@ void NpcShots::AfterFrame(Player& p, PlayerBody* body, Npc::NpcSystem* npcs, con
                           m_PerfFrames ? m_FrameMsSum / m_PerfFrames : 0.0, m_FrameMsMax);
             m_PerfRows.push_back(row);
             std::cout << "[NpcShots] perf " << row << std::endl;
+        } else if (abuse) {
+            AbuseReport(s.Name);
         } else {
             SegmentReport(s.Name);
         }
