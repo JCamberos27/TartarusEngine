@@ -117,6 +117,8 @@ public:
     void ClearHold() { m_Holding = false; }
     // Tests: pulls the trigger on the next Update (as a press).
     void ScriptTrigger() { m_ScriptFire = true; }
+    // Tests (the soak): presses added to the next Update's input, then cleared.
+    WeaponInput ScriptInput;
     // The world muzzle of the FP gun as last posed.
     const glm::mat4& MuzzleWorld() const { return m_MuzzleWorld; }
 
@@ -158,6 +160,12 @@ private:
     bool m_Visible = false;
 
     float m_IdleTime = 0.0f;
+    // The base pose (the idle or an action, before the movement and the sights) eased from the last one shown when it
+    // changes (PoseRig).
+    static constexpr float kBaseBlendSeconds = 0.12f;
+    std::string m_BaseAction;
+    float m_BaseFade = 1.0f;
+    std::vector<LocalTRS> m_BaseShownArms, m_BaseShownWeapon, m_BaseFromArms, m_BaseFromWeapon;
     float m_Aim = 0.0f;   // 0 hip .. 1 sights
     float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
     bool m_Holding = false;

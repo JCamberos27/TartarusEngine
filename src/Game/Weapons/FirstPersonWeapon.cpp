@@ -252,6 +252,9 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_Aim = 0.0f;
     m_Kick = 0.0f;
     m_Shots.clear();
+    m_BaseAction.clear();
+    m_BaseFade = 1.0f;
+    m_BaseShownArms.clear();
     Log::Info("[Weapon] " + m_Def.DisplayName + " (" + m_Def.Id + ") ready: " + std::to_string(m_Controller.Ammo().Total()) +
               " rounds");
     return true;
@@ -300,6 +303,19 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         if (auto it = m_Actions.find(action); it != m_Actions.end()) ac = &it->second;
     float clipTime = 0.0f;
     if (ac) clipTime = ac->Warp.ClipTime(time);
+    // The idle or an action taking over from the other (or one action from another): from the pose shown, over
+    // kBaseBlendSeconds, so the arms never jump to a clip's first frame. Not into a fire: its kick is the first frame.
+    // Back to the idle it starts from its first frame (where the action clips end).
+    if (action != m_BaseAction) {
+        const bool fade = action != "fire" && m_BaseShownArms.size() == m_ArmsPose.size();
+        if (fade) {
+            m_BaseFromArms = m_BaseShownArms;
+            m_BaseFromWeapon = m_BaseShownWeapon;
+        }
+        m_BaseFade = fade ? 0.0f : 1.0f;
+        if (action.empty()) m_IdleTime = -dt;
+        m_BaseAction = action;
+    }
     if (ac && ac->Arms.Valid()) {
         ac->Arms.Apply(clipTime, m_ArmsPose);
     } else if (m_IdleClip.Valid()) {
@@ -309,6 +325,14 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         m_IdleClip.Apply(m_IdleTime, m_ArmsPose);
     }
     if (ac && ac->Weapon.Valid()) ac->Weapon.Apply(clipTime, m_WeaponPose);
+    if (m_BaseFade < 1.0f) {
+        m_BaseFade = std::min(1.0f, m_BaseFade + (kBaseBlendSeconds > 0.0f ? dt / kBaseBlendSeconds : 1.0f));
+        const float from = 1.0f - Smooth01(m_BaseFade);
+        BlendPose(m_ArmsPose, m_BaseFromArms, from);
+        BlendPose(m_WeaponPose, m_BaseFromWeapon, from);
+    }
+    m_BaseShownArms = m_ArmsPose;
+    m_BaseShownWeapon = m_WeaponPose;
 
     // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
     if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
@@ -467,6 +491,13 @@ void FirstPersonWeapon::Update(World& world, const Frame& f) {
         input.FirePressed = input.FireHeld = true;
         m_ScriptFire = false;
     }
+    input.FireHeld |= ScriptInput.FireHeld;
+    input.FirePressed |= ScriptInput.FirePressed;
+    input.ReloadPressed |= ScriptInput.ReloadPressed;
+    input.HolsterPressed |= ScriptInput.HolsterPressed;
+    input.InspectPressed |= ScriptInput.InspectPressed;
+    input.ModePressed |= ScriptInput.ModePressed;
+    ScriptInput = {};
     m_Controller.Update(dt, input);
     for (const WeaponEventRecord& e : m_Controller.Events()) LogEvent(e);
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
