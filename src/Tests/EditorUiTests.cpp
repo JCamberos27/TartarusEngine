@@ -40,6 +40,7 @@ extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsign
 #include "GLRetire.h" // the render targets test (PlayMode.inl)
 #include "Core/Env.h"
 #include "AnimClipPack.h" // the AnimBake suite reads baked clips
+#include "AnimCharacter.h" // the AnimRuntime suite
 
 #include <GLFW/glfw3.h>
 #include "PngWrite.h"
@@ -1006,6 +1007,7 @@ int LogCount(const std::string& fragment) {
 #include "EditorSmoke/Settings.inl"
 #include "EditorSmoke/Skinning.inl"
 #include "EditorSmoke/AnimBake.inl" // after Skinning (shares its LookAt)
+#include "EditorSmoke/AnimRuntime.inl"
 
 void RegisterTests() {
     // ------------------------------------------------------------------ 1. Selection history
@@ -1159,6 +1161,7 @@ void RegisterTests() {
     RegisterScenesTests();
     RegisterSkinningEditorTests();
     RegisterAnimBakeEditorTests();
+    RegisterAnimRuntimeEditorTests();
 }
 } // namespace
 
