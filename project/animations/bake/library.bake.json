@@ -97,6 +97,9 @@
         "IPC/**/*.fbx",
         "Aim_Offsets/*.fbx"
       ],
+      "exclude": [
+        "*Prone*"
+      ],
       "rootMotionFolders": [
         "Root_Motion"
       ],
@@ -124,6 +127,9 @@
         "Aim_Offsets/*.fbx",
         "Holster_Reload_Fire/*.fbx"
       ],
+      "exclude": [
+        "*Prone*"
+      ],
       "rootMotionFolders": [
         "Root_Motion"
       ],
@@ -149,6 +155,9 @@
       "boneMap": "animations/bake/bonemap_ue4.json",
       "include": [
         "*.fbx"
+      ],
+      "exclude": [
+        "*Prone*"
       ],
       "inPlace": true,
       "defaultMode": "Hip",
@@ -179,6 +188,9 @@
       "boneMap": "animations/bake/bonemap_ue5.json",
       "include": [
         "**/*.fbx"
+      ],
+      "exclude": [
+        "*Prone*"
       ],
       "rootMotionFolders": [
         "."
