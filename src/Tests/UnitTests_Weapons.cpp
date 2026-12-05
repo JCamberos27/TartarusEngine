@@ -1,0 +1,441 @@
+// Weapons as data (Game/Weapons): the weapon file, the action timeline and its gameplay, the clip time warp, the fire
+// cadence, and the clip event times measured from the AK's clips (that one skips when the clips are not on disk).
+#include "UnitTestSupport.h"
+
+#include "../Core/Paths.h"
+#include "../Game/Weapons/ClipEventExtraction.h"
+#include "../Game/Weapons/WeaponActionTimeline.h"
+#include "../Game/Weapons/WeaponClip.h"
+#include "../Game/Weapons/WeaponDefinition.h"
+#include "../Game/Weapons/WeaponTimeWarp.h"
+
+#include <json.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+
+namespace {
+const char* const kAkFile = "weapons/aks74u.weapon.json";
+
+bool Near(float a, float b, float eps = 1e-4f) { return std::abs(a - b) <= eps; }
+
+std::string AkText() { return UnitTestSupport::ReadAll(ProjectPaths::Resolve(kAkFile)); }
+
+// The AK file with `edit` applied, parsed: true when it loads.
+template <typename Edit>
+bool LoadsWith(Edit edit, std::string* error = nullptr) {
+    nlohmann::json j = nlohmann::json::parse(AkText());
+    edit(j);
+    WeaponDefinition d;
+    std::string err;
+    const bool ok = WeaponDefinition::FromJsonString(j.dump(), d, err);
+    if (error) *error = err;
+    return ok;
+}
+
+// The AK data is in the repo but not in the packaged engine, whose sample ships no weapons: the tests that read it skip there.
+bool AkAbsent() {
+    if (std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(kAkFile)))) return false;
+    UnitTestSupport::Skip("the AK weapon file is not in this project (packaged build)");
+    return true;
+}
+
+bool LoadAk(WeaponDefinition& d) {
+    std::string err;
+    const bool ok = WeaponDefinition::LoadFile(ProjectPaths::Resolve(kAkFile), d, err);
+    if (!ok) std::cout << "[UnitTest]   " << err << "\n";
+    return ok;
+}
+
+std::vector<WeaponEvent> Ev(std::initializer_list<WeaponEvent> e) { return e; }
+
+void TestAkFile() {
+    if (AkAbsent()) return;
+    WeaponDefinition d;
+    CHECK(LoadAk(d));
+    CHECK(d.Id == "aks74u");
+    CHECK(d.DisplayName == "Volkov-74U");
+    CHECK(d.Class == WeaponClass::Rifle);
+    CHECK(d.ReloadKind() == WeaponReloadKind::Magazine);
+    CHECK(!d.WeaponModel.empty() && !d.ArmsModel.empty());
+    CHECK(d.ThirdPersonAttach.Bone == "ik_hand_gun");
+    CHECK(d.HolsterSlot == WeaponHolsterSlot::BackPrimary);
+    CHECK(!d.Holster.Bone.empty());
+    CHECK(d.Muzzle.Bone == "root" && d.LeftHandGrip.Bone == "root" && d.MagazineBone == "magazine");
+    CHECK(Near(d.Fire.Rpm, 700.0f));
+    CHECK(d.Fire.Modes.size() == 2 && d.Fire.Modes[0] == WeaponFireMode::Auto);
+    CHECK(d.Fire.Magazine == 30 && d.Fire.Chamber);
+    CHECK(Near(d.FirstPerson.RecoilKickDegrees, 0.0f)); // the clips play as authored
+    for (const char* id : {"fire", "tac_reload", "empty_reload", "draw", "holster", "inspect"}) {
+        const WeaponAction* a = d.FindAction(id);
+        CHECK(a != nullptr);
+        if (!a) continue;
+        CHECK(!a->FirstPerson.Arms.empty());
+        CHECK(!a->ThirdPerson.Body.empty()); // placeholders until the third-person body lands
+    }
+    const WeaponAction* tac = d.FindAction("tac_reload");
+    const WeaponAction* empty = d.FindAction("empty_reload");
+    CHECK(tac && Near(tac->FindEvent("mag_out")->Time, 0.9f) && Near(tac->FindEvent("mag_in")->Time, 1.55f));
+    CHECK(empty && Near(empty->FindEvent("chamber")->Time, 2.6f));
+    // Third person has one reload clip for both: each reload warps it onto its own timeline.
+    CHECK(tac && empty && tac->ThirdPerson.Body == empty->ThirdPerson.Body);
+    CHECK(tac && empty && tac->FirstPerson.Arms != empty->FirstPerson.Arms);
+    // Round trip: written and read back, the same weapon.
+    WeaponDefinition back;
+    std::string err;
+    CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, err));
+    CHECK(back.ToJsonString() == d.ToJsonString());
+    CHECK(back.Actions.size() == d.Actions.size());
+}
+
+void TestValidation() {
+    if (AkAbsent()) return;
+    std::string err;
+    CHECK(LoadsWith([](nlohmann::json&) {}));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j.erase("id"); }, &err) && err.find("id") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["id"] = "AK 74"; }));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["class"] = "bow"; }, &err) && err.find("class") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["version"] = 2; }));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["fire"]["rpm"] = 0; }));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["fire"]["modes"] = nlohmann::json::array({"burst"}); }));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["fire"]["magazine"] = 0; }));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"].erase("tac_reload"); }, &err) &&
+          err.find("tac_reload") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["tac_reload"]["events"].erase("ammo_refill"); }));
+    // An event outside its action.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["draw"]["events"]["late"] = 5.0; }));
+    // The magazine goes in before it came out.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["tac_reload"]["events"]["mag_in"] = 0.5; }, &err) &&
+          err.find("mag_out") != std::string::npos);
+    // Refilled before the magazine is in.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["empty_reload"]["events"]["ammo_refill"] = 1.0; }));
+    // The shot leaves at the trigger press.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["fire"]["events"]["shot"] = 0.05; }));
+    // The clip's events in another order than the timeline's: no monotonic warp.
+    CHECK(!LoadsWith([](nlohmann::json& j) {
+        auto& ce = j["actions"]["tac_reload"]["firstPerson"]["clipEvents"];
+        ce["mag_out"] = 1.6;
+        ce["mag_in"] = 1.0;
+    }));
+    // A clip event past the clip's end.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["fire"]["firstPerson"]["clipEvents"]["bolt_home"] = 9.0; }));
+    // A required action naming no clip.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["draw"].erase("firstPerson"); }));
+    // A shotgun needs the per-round reload's actions, not the magazine's.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["class"] = "shotgun"; }, &err) && err.find("reload_start") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j = nlohmann::json::array(); }));
+}
+
+void TestTimeWarp() {
+    // Identity: no shared events, same length.
+    WeaponTimeWarp w;
+    CHECK(WeaponTimeWarp::Build(2.0f, {}, 2.0f, {}, w));
+    CHECK(Near(w.ClipTime(0.7f), 0.7f) && Near(w.ActionTime(1.3f), 1.3f));
+    // Events land exactly: the timeline's mag_out at 1.0 is the clip's 0.8, mag_in 2.0 is 2.4.
+    const auto action = Ev({{"mag_out", 1.0f}, {"mag_in", 2.0f}, {"ammo_refill", 2.0f}});
+    const auto clip = Ev({{"mag_out", 0.8f}, {"mag_in", 2.4f}, {"clip_only", 0.1f}});
+    std::string err;
+    CHECK(WeaponTimeWarp::Build(3.0f, action, 3.2f, clip, w, &err));
+    CHECK(Near(w.ClipTime(1.0f), 0.8f) && Near(w.ClipTime(2.0f), 2.4f));
+    CHECK(Near(w.ClipTime(0.0f), 0.0f) && Near(w.ClipTime(3.0f), 3.2f)); // first and last frame kept
+    CHECK(Near(w.ClipTime(0.5f), 0.4f));                                  // linear inside a segment
+    CHECK(Near(w.RateAt(1.5f), 1.6f) && Near(w.RateAt(0.5f), 0.8f));
+    CHECK(w.Knots().size() == 4); // start, the two shared events, end (clip_only and ammo_refill are not knots)
+    // Monotonic and invertible.
+    float prev = -1.0f;
+    bool rising = true, inverts = true;
+    for (int i = 0; i <= 300; ++i) {
+        const float t = 3.0f * i / 300.0f;
+        const float c = w.ClipTime(t);
+        rising = rising && c >= prev;
+        inverts = inverts && Near(w.ActionTime(c), t, 1e-3f);
+        prev = c;
+    }
+    CHECK(rising && inverts);
+    CHECK(Near(w.ClipTime(-1.0f), 0.0f) && Near(w.ClipTime(9.0f), 3.2f)); // clamped
+    // Disagreeing orders, coincident events and out-of-range times are refused.
+    CHECK(!WeaponTimeWarp::Build(3.0f, action, 3.2f, Ev({{"mag_out", 2.4f}, {"mag_in", 0.8f}}), w, &err));
+    CHECK(!err.empty());
+    CHECK(!WeaponTimeWarp::Build(3.0f, Ev({{"a", 1.0f}, {"b", 1.0f}}), 3.0f, Ev({{"a", 1.0f}, {"b", 2.0f}}), w));
+    CHECK(!WeaponTimeWarp::Build(3.0f, action, 2.0f, clip, w)); // mag_in 2.4 past the clip's end
+    CHECK(!WeaponTimeWarp::Build(0.0f, {}, 1.0f, {}, w));
+    // The AK's real data: every action's clip is played straight (its events are the timeline's own).
+    WeaponDefinition d;
+    if (LoadAk(d))
+        for (const WeaponAction& a : d.Actions) {
+            WeaponTimeWarp aw;
+            CHECK(WeaponTimeWarp::Build(a.Duration, a.Events, a.FirstPerson.Timing.Length > 0.0f ? a.FirstPerson.Timing.Length : a.Duration,
+                                        a.FirstPerson.Timing.Events, aw));
+            for (const WeaponEvent& e : a.FirstPerson.Timing.Events) CHECK(Near(aw.ClipTime(a.FindEvent(e.Name)->Time), e.Time));
+        }
+}
+
+void TestTimeline() {
+    WeaponAction a;
+    a.Id = "test";
+    a.Duration = 2.0f;
+    a.Events = Ev({{"start", 0.0f}, {"one", 0.5f}, {"two", 0.5f}, {"three", 1.25f}, {"end", 2.0f}});
+    WeaponActionTimeline t;
+    std::vector<const WeaponEvent*> fired;
+    t.Start(a);
+    t.Advance(0.0f, fired); // a zero step still fires what is at 0
+    CHECK(fired.size() == 1 && fired[0]->Name == "start");
+    fired.clear();
+    t.Advance(0.5f, fired); // (0, 0.5]: both events at 0.5, in file order
+    CHECK(fired.size() == 2 && fired[0]->Name == "one" && fired[1]->Name == "two");
+    fired.clear();
+    t.Advance(0.5f, fired); // (0.5, 1.0]: nothing
+    CHECK(fired.empty() && !t.Finished());
+    fired.clear();
+    t.Advance(10.0f, fired); // one huge step: everything left, in order, and clamped at the end
+    CHECK(fired.size() == 2 && fired[0]->Name == "three" && fired[1]->Name == "end");
+    CHECK(t.Finished() && Near(t.Time(), 2.0f));
+    // A fresh start fires from 0 again; one big first step catches all of them.
+    fired.clear();
+    t.Start(a);
+    t.Advance(5.0f, fired);
+    CHECK(fired.size() == 5);
+}
+
+void TestReloadGameplay() {
+    if (AkAbsent()) return;
+    WeaponDefinition d;
+    if (!LoadAk(d)) {
+        CHECK(false);
+        return;
+    }
+    WeaponController c;
+    c.Reset(d, /*draw=*/false);
+    CHECK(c.Ammo().Magazine == 30 && c.Ammo().Chambered && c.Ammo().Total() == 31);
+    CHECK(c.ReloadAction().empty()); // full: R does nothing
+    // Tac reload: ten rounds gone, refilled exactly at ammo_refill (1.55 s), not a frame before; the chamber keeps its round.
+    c.SetAmmo({20, true});
+    CHECK(c.ReloadAction() == "tac_reload");
+    WeaponInput r;
+    r.ReloadPressed = true;
+    c.Update(0.0f, r);
+    CHECK(c.Timeline().Is("tac_reload"));
+    const float refill = d.FindAction("tac_reload")->FindEvent("ammo_refill")->Time;
+    const float step = 1.0f / 64.0f; // exact in binary: the sums below are the timeline's own, to the bit
+    float t = 0.0f;
+    bool early = false;
+    while (t + step < refill) {
+        c.Update(step, {});
+        t += step;
+        early = early || c.Ammo().Magazine != 20;
+    }
+    CHECK(!early);
+    c.Update(step, {});
+    CHECK(c.Ammo().Magazine == 30 && c.Ammo().Chambered);
+    bool sawOut = false, sawIn = false;
+    // A second reload can't start mid-reload; the rest plays out.
+    c.Update(0.0f, r);
+    CHECK(c.Timeline().Is("tac_reload"));
+    for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(!c.Timeline().Playing());
+    // Empty reload: dry gun; the magazine refills at ammo_refill, the chamber loads at chamber (one round from it).
+    c.SetAmmo({0, false});
+    CHECK(c.ReloadAction() == "empty_reload");
+    c.Update(0.0f, r);
+    CHECK(c.Timeline().Is("empty_reload"));
+    std::vector<std::string> order;
+    for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) {
+        c.Update(step, {});
+        for (const WeaponEventRecord& e : c.Events()) {
+            order.push_back(e.Event);
+            if (e.Event == "mag_out") sawOut = c.Ammo().Total() == 0;
+            if (e.Event == "ammo_refill") sawIn = c.Ammo().Magazine == 30 && !c.Ammo().Chambered;
+        }
+    }
+    CHECK(sawOut && sawIn);
+    CHECK(c.Ammo().Magazine == 29 && c.Ammo().Chambered && c.Ammo().Total() == 30);
+    const std::vector<std::string> want{"mag_out", "mag_in", "ammo_refill", "bolt_back", "bolt_release", "chamber"};
+    CHECK(order == want);
+    // One round left (in the chamber): still a tac reload.
+    c.SetAmmo({0, true});
+    CHECK(c.ReloadAction() == "tac_reload");
+    // Holster / draw: holstered, nothing fires; the draw brings it back.
+    WeaponInput h;
+    h.HolsterPressed = true;
+    c.SetAmmo({30, true});
+    c.Update(0.0f, h);
+    for (int i = 0; i < 100; ++i) c.Update(step, {});
+    CHECK(c.Holstered());
+    WeaponInput fire;
+    fire.FirePressed = fire.FireHeld = true;
+    c.Update(step, fire);
+    CHECK(c.ShotsThisStep() == 0 && !c.AimAllowed());
+    c.Update(0.0f, h);
+    CHECK(c.Timeline().Is("draw") && !c.Holstered());
+}
+
+void TestFireRate() {
+    if (AkAbsent()) return;
+    WeaponDefinition d;
+    if (!LoadAk(d)) {
+        CHECK(false);
+        return;
+    }
+    WeaponController c;
+    c.Reset(d, false);
+    CHECK(c.Mode() == WeaponFireMode::Auto);
+    CHECK(Near(d.Fire.CycleSeconds(), 60.0f / 700.0f));
+    // Auto, held for one second at 60 Hz: the first round at once, then one per 60/700 s -> 12.
+    WeaponInput hold;
+    hold.FireHeld = true;
+    hold.FirePressed = true;
+    int shots = 0;
+    for (int i = 0; i < 60; ++i) {
+        c.Update(1.0f / 60.0f, hold);
+        hold.FirePressed = false;
+        shots += c.ShotsThisStep();
+    }
+    CHECK(shots == 12);
+    CHECK(c.Ammo().Total() == 31 - 12);
+    // The same second in two half-second steps: the same rounds (a long frame neither loses nor adds any).
+    c.Reset(d, false);
+    shots = 0;
+    for (int i = 0; i < 2; ++i) {
+        c.Update(0.5f, hold);
+        shots += c.ShotsThisStep();
+    }
+    CHECK(shots >= 11 && shots <= 12);
+    // Until it runs dry: 31 rounds (30 + the chamber), then nothing; the gun asks for an empty reload.
+    c.Reset(d, false);
+    shots = 0;
+    for (int i = 0; i < 600; ++i) {
+        c.Update(1.0f / 60.0f, hold);
+        shots += c.ShotsThisStep();
+    }
+    CHECK(shots == 31 && c.Ammo().Total() == 0 && c.ReloadAction() == "empty_reload");
+    // Semi: holding fires once; each new press fires once, never faster than the cycle.
+    c.Reset(d, false);
+    WeaponInput mode;
+    mode.ModePressed = true;
+    c.Update(0.0f, mode);
+    CHECK(c.Mode() == WeaponFireMode::Semi);
+    shots = 0;
+    WeaponInput press;
+    press.FireHeld = press.FirePressed = true;
+    c.Update(1.0f / 60.0f, press);
+    shots += c.ShotsThisStep();
+    for (int i = 0; i < 30; ++i) {
+        c.Update(1.0f / 60.0f, hold);
+        hold.FirePressed = false;
+        shots += c.ShotsThisStep();
+    }
+    CHECK(shots == 1);
+    c.Update(1.0f / 60.0f, press);
+    CHECK(c.ShotsThisStep() == 1);
+    c.Update(1.0f / 60.0f, press); // a second press inside the cycle: held back
+    CHECK(c.ShotsThisStep() == 0);
+    // Firing can be cut by a reload; a reload is not cut by firing.
+    c.SetAmmo({10, true});
+    WeaponInput r;
+    r.ReloadPressed = true;
+    c.Update(0.0f, r);
+    CHECK(c.Timeline().Is("tac_reload"));
+    c.Update(0.2f, press);
+    CHECK(c.ShotsThisStep() == 0 && c.Timeline().Is("tac_reload"));
+}
+
+void TestClipEventMeasure() {
+    // A synthetic magazine: still, out from sample 10, gone, back and seated from sample 40 on.
+    BoneTrack t;
+    for (int i = 0; i <= 60; ++i) {
+        float y = 0.0f;
+        if (i >= 10 && i < 40) y = -0.01f * float(std::min(i - 9, 40 - i));
+        t.Transforms.push_back(glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, y, 0.0f)));
+    }
+    ClipEventSettings s;
+    CHECK(ClipEvents::FirstDepartureFromStart(t, s) == 10);
+    CHECK(ClipEvents::SettledAtEnd(t, s) == 40);
+    CHECK(Near(ClipEvents::TimeOf(t, 30), 0.5f));
+    // A bolt: back to its furthest at 20, home again at 26.
+    BoneTrack b;
+    for (int i = 0; i <= 40; ++i) {
+        float z = 0.0f;
+        if (i > 12 && i <= 20) z = 0.01f * float(i - 12);
+        if (i > 20 && i < 26) z = 0.08f - 0.016f * float(i - 20);
+        b.Transforms.push_back(glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, z)));
+    }
+    CHECK(ClipEvents::FurthestFromStart(b, s) == 20);
+    CHECK(ClipEvents::ReturnToStartAfter(b, 20, s) == 25); // 0.08 - 0.016*5 = 0: back at rest
+    // A rotation counts through the lever arm: 0.1 rad at 0.1 m = 1 cm.
+    const glm::mat4 turned = glm::rotate(glm::mat4(1.0f), 0.1f, glm::vec3(1.0f, 0.0f, 0.0f));
+    CHECK(Near(ClipEvents::Offset(turned, glm::mat4(1.0f), 0.1f), 0.01f, 1e-4f));
+}
+
+// The data file's clip event times against the clips themselves (the method in ClipEventExtraction.h), each within one
+// 60 Hz frame. Skipped when the AK's clips are not on disk (they are not in git).
+void TestAkClipEvents() {
+    if (AkAbsent()) return;
+    WeaponDefinition d;
+    if (!LoadAk(d)) {
+        CHECK(false);
+        return;
+    }
+    const WeaponAction* tac = d.FindAction("tac_reload");
+    std::error_code ec;
+    if (!tac || !std::filesystem::is_regular_file(ProjectPaths::Resolve(tac->FirstPerson.Weapon), ec)) {
+        std::cout << "[UnitTest]   skipped: the AK's clips are not on disk\n";
+        return;
+    }
+    const ClipEventSettings s;
+    const float frame = 1.0f / 60.0f + 1e-3f;
+    auto clipTime = [](const WeaponAction& a, const char* e) {
+        for (const WeaponEvent& x : a.FirstPerson.Timing.Events)
+            if (x.Name == e) return x.Time;
+        return -1.0f;
+    };
+    auto track = [&](const WeaponAction& a, const char* bone, BoneTrack& t) {
+        std::string err;
+        auto clip = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Weapon), err);
+        if (!clip) std::cout << "[UnitTest]   " << err << "\n";
+        return clip && ClipEvents::TrackFromClip(*clip, bone, d.FirstPerson.WeaponRoot, 60.0f, t);
+    };
+    for (const char* id : {"tac_reload", "empty_reload"}) {
+        const WeaponAction& a = *d.FindAction(id);
+        BoneTrack mag;
+        CHECK(track(a, d.MagazineBone.c_str(), mag));
+        if (mag.Transforms.empty()) continue;
+        const float out = ClipEvents::TimeOf(mag, ClipEvents::FirstDepartureFromStart(mag, s));
+        const float in = ClipEvents::TimeOf(mag, ClipEvents::SettledAtEnd(mag, s));
+        std::cout << "[UnitTest]   " << id << ": mag_out " << out << " s, mag_in " << in << " s (measured)\n";
+        CHECK(std::abs(out - clipTime(a, "mag_out")) <= frame);
+        CHECK(std::abs(in - clipTime(a, "mag_in")) <= frame);
+    }
+    for (const char* id : {"empty_reload", "fire", "inspect"}) {
+        const WeaponAction& a = *d.FindAction(id);
+        BoneTrack bolt;
+        CHECK(track(a, "bolt", bolt));
+        if (bolt.Transforms.empty()) continue;
+        const int back = ClipEvents::FurthestFromStart(bolt, s);
+        const float tBack = ClipEvents::TimeOf(bolt, back);
+        const float tHome = ClipEvents::TimeOf(bolt, ClipEvents::ReturnToStartAfter(bolt, back, s));
+        std::cout << "[UnitTest]   " << id << ": bolt_back " << tBack << " s, home " << tHome << " s (measured)\n";
+        CHECK(std::abs(tBack - clipTime(a, "bolt_back")) <= frame);
+        const float home = clipTime(a, std::string(id) == "fire" ? "bolt_home" : "bolt_release");
+        CHECK(std::abs(tHome - home) <= frame);
+    }
+    // Each first-person clip's length is the data's.
+    for (const WeaponAction& a : d.Actions) {
+        std::string err;
+        auto arms = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Arms), err);
+        CHECK(arms != nullptr);
+        if (arms && a.FirstPerson.Timing.Length > 0.0f) CHECK(std::abs(arms->Length() - a.FirstPerson.Timing.Length) <= frame);
+    }
+}
+} // namespace
+
+void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"weapons: the AK file loads", TestAkFile});
+    tests.push_back({"weapons: validation names what is wrong", TestValidation});
+    tests.push_back({"weapons: time warp lands clip events on the timeline", TestTimeWarp});
+    tests.push_back({"weapons: timeline fires events in order", TestTimeline});
+    tests.push_back({"weapons: reloads refill at their events", TestReloadGameplay});
+    tests.push_back({"weapons: fire cadence and modes", TestFireRate});
+    tests.push_back({"weapons: clip event measures", TestClipEventMeasure});
+    tests.push_back({"weapons: AK clip events match the data", TestAkClipEvents});
+}

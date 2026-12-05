@@ -1,5 +1,6 @@
 #include "Tests/CameraShots.h"
 
+#include "Game/Weapons/FirstPersonWeapon.h"
 #include "Log.h"
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
@@ -10,7 +11,18 @@
 #include <iostream>
 
 namespace {
-const char* const kNames[] = {"fp", "tp_right", "tp_left", "tp_aim", "dolly_mid", "tp_wall"};
+const char* const kNames[] = {"fp",          "tp_right",   "tp_left",         "tp_aim",
+                              "dolly_mid",   "tp_wall",    "weapon_fp_idle",  "weapon_fp_tac_reload_mag_out",
+                              "weapon_fp_empty_reload", "weapon_fp_ads", "weapon_tp_shot", "weapon_fp_wall"};
+
+// Mid-way between two of an action's events (its timeline seconds); 0 when the action or an event is missing.
+float Between(const FirstPersonWeapon& w, const char* action, const char* a, const char* b) {
+    const WeaponAction* act = w.Definition().FindAction(action);
+    if (!act) return 0.0f;
+    const WeaponEvent* ea = act->FindEvent(a);
+    const WeaponEvent* eb = act->FindEvent(b);
+    return ea && eb ? 0.5f * (ea->Time + eb->Time) : 0.0f;
+}
 
 void Pose(Player& p, bool third, float side, bool aim) {
     p.ScriptedMove = true; // stands still, the aim scripted
@@ -23,9 +35,36 @@ void Pose(Player& p, bool third, float side, bool aim) {
 }
 } // namespace
 
-void CameraShots::BeforeFrame(Player& p) {
+void CameraShots::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     if (!Enabled() || Done()) return;
-    if (m_Frame == 0) {
+    const bool weaponStep = m_Step >= kFirstWeaponStep;
+    if (weaponStep && (!w || !w->Spawned())) return; // AfterFrame skips it
+    if (m_Frame == 0 && weaponStep) {
+        p.Cam.Pitch = -4.0f;
+        switch (m_Step) {
+            case 6: Pose(p, false, 1.0f, false); w->Hold("", 0.0f, 0.0f); break;
+            case 7: Pose(p, false, 1.0f, false); w->Hold("tac_reload", Between(*w, "tac_reload", "mag_out", "mag_in"), 0.0f); break;
+            case 8:
+                Pose(p, false, 1.0f, false);
+                w->Hold("empty_reload", Between(*w, "empty_reload", "mag_out", "mag_in"), 0.0f);
+                break;
+            case 9: Pose(p, false, 1.0f, true); w->Hold("", 0.0f, 1.0f); break;
+            case 10: w->ClearHold(); Pose(p, true, 1.0f, false); break;
+            case 11:
+                // Facing the wall from 0.35 m: the gun reaches into it and must still draw whole (view model depth).
+                if (PlaceAgainstWall(p) && FaceNearestWall(p, 0.35f)) {
+                } else {
+                    Log::Error("[CameraShots] weapon_fp_wall: no wall to face");
+                    ++m_Failures;
+                }
+                Pose(p, false, 1.0f, false);
+                w->Hold("", 0.0f, 0.0f);
+                break;
+        }
+    }
+    // The third-person shot: the trigger once the boom has settled; captured while its line still shows.
+    if (m_Step == 10 && m_Frame == 25) w->ScriptTrigger();
+    if (m_Frame == 0 && !weaponStep) {
         switch (m_Step) {
             case 0: p.Cam.Pitch = -4.0f; Pose(p, false, 1.0f, false); break;
             case 1: Pose(p, true, 1.0f, false); break;
@@ -45,8 +84,14 @@ void CameraShots::BeforeFrame(Player& p) {
     if (m_Step == 4 && m_Frame == 20) p.View.SetThirdPerson(true);
 }
 
-void CameraShots::AfterFrame(Player& p, const Capture& capture) {
+void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& capture) {
     if (!Enabled() || Done()) return;
+    if (m_Step >= kFirstWeaponStep && (!w || !w->Spawned())) {
+        std::cout << "[CameraShots] " << kNames[m_Step] << ": skipped (the weapon's assets are not on disk)" << std::endl;
+        if (++m_Step >= kSteps) { p.ScriptedMove = false; p.ScriptAim = false; }
+        m_Frame = 0;
+        return;
+    }
     const int frame = m_Frame++;
     bool shoot = false;
     if (m_Step == 4) {
@@ -69,13 +114,65 @@ void CameraShots::AfterFrame(Player& p, const Capture& capture) {
                       (int)p.ShowThirdPersonUpperBody(), (int)p.HideThirdPersonHeadFromCamera());
         const bool ok = capture(m_Dir, kNames[m_Step]);
         std::cout << "[CameraShots] " << kNames[m_Step] << (ok ? "" : " FAILED to capture") << ": " << info << std::endl;
+        if (m_Step == 11 && w) {
+            // How far the crosshair's wall is, against the gun's reach.
+            QueryFilter f;
+            f.HitTriggers = 0;
+            const glm::vec3 eye = p.Cam.Position, look = p.Cam.Front();
+            RaycastHit hit;
+            const bool wall = PhysicsWorld::RaycastFiltered(&eye.x, &look.x, 5.0f, f, hit) && hit.Hit;
+            const glm::vec3 muzzle(w->MuzzleWorld()[3]);
+            std::cout << "[CameraShots]   wall " << (wall ? hit.Distance : -1.0f) << " m ahead, muzzle "
+                      << glm::dot(muzzle - eye, look) << " m ahead of the eye" << std::endl;
+        }
+        if (m_Step >= kFirstWeaponStep && w) {
+            const WeaponAmmo& ammo = w->Controller().Ammo();
+            std::cout << "[CameraShots]   weapon: aim=" << w->AimWeight() << " fovScale=" << w->FovScale()
+                      << " ammo=" << ammo.Total() << " shots=" << w->Shots().size() << std::endl;
+            if (m_Step == 10 && w->Shots().empty()) {
+                Log::Error("[CameraShots] weapon_tp_shot: the scripted trigger fired no shot");
+                ++m_Failures;
+            }
+        }
         if (!ok) ++m_Failures;
     }
     if (frame + 1 >= kFramesPerShot) {
         ++m_Step;
         m_Frame = 0;
-        if (Done()) { p.ScriptedMove = false; p.ScriptAim = false; }
+        if (Done()) {
+            p.ScriptedMove = false;
+            p.ScriptAim = false;
+            if (w) w->ClearHold();
+        }
     }
+}
+
+bool CameraShots::FaceNearestWall(Player& p, float distance) {
+    QueryFilter f;
+    f.HitTriggers = 0;
+    const glm::vec3 eye = p.Pivot;
+    float best = 1e9f;
+    glm::vec3 bestDir(0.0f);
+    for (int k = 0; k < 144; ++k) {
+        const float a = glm::radians(2.5f * k);
+        const glm::vec3 dir(std::cos(a), 0.0f, std::sin(a));
+        RaycastHit hit;
+        if (PhysicsWorld::RaycastFiltered(&eye.x, &dir.x, 4.0f, f, hit) && hit.Hit && std::abs(hit.Normal[1]) < 0.5f &&
+            hit.Distance < best) {
+            best = hit.Distance;
+            bestDir = dir;
+        }
+    }
+    if (best > 4.0f) return false;
+    const glm::vec3 feet = p.Feet + bestDir * (best - distance);
+    PhysicsWorld::SetCharacterFootPosition(&feet.x);
+    p.Feet = feet;
+    p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+    p.Velocity = glm::vec3(0.0f);
+    p.Cam.Yaw = glm::degrees(std::atan2(bestDir.z, bestDir.x));
+    p.Cam.Pitch = 0.0f;
+    p.FacingYaw = WrapDegrees(p.Cam.Yaw);
+    return true;
 }
 
 bool CameraShots::PlaceAgainstWall(Player& p) {

@@ -368,7 +368,7 @@ void SmokeHarness::BeginFrame() {
                 Log::Error("[CameraShots] the scene has no First Person Controller: nothing to shoot");
                 m_ShotScene = false;
             } else {
-                m_Shots.BeforeFrame(*m_Ctx.player);
+                m_Shots.BeforeFrame(*m_Ctx.player, m_Ctx.weapon);
             }
         }
     }
@@ -497,7 +497,7 @@ void SmokeHarness::EndFrame() {
     }
     if (glfwGetWindowAttrib(m_Ctx.window.Handle(), GLFW_FOCUSED) == 0) ++m_UnfocusedFrames;
     PerfFrame();
-    if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.captureGameView);
+    if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.weapon, m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
     const bool shooting = (m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded()) ||
                           (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded());

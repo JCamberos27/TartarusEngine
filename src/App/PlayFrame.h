@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 
+#include "Game/Weapons/FirstPersonWeapon.h"
+
 class AssetLibrary;
 struct Flashlight;
 class Player;
@@ -38,4 +40,18 @@ public:
 
     // The light flickers: every frame (they run only on frames the game advances).
     void Advance(const PlayFrameInputs& in);
+
+    // Play is over (called every frame while not playing): the weapon's rig entities go.
+    void EndPlay(World& world) { m_Weapon.Despawn(world); }
+
+    // The player's gun (Game/Weapons): its first-person arms and weapon, ammo and actions.
+    FirstPersonWeapon& Weapon() { return m_Weapon; }
+    // The weapon the player starts with (a weapon file, project-relative).
+    static constexpr const char* kStartingWeapon = "weapons/aks74u.weapon.json";
+
+private:
+    void UpdateWeapon(const PlayFrameInputs& in);
+
+    FirstPersonWeapon m_Weapon;
+    bool m_WeaponLoadTried = false;
 };

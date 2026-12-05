@@ -842,7 +842,7 @@ private:
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
                               [&]() { warmRenderResources(); }, &player,
                               [this](const std::string& dir, const std::string& name) { return CaptureGameView(dir, name); },
-                              [this](bool on) { flashlight.On = on; }, &playerBody};
+                              [this](bool on) { flashlight.On = on; }, &playerBody, &playFrame.Weapon()};
     SmokeHarness smoke{opt, smokeContext};
     // The Game view's framebuffer as last rendered (it outlives the frame's present) to dir/name.png.
     bool CaptureGameView(const std::string& dir, const std::string& name) {
@@ -1199,6 +1199,7 @@ bool AppSession::Frame() {
     playIn.flashlight = &flashlight;
     playIn.body = playUsesPlayer ? &playerBody : nullptr;
     if (simThisFrame) playFrame.Simulate(playIn);
+    if (!play.Playing) playFrame.EndPlay(world); // the weapon's runtime rig leaves with Play
 
     playFrame.Advance(playIn);
 
@@ -1424,12 +1425,12 @@ bool AppSession::Frame() {
                                                  std::vector<float>& out) { gather->Gather(w, shapes, only, out); };
     viewIn.gatherPlayerStandIn = [this](std::vector<float>& out) {
         out.clear();
+        if (!play.UsesPlayer) return;
         float foot[3], r = 0.0f, hh = 0.0f;
         // The bodiless walker's stand-in: not when the animated body is there.
-        if (!play.UsesPlayer || playerBody.Active() || !player.ShowThirdPersonUpperBody() ||
-            !PhysicsWorld::GetCharacterCapsule(foot, &r, &hh))
-            return;
-        DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
+        if (!playerBody.Active() && player.ShowThirdPersonUpperBody() && PhysicsWorld::GetCharacterCapsule(foot, &r, &hh))
+            DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
+        playFrame.Weapon().GatherShotLines(out); // the recent shots: muzzle -> impact
     };
     viewIn.scene = {&sceneHdr, &ssao, &bloom};
     viewIn.sceneLdr = &sceneFramebuffer;

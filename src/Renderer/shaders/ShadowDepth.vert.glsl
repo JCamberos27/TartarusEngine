@@ -69,5 +69,5 @@ void main() {
         return;
     }
 #endif
-    gl_Position = uSplitViewProj == 1 ? uProj * (uView * worldPos) : uLightViewProj * worldPos;
+    gl_Position = ViewModelClip(uSplitViewProj == 1 ? uProj * (uView * worldPos) : uLightViewProj * worldPos);
 }

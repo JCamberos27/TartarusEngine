@@ -12,6 +12,7 @@
 #include "Flashlight.h"
 #include "Input.h"
 #include "InputMap.h"
+#include "Log.h"
 #include "LightFlickerSystem.h"
 #include "LightSwitch.h"
 #include "Openable.h"
@@ -76,7 +77,34 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
+        UpdateWeapon(in);
     }
+}
+
+void PlayFrame::UpdateWeapon(const PlayFrameInputs& in) {
+    if (!m_WeaponLoadTried) {
+        m_WeaponLoadTried = true;
+        std::string error;
+        if (!m_Weapon.Load(kStartingWeapon, error)) Log::Error("[Weapon] " + error);
+    }
+    if (!m_Weapon.Loaded() || !in.assets || !m_Weapon.Spawn(*in.world, *in.assets)) return;
+    Player& player = *in.player;
+    FirstPersonWeapon::Frame f;
+    f.dt = in.gameDt;
+    if (in.gameHasInput) {
+        f.Input.FireHeld = InputMap::GetButton("Fire");
+        f.Input.FirePressed = InputMap::GetButtonDown("Fire");
+        f.Input.ReloadPressed = InputMap::GetButtonDown("Reload");
+        f.Input.HolsterPressed = InputMap::GetButtonDown("Holster");
+        f.Input.InspectPressed = InputMap::GetButtonDown("Inspect");
+        f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
+    }
+    f.Input.AimHeld = player.Aiming;
+    f.FirstPersonView = player.ShowFirstPersonRig();
+    f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
+    f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
+    m_Weapon.Update(*in.world, f);
+    if (f.FirstPersonView) player.Cam.Fov *= m_Weapon.FovScale(); // the sights' zoom (the rig sets Fov every Update)
 }
 
 void PlayFrame::Advance(const PlayFrameInputs& in) {

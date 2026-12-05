@@ -1,0 +1,141 @@
+#pragma once
+// The first-person weapon player: the arms rig and its gun hung off the camera, posed from the weapon's authored clips
+// (played straight: the action timeline's time, warped onto each clip's own event times), the sights-up pose blended in
+// with Aim, and the shot leaving from the gun's muzzle toward what the crosshair is on.
+//
+// It owns the gameplay (WeaponController: ammo, fire cadence, reloads) and the presentation (two runtime-only entities
+// in the Play world: "FP Arms" and "FP Weapon", hidden from the Scene view, casting no shadow, drawn in front of the
+// world in the game view so the muzzle never vanishes into a wall: Model::SetViewModelDepth).
+//
+// Placement:
+//   hip   - the eye, carried by the arms rig's anchor bone (head) as posed this frame, sits on the camera (View offset /
+//           turn): the clips play as seen from the head they were authored around (its position; the camera keeps the
+//           mouse's turn). The eye is the anchor plus where the aim pose lines the sights up (the authored camera: the
+//           head bone itself sits ~5 cm low and off to the side of it)
+//   sights- the sight socket (an eye point on the sight line, -Z along it) in the aim clip's first frame IS the camera,
+//           so a fire clip's kick (added on the aim pose) moves the gun off it and back
+//   The two are blended with the aim weight.
+//
+// The shot (plan B9): from the third-person body's muzzle when a body exists (ThirdPersonMuzzle); until then from this
+// gun's muzzle, placed at the eye while the view is third person (its rig is hidden there but still posed). Never from
+// the camera. It converges on the crosshair: the camera's ray finds the aim point, the shot flies muzzle -> that point.
+#include "WeaponActionTimeline.h"
+#include "WeaponClip.h"
+#include "WeaponDefinition.h"
+#include "WeaponTimeWarp.h"
+
+#include <entt/entt.hpp>
+#include <glm/glm.hpp>
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+class AssetLibrary;
+class Model;
+class World;
+
+// One round fired, for the debug line and the log.
+struct WeaponShot {
+    glm::vec3 Muzzle{0.0f};  // where it left from
+    glm::vec3 AimPoint{0.0f}; // what the crosshair was on (or the range's end)
+    glm::vec3 Impact{0.0f};  // where it struck (the aim point unless something was in between)
+    bool Hit = false;        // it struck a collider
+    float Age = 0.0f;        // s since it was fired
+};
+
+class FirstPersonWeapon {
+public:
+    // The camera and the player's state this frame.
+    struct Frame {
+        float dt = 0.0f;
+        WeaponInput Input;
+        bool FirstPersonView = true;       // the FP rig shows (Player::ShowFirstPersonRig)
+        glm::mat4 CameraWorld{1.0f};       // the render camera, camera -> world (-Z forward)
+        glm::mat4 EyeWorld{1.0f};          // the eye with the camera's turn (where the rig hangs in third person)
+        float Range = 0.0f;                // 0 = the weapon's own range
+    };
+
+    // Reads the weapon file (project-relative). False (and `error`) when it is missing or invalid.
+    bool Load(const std::string& weaponFile, std::string& error);
+    bool Loaded() const { return m_DefLoaded; }
+    const WeaponDefinition& Definition() const { return m_Def; }
+
+    // Play started: makes the rig entities and binds the clips. False (logged once) when the models or clips are not
+    // on disk (they are not in git): the weapon stays off, everything else plays on.
+    bool Spawn(World& world, AssetLibrary& assets);
+    bool Spawned() const { return m_Spawned; }
+    // Play ended: the rig entities go (if the world still holds them).
+    void Despawn(World& world);
+
+    // The step: gameplay, then the pose and placement. Call after the player (and its camera) moved.
+    void Update(World& world, const Frame& f);
+
+    // The FOV multiplier with the sights up (1 at the hip).
+    float FovScale() const;
+    float AimWeight() const { return m_Aim; }
+    WeaponController& Controller() { return m_Controller; }
+    const WeaponController& Controller() const { return m_Controller; }
+    const std::vector<WeaponShot>& Shots() const { return m_Shots; }
+    bool ShowShotLines = true;
+    // Line segments (x0 y0 z0 r g b  x1 y1 z1 r g b per segment, DebugLineRenderer's layout) for the recent shots.
+    void GatherShotLines(std::vector<float>& out) const;
+
+    // The third-person body's muzzle (world), when there is a body: the shot leaves from it. Null / false = no body.
+    std::function<bool(glm::mat4& muzzleWorld)> ThirdPersonMuzzle;
+
+    // Tests and the camera-shot harness: hold the presentation on `action` at `time` s of its timeline (an empty
+    // action = idle) with the sights at `aim` (0..1). Gameplay is untouched. ClearHold returns to the live state.
+    void Hold(const std::string& action, float time, float aim);
+    void ClearHold() { m_Holding = false; }
+    // Tests: pulls the trigger on the next Update (as a press).
+    void ScriptTrigger() { m_ScriptFire = true; }
+    // The world muzzle of the FP gun as last posed.
+    const glm::mat4& MuzzleWorld() const { return m_MuzzleWorld; }
+
+private:
+    struct ActionClips {
+        WeaponClipBinding Arms, Weapon;
+        WeaponTimeWarp Warp;
+    };
+    bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
+    void PoseRig(const std::string& action, float time, float aimWeight, float dt);
+    glm::mat4 RigWorld(const glm::mat4& camera, float aimWeight) const;
+    void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
+    void FireShots(int count, const Frame& f);
+    void LogEvent(const WeaponEventRecord& e) const;
+
+    WeaponDefinition m_Def;
+    bool m_DefLoaded = false;
+    std::string m_File;
+    WeaponController m_Controller;
+
+    bool m_Spawned = false;
+    bool m_SpawnFailed = false;
+    std::uint64_t m_SceneLoads = 0; // the world's SceneLoads the entities were made in
+    entt::entity m_ArmsEntity = entt::null, m_WeaponEntity = entt::null;
+    std::shared_ptr<Model> m_Arms, m_Weapon;
+    std::map<std::string, ActionClips> m_Actions;
+    WeaponClipBinding m_IdleClip, m_AimClip;
+    std::vector<LocalTRS> m_ArmsBind, m_WeaponBind, m_ArmsPose, m_WeaponPose, m_AdsPose, m_Scratch;
+    glm::vec3 m_HipAnchor{0.0f};     // the anchor bone in the idle clip's first frame (a fallback; arms model space)
+    glm::mat4 m_SightRef{1.0f};      // the sight socket in the aim clip's first frame (arms model space)
+    glm::vec3 m_EyeFromAnchor{0.0f}; // the eye (the sight point in the aim pose) from the anchor bone, model space
+    int m_SocketNode = -1, m_AnchorNode = -1, m_WeaponRootNode = -1, m_HandLNode = -1;
+    std::vector<int> m_SpareNodes;
+    bool m_SpareHidden = false;
+    bool m_Visible = false;
+
+    float m_IdleTime = 0.0f;
+    float m_Aim = 0.0f;   // 0 hip .. 1 sights
+    float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
+    bool m_Holding = false;
+    bool m_ScriptFire = false;
+    std::string m_HoldAction;
+    float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
+
+    glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f};
+    std::vector<WeaponShot> m_Shots;
+};

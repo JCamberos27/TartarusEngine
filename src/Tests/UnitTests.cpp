@@ -110,6 +110,7 @@ int RunUnitTests(const char* filter) {
     RegisterAnimBakeTests(tests); // UnitTests_AnimBake.cpp
     RegisterLocomotionTests(tests); // UnitTests_Locomotion.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
+    RegisterWeaponsTests(tests); // UnitTests_Weapons.cpp
     {
         std::set<std::string> names;
         for (const auto& t : tests)

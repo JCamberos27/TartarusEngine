@@ -1,0 +1,474 @@
+#include "WeaponDefinition.h"
+
+#include "Game/RotationMath.h"
+#include "WeaponTimeWarp.h"
+
+#include <json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <sstream>
+
+// Ordered: events at the same time keep the file's order (mag_in before ammo_refill).
+using json = nlohmann::ordered_json;
+
+namespace {
+
+bool Finite(const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+
+// Field readers: each records the first problem in `err` (with the field's path) and leaves the value at its default.
+struct Reader {
+    std::string err;
+    bool Ok() const { return err.empty(); }
+    void Fail(const std::string& path, const std::string& why) {
+        if (err.empty()) err = path + ": " + why;
+    }
+    const json* Obj(const json& j, const char* key, const std::string& path, bool required) {
+        auto it = j.find(key);
+        if (it == j.end()) {
+            if (required) Fail(path + key, "missing");
+            return nullptr;
+        }
+        if (!it->is_object()) {
+            Fail(path + key, "must be an object");
+            return nullptr;
+        }
+        return &*it;
+    }
+    void Str(const json& j, const char* key, std::string& out, const std::string& path, bool required) {
+        auto it = j.find(key);
+        if (it == j.end()) {
+            if (required) Fail(path + key, "missing");
+            return;
+        }
+        if (!it->is_string()) return Fail(path + key, "must be a string");
+        out = it->get<std::string>();
+    }
+    void Num(const json& j, const char* key, float& out, const std::string& path, bool required) {
+        auto it = j.find(key);
+        if (it == j.end()) {
+            if (required) Fail(path + key, "missing");
+            return;
+        }
+        if (!it->is_number()) return Fail(path + key, "must be a number");
+        out = it->get<float>();
+        if (!std::isfinite(out)) Fail(path + key, "must be finite");
+    }
+    void Int(const json& j, const char* key, int& out, const std::string& path, bool required) {
+        auto it = j.find(key);
+        if (it == j.end()) {
+            if (required) Fail(path + key, "missing");
+            return;
+        }
+        if (!it->is_number_integer()) return Fail(path + key, "must be a whole number");
+        out = it->get<int>();
+    }
+    void Bool(const json& j, const char* key, bool& out, const std::string& path) {
+        auto it = j.find(key);
+        if (it == j.end()) return;
+        if (!it->is_boolean()) return Fail(path + key, "must be true or false");
+        out = it->get<bool>();
+    }
+    void Vec3(const json& j, const char* key, glm::vec3& out, const std::string& path) {
+        auto it = j.find(key);
+        if (it == j.end()) return;
+        if (!it->is_array() || it->size() != 3 || !(*it)[0].is_number() || !(*it)[1].is_number() || !(*it)[2].is_number())
+            return Fail(path + key, "must be [x, y, z]");
+        out = glm::vec3((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>());
+        if (!Finite(out)) Fail(path + key, "must be finite");
+    }
+    void Trs(const json& j, WeaponTRS& out, const std::string& path) {
+        Vec3(j, "position", out.Position, path);
+        Vec3(j, "rotation", out.Rotation, path);
+        Vec3(j, "scale", out.Scale, path);
+    }
+    void Socket(const json& j, const char* key, WeaponSocket& out, const std::string& path, bool required) {
+        const json* o = Obj(j, key, path, required);
+        if (!o) return;
+        const std::string p = path + key + ".";
+        Str(*o, "bone", out.Bone, p, true);
+        Trs(*o, out.Offset, p);
+    }
+    void Events(const json& j, const char* key, std::vector<WeaponEvent>& out, const std::string& path) {
+        out.clear();
+        auto it = j.find(key);
+        if (it == j.end()) return;
+        if (!it->is_object()) return Fail(path + key, "must be an object of name: seconds");
+        for (auto e = it->begin(); e != it->end(); ++e) {
+            if (!e.value().is_number()) return Fail(path + key + "." + e.key(), "must be a number (seconds)");
+            const float t = e.value().get<float>();
+            if (!std::isfinite(t)) return Fail(path + key + "." + e.key(), "must be finite");
+            out.push_back({e.key(), t});
+        }
+        std::stable_sort(out.begin(), out.end(), [](const WeaponEvent& a, const WeaponEvent& b) { return a.Time < b.Time; });
+    }
+};
+
+template <typename E, std::size_t N>
+bool ParseEnum(const std::string& s, const std::pair<const char*, E> (&table)[N], E& out) {
+    for (const auto& [name, value] : table)
+        if (s == name) {
+            out = value;
+            return true;
+        }
+    return false;
+}
+
+const std::pair<const char*, WeaponClass> kClasses[] = {
+    {"rifle", WeaponClass::Rifle}, {"shotgun", WeaponClass::Shotgun}, {"pistol", WeaponClass::Pistol}};
+const std::pair<const char*, WeaponFireMode> kModes[] = {{"semi", WeaponFireMode::Semi}, {"auto", WeaponFireMode::Auto}};
+const std::pair<const char*, WeaponHolsterSlot> kSlots[] = {{"back_primary", WeaponHolsterSlot::BackPrimary},
+                                                            {"back_secondary", WeaponHolsterSlot::BackSecondary},
+                                                            {"hip", WeaponHolsterSlot::Hip}};
+
+template <typename E, std::size_t N>
+const char* EnumName(E v, const std::pair<const char*, E> (&table)[N]) {
+    for (const auto& [name, value] : table)
+        if (v == value) return name;
+    return "?";
+}
+
+bool ValidId(const std::string& s) {
+    if (s.empty()) return false;
+    for (char c : s)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+    return true;
+}
+
+nlohmann::ordered_json OVec(const glm::vec3& v) { return nlohmann::ordered_json::array({v.x, v.y, v.z}); }
+nlohmann::ordered_json OTrs(const WeaponTRS& t, nlohmann::ordered_json o = nlohmann::ordered_json::object()) {
+    if (t.Position != glm::vec3(0.0f)) o["position"] = OVec(t.Position);
+    if (t.Rotation != glm::vec3(0.0f)) o["rotation"] = OVec(t.Rotation);
+    if (t.Scale != glm::vec3(1.0f)) o["scale"] = OVec(t.Scale);
+    return o;
+}
+nlohmann::ordered_json OSocket(const WeaponSocket& s) {
+    nlohmann::ordered_json o;
+    o["bone"] = s.Bone;
+    return OTrs(s.Offset, o);
+}
+nlohmann::ordered_json OEvents(const std::vector<WeaponEvent>& events) {
+    nlohmann::ordered_json o = nlohmann::ordered_json::object();
+    for (const WeaponEvent& e : events) o[e.Name] = e.Time;
+    return o;
+}
+} // namespace
+
+const char* WeaponClassName(WeaponClass c) { return EnumName(c, kClasses); }
+const char* WeaponFireModeName(WeaponFireMode m) { return EnumName(m, kModes); }
+const char* WeaponHolsterSlotName(WeaponHolsterSlot s) { return EnumName(s, kSlots); }
+
+WeaponReloadKind WeaponReloadKindFor(WeaponClass c) {
+    return c == WeaponClass::Shotgun ? WeaponReloadKind::PerRound : WeaponReloadKind::Magazine;
+}
+
+glm::mat4 WeaponTRS::Matrix() const {
+    glm::mat4 m = glm::mat4_cast(QuaternionFromEulerYXZ(Rotation));
+    m[0] *= Scale.x;
+    m[1] *= Scale.y;
+    m[2] *= Scale.z;
+    m[3] = glm::vec4(Position, 1.0f);
+    return m;
+}
+
+const WeaponEvent* WeaponAction::FindEvent(const std::string& name) const {
+    for (const WeaponEvent& e : Events)
+        if (e.Name == name) return &e;
+    return nullptr;
+}
+
+const WeaponAction* WeaponDefinition::FindAction(const std::string& id) const {
+    for (const WeaponAction& a : Actions)
+        if (a.Id == id) return &a;
+    return nullptr;
+}
+
+std::vector<WeaponActionRequirement> WeaponRequiredActions(WeaponClass c) {
+    if (WeaponReloadKindFor(c) == WeaponReloadKind::PerRound)
+        return {{"fire", {"shot"}},           {"reload_start", {}}, {"reload_loop", {"round_in"}},
+                {"reload_end", {}},           {"draw", {}},         {"holster", {}}};
+    return {{"fire", {"shot"}},
+            {"tac_reload", {"mag_out", "mag_in", "ammo_refill"}},
+            {"empty_reload", {"mag_out", "mag_in", "ammo_refill", "chamber"}},
+            {"draw", {}},
+            {"holster", {}}};
+}
+
+bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition& out, std::string& error) {
+    const json root = json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded()) {
+        error = "not valid JSON";
+        return false;
+    }
+    if (!root.is_object()) {
+        error = "the file must hold one JSON object";
+        return false;
+    }
+    Reader r;
+    WeaponDefinition d;
+    r.Int(root, "version", d.Version, "", true);
+    if (r.Ok() && d.Version != 1) r.Fail("version", "unsupported (this build reads version 1)");
+    r.Str(root, "id", d.Id, "", true);
+    r.Str(root, "displayName", d.DisplayName, "", true);
+    std::string cls;
+    r.Str(root, "class", cls, "", true);
+    if (r.Ok() && !ParseEnum(cls, kClasses, d.Class)) r.Fail("class", "'" + cls + "' is not rifle, shotgun or pistol");
+    if (const json* m = r.Obj(root, "models", "", true)) {
+        r.Str(*m, "weapon", d.WeaponModel, "models.", true);
+        r.Str(*m, "fpArms", d.ArmsModel, "models.", true);
+    }
+    if (const json* tp = r.Obj(root, "thirdPerson", "", true)) {
+        r.Socket(*tp, "attach", d.ThirdPersonAttach, "thirdPerson.", true);
+        if (const json* h = r.Obj(*tp, "holster", "thirdPerson.", true)) {
+            std::string slot;
+            r.Str(*h, "slot", slot, "thirdPerson.holster.", true);
+            if (r.Ok() && !ParseEnum(slot, kSlots, d.HolsterSlot))
+                r.Fail("thirdPerson.holster.slot", "'" + slot + "' is not back_primary, back_secondary or hip");
+            r.Str(*h, "bone", d.Holster.Bone, "thirdPerson.holster.", true);
+            r.Trs(*h, d.Holster.Offset, "thirdPerson.holster.");
+        }
+    }
+    if (const json* s = r.Obj(root, "sockets", "", true)) {
+        r.Socket(*s, "leftHandGrip", d.LeftHandGrip, "sockets.", true);
+        r.Socket(*s, "muzzle", d.Muzzle, "sockets.", true);
+        r.Str(*s, "magazineBone", d.MagazineBone, "sockets.", false);
+    }
+    if (const json* f = r.Obj(root, "fire", "", true)) {
+        r.Num(*f, "rpm", d.Fire.Rpm, "fire.", true);
+        r.Int(*f, "magazine", d.Fire.Magazine, "fire.", true);
+        r.Bool(*f, "chamber", d.Fire.Chamber, "fire.");
+        r.Num(*f, "range", d.Fire.Range, "fire.", false);
+        auto modes = f->find("modes");
+        if (modes == f->end()) r.Fail("fire.modes", "missing");
+        else if (!modes->is_array() || modes->empty()) r.Fail("fire.modes", "must be a list such as [\"auto\", \"semi\"]");
+        else {
+            d.Fire.Modes.clear();
+            for (const json& m : *modes) {
+                WeaponFireMode mode;
+                if (!m.is_string() || !ParseEnum(m.get<std::string>(), kModes, mode)) {
+                    r.Fail("fire.modes", "each mode must be \"semi\" or \"auto\"");
+                    break;
+                }
+                d.Fire.Modes.push_back(mode);
+            }
+        }
+    }
+    if (const json* fp = r.Obj(root, "firstPerson", "", true)) {
+        WeaponFirstPersonView& v = d.FirstPerson;
+        const std::string p = "firstPerson.";
+        r.Str(*fp, "anchorBone", v.AnchorBone, p, false);
+        if (const json* view = r.Obj(*fp, "view", p, false)) r.Trs(*view, v.View, p + "view.");
+        r.Str(*fp, "socket", v.Socket, p, false);
+        r.Str(*fp, "weaponRoot", v.WeaponRoot, p, false);
+        if (const json* mount = r.Obj(*fp, "mount", p, false)) r.Trs(*mount, v.Mount, p + "mount.");
+        r.Str(*fp, "idleClip", v.IdleClip, p, true);
+        r.Str(*fp, "aimClip", v.AimClip, p, false);
+        r.Socket(*fp, "sight", v.Sight, p, false);
+        r.Num(*fp, "aimBlendTime", v.AimBlendTime, p, false);
+        r.Num(*fp, "aimFovScale", v.AimFovScale, p, false);
+        r.Vec3(*fp, "aimViewOffset", v.AimViewOffset, p);
+        r.Num(*fp, "recoilKickDegrees", v.RecoilKickDegrees, p, false);
+        if (const json* spare = r.Obj(*fp, "spareMagazine", p, false)) {
+            auto bones = spare->find("bones");
+            if (bones != spare->end()) {
+                if (!bones->is_array()) r.Fail(p + "spareMagazine.bones", "must be a list of bone names");
+                else
+                    for (const json& b : *bones)
+                        if (b.is_string()) v.SpareMagazineBones.push_back(b.get<std::string>());
+                        else r.Fail(p + "spareMagazine.bones", "must be a list of bone names");
+            }
+            r.Num(*spare, "grabDistance", v.SpareMagazineGrabDistance, p + "spareMagazine.", false);
+        }
+    }
+    if (const json* actions = r.Obj(root, "actions", "", true)) {
+        for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
+            const std::string p = "actions." + it.key() + ".";
+            if (!it.value().is_object()) {
+                r.Fail("actions." + it.key(), "must be an object");
+                break;
+            }
+            const json& a = it.value();
+            WeaponAction act;
+            act.Id = it.key();
+            r.Num(a, "duration", act.Duration, p, true);
+            r.Events(a, "events", act.Events, p);
+            if (const json* fp = r.Obj(a, "firstPerson", p, false)) {
+                r.Str(*fp, "arms", act.FirstPerson.Arms, p + "firstPerson.", false);
+                r.Str(*fp, "weapon", act.FirstPerson.Weapon, p + "firstPerson.", false);
+                r.Num(*fp, "clipLength", act.FirstPerson.Timing.Length, p + "firstPerson.", false);
+                r.Events(*fp, "clipEvents", act.FirstPerson.Timing.Events, p + "firstPerson.");
+            }
+            if (const json* tp = r.Obj(a, "thirdPerson", p, false)) {
+                r.Str(*tp, "body", act.ThirdPerson.Body, p + "thirdPerson.", false);
+                r.Num(*tp, "clipLength", act.ThirdPerson.Timing.Length, p + "thirdPerson.", false);
+                r.Events(*tp, "clipEvents", act.ThirdPerson.Timing.Events, p + "thirdPerson.");
+            }
+            d.Actions.push_back(std::move(act));
+        }
+    }
+    if (!r.Ok()) {
+        error = r.err;
+        return false;
+    }
+    std::string why;
+    if (!d.Validate(why)) {
+        error = why;
+        return false;
+    }
+    out = std::move(d);
+    return true;
+}
+
+bool WeaponDefinition::LoadFile(const std::string& path, WeaponDefinition& out, std::string& error) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        error = "can't open '" + path + "'";
+        return false;
+    }
+    std::stringstream ss;
+    ss << f.rdbuf();
+    if (!FromJsonString(ss.str(), out, error)) {
+        error = path + ": " + error;
+        return false;
+    }
+    return true;
+}
+
+bool WeaponDefinition::Validate(std::string& error) const {
+    auto fail = [&](const std::string& why) {
+        error = why;
+        return false;
+    };
+    if (!ValidId(Id)) return fail("id: must be lower-case letters, digits and _ (\"" + Id + "\")");
+    if (DisplayName.empty()) return fail("displayName: empty");
+    if (WeaponModel.empty()) return fail("models.weapon: empty");
+    if (ArmsModel.empty()) return fail("models.fpArms: empty");
+    if (ThirdPersonAttach.Bone.empty()) return fail("thirdPerson.attach.bone: empty");
+    if (Holster.Bone.empty()) return fail("thirdPerson.holster.bone: empty");
+    if (Muzzle.Bone.empty()) return fail("sockets.muzzle.bone: empty");
+    if (LeftHandGrip.Bone.empty()) return fail("sockets.leftHandGrip.bone: empty");
+    if (ReloadKind() == WeaponReloadKind::Magazine && MagazineBone.empty())
+        return fail("sockets.magazineBone: a magazine-fed weapon needs its magazine bone");
+    if (!(Fire.Rpm > 0.0f)) return fail("fire.rpm: must be above 0");
+    if (Fire.Magazine < 1) return fail("fire.magazine: must be at least 1");
+    if (Fire.Modes.empty()) return fail("fire.modes: empty");
+    if (!(Fire.Range > 0.0f)) return fail("fire.range: must be above 0");
+    if (FirstPerson.IdleClip.empty()) return fail("firstPerson.idleClip: empty");
+    if (!(FirstPerson.AimBlendTime >= 0.0f)) return fail("firstPerson.aimBlendTime: must not be negative");
+    if (!(FirstPerson.AimFovScale > 0.1f && FirstPerson.AimFovScale <= 1.0f))
+        return fail("firstPerson.aimFovScale: must be in (0.1, 1]");
+    for (const WeaponAction& a : Actions) {
+        const std::string p = "actions." + a.Id;
+        if (!ValidId(a.Id)) return fail(p + ": action names are lower-case letters, digits and _");
+        if (!(a.Duration > 0.0f)) return fail(p + ".duration: must be above 0");
+        for (const WeaponEvent& e : a.Events) {
+            if (!ValidId(e.Name)) return fail(p + ".events: '" + e.Name + "' is not a valid event name");
+            if (e.Time < 0.0f || e.Time > a.Duration)
+                return fail(p + ".events." + e.Name + ": " + std::to_string(e.Time) + " s is outside the action (0 .. " +
+                            std::to_string(a.Duration) + " s)");
+        }
+        for (const WeaponClipTiming* t : {&a.FirstPerson.Timing, &a.ThirdPerson.Timing}) {
+            const std::string side = t == &a.FirstPerson.Timing ? ".firstPerson" : ".thirdPerson";
+            if (t->Length < 0.0f) return fail(p + side + ".clipLength: must not be negative");
+            if (t->Events.empty()) continue;
+            if (!(t->Length > 0.0f)) return fail(p + side + ".clipLength: needed with clipEvents");
+            for (const WeaponEvent& e : t->Events)
+                if (e.Time < 0.0f || e.Time > t->Length)
+                    return fail(p + side + ".clipEvents." + e.Name + ": outside the clip (0 .. " + std::to_string(t->Length) +
+                                " s)");
+            WeaponTimeWarp w;
+            std::string why;
+            if (!WeaponTimeWarp::Build(a.Duration, a.Events, t->Length, t->Events, w, &why)) return fail(p + side + ": " + why);
+        }
+    }
+    for (const WeaponActionRequirement& req : WeaponRequiredActions(Class)) {
+        const WeaponAction* a = FindAction(req.Action);
+        if (!a) return fail(std::string("actions.") + req.Action + ": a " + WeaponClassName(Class) + " needs it");
+        for (const char* e : req.Events)
+            if (!a->FindEvent(e)) return fail(std::string("actions.") + req.Action + ".events." + e + ": missing");
+        if (a->FirstPerson.Arms.empty() && a->FirstPerson.Weapon.empty())
+            return fail(std::string("actions.") + req.Action + ".firstPerson: names no clip");
+    }
+    // A magazine goes out before the new one goes in, and the gun is only refilled once it is in.
+    if (ReloadKind() == WeaponReloadKind::Magazine) {
+        for (const char* id : {"tac_reload", "empty_reload"}) {
+            const WeaponAction* a = FindAction(id);
+            const float out = a->FindEvent("mag_out")->Time, in = a->FindEvent("mag_in")->Time;
+            const float refill = a->FindEvent("ammo_refill")->Time;
+            if (!(out < in)) return fail(std::string("actions.") + id + ": mag_out must come before mag_in");
+            if (refill < in) return fail(std::string("actions.") + id + ": ammo_refill must not come before mag_in");
+            if (const WeaponEvent* chamber = a->FindEvent("chamber"); chamber && chamber->Time < refill)
+                return fail(std::string("actions.") + id + ": chamber must not come before ammo_refill");
+        }
+    }
+    if (const WeaponEvent* shot = FindAction("fire")->FindEvent("shot"); shot && shot->Time != 0.0f)
+        return fail("actions.fire.events.shot: the shot leaves at 0 (the trigger press starts the action)");
+    return true;
+}
+
+std::string WeaponDefinition::ToJsonString() const {
+    using oj = nlohmann::ordered_json;
+    oj j;
+    j["version"] = Version;
+    j["id"] = Id;
+    j["displayName"] = DisplayName;
+    j["class"] = WeaponClassName(Class);
+    j["models"] = oj{{"weapon", WeaponModel}, {"fpArms", ArmsModel}};
+    oj holster;
+    holster["slot"] = WeaponHolsterSlotName(HolsterSlot);
+    holster["bone"] = Holster.Bone;
+    holster = OTrs(Holster.Offset, holster);
+    j["thirdPerson"] = oj{{"attach", OSocket(ThirdPersonAttach)}, {"holster", holster}};
+    oj sockets;
+    sockets["leftHandGrip"] = OSocket(LeftHandGrip);
+    sockets["muzzle"] = OSocket(Muzzle);
+    if (!MagazineBone.empty()) sockets["magazineBone"] = MagazineBone;
+    j["sockets"] = sockets;
+    oj fire;
+    fire["rpm"] = Fire.Rpm;
+    oj modes = oj::array();
+    for (WeaponFireMode m : Fire.Modes) modes.push_back(WeaponFireModeName(m));
+    fire["modes"] = modes;
+    fire["magazine"] = Fire.Magazine;
+    fire["chamber"] = Fire.Chamber;
+    fire["range"] = Fire.Range;
+    j["fire"] = fire;
+    const WeaponFirstPersonView& v = FirstPerson;
+    oj fp;
+    fp["anchorBone"] = v.AnchorBone;
+    fp["view"] = OTrs(v.View);
+    fp["socket"] = v.Socket;
+    fp["weaponRoot"] = v.WeaponRoot;
+    fp["mount"] = OTrs(v.Mount);
+    fp["idleClip"] = v.IdleClip;
+    if (!v.AimClip.empty()) fp["aimClip"] = v.AimClip;
+    if (!v.Sight.Bone.empty()) fp["sight"] = OSocket(v.Sight);
+    fp["aimBlendTime"] = v.AimBlendTime;
+    fp["aimFovScale"] = v.AimFovScale;
+    fp["aimViewOffset"] = OVec(v.AimViewOffset);
+    if (!v.SpareMagazineBones.empty())
+        fp["spareMagazine"] = oj{{"bones", v.SpareMagazineBones}, {"grabDistance", v.SpareMagazineGrabDistance}};
+    fp["recoilKickDegrees"] = v.RecoilKickDegrees;
+    j["firstPerson"] = fp;
+    oj actions = oj::object();
+    for (const WeaponAction& a : Actions) {
+        oj o;
+        o["duration"] = a.Duration;
+        o["events"] = OEvents(a.Events);
+        oj f;
+        if (!a.FirstPerson.Arms.empty()) f["arms"] = a.FirstPerson.Arms;
+        if (!a.FirstPerson.Weapon.empty()) f["weapon"] = a.FirstPerson.Weapon;
+        if (a.FirstPerson.Timing.Length > 0.0f) f["clipLength"] = a.FirstPerson.Timing.Length;
+        if (!a.FirstPerson.Timing.Events.empty()) f["clipEvents"] = OEvents(a.FirstPerson.Timing.Events);
+        o["firstPerson"] = f;
+        oj t;
+        t["body"] = a.ThirdPerson.Body;
+        if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
+        if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
+        o["thirdPerson"] = t;
+        actions[a.Id] = o;
+    }
+    j["actions"] = actions;
+    return j.dump(2) + "\n";
+}

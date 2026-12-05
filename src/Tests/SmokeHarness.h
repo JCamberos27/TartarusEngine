@@ -12,6 +12,7 @@
 struct LaunchOptions;
 class AssetLibrary;
 class Camera;
+class FirstPersonWeapon;
 class Player;
 class PlayerBody;
 class ClusterGrid;
@@ -46,6 +47,7 @@ struct SmokeContext {
     std::function<void(bool)> setTorch;
     // TARTARUS_LOCO_SHOTS (Tests/LocomotionShots.h): the player's animated body.
     PlayerBody* body = nullptr;
+    FirstPersonWeapon* weapon = nullptr; // the player's gun (Game/Weapons): the camera shots pose it
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
