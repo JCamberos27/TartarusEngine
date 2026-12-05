@@ -106,6 +106,7 @@ int RunUnitTests(const char* filter) {
     RegisterAssetLibraryTests(tests); // UnitTests_AssetLibrary.cpp
     RegisterSkinningTests(tests); // UnitTests_Skinning.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
+    RegisterAnimBakeTests(tests); // UnitTests_AnimBake.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
     {
         std::set<std::string> names;
