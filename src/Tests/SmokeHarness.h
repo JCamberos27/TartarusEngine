@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Tests/CameraShots.h"
+#include "Tests/LocomotionShots.h"
 #include "Tests/PerfBench.h"
 
 #include <cstddef>
@@ -12,6 +13,7 @@ struct LaunchOptions;
 class AssetLibrary;
 class Camera;
 class Player;
+class PlayerBody;
 class ClusterGrid;
 class DecalSystem;
 class EditorLayer;
@@ -42,6 +44,8 @@ struct SmokeContext {
     Player* player = nullptr;
     std::function<bool(const std::string& dir, const std::string& name)> captureGameView;
     std::function<void(bool)> setTorch;
+    // TARTARUS_LOCO_SHOTS (Tests/LocomotionShots.h): the player's animated body.
+    PlayerBody* body = nullptr;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
@@ -104,6 +108,8 @@ private:
     // TARTARUS_CAMERA_SHOTS: this scene Plays at frame 20 and the player camera's shots run until they are done.
     CameraShots m_Shots;
     bool m_ShotScene = false;
+    LocomotionShots m_Loco;
+    bool m_LocoScene = false;
 
     // Across scenes, as the function-local statics they came from were.
     std::string m_SetupError;     // a harness setup failure (a bad camera path), charged to the first scene

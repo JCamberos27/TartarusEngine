@@ -108,6 +108,7 @@ int RunUnitTests(const char* filter) {
     RegisterAnimRuntimeTests(tests); // UnitTests_AnimRuntime.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
     RegisterAnimBakeTests(tests); // UnitTests_AnimBake.cpp
+    RegisterLocomotionTests(tests); // UnitTests_Locomotion.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
     {
         std::set<std::string> names;
