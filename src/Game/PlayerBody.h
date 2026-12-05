@@ -60,8 +60,9 @@ public:
     bool LogFootsteps = false;
     int FootstepCount = 0;
 
-    // Plant slide, cm/s, over frames a foot is in its clip's contact window on the ground: the body as drawn (foot locks
-    // and IK on) and the animation as played (before IK). Flat: ground under 4 degrees; slope: over 8.
+    // Plant slide, cm/s, over frames a foot is in its clip's contact window on the ground, at the point bearing its
+    // weight (the lower of ankle and ball over their rest heights): the body as drawn (foot locks and IK on) and the
+    // animation as played (before IK). Flat: ground under 4 degrees; slope: over 8.
     struct SlideMeter {
         double Sum = 0.0;
         int Frames = 0;
@@ -71,8 +72,11 @@ public:
     };
     SlideMeter Slide[2], RawSlide[2]; // [0] flat, [1] slope
     void ResetMeters();
-    // This frame's slide of a foot (as drawn), cm/s; -1 when the foot wasn't planted this frame and the last.
+    // This frame's slide of a foot (as drawn), cm/s, at the point bearing its weight (the lower of ankle and ball); -1
+    // when the foot wasn't planted this frame and the last. The ankle's and the ball's own, the same way.
     float LastSlide(int foot) const { return m_Measured[foot] ? m_LastSlide[foot] : -1.0f; }
+    float LastAnkleSlide(int foot) const { return m_Measured[foot] ? m_LastAnkleSlide[foot] : -1.0f; }
+    float LastBallSlide(int foot) const { return m_Measured[foot] ? m_LastBallSlide[foot] : -1.0f; }
 
     // Read-only views for tests and the harness.
     const Anim::AnimCharacter* Character() const { return m_Character.get(); }
@@ -115,6 +119,12 @@ private:
     bool m_HaveLast = false;
     bool m_Measured[2] = {false, false};
     glm::vec3 m_LastCapsule{0.0f};
+    glm::vec3 m_PrevCapsule{0.0f};
+    bool m_HaveCapsule = false;
+    glm::vec3 m_LastAnkle[2]{}, m_LastBall[2]{};
+    float m_LastAnkleSlide[2] = {0.0f, 0.0f}, m_LastBallSlide[2] = {0.0f, 0.0f};
+    float m_AnkleRest[2] = {0.0f, 0.0f}, m_BallRest[2] = {0.0f, 0.0f};
+    bool m_OnBall[2] = {false, false}; // the drawn foot's weight is on its ball (the heel is up)
     bool m_WasContact[2] = {false, false};
     float m_GroundSlopeDeg = 0.0f;
     float m_LastSlide[2] = {0.0f, 0.0f}, m_LastRawSlide[2] = {0.0f, 0.0f};

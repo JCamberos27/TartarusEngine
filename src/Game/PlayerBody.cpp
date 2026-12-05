@@ -130,6 +130,12 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
         m_FootBone[f] = m_Skel.Find(f ? "foot_r" : "foot_l");
         m_BallBone[f] = m_Skel.Find(f ? "ball_r" : "ball_l");
     }
+    if (m_FootBone[0] < 0 || m_FootBone[1] < 0 || m_BallBone[0] < 0 || m_BallBone[1] < 0) return fail("the body has no foot / ball bones");
+    Anim::LocalToModel(m_Skel, m_Skel.Bind, m_Scratch); // standing at bind: each ankle's and ball's height over the ground
+    for (int f = 0; f < 2; ++f) {
+        m_AnkleRest[f] = Anim::Position(m_Scratch[(size_t)m_FootBone[f]]).y;
+        m_BallRest[f] = Anim::Position(m_Scratch[(size_t)m_BallBone[f]]).y;
+    }
 
     const glm::vec3 zero(0.0f), one(1.0f);
     m_Entity = world.CreateModelEntity(m_Body, player.Feet, zero, one, "Quantum (player body)");
@@ -141,6 +147,7 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     m_AirTime = 0.0f;
     m_Jumping = false;
     m_SetBack = 0.0f;
+    m_HaveCapsule = false;
     m_HaveLast = false;
     FootstepCount = 0;
     ResetMeters();
@@ -222,6 +229,10 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     in.VelocityWorld = player.Velocity;
     in.FootIK = a.Grounded;
     in.LeftHandIK = false;
+    // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
+    if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();
+    m_PrevCapsule = player.Feet;
+    m_HaveCapsule = true;
     m_Steps.clear();
     ch.Update(in);
     m_Body->SetLocalPose(ch.Output());
@@ -234,17 +245,27 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
         m_HidingUpper = hide;
     }
 
-    // Where the feet are (the sole's middle: ankle and ball), drawn and as animated.
-    auto solePoints = [&](const Anim::Pose& pose, glm::vec3 out[2]) {
+    // Where the feet bear weight (the lower of ankle and ball: the heel, then the toes as it rolls), drawn and as
+    // animated; and the ankle and ball themselves.
+    auto solePoints = [&](const Anim::Pose& pose, glm::vec3 out[2], glm::vec3* ankle, glm::vec3* ball) {
         Anim::LocalToModel(m_Skel, pose, m_Scratch);
         for (int f = 0; f < 2; ++f) {
-            const glm::vec3 p = 0.5f * (Anim::Position(m_Scratch[(size_t)m_FootBone[f]]) + Anim::Position(m_Scratch[(size_t)m_BallBone[f]]));
-            out[f] = glm::vec3(toWorld * glm::vec4(p, 1.0f));
+            const glm::vec3 a = glm::vec3(toWorld * glm::vec4(Anim::Position(m_Scratch[(size_t)m_FootBone[f]]), 1.0f));
+            const glm::vec3 b = glm::vec3(toWorld * glm::vec4(Anim::Position(m_Scratch[(size_t)m_BallBone[f]]), 1.0f));
+            // The ankle sits above the heel by the rest height; the ball is near the ground: compare heights over rest.
+            if (ankle) { // the drawn pose decides which point bears the weight (5 mm either way, like the foot lock)
+                const float heelLift = a.y - m_AnkleRest[f], ballLift = b.y - m_BallRest[f];
+                if (ballLift < heelLift - 0.005f) m_OnBall[f] = true;
+                else if (heelLift < ballLift - 0.005f) m_OnBall[f] = false;
+            }
+            out[f] = m_OnBall[f] ? b : a;
+            if (ankle) ankle[f] = a;
+            if (ball) ball[f] = b;
         }
     };
-    glm::vec3 feet[2], raw[2];
-    solePoints(ch.Output(), feet);
-    solePoints(ch.GraphPose(), raw);
+    glm::vec3 feet[2], raw[2], ankle[2], ball[2];
+    solePoints(ch.Output(), feet, ankle, ball);
+    solePoints(ch.GraphPose(), raw, nullptr, nullptr);
 
     // Footsteps.
     for (const PendingStep& s : m_Steps) {
@@ -273,7 +294,10 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
             m_Measured[f] = true;
             const glm::vec2 d(feet[f].x - m_LastFoot[f].x, feet[f].z - m_LastFoot[f].z);
             const glm::vec2 r(raw[f].x - m_LastRaw[f].x, raw[f].z - m_LastRaw[f].z);
-            m_LastSlide[f] = glm::length(d) / dt * 100.0f;
+            m_LastAnkleSlide[f] = glm::length(glm::vec2(ankle[f].x - m_LastAnkle[f].x, ankle[f].z - m_LastAnkle[f].z)) / dt * 100.0f;
+            m_LastBallSlide[f] = glm::length(glm::vec2(ball[f].x - m_LastBall[f].x, ball[f].z - m_LastBall[f].z)) / dt * 100.0f;
+            // The weight-bearing point, against where that same point was last frame (not the other one).
+            m_LastSlide[f] = m_OnBall[f] ? m_LastBallSlide[f] : m_LastAnkleSlide[f];
             m_LastRawSlide[f] = glm::length(r) / dt * 100.0f;
             if (bucket >= 0) {
                 Slide[bucket].Add(m_LastSlide[f]);
@@ -282,6 +306,8 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
         }
         m_WasContact[f] = contact;
         m_LastFoot[f] = feet[f];
+        m_LastAnkle[f] = ankle[f];
+        m_LastBall[f] = ball[f];
         m_LastRaw[f] = raw[f];
     }
     m_HaveLast = true;
