@@ -17,6 +17,7 @@ enum class LaunchMode {
     UnitTests,    // --unit-tests [filter]
     BakeImpostors, // --bake-impostors <scene.json>... --out <dir> [--match <text>]
     BakeGI,       // --bake-gi <scene.json> [--gi-only <name>] [--bake-gi-doors start|open|shut|hidden]
+    BakeAnims,    // --bake-anims <config.json|file.fbx> [--spot-check] [--match <text>] [--out <dir>]
     Help,         // --help
 };
 
@@ -42,12 +43,14 @@ struct LaunchOptions {
     std::string unitTestsFilter;    // --unit-tests [filter]
     std::string bakeGiScene;        // --bake-gi <scene.json>: bake its GI Volumes (GIBaker), write their .gi, exit
     std::vector<std::string> inputs; // --bake-impostors inputs
+    std::string bakeAnimsConfig;    // --bake-anims <config.json|file.fbx>: bake animation packs (App/AnimBake.h)
 
     // Modifiers.
     // --perf-res WxH (perf-bench, editor-shot, editor-tests): the window size, for repeatable runs.
     int perfResW = 0, perfResH = 0;
-    std::string outPath;          // --out <dir> (bake-impostors): the output folder
-    std::string bakeMatch;        // --match <text> (bake-impostors): the model path the LOD 0s must draw
+    std::string outPath;          // --out <dir> (bake-impostors: the output folder; bake-anims: the report folder)
+    std::string bakeMatch;        // --match <text> (bake-impostors: the model path the LOD 0s must draw; bake-anims: the clips)
+    bool spotCheck = false;       // --spot-check (bake-anims): only the config's spot-check clips, and the report
     std::string bakeGiOnly;       // --gi-only <name> (bake-gi): only the volumes whose name contains it
     std::string bakeGiDoors = "start"; // --bake-gi-doors start|open|shut|hidden (bake-gi): the doors in the captures
     // --project <dir> (any mode): open that project folder instead of the one next to the exe. Applied by the parse.

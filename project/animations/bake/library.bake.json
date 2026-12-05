@@ -1,0 +1,259 @@
+{
+  "description": "Third-person animation library bake (TartarusEngine --bake-anims). Source packs are read from $TARTARUS_ANIM_SOURCE (the folder the extracted packs sit in); clips go to 'output' (licensed data: never committed), the manifest to 'manifest'.",
+  "target": "assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
+  "output": "assets/Animations/Library",
+  "manifest": "animations/library.manifest.json",
+  "curveRate": 30,
+  "coreBones": [
+    "root",
+    "pelvis",
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "spine_04",
+    "spine_05",
+    "neck_01",
+    "neck_02",
+    "head",
+    "clavicle_l",
+    "upperarm_l",
+    "lowerarm_l",
+    "hand_l",
+    "thumb_01_l",
+    "thumb_02_l",
+    "thumb_03_l",
+    "index_metacarpal_l",
+    "index_01_l",
+    "index_02_l",
+    "index_03_l",
+    "middle_metacarpal_l",
+    "middle_01_l",
+    "middle_02_l",
+    "middle_03_l",
+    "ring_metacarpal_l",
+    "ring_01_l",
+    "ring_02_l",
+    "ring_03_l",
+    "pinky_metacarpal_l",
+    "pinky_01_l",
+    "pinky_02_l",
+    "pinky_03_l",
+    "clavicle_r",
+    "upperarm_r",
+    "lowerarm_r",
+    "hand_r",
+    "thumb_01_r",
+    "thumb_02_r",
+    "thumb_03_r",
+    "index_metacarpal_r",
+    "index_01_r",
+    "index_02_r",
+    "index_03_r",
+    "middle_metacarpal_r",
+    "middle_01_r",
+    "middle_02_r",
+    "middle_03_r",
+    "ring_metacarpal_r",
+    "ring_01_r",
+    "ring_02_r",
+    "ring_03_r",
+    "pinky_metacarpal_r",
+    "pinky_01_r",
+    "pinky_02_r",
+    "pinky_03_r",
+    "thigh_l",
+    "calf_l",
+    "foot_l",
+    "ball_l",
+    "thigh_r",
+    "calf_r",
+    "foot_r",
+    "ball_r",
+    "ik_foot_l",
+    "ik_foot_r",
+    "ik_hand_gun",
+    "ik_hand_l",
+    "ik_hand_r"
+  ],
+  "ikCopies": {
+    "ik_foot_l": "foot_l",
+    "ik_foot_r": "foot_r",
+    "ik_hand_l": "hand_l",
+    "ik_hand_r": "hand_r"
+  },
+  "gates": {
+    "plantSlideMeanCmPerS": 2.0,
+    "contactHeightCm": 1.5,
+    "loopSeamCm": 1.0
+  },
+  "packs": [
+    {
+      "name": "MOB",
+      "title": "Mocap Online Mobility Pro",
+      "root": "MobilityPro/Source_MOB/FBX",
+      "rest": "MobilityPro/Source_MOB/SKMannequin_T_Pose/SK_Mannequin.fbx",
+      "boneMap": "animations/bake/bonemap_ue4.json",
+      "include": [
+        "IPC/**/*.fbx",
+        "Aim_Offsets/*.fbx"
+      ],
+      "rootMotionFolders": [
+        "Root_Motion"
+      ],
+      "inPlaceSuffix": "_IPC",
+      "defaultMode": "Relaxed",
+      "prefixTokens": [
+        "MOB1"
+      ],
+      "loopTokens": [
+        "Loop",
+        "Idle"
+      ],
+      "nonLoopTokens": [
+        "To"
+      ]
+    },
+    {
+      "name": "RFL",
+      "title": "Mocap Online Rifle Pro",
+      "root": "RiflePro/FBX_Rifle_Pro_27A2/Animation",
+      "rest": "RiflePro/FBX_Rifle_Pro_27A2/MotusMan/MotusMan_v55.fbx",
+      "boneMap": "animations/bake/bonemap_motusman.json",
+      "include": [
+        "IPC/**/*.fbx",
+        "Aim_Offsets/*.fbx",
+        "Holster_Reload_Fire/*.fbx"
+      ],
+      "rootMotionFolders": [
+        "Root_Motion"
+      ],
+      "inPlaceSuffix": "_IPC",
+      "defaultMode": "Relaxed",
+      "prefixTokens": [
+        "Anim",
+        "W2"
+      ],
+      "loopTokens": [
+        "Loop",
+        "Idle"
+      ],
+      "nonLoopTokens": [
+        "To"
+      ]
+    },
+    {
+      "name": "EPC",
+      "title": "Epic Animation Starter Pack",
+      "root": "EpicStarter",
+      "rest": "EpicStarter/UE4_Mannequin/Mesh/SK_Mannequin.fbx",
+      "boneMap": "animations/bake/bonemap_ue4.json",
+      "include": [
+        "*.fbx"
+      ],
+      "inPlace": true,
+      "defaultMode": "Hip",
+      "prefixTokens": [],
+      "loopTokens": [
+        "Idle",
+        "Walk",
+        "Jog",
+        "Run",
+        "Sprint"
+      ],
+      "nonLoopTokens": [
+        "To",
+        "Jump",
+        "Death",
+        "Fire",
+        "Reload",
+        "Equip",
+        "Break1",
+        "Break2"
+      ]
+    },
+    {
+      "name": "MCC",
+      "title": "MoCap Central Core Motion",
+      "root": "MoCapCentral/Animations/UE5_Skel",
+      "rest": "project:assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
+      "boneMap": "animations/bake/bonemap_ue5.json",
+      "include": [
+        "**/*.fbx"
+      ],
+      "rootMotionFolders": [
+        "."
+      ],
+      "inPlaceSuffix": "_No_Rm",
+      "variantTokens": {"AF": "Fem", "Mirror": "Mirror"},
+      "variantFolders": {"Locomotion_V2": "V2"},
+      "defaultMode": "Relaxed",
+      "prefixTokens": [
+        "AM"
+      ],
+      "dropTokens": [
+        "Loco",
+        "No",
+        "Rm"
+      ],
+      "loopTokens": [
+        "Walk",
+        "Jog",
+        "Run",
+        "Idle",
+        "Loop"
+      ],
+      "nonLoopTokens": [
+        "Trans",
+        "Turn",
+        "Start",
+        "Stop",
+        "To",
+        "Jump",
+        "Pivot",
+        "Step"
+      ]
+    }
+  ],
+  "spotCheck": [
+    {
+      "pack": "MOB",
+      "source": "MOB1_Walk_F_Loop_IPC"
+    },
+    {
+      "pack": "MOB",
+      "source": "MOB1_CrouchWalk_F_Loop_IPC"
+    },
+    {
+      "pack": "MOB",
+      "source": "MOB1_Stand_Relaxed_Jump_Start_IPC"
+    },
+    {
+      "pack": "MOB",
+      "source": "MOB1_Stand_Relaxed_Jump_Air_IPC"
+    },
+    {
+      "pack": "MOB",
+      "source": "MOB1_Stand_Relaxed_Jump_Land_IPC"
+    },
+    {
+      "pack": "RFL",
+      "source": "W2_Stand_Aim_Reload_IPC"
+    },
+    {
+      "pack": "RFL",
+      "source": "W2_Stand_Aim_Idle_IPC"
+    },
+    {
+      "pack": "EPC",
+      "source": "Reload_Rifle_Hip"
+    },
+    {
+      "pack": "EPC",
+      "source": "Fire_Shotgun_Ironsights"
+    },
+    {
+      "pack": "MCC",
+      "source": "AM_Loco_Walk_Fwd_No_Rm"
+    }
+  ]
+}

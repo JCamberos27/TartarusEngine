@@ -1,5 +1,6 @@
 #include "App/CliTools.h"
 
+#include "App/AnimBake.h"
 #include "App/ImpostorBake.h"
 #include "App/LaunchOptions.h"
 
@@ -30,6 +31,11 @@ int RunEarlyCliTool(const LaunchOptions& opt, const char* argv0) {
         case LaunchMode::BakeImpostors:
             CrashHandler::SetInteractive(false);
             return BakeImpostors(opt.inputs, opt.outPath, opt.bakeMatch, argv0);
+        case LaunchMode::BakeAnims:
+            // No window or GL: Assimp imports, the retarget and the analysis run on the CPU.
+            CrashHandler::SetInteractive(false);
+            EnginePaths::Init(argv0);
+            return AnimBake::Run(opt.bakeAnimsConfig, opt.outPath, opt.bakeMatch, opt.spotCheck, argv0);
         default: return -1;
     }
 }
