@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "Animation/LocomotionGaits.h"
 #include "Core/Env.h"
 #include "Input.h"
 #include "InputMap.h"
@@ -34,6 +35,7 @@ void Player::Update(float dt, bool readInput) {
     const bool crouchKey = ScriptedMove ? ScriptCrouch : (readInput && InputMap::GetButton("Crouch"));
     const bool jumpDown = JumpEnabled && (ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump")));
     const bool aimKey = ScriptedMove ? ScriptAim : (readInput && InputMap::GetButton("Aim"));
+    const bool walkKey = ScriptedMove ? ScriptWalk : (readInput && InputMap::GetButton("Walk"));
     if (View.Config.ThirdPersonAllowed && (ScriptedMove ? ScriptToggleView : (readInput && InputMap::GetButtonDown("Toggle View"))))
         View.ToggleView();
     else if (!View.Config.ThirdPersonAllowed)
@@ -75,20 +77,32 @@ void Player::Update(float dt, bool readInput) {
     const float eye = EyeHeight * (1.0f - CrouchBlend * (1.0f - std::clamp(CrouchHeight / std::max(0.1f, Size.y), 0.0f, 1.0f)) * (CrouchHeight > 0.0f ? 1.0f : 0.0f));
     const bool sprint = !Crouched && sprintKey;
     Sprinting = sprint;
-    const glm::vec3 target = wish * ((sprint ? SprintSpeed : MoveSpeed) * (Crouched ? CrouchSpeedMultiplier : 1.0f));
-    const glm::vec3 horizontal = PlayerApproachVelocity(glm::vec3(Velocity.x, 0.0f, Velocity.z), target, dt,
-                                                        Grounded ? GroundAccelTime : AirAccelTime, Grounded ? GroundDecelTime : AirAccelTime);
+    const float wishLen = glm::length(wish);
+    const float wishHeading = wishLen > 1e-3f ? glm::degrees(std::atan2(wish.z, wish.x)) : FacingYaw;
+    Strafing = aimKey || View.ShowFirstPersonRig();
+    WishDirection = wishLen > 1e-3f ? WrapDegrees(wishHeading - FacingYaw) : 0.0f;
+    glm::vec3 target;
+    if (Gaits) {
+        // The gait the keys ask for (an analog stick part way: that much of it), at the speed its loop moves that way
+        // relative to the facing (relaxed, the body turns to face the move: forward).
+        const float gait = (Crouched || walkKey) ? 1.0f : (sprint ? 3.0f : 2.0f);
+        const float speed = Gaits->SpeedAtCoordinate(gait * std::min(1.0f, wishLen), Strafing ? WishDirection : 0.0f, Crouched);
+        target = wishLen > 1e-3f ? wish / wishLen * speed : glm::vec3(0.0f);
+    } else {
+        target = wish * ((sprint ? SprintSpeed : MoveSpeed) * (Crouched ? CrouchSpeedMultiplier : 1.0f));
+    }
+    WishSpeed = glm::length(target);
+    glm::vec3 horizontal = PlayerApproachVelocity(glm::vec3(Velocity.x, 0.0f, Velocity.z), target, dt,
+                                                  Grounded ? GroundAccelTime : AirAccelTime, Grounded ? GroundDecelTime : AirAccelTime);
+    if (BodyMotion.Active && Grounded) horizontal = glm::vec3(BodyMotion.Velocity.x, 0.0f, BodyMotion.Velocity.z);
     Velocity.x = horizontal.x; Velocity.z = horizontal.z;
     const bool wasGrounded = Grounded;
     bool jumped = false;
     m_SinceGrounded = wasGrounded ? 0.0f : m_SinceGrounded + dt;
     m_JumpBuffer = jumpDown ? JumpBufferTime : std::max(0.0f, m_JumpBuffer - dt);
-    if (m_JumpBuffer > 0.0f && (wasGrounded || m_SinceGrounded < CoyoteTime) && Velocity.y <= 0.1f) {
-        const bool canStand = !Crouched || (hasCharacter && PhysicsWorld::CharacterFitsAt(stand));
-        if (canStand) {
-            if (Crouched) { PhysicsWorld::ResizeCharacter(stand); Crouched = false; }
-            Velocity.y = JumpSpeed; jumped = true; m_JumpBuffer = 0.0f; m_SinceGrounded = 1000.0f;
-        }
+    // No jump while crouched.
+    if (m_JumpBuffer > 0.0f && !Crouched && (wasGrounded || m_SinceGrounded < CoyoteTime) && Velocity.y <= 0.1f) {
+        Velocity.y = JumpSpeed; jumped = true; m_JumpBuffer = 0.0f; m_SinceGrounded = 1000.0f;
     }
     Velocity.y += Gravity * dt;
     const glm::vec3 feet = Pivot - glm::vec3(0.0f, eye, 0.0f);
@@ -142,14 +156,20 @@ void Player::Update(float dt, bool readInput) {
 void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, bool jumped, bool wasGrounded) {
     Aiming = aimKey;
     // The facing. Aim (and first person, where the rig is the camera's) locks it to the camera's yaw; relaxed, it turns
-    // toward the way the input walks (camera-relative) and stays put when the input lets go.
-    if (aimKey || View.ShowFirstPersonRig()) {
-        FacingYaw = StepFacingYaw(FacingYaw, Cam.Yaw, dt, AimFacingTurnTime, AimFacingTurnRate);
-    } else if (glm::dot(wish, wish) > 0.01f) {
+    // toward the way the input walks (camera-relative) and stays put when the input lets go. An authored clip moving the
+    // body turns it instead; with HoldIdleFacing a still body held to the camera waits for its turn in place.
+    const bool moving = glm::dot(wish, wish) > 0.01f;
+    if (BodyMotion.Active) {
+        FacingYaw = WrapDegrees(FacingYaw + BodyMotion.YawRate * dt);
+    } else if (aimKey || View.ShowFirstPersonRig()) {
+        if (!(HoldIdleFacing && !moving)) FacingYaw = StepFacingYaw(FacingYaw, Cam.Yaw, dt, AimFacingTurnTime, AimFacingTurnRate);
+    } else if (moving) {
         FacingYaw = StepFacingYaw(FacingYaw, glm::degrees(std::atan2(wish.z, wish.x)), dt, FacingTurnTime, FacingTurnRate);
     } else {
         FacingYaw = WrapDegrees(FacingYaw);
     }
+    FacingError = (aimKey || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
+    BodyMotion = ClipMotion{}; // one frame's
 
     // The camera: the rig on the pivot.
     PhysicsCameraProbe probe;

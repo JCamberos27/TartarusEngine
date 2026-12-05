@@ -4,6 +4,7 @@
 class AssetLibrary;
 struct Flashlight;
 class Player;
+class PlayerBody;
 struct PlayState;
 class World;
 
@@ -25,6 +26,7 @@ struct PlayFrameInputs {
     // The player (the bodiless walker) and its flashlight
     Player* player = nullptr;
     Flashlight* flashlight = nullptr;
+    PlayerBody* body = nullptr; // the player's animated body (inactive: the bodiless walker)
 };
 
 // Play's per-frame simulation: interact (doors, light switches), the physics step, the player's move and look, the

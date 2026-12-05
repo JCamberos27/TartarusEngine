@@ -11,6 +11,7 @@
 #include "Shader.h"
 #include "Camera.h"
 #include "Player.h"
+#include "PlayerBody.h"
 #include "World.h"
 #include "Components.h"
 #include "gl.h"
@@ -449,6 +450,7 @@ private:
     }};
     Player player;
     Flashlight flashlight;
+    PlayerBody playerBody;      // the player's animated body in Play (Game/PlayerBody.h)
     PlayState play; // Play's state bits (App/PlaySession.h); the locals named after them alias its fields
     PlayFrame playFrame;        // Play's per-frame simulation step (App/PlayFrame.h)
     bool& playUsesPlayer = play.UsesPlayer;
@@ -798,7 +800,7 @@ private:
 
     // Entering and leaving Play (App/PlaySession.h): snapshot on Play, restore on Stop.
     int& errPauseSeen = play.ErrPauseSeen;
-    PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight};
+    PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight, playerBody};
     void startPlay() { playSession.Start(); }
     void stopPlay() { playSession.Stop(); }
     void togglePlay() { if (playing) stopPlay(); else startPlay(); }
@@ -840,7 +842,7 @@ private:
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
                               [&]() { warmRenderResources(); }, &player,
                               [this](const std::string& dir, const std::string& name) { return CaptureGameView(dir, name); },
-                              [this](bool on) { flashlight.On = on; }};
+                              [this](bool on) { flashlight.On = on; }, &playerBody};
     SmokeHarness smoke{opt, smokeContext};
     // The Game view's framebuffer as last rendered (it outlives the frame's present) to dir/name.png.
     bool CaptureGameView(const std::string& dir, const std::string& name) {
@@ -1195,6 +1197,7 @@ bool AppSession::Frame() {
     playIn.assets = &assets;
     playIn.player = &player;
     playIn.flashlight = &flashlight;
+    playIn.body = playUsesPlayer ? &playerBody : nullptr;
     if (simThisFrame) playFrame.Simulate(playIn);
 
     playFrame.Advance(playIn);
@@ -1422,7 +1425,10 @@ bool AppSession::Frame() {
     viewIn.gatherPlayerStandIn = [this](std::vector<float>& out) {
         out.clear();
         float foot[3], r = 0.0f, hh = 0.0f;
-        if (!play.UsesPlayer || !player.ShowThirdPersonUpperBody() || !PhysicsWorld::GetCharacterCapsule(foot, &r, &hh)) return;
+        // The bodiless walker's stand-in: not when the animated body is there.
+        if (!play.UsesPlayer || playerBody.Active() || !player.ShowThirdPersonUpperBody() ||
+            !PhysicsWorld::GetCharacterCapsule(foot, &r, &hh))
+            return;
         DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
     };
     viewIn.scene = {&sceneHdr, &ssao, &bloom};
@@ -1528,6 +1534,7 @@ bool AppSession::Frame() {
         // this frame's pointers first.
         editorModule.SetFrameContext(&editor, &world, &assets, &editorCamera);
         if (devKeys) editorModule.Draw(editorUIVisible, dt);
+        if (playing && playerBody.Active()) playerBody.DrawDebugPanel();
 
         // Staged-undo cleanup + selection-history recording (#38/#236 R2): must run after
         // every module panel (Inspector, Hierarchy, Asset Browser, Console) has had its
