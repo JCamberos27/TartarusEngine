@@ -3,7 +3,9 @@
 //
 //   AnimParams -> AnimGraphInstance (layers, blends, inertialization, events)
 //              -> foot / pelvis grounding (contact-window foot locks, stride warp) at fixed 60 Hz sub-steps
-//              -> left-hand IK (target x the clips' IK weight curve)
+//              -> the graph's carried bones re-placed (a gun bone follows the hand the pelvis moved)
+//              -> aim correction (the spine turns a held gun's bore the rest of the way onto the aim point)
+//              -> right-hand IK (a held gun's grip), left-hand IK (target x the clips' IK weight curve)
 //              -> helper bones (twist, correctives)
 //              -> the pose, ready for Model::SetLocalPose
 //
@@ -24,7 +26,26 @@ struct AnimFrameInput {
     bool FootIK = true;
     bool LeftHandIK = false;
     glm::mat4 LeftHandTarget{1.0f};      // model space (e.g. the weapon's grip socket in the character's frame)
+    // Or a target on a bone as posed this frame (after grounding and carries): that bone's model matrix x the offset.
+    int LeftHandTargetBone = -1;
+    glm::mat4 LeftHandTargetOffset{1.0f};
     float LeftHandWeight = 1.0f;         // x the clips' left-hand IK curve
+    bool LeftHandClipCurve = true;       // false: LeftHandWeight alone (the caller has its own curve)
+    // The right hand onto a target on a bone (a gun's grip on the carried gun bone), solved before the left.
+    bool RightHandIK = false;
+    int RightHandTargetBone = -1;
+    glm::mat4 RightHandTargetOffset{1.0f};
+    float RightHandWeight = 1.0f;
+    // Aim correction, before the hands: what the aim offset's poses leave between a held gun's bore and the aim point,
+    // closed by turning the spine (capped). The muzzle rides AimBone (a carried bone) at AimMuzzleOffset, bore down its
+    // -z. AimHold re-applies last frame's turn instead of solving (a recoil's kick isn't aimed away).
+    bool AimCorrect = false;
+    int AimBone = -1;
+    glm::mat4 AimMuzzleOffset{1.0f};
+    glm::vec3 AimTarget{0.0f};           // model space
+    float AimWeight = 1.0f;
+    float AimMaxDegrees = 25.0f;
+    bool AimHold = false;
     bool Helpers = true;
 };
 
@@ -40,15 +61,22 @@ public:
     const Pose& GraphPose() const { return m_GraphPose; }
     // Model-space matrices of the output before the helper bones were driven (what IK saw last).
     const std::vector<glm::mat4>& Globals() const { return m_Globals; }
+    // The aim correction's turn this frame (degrees; 0 when off).
+    float AimCorrectionDegrees() const { return m_AimDegrees; }
 
     AnimGraphInstance Graph;
     IK::FootGrounding Feet;
-    IK::LimbChain LeftArm;
+    IK::LimbChain LeftArm, RightArm;
 
 private:
+    void AimCorrect(const AnimFrameInput& in);
+
     const Skeleton* m_Skel = nullptr;
     const HelperBoneSolver* m_Helpers = nullptr;
     bool m_HaveFeet = false;
+    std::vector<int> m_Spine;            // spine_01.. upward: the aim correction's chain
+    glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
+    float m_AimDegrees = 0.0f;
     Pose m_Pose;
     Pose m_GraphPose;
     std::vector<glm::mat4> m_Globals;

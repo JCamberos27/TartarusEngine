@@ -96,6 +96,11 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     if (!m_Clips.Load(manifest, ProjectPaths::Resolve(output), m_Skel, &err)) return fail("library: " + err);
     m_Gaits = Anim::LocomotionGaits::FromLibrary(m_Clips.Clips(), "MOB", "StandRelaxed", "CrouchRelaxed");
     if (!m_Gaits.Valid()) return fail("the library has no walk / jog / run / crouch-walk loops");
+    m_RifleGaits = Anim::LocomotionGaits::FromLibrary(m_Clips.Clips(), "RFL", "StandRelaxed", "CrouchRelaxed");
+    m_AimGaits = Anim::LocomotionGaits::FromLibrary(m_Clips.Clips(), "RFL", "StandAim", "CrouchAim");
+    // Aiming tops out at the jog (the pack has no aim run).
+    if (!m_RifleGaits.Valid() || !(m_AimGaits.Stand[0][0] > 0.0f && m_AimGaits.Stand[1][0] > 0.0f && m_AimGaits.Crouch[0] > 0.0f))
+        return fail("the library has no Rifle relaxed / aim walk, jog and crouch-walk loops");
     std::vector<std::string> problems;
     if (m_Helpers.LoadFile(ProjectPaths::Resolve(kHelpers), &err)) m_Helpers.Bind(m_Skel, &problems);
     else problems.push_back("helpers: " + err);
@@ -143,6 +148,8 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
         assets.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
     player.Gaits = &m_Gaits;
     player.HoldIdleFacing = true;
+    m_ActionLayer = m_Graph.FindLayer("action");
+    m_AimStance = false;
     m_HidingUpper = false;
     m_AirTime = 0.0f;
     m_Jumping = false;
@@ -157,8 +164,20 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     return true;
 }
 
+bool PlayerBody::Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why) {
+    if (!m_Active) {
+        if (why) *why = "no body";
+        return false;
+    }
+    if (!m_Gun.Spawn(world, assets, weapon, m_Skel, m_Clips, why)) return false;
+    std::cout << "[PlayerBody] " << weapon.DisplayName << " on the body" << std::endl;
+    return true;
+}
+
 void PlayerBody::Stop(Player& player) {
+    m_Gun.Despawn(nullptr); // the snapshot restore removes its entity with the body's
     player.Gaits = nullptr;
+    player.HoldAim = false;
     player.HoldIdleFacing = false;
     player.BodyMotion = Player::ClipMotion{};
     m_Active = false;
@@ -183,7 +202,7 @@ std::string PlayerBody::LeadClipName() const { return m_Character ? IdOf(m_Chara
 
 std::string PlayerBody::StateName() const { return m_Character ? m_Character->Graph.CurrentStateName(0) : std::string("-"); }
 
-void PlayerBody::Update(World& world, Player& player, float dt) {
+void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFrame* weapon) {
     if (!m_Active || !m_Character || !world.Registry.valid(m_Entity)) return;
     Anim::AnimCharacter& ch = *m_Character;
     const PlayerAnimParams& pa = player.AnimParams();
@@ -194,15 +213,23 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     m_AirTime = player.Grounded ? 0.0f : m_AirTime + dt;
     if (pa.Jumped) m_Jumping = true;
     else if (player.Grounded) m_Jumping = false;
+    // The gun: holstered, the unarmed set; drawn, relaxed or aim (Aim held, just fired, or first person unless
+    // sprinting: the first-person view looks down the gun). The player moves at the set's speeds from the next frame.
+    const bool armed = m_Gun.Spawned() && weapon && weapon->Controller;
+    const bool drawn = armed && !weapon->Controller->Holstered();
+    m_AimStance = drawn && (player.Aiming || m_Gun.ReadyHold() || (player.ShowFirstPersonRig() && !player.Sprinting));
+    const Anim::LocomotionGaits& gaits = !drawn ? m_Gaits : m_AimStance ? m_AimGaits : m_RifleGaits;
+    player.Gaits = &gaits;
+    player.HoldAim = drawn && m_Gun.ReadyHold();
     Anim::AnimParams a = Anim::FromPlayerAnimParams(pa);
     a.Grounded = !m_Jumping && (player.Grounded || m_AirTime < 0.12f);
+    a.Stance = m_AimStance ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
     a.WishSpeed = player.WishSpeed;
     a.WishDirection = player.WishDirection;
     a.Strafe = player.Strafing;
     a.FacingError = player.FacingError;
-    a.GaitSpeed = m_Gaits.GaitCoordinate(pa.Speed, pa.MoveDirection, crouched);
-    a.WishGait = m_Gaits.GaitCoordinate(player.WishSpeed, player.Strafing ? player.WishDirection : 0.0f, crouched);
-    m_LastParams = a;
+    a.GaitSpeed = gaits.GaitCoordinate(pa.Speed, pa.MoveDirection, crouched);
+    a.WishGait = gaits.GaitCoordinate(player.WishSpeed, player.Strafing ? player.WishDirection : 0.0f, crouched);
 
     // First person the body stands a little behind the eye, so looking down shows the legs ahead rather than the hips
     // under the camera - further the steeper the look down; eased so the crossover doesn't jump it.
@@ -232,6 +259,18 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     in.VelocityWorld = player.Velocity;
     in.FootIK = a.Grounded;
     in.LeftHandIK = false;
+    if (armed) {
+        ThirdPersonWeapon::Input w;
+        w.Dt = dt;
+        w.Controller = weapon->Controller;
+        w.Crouched = crouched;
+        w.Aiming = m_AimStance;
+        w.ActionLayerWeight = m_ActionLayer >= 0 ? ch.Graph.LayerWeight(m_ActionLayer) : 0.0f;
+        w.BodyToWorld = toWorld;
+        w.AimPoint = weapon->AimPoint;
+        m_Gun.Drive(w, in.Params, in);
+    }
+    m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
     if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();
     m_PrevCapsule = player.Feet;
@@ -240,6 +279,7 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     ch.Update(in);
     m_Body->SetLocalPose(ch.Output());
     world.SetWorldPose(m_Entity, bodyAt, glm::quat_cast(glm::mat3(toWorld)));
+    if (armed) m_Gun.Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
 
     // First person: the chest up off the camera, kept in the shadows.
     const bool hide = player.HideThirdPersonHeadFromCamera();
@@ -323,12 +363,13 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     m_ClipSpeed *= ch.Graph.PlayRate(0);
 
     // An authored clip with root motion moves the capsule next frame: a transition clip's curve, or a turning loop's
-    // even turn (turn in place).
+    // even turn (turn in place: a loop that turns without going anywhere; the Rifle pack's walk and jog loops drift a
+    // few degrees a cycle and are not turns).
     m_RootMotion = false;
     if (const Anim::ClipSource* lead = ch.Graph.LeadClip(0)) {
         const Anim::ClipMeta& m = lead->Meta();
         const bool transition = ch.Graph.PlayingTransitionClip(0);
-        const bool use = transition ? !m.RootMotion.empty() : (m.Loop && m.RootMotion.empty() && std::fabs(m.TurnDeg) > 1.0f);
+        const bool use = transition ? !m.RootMotion.empty() : (m.Loop && m.RootMotion.empty() && std::fabs(m.TurnDeg) > 1.0f && m.Speed < 0.5f);
         if (use && player.Grounded) {
             const float rate = transition ? 1.0f : ch.Graph.PlayRate(0);
             const Anim::RootMotionKey k = m.RootMotionAt(ch.Graph.LeadClipTime(0));
@@ -362,6 +403,16 @@ void PlayerBody::DrawDebugPanel() {
                     ch.Graph.Inertializing(l) ? "blending" : "");
     }
     ImGui::Separator();
+    if (m_Gun.Spawned()) {
+        const ThirdPersonWeapon& g = m_Gun;
+        ImGui::Text("gun: %s%s, %s stance; action %s at %.2f s", g.Drawn() ? "drawn" : "holstered", g.InHand() ? " in hand" : "",
+                    m_AimStance ? "aim" : "relaxed", g.ActionClip.empty() ? "-" : g.ActionClip.c_str(), g.ActionClipTime);
+        ImGui::Text("  grip error: right %.1f mm, left %.1f mm (weight %.2f%s%s); aim error %.2f deg", g.RightGripErrorMm,
+                    g.LeftGripErrorMm, g.LeftHandWeight, g.LeftOnMagazine ? ", on the magazine" : "",
+                    g.MagazineOnHand ? ", magazine in hand" : "", g.AimErrorDeg);
+        ImGui::Text("  aim yaw %.1f pitch %.1f", a.AimYaw, a.AimPitch);
+        ImGui::Separator();
+    }
     ImGui::Text("speed: capsule %.2f m/s, clips %.2f m/s%s", m_CapsuleSpeed, m_ClipSpeed, m_RootMotion ? " (root motion)" : "");
     ImGui::Text("wish %.2f m/s at %.0f deg; gait %.2f (wish %.2f)", a.WishSpeed, a.WishDirection, a.GaitSpeed, a.WishGait);
     ImGui::Text("direction %.0f  facing error %.0f  strafe %d  grounded %d", a.Direction, a.FacingError, (int)a.Strafe, (int)a.Grounded);

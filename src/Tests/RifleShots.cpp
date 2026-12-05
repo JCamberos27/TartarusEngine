@@ -1,0 +1,400 @@
+// TARTARUS_RIFLE_SHOTS: the locomotion harness (LocomotionShots.h) with the body armed. The segments, and the per-step
+// log of the gun's measures the proof's numbers come from.
+#include "Tests/LocomotionShots.h"
+
+#include "Animation/AnimGraph.h"
+#include "Game/Weapons/FirstPersonWeapon.h"
+#include "PhysicsTypes.h"
+#include "PhysicsWorld.h"
+#include "Player.h"
+#include "PlayerBody.h"
+
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+
+namespace {
+// shoulder: how far the camera sits off the shoulder (wide, it sees the gun side on past the back).
+void Boom(Player& p, float back, float pitch, float shoulder = 0.35f) {
+    p.View.Config.BoomLength = p.View.Config.AimBoomLength = back;
+    p.View.Config.ShoulderOffset = p.View.Config.AimShoulderOffset = shoulder;
+    p.View.Config.ShoulderHeight = p.View.Config.AimShoulderHeight = 0.0f;
+    p.Cam.Pitch = pitch;
+}
+
+void Move(Player& p, glm::vec2 move, bool walk = false, bool sprint = false, bool crouch = false, bool aim = false) {
+    p.ScriptedMove = true;
+    p.ScriptMove = move;
+    p.ScriptWalk = walk;
+    p.ScriptSprint = sprint;
+    p.ScriptCrouch = crouch;
+    p.ScriptJump = false;
+    p.ScriptAim = aim;
+    p.ScriptToggleView = p.ScriptSwapShoulder = false;
+}
+
+// The 8 ways, clockwise from forward (x right, y forward).
+glm::vec2 Way(int i) {
+    const float a = glm::radians(45.0f * (float)i);
+    return glm::vec2(std::sin(a), std::cos(a));
+}
+const char* WayName(int i) {
+    static const char* names[] = {"F", "FR", "R", "BR", "B", "BL", "L", "FL"};
+    return names[i & 7];
+}
+// The order the 8-way segments walk them: each way then its opposite, so the body ends where it began.
+const int kWayOrder[8] = {2, 6, 0, 4, 1, 5, 3, 7};
+} // namespace
+
+bool LocomotionShots::FaceTree(Player& p, float distance) {
+    if (!PhysicsWorld::IsActive()) return false;
+    QueryFilter f;
+    f.HitTriggers = 0;
+    // A thin collider (a trunk, a post) at chest height whose right edge the camera's line clears while the muzzle's
+    // runs into it: looked for from rings of spots around the runway (which is chosen clear).
+    const glm::vec3 home = p.Feet;
+    auto hitWithin = [&](const glm::vec3& from, const glm::vec3& dir, float range, float& d) {
+        RaycastHit h;
+        if (!PhysicsWorld::RaycastFiltered(&from.x, &dir.x, range, f, h) || !h.Hit) return false;
+        d = h.Distance;
+        return true;
+    };
+    for (int ring = 0; ring <= 8; ++ring)
+        for (int s = 0; s < (ring == 0 ? 1 : 12); ++s) {
+            const float b = glm::radians(30.0f * (float)s);
+            const glm::vec3 eye = home + glm::vec3(std::cos(b), 0.0f, std::sin(b)) * (3.0f * (float)ring) + glm::vec3(0.0f, 1.4f, 0.0f);
+            for (int k = 0; k < 72; ++k) {
+                const float a = glm::radians(5.0f * (float)k);
+                const glm::vec3 dir(std::cos(a), 0.0f, std::sin(a)), right(-dir.z, 0.0f, dir.x);
+                float d = 0.0f, side = 0.0f, back = 0.0f;
+                if (!hitWithin(eye + right * 0.2f, dir, 6.0f, d) || d < distance + 0.5f) continue; // on the muzzle's line
+                if (hitWithin(eye + right * 0.42f, dir, d + 3.0f, side)) continue;               // the camera's line: clear
+                const glm::vec3 feetEye = eye + dir * (d - distance);
+                if (hitWithin(feetEye, -dir, distance + 2.5f, back)) continue;                  // room behind for the camera
+                if (hitWithin(feetEye - right * 0.3f, dir, distance + 0.5f, side) && side < distance - 0.2f) continue;
+                glm::vec3 feet(feetEye.x, home.y, feetEye.z);
+                const glm::vec3 from = feet + glm::vec3(0.0f, 2.0f, 0.0f), down(0.0f, -1.0f, 0.0f);
+                RaycastHit ground;
+                if (!PhysicsWorld::RaycastFiltered(&from.x, &down.x, 6.0f, f, ground) || !ground.Hit) continue;
+                feet.y = ground.Point[1] + 0.05f;
+                PhysicsWorld::SetCharacterFootPosition(&feet.x);
+                p.Feet = feet;
+                p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+                p.Velocity = glm::vec3(0.0f);
+                p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(dir.z, dir.x));
+                std::cout << "[RifleShots] facing a thin collider " << distance << " m off (" << d << " m from a spot "
+                          << 3.0f * (float)ring << " m from the runway)" << std::endl;
+                return true;
+            }
+        }
+    return false;
+}
+
+void LocomotionShots::BuildRifle() {
+    const glm::vec2 right(1.0f, 0.0f), left(-1.0f, 0.0f), fwd(0.0f, 1.0f), none(0.0f);
+    auto seg = [&](const char* name, int frames, std::function<void(Player&, PlayerBody*, int)> drive, std::vector<Shot> shots = {}) {
+        m_Segs.push_back({name, frames, true, std::move(drive), std::move(shots)});
+    };
+    // The gun's input this step (presses for one step).
+    auto gun = [this]() -> WeaponInput* { return m_Weapon ? &m_Weapon->ScriptInput : nullptr; };
+    auto mode = [this](WeaponFireMode m) {
+        if (m_Weapon && m_Weapon->Controller().Mode() != m) m_Weapon->ScriptInput.ModePressed = true;
+    };
+    auto drawn = [this]() { return m_Weapon && !m_Weapon->Controller().Holstered(); };
+    auto full = [this]() {
+        if (m_Weapon) m_Weapon->Controller().SetAmmo({m_Weapon->Definition().Fire.Magazine, true});
+    };
+    // Down the runway (the aim segments: the facing is the camera's, so the camera looks the way the moves go).
+    auto downRunway = [this](Player& p, float back, float pitch) {
+        GoHome(p);
+        p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+        p.View.SetThirdPerson(true);
+        p.View.SetShoulder(1.0f);
+        Boom(p, back, pitch);
+        p.View.Snap();
+    };
+
+    // ---- Relaxed, from the side ----
+    seg("rifle setup", 90, [=](Player& p, PlayerBody* b, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(true);
+            p.View.SetShoulder(1.0f);
+            Boom(p, 3.4f, -10.0f);
+            FindRunway(p);
+            p.View.Snap();
+            if (b) b->ResetMeters();
+        }
+        if (f == 1 && !drawn())
+            if (WeaponInput* w = gun()) w->HolsterPressed = true; // draw
+        if (f == 2) full();
+        Move(p, none);
+    }, {{80, "rifle_relaxed_idle"}});
+    seg("rifle walk", 210, [=](Player& p, PlayerBody*, int) { Move(p, right, true); }, {{190, "rifle_relaxed_walk"}});
+    seg("rifle jog", 180, [=](Player& p, PlayerBody*, int) { Move(p, right); }, {{14, "rifle_relaxed_jog_start"}, {160, "rifle_relaxed_jog"}});
+    seg("rifle run", 180, [=](Player& p, PlayerBody*, int) { Move(p, right, false, true); }, {{160, "rifle_relaxed_run"}});
+    seg("rifle stop", 100, [=](Player& p, PlayerBody*, int) { Move(p, none); }, {{20, "rifle_relaxed_stop"}, {90, "rifle_relaxed_stopped"}});
+
+    // ---- Aim ----
+    seg("aim idle", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) downRunway(p, 3.0f, -8.0f);
+        if (f == 110 || f == 155) { // then wide off either shoulder: the gun side on
+            p.View.SetShoulder(f == 110 ? 1.0f : -1.0f);
+            Boom(p, 1.9f, -10.0f, 1.3f);
+            p.View.Snap();
+        }
+        Move(p, none, false, false, false, true);
+    }, {{100, "rifle_aim_idle"}, {150, "rifle_aim_idle_right"}, {195, "rifle_aim_idle_left"}});
+    for (int gait = 0; gait < 2; ++gait) {
+        const int per = gait == 0 ? 80 : 64;
+        std::vector<Shot> shots;
+        for (int k = 0; k < 8; ++k)
+            shots.push_back({k * per + per - 12, std::string("rifle_aim_") + (gait ? "jog_" : "walk_") + WayName(kWayOrder[k])});
+        seg(gait == 0 ? "aim walk 8-way" : "aim jog 8-way", per * 8, [=](Player& p, PlayerBody*, int f) {
+            if (f == 0) downRunway(p, 3.0f, -8.0f);
+            Move(p, Way(kWayOrder[std::min(7, f / per)]), gait == 0, false, false, true);
+        }, shots);
+    }
+    seg("aim sweep", 420, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) downRunway(p, 3.0f, 0.0f);
+        // Pitch down to up and back over 3 s, then the view yaws 75 degrees either way of the facing (the body holds
+        // until its turn in place).
+        const float t = (float)f / 60.0f;
+        if (f < 180) p.Cam.Pitch = -60.0f * std::cos(6.2831853f * t / 3.0f);
+        else {
+            p.Cam.Pitch = -5.0f;
+            p.Cam.Yaw = m_Heading + 90.0f + 75.0f * std::sin(6.2831853f * (t - 3.0f) / 4.0f);
+        }
+        Move(p, none, false, false, false, true);
+    }, {{2, "rifle_aim_down"}, {90, "rifle_aim_up"}, {240, "rifle_aim_right"}, {360, "rifle_aim_left"}});
+
+    // ---- Fire ----
+    seg("fire single", 180, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 3.0f, -5.0f);
+            full();
+        }
+        if (f == 1) mode(WeaponFireMode::Semi);
+        if (WeaponInput* w = gun(); w && (f == 30 || f == 70 || f == 110 || f == 125))
+            w->FirePressed = w->FireHeld = true;
+        Move(p, none, false, false, false, true);
+    }, {{33, "rifle_fire_single_kick"}, {60, "rifle_fire_single_recovered"}});
+    seg("fire auto", 160, [=](Player& p, PlayerBody*, int f) {
+        if (f == 1) mode(WeaponFireMode::Auto);
+        if (WeaponInput* w = gun(); w && f >= 20 && f < 80) {
+            w->FireHeld = true;
+            w->FirePressed = f == 20;
+        }
+        Move(p, none, false, false, false, true);
+    }, {{50, "rifle_fire_auto"}, {79, "rifle_fire_auto_end"}});
+    seg("fire auto from the hip", 160, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) full();
+        if (WeaponInput* w = gun(); w && f >= 30 && f < 80) {
+            w->FireHeld = true;
+            w->FirePressed = f == 30;
+        }
+        Move(p, none); // no Aim: the shot brings the gun up for a second
+    }, {{20, "rifle_hip_before_fire"}, {55, "rifle_fire_from_hip"}, {150, "rifle_hip_after_hold"}});
+    seg("fire jogging", 240, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 3.4f, -8.0f);
+            full();
+        }
+        if (WeaponInput* w = gun()) {
+            if (f >= 40 && f < 100) {
+                w->FireHeld = true;
+                w->FirePressed = f == 40;
+            }
+            if (f == 150) mode(WeaponFireMode::Semi);
+            if (f == 170 || f == 200) w->FirePressed = w->FireHeld = true;
+        }
+        Move(p, fwd, false, false, false, f >= 20 && f < 120);
+    }, {{70, "rifle_fire_jog_auto"}, {173, "rifle_fire_jog_single"}});
+
+    // ---- Reloads ----
+    seg("tac reload", 240, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 1.9f, -14.0f);
+            p.View.SetShoulder(-1.0f); // the left side: the left hand's work on the magazine
+            Boom(p, 1.9f, -14.0f, 1.3f);
+            p.View.Snap();
+            mode(WeaponFireMode::Auto);
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({12, true});
+        }
+        if (WeaponInput* w = gun(); w && f == 10) w->ReloadPressed = true;
+        Move(p, none, false, false, false, true);
+    }, {{10 + 30, "rifle_tac_reading"}, {10 + 56, "rifle_tac_mag_out"}, {10 + 80, "rifle_tac_insert"}, {10 + 94, "rifle_tac_mag_in"},
+        {10 + 150, "rifle_tac_end"}});
+    seg("empty reload", 280, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 1.9f, -14.0f);
+            Boom(p, 1.9f, -14.0f, 1.3f); // the right side, wide
+            p.View.Snap();
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({0, false});
+        }
+        if (WeaponInput* w = gun(); w && f == 10) w->ReloadPressed = true;
+        Move(p, none, false, false, false, true);
+    }, {{10 + 31, "rifle_empty_mag_out"}, {10 + 92, "rifle_empty_insert"}, {10 + 103, "rifle_empty_mag_in"}, {10 + 150, "rifle_empty_bolt"}});
+    seg("tac reload jogging", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 3.4f, -8.0f);
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({12, true});
+        }
+        if (WeaponInput* w = gun(); w && f == 30) w->ReloadPressed = true;
+        Move(p, f < 220 ? fwd : none);
+    }, {{30 + 56, "rifle_reload_jog_mag_out"}, {30 + 94, "rifle_reload_jog_mag_in"}});
+    seg("reload crouched", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 1.9f, -14.0f);
+            p.View.SetShoulder(-1.0f);
+            Boom(p, 1.9f, -14.0f, 1.3f);
+            p.View.Snap();
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({0, false});
+        }
+        if (WeaponInput* w = gun(); w && f == 40) w->ReloadPressed = true;
+        Move(p, none, false, false, true, true);
+    }, {{30, "rifle_crouch_aim"}, {40 + 31, "rifle_crouch_reload_mag_out"}, {40 + 103, "rifle_crouch_reload_mag_in"}});
+    seg("crouch aim walk", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) full();
+        Move(p, f < 40 ? none : (f < 150 ? right : left), true, false, true, true);
+    }, {{120, "rifle_crouch_aim_walk_R"}, {230, "rifle_crouch_aim_walk_L"}});
+    // Seen from the front: not aiming (so the facing holds while the camera goes round), a tac reload from his front
+    // left, then an empty one from his front right.
+    seg("reloads from the front", 520, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0 || f == 260) {
+            if (f == 0) GoHome(p);
+            p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Yaw = m_Heading + 90.0f + (f == 0 ? 150.0f : -150.0f);
+            p.View.SetShoulder(1.0f);
+            Boom(p, 2.0f, -12.0f);
+            p.View.Snap();
+            if (m_Weapon) m_Weapon->Controller().SetAmmo(f == 0 ? WeaponAmmo{12, true} : WeaponAmmo{0, false});
+        }
+        if (WeaponInput* w = gun(); w && (f == 20 || f == 280)) w->ReloadPressed = true;
+        Move(p, none);
+    }, {{20 + 30, "rifle_front_tac_reading"}, {20 + 56, "rifle_front_tac_mag_out"}, {20 + 72, "rifle_front_tac_to_pouch"},
+        {20 + 80, "rifle_front_tac_insert"}, {20 + 94, "rifle_front_tac_mag_in"}, {20 + 160, "rifle_front_tac_end"},
+        {280 + 31, "rifle_front_empty_mag_out"}, {280 + 92, "rifle_front_empty_insert"}, {280 + 103, "rifle_front_empty_mag_in"},
+        {280 + 150, "rifle_front_empty_bolt"}});
+
+    // ---- Holster, unarmed, draw ----
+    seg("holster", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 45.0f; // from behind: the gun goes onto the back
+            p.View.SetShoulder(1.0f);
+            Boom(p, 2.8f, -10.0f);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && f == 20 && drawn()) w->HolsterPressed = true;
+        Move(p, none);
+    }, {{20 + 14, "rifle_holster_reach"}, {20 + 28, "rifle_holster_release"}, {20 + 60, "rifle_holster_arm_back"}, {190, "unarmed_gun_on_back"}});
+    seg("unarmed jog", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.Snap();
+        }
+        Move(p, f < 160 ? right : none);
+    }, {{140, "unarmed_jog_gun_on_back"}});
+    seg("draw", 220, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 45.0f;
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && f == 20 && !drawn()) w->HolsterPressed = true;
+        Move(p, none);
+    }, {{20 + 12, "rifle_draw_reach"}, {20 + 26, "rifle_draw_grab"}, {20 + 46, "rifle_draw_end"}, {20 + 90, "rifle_draw_settled"}});
+    seg("holster and draw walking", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading;
+            Boom(p, 3.4f, -10.0f);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && (f == 30 || f == 140)) w->HolsterPressed = true;
+        Move(p, f < 240 ? right : none, true);
+    }, {{30 + 30, "rifle_holster_walking"}, {140 + 30, "rifle_draw_walking"}});
+
+    // ---- Views and the shot ----
+    seg("first / third person dolly", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 2.2f, -6.0f);
+            full();
+        }
+        Move(p, none);
+        p.ScriptToggleView = f == 20 || f == 150; // into first person, and back out
+    }, {{24, "rifle_dolly_in_mid"}, {120, "rifle_fp_idle"}, {156, "rifle_dolly_out_mid"}, {250, "rifle_tp_again"}});
+    seg("first person fire", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && f >= 40 && f < 90) {
+            w->FireHeld = true;
+            w->FirePressed = f == 40;
+        }
+        if (WeaponInput* w = gun(); w && f == 120) w->ReloadPressed = true;
+        Move(p, none, false, false, false, f < 100);
+    }, {{60, "rifle_fp_fire"}, {120 + 60, "rifle_fp_reload"}});
+    seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 2.6f, -4.0f);
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (WeaponInput* w = gun(); w && (f == 30 || f == 70)) w->FirePressed = w->FireHeld = true;
+        Move(p, none, false, false, false, true);
+    }, {{34, "rifle_tp_shot_line"}, {74, "rifle_tp_shot_line_2"}});
+    seg("muzzle blocked", 160, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            if (!FaceTree(p, 1.05f)) std::cout << "[RifleShots] no collider near: the blocked shot is skipped" << std::endl;
+            p.View.SetThirdPerson(true);
+            p.View.SetShoulder(1.0f);
+            Boom(p, 2.4f, -6.0f);
+            p.View.Snap();
+            full();
+        }
+        if (WeaponInput* w = gun(); w && f == 100) w->FirePressed = w->FireHeld = true;
+        Move(p, none, false, false, false, true);
+        if (f == 159) p.ScriptedMove = false;
+    }, {{90, "rifle_muzzle_blocked"}, {104, "rifle_muzzle_blocked_shot"}});
+}
+
+void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
+    const Segment& s = m_Segs[(size_t)m_Seg];
+    const ThirdPersonWeapon* g = body ? &body->Gun() : nullptr;
+    const Anim::AnimCharacter* ch = body ? body->Character() : nullptr;
+    auto layer = [&](int l) {
+        return ch && l < ch->Graph.LayerCount() ? ch->Graph.CurrentStateName(l) : std::string("-");
+    };
+    std::string events;
+    std::string tlAction = "-";
+    float tlTime = 0.0f;
+    int ammo = 0;
+    bool blocked = false;
+    if (m_Weapon) {
+        for (const WeaponEventRecord& e : m_Weapon->Controller().Events()) events += (events.empty() ? "" : "|") + e.Action + ":" + e.Event;
+        const WeaponActionTimeline& tl = m_Weapon->Controller().Timeline();
+        if (tl.Playing()) {
+            tlAction = tl.Action()->Id;
+            tlTime = tl.Time();
+        }
+        ammo = m_Weapon->Controller().Ammo().Total();
+        blocked = m_Weapon->MuzzleBlocked();
+    }
+    const Anim::AnimParams a = body ? body->LastParams() : Anim::AnimParams{};
+    const glm::vec2 drift = g && ch ? g->GripDriftMm(ch->GraphPose()) : glm::vec2(-1.0f);
+    char line[1024];
+    std::snprintf(line, sizeof(line),
+                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f",
+                  m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), layer(1).c_str(), layer(2).c_str(), layer(3).c_str(),
+                  g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
+                  std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
+                  a.AimYaw, a.AimPitch, g ? g->AimErrorDeg : 0.0f, g ? g->RightGripErrorMm : -1.0f, g ? g->LeftGripErrorMm : -1.0f,
+                  g ? g->LeftHandWeight : 0.0f, g ? (int)g->LeftOnMagazine : 0, g ? (int)g->MagazineOnHand : 0, g ? (int)g->InHand() : 0,
+                  g ? (int)g->Drawn() : 0, (int)p.HideThirdPersonHeadFromCamera(), (int)blocked, ammo, tlAction.c_str(), tlTime,
+                  events.empty() ? "-" : events.c_str(), body ? body->LastSlide(0) : -1.0f, body ? body->LastSlide(1) : -1.0f,
+                  (int)p.Crouched, ch ? ch->AimCorrectionDegrees() : 0.0f, drift.x, drift.y);
+    m_RifleLog.push_back(line);
+}

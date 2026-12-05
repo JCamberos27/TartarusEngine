@@ -95,7 +95,25 @@ public:
     void Despawn(World& world);
 
     // The step: gameplay, then the pose and placement. Call after the player (and its camera) moved.
-    void Update(World& world, const Frame& f);
+    void Update(World& world, const Frame& f) {
+        Step(world, f);
+        Present(world, f);
+    }
+    // Or in two, with the third-person body posed in between (it reads the step's action, rounds and aim point; the
+    // shots then leave from its muzzle as placed this frame): the gameplay and the aim point ...
+    void Step(World& world, const Frame& f);
+    // ... then the first-person pose and placement, the muzzle check and the shots.
+    void Present(World& world, const Frame& f);
+    // What the crosshair is on this step (the camera's ray against the world, or the range's end).
+    const glm::vec3& AimPoint() const { return m_AimPoint; }
+    // Something is between the muzzle and the aim point (a wall the barrel is against): the shot would strike it.
+    // BlockedPoint is where. GatherShotLines marks it (a red ring where the crosshair's shot really lands).
+    bool MuzzleBlocked() const { return m_Blocked; }
+    const glm::vec3& BlockedPoint() const { return m_BlockedPoint; }
+    bool ShowBlockedCue = true;
+    // The check itself: a collider on the line from `muzzle` to `aimPoint` short of it (by more than 10 cm, so the
+    // aim point's own surface doesn't count). False without physics.
+    static bool BlockedShot(const glm::vec3& muzzle, const glm::vec3& aimPoint, glm::vec3& at);
 
     // The FOV multiplier with the sights up (1 at the hip).
     float FovScale() const;
@@ -117,7 +135,7 @@ public:
     void ClearHold() { m_Holding = false; }
     // Tests: pulls the trigger on the next Update (as a press).
     void ScriptTrigger() { m_ScriptFire = true; }
-    // Tests (the soak): presses added to the next Update's input, then cleared.
+    // Tests and the shot harnesses: added to the next step's input (each flag OR'd), then cleared.
     WeaponInput ScriptInput;
     // The world muzzle of the FP gun as last posed.
     const glm::mat4& MuzzleWorld() const { return m_MuzzleWorld; }
@@ -133,6 +151,7 @@ private:
     glm::mat4 RigWorld(const glm::mat4& camera, float aimWeight) const;
     void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
     void FireShots(int count, const Frame& f);
+    glm::mat4 ShotMuzzle() const; // the third-person body's muzzle when there is one, else this gun's
     void LogEvent(const WeaponEventRecord& e) const;
 
     WeaponDefinition m_Def;
@@ -173,6 +192,11 @@ private:
     std::string m_HoldAction;
     float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
 
+    bool m_Stepped = false; // Step ran and Present has not yet
+    bool m_WantAim = false; // this step asked for the sights (Step decides, Present poses)
+    glm::vec3 m_AimPoint{0.0f};
+    bool m_Blocked = false;
+    glm::vec3 m_BlockedPoint{0.0f}, m_BlockedMuzzle{0.0f};
     glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f};
     std::vector<WeaponShot> m_Shots;
 };

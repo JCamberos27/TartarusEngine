@@ -318,6 +318,11 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Str(*tp, "body", act.ThirdPerson.Body, p + "thirdPerson.", false);
                 r.Num(*tp, "clipLength", act.ThirdPerson.Timing.Length, p + "thirdPerson.", false);
                 r.Events(*tp, "clipEvents", act.ThirdPerson.Timing.Events, p + "thirdPerson.");
+                if (const json* c = r.Obj(*tp, "crouch", p + "thirdPerson.", false)) {
+                    r.Str(*c, "body", act.ThirdPerson.CrouchBody, p + "thirdPerson.crouch.", true);
+                    r.Num(*c, "clipLength", act.ThirdPerson.CrouchTiming.Length, p + "thirdPerson.crouch.", false);
+                    r.Events(*c, "clipEvents", act.ThirdPerson.CrouchTiming.Events, p + "thirdPerson.crouch.");
+                }
             }
             d.Actions.push_back(std::move(act));
         }
@@ -384,8 +389,8 @@ bool WeaponDefinition::Validate(std::string& error) const {
                 return fail(p + ".events." + e.Name + ": " + std::to_string(e.Time) + " s is outside the action (0 .. " +
                             std::to_string(a.Duration) + " s)");
         }
-        for (const WeaponClipTiming* t : {&a.FirstPerson.Timing, &a.ThirdPerson.Timing}) {
-            const std::string side = t == &a.FirstPerson.Timing ? ".firstPerson" : ".thirdPerson";
+        for (const WeaponClipTiming* t : {&a.FirstPerson.Timing, &a.ThirdPerson.Timing, &a.ThirdPerson.CrouchTiming}) {
+            const std::string side = t == &a.FirstPerson.Timing ? ".firstPerson" : t == &a.ThirdPerson.Timing ? ".thirdPerson" : ".thirdPerson.crouch";
             if (t->Length < 0.0f) return fail(p + side + ".clipLength: must not be negative");
             if (t->Events.empty()) continue;
             if (!(t->Length > 0.0f)) return fail(p + side + ".clipLength: needed with clipEvents");
@@ -507,11 +512,20 @@ std::string WeaponDefinition::ToJsonString() const {
         if (a.FirstPerson.Timing.Length > 0.0f) f["clipLength"] = a.FirstPerson.Timing.Length;
         if (!a.FirstPerson.Timing.Events.empty()) f["clipEvents"] = OEvents(a.FirstPerson.Timing.Events);
         o["firstPerson"] = f;
-        oj t;
-        t["body"] = a.ThirdPerson.Body;
-        if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
-        if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
-        o["thirdPerson"] = t;
+        if (!a.ThirdPerson.Body.empty()) {
+            oj t;
+            t["body"] = a.ThirdPerson.Body;
+            if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
+            if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
+            if (!a.ThirdPerson.CrouchBody.empty()) {
+                oj c;
+                c["body"] = a.ThirdPerson.CrouchBody;
+                if (a.ThirdPerson.CrouchTiming.Length > 0.0f) c["clipLength"] = a.ThirdPerson.CrouchTiming.Length;
+                if (!a.ThirdPerson.CrouchTiming.Events.empty()) c["clipEvents"] = OEvents(a.ThirdPerson.CrouchTiming.Events);
+                t["crouch"] = c;
+            }
+            o["thirdPerson"] = t;
+        }
         actions[a.Id] = o;
     }
     j["actions"] = actions;

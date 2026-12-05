@@ -77,12 +77,18 @@ struct WeaponFirstPersonClips {
     WeaponClipTiming Timing;
 };
 
-// Third person: a clip id from the animation library (placeholders until the TP body lands) and its event times. Two
+// Third person: a clip id from the animation library and its event times, standing and (optionally) crouched. Two
 // actions may name the same clip (the AK's tac and empty reloads share one third-person reload): each warps it onto
-// its own timeline.
+// its own timeline. ClipLength may stop short of the clip's end (a draw's settle, a holster's arm coming back): that
+// much is warped onto the action and the body plays the rest at its own pace once the action is over. Clip events the
+// timeline doesn't name are the body's own marks (grab: the hand takes the gun off the back; release: it lets go).
 struct WeaponThirdPersonClips {
     std::string Body;
     WeaponClipTiming Timing;
+    std::string CrouchBody; // empty: Body crouched too
+    WeaponClipTiming CrouchTiming;
+    const std::string& BodyFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchBody : Body; }
+    const WeaponClipTiming& TimingFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchTiming : Timing; }
 };
 
 struct WeaponAction {
