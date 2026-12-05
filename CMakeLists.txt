@@ -69,6 +69,9 @@ set(TARTARUS_MODEL_COOK_INPUTS
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelCache.h
   ${CMAKE_SOURCE_DIR}/src/Renderer/Model.h
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelVertex.h
+  ${CMAKE_SOURCE_DIR}/src/Renderer/Animation.h
+  ${CMAKE_SOURCE_DIR}/src/Renderer/Animation.cpp
+  ${CMAKE_SOURCE_DIR}/src/Renderer/ModelSkinning.cpp
   ${ASSIMP_LOCAL_PATCHES}
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TARTARUS_MODEL_COOK_INPUTS})

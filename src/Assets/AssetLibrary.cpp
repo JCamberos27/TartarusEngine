@@ -88,6 +88,10 @@ bool ParseModelImporter(const json& j, ModelImportSettings& s) {
                 s.MoveNodes.push_back({n.value("node", std::string()),
                                        {n["by"][0].get<float>(), n["by"][1].get<float>(), n["by"][2].get<float>()}});
     s.MergeByMaterial = imp.value("mergeByMaterial", false);
+    s.ImportSkeleton = imp.value("importSkeleton", true);
+    s.ImportAnimations = imp.value("importAnimations", true);
+    s.SkinIgnoresMeshNode = imp.value("skinIgnoresMeshNode", false);
+    s.RootNodeInModelSpace = imp.value("rootNodeInModelSpace", true);
     return true;
 }
 
@@ -898,6 +902,11 @@ json ModelImporterJson(const ModelImportSettings& settings) {
         imp["moveNodes"] = moves;
     }
     if (settings.MergeByMaterial) imp["mergeByMaterial"] = true;
+    // The skin keys only when off the default, so a static model's .meta stays as it was.
+    if (!settings.ImportSkeleton) imp["importSkeleton"] = false;
+    if (!settings.ImportAnimations) imp["importAnimations"] = false;
+    if (settings.SkinIgnoresMeshNode) imp["skinIgnoresMeshNode"] = true;
+    if (!settings.RootNodeInModelSpace) imp["rootNodeInModelSpace"] = false;
     return imp;
 }
 

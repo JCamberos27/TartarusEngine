@@ -6,11 +6,12 @@
 #include <vector>
 #include <glm/glm.hpp>
 #include "ModelVertex.h"
+#include "Animation.h"
 
 struct ModelImportSettings;
 
 // The cooked model cache (project/Library/Models, git-ignored): what an import of a model file produces - its meshes
-// after merge and Simplify - kept on disk so the next import of the same file
+// after merge and Simplify, the skeleton, the node tree and the clips - kept on disk so the next import of the same file
 // with the same settings skips Assimp and meshoptimizer entirely. A forest scene imports ~860 FBX files (~410 MB) on
 // every open; from the cache that is a read of the cooked data.
 //
@@ -63,8 +64,15 @@ struct MaterialSource {
 struct MeshRecord {
     std::vector<ModelVertex> Vertices;
     std::vector<unsigned int> Indices;
+    std::vector<SkinInfluence> Skin; // one per vertex for a skinned mesh, empty for a static one
     unsigned int MaterialIndex = 0;
     bool VertexColors = false;
+};
+
+struct Bone {
+    std::string Name;
+    int Id = 0;
+    glm::mat4 Offset{1.0f};
 };
 
 // Everything one import produces apart from GPU objects and textures.
@@ -72,6 +80,12 @@ struct Cooked {
     std::vector<MaterialSource> Materials;
     std::vector<MeshRecord> Meshes; // in the model's mesh order
     glm::vec3 BoundsMin{1e30f}, BoundsMax{-1e30f};
+    // The skeleton (empty for a static model) and the clips.
+    std::vector<Bone> Bones;
+    glm::mat4 GlobalInverseTransform{1.0f};
+    std::vector<glm::mat4> BindPalette;
+    std::vector<AnimNode> Nodes;
+    std::vector<AnimationClip> Animations; // channels' TrackInfo is rebuilt (Finalize) on load
 };
 
 struct Key {
