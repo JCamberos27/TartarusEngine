@@ -81,6 +81,31 @@ void BlendMasked(Pose& base, const Pose& layer, const BoneMask* mask, float weig
     }
 }
 
+void BlendMaskedMeshSpace(const Skeleton& skel, Pose& base, const Pose& layer, const BoneMask* mask, float weight,
+                          std::vector<glm::quat>& baseModel, std::vector<glm::quat>& layerModel) {
+    if (!(weight > 0.0f)) return;
+    weight = std::min(weight, 1.0f);
+    LocalToModelRotations(skel, base, baseModel);
+    LocalToModelRotations(skel, layer, layerModel);
+    const size_t n = std::min({base.size(), layer.size(), baseModel.size(), layerModel.size()});
+    // baseModel becomes the result's model rotations as it goes (parents come before their children, so a bone's
+    // entry still holds the base's own rotation when it is reached).
+    for (size_t i = 0; i < n; ++i) {
+        const int p = skel.Parents[i];
+        const glm::quat parent = p >= 0 ? baseModel[(size_t)p] : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        const float w = weight * (mask ? mask->At((int)i) : 1.0f);
+        if (w <= 0.0f) {
+            baseModel[i] = parent * base[i].R;
+            continue;
+        }
+        const glm::quat target = w >= 1.0f ? layerModel[i] : glm::normalize(glm::slerp(baseModel[i], layerModel[i], w));
+        base[i].R = glm::normalize(glm::conjugate(parent) * target);
+        base[i].T = glm::mix(base[i].T, layer[i].T, std::min(w, 1.0f));
+        base[i].S = glm::mix(base[i].S, layer[i].S, std::min(w, 1.0f));
+        baseModel[i] = target;
+    }
+}
+
 namespace {
 inline void AdditiveBone(const LocalTRS& pose, const LocalTRS& ref, LocalTRS& delta) {
     delta.T = pose.T - ref.T;

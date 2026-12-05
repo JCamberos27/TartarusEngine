@@ -19,6 +19,12 @@ void BlendPoses(const Pose* const* poses, const float* weights, int count, Pose&
 void BlendTwo(const Pose& a, const Pose& b, float t, Pose& out);
 // base blended toward layer, per bone by weight x mask (null mask = every bone).
 void BlendMasked(Pose& base, const Pose& layer, const BoneMask* mask, float weight);
+// The same with the rotations blended in MODEL space: each masked bone turns toward the layer's model-space rotation
+// (relative to the root), so the layer's bones hold their authored orientation whatever the unmasked bones below them
+// do (an upper body held on legs whose pelvis twists another way). Translations and scales blend as BlendMasked's.
+// `baseModel` / `layerModel` are the caller's scratch (resized here, no allocation once sized).
+void BlendMaskedMeshSpace(const Skeleton& skel, Pose& base, const Pose& layer, const BoneMask* mask, float weight,
+                          std::vector<glm::quat>& baseModel, std::vector<glm::quat>& layerModel);
 
 // Local-space additive: delta = pose relative to ref, bone by bone (T: pose - ref, R: inverse(ref) * pose, S: ratio).
 // ApplyAdditive puts weight x mask of it on base (R: base * slerp(identity, delta)). An additive of a pose against

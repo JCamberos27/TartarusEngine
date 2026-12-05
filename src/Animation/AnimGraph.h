@@ -39,7 +39,7 @@
 //                              "samples": [ { "clip": "Idle", "y": 0, "anyX": true },
 //                                           { "clip": "Walk_F", "x": 0, "y": 1.5 }, ... ] } },
 //   "layers": [
-//     { "name": "locomotion", "blend": "override" | "additive" | "meshAdditive", "mask": "upperBody",
+//     { "name": "locomotion", "blend": "override" | "additive" | "meshAdditive" | "meshOverride", "mask": "upperBody",
 //       "weight": 1, "fadeIn": 0.15, "fadeOut": 0.2, "entry": "Idle",
 //       "states": [ { "name": "Idle", "clip": "Idle" },
 //                   { "name": "Move", "blendSpace": "move", "speedMatch": true, "rate": 1 },
@@ -130,7 +130,8 @@ struct AnimStateDef {
     AnimParamId TimeParam = AnimParamId::Count; // driven time (Count: advanced by dt)
 };
 
-enum class LayerBlend : std::uint8_t { Override, Additive, MeshAdditive };
+// MeshOverride: an override whose rotations are blended in model space (BlendMaskedMeshSpace).
+enum class LayerBlend : std::uint8_t { Override, Additive, MeshAdditive, MeshOverride };
 
 struct AnimLayerDef {
     std::string Name;

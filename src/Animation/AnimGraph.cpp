@@ -134,6 +134,7 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
             if (blend == "override") layer.Blend = LayerBlend::Override;
             else if (blend == "additive") layer.Blend = LayerBlend::Additive;
             else if (blend == "meshAdditive") layer.Blend = LayerBlend::MeshAdditive;
+            else if (blend == "meshOverride") layer.Blend = LayerBlend::MeshOverride;
             else Fail("layer '" + layer.Name + "': unknown blend '" + blend + "'");
             if (lj.contains("mask") && lj["mask"].is_string()) {
                 const std::string m = lj["mask"].get<std::string>();
@@ -329,7 +330,7 @@ bool AnimGraphInstance::Bind(const AnimGraphDef& def, const Skeleton& skel, cons
                 first = st.Clip;
             }
             st.Loop = sd.Loop >= 0 ? sd.Loop == 1 : (first ? first->Meta().Loop : true);
-            if (ld.Blend != LayerBlend::Override) {
+            if (ld.Blend == LayerBlend::Additive || ld.Blend == LayerBlend::MeshAdditive) {
                 const ClipSource* ref = sd.AdditiveRef.empty() ? first : find(sd.AdditiveRef);
                 st.RefPose = skel.Bind;
                 if (ref) ref->Sample(sd.AdditiveRefTime, st.RefPose);
@@ -367,7 +368,7 @@ bool AnimGraphInstance::Bind(const AnimGraphDef& def, const Skeleton& skel, cons
             for (size_t b = 0; b < n; ++b) {
                 if (mask.At((int)b) <= 0.0f) continue;
                 used[b] = 1;
-                if (def.Layers[li].Blend == LayerBlend::MeshAdditive)
+                if (def.Layers[li].Blend == LayerBlend::MeshAdditive || def.Layers[li].Blend == LayerBlend::MeshOverride)
                     for (int p = skel.Parents[b]; p >= 0 && !used[(size_t)p]; p = skel.Parents[(size_t)p]) used[(size_t)p] = 1;
             }
             // An override layer's carry relation is read off its own clips: both chains of each carry are sampled, all
@@ -826,6 +827,9 @@ void AnimGraphInstance::Update(float dt, const AnimParams& params, Pose& out) {
         case LayerBlend::Override:
             BlendMasked(out, L.Out, mask, w);
             break;
+        case LayerBlend::MeshOverride:
+            BlendMaskedMeshSpace(*m_Skel, out, L.Out, mask, w, m_ScratchA, m_ScratchB);
+            break;
         case LayerBlend::Additive:
             if (subset) {
                 MakeAdditive(L.Out, ref, L.Delta, L.Bones);
@@ -888,7 +892,7 @@ void AnimGraphInstance::Update(float dt, const AnimParams& params, Pose& out) {
     };
     m_LeftHandIK = handIK(base, 1.0f);
     for (size_t li = 1; li < m_Layers.size(); ++li)
-        if (m_Def->Layers[li].Blend == LayerBlend::Override)
+        if (m_Def->Layers[li].Blend == LayerBlend::Override || m_Def->Layers[li].Blend == LayerBlend::MeshOverride)
             m_LeftHandIK += (handIK(m_Layers[li], m_LeftHandIK) - m_LeftHandIK) * LayerWeight((int)li);
     m_StrideWarp = base.StrideWarp;
 }
