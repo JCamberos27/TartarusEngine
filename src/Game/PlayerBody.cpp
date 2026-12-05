@@ -1,6 +1,7 @@
 #include "PlayerBody.h"
 
 #include "AssetLibrary.h"
+#include "CharacterBody.h"
 #include "Components.h"
 #include "Log.h"
 #include "Model.h"
@@ -22,47 +23,6 @@
 #include <iostream>
 
 namespace {
-
-// The ground under a foot: the terrain grid where there is one (smooth heights and normals), a physics ray down where
-// there isn't or where something stands on it higher up (a rock, a log, a floor).
-class PlayerGround final : public Anim::IK::GroundQuery {
-public:
-    Anim::IK::TerrainGround Terrain;
-    bool HaveTerrain = false;
-    bool Probe(float x, float z, float fromY, Anim::IK::GroundHit& out) const override {
-        Anim::IK::GroundHit t;
-        const bool onTerrain = HaveTerrain && Terrain.Probe(x, z, fromY, t) && t.Height <= fromY + 0.05f;
-        bool onRay = false;
-        Anim::IK::GroundHit r;
-        if (PhysicsWorld::IsActive()) {
-            QueryFilter f;
-            f.HitTriggers = 0;
-            const float from[3] = {x, fromY, z}, down[3] = {0.0f, -1.0f, 0.0f};
-            RaycastHit hit;
-            if (PhysicsWorld::RaycastFiltered(from, down, 2.5f, f, hit) && hit.Hit) {
-                onRay = true;
-                r.Height = hit.Point[1];
-                r.Normal = glm::normalize(glm::vec3(hit.Normal[0], hit.Normal[1], hit.Normal[2]));
-            }
-        }
-        if (onTerrain && (!onRay || r.Height <= t.Height + 0.03f)) {
-            out = t;
-            return true;
-        }
-        if (onRay) {
-            out = r;
-            return true;
-        }
-        return false;
-    }
-};
-
-glm::mat4 BodyToWorld(const glm::vec3& feet, float facingYawDeg) {
-    // The model faces +Z; the player's facing is (cos yaw, 0, sin yaw).
-    const float yaw = glm::radians(facingYawDeg);
-    return glm::translate(glm::mat4(1.0f), feet) *
-           glm::mat4_cast(glm::angleAxis(std::atan2(std::cos(yaw), std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
-}
 
 float WrapDeg(float d) {
     d = std::fmod(d + 180.0f, 360.0f);
@@ -215,15 +175,9 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     }
     const float facing = glm::radians(player.FacingYaw);
     const glm::vec3 bodyAt = player.Feet - glm::vec3(std::cos(facing), 0.0f, std::sin(facing)) * m_SetBack;
-    const glm::mat4 toWorld = BodyToWorld(bodyAt, player.FacingYaw);
-    PlayerGround ground;
-    glm::vec3 terrainOrigin(0.0f);
-    const std::shared_ptr<const TerrainGrid> grid = TerrainSystem::Find(world, terrainOrigin);
-    if (grid) {
-        ground.Terrain.Grid = grid.get();
-        ground.Terrain.TerrainToWorld = glm::translate(glm::mat4(1.0f), terrainOrigin);
-        ground.HaveTerrain = true;
-    }
+    const glm::mat4 toWorld = CharacterBodyToWorld(bodyAt, player.FacingYaw);
+    CharacterGround ground;
+    ground.Setup(world);
     Anim::AnimFrameInput in;
     in.Dt = dt;
     in.Params = a;
