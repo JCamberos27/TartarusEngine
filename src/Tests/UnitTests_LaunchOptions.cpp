@@ -79,6 +79,13 @@ void Test_LaunchOptions_Errors() {
     CHECK(!Parse({"--wait-pid", "-5"}, o, err)); // a value starting with '-' is a missing value
     CHECK(Parse({"--wait-pid", "4294967294"}, o, err) && o.waitPid == 4294967294ul);
     CHECK(!Parse({"--project", "Z:/no/such/folder/anywhere"}, o, err));
+    // The animation bake: its config, the report folder, a name filter and the spot-check set.
+    CHECK(Parse({"--bake-anims", "animations/bake/library.bake.json"}, o, err) && o.mode == LaunchMode::BakeAnims);
+    CHECK(o.bakeAnimsConfig == "animations/bake/library.bake.json" && !o.spotCheck && o.bakeMatch.empty());
+    CHECK(Parse({"--bake-anims", "c.json", "--spot-check", "--out", "r", "--match", "Walk"}, o, err));
+    CHECK(o.spotCheck && o.outPath == "r" && o.bakeMatch == "Walk");
+    CHECK(!Parse({"--bake-anims"}, o, err) && err.find("needs a value") != std::string::npos);
+    CHECK(!Parse({"--smoke-test", "--spot-check"}, o, err) && err.find("only works with") != std::string::npos);
 }
 
 void Test_Env_ReadsAndHelp() {

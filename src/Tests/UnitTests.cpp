@@ -107,6 +107,7 @@ int RunUnitTests(const char* filter) {
     RegisterSkinningTests(tests); // UnitTests_Skinning.cpp
     RegisterAnimRuntimeTests(tests); // UnitTests_AnimRuntime.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
+    RegisterAnimBakeTests(tests); // UnitTests_AnimBake.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
     RegisterWeaponsTests(tests); // UnitTests_Weapons.cpp
     {

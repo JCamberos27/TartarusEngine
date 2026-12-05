@@ -82,6 +82,7 @@
     X(NoUiThrottle, "TARTARUS_NO_UI_THROTTLE", Flag, "disable the asset browser UI throttle")                         \
     /* Paths           */                                                                                               \
     X(AssetRoot, "TARTARUS_ASSET_ROOT", Str, "engine asset folder override")                                          \
+    X(AnimSource, "TARTARUS_ANIM_SOURCE", Str, "--bake-anims: the folder the config's source packs sit in")             \
     X(LocalAppData, "LOCALAPPDATA", Str, "(Windows) user data root")
 
 namespace Env {

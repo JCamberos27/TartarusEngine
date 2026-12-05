@@ -5,6 +5,11 @@ configure_log.txt
 *.pdb
 Library/
 
+# Baked animation clips (--bake-anims): generated from licensed packs, never committed (the manifest is)
+project/assets/Animations/Library/
+*.tanim
+*.tanim.tmp
+
 # Auto-save crash-recovery snapshots — regenerated at runtime, never authoritative
 *.recovery.json
 
