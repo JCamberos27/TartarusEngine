@@ -1408,6 +1408,12 @@ bool AppSession::Frame() {
     viewIn.gatherDebugLines = [gather = &debugLineGather](const World& w, bool shapes,
                                                  const std::function<bool(entt::entity)>* only,
                                                  std::vector<float>& out) { gather->Gather(w, shapes, only, out); };
+    viewIn.gatherPlayerStandIn = [this](std::vector<float>& out) {
+        out.clear();
+        float foot[3], r = 0.0f, hh = 0.0f;
+        if (!play.UsesPlayer || !player.ShowThirdPersonUpperBody() || !PhysicsWorld::GetCharacterCapsule(foot, &r, &hh)) return;
+        DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
+    };
     viewIn.scene = {&sceneHdr, &ssao, &bloom};
     viewIn.sceneLdr = &sceneFramebuffer;
     viewIn.tintOverlay = &tintOverlay;
