@@ -50,7 +50,10 @@ Step Scene() {
         c.W.Render.Sky.TimeOfDayEnabled = false; // the sun follows the light above, not the clock
         g_S->Body = c.A.InstantiateModel(ProjectPaths::Resolve(kBody));
         if (!g_S->Body) { Fail(std::string("could not load ") + kBody); return; }
-        c.W.CreateModelEntity(g_S->Body, zero, zero, one, "Quantum");
+        const entt::entity body = c.W.CreateModelEntity(g_S->Body, zero, zero, one, "Quantum");
+        // The body's .meta maps its Unreal material slots to the Quantum .mat files, as a drag-drop does.
+        if (auto* rc = c.W.Registry.try_get<RenderableComponent>(body); rc && rc->ModelRef)
+            c.A.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
         g_S->Body->PosedBounds(g_S->BoundsMin, g_S->BoundsMax);
         c.W.CreateModelEntity(c.A.CreatePrimitive("plane"), glm::vec3(0, g_S->BoundsMin.y, 0), zero, glm::vec3(8, 1, 8), "Floor");
         c.E.SetShadingModeIndex(0); // Shaded
