@@ -127,7 +127,9 @@ void Start() {
 
 SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
     : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)),
-      m_Loco(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::LocoShots)) {
+      m_Loco(opt.perfBenchMode ? std::string()
+                               : (Env::IsSet(Env::Var::RifleShots) ? Env::Str(Env::Var::RifleShots) : Env::Str(Env::Var::LocoShots)),
+             !opt.perfBenchMode && Env::IsSet(Env::Var::RifleShots)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
     m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;
 
@@ -353,7 +355,7 @@ void SmokeHarness::BeginFrame() {
                 Log::Error("[LocoShots] the scene has no First Person Controller: nothing to drive");
                 m_LocoScene = false;
             } else {
-                m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body);
+                m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body, m_Ctx.weapon);
             }
         }
     }

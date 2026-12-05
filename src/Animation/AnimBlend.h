@@ -60,6 +60,9 @@ struct BlendSpace2D {
     std::string Name;
     std::string XParam = "direction", YParam = "speed";
     float XPeriod = 360.0f; // X wraps with this period (0: X is clamped like Y)
+    // A row's missing points: false = the row's nearest sample stands in; true (clamped X only) = each row blends
+    // between the samples it does have on either side of x (an aim grid whose corner rows hold only L90 / C / R90).
+    bool FillInterpolate = false;
     std::vector<BlendSample> Samples;
 
     // Builds the grid. False (with a message) when there are no samples or a row has no sample at all.
@@ -69,6 +72,7 @@ struct BlendSpace2D {
 
     std::vector<float> Xs, Ys;   // grid axes, ascending (X folded into [-period/2, period/2) when circular)
     std::vector<int> Grid;       // Ys.size() x Xs.size() sample indices
+    std::vector<char> Explicit;  // per grid point: a sample sits there (not filled in)
     std::vector<std::string> Warnings; // from Finalize: duplicates, filled-in points
 };
 

@@ -4,6 +4,7 @@
 
 #include "../Core/Paths.h"
 #include "../Game/Weapons/ClipEventExtraction.h"
+#include "../Game/Weapons/FirstPersonWeapon.h"
 #include "../Game/Weapons/WeaponActionTimeline.h"
 #include "../Game/Weapons/WeaponClip.h"
 #include "../Game/Weapons/WeaponDefinition.h"
@@ -67,12 +68,19 @@ void TestAkFile() {
     CHECK(d.Fire.Modes.size() == 2 && d.Fire.Modes[0] == WeaponFireMode::Auto);
     CHECK(d.Fire.Magazine == 30 && d.Fire.Chamber);
     CHECK(Near(d.FirstPerson.RecoilKickDegrees, 0.0f)); // the clips play as authored
+    // The arms while moving: walk, and the sprint's in / loop / out.
+    CHECK(!d.FirstPerson.Move.WalkClip.empty() && !d.FirstPerson.Move.SprintClip.empty());
+    CHECK(!d.FirstPerson.Move.SprintInClip.empty() && !d.FirstPerson.Move.SprintOutClip.empty());
+    CHECK(d.FirstPerson.Move.BlendTime > 0.0f);
     for (const char* id : {"fire", "tac_reload", "empty_reload", "draw", "holster", "inspect"}) {
         const WeaponAction* a = d.FindAction(id);
         CHECK(a != nullptr);
         if (!a) continue;
         CHECK(!a->FirstPerson.Arms.empty());
-        CHECK(!a->ThirdPerson.Body.empty()); // placeholders until the third-person body lands
+        // Every action but inspect has a third-person clip from the library (the Rifle pack has no inspect: the body
+        // keeps holding the gun while the first-person view plays it).
+        CHECK(a->ThirdPerson.Body.empty() == (std::string(id) == "inspect"));
+        CHECK(a->ThirdPerson.Body.rfind("RFL_", 0) == 0 || a->ThirdPerson.Body.empty());
     }
     const WeaponAction* tac = d.FindAction("tac_reload");
     const WeaponAction* empty = d.FindAction("empty_reload");
@@ -125,6 +133,82 @@ void TestValidation() {
     // A shotgun needs the per-round reload's actions, not the magazine's.
     CHECK(!LoadsWith([](nlohmann::json& j) { j["class"] = "shotgun"; }, &err) && err.find("reload_start") != std::string::npos);
     CHECK(!LoadsWith([](nlohmann::json& j) { j = nlohmann::json::array(); }));
+    // The movement clips: a negative blend, a clip that isn't a path; none at all is fine (the idle shows).
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["blendTime"] = -0.1; }, &err) &&
+          err.find("movement.blendTime") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["walk"] = 3; }));
+    CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"].erase("movement"); }));
+}
+
+// The first-person arms' movement layer: walk / sprint in, loop, out, easing in and out of the idle and actions.
+void TestFpMovementLayer() {
+    using L = FirstPersonWeapon::MovementLayer;
+    using C = L::Clip;
+    using M = FirstPersonWeapon::Movement;
+    const float dt = 1.0f / 60.0f;
+    auto fresh = [] {
+        L l;
+        l.Length[(int)C::Walk] = 1.0f;
+        l.Length[(int)C::SprintIn] = 0.5f;
+        l.Length[(int)C::Sprint] = 0.8f;
+        l.Length[(int)C::SprintOut] = 0.6f;
+        l.BlendTime = 0.2f;
+        return l;
+    };
+    auto run = [&](L& l, M want, float seconds, bool free = true) {
+        bool switched = false;
+        for (float t = 0.0f; t < seconds - 1e-4f; t += dt) {
+            l.Step(want, free, dt);
+            switched |= l.Switched;
+        }
+        return switched;
+    };
+    // Walking: the walk loops in, at its own pace, and eases out on stopping, then rests.
+    L l = fresh();
+    run(l, M::Walk, 0.1f);
+    CHECK(l.Current == C::Walk && l.Weight > 0.3f && l.Weight < 0.7f);
+    run(l, M::Walk, 1.5f);
+    CHECK(l.Current == C::Walk && Near(l.Weight, 1.0f) && l.Time < 1.0f);
+    CHECK(Near(l.Time, std::fmod(1.6f, 1.0f), 2.0f * dt)); // looped, not rescaled
+    run(l, M::None, 0.1f);
+    CHECK(l.Current == C::Walk && l.Weight > 0.3f && l.Weight < 0.7f);
+    run(l, M::None, 0.2f);
+    CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
+    // Sprinting: the in plays once into the loop (a fade between them), the out once back to rest.
+    l = fresh();
+    run(l, M::Sprint, 0.4f);
+    CHECK(l.Current == C::SprintIn);
+    CHECK(run(l, M::Sprint, 0.2f) && l.Current == C::Sprint && l.Fade < 1.0f);
+    run(l, M::Sprint, 2.0f);
+    CHECK(l.Current == C::Sprint && Near(l.Fade, 1.0f) && Near(l.Weight, 1.0f));
+    run(l, M::None, 0.3f);
+    CHECK(l.Current == C::SprintOut && Near(l.Weight, 1.0f)); // the out plays in full
+    run(l, M::None, 0.6f);
+    CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
+    // Sprint to walk goes through the out; walk to sprint through the in.
+    l = fresh();
+    run(l, M::Sprint, 1.0f);
+    run(l, M::Walk, 0.3f);
+    CHECK(l.Current == C::SprintOut);
+    run(l, M::Walk, 0.4f);
+    CHECK(l.Current == C::Walk && Near(l.Weight, 1.0f));
+    run(l, M::Sprint, 0.1f);
+    CHECK(l.Current == C::SprintIn);
+    // An action or the sights take the arms: the sprint eases out but keeps running, and comes back without the in.
+    l = fresh();
+    run(l, M::Sprint, 1.0f);
+    run(l, M::Sprint, 0.3f, /*free=*/false);
+    CHECK(l.Current == C::Sprint && Near(l.Weight, 0.0f));
+    CHECK(!run(l, M::Sprint, 0.3f) && l.Current == C::Sprint && Near(l.Weight, 1.0f));
+    // A clip that isn't there: no in (straight to the loop), no walk (the idle shows).
+    l = fresh();
+    l.Length[(int)C::SprintIn] = 0.0f;
+    run(l, M::Sprint, 0.05f);
+    CHECK(l.Current == C::Sprint);
+    l = fresh();
+    l.Length[(int)C::Walk] = 0.0f;
+    run(l, M::Walk, 0.5f);
+    CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
 }
 
 void TestTimeWarp() {
@@ -426,6 +510,16 @@ void TestAkClipEvents() {
         CHECK(arms != nullptr);
         if (arms && a.FirstPerson.Timing.Length > 0.0f) CHECK(std::abs(arms->Length() - a.FirstPerson.Timing.Length) <= frame);
     }
+    // The movement clips load and run longer than a frame.
+    for (const std::string* rel : {&d.FirstPerson.Move.WalkClip, &d.FirstPerson.Move.SprintInClip,
+                                   &d.FirstPerson.Move.SprintClip, &d.FirstPerson.Move.SprintOutClip}) {
+        if (!std::filesystem::is_regular_file(ProjectPaths::Resolve(*rel), ec)) continue;
+        std::string err;
+        auto clip = WeaponClip::Load(ProjectPaths::Resolve(*rel), err);
+        CHECK(clip != nullptr);
+        if (clip) std::cout << "[UnitTest]   " << *rel << ": " << clip->Length() << " s\n";
+        CHECK(clip && clip->Length() > frame);
+    }
 }
 } // namespace
 
@@ -438,4 +532,5 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: fire cadence and modes", TestFireRate});
     tests.push_back({"weapons: clip event measures", TestClipEventMeasure});
     tests.push_back({"weapons: AK clip events match the data", TestAkClipEvents});
+    tests.push_back({"weapons: first-person arms walk and sprint", TestFpMovementLayer});
 }

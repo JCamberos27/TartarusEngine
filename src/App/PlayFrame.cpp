@@ -66,10 +66,31 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
         player.Update(gameDt, gameHasInput);
+        // The weapon's gameplay, then the body (its gun posed from that step), then the first-person rig and the shots
+        // (from the body's muzzle as placed this frame).
+        FirstPersonWeapon::Frame wf;
+        const bool weapon = StepWeapon(in, wf);
         if (in.body) {
             PROFILE_SCOPE("Player Body");
-            in.body->Update(world, player, gameDt);
+            if (weapon && in.body->Active() && !in.body->Gun().Spawned() && !m_BodyArmFailed) {
+                std::string why;
+                if (in.body->Arm(world, *in.assets, m_Weapon.Definition(), &why)) {
+                    PlayerBody* body = in.body;
+                    m_Weapon.ThirdPersonMuzzle = [body](glm::mat4& m) { return body->MuzzleWorld(m); };
+                } else {
+                    m_BodyArmFailed = true;
+                    Log::Info("[PlayerBody] no gun on the body: " + why);
+                }
+            }
+            PlayerBody::WeaponFrame bw;
+            bw.Controller = &m_Weapon.Controller();
+            bw.AimPoint = m_Weapon.AimPoint();
+            in.body->Update(world, player, gameDt, weapon ? &bw : nullptr);
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
+        }
+        if (weapon) {
+            m_Weapon.Present(world, wf);
+            if (wf.FirstPersonView) player.Cam.Fov *= m_Weapon.FovScale(); // the sights' zoom (the rig sets Fov every Update)
         }
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)
@@ -77,19 +98,17 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
-        UpdateWeapon(in);
     }
 }
 
-void PlayFrame::UpdateWeapon(const PlayFrameInputs& in) {
+bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f) {
     if (!m_WeaponLoadTried) {
         m_WeaponLoadTried = true;
         std::string error;
         if (!m_Weapon.Load(kStartingWeapon, error)) Log::Error("[Weapon] " + error);
     }
-    if (!m_Weapon.Loaded() || !in.assets || !m_Weapon.Spawn(*in.world, *in.assets)) return;
+    if (!m_Weapon.Loaded() || !in.assets || !m_Weapon.Spawn(*in.world, *in.assets)) return false;
     Player& player = *in.player;
-    FirstPersonWeapon::Frame f;
     f.dt = in.gameDt;
     if (in.gameHasInput) {
         f.Input.FireHeld = InputMap::GetButton("Fire");
@@ -100,11 +119,14 @@ void PlayFrame::UpdateWeapon(const PlayFrameInputs& in) {
         f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
     }
     f.Input.AimHeld = player.Aiming;
+    // The arms' movement: walk while walking (Walk held, or crouched), sprint on the faster gaits (jog and run).
+    if (player.Grounded && player.WishSpeed > 0.1f)
+        f.Move = player.Walking || player.Crouched ? FirstPersonWeapon::Movement::Walk : FirstPersonWeapon::Movement::Sprint;
     f.FirstPersonView = player.ShowFirstPersonRig();
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
-    m_Weapon.Update(*in.world, f);
-    if (f.FirstPersonView) player.Cam.Fov *= m_Weapon.FovScale(); // the sights' zoom (the rig sets Fov every Update)
+    m_Weapon.Step(*in.world, f);
+    return m_Weapon.Spawned();
 }
 
 void PlayFrame::Advance(const PlayFrameInputs& in) {

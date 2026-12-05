@@ -58,6 +58,7 @@ public:
     float CrouchSpeedMultiplier = 0.45f;
     bool Crouched = false;
     bool Sprinting = false; // out, per Update: the sprint key counted this frame
+    bool Walking = false;   // out, per Update: the walk key was held this frame
     // A jump pressed this long before landing still happens on landing, and one pressed this long
     // after stepping off an edge still counts (seconds).
     float JumpBufferTime = 0.12f;
@@ -105,6 +106,9 @@ public:
     // With a body, an idle facing held to the camera (aim, first person) no longer locks to it: it holds until the body
     // turns in place (FacingError, the degrees it is behind, + right).
     bool HoldIdleFacing = false;
+    // In: the body holds the aim stance without Aim held (a gun just fired): the facing locks to the camera and the move
+    // strafes, as with Aim (the camera does not pull in).
+    bool HoldAim = false;
     // Out, per Update: what the input asks (the animation reads these).
     float WishSpeed = 0.0f;     // m/s
     float WishDirection = 0.0f; // the input's heading relative to the facing, degrees (+ right)

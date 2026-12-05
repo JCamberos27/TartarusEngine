@@ -36,7 +36,10 @@ void Input(Player& p, glm::vec2 move, bool walk = false, bool sprint = false, bo
 }
 } // namespace
 
-LocomotionShots::LocomotionShots(std::string dir) : m_Dir(std::move(dir)) { Build(); }
+LocomotionShots::LocomotionShots(std::string dir, bool rifle) : m_Dir(std::move(dir)), m_Rifle(rifle) {
+    if (m_Rifle) BuildRifle();
+    else Build();
+}
 
 int LocomotionShots::FramesNeeded() const {
     int n = 0;
@@ -53,6 +56,7 @@ void LocomotionShots::Reset() {
     m_Fill = entt::null;
     m_Log.clear();
     m_AllLog.clear();
+    m_RifleLog.clear();
 }
 
 void LocomotionShots::PlaceFill(World& world, const Player& p) {
@@ -301,8 +305,9 @@ bool LocomotionShots::PlaceOnSlope(Player& p) {
     return true;
 }
 
-void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body) {
+void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, FirstPersonWeapon* weapon) {
     if (!Enabled() || Done()) return;
+    m_Weapon = weapon;
     Segment& s = m_Segs[(size_t)m_Seg];
     if (m_Frame == 0) std::cout << "[LocoShots] segment " << s.Name << " at video frame " << m_VideoFrames << std::endl;
     m_World = &world;
@@ -347,6 +352,7 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
                       body ? body->LastBallSlide(0) : -1.0f, body ? body->LastBallSlide(1) : -1.0f);
         m_AllLog.push_back(line);
     }
+    if (m_Rifle) LogRifle(p, body);
     ++m_TotalFrames;
     for (const Shot& shot : s.Shots)
         if (shot.Frame == m_Frame) Still(p, body, capture, shot.Name);
@@ -381,6 +387,13 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
             std::ofstream all(std::filesystem::u8path(m_Dir + "/frames_all.csv"));
             all << "step,segment,frame,state,clip,speed,facing,grounded,feetY,slideL,slideR,ankleL,ankleR,ballL,ballR\n";
             for (const std::string& l : m_AllLog) all << l << "\n";
+            if (m_Rifle) {
+                std::ofstream rifle(std::filesystem::u8path(m_Dir + "/rifle_frames.csv"));
+                rifle << "step,segment,frame,state,action_state,aim_state,recoil_state,action_clip,clip_time,speed,facing,cam_yaw,"
+                         "cam_pitch,aim_stance,aim_yaw,aim_pitch,aim_err,grip_r_mm,grip_l_mm,left_w,on_mag,mag_on_hand,in_hand,"
+                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm\n";
+                for (const std::string& l : m_RifleLog) rifle << l << "\n";
+            }
             std::cout << "[LocoShots] done: " << m_VideoFrames << " video frames" << std::endl;
         }
     }

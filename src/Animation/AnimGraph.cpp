@@ -79,6 +79,13 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
         const json root = json::parse(text, nullptr, true, true);
         EventWeightThreshold = root.value("eventWeightThreshold", 0.3f);
         PlayRateDeviation = std::clamp(root.value("playRateDeviation", 0.1f), 0.0f, 1.0f);
+        for (const json& c : root.value("carry", json::array())) {
+            AnimCarryDef d;
+            d.Bone = c.value("bone", std::string());
+            d.With = c.value("with", std::string());
+            if (d.Bone.empty() || d.With.empty()) Fail("carry: needs a bone and a with bone");
+            Carries.push_back(d);
+        }
         if (root.contains("masks"))
             for (const auto& [name, lines] : root["masks"].items()) {
                 std::vector<MaskEntry> entries;
@@ -103,6 +110,9 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                     Fail("blend space '" + name + "': unknown parameter");
                 d.Space.XPeriod = b.value("xPeriod", d.X == AnimParamId::Direction || d.X == AnimParamId::AimYaw ? 360.0f : 0.0f);
                 d.SyncMarkers = b.value("sync", std::string("markers")) != "phase";
+                const std::string fill = b.value("fill", std::string("nearest"));
+                if (fill != "nearest" && fill != "interpolate") Fail("blend space '" + name + "': fill is nearest or interpolate");
+                d.Space.FillInterpolate = fill == "interpolate";
                 for (const json& s : b.value("samples", json::array())) {
                     BlendSample bs;
                     bs.Clip = s.value("clip", std::string());
@@ -144,6 +154,8 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                 if (sj.contains("loop")) s.Loop = sj["loop"].get<bool>() ? 1 : 0;
                 s.AdditiveRef = sj.value("additiveRef", std::string());
                 s.AdditiveRefTime = sj.value("additiveRefTime", 0.0f);
+                if (sj.contains("time") && !ParseAnimParam(sj["time"].get<std::string>(), s.TimeParam))
+                    Fail("state '" + s.Name + "': unknown time parameter");
                 if (sj.contains("blendSpace")) {
                     const std::string b = sj["blendSpace"].get<std::string>();
                     const auto it = std::find(spaceNames.begin(), spaceNames.end(), b);
@@ -330,6 +342,18 @@ bool AnimGraphInstance::Bind(const AnimGraphDef& def, const Skeleton& skel, cons
         for (size_t ti = 0; ti < ld.Transitions.size(); ++ti)
             for (const TransitionClipDef& c : ld.Transitions[ti].Clips) m_TransitionClips[li][ti].push_back(find(c.Clip));
     }
+    m_Carry.clear();
+    for (const AnimCarryDef& c : def.Carries) {
+        CarryRt rt;
+        rt.Bone = skel.Find(c.Bone);
+        rt.With = skel.Find(c.With);
+        if (rt.Bone < 0 || rt.With < 0) {
+            if (missing) missing->push_back("carry bone " + (rt.Bone < 0 ? c.Bone : c.With));
+            continue;
+        }
+        m_Carry.push_back(rt);
+    }
+    m_CarryGlobals.assign(n, glm::mat4(1.0f));
     m_Layers.assign(def.Layers.size(), LayerRt{});
     for (size_t li = 0; li < m_Layers.size(); ++li) {
         LayerRt& L = m_Layers[li];
@@ -346,6 +370,12 @@ bool AnimGraphInstance::Bind(const AnimGraphDef& def, const Skeleton& skel, cons
                 if (def.Layers[li].Blend == LayerBlend::MeshAdditive)
                     for (int p = skel.Parents[b]; p >= 0 && !used[(size_t)p]; p = skel.Parents[(size_t)p]) used[(size_t)p] = 1;
             }
+            // An override layer's carry relation is read off its own clips: both chains of each carry are sampled, all
+            // the way to the root (a masked bone part way up still has unsampled parents above it).
+            if (def.Layers[li].Blend == LayerBlend::Override)
+                for (const CarryRt& c : m_Carry)
+                    for (int b : {c.Bone, c.With})
+                        for (int p = b; p >= 0; p = skel.Parents[(size_t)p]) used[(size_t)p] = 1;
             for (size_t b = 0; b < n; ++b)
                 if (used[b]) L.Bones.push_back((int)b);
         }
@@ -571,8 +601,15 @@ void AnimGraphInstance::BuildPlays(int li, float dt, const AnimParams& params, b
         if (!c) return;
         const ClipMeta& m = c->Meta();
         speedMatch(m.Speed, rate);
-        const float prev = L.Time;
-        if (advance) L.Time += std::max(0.0f, dt) * std::max(0.0f, rate);
+        float prev = L.Time;
+        if (sd.TimeParam != AnimParamId::Count) {
+            // Driven: the clip shows the parameter's time; going back (a restart) crosses no events.
+            const float want = std::max(0.0f, AnimParamValue(params, sd.TimeParam));
+            if (advance || L.StateTime <= 0.0f) L.Time = want;
+            if (L.Time < prev) prev = L.Time;
+        } else if (advance) {
+            L.Time += std::max(0.0f, dt) * std::max(0.0f, rate);
+        }
         if (!st.Loop) L.Time = std::min(L.Time, std::max(m.Length, prev));
         L.Plays[0] = Play{c, prev, L.Time, 1.0f, -1};
         L.PlayCount = 1;
@@ -807,6 +844,28 @@ void AnimGraphInstance::Update(float dt, const AnimParams& params, Pose& out) {
         }
     }
 
+    // Carried bones: the relation each override layer's clips give it, blended as the layers blend, then re-placed off
+    // the composed pose's hand (which the additive layers have moved).
+    if (!m_Carry.empty()) {
+        for (CarryRt& c : m_Carry) {
+            c.Rel = CarryRelationIn(base.Out, c);
+            for (size_t li = 1; li < m_Layers.size(); ++li) {
+                const AnimLayerDef& ld = m_Def->Layers[li];
+                if (ld.Blend != LayerBlend::Override) continue;
+                float w = LayerWeight((int)li);
+                if (ld.Mask >= 0) w *= m_Masks[(size_t)ld.Mask].At(c.Bone);
+                if (w <= 1e-4f) continue;
+                const glm::mat4 r = CarryRelationIn(m_Layers[li].Out, c);
+                const glm::quat q = glm::slerp(Rotation(c.Rel), Rotation(r), w);
+                const glm::vec3 t = glm::mix(glm::vec3(c.Rel[3]), glm::vec3(r[3]), w);
+                c.Rel = glm::mat4_cast(q);
+                c.Rel[3] = glm::vec4(t, 1.0f);
+            }
+        }
+        LocalToModel(*m_Skel, out, m_CarryGlobals);
+        ApplyCarries(out, m_CarryGlobals);
+    }
+
     // What the IK stage reads: the locomotion clips' foot contacts, the left hand's IK weight, the stride warp.
     for (int f = 0; f < 2; ++f) {
         float c = 0.0f;
@@ -832,6 +891,28 @@ void AnimGraphInstance::Update(float dt, const AnimParams& params, Pose& out) {
         if (m_Def->Layers[li].Blend == LayerBlend::Override)
             m_LeftHandIK += (handIK(m_Layers[li], m_LeftHandIK) - m_LeftHandIK) * LayerWeight((int)li);
     m_StrideWarp = base.StrideWarp;
+}
+
+glm::mat4 AnimGraphInstance::CarryRelationIn(const Pose& pose, const CarryRt& c) const {
+    // Up each chain to the root (no full pose conversion: two short chains).
+    auto model = [&](int b) {
+        glm::mat4 m(1.0f);
+        for (int i = b; i >= 0; i = m_Skel->Parents[(size_t)i]) m = pose[(size_t)i].ToMatrix() * m;
+        return m;
+    };
+    return glm::inverse(model(c.With)) * model(c.Bone);
+}
+
+void AnimGraphInstance::ApplyCarries(Pose& pose, std::vector<glm::mat4>& globals) const {
+    for (const CarryRt& c : m_Carry) {
+        globals[(size_t)c.Bone] = globals[(size_t)c.With] * c.Rel;
+        ModelToLocalChain(*m_Skel, globals, &c.Bone, 1, pose);
+        // Anything below the carried bone follows it.
+        for (int b = c.Bone + 1; b < m_Skel->Count(); ++b) {
+            const int p = m_Skel->Parents[(size_t)b];
+            if (p >= 0 && m_Skel->IsInSubtree(p, c.Bone)) globals[(size_t)b] = globals[(size_t)p] * pose[(size_t)b].ToMatrix();
+        }
+    }
 }
 
 } // namespace Anim

@@ -77,9 +77,10 @@ void Player::Update(float dt, bool readInput) {
     const float eye = EyeHeight * (1.0f - CrouchBlend * (1.0f - std::clamp(CrouchHeight / std::max(0.1f, Size.y), 0.0f, 1.0f)) * (CrouchHeight > 0.0f ? 1.0f : 0.0f));
     const bool sprint = !Crouched && sprintKey;
     Sprinting = sprint;
+    Walking = walkKey;
     const float wishLen = glm::length(wish);
     const float wishHeading = wishLen > 1e-3f ? glm::degrees(std::atan2(wish.z, wish.x)) : FacingYaw;
-    Strafing = aimKey || View.ShowFirstPersonRig();
+    Strafing = aimKey || HoldAim || View.ShowFirstPersonRig();
     WishDirection = wishLen > 1e-3f ? WrapDegrees(wishHeading - FacingYaw) : 0.0f;
     glm::vec3 target;
     if (Gaits) {
@@ -161,14 +162,14 @@ void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, boo
     const bool moving = glm::dot(wish, wish) > 0.01f;
     if (BodyMotion.Active) {
         FacingYaw = WrapDegrees(FacingYaw + BodyMotion.YawRate * dt);
-    } else if (aimKey || View.ShowFirstPersonRig()) {
+    } else if (aimKey || HoldAim || View.ShowFirstPersonRig()) {
         if (!(HoldIdleFacing && !moving)) FacingYaw = StepFacingYaw(FacingYaw, Cam.Yaw, dt, AimFacingTurnTime, AimFacingTurnRate);
     } else if (moving) {
         FacingYaw = StepFacingYaw(FacingYaw, glm::degrees(std::atan2(wish.z, wish.x)), dt, FacingTurnTime, FacingTurnRate);
     } else {
         FacingYaw = WrapDegrees(FacingYaw);
     }
-    FacingError = (aimKey || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
+    FacingError = (aimKey || HoldAim || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
     BodyMotion = ClipMotion{}; // one frame's
 
     // The camera: the rig on the pivot.

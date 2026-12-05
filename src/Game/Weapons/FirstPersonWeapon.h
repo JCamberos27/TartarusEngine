@@ -48,10 +48,34 @@ struct WeaponShot {
 
 class FirstPersonWeapon {
 public:
+    // What the player's legs are doing, for the arms (PlayFrame: walking = Walk held or crouched; Sprint = the faster
+    // gaits, jog and run).
+    enum class Movement { None, Walk, Sprint };
+
+    // The arms' movement layer (WeaponFirstPersonView::Movement) as a state machine, apart from the rig so it can be
+    // tested alone. Each Step: Walk loops while walking; on Sprint, SprintIn plays once and then Sprint loops; leaving
+    // Sprint (or SprintIn) plays SprintOut once, then whatever is wanted. Clips play at their own pace. When the arms
+    // aren't `free` (an action is playing, the sights are up, the gun is away) Weight eases to 0 over BlendTime with
+    // the clip still running, and back up once they are; standing still eases it out the same way after a walk
+    // (after SprintOut, which ends on the idle).
+    struct MovementLayer {
+        enum class Clip { None, Walk, SprintIn, Sprint, SprintOut };
+        Clip Current = Clip::None;
+        float Time = 0.0f;    // s into Current
+        float Weight = 0.0f;  // 0 the idle (or action) .. 1 the movement clip
+        float Fade = 1.0f;    // 0..1: from the pose shown at the last switch to Current's own
+        bool Switched = false;// out, per Step: Current changed (the caller keeps the pose it was showing, to fade from)
+        float Length[5] = {}; // s, per Clip: 0 = not bound (that clip is skipped, or the movement shows the idle)
+        float BlendTime = 0.2f;
+        bool Has(Clip c) const { return Length[(int)c] > 0.0f; }
+        void Step(Movement want, bool free, float dt);
+    };
+
     // The camera and the player's state this frame.
     struct Frame {
         float dt = 0.0f;
         WeaponInput Input;
+        Movement Move = Movement::None;    // the player's legs (the arms' movement layer)
         bool FirstPersonView = true;       // the FP rig shows (Player::ShowFirstPersonRig)
         glm::mat4 CameraWorld{1.0f};       // the render camera, camera -> world (-Z forward)
         glm::mat4 EyeWorld{1.0f};          // the eye with the camera's turn (where the rig hangs in third person)
@@ -71,11 +95,30 @@ public:
     void Despawn(World& world);
 
     // The step: gameplay, then the pose and placement. Call after the player (and its camera) moved.
-    void Update(World& world, const Frame& f);
+    void Update(World& world, const Frame& f) {
+        Step(world, f);
+        Present(world, f);
+    }
+    // Or in two, with the third-person body posed in between (it reads the step's action, rounds and aim point; the
+    // shots then leave from its muzzle as placed this frame): the gameplay and the aim point ...
+    void Step(World& world, const Frame& f);
+    // ... then the first-person pose and placement, the muzzle check and the shots.
+    void Present(World& world, const Frame& f);
+    // What the crosshair is on this step (the camera's ray against the world, or the range's end).
+    const glm::vec3& AimPoint() const { return m_AimPoint; }
+    // Something is between the muzzle and the aim point (a wall the barrel is against): the shot would strike it.
+    // BlockedPoint is where. GatherShotLines marks it (a red ring where the crosshair's shot really lands).
+    bool MuzzleBlocked() const { return m_Blocked; }
+    const glm::vec3& BlockedPoint() const { return m_BlockedPoint; }
+    bool ShowBlockedCue = true;
+    // The check itself: a collider on the line from `muzzle` to `aimPoint` short of it (by more than 10 cm, so the
+    // aim point's own surface doesn't count). False without physics.
+    static bool BlockedShot(const glm::vec3& muzzle, const glm::vec3& aimPoint, glm::vec3& at);
 
     // The FOV multiplier with the sights up (1 at the hip).
     float FovScale() const;
     float AimWeight() const { return m_Aim; }
+    const MovementLayer& MoveLayer() const { return m_Move; }
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
@@ -92,6 +135,8 @@ public:
     void ClearHold() { m_Holding = false; }
     // Tests: pulls the trigger on the next Update (as a press).
     void ScriptTrigger() { m_ScriptFire = true; }
+    // Tests and the shot harnesses: added to the next step's input (each flag OR'd), then cleared.
+    WeaponInput ScriptInput;
     // The world muzzle of the FP gun as last posed.
     const glm::mat4& MuzzleWorld() const { return m_MuzzleWorld; }
 
@@ -102,9 +147,11 @@ private:
     };
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
+    void PoseMovement(); // m_MovePose from m_Move (after its Step)
     glm::mat4 RigWorld(const glm::mat4& camera, float aimWeight) const;
     void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
     void FireShots(int count, const Frame& f);
+    glm::mat4 ShotMuzzle() const; // the third-person body's muzzle when there is one, else this gun's
     void LogEvent(const WeaponEventRecord& e) const;
 
     WeaponDefinition m_Def;
@@ -119,6 +166,9 @@ private:
     std::shared_ptr<Model> m_Arms, m_Weapon;
     std::map<std::string, ActionClips> m_Actions;
     WeaponClipBinding m_IdleClip, m_AimClip;
+    WeaponClipBinding m_MoveClips[5]; // per MovementLayer::Clip (None stays empty)
+    MovementLayer m_Move;
+    std::vector<LocalTRS> m_MovePose, m_MoveFrom; // the movement layer's pose shown, and the one it fades from
     std::vector<LocalTRS> m_ArmsBind, m_WeaponBind, m_ArmsPose, m_WeaponPose, m_AdsPose, m_Scratch;
     glm::vec3 m_HipAnchor{0.0f};     // the anchor bone in the idle clip's first frame (a fallback; arms model space)
     glm::mat4 m_SightRef{1.0f};      // the sight socket in the aim clip's first frame (arms model space)
@@ -136,6 +186,11 @@ private:
     std::string m_HoldAction;
     float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
 
+    bool m_Stepped = false; // Step ran and Present has not yet
+    bool m_WantAim = false; // this step asked for the sights (Step decides, Present poses)
+    glm::vec3 m_AimPoint{0.0f};
+    bool m_Blocked = false;
+    glm::vec3 m_BlockedPoint{0.0f}, m_BlockedMuzzle{0.0f};
     glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f};
     std::vector<WeaponShot> m_Shots;
 };

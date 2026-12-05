@@ -280,6 +280,14 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             }
             r.Num(*spare, "grabDistance", v.SpareMagazineGrabDistance, p + "spareMagazine.", false);
         }
+        if (const json* mv = r.Obj(*fp, "movement", p, false)) {
+            const std::string mp = p + "movement.";
+            r.Str(*mv, "walk", v.Move.WalkClip, mp, false);
+            r.Str(*mv, "sprintIn", v.Move.SprintInClip, mp, false);
+            r.Str(*mv, "sprint", v.Move.SprintClip, mp, false);
+            r.Str(*mv, "sprintOut", v.Move.SprintOutClip, mp, false);
+            r.Num(*mv, "blendTime", v.Move.BlendTime, mp, false);
+        }
     }
     if (const json* actions = r.Obj(root, "actions", "", true)) {
         for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
@@ -303,6 +311,11 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Str(*tp, "body", act.ThirdPerson.Body, p + "thirdPerson.", false);
                 r.Num(*tp, "clipLength", act.ThirdPerson.Timing.Length, p + "thirdPerson.", false);
                 r.Events(*tp, "clipEvents", act.ThirdPerson.Timing.Events, p + "thirdPerson.");
+                if (const json* c = r.Obj(*tp, "crouch", p + "thirdPerson.", false)) {
+                    r.Str(*c, "body", act.ThirdPerson.CrouchBody, p + "thirdPerson.crouch.", true);
+                    r.Num(*c, "clipLength", act.ThirdPerson.CrouchTiming.Length, p + "thirdPerson.crouch.", false);
+                    r.Events(*c, "clipEvents", act.ThirdPerson.CrouchTiming.Events, p + "thirdPerson.crouch.");
+                }
             }
             d.Actions.push_back(std::move(act));
         }
@@ -356,6 +369,7 @@ bool WeaponDefinition::Validate(std::string& error) const {
     if (!(Fire.Range > 0.0f)) return fail("fire.range: must be above 0");
     if (FirstPerson.IdleClip.empty()) return fail("firstPerson.idleClip: empty");
     if (!(FirstPerson.AimBlendTime >= 0.0f)) return fail("firstPerson.aimBlendTime: must not be negative");
+    if (!(FirstPerson.Move.BlendTime >= 0.0f)) return fail("firstPerson.movement.blendTime: must not be negative");
     if (!(FirstPerson.AimFovScale > 0.1f && FirstPerson.AimFovScale <= 1.0f))
         return fail("firstPerson.aimFovScale: must be in (0.1, 1]");
     for (const WeaponAction& a : Actions) {
@@ -368,8 +382,8 @@ bool WeaponDefinition::Validate(std::string& error) const {
                 return fail(p + ".events." + e.Name + ": " + std::to_string(e.Time) + " s is outside the action (0 .. " +
                             std::to_string(a.Duration) + " s)");
         }
-        for (const WeaponClipTiming* t : {&a.FirstPerson.Timing, &a.ThirdPerson.Timing}) {
-            const std::string side = t == &a.FirstPerson.Timing ? ".firstPerson" : ".thirdPerson";
+        for (const WeaponClipTiming* t : {&a.FirstPerson.Timing, &a.ThirdPerson.Timing, &a.ThirdPerson.CrouchTiming}) {
+            const std::string side = t == &a.FirstPerson.Timing ? ".firstPerson" : t == &a.ThirdPerson.Timing ? ".thirdPerson" : ".thirdPerson.crouch";
             if (t->Length < 0.0f) return fail(p + side + ".clipLength: must not be negative");
             if (t->Events.empty()) continue;
             if (!(t->Length > 0.0f)) return fail(p + side + ".clipLength: needed with clipEvents");
@@ -450,6 +464,18 @@ std::string WeaponDefinition::ToJsonString() const {
     if (!v.SpareMagazineBones.empty())
         fp["spareMagazine"] = oj{{"bones", v.SpareMagazineBones}, {"grabDistance", v.SpareMagazineGrabDistance}};
     fp["recoilKickDegrees"] = v.RecoilKickDegrees;
+    {
+        const WeaponFirstPersonView::Movement& m = v.Move;
+        oj mv;
+        if (!m.WalkClip.empty()) mv["walk"] = m.WalkClip;
+        if (!m.SprintInClip.empty()) mv["sprintIn"] = m.SprintInClip;
+        if (!m.SprintClip.empty()) mv["sprint"] = m.SprintClip;
+        if (!m.SprintOutClip.empty()) mv["sprintOut"] = m.SprintOutClip;
+        if (!mv.empty()) {
+            mv["blendTime"] = m.BlendTime;
+            fp["movement"] = mv;
+        }
+    }
     j["firstPerson"] = fp;
     oj actions = oj::object();
     for (const WeaponAction& a : Actions) {
@@ -462,11 +488,20 @@ std::string WeaponDefinition::ToJsonString() const {
         if (a.FirstPerson.Timing.Length > 0.0f) f["clipLength"] = a.FirstPerson.Timing.Length;
         if (!a.FirstPerson.Timing.Events.empty()) f["clipEvents"] = OEvents(a.FirstPerson.Timing.Events);
         o["firstPerson"] = f;
-        oj t;
-        t["body"] = a.ThirdPerson.Body;
-        if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
-        if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
-        o["thirdPerson"] = t;
+        if (!a.ThirdPerson.Body.empty()) {
+            oj t;
+            t["body"] = a.ThirdPerson.Body;
+            if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
+            if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
+            if (!a.ThirdPerson.CrouchBody.empty()) {
+                oj c;
+                c["body"] = a.ThirdPerson.CrouchBody;
+                if (a.ThirdPerson.CrouchTiming.Length > 0.0f) c["clipLength"] = a.ThirdPerson.CrouchTiming.Length;
+                if (!a.ThirdPerson.CrouchTiming.Events.empty()) c["clipEvents"] = OEvents(a.ThirdPerson.CrouchTiming.Events);
+                t["crouch"] = c;
+            }
+            o["thirdPerson"] = t;
+        }
         actions[a.Id] = o;
     }
     j["actions"] = actions;
