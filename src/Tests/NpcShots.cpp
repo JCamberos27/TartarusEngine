@@ -182,9 +182,10 @@ void NpcShots::Build() {
     static const ShotPlan plans[] = {{"shot_idle_front", "Idler", 0.0f, 4.0f, false}, {"shot_idle_left", "Idler", -90.0f, 4.0f, false},
                                      {"shot_idle_back", "Idler", 180.0f, 4.0f, false}, {"shot_idle_right", "Idler", 90.0f, 4.0f, false},
                                      {"shot_walk_side", "Crosser", -90.0f, 5.0f, true}, {"shot_walk_front", "Crosser", 0.0f, 6.0f, true},
-                                     {"shot_jog_back", "Patrol", 180.0f, 5.0f, true}};
+                                     {"shot_walk_back", "Patrol", 180.0f, 5.0f, true}};
     for (const ShotPlan& sp : plans) {
-        seg(sp.Name, 300, true, [sp](Ctx& c, int f) {
+        // A walker is shot once it walks (the patrol's walk leg starts late in its segment): longer, so its react is seen out.
+        seg(sp.Name, sp.Moving ? 420 : 300, true, [sp](Ctx& c, int f) {
             NoInput(c.P);
             Agent* a = Get(c.N, sp.Npc);
             if (!a) return;
