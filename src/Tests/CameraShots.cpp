@@ -13,7 +13,8 @@
 namespace {
 const char* const kNames[] = {"fp",          "tp_right",   "tp_left",         "tp_aim",
                               "dolly_mid",   "tp_wall",    "weapon_fp_idle",  "weapon_fp_tac_reload_mag_out",
-                              "weapon_fp_empty_reload", "weapon_fp_ads", "weapon_tp_shot", "weapon_fp_wall"};
+                              "weapon_fp_empty_reload", "weapon_fp_ads", "weapon_tp_shot", "weapon_fp_wall",
+                              "weapon_fp_walk", "weapon_fp_sprint"};
 
 // Mid-way between two of an action's events (its timeline seconds); 0 when the action or an event is missing.
 float Between(const FirstPersonWeapon& w, const char* action, const char* a, const char* b) {
@@ -59,6 +60,14 @@ void CameraShots::BeforeFrame(Player& p, FirstPersonWeapon* w) {
                 }
                 Pose(p, false, 1.0f, false);
                 w->Hold("", 0.0f, 0.0f);
+                break;
+            case 12:
+            case 13:
+                // Moving forward in first person: walking (Walk held), then jogging (the sprint clips).
+                w->ClearHold();
+                Pose(p, false, 1.0f, false);
+                p.ScriptMove = glm::vec2(0.0f, 1.0f);
+                p.ScriptWalk = m_Step == 12;
                 break;
         }
     }
@@ -127,8 +136,16 @@ void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& cap
         }
         if (m_Step >= kFirstWeaponStep && w) {
             const WeaponAmmo& ammo = w->Controller().Ammo();
+            const FirstPersonWeapon::MovementLayer& mv = w->MoveLayer();
             std::cout << "[CameraShots]   weapon: aim=" << w->AimWeight() << " fovScale=" << w->FovScale()
-                      << " ammo=" << ammo.Total() << " shots=" << w->Shots().size() << std::endl;
+                      << " ammo=" << ammo.Total() << " shots=" << w->Shots().size() << " move clip=" << (int)mv.Current
+                      << " t=" << mv.Time << " weight=" << mv.Weight << std::endl;
+            const FirstPersonWeapon::MovementLayer::Clip want =
+                m_Step == 12 ? FirstPersonWeapon::MovementLayer::Clip::Walk : FirstPersonWeapon::MovementLayer::Clip::Sprint;
+            if ((m_Step == 12 || m_Step == 13) && mv.Has(want) && (mv.Current != want || mv.Weight < 0.99f)) {
+                Log::Error(std::string("[CameraShots] ") + kNames[m_Step] + ": the arms are not on the movement clip");
+                ++m_Failures;
+            }
             if (m_Step == 10 && w->Shots().empty()) {
                 Log::Error("[CameraShots] weapon_tp_shot: the scripted trigger fired no shot");
                 ++m_Failures;
@@ -142,6 +159,7 @@ void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& cap
         if (Done()) {
             p.ScriptedMove = false;
             p.ScriptAim = false;
+            p.ScriptWalk = false;
             if (w) w->ClearHold();
         }
     }
