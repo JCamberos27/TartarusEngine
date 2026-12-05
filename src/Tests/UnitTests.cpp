@@ -105,6 +105,7 @@ int RunUnitTests(const char* filter) {
     RegisterGizmoIconTests(tests); // UnitTests_GizmoIcons.cpp
     RegisterAssetLibraryTests(tests); // UnitTests_AssetLibrary.cpp
     RegisterSkinningTests(tests); // UnitTests_Skinning.cpp
+    RegisterAnimRuntimeTests(tests); // UnitTests_AnimRuntime.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
     {

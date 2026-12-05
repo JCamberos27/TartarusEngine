@@ -39,6 +39,7 @@ extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsign
 #include "Framebuffer.h"
 #include "GLRetire.h" // the render targets test (PlayMode.inl)
 #include "Core/Env.h"
+#include "AnimCharacter.h" // the AnimRuntime suite
 
 #include <GLFW/glfw3.h>
 #include "PngWrite.h"
@@ -1004,6 +1005,7 @@ int LogCount(const std::string& fragment) {
 #include "EditorSmoke/HotReload.inl"
 #include "EditorSmoke/Settings.inl"
 #include "EditorSmoke/Skinning.inl"
+#include "EditorSmoke/AnimRuntime.inl"
 
 void RegisterTests() {
     // ------------------------------------------------------------------ 1. Selection history
@@ -1156,6 +1158,7 @@ void RegisterTests() {
     RegisterSettingsTests();
     RegisterScenesTests();
     RegisterSkinningEditorTests();
+    RegisterAnimRuntimeEditorTests();
 }
 } // namespace
 
