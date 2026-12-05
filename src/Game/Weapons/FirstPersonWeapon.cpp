@@ -490,9 +490,9 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     m_Controller.Update(dt, input);
     for (const WeaponEventRecord& e : m_Controller.Events()) LogEvent(e);
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
-    const bool wantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
+    m_WantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
     const float rate = v.AimBlendTime > 0.0f ? dt / v.AimBlendTime : 1.0f;
-    m_Aim = std::clamp(m_Aim + (wantAim ? rate : -rate), 0.0f, 1.0f);
+    m_Aim = std::clamp(m_Aim + (m_WantAim ? rate : -rate), 0.0f, 1.0f);
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
     m_Kick *= std::exp(-12.0f * dt);
 
@@ -528,7 +528,7 @@ void FirstPersonWeapon::Present(World& world, const Frame& f) {
     if (m_Holding) {
         m_Move.Weight = 0.0f;
     } else {
-        const bool free = action.empty() && !wantAim && !(aim > 0.0f) && !m_Controller.Holstered();
+        const bool free = action.empty() && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
         m_Move.Step(f.Move, free, dt);
         PoseMovement();
     }

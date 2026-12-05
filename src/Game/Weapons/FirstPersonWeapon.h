@@ -187,6 +187,7 @@ private:
     float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
 
     bool m_Stepped = false; // Step ran and Present has not yet
+    bool m_WantAim = false; // this step asked for the sights (Step decides, Present poses)
     glm::vec3 m_AimPoint{0.0f};
     bool m_Blocked = false;
     glm::vec3 m_BlockedPoint{0.0f}, m_BlockedMuzzle{0.0f};
