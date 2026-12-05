@@ -324,7 +324,95 @@ void TestShotgunThirdPersonData() {
 
 } // namespace
 
+// The graph's pose through the 870's actions, frame by frame: the right hand (the gun rides it) never jumps. A jump is a
+// one-frame step over 2 cm and 4x the steps either side (the soak's rule).
+void TestShotgunGraphContinuity() {
+    const ShotgunRig* r = nullptr;
+    if (RigAbsent(r)) return;
+    AnimGraphInstance g;
+    CHECK(g.Bind(r->Graph, r->Skel, r->Lib, nullptr));
+    const int handR = r->Skel.Find("hand_r");
+    Pose out;
+    std::vector<glm::mat4> m;
+    AnimParams p;
+    p.Grounded = true;
+    p.WeaponClass = AnimHash("shotgun");
+    std::vector<glm::vec3> path;
+    std::vector<std::string> what;
+    auto step = [&](float dt, const char* label) {
+        g.Update(dt, p, out);
+        LocalToModel(r->Skel, out, m);
+        path.push_back(glm::vec3(m[(size_t)handR][3]));
+        char w[160];
+        std::snprintf(w, sizeof(w), "%s action %s t=%.3f fire t=%.3f", label, AnimActionName(p.Action), p.ActionTime, p.FireTime);
+        what.push_back(w);
+    };
+    auto run = [&](AnimAction a, float seconds, const char* label) {
+        p.Action = a;
+        p.ActionTime = 0.0f;
+        for (int i = 0; i < (int)(seconds * 60.0f); ++i) {
+            step(1.0f / 60.0f, label);
+            p.ActionTime += 1.0f / 60.0f;
+            if (p.Fire != AnimFire::None) p.FireTime += 1.0f / 60.0f;
+        }
+    };
+    auto idle = [&](float seconds, const char* label) { run(AnimAction::None, seconds, label); };
+    idle(1.0f, "hold");
+    for (AnimStance stance : {AnimStance::Relaxed, AnimStance::Aim}) {
+        p.Stance = stance;
+        idle(0.5f, "stance");
+        p.Fire = AnimFire::Single;
+        p.FireTime = 0.0f;
+        idle(0.05f, "fire");
+        run(AnimAction::Pump, 0.317f, "pump");
+        p.Fire = AnimFire::None;
+        idle(0.6f, "after pump");
+    }
+    // Hip fire as the game plays it: the shot puts him in the aim stance (the ready hold) for 1 s, the fire clip runs
+    // under the pump, and at 1 s the recoil and the stance end on the same frame.
+    for (int variant = 0; variant < 4; ++variant) {
+        p.Stance = AnimStance::Relaxed;
+        p.Fire = AnimFire::None;
+        idle(0.6f, "relaxed");
+        p.Stance = AnimStance::Aim;
+        p.Fire = AnimFire::Single;
+        p.FireTime = 0.0f;
+        run(AnimAction::None, 0.7f, "hip shot");
+        run(AnimAction::Pump, 0.3f, "hip pump");
+        if (variant & 1) p.Fire = AnimFire::None;
+        if (variant & 2) p.Stance = AnimStance::Relaxed;
+        run(AnimAction::None, 0.6f, variant == 0 ? "hip end: neither" : variant == 1 ? "hip end: recoil" : variant == 2 ? "hip end: stance" : "hip end: both");
+        p.Fire = AnimFire::None;
+    }
+    p.Stance = AnimStance::Relaxed;
+    run(AnimAction::ReloadStart, 0.5f, "reload start");
+    run(AnimAction::ReloadLoop, 1.167f, "reload loop");
+    run(AnimAction::ReloadEnd, 0.8f, "reload end");
+    idle(0.6f, "after reload");
+    run(AnimAction::Holster, 0.6f, "holster");
+    p.WeaponClass = 0;
+    idle(0.5f, "holstered");
+    p.WeaponClass = AnimHash("shotgun");
+    run(AnimAction::Draw, 1.0f, "draw");
+    idle(0.6f, "after draw");
+    int jumps = 0;
+    float worst = 0.0f;
+    for (size_t i = 2; i + 1 < path.size(); ++i) {
+        const float before = glm::length(path[i - 1] - path[i - 2]), d = glm::length(path[i] - path[i - 1]),
+                    after = glm::length(path[i + 1] - path[i]);
+        worst = std::max(worst, d);
+        if (d > 0.02f && d > 4.0f * std::max(before, after)) {
+            ++jumps;
+            std::printf("[UnitTest]   hand_r jumps %.1f cm (before %.1f, after %.1f) at %s\n", d * 100.0f, before * 100.0f,
+                        after * 100.0f, what[i].c_str());
+        }
+    }
+    std::printf("[UnitTest]   870 graph: %zu frames, worst hand step %.1f cm, %d jump(s)\n", path.size(), worst * 100.0f, jumps);
+    CHECK(jumps == 0);
+}
+
 void RegisterShotgunTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Shotgun: 870 graph pose has no one-frame jumps through fire, pump, reload, holster, draw", TestShotgunGraphContinuity);
     tests.emplace_back("Shotgun: model-space override keeps the layer's orientation over a turned parent", TestMeshSpaceOverride);
     tests.emplace_back("Shotgun: armed graph's 870 hold, aim, per-round reload parts, pump and recoil states", TestShotgunGraphStates);
     tests.emplace_back("Shotgun: 870 third-person data = the clips (right-hand carry, pump grip, shell, holster)", TestShotgunThirdPersonData);

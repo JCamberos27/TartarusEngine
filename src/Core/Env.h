@@ -26,6 +26,7 @@
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
     X(CameraShots, "TARTARUS_CAMERA_SHOTS", Str, "--smoke-test: Play each scene, capture the player camera's views as PNGs here") \
     X(WeaponSoak, "TARTARUS_WEAPON_SOAK", Str, "--smoke-test: Play each scene with random moves and gun presses, report pops of the first-person gun (and capture them) here") \
+    X(WeaponSoakFrames, "TARTARUS_WEAPON_SOAK_FRAMES", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: capture every frame in this range (\"first-last\") to look at a pop") \
     X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
     X(RifleShots, "TARTARUS_RIFLE_SHOTS", Str, "--smoke-test: as TARTARUS_LOCO_SHOTS, the body armed: rifle stances, fire, reloads, draw / holster") \

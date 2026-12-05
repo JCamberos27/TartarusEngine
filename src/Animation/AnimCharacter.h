@@ -76,6 +76,7 @@ private:
     bool m_HaveFeet = false;
     std::vector<int> m_Spine;            // spine_01.. upward: the aim correction's chain
     glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
     float m_AimDegrees = 0.0f;
     Pose m_Pose;
     Pose m_GraphPose;

@@ -256,6 +256,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     const float facing = glm::radians(player.FacingYaw);
     const glm::vec3 bodyAt = player.Feet - glm::vec3(std::cos(facing), 0.0f, std::sin(facing)) * m_SetBack;
     const glm::mat4 toWorld = BodyToWorld(bodyAt, player.FacingYaw);
+    m_ToWorld = toWorld;
     PlayerGround ground;
     glm::vec3 terrainOrigin(0.0f);
     const std::shared_ptr<const TerrainGrid> grid = TerrainSystem::Find(world, terrainOrigin);

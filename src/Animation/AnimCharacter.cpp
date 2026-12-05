@@ -57,7 +57,7 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
     const int hand = RightArm.End;
     const float w = std::clamp(in.AimWeight, 0.0f, 1.0f);
     if (!in.AimCorrect || w <= 0.0f || m_Spine.empty() || hand < 0 || in.AimBone < 0 || in.AimBone >= m_Skel->Count()) {
-        m_AimTurn = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        m_AimTurn = m_AimFull = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
         return;
     }
     if (!in.AimHold) {
@@ -80,8 +80,18 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
             IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, q);
             m_AimTurn = glm::normalize(q * m_AimTurn);
         }
+        // The same turn at full weight (its angle / w about the same axis), for a hold to re-weight.
+        const glm::quat t = m_AimTurn.w < 0.0f ? -m_AimTurn : m_AimTurn;
+        const float angle = 2.0f * std::acos(std::clamp(t.w, -1.0f, 1.0f));
+        const glm::vec3 axis(t.x, t.y, t.z);
+        m_AimFull = angle > 1e-6f && glm::length(axis) > 1e-9f
+                        ? glm::angleAxis(std::min(angle / w, most), glm::normalize(axis))
+                        : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
     } else {
-        IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, m_AimTurn); // as applied (already weighted)
+        // Held through a recoil (its kick stays): the turn as last solved, at this frame's weight, so a weight that
+        // eases (the hands leaving the gun) eases the turn rather than dropping it on the frame it reaches 0.
+        m_AimTurn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), m_AimFull, w);
+        IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, m_AimTurn);
     }
     m_AimDegrees = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(m_AimTurn.w), 0.0f, 1.0f)));
     if (Graph.CarryCount() > 0) Graph.ApplyCarries(m_Pose, m_Globals); // the gun back onto the hand the spine moved

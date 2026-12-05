@@ -4,9 +4,11 @@
 #include "Env.h"
 #include "Log.h"
 #include "Player.h"
+#include "PlayerBody.h"
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 
 void WeaponSoak::Reset() {
@@ -16,6 +18,12 @@ void WeaponSoak::Reset() {
     m_Seed ^= (unsigned)Env::Int(Env::Var::WeaponSoakSeed, 0) * 2654435761u;
     if (m_Seed == 0) m_Seed = 1;
     std::cout << "[WeaponSoak] seed " << Env::Int(Env::Var::WeaponSoakSeed, 0) << std::endl;
+    const std::string range = Env::Str(Env::Var::WeaponSoakFrames, "");
+    m_FilmFirst = m_FilmLast = -1;
+    if (const size_t dash = range.find('-'); dash != std::string::npos && dash > 0) {
+        m_FilmFirst = std::atoi(range.substr(0, dash).c_str());
+        m_FilmLast = std::atoi(range.substr(dash + 1).c_str());
+    }
 }
 
 unsigned WeaponSoak::Rand() {
@@ -64,67 +72,100 @@ void WeaponSoak::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     }
 }
 
-void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& capture) {
+// One watched point: judge the previous step now that the one after it is known.
+void WeaponSoak::Track::Feed(const glm::vec3& at, const std::string& what, int frame, const char* name, const std::string& dir,
+                             const Capture& capture, int& captures) {
+    if (Have) {
+        const float step = glm::length(at - Prev);
+        if (Quiet <= 0 && StepPrevPrev >= 0.0f) {
+            ++Judged;
+            Worst = std::max(Worst, StepPrev);
+            if (StepPrev > kPopMetres && StepPrev > kPopRatio * std::max(StepPrevPrev, step)) {
+                ++Pops;
+                char line[400];
+                std::snprintf(line, sizeof(line), "[WeaponSoak] %s pop at frame %d: %.3f m (before %.3f, after %.3f); %s", name,
+                              frame - 1, StepPrev, StepPrevPrev, step, PrevWhat.c_str());
+                std::cout << line << std::endl;
+                if (captures < kMaxCaptures && capture)
+                    capture(dir, std::string("soak_") + name + "_pop_" + std::to_string(captures++));
+            }
+        }
+        if (Quiet > 0) --Quiet;
+        StepPrevPrev = StepPrev;
+        StepPrev = step;
+    } else {
+        StepPrevPrev = -1.0f;
+        StepPrev = 0.0f;
+    }
+    Prev = at;
+    PrevWhat = what;
+    Have = true;
+}
+
+void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* body, const Capture& capture) {
     if (!Enabled() || Done()) return;
     const int frame = m_Frame++;
     if (w && w->Spawned()) m_Shots += w->Controller().ShotsThisStep();
     if (Done()) {
         p.ScriptedMove = false;
         p.ScriptAim = p.ScriptWalk = p.ScriptCrouch = false;
-        char line[256];
+        char line[320];
         std::snprintf(line, sizeof(line),
-                      "[WeaponSoak] %d frames, %d judged: %d pop(s), worst step %.3f m; %d shots, %d view swaps, %d switch presses",
-                      kFrames, m_Judged, m_Pops, m_WorstStep, m_Shots, m_Swaps, m_Switches);
+                      "[WeaponSoak] %d frames, %d judged: %d pop(s), worst step %.3f m; third person %d judged: %d pop(s), "
+                      "worst step %.3f m; %d shots, %d view swaps, %d switch presses",
+                      kFrames, m_Fp.Judged, m_Fp.Pops, m_Fp.Worst, m_Tp.Judged, m_Tp.Pops, m_Tp.Worst, m_Shots, m_Swaps,
+                      m_Switches);
         std::cout << line << std::endl;
         return;
     }
+    if (frame >= m_FilmFirst && frame <= m_FilmLast && capture) capture(m_Dir, "soak_frame_" + std::to_string(frame));
     if (!w || !w->Spawned()) return;
     const bool fp = p.ShowFirstPersonRig();
     if (p.ScriptToggleView) ++m_Swaps;
     const bool newGun = w != m_LastGun;
     m_LastGun = w;
-    // A hidden rig (holstered, or the frame it hides) can't pop on screen: not judged.
-    if (!fp || p.ScriptToggleView || newGun || !w->Visible()) {
-        m_Have = false;
-        m_Quiet = 3;
-        return;
-    }
-    const glm::mat4 view = p.Cam.ViewMatrix();
-    const glm::vec3 muzzle = glm::vec3(view * w->MuzzleWorld()[3]);
-    if (!std::isfinite(muzzle.x) || !std::isfinite(muzzle.y) || !std::isfinite(muzzle.z)) {
-        Log::Error("[WeaponSoak] frame " + std::to_string(frame) + ": the gun's muzzle is not finite");
-        m_Have = false;
-        return;
-    }
-    if (w->Controller().ShotsThisStep() > 0) m_Quiet = 3;
     const WeaponActionTimeline& tl = w->Controller().Timeline();
     char what[160];
     std::snprintf(what, sizeof(what), "action '%s' t=%.3f aim=%.2f move clip=%d w=%.2f%s%s",
                   tl.Playing() ? tl.Action()->Id.c_str() : "", tl.Time(), w->AimWeight(), (int)w->MoveLayer().Current,
                   w->MoveLayer().Weight, w->Controller().Holstered() ? " holstered" : "", w->Visible() ? "" : " hidden");
-    if (m_Have) {
-        const float step = glm::length(muzzle - m_Prev);
-        // Judge the previous step now that the one after it is known.
-        if (m_Quiet <= 0 && m_StepPrevPrev >= 0.0f) {
-            ++m_Judged;
-            m_WorstStep = std::max(m_WorstStep, m_StepPrev);
-            if (m_StepPrev > kPopMetres && m_StepPrev > kPopRatio * std::max(m_StepPrevPrev, step)) {
-                ++m_Pops;
-                char line[400];
-                std::snprintf(line, sizeof(line), "[WeaponSoak] pop at frame %d: %.3f m (before %.3f, after %.3f); %s",
-                              frame - 1, m_StepPrev, m_StepPrevPrev, step, m_PrevWhat.c_str());
-                std::cout << line << std::endl;
-                if (m_Captures < kMaxCaptures && capture) capture(m_Dir, "soak_pop_" + std::to_string(m_Captures++));
-            }
-        }
-        if (m_Quiet > 0) --m_Quiet;
-        m_StepPrevPrev = m_StepPrev;
-        m_StepPrev = step;
+    const glm::mat4 view = p.Cam.ViewMatrix();
+    const bool shot = w->Controller().ShotsThisStep() > 0;
+
+    // First person: the gun's muzzle in the camera's frame. A hidden rig (holstered, or the frame it hides) can't pop
+    // on screen: not judged.
+    if (!fp || p.ScriptToggleView || newGun || !w->Visible()) {
+        m_Fp.Have = false;
+        m_Fp.Quiet = 3;
     } else {
-        m_StepPrevPrev = -1.0f;
-        m_StepPrev = 0.0f;
+        const glm::vec3 muzzle = glm::vec3(view * w->MuzzleWorld()[3]);
+        if (!std::isfinite(muzzle.x) || !std::isfinite(muzzle.y) || !std::isfinite(muzzle.z)) {
+            Log::Error("[WeaponSoak] frame " + std::to_string(frame) + ": the gun's muzzle is not finite");
+            m_Fp.Have = false;
+        } else {
+            if (shot) m_Fp.Quiet = 3;
+            m_Fp.Feed(muzzle, what, frame, "first-person", m_Dir, capture, m_Captures);
+        }
     }
-    m_Prev = muzzle;
-    m_PrevWhat = what;
-    m_Have = true;
+
+    // Third person: the body's gun (in hand or on the back) in the body's own frame, not the camera's:
+    // the third-person camera moves on its own (the boom pulled in by a tree, the aim dolly).
+    const ThirdPersonWeapon* tp = body && body->Active() ? &body->Gun() : nullptr;
+    glm::mat4 tpMuzzle(1.0f);
+    if (fp || p.ScriptToggleView || newGun || !tp || !tp->Spawned() || !tp->MuzzleWorld(tpMuzzle)) {
+        m_Tp.Have = false;
+        m_Tp.Quiet = 3;
+    } else {
+        const glm::vec3 gun = glm::vec3(glm::inverse(body->ModelToWorld()) * tp->GunWorld()[3]);
+        if (!std::isfinite(gun.x) || !std::isfinite(gun.y) || !std::isfinite(gun.z)) {
+            Log::Error("[WeaponSoak] frame " + std::to_string(frame) + ": the body's gun is not finite");
+            m_Tp.Have = false;
+        } else {
+            if (shot) m_Tp.Quiet = 3;
+            char tpWhat[260];
+            std::snprintf(tpWhat, sizeof(tpWhat), "%s; body clip %s t=%.3f%s", what, tp->ActionClip.empty() ? "-" : tp->ActionClip.c_str(),
+                          tp->ActionClipTime, tp->InHand() ? " in hand" : " on the back");
+            m_Tp.Feed(gun, tpWhat, frame, "third-person", m_Dir, capture, m_Captures);
+        }
+    }
 }

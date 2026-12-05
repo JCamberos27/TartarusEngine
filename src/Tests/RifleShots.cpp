@@ -385,9 +385,11 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     }
     const Anim::AnimParams a = body ? body->LastParams() : Anim::AnimParams{};
     const glm::vec2 drift = g && ch ? g->GripDriftMm(ch->GraphPose()) : glm::vec2(-1.0f);
+    // The gun in the body's frame (its jumps are the gun's, not the camera's or the walk's).
+    const glm::vec3 gunInBody = g && body ? glm::vec3(glm::inverse(body->ModelToWorld()) * g->GunWorld()[3]) : glm::vec3(0.0f);
     char line[1024];
     std::snprintf(line, sizeof(line),
-                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f",
+                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f",
                   m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), layer(1).c_str(), layer(2).c_str(), layer(3).c_str(),
                   g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
                   std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
@@ -395,6 +397,6 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   g ? g->LeftHandWeight : 0.0f, g ? (int)g->LeftOnMagazine : 0, g ? (int)(g->MagazineOnHand || g->ShellOnHand) : 0, g ? (int)g->InHand() : 0,
                   g ? (int)g->Drawn() : 0, (int)p.HideThirdPersonHeadFromCamera(), (int)blocked, ammo, tlAction.c_str(), tlTime,
                   events.empty() ? "-" : events.c_str(), body ? body->LastSlide(0) : -1.0f, body ? body->LastSlide(1) : -1.0f,
-                  (int)p.Crouched, ch ? ch->AimCorrectionDegrees() : 0.0f, drift.x, drift.y);
+                  (int)p.Crouched, ch ? ch->AimCorrectionDegrees() : 0.0f, drift.x, drift.y, gunInBody.x, gunInBody.y, gunInBody.z);
     m_RifleLog.push_back(line);
 }

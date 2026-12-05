@@ -393,7 +393,7 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
                 std::ofstream rifle(std::filesystem::u8path(m_Dir + "/rifle_frames.csv"));
                 rifle << "step,segment,frame,state,action_state,aim_state,recoil_state,action_clip,clip_time,speed,facing,cam_yaw,"
                          "cam_pitch,aim_stance,aim_yaw,aim_pitch,aim_err,grip_r_mm,grip_l_mm,left_w,on_mag,part_on_hand,in_hand,"
-                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm\n";
+                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm,gun_x,gun_y,gun_z\n";
                 for (const std::string& l : m_RifleLog) rifle << l << "\n";
             }
             std::cout << "[LocoShots] done: " << m_VideoFrames << " video frames" << std::endl;

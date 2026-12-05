@@ -18,6 +18,7 @@
 
 class FirstPersonWeapon;
 class Player;
+class PlayerBody;
 
 class WeaponSoak {
 public:
@@ -32,8 +33,8 @@ public:
     bool Done() const { return m_Frame >= kFrames; }
     void Reset();
     void BeforeFrame(Player& player, FirstPersonWeapon* weapon);
-    void AfterFrame(Player& player, FirstPersonWeapon* weapon, const Capture& capture);
-    int Pops() const { return m_Pops; }
+    void AfterFrame(Player& player, FirstPersonWeapon* weapon, const PlayerBody* body, const Capture& capture);
+    int Pops() const { return m_Fp.Pops + m_Tp.Pops; }
     std::function<void(int slot)> SelectWeapon; // keys 1 / 2 (unset: no switches)
 
 private:
@@ -43,15 +44,22 @@ private:
     std::string m_Dir;
     unsigned m_Seed = 0x2545F491u; // TARTARUS_WEAPON_SOAK_SEED mixes in (Reset)
     int m_Frame = 0;
+    int m_FilmFirst = -1, m_FilmLast = -1; // TARTARUS_WEAPON_SOAK_FRAMES: frames captured whole
     // The script's state.
     float m_MoveLeft = 0.0f, m_AimLeft = 0.0f, m_HoldFireLeft = 0.0f;
-    // The watch: the last two steps and what the gun was doing then.
-    bool m_Have = false;
-    glm::vec3 m_Prev{0.0f};
-    float m_StepPrev = 0.0f, m_StepPrevPrev = 0.0f;
-    int m_Quiet = 0; // frames left not judged (a shot, a view swap)
-    std::string m_PrevWhat;
-    int m_Pops = 0, m_Captures = 0, m_Shots = 0, m_Swaps = 0, m_Judged = 0, m_Switches = 0;
+    // The watch, per view: the last two steps and what the gun was doing then.
+    struct Track {
+        bool Have = false;
+        glm::vec3 Prev{0.0f};
+        float StepPrev = 0.0f, StepPrevPrev = 0.0f;
+        int Quiet = 0; // frames left not judged (a shot, a view swap)
+        std::string PrevWhat;
+        int Pops = 0, Judged = 0;
+        float Worst = 0.0f;
+        void Feed(const glm::vec3& at, const std::string& what, int frame, const char* name, const std::string& dir,
+                  const Capture& capture, int& captures);
+    };
+    Track m_Fp, m_Tp; // first person: the rig's muzzle; third person: the body's gun
+    int m_Captures = 0, m_Shots = 0, m_Swaps = 0, m_Switches = 0;
     const FirstPersonWeapon* m_LastGun = nullptr; // the gun in hand last frame (a switch changes it)
-    float m_WorstStep = 0.0f;
 };

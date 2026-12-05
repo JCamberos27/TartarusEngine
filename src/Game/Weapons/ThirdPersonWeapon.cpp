@@ -446,15 +446,18 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
 
     // The aim correction: the spine turns the bore the rest of the way onto the aim point (the aim offset's poses get it
     // close; their grid's gaps and the clips' own sway leave a few degrees). Off through an action (the clip moves the
-    // gun), held through a recoil (its kick stays), eased in and out.
+    // gun), held through a recoil (its kick stays), eased in and out. Through the hold it can only ease out: the turn is
+    // not solved then, and a weight grown under it would land all at once when the hold ends (a hip shot's ready hold
+    // starts at 0: the gun snapped 13 degrees onto the target 1 s after the shot).
     const float aimTarget = (m_Aiming && m_InHand) ? 1.0f - std::clamp(in.ActionLayerWeight, 0.0f, 1.0f) : 0.0f;
-    m_AimCorrectWeight += std::clamp(aimTarget - m_AimCorrectWeight, -dt / kAimCorrectSeconds, dt / kAimCorrectSeconds);
+    const bool hold = p.Fire != Anim::AnimFire::None;
+    m_AimCorrectWeight += std::clamp(aimTarget - m_AimCorrectWeight, -dt / kAimCorrectSeconds, hold ? 0.0f : dt / kAimCorrectSeconds);
     f.AimCorrect = m_AimCorrectWeight > 0.0f;
     f.AimBone = m_IkHandGun;
     f.AimMuzzleOffset = m_MuzzleOnBone;
     f.AimTarget = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(in.AimPoint, 1.0f));
     f.AimWeight = Smooth01(m_AimCorrectWeight) * Smooth01(m_HandBlend);
-    f.AimHold = p.Fire != Anim::AnimFire::None;
+    f.AimHold = hold;
 }
 
 glm::mat4 ThirdPersonWeapon::GunRootInBody(const std::vector<glm::mat4>& globals, bool inHand) const {

@@ -70,6 +70,8 @@ public:
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
     const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
     bool AimStance() const { return m_AimStance; }
+    // The body's model -> world as last posed (where its root was put this frame).
+    const glm::mat4& ModelToWorld() const { return m_ToWorld; }
     // The gun's muzzle in the world (where the shot leaves from in both views). False without a gun.
     bool MuzzleWorld(glm::mat4& out) const { return m_Active && Gun().MuzzleWorld(out); }
     bool Active() const { return m_Active; }
@@ -137,6 +139,7 @@ private:
     Anim::LocomotionGaits m_Gaits, m_RifleGaits, m_AimGaits;
     ThirdPersonWeapon m_Guns[kGunSlots];
     int m_Hand = 0;
+    glm::mat4 m_ToWorld{1.0f};
     ThirdPersonWeapon& HandGun() { return m_Guns[m_Hand]; }
     int m_ActionLayer = -1;
     bool m_AimStance = false;
