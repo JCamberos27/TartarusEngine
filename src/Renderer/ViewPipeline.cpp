@@ -57,6 +57,20 @@ void DrawDebugLines(const ViewPipelineInputs& in, const World& world, const glm:
     in.gatherDebugLines(world, shapes, only, s_DebugLineVerts);
     in.debugLines->Draw(proj * view, s_DebugLineVerts.data(), s_DebugLineVerts.size());
 }
+// The skeletons of the models whose Show Skeleton is on (Model::SetShowSkeleton): bones yellow, to their parent.
+void DrawSkeletonLines(const ViewPipelineInputs& in, const World& world, const glm::mat4& view, const glm::mat4& proj) {
+    if (!in.debugLines) return;
+    static std::vector<std::pair<glm::vec3, glm::vec3>> segments;
+    static std::vector<float> verts;
+    segments.clear();
+    verts.clear();
+    for (auto [e, r] : world.Registry.view<const RenderableComponent>(entt::exclude<InactiveTag>).each())
+        if (r.ModelRef && r.ModelRef->ShowSkeleton()) r.ModelRef->SkeletonLines(world.GetCachedWorldTransform(e), segments);
+    const glm::vec3 c(1.0f, 0.85f, 0.2f);
+    for (const auto& [a, b] : segments)
+        verts.insert(verts.end(), {a.x, a.y, a.z, c.r, c.g, c.b, 1.0f, b.x, b.y, b.z, c.r, c.g, c.b, 1.0f});
+    if (!verts.empty()) in.debugLines->Draw(proj * view, verts.data(), verts.size());
+}
 // #162 - the scene's post settings for the final tonemap pass.
 PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float bloomIntensity) {
     PostSettings p;
@@ -359,6 +373,14 @@ void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
                            EditorSettings::Get().CollidersSelectedOnly ? &inSelection : nullptr);
             glDepthMask(GL_TRUE);
         }
+    }
+    // Skeleton overlay (Mesh Renderer > Skeleton > Show Skeleton): drawn through the body, no depth test.
+    if (Model::SkeletonOverlays() > 0 && !editor.OverlaysHidden() && !editor.CleanShots()) {
+        PROFILE_SCOPE("Skeleton Overlay");
+        overlayDrawn = true;
+        glDisable(GL_DEPTH_TEST);
+        DrawSkeletonLines(in, world, sceneViewMat, sceneProjMat);
+        glEnable(GL_DEPTH_TEST);
     }
 
     // Resolve again now that the collider overlay is drawn, so the Scene tab

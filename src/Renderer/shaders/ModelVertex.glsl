@@ -21,6 +21,7 @@ layout(std430, binding = 28) readonly buffer InstanceRemapBlock { int uInstanceR
 uniform mat4 uView;
 uniform mat4 uProj;
 #include "FoliageWind.glsl"
+#include "Skin.glsl"
 
 out vec3 vWorldPos;
 out vec3 vNormal;
@@ -30,10 +31,19 @@ flat out uint vSlot;
 out vec2 vUV;
 out mat3 vTBN;
 out vec4 vColor;
+out float vHidden; // the share of the vertex on camera-hidden bones (Skin.glsl); ModelFragment discards past half
 void main() {
     vec4 localPos = vec4(aPos, 1.0);
     vec3 localNormal = aNormal;
     vec3 localTangent = aTangent;
+    vHidden = 0.0;
+    if (uUseSkinning != 0) {
+        mat4 skin = SkinMatrix();
+        localPos = skin * localPos;
+        localNormal = mat3(skin) * localNormal;
+        localTangent = mat3(skin) * localTangent;
+        vHidden = SkinHiddenWeight();
+    }
 
     mat4 model = uModel;
     mat3 normalMat = mat3(uNormalMatrix); // inverse-transpose of uModel, computed once on the CPU (#104)

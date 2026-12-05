@@ -3157,6 +3157,17 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 }
             }
 
+            // A skinned model's rig: what was imported, and its skeleton drawn over the views (a debug view, not saved).
+            if (renderable->ModelRef->IsSkinned()) {
+                Model& model = *renderable->ModelRef;
+                EditorUIPrimitives::SectionHeader("Skeleton");
+                PropertyLabel("Rig", "The imported skeleton: bones that skin vertices, the whole node tree, and the file's clips.");
+                ImGui::TextDisabled("%d bones, %d nodes, %d clips", model.BoneCount(), model.NodeCount(), model.AnimationCount());
+                PropertyLabel("Show Skeleton", "Draws this object's skeleton over the views, each bone to its parent, as posed now.");
+                bool show = model.ShowSkeleton();
+                if (EditorUIPrimitives::Checkbox("##ShowSkeleton", &show)) model.SetShowSkeleton(show);
+            }
+
             EndComponentSection();
         }
         if (removed) {

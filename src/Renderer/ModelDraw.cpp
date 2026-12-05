@@ -82,6 +82,9 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.clothInterior = shader.Loc("uClothInterior");
     L.model = shader.Loc("uModel");
     L.normalMatrix = shader.Loc("uNormalMatrix");
+    L.useSkinning = shader.Loc("uUseSkinning");
+    L.hideBoneMask = shader.Loc("uHideBoneMask");
+    if (L.hideBoneMask < 0) L.hideBoneMask = shader.Loc("uHideBoneMask[0]");
     return L;
 }
 
@@ -294,6 +297,7 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
 void Model::Draw(Shader& shader, const std::vector<std::shared_ptr<MaterialAsset>>& slots) {
     SetWindFrame(shader);
     const MaterialLocs& locs = CachedMaterialLocs(shader);
+    BindSkinning(shader);
     for (int i = 0; i < (int)m_D->Meshes.size(); ++i) {
         bool hasSlot = i < (int)slots.size() && slots[i];
         const Material& mat = hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat;
@@ -423,6 +427,7 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
             locs = &CachedMaterialLocs(*prog);
             prog->SetMat4(locs->model, xform);
             prog->SetMat4(locs->normalMatrix, nrm);
+            BindSkinning(*prog);
             if (onProgramBound) onProgramBound(*prog); // per-draw uniforms, e.g. probes (#108)
             lastProg = prog;
         }
@@ -447,6 +452,7 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
 void Model::DrawDepthOnly(Shader& shader, const std::vector<std::shared_ptr<MaterialAsset>>& slots, int instances) {
     SetWindFrame(shader);
     const MaterialLocs& locs = CachedMaterialLocs(shader);
+    BindSkinning(shader);
     ShaderStateScope stateScope; // #104 — a Cull Off (double-sided) shader casts from both sides
     for (int i = 0; i < (int)m_D->Meshes.size(); ++i) {
         bool hasSlot = i < (int)slots.size() && slots[i];
@@ -508,6 +514,7 @@ bool Model::DepthMeshState(int i, const std::vector<std::shared_ptr<MaterialAsse
 void Model::BindDepthMesh(Shader& shader, int i, const std::vector<std::shared_ptr<MaterialAsset>>& slots) {
     SetWindFrame(shader);
     const MaterialLocs& locs = CachedMaterialLocs(shader);
+    BindSkinning(shader);
     const bool hasSlot = i < (int)slots.size() && slots[i];
     const Material& mat = hasSlot ? slots[i]->Mat : m_D->Meshes[i]->Mat;
     const bool clip = mat.AlphaClip || (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::AlphaTest);
@@ -556,6 +563,7 @@ bool Model::DrawMeshIndirect(Shader& fallback, int i, const std::vector<std::sha
     if (Shader* p = selectProgram(hasSlot ? slots[i].get() : nullptr)) prog = p;
     prog->Bind();
     const MaterialLocs& locs = CachedMaterialLocs(*prog);
+    BindSkinning(*prog); // arena meshes are static: uUseSkinning 0
     if (onProgramBound) onProgramBound(*prog);
     prog->SetFloat(locs.opacity, 1.0f);
     if (mat.Foliage) SetWindFrame(*prog);

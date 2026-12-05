@@ -2,6 +2,7 @@
 struct TerrainGrid; // Model::CreateTerrain
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@ struct TerrainGrid; // Model::CreateTerrain
 #include "../Core/CoreApi.h"
 #include "ModelCache.h"
 #include "Material.h"
+#include "Animation.h"
 
 // The matrix that carries normals for the model matrix m: the inverse-transpose of its 3x3 part.
 inline glm::mat3 NormalMatrix(const glm::mat4& m) { return glm::transpose(glm::inverse(glm::mat3(m))); }
@@ -43,6 +45,9 @@ struct ModelImportSettings {
     float GlobalScale = 1.0f;
     bool ImportNormals = true;   // generate smooth normals + tangent space if the file lacks them
     bool OptimizeGraph = true;   // aiProcess_JoinIdenticalVertices + OptimizeMeshes
+    // Off: the file's bones are ignored and skinned meshes import as static copies of their bind pose.
+    bool ImportSkeleton = true;
+    bool ImportAnimations = true; // the file's clips (SampleLocalPose); off keeps only the skeleton
     // The share of each mesh's triangles kept (meshoptimizer's simplifier, at import), 1 = as authored: a scanned
     // statue, a film-grade prop or a character head can carry far more triangles than any camera distance in a level
     // needs, and pays for them in every pass that draws it (the view, the depth pre-pass, every shadow map).
@@ -79,12 +84,21 @@ struct ModelImportSettings {
     std::vector<NodeMove> MoveNodes;
     // Meshes sharing a material become one mesh (transforms baked in), so a kit of many parts draws once per
     // material instead of once per part.
+    // Skinned meshes are never merged.
     bool MergeByMaterial = false;
+    // Skinned meshes skip their own node's transform: for an export whose skin already binds the vertices where
+    // the mesh node would move them again.
+    bool SkinIgnoresMeshNode = false;
+    // Bones pose in the frame the vertices were baked in, root node included (an Unreal FBX's -90 X RootNode wrapper,
+    // RootNode -> <mesh> -> root). Off, bones pose in the root-less frame, so a limb turned on a rooted export moves
+    // about the wrong axis. Identical for a file whose root node is the identity.
+    bool RootNodeInModelSpace = true;
     MaterialMode MaterialImportMode = MaterialMode::ImportEmbedded;
 };
 
-// An imported 3D asset (FBX/glTF/OBJ via Assimp): one or more static meshes and a PBR material per mesh as read from
-// the source file. Bones and animation clips in the file are ignored (meshes import at their bind pose).
+// An imported 3D asset (FBX/glTF/OBJ via Assimp): one or more meshes and a PBR material per mesh as read from the source
+// file. A file with bones imports skinned (ModelImportSettings::ImportSkeleton): its node tree, inverse bind matrices
+// and clips, and a pose per placed instance that whatever animates it sets (SetLocalPose); no playback state lives here.
 class Model {
 public:
     explicit Model(const std::string& path);
@@ -278,6 +292,75 @@ public:
                           float& outT, glm::vec3* outNormal = nullptr, float minT = 1e-4f,
                           int* outMeshIndex = nullptr) const; // the mesh (= material slot) hit
 
+    // --- Skeleton and pose (skinned models) -----------------------------------------------------------------------
+    // Nodes are the file's node tree flattened parents first (NodeParent(i) < i); bones are the nodes vertices are
+    // bound to, each with a palette slot (its bone id). A pose is one LocalTRS per node. Every placed instance
+    // (CreateInstance) has its own pose; a static model has none and pays nothing for this.
+    bool IsSkinned() const { return m_D->BoneCount > 0; }
+    int BoneCount() const { return m_D->BoneCount; }
+    int NodeCount() const { return (int)m_D->Nodes.size(); }
+    int NodeIndex(const std::string& name) const; // -1 when absent (the first node of a repeated name)
+    const std::string& NodeName(int node) const { return m_D->Nodes[node].Name; }
+    int NodeParent(int node) const { return m_D->Nodes[node].Parent; }
+    int NodeBoneId(int node) const { return m_D->Nodes[node].BoneId; } // -1: no vertex is bound to it
+    int BoneId(const std::string& name) const;                          // -1 when no bone has that name
+    int BoneNode(int boneId) const;                                     // the node of a bone id, -1 when out of range
+    // A bone's inverse bind matrix: model space at bind -> the bone's space.
+    glm::mat4 InverseBindMatrix(int boneId) const;
+    // The authored (bind) pose.
+    void BindLocalPose(std::vector<LocalTRS>& out) const;
+    // The file's clips (ImportSettings().ImportAnimations).
+    int AnimationCount() const { return (int)m_D->Animations.size(); }
+    const std::string& AnimationName(int clip) const { return m_D->Animations[clip].Name; }
+    float AnimationLength(int clip) const; // seconds
+    int FindAnimation(const std::string& name) const; // -1 when no clip has that name
+    // Clip `clip` sampled at `seconds` into a pose (nodes the clip doesn't animate keep their bind pose). False (and
+    // `out` the bind pose) for a bad clip index.
+    bool SampleLocalPose(int clip, float seconds, AnimationWrapMode wrap, std::vector<LocalTRS>& out) const;
+    // Sets this instance's pose (NodeCount() entries, else ignored); the palette and bounds follow on first use.
+    void SetLocalPose(const std::vector<LocalTRS>& pose);
+    // One node's local transform, the rest of the pose kept.
+    bool SetNodeLocal(int node, const LocalTRS& local);
+    void ResetPose(); // back to the bind pose
+    // This instance's pose (the bind pose until one is set).
+    const std::vector<LocalTRS>& LocalPose() const;
+    // A node's transform in model space (the frame the vertices are in) under this instance's pose: a socket. The
+    // world transform of something attached to bone `node` is entityWorld * this. False for a bad index.
+    bool NodeModelTransform(int node, glm::mat4& out) const;
+    bool NodeTransform(const std::string& name, glm::mat4& out) const; // the same by node name
+    // The skinning palette under this instance's pose, one matrix per bone id (BoneCount() entries): model space at
+    // bind -> model space posed. Empty for a static model.
+    const std::vector<glm::mat4>& SkinPalette() const;
+    // Bumped whenever this instance's pose changes (0 for a static model): caches keyed on the pose compare it.
+    std::uint64_t PoseVersion() const;
+    // The model-space box of this instance's posed vertices (each bone's bind-pose box moved by its palette matrix, so
+    // it never cuts a vertex off). A static model's: BoundsMin / BoundsMax.
+    void PosedBounds(glm::vec3& outMin, glm::vec3& outMax) const;
+    // Vertices weighted mostly to these bones are hidden from the camera passes (the view, the depth pre-pass, the
+    // selection outline) but still cast shadows: a first-person body's head. `withDescendants`: each node's whole
+    // subtree (the face bones under the head). Names that match no node are ignored; empty shows everything.
+    void SetCameraHiddenBones(const std::vector<std::string>& nodes, bool withDescendants = true);
+    void SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants = true);
+    bool HasCameraHiddenBones() const;
+    // The skeleton under this instance's pose as world-space segments, each bone to its parent (the root's frame
+    // nodes left out), for the editor's skeleton overlay (DebugLineGather).
+    void SkeletonLines(const glm::mat4& world, std::vector<std::pair<glm::vec3, glm::vec3>>& out) const;
+    // Editor: draw this instance's skeleton over the views (Mesh Renderer > Skeleton > Show Skeleton). Not saved.
+    void SetShowSkeleton(bool on);
+    bool ShowSkeleton() const { return m_ShowSkeleton; }
+    static int SkeletonOverlays(); // instances with ShowSkeleton on: the overlay pass runs while any is
+    // Once per rendered frame, before any pass draws: this frame's palettes go to a new slice of the bone ring.
+    static void BeginRenderFrame();
+    // While one is alive, model draws are shadow-map draws: the camera-hidden bones still cast.
+    struct ShadowCasterScope {
+        ShadowCasterScope();
+        ~ShadowCasterScope();
+        ShadowCasterScope(const ShadowCasterScope&) = delete;
+        ShadowCasterScope& operator=(const ShadowCasterScope&) = delete;
+        bool Prev;
+    };
+    static bool DrawingShadowCasters();
+
 private:
     Model() = default; // used only by CreatePrimitive; file-based loading always goes through the path constructor
 
@@ -289,11 +372,56 @@ private:
         std::map<std::string, std::shared_ptr<Texture>> TextureCache;
         glm::vec3 BoundsMin{1e30f}, BoundsMax{-1e30f};
         ModelImportSettings Settings;
+        // The skeleton (empty for a static model). Nodes parents first; each bone's offset sits on its node.
+        int BoneCount = 0;
+        std::vector<AnimNode> Nodes;
+        std::unordered_map<std::string, int> NodeLookup; // name -> first node of that name
+        std::unordered_map<std::string, int> BoneLookup; // bone name -> bone id
+        std::vector<int> BoneNodes;                      // bone id -> node
+        glm::mat4 GlobalInverseTransform{1.0f};          // applied after the node globals (identity when rebased)
+        std::vector<glm::mat4> BindPalette;              // the palette at the bind pose
+        // PosedBounds: per bone id, the box of the bind-pose vertices it has any weight on, and the box of vertices
+        // bound to no bone.
+        std::vector<glm::vec3> BoneBoxMin, BoneBoxMax;
+        glm::vec3 UnweightedMin{1e30f}, UnweightedMax{-1e30f};
+        std::vector<AnimationClip> Animations;
     };
     std::shared_ptr<SharedData> m_D = std::make_shared<SharedData>();
 
     std::string m_Path;
 
+    // A skinned instance's pose, made on first use (a static model never has one: a forest's ~150k cost a pointer).
+    struct PoseState {
+        const void* Skeleton = nullptr;       // the SharedData it was made for (a reimport makes a new skeleton)
+        std::uint64_t Stamp = 0;              // ... and its ImportStamp
+        std::vector<LocalTRS> Local;          // per node
+        std::vector<glm::mat4> Globals;       // per node, model space (GlobalInverseTransform applied)
+        std::vector<glm::mat4> Palette;       // per bone id
+        bool Dirty = false;                   // Globals / Palette are behind Local
+        bool Posed = false;                   // Local differs from the bind pose (else the bind palette is used)
+        std::uint64_t Version = 1;
+        std::uint64_t BoundsVersion = 0;      // the box below is for this Version (0 = none yet)
+        glm::vec3 BoundsMin{0.0f}, BoundsMax{0.0f};
+        std::uint32_t HideMask[MAX_BONES / 32] = {}; // camera-hidden bone ids (Skin.glsl uHideBoneMask)
+        bool AnyHidden = false;
+        // Where this frame's palette sits in the bone ring, and for which pose.
+        std::uint64_t UploadEpoch = 0, UploadVersion = 0;
+        std::ptrdiff_t UploadOffset = 0;
+    };
+    mutable std::unique_ptr<PoseState> m_Pose;
+    PoseState& Pose() const; // made (or rebuilt after a reimport changed the skeleton) as needed
+    void ResolvePose() const; // the node globals, palette for the current local pose
+    // Node globals (model space) and the palette for a pose: `local` one LocalTRS per node, or null for the nodes'
+    // own bind transforms.
+    static void EvaluatePose(const SharedData& d, const LocalTRS* local, std::vector<glm::mat4>& globals,
+                             std::vector<glm::mat4>& palette);
+    // Binds this instance's palette (bone ring) and its skinning uniforms on `shader` (uUseSkinning 0 for a static
+    // model: the programs are shared).
+    void BindSkinning(Shader& shader) const;
+    // Every skinned mesh's bind-pose positions, bone boxes and the bounds, from the bind palette.
+    void FinishSkinnedMeshes();
+
+    bool m_ShowSkeleton = false;   // SetShowSkeleton
     bool m_DeferGpu = false;       // ImportDeferred: build meshes/textures without GL
     bool m_GpuPending = false;     // ImportDeferred's result, until FinishGpuUploadStep
     static TARTARUS_CORE_API std::atomic<std::uint64_t> s_ImportStamps;
@@ -311,6 +439,8 @@ private:
         std::vector<ModelCache::MaterialSource> Materials; // the file's materials, as ExtractMaterial reads them
         const aiScene* Scene = nullptr;               // the Assimp scene (null when built from the model cache)
         ModelCache::Cooked* Cook = nullptr;           // collects what the import makes, for the model cache (or null)
+        std::unordered_map<std::string, glm::mat4> NodeGlobals; // the file's node globals by name (skinned imports)
+        std::vector<glm::mat4> BoneOffsets;           // bone id -> inverse bind matrix, as ExtractBoneWeights reads them
     };
     ImportScratch* m_Import = nullptr;
 
@@ -318,12 +448,18 @@ private:
     bool ImportFromFile(const ModelImportSettings& settings);
     void ProcessNode(aiNode* node, const aiScene* scene, const glm::mat4& parentTransform);
     // Null when the mesh went into a MergeBucket instead (FlushMergeBuckets makes it later).
-    std::unique_ptr<ModelMesh> ProcessMesh(aiMesh* mesh, const glm::mat4& nodeTransform);
+    std::unique_ptr<ModelMesh> ProcessMesh(aiMesh* mesh, const glm::mat4& nodeTransform, const aiNode* node);
+    // A skinned mesh's bone ids and weights (the largest MAX_BONE_INFLUENCE, renormalized); new bones get ids.
+    void ExtractBoneWeights(std::vector<SkinInfluence>& skin, const aiMesh* mesh, const glm::mat4& offsetFix);
+    void CollectNodeGlobals(const aiNode* node, const glm::mat4& parentTransform);
+    void ReadHierarchy(const aiNode* node, int parent);
+    void ReadAnimations(const aiScene* scene);
+    void IndexSkeleton(); // NodeLookup / BoneLookup / BoneNodes from Nodes
     void FlushMergeBuckets();
     // A new ModelMesh from an import's vertices (deferred or uploaded now), its material assigned; recorded for the
     // model cache when the import is being cooked.
     std::unique_ptr<ModelMesh> MakeImportedMesh(std::vector<ModelVertex>&& vertices, const std::vector<unsigned int>& indices,
-                                                unsigned int materialIndex, bool vertexColors);
+                                                std::vector<SkinInfluence>&& skin, unsigned int materialIndex, bool vertexColors);
     // The mesh's material as the import settings ask (the file's, synthetic or none), keeping the file's name.
     void AssignImportedMaterial(ModelMesh& mesh, unsigned int materialIndex, bool vertexColors);
     // What ExtractMaterial needs from one of the scene's materials.

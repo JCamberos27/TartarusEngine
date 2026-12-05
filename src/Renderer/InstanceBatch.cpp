@@ -341,7 +341,8 @@ const InstanceGroups& GroupCasters(const std::vector<DepthCaster>& casters, bool
         casters.size(),
         [&](std::uint32_t i) -> std::uint64_t {
             const DepthCaster& c = casters[i];
-            if (!instancing) return kNoBatch;
+            // Skinned models pose per entity (each its own palette): never one draw for several copies.
+            if (!instancing || c.Ref->IsSkinned()) return kNoBatch;
             std::uint64_t seed = (std::uint64_t)(std::uintptr_t)c.Ref->ImportId() * 0x9E3779B97F4A7C15ull;
             seed ^= (std::uint64_t)c.TwoSided | ((std::uint64_t)c.LayerFirst << 8) | ((std::uint64_t)c.Layers << 16);
             return HashSlots(*c.Slots, seed);

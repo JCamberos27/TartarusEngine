@@ -107,7 +107,8 @@ namespace {
 // What GatherVisible needs of each renderable, read from the registry once per frame instead of once per view and
 // per shadow light (each read is a sparse-set lookup, and with a few thousand props they were a fifth of the CPU
 // frame). Good while the world's transform cache stamp and its renderables stay the same: tags, transforms and
-// static bounds only change between frames. LodCulledTag (set per view) is still read live.
+// static bounds only change between frames. LodCulledTag (set per view) and posed bounds (a skinned model) are still
+// read live.
 struct Candidate {
     entt::entity Entity;
     RenderableComponent* Renderable;
@@ -211,8 +212,7 @@ std::uint64_t FlagSignature(World& world) {
 }
 
 void FillBounds(VisibleRenderable& v, const RenderableComponent& r) {
-    v.LocalMin = r.ModelRef->BoundsMin();
-    v.LocalMax = r.ModelRef->BoundsMax();
+    r.ModelRef->PosedBounds(v.LocalMin, v.LocalMax); // a static model's: its import bounds
     v.Bounded = v.LocalMin.x <= v.LocalMax.x && v.LocalMin.y <= v.LocalMax.y && v.LocalMin.z <= v.LocalMax.z;
     if (v.Bounded) {
         const AABB wb = AABB{v.LocalMin, v.LocalMax}.Transformed(v.Xform);
@@ -229,10 +229,11 @@ CandidateCache& CandidateStore() {
 }
 
 // What a candidate's Flags are read from (read only: safe across the cores).
-std::uint16_t CandidateFlagsOf(const entt::registry& reg, entt::entity entity, const RenderableComponent&) {
+std::uint16_t CandidateFlagsOf(const entt::registry& reg, entt::entity entity, const RenderableComponent& r) {
     std::uint16_t f = 0;
     if (reg.all_of<InactiveTag>(entity)) f |= kCandInactive;
     if (reg.all_of<HiddenInSceneTag>(entity)) f |= kCandHiddenInScene;
+    if (r.ModelRef && r.ModelRef->IsSkinned()) f |= kCandPosed;
     return f;
 }
 int CandidateLayerOf(const entt::registry& reg, entt::entity entity) {
@@ -315,6 +316,7 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
         chunkFix.resize(chunks);
         chunkChanged.resize(chunks);
     }
+    constexpr std::uint16_t kOwnCell = kCandPosed; // never in a static cell: its bounds move with its pose
     const auto scan = [&](size_t ch) {
         std::vector<std::uint32_t>& gone = chunkGone[ch];
         std::vector<std::uint32_t>& fix = chunkFix[ch];
@@ -334,6 +336,7 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
             }
             const std::uint16_t flags = CandidateFlagsOf(reg, e, *r);
             const bool modelChanged = r->ModelRef.get() != c.ModelAtBuild;
+            const bool ownCell = (flags & kOwnCell) && !(c.Flags & kOwnCell);
             const int layer = CandidateLayerOf(reg, e);
             if (modelChanged || flags != c.Flags || layer != c.Layer) changed.push_back((std::uint32_t)i);
             c.Renderable = c.V.Renderable = r;
@@ -343,7 +346,7 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
                 c.ModelAtBuild = r->ModelRef.get();
                 FillBounds(c.V, *r);
             }
-            if (modelChanged) fix.push_back((std::uint32_t)i);
+            if (modelChanged || ownCell) fix.push_back((std::uint32_t)i);
             ++live;
         }
         chunkLive[ch] = live;
@@ -370,7 +373,7 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
             const Candidate& c = cache.List[i];
             CandidateCell& cell = cache.Cells[c.Cell];
             if (cell.Always) continue;
-            if (!c.V.Bounded) {
+            if (!c.V.Bounded || (c.Flags & kOwnCell)) {
                 cell.Always = true;
             } else {
                 cell.Min = glm::min(cell.Min, c.V.WorldMin);
@@ -447,7 +450,7 @@ const CandidateCache& Candidates(World& world) {
         return std::all_of(chunkSame.begin(), chunkSame.end(), [](std::uint8_t v) { return v != 0; });
     };
     // One rebuild on from the last build, nothing entered or left the transform cache and no flag or model changed:
-    // patch the moved ones.
+    // patch the moved ones (and everything posed reads its bounds live anyway).
     const bool afterOneRebuild = cache.Owner == &world && cache.Stamp != 0 && cache.Stamp == world.PreviousTransformCacheStamp();
     if (sameSet && afterOneRebuild && cache.Flags == flags && !world.TransformCacheMembershipChanged() && sameModels()) {
         PatchMovedCandidates(world, cache);
@@ -506,7 +509,7 @@ const CandidateCache& Candidates(World& world) {
     for (size_t i = 0; i < built.size(); ++i) {
         const Candidate& c = built[i];
         std::uint64_t cell = 0;
-        if (c.V.Bounded) {
+        if (c.V.Bounded && !(c.Flags & kCandPosed)) {
             const glm::vec3 centre = (c.V.WorldMin + c.V.WorldMax) * 0.5f;
             auto axis = [&](float v) {
                 const float k = std::floor(v / kCellSize) + 524288.0f; // 2^19: the world centred in 20 bits
@@ -631,6 +634,12 @@ void TakeSceneSlotChanges(World& world, SceneSlotChanges& out) {
     out.Full = rebuilt || cache.DirtySlots.size() * 2 > now.List.size();
     if (!out.Full) {
         out.Slots = cache.DirtySlots;
+        // Posed models read their bounds live (GatherVisible): sent every call. They're the Always cells' few.
+        for (const CandidateCell& cell : now.Cells) {
+            if (!cell.Always) continue;
+            for (std::uint32_t i = cell.First, end = cell.First + cell.Count; i < end; ++i)
+                if ((now.List[i].Flags & kCandPosed) && (i >= cache.DirtyMark.size() || !cache.DirtyMark[i])) out.Slots.push_back(i);
+        }
     }
     for (std::uint32_t i : cache.DirtySlots) cache.DirtyMark[i] = 0;
     cache.DirtySlots.clear();
@@ -648,7 +657,7 @@ bool ReadSceneSlot(std::uint32_t slot, SceneSlot& out) {
     out.Renderable = c.Renderable;
     if (c.Renderable) out.Flags |= LiveSlotBits(*c.Renderable); // read live, as GatherVisible's consider() does
     VisibleRenderable v = c.V;
-    if (c.Renderable && c.Renderable->ModelRef && c.Renderable->ModelRef.get() != c.ModelAtBuild)
+    if (c.Renderable && c.Renderable->ModelRef && ((c.Flags & kCandPosed) || c.Renderable->ModelRef.get() != c.ModelAtBuild))
         FillBounds(v, *c.Renderable); // as GatherVisible reads it
     out.Xform = v.Xform;
     out.Normal = v.Normal;
@@ -724,8 +733,8 @@ inline const VisibleRenderable* ConsiderCandidate(World& world, const CandidateC
                         : r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) return nullptr;
     if (q.SkipTransparent && !r.Materials.empty() && r.Materials[0] &&
         r.Materials[0]->RenderQueue == MaterialAsset::Queue::Transparent) return nullptr;
-    // A swapped model brings its own bounds: read those live.
-    const bool live = r.ModelRef.get() != c.ModelAtBuild;
+    // A skinned model's bounds move with its pose, and a swapped model brings its own: read those live.
+    const bool live = (c.Flags & kCandPosed) || r.ModelRef.get() != c.ModelAtBuild;
     if (live) { liveV = c.V; FillBounds(liveV, r); }
     const VisibleRenderable& v = live ? liveV : c.V; // tested in place; copied out only when it passes
     if (v.Bounded) {
@@ -751,7 +760,8 @@ void GatherVisible(World& world, const VisibilityQuery& q, std::vector<VisibleRe
         to.push_back(*v);
         to.back().Slot = i;
     };
-    // The cells the query can see. The Always cell (unbounded) stays on this thread; the static cells of a big scene go out in chunks of about kChunk candidates, each
+    // The cells the query can see. The Always cell (posed, unbounded: posed bounds are resolved on the model as they
+    // are read) stays on this thread; the static cells of a big scene go out in chunks of about kChunk candidates, each
     // into its own list, joined in cell order (what one pass over the cells takes).
     static std::vector<std::uint32_t> cells;
     cells.clear();

@@ -32,20 +32,25 @@ void ModelMesh::InitCpu(const std::vector<ModelVertex>& vertices, const std::vec
     OptimizeTriangleOrder(m_LocalIndices, vertices.size());
 }
 
-ModelMesh::ModelMesh(const std::vector<ModelVertex>& vertices, const std::vector<unsigned int>& indices) {
+ModelMesh::ModelMesh(const std::vector<ModelVertex>& vertices, const std::vector<unsigned int>& indices,
+                     std::vector<SkinInfluence> skin) {
     InitCpu(vertices, indices);
+    if (skin.size() == vertices.size()) m_Skin = std::move(skin);
     CreateGpu(vertices);
 }
 
-ModelMesh::ModelMesh(std::vector<ModelVertex>&& vertices, const std::vector<unsigned int>& indices, bool deferUpload) {
+ModelMesh::ModelMesh(std::vector<ModelVertex>&& vertices, const std::vector<unsigned int>& indices, bool deferUpload,
+                     std::vector<SkinInfluence> skin) {
     InitCpu(vertices, indices);
+    if (skin.size() == vertices.size()) m_Skin = std::move(skin);
     if (deferUpload) m_PendingVertices = std::move(vertices);
     else CreateGpu(vertices);
 }
 
 ModelMesh::ModelMesh(const ModelMesh& source, ShareGeometry)
-    : Mat(source.Mat), m_VAO(source.m_VAO), m_VBO(source.m_VBO), m_EBO(source.m_EBO), m_GpuOwner(source.m_GpuOwner), m_Range(source.m_Range),
-      m_IndexCount(source.m_IndexCount), m_LocalPositions(source.m_LocalPositions), m_LocalIndices(source.m_LocalIndices) {}
+    : Mat(source.Mat), m_VAO(source.m_VAO), m_VBO(source.m_VBO), m_EBO(source.m_EBO), m_SkinVBO(source.m_SkinVBO),
+      m_GpuOwner(source.m_GpuOwner), m_Range(source.m_Range), m_IndexCount(source.m_IndexCount),
+      m_LocalPositions(source.m_LocalPositions), m_LocalIndices(source.m_LocalIndices), m_Skin(source.m_Skin) {}
 
 void ModelMesh::FinishUpload() {
     if (m_VAO) return;
@@ -110,6 +115,27 @@ void ConfigureModelVao(unsigned vao, unsigned vbo, unsigned ebo) {
     floatAttrib(7, 4, offsetof(ModelVertex, Color)); // #113
 }
 
+// A skinned mesh's SkinInfluence stream on `vao`'s binding 1: bones 0-3 / weights 0-3 at locations 4 / 5, bones 4-7 /
+// weights 4-7 at 8 / 9 (Skin.glsl). A static mesh's VAO leaves these off, so its draws read the constant defaults.
+static void ConfigureSkinStream(unsigned vao, unsigned skinVbo) {
+    static_assert(MAX_BONE_INFLUENCE == 8, "the skin stream carries two sets of four influences");
+    glVertexArrayVertexBuffer(vao, 1, skinVbo, 0, sizeof(SkinInfluence));
+    auto boneAttrib = [&](GLuint index, std::size_t offset) {
+        glEnableVertexArrayAttrib(vao, index);
+        glVertexArrayAttribIFormat(vao, index, 4, GL_UNSIGNED_SHORT, static_cast<GLuint>(offset));
+        glVertexArrayAttribBinding(vao, index, 1);
+    };
+    auto weightAttrib = [&](GLuint index, std::size_t offset) {
+        glEnableVertexArrayAttrib(vao, index);
+        glVertexArrayAttribFormat(vao, index, 4, GL_FLOAT, GL_FALSE, static_cast<GLuint>(offset));
+        glVertexArrayAttribBinding(vao, index, 1);
+    };
+    boneAttrib(4, offsetof(SkinInfluence, Bones));
+    weightAttrib(5, offsetof(SkinInfluence, Weights));
+    boneAttrib(8, offsetof(SkinInfluence, Bones) + 4 * sizeof(std::uint16_t));
+    weightAttrib(9, offsetof(SkinInfluence, Weights) + 4 * sizeof(float));
+}
+
 void ModelMesh::CreateGpu(const std::vector<ModelVertex>& vertices, const UploadStaging::Region* staged) {
     const std::vector<unsigned int>& indices = m_LocalIndices;
     // glNamedBufferStorage rejects a zero size; a degenerate empty sub-mesh still needs a
@@ -119,8 +145,9 @@ void ModelMesh::CreateGpu(const std::vector<ModelVertex>& vertices, const Upload
     const GLsizeiptr eboBytes = static_cast<GLsizeiptr>(
         (indices.empty() ? 1 : indices.size()) * sizeof(unsigned int));
 
-    // Meshes share the arena's pages (MeshArena.h), so different meshes can go out in one indirect draw.
-    if (!vertices.empty() && !indices.empty() &&
+    // Static meshes share the arena's pages (MeshArena.h), so different meshes can go out in one indirect draw. A skinned
+    // mesh poses per placed copy, never in a multi-draw: it keeps its own buffers and its skin stream.
+    if (m_Skin.empty() && !vertices.empty() && !indices.empty() &&
         MeshArena::Allocate(vertices.data(), (std::uint32_t)vertices.size(), indices.data(), (std::uint32_t)indices.size(), m_Range,
                             staged ? UploadStaging::Buffer() : 0u, staged ? staged->Offset : 0,
                             staged ? staged->Offset + StagedIndexOffset(vertices.size() * sizeof(ModelVertex)) : 0)) {
@@ -149,12 +176,18 @@ void ModelMesh::CreateGpu(const std::vector<ModelVertex>& vertices, const Upload
     }
     glCreateVertexArrays(1, &m_VAO);
     ConfigureModelVao(m_VAO, m_VBO, m_EBO);
+    if (!m_Skin.empty()) {
+        glCreateBuffers(1, &m_SkinVBO);
+        glNamedBufferStorage(m_SkinVBO, (GLsizeiptr)(m_Skin.size() * sizeof(SkinInfluence)), m_Skin.data(), 0);
+        ConfigureSkinStream(m_VAO, m_SkinVBO);
+    }
 
-    struct Ids { unsigned vao, vbo, ebo; };
-    m_GpuOwner = std::shared_ptr<void>(new Ids{m_VAO, m_VBO, m_EBO}, [](void* p) {
+    struct Ids { unsigned vao, vbo, ebo, skin; };
+    m_GpuOwner = std::shared_ptr<void>(new Ids{m_VAO, m_VBO, m_EBO, m_SkinVBO}, [](void* p) {
         Ids* ids = static_cast<Ids*>(p);
         glDeleteBuffers(1, &ids->vbo);
         glDeleteBuffers(1, &ids->ebo);
+        if (ids->skin) glDeleteBuffers(1, &ids->skin);
         glDeleteVertexArrays(1, &ids->vao);
         delete ids;
     });

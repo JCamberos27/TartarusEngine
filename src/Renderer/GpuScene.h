@@ -102,7 +102,8 @@ public:
     const std::vector<Run>& LastRuns() const { return m_Runs; }
 
     // G4-c: what changed for a cached shadow map since the last TakeChangeLog, across every Sync in between. A slot is
-    // logged when its packed transform or bounds changed, with the box it held before and holds now (Bounded false: either had none, so it reaches everything).
+    // logged when its packed transform or bounds changed, or a skinned slot's pose did (posed slots come with every
+    // Sync), with the box it held before and holds now (Bounded false: either had none, so it reaches everything).
     // All: anything may have changed (the first take, a full rebuild, a Sync for another world, or too many to list).
     struct SlotChange {
         std::uint32_t Slot = 0;
@@ -145,10 +146,11 @@ private:
     const World* m_OnceWorld = nullptr; // the last Sync's world and what it saw (UpToDateFor)
     std::uint64_t m_OnceStamp = 0;
     std::size_t m_OnceRenderables = 0;
-    // TakeChangeLog's log: on once asked; the world its slots belong to.
+    // TakeChangeLog's log: on once asked; the world its slots belong to; each skinned slot's pose when last logged.
     bool m_LogOn = false;
     const World* m_LogWorld = nullptr;
     ChangeLog m_Log;
+    std::vector<std::uint64_t> m_Pose; // by slot (0: static)
     // G-MB object state: the mirror (by slot), the slots changed since the last upload, and its GL buffer.
     std::vector<ObjectState> m_StateCpu;
     std::vector<std::uint32_t> m_StateDirty;

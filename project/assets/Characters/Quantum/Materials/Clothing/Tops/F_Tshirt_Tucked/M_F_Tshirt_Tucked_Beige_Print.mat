@@ -1,0 +1,38 @@
+{
+  "factorsScaleMaps": true,
+  "matVersion": 2,
+  "name": "M_F_Tshirt_Tucked_Beige_Print",
+  "properties": {
+    "_AOMap": "assets/Characters/Quantum/Textures/Clothing/Tops/F_Tshirt_Tucked/T_F_Tshirt_Tucked_Bege_Print_OcclusionRoughnessMetallic_D.png",
+    "_AlbedoMap": "assets/Characters/Quantum/Textures/Clothing/Tops/F_Tshirt_Tucked/T_F_Tshirt_Tucked_Bege_Print_BaseColor_D.png",
+    "_BaseColor": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "_DoubleSided": false,
+    "_EmissiveColor": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "_EmissiveMap": "",
+    "_EmissiveStrength": 1.0,
+    "_Metallic": 1.0,
+    "_MetallicMap": "",
+    "_MetallicRoughnessMap": "assets/Characters/Quantum/Textures/Clothing/Tops/F_Tshirt_Tucked/T_F_Tshirt_Tucked_Bege_Print_OcclusionRoughnessMetallic_D.png",
+    "_NormalFlipY": true,
+    "_NormalMap": "assets/Characters/Quantum/Textures/Clothing/Tops/F_Tshirt_Tucked/T_F_Tshirt_Tucked_Bege_Print_Normal_D.png",
+    "_Roughness": 1.0,
+    "_RoughnessMap": "",
+    "_Triplanar": false,
+    "_TriplanarScale": 1.0
+  },
+  "shader": "engine://Standard.shader",
+  "textureGuids": {
+    "_AOMap": "96430043998c2bef",
+    "_AlbedoMap": "078fc4cc5d81583a",
+    "_MetallicRoughnessMap": "96430043998c2bef",
+    "_NormalMap": "85d51542a6732750"
+  }
+}

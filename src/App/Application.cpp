@@ -928,6 +928,7 @@ bool AppSession::Frame() {
     Profiler::BeginFrame();
     Material::NextHashFrame(); // materials may have been edited since the last frame's hashes
     GLStateCache::ResetFrameStats();
+    Model::BeginRenderFrame(); // next slice of the bone-palette ring
 
     // Frame-pacing preferences are live: changing VSync / FPS Limit in Preferences takes
     // effect on the very next frame. SetVSync only touches the driver on an actual change.
