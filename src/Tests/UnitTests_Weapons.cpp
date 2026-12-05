@@ -34,6 +34,13 @@ bool LoadsWith(Edit edit, std::string* error = nullptr) {
     return ok;
 }
 
+// The AK data is in the repo but not in the packaged engine, whose sample ships no weapons: the tests that read it skip there.
+bool AkAbsent() {
+    if (std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(kAkFile)))) return false;
+    UnitTestSupport::Skip("the AK weapon file is not in this project (packaged build)");
+    return true;
+}
+
 bool LoadAk(WeaponDefinition& d) {
     std::string err;
     const bool ok = WeaponDefinition::LoadFile(ProjectPaths::Resolve(kAkFile), d, err);
@@ -44,6 +51,7 @@ bool LoadAk(WeaponDefinition& d) {
 std::vector<WeaponEvent> Ev(std::initializer_list<WeaponEvent> e) { return e; }
 
 void TestAkFile() {
+    if (AkAbsent()) return;
     WeaponDefinition d;
     CHECK(LoadAk(d));
     CHECK(d.Id == "aks74u");
@@ -82,6 +90,7 @@ void TestAkFile() {
 }
 
 void TestValidation() {
+    if (AkAbsent()) return;
     std::string err;
     CHECK(LoadsWith([](nlohmann::json&) {}));
     CHECK(!LoadsWith([](nlohmann::json& j) { j.erase("id"); }, &err) && err.find("id") != std::string::npos);
@@ -190,6 +199,7 @@ void TestTimeline() {
 }
 
 void TestReloadGameplay() {
+    if (AkAbsent()) return;
     WeaponDefinition d;
     if (!LoadAk(d)) {
         CHECK(false);
@@ -261,6 +271,7 @@ void TestReloadGameplay() {
 }
 
 void TestFireRate() {
+    if (AkAbsent()) return;
     WeaponDefinition d;
     if (!LoadAk(d)) {
         CHECK(false);
@@ -359,6 +370,7 @@ void TestClipEventMeasure() {
 // The data file's clip event times against the clips themselves (the method in ClipEventExtraction.h), each within one
 // 60 Hz frame. Skipped when the AK's clips are not on disk (they are not in git).
 void TestAkClipEvents() {
+    if (AkAbsent()) return;
     WeaponDefinition d;
     if (!LoadAk(d)) {
         CHECK(false);
