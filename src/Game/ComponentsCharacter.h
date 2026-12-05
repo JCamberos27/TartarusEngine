@@ -6,6 +6,8 @@
 #include <cmath>
 #include <glm/glm.hpp>
 
+#include "PlayerCamera.h"
+
 // In Play the player spawns at this entity's position (feet) facing its forward (-Z), with these
 // settings. Without one, Play drops a default player in at the editor camera.
 struct FirstPersonControllerComponent {
@@ -42,4 +44,10 @@ struct FirstPersonControllerComponent {
     // the move speed while crouched, as a fraction of Move Speed.
     float CrouchHeight = 0.0f;
     float CrouchSpeed = 0.45f;
+    // The body's facing (Player.h): relaxed, its time constant (s) toward the way the player walks and its fastest turn
+    // (degrees a second).
+    float FacingTurnTime = 0.12f;
+    float FacingTurnRate = 540.0f;
+    // The camera rig: first / third person, the shoulder boom, its collision and the crossover (PlayerCamera.h).
+    PlayerCameraSettings Camera;
 };

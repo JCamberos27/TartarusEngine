@@ -97,6 +97,7 @@ int RunUnitTests(const char* filter) {
     RegisterOpenableTests(tests); // UnitTests_Openable.cpp
     RegisterLightSwitchTests(tests); // UnitTests_LightSwitch.cpp
     RegisterCharacterMoverTests(tests); // UnitTests_CharacterMover.cpp
+    RegisterPlayerCameraTests(tests); // UnitTests_PlayerCamera.cpp
     RegisterEngineTests(tests);
     RegisterGameplayTests(tests);
     RegisterDecalRenderTests(tests); // UnitTests_DecalRender.cpp

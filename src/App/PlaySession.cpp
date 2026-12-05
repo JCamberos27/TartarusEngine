@@ -107,11 +107,20 @@ void PlaySession::Start() {
         m_Player.KillY = fp.KillY;
         m_Player.CrouchHeight = fp.CrouchHeight;
         m_Player.CrouchSpeedMultiplier = fp.CrouchSpeed;
-        m_Player.Cam.Fov = fp.VerticalFov();
+        m_Player.BaseFov = fp.VerticalFov();
+        m_Player.Cam.Fov = m_Player.BaseFov;
+        m_Player.FacingTurnTime = fp.FacingTurnTime;
+        m_Player.FacingTurnRate = fp.FacingTurnRate;
+        m_Player.View.Config = fp.Camera;
+        m_Player.View.SetThirdPerson(fp.Camera.ThirdPersonAllowed && fp.Camera.StartInThirdPerson);
+        m_Player.View.Snap();
         const glm::mat4 spawn = m_World.ComposeWorldTransform(ctrl);
         m_Player.RespawnFeet = glm::vec3(spawn[3]);
-        m_Player.Cam.Position = m_Player.RespawnFeet + glm::vec3(0.0f, m_Player.EyeHeight, 0.0f);
+        m_Player.Feet = m_Player.RespawnFeet;
+        m_Player.Pivot = m_Player.RespawnFeet + glm::vec3(0.0f, m_Player.EyeHeight, 0.0f);
+        m_Player.Cam.Position = m_Player.Pivot;
         YawPitchFromWorld(spawn, m_Player.Cam.Yaw, m_Player.Cam.Pitch);
+        m_Player.FacingYaw = WrapDegrees(m_Player.Cam.Yaw);
     } else {
         m_Player.Cam.Position = m_EditorCamera.Position;
         m_Player.Cam.Yaw = m_EditorCamera.Yaw;

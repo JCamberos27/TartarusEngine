@@ -70,6 +70,9 @@ struct ViewPipelineInputs {
     // wires it to its DebugLineGather, which reads Physics / Game state the Renderer doesn't include.
     std::function<void(const World&, bool, const std::function<bool(entt::entity)>*, std::vector<float>&)>
         gatherDebugLines;
+    // Fills (replaces) the player's stand-in body lines for the game view while playing: empty when nothing should draw
+    // (first person, no player). Drawn depth-tested whatever the debug overlay's prefs; the App wires it.
+    std::function<void(std::vector<float>&)> gatherPlayerStandIn;
 
     // The Scene tab (editor viewport)
     ViewTargets scene;

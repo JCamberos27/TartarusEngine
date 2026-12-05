@@ -838,8 +838,18 @@ private:
     SmokeContext smokeContext{world, assets, editor, editorCamera, sceneFramebuffer, clusterGrid, decalSystem, window,
                               playing, playMaximized, playUsesPlayer, player.Cam,
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
-                              [&]() { warmRenderResources(); }};
+                              [&]() { warmRenderResources(); }, &player,
+                              [this](const std::string& dir, const std::string& name) { return CaptureGameView(dir, name); },
+                              [this](bool on) { flashlight.On = on; }};
     SmokeHarness smoke{opt, smokeContext};
+    // The Game view's framebuffer as last rendered (it outlives the frame's present) to dir/name.png.
+    bool CaptureGameView(const std::string& dir, const std::string& name) {
+        Framebuffer& fb = gameView.GetFramebuffer();
+        if (!gameView.IsVisible() || !fb.IsValid() || fb.Width() <= 0 || fb.Height() <= 0) return false;
+        std::vector<unsigned char> px = FrameCapture::GrabTopDown(fb.Handle(), fb.Width(), fb.Height());
+        for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
+        return !FrameCapture::WritePngTo(dir, name, fb.Width(), fb.Height(), px).empty();
+    }
 
     // #89 — see the matching catch after the loop. (Loop body deliberately not re-indented.)
     bool wasFocused = true; // #132 - reimport-on-focus edge detector
@@ -1225,7 +1235,7 @@ bool AppSession::Frame() {
 
     // The player's flashlight: in Play with a player, it's lit and takes the first spot shadow (the scene's spots share the rest).
     const bool torchLit = playing && playUsesPlayer && flashlight.On;
-    if (playing && playUsesPlayer) flashlight.Update(player.Cam, gameDt);
+    if (playing && playUsesPlayer) flashlight.Update(player.EyeCamera(), gameDt); // the body's torch, not the camera's
     // Physical sky: its clock places the sun and moon, and the first lit directional light takes the resolved direction
     // and the atmosphere-filtered colour (SkyAtmosphere) - warm and dim at sunset, the moon's by night.
     const glm::vec3 skyCameraPos = (playing ? *gameCam : editorCamera).Position;
@@ -1408,6 +1418,12 @@ bool AppSession::Frame() {
     viewIn.gatherDebugLines = [gather = &debugLineGather](const World& w, bool shapes,
                                                  const std::function<bool(entt::entity)>* only,
                                                  std::vector<float>& out) { gather->Gather(w, shapes, only, out); };
+    viewIn.gatherPlayerStandIn = [this](std::vector<float>& out) {
+        out.clear();
+        float foot[3], r = 0.0f, hh = 0.0f;
+        if (!play.UsesPlayer || !player.ShowThirdPersonUpperBody() || !PhysicsWorld::GetCharacterCapsule(foot, &r, &hh)) return;
+        DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
+    };
     viewIn.scene = {&sceneHdr, &ssao, &bloom};
     viewIn.sceneLdr = &sceneFramebuffer;
     viewIn.tintOverlay = &tintOverlay;
