@@ -19,6 +19,7 @@ bool AnimCharacter::Init(const Skeleton& skel, const AnimGraphDef& graph, const 
 void AnimCharacter::Update(const AnimFrameInput& in) {
     if (!m_Skel) return;
     Graph.Update(in.Dt, in.Params, m_Pose);
+    m_GraphPose = m_Pose;
     LocalToModel(*m_Skel, m_Pose, m_Globals);
     if (in.FootIK && m_HaveFeet && in.Ground) {
         IK::FootGroundingInput g;

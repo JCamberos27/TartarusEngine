@@ -16,6 +16,11 @@
 //               is in the target state meanwhile (its transitions can interrupt), and the clip blends out into it at
 //               its end
 // `matchFoot` starts the target where the foot that last planted in the old clip planted in the new one.
+// A transition clip starts at its "start" (seconds: a pivot's run-up skipped); with the transition's `matchSpeed`, no
+// earlier than where its root speed meets the current speed (ClipMeta::SpeedMatchTime: a stop entered at the speed the
+// body has, a start re-entered mid-stop).
+//
+// Blend-space marker sync: every sample needs the same foot sequence, up to where it starts (L R and R L both sync).
 //
 // Play rate: a state with speedMatch plays at speed / clipSpeed clamped to +-playRateDeviation (10%); what is left
 // over is reported as StrideWarp() for the leg IK to make up.
@@ -51,7 +56,8 @@
 //       ] } ]
 // }
 // Conditions: "param" one of speed, direction, stance, posture, aimYaw, aimPitch, facingYaw, hitDirection, weaponClass,
-// grounded, stateTime, normalizedTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
+// grounded, wishSpeed, wishDirection, gaitSpeed, wishGait, facingError, strafe, transitionClip (1 while one plays), stateTime,
+// normalizedTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
 // crouch, a weapon class); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
 #include "AnimBlend.h"
 #include "AnimClip.h"
@@ -83,6 +89,7 @@ struct TransitionClipDef {
     std::string Clip;
     float Angle = 0.0f; // degrees, - left, + right
     FootPhase Foot = FootPhase::Any;
+    float Start = 0.0f; // seconds into the clip it starts at
 };
 
 struct AnimTransitionDef {
@@ -93,6 +100,7 @@ struct AnimTransitionDef {
     float Duration = 0.2f;   // s, the dead blend into the new state (or into the transition clip)
     float ExitTime = 1.0f;   // waitForEnd: 0..1 of the clip
     bool MatchFoot = false;
+    bool MatchSpeed = false; // clip: start the clip where its root speed meets the current speed
     std::vector<TransitionClipDef> Clips;
     AnimParamId AngleParam = AnimParamId::Direction;
     float BlendOut = 0.2f;   // s, the dead blend from the transition clip into the target state
@@ -171,6 +179,16 @@ public:
     float StateTime(int layer) const { return m_Layers[(size_t)layer].StateTime; }
     bool PlayingTransitionClip(int layer) const { return m_Layers[(size_t)layer].Override != nullptr; }
     const ClipSource* TransitionClip(int layer) const { return m_Layers[(size_t)layer].Override; }
+    float TransitionClipTime(int layer) const { return m_Layers[(size_t)layer].OverrideTime; }
+    // The clip leading the layer now (the transition clip, the state's clip, or the blend space's heaviest sample) and
+    // its time (wrapped); null when nothing plays.
+    const ClipSource* LeadClip(int layer) const;
+    // The clips the layer sampled last Update and their blend weights (debug views).
+    int PlayCount(int layer) const { return m_Layers[(size_t)layer].PlayCount; }
+    const ClipSource* PlayClip(int layer, int k) const { return m_Layers[(size_t)layer].Plays[k].Clip; }
+    float PlayWeight(int layer, int k) const { return m_Layers[(size_t)layer].Plays[k].Weight; }
+    float PlayTime(int layer, int k) const; // the clip's time (wrapped)
+    float LeadClipTime(int layer) const;
     float LayerWeight(int layer) const; // the layer's effective weight now
     bool Inertializing(int layer) const { return m_Layers[(size_t)layer].Inert.Blending(); }
     // Sets a layer's state directly (no transition, no blend): tests and tools.
@@ -196,6 +214,7 @@ private:
         bool Loop = true;
         bool Markers = false;
         int MarkerCount = 0;
+        std::vector<int> MarkerOffset; // per sample: its marker k + offset lines up with the first sample's k
         Pose RefPose;                     // additive layers
         std::vector<glm::quat> RefModel;  // mesh-space additive
         bool HaveRef = false;
@@ -236,7 +255,7 @@ private:
     void Advance(int layerIndex, float dt, const AnimParams& params);
     void BuildPlays(int layerIndex, float dt, const AnimParams& params, bool advance);
     bool CheckConditions(const AnimTransitionDef& t, const LayerRt& layer, const AnimParams& params) const;
-    const ClipSource* PickTransitionClip(int layerIndex, int transition, const AnimParams& params) const;
+    int PickTransitionClip(int layerIndex, int transition, const AnimParams& params) const; // a choice, -1 none
     void PlaceTime(int layerIndex, const ClipSource* fromClip, float fromTime, bool matchFoot);
     void StartBlend(LayerRt& layer, float duration);
     void EmitEvents(int layerIndex, const Play& play);

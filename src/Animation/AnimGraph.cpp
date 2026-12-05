@@ -174,6 +174,7 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                 t.Duration = tj.value("duration", 0.2f);
                 t.ExitTime = tj.value("exitTime", 1.0f);
                 t.MatchFoot = tj.value("matchFoot", false);
+                t.MatchSpeed = tj.value("matchSpeed", false);
                 t.BlendOut = tj.value("blendOut", 0.2f);
                 if (tj.contains("angleParam") && !ParseAnimParam(tj["angleParam"].get<std::string>(), t.AngleParam))
                     Fail("transition: unknown angleParam");
@@ -208,6 +209,7 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                     TransitionClipDef tc;
                     tc.Clip = cj.value("clip", std::string());
                     tc.Angle = cj.value("angle", 0.0f);
+                    tc.Start = std::max(0.0f, cj.value("start", 0.0f));
                     if (!ParseFoot(cj.value("foot", std::string()), tc.Foot)) Fail("transition clip '" + tc.Clip + "': foot is LU, RU or any");
                     t.Clips.push_back(tc);
                 }
@@ -287,19 +289,29 @@ bool AnimGraphInstance::Bind(const AnimGraphDef& def, const Skeleton& skel, cons
                 const AnimBlendSpaceDef& bs = def.BlendSpaces[(size_t)sd.BlendSpace];
                 for (const BlendSample& s : bs.Space.Samples) st.Samples.push_back(find(s.Clip));
                 first = st.Samples.empty() ? nullptr : st.Samples.front();
-                // Foot-marker sync when every sample has the same marker sequence.
+                // Foot-marker sync when every sample has the same marker sequence, up to a rotation (where it starts).
                 bool markers = bs.SyncMarkers && first && !first->Meta().SyncMarkers.empty();
-                for (const ClipSource* c : st.Samples) {
-                    if (!markers) break;
-                    if (!c || c->Meta().SyncMarkers.size() != first->Meta().SyncMarkers.size()) {
+                const auto& ref = markers ? first->Meta().SyncMarkers : std::vector<SyncMarker>{};
+                const size_t M = ref.size();
+                st.MarkerOffset.assign(st.Samples.size(), 0);
+                for (size_t j = 0; j < st.Samples.size() && markers; ++j) {
+                    const ClipSource* c = st.Samples[j];
+                    if (!c || c->Meta().SyncMarkers.size() != M) {
                         markers = false;
                         break;
                     }
-                    for (size_t k = 0; k < c->Meta().SyncMarkers.size(); ++k)
-                        if (c->Meta().SyncMarkers[k].Foot != first->Meta().SyncMarkers[k].Foot) markers = false;
+                    int found = -1;
+                    for (size_t o = 0; o < M && found < 0; ++o) {
+                        bool same = true;
+                        for (size_t k = 0; k < M && same; ++k)
+                            same = c->Meta().SyncMarkers[(k + o) % M].Foot == ref[k].Foot;
+                        if (same) found = (int)o;
+                    }
+                    if (found < 0) markers = false;
+                    else st.MarkerOffset[j] = found;
                 }
                 st.Markers = markers;
-                st.MarkerCount = markers ? (int)first->Meta().SyncMarkers.size() : 0;
+                st.MarkerCount = markers ? (int)M : 0;
             } else {
                 st.Clip = find(sd.Clip);
                 first = st.Clip;
@@ -500,7 +512,7 @@ void AnimGraphInstance::BuildPlays(int li, float dt, const AnimParams& params, b
                     for (int j = 0; j < count; ++j) {
                         const ClipSource* c = st.Samples[(size_t)ids[j]];
                         float s0 = 0.0f;
-                        if (c) span += ws[j] * MarkerSpan(c->Meta(), k, s0);
+                        if (c) span += ws[j] * MarkerSpan(c->Meta(), (k + st.MarkerOffset[(size_t)ids[j]]) % M, s0);
                     }
                     span = std::max(1e-4f, span);
                     const float df = remaining / span;
@@ -532,7 +544,7 @@ void AnimGraphInstance::BuildPlays(int li, float dt, const AnimParams& params, b
             if (st.Markers) {
                 const int k = std::min((int)std::floor(L.Sync), st.MarkerCount - 1);
                 float s0 = 0.0f;
-                const float span = MarkerSpan(m, k, s0);
+                const float span = MarkerSpan(m, (k + st.MarkerOffset[(size_t)ids[j]]) % st.MarkerCount, s0);
                 t = m.Wrap(s0 + (L.Sync - (float)k) * span);
             } else {
                 t = L.Sync * m.Length;
@@ -590,6 +602,7 @@ bool AnimGraphInstance::CheckConditions(const AnimTransitionDef& t, const LayerR
         }
         float v = c.Param == AnimParamId::StateTime        ? L.StateTime
                   : c.Param == AnimParamId::NormalizedTime ? L.NormalizedTime
+                  : c.Param == AnimParamId::TransitionClip ? (L.Override ? 1.0f : 0.0f)
                                                            : AnimParamValue(params, c.Param);
         if (c.Abs) v = std::fabs(v);
         bool ok = false;
@@ -614,7 +627,7 @@ FootPhase AnimGraphInstance::LayerFootPhase(const LayerRt& L) const {
 
 FootPhase AnimGraphInstance::CurrentFootPhase() const { return m_Layers.empty() ? FootPhase::Any : LayerFootPhase(m_Layers[0]); }
 
-const ClipSource* AnimGraphInstance::PickTransitionClip(int li, int ti, const AnimParams& params) const {
+int AnimGraphInstance::PickTransitionClip(int li, int ti, const AnimParams& params) const {
     const AnimTransitionDef& t = m_Def->Layers[(size_t)li].Transitions[(size_t)ti];
     const auto& resolved = m_TransitionClips[(size_t)li][(size_t)ti];
     const float angle = WrapDeg(AnimParamValue(params, t.AngleParam));
@@ -632,9 +645,27 @@ const ClipSource* AnimGraphInstance::PickTransitionClip(int li, int ti, const An
                 pick = (int)j;
             }
         }
-        if (pick >= 0) return resolved[(size_t)pick];
+        if (pick >= 0) return pick;
     }
-    return nullptr;
+    return -1;
+}
+
+const ClipSource* AnimGraphInstance::LeadClip(int layer) const {
+    const LayerRt& L = m_Layers[(size_t)layer];
+    if (L.Override) return L.Override;
+    return L.Lead >= 0 && L.Lead < L.PlayCount ? L.Plays[L.Lead].Clip : nullptr;
+}
+
+float AnimGraphInstance::PlayTime(int layer, int k) const {
+    const Play& p = m_Layers[(size_t)layer].Plays[k];
+    return p.Clip ? p.Clip->Meta().Wrap(p.Now) : 0.0f;
+}
+
+float AnimGraphInstance::LeadClipTime(int layer) const {
+    const LayerRt& L = m_Layers[(size_t)layer];
+    if (L.Override) return L.OverrideTime;
+    if (L.Lead < 0 || L.Lead >= L.PlayCount || !L.Plays[L.Lead].Clip) return 0.0f;
+    return L.Plays[L.Lead].Clip->Meta().Wrap(L.Plays[L.Lead].Now);
 }
 
 void AnimGraphInstance::SampleLayer(int li) {
@@ -701,11 +732,15 @@ void AnimGraphInstance::Advance(int li, float dt, const AnimParams& params) {
         const ClipSource* fromClip = L.Lead >= 0 ? L.Plays[L.Lead].Clip : nullptr;
         const float fromTime = L.Lead >= 0 ? L.Plays[L.Lead].Now : 0.0f;
         if (t.Kind == TransitionKind::Clip) {
-            const ClipSource* pick = PickTransitionClip(li, (int)ti, params);
+            const int choice = PickTransitionClip(li, (int)ti, params);
+            const ClipSource* pick = choice >= 0 ? m_TransitionClips[(size_t)li][ti][(size_t)choice] : nullptr;
             EnterState(li, t.To, fromClip, fromTime, false);
             if (pick) {
+                const ClipMeta& pm = pick->Meta();
+                float start = std::min(t.Clips[(size_t)choice].Start, pm.Length);
+                if (t.MatchSpeed) start = std::max(start, pm.SpeedMatchTime(params.Speed));
                 L.Override = pick;
-                L.OverrideTime = 0.0f;
+                L.OverrideTime = start;
                 L.OverrideBlendOut = t.BlendOut;
                 L.OverrideMatchFoot = t.MatchFoot;
             } else {
