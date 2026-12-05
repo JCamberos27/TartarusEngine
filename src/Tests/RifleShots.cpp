@@ -50,40 +50,44 @@ bool LocomotionShots::FaceTree(Player& p, float distance) {
     if (!PhysicsWorld::IsActive()) return false;
     QueryFilter f;
     f.HitTriggers = 0;
-    // The runway is chosen clear, so look out from rings of spots around it for the nearest collider at chest height.
+    // A thin collider (a trunk, a post) at chest height whose right edge the camera's line clears while the muzzle's
+    // runs into it: looked for from rings of spots around the runway (which is chosen clear).
     const glm::vec3 home = p.Feet;
-    float best = 1e9f;
-    glm::vec3 dirBest(0.0f), fromBest(0.0f);
-    for (int ring = 0; ring <= 8 && best > 1e8f; ++ring)
+    auto hitWithin = [&](const glm::vec3& from, const glm::vec3& dir, float range, float& d) {
+        RaycastHit h;
+        if (!PhysicsWorld::RaycastFiltered(&from.x, &dir.x, range, f, h) || !h.Hit) return false;
+        d = h.Distance;
+        return true;
+    };
+    for (int ring = 0; ring <= 8; ++ring)
         for (int s = 0; s < (ring == 0 ? 1 : 12); ++s) {
             const float b = glm::radians(30.0f * (float)s);
-            const glm::vec3 eye = home + glm::vec3(std::cos(b), 0.0f, std::sin(b)) * (3.0f * (float)ring) + glm::vec3(0.0f, 1.3f, 0.0f);
+            const glm::vec3 eye = home + glm::vec3(std::cos(b), 0.0f, std::sin(b)) * (3.0f * (float)ring) + glm::vec3(0.0f, 1.4f, 0.0f);
             for (int k = 0; k < 72; ++k) {
                 const float a = glm::radians(5.0f * (float)k);
-                const glm::vec3 dir(std::cos(a), 0.0f, std::sin(a));
-                RaycastHit hit;
-                if (PhysicsWorld::RaycastFiltered(&eye.x, &dir.x, 6.0f, f, hit) && hit.Hit && hit.Distance < best && hit.Distance > distance + 0.3f) {
-                    best = hit.Distance;
-                    dirBest = dir;
-                    fromBest = eye;
-                }
+                const glm::vec3 dir(std::cos(a), 0.0f, std::sin(a)), right(-dir.z, 0.0f, dir.x);
+                float d = 0.0f, side = 0.0f, back = 0.0f;
+                if (!hitWithin(eye + right * 0.2f, dir, 6.0f, d) || d < distance + 0.5f) continue; // on the muzzle's line
+                if (hitWithin(eye + right * 0.42f, dir, d + 3.0f, side)) continue;               // the camera's line: clear
+                const glm::vec3 feetEye = eye + dir * (d - distance);
+                if (hitWithin(feetEye, -dir, distance + 2.5f, back)) continue;                  // room behind for the camera
+                if (hitWithin(feetEye - right * 0.3f, dir, distance + 0.5f, side) && side < distance - 0.2f) continue;
+                glm::vec3 feet(feetEye.x, home.y, feetEye.z);
+                const glm::vec3 from = feet + glm::vec3(0.0f, 2.0f, 0.0f), down(0.0f, -1.0f, 0.0f);
+                RaycastHit ground;
+                if (!PhysicsWorld::RaycastFiltered(&from.x, &down.x, 6.0f, f, ground) || !ground.Hit) continue;
+                feet.y = ground.Point[1] + 0.05f;
+                PhysicsWorld::SetCharacterFootPosition(&feet.x);
+                p.Feet = feet;
+                p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+                p.Velocity = glm::vec3(0.0f);
+                p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(dir.z, dir.x));
+                std::cout << "[RifleShots] facing a thin collider " << distance << " m off (" << d << " m from a spot "
+                          << 3.0f * (float)ring << " m from the runway)" << std::endl;
+                return true;
             }
         }
-    if (best > 1e8f) return false;
-    glm::vec3 feet = fromBest + dirBest * (best - distance);
-    QueryFilter g;
-    g.HitTriggers = 0;
-    const glm::vec3 from = feet + glm::vec3(0.0f, 1.0f, 0.0f), down(0.0f, -1.0f, 0.0f);
-    RaycastHit ground;
-    if (PhysicsWorld::RaycastFiltered(&from.x, &down.x, 6.0f, g, ground) && ground.Hit) feet.y = ground.Point[1] + 0.05f;
-    PhysicsWorld::SetCharacterFootPosition(&feet.x);
-    p.Feet = feet;
-    p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
-    p.Velocity = glm::vec3(0.0f);
-    p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(dirBest.z, dirBest.x));
-    std::cout << "[RifleShots] facing a collider " << distance << " m off (it was " << best << " m away, "
-              << glm::length(glm::vec2(fromBest.x - home.x, fromBest.z - home.z)) << " m from the runway)" << std::endl;
-    return true;
+    return false;
 }
 
 void LocomotionShots::BuildRifle() {
@@ -344,7 +348,7 @@ void LocomotionShots::BuildRifle() {
     seg("muzzle blocked", 160, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             GoHome(p);
-            if (!FaceTree(p, 0.55f)) std::cout << "[RifleShots] no collider near: the blocked shot is skipped" << std::endl;
+            if (!FaceTree(p, 1.05f)) std::cout << "[RifleShots] no collider near: the blocked shot is skipped" << std::endl;
             p.View.SetThirdPerson(true);
             p.View.SetShoulder(1.0f);
             Boom(p, 2.4f, -6.0f);
