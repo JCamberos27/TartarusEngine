@@ -62,6 +62,7 @@ public:
     static constexpr float kInsertSeconds = 0.3f; // the left hand on the magazine's insert path before mag_in
     static constexpr float kSwapSeconds = 0.15f;
     static constexpr float kAimCorrectSeconds = 0.25f; // the aim correction eased in / out
+    static constexpr float kAimNearMetres = 1.5f;     // aim point nearer: the aim from the stance's fixed muzzle (then the live one by 2x)
 
     // ---- measuring the clips (Spawn, the unit tests) ----
     // `bone`'s path through `clip` at `rate`, in the frame of frameBone x frameOffset (the gun: ik_hand_gun x attach).

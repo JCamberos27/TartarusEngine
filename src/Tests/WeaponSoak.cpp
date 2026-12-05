@@ -1,6 +1,7 @@
 #include "Tests/WeaponSoak.h"
 
 #include "Game/Weapons/FirstPersonWeapon.h"
+#include "AnimCharacter.h"
 #include "Env.h"
 #include "Log.h"
 #include "Player.h"
@@ -90,12 +91,29 @@ void WeaponSoak::Track::Feed(const glm::vec3& at, const std::string& what, int f
                     capture(dir, std::string("soak_") + name + "_pop_" + std::to_string(captures++));
             }
         }
+        // A flicker: three steps over kPopMetres in a row, each back the way the last came (every step big, so the pop
+        // rule's ratio never fires).
+        const glm::vec3 delta = at - Prev;
+        if (Quiet <= 0 && step > kPopMetres && glm::dot(delta, PrevDelta) < -0.5f * step * glm::length(PrevDelta)) {
+            if (++Reversals == 3) {
+                ++Flickers;
+                char line[400];
+                std::snprintf(line, sizeof(line), "[WeaponSoak] %s flicker at frame %d: steps of %.3f m back and forth; %s", name, frame,
+                              step, what.c_str());
+                std::cout << line << std::endl;
+            }
+        } else {
+            Reversals = 0;
+        }
+        PrevDelta = delta;
         if (Quiet > 0) --Quiet;
         StepPrevPrev = StepPrev;
         StepPrev = step;
     } else {
         StepPrevPrev = -1.0f;
         StepPrev = 0.0f;
+        PrevDelta = glm::vec3(0.0f);
+        Reversals = 0;
     }
     Prev = at;
     PrevWhat = what;
@@ -109,11 +127,11 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
     if (Done()) {
         p.ScriptedMove = false;
         p.ScriptAim = p.ScriptWalk = p.ScriptCrouch = false;
-        char line[320];
+        char line[400];
         std::snprintf(line, sizeof(line),
                       "[WeaponSoak] %d frames, %d judged: %d pop(s), worst step %.3f m; third person %d judged: %d pop(s), "
-                      "worst step %.3f m; %d shots, %d view swaps, %d switch presses",
-                      kFrames, m_Fp.Judged, m_Fp.Pops, m_Fp.Worst, m_Tp.Judged, m_Tp.Pops, m_Tp.Worst, m_Shots, m_Swaps,
+                      "worst step %.3f m, %d flicker(s); %d shots, %d view swaps, %d switch presses",
+                      kFrames, m_Fp.Judged, m_Fp.Pops, m_Fp.Worst, m_Tp.Judged, m_Tp.Pops, m_Tp.Worst, m_Tp.Flickers, m_Shots, m_Swaps,
                       m_Switches);
         std::cout << line << std::endl;
         return;
@@ -162,9 +180,47 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
             m_Tp.Have = false;
         } else {
             if (shot) m_Tp.Quiet = 3;
-            char tpWhat[260];
-            std::snprintf(tpWhat, sizeof(tpWhat), "%s; body clip %s t=%.3f%s", what, tp->ActionClip.empty() ? "-" : tp->ActionClip.c_str(),
-                          tp->ActionClipTime, tp->InHand() ? " in hand" : " on the back");
+            if (frame >= m_FilmFirst && frame <= m_FilmLast) {
+                const glm::mat4& m = body->ModelToWorld();
+                const glm::vec3 gw = glm::vec3(tp->GunWorld()[3]);
+                char trace[640];
+                std::snprintf(trace, sizeof(trace),
+                              "[WeaponSoak] trace %d: gun body (%.3f %.3f %.3f) world (%.3f %.3f %.3f) body at (%.3f %.3f %.3f) "
+                              "fwd (%.3f %.3f) crouch %d grounded %d vy %.2f crouched %d move (%.2f %.2f) slot %d %s; %s",
+                              frame, gun.x, gun.y, gun.z, gw.x, gw.y, gw.z, m[3].x, m[3].y, m[3].z, m[2].x, m[2].z,
+                              (int)p.ScriptCrouch, (int)p.Grounded, p.Velocity.y, (int)p.Crouched, p.ScriptMove.x, p.ScriptMove.y, body->GunInHand(), tp->InHand() ? "in hand" : "on back", what);
+                std::string states;
+                if (const Anim::AnimCharacter* ch = body->Character())
+                    for (int l = 0; l < ch->Graph.LayerCount(); ++l) {
+                        char st[96];
+                        std::snprintf(st, sizeof(st), " [%d %s %.2f b%d]", l, ch->Graph.CurrentStateName(l).c_str(), ch->Graph.LayerWeight(l),
+                                      ch->Graph.BlendStarts(l));
+                        states += st;
+                    }
+                if (const Anim::AnimCharacter* ch = body->Character()) {
+                    auto at = [&](int b) { return b >= 0 && b < (int)ch->Globals().size() ? glm::vec3(ch->Globals()[(size_t)b][3]) : glm::vec3(0.0f); };
+                    const glm::vec3 hr = at(ch->RightArm.End), hl = at(ch->LeftArm.End);
+                    char st[360];
+                    std::snprintf(st, sizeof(st), " handR (%.2f %.2f %.2f) handL (%.2f %.2f %.2f) aim %.1f pelvis %.3f lead %s t=%.3f dir %.1f", hr.x, hr.y,
+                                  hr.z, hl.x, hl.y, hl.z, ch->AimCorrectionDegrees(), ch->Feet.PelvisOffset(), body->LeadClipName().c_str(),
+                                  ch->Graph.LeadClipTime(0), body->LastParams().Direction);
+                    const Anim::AnimParams& lp = body->LastParams();
+                    char pa[160];
+                    std::snprintf(pa, sizeof(pa), " aimYaw %.1f aimPitch %.1f stance %d action %d at %.3f fire %d", lp.AimYaw, lp.AimPitch,
+                                  (int)lp.Stance, (int)lp.Action, lp.ActionTime, (int)lp.Fire);
+                    states += pa;
+                    states += st;
+                }
+                std::cout << trace << states << std::endl;
+            }
+            // The mover's part: off the ground, or a step up or down this frame (the body's origin is the capsule's feet).
+            const float bodyY = body->ModelToWorld()[3].y;
+            const float dy = m_HaveBodyY ? bodyY - m_BodyY : 0.0f;
+            m_BodyY = bodyY;
+            m_HaveBodyY = true;
+            char tpWhat[300];
+            std::snprintf(tpWhat, sizeof(tpWhat), "%s; body clip %s t=%.3f%s; %s dy %.3f", what, tp->ActionClip.empty() ? "-" : tp->ActionClip.c_str(),
+                          tp->ActionClipTime, tp->InHand() ? " in hand" : " on the back", p.Grounded ? "grounded" : "AIRBORNE", dy);
             m_Tp.Feed(gun, tpWhat, frame, "third-person", m_Dir, capture, m_Captures);
         }
     }

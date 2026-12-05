@@ -78,6 +78,7 @@ private:
     glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
     glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
     float m_AimDegrees = 0.0f;
+    float m_FootWeight = -1.0f; // foot IK eased in and out (off the ground and back), never switched; < 0: not yet
     Pose m_Pose;
     Pose m_GraphPose;
     std::vector<glm::mat4> m_Globals;

@@ -208,6 +208,7 @@ public:
     float PlayTime(int layer, int k) const; // the clip's time (wrapped)
     float LeadClipTime(int layer) const;
     float LayerWeight(int layer) const; // the layer's effective weight now
+    int BlendStarts(int layer) const { return m_Layers[(size_t)layer].BlendStarts; } // diagnostics: blends begun so far
     bool Inertializing(int layer) const { return m_Layers[(size_t)layer].Inert.Blending(); }
     // Sets a layer's state directly (no transition, no blend): tests and tools.
     void ForceState(int layer, int state);
@@ -247,6 +248,7 @@ private:
     };
     struct LayerRt {
         int State = 0;
+        int BlendStarts = 0; // transitions blended in since the start (diagnostics)
         int RefState = 0; // the last state that wasn't empty (additive reference while fading out)
         float StateTime = 0.0f;
         float Time = 0.0f; // single clip: unwrapped seconds

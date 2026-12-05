@@ -54,12 +54,16 @@ private:
         float StepPrev = 0.0f, StepPrevPrev = 0.0f;
         int Quiet = 0; // frames left not judged (a shot, a view swap)
         std::string PrevWhat;
-        int Pops = 0, Judged = 0;
+        glm::vec3 PrevDelta{0.0f};
+        int Reversals = 0; // big steps in a row each turned back on the last (a flicker the pop rule can't see)
+        int Pops = 0, Flickers = 0, Judged = 0;
         float Worst = 0.0f;
         void Feed(const glm::vec3& at, const std::string& what, int frame, const char* name, const std::string& dir,
                   const Capture& capture, int& captures);
     };
     Track m_Fp, m_Tp; // first person: the rig's muzzle; third person: the body's gun
     int m_Captures = 0, m_Shots = 0, m_Swaps = 0, m_Switches = 0;
+    float m_BodyY = 0.0f;
+    bool m_HaveBodyY = false;
     const FirstPersonWeapon* m_LastGun = nullptr; // the gun in hand last frame (a switch changes it)
 };

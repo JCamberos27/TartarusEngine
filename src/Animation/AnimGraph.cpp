@@ -454,6 +454,7 @@ void AnimGraphInstance::EnterState(int li, int state, const ClipSource* fromClip
 }
 
 void AnimGraphInstance::StartBlend(LayerRt& L, float duration) {
+    ++L.BlendStarts;
     if (L.Shown == 0 || L.Fade <= 0.01f || !(duration > 0.0f)) {
         L.Inert.Reset();
         return;

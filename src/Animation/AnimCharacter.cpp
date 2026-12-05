@@ -26,8 +26,16 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     Graph.Update(in.Dt, in.Params, m_Pose);
     m_GraphPose = m_Pose;
     LocalToModel(*m_Skel, m_Pose, m_Globals);
-    if (in.FootIK && m_HaveFeet && in.Ground) {
+    // Foot IK eases out as the feet leave the ground and back in on landing: the pelvis drop held on a rock's rim or a
+    // slope would otherwise vanish in one frame (the whole body and the gun jumping with it).
+    constexpr float kFootFadeSeconds = 0.15f;
+    const float footGoal = in.FootIK && m_HaveFeet && in.Ground ? 1.0f : 0.0f;
+    if (m_FootWeight < 0.0f) m_FootWeight = footGoal; // the first frame: as it stands
+    m_FootWeight += std::clamp(footGoal - m_FootWeight, -in.Dt / kFootFadeSeconds, in.Dt / kFootFadeSeconds);
+    if (m_FootWeight <= 0.0f && footGoal <= 0.0f && m_HaveFeet) Feet.Reset(); // fully off: start over where it lands
+    if (m_FootWeight > 0.0f && m_HaveFeet && in.Ground) {
         IK::FootGroundingInput g;
+        g.Weight = m_FootWeight;
         g.Contact[0] = Graph.FootContact(0) > 0.5f;
         g.Contact[1] = Graph.FootContact(1) > 0.5f;
         g.StrideScale = Graph.StrideWarp();

@@ -523,10 +523,13 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
     m_Kick *= std::exp(-12.0f * dt);
 
-    // The crosshair's point: the camera's ray, to the range's end when it meets nothing.
+    // The crosshair's point: the camera's ray, to the range's end when it meets nothing. It starts level with the
+    // player's eye: in third person the camera is behind them, and a tree between the camera and the player (backing
+    // into it) is not something they aim at - the body turned round to aim at it.
     const float range = f.Range > 0.0f ? f.Range : m_Def.Fire.Range;
-    const glm::vec3 eye(f.CameraWorld[3]);
     const glm::vec3 look = -glm::normalize(glm::vec3(f.CameraWorld[2]));
+    const glm::vec3 eye = glm::vec3(f.CameraWorld[3]) +
+                          look * std::max(0.0f, glm::dot(glm::vec3(f.EyeWorld[3]) - glm::vec3(f.CameraWorld[3]), look));
     m_AimPoint = eye + look * range;
     QueryFilter filter;
     filter.HitTriggers = 0;
