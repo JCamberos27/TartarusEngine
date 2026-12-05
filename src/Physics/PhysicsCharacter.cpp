@@ -12,6 +12,8 @@ void HandleCharacterHit(PhysicsState& s, PxRigidActor* actor, const PxShape* /*s
 
     if (kin) {
         PxRigidDynamic* platform = actor->is<PxRigidDynamic>();
+        // Not another character's capsule: nobody rides around on somebody's head.
+        if (platform && s.npcActors.count(platform)) platform = nullptr;
         if (platform && n.y > 0.4f) { // standing on top of a moving platform
             if (s.playerGround != platform) {
                 s.playerGround = platform;
@@ -177,9 +179,7 @@ struct PhysxMoverWorld : IMoverWorld {
             return PxQueryHitType::eBLOCK;
         }
     };
-    bool IsCharacter(const PxRigidActor* a) const {
-        return a && S.playerBody && a == S.playerBody->Actor;
-    }
+    bool IsCharacter(const PxRigidActor* a) const { return IsCharacterActor(a); }
     static PxTransform Pose(const MoverCapsule& cap, const glm::vec3& feet) {
         return PxTransform(ToPx(feet + glm::vec3(0.0f, cap.Radius + cap.HalfHeight, 0.0f)), kCapsuleUp);
     }
@@ -387,7 +387,7 @@ int BoxOverlapsCharacters(const float centre[3], const float halfExtents[3], con
     struct CharactersOnly : PxQueryFilterCallback {
         const PxRigidActor* Player = nullptr;
         PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape*, const PxRigidActor* actor, PxHitFlags&) override {
-            return actor && actor == Player ? PxQueryHitType::eTOUCH : PxQueryHitType::eNONE;
+            return actor && (actor == Player || g_State->npcActors.count(actor)) ? PxQueryHitType::eTOUCH : PxQueryHitType::eNONE;
         }
         PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit&, const PxShape*, const PxRigidActor*) override {
             return PxQueryHitType::eTOUCH;
@@ -395,10 +395,115 @@ int BoxOverlapsCharacters(const float centre[3], const float halfExtents[3], con
     } f;
     f.Player = g_State->playerBody ? static_cast<const PxRigidActor*>(g_State->playerBody->Actor) : nullptr;
     const PxVec3 he(std::max(halfExtents[0], 1e-4f), std::max(halfExtents[1], 1e-4f), std::max(halfExtents[2], 1e-4f));
-    PxOverlapHit hits[8];
-    PxOverlapBuffer buf(hits, 8);
+    PxOverlapHit hits[32];
+    PxOverlapBuffer buf(hits, 32);
     const PxQueryFilterData fd(PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER | PxQueryFlag::eNO_BLOCK);
     g_State->scene->overlap(PxBoxGeometry(he), PxTransform(PxVec3(centre[0], centre[1], centre[2]), ToQuat(rotation)), buf, fd, &f);
     return (int)buf.getNbTouches();
+}
+} // namespace PhysicsWorld
+
+namespace PhysicsWorld {
+namespace {
+// --- NPC characters ---------------------------------------------------------------------
+constexpr int kMaxNpcSlots = 0xFFFF;
+CharacterId MakeNpcId(size_t slot, std::uint16_t gen) { return (CharacterId)(((unsigned)gen << 16) | (unsigned)slot); }
+std::uint16_t NextGen(std::uint16_t gen) { return gen >= 0x7FFF ? (std::uint16_t)1 : (std::uint16_t)(gen + 1); }
+
+PhysicsState::NpcCharacter* NpcSlot(CharacterId id) {
+    if (!g_State || id < 0) return nullptr;
+    const size_t slot = (size_t)(id & 0xFFFF);
+    const std::uint16_t gen = (std::uint16_t)(((unsigned)id >> 16) & 0x7FFFu);
+    if (slot >= g_State->npcs.size()) return nullptr;
+    PhysicsState::NpcCharacter& n = g_State->npcs[slot];
+    return n.Gen == gen && n.Used() ? &n : nullptr;
+}
+
+CharacterBody* NpcBody(CharacterId id) {
+    PhysicsState::NpcCharacter* n = NpcSlot(id);
+    return n ? n->Body.get() : nullptr;
+}
+} // namespace
+
+CharacterId CreateNpcCharacter(unsigned entity, float radius, float cylinderHalfHeight, const float footPos[3]) {
+    if (!g_State || !g_State->scene || !(radius > 0.0f) || !(cylinderHalfHeight > 0.0f) || !FiniteVec3(footPos)) return kNoCharacter;
+    size_t slot = g_State->npcs.size();
+    for (size_t i = 0; i < g_State->npcs.size(); ++i)
+        if (!g_State->npcs[i].Used()) { slot = i; break; }
+    if ((int)slot >= kMaxNpcSlots) { Log::Error("PhysX: out of NPC character slots."); return kNoCharacter; }
+    // On the Player's layer: the collision matrix's row for it is every character's.
+    const PxU32 pl = (PxU32)std::clamp(ProjectSettings::Physics().PlayerLayer, 0, 31);
+    std::unique_ptr<CharacterBody> body = MakeBody(*g_State, MoverCapsule{radius, cylinderHalfHeight},
+                                                   glm::vec3(footPos[0], footPos[1], footPos[2]), entity, PxFilterData(1u << pl, pl, 0u, 0u));
+    if (!body) return kNoCharacter; // (MakeBody logged why)
+    if (slot == g_State->npcs.size()) g_State->npcs.emplace_back();
+    PhysicsState::NpcCharacter& n = g_State->npcs[slot];
+    n.Gen = NextGen(n.Gen);
+    n.Entity = entity;
+    g_State->npcActors.insert(body->Actor);
+    n.Body = std::move(body);
+    return MakeNpcId(slot, n.Gen);
+}
+
+void DestroyNpcCharacter(CharacterId id) {
+    PhysicsState::NpcCharacter* n = NpcSlot(id);
+    if (!n) return;
+    PxRigidDynamic* a = n->Body->Actor;
+    g_State->npcActors.erase(a);
+    if (g_State->playerGround == a) g_State->playerGround = nullptr;
+    a->release();
+    n->Body.reset();
+    n->Entity = 0xFFFFFFFFu; // the generation stays: the next owner of the slot gets the one after
+}
+
+unsigned MoveNpcCharacter(CharacterId id, const float disp[3], float dt, bool snapToGround) {
+    CharacterBody* b = NpcBody(id);
+    // A NaN move is dropped: the feet stay at the last good ones.
+    if (!b || !(dt > 0.0f) || !std::isfinite(dt) || !FiniteVec3(disp)) return 0;
+    const int layer = std::clamp(ProjectSettings::Physics().PlayerLayer, 0, 31);
+    PhysxMoverWorld w(*g_State, b->Actor, ProjectSettings::Physics().LayerCollisionMask[layer]);
+    const glm::vec3 delta(disp[0], disp[1], disp[2]);
+    RunMover(*b, w, delta / dt, delta, ProjectMoverSettings(), snapToGround);
+    PlaceBody(*b); // where the others' sweeps meet it this same frame
+    return b->Last.Flags;
+}
+
+bool NpcMoverResult(CharacterId id, float outVelocity[3], bool* outGrounded) {
+    const CharacterBody* b = NpcBody(id);
+    if (!b) return false;
+    outVelocity[0] = b->Last.Velocity.x; outVelocity[1] = b->Last.Velocity.y; outVelocity[2] = b->Last.Velocity.z;
+    if (outGrounded) *outGrounded = b->Last.Grounded;
+    return true;
+}
+
+void SetNpcFootPosition(CharacterId id, const float footPos[3]) {
+    if (!FiniteVec3(footPos)) return;
+    if (CharacterBody* b = NpcBody(id)) {
+        b->Feet = glm::vec3(footPos[0], footPos[1], footPos[2]);
+        PlaceBody(*b);
+    }
+}
+
+bool GetNpcCapsule(CharacterId id, float outFootPos[3], float* outRadius, float* outCylHalfHeight) {
+    const CharacterBody* b = NpcBody(id);
+    if (!b) return false;
+    outFootPos[0] = b->Feet.x; outFootPos[1] = b->Feet.y; outFootPos[2] = b->Feet.z;
+    if (outRadius) *outRadius = b->Cap.Radius;
+    if (outCylHalfHeight) *outCylHalfHeight = b->Cap.HalfHeight;
+    return true;
+}
+
+int NpcCharacterCount() {
+    if (!g_State) return 0;
+    int n = 0;
+    for (const PhysicsState::NpcCharacter& c : g_State->npcs) n += c.Used() ? 1 : 0;
+    return n;
+}
+
+CharacterId NpcCharacterOf(unsigned entity) {
+    if (!g_State) return kNoCharacter;
+    for (size_t i = 0; i < g_State->npcs.size(); ++i)
+        if (g_State->npcs[i].Used() && g_State->npcs[i].Entity == entity) return MakeNpcId(i, g_State->npcs[i].Gen);
+    return kNoCharacter;
 }
 } // namespace PhysicsWorld

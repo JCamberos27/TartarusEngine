@@ -104,9 +104,30 @@ bool ResizeCharacter(float cylinderHalfHeight);
 // solid geometry (triggers and the character itself ignored): standing up from a crouch.
 bool CharacterFitsAt(float cylinderHalfHeight);
 
-// How many character capsules (the Player's) a box at `centre` (half extents, rotation x,y,z,w) overlaps:
+// How many character capsules (the Player's, the NPCs') a box at `centre` (half extents, rotation x,y,z,w) overlaps:
 // a closing door's leaf about to swing into somebody.
 int BoxOverlapsCharacters(const float centre[3], const float halfExtents[3], const float rotation[4]);
+
+// --- NPC characters --------------------------------------------------------------------
+// More kinematic capsules beside the Player's, one per NPC, moved by the same CharacterMover (collide and slide, steps,
+// slopes) on the Player's collision layer: they block each other and the Player both ways, and never count as ground
+// or a step. Each answers scene queries as its `entity` (a shot that hits one reports it; QueryFilter::HitCharacters
+// = 0 leaves them out). They don't ride platforms or set off triggers. All positions are FOOT positions (the capsule's
+// bottom), world space. Ids are generational: a destroyed one's slot is reused under a new id, so a stale id finds
+// nothing. Everything is released with the world.
+using CharacterId = int;
+constexpr CharacterId kNoCharacter = -1;
+CharacterId CreateNpcCharacter(unsigned entity, float radius, float cylinderHalfHeight, const float footPos[3]);
+void DestroyNpcCharacter(CharacterId id);
+// As MoveCharacter, for an NPC's capsule. 0 for a stale id, a non-positive dt or a non-finite move (the feet stay).
+unsigned MoveNpcCharacter(CharacterId id, const float disp[3], float dt, bool snapToGround);
+// As LastMoverResult: the last move's velocity less what ran into something, and whether it ended on the floor.
+bool NpcMoverResult(CharacterId id, float outVelocity[3], bool* outGrounded);
+void SetNpcFootPosition(CharacterId id, const float footPos[3]); // a teleport (no sweep)
+bool GetNpcCapsule(CharacterId id, float outFootPos[3], float* outRadius, float* outCylHalfHeight);
+int NpcCharacterCount();
+// The NPC capsule owned by `entity`, or kNoCharacter.
+CharacterId NpcCharacterOf(unsigned entity);
 
 // --- Triggers (#185 PR 5) --------------------------------------------------------------
 // True while something is inside the given trigger entity's volume — for the editor gizmo.

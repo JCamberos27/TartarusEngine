@@ -224,6 +224,8 @@ int CopyDebugLines(float* out, int maxLines) {
     };
     if (f & PDD_Movers) {
         if (g_State->playerBody) drawMove(g_State->playerBody->Debug);
+        for (const PhysicsState::NpcCharacter& c : g_State->npcs)
+            if (c.Used()) drawMove(c.Body->Debug);
     }
     return n;
 }

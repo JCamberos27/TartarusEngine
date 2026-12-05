@@ -15,10 +15,12 @@ struct RaycastHit {
 
 // #170 - Unity's layerMask + QueryTriggerInteraction for the filtered queries. LayerMask bit N =
 // hit colliders on layer N (Project Settings layers); HitTriggers 0 = ignore trigger colliders,
-// 1 = hit them (Unity's default). The Play-mode Player capsule is never hit.
+// 1 = hit them (Unity's default). The Play-mode Player capsule is never hit. HitCharacters 0 = the NPCs' capsules
+// (PhysicsWorld::CreateNpcCharacter) aren't hit either: the ground under a foot, a camera's clearance.
 struct QueryFilter {
     std::uint32_t LayerMask = 0xFFFFFFFFu;
     std::uint32_t HitTriggers = 1;
+    std::uint32_t HitCharacters = 1;
 };
 
 // One trigger overlap transition this frame. `Trigger` is the entity whose collider has Is Trigger

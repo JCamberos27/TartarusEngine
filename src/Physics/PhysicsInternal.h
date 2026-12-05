@@ -161,6 +161,17 @@ struct PhysicsState {
         MoverDebug Debug;
     };
     std::unique_ptr<CharacterBody> playerBody;
+    // The other characters' capsules (NPCs), by CharacterId (PhysicsWorld.h): the slot in the low 16 bits, the slot's
+    // generation above, so a stale id held past its Destroy finds nothing instead of the slot's next owner. A freed slot
+    // keeps its generation and an empty body. npcActors: their actors, for the filters that tell characters apart.
+    struct NpcCharacter {
+        std::uint32_t Entity = 0xFFFFFFFFu;
+        std::uint16_t Gen = 0;
+        std::unique_ptr<CharacterBody> Body;
+        bool Used() const { return Body != nullptr; }
+    };
+    std::vector<NpcCharacter> npcs;
+    std::unordered_set<const PxRigidActor*> npcActors;
     float playerDoorAssist = 0.0f, playerDoorAssistMaxAngle = 35.0f; // SetCharacterDoorwayAssist
     // #185 PR 4 — RigidbodyComponent entities. Force-driven bodies get their pose written back
     // to TransformComponent after each Step; kinematic bodies are driven the other way, from
@@ -326,6 +337,8 @@ void CollectPlayerTriggers(std::set<std::uint32_t>& out);
 // (which then spreads through the world-transform cache and the renderer). Freezes the body.
 bool PoseIsFinite(const PxTransform& p);
 const PxRigidActor* PlayerActor();
+// Any character's capsule: the Player's or an NPC's.
+bool IsCharacterActor(const PxRigidActor* actor);
 
 // --- The custom character mover ------------------------------------------------------------
 using CharacterBody = PhysicsState::CharacterBody;
