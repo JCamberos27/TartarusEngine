@@ -1,6 +1,6 @@
 {
   "family": "ue4",
-  "description": "UE4 SK_Mannequin (Mobility Pro, Epic Animation Starter Pack) onto Quantum's UE5 Manny core. UE4 has three spine bones and one neck: spine_02 / spine_04 / neck_02 and the metacarpals are filled in between their matched neighbours.",
+  "description": "UE4 SK_Mannequin (Mobility Pro, Epic Animation Starter Pack) onto Quantum's UE5 Manny core. UE4 has three spine bones and one neck: spine_02 / spine_04 / neck_02 and the metacarpals are filled in between their matched neighbours. The clavicles are rest-relative: this rig's clavicles point about 27 degrees further back at rest than Quantum's, a skeleton design choice, so they carry the source's turn from its own rest instead of copying its rest direction (which held Quantum's shoulders back and bunched his upper back).",
   "bones": {
     "root": "root",
     "pelvis": "pelvis",
@@ -61,5 +61,6 @@
     "target": "ik_hand_gun",
     "anchor": "hand_r",
     "frame": "the pack's own ik_hand_gun (UE convention: the hand_r frame at the mannequin's reference pose), retargeted with hand_r's alignment"
-  }
+  },
+  "restRelative": ["clavicle_l", "clavicle_r"]
 }
