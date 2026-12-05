@@ -12,6 +12,15 @@ uniform int uUseSkinning;
 // One bit per bone id (MAX_BONES = 512): bone b is bit (b & 31) of word (b >> 5). Ints, read as uint (same bits).
 uniform int uHideBoneMask[16];
 layout(std430, binding = 1) readonly buffer BoneBlock { mat4 uBones[]; };
+// A first-person view model (Model::SetViewModelDepth) in the game view's camera passes: the fraction of the depth range,
+// at its front, its depth is squeezed into, so it draws over the world it pokes into. 0 = off (every other draw).
+uniform float uViewModelDepth;
+
+// The clip position with the view model's depth squeezed (OpenGL's -1..1 depth: -w is the near plane).
+vec4 ViewModelClip(vec4 clip) {
+    if (uViewModelDepth > 0.0) clip.z = -clip.w + uViewModelDepth * (clip.z + clip.w);
+    return clip;
+}
 
 // The weighted palette blend; the identity for a vertex bound to no bone.
 mat4 SkinMatrix() {

@@ -11,6 +11,7 @@
 struct LaunchOptions;
 class AssetLibrary;
 class Camera;
+class FirstPersonWeapon;
 class Player;
 class ClusterGrid;
 class DecalSystem;
@@ -42,6 +43,7 @@ struct SmokeContext {
     Player* player = nullptr;
     std::function<bool(const std::string& dir, const std::string& name)> captureGameView;
     std::function<void(bool)> setTorch;
+    FirstPersonWeapon* weapon = nullptr; // the player's gun (Game/Weapons): the camera shots pose it
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from

@@ -1,0 +1,163 @@
+#pragma once
+// A weapon as data: one JSON file per weapon (project/weapons/<id>.weapon.json) holds everything the game needs to know
+// about it - what it is, what it is made of, where it attaches, how it fires, and the timeline of every action it can
+// play. Code never names a weapon; a new gun of an existing class (a pistol next to the rifle) is a new file plus its
+// clips.
+//
+// ---- Action timelines (the FP/TP sync contract) ------------------------------------------------------------------------
+// Each action (fire, tac_reload, empty_reload, draw, holster, inspect, ...) has a duration and named event times in
+// seconds: the AUTHORITATIVE timeline. Gameplay happens on it (WeaponActionTimeline): the magazine refills at
+// ammo_refill, a round is chambered at chamber, the shot leaves at shot. The clips that show the action - the first-
+// person arms + weapon clips now, the third-person body clips later - each carry their own times for the same named
+// events (measured from the clip: ClipEventExtraction.h), and are time-warped piecewise linearly so their events land
+// exactly on the timeline's (WeaponTimeWarp.h). The two views can't drift: mag_in is the same instant in both.
+//
+// ---- Weapon classes -----------------------------------------------------------------------------------------------------
+// The class picks the rules that differ between kinds of gun, never per-weapon code:
+//   rifle, pistol  - magazine reload: tac_reload (rounds left) and empty_reload (dry), the mag refilled at ammo_refill,
+//                    and an empty reload's chamber event loads the first round
+//   shotgun        - per-round reload: reload_start, reload_loop (each round_in loads one round), reload_end
+// Rotations are Euler degrees applied Y, then X, then Z (the engine's TransformComponent convention).
+#include <glm/glm.hpp>
+
+#include <string>
+#include <vector>
+
+enum class WeaponClass { Rifle, Shotgun, Pistol };
+enum class WeaponFireMode { Semi, Auto };
+enum class WeaponHolsterSlot { BackPrimary, BackSecondary, Hip };
+enum class WeaponReloadKind { Magazine, PerRound };
+
+const char* WeaponClassName(WeaponClass c);
+const char* WeaponFireModeName(WeaponFireMode m);
+const char* WeaponHolsterSlotName(WeaponHolsterSlot s);
+// The reload rule a class uses (see the top of this file).
+WeaponReloadKind WeaponReloadKindFor(WeaponClass c);
+
+// A transform as the data writes it: metres, Y-X-Z Euler degrees, scale.
+struct WeaponTRS {
+    glm::vec3 Position{0.0f};
+    glm::vec3 Rotation{0.0f};
+    glm::vec3 Scale{1.0f};
+    glm::mat4 Matrix() const;
+};
+
+// A point on a rig: a bone (node) of it and an offset in that bone's frame.
+struct WeaponSocket {
+    std::string Bone;
+    WeaponTRS Offset;
+};
+
+struct WeaponEvent {
+    std::string Name;
+    float Time = 0.0f; // seconds from the action's (or clip's) start
+};
+
+// A clip's own marks: the time each named event happens at in the clip itself (seconds of the clip).
+struct WeaponClipTiming {
+    float Length = 0.0f; // the clip's length (s); 0 = take it from the loaded clip
+    std::vector<WeaponEvent> Events;
+};
+
+// What shows an action in first person: the arms clip and the weapon rig's clip (either may be empty; the two are one
+// take, the same length), and the times of the timeline's events inside them.
+struct WeaponFirstPersonClips {
+    std::string Arms;
+    std::string Weapon;
+    WeaponClipTiming Timing;
+};
+
+// Third person: a clip id from the animation library (placeholders until the TP body lands) and its event times. Two
+// actions may name the same clip (the AK's tac and empty reloads share one third-person reload): each warps it onto
+// its own timeline.
+struct WeaponThirdPersonClips {
+    std::string Body;
+    WeaponClipTiming Timing;
+};
+
+struct WeaponAction {
+    std::string Id;
+    float Duration = 0.0f;
+    std::vector<WeaponEvent> Events; // sorted by time
+    WeaponFirstPersonClips FirstPerson;
+    WeaponThirdPersonClips ThirdPerson;
+
+    const WeaponEvent* FindEvent(const std::string& name) const;
+};
+
+struct WeaponFire {
+    float Rpm = 600.0f;
+    std::vector<WeaponFireMode> Modes{WeaponFireMode::Semi}; // the first is the default
+    int Magazine = 30;     // rounds a full magazine (or tube) holds
+    bool Chamber = true;   // a round can sit in the chamber on top of a full magazine (30 + 1)
+    float Range = 400.0f;  // m, the shot's ray
+    float CycleSeconds() const { return Rpm > 0.0f ? 60.0f / Rpm : 0.0f; }
+};
+
+// The first-person view: how the arms rig hangs off the camera, how the gun sits in the hands, and the sights.
+struct WeaponFirstPersonView {
+    // The rig is placed so its AnchorBone (posed this frame; plus the eye's offset from it, measured from the aim pose's
+    // sight line when there is a Sight) sits on the camera, turned by View.Rotation (the arms
+    // FBX's axes to the camera's: -Z forward) and moved by View.Position in the camera's frame (x right, y up, z back).
+    std::string AnchorBone = "head";
+    WeaponTRS View;
+    // The weapon model rides the arms rig: weapon bone `WeaponRoot` lands on arms bone `Socket` through `Mount`.
+    std::string Socket = "ik_hand_gun";
+    std::string WeaponRoot = "root";
+    WeaponTRS Mount;
+    std::string IdleClip;  // the arms' idle loop (the weapon rig keeps its bind pose)
+    std::string AimClip;   // the sights-up pose (its first frame)
+    // The eye point on the sight line, on a weapon bone: with the sights up this frame (in the aim pose) is the
+    // camera, so its -Z runs down the sights and its +Y is up. No bone = the sights-up pose hangs off the anchor too.
+    WeaponSocket Sight;
+    float AimBlendTime = 0.18f;   // s into / out of the sights
+    float AimFovScale = 0.9f;     // the camera's FOV times this with the sights up
+    glm::vec3 AimViewOffset{0.0f};// the rig's extra move in the camera's frame with the sights up (a fine trim)
+    // Weapon bones that only show while the left hand is within GrabDistance of them (a spare magazine parked at the
+    // pouch outside a reload).
+    std::vector<std::string> SpareMagazineBones;
+    float SpareMagazineGrabDistance = 0.21f;
+    // A small, data-driven kick on top of the clips. Zero = off: the clips play exactly as authored.
+    float RecoilKickDegrees = 0.0f; // each shot tips the view model up this much, easing back
+};
+
+struct WeaponDefinition {
+    int Version = 1;
+    std::string Id;
+    std::string DisplayName;
+    WeaponClass Class = WeaponClass::Rifle;
+    std::string WeaponModel;
+    std::string ArmsModel;
+    // Third person: the gun on the body's ik_hand_gun bone (Bone + Offset), on the back (or hip) while holstered.
+    WeaponSocket ThirdPersonAttach;
+    WeaponHolsterSlot HolsterSlot = WeaponHolsterSlot::BackPrimary;
+    WeaponSocket Holster; // the body bone it rides holstered, and its offset there
+    // Sockets on the weapon rig.
+    WeaponSocket LeftHandGrip;
+    WeaponSocket Muzzle;  // the muzzle point; the bore leaves along the socket frame's -Z axis
+    std::string MagazineBone;
+    WeaponFire Fire;
+    WeaponFirstPersonView FirstPerson;
+    std::vector<WeaponAction> Actions;
+
+    const WeaponAction* FindAction(const std::string& id) const;
+    WeaponReloadKind ReloadKind() const { return WeaponReloadKindFor(Class); }
+
+    // Parses and validates (Validate). On failure `out` is left unchanged and `error` says what is wrong, naming the
+    // field.
+    static bool FromJsonString(const std::string& text, WeaponDefinition& out, std::string& error);
+    static bool LoadFile(const std::string& path, WeaponDefinition& out, std::string& error);
+    std::string ToJsonString() const;
+
+    // The rules every weapon file must meet: an id and both models, a positive rpm and magazine, the actions its class
+    // needs with their required events in a sensible order, every event inside its action, clip event times inside the
+    // clip, and the events a clip shares with the timeline in the same order (so the warp is monotonic).
+    bool Validate(std::string& error) const;
+};
+
+// The actions and events each reload rule needs (Validate checks them).
+struct WeaponActionRequirement {
+    const char* Action;
+    std::vector<const char*> Events;
+};
+std::vector<WeaponActionRequirement> WeaponRequiredActions(WeaponClass c);

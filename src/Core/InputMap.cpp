@@ -73,6 +73,12 @@ std::vector<Action> Defaults() {
         act("Aim", kMouseBase + GLFW_MOUSE_BUTTON_RIGHT, kNone, kNone, kNone),
         act("Toggle View", GLFW_KEY_V, kNone, kNone, kNone),
         act("Swap Shoulder", GLFW_KEY_X, kNone, kNone, kNone),
+        // The weapon (Game/Weapons): Aim above raises the sights in first person.
+        act("Fire", kMouseBase + GLFW_MOUSE_BUTTON_LEFT, kNone, kNone, kNone),
+        act("Reload", GLFW_KEY_R, kNone, kNone, kNone),
+        act("Holster", GLFW_KEY_H, kNone, kNone, kNone),
+        act("Inspect", GLFW_KEY_T, kNone, kNone, kNone),
+        act("Fire Mode", GLFW_KEY_B, kNone, kNone, kNone),
     };
 }
 

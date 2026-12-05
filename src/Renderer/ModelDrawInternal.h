@@ -29,6 +29,7 @@ struct MaterialLocs {
     int opacity, clothInterior, model, normalMatrix;
     // Skin.glsl: 0 static / 1 skinned / 2 skinned with camera-hidden bones, and the hidden bones' bits.
     int useSkinning, hideBoneMask;
+    int viewModelDepth; // Skin.glsl uViewModelDepth (Model::SetViewModelDepth)
 };
 
 // The program's MaterialLocs, resolved once and kept on the Shader (Shader::LocationBlock).

@@ -83,4 +83,5 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests); // UnitTests_An
 void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests); // UnitTests_PlayerCamera.cpp
 void RegisterCoreTests(UnitTestSupport::TestList& tests); // UnitTests_Core.cpp
 void RegisterAssetsTests(UnitTestSupport::TestList& tests); // UnitTests_Assets.cpp
+void RegisterWeaponsTests(UnitTestSupport::TestList& tests); // UnitTests_Weapons.cpp
 void RegisterAnimBakeTests(UnitTestSupport::TestList& tests); // UnitTests_AnimBake.cpp

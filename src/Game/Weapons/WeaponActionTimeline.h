@@ -1,0 +1,99 @@
+#pragma once
+// The weapon's gameplay clock: one action at a time on its data timeline (WeaponDefinition.h), its events fired at the
+// data's times, and the gun's rounds changed by them. Nothing here draws: the first-person player (and later the
+// third-person body) reads the playing action and its time and poses its clips from them (WeaponTimeWarp).
+//
+// Event timing: the first Advance after Start covers [0, t] (so an event at 0 fires even on a zero step); each later one
+// covers (previous t, t]. An event exactly at the action's end fires on the step that reaches the end; the action is
+// then finished. Steps never skip an event however large they are.
+#include "WeaponDefinition.h"
+
+#include <string>
+#include <vector>
+
+class WeaponActionTimeline {
+public:
+    void Start(const WeaponAction& action);
+    void Stop() { m_Action = nullptr; m_Time = 0.0f; m_Started = false; }
+    // Moves on by dt (clamped at the action's end) and appends the events crossed, in time order, to `fired`.
+    void Advance(float dt, std::vector<const WeaponEvent*>& fired);
+
+    bool Playing() const { return m_Action != nullptr; }
+    bool Finished() const { return m_Action && m_Started && m_Time >= m_Action->Duration; }
+    const WeaponAction* Action() const { return m_Action; }
+    bool Is(const char* id) const { return m_Action && m_Action->Id == id; }
+    float Time() const { return m_Time; }
+    float Normalized() const { return m_Action && m_Action->Duration > 0.0f ? m_Time / m_Action->Duration : 0.0f; }
+
+private:
+    const WeaponAction* m_Action = nullptr;
+    float m_Time = 0.0f;
+    bool m_Started = false; // the first Advance (which covers t = 0) has run
+};
+
+// The rounds in the gun: the magazine (or tube) and the chamber.
+struct WeaponAmmo {
+    int Magazine = 0;
+    bool Chambered = false;
+    int Total() const { return Magazine + (Chambered ? 1 : 0); }
+};
+
+// One frame of the player's weapon input.
+struct WeaponInput {
+    bool FireHeld = false;
+    bool FirePressed = false;  // this frame
+    bool ReloadPressed = false;
+    bool HolsterPressed = false; // holsters a drawn gun, draws a holstered one
+    bool InspectPressed = false;
+    bool ModePressed = false;    // the next of the weapon's fire modes
+    bool AimHeld = false;
+};
+
+// Something the weapon did this step, for the presentation and the log.
+struct WeaponEventRecord {
+    std::string Action;
+    std::string Event;
+    float Time = 0.0f;  // the event's time on the action's timeline
+    int AmmoAfter = 0;  // rounds in the gun once the event's gameplay ran
+};
+
+// The weapon's state machine: idle, firing (the trigger, the cadence, semi or auto), the reloads (tac when there's a
+// round left, empty when dry), draw / holster, inspect; and the rounds. Sprint is not an action: the third-person body
+// tops out at Run (no sprint clips), so the first-person IdleToSprint clip is not used for gameplay sprint.
+class WeaponController {
+public:
+    // A full, drawn gun with nothing playing (`draw`: start the draw action instead).
+    void Reset(const WeaponDefinition& def, bool draw);
+    void Update(float dt, const WeaponInput& in);
+
+    const WeaponDefinition* Definition() const { return m_Def; }
+    const WeaponActionTimeline& Timeline() const { return m_Timeline; }
+    const WeaponAmmo& Ammo() const { return m_Ammo; }
+    void SetAmmo(const WeaponAmmo& a) { m_Ammo = a; }
+    bool Holstered() const { return m_Holstered; }
+    WeaponFireMode Mode() const { return m_Mode; }
+    // The events of the last Update, in order (shots included).
+    const std::vector<WeaponEventRecord>& Events() const { return m_Events; }
+    int ShotsThisStep() const { return m_Shots; }
+    // The sights may be up: drawn, and nothing but firing playing.
+    bool AimAllowed() const;
+    // What R does now: "tac_reload", "empty_reload" or "" (full, or a per-round gun's tube full).
+    std::string ReloadAction() const;
+    // Starts an action by id if the gun can (not mid draw / holster / reload); false if it can't or doesn't exist.
+    bool TryStart(const std::string& id);
+
+private:
+    void Begin(const WeaponAction& a);
+    void Dispatch(const WeaponEvent& e);
+    void Fire();
+
+    const WeaponDefinition* m_Def = nullptr;
+    WeaponActionTimeline m_Timeline;
+    WeaponAmmo m_Ammo;
+    WeaponFireMode m_Mode = WeaponFireMode::Semi;
+    bool m_Holstered = false;
+    float m_Cooldown = 0.0f; // s until the next round may leave
+    int m_Shots = 0;
+    std::vector<WeaponEventRecord> m_Events;
+    std::vector<const WeaponEvent*> m_Fired;
+};
