@@ -1,9 +1,32 @@
 // Quantum, unarmed (Mobility Pro): the locomotion graph slice 2 plays. Generated from the library manifest: start
 // offsets are where a start's motion begins and a pivot's turn begins (less a lead-in), measured on the clips' root
 // velocity curves. Rows of the blend spaces are gaits (gaitSpeed 1 walk, 2 jog, 3 run), so speeds come from the clips.
+// NPCs (Game/Npc): the act states at the end of the locomotion layer (Fidget*, Talk*, Listen, Bump*: MCC clips) are
+// entered on the "act" parameter's number and leave when it changes or the clip ends; the hitReact layer plays an
+// EPC hit react additive on the upper body over whatever the legs do, picked by the side the hit came from.
+// The forward walk stop off the right foot is the V2 take: the first (Walk_F_ToStandRelaxedRU) starts at 0.33 m/s and
+// travels 4 cm, so a walk at 1.33 m/s stopped dead and the planted foot was dragged.
 {
  "eventWeightThreshold": 0.3,
  "playRateDeviation": 0.1,
+ "masks": {
+  "hitReactUpper": [
+   {
+    "bone": "spine_01",
+    "weight": 0.35,
+    "descendants": false
+   },
+   {
+    "bone": "spine_02",
+    "weight": 0.65,
+    "descendants": false
+   },
+   {
+    "bone": "spine_03",
+    "weight": 1.0
+   }
+  ]
+ },
  "blendSpaces": {
   "stand": {
    "x": "direction",
@@ -231,6 +254,131 @@
     {
      "name": "JumpAirRun",
      "clip": "MOB_StandRelaxed_Run_F_JumpLUAir",
+     "loop": false
+    },
+    {
+     "name": "FidgetLookAround",
+     "clip": "MCC_StandRelaxed_Idle_N_03LookAround",
+     "loop": false
+    },
+    {
+     "name": "FidgetLookAround2",
+     "clip": "MCC_StandRelaxed_Idle_N_04LookAround",
+     "loop": false
+    },
+    {
+     "name": "FidgetScratchArm",
+     "clip": "MCC_StandRelaxed_Idle_N_06ScratchArm",
+     "loop": false
+    },
+    {
+     "name": "FidgetScratchLeg",
+     "clip": "MCC_StandRelaxed_Idle_N_07ScratchLeg",
+     "loop": false
+    },
+    {
+     "name": "FidgetThighTap",
+     "clip": "MCC_StandRelaxed_Idle_N_08ThighTap",
+     "loop": false
+    },
+    {
+     "name": "FidgetFingerGuns",
+     "clip": "MCC_StandRelaxed_Idle_N_09FingerGuns",
+     "loop": false
+    },
+    {
+     "name": "FidgetFingerGuns2",
+     "clip": "MCC_StandRelaxed_Idle_N_10FingerGuns",
+     "loop": false
+    },
+    {
+     "name": "FidgetPoint",
+     "clip": "MCC_StandRelaxed_Idle_N_11Point",
+     "loop": false
+    },
+    {
+     "name": "FidgetShift",
+     "clip": "MCC_StandRelaxed_Idle_N_01",
+     "loop": false
+    },
+    {
+     "name": "FidgetShift2",
+     "clip": "MCC_StandRelaxed_Idle_N_02",
+     "loop": false
+    },
+    {
+     "name": "Talk01",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk01",
+     "loop": false
+    },
+    {
+     "name": "Talk02",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk02Happy",
+     "loop": false
+    },
+    {
+     "name": "Talk03",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk03Angry",
+     "loop": false
+    },
+    {
+     "name": "Talk04",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk04Angry",
+     "loop": false
+    },
+    {
+     "name": "Talk05",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk05Generic",
+     "loop": false
+    },
+    {
+     "name": "Talk06",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk06Generic",
+     "loop": false
+    },
+    {
+     "name": "Talk07",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk07Happy",
+     "loop": false
+    },
+    {
+     "name": "Talk08",
+     "clip": "MCC_StandRelaxed_Static_N_ConvTalk08Generic",
+     "loop": false
+    },
+    {
+     "name": "Listen",
+     "clip": "MCC_StandRelaxed_Static_N_ConvListen01Generic",
+     "loop": true
+    },
+    {
+     "name": "BumpNFront",
+     "clip": "MCC_StandRelaxed_Static_N_ReactBumpLightFront",
+     "loop": false
+    },
+    {
+     "name": "BumpLFront",
+     "clip": "MCC_StandRelaxed_Static_L_ReactBumpLightFront",
+     "loop": false
+    },
+    {
+     "name": "BumpRFront",
+     "clip": "MCC_StandRelaxed_Static_R_ReactBumpLightFront",
+     "loop": false
+    },
+    {
+     "name": "BumpNBack",
+     "clip": "MCC_StandRelaxed_Static_N_ReactBumpLightBack",
+     "loop": false
+    },
+    {
+     "name": "BumpLBack",
+     "clip": "MCC_StandRelaxed_Static_L_ReactBumpLightBack",
+     "loop": false
+    },
+    {
+     "name": "BumpRBack",
+     "clip": "MCC_StandRelaxed_Static_R_ReactBumpLightBack",
      "loop": false
     }
    ],
@@ -859,7 +1007,7 @@
        "foot": "LU"
       },
       {
-       "clip": "MOB_StandRelaxed_Walk_F_ToStandRelaxedRU",
+       "clip": "MOB_StandRelaxed_Walk_F_ToStandRelaxedRUV2",
        "angle": 0,
        "foot": "RU"
       },
@@ -1967,6 +2115,2106 @@
        "value": 5
       }
      ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetLookAround",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetLookAround",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetLookAround2",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetLookAround2",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetScratchArm",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetScratchArm",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetScratchLeg",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetScratchLeg",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetThighTap",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetThighTap",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetFingerGuns",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetFingerGuns",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetFingerGuns2",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 7
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetFingerGuns2",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 7
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetPoint",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetPoint",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetShift",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 9
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetShift",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 9
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "FidgetShift2",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "FidgetShift2",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk01",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 21
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk01",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 21
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk02",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk02",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk03",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 23
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk03",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 23
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk04",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 24
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk04",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 24
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk05",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 25
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk05",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 25
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk06",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 26
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk06",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 26
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk07",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 27
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk07",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 27
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Talk08",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 28
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Talk08",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 28
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2"
+     ],
+     "to": "Listen",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "transitionClip",
+       "op": "==",
+       "value": 0
+      },
+      {
+       "param": "stateTime",
+       "op": ">",
+       "value": 0.3
+      },
+      {
+       "param": "act",
+       "op": "==",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "from": [
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "Listen",
+     "kind": "inertial",
+     "duration": 0.5,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2",
+      "TurnL",
+      "TurnR",
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "BumpNFront",
+     "kind": "inertial",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 41
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2",
+      "TurnL",
+      "TurnR",
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "BumpLFront",
+     "kind": "inertial",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 42
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2",
+      "TurnL",
+      "TurnR",
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpNBack",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "BumpRFront",
+     "kind": "inertial",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 43
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2",
+      "TurnL",
+      "TurnR",
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpLBack",
+      "BumpRBack"
+     ],
+     "to": "BumpNBack",
+     "kind": "inertial",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 44
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2",
+      "TurnL",
+      "TurnR",
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpRBack"
+     ],
+     "to": "BumpLBack",
+     "kind": "inertial",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 45
+      }
+     ]
+    },
+    {
+     "from": [
+      "Idle",
+      "IdleV2",
+      "TurnL",
+      "TurnR",
+      "FidgetLookAround",
+      "FidgetLookAround2",
+      "FidgetScratchArm",
+      "FidgetScratchLeg",
+      "FidgetThighTap",
+      "FidgetFingerGuns",
+      "FidgetFingerGuns2",
+      "FidgetPoint",
+      "FidgetShift",
+      "FidgetShift2",
+      "Talk01",
+      "Talk02",
+      "Talk03",
+      "Talk04",
+      "Talk05",
+      "Talk06",
+      "Talk07",
+      "Talk08",
+      "Listen",
+      "BumpNFront",
+      "BumpLFront",
+      "BumpRFront",
+      "BumpNBack",
+      "BumpLBack"
+     ],
+     "to": "BumpRBack",
+     "kind": "inertial",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "act",
+       "op": "==",
+       "value": 46
+      }
+     ]
+    },
+    {
+     "from": "FidgetLookAround",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "from": "FidgetLookAround",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetLookAround2",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "from": "FidgetLookAround2",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetScratchArm",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "from": "FidgetScratchArm",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetScratchLeg",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "from": "FidgetScratchLeg",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetThighTap",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "from": "FidgetThighTap",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetFingerGuns",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "from": "FidgetFingerGuns",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetFingerGuns2",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 7
+      }
+     ]
+    },
+    {
+     "from": "FidgetFingerGuns2",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetPoint",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "from": "FidgetPoint",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetShift",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 9
+      }
+     ]
+    },
+    {
+     "from": "FidgetShift",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "FidgetShift2",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "from": "FidgetShift2",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk01",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 21
+      }
+     ]
+    },
+    {
+     "from": "Talk01",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk02",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "from": "Talk02",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk03",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 23
+      }
+     ]
+    },
+    {
+     "from": "Talk03",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk04",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 24
+      }
+     ]
+    },
+    {
+     "from": "Talk04",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk05",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 25
+      }
+     ]
+    },
+    {
+     "from": "Talk05",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk06",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 26
+      }
+     ]
+    },
+    {
+     "from": "Talk06",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk07",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 27
+      }
+     ]
+    },
+    {
+     "from": "Talk07",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Talk08",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 28
+      }
+     ]
+    },
+    {
+     "from": "Talk08",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "Listen",
+     "to": "Idle",
+     "kind": "inertial",
+     "duration": 0.4,
+     "when": [
+      {
+       "param": "act",
+       "op": "!=",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "from": "BumpNFront",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "BumpLFront",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "BumpRFront",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "BumpNBack",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "BumpLBack",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    },
+    {
+     "from": "BumpRBack",
+     "to": "Idle",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.4
+    }
+   ]
+  },
+  {
+   "name": "hitReact",
+   "blend": "additive",
+   "mask": "hitReactUpper",
+   "weight": 1,
+   "fadeIn": 0.06,
+   "fadeOut": 0.3,
+   "entry": "None",
+   "states": [
+    {
+     "name": "None",
+     "empty": true
+    },
+    {
+     "name": "HitFront",
+     "clip": "EPC_StandHip_Static_N_HitReact1",
+     "loop": false
+    },
+    {
+     "name": "HitBack",
+     "clip": "EPC_StandHip_Static_N_HitReact2",
+     "loop": false
+    },
+    {
+     "name": "HitLeft",
+     "clip": "EPC_StandHip_Static_N_HitReact3",
+     "loop": false
+    },
+    {
+     "name": "HitRight",
+     "clip": "EPC_StandHip_Static_N_HitReact4",
+     "loop": false
+    }
+   ],
+   "transitions": [
+    {
+     "from": "HitFront",
+     "to": "HitFront",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": "<=",
+       "value": 45,
+       "abs": true
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "HitFront",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": "<=",
+       "value": 45,
+       "abs": true
+      }
+     ]
+    },
+    {
+     "from": "HitBack",
+     "to": "HitBack",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": ">",
+       "value": 135,
+       "abs": true
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "HitBack",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": ">",
+       "value": 135,
+       "abs": true
+      }
+     ]
+    },
+    {
+     "from": "HitLeft",
+     "to": "HitLeft",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": "<",
+       "value": -45
+      },
+      {
+       "param": "hitDirection",
+       "op": ">=",
+       "value": -135
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "HitLeft",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": "<",
+       "value": -45
+      },
+      {
+       "param": "hitDirection",
+       "op": ">=",
+       "value": -135
+      }
+     ]
+    },
+    {
+     "from": "HitRight",
+     "to": "HitRight",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": ">",
+       "value": 45
+      },
+      {
+       "param": "hitDirection",
+       "op": "<=",
+       "value": 135
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "HitRight",
+     "kind": "inertial",
+     "duration": 0.1,
+     "when": [
+      {
+       "event": "hit"
+      },
+      {
+       "param": "hitDirection",
+       "op": ">",
+       "value": 45
+      },
+      {
+       "param": "hitDirection",
+       "op": "<=",
+       "value": 135
+      }
+     ]
+    },
+    {
+     "from": "HitFront",
+     "to": "None",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.2
+    },
+    {
+     "from": "HitBack",
+     "to": "None",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.2
+    },
+    {
+     "from": "HitLeft",
+     "to": "None",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.2
+    },
+    {
+     "from": "HitRight",
+     "to": "None",
+     "kind": "waitForEnd",
+     "exitTime": 1,
+     "duration": 0.2
     }
    ]
   }

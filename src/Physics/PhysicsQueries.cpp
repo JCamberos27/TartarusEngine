@@ -38,6 +38,11 @@ const PxRigidActor* PlayerActor() {
     if (!g_State) return nullptr;
     return g_State->playerBody ? g_State->playerBody->Actor : nullptr;
 }
+
+bool IsCharacterActor(const PxRigidActor* actor) {
+    if (!actor || !g_State) return false;
+    return actor == PlayerActor() || g_State->npcActors.count(actor) != 0;
+}
 } // namespace PhysicsWorld::detail
 
 namespace PhysicsWorld {
@@ -79,16 +84,18 @@ namespace {
 // #170 — filtered queries: layer mask + trigger interaction, RaycastAll, box / capsule shapes
 // ==================================================================================
 
-// Rejects the Player capsule, trigger shapes (unless asked for) and shapes whose layer bit
-// (simulation filter word0, stamped at build time) isn't in the mask. `touchMode` turns every
+// Rejects the Player capsule, trigger shapes (unless asked for), the NPCs' capsules (unless asked for) and shapes
+// whose layer bit (simulation filter word0, stamped at build time) isn't in the mask. `touchMode` turns every
 // accepted hit into a touch, for the "all hits" queries.
 struct LayerQueryFilter : PxQueryFilterCallback {
     PxU32 mask = 0xFFFFFFFFu;
     bool triggers = true;
+    bool characters = true;
     bool touchMode = false;
     PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor,
                                    PxHitFlags&) override {
         if (PolicyRejects(actor)) return PxQueryHitType::eNONE;
+        if (!characters && IsCharacterActor(actor)) return PxQueryHitType::eNONE;
         if (shape) {
             if (!triggers && (shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)) return PxQueryHitType::eNONE;
             const PxU32 layerBit = shape->getSimulationFilterData().word0;
@@ -106,6 +113,7 @@ LayerQueryFilter MakeFilter(const QueryFilter& f, bool touchMode = false) {
     LayerQueryFilter lf; // the Player is dropped by PolicyRejects
     lf.mask = f.LayerMask;
     lf.triggers = f.HitTriggers != 0;
+    lf.characters = f.HitCharacters != 0;
     lf.touchMode = touchMode;
     return lf;
 }

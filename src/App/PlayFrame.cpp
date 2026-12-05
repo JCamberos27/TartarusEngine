@@ -79,6 +79,22 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
         UpdateWeapon(in);
     }
+    UpdateNpcs(in);
+}
+
+void PlayFrame::UpdateNpcs(const PlayFrameInputs& in) {
+    if (!m_NpcsTried) {
+        m_NpcsTried = true;
+        std::string why;
+        if (in.assets && !m_Npcs.Start(*in.world, *in.assets, &why) && why != "no scripted NPCs in the scene") Log::Info("Play: no NPCs (" + why + ")");
+    }
+    if (!m_Npcs.Active()) return;
+    PROFILE_SCOPE("NPCs");
+    // The shots fired this step that struck something: an NPC's capsule makes it react. Before the NPCs move, so the
+    // capsule is where the shot met it.
+    for (const WeaponShot& s : m_Weapon.Shots())
+        if (s.Age == 0.0f && s.Hit) m_Npcs.Shoot(s.Muzzle, s.Impact);
+    m_Npcs.Update(*in.world, in.play->UsesPlayer ? in.player : nullptr, in.gameDt);
 }
 
 void PlayFrame::UpdateWeapon(const PlayFrameInputs& in) {

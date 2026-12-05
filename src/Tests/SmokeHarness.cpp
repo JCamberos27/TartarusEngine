@@ -125,9 +125,13 @@ void Start() {
 #include <filesystem>
 #include <iostream>
 
+// TARTARUS_NPC_SHOTS films a scene only when it has scripted NPCs.
+static bool SceneHasNpcs(World& world) { return !world.Registry.view<NpcScriptComponent>().empty(); }
+
 SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
     : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)),
-      m_Loco(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::LocoShots)) {
+      m_Loco(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::LocoShots)),
+      m_NpcShots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::NpcShots)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
     m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;
 
@@ -263,6 +267,10 @@ void SmokeHarness::LoadScene() {
     m_LocoScene = m_Loco.Enabled() && !m_PlayScene && m_Ctx.player && m_Ctx.captureGameView;
     if (m_LocoScene) m_ShotScene = false; // one shot set per run
     m_Loco.Reset();
+    m_NpcScene = m_NpcShots.Enabled() && !m_PlayScene && m_Ctx.player && m_Ctx.captureGameView && m_Ctx.npcs &&
+                 SceneHasNpcs(world);
+    if (m_NpcScene) m_ShotScene = m_LocoScene = false;
+    m_NpcShots.Reset();
 }
 
 void SmokeHarness::BeginFrame() {
@@ -354,6 +362,21 @@ void SmokeHarness::BeginFrame() {
                 m_LocoScene = false;
             } else {
                 m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body);
+            }
+        }
+    }
+    // TARTARUS_NPC_SHOTS: Play at frame 20 (60 Hz frames), then film the NPCs.
+    if (m_SceneActive && m_NpcScene) {
+        if (m_FramesRendered == 20 && !m_Ctx.playing) {
+            std::cout << "[SmokeTest]   -> Play (NPC shots, 60 Hz frames)" << std::endl;
+            Time::SetFixedFrameDelta(1.0f / 60.0f);
+            m_Ctx.togglePlay();
+        } else if (m_FramesRendered > 20 && m_Ctx.playing) {
+            if (!m_Ctx.playUsesPlayer) {
+                Log::Error("[NpcShots] the scene has no First Person Controller: nothing to film with");
+                m_NpcScene = false;
+            } else {
+                m_NpcShots.BeforeFrame(m_Ctx.world, &m_Ctx.assets, *m_Ctx.player, m_Ctx.body, m_Ctx.weapon, m_Ctx.npcs);
             }
         }
     }
@@ -499,8 +522,10 @@ void SmokeHarness::EndFrame() {
     PerfFrame();
     if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.weapon, m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
+    if (m_NpcScene && m_Ctx.playing && m_FramesRendered > 21) m_NpcShots.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.npcs, m_Ctx.captureGameView);
     const bool shooting = (m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded()) ||
-                          (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded());
+                          (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded()) ||
+                          (m_NpcScene && !m_NpcShots.Done() && m_FramesRendered < 30 + m_NpcShots.FramesNeeded());
     if (m_FramesRendered >= m_FrameBudget && !shooting) ScoreScene();
 }
 

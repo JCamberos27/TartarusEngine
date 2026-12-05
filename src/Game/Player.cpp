@@ -15,11 +15,13 @@ glm::vec3 CharacterFeet() { glm::vec3 f; PhysicsWorld::GetCharacterFootPosition(
 void SetCharacterFeet(const glm::vec3& f) { PhysicsWorld::SetCharacterFootPosition(&f.x); }
 unsigned MoveCharacter(const glm::vec3& d, float dt, bool snap = false) { return PhysicsWorld::MoveCharacter(&d.x, dt, snap); }
 
-// The rig's casts against the PhysX scene: solid colliders only (no triggers); the player's own capsule never answers.
+// The rig's casts against the PhysX scene: solid colliders only (no triggers, no characters: an NPC walking past behind
+// the player doesn't pull the camera in); the player's own capsule never answers.
 struct PhysicsCameraProbe final : ICameraProbe {
     float Clearance(const glm::vec3& from, const glm::vec3& dir, float radius, float maxDistance) override {
         QueryFilter f;
         f.HitTriggers = 0;
+        f.HitCharacters = 0;
         RaycastHit hit;
         if (!PhysicsWorld::SphereCast(&from.x, radius, &dir.x, maxDistance, f, hit) || !hit.Hit) return maxDistance;
         return std::clamp(hit.Distance, 0.0f, maxDistance);
