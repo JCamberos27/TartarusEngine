@@ -79,6 +79,9 @@ public:
     // with the body otherwise).
     void Despawn(World* world);
     bool Spawned() const { return m_Spawned; }
+    // The gun on its holster slot, out of the body's hands (a weapon switch: the gun put away, or never drawn). Its
+    // rig back at rest, nothing riding a hand; Place keeps it on the back until it is driven again.
+    void Stow();
 
     struct Input {
         float Dt = 0.0f;

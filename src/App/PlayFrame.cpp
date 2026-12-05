@@ -73,25 +73,32 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         const bool weapon = StepWeapon(in, wf);
         if (in.body) {
             PROFILE_SCOPE("Player Body");
-            if (weapon && in.body->Active() && !in.body->Gun().Spawned() && !m_BodyArmFailed) {
-                std::string why;
-                if (in.body->Arm(world, *in.assets, m_Weapon.Definition(), &why)) {
-                    PlayerBody* body = in.body;
-                    m_Weapon.ThirdPersonMuzzle = [body](glm::mat4& m) { return body->MuzzleWorld(m); };
-                } else {
-                    m_BodyArmFailed = true;
-                    Log::Info("[PlayerBody] no gun on the body: " + why);
+            // The body's guns: the one in hand follows the loadout (a switch swaps them once the old one is away), each
+            // loaded gun on the body once.
+            if (in.body->Active()) {
+                in.body->SetGunInHand(m_Loadout.Active());
+                for (int slot = 0; weapon && slot < kSlots; ++slot) {
+                    FirstPersonWeapon& w = m_Weapons[slot];
+                    if (!w.Spawned() || in.body->Armed(slot) || m_BodyArmFailed[slot]) continue;
+                    std::string why;
+                    if (in.body->Arm(world, *in.assets, w.Definition(), &why, slot)) {
+                        PlayerBody* body = in.body;
+                        w.ThirdPersonMuzzle = [body](glm::mat4& m) { return body->MuzzleWorld(m); };
+                    } else {
+                        m_BodyArmFailed[slot] = true;
+                        Log::Info("[PlayerBody] no " + w.Definition().DisplayName + " on the body: " + why);
+                    }
                 }
             }
             PlayerBody::WeaponFrame bw;
-            bw.Controller = &m_Weapon.Controller();
-            bw.AimPoint = m_Weapon.AimPoint();
-            in.body->Update(world, player, gameDt, weapon ? &bw : nullptr);
+            bw.Controller = &Weapon().Controller();
+            bw.AimPoint = Weapon().AimPoint();
+            in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
         }
         if (weapon) {
-            m_Weapon.Present(world, wf);
-            if (wf.FirstPersonView) player.Cam.Fov *= m_Weapon.FovScale(); // the sights' zoom (the rig sets Fov every Update)
+            Weapon().Present(world, wf);
+            if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(); // the sights' zoom (the rig sets Fov every Update)
         }
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)
@@ -102,13 +109,75 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     }
 }
 
+int PlayFrame::StartingSlot() {
+    const std::string chosen = Env::Str(Env::Var::Weapon, "");
+    for (int slot = 0; slot < kSlots; ++slot)
+        if (chosen == kLoadout[slot]) return slot;
+    return 0;
+}
+
+void PlayFrame::Select(int slot) {
+    if (slot < 0 || slot >= kSlots || !m_Weapons[slot].Loaded()) return;
+    // The gun in hand's key with it put away (H) draws it.
+    if (slot == m_Loadout.Active() && !m_Loadout.Switching() && m_Weapons[slot].Controller().Holstered()) {
+        m_Weapons[slot].Controller().TryStart("draw");
+        return;
+    }
+    m_Loadout.Select(slot);
+}
+
 bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f) {
     if (!m_WeaponLoadTried) {
         m_WeaponLoadTried = true;
-        std::string error;
-        if (!m_Weapon.Load(Env::Str(Env::Var::Weapon, kStartingWeapon), error)) Log::Error("[Weapon] " + error);
+        const std::string chosen = Env::Str(Env::Var::Weapon, "");
+        int active = StartingSlot();
+        const bool chosenInLoadout = chosen.empty() || chosen == kLoadout[active];
+        for (int slot = 0; slot < kSlots; ++slot) {
+            const std::string file = !chosenInLoadout && slot == 0 ? chosen : std::string(kLoadout[slot]);
+            std::string error;
+            if (!m_Weapons[slot].Load(file, error)) Log::Error("[Weapon] " + error);
+        }
+        if (!m_Weapons[active].Loaded())
+            for (int slot = 0; slot < kSlots; ++slot)
+                if (m_Weapons[slot].Loaded()) {
+                    active = slot;
+                    break;
+                }
+        m_Loadout.Reset(kSlots, active);
     }
-    if (!m_Weapon.Loaded() || !in.assets || !m_Weapon.Spawn(*in.world, *in.assets)) return false;
+    if (!in.assets) return false;
+    // Every loaded gun spawned; those not in hand put away (hidden: only the gun in hand presents).
+    for (int slot = 0; slot < kSlots; ++slot) {
+        FirstPersonWeapon& w = m_Weapons[slot];
+        if (!w.Loaded() || !w.Spawn(*in.world, *in.assets)) continue;
+        if (slot != m_Loadout.Active() && !w.Controller().Holstered()) w.Controller().SetHolstered();
+    }
+    // A switch: keys 1 / 2 and the wheel (down: the next gun).
+    if (in.gameHasInput) {
+        if (InputMap::GetButtonDown("Weapon 1")) Select(0);
+        if (InputMap::GetButtonDown("Weapon 2")) Select(1);
+        if (const double wheel = Input::GetScrollDeltaY(); wheel != 0.0) {
+            m_Loadout.Cycle(wheel < 0.0 ? 1 : -1);
+            if (m_Loadout.Switching() && !m_Weapons[m_Loadout.Pending()].Loaded()) m_Loadout.Select(m_Loadout.Active());
+        }
+    }
+    if (ScriptSelect >= 0) {
+        Select(ScriptSelect);
+        ScriptSelect = -1;
+    }
+    switch (m_Loadout.Step(Weapon().Controller())) {
+    case WeaponLoadout::Do::Holster: Weapon().Controller().HolsterForSwitch(); break;
+    case WeaponLoadout::Do::Swap: {
+        WeaponController& now = Weapon().Controller(); // Active() is the new slot
+        if (!now.Holstered()) now.SetHolstered();
+        now.TryStart("draw");
+        Log::Info("[Weapon] switched to " + Weapon().Definition().DisplayName);
+        break;
+    }
+    case WeaponLoadout::Do::Nothing: break;
+    }
+    FirstPersonWeapon& gun = Weapon();
+    if (!gun.Spawned()) return false;
     Player& player = *in.player;
     f.dt = in.gameDt;
     if (in.gameHasInput) {
@@ -126,8 +195,8 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     f.FirstPersonView = player.ShowFirstPersonRig();
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
-    m_Weapon.Step(*in.world, f);
-    return m_Weapon.Spawned();
+    gun.Step(*in.world, f);
+    return gun.Spawned();
 }
 
 void PlayFrame::Advance(const PlayFrameInputs& in) {

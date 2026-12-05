@@ -461,6 +461,25 @@ glm::mat4 ThirdPersonWeapon::GunRootInBody(const std::vector<glm::mat4>& globals
     return inHand ? globals[(size_t)m_IkHandGun] * m_Attach : globals[(size_t)m_HolsterBone] * m_Holster;
 }
 
+void ThirdPersonWeapon::Stow() {
+    m_Shown = nullptr;
+    m_Live = m_ShownCrouched = false;
+    m_ClipTime = 0.0f;
+    m_Drawn = m_InHand = false;
+    m_HandBlend = m_Swap = m_InsertWeight = m_AimCorrectWeight = 0.0f;
+    m_Aiming = m_Auto = false;
+    m_SinceShot = 1e3f;
+    LeftHandWeight = 0.0f;
+    LeftOnMagazine = MagazineOnHand = ShellOnHand = false;
+    ActionClipTime = -1.0f;
+    ActionClip.clear();
+    if (m_Gun && !m_Bind.empty()) {
+        m_Pose = m_Bind;
+        for (int n : m_SpareNodes) m_Pose[(size_t)n].S = glm::vec3(0.0f); // the first-person pouch's magazine stays hidden
+        m_Gun->SetLocalPose(m_Pose);
+    }
+}
+
 void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const std::vector<glm::mat4>& globals,
                               bool firstPerson) {
     if (!m_Spawned) return;

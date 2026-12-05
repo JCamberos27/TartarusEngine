@@ -180,6 +180,49 @@ void LocomotionShots::BuildShotgun() {
         if (WeaponInput* w = gun(); w && f == 20 && !drawn()) w->HolsterPressed = true;
         Move(p, none);
     }, {{20 + 12, "870_draw_reach"}, {20 + 26, "870_draw_grab"}, {20 + 46, "870_draw_end"}, {20 + 100, "870_draw_settled"}});
+    // Weapon switching: to the AK (the 870 goes on the back, the AK comes off it), both guns on the back, and back to
+    // the 870. From behind and to the right, where the back and the hands both show.
+    auto backQuarter = [this](Player& p) {
+        GoHome(p);
+        p.FacingYaw = m_Heading + 90.0f;
+        p.Cam.Yaw = m_Heading + 90.0f + 35.0f;
+        p.View.SetThirdPerson(true);
+        p.View.SetShoulder(1.0f);
+        Boom(p, 2.2f, -10.0f);
+        p.View.Snap();
+    };
+    auto inHand = [this](WeaponClass c, const char* what) {
+        if (!m_Weapon || m_Weapon->Definition().Class != c || m_Weapon->Controller().Holstered()) {
+            std::cout << "[ShotgunShots] FAIL " << what << std::endl;
+            ++m_Failures;
+        }
+    };
+    seg("switch to the AK", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) backQuarter(p);
+        if (f == 20 && SelectWeapon) SelectWeapon(0);
+        if (f == 199) inHand(WeaponClass::Rifle, "the AK is not drawn after the switch");
+        Move(p, none);
+    }, {{20 + 15, "switch_870_holster"}, {20 + 45, "switch_ak_reach"}, {20 + 70, "switch_ak_draw"},
+        {190, "switch_ak_in_hand_870_on_back"}});
+    seg("both on the back", 120, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Yaw = m_Heading + 90.0f + 10.0f; // from behind: the two guns crossed on the back
+            p.View.SetThirdPerson(true);
+            p.View.SetShoulder(1.0f);
+            Boom(p, 1.6f, -12.0f, 0.2f);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && f == 5 && drawn()) w->HolsterPressed = true;
+        Move(p, none);
+    }, {{110, "switch_both_on_back"}});
+    seg("switch back to the 870", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) backQuarter(p);
+        if (f == 10 && SelectWeapon) SelectWeapon(1); // the AK is away: the 870 comes straight out
+        if (f == 199) inHand(WeaponClass::Shotgun, "the 870 is not drawn after switching back");
+        Move(p, none);
+    }, {{10 + 30, "switch_870_draw"}, {190, "switch_870_in_hand_ak_on_back"}});
     seg("870 end", 20, [=](Player& p, PlayerBody*, int f) {
         Move(p, none);
         if (f == 19) p.ScriptedMove = false;

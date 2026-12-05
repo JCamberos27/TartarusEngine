@@ -80,6 +80,9 @@ std::vector<Action> Defaults() {
         act("Holster", GLFW_KEY_H, kNone, kNone, kNone),
         act("Inspect", GLFW_KEY_T, kNone, kNone, kNone),
         act("Fire Mode", GLFW_KEY_B, kNone, kNone, kNone),
+        // Weapon switching (the mouse wheel cycles too).
+        act("Weapon 1", GLFW_KEY_1, kNone, kNone, kNone),
+        act("Weapon 2", GLFW_KEY_2, kNone, kNone, kNone),
     };
 }
 

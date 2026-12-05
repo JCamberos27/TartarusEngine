@@ -34,6 +34,7 @@ class World;
 // With TARTARUS_SHOTGUN_SHOTS=<dir> (ShotgunShots.cpp; TARTARUS_WEAPON a shotgun) the 870's sequence instead.
 class LocomotionShots {
 public:
+    std::function<void(int slot)> SelectWeapon; // a weapon switch (the shotgun sequence's last part)
     using Capture = std::function<bool(const std::string& dir, const std::string& name)>;
 
     explicit LocomotionShots(std::string dir, bool rifle = false, bool shotgun = false);

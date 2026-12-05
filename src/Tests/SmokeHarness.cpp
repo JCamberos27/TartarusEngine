@@ -361,7 +361,7 @@ void SmokeHarness::BeginFrame() {
                 Log::Error("[WeaponSoak] the scene has no First Person Controller: nothing to drive");
                 m_SoakScene = false;
             } else {
-                m_Soak.BeforeFrame(*m_Ctx.player, m_Ctx.weapon);
+                m_Soak.BeforeFrame(*m_Ctx.player, m_Ctx.Weapon());
             }
         }
     }
@@ -378,7 +378,8 @@ void SmokeHarness::BeginFrame() {
                 Log::Error("[LocoShots] the scene has no First Person Controller: nothing to drive");
                 m_LocoScene = false;
             } else {
-                m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body, m_Ctx.weapon);
+                m_Loco.SelectWeapon = m_Ctx.selectWeapon;
+                m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body, m_Ctx.Weapon());
             }
         }
     }
@@ -393,7 +394,7 @@ void SmokeHarness::BeginFrame() {
                 Log::Error("[CameraShots] the scene has no First Person Controller: nothing to shoot");
                 m_ShotScene = false;
             } else {
-                m_Shots.BeforeFrame(*m_Ctx.player, m_Ctx.weapon);
+                m_Shots.BeforeFrame(*m_Ctx.player, m_Ctx.Weapon());
             }
         }
     }
@@ -522,9 +523,9 @@ void SmokeHarness::EndFrame() {
     }
     if (glfwGetWindowAttrib(m_Ctx.window.Handle(), GLFW_FOCUSED) == 0) ++m_UnfocusedFrames;
     PerfFrame();
-    if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.weapon, m_Ctx.captureGameView);
+    if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
-    if (m_SoakScene && m_Ctx.playing && m_FramesRendered > 21) m_Soak.AfterFrame(*m_Ctx.player, m_Ctx.weapon, m_Ctx.captureGameView);
+    if (m_SoakScene && m_Ctx.playing && m_FramesRendered > 21) m_Soak.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.captureGameView);
     const bool shooting = (m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded()) ||
                           (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded()) ||
                           (m_SoakScene && !m_Soak.Done() && m_FramesRendered < 60 + WeaponSoak::kFrames);

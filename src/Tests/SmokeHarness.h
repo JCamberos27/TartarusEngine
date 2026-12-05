@@ -48,7 +48,10 @@ struct SmokeContext {
     std::function<void(bool)> setTorch;
     // TARTARUS_LOCO_SHOTS (Tests/LocomotionShots.h): the player's animated body.
     PlayerBody* body = nullptr;
-    FirstPersonWeapon* weapon = nullptr; // the player's gun (Game/Weapons): the camera shots pose it
+    // The player's gun in hand (Game/Weapons): the camera shots pose it. A function: a weapon switch changes it.
+    std::function<FirstPersonWeapon*()> weaponInHand;
+    std::function<void(int slot)> selectWeapon; // keys 1 / 2: a weapon switch
+    FirstPersonWeapon* Weapon() const { return weaponInHand ? weaponInHand() : nullptr; }
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from

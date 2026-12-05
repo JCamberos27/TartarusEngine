@@ -2,6 +2,7 @@
 #include <cstdint>
 
 #include "Game/Weapons/FirstPersonWeapon.h"
+#include "Game/Weapons/WeaponLoadout.h"
 
 class AssetLibrary;
 struct Flashlight;
@@ -35,29 +36,45 @@ struct PlayFrameInputs {
 // flashlight. Then, every frame, the light flickers.
 class PlayFrame {
 public:
+    // The gun in hand at the start is known before anything loads (the smoke harness holds it from the start).
+    PlayFrame() { m_Loadout.Reset(kSlots, StartingSlot()); }
+
     // The step itself: main calls it only when gameplay advances this frame (playing and not paused, or a Step).
     void Simulate(const PlayFrameInputs& in);
 
     // The light flickers: every frame (they run only on frames the game advances).
     void Advance(const PlayFrameInputs& in);
 
-    // Play is over (called every frame while not playing): the weapon's rig entities go.
+    // Play is over (called every frame while not playing): the weapons' rig entities go.
     void EndPlay(World& world) {
-        m_Weapon.Despawn(world);
-        m_Weapon.ThirdPersonMuzzle = nullptr;
-        m_BodyArmFailed = false;
+        for (FirstPersonWeapon& w : m_Weapons) {
+            w.Despawn(world);
+            w.ThirdPersonMuzzle = nullptr;
+        }
+        for (bool& failed : m_BodyArmFailed) failed = false;
     }
 
-    // The player's gun (Game/Weapons): its first-person arms and weapon, ammo and actions.
-    FirstPersonWeapon& Weapon() { return m_Weapon; }
-    // The weapon the player starts with (a weapon file, project-relative; TARTARUS_WEAPON overrides it).
-    static constexpr const char* kStartingWeapon = "weapons/aks74u.weapon.json";
+    // The guns the player carries (Game/Weapons), one slot each: the AK, then the 870. TARTARUS_WEAPON picks the one
+    // in hand at the start (a file not in the loadout takes the first slot).
+    static constexpr int kSlots = 2;
+    static constexpr const char* kLoadout[kSlots] = {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"};
+    // The gun in hand (or being put away / drawn): its first-person arms and weapon, ammo and actions.
+    FirstPersonWeapon& Weapon() { return m_Weapons[m_Loadout.Active()]; }
+    FirstPersonWeapon& WeaponInSlot(int slot) { return m_Weapons[slot]; }
+    const WeaponLoadout& Loadout() const { return m_Loadout; }
+    // Tests and shots: ask for a slot as keys 1 / 2 do (consumed by the next step).
+    int ScriptSelect = -1;
 
 private:
-    // Loads and spawns the weapon (once) and runs its gameplay step; false when there is no weapon.
+    // Loads the weapons (once), spawns them, runs a switch and the gun in hand's gameplay step; false when there is no
+    // weapon in hand.
     bool StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f);
+    void Select(int slot);
+    // TARTARUS_WEAPON's slot (0 when unset, or a file not in the loadout: it takes the first slot).
+    static int StartingSlot();
 
-    FirstPersonWeapon m_Weapon;
+    FirstPersonWeapon m_Weapons[kSlots];
+    WeaponLoadout m_Loadout;
     bool m_WeaponLoadTried = false;
-    bool m_BodyArmFailed = false; // the body's gun could not be made this Play (logged once)
+    bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
 };

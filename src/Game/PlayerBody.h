@@ -51,19 +51,27 @@ public:
     bool Start(World& world, AssetLibrary& assets, Player& player, std::string* why = nullptr);
     // Forgets the body (Play's snapshot restore removes its entity) and gives the player back its own speeds.
     void Stop(Player& player);
-    // The gun on the body (after Start): its model, the third-person clips measured. False (the body stays unarmed)
-    // when the weapon's assets are missing; `why` says which.
-    bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr);
+    // The guns the body carries: one in hand (driven by the weapon's gameplay), the others on their holster slots.
+    static constexpr int kGunSlots = 2;
+    // A gun on the body (after Start) in `slot`: its model, the third-person clips measured. False (that slot stays
+    // empty) when the weapon's assets are missing; `why` says which. A slot other than the one in hand starts stowed.
+    bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr, int slot = 0);
+    bool Armed(int slot) const { return slot >= 0 && slot < kGunSlots && m_Guns[slot].Spawned(); }
+    // Which slot the weapon's gameplay drives (a weapon switch, once the old gun is holstered): the other goes to its
+    // holster slot and stays there.
+    void SetGunInHand(int slot);
+    int GunInHand() const { return m_Hand; }
     // The weapon's state this frame: its gameplay (stepped already) and what the crosshair is on.
     struct WeaponFrame {
         const WeaponController* Controller = nullptr;
         glm::vec3 AimPoint{0.0f};
     };
     void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
-    const ThirdPersonWeapon& Gun() const { return m_Gun; }
+    const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
+    const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
     bool AimStance() const { return m_AimStance; }
     // The gun's muzzle in the world (where the shot leaves from in both views). False without a gun.
-    bool MuzzleWorld(glm::mat4& out) const { return m_Active && m_Gun.MuzzleWorld(out); }
+    bool MuzzleWorld(glm::mat4& out) const { return m_Active && Gun().MuzzleWorld(out); }
     bool Active() const { return m_Active; }
 
     // The debug panel (F7 in Play): state per layer, blend weights, clip vs capsule speed, foot contacts and locks, the
@@ -127,7 +135,9 @@ private:
     Anim::LibraryClipProvider m_Clips;
     Anim::HelperBoneSolver m_Helpers;
     Anim::LocomotionGaits m_Gaits, m_RifleGaits, m_AimGaits;
-    ThirdPersonWeapon m_Gun;
+    ThirdPersonWeapon m_Guns[kGunSlots];
+    int m_Hand = 0;
+    ThirdPersonWeapon& HandGun() { return m_Guns[m_Hand]; }
     int m_ActionLayer = -1;
     bool m_AimStance = false;
     std::unique_ptr<Anim::AnimCharacter> m_Character;

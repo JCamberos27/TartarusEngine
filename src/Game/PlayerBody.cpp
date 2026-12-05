@@ -164,18 +164,24 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     return true;
 }
 
-bool PlayerBody::Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why) {
+bool PlayerBody::Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why, int slot) {
     if (!m_Active) {
         if (why) *why = "no body";
         return false;
     }
-    if (!m_Gun.Spawn(world, assets, weapon, m_Skel, m_Clips, why)) return false;
+    if (slot < 0 || slot >= kGunSlots) {
+        if (why) *why = "no such gun slot";
+        return false;
+    }
+    if (!m_Guns[slot].Spawn(world, assets, weapon, m_Skel, m_Clips, why)) return false;
+    if (slot != m_Hand) m_Guns[slot].Stow();
     std::cout << "[PlayerBody] " << weapon.DisplayName << " on the body" << std::endl;
     return true;
 }
 
 void PlayerBody::Stop(Player& player) {
-    m_Gun.Despawn(nullptr); // the snapshot restore removes its entity with the body's
+    for (ThirdPersonWeapon& g : m_Guns) g.Despawn(nullptr); // the snapshot restore removes their entities with the body's
+    m_Hand = 0;
     player.Gaits = nullptr;
     player.HoldAim = false;
     player.HoldIdleFacing = false;
@@ -184,6 +190,13 @@ void PlayerBody::Stop(Player& player) {
     m_Entity = entt::null;
     m_Character.reset();
     m_Body.reset();
+}
+
+void PlayerBody::SetGunInHand(int slot) {
+    if (slot < 0 || slot >= kGunSlots || slot == m_Hand) return;
+    m_Guns[m_Hand].Stow();
+    m_Hand = slot;
+    m_Guns[m_Hand].Stow(); // comes out of the holster by its draw
 }
 
 void PlayerBody::ResetMeters() {
@@ -215,12 +228,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     else if (player.Grounded) m_Jumping = false;
     // The gun: holstered, the unarmed set; drawn, relaxed or aim (Aim held, just fired, or first person unless
     // sprinting: the first-person view looks down the gun). The player moves at the set's speeds from the next frame.
-    const bool armed = m_Gun.Spawned() && weapon && weapon->Controller;
+    const bool armed = HandGun().Spawned() && weapon && weapon->Controller;
     const bool drawn = armed && !weapon->Controller->Holstered();
-    m_AimStance = drawn && (player.Aiming || m_Gun.ReadyHold() || (player.ShowFirstPersonRig() && !player.Sprinting));
+    m_AimStance = drawn && (player.Aiming || HandGun().ReadyHold() || (player.ShowFirstPersonRig() && !player.Sprinting));
     const Anim::LocomotionGaits& gaits = !drawn ? m_Gaits : m_AimStance ? m_AimGaits : m_RifleGaits;
     player.Gaits = &gaits;
-    player.HoldAim = drawn && m_Gun.ReadyHold();
+    player.HoldAim = drawn && HandGun().ReadyHold();
     Anim::AnimParams a = Anim::FromPlayerAnimParams(pa);
     a.Grounded = !m_Jumping && (player.Grounded || m_AirTime < 0.12f);
     a.Stance = m_AimStance ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
@@ -268,7 +281,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.ActionLayerWeight = m_ActionLayer >= 0 ? ch.Graph.LayerWeight(m_ActionLayer) : 0.0f;
         w.BodyToWorld = toWorld;
         w.AimPoint = weapon->AimPoint;
-        m_Gun.Drive(w, in.Params, in);
+        HandGun().Drive(w, in.Params, in);
     }
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
@@ -279,7 +292,10 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     ch.Update(in);
     m_Body->SetLocalPose(ch.Output());
     world.SetWorldPose(m_Entity, bodyAt, glm::quat_cast(glm::mat3(toWorld)));
-    if (armed) m_Gun.Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
+    // The gun in hand, and the others on their holster slots.
+    for (int slot = 0; slot < kGunSlots; ++slot)
+        if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
+            m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
 
     // First person: the chest up off the camera, kept in the shadows.
     const bool hide = player.HideThirdPersonHeadFromCamera();
@@ -403,8 +419,8 @@ void PlayerBody::DrawDebugPanel() {
                     ch.Graph.Inertializing(l) ? "blending" : "");
     }
     ImGui::Separator();
-    if (m_Gun.Spawned()) {
-        const ThirdPersonWeapon& g = m_Gun;
+    if (Gun().Spawned()) {
+        const ThirdPersonWeapon& g = Gun();
         ImGui::Text("gun: %s%s, %s stance; action %s at %.2f s", g.Drawn() ? "drawn" : "holstered", g.InHand() ? " in hand" : "",
                     m_AimStance ? "aim" : "relaxed", g.ActionClip.empty() ? "-" : g.ActionClip.c_str(), g.ActionClipTime);
         ImGui::Text("  grip error: right %.1f mm, left %.1f mm (weight %.2f%s%s); aim error %.2f deg", g.RightGripErrorMm,
