@@ -77,6 +77,7 @@ void Player::Update(float dt, bool readInput) {
     const float eye = EyeHeight * (1.0f - CrouchBlend * (1.0f - std::clamp(CrouchHeight / std::max(0.1f, Size.y), 0.0f, 1.0f)) * (CrouchHeight > 0.0f ? 1.0f : 0.0f));
     const bool sprint = !Crouched && sprintKey;
     Sprinting = sprint;
+    Walking = walkKey;
     const float wishLen = glm::length(wish);
     const float wishHeading = wishLen > 1e-3f ? glm::degrees(std::atan2(wish.z, wish.x)) : FacingYaw;
     Strafing = aimKey || View.ShowFirstPersonRig();

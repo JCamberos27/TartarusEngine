@@ -60,6 +60,53 @@ void SetShown(World& world, entt::entity e, bool shown) {
 }
 } // namespace
 
+void FirstPersonWeapon::MovementLayer::Step(Movement want, bool free, float dt) {
+    using C = Clip;
+    Switched = false;
+    dt = std::max(dt, 0.0f);
+    auto to = [&](C c) {
+        if (c == Current) return;
+        Current = c;
+        Time = 0.0f;
+        Fade = Weight > 0.0f && BlendTime > 0.0f ? 0.0f : 1.0f;
+        Switched = true;
+    };
+    const bool sprinting = Current == C::SprintIn || Current == C::Sprint;
+    const C out = Has(C::SprintOut) ? C::SprintOut : C::None;
+    // What the legs ask for (a clip that isn't bound shows the idle: None).
+    if (want == Movement::Sprint && Has(C::Sprint)) {
+        if (!sprinting) to(Has(C::SprintIn) ? C::SprintIn : C::Sprint);
+    } else if (want == Movement::Walk && Has(C::Walk)) {
+        if (sprinting) to(out == C::None ? C::Walk : out);
+        else if (Current != C::SprintOut) to(C::Walk);
+    } else if (sprinting) {
+        to(out);
+    }
+    // Play on; the one-shots hand over at their end (the overflow carried into the next clip).
+    Time += dt;
+    for (int guard = 0; guard < 4; ++guard) {
+        const float len = Length[(int)Current];
+        if (Current == C::None || !(len > 0.0f) || Time < len) break;
+        if (Current == C::Walk || Current == C::Sprint) {
+            Time = std::fmod(Time, len);
+            break;
+        }
+        const float over = Time - len;
+        if (Current == C::SprintIn) to(C::Sprint);
+        else to(want == Movement::Walk && Has(C::Walk) ? C::Walk : C::None);
+        Time = over;
+    }
+    if (Fade < 1.0f) Fade = BlendTime > 0.0f ? std::min(1.0f, Fade + dt / BlendTime) : 1.0f;
+    // In while the arms are free and a clip is wanted (SprintOut runs to its end); out otherwise.
+    const bool wanted = Current == C::SprintOut || (Current == C::Walk && want == Movement::Walk) ||
+                        ((Current == C::SprintIn || Current == C::Sprint) && want == Movement::Sprint);
+    const float goal = free && Current != C::None && wanted ? 1.0f : 0.0f;
+    const float step = BlendTime > 0.0f ? dt / BlendTime : 1.0f;
+    Weight = goal > Weight ? std::min(goal, Weight + step) : std::max(goal, Weight - step);
+    // Eased out with nothing to come back to: rest.
+    if (Weight <= 0.0f && free && !wanted && Current != C::None) to(C::None);
+}
+
 bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) {
     m_DefLoaded = false;
     WeaponDefinition def;
@@ -115,6 +162,23 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
 
     std::string err;
     if (!BindClip(v.IdleClip, *m_Arms, m_IdleClip, err) || !BindClip(v.AimClip, *m_Arms, m_AimClip, err)) return fail(err);
+    // The movement clips are optional: one not on disk leaves that movement on the idle.
+    m_Move = MovementLayer{};
+    m_Move.BlendTime = v.Move.BlendTime;
+    {
+        using C = MovementLayer::Clip;
+        const std::pair<C, const std::string*> moves[] = {{C::Walk, &v.Move.WalkClip},
+                                                          {C::SprintIn, &v.Move.SprintInClip},
+                                                          {C::Sprint, &v.Move.SprintClip},
+                                                          {C::SprintOut, &v.Move.SprintOutClip}};
+        for (const auto& [c, rel] : moves) {
+            WeaponClipBinding& b = m_MoveClips[(int)c];
+            b = WeaponClipBinding{};
+            if (rel->empty() || !FileOnDisk(*rel)) continue;
+            if (!BindClip(*rel, *m_Arms, b, err)) return fail(err);
+            m_Move.Length[(int)c] = b.Valid() ? b.Clip()->Length() : 0.0f;
+        }
+    }
     m_Actions.clear();
     for (const WeaponAction& a : m_Def.Actions) {
         ActionClips& c = m_Actions[a.Id];
@@ -246,6 +310,9 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     }
     if (ac && ac->Weapon.Valid()) ac->Weapon.Apply(clipTime, m_WeaponPose);
 
+    // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
+    if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
+
     // Sights up: the aim pose, with a firing clip's motion (its frames against its first) on top, so the kick reads.
     if (aimWeight > 0.0f && m_AimClip.Valid()) {
         m_AdsPose = m_ArmsBind;
@@ -281,6 +348,25 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
             m_Weapon->SetCameraHiddenNodes(far ? m_SpareNodes : std::vector<int>{});
             m_SpareHidden = far;
         }
+    }
+}
+
+void FirstPersonWeapon::PoseMovement() {
+    if (m_MovePose.size() != m_ArmsBind.size()) m_MovePose = m_ArmsBind;
+    // A switch fades from the pose shown until now (None holds it: the movement is easing out).
+    if (m_Move.Switched) m_MoveFrom = m_MovePose;
+    if (m_MoveFrom.size() != m_ArmsBind.size()) m_MoveFrom = m_ArmsBind;
+    const WeaponClipBinding& b = m_MoveClips[(int)m_Move.Current];
+    if (m_Move.Current == MovementLayer::Clip::None || !b.Valid()) {
+        m_MovePose = m_MoveFrom;
+        return;
+    }
+    m_MovePose = m_ArmsBind;
+    b.Apply(m_Move.Time, m_MovePose);
+    if (m_Move.Fade < 1.0f) {
+        std::vector<LocalTRS> to = m_MovePose;
+        m_MovePose = m_MoveFrom;
+        BlendPose(m_MovePose, to, Smooth01(m_Move.Fade));
     }
 }
 
@@ -398,6 +484,15 @@ void FirstPersonWeapon::Update(World& world, const Frame& f) {
         time = m_HoldTime;
         aim = m_HoldAim;
         m_Aim = aim;
+    }
+    // The arms follow the legs only while nothing else has them: no action, sights down, the gun out. A held pose
+    // (tests, shots) shows no movement.
+    if (m_Holding) {
+        m_Move.Weight = 0.0f;
+    } else {
+        const bool free = action.empty() && !wantAim && !(aim > 0.0f) && !m_Controller.Holstered();
+        m_Move.Step(f.Move, free, dt);
+        PoseMovement();
     }
     PoseRig(action, time, aim, m_Holding ? 0.0f : dt);
     const bool holstered = m_Controller.Holstered() && action.empty();
