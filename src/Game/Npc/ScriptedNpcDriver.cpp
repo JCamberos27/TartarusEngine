@@ -144,7 +144,8 @@ const Intent& ScriptedNpcDriver::Update(const Sense& s, float dt) {
         // Something in the way (another character): stand a moment, then try again.
         m_BlockedFor = s.Blocked && !s.InTransitionClip ? m_BlockedFor + dt : 0.0f;
         if (m_BlockedFor > 0.3f) {
-            // Held up: stand a moment; held up again straight after, step round it (to the right of the line) for a while.
+            // Held up: stand a moment, then step round it (to the right of the line) for a while; held up again soon after,
+            // step round straight away.
             if (m_SinceHold < 5.0f) m_DetourFor = 2.5f;
             else m_HoldFor = 1.2f;
             m_BlockedFor = 0.0f;
@@ -154,6 +155,7 @@ const Intent& ScriptedNpcDriver::Update(const Sense& s, float dt) {
         m_DetourFor = std::max(0.0f, m_DetourFor - dt);
         if (m_HoldFor > 0.0f) {
             m_HoldFor -= dt;
+            if (m_HoldFor <= 0.0f) m_DetourFor = 2.5f; // what held it up is likely still there
         } else if (stopHere && remaining <= m_Motion.StopDistance[gi] + speedNow * dt) {
             m_Phase = Phase::Stopping; // let go: the stop clip carries it the rest of the way
             m_StopTime = 0.0f;

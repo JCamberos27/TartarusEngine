@@ -13,7 +13,7 @@
 // While it waits it faces its target (the graph's turn in place past 50 degrees, a slow turn on the spot under it) and,
 // with idle variety on, plays a fidget now and then, never the same one twice running. A conversation pair takes turns:
 // the speaker a talk clip, the other the listen clip, swapping when the line ends (NpcSystem runs the turns). Held up by
-// another character it stands a moment; still held up after, it steps round (to the right of its line) for a few metres.
+// another character it stands a moment, then steps round (to the right of its line) for a few metres.
 //
 // NpcMover is Player::Update without the input and the camera: the move eases toward the gait's measured speed
 // (PlayerApproachVelocity), the facing turns toward the move (StepFacingYaw), an authored clip's root motion takes
