@@ -145,7 +145,7 @@ const Intent& ScriptedNpcDriver::Update(const Sense& s, float dt) {
         m_BlockedFor = s.Blocked && !s.InTransitionClip ? m_BlockedFor + dt : 0.0f;
         if (m_BlockedFor > 0.3f) {
             // Held up: stand a moment; held up again straight after, step round it (to the right of the line) for a while.
-            if (m_SinceHold < 2.0f) m_DetourFor = 2.5f;
+            if (m_SinceHold < 5.0f) m_DetourFor = 2.5f;
             else m_HoldFor = 1.2f;
             m_BlockedFor = 0.0f;
             m_SinceHold = 0.0f;
@@ -334,6 +334,7 @@ void NpcMover::Step(const Intent& in, const ClipDrive& clip, const Anim::Locomot
     st.Velocity.x = horizontal.x;
     st.Velocity.z = horizontal.z;
     const float asked = FlatLength(horizontal);
+    const glm::vec3 feetBefore = st.Feet;
 
     if (Capsule >= 0 && PhysicsWorld::IsActive()) {
         st.Velocity.y += Gravity * dt;
@@ -357,8 +358,12 @@ void NpcMover::Step(const Intent& in, const ClipDrive& clip, const Anim::Locomot
         st.Velocity.y = 0.0f;
         st.Grounded = true;
     }
-    // Held up: well under the speed asked for (another character, a wall in the way).
-    st.Blocked = asked > 0.3f && FlatLength(st.Velocity) < 0.5f * asked;
+    // Held up: well under the speed asked for (another character, a wall in the way). Against the gait's speed, not this
+    // frame's eased one: that eases from the speed the wall left it, so a body held still would ask for almost nothing.
+    const float wanted = clip.Active && st.Grounded ? asked : speed;
+    // By how far the capsule went (the mover's velocity keeps what slides along a contact, even when that goes nowhere).
+    const float achieved = dt > 1e-5f ? FlatLength(st.Feet - feetBefore) / dt : FlatLength(st.Velocity);
+    st.Blocked = wanted > 0.3f && achieved < 0.5f * wanted;
 
     // The facing: an authored clip turns it; moving, it turns toward the move; standing, toward what it faces (past 50
     // degrees the graph turns in place by root motion, under that a slow turn on the spot).

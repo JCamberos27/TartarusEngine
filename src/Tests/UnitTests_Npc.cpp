@@ -142,10 +142,32 @@ void TestNpcCapsules() {
     const glm::vec3 p = CapsuleWorld::WalkPlayer(toB, 3.0f, 4.0f);
     CHECK(FlatDist(p, bf) > 0.55f);
     CHECK(FlatDist(CapsuleWorld::NpcFeet(b), b0) < 1e-3f);
-    // And B into the player.
+    // And B into the player (its capsule put where it walked to: a kinematic move reaches the scene's queries at the next
+    // simulate, which the test doesn't run).
+    PhysicsWorld::SetCharacterFootPosition(&p.x);
     const glm::vec3 toP = glm::normalize(glm::vec3(p.x - bf.x, 0.0f, p.z - bf.z));
     CapsuleWorld::Walk(b, toP, 2.0f, 2.0f);
-    CHECK(FlatDist(CapsuleWorld::NpcFeet(b), p) > 0.55f);
+    CHECK(FlatDist(CapsuleWorld::NpcFeet(b), p) > 0.55f && FlatDist(CapsuleWorld::NpcFeet(b), p) < 0.7f);
+    // B's mover asking to walk on into the player: held up (judged against the walk's speed, not the eased speed it
+    // stalls at), and on the ground throughout.
+    {
+        Npc::NpcMover m;
+        m.Capsule = b;
+        m.State.Feet = CapsuleWorld::NpcFeet(b);
+        const glm::vec3 straight = glm::normalize(glm::vec3(p.x - m.State.Feet.x, 0.0f, p.z - m.State.Feet.z)); // dead on
+        m.State.FacingYaw = glm::degrees(std::atan2(straight.z, straight.x));
+        Npc::Intent in;
+        in.WishDir = straight;
+        in.WishGait = Npc::Gait::Walk;
+        const Npc::MotionData md;
+        bool grounded = true;
+        for (int i = 0; i < 60; ++i) {
+            m.Step(in, Npc::ClipDrive{}, nullptr, md, kDt);
+            grounded = grounded && m.State.Grounded;
+        }
+        CHECK(m.State.Blocked && grounded);
+        CHECK(FlatDist(CapsuleWorld::NpcFeet(b), p) > 0.55f);
+    }
 
     // A shot's ray hits an NPC's capsule as its entity; the ground's ray (HitCharacters 0) passes through.
     const glm::vec3 farFeet = CapsuleWorld::NpcFeet(far);
