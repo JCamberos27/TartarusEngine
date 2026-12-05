@@ -860,6 +860,145 @@ Measured MeasureSource(const FbxData& file, const AnimationClip& clip, const Fbx
     return MeasureFeet(own, own, loop && treadmill, fps, loop, treadmill, len);
 }
 
+// The tracks a loop seam is measured on: pelvis, head, hands, feet and balls relative to the root, per frame.
+const char* const kSeamNames[] = {"pelvis", "head", "hand_l", "hand_r", "foot_l", "foot_r", "ball_l", "ball_r"};
+std::vector<std::vector<glm::vec3>> SeamTracksOf(const Motion& m, const Target& t) {
+    std::vector<std::vector<glm::vec3>> tracks;
+    const int seamNodes[] = {t.Pelvis, t.Head, t.HandL, t.HandR, t.FootL, t.FootR, t.BallL, t.BallR};
+    for (int node : seamNodes) {
+        std::vector<glm::vec3> tr;
+        for (int f = 0; f < m.Frames; ++f)
+            tr.push_back(glm::vec3(AffineInverse(m.G[(size_t)f][(size_t)t.Root]) * glm::vec4(Pos(m.G[(size_t)f][(size_t)node]), 1.0f)));
+        tracks.push_back(std::move(tr));
+    }
+    return tracks;
+}
+
+// A loop's seam as the take has it, whichever reading (closed: the last frame repeats the first; open) joins up better.
+float LoopSeamOf(const std::vector<std::vector<glm::vec3>>& tracks, bool& closed, int* worst = nullptr) {
+    int worstClosed = -1, worstOpen = -1;
+    const float eClosed = ClipAnalysis::LoopSeamError(tracks, true, &worstClosed);
+    const float eOpen = ClipAnalysis::LoopSeamError(tracks, false, &worstOpen);
+    closed = ClipAnalysis::ClosesOnItself(tracks, 0.01f) && eClosed <= eOpen;
+    if (worst) *worst = closed ? worstClosed : worstOpen;
+    return closed ? eClosed : eOpen;
+}
+
+// Closes a looping take's seam (CloseLoop) on its retargeted motion, in local space: the root left alone, the pelvis
+// without its horizontal travel, the gun bone kept where it sits in the right hand and the ik bones copied again
+// afterwards. A few blend windows and both jump readings are tried; the one leaving the smallest seam is kept, and
+// the take is left as it was when none beats it. Returns the seam before (m).
+float CloseMotionLoop(Motion& m, const Target& t) {
+    bool closed = false;
+    const float before = LoopSeamOf(SeamTracksOf(m, t), closed);
+    const int unique = closed ? m.Frames - 1 : m.Frames;
+    const size_t nodes = t.Skel.Nodes.size();
+    if (unique < 8 || before <= 0.0f) return before;
+    std::vector<LoopCloseMode> modes(nodes, LoopCloseMode::Full);
+    if (t.Root >= 0) modes[(size_t)t.Root] = LoopCloseMode::Skip;
+    if (t.Pelvis >= 0) modes[(size_t)t.Pelvis] = LoopCloseMode::KeepHorizontal;
+    if (t.Gun >= 0) modes[(size_t)t.Gun] = LoopCloseMode::Skip;
+    for (const auto& c : t.IkCopies) modes[(size_t)c.first] = LoopCloseMode::Skip;
+    std::vector<std::vector<LocalTRS>> locals((size_t)unique, std::vector<LocalTRS>(nodes));
+    std::vector<glm::mat4> gunInHand((size_t)unique, glm::mat4(1.0f));
+    for (int f = 0; f < unique; ++f) {
+        const std::vector<glm::mat4>& g = m.G[(size_t)f];
+        for (size_t n = 0; n < nodes; ++n) {
+            const int p = t.Skel.Nodes[n].Parent;
+            locals[(size_t)f][n] = LocalTRS::FromMatrix(p >= 0 ? AffineInverse(g[(size_t)p]) * g[n] : g[n]);
+        }
+        if (t.Gun >= 0 && t.HandR >= 0) gunInHand[(size_t)f] = AffineInverse(g[(size_t)t.HandR]) * g[(size_t)t.Gun];
+    }
+    auto compose = [&](const std::vector<std::vector<LocalTRS>>& ls, Motion& out) {
+        for (int f = 0; f < unique; ++f) {
+            std::vector<glm::mat4>& g = out.G[(size_t)f];
+            for (size_t n = 0; n < nodes; ++n) {
+                const int p = t.Skel.Nodes[n].Parent;
+                const glm::mat4 l = ls[(size_t)f][n].ToMatrix();
+                g[n] = p >= 0 ? g[(size_t)p] * l : l;
+            }
+            if (t.Gun >= 0 && t.HandR >= 0) g[(size_t)t.Gun] = g[(size_t)t.HandR] * gunInHand[(size_t)f];
+            for (const auto& [ik, from] : t.IkCopies) g[(size_t)ik] = g[(size_t)from];
+        }
+        if (closed) out.G[(size_t)out.Frames - 1] = out.G[0];
+    };
+    // Bone groups closed on their own (a limb's jump is its own; one that joins up already is better left alone):
+    // the trunk, each thigh + calf, foot, clavicle + arm and hand (each group the subtree of its root, less deeper ones).
+    const int groupRoots[] = {t.ThighL, t.FootL, t.ThighR, t.FootR, t.Skel.Find("clavicle_l"), t.HandL,
+                              t.Skel.Find("clavicle_r"), t.HandR, t.Pelvis};
+    constexpr int kGroups = 1 + (int)(sizeof(groupRoots) / sizeof(groupRoots[0]));
+    std::vector<int> group(nodes, 0);
+    for (size_t n = 0; n < nodes; ++n)
+        for (int p = (int)n; p >= 0 && group[n] == 0; p = t.Skel.Nodes[(size_t)p].Parent)
+            for (int gi = 0; gi < kGroups - 1; ++gi)
+                if (groupRoots[gi] >= 0 && groupRoots[gi] == p) group[n] = 1 + gi;
+    // The pelvis alone is the last group (its subtree belongs to the others).
+    for (size_t n = 0; n < nodes; ++n)
+        if (group[n] == kGroups - 1 && (int)n != t.Pelvis) group[n] = 0;
+    // An in-place take's pelvis sways about the root and must join up horizontally too; one carrying the travel
+    // (root-motion takes moved on the pelvis) keeps its horizontal path.
+    bool pelvisInPlace = false;
+    if (t.Pelvis >= 0) {
+        glm::vec2 lo(1e9f), hi(-1e9f);
+        for (int f = 0; f < unique; ++f) {
+            const glm::vec3 pp = glm::vec3(AffineInverse(m.G[(size_t)f][(size_t)t.Root]) * glm::vec4(Pos(m.G[(size_t)f][(size_t)t.Pelvis]), 1.0f));
+            lo = glm::min(lo, glm::vec2(pp.x, pp.z));
+            hi = glm::max(hi, glm::vec2(pp.x, pp.z));
+        }
+        pelvisInPlace = glm::length(hi - lo) < 0.3f;
+    }
+    // A setting per group: -1 none, else (jump, window) packed as jump * 100 + window.
+    const int maxWindow = std::max(2, (int)std::lround(0.25f * m.Fps));
+    std::vector<int> settings{-1};
+    for (int jump = 0; jump < 2; ++jump)
+        for (int window = 2; window <= maxWindow; ++window) {
+            settings.push_back(jump * 100 + window);
+            if (pelvisInPlace) settings.push_back(1000 + jump * 100 + window); // 1000: the pelvis horizontal too
+        }
+    int chosen[kGroups];
+    std::fill(chosen, chosen + kGroups, -1);
+    Motion out = m;
+    auto apply = [&](const int (&pick)[kGroups]) {
+        std::vector<std::vector<LocalTRS>> trial = locals;
+        for (int gi = 0; gi < kGroups; ++gi) {
+            if (pick[gi] < 0) continue;
+            std::vector<LoopCloseMode> gm = modes;
+            for (size_t n = 0; n < nodes; ++n)
+                if (group[n] != gi) gm[n] = LoopCloseMode::Skip;
+                else if ((int)n == t.Pelvis && pick[gi] >= 1000) gm[n] = LoopCloseMode::Full;
+            CloseLoop(trial, gm, pick[gi] % 100, (pick[gi] % 1000) >= 100 ? LoopJump::Extrapolated : LoopJump::Central);
+        }
+        compose(trial, out);
+        // Scored on the worst seam track plus the sum over them (the worst alone hides a group's gain while another
+        // track is worse).
+        float sum = 0.0f, worst = 0.0f;
+        for (const auto& tr : SeamTracksOf(out, t)) {
+            const float e = ClipAnalysis::LoopSeamError({tr}, closed);
+            sum += e;
+            worst = std::max(worst, e);
+        }
+        return sum + 4.0f * worst;
+    };
+    float bestScore = apply(chosen);
+    for (int pass = 0; pass < 2; ++pass)
+        for (int gi = 0; gi < kGroups; ++gi)
+            for (int setting : settings) {
+                if (setting == chosen[gi] || (setting >= 1000 && gi != kGroups - 1)) continue;
+                int pick[kGroups];
+                std::copy(chosen, chosen + kGroups, pick);
+                pick[gi] = setting;
+                const float score = apply(pick);
+                if (score < bestScore - 1e-5f) {
+                    bestScore = score;
+                    chosen[gi] = setting;
+                }
+            }
+    apply(chosen);
+    bool c = false;
+    if (LoopSeamOf(SeamTracksOf(out, t), c) < before) m = std::move(out);
+    return before;
+}
+
 Result BakeOne(const Job& job, const Config& cfg, const Target& t) {
     const auto started = std::chrono::steady_clock::now();
     Result res;
@@ -911,28 +1050,18 @@ Result BakeOne(const Job& job, const Config& cfg, const Target& t) {
         }
     }
 
-    // Loop seam, on the in-place clip relative to the root.
-    std::vector<std::vector<glm::vec3>> seamTracks;
-    const int seamNodes[] = {t.Pelvis, t.Head, t.HandL, t.HandR, t.FootL, t.FootR, t.BallL, t.BallR};
-    const char* seamNames[] = {"pelvis", "head", "hand_l", "hand_r", "foot_l", "foot_r", "ball_l", "ball_r"};
-    for (int node : seamNodes) {
-        std::vector<glm::vec3> tr;
-        for (int f = 0; f < m.Frames; ++f)
-            tr.push_back(glm::vec3(AffineInverse(m.G[(size_t)f][(size_t)t.Root]) * glm::vec4(Pos(m.G[(size_t)f][(size_t)node]), 1.0f)));
-        seamTracks.push_back(std::move(tr));
-    }
+    // Loop seam, on the in-place clip relative to the root: closed first (CloseMotionLoop), then measured as it ships.
+    float seamBefore = -1.0f;
+    if (loop && m.Frames >= 4) seamBefore = CloseMotionLoop(m, t);
+    const std::vector<std::vector<glm::vec3>> seamTracks = SeamTracksOf(m, t);
+    const char* const* seamNames = kSeamNames;
     bool closed = false;
     float seamErr = 0.0f, seamGap = 0.0f;
     int seamWorst = -1, gapWorst = -1;
     if (loop && m.Frames >= 4) {
         // Closed (the last frame repeats the first) or open: the source doesn't say, and a closed loop's repeat is
         // only as exact as its export (a few mm off). Whichever reading joins up better is the clip's.
-        int worstClosed = -1, worstOpen = -1;
-        const float eClosed = ClipAnalysis::LoopSeamError(seamTracks, true, &worstClosed);
-        const float eOpen = ClipAnalysis::LoopSeamError(seamTracks, false, &worstOpen);
-        closed = ClipAnalysis::ClosesOnItself(seamTracks, 0.01f) && eClosed <= eOpen;
-        seamErr = closed ? eClosed : eOpen;
-        seamWorst = closed ? worstClosed : worstOpen;
+        seamErr = LoopSeamOf(seamTracks, closed, &seamWorst);
         seamGap = ClipAnalysis::LoopSeamGap(seamTracks, &gapWorst);
     }
 
@@ -1057,6 +1186,7 @@ Result BakeOne(const Job& job, const Config& cfg, const Target& t) {
     if (loop) {
         e["loopClosingFrameAdded"] = appendClosing;
         e["loopSeamCm"] = R(seamErr * 100.0, 0.01);
+        e["loopSeamBeforeCloseCm"] = R(std::max(0.0f, seamBefore) * 100.0, 0.01);
         e["loopSeamGapCm"] = R(seamGap * 100.0, 0.01);
         e["loopSeamBone"] = seamWorst >= 0 ? seamNames[seamWorst] : "";
     }
@@ -1158,6 +1288,7 @@ Result BakeOne(const Job& job, const Config& cfg, const Target& t) {
         }
         r["soleHeightCm"] = fh;
         r["loopSeamCm"] = R(seamErr * 100.0, 0.01);
+        r["loopSeamBeforeCloseCm"] = R(std::max(0.0f, seamBefore) * 100.0, 0.01);
         r["loopSeamGapCm"] = R(seamGap * 100.0, 0.01);
         r["loopClosed"] = closed;
         r["speed"] = R(me.Speed, 1e-3);
@@ -1525,6 +1656,60 @@ float LeftHandIkWeight(const std::string& sourceName) {
         if (lo == "reload" || lo == "holster" || lo == "unholster" || lo == "equip" || lo == "unjam" || lo == "swap") return 0.0f;
     }
     return 1.0f;
+}
+
+void CloseLoop(std::vector<std::vector<LocalTRS>>& frames, const std::vector<LoopCloseMode>& modes, int window,
+               LoopJump jump) {
+    const int n = (int)frames.size();
+    if (n < 4) return;
+    const int k = std::clamp(window, 1, n / 2 - 1);
+    const size_t bones = frames[0].size();
+    auto smooth = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    auto hemi = [](glm::quat q) { return q.w < 0.0f ? -q : q; };
+    for (size_t b = 0; b < bones && b < modes.size(); ++b) {
+        if (modes[b] == LoopCloseMode::Skip) continue;
+        const LocalTRS& a = frames[(size_t)n - 2][b];
+        const LocalTRS& z = frames[(size_t)n - 1][b];
+        const LocalTRS& first = frames[0][b];
+        const LocalTRS& second = frames[1][b];
+        glm::quat dR;
+        glm::vec3 dT;
+        if (jump == LoopJump::Extrapolated) {
+            // From where the last two frames head (the next frame extrapolated) to the first frame.
+            const glm::quat predR = glm::normalize(z.R * hemi(glm::inverse(a.R) * z.R));
+            dR = hemi(glm::inverse(predR) * first.R);
+            dT = first.T - (2.0f * z.T - a.T);
+        } else {
+            // The step across the wrap less the step the motion makes there anyway (the mean of the steps either
+            // side), so the curve a fast limb follows isn't taken for a jump.
+            const glm::quat across = hemi(glm::inverse(z.R) * first.R);
+            const glm::quat expected =
+                glm::slerp(hemi(glm::inverse(a.R) * z.R), hemi(glm::inverse(first.R) * second.R), 0.5f);
+            dR = hemi(glm::inverse(expected) * across);
+            dT = (first.T - z.T) - 0.5f * ((z.T - a.T) + (second.T - first.T));
+        }
+        if (modes[b] == LoopCloseMode::KeepHorizontal) dT.x = dT.z = 0.0f;
+        const glm::quat id(1.0f, 0.0f, 0.0f, 0.0f);
+        const glm::quat dInv = glm::inverse(dR);
+        // The tail: weight 1 at the (virtual) frame after the last, 0 at frame n - 1 - k.
+        for (int i = 0; i < k; ++i) {
+            const int f = n - 1 - i;
+            const float w = 0.5f * smooth((float)(k - i) / (float)(k + 1));
+            LocalTRS& l = frames[(size_t)f][b];
+            l.R = glm::normalize(l.R * glm::slerp(id, dR, w));
+            l.T += dT * w;
+        }
+        // The head: weight 1 at frame 0, 0 at frame k + 1.
+        for (int f = 0; f < k; ++f) {
+            const float w = 0.5f * smooth(1.0f - (float)f / (float)(k + 1));
+            LocalTRS& l = frames[(size_t)f][b];
+            l.R = glm::normalize(l.R * glm::slerp(id, dInv, w));
+            l.T -= dT * w;
+        }
+    }
 }
 
 int Run(const std::string& configArg, const std::string& outDir, const std::string& match, bool spotCheck, const char*) {

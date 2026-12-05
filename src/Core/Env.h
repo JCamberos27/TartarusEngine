@@ -25,6 +25,7 @@
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
     X(CameraShots, "TARTARUS_CAMERA_SHOTS", Str, "--smoke-test: Play each scene, capture the player camera's views as PNGs here") \
+    X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \
     X(RestartFakeBuild, "TARTARUS_RESTART_FAKE_BUILD", Str, "Rebuild & Restart test hook: ok|fail, no CMake/relaunch")  \
     X(EditorTestScale, "TARTARUS_EDITOR_TEST_SCALE", Float, "--editor-tests: UI scale override")                      \
@@ -36,6 +37,7 @@
     X(EditorTestShard, "TARTARUS_EDITOR_TEST_SHARD", Str, "--editor-tests: run shard i/n")                            \
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
     /* Player tuning */                                                                                                                            \
+    X(NoPlayerBody, "TARTARUS_NO_PLAYER_BODY", Flag, "Play without the player's animated body (the bodiless walker)") \
     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \

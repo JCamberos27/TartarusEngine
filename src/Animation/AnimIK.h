@@ -105,6 +105,7 @@ public:
 // ---- foot / pelvis grounding ----
 struct LegChain {
     int Thigh = -1, Calf = -1, Foot = -1;
+    int Ball = -1; // optional (ball_l / ball_r): with it a foot lock holds the ball once the heel is up
     bool Valid() const { return Thigh >= 0 && Calf >= 0 && Foot >= 0; }
 };
 
@@ -115,7 +116,7 @@ struct FootGroundingSettings {
     float FootHalflife = 0.03f;    // s, each foot's ground height smoothing
     float AlignMaxDegrees = 35.0f; // the most a foot tilts to the ground's normal
     float AlignFadeHeight = 0.15f; // m a foot lifts over its rest height (the ankle's at bind) by which tilting has faded out
-    float LockReleaseTime = 0.15f; // s a released foot lock takes to catch up with the animation
+    float LockReleaseTime = 0.2f;  // s a released foot lock takes to catch up with the animation (eased in and out)
     float MaxLockDistance = 0.35f; // m a locked foot may fall behind the animated one before it lets go
     float ProbeUp = 0.6f;          // m above the animated foot the ground probe starts
     float SubStep = 1.0f / 60.0f;  // s, the fixed step the smoothing and lock release run at
@@ -138,7 +139,8 @@ public:
     LegChain Legs[2];   // 0 left, 1 right
     int Pelvis = -1;
 
-    // Finds the UE5 mannequin names (pelvis, thigh_l / calf_l / foot_l, thigh_r / ...). False when one is missing.
+    // Finds the UE5 mannequin names (pelvis, thigh_l / calf_l / foot_l, thigh_r / ..., and ball_l / ball_r when there).
+    // False when one of the legs' is missing.
     bool Setup(const Skeleton& skel);
     void Reset();
     // Grounds the pose: `globals` must match `pose` on entry and still does on return. `modelToWorld` places the
@@ -153,14 +155,19 @@ public:
 private:
     struct FootState {
         bool Have = false, Locked = false;
-        glm::vec3 Pin{0.0f};          // world position a locked foot is held at
+        bool Dragged = false;          // let go for falling too far behind: no new lock until it has caught up
+        glm::vec3 Pin{0.0f};          // world position a locked foot's weight-bearing point is held at
+        bool OnBall = false;           // ... that point is the ball (the heel is up), not the ankle
         glm::vec3 ReleaseOffset{0.0f}; // a released lock's remaining offset (world), eased out
+        glm::vec3 ReleaseFrom{0.0f};   // ... what it was when the lock let go
+        float ReleaseAge = 0.0f;       // s since then
         float GroundY = 0.0f;          // smoothed ground height under the foot
         glm::vec3 Normal{0.0f, 1.0f, 0.0f};
         glm::vec3 Target{0.0f};
     };
     FootState m_Foot[2];
     float m_RestHeight[2] = {0.0f, 0.0f}; // each ankle's height over the ground at bind (model space)
+    float m_BallRest[2] = {0.0f, 0.0f};   // each ball's
     float m_PelvisOffset = 0.0f;
     float m_Accum = 0.0f;
     bool m_HavePelvis = false;

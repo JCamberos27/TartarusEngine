@@ -66,6 +66,7 @@ std::vector<Action> Defaults() {
         act("Vertical",   GLFW_KEY_W, GLFW_KEY_S, GLFW_KEY_UP,    GLFW_KEY_DOWN),
         act("Jump",   GLFW_KEY_SPACE,      kNone, kNone, kNone),
         act("Sprint", GLFW_KEY_LEFT_SHIFT, kNone, kNone, kNone),
+        act("Walk", GLFW_KEY_LEFT_ALT, kNone, kNone, kNone),
         act("Crouch", GLFW_KEY_LEFT_CONTROL, kNone, kNone, kNone),
         act("Interact", GLFW_KEY_E, kNone, kNone, kNone),
         act("Cancel", GLFW_KEY_ESCAPE, kNone, kNone, kNone),

@@ -27,6 +27,10 @@ bool ParseAnimParam(const std::string& name, AnimParamId& out) {
         {"aimYaw", AnimParamId::AimYaw},       {"aimPitch", AnimParamId::AimPitch},
         {"facingYaw", AnimParamId::FacingYaw}, {"hitDirection", AnimParamId::HitDirection},
         {"weaponClass", AnimParamId::WeaponClass}, {"grounded", AnimParamId::Grounded},
+        {"wishSpeed", AnimParamId::WishSpeed}, {"wishDirection", AnimParamId::WishDirection},
+        {"gaitSpeed", AnimParamId::GaitSpeed}, {"wishGait", AnimParamId::WishGait},
+        {"facingError", AnimParamId::FacingError}, {"strafe", AnimParamId::Strafe},
+        {"transitionClip", AnimParamId::TransitionClip},
         {"stateTime", AnimParamId::StateTime}, {"normalizedTime", AnimParamId::NormalizedTime},
     };
     for (const auto& n : kNames)
@@ -57,7 +61,7 @@ bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out) 
     } else if (param == AnimParamId::Posture) {
         if (name == "stand") { out = 0.0f; return true; }
         if (name == "crouch") { out = 1.0f; return true; }
-    } else if (param == AnimParamId::Grounded) {
+    } else if (param == AnimParamId::Grounded || param == AnimParamId::Strafe) {
         if (name == "true") { out = 1.0f; return true; }
         if (name == "false") { out = 0.0f; return true; }
     }
@@ -76,6 +80,12 @@ float AnimParamValue(const AnimParams& p, AnimParamId id) {
     case AnimParamId::HitDirection: return p.HitDirection;
     case AnimParamId::WeaponClass: return (float)p.WeaponClass; // compared by exact hash (AnimGraph keeps it integral)
     case AnimParamId::Grounded: return p.Grounded ? 1.0f : 0.0f;
+    case AnimParamId::WishSpeed: return p.WishSpeed;
+    case AnimParamId::WishDirection: return p.WishDirection;
+    case AnimParamId::GaitSpeed: return p.GaitSpeed;
+    case AnimParamId::WishGait: return p.WishGait;
+    case AnimParamId::FacingError: return p.FacingError;
+    case AnimParamId::Strafe: return p.Strafe ? 1.0f : 0.0f;
     default: return 0.0f;
     }
 }

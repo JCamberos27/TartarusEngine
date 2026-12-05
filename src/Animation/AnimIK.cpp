@@ -269,10 +269,14 @@ bool FootGrounding::Setup(const Skeleton& skel) {
         Legs[s].Thigh = skel.Find(std::string("thigh") + sides[s]);
         Legs[s].Calf = skel.Find(std::string("calf") + sides[s]);
         Legs[s].Foot = skel.Find(std::string("foot") + sides[s]);
+        Legs[s].Ball = skel.Find(std::string("ball") + sides[s]);
     }
     std::vector<glm::mat4> bind;
     LocalToModel(skel, skel.Bind, bind);
-    for (int s = 0; s < 2; ++s) m_RestHeight[s] = Legs[s].Foot >= 0 ? Position(bind[(size_t)Legs[s].Foot]).y : 0.0f;
+    for (int s = 0; s < 2; ++s) {
+        m_RestHeight[s] = Legs[s].Foot >= 0 ? Position(bind[(size_t)Legs[s].Foot]).y : 0.0f;
+        m_BallRest[s] = Legs[s].Ball >= 0 ? Position(bind[(size_t)Legs[s].Ball]).y : 0.0f;
+    }
     Reset();
     return Pelvis >= 0 && Legs[0].Valid() && Legs[1].Valid();
 }
@@ -305,7 +309,6 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
         const float keep = std::exp(-0.69314718f * h * (float)steps / std::max(1e-4f, halflife));
         return goal + (value - goal) * keep;
     };
-    const float releaseKeep = std::exp(-4.6f * h * (float)steps / std::max(1e-4f, S.LockReleaseTime));
 
     // The animated feet in the world, stride-warped along the velocity about the pelvis.
     glm::vec3 animFoot[2], foot[2];
@@ -321,32 +324,66 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
             foot[f] += v * (along * (in.StrideScale - 1.0f));
         }
     }
+    // Where each foot bears its weight: the heel (held at the ankle) until the ball is the lower of the two over their
+    // rest heights, then the ball - a planted foot rolls onto its toes and the ankle rises and travels over them.
+    // ballOffset: the ball from the ankle, horizontal (the foot's own turn, as animated).
+    glm::vec3 ballOffset[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+    bool ballDown[2] = {false, false}, heelDown[2] = {true, true}; // which is clearly the lower (5 mm either way)
+    const float worldScale = glm::length(glm::vec3(modelToWorld[1]));
+    for (int f = 0; f < 2; ++f) {
+        if (Legs[f].Ball < 0) continue;
+        const glm::vec3 ballW = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)Legs[f].Ball]), 1.0f));
+        ballOffset[f] = glm::vec3(ballW.x - animFoot[f].x, 0.0f, ballW.z - animFoot[f].z);
+        const float ballLift = ballW.y - m_BallRest[f] * worldScale, heelLift = animFoot[f].y - m_RestHeight[f] * worldScale;
+        ballDown[f] = ballLift < heelLift - 0.005f;
+        heelDown[f] = heelLift < ballLift - 0.005f;
+    }
 
     float need[2] = {0.0f, 0.0f};
     for (int f = 0; f < 2; ++f) {
         FootState& st = m_Foot[f];
         // Foot lock: held where it planted while its clip says it is in contact.
         glm::vec3 target = foot[f];
-        if (in.Contact[f]) {
+        // A foot let go for falling too far behind finishes catching up before it plants again.
+        if (st.Dragged && st.ReleaseAge >= S.LockReleaseTime) st.Dragged = false;
+        if (in.Contact[f] && !st.Dragged) {
             if (!st.Locked) {
                 st.Locked = true;
-                st.Pin = foot[f] + st.ReleaseOffset; // plants where it is drawn now, not where the animation is
+                st.OnBall = ballDown[f];
+                // Plants where it is drawn now, not where the animation is.
+                st.Pin = foot[f] + st.ReleaseOffset + (st.OnBall ? ballOffset[f] : glm::vec3(0.0f));
                 st.ReleaseOffset = glm::vec3(0.0f);
+            } else if (ballDown[f] && !st.OnBall) {
+                st.Pin += ballOffset[f]; // the heel comes up: hold the ball where it is drawn
+                st.OnBall = true;
+            } else if (heelDown[f] && st.OnBall) {
+                st.Pin -= ballOffset[f]; // the heel comes down: hold the ankle where it is drawn
+                st.OnBall = false;
             }
-            const glm::vec3 lag(st.Pin.x - foot[f].x, 0.0f, st.Pin.z - foot[f].z);
+            // The ankle that puts the held point where it's pinned.
+            const glm::vec3 ankle = st.Pin - (st.OnBall ? ballOffset[f] : glm::vec3(0.0f));
+            const glm::vec3 lag(ankle.x - foot[f].x, 0.0f, ankle.z - foot[f].z);
             if (glm::length(lag) > S.MaxLockDistance) {
                 st.Locked = false; // fell too far behind (the body ran off it): let go and catch up
-                st.ReleaseOffset = lag;
+                st.Dragged = true;
+                st.ReleaseOffset = st.ReleaseFrom = lag;
+                st.ReleaseAge = 0.0f;
             }
         } else if (st.Locked) {
             st.Locked = false;
-            st.ReleaseOffset = glm::vec3(st.Pin.x - foot[f].x, 0.0f, st.Pin.z - foot[f].z);
+            const glm::vec3 ankle = st.Pin - (st.OnBall ? ballOffset[f] : glm::vec3(0.0f));
+            st.ReleaseOffset = st.ReleaseFrom = glm::vec3(ankle.x - foot[f].x, 0.0f, ankle.z - foot[f].z);
+            st.ReleaseAge = 0.0f;
         }
         if (st.Locked) {
-            target.x = st.Pin.x;
-            target.z = st.Pin.z;
+            const glm::vec3 ankle = st.Pin - (st.OnBall ? ballOffset[f] : glm::vec3(0.0f));
+            target.x = ankle.x;
+            target.z = ankle.z;
         } else {
-            st.ReleaseOffset *= releaseKeep;
+            // The catch-up eases in and out over LockReleaseTime (smoothstep): no jump on the frame the lock lets go.
+            st.ReleaseAge += h * (float)steps;
+            const float u = std::clamp(st.ReleaseAge / std::max(1e-4f, S.LockReleaseTime), 0.0f, 1.0f);
+            st.ReleaseOffset = st.ReleaseFrom * (1.0f - u * u * (3.0f - 2.0f * u));
             target += st.ReleaseOffset;
         }
         // Ground under the (held) foot: keep the animation's lift over its own ground.

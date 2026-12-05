@@ -5,6 +5,7 @@
 #include "PlayerCamera.h"
 
 class World;
+namespace Anim { struct LocomotionGaits; }
 
 // The Play-mode player, a bodiless walker: movement, look, gravity, jump, crouch and the kill height.
 // The capsule is a PhysicsWorld service; the editor can inspect these values.
@@ -85,6 +86,30 @@ public:
     bool ScriptAim = false;          // Aim held
     bool ScriptToggleView = false;   // a V press, this frame
     bool ScriptSwapShoulder = false; // an X press, this frame
+    bool ScriptWalk = false;         // Walk held
+
+    // ---- With a body (PlayerBody) ----
+    // Gaits set: the move's speeds are the body's locomotion loops' measured ones (LocomotionGaits): Walk held walks,
+    // Sprint held runs, otherwise it jogs (an analog stick part way scales the gait coordinate), each for the way the
+    // body moves relative to its facing; backward tops out at the jog, crouched at the crouch walk. Unset: MoveSpeed /
+    // SprintSpeed as before.
+    const Anim::LocomotionGaits* Gaits = nullptr;
+    // An authored clip (a start, stop, pivot or turn) moving the body this frame: the body sets it before Update, and
+    // the capsule then moves at Velocity (world, horizontal) and the facing turns at YawRate (degrees/s, + right)
+    // instead of steering. Cleared by Update.
+    struct ClipMotion {
+        bool Active = false;
+        glm::vec3 Velocity{0.0f};
+        float YawRate = 0.0f;
+    } BodyMotion;
+    // With a body, an idle facing held to the camera (aim, first person) no longer locks to it: it holds until the body
+    // turns in place (FacingError, the degrees it is behind, + right).
+    bool HoldIdleFacing = false;
+    // Out, per Update: what the input asks (the animation reads these).
+    float WishSpeed = 0.0f;     // m/s
+    float WishDirection = 0.0f; // the input's heading relative to the facing, degrees (+ right)
+    float FacingError = 0.0f;
+    bool Strafing = false;      // the facing is held to the camera (aim, first person)
 
     // readInput == false keeps the body simulating (gravity, collision, resting on geometry)
     // but ignores mouse-look / WASD / jump: used while the game runs inside the docked Game

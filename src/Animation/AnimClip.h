@@ -44,6 +44,14 @@ struct CurveKey {
     float Time = 0.0f, Value = 0.0f;
 };
 
+// The clip's root motion at one instant, in the body's own frame: what an in-place clip's capsule has to do to move as
+// the take did (measured on its root-motion twin at bake).
+struct RootMotionKey {
+    float Forward = 0.0f; // m/s along the facing
+    float Right = 0.0f;   // m/s to the right
+    float YawRate = 0.0f; // degrees/s, + right
+};
+
 // Which foot is in the air: LU = the left foot up (the right planted), RU = the right foot up.
 enum class FootPhase : std::uint8_t { Any, LU, RU };
 
@@ -55,6 +63,11 @@ struct ClipMeta {
     std::vector<SyncMarker> SyncMarkers; // sorted by time (Finalize)
     std::vector<ContactWindow> Contacts[2];
     std::vector<CurveKey> LeftHandIK;    // the left hand's IK weight over the clip; empty = 1 throughout
+    // Root motion: the curve (keys RootMotionRate apart from t = 0), and the turn over the clip (+ right; a loop: per
+    // cycle). A clip with a turn but no curve turns at the even rate TurnDeg / Length.
+    std::vector<RootMotionKey> RootMotion;
+    float RootMotionRate = 30.0f;
+    float TurnDeg = 0.0f;
 
     // Sorts events and markers, fills event hashes. Call once the metadata is filled in.
     void Finalize();
@@ -68,6 +81,16 @@ struct ClipMeta {
     // every Length, so one long step can cross several). A clip that doesn't loop also fires its events at exactly
     // Length once t1 reaches it.
     template <class F> void ForEachEvent(float t0, float t1, F&& f) const;
+    bool HasRootMotion() const { return !RootMotion.empty() || std::fabs(TurnDeg) > 1e-3f; }
+    // The root motion at `t` (as Wrap; linear between keys).
+    RootMotionKey RootMotionAt(float t) const;
+    // Where the root gets from `t0` to `t1` (clip seconds, t1 >= t0, not wrapped: a loop's cycles add up) in the frame
+    // the body has at t0: x right, y forward (m), z the turn (degrees, + right). Integrated over the curve's keys.
+    glm::vec3 RootDelta(float t0, float t1) const;
+    // The first time the curve's speed (forward and right) meets `speed`: rising for a clip that ends faster than it
+    // starts (a start), falling for one that ends slower (a stop). 0 without a curve or when the clip's first key is
+    // already past `speed` that way; the end when it never gets there.
+    float SpeedMatchTime(float speed) const;
     // The last sync marker at or before `t` (wrapped; a loop looks back across its start): its index, -1 when none.
     int MarkerBefore(float t, float& secondsSince) const;
 };

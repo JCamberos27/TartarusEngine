@@ -36,6 +36,8 @@ public:
               std::vector<std::string>* problems = nullptr);
     void Update(const AnimFrameInput& in);
     const Pose& Output() const { return m_Pose; }
+    // The graph's pose this frame, before grounding, IK and helpers (the animation as played).
+    const Pose& GraphPose() const { return m_GraphPose; }
     // Model-space matrices of the output before the helper bones were driven (what IK saw last).
     const std::vector<glm::mat4>& Globals() const { return m_Globals; }
 
@@ -48,6 +50,7 @@ private:
     const HelperBoneSolver* m_Helpers = nullptr;
     bool m_HaveFeet = false;
     Pose m_Pose;
+    Pose m_GraphPose;
     std::vector<glm::mat4> m_Globals;
 };
 

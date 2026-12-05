@@ -399,6 +399,46 @@ void TestGlobsAndWeights() {
     CHECK(AnimBake::LeftHandIkWeight("Reloaded_Pose") == 1.0f); // whole tokens only
 }
 
+// Loop closing (AnimBake::CloseLoop): a cyclic motion with a drift that leaves a jump at the wrap. Afterwards the jump
+// from where the last frames are heading to the first frame is gone (position and rotation), the frames away from the
+// seam are untouched, a Skip bone is untouched and a KeepHorizontal bone keeps its x / z.
+void TestCloseLoop() {
+    constexpr int kN = 24;
+    const float tau = 6.2831853f;
+    std::vector<std::vector<LocalTRS>> frames(kN, std::vector<LocalTRS>(3));
+    for (int f = 0; f < kN; ++f) {
+        const float a = tau * (float)f / (float)kN;
+        for (int b = 0; b < 3; ++b) {
+            LocalTRS& l = frames[(size_t)f][(size_t)b];
+            l.T = glm::vec3(0.1f * std::sin(a) + 0.004f * f, 0.05f * std::cos(a) + 0.003f * f, 0.02f * f);
+            l.R = glm::angleAxis(0.4f * std::sin(a) + 0.01f * f, glm::normalize(glm::vec3(0.2f, 1.0f, 0.1f)));
+        }
+    }
+    const auto original = frames;
+    auto seamT = [&](int b) {
+        const glm::vec3 pred = 2.0f * frames[kN - 1][(size_t)b].T - frames[kN - 2][(size_t)b].T;
+        return glm::length(frames[0][(size_t)b].T - pred);
+    };
+    auto seamR = [&](int b) {
+        const glm::quat step = glm::inverse(frames[kN - 2][(size_t)b].R) * frames[kN - 1][(size_t)b].R;
+        const glm::quat pred = frames[kN - 1][(size_t)b].R * step;
+        return MotionMath::QuatAngle(pred, frames[0][(size_t)b].R);
+    };
+    const float beforeT = seamT(1), beforeR = seamR(1);
+    CHECK(beforeT > 0.05f && beforeR > 0.15f);
+    AnimBake::CloseLoop(frames, {AnimBake::LoopCloseMode::Skip, AnimBake::LoopCloseMode::Full, AnimBake::LoopCloseMode::KeepHorizontal}, 5);
+    CHECK(seamT(1) < 0.15f * beforeT);
+    CHECK(seamR(1) < 0.15f * beforeR);
+    for (int f = 0; f < kN; ++f) {
+        CHECK(glm::length(frames[(size_t)f][0].T - original[(size_t)f][0].T) < 1e-6f); // Skip
+        CHECK(std::fabs(frames[(size_t)f][2].T.x - original[(size_t)f][2].T.x) < 1e-6f); // KeepHorizontal
+        CHECK(std::fabs(frames[(size_t)f][2].T.z - original[(size_t)f][2].T.z) < 1e-6f);
+        if (f >= 5 && f < kN - 5) CHECK(glm::length(frames[(size_t)f][1].T - original[(size_t)f][1].T) < 1e-6f);
+    }
+    // KeepHorizontal still closes its vertical translation and its rotation.
+    CHECK(std::fabs(frames[0][2].T.y - (2.0f * frames[kN - 1][2].T.y - frames[kN - 2][2].T.y)) < 0.15f * 0.07f);
+}
+
 } // namespace
 
 void RegisterAnimBakeTests(UnitTestSupport::TestList& tests) {
@@ -410,6 +450,7 @@ void RegisterAnimBakeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimBake: plant slide and height", TestPlantSlide);
     tests.emplace_back("AnimBake: speed = stride x cadence", TestGaitIdentity);
     tests.emplace_back("AnimBake: loop seam error", TestLoopSeam);
+    tests.emplace_back("AnimBake: loop closing joins the seam, leaves the rest", TestCloseLoop);
     tests.emplace_back("AnimBake: rotation quantization error bound", TestQuantizationBound);
     tests.emplace_back("AnimBake: packed clip write / read / sample", TestPackedClipRoundTrip);
     tests.emplace_back("AnimBake: clip names", TestClipNames);
