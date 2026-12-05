@@ -128,8 +128,10 @@ void Start() {
 SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
     : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)),
       m_Loco(opt.perfBenchMode ? std::string()
-                               : (Env::IsSet(Env::Var::RifleShots) ? Env::Str(Env::Var::RifleShots) : Env::Str(Env::Var::LocoShots)),
-             !opt.perfBenchMode && Env::IsSet(Env::Var::RifleShots)),
+                               : (Env::IsSet(Env::Var::ShotgunShots) ? Env::Str(Env::Var::ShotgunShots)
+                                  : Env::IsSet(Env::Var::RifleShots) ? Env::Str(Env::Var::RifleShots)
+                                                                     : Env::Str(Env::Var::LocoShots)),
+             !opt.perfBenchMode && Env::IsSet(Env::Var::RifleShots), !opt.perfBenchMode && Env::IsSet(Env::Var::ShotgunShots)),
       m_Soak(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::WeaponSoak)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
     m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;

@@ -392,7 +392,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
                   std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
                   a.AimYaw, a.AimPitch, g ? g->AimErrorDeg : 0.0f, g ? g->RightGripErrorMm : -1.0f, g ? g->LeftGripErrorMm : -1.0f,
-                  g ? g->LeftHandWeight : 0.0f, g ? (int)g->LeftOnMagazine : 0, g ? (int)g->MagazineOnHand : 0, g ? (int)g->InHand() : 0,
+                  g ? g->LeftHandWeight : 0.0f, g ? (int)g->LeftOnMagazine : 0, g ? (int)(g->MagazineOnHand || g->ShellOnHand) : 0, g ? (int)g->InHand() : 0,
                   g ? (int)g->Drawn() : 0, (int)p.HideThirdPersonHeadFromCamera(), (int)blocked, ammo, tlAction.c_str(), tlTime,
                   events.empty() ? "-" : events.c_str(), body ? body->LastSlide(0) : -1.0f, body ? body->LastSlide(1) : -1.0f,
                   (int)p.Crouched, ch ? ch->AimCorrectionDegrees() : 0.0f, drift.x, drift.y);
