@@ -781,6 +781,63 @@ void TestFootGrounding() {
         lag = glm::length(w - glm::vec3(place * glm::vec4(Position(bindG[(size_t)feet.Legs[0].Foot]), 1.0f)));
     }
     CHECK(!lockFeet.Locked(0) && lag < 2e-3f);
+    // A lock the body runs off (past MaxLockDistance, still in contact) lets go and eases after the animation - no
+    // jump on any frame - and doesn't plant again until it has caught up.
+    {
+        IK::FootGrounding drag;
+        drag.Setup(s);
+        IK::FootGroundingInput din;
+        din.Contact[0] = true;
+        glm::vec3 last(0.0f);
+        float worst = 0.0f;
+        bool relockedEarly = false;
+        int letGo = -1;
+        for (int f = 0; f < 60; ++f) {
+            pose = s.Bind;
+            LocalToModel(s, pose, g);
+            const glm::mat4 place = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.04f * (float)f)); // 2.4 m/s
+            drag.Solve(s, pose, g, place, &flat, din, 1.0f / 60.0f);
+            const glm::vec3 w = glm::vec3(place * glm::vec4(Position(g[(size_t)feet.Legs[0].Foot]), 1.0f));
+            if (f > 0) worst = std::max(worst, glm::length(w - last));
+            last = w;
+            if (letGo < 0 && f > 0 && !drag.Locked(0)) letGo = f;
+            if (letGo >= 0 && f > letGo && f < letGo + 12 && drag.Locked(0)) relockedEarly = true; // 0.2 s at 60 Hz
+        }
+        CHECK(letGo > 0);
+        CHECK(!relockedEarly);
+        // Catching up ~0.36 m behind a body moving 4 cm a frame, over 0.2 s (smoothstep: at most 1.5x the mean rate).
+        CHECK(worst < 0.04f + 1.5f * 0.36f / 12.0f + 1e-3f);
+    }
+    // A planted foot rolling onto its toes (the heel lifting): once the ball is the lower, the lock
+    // holds the ball where it is and the ankle travels over it, instead of the ball sliding under a held ankle.
+    {
+        IK::FootGrounding roll;
+        roll.Setup(s);
+        IK::FootGroundingInput rin;
+        rin.Contact[0] = true;
+        const int ballBone = s.Find("ball_l");
+        glm::vec3 ballAt(0.0f), ankleAt(0.0f);
+        float ballDrift = 0.0f, ankleTravel = 0.0f;
+        for (int f = 0; f < 30; ++f) {
+            pose = s.Bind;
+            pose[(size_t)feet.Legs[0].Foot].R = Rot(-8.0f + 40.0f * (float)f / 29.0f, glm::vec3(1, 0, 0)); // toes down to 40 deg
+            LocalToModel(s, pose, g);
+            const glm::mat4 place(1.0f); // standing (the test legs are near straight: no reach to spare)
+            roll.Solve(s, pose, g, place, &flat, rin, 1.0f / 60.0f);
+            const glm::vec3 b = glm::vec3(place * glm::vec4(Position(g[(size_t)ballBone]), 1.0f));
+            const glm::vec3 a = glm::vec3(place * glm::vec4(Position(g[(size_t)feet.Legs[0].Foot]), 1.0f));
+            if (f == 15) { // 20 deg: well past the switch
+                ballAt = b;
+                ankleAt = a;
+            } else if (f > 15) {
+                ballDrift = std::max(ballDrift, glm::length(glm::vec2(b.x - ballAt.x, b.z - ballAt.z)));
+                ankleTravel = glm::length(glm::vec2(a.x - ankleAt.x, a.z - ankleAt.z));
+            }
+        }
+        CHECK(roll.Locked(0));
+        CHECK(ballDrift < 2e-3f);
+        CHECK(ankleTravel > 0.01f); // the ankle rose and moved over the held ball
+    }
     // Stride warp: a 1.2x stride moves each foot's offset from the pelvis along the velocity by 1.2 (the left leg
     // stepping forward, knee bent, so the longer stride is still in reach).
     IK::FootGrounding warpFeet;
