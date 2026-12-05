@@ -35,10 +35,12 @@ struct BoneMap {
     std::string Family;                                          // ue4 / ue5 / motusman
     std::vector<std::pair<std::string, std::string>> Bones;      // (target bone, source bone)
     PropDef Prop;
+    std::vector<std::string> RestRelative; // target bones retargeted rest-relative (AnimRetargeter::Init)
 };
 
-// Parses a bone map JSON document: {"family", "bones": {target: source}, "prop": {...}}. False with `error` set on
-// malformed input (an empty map, a non-string source, a prop without its bone).
+// Parses a bone map JSON document: {"family", "bones": {target: source}, "prop": {...}, "restRelative": [target bones]}.
+// False with `error` set on malformed input (an empty map, a non-string source, a prop without its bone, a restRelative
+// that isn't a list of names).
 bool ParseBoneMap(const std::string& json, BoneMap& out, std::string& error);
 bool LoadBoneMap(const std::string& path, BoneMap& out, std::string& error);
 
