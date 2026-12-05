@@ -1225,7 +1225,7 @@ bool AppSession::Frame() {
 
     // The player's flashlight: in Play with a player, it's lit and takes the first spot shadow (the scene's spots share the rest).
     const bool torchLit = playing && playUsesPlayer && flashlight.On;
-    if (playing && playUsesPlayer) flashlight.Update(player.Cam, gameDt);
+    if (playing && playUsesPlayer) flashlight.Update(player.EyeCamera(), gameDt); // the body's torch, not the camera's
     // Physical sky: its clock places the sun and moon, and the first lit directional light takes the resolved direction
     // and the atmosphere-filtered colour (SkyAtmosphere) - warm and dim at sunset, the moon's by night.
     const glm::vec3 skyCameraPos = (playing ? *gameCam : editorCamera).Position;

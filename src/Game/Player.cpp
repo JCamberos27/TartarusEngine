@@ -2,6 +2,7 @@
 #include "Core/Env.h"
 #include "Input.h"
 #include "InputMap.h"
+#include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -12,6 +13,17 @@ constexpr float kPlayerArriveSnap = 0.01f; // m/s: the move is "there" this clos
 glm::vec3 CharacterFeet() { glm::vec3 f; PhysicsWorld::GetCharacterFootPosition(&f.x); return f; }
 void SetCharacterFeet(const glm::vec3& f) { PhysicsWorld::SetCharacterFootPosition(&f.x); }
 unsigned MoveCharacter(const glm::vec3& d, float dt, bool snap = false) { return PhysicsWorld::MoveCharacter(&d.x, dt, snap); }
+
+// The rig's casts against the PhysX scene: solid colliders only (no triggers); the player's own capsule never answers.
+struct PhysicsCameraProbe final : ICameraProbe {
+    float Clearance(const glm::vec3& from, const glm::vec3& dir, float radius, float maxDistance) override {
+        QueryFilter f;
+        f.HitTriggers = 0;
+        RaycastHit hit;
+        if (!PhysicsWorld::SphereCast(&from.x, radius, &dir.x, maxDistance, f, hit) || !hit.Hit) return maxDistance;
+        return std::clamp(hit.Distance, 0.0f, maxDistance);
+    }
+};
 }
 
 void Player::Update(float dt, bool readInput) {
@@ -21,6 +33,12 @@ void Player::Update(float dt, bool readInput) {
     const bool sprintKey = ScriptedMove ? ScriptSprint : (readInput && InputMap::GetButton("Sprint"));
     const bool crouchKey = ScriptedMove ? ScriptCrouch : (readInput && InputMap::GetButton("Crouch"));
     const bool jumpDown = JumpEnabled && (ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump")));
+    const bool aimKey = ScriptedMove ? ScriptAim : (readInput && InputMap::GetButton("Aim"));
+    if (View.Config.ThirdPersonAllowed && (ScriptedMove ? ScriptToggleView : (readInput && InputMap::GetButtonDown("Toggle View"))))
+        View.ToggleView();
+    else if (!View.Config.ThirdPersonAllowed)
+        View.SetThirdPerson(false);
+    if (ScriptedMove ? ScriptSwapShoulder : (readInput && InputMap::GetButtonDown("Swap Shoulder"))) View.SwapShoulder();
     if (readInput) {
         const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity;
         // TARTARUS_PERF_TURN: a steady turn, so --perf-bench measures a turning view (the worst case for anything
@@ -73,15 +91,17 @@ void Player::Update(float dt, bool readInput) {
         }
     }
     Velocity.y += Gravity * dt;
-    const glm::vec3 feet = Cam.Position - glm::vec3(0.0f, eye, 0.0f);
+    const glm::vec3 feet = Pivot - glm::vec3(0.0f, eye, 0.0f);
     if (!PhysicsWorld::IsActive()) {
         // No physics: nothing to stand on, so the fall ends at KillY like the mover's (it used to fall forever, ever faster).
-        Cam.Position += Velocity * dt;
+        Pivot += Velocity * dt;
         Grounded = false;
-        if (Cam.Position.y < KillY) {
-            Cam.Position = RespawnFeet + glm::vec3(0.0f, eye, 0.0f);
+        if (Pivot.y < KillY) {
+            Pivot = RespawnFeet + glm::vec3(0.0f, eye, 0.0f);
             Velocity = glm::vec3(0.0f);
         }
+        Feet = Pivot - glm::vec3(0.0f, eye, 0.0f);
+        UpdateBodyAndView(dt, wish, aimKey, jumped, wasGrounded);
         return;
     }
     if (!hasCharacter) PhysicsWorld::CreateCharacter(radius, stand, &feet.x);
@@ -94,7 +114,9 @@ void Player::Update(float dt, bool readInput) {
     if (mover && (GroundAccelTime > 0.0f || GroundDecelTime > 0.0f || AirAccelTime > 0.0f)) { Velocity.x = moverVelocity[0]; Velocity.z = moverVelocity[2]; }
     Grounded = mover && moverGrounded;
     if ((Grounded && Velocity.y < 0.0f) || ((flags & PhysicsWorld::CC_UP) && Velocity.y > 0.0f)) Velocity.y = 0.0f;
-    Cam.Yaw += PhysicsWorld::PlatformYawDelta();
+    const float platformYaw = PhysicsWorld::PlatformYawDelta();
+    Cam.Yaw += platformYaw;
+    FacingYaw = WrapDegrees(FacingYaw + platformYaw);
     // A step up or down: the eye eases over it (a critically damped spring, ~0.15 s) rather than jumping with the feet.
     {
         const float w = 20.0f;
@@ -104,13 +126,58 @@ void Player::Update(float dt, bool readInput) {
         StepEaseRate = (v - w * k) * e;
         if (std::abs(StepEase) < 1e-4f && std::abs(StepEaseRate) < 1e-3f) StepEase = StepEaseRate = 0.0f;
     }
-    Cam.Position = CharacterFeet() + glm::vec3(0.0f, eye + StepEase, 0.0f);
-    if (Cam.Position.y < KillY) {
+    Feet = CharacterFeet();
+    Pivot = Feet + glm::vec3(0.0f, eye + StepEase, 0.0f);
+    if (Pivot.y < KillY) {
         SetCharacterFeet(RespawnFeet);
-        Cam.Position = RespawnFeet + glm::vec3(0.0f, eye, 0.0f);
+        Feet = RespawnFeet;
+        Pivot = RespawnFeet + glm::vec3(0.0f, eye, 0.0f);
         Velocity = glm::vec3(0.0f);
         StepEase = StepEaseRate = 0.0f;
+        View.Snap();
     }
+    UpdateBodyAndView(dt, wish, aimKey, jumped, wasGrounded);
+}
+
+void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, bool jumped, bool wasGrounded) {
+    Aiming = aimKey;
+    // The facing. Aim (and first person, where the rig is the camera's) locks it to the camera's yaw; relaxed, it turns
+    // toward the way the input walks (camera-relative) and stays put when the input lets go.
+    if (aimKey || View.ShowFirstPersonRig()) {
+        FacingYaw = StepFacingYaw(FacingYaw, Cam.Yaw, dt, AimFacingTurnTime, AimFacingTurnRate);
+    } else if (glm::dot(wish, wish) > 0.01f) {
+        FacingYaw = StepFacingYaw(FacingYaw, glm::degrees(std::atan2(wish.z, wish.x)), dt, FacingTurnTime, FacingTurnRate);
+    } else {
+        FacingYaw = WrapDegrees(FacingYaw);
+    }
+
+    // The camera: the rig on the pivot.
+    PhysicsCameraProbe probe;
+    PlayerCameraFrame frame;
+    frame.Pivot = Pivot;
+    frame.Yaw = Cam.Yaw;
+    frame.Pitch = Cam.Pitch;
+    frame.BaseFov = BaseFov;
+    frame.Aim = aimKey;
+    frame.Dt = dt;
+    frame.Probe = PhysicsWorld::IsActive() ? &probe : nullptr;
+    View.Update(frame);
+    Cam.Position = View.Position();
+    Cam.Fov = View.Fov();
+
+    // What the body is doing, for the animation system.
+    PlayerAnimParams& a = m_Anim;
+    const glm::vec2 v(Velocity.x, Velocity.z);
+    a.Speed = glm::length(v);
+    a.MoveDirection = a.Speed > 0.05f ? WrapDegrees(glm::degrees(std::atan2(v.y, v.x)) - FacingYaw) : 0.0f;
+    a.Stance = aimKey ? PlayerStance::Aim : PlayerStance::Relaxed;
+    a.Posture = Crouched ? PlayerPosture::Crouch : PlayerPosture::Stand;
+    a.FacingYaw = FacingYaw;
+    a.AimYaw = WrapDegrees(Cam.Yaw - FacingYaw);
+    a.AimPitch = Cam.Pitch;
+    a.Grounded = Grounded;
+    a.Jumped = jumped;
+    a.Landed = Grounded && !wasGrounded && !jumped;
 }
 
 glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& target, float dt, float accelTime, float decelTime) {
