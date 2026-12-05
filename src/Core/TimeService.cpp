@@ -45,6 +45,10 @@ HANDLE FrameTimer() {
 
 } // namespace
 
+namespace {
+float g_FixedFrameDelta = 0.0f; // > 0: every frame advances exactly this (SetFixedFrameDelta)
+} // namespace
+
 namespace Time {
 
 double PaceDelta(double measured, double period, double& unpaced) {
@@ -69,10 +73,10 @@ void BeginFrame() {
     g_RealDelta = g_FrameStart < 0.0 ? 0.0f : (float)(now - g_FrameStart);
     if (g_RealDelta < 0.0f) g_RealDelta = 0.0f;
     g_FrameStart = now;
-    g_UnscaledDelta = std::min(g_RealDelta, g_MaxDelta);
+    g_UnscaledDelta = g_FixedFrameDelta > 0.0f ? g_FixedFrameDelta : std::min(g_RealDelta, g_MaxDelta);
     g_AvgDelta += ((double)g_UnscaledDelta - g_AvgDelta) * 0.05;
     // Frames coming faster than the refresh: the sync isn't holding them (the driver overrides it), so as measured.
-    if (const double period = g_RefreshPeriod; period > 0.0 && g_UnscaledDelta > 0.0f && g_AvgDelta > period * 0.9) {
+    if (const double period = g_RefreshPeriod; g_FixedFrameDelta <= 0.0f && period > 0.0 && g_UnscaledDelta > 0.0f && g_AvgDelta > period * 0.9) {
         const double paced = PaceDelta(g_UnscaledDelta, period, g_Unpaced);
         g_UnscaledDelta = (float)std::clamp(paced, 0.0, (double)g_MaxDelta);
     }
@@ -90,6 +94,9 @@ void SetRefreshPeriod(double seconds) {
     }
     g_RefreshPeriod = seconds;
 }
+
+void SetFixedFrameDelta(float seconds) { g_FixedFrameDelta = seconds > 0.0f ? std::min(seconds, 1.0f) : 0.0f; }
+float FixedFrameDelta() { return g_FixedFrameDelta; }
 
 float DeltaTime() { return g_Delta; }
 float UnscaledDeltaTime() { return g_UnscaledDelta; }
