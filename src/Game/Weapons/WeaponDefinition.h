@@ -125,6 +125,15 @@ struct WeaponFirstPersonView {
     float SpareMagazineGrabDistance = 0.21f;
     // A small, data-driven kick on top of the clips. Zero = off: the clips play exactly as authored.
     float RecoilKickDegrees = 0.0f; // each shot tips the view model up this much, easing back
+    // The arms while the player moves (FirstPersonWeapon::Movement), over the idle, at the clips' own pace: Walk loops
+    // while walking; on the faster gaits SprintIn plays once, then Sprint loops, and SprintOut plays once on the way
+    // back. An action (fire, reload, ...) or the sights take the arms back over BlendTime. Every clip is optional:
+    // without one, that movement shows the idle.
+    struct Movement {
+        std::string WalkClip;
+        std::string SprintInClip, SprintClip, SprintOutClip;
+        float BlendTime = 0.2f; // s, between the clips and in / out of the movement
+    } Move;
 };
 
 struct WeaponDefinition {

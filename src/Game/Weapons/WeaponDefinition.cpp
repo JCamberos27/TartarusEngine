@@ -280,6 +280,14 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             }
             r.Num(*spare, "grabDistance", v.SpareMagazineGrabDistance, p + "spareMagazine.", false);
         }
+        if (const json* mv = r.Obj(*fp, "movement", p, false)) {
+            const std::string mp = p + "movement.";
+            r.Str(*mv, "walk", v.Move.WalkClip, mp, false);
+            r.Str(*mv, "sprintIn", v.Move.SprintInClip, mp, false);
+            r.Str(*mv, "sprint", v.Move.SprintClip, mp, false);
+            r.Str(*mv, "sprintOut", v.Move.SprintOutClip, mp, false);
+            r.Num(*mv, "blendTime", v.Move.BlendTime, mp, false);
+        }
     }
     if (const json* actions = r.Obj(root, "actions", "", true)) {
         for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
@@ -361,6 +369,7 @@ bool WeaponDefinition::Validate(std::string& error) const {
     if (!(Fire.Range > 0.0f)) return fail("fire.range: must be above 0");
     if (FirstPerson.IdleClip.empty()) return fail("firstPerson.idleClip: empty");
     if (!(FirstPerson.AimBlendTime >= 0.0f)) return fail("firstPerson.aimBlendTime: must not be negative");
+    if (!(FirstPerson.Move.BlendTime >= 0.0f)) return fail("firstPerson.movement.blendTime: must not be negative");
     if (!(FirstPerson.AimFovScale > 0.1f && FirstPerson.AimFovScale <= 1.0f))
         return fail("firstPerson.aimFovScale: must be in (0.1, 1]");
     for (const WeaponAction& a : Actions) {
@@ -455,6 +464,18 @@ std::string WeaponDefinition::ToJsonString() const {
     if (!v.SpareMagazineBones.empty())
         fp["spareMagazine"] = oj{{"bones", v.SpareMagazineBones}, {"grabDistance", v.SpareMagazineGrabDistance}};
     fp["recoilKickDegrees"] = v.RecoilKickDegrees;
+    {
+        const WeaponFirstPersonView::Movement& m = v.Move;
+        oj mv;
+        if (!m.WalkClip.empty()) mv["walk"] = m.WalkClip;
+        if (!m.SprintInClip.empty()) mv["sprintIn"] = m.SprintInClip;
+        if (!m.SprintClip.empty()) mv["sprint"] = m.SprintClip;
+        if (!m.SprintOutClip.empty()) mv["sprintOut"] = m.SprintOutClip;
+        if (!mv.empty()) {
+            mv["blendTime"] = m.BlendTime;
+            fp["movement"] = mv;
+        }
+    }
     j["firstPerson"] = fp;
     oj actions = oj::object();
     for (const WeaponAction& a : Actions) {

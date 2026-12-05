@@ -119,6 +119,9 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
     }
     f.Input.AimHeld = player.Aiming;
+    // The arms' movement: walk while walking (Walk held, or crouched), sprint on the faster gaits (jog and run).
+    if (player.Grounded && player.WishSpeed > 0.1f)
+        f.Move = player.Walking || player.Crouched ? FirstPersonWeapon::Movement::Walk : FirstPersonWeapon::Movement::Sprint;
     f.FirstPersonView = player.ShowFirstPersonRig();
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());

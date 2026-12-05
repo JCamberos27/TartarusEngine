@@ -58,6 +58,7 @@ public:
     float CrouchSpeedMultiplier = 0.45f;
     bool Crouched = false;
     bool Sprinting = false; // out, per Update: the sprint key counted this frame
+    bool Walking = false;   // out, per Update: the walk key was held this frame
     // A jump pressed this long before landing still happens on landing, and one pressed this long
     // after stepping off an edge still counts (seconds).
     float JumpBufferTime = 0.12f;
