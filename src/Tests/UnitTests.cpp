@@ -107,6 +107,7 @@ int RunUnitTests(const char* filter) {
     RegisterSkinningTests(tests); // UnitTests_Skinning.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
+    RegisterWeaponsTests(tests); // UnitTests_Weapons.cpp
     {
         std::set<std::string> names;
         for (const auto& t : tests)

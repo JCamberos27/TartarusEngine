@@ -82,3 +82,4 @@ void RegisterSkinningTests(UnitTestSupport::TestList& tests); // UnitTests_Skinn
 void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests); // UnitTests_PlayerCamera.cpp
 void RegisterCoreTests(UnitTestSupport::TestList& tests); // UnitTests_Core.cpp
 void RegisterAssetsTests(UnitTestSupport::TestList& tests); // UnitTests_Assets.cpp
+void RegisterWeaponsTests(UnitTestSupport::TestList& tests); // UnitTests_Weapons.cpp
