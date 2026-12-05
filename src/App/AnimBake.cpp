@@ -476,7 +476,7 @@ std::shared_ptr<Rig> RigFor(PackState& ps, const Target& t, const FbxData& file)
                 rig->RestSkel.Nodes[i].BindTRS = ps.RestFile.Nodes[(size_t)r].BindTRS;
             }
     rig->Match = RetargetMatchByMap(rig->RestSkel.Nodes, t.Skel.Nodes, ps.P->Map.Bones, &rig->Missing);
-    if (!rig->Retarget.Init(rig->RestSkel.Nodes, t.Skel.Nodes, rig->Match, rig->Error)) {
+    if (!rig->Retarget.Init(rig->RestSkel.Nodes, t.Skel.Nodes, rig->Match, rig->Error, ps.P->Map.RestRelative)) {
         ps.Rigs[sig] = rig;
         return rig;
     }
@@ -1490,6 +1490,19 @@ bool ParseBoneMap(const std::string& text, BoneMap& out, std::string& error) {
             return false;
         }
         out.Bones.emplace_back(it.key(), it.value().get<std::string>());
+    }
+    if (j.contains("restRelative")) {
+        if (!j["restRelative"].is_array()) {
+            error = "bone map: restRelative must be an array of target bone names";
+            return false;
+        }
+        for (const json& b : j["restRelative"]) {
+            if (!b.is_string()) {
+                error = "bone map: restRelative must be an array of target bone names";
+                return false;
+            }
+            out.RestRelative.push_back(b.get<std::string>());
+        }
     }
     if (j.contains("prop") && j["prop"].is_object()) {
         const json& p = j["prop"];

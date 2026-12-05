@@ -1,6 +1,6 @@
 {
   "family": "motusman",
-  "description": "Mocap Online MotusMan_v55 (Rifle Pro, HumanIK naming) onto Quantum's UE5 Manny core. Three spine bones and one neck, no metacarpals: the rest are filled in between matched neighbours.",
+  "description": "Mocap Online MotusMan_v55 (Rifle Pro, HumanIK naming) onto Quantum's UE5 Manny core. Three spine bones and one neck, no metacarpals: the rest are filled in between matched neighbours. The clavicles are rest-relative: this rig's clavicles point about 27 degrees further back at rest than Quantum's, a skeleton design choice, so they carry the source's turn from its own rest instead of copying its rest direction (which held Quantum's shoulders back and bunched his upper back).",
   "bones": {
     "root": "Root",
     "pelvis": "Hips",
@@ -72,5 +72,6 @@
     "target": "ik_hand_gun",
     "anchor": "hand_r",
     "frame": "the M4 prop frame from the Rifle Pro README (RightHandMiddle1 + T(-2.01,-4.68,0.32) cm, R(87.05,-5.67,-134.62) deg XYZ), retargeted with hand_r's alignment; at the rest pose it lines up with ik_hand_gun's own rest"
-  }
+  },
+  "restRelative": ["clavicle_l", "clavicle_r"]
 }
