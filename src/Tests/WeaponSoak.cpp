@@ -10,7 +10,9 @@
 #include <iostream>
 
 void WeaponSoak::Reset() {
+    auto select = std::move(SelectWeapon);
     *this = WeaponSoak(m_Dir);
+    SelectWeapon = std::move(select);
     m_Seed ^= (unsigned)Env::Int(Env::Var::WeaponSoakSeed, 0) * 2654435761u;
     if (m_Seed == 0) m_Seed = 1;
     std::cout << "[WeaponSoak] seed " << Env::Int(Env::Var::WeaponSoakSeed, 0) << std::endl;
@@ -56,6 +58,10 @@ void WeaponSoak::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     else if (r < 38) in.HolsterPressed = true;
     else if (r < 40) in.InspectPressed = true;
     else if (r < 42) in.ModePressed = true;
+    else if (r < 45 && SelectWeapon) { // a switch every ~5 s, sometimes to the gun already in hand
+        SelectWeapon((int)(Rand() % 2));
+        ++m_Switches;
+    }
 }
 
 void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& capture) {
@@ -67,15 +73,18 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& capt
         p.ScriptAim = p.ScriptWalk = p.ScriptCrouch = false;
         char line[256];
         std::snprintf(line, sizeof(line),
-                      "[WeaponSoak] %d frames, %d judged: %d pop(s), worst step %.3f m; %d shots, %d view swaps", kFrames,
-                      m_Judged, m_Pops, m_WorstStep, m_Shots, m_Swaps);
+                      "[WeaponSoak] %d frames, %d judged: %d pop(s), worst step %.3f m; %d shots, %d view swaps, %d switch presses",
+                      kFrames, m_Judged, m_Pops, m_WorstStep, m_Shots, m_Swaps, m_Switches);
         std::cout << line << std::endl;
         return;
     }
     if (!w || !w->Spawned()) return;
     const bool fp = p.ShowFirstPersonRig();
     if (p.ScriptToggleView) ++m_Swaps;
-    if (!fp || p.ScriptToggleView) {
+    const bool newGun = w != m_LastGun;
+    m_LastGun = w;
+    // A hidden rig (holstered, or the frame it hides) can't pop on screen: not judged.
+    if (!fp || p.ScriptToggleView || newGun || !w->Visible()) {
         m_Have = false;
         m_Quiet = 3;
         return;
@@ -90,9 +99,9 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& capt
     if (w->Controller().ShotsThisStep() > 0) m_Quiet = 3;
     const WeaponActionTimeline& tl = w->Controller().Timeline();
     char what[160];
-    std::snprintf(what, sizeof(what), "action '%s' t=%.3f aim=%.2f move clip=%d w=%.2f",
+    std::snprintf(what, sizeof(what), "action '%s' t=%.3f aim=%.2f move clip=%d w=%.2f%s%s",
                   tl.Playing() ? tl.Action()->Id.c_str() : "", tl.Time(), w->AimWeight(), (int)w->MoveLayer().Current,
-                  w->MoveLayer().Weight);
+                  w->MoveLayer().Weight, w->Controller().Holstered() ? " holstered" : "", w->Visible() ? "" : " hidden");
     if (m_Have) {
         const float step = glm::length(muzzle - m_Prev);
         // Judge the previous step now that the one after it is known.

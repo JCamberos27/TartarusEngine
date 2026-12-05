@@ -2,12 +2,14 @@
 // --smoke-test with TARTARUS_WEAPON_SOAK=<dir>: the hostile playtest of the player's gun. In a scene with a First Person
 // Controller the harness plays it and this drives the player like a bored tester for kFrames frames, from a fixed seed
 // (the same run every time): random moves (walk, jog, run, stop, crouch), the sights up and down, the view swapped to
-// third person and back, and the gun's presses (fire, held fire, reload, holster, inspect, fire mode) mashed at random.
+// third person and back, and the gun's presses (fire, held fire, reload, holster, inspect, fire mode, a weapon switch)
+// mashed at random.
 //
 // What it watches, every frame the first-person rig shows: the gun's muzzle in the camera's frame. Its frame-to-frame
 // step is the gun's motion on screen; a POP is one frame's step that is both large (over kPopMetres) and far larger
 // (kPopRatio x) than the steps either side of it: a discontinuity, not a fast motion (a recoil kick keeps moving the
-// frame after). Frames with a shot or a view swap next to them are not judged. Each pop is logged with what the gun was
+// frame after). Frames with a shot, a view swap or a change of gun in hand next to them, and frames the
+// rig is hidden (holstered), are not judged. Each pop is logged with what the gun was
 // doing, and the first few are captured as PNGs. A non-finite muzzle is an error. The summary line counts what ran.
 #include <glm/glm.hpp>
 
@@ -32,6 +34,7 @@ public:
     void BeforeFrame(Player& player, FirstPersonWeapon* weapon);
     void AfterFrame(Player& player, FirstPersonWeapon* weapon, const Capture& capture);
     int Pops() const { return m_Pops; }
+    std::function<void(int slot)> SelectWeapon; // keys 1 / 2 (unset: no switches)
 
 private:
     unsigned Rand();
@@ -48,6 +51,7 @@ private:
     float m_StepPrev = 0.0f, m_StepPrevPrev = 0.0f;
     int m_Quiet = 0; // frames left not judged (a shot, a view swap)
     std::string m_PrevWhat;
-    int m_Pops = 0, m_Captures = 0, m_Shots = 0, m_Swaps = 0, m_Judged = 0;
+    int m_Pops = 0, m_Captures = 0, m_Shots = 0, m_Swaps = 0, m_Judged = 0, m_Switches = 0;
+    const FirstPersonWeapon* m_LastGun = nullptr; // the gun in hand last frame (a switch changes it)
     float m_WorstStep = 0.0f;
 };

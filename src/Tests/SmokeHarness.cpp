@@ -361,6 +361,7 @@ void SmokeHarness::BeginFrame() {
                 Log::Error("[WeaponSoak] the scene has no First Person Controller: nothing to drive");
                 m_SoakScene = false;
             } else {
+                m_Soak.SelectWeapon = m_Ctx.selectWeapon;
                 m_Soak.BeforeFrame(*m_Ctx.player, m_Ctx.Weapon());
             }
         }

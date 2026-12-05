@@ -91,6 +91,7 @@ public:
     // on disk (they are not in git): the weapon stays off, everything else plays on.
     bool Spawn(World& world, AssetLibrary& assets);
     bool Spawned() const { return m_Spawned; }
+    bool Visible() const { return m_Visible; } // the rig shows (first person, the gun out or an action playing)
     // Play ended: the rig entities go (if the world still holds them).
     void Despawn(World& world);
 
