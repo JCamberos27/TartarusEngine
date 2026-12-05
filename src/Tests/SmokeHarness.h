@@ -3,6 +3,7 @@
 #include "Tests/CameraShots.h"
 #include "Tests/LocomotionShots.h"
 #include "Tests/PerfBench.h"
+#include "Tests/WeaponSoak.h"
 
 #include <cstddef>
 #include <functional>
@@ -111,6 +112,8 @@ private:
     CameraShots m_Shots;
     bool m_ShotScene = false;
     LocomotionShots m_Loco;
+    WeaponSoak m_Soak;
+    bool m_SoakScene = false;
     bool m_LocoScene = false;
 
     // Across scenes, as the function-local statics they came from were.
