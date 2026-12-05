@@ -1,0 +1,421 @@
+#include "AnimIK.h"
+
+#include "TerrainGrid.h"
+
+#include <glm/gtx/quaternion.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
+namespace Anim {
+namespace IK {
+
+namespace {
+
+float SafeAngle(const glm::vec3& a, const glm::vec3& b) {
+    const float la = glm::length(a), lb = glm::length(b);
+    if (la < 1e-8f || lb < 1e-8f) return 0.0f;
+    return std::acos(std::clamp(glm::dot(a, b) / (la * lb), -1.0f, 1.0f));
+}
+
+glm::quat ParentRotation(const std::vector<int>& parents, const std::vector<glm::mat4>& globals, int i) {
+    const int p = parents[(size_t)i];
+    return p >= 0 ? Rotation(globals[(size_t)p]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+}
+
+// Any unit vector perpendicular to v.
+glm::vec3 Perpendicular(const glm::vec3& v) {
+    const glm::vec3 other = std::fabs(v.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+    return glm::normalize(glm::cross(v, other));
+}
+
+bool ValidNode(const Pose& pose, int i) { return i >= 0 && i < (int)pose.size(); }
+
+glm::vec3 SegmentAxis(const Pose& bind, int end) {
+    const glm::vec3 t = bind[(size_t)end].T;
+    return glm::dot(t, t) > 1e-12f ? glm::normalize(t) : glm::vec3(1.0f, 0.0f, 0.0f);
+}
+
+// SetGlobal's pose write, without refreshing any global.
+void SetLocalFromGlobal(Pose& pose, const std::vector<int>& parents, const std::vector<glm::mat4>& globals, int i,
+                        const glm::vec3& pos, const glm::quat& rot) {
+    const int p = parents[(size_t)i];
+    if (p >= 0) {
+        pose[(size_t)i].T = glm::vec3(AffineInverse(globals[(size_t)p]) * glm::vec4(pos, 1.0f));
+        pose[(size_t)i].R = glm::normalize(glm::inverse(Rotation(globals[(size_t)p])) * rot);
+    } else {
+        pose[(size_t)i].T = pos;
+        pose[(size_t)i].R = glm::normalize(rot);
+    }
+}
+
+} // namespace
+
+glm::quat RotationBetween(const glm::vec3& from, const glm::vec3& to) {
+    const glm::dvec3 f(from), t(to);
+    const double d = glm::dot(f, t);
+    if (d < -1.0 + 1e-12) { // opposite: half a turn about any perpendicular
+        const glm::vec3 axis = Perpendicular(from);
+        return glm::quat(0.0f, axis.x, axis.y, axis.z);
+    }
+    const glm::dvec3 c = glm::cross(f, t);
+    const glm::dquat q = glm::normalize(glm::dquat(1.0 + d, c.x, c.y, c.z));
+    return glm::quat((float)q.w, (float)q.x, (float)q.y, (float)q.z);
+}
+
+void RefreshGlobals(const Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int from) {
+    if (!ValidNode(pose, from)) return;
+    // Parents come first, so one forward pass from `from` reaches every descendant. The subtree is tracked by the
+    // lowest index still open: a bone belongs when its parent was refreshed this pass.
+    thread_local std::vector<unsigned char> dirty;
+    dirty.assign(pose.size(), 0);
+    dirty[(size_t)from] = 1;
+    for (size_t i = (size_t)from; i < pose.size(); ++i) {
+        const int p = parents[i];
+        if (!dirty[i] && !(p >= 0 && dirty[(size_t)p])) continue;
+        dirty[i] = 1;
+        const glm::mat4 local = pose[i].ToMatrix();
+        globals[i] = p >= 0 ? AffineMul(globals[(size_t)p], local) : local;
+    }
+}
+
+void RefreshPath(const Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int from, int node) {
+    if (!ValidNode(pose, node)) return;
+    int path[64];
+    int count = 0;
+    for (int n = node; n >= 0 && n != from && count < 64; n = parents[(size_t)n]) path[count++] = n;
+    for (int k = count - 1; k >= 0; --k) {
+        const int i = path[k];
+        const int p = parents[(size_t)i];
+        const glm::mat4 local = pose[(size_t)i].ToMatrix();
+        globals[(size_t)i] = p >= 0 ? AffineMul(globals[(size_t)p], local) : local;
+    }
+}
+
+void SetGlobal(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int i, const glm::vec3& pos,
+               const glm::quat& rot) {
+    if (!ValidNode(pose, i)) return;
+    SetLocalFromGlobal(pose, parents, globals, i, pos, rot);
+    RefreshGlobals(pose, parents, globals, i);
+}
+
+bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int upper, int lower,
+                  int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel) {
+    if (!ValidNode(pose, upper) || !ValidNode(pose, lower) || !ValidNode(pose, end)) return false;
+    weight = std::clamp(weight, 0.0f, 1.0f);
+    if (weight <= 0.0f) return true;
+
+    const glm::vec3 a = Position(globals[(size_t)upper]);
+    const glm::vec3 b = Position(globals[(size_t)lower]);
+    const glm::vec3 c = Position(globals[(size_t)end]);
+    const glm::vec3 t = glm::mix(c, targetPos, weight);
+    const float lab = glm::length(b - a);
+    const float lcb = glm::length(c - b);
+    if (lab < 1e-6f || lcb < 1e-6f) return false;
+    const glm::vec3 ac = c - a;
+    if (glm::length(ac) < 1e-6f) return false;
+
+    // Triangle a-b-t with the bone lengths, a hair short of straight so the elbow never locks.
+    const float lat = std::clamp(glm::length(t - a), 1e-4f, (lab + lcb) * 0.9999f);
+    const float acAb0 = SafeAngle(ac, b - a);
+    const float baBc0 = SafeAngle(a - b, c - b);
+    const float acAb1 = std::acos(std::clamp((lcb * lcb - lab * lab - lat * lat) / (-2.0f * lab * lat), -1.0f, 1.0f));
+    const float baBc1 = std::acos(std::clamp((lat * lat - lab * lab - lcb * lcb) / (-2.0f * lab * lcb), -1.0f, 1.0f));
+
+    // The bend plane is the one the pose already has; a dead-straight limb picks any.
+    const glm::vec3 acDir = glm::normalize(ac);
+    glm::vec3 axis = glm::cross(ac, b - a);
+    axis = glm::length(axis) > 1e-8f ? glm::normalize(axis) : Perpendicular(acDir);
+    const glm::quat ga = Rotation(globals[(size_t)upper]);
+    const glm::quat gb = Rotation(globals[(size_t)lower]);
+
+    // Both bends turn about the same axis, so they commute: the upper bone's bend leaves the direction a->c unchanged,
+    // and one swing about a then carries c onto the target.
+    const glm::quat q0 = glm::angleAxis(acAb1 - acAb0, axis);
+    const glm::quat q1 = glm::angleAxis(baBc1 - baBc0, axis);
+    const glm::vec3 at = t - a;
+    glm::quat q2 = glm::length(at) > 1e-8f ? RotationBetween(acDir, glm::normalize(at)) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    // Swivel: the whole solved limb turns about the root->target line, so the end stays on it.
+    if (swivel != 0.0f && glm::length(at) > 1e-8f) q2 = glm::angleAxis(swivel, glm::normalize(at)) * q2;
+
+    const glm::quat endRot = Rotation(globals[(size_t)end]);
+    const glm::quat newGa = glm::normalize(q2 * q0 * ga);
+    pose[(size_t)upper].R = glm::normalize(glm::inverse(ParentRotation(parents, globals, upper)) * newGa);
+    // Between the three bone writes only the chain down to the next bone's parent needs fresh globals; the whole limb
+    // (twist bones, fingers) is refreshed once at the end.
+    RefreshPath(pose, parents, globals, parents[(size_t)upper], parents[(size_t)lower]);
+    // Set against the (moved) parent rather than assuming lower hangs straight off upper, so rigs with a twist or roll
+    // bone in between solve the same.
+    pose[(size_t)lower].R = glm::normalize(glm::inverse(ParentRotation(parents, globals, lower)) * (q2 * q1 * q0 * gb));
+    RefreshPath(pose, parents, globals, parents[(size_t)lower], parents[(size_t)end]);
+
+    // The end keeps its model-space rotation unless told otherwise: a hand the arm swings under still holds its grip.
+    const glm::quat wantEnd = targetRot ? glm::slerp(endRot, *targetRot, weight) : endRot;
+    pose[(size_t)end].R = glm::normalize(glm::inverse(ParentRotation(parents, globals, end)) * wantEnd);
+    RefreshGlobals(pose, parents, globals, upper);
+    return true;
+}
+
+glm::vec3 ClampReach(const glm::vec3& root, const glm::vec3& target, float length, float knee, float most) {
+    const glm::vec3 d = target - root;
+    const float len = glm::length(d);
+    if (len < 1e-6f || length <= 0.0f) return target;
+    const float soft = knee * length, hard = most * length;
+    if (len <= soft || hard <= soft) return target;
+    // Past `soft` the distance eases toward `hard` (an exponential: slope 1 at `soft`, so no corner).
+    const float span = hard - soft;
+    const float r = soft + span * (1.0f - std::exp(-(len - soft) / span));
+    return root + d * (r / len);
+}
+
+// ---- twist ----
+
+float TwistAngle(const glm::quat& q, const glm::vec3& axis) {
+    const float along = glm::dot(glm::vec3(q.x, q.y, q.z), axis);
+    float a = 2.0f * std::atan2(along, q.w);
+    if (a > glm::pi<float>()) a -= glm::two_pi<float>();
+    else if (a <= -glm::pi<float>()) a += glm::two_pi<float>();
+    return a;
+}
+
+float EndRoll(const Pose& pose, const Pose& bind, int segment, int end) {
+    if (segment < 0 || end < 0 || end >= (int)pose.size() || end >= (int)bind.size()) return 0.0f;
+    // The end's turn off its bind, in the segment's frame.
+    const glm::quat delta = glm::normalize(pose[(size_t)end].R * glm::inverse(bind[(size_t)end].R));
+    return TwistAngle(delta, SegmentAxis(bind, end));
+}
+
+float SegmentRoll(const Pose& pose, const Pose& bind, int segment, int end) {
+    if (segment < 0 || end < 0 || segment >= (int)pose.size() || end >= (int)bind.size()) return 0.0f;
+    // The segment's turn off its bind, in its own bind frame.
+    const glm::quat delta = glm::normalize(glm::inverse(bind[(size_t)segment].R) * pose[(size_t)segment].R);
+    return TwistAngle(delta, SegmentAxis(bind, end));
+}
+
+void SpreadTwist(Pose& pose, const Pose& bind, int segment, int end, const std::vector<TwistBone>& twists, float roll, bool carry) {
+    if (segment < 0 || end < 0 || end >= (int)bind.size()) return;
+    const glm::vec3 axis = SegmentAxis(bind, end);
+    for (const TwistBone& t : twists) {
+        if (t.Node < 0 || t.Node >= (int)pose.size() || t.Node >= (int)bind.size()) continue;
+        const float amount = carry ? roll * t.Share : -roll * (1.0f - t.Share);
+        pose[(size_t)t.Node].R = glm::normalize(glm::angleAxis(amount, axis) * bind[(size_t)t.Node].R);
+    }
+}
+
+std::vector<TwistBone> FindTwistBones(const Pose& bind, const std::vector<int>& parents, const std::vector<std::string>& names,
+                                      int segment, int end) {
+    std::vector<TwistBone> out;
+    if (segment < 0 || end < 0 || end >= (int)bind.size()) return out;
+    const glm::vec3 axis = SegmentAxis(bind, end);
+    const float length = glm::length(bind[(size_t)end].T);
+    for (int i = 0; i < (int)parents.size() && i < (int)names.size() && i < (int)bind.size(); ++i) {
+        if (parents[(size_t)i] != segment) continue;
+        std::string n = names[(size_t)i];
+        for (char& ch : n) ch = (char)std::tolower((unsigned char)ch);
+        if (n.find("twist") == std::string::npos || n.find("twistcor") != std::string::npos) continue;
+        const float along = length > 1e-6f ? std::clamp(glm::dot(bind[(size_t)i].T, axis) / length, 0.0f, 1.0f) : 0.5f;
+        out.push_back({i, along});
+    }
+    return out;
+}
+
+// ---- limbs ----
+
+LimbChain LimbChain::Find(const Skeleton& skel, const char* upper, const char* lower, const char* end) {
+    LimbChain c;
+    c.Upper = skel.Find(upper);
+    c.Lower = skel.Find(lower);
+    c.End = skel.Find(end);
+    return c;
+}
+
+bool SolveLimbToTarget(const Skeleton& skel, Pose& pose, std::vector<glm::mat4>& globals, const LimbChain& limb,
+                       const glm::mat4& target, float weight) {
+    if (!limb.Valid() || !(weight > 0.0f)) return false;
+    const glm::quat rot = Rotation(target);
+    return SolveTwoBone(pose, skel.Parents, globals, limb.Upper, limb.Lower, limb.End, Position(target), &rot, weight);
+}
+
+// ---- ground ----
+
+bool PlaneGround::Probe(float x, float z, float /*fromY*/, GroundHit& out) const {
+    glm::vec3 n = glm::length(Normal) > 1e-6f ? glm::normalize(Normal) : glm::vec3(0, 1, 0);
+    if (n.y < 0.0f) n = -n;
+    if (n.y < 1e-4f) return false;
+    out.Height = Point.y - (n.x * (x - Point.x) + n.z * (z - Point.z)) / n.y;
+    out.Normal = n;
+    return true;
+}
+
+bool TerrainGround::Probe(float x, float z, float /*fromY*/, GroundHit& out) const {
+    if (!Grid || !Grid->Valid()) return false;
+    const glm::vec4 local = glm::inverse(TerrainToWorld) * glm::vec4(x, 0.0f, z, 1.0f);
+    if (std::fabs(local.x) > 0.5f * Grid->SizeX || std::fabs(local.z) > 0.5f * Grid->SizeZ) return false;
+    const float h = Grid->Height(local.x, local.z);
+    const glm::vec3 world = glm::vec3(TerrainToWorld * glm::vec4(local.x, h, local.z, 1.0f));
+    out.Height = world.y;
+    const glm::mat3 normalMat = glm::transpose(glm::inverse(glm::mat3(TerrainToWorld)));
+    out.Normal = glm::normalize(normalMat * Grid->Normal(local.x, local.z));
+    return true;
+}
+
+// ---- foot / pelvis grounding ----
+
+bool FootGrounding::Setup(const Skeleton& skel) {
+    Pelvis = skel.Find("pelvis");
+    const char* sides[2] = {"_l", "_r"};
+    for (int s = 0; s < 2; ++s) {
+        Legs[s].Thigh = skel.Find(std::string("thigh") + sides[s]);
+        Legs[s].Calf = skel.Find(std::string("calf") + sides[s]);
+        Legs[s].Foot = skel.Find(std::string("foot") + sides[s]);
+    }
+    std::vector<glm::mat4> bind;
+    LocalToModel(skel, skel.Bind, bind);
+    for (int s = 0; s < 2; ++s) m_RestHeight[s] = Legs[s].Foot >= 0 ? Position(bind[(size_t)Legs[s].Foot]).y : 0.0f;
+    Reset();
+    return Pelvis >= 0 && Legs[0].Valid() && Legs[1].Valid();
+}
+
+void FootGrounding::Reset() {
+    m_Foot[0] = FootState{};
+    m_Foot[1] = FootState{};
+    m_PelvisOffset = 0.0f;
+    m_Accum = 0.0f;
+    m_HavePelvis = false;
+}
+
+void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat4>& globals, const glm::mat4& modelToWorld,
+                          const GroundQuery* ground, const FootGroundingInput& in, float dt) {
+    const float weight = std::clamp(in.Weight, 0.0f, 1.0f);
+    if (Pelvis < 0 || !Legs[0].Valid() || !Legs[1].Valid() || weight <= 0.0f || globals.size() != pose.size()) return;
+    const FootGroundingSettings& S = Settings;
+    const glm::mat4 worldToModel = AffineInverse(modelToWorld);
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    const float groundY0 = (modelToWorld * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)).y; // the animation's ground
+
+    // Fixed sub-steps for everything that has state (smoothing, lock release): the same result at any frame rate.
+    const float h = std::max(1e-4f, S.SubStep);
+    m_Accum += std::max(0.0f, dt);
+    int steps = (int)std::floor(m_Accum / h);
+    m_Accum -= (float)steps * h;
+    steps = std::min(steps, 12);
+    auto approach = [&](float value, float goal, float halflife) {
+        if (steps <= 0) return value;
+        const float keep = std::exp(-0.69314718f * h * (float)steps / std::max(1e-4f, halflife));
+        return goal + (value - goal) * keep;
+    };
+    const float releaseKeep = std::exp(-4.6f * h * (float)steps / std::max(1e-4f, S.LockReleaseTime));
+
+    // The animated feet in the world, stride-warped along the velocity about the pelvis.
+    glm::vec3 animFoot[2], foot[2];
+    for (int f = 0; f < 2; ++f) animFoot[f] = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)Legs[f].Foot]), 1.0f));
+    glm::vec3 vel(in.VelocityDirWorld.x, 0.0f, in.VelocityDirWorld.z);
+    const bool warp = std::fabs(in.StrideScale - 1.0f) > 1e-4f && glm::length(vel) > 1e-4f;
+    const glm::vec3 pelvisW = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)Pelvis]), 1.0f));
+    for (int f = 0; f < 2; ++f) {
+        foot[f] = animFoot[f];
+        if (warp) {
+            const glm::vec3 v = glm::normalize(vel);
+            const float along = glm::dot(animFoot[f] - pelvisW, v);
+            foot[f] += v * (along * (in.StrideScale - 1.0f));
+        }
+    }
+
+    float need[2] = {0.0f, 0.0f};
+    for (int f = 0; f < 2; ++f) {
+        FootState& st = m_Foot[f];
+        // Foot lock: held where it planted while its clip says it is in contact.
+        glm::vec3 target = foot[f];
+        if (in.Contact[f]) {
+            if (!st.Locked) {
+                st.Locked = true;
+                st.Pin = foot[f] + st.ReleaseOffset; // plants where it is drawn now, not where the animation is
+                st.ReleaseOffset = glm::vec3(0.0f);
+            }
+            const glm::vec3 lag(st.Pin.x - foot[f].x, 0.0f, st.Pin.z - foot[f].z);
+            if (glm::length(lag) > S.MaxLockDistance) {
+                st.Locked = false; // fell too far behind (the body ran off it): let go and catch up
+                st.ReleaseOffset = lag;
+            }
+        } else if (st.Locked) {
+            st.Locked = false;
+            st.ReleaseOffset = glm::vec3(st.Pin.x - foot[f].x, 0.0f, st.Pin.z - foot[f].z);
+        }
+        if (st.Locked) {
+            target.x = st.Pin.x;
+            target.z = st.Pin.z;
+        } else {
+            st.ReleaseOffset *= releaseKeep;
+            target += st.ReleaseOffset;
+        }
+        // Ground under the (held) foot: keep the animation's lift over its own ground.
+        const float lift = foot[f].y - groundY0;
+        GroundHit hit;
+        float groundY = groundY0;
+        glm::vec3 normal = up;
+        if (ground && ground->Probe(target.x, target.z, foot[f].y + S.ProbeUp, hit)) {
+            groundY = hit.Height;
+            normal = hit.Normal;
+        }
+        if (!st.Have) {
+            st.GroundY = groundY;
+            st.Normal = normal;
+            st.Have = true;
+        } else {
+            st.GroundY = approach(st.GroundY, groundY, S.FootHalflife);
+            const float keep = steps > 0 ? std::exp(-0.69314718f * h * (float)steps / std::max(1e-4f, S.FootHalflife)) : 1.0f;
+            st.Normal = glm::normalize(glm::mix(normal, st.Normal, keep));
+        }
+        target.y = std::min(st.GroundY + lift, foot[f].y + S.MaxFootRaise);
+        st.Target = target;
+        need[f] = target.y - foot[f].y;
+    }
+
+    // The pelvis drops so the lower foot can reach its ground (the legs can't stretch); it never rises.
+    const float goal = std::clamp(std::min({need[0], need[1], 0.0f}), -S.MaxPelvisDrop, 0.0f);
+    if (!m_HavePelvis) {
+        m_PelvisOffset = goal;
+        m_HavePelvis = true;
+    } else {
+        m_PelvisOffset = approach(m_PelvisOffset, goal, S.PelvisHalflife);
+    }
+    const float drop = m_PelvisOffset * weight;
+    if (std::fabs(drop) > 1e-6f) {
+        const glm::vec3 deltaModel = glm::mat3(worldToModel) * glm::vec3(0.0f, drop, 0.0f);
+        const int parent = skel.Parents[(size_t)Pelvis];
+        const glm::vec3 deltaLocal = parent >= 0 ? glm::inverse(glm::mat3(globals[(size_t)parent])) * deltaModel : deltaModel;
+        pose[(size_t)Pelvis].T += deltaLocal;
+        RefreshGlobals(pose, skel.Parents, globals, Pelvis);
+    }
+
+    // Each leg to its target, the foot tilted to the ground (fading out as it lifts).
+    const glm::vec3 upModel = glm::normalize(glm::mat3(worldToModel) * up);
+    for (int f = 0; f < 2; ++f) {
+        const LegChain& leg = Legs[f];
+        const FootState& st = m_Foot[f];
+        const glm::vec3 goalWorld = glm::mix(animFoot[f] + glm::vec3(0.0f, drop, 0.0f), st.Target, weight);
+        glm::vec3 goalModel = glm::vec3(worldToModel * glm::vec4(goalWorld, 1.0f));
+        const glm::vec3 hip = Position(globals[(size_t)leg.Thigh]);
+        const float length = glm::length(Position(globals[(size_t)leg.Calf]) - hip) +
+                             glm::length(Position(globals[(size_t)leg.Foot]) - Position(globals[(size_t)leg.Calf]));
+        // Never asked past the leg's reach (it would snap straight and flip the knee) - but a leg the animation already
+        // holds near straight isn't drawn in below what it has.
+        const float animReach = glm::length(Position(globals[(size_t)leg.Foot]) - hip) / std::max(1e-6f, length);
+        goalModel = ClampReach(hip, goalModel, length, std::clamp(animReach, 0.98f, 0.994f), 0.995f);
+
+        const float lift = foot[f].y - groundY0 - m_RestHeight[f] * glm::length(glm::vec3(modelToWorld[1]));
+        const float tilt = weight * (1.0f - std::clamp(lift / std::max(1e-3f, S.AlignFadeHeight), 0.0f, 1.0f));
+        glm::quat align = RotationBetween(upModel, glm::normalize(glm::mat3(worldToModel) * st.Normal));
+        const float angle = glm::angle(align);
+        const float limit = glm::radians(S.AlignMaxDegrees);
+        float frac = tilt;
+        if (angle > limit && angle > 1e-6f) frac *= limit / angle;
+        align = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), align, frac);
+        const glm::quat footRot = glm::normalize(align * Rotation(globals[(size_t)leg.Foot]));
+        SolveTwoBone(pose, skel.Parents, globals, leg.Thigh, leg.Calf, leg.Foot, goalModel, &footRot, 1.0f);
+    }
+}
+
+} // namespace IK
+} // namespace Anim
