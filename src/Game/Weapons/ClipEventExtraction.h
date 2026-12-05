@@ -14,6 +14,10 @@
 //                is seated, and stays seated).
 //     bolt_back- the bolt's furthest sample from its rest (frame 0): the end of the charging stroke.
 //     bolt_release / chamber - the first sample after bolt_back that is back within Threshold of rest.
+//     pump_back / chamber (a pump gun) - the same two measures on the pump bone: the end of its rearward stroke, and
+//                back home (the action closed).
+//     round_in - the shell bone's last sample before its biggest one-sample move: a shell pushed into the tube is let
+//                go there, and the bone snaps back to where it waits for the next one (out of sight in the stock).
 // Every time is a sample time (frame accurate at the sample rate, 60 Hz for these 60 fps clips).
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -44,6 +48,7 @@ int FirstDepartureFromStart(const BoneTrack& t, const ClipEventSettings& s);
 int SettledAtEnd(const BoneTrack& t, const ClipEventSettings& s); // the sample after its last departure from the end pose
 int FurthestFromStart(const BoneTrack& t, const ClipEventSettings& s);
 int ReturnToStartAfter(const BoneTrack& t, int from, const ClipEventSettings& s);
+int LastBeforeJump(const BoneTrack& t, const ClipEventSettings& s); // -1 when it never moves past the threshold
 
 // `bone`'s track through `clip` in `frame`'s frame (the weapon root), sampled at `rate` from 0 to the clip's end.
 // False when the clip lacks either node.

@@ -48,6 +48,16 @@ int ReturnToStartAfter(const BoneTrack& t, int from, const ClipEventSettings& s)
     return -1;
 }
 
+int LastBeforeJump(const BoneTrack& t, const ClipEventSettings& s) {
+    int best = -1;
+    float bestStep = s.Threshold;
+    for (int i = 1; i < (int)t.Transforms.size(); ++i) {
+        const float o = Offset(t.Transforms[(std::size_t)i], t.Transforms[(std::size_t)i - 1], s.LeverArm);
+        if (o > bestStep) { bestStep = o; best = i - 1; }
+    }
+    return best;
+}
+
 bool TrackFromClip(const WeaponClip& clip, const std::string& bone, const std::string& frame, float rate, BoneTrack& out) {
     const int b = clip.NodeIndex(bone), f = clip.NodeIndex(frame);
     if (b < 0 || f < 0 || !(rate > 0.0f)) return false;

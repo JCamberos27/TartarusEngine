@@ -9,6 +9,7 @@
 #include "Camera.h"
 #include "Components.h"
 #include "EditorSettings.h"
+#include "Env.h"
 #include "Flashlight.h"
 #include "Input.h"
 #include "InputMap.h"
@@ -85,7 +86,7 @@ void PlayFrame::UpdateWeapon(const PlayFrameInputs& in) {
     if (!m_WeaponLoadTried) {
         m_WeaponLoadTried = true;
         std::string error;
-        if (!m_Weapon.Load(kStartingWeapon, error)) Log::Error("[Weapon] " + error);
+        if (!m_Weapon.Load(Env::Str(Env::Var::Weapon, kStartingWeapon), error)) Log::Error("[Weapon] " + error);
     }
     if (!m_Weapon.Loaded() || !in.assets || !m_Weapon.Spawn(*in.world, *in.assets)) return;
     Player& player = *in.player;

@@ -33,7 +33,7 @@ public:
     void AfterFrame(Player& player, FirstPersonWeapon* weapon, const Capture& capture);
 
 private:
-    static constexpr int kSteps = 14;
+    static constexpr int kSteps = 15;
     static constexpr int kFirstWeaponStep = 6;
     bool PlaceAgainstWall(Player& player);
     // Turns the player to the nearest wall round the eye and stands `distance` m short of it. False: none within 4 m.

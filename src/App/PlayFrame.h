@@ -46,7 +46,7 @@ public:
 
     // The player's gun (Game/Weapons): its first-person arms and weapon, ammo and actions.
     FirstPersonWeapon& Weapon() { return m_Weapon; }
-    // The weapon the player starts with (a weapon file, project-relative).
+    // The weapon the player starts with (a weapon file, project-relative; TARTARUS_WEAPON overrides it).
     static constexpr const char* kStartingWeapon = "weapons/aks74u.weapon.json";
 
 private:

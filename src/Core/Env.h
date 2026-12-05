@@ -38,7 +38,7 @@
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
     /* Player tuning */                                                                                                                            \
     X(NoPlayerBody, "TARTARUS_NO_PLAYER_BODY", Flag, "Play without the player's animated body (the bodiless walker)") \
-    X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
+    X(Weapon, "TARTARUS_WEAPON", Str, "Play with this weapon file (project-relative, e.g. weapons/remington870.weapon.json; unset: the starting weapon)")     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
     X(MicroBench, "TARTARUS_MICROBENCH", Flag, "unit tests: print opt-in micro-timings")                              \

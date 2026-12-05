@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "id": "remington870",
+  "displayName": "Harlow 870",
+  "class": "shotgun",
+  "models": {
+    "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",
+    "fpArms": "assets/Characters/Quantum/FirstPerson/Quantum_Arms_FP.fbx"
+  },
+  "thirdPerson": {
+    "attach": { "bone": "ik_hand_gun" },
+    "holster": { "slot": "back_secondary", "bone": "spine_03", "position": [-0.042, 0.06, -0.15], "rotation": [45, -90, -90] }
+  },
+  "sockets": {
+    "leftHandGrip": { "bone": "870", "position": [0.0397, -0.2224, -0.0551] },
+    "muzzle": { "bone": "870", "position": [0, -0.631, 0.0326], "rotation": [-90, 180, 0] }
+  },
+  "fire": { "rpm": 80, "modes": ["semi"], "magazine": 4, "chamber": true, "range": 60, "cycle": "pump" },
+  "firstPerson": {
+    "anchorBone": "head",
+    "view": { "rotation": [0, 180, 0] },
+    "socket": "ik_hand_gun",
+    "weaponRoot": "870",
+    "mount": {},
+    "idleClip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Idle.fbx",
+    "aimClip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Aim.fbx",
+    "sight": { "bone": "870", "position": [0, 0.205, 0.0655], "rotation": [-89.82, 180, 0] },
+    "aimBlendTime": 0.18,
+    "aimFovScale": 0.9,
+    "aimViewOffset": [0, 0, 0],
+    "recoilKickDegrees": 0,
+    "movement": {
+      "walk": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Walk.fbx",
+      "sprintIn": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_IdleToSprint.fbx",
+      "sprint": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Sprint.fbx",
+      "sprintOut": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_SprintToIdle.fbx",
+      "blendTime": 0.2
+    }
+  },
+  "actions": {
+    "fire": {
+      "duration": 0.7,
+      "events": { "shot": 0 },
+      "firstPerson": { "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Fire.fbx", "clipLength": 0.7 },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_Fire" }
+    },
+    "pump": {
+      "duration": 0.7333,
+      "events": { "pump_back": 0.1333, "chamber": 0.3 },
+      "aimable": true,
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Pump.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Pump.fbx",
+        "clipLength": 0.7333,
+        "clipEvents": { "pump_back": 0.1333, "chamber": 0.3 }
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_Pump" }
+    },
+    "reload_start": {
+      "duration": 0.5,
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Start.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Start.fbx",
+        "clipLength": 0.5
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadStart" }
+    },
+    "reload_start_empty": {
+      "duration": 2.6667,
+      "events": { "pump_back": 0.1667, "round_in": 1.9667 },
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Start_Empty.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Start_Empty.fbx",
+        "clipLength": 2.6667,
+        "clipEvents": { "pump_back": 0.1667, "round_in": 1.9667 }
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadStartEmpty" }
+    },
+    "reload_loop": {
+      "duration": 1.1667,
+      "events": { "round_in": 0.6667 },
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Loop.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Loop.fbx",
+        "clipLength": 1.1667,
+        "clipEvents": { "round_in": 0.6667 }
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadLoop" }
+    },
+    "reload_loop_end": {
+      "duration": 1.6333,
+      "events": { "round_in": 0.6667 },
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Loop_End.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Loop_End.fbx",
+        "clipLength": 1.6333,
+        "clipEvents": { "round_in": 0.6667 }
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadLoopEnd" }
+    },
+    "reload_end": {
+      "duration": 0.8333,
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_End.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_End.fbx",
+        "clipLength": 0.8333
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadEnd" }
+    },
+    "draw": {
+      "duration": 0.7667,
+      "firstPerson": { "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Draw.fbx", "clipLength": 0.7667 },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_Draw" }
+    },
+    "holster": {
+      "duration": 0.4667,
+      "firstPerson": { "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Holster.fbx", "clipLength": 0.4667 },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_Holster" }
+    },
+    "inspect": {
+      "duration": 5.0,
+      "firstPerson": {
+        "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Inspect.fbx",
+        "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Inspect.fbx",
+        "clipLength": 5.0
+      },
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_Inspect" }
+    }
+  }
+}

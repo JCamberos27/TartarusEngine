@@ -677,6 +677,98 @@ void TestAkClipEvents() {
         CHECK(clip && clip->Length() > frame);
     }
 }
+const char* const k870File = "weapons/remington870.weapon.json";
+
+// The 870: its file loads; the pump and shell events measured from its weapon-rig clips are the data's; every clip is
+// the data's length; and it plays a dry reload to full (skips when the clips are not on disk).
+void TestR870() {
+    if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(k870File)))) {
+        UnitTestSupport::Skip("the 870 weapon file is not in this project (packaged build)");
+        return;
+    }
+    WeaponDefinition d;
+    std::string err;
+    CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve(k870File), d, err));
+    if (!err.empty()) std::cout << "[UnitTest]   " << err << "\n";
+    if (d.Id.empty()) return;
+    CHECK(d.Class == WeaponClass::Shotgun && d.Fire.Cycle == WeaponCycle::Pump && d.Fire.Magazine == 4);
+    CHECK(d.HolsterSlot == WeaponHolsterSlot::BackSecondary);
+    CHECK(d.FindAction("pump")->Aimable && d.FindAction("fire")->Aimable && !d.FindAction("reload_loop")->Aimable);
+
+    // Gameplay on the real timelines: a dry gun reloads to 4 + 1, the shot then pumps the next one in.
+    WeaponController c;
+    c.Reset(d, false);
+    c.SetAmmo({0, false});
+    WeaponInput r;
+    r.ReloadPressed = true;
+    CHECK(c.ReloadAction() == "reload_start_empty");
+    c.Update(0.0f, r);
+    for (int i = 0; i < 2000 && c.Timeline().Playing(); ++i) c.Update(1.0f / 60.0f, {});
+    CHECK(c.Ammo().Magazine == 4 && c.Ammo().Chambered);
+    WeaponInput fire;
+    fire.FirePressed = fire.FireHeld = true;
+    c.Update(0.0f, fire);
+    CHECK(c.ShotsThisStep() == 1);
+    for (int i = 0; i < 200 && c.Timeline().Playing(); ++i) c.Update(1.0f / 60.0f, {});
+    CHECK(c.Ammo().Magazine == 3 && c.Ammo().Chambered);
+
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(ProjectPaths::Resolve(d.FindAction("pump")->FirstPerson.Weapon), ec)) {
+        std::cout << "[UnitTest]   skipped the clip measures: the 870's clips are not on disk\n";
+        return;
+    }
+    const ClipEventSettings s;
+    const float frame = 1.0f / 60.0f + 1e-3f;
+    auto clipTime = [](const WeaponAction& a, const char* e) {
+        for (const WeaponEvent& x : a.FirstPerson.Timing.Events)
+            if (x.Name == e) return x.Time;
+        return -1.0f;
+    };
+    auto track = [&](const WeaponAction& a, const char* bone, BoneTrack& t) {
+        std::string e;
+        auto clip = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Weapon), e);
+        if (!clip) std::cout << "[UnitTest]   " << e << "\n";
+        return clip && ClipEvents::TrackFromClip(*clip, bone, d.FirstPerson.WeaponRoot, 60.0f, t);
+    };
+    // The pump's stroke: back, then home (the action closes: the chamber, or the shell put in the port).
+    for (const char* id : {"pump", "reload_start_empty"}) {
+        const WeaponAction& a = *d.FindAction(id);
+        BoneTrack pump;
+        CHECK(track(a, "Pump", pump));
+        if (pump.Transforms.empty()) continue;
+        const int back = ClipEvents::FurthestFromStart(pump, s);
+        const float tBack = ClipEvents::TimeOf(pump, back);
+        const float tHome = ClipEvents::TimeOf(pump, ClipEvents::ReturnToStartAfter(pump, back, s));
+        std::cout << "[UnitTest]   " << id << ": pump_back " << tBack << " s, home " << tHome << " s (measured)\n";
+        CHECK(std::abs(tBack - clipTime(a, "pump_back")) <= frame);
+        CHECK(std::abs(tHome - clipTime(a, std::string(id) == "pump" ? "chamber" : "round_in")) <= frame);
+    }
+    // A shell pushed into the tube.
+    for (const char* id : {"reload_loop", "reload_loop_end"}) {
+        const WeaponAction& a = *d.FindAction(id);
+        BoneTrack shell;
+        CHECK(track(a, "Shell", shell));
+        if (shell.Transforms.empty()) continue;
+        const float in = ClipEvents::TimeOf(shell, ClipEvents::LastBeforeJump(shell, s));
+        std::cout << "[UnitTest]   " << id << ": round_in " << in << " s (measured)\n";
+        CHECK(std::abs(in - clipTime(a, "round_in")) <= frame);
+    }
+    // Each clip's length is the data's (the weapon rig's clips stop when the gun stops moving: never longer).
+    for (const WeaponAction& a : d.Actions) {
+        std::string e;
+        auto arms = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Arms), e);
+        CHECK(arms != nullptr);
+        if (arms) {
+            std::cout << "[UnitTest]   " << a.Id << ": arms " << arms->Length() << " s\n";
+            CHECK(std::abs(arms->Length() - a.FirstPerson.Timing.Length) <= frame);
+        }
+        if (a.FirstPerson.Weapon.empty()) continue;
+        auto gun = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Weapon), e);
+        CHECK(gun != nullptr);
+        if (gun) std::cout << "[UnitTest]   " << a.Id << ": weapon " << gun->Length() << " s\n";
+        if (gun) CHECK(gun->Length() <= a.FirstPerson.Timing.Length + frame);
+    }
+}
 } // namespace
 
 void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
@@ -690,4 +782,5 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: AK clip events match the data", TestAkClipEvents});
     tests.push_back({"weapons: first-person arms walk and sprint", TestFpMovementLayer});
     tests.push_back({"weapons: shotgun pump and per-round reload", TestShotgunGameplay});
+    tests.push_back({"weapons: the 870 file, its clip events and its reload", TestR870});
 }
