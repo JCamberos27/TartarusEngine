@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Tests/CameraShots.h"
 #include "Tests/PerfBench.h"
 
 #include <cstddef>
@@ -10,6 +11,7 @@
 struct LaunchOptions;
 class AssetLibrary;
 class Camera;
+class Player;
 class ClusterGrid;
 class DecalSystem;
 class EditorLayer;
@@ -35,6 +37,11 @@ struct SmokeContext {
     std::function<void()> togglePlay;           // the F1 / toolbar entry
     std::function<void(bool)> setMaximized;     // the Game view over the editor panels
     std::function<void()> warmRenderResources;  // what the editor does at startup, before its first frame
+    // TARTARUS_CAMERA_SHOTS (Tests/CameraShots.h): the Play-mode player, the Game view's last frame to dir/name.png, and
+    // the player's torch (the Forest is night).
+    Player* player = nullptr;
+    std::function<bool(const std::string& dir, const std::string& name)> captureGameView;
+    std::function<void(bool)> setTorch;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
@@ -94,6 +101,9 @@ private:
     // teardown ordering that #389 broke. m_PlayCycles counts completed Stop transitions.
     bool m_PlayScene = false;
     int m_PlayCycles = 0;
+    // TARTARUS_CAMERA_SHOTS: this scene Plays at frame 20 and the player camera's shots run until they are done.
+    CameraShots m_Shots;
+    bool m_ShotScene = false;
 
     // Across scenes, as the function-local statics they came from were.
     std::string m_SetupError;     // a harness setup failure (a bad camera path), charged to the first scene

@@ -251,6 +251,14 @@ bool CapsuleCast(const float point1[3], const float point2[3], float radius, con
                          dir, maxDistance, f, outHit);
 }
 
+bool SphereCast(const float center[3], float radius, const float dir[3], float maxDistance, const QueryFilter& f,
+                RaycastHit& outHit) {
+    outHit = RaycastHit{};
+    if (radius <= 0.0f) return false;
+    return SweepFiltered(PxSphereGeometry(radius), PxTransform(PxVec3(center[0], center[1], center[2])), dir, maxDistance,
+                         f, outHit);
+}
+
 int OverlapBox(const float center[3], const float halfExtents[3], const float rotation[4], const QueryFilter& f,
                unsigned* out, int maxEntities) {
     const PxVec3 he(std::max(halfExtents[0], 1e-4f), std::max(halfExtents[1], 1e-4f), std::max(halfExtents[2], 1e-4f));
