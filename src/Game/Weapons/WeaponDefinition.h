@@ -75,6 +75,10 @@ struct WeaponFirstPersonClips {
     std::string Arms;
     std::string Weapon;
     WeaponClipTiming Timing;
+    // A per-round reload's part that loads a round: the round (sockets.shellBone) in the left hand's frame as the
+    // first-person clip holds it at round_in (measured off that clip). Third person, the round rides the hand so.
+    bool HasShellInHand = false;
+    WeaponTRS ShellInHand;
 };
 
 // Third person: a clip id from the animation library and its event times, standing and (optionally) crouched. Two
@@ -165,6 +169,9 @@ struct WeaponDefinition {
     WeaponSocket LeftHandGrip;
     WeaponSocket Muzzle;  // the muzzle point; the bore leaves along the socket frame's -Z axis
     std::string MagazineBone;
+    // The round the left hand loads (a per-round reload's shell; optional): third person it rides the hand from when
+    // the weapon rig's clip takes it out until round_in, and stays hidden in the gun otherwise.
+    std::string ShellBone;
     WeaponFire Fire;
     WeaponFirstPersonView FirstPerson;
     std::vector<WeaponAction> Actions;

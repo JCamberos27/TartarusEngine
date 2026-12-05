@@ -235,6 +235,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Socket(*s, "leftHandGrip", d.LeftHandGrip, "sockets.", true);
         r.Socket(*s, "muzzle", d.Muzzle, "sockets.", true);
         r.Str(*s, "magazineBone", d.MagazineBone, "sockets.", false);
+        r.Str(*s, "shellBone", d.ShellBone, "sockets.", false);
     }
     if (const json* f = r.Obj(root, "fire", "", true)) {
         r.Num(*f, "rpm", d.Fire.Rpm, "fire.", true);
@@ -312,6 +313,10 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Str(*fp, "arms", act.FirstPerson.Arms, p + "firstPerson.", false);
                 r.Str(*fp, "weapon", act.FirstPerson.Weapon, p + "firstPerson.", false);
                 r.Num(*fp, "clipLength", act.FirstPerson.Timing.Length, p + "firstPerson.", false);
+                if (const json* sh = r.Obj(*fp, "shellInHand", p + "firstPerson.", false)) {
+                    r.Trs(*sh, act.FirstPerson.ShellInHand, p + "firstPerson.shellInHand.");
+                    act.FirstPerson.HasShellInHand = true;
+                }
                 r.Events(*fp, "clipEvents", act.FirstPerson.Timing.Events, p + "firstPerson.");
             }
             if (const json* tp = r.Obj(a, "thirdPerson", p, false)) {
@@ -430,6 +435,11 @@ bool WeaponDefinition::Validate(std::string& error) const {
         if (const WeaponAction* a = FindAction("reload_start_empty"); a && !Fire.Chamber)
             return fail("actions.reload_start_empty: loads the chamber, and this gun has none (fire.chamber)");
     }
+    for (const WeaponAction& a : Actions) {
+        if (!a.FirstPerson.HasShellInHand) continue;
+        if (ShellBone.empty()) return fail("actions." + a.Id + ".firstPerson.shellInHand: needs sockets.shellBone");
+        if (!a.FindEvent("round_in")) return fail("actions." + a.Id + ".firstPerson.shellInHand: needs a round_in event");
+    }
     if (Fire.Cycle == WeaponCycle::Pump) {
         if (!Fire.Chamber) return fail("fire.cycle: a pump gun needs a chamber (fire.chamber)");
         const WeaponAction* pump = FindAction("pump");
@@ -460,6 +470,7 @@ std::string WeaponDefinition::ToJsonString() const {
     sockets["leftHandGrip"] = OSocket(LeftHandGrip);
     sockets["muzzle"] = OSocket(Muzzle);
     if (!MagazineBone.empty()) sockets["magazineBone"] = MagazineBone;
+    if (!ShellBone.empty()) sockets["shellBone"] = ShellBone;
     j["sockets"] = sockets;
     oj fire;
     fire["rpm"] = Fire.Rpm;
@@ -511,6 +522,7 @@ std::string WeaponDefinition::ToJsonString() const {
         if (!a.FirstPerson.Weapon.empty()) f["weapon"] = a.FirstPerson.Weapon;
         if (a.FirstPerson.Timing.Length > 0.0f) f["clipLength"] = a.FirstPerson.Timing.Length;
         if (!a.FirstPerson.Timing.Events.empty()) f["clipEvents"] = OEvents(a.FirstPerson.Timing.Events);
+        if (a.FirstPerson.HasShellInHand) f["shellInHand"] = OTrs(a.FirstPerson.ShellInHand);
         o["firstPerson"] = f;
         if (!a.ThirdPerson.Body.empty()) {
             oj t;

@@ -12,8 +12,17 @@ namespace Anim {
 enum class AnimStance : std::uint8_t { Relaxed = 0, Aim = 1 };
 enum class AnimPosture : std::uint8_t { Stand = 0, Crouch = 1 };
 // The weapon action the upper body shows (its clip played at ActionTime: the action timeline's time warped onto the
-// clip), and the fire layer's clip (FireTime into it).
-enum class AnimAction : std::uint8_t { None = 0, Reload = 1, Draw = 2, Holster = 3, Inspect = 4 };
+// clip), and the fire layer's clip (FireTime into it). Pump and the per-round reload's parts are the shotgun's (its
+// actions by their weapon-file ids).
+enum class AnimAction : std::uint8_t {
+    None = 0, Reload = 1, Draw = 2, Holster = 3, Inspect = 4,
+    Pump = 5, ReloadStart = 6, ReloadStartEmpty = 7, ReloadLoop = 8, ReloadLoopEnd = 9, ReloadEnd = 10,
+};
+// The action's name in a graph's conditions (and the weapon file's action id for the shotgun's): "none", "reload", ...
+const char* AnimActionName(AnimAction a);
+// The action a weapon action shows on the body: draw, holster, inspect, pump and the per-round parts by id; any other
+// (the magazine reloads) is a reload.
+AnimAction AnimActionForWeaponAction(const std::string& id);
 enum class AnimFire : std::uint8_t { None = 0, Single = 1, Auto = 2 };
 
 // One-shot events: set for the frame they happen on, cleared by the driver (or AnimParams::ClearEvents) after Update.

@@ -109,8 +109,9 @@ public:
     // gun wants the hands (mm; x right, y left; -1 when that hand isn't on the gun). For the proof's numbers.
     glm::vec2 GripDriftMm(const Anim::Pose& animated) const;
     float LeftHandWeight = 0.0f;   // the left hand's IK weight this frame
-    bool LeftOnMagazine = false;   // the left hand is IK'd onto the magazine (the insert window)
+    bool LeftOnMagazine = false;   // the left hand is IK'd onto the magazine / the round (the insert window)
     bool MagazineOnHand = false;   // the magazine rides the left hand
+    bool ShellOnHand = false;      // the shell rides the left hand (a per-round reload, up to round_in)
     float ActionClipTime = -1.0f;  // the third-person clip's time this frame (-1 none)
     std::string ActionClip;        // and its id
 
@@ -122,6 +123,7 @@ public:
         float Grab = -1.0f, Release = -1.0f; // the draw's grab / the holster's release (clip s), from the data
         float MagOut = -1.0f, MagIn = -1.0f; // from the data
         glm::mat4 HandToMag{1.0f};           // the magazine in the left hand's frame at mag_out
+        float RoundIn = -1.0f;               // a per-round reload's round_in (clip s), from the data
     };
     const ClipData* FindClipData(const std::string& id) const;
     static float GripCurveAt(const ClipData& c, float t);
@@ -133,6 +135,9 @@ private:
         Anim::AnimAction Kind = Anim::AnimAction::None;
         const ClipData* Clip[2] = {nullptr, nullptr}; // standing, crouched
         WeaponTimeWarp Warp[2];
+        bool HasShell = false;           // it loads a round (the data's shellInHand)
+        glm::mat4 ShellInHand{1.0f};     // the round in the left hand's frame
+        glm::mat4 SeatInRoot{1.0f};      // where the rig has the round at round_in (the gun root's frame)
     };
     struct RigAction {
         WeaponClipBinding Clip; // the weapon rig's clip (first-person timing)
@@ -147,9 +152,12 @@ private:
     entt::entity m_Entity = entt::null;
     std::uint64_t m_SceneLoads = 0;
     int m_IkHandGun = -1, m_HolsterBone = -1, m_HandL = -1, m_HandR = -1;
-    int m_RootNode = -1, m_MuzzleNode = -1, m_MagNode = -1;
+    int m_RootNode = -1, m_MuzzleNode = -1, m_MagNode = -1, m_ShellNode = -1;
     std::vector<int> m_SpareNodes, m_AllNodes;
     glm::mat4 m_Attach{1.0f}, m_Holster{1.0f}, m_GripL{1.0f}, m_GripR{1.0f};
+    glm::mat4 m_GripLNow{1.0f}; // the left grip on the rig as posed this frame (its bone may move: the 870's pump)
+    int m_GripNode = -1;
+    float m_FireLead = kSingleClipLead; // s into the single-shot clip at the round (the 870's kicks on its first frame)
     glm::mat4 m_AimMuzzle[2]{glm::mat4(1.0f), glm::mat4(1.0f)}; // the muzzle in the aim pose (body space), stand / crouch
     glm::mat4 m_MuzzleOnBone{1.0f}; // the muzzle on the carried gun bone (the aim correction's)
     std::map<std::string, ClipData> m_ClipData;

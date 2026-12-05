@@ -47,11 +47,6 @@ float EventTime(const WeaponClipTiming& t, const char* name) {
     return -1.0f;
 }
 
-Anim::AnimAction KindOf(const std::string& id) {
-    if (id == "draw") return Anim::AnimAction::Draw;
-    if (id == "holster") return Anim::AnimAction::Holster;
-    return Anim::AnimAction::Reload;
-}
 
 } // namespace
 
@@ -124,7 +119,10 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     m_RootNode = m_Gun->NodeIndex(def.FirstPerson.WeaponRoot);
     m_MuzzleNode = m_Gun->NodeIndex(def.Muzzle.Bone);
     m_MagNode = def.MagazineBone.empty() ? -1 : m_Gun->NodeIndex(def.MagazineBone);
+    m_ShellNode = def.ShellBone.empty() ? -1 : m_Gun->NodeIndex(def.ShellBone);
     const int gripNode = m_Gun->NodeIndex(def.LeftHandGrip.Bone);
+    m_GripNode = gripNode;
+    m_FireLead = def.Class == WeaponClass::Shotgun ? 0.0f : kSingleClipLead;
     if (m_RootNode < 0 || m_MuzzleNode < 0 || gripNode < 0) return fail("the weapon rig has no root / muzzle / grip bone");
     m_SpareNodes.clear();
     for (const std::string& b : def.FirstPerson.SpareMagazineBones)
@@ -140,6 +138,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     m_Attach = def.ThirdPersonAttach.Offset.Matrix();
     m_Holster = def.Holster.Offset.Matrix();
     m_GripL = toRoot * gripBind * def.LeftHandGrip.Offset.Matrix();
+    m_GripLNow = m_GripL;
     {
         glm::mat4 muzzleBind(1.0f);
         m_Gun->NodeModelTransform(m_MuzzleNode, muzzleBind);
@@ -168,6 +167,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         d.Release = EventTime(timing, "release");
         d.MagOut = EventTime(timing, "mag_out");
         d.MagIn = EventTime(timing, "mag_in");
+        d.RoundIn = EventTime(timing, "round_in");
         if (d.MagOut >= 0.0f) { // the magazine as the hand takes it: seated, in the hand's frame
             c->Sample(d.MagOut, pose);
             Anim::LocalToModel(skel, pose, g);
@@ -180,7 +180,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         const WeaponThirdPersonClips& tp = a.ThirdPerson;
         if (tp.Body.empty() || a.Id == "fire") continue; // fire is the recoil layer, at the round's cadence
         TpAction& t = m_Tp[a.Id];
-        t.Kind = KindOf(a.Id);
+        t.Kind = Anim::AnimActionForWeaponAction(a.Id);
         for (int crouched = 0; crouched < 2; ++crouched) {
             const std::string& id = tp.BodyFor(crouched != 0);
             const WeaponClipTiming& timing = tp.TimingFor(crouched != 0);
@@ -193,7 +193,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
                 return fail("actions." + a.Id + ".thirdPerson: " + err);
             // The aim poses (the reloads start in one) hold the gun where the right hand's grip is, and the muzzle
             // the aim takes its line from.
-            if (t.Kind == Anim::AnimAction::Reload) {
+            if (t.Kind == Anim::AnimAction::Reload || t.Kind == Anim::AnimAction::ReloadStart) {
                 d->Clip->Sample(0.0f, pose);
                 Anim::LocalToModel(skel, pose, g);
                 const glm::mat4 root = g[(size_t)m_IkHandGun] * m_Attach;
@@ -219,6 +219,31 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         const float length = a.FirstPerson.Timing.Length > 0.0f ? a.FirstPerson.Timing.Length : clip->Length();
         if (!WeaponTimeWarp::Build(a.Duration, a.Events, length, a.FirstPerson.Timing.Events, r.Warp, &err))
             return fail("actions." + a.Id + ".firstPerson: " + err);
+    }
+
+    // The parts that load a round: the round in the left hand as the first-person clip holds it (the data), and where
+    // the weapon rig seats it at round_in (its first-person clip's event).
+    if (m_ShellNode >= 0) {
+        for (const WeaponAction& a : def.Actions) {
+            const auto tp = m_Tp.find(a.Id);
+            const auto rig = m_Rig.find(a.Id);
+            if (tp == m_Tp.end() || rig == m_Rig.end() || !a.FirstPerson.HasShellInHand) continue;
+            float rigRoundIn = EventTime(a.FirstPerson.Timing, "round_in");
+            if (rigRoundIn < 0.0f)
+                for (const WeaponEvent& e : a.Events)
+                    if (e.Name == "round_in") rigRoundIn = rig->second.Warp.ClipTime(e.Time);
+            if (rigRoundIn < 0.0f) continue;
+            m_Pose = m_Bind;
+            rig->second.Clip.Apply(rigRoundIn, m_Pose);
+            m_Gun->SetLocalPose(m_Pose);
+            glm::mat4 root(1.0f), shell(1.0f);
+            m_Gun->NodeModelTransform(m_RootNode, root);
+            m_Gun->NodeModelTransform(m_ShellNode, shell);
+            tp->second.HasShell = true;
+            tp->second.ShellInHand = a.FirstPerson.ShellInHand.Matrix();
+            tp->second.SeatInRoot = AffineInverse(root) * shell;
+        }
+        m_Gun->SetLocalPose(m_Bind);
     }
 
     m_Entity = world.CreateModelEntity(m_Gun, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Quantum's gun (runtime)");
@@ -267,7 +292,7 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     const WeaponActionTimeline& tl = c.Timeline();
     const WeaponAction* action = tl.Playing() ? tl.Action() : nullptr;
     m_Drawn = !c.Holstered();
-    p.WeaponClass = m_Drawn ? Anim::AnimHash("rifle") : 0u;
+    p.WeaponClass = m_Drawn ? Anim::AnimHash(WeaponClassName(m_Def->Class)) : 0u;
 
     // The action shown: the playing one's clip at its warped time; once it is over, the rest of its clip at 1x until
     // anything else starts (or the posture changes).
@@ -325,7 +350,7 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
         m_SinceShot = 1e3f;
     }
     p.Fire = m_Auto ? Anim::AnimFire::Auto : (m_SinceShot < kSingleClipSeconds ? Anim::AnimFire::Single : Anim::AnimFire::None);
-    p.FireTime = m_Auto ? m_AutoTime : m_SinceShot + kSingleClipLead;
+    p.FireTime = m_Auto ? m_AutoTime : m_SinceShot + m_FireLead;
 
     // The aim: from the muzzle (where it was last frame; the aim pose's before then) to the aim point, body frame.
     m_AimPoint = in.AimPoint;
@@ -346,7 +371,31 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     if (action && (tp || action->Id == "fire"))
         if (auto it = m_Rig.find(action->Id); it != m_Rig.end()) it->second.Clip.Apply(it->second.Warp.ClipTime(tl.Time()), m_Pose);
     for (int n : m_SpareNodes) m_Pose[(size_t)n].S = glm::vec3(0.0f); // the first-person pouch's magazine
+    // The shell: on the left hand from when the rig's clip takes it out of the gun until round_in (Place puts it there);
+    // otherwise where the gun keeps it out of sight (the rig's clip walks it along the first-person hand's path).
+    ShellOnHand = false;
+    const bool loads = m_ShellNode >= 0 && clip && m_Live && m_Shown->HasShell && clip->RoundIn > 0.0f;
+    glm::mat4 shellPath(1.0f); // the rig's round this frame (the gun root's frame): its way into the gun
+    if (loads) {
+        const bool out = glm::length(m_Pose[(size_t)m_ShellNode].T - m_Bind[(size_t)m_ShellNode].T) > 1e-3f;
+        ShellOnHand = out && m_InHand && m_ClipTime < clip->RoundIn;
+    }
     m_Gun->SetLocalPose(m_Pose);
+    if (loads) {
+        glm::mat4 root(1.0f), shell(1.0f);
+        m_Gun->NodeModelTransform(m_RootNode, root);
+        m_Gun->NodeModelTransform(m_ShellNode, shell);
+        shellPath = m_ClipTime < clip->RoundIn ? AffineInverse(root) * shell : m_Shown->SeatInRoot;
+    }
+    if (m_ShellNode >= 0 && !ShellOnHand) m_Gun->SetNodeLocal(m_ShellNode, m_Bind[(size_t)m_ShellNode]);
+    // The left hand's grip as the rig is posed: it rides its bone (the 870's pump slides under the hand).
+    m_GripLNow = m_GripL;
+    if (m_GripNode >= 0 && m_GripNode != m_RootNode) {
+        glm::mat4 root(1.0f), grip(1.0f);
+        m_Gun->NodeModelTransform(m_RootNode, root);
+        m_Gun->NodeModelTransform(m_GripNode, grip);
+        m_GripLNow = AffineInverse(root) * grip * m_Def->LeftHandGrip.Offset.Matrix();
+    }
 
     // The hands.
     f.RightHandIK = m_HandBlend > 0.0f;
@@ -354,12 +403,14 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.RightHandTargetOffset = m_Attach * m_GripR;
     f.RightHandWeight = Smooth01(m_HandBlend);
     float left = m_InHand ? 1.0f : 0.0f;
-    if (clip) left = glm::mix(left, m_InHand ? GripCurveAt(*clip, m_ClipTime) : 0.0f, std::clamp(in.ActionLayerWeight, 0.0f, 1.0f));
+    // (A pump is added over the hold, not an action-layer clip: the hand stays on the pump through it.)
+    if (clip && m_Shown->Kind != Anim::AnimAction::Pump)
+        left = glm::mix(left, m_InHand ? GripCurveAt(*clip, m_ClipTime) : 0.0f, std::clamp(in.ActionLayerWeight, 0.0f, 1.0f));
     left *= Smooth01(m_HandBlend);
     f.LeftHandIK = true;
     f.LeftHandClipCurve = false;
     f.LeftHandTargetBone = m_IkHandGun;
-    f.LeftHandTargetOffset = m_Attach * m_GripL;
+    f.LeftHandTargetOffset = m_Attach * m_GripLNow;
     // A reload's insert: the hand onto the magazine's path, over the last kInsertSeconds before mag_in (and off again
     // just after), the magazine where the weapon rig's clip has it.
     m_InsertWeight = 0.0f;
@@ -374,6 +425,19 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
             m_Gun->NodeModelTransform(m_MagNode, mag);
             f.LeftHandTargetOffset = m_Attach * AffineInverse(root) * mag * AffineInverse(clip->HandToMag);
             left = m_InsertWeight;
+            LeftOnMagazine = true;
+        }
+    }
+    // A round's insert, the same way: over the last kInsertSeconds before round_in the hand onto the round's path into
+    // the gun (the round in the hand as the first-person clip holds it), held on the seat just after.
+    if (loads && m_InHand) {
+        const float t = m_ClipTime, at = clip->RoundIn;
+        float w = 0.0f;
+        if (t > at - kInsertSeconds && t < at + kSwapSeconds)
+            w = t <= at ? Smooth01((t - (at - kInsertSeconds)) / kInsertSeconds) : 1.0f - Smooth01((t - at) / kSwapSeconds);
+        if (w > 0.0f) {
+            f.LeftHandTargetOffset = m_Attach * shellPath * AffineInverse(m_Shown->ShellInHand);
+            left = w;
             LeftOnMagazine = true;
         }
     }
@@ -424,6 +488,14 @@ void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const 
         MagazineOnHand = true;
     }
 
+    if (ShellOnHand && m_Shown) {
+        const glm::mat4 shellInGun = AffineInverse(gunInBody) * globals[(size_t)m_HandL] * m_Shown->ShellInHand;
+        const int parent = m_Gun->NodeParent(m_ShellNode);
+        glm::mat4 parentModel(1.0f);
+        if (parent >= 0) m_Gun->NodeModelTransform(parent, parentModel);
+        m_Gun->SetNodeLocal(m_ShellNode, LocalTRS::FromMatrix(AffineInverse(parentModel) * shellInGun));
+    }
+
     m_GunWorld = bodyToWorld * gunInBody;
     glm::mat4 muzzle(1.0f);
     m_Gun->NodeModelTransform(m_MuzzleNode, muzzle);
@@ -442,7 +514,7 @@ void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const 
     if (m_InHand && m_Swap <= 0.0f) {
         RightGripErrorMm = glm::length(glm::vec3(globals[(size_t)m_HandR][3]) - glm::vec3((root * m_GripR)[3])) * 1000.0f;
         if (LeftHandWeight >= 0.999f && !LeftOnMagazine)
-            LeftGripErrorMm = glm::length(glm::vec3(globals[(size_t)m_HandL][3]) - glm::vec3((root * m_GripL)[3])) * 1000.0f;
+            LeftGripErrorMm = glm::length(glm::vec3(globals[(size_t)m_HandL][3]) - glm::vec3((root * m_GripLNow)[3])) * 1000.0f;
     }
     AimErrorDeg = 0.0f;
     if (m_Aiming) {
@@ -461,6 +533,6 @@ glm::vec2 ThirdPersonWeapon::GripDriftMm(const Anim::Pose& animated) const {
     const glm::mat4 root = GunRootInBody(g, true);
     out.x = glm::length(glm::vec3(g[(size_t)m_HandR][3]) - glm::vec3((root * m_GripR)[3])) * 1000.0f;
     if (LeftHandWeight >= 0.999f && !LeftOnMagazine)
-        out.y = glm::length(glm::vec3(g[(size_t)m_HandL][3]) - glm::vec3((root * m_GripL)[3])) * 1000.0f;
+        out.y = glm::length(glm::vec3(g[(size_t)m_HandL][3]) - glm::vec3((root * m_GripLNow)[3])) * 1000.0f;
     return out;
 }

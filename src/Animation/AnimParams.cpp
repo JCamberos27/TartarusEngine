@@ -4,6 +4,20 @@
 
 namespace Anim {
 
+namespace {
+const char* const kActions[] = {"none", "reload", "draw", "holster", "inspect", "pump", "reload_start",
+                                "reload_start_empty", "reload_loop", "reload_loop_end", "reload_end"};
+constexpr int kActionCount = (int)(sizeof(kActions) / sizeof(kActions[0]));
+} // namespace
+
+const char* AnimActionName(AnimAction a) { return (int)a < kActionCount ? kActions[(int)a] : "none"; }
+
+AnimAction AnimActionForWeaponAction(const std::string& id) {
+    for (int i = 2; i < kActionCount; ++i)
+        if (id == kActions[i]) return (AnimAction)i;
+    return AnimAction::Reload;
+}
+
 AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponClass) {
     AnimParams a;
     a.Speed = p.Speed;
@@ -64,8 +78,7 @@ bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out) 
         if (name == "stand") { out = 0.0f; return true; }
         if (name == "crouch") { out = 1.0f; return true; }
     } else if (param == AnimParamId::Action) {
-        static const char* kActions[] = {"none", "reload", "draw", "holster", "inspect"};
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < kActionCount; ++i)
             if (name == kActions[i]) { out = (float)i; return true; }
     } else if (param == AnimParamId::Fire) {
         static const char* kFire[] = {"none", "single", "auto"};

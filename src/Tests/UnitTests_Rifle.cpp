@@ -319,7 +319,7 @@ const RifleRig* Rig() {
     auto exists = [](const char* rel) { return std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(rel))); };
     const char* body = "assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx";
     if (!exists(body) || !exists("animations/library.manifest.json") || !exists("assets/Animations/Library") ||
-        !exists("weapons/aks74u.weapon.json") || !exists("animations/graphs/quantum_rifle.graph.json"))
+        !exists("weapons/aks74u.weapon.json") || !exists("animations/graphs/quantum_armed.graph.json"))
         return nullptr;
     std::string err;
     r.Body = Model::ImportDeferred(ProjectPaths::Resolve(body), ModelImportSettings{});
@@ -327,7 +327,7 @@ const RifleRig* Rig() {
     r.Skel = Skeleton::FromModel(*r.Body);
     if (!r.Lib.Load(ProjectPaths::Resolve("animations/library.manifest.json"), ProjectPaths::Resolve("assets/Animations/Library"), r.Skel, &err))
         return nullptr;
-    if (!r.Graph.LoadFile(ProjectPaths::Resolve("animations/graphs/quantum_rifle.graph.json"), &err)) {
+    if (!r.Graph.LoadFile(ProjectPaths::Resolve("animations/graphs/quantum_armed.graph.json"), &err)) {
         std::printf("[UnitTest]   rifle graph: %s\n", err.c_str());
         return nullptr;
     }

@@ -4,7 +4,7 @@
 //
 // Per frame, after Player::Update:
 //   the player's move -> AnimParams (speed and the input as gait coordinates from the clips' measured speeds) ->
-//   the graph (project/animations/graphs/quantum_rifle.graph.json) -> foot grounding on the ground under it (the
+//   the graph (project/animations/graphs/quantum_armed.graph.json) -> foot grounding on the ground under it (the
 //   terrain grid, else a physics ray) with foot locks in contact windows -> the gun's hands -> helper bones -> the
 //   skinned body, and the gun (ThirdPersonWeapon) placed on it.
 // The gun picks the locomotion set: holstered, the unarmed (Mobility) loops with the gun on the back; drawn, the Rifle
@@ -44,7 +44,7 @@ public:
     static constexpr const char* kBody = "assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx";
     static constexpr const char* kHelpers = "assets/Characters/Quantum/Rig/Quantum_Body.helpers.json";
     static constexpr const char* kManifest = "animations/library.manifest.json";
-    static constexpr const char* kGraph = "animations/graphs/quantum_rifle.graph.json";
+    static constexpr const char* kGraph = "animations/graphs/quantum_armed.graph.json";
 
     // Loads the body, the clip library and the graph, spawns the body in `world` and hands the player its gaits. False
     // (nothing changed) when an asset is missing or doesn't bind; `why` says which.
