@@ -303,9 +303,10 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         if (auto it = m_Actions.find(action); it != m_Actions.end()) ac = &it->second;
     float clipTime = 0.0f;
     if (ac) clipTime = ac->Warp.ClipTime(time);
-    // The idle or an action taking over from the other (or one action from another): from the pose shown, over
-    // kBaseBlendSeconds, so the arms never jump to a clip's first frame. Not into a fire: its kick is the first frame.
-    // Back to the idle it starts from its first frame (where the action clips end).
+    // The idle or an action taking over from the other (or one action from another): from the pose shown (as drawn:
+    // the movement and the sights in it), over kBaseBlendSeconds, so the arms never jump to a clip's first frame, nor
+    // drop an aimable action's motion off the sights at once. Not into a fire: its kick is the first frame. Back to the
+    // idle it starts from its first frame (where the action clips end).
     if (action != m_BaseAction) {
         const bool fade = action != "fire" && m_BaseShownArms.size() == m_ArmsPose.size();
         if (fade) {
@@ -325,14 +326,6 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         m_IdleClip.Apply(m_IdleTime, m_ArmsPose);
     }
     if (ac && ac->Weapon.Valid()) ac->Weapon.Apply(clipTime, m_WeaponPose);
-    if (m_BaseFade < 1.0f) {
-        m_BaseFade = std::min(1.0f, m_BaseFade + (kBaseBlendSeconds > 0.0f ? dt / kBaseBlendSeconds : 1.0f));
-        const float from = 1.0f - Smooth01(m_BaseFade);
-        BlendPose(m_ArmsPose, m_BaseFromArms, from);
-        BlendPose(m_WeaponPose, m_BaseFromWeapon, from);
-    }
-    m_BaseShownArms = m_ArmsPose;
-    m_BaseShownWeapon = m_WeaponPose;
 
     // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
     if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
@@ -353,6 +346,14 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         }
         BlendPose(m_ArmsPose, m_AdsPose, Smooth01(aimWeight));
     }
+    if (m_BaseFade < 1.0f) {
+        m_BaseFade = std::min(1.0f, m_BaseFade + (kBaseBlendSeconds > 0.0f ? dt / kBaseBlendSeconds : 1.0f));
+        const float from = 1.0f - Smooth01(m_BaseFade);
+        BlendPose(m_ArmsPose, m_BaseFromArms, from);
+        BlendPose(m_WeaponPose, m_BaseFromWeapon, from);
+    }
+    m_BaseShownArms = m_ArmsPose;
+    m_BaseShownWeapon = m_WeaponPose;
     m_Arms->SetLocalPose(m_ArmsPose);
     m_Weapon->SetLocalPose(m_WeaponPose);
 
