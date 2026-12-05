@@ -1,0 +1,458 @@
+{
+ "bloomEnabled": true,
+ "bloomIntensity": 0.11999999731779099,
+ "bloomKnee": 0.5,
+ "bloomThreshold": 1.2000000476837158,
+ "exposureEV": 0.0,
+ "formatVersion": 4,
+ "gradeColorFilter": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "gradeContrast": 8.0,
+ "gradeSaturation": 6.0,
+ "gradeTemperature": -6.0,
+ "gradeTint": 0.0,
+ "maxPointShadows": 2,
+ "maxSpotShadows": 4,
+ "msaaSamples": 4,
+ "shadowCascades": 4,
+ "shadowDistance": 150.0,
+ "shadowResolution": 4096,
+ "shadowsEnabled": true,
+ "sky": {
+  "aerialPerspectiveScale": 6.0,
+  "altitudeOffsetMeters": 0.0,
+  "atmosphereHeightKm": 100.0,
+  "atmosphereTintsSun": true,
+  "cloudAmbient": 1.0,
+  "cloudBaseMeters": 1500.0,
+  "cloudCoverage": 0.3799999952316284,
+  "cloudDensity": 1.0,
+  "cloudDetail": 0.44999998807907104,
+  "cloudForwardScattering": 0.800000011920929,
+  "cloudHorizonHaze": 0.019999999552965164,
+  "cloudMultiScattering": 1.0,
+  "cloudPowder": 0.3499999940395355,
+  "cloudQuality": 1,
+  "cloudScale": 1.0,
+  "cloudSeed": 0.0,
+  "cloudShadowStrength": 0.6000000238418579,
+  "cloudShadows": true,
+  "cloudThicknessMeters": 3000.0,
+  "cloudType": 0.44999998807907104,
+  "cloudWindDirection": 45.0,
+  "cloudWindShear": 0.6000000238418579,
+  "cloudWindSpeed": 8.0,
+  "clouds": true,
+  "dayOfYear": 200.0,
+  "groundAlbedo": [
+   0.30000001192092896,
+   0.30000001192092896,
+   0.30000001192092896
+  ],
+  "latitude": 38.0,
+  "mieAbsorption": 1.0,
+  "mieAnisotropy": 0.800000011920929,
+  "mieHeightKm": 1.2000000476837158,
+  "mieScale": 1.0,
+  "moon": true,
+  "moonBrightness": 0.004000000189989805,
+  "moonDiscScale": 1.7999999523162842,
+  "moonPhaseOffset": 0.0,
+  "multipleScattering": 1.0,
+  "nightBrightness": 5.0,
+  "nightGlow": 0.019999999552965164,
+  "northOffset": 0.0,
+  "ozoneScale": 1.0,
+  "planetRadiusKm": 6360.0,
+  "rayleighHeightKm": 8.0,
+  "rayleighScale": 1.0,
+  "rayleighTint": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "seaLevel": 0.0,
+  "skyIntensity": 1.0,
+  "starsBrightness": 1.0,
+  "sunDiscBrightness": 1.0,
+  "sunDiscScale": 0.44999998807907104,
+  "timeOfDay": true,
+  "timeOfDayHours": 16.0
+ },
+ "skyAmbientIntensity": 1.0,
+ "ssaoBias": 0.02500000037252903,
+ "ssaoEnabled": true,
+ "ssaoIntensity": 1.0,
+ "ssaoRadius": 0.5,
+ "tonemapOperator": 1,
+ "_comment": "NPC testbed: the scripted NPCs (Scripted NPCs component, npcs/npc_testbed.npcs.json) on flat ground and a 12 degree ramp. Engine primitives only; without the character assets Play runs with no NPCs.",
+ "boxes": [
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "id": 100,
+   "materials": [
+    {
+     "embedded": {
+      "albedoMap": {
+       "path": "assets/Materials/Prototype/proto_grid_light.png",
+       "pathGuid": "c90849c8fc6c88b0"
+      },
+      "aoMap": "",
+      "baseColor": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "emissiveColor": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "emissiveMap": "",
+      "emissiveStrength": 1.0,
+      "factorsScaleMaps": true,
+      "metallic": 0.0,
+      "metallicMap": "",
+      "metallicRoughnessMap": "",
+      "normalMap": "",
+      "roughness": 0.9,
+      "roughnessMap": "",
+      "triplanar": true,
+      "triplanarScale": 0.25
+     }
+    }
+   ],
+   "name": "Ground",
+   "order": 10,
+   "parentId": -1,
+   "position": [
+    0.0,
+    -0.5,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    60.0,
+    1.0,
+    60.0
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "id": 101,
+   "materials": [
+    {
+     "embedded": {
+      "albedoMap": {
+       "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+       "pathGuid": "b77ee73b33848f12"
+      },
+      "aoMap": "",
+      "baseColor": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "emissiveColor": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "emissiveMap": "",
+      "emissiveStrength": 1.0,
+      "factorsScaleMaps": true,
+      "metallic": 0.0,
+      "metallicMap": "",
+      "metallicRoughnessMap": "",
+      "normalMap": "",
+      "roughness": 0.9,
+      "roughnessMap": "",
+      "triplanar": true,
+      "triplanarScale": 0.25
+     }
+    }
+   ],
+   "name": "Ramp 12deg",
+   "order": 11,
+   "parentId": -1,
+   "position": [
+    -15.0,
+    0.9417436940154162,
+    8.911529172750804
+   ],
+   "rotation": [
+    -0.10452846326765347,
+    0.0,
+    0.0,
+    0.9945218953682733
+   ],
+   "scale": [
+    6.0,
+    0.2,
+    10.0
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "id": 102,
+   "materials": [
+    {
+     "embedded": {
+      "albedoMap": {
+       "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+       "pathGuid": "b77ee73b33848f12"
+      },
+      "aoMap": "",
+      "baseColor": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "emissiveColor": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "emissiveMap": "",
+      "emissiveStrength": 1.0,
+      "factorsScaleMaps": true,
+      "metallic": 0.0,
+      "metallicMap": "",
+      "metallicRoughnessMap": "",
+      "normalMap": "",
+      "roughness": 0.9,
+      "roughnessMap": "",
+      "triplanar": true,
+      "triplanarScale": 0.25
+     }
+    }
+   ],
+   "name": "Ramp Platform",
+   "order": 12,
+   "parentId": -1,
+   "position": [
+    -15.0,
+    1.0395584540887968,
+    15.781476007338057
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    6.0,
+    2.0791169081775935,
+    4.0
+   ]
+  },
+  {
+   "collider": {
+    "friction": 0.8,
+    "isTrigger": false
+   },
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "id": 103,
+   "materials": [
+    {
+     "embedded": {
+      "albedoMap": {
+       "path": "assets/Materials/Prototype/proto_grid_orange.png",
+       "pathGuid": "c389fb6bc574bb89"
+      },
+      "aoMap": "",
+      "baseColor": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "emissiveColor": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "emissiveMap": "",
+      "emissiveStrength": 1.0,
+      "factorsScaleMaps": true,
+      "metallic": 0.0,
+      "metallicMap": "",
+      "metallicRoughnessMap": "",
+      "normalMap": "",
+      "roughness": 0.9,
+      "roughnessMap": "",
+      "triplanar": true,
+      "triplanarScale": 0.25
+     }
+    }
+   ],
+   "name": "Marker Post",
+   "order": 13,
+   "parentId": -1,
+   "position": [
+    9.0,
+    0.5,
+    5.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    0.15,
+    1.0,
+    0.15
+   ]
+  }
+ ],
+ "empties": [
+  {
+   "id": 597,
+   "name": "Player Spawn",
+   "order": 0,
+   "parentId": -1,
+   "position": [
+    0.0,
+    0.05,
+    -5.0
+   ],
+   "rotation": [
+    0.0,
+    1.0,
+    -0.0,
+    -4.371138828673793e-08
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "First Person Controller": {
+    "Air Accel Time": 0.0,
+    "Capsule Height": 1.850000023841858,
+    "Capsule Radius": 0.30000001192092896,
+    "Coyote Time": 0.10000000149011612,
+    "Crouch Height": 1.2000000476837158,
+    "Crouch Speed": 0.41999998688697815,
+    "Eye Height": 1.7000000476837158,
+    "Gravity": 18.0,
+    "Ground Accel Time": 0.08,
+    "Ground Decel Time": 0.1,
+    "Invert Y": false,
+    "Jump Buffer Time": 0.11999999731779099,
+    "Jump Speed": 5.5,
+    "Kill Height": -20.0,
+    "Mouse Sensitivity": 0.05000000074505806,
+    "Move Speed": 4.0,
+    "Sprint Multiplier": 1.600000023841858,
+    "Field of View": 90.0
+   }
+  },
+  {
+   "Light": {
+    "Angular Size": 1.2000000476837158,
+    "Cast Shadows": true,
+    "Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "ColorTempK": 0.0,
+    "Culling Mask": -1,
+    "Intensity": 3.0,
+    "Range": 200.0,
+    "Shadow Bias": 1.0,
+    "Shadow Near Plane": 0.05000000074505806,
+    "Shadow Normal Bias": 1.0,
+    "Shadow Softness": 0.3499999940395355,
+    "Spot Angle": 35.0,
+    "Type": "Directional"
+   },
+   "id": 600,
+   "name": "Sun",
+   "order": 8,
+   "parentId": -1,
+   "position": [
+    0.0,
+    30.0,
+    0.0
+   ],
+   "rotation": [
+    -0.38715118169784546,
+    -0.27481505274772644,
+    -0.12206829339265823,
+    0.8716019988059998
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "id": 700,
+   "name": "NPCs",
+   "order": 9,
+   "parentId": -1,
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "Scripted NPCs": {
+    "File": "npcs/npc_testbed.npcs.json",
+    "Enabled": true
+   }
+  }
+ ],
+ "models": []
+}

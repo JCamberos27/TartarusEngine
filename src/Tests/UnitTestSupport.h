@@ -86,3 +86,4 @@ void RegisterAssetsTests(UnitTestSupport::TestList& tests); // UnitTests_Assets.
 void RegisterWeaponsTests(UnitTestSupport::TestList& tests); // UnitTests_Weapons.cpp
 void RegisterAnimBakeTests(UnitTestSupport::TestList& tests); // UnitTests_AnimBake.cpp
 void RegisterLocomotionTests(UnitTestSupport::TestList& tests); // UnitTests_Locomotion.cpp
+void RegisterNpcTests(UnitTestSupport::TestList& tests); // UnitTests_Npc.cpp

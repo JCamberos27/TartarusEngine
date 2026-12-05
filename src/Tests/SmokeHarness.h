@@ -2,6 +2,7 @@
 
 #include "Tests/CameraShots.h"
 #include "Tests/LocomotionShots.h"
+#include "Tests/NpcShots.h"
 #include "Tests/PerfBench.h"
 
 #include <cstddef>
@@ -48,6 +49,8 @@ struct SmokeContext {
     // TARTARUS_LOCO_SHOTS (Tests/LocomotionShots.h): the player's animated body.
     PlayerBody* body = nullptr;
     FirstPersonWeapon* weapon = nullptr; // the player's gun (Game/Weapons): the camera shots pose it
+    // TARTARUS_NPC_SHOTS (Tests/NpcShots.h): Play's scripted NPCs.
+    Npc::NpcSystem* npcs = nullptr;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
@@ -112,6 +115,8 @@ private:
     bool m_ShotScene = false;
     LocomotionShots m_Loco;
     bool m_LocoScene = false;
+    NpcShots m_NpcShots;
+    bool m_NpcScene = false;
 
     // Across scenes, as the function-local statics they came from were.
     std::string m_SetupError;     // a harness setup failure (a bad camera path), charged to the first scene

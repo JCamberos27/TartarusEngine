@@ -1,0 +1,69 @@
+{
+ "_comment": "The NPC testbed's scripted NPCs (scenes/NpcTestbed.json). Format: Game/Npc/NpcSystem.h. Positions relative to the scene's NPCs object (at the origin); yaw 0 faces +x, 90 faces +z.",
+ "npcs": [
+  {
+   "name": "Patrol",
+   "start": [4, 0, 0],
+   "yaw": 0,
+   "loop": true,
+   "seed": 11,
+   "route": [
+    { "at": [14, 0, 0], "gait": "jog" },
+    { "at": [14, 0, 10], "gait": "run", "wait": 2.0, "face": 180 },
+    { "at": [4, 0, 10], "gait": "walk" },
+    { "at": [4, 0, 0], "gait": "jog", "wait": 2.5, "face": 0 }
+   ]
+  },
+  {
+   "name": "Talker A",
+   "body": "assets/Characters/Quantum/Models/Old/Quantum_Old_Body_Full.fbx",
+   "start": [-4, 0, -9],
+   "yaw": 0,
+   "talkWith": "Talker B",
+   "talksFirst": true,
+   "seed": 21
+  },
+  {
+   "name": "Talker B",
+   "body": "assets/Characters/Quantum/Models/Young/Quantum_Young_Body_Full.fbx",
+   "start": [2, 0, -12],
+   "yaw": 90,
+   "talkWith": "Talker A",
+   "seed": 22,
+   "route": [
+    { "at": [-2.7, 0, -9], "gait": "walk", "wait": -1, "face": 180 }
+   ]
+  },
+  {
+   "name": "Idler",
+   "body": "assets/Characters/Quantum/Models/Afro/Quantum_Body_Full_Afro.fbx",
+   "start": [-3, 0, 3],
+   "yaw": -90,
+   "idleVariety": true,
+   "seed": 31
+  },
+  {
+   "name": "Crosser",
+   "start": [-7, 0, -3],
+   "yaw": 0,
+   "loop": true,
+   "seed": 41,
+   "route": [
+    { "at": [7, 0, -3], "gait": "walk", "wait": 1.5, "face": 180 },
+    { "at": [-7, 0, -3], "gait": "walk", "wait": 1.5, "face": 0 }
+   ]
+  },
+  {
+   "name": "Slope Walker",
+   "start": [-15, 0, 1],
+   "yaw": 90,
+   "loop": true,
+   "idleVariety": true,
+   "seed": 51,
+   "route": [
+    { "at": [-15, 2.1, 16], "gait": "walk", "wait": 2.0, "face": -90 },
+    { "at": [-15, 0, 1], "gait": "walk", "wait": 2.0, "face": 90 }
+   ]
+  }
+ ]
+}
