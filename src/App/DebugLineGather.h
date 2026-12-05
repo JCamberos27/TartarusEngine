@@ -25,6 +25,12 @@ public:
     void Gather(const World& world, bool drawShapes, const std::function<bool(entt::entity)>* only,
                 std::vector<float>& out);
 
+    // The player's stand-in body while there is no character model (third person): its capsule (feet, radius, cylinder
+    // half-height) and a chest-high arrow along its facing (degrees, the camera's yaw convention). Appends to `out` in
+    // the same 7-floats-a-vertex layout.
+    static void GatherPlayerStandIn(const glm::vec3& feet, float radius, float cylHalfHeight, float facingYawDeg,
+                                    std::vector<float>& out);
+
 private:
     // #185 - model-space UNIQUE edges of a convex-hull / triangle-mesh collider, built once per
     // Model from its cooked collision geometry and then just transformed each frame. An empty

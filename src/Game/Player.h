@@ -1,6 +1,8 @@
 #pragma once
 #include <glm/glm.hpp>
 #include "Camera.h"
+#include "PlayerAnimParams.h"
+#include "PlayerCamera.h"
 
 class World;
 
@@ -10,9 +12,27 @@ class World;
 // The body is a kinematic capsule (moved by CharacterMover) living in PhysicsWorld's PhysX scene (built
 // from the scene's colliders). Player::Update turns input into a displacement, sweeps the
 // capsule through it, and reads the resolved foot position back into Cam.
+//
+// The view and the body are separate: Cam.Yaw / Cam.Pitch are the mouse look, FacingYaw is where the body faces. Relaxed,
+// the facing turns (smoothly, rate-limited) toward the way the player walks and the camera looks around freely; with Aim
+// held, or in first person, it locks to the camera's yaw and the move strafes. The move itself is always relative to the
+// camera. The camera is the rig (PlayerCamera.h) on the Pivot: V first <-> third person, X the shoulder, Aim the pull-in.
 class Player {
 public:
-    Camera Cam;
+    Camera Cam;   // out: the camera this frame (the rig's position and FOV, the mouse look's yaw / pitch)
+    glm::vec3 Pivot{0.0f, 1.7f, 0.0f}; // the eye: feet + the stance's eased eye height. The rig's pivot; the state the
+                                       // move starts from (set it, not Cam.Position, to place the player)
+    glm::vec3 Feet{0.0f};              // out: the capsule's feet this frame
+    float BaseFov = 60.0f;             // the first-person vertical FOV (the controller's); Cam.Fov is the rig's
+    PlayerCameraRig View;
+    float FacingYaw = -90.0f;          // degrees, the camera's yaw convention, wrapped
+    // Relaxed: the facing's time constant toward the walk's heading (s) and its fastest turn (deg/s). Aim / first person:
+    // the same toward the camera's yaw.
+    float FacingTurnTime = 0.12f;
+    float FacingTurnRate = 540.0f;
+    float AimFacingTurnTime = 0.0f;     // 0: a constant-rate turn that lands exactly on the camera's yaw and stays locked
+    float AimFacingTurnRate = 1080.0f;
+    bool Aiming = false; // out, per Update: Aim held this frame
     glm::vec3 Velocity{0.0f};
 
     // Capsule dims: radius = Size.x/2, total height = Size.y (cylinder part = Size.y - Size.x).
@@ -62,11 +82,28 @@ public:
     bool ScriptSprint = false;
     bool ScriptCrouch = false;
     bool ScriptJump = false;
+    bool ScriptAim = false;          // Aim held
+    bool ScriptToggleView = false;   // a V press, this frame
+    bool ScriptSwapShoulder = false; // an X press, this frame
 
     // readInput == false keeps the body simulating (gravity, collision, resting on geometry)
     // but ignores mouse-look / WASD / jump: used while the game runs inside the docked Game
     // panel and the player hasn't clicked in to take control yet (Esc hands control back).
     void Update(float dt, bool readInput = true);
+
+    // What the body is doing this frame, for the animation system (read-only).
+    const PlayerAnimParams& AnimParams() const { return m_Anim; }
+    // The crossover rule (PlayerCamera.h): which of the first-person rig and the third-person body draw for Cam.
+    bool ShowFirstPersonRig() const { return View.ShowFirstPersonRig(); }
+    bool ShowThirdPersonUpperBody() const { return View.ShowThirdPersonUpperBody(); }
+    bool HideThirdPersonHeadFromCamera() const { return View.HideThirdPersonHeadFromCamera(); }
+    // Cam as seen from the eye (Pivot) rather than the rig: what the player's own eyes and hands use (interaction, the torch).
+    Camera EyeCamera() const { Camera c = Cam; c.Position = Pivot; return c; }
+
+private:
+    PlayerAnimParams m_Anim;
+    // The facing, the rig and the animation parameters, after the move. `wish`: the move input in the world (y 0).
+    void UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, bool jumped, bool wasGrounded);
 };
 
 // The horizontal move one step closer to the target: an exponential approach with time constant

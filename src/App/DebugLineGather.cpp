@@ -38,6 +38,44 @@ void AutoBoxWorld(const entt::registry& reg, entt::entity e, const TransformComp
 
 } // namespace
 
+void DebugLineGather::GatherPlayerStandIn(const glm::vec3& feet, float radius, float cylHalfHeight, float facingYawDeg,
+                                          std::vector<float>& out) {
+    if (!(radius > 0.0f)) return;
+    const glm::vec3 col(0.80f, 0.86f, 0.92f); // pale steel: not a collider colour
+    auto seg = [&](const glm::vec3& a, const glm::vec3& b) {
+        out.insert(out.end(), { a.x, a.y, a.z, col.r, col.g, col.b, 1.0f,
+                                b.x, b.y, b.z, col.r, col.g, col.b, 1.0f });
+    };
+    auto curve = [&](const glm::vec3& c, const glm::vec3& u, const glm::vec3& v, int segs, float turn) {
+        glm::vec3 prev = c + u;
+        for (int i = 1; i <= segs; ++i) {
+            const float a = (float)i / segs * turn;
+            const glm::vec3 p = c + std::cos(a) * u + std::sin(a) * v;
+            seg(prev, p);
+            prev = p;
+        }
+    };
+    const float yaw = glm::radians(facingYawDeg);
+    const glm::vec3 fwd(std::cos(yaw), 0.0f, std::sin(yaw)), side(-std::sin(yaw), 0.0f, std::cos(yaw)), up(0, 1, 0);
+    const glm::vec3 X = side * radius, Z = fwd * radius, UR = up * radius, Y = up * std::max(0.0f, cylHalfHeight);
+    const glm::vec3 c = feet + up * (radius + std::max(0.0f, cylHalfHeight));
+    const glm::vec3 top = c + Y, bot = c - Y;
+    constexpr float kTau = 6.28318530718f, kPi = 3.14159265359f;
+    for (float h : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) curve(bot + (top - bot) * h, X, Z, kCircleSegs, kTau);
+    for (glm::vec3 d : { X, -X, Z, -Z }) seg(top + d, bot + d);
+    curve(top, X, UR, kCircleSegs / 2, kPi);
+    curve(top, Z, UR, kCircleSegs / 2, kPi);
+    curve(bot, X, -UR, kCircleSegs / 2, kPi);
+    curve(bot, Z, -UR, kCircleSegs / 2, kPi);
+    // The facing: an arrow out of the chest, and a nose on the head.
+    const glm::vec3 chest = bot + (top - bot) * 0.8f, tip = chest + fwd * (radius + 0.35f);
+    seg(chest + Z, tip);
+    seg(tip, tip - fwd * 0.12f + side * 0.07f);
+    seg(tip, tip - fwd * 0.12f - side * 0.07f);
+    const glm::vec3 nose = top + up * (radius * 0.4f);
+    seg(nose + Z * 0.8f, nose + fwd * (radius + 0.12f));
+}
+
 void DebugLineGather::Gather(const World& world, bool drawShapes, const std::function<bool(entt::entity)>* only,
                              std::vector<float>& out) {
     out.clear();

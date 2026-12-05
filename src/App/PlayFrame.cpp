@@ -37,19 +37,19 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     {
         const bool interact = gameHasInput && playUsesPlayer && InputMap::GetButtonDown("Interact");
         float doorAt = 1e30f, switchAt = 1e30f;
+        // From the eye (the rig's pivot), along the view: the same reach in first and third person.
+        const glm::vec3 eye = player.Pivot, look = player.Cam.Front();
         if (interact) {
-            if (Openable::Pick(world, player.Cam.Position, player.Cam.Front(), &doorAt) == entt::null) doorAt = 1e30f;
-            if (LightSwitch::Pick(world, player.Cam.Position, player.Cam.Front(), &switchAt) == entt::null) switchAt = 1e30f;
+            if (Openable::Pick(world, eye, look, &doorAt) == entt::null) doorAt = 1e30f;
+            if (LightSwitch::Pick(world, eye, look, &switchAt) == entt::null) switchAt = 1e30f;
         }
-        Openable::Update(world, player.Cam.Position, player.Cam.Front(), interact && doorAt <= switchAt, gameDt);
-        LightSwitch::Update(world, player.Cam.Position, player.Cam.Front(), interact && switchAt < doorAt);
+        Openable::Update(world, eye, look, interact && doorAt <= switchAt, gameDt);
+        LightSwitch::Update(world, eye, look, interact && switchAt < doorAt);
     }
     // G = explosion shockwave at the player. A physics debug/test tool, behind Gizmos > Physics debug input.
     if (gameHasInput && playUsesPlayer && EditorSettings::Get().PhysicsDebugInput) {
         if (Input::IsKeyPressed(GLFW_KEY_G)) {
-            const float c[3] = {player.Cam.Position.x,
-                                player.Cam.Position.y - player.EyeHeight,
-                                player.Cam.Position.z};
+            const float c[3] = {player.Feet.x, player.Feet.y, player.Feet.z};
             PhysicsWorld::AddExplosionForce(c, 7.0f, 22.0f, 0.4f);
         }
     }
@@ -65,8 +65,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         PROFILE_SCOPE("Player Update");
         player.Update(gameDt, gameHasInput);
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
-            const float yaw = glm::radians(player.Cam.Yaw); // Camera forward = (cos, 0, sin)
-            world.SetWorldPose(playControllerEntity, player.Cam.Position - glm::vec3(0.0f, player.EyeHeight, 0.0f),
+            const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)
+            world.SetWorldPose(playControllerEntity, player.Pivot - glm::vec3(0.0f, player.EyeHeight, 0.0f),
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();

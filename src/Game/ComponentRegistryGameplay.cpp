@@ -102,11 +102,13 @@ void RegisterGameplayComponents() {
     }
 
     // The player in Play: a capsule that walks and looks (Player.h). No body.
-    Register<FirstPersonControllerComponent>({
+    {
+    ReflectComponent m{
         "First Person Controller", ICON_FA_PERSON_WALKING,
         "Play spawns the first-person player here (feet at this position, facing this object's "
         "forward) with the settings below. WASD to move, Shift to sprint. Jumping is off unless Jump Enabled is ticked,\n"
-        "Left Ctrl crouches when Crouch Height is set.",
+        "Left Ctrl crouches when Crouch Height is set. V switches first / third person, X swaps the shoulder, the right mouse\n"
+        "button aims.",
         "Gameplay",
         {
             { "Move Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, MoveSpeed), 0.05f,
@@ -158,7 +160,57 @@ void RegisterGameplayComponents() {
             { "Crouch Speed", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, CrouchSpeed), 0.01f,
               "The move speed while crouched, as a fraction of Move Speed.", 0.05f, 1.0f },
         },
-    });
+    };
+    using C = FirstPersonControllerComponent;
+    const size_t thirdPersonFrom = m.Fields.size();
+    const std::vector<ReflectField> thirdPerson = {
+        { "Facing Turn Time", T::Float, TARTARUS_REFLECT_FIELD(C, FacingTurnTime), 0.005f,
+          "Third person, not aiming: how quickly the body turns toward the way it walks (the time constant, seconds).\n"
+          "Aiming (and first person) the body faces where the camera looks.", 0.0f, 1.0f },
+        { "Facing Turn Rate", T::Float, TARTARUS_REFLECT_FIELD(C, FacingTurnRate), 1.0f,
+          "... and its fastest turn, degrees a second. 0 = no limit.", 0.0f, 3600.0f },
+        { "Third Person Allowed", T::Bool, TARTARUS_REFLECT_FIELD(C, Camera.ThirdPersonAllowed), 0.0f,
+          "V switches between first and third person (over the shoulder). Off: first person only." },
+        { "Start In Third Person", T::Bool, TARTARUS_REFLECT_FIELD(C, Camera.StartInThirdPerson), 0.0f,
+          "Play starts over the shoulder." },
+        { "Boom Length", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.BoomLength), 0.01f,
+          "Third person: metres the camera sits back from the shoulder point.", 0.0f, 5.0f },
+        { "Shoulder Offset", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.ShoulderOffset), 0.01f,
+          "Third person: metres the shoulder point is to the side of the eye (X swaps the side). Keep it over the\n"
+          "Crossover Distance.", 0.0f, 2.0f },
+        { "Shoulder Height", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.ShoulderHeight), 0.01f,
+          "Third person: metres the shoulder point is above the eye.", -1.0f, 1.0f },
+        { "Aim Boom Length", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimBoomLength), 0.01f,
+          "Aiming (hold the right mouse button) over the shoulder: the boom pulls in to this.", 0.0f, 5.0f },
+        { "Aim Shoulder Offset", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimShoulderOffset), 0.01f,
+          "... and the shoulder point's side offset.", 0.0f, 2.0f },
+        { "Aim Shoulder Height", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimShoulderHeight), 0.01f,
+          "... and its height above the eye.", -1.0f, 1.0f },
+        { "Third Person FOV Scale", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.ThirdPersonFovScale), 0.005f,
+          "The field of view over the shoulder, as a fraction of Field of View (eased with the switch).", 0.3f, 1.5f },
+        { "Aim FOV Scale", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimFovScale), 0.005f,
+          "Aiming over the shoulder zooms to this fraction of the third-person field of view.", 0.3f, 1.0f },
+        { "Dolly Time", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.DollyTime), 0.01f,
+          "Seconds V's switch takes. The camera leaves the eye sideways over the shoulder first, then moves back.", 0.05f, 3.0f },
+        { "Aim Blend Time", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimBlendTime), 0.005f,
+          "Seconds into and out of the aim pull-in.", 0.01f, 1.0f },
+        { "Shoulder Swap Time", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.ShoulderSwapTime), 0.005f,
+          "Seconds X takes to move the camera to the other shoulder.", 0.01f, 2.0f },
+        { "Camera Probe Radius", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.ProbeRadius), 0.005f,
+          "The camera's collision sphere, metres. Walls and trees pull the camera in so this sphere never enters them;\n"
+          "small keeps tight interiors usable.", 0.02f, 0.5f },
+        { "Boom Return Time", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.BoomReturnTime), 0.01f,
+          "Pulled in by a wall, the camera snaps in at once and eases back out with this time constant (seconds).", 0.0f, 3.0f },
+        { "Crossover Distance", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.CrossoverDistance), 0.005f,
+          "Closer to the eye than this (metres), the frame is first person: the first-person rig draws and the body's\n"
+          "head is hidden. From here out the third-person upper body draws. One threshold both ways.", 0.0f, 1.0f },
+    };
+    m.Fields.insert(m.Fields.end(), thirdPerson.begin(), thirdPerson.end());
+    m.Fields[thirdPersonFrom].Group = "Facing";
+    m.Fields[thirdPersonFrom + 1].Group = "Facing";
+    for (size_t i = thirdPersonFrom + 2; i < m.Fields.size(); ++i) m.Fields[i].Group = "Camera";
+    Register<FirstPersonControllerComponent>(std::move(m));
+    }
 }
 
 } // namespace ComponentRegistry

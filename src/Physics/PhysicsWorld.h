@@ -126,6 +126,10 @@ bool BoxCast(const float center[3], const float halfExtents[3], const float rota
              float maxDistance, const QueryFilter& f, RaycastHit& outHit);
 bool CapsuleCast(const float point1[3], const float point2[3], float radius, const float dir[3],
                  float maxDistance, const QueryFilter& f, RaycastHit& outHit);
+// A sphere of `radius` swept from `center` along `dir` (need not be normalised): the first solid it meets within
+// `maxDistance`, Distance being how far the centre got. Something the sphere already overlaps at the start is a hit at 0.
+bool SphereCast(const float center[3], float radius, const float dir[3], float maxDistance, const QueryFilter& f,
+                RaycastHit& outHit);
 int  OverlapBox(const float center[3], const float halfExtents[3], const float rotation[4], const QueryFilter& f,
                 unsigned* out, int maxEntities);
 

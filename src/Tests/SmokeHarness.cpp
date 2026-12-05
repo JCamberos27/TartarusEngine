@@ -124,7 +124,8 @@ void Start() {
 #include <filesystem>
 #include <iostream>
 
-SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx) : m_Opt(opt), m_Ctx(ctx) {
+SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
+    : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
     m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;
 
@@ -255,6 +256,8 @@ void SmokeHarness::LoadScene() {
     SceneRendererDebug::ResetVariantDrawCounts(); // #354 per-scene variant tally
     m_PlayScene = path.find("smoke_play") != std::string::npos;
     m_PlayCycles = 0;
+    m_ShotScene = m_Shots.Enabled() && !m_PlayScene && m_Ctx.player && m_Ctx.captureGameView;
+    m_Shots.Reset();
 }
 
 void SmokeHarness::BeginFrame() {
@@ -330,6 +333,22 @@ void SmokeHarness::BeginFrame() {
         if ((f == 40 || f == 75) &&  m_Ctx.playing) {
             SmokeChecks::PlayProbe(world, m_Ctx.playerCamera, m_Ctx.playUsesPlayer);
             std::cout << "[SmokeTest]   -> Stop\n";  m_Ctx.togglePlay(); ++m_PlayCycles;
+        }
+    }
+
+    // TARTARUS_CAMERA_SHOTS: Play at frame 20 with the torch on, then pose the player camera for each shot.
+    if (m_SceneActive && m_ShotScene) {
+        if (m_FramesRendered == 20 && !m_Ctx.playing) {
+            std::cout << "[SmokeTest]   -> Play (camera shots)" << std::endl;
+            m_Ctx.togglePlay();
+            if (m_Ctx.setTorch) m_Ctx.setTorch(true);
+        } else if (m_FramesRendered > 20 && m_Ctx.playing) {
+            if (!m_Ctx.playUsesPlayer) {
+                Log::Error("[CameraShots] the scene has no First Person Controller: nothing to shoot");
+                m_ShotScene = false;
+            } else {
+                m_Shots.BeforeFrame(*m_Ctx.player);
+            }
         }
     }
 }
@@ -456,7 +475,9 @@ void SmokeHarness::EndFrame() {
     }
     if (glfwGetWindowAttrib(m_Ctx.window.Handle(), GLFW_FOCUSED) == 0) ++m_UnfocusedFrames;
     PerfFrame();
-    if (m_FramesRendered >= m_FrameBudget) ScoreScene();
+    if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.captureGameView);
+    const bool shooting = m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded();
+    if (m_FramesRendered >= m_FrameBudget && !shooting) ScoreScene();
 }
 
 bool SmokeHarness::Summary() const {

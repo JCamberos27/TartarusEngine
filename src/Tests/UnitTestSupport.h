@@ -79,5 +79,6 @@ void RegisterDecalAssetTests(UnitTestSupport::TestList& tests); // UnitTests_Dec
 void RegisterGizmoIconTests(UnitTestSupport::TestList& tests); // UnitTests_GizmoIcons.cpp
 void RegisterAssetLibraryTests(UnitTestSupport::TestList& tests); // UnitTests_AssetLibrary.cpp
 void RegisterSkinningTests(UnitTestSupport::TestList& tests); // UnitTests_Skinning.cpp
+void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests); // UnitTests_PlayerCamera.cpp
 void RegisterCoreTests(UnitTestSupport::TestList& tests); // UnitTests_Core.cpp
 void RegisterAssetsTests(UnitTestSupport::TestList& tests); // UnitTests_Assets.cpp

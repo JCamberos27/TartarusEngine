@@ -466,6 +466,16 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
         DrawDebugLines(in, world, view, proj, EditorSettings::Get().ShowColliders, nullptr);
         glDepthMask(GL_TRUE);
     }
+    // The player's stand-in body (third person, no character model yet).
+    if (playing && in.debugLines && in.gatherPlayerStandIn) {
+        static std::vector<float> s_StandIn;
+        in.gatherPlayerStandIn(s_StandIn);
+        if (!s_StandIn.empty()) {
+            glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
+            in.debugLines->Draw(proj * view, s_StandIn.data(), s_StandIn.size());
+            glDepthMask(GL_TRUE);
+        }
+    }
 
     gameHdr.ResolveTo();
     {

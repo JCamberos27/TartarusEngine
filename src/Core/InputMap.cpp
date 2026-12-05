@@ -70,6 +70,9 @@ std::vector<Action> Defaults() {
         act("Interact", GLFW_KEY_E, kNone, kNone, kNone),
         act("Cancel", GLFW_KEY_ESCAPE, kNone, kNone, kNone),
         act("Flashlight", GLFW_KEY_F, kNone, kNone, kNone),
+        act("Aim", kMouseBase + GLFW_MOUSE_BUTTON_RIGHT, kNone, kNone, kNone),
+        act("Toggle View", GLFW_KEY_V, kNone, kNone, kNone),
+        act("Swap Shoulder", GLFW_KEY_X, kNone, kNone, kNone),
     };
 }
 
