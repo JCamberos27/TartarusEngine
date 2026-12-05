@@ -442,6 +442,8 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     const bool playing = *in.playing;
     const bool scaled = rw != outW || rh != outH;
     BeginView(in, t, rw, rh);
+    // First-person view models draw squeezed in front in the game view's camera passes (Model::SetViewModelDepth).
+    const Model::ViewModelDepthScope viewModels;
     // SSAO depth pre-pass - the Game view's own Ssao instance/resolution, apart from the Scene view's (see the
     // gameSsao declaration). The two callers are mutually exclusive per frame, so no resize thrash.
     const bool gameSsaoOn = world.Render.SsaoEnabled && !PostFxOff(); // F8

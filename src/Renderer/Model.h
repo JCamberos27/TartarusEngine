@@ -342,6 +342,11 @@ public:
     void SetCameraHiddenBones(const std::vector<std::string>& nodes, bool withDescendants = true);
     void SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants = true);
     bool HasCameraHiddenBones() const;
+    // A first-person view model (the FP arms and their gun): inside a ViewModelDepthScope (the game view's camera
+    // passes) its depth is squeezed into the front `fraction` of the depth range, so it draws over the world even with
+    // the gun's muzzle inside a wall. 0 = off (the default). Shadow passes never squeeze.
+    void SetViewModelDepth(float fraction);
+    float ViewModelDepth() const;
     // The skeleton under this instance's pose as world-space segments, each bone to its parent (the root's frame
     // nodes left out), for the editor's skeleton overlay (DebugLineGather).
     void SkeletonLines(const glm::mat4& world, std::vector<std::pair<glm::vec3, glm::vec3>>& out) const;
@@ -360,6 +365,14 @@ public:
         bool Prev;
     };
     static bool DrawingShadowCasters();
+    // While one is alive, view models (SetViewModelDepth) draw squeezed in front: the game view's camera passes.
+    struct ViewModelDepthScope {
+        ViewModelDepthScope();
+        ~ViewModelDepthScope();
+        ViewModelDepthScope(const ViewModelDepthScope&) = delete;
+        ViewModelDepthScope& operator=(const ViewModelDepthScope&) = delete;
+        bool Prev;
+    };
 
 private:
     Model() = default; // used only by CreatePrimitive; file-based loading always goes through the path constructor
@@ -404,6 +417,7 @@ private:
         glm::vec3 BoundsMin{0.0f}, BoundsMax{0.0f};
         std::uint32_t HideMask[MAX_BONES / 32] = {}; // camera-hidden bone ids (Skin.glsl uHideBoneMask)
         bool AnyHidden = false;
+        float ViewModelDepth = 0.0f; // SetViewModelDepth
         // Where this frame's palette sits in the bone ring, and for which pose.
         std::uint64_t UploadEpoch = 0, UploadVersion = 0;
         std::ptrdiff_t UploadOffset = 0;
