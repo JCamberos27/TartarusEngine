@@ -27,6 +27,8 @@ struct MaterialLocs {
     int parallaxScale, detailTiling, grungeStrength, grungeScale, receiveDecals, foliageSurface;
     int materialSubstrate, foliage, windVertexMask, translucency, windStrength, windFrequency, windFlutter, windHeight;
     int opacity, clothInterior, model, normalMatrix;
+    // Skin.glsl: 0 static / 1 skinned / 2 skinned with camera-hidden bones, and the hidden bones' bits.
+    int useSkinning, hideBoneMask;
 };
 
 // The program's MaterialLocs, resolved once and kept on the Shader (Shader::LocationBlock).

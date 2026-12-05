@@ -196,13 +196,15 @@ private:
         std::uint32_t id;
         std::uint32_t slot;        // VisibleRenderable::Slot (the GPU scene)
         bool bounded, twoSided;
+        bool animated;             // skinned, its pose changed within the last kMovingFrames
         bool moving;               // moved within the last kMovingFrames (a rolling ball, a door)
-        bool settling;             // stopped moving within the last kSettleFrames (see DynamicFor)
-        std::uint64_t settleStart; // the frame it stopped counting as moving
+        bool settling;             // stopped moving / animating within the last kSettleFrames (see DynamicFor)
+        std::uint64_t settleStart; // the frame it stopped counting as moving / animated
         std::uint64_t hash;        // id, model, materials, transform and twoSided folded once (see HashCaster)
     };
-    // Per caster, its transform and when it last changed; drives LocalCaster::moving.
-    struct CasterMotion { glm::mat4 xform; std::uint64_t moved; std::uint64_t seen = 0; };
+    // Per caster, its transform and when it last changed; drives LocalCaster::moving. A skinned caster counts as
+    // animated only while its pose changes (PoseVersion): a body at rest is a static caster like any prop.
+    struct CasterMotion { glm::mat4 xform; std::uint64_t moved; std::uint64_t pose = 0, posed = 0, seen = 0; };
 
     void GatherLocalCasters(const ShadowFrameInputs& in);
     void RenderSpots(const ShadowFrameInputs& in);
@@ -291,9 +293,9 @@ private:
     int m_LookWhy = 0; // the last look's reasons to draw: 1 static changed, 2 animated now, 4 animated last frame
     std::vector<LocalCaster> m_LocalCasters;
     std::unordered_map<std::uint32_t, CasterMotion> m_CasterMotion;
-    // G4-d: each sun caster as last gathered, by GPU-scene slot (stable while the world is): a caster that moved
-    // since redraws the held far cascades its shadow reaches, where it was and where it is.
-    struct SunMotion { std::uint32_t id = ~0u; glm::mat4 xform{1.0f}; glm::vec3 lo{0.0f}, hi{0.0f}; bool bounded = false; };
+    // G4-d: each sun caster as last gathered, by GPU-scene slot (stable while the world is): a caster that moved or
+    // re-posed since redraws the held far cascades its shadow reaches, where it was and where it is.
+    struct SunMotion { std::uint32_t id = ~0u; std::uint64_t pose = 0; glm::mat4 xform{1.0f}; glm::vec3 lo{0.0f}, hi{0.0f}; bool bounded = false; };
     std::vector<SunMotion> m_SunMotion;
     // The sun caster list's delta path (FillSunCasters): the set the list was built from, field by field, and what it
     // re-checks each frame.
@@ -306,11 +308,12 @@ private:
     std::vector<SunSetEntry> m_SunSet;
     std::uint32_t m_SunSetEpoch = 0;             // RenderSettingsEpoch when the full loop last ran
     std::vector<std::int32_t> m_SunSlotIndex;    // GPU scene slot -> index in m_SunCasters, -1 none
+    std::vector<std::uint32_t> m_SunAlwaysCheck; // indices re-checked every delta frame: the skinned casters
     // The keyed path's scratch, kept between frames (no per-frame allocation): the list and set it builds, and per-slot "in
     // this frame's change log" marks (cleared after use).
     std::vector<SunCaster> m_SunCastersNext;
     std::vector<SunSetEntry> m_SunSetNext;
-    std::vector<std::uint8_t> m_SunSlotLogged;
+    std::vector<std::uint8_t> m_SunSlotLogged, m_SunOldAlways; // per slot "in the change log"; per old index "re-checked"
     std::uint64_t m_SunListFrame = ~0ull;        // the frame the list was last brought up to date
     std::uint64_t m_SunFullFrame = ~0ull;        // ...and last fully refilled
     bool m_SunListValid = false;

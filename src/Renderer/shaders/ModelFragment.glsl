@@ -4,6 +4,7 @@ in vec3 vNormal;
 in vec2 vUV;
 in mat3 vTBN;
 in vec4 vColor; // #113
+in float vHidden; // ModelVertex.glsl: weight on camera-hidden bones
 layout(location = 0) out vec4 FragColor;
 
 // G-MB: the opaque multi-draw's per-copy state (GpuScene::ObjectState, binding 38), read while uSlotState is 1 (the
@@ -53,6 +54,7 @@ vec3 ClampRoomSpec(vec3 c) {
 }
 
 void main() {
+    if (vHidden > 0.5) discard; // a camera-hidden bone's part (Model::SetCameraHiddenBones)
     if (uLodFade != 0.0) {
         // Interleaved gradient noise: a fine, even dither for the LOD dissolve.
         float n = Ign(gl_FragCoord.xy);

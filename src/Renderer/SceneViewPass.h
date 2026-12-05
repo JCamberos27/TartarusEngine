@@ -20,6 +20,7 @@ struct MaterialAsset;
 // VisibleRenderable::CandFlags (GatherVisible's candidate cache, SceneRenderer.cpp).
 enum CandidateFlag : std::uint16_t {
     kCandInactive = 1 << 0, kCandHiddenInScene = 1 << 1,
+    kCandPosed = 1 << 2, // a skinned model: its bounds follow its pose (read live, never in a static cell)
 };
 
 // One draw of the scene pass: a model's opaque or transparent sub-meshes with everything the per-draw hook sets.
