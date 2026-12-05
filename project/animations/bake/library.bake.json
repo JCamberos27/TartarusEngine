@@ -224,6 +224,19 @@
         "Pivot",
         "Step"
       ]
+    },
+    {
+      "name": "W870",
+      "title": "Remington 870 weapon set (third person)",
+      "root": "project:assets/Weapons/Remington870/ThirdPerson",
+      "rest": "project:assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
+      "boneMap": "animations/bake/bonemap_ue5.json",
+      "include": ["*_3P_*.fbx"],
+      "inPlace": true,
+      "defaultMode": "Shotgun",
+      "prefixTokens": ["Remington870", "A", "3P"],
+      "loopTokens": ["Idle", "Walk", "Sprint"],
+      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"]
     }
   ],
   "spotCheck": [
