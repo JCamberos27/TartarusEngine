@@ -33,8 +33,12 @@ class AnimRetargeter {
 public:
     // `source` / `target` at their rest poses (BindLocal); `match` per target node (RetargetMatchByMap). The target
     // must have pelvis, head, thigh_l / thigh_r, calf_l and foot_l matched. False (with `error`) otherwise.
+    // `restRelative`: target bones that carry the source's turn from ITS rest onto the target's own rest (they keep
+    // their matched ancestor's alignment instead of being swung to point where the source's rest bone points): bones
+    // whose rest direction is a skeleton design choice rather than a pose (a clavicle's sternal end placed further
+    // forward on one rig than another), so the source's rest shape isn't imposed on the target.
     bool Init(const std::vector<AnimNode>& source, const std::vector<AnimNode>& target, const std::vector<int>& match,
-              std::string& error);
+              std::string& error, const std::vector<std::string>& restRelative = {});
 
     // One frame: the source's model-space node transforms -> the target's (every target node; the ones the clip
     // doesn't drive follow their parents at their bind locals).
