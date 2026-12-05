@@ -186,6 +186,21 @@ void AssetImporterInspector::DrawModelSettings(ModelImportSettings& settings, bo
     isDirty |= EditorUIPrimitives::Checkbox("##MergeByMaterial", &settings.MergeByMaterial);
 
     ImGui::Spacing();
+    EditorUIPrimitives::SectionHeader("Rig & Animation");
+
+    Row("Import Skeleton", "Reads the file's bones: skinned meshes deform with a pose. Off, they\nimport as static copies of their bind pose. Apply to reimport.");
+    isDirty |= EditorUIPrimitives::Checkbox("##ImportSkeleton", &settings.ImportSkeleton);
+
+    Row("Import Animation", "Reads the file's animation clips (sampled into poses from code).\nApply to reimport.");
+    isDirty |= EditorUIPrimitives::Checkbox("##ImportAnimations", &settings.ImportAnimations);
+
+    Row("Skin Ignores Mesh Node", "Skinned meshes skip their own node's transform - for an export whose\nskin already places the vertices where the mesh node would move them\nagain. Apply to reimport.");
+    isDirty |= EditorUIPrimitives::Checkbox("##SkinIgnoresMeshNode", &settings.SkinIgnoresMeshNode);
+
+    Row("Root Node In Model Space", "Bones pose in the frame the vertices were baked in, the root node\nincluded (an Unreal FBX's -90 X RootNode wrapper). Off, a limb turned\non such a file moves about the wrong axis. Apply to reimport.");
+    isDirty |= EditorUIPrimitives::Checkbox("##RootNodeInModelSpace", &settings.RootNodeInModelSpace);
+
+    ImGui::Spacing();
     EditorUIPrimitives::SectionHeader("Materials");
 
     Row("Material Import Mode", "Import Embedded reads the file's own materials/textures\n(today's default). Create Synthetic ignores them and assigns one neutral\nPBR material to author from scratch. None leaves every mesh's material\nat bare defaults (flat white, non-metal, mid roughness).");

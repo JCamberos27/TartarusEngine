@@ -1003,6 +1003,7 @@ int LogCount(const std::string& fragment) {
 #include "EditorSmoke/Assets.inl"
 #include "EditorSmoke/HotReload.inl"
 #include "EditorSmoke/Settings.inl"
+#include "EditorSmoke/Skinning.inl"
 
 void RegisterTests() {
     // ------------------------------------------------------------------ 1. Selection history
@@ -1154,6 +1155,7 @@ void RegisterTests() {
     RegisterHotReloadTests();
     RegisterSettingsTests();
     RegisterScenesTests();
+    RegisterSkinningEditorTests();
 }
 } // namespace
 

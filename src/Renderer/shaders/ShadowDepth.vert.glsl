@@ -26,6 +26,7 @@ uniform mat4 uCascadeViewProj[4];
 // to the texels its receivers can read. Needs GL_ARB_shader_viewport_layer_array; the engine sets it only then.
 uniform int uCascadeViewport;
 #include "FoliageWind.glsl"
+#include "Skin.glsl"
 // Instanced draws (InstanceBatch.h): uInstanceLayers instances per caster (its cascades, 1 elsewhere), each caster's
 // transform at entry (uInstanceBase + gl_InstanceID / uInstanceLayers) * 2 of the per-frame buffer.
 uniform int uInstanced;
@@ -37,8 +38,14 @@ layout(std430, binding = 27) readonly buffer InstanceBlock { mat4 uInstances[]; 
 layout(std430, binding = 28) readonly buffer InstanceSlotBlock { int uInstanceSlot[]; };
 out vec2 vUV;
 out vec3 vWorldPos; // used by the local-light (spot/point) depth FS; the sun FS ignores it
+out float vHidden; // weight on camera-hidden bones (Skin.glsl): 0 in the shadow passes, the camera depth passes discard past half
 void main() {
     vec4 localPos = vec4(aPos, 1.0);
+    vHidden = 0.0;
+    if (uUseSkinning != 0) {
+        localPos = SkinMatrix() * localPos; // the same expression as ModelVertex.glsl, so both land on the same depth
+        vHidden = SkinHiddenWeight();
+    }
     vUV = aUV;
     mat4 model = uModel;
     int layerOffset = gl_InstanceID;

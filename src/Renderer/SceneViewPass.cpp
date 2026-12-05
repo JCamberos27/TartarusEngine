@@ -244,7 +244,8 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
             }
 
             // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
-            const bool dynamicItem = world.Registry.all_of<RigidbodyComponent>(entity);
+            // A skinned model poses per placed copy (its own palette), so it is drawn on its own like a moving one.
+            const bool dynamicItem = renderable.ModelRef->IsSkinned() || world.Registry.all_of<RigidbodyComponent>(entity);
             const bool staticReceiver = !dynamicItem || world.Registry.all_of<StaticTag>(entity); // the tag only matters on a dynamic one
             Model* m = renderable.ModelRef.get();
             const auto& slots = renderable.Materials;
@@ -399,7 +400,7 @@ void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
 // Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing moving (Dynamic) or
 // mid LOD fade, which the model program dithers.
 bool SceneRenderer::ViewPass::Prepassed(const DrawItem& it) const {
-    return m_DepthPrepass && !(it.Dynamic || it.LodFade != 0.0f);
+    return m_DepthPrepass && !(it.Dynamic || it.LodFade != 0.0f || it.Ref->IsSkinned());
 }
 
 // The depth program set up for this view's camera: the model VS's own uProj * (uView * world) (ShadowDepth.vert.glsl),
@@ -542,7 +543,7 @@ std::uint32_t SceneRenderer::ViewPass::ProbeKey(std::uint32_t i) const {
 // GPU instancing: copies of a static model that draw exactly alike. Anything moving or mid LOD fade draws one by one;
 // every program its meshes draw through must read the per-instance transforms.
 bool SceneRenderer::ViewPass::Batchable(const DrawItem& it) const {
-    if (!m_Instancing || it.Dynamic || it.LodFade != 0.0f) return false;
+    if (!m_Instancing || it.Dynamic || it.LodFade != 0.0f || it.Ref->IsSkinned()) return false;
     std::uint32_t key = 0;
     for (int i = 0; i < it.Ref->MeshCount(); ++i) {
         const MaterialAsset* ma = i < (int)it.Slots->size() ? (*it.Slots)[i].get() : nullptr;

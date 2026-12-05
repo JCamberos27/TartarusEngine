@@ -37,7 +37,7 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[4] = {'T', 'M', 'D', 'L'};
 // Bump on any change to the entry layout below.
-constexpr std::uint32_t kFormatVersion = 2; // 2: static meshes only (no skin, nodes or clips)
+constexpr std::uint32_t kFormatVersion = 3; // 3: a skin stream per skinned mesh, the skeleton and the clips
 // A forest's ~860 models cook to about a gigabyte; the cap leaves room for a few scenes' worth.
 constexpr std::uint64_t kMaxCacheBytes = 8ull * 1024 * 1024 * 1024;
 constexpr auto kUnusedAge = std::chrono::hours(24 * 30);
@@ -213,11 +213,45 @@ void WriteBody(Writer& w, const Cooked& c) {
     for (const auto& m : c.Meshes) {
         w.Vec(m.Vertices);
         w.Vec(m.Indices);
+        w.Vec(m.Skin);
         w.Pod(m.MaterialIndex);
         w.Pod(m.VertexColors);
     }
     w.Pod(c.BoundsMin);
     w.Pod(c.BoundsMax);
+    w.Pod((std::uint32_t)c.Bones.size());
+    for (const auto& b : c.Bones) {
+        w.Str(b.Name);
+        w.Pod(b.Id);
+        w.Pod(b.Offset);
+    }
+    w.Pod(c.GlobalInverseTransform);
+    w.Vec(c.BindPalette);
+    w.Pod((std::uint32_t)c.Nodes.size());
+    for (const auto& n : c.Nodes) {
+        w.Str(n.Name);
+        w.Pod(n.Parent);
+        w.Pod(n.BindLocal);
+        w.Pod(n.BindTRS.T);
+        w.Pod(n.BindTRS.R);
+        w.Pod(n.BindTRS.S);
+        w.Pod(n.BoneId);
+        w.Pod(n.BoneOffset);
+    }
+    w.Pod((std::uint32_t)c.Animations.size());
+    for (const auto& a : c.Animations) {
+        w.Str(a.Name);
+        w.Pod(a.DurationTicks);
+        w.Pod(a.TicksPerSecond);
+        w.Pod((std::uint32_t)a.Channels.size());
+        for (const auto& ch : a.Channels) {
+            w.Str(ch.BoneName);
+            w.Vec(ch.Positions);
+            w.Vec(ch.Rotations);
+            w.Vec(ch.Scales);
+        }
+        w.Vec(a.NodeChannel);
+    }
 }
 
 bool ReadBody(Reader& r, Cooked& c) {
@@ -233,14 +267,68 @@ bool ReadBody(Reader& r, Cooked& c) {
     for (auto& m : c.Meshes) {
         r.Vec(m.Vertices);
         r.Vec(m.Indices);
+        r.Vec(m.Skin);
         r.Pod(m.MaterialIndex);
         r.Pod(m.VertexColors);
         if (!r.Ok) return false;
         for (unsigned int i : m.Indices)
             if (i >= m.Vertices.size()) return false; // corrupt: a draw would read past the vertices
+        if (!m.Skin.empty() && m.Skin.size() != m.Vertices.size()) return false;
     }
     r.Pod(c.BoundsMin);
     r.Pod(c.BoundsMax);
+    if (!count(n)) return false;
+    c.Bones.resize(n);
+    for (auto& b : c.Bones) {
+        r.Str(b.Name);
+        r.Pod(b.Id);
+        r.Pod(b.Offset);
+        if (!r.Ok || b.Id < 0 || b.Id >= MAX_BONES) return false;
+    }
+    r.Pod(c.GlobalInverseTransform);
+    r.Vec(c.BindPalette);
+    if (!r.Ok || c.BindPalette.size() < c.Bones.size()) return false;
+    if (!count(n)) return false;
+    c.Nodes.resize(n);
+    for (auto& node : c.Nodes) {
+        r.Str(node.Name);
+        r.Pod(node.Parent);
+        r.Pod(node.BindLocal);
+        r.Pod(node.BindTRS.T);
+        r.Pod(node.BindTRS.R);
+        r.Pod(node.BindTRS.S);
+        r.Pod(node.BoneId);
+        r.Pod(node.BoneOffset);
+        if (!r.Ok || node.Parent >= (int)c.Nodes.size() || node.BoneId >= (int)c.BindPalette.size()) return false;
+    }
+    for (std::size_t i = 0; i < c.Nodes.size(); ++i)
+        if (c.Nodes[i].Parent >= (int)i) return false; // parents first, as the pose loop needs
+    for (const auto& m : c.Meshes)
+        for (const SkinInfluence& s : m.Skin)
+            for (int k = 0; k < MAX_BONE_INFLUENCE; ++k)
+                if (s.Weights[k] > 0.0f && s.Bones[k] >= c.BindPalette.size()) return false;
+    if (!count(n)) return false;
+    c.Animations.resize(n);
+    for (auto& a : c.Animations) {
+        r.Str(a.Name);
+        r.Pod(a.DurationTicks);
+        r.Pod(a.TicksPerSecond);
+        std::uint32_t channels = 0;
+        if (!count(channels)) return false;
+        a.Channels.resize(channels);
+        for (auto& ch : a.Channels) {
+            r.Str(ch.BoneName);
+            r.Vec(ch.Positions);
+            r.Vec(ch.Rotations);
+            r.Vec(ch.Scales);
+            if (!r.Ok) return false;
+            ch.Finalize();
+        }
+        r.Vec(a.NodeChannel);
+        if (!r.Ok || a.NodeChannel.size() != c.Nodes.size()) return false;
+        for (int ch : a.NodeChannel)
+            if (ch >= (int)a.Channels.size()) return false;
+    }
     return r.Ok && r.P == r.End;
 }
 
@@ -252,7 +340,8 @@ std::uint64_t ImporterHash() {
             (std::uint64_t)aiGetVersionMajor(), (std::uint64_t)aiGetVersionMinor(), (std::uint64_t)aiGetVersionPatch(),
             (std::uint64_t)aiGetVersionRevision(),
             (std::uint64_t)MESHOPTIMIZER_VERSION,
-            (std::uint64_t)sizeof(ModelVertex),
+            (std::uint64_t)sizeof(ModelVertex), (std::uint64_t)sizeof(SkinInfluence), (std::uint64_t)MAX_BONE_INFLUENCE,
+            (std::uint64_t)MAX_BONES,
             (std::uint64_t)TARTARUS_MODEL_COOK_CODE,
         };
         return HashBytes(parts, sizeof parts, 0x4D444C43ull);
@@ -280,6 +369,8 @@ std::uint64_t HashSettings(const ModelImportSettings& s) {
     Writer w;
     w.Pod(s.GlobalScale);
     w.Pod(s.ImportNormals);
+    w.Pod(s.ImportSkeleton);
+    w.Pod(s.ImportAnimations);
     w.Pod(s.OptimizeGraph);
     w.Pod(s.SimplifyRatio);
     w.Pod(s.SourceUpAxis);
@@ -297,6 +388,8 @@ std::uint64_t HashSettings(const ModelImportSettings& s) {
         w.Pod(m.By);
     }
     w.Pod(s.MergeByMaterial);
+    w.Pod(s.SkinIgnoresMeshNode);
+    w.Pod(s.RootNodeInModelSpace);
     w.Pod(s.MaterialImportMode);
     return HashBytes(w.Out.data(), w.Out.size(), ImporterHash());
 }
