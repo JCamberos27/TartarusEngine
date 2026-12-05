@@ -1,0 +1,170 @@
+#pragma once
+// Inverse kinematics on a Pose: the two-bone solver (restored from the old IK.cpp), twist spreading, left-hand IK to a
+// target transform, and foot / pelvis grounding with stride warping and contact-window foot locks.
+//
+// Spaces: the solvers work in MODEL space (the skeleton's, Anim::LocalToModel) on a pose and its model matrices kept in
+// step (`globals`); grounding takes the character's model->world matrix to talk to the ground query in world space.
+// Parent scale is assumed uniform (true for imported rigs).
+#include "AnimPose.h"
+
+#include <string>
+#include <vector>
+
+struct TerrainGrid;
+
+namespace Anim {
+namespace IK {
+
+// Recomputes `from` and every bone below it after pose[from] changed.
+void RefreshGlobals(const Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int from);
+// Recomputes the globals on the parent path down to `node`, starting below `from` when `from` is one of its ancestors
+// (whose own global is current), else from the root.
+void RefreshPath(const Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int from, int node);
+// Sets bone `i`'s local translation / rotation so its model-space global lands on (pos, rot); its local scale is kept.
+// Refreshes the globals below it.
+void SetGlobal(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int i, const glm::vec3& pos,
+               const glm::quat& rot);
+// The shortest rotation taking unit `from` onto unit `to` (exact down to parallel, unlike glm::rotation).
+glm::quat RotationBetween(const glm::vec3& from, const glm::vec3& to);
+
+// Two-bone IK (shoulder-elbow-hand, hip-knee-foot). Bends `upper` and `lower` so `end` reaches `targetPos`, keeping the
+// bend plane the pose already has (the animated elbow is the pole). Out-of-reach targets are reached for along the
+// straightened chain. With `targetRot`, the end bone's model-space rotation is set too (else it keeps its model-space
+// rotation). `weight` blends from the input pose (0) to the solved one (1). `swivel` (radians) turns the solved limb about
+// the root->target line. Returns false when the chain is degenerate (zero-length bones) or invalid.
+bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int upper, int lower,
+                  int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel = 0.0f);
+
+// A goal never asked for more than `most` x `length` from `root` (a two-bone chain asked past its reach snaps straight
+// and its knee flips): up to `knee` x length it is left alone, past that it is drawn in along the root->target line,
+// easing (no corner) toward `most`.
+glm::vec3 ClampReach(const glm::vec3& root, const glm::vec3& target, float length, float knee = 0.98f, float most = 0.995f);
+
+// ---- twist bones ----
+// A limb segment's roll beyond its bind pose is measured about the segment's own axis (toward its child `end`, along
+// the bind offset) and spread over its twist bones (children of the segment), each by its share.
+struct TwistBone {
+    int Node = -1;
+    float Share = 0.0f; // 0 at the segment's root, 1 at its end
+};
+// The angle (radians, (-pi, pi]) of `q`'s twist about unit `axis` (swing-twist decomposition).
+float TwistAngle(const glm::quat& q, const glm::vec3& axis);
+// The roll (radians) about `segment`'s axis of `end` relative to `segment`, beyond the bind pose's: the forearm's share
+// of a hand's turn.
+float EndRoll(const Pose& pose, const Pose& bind, int segment, int end);
+// The roll (radians) of `segment` itself about its axis (toward `end`) relative to its parent, beyond the bind pose's:
+// the upper arm's turn in the shoulder.
+float SegmentRoll(const Pose& pose, const Pose& bind, int segment, int end);
+// Each twist bone at its bind local, turned about the segment's axis by `roll` x its share (`carry`: a forearm's twist
+// bones carry the hand's roll) or by `roll` x (1 - share) the other way (`!carry`: an upper arm's undo its own roll
+// toward the shoulder).
+void SpreadTwist(Pose& pose, const Pose& bind, int segment, int end, const std::vector<TwistBone>& twists, float roll, bool carry);
+// The twist bones of `segment` (children whose names contain "twist", not "twistCor"), each with its share along the
+// segment toward `end`, from the bind pose.
+std::vector<TwistBone> FindTwistBones(const Pose& bind, const std::vector<int>& parents, const std::vector<std::string>& names,
+                                      int segment, int end);
+
+// ---- limbs ----
+struct LimbChain {
+    int Upper = -1, Lower = -1, End = -1;
+    bool Valid() const { return Upper >= 0 && Lower >= 0 && End >= 0; }
+    static LimbChain Find(const Skeleton& skel, const char* upper, const char* lower, const char* end);
+};
+
+// Left-hand (any limb) IK to a model-space target transform: the hand's position and rotation go to `target` by
+// `weight` (0..1, the clip's IK curve times the caller's). The model matrices are refreshed.
+bool SolveLimbToTarget(const Skeleton& skel, Pose& pose, std::vector<glm::mat4>& globals, const LimbChain& limb,
+                       const glm::mat4& target, float weight);
+
+// ---- ground ----
+struct GroundHit {
+    float Height = 0.0f;           // world y of the ground
+    glm::vec3 Normal{0.0f, 1.0f, 0.0f};
+};
+// Where the ground is under a world (x, z), probed from `fromY` downward (and a little above it). Injected by the caller:
+// a plane, the terrain grid, a physics raycast.
+class GroundQuery {
+public:
+    virtual ~GroundQuery() = default;
+    virtual bool Probe(float x, float z, float fromY, GroundHit& out) const = 0;
+};
+// An infinite plane through `Point` with normal `Normal` (world).
+class PlaneGround : public GroundQuery {
+public:
+    glm::vec3 Point{0.0f}, Normal{0.0f, 1.0f, 0.0f};
+    bool Probe(float x, float z, float fromY, GroundHit& out) const override;
+};
+// A TerrainGrid placed in the world by `TerrainToWorld` (translation, yaw and uniform scale). Outside the grid: no hit.
+class TerrainGround : public GroundQuery {
+public:
+    const TerrainGrid* Grid = nullptr;
+    glm::mat4 TerrainToWorld{1.0f};
+    bool Probe(float x, float z, float fromY, GroundHit& out) const override;
+};
+
+// ---- foot / pelvis grounding ----
+struct LegChain {
+    int Thigh = -1, Calf = -1, Foot = -1;
+    bool Valid() const { return Thigh >= 0 && Calf >= 0 && Foot >= 0; }
+};
+
+struct FootGroundingSettings {
+    float MaxPelvisDrop = 0.4f;    // m the pelvis may go down to let the lower foot reach its ground
+    float MaxFootRaise = 0.45f;    // m a foot may be lifted above its animated height
+    float PelvisHalflife = 0.05f;  // s, the pelvis offset's smoothing toward its goal
+    float FootHalflife = 0.03f;    // s, each foot's ground height smoothing
+    float AlignMaxDegrees = 35.0f; // the most a foot tilts to the ground's normal
+    float AlignFadeHeight = 0.15f; // m a foot lifts over its rest height (the ankle's at bind) by which tilting has faded out
+    float LockReleaseTime = 0.15f; // s a released foot lock takes to catch up with the animation
+    float MaxLockDistance = 0.35f; // m a locked foot may fall behind the animated one before it lets go
+    float ProbeUp = 0.6f;          // m above the animated foot the ground probe starts
+    float SubStep = 1.0f / 60.0f;  // s, the fixed step the smoothing and lock release run at
+};
+
+struct FootGroundingInput {
+    // Each foot inside its clip's contact window this frame (AnimGraphInstance::FootContact): the lock holds only then.
+    bool Contact[2] = {false, false};
+    float Weight = 1.0f;       // the whole effect, 0..1
+    // Stride warp: the feet's offsets from the pelvis along the velocity are scaled by this (1 = none). The animation
+    // plays within +-10% of the motion's speed (play-rate matching); the rest is made up here.
+    float StrideScale = 1.0f;
+    glm::vec3 VelocityDirWorld{0.0f}; // horizontal; zero = no stride warp
+};
+
+// Per character: grounding state (pelvis offset, the feet's smoothed ground heights, foot locks).
+class FootGrounding {
+public:
+    FootGroundingSettings Settings;
+    LegChain Legs[2];   // 0 left, 1 right
+    int Pelvis = -1;
+
+    // Finds the UE5 mannequin names (pelvis, thigh_l / calf_l / foot_l, thigh_r / ...). False when one is missing.
+    bool Setup(const Skeleton& skel);
+    void Reset();
+    // Grounds the pose: `globals` must match `pose` on entry and still does on return. `modelToWorld` places the
+    // character (its model space's y = 0 is the ground the animation stands on: the capsule's base).
+    void Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat4>& globals, const glm::mat4& modelToWorld,
+               const GroundQuery* ground, const FootGroundingInput& in, float dt);
+
+    float PelvisOffset() const { return m_PelvisOffset; } // world m (<= 0)
+    glm::vec3 FootTarget(int foot) const { return m_Foot[foot].Target; } // world, last solve
+    bool Locked(int foot) const { return m_Foot[foot].Locked; }
+
+private:
+    struct FootState {
+        bool Have = false, Locked = false;
+        glm::vec3 Pin{0.0f};          // world position a locked foot is held at
+        glm::vec3 ReleaseOffset{0.0f}; // a released lock's remaining offset (world), eased out
+        float GroundY = 0.0f;          // smoothed ground height under the foot
+        glm::vec3 Normal{0.0f, 1.0f, 0.0f};
+        glm::vec3 Target{0.0f};
+    };
+    FootState m_Foot[2];
+    float m_RestHeight[2] = {0.0f, 0.0f}; // each ankle's height over the ground at bind (model space)
+    float m_PelvisOffset = 0.0f;
+    float m_Accum = 0.0f;
+    bool m_HavePelvis = false;
+};
+
+} // namespace IK
+} // namespace Anim
