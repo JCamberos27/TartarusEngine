@@ -838,8 +838,18 @@ private:
     SmokeContext smokeContext{world, assets, editor, editorCamera, sceneFramebuffer, clusterGrid, decalSystem, window,
                               playing, playMaximized, playUsesPlayer, player.Cam,
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
-                              [&]() { warmRenderResources(); }};
+                              [&]() { warmRenderResources(); }, &player,
+                              [this](const std::string& dir, const std::string& name) { return CaptureGameView(dir, name); },
+                              [this](bool on) { flashlight.On = on; }};
     SmokeHarness smoke{opt, smokeContext};
+    // The Game view's framebuffer as last rendered (it outlives the frame's present) to dir/name.png.
+    bool CaptureGameView(const std::string& dir, const std::string& name) {
+        Framebuffer& fb = gameView.GetFramebuffer();
+        if (!gameView.IsVisible() || !fb.IsValid() || fb.Width() <= 0 || fb.Height() <= 0) return false;
+        std::vector<unsigned char> px = FrameCapture::GrabTopDown(fb.Handle(), fb.Width(), fb.Height());
+        for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
+        return !FrameCapture::WritePngTo(dir, name, fb.Width(), fb.Height(), px).empty();
+    }
 
     // #89 — see the matching catch after the loop. (Loop body deliberately not re-indented.)
     bool wasFocused = true; // #132 - reimport-on-focus edge detector
