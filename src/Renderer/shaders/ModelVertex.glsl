@@ -72,5 +72,5 @@ void main() {
     vUV = aUV;
     vColor = aColor;
     vec4 viewPos = uView * world;
-    gl_Position = uProj * viewPos;
+    gl_Position = ViewModelClip(uProj * viewPos);
 }
