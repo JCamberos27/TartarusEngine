@@ -89,6 +89,11 @@ public:
     std::string ReloadAction() const;
     // Starts an action by id if the gun can (not mid draw / holster / reload); false if it can't or doesn't exist.
     bool TryStart(const std::string& id);
+    // A weapon switch: the holster now, whatever is playing (a reload stops where it is: the rounds it already loaded
+    // stay, the rest don't come). False when holstered or holstering already, or the gun has no holster.
+    bool HolsterForSwitch();
+    // The gun put away at once (a weapon that isn't in hand: the next draw brings it out).
+    void SetHolstered() { m_Timeline.Stop(); m_Holstered = true; m_ReloadCancel = m_FireQueued = false; }
 
 private:
     void Begin(const WeaponAction& a);

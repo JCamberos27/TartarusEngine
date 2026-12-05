@@ -8,6 +8,7 @@
 #include "../Game/Weapons/WeaponActionTimeline.h"
 #include "../Game/Weapons/WeaponClip.h"
 #include "../Game/Weapons/WeaponDefinition.h"
+#include "../Game/Weapons/WeaponLoadout.h"
 #include "../Game/Weapons/WeaponTimeWarp.h"
 
 #include <json.hpp>
@@ -837,6 +838,84 @@ void TestControllerFuzz() {
         CHECK(t1 == t2);
     }
 }
+// Switching guns: the one in hand goes away (cutting a reload where it is), then the other comes out; each keeps its
+// rounds; asking again mid-switch changes where it goes.
+void TestWeaponLoadout() {
+    const float step = 1.0f / 64.0f;
+    WeaponDefinition a = MakeShotgun(true, true), b = MakeShotgun(false, false);
+    b.Id = "test_shotgun_b";
+    WeaponController guns[2];
+    guns[0].Reset(a, false);
+    guns[1].Reset(b, false);
+    guns[1].SetHolstered();
+    WeaponLoadout l;
+    l.Reset(2, 0);
+    // Runs the switch the way Play does: Step, act on it, then the gun in hand's Update. The steps it took.
+    auto run = [&](int maxSteps, const WeaponInput& in = {}) {
+        int n = 0;
+        for (; n < maxSteps; ++n) {
+            switch (l.Step(guns[l.Active()])) {
+                case WeaponLoadout::Do::Holster: CHECK(guns[l.Active()].HolsterForSwitch()); break;
+                case WeaponLoadout::Do::Swap:
+                    if (!guns[l.Active()].Holstered()) guns[l.Active()].SetHolstered();
+                    CHECK(guns[l.Active()].TryStart("draw"));
+                    break;
+                case WeaponLoadout::Do::Nothing: break;
+            }
+            guns[l.Active()].Update(step, in);
+            if (!l.Switching() && !guns[l.Active()].Timeline().Playing()) break;
+        }
+        return n;
+    };
+    CHECK(l.Active() == 0 && !l.Switching());
+    l.Select(0); // the one in hand: nothing
+    CHECK(!l.Switching());
+    l.Select(5); // no such slot
+    CHECK(!l.Switching());
+
+    // Mid-reload switch: the reload stops where it is (one shell in), the other gun comes out drawn.
+    guns[0].SetAmmo({1, true});
+    WeaponInput r;
+    r.ReloadPressed = true;
+    guns[0].Update(0.0f, r);
+    for (int i = 0; i < 60; ++i) guns[0].Update(step, {}); // past the start, into the first loop
+    for (int i = 0; i < 40; ++i) guns[0].Update(step, {}); // past the first shell's round_in (0.5 s into the loop)
+    const WeaponAmmo cut = guns[0].Ammo();
+    CHECK(cut.Magazine == 2 && guns[0].Timeline().Is("reload_loop"));
+    l.Select(1);
+    CHECK(l.Switching() && l.Pending() == 1);
+    run(400);
+    CHECK(l.Active() == 1 && !l.Switching() && !guns[1].Holstered() && !guns[1].Timeline().Playing());
+    CHECK(guns[0].Holstered() && guns[0].Ammo().Magazine == cut.Magazine && guns[0].Ammo().Chambered == cut.Chambered);
+    CHECK(guns[1].Ammo().Total() == 5);
+
+    // Changing your mind mid-switch: the gun being put away comes straight back out once it's away.
+    l.Select(0);
+    run(5);
+    CHECK(guns[1].Timeline().Is("holster"));
+    l.Select(1);
+    CHECK(l.Pending() == 1);
+    run(400);
+    CHECK(l.Active() == 1 && !guns[1].Holstered());
+
+    // Cycling wraps and follows a switch already going.
+    l.Cycle(+1);
+    CHECK(l.Pending() == 0);
+    l.Cycle(+1);
+    CHECK(l.Pending() == 1);
+    l.Cycle(-1);
+    CHECK(l.Pending() == 0);
+    run(400);
+    CHECK(l.Active() == 0 && !guns[0].Holstered() && guns[0].Ammo().Magazine == cut.Magazine);
+    // A gun holstered by the player's own Holster key: the switch skips straight to the swap.
+    WeaponInput h;
+    h.HolsterPressed = true;
+    guns[0].Update(0.0f, h);
+    for (int i = 0; i < 100; ++i) guns[0].Update(step, {});
+    CHECK(guns[0].Holstered());
+    l.Select(1);
+    CHECK(l.Step(guns[0]) == WeaponLoadout::Do::Swap && l.Active() == 1);
+}
 } // namespace
 
 void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
@@ -852,4 +931,5 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: shotgun pump and per-round reload", TestShotgunGameplay});
     tests.push_back({"weapons: the 870 file, its clip events and its reload", TestR870});
     tests.push_back({"weapons: the controller under random abuse", TestControllerFuzz});
+    tests.push_back({"weapons: switching guns", TestWeaponLoadout});
 }

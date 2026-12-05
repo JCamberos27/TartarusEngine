@@ -74,6 +74,15 @@ bool WeaponController::TryStart(const std::string& id) {
     return true;
 }
 
+bool WeaponController::HolsterForSwitch() {
+    if (!m_Def || m_Holstered || m_Timeline.Is("holster")) return false;
+    const WeaponAction* a = m_Def->FindAction("holster");
+    if (!a) return false;
+    m_ReloadCancel = m_FireQueued = false;
+    Begin(*a);
+    return true;
+}
+
 void WeaponController::Begin(const WeaponAction& a) {
     m_Timeline.Start(a);
     if (a.Id == "draw") m_Holstered = false;
