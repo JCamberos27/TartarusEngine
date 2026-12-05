@@ -242651,6 +242651,1351 @@
    "strideLength": 0.0,
    "turnDeg": 1.0,
    "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.017
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.017
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandAim_Static_N_Pose.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 2,
+   "gait": "Static",
+   "id": "W870_StandAim_Static_N_Pose",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Pose",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.0167,
+     1.0
+    ]
+   ],
+   "length": 0.0167,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Aim.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandAim",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.767
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.767
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Draw.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 47,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Draw",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Draw",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7667,
+     1.0
+    ]
+   ],
+   "length": 0.7667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Draw.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.7
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.7
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Fire.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 43,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Fire",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Fire",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7,
+     1.0
+    ]
+   ],
+   "length": 0.7,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Fire.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.467
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.467
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Holster.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 29,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Holster",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Holster",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.4667,
+     0.0
+    ]
+   ],
+   "length": 0.4667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Holster.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      1.967
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      1.967
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Idle_N_Loop.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 119,
+   "gait": "Idle",
+   "id": "W870_StandShotgun_Idle_N_Loop",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Loop",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     1.9667,
+     1.0
+    ]
+   ],
+   "length": 1.9667,
+   "loop": true,
+   "loopClosingFrameAdded": false,
+   "loopSeamBeforeCloseCm": 0.0,
+   "loopSeamBone": "",
+   "loopSeamCm": 0.0,
+   "loopSeamGapCm": 0.0,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Idle.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.3
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.3
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_IdleToSprint.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 19,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_IdleToSprint",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "IdleToSprint",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.3,
+     1.0
+    ]
+   ],
+   "length": 0.3,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_IdleToSprint.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      5.0
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      5.0
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Inspect.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 301,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Inspect",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Inspect",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     5.0,
+     1.0
+    ]
+   ],
+   "length": 5.0,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Inspect.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      2.4
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      2.4
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_MagCheck.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 145,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_MagCheck",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "MagCheck",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     2.4,
+     1.0
+    ]
+   ],
+   "length": 2.4,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Mag_Check.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      1.117
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      1.117
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Melee.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 68,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Melee",
+   "ikHandGun": {
+    "driftDeg": 48.52,
+    "driftMm": 44.6,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 48.52,
+    "sourceDriftMm": 44.6
+   },
+   "inPlace": true,
+   "kind": "Melee",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     1.1167,
+     1.0
+    ]
+   ],
+   "length": 1.1167,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Melee.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.733
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.733
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Pump.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 45,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Pump",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Pump",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7333,
+     1.0
+    ]
+   ],
+   "length": 0.7333,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Pump.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.633
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.633
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_Regrip.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 39,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_Regrip",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Regrip",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.6333,
+     1.0
+    ]
+   ],
+   "length": 0.6333,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Regrip.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.833
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.833
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_ReloadEnd.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 51,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_ReloadEnd",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "ReloadEnd",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.8333,
+     0.0
+    ]
+   ],
+   "length": 0.8333,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Reload_End.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      1.167
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      1.167
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_ReloadLoop.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 71,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_ReloadLoop",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "ReloadLoop",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.1667,
+     0.0
+    ]
+   ],
+   "length": 1.1667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Reload_Loop.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      1.633
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      1.633
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_ReloadLoopEnd.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 99,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_ReloadLoopEnd",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "ReloadLoopEnd",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.6333,
+     0.0
+    ]
+   ],
+   "length": 1.6333,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Reload_Loop_End.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.5
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.5
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_ReloadStart.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 31,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_ReloadStart",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "ReloadStart",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.5,
+     0.0
+    ]
+   ],
+   "length": 0.5,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Reload_Start.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      2.667
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      2.667
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_ReloadStartEmpty.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 161,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_ReloadStartEmpty",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "ReloadStartEmpty",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     2.6667,
+     0.0
+    ]
+   ],
+   "length": 2.6667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Reload_Start_Empty.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.733
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.733
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Sprint_N_Loop.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 45,
+   "gait": "Sprint",
+   "id": "W870_StandShotgun_Sprint_N_Loop",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Loop",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7333,
+     1.0
+    ]
+   ],
+   "length": 0.7333,
+   "loop": true,
+   "loopClosingFrameAdded": false,
+   "loopSeamBeforeCloseCm": 0.06,
+   "loopSeamBone": "",
+   "loopSeamCm": 0.0,
+   "loopSeamGapCm": 0.0,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Sprint.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.567
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.567
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_SprintToIdle.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 35,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_SprintToIdle",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "SprintToIdle",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.5667,
+     1.0
+    ]
+   ],
+   "length": 0.5667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_SprintToIdle.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.733
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.733
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Walk_N_Loop.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 45,
+   "gait": "Walk",
+   "id": "W870_StandShotgun_Walk_N_Loop",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Loop",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7333,
+     1.0
+    ]
+   ],
+   "length": 0.7333,
+   "loop": true,
+   "loopClosingFrameAdded": false,
+   "loopSeamBeforeCloseCm": 0.01,
+   "loopSeamBone": "",
+   "loopSeamCm": 0.0,
+   "loopSeamGapCm": 0.0,
+   "pack": "W870",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Walk.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
   }
  ],
  "config": "animations/bake/library.bake.json",
@@ -242767,6 +244112,15 @@
    "family": "ue5",
    "name": "MCC",
    "title": "MoCap Central Core Motion",
+   "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
+  },
+  {
+   "baked": 19,
+   "boneMap": "animations/bake/bonemap_ue5.json",
+   "failed": 0,
+   "family": "ue5",
+   "name": "W870",
+   "title": "Remington 870 weapon set (third person)",
    "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
   }
  ],
