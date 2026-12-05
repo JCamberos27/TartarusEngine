@@ -52,8 +52,10 @@ public:
     bool DebugOpen = false;
     void DrawDebugPanel();
 
-    // First person: how far (m) the body stands behind the eye, so looking down shows the legs.
+    // First person: how far (m) the body stands behind the eye, so looking down shows the legs (not the inside of the
+    // waist); and how much more by the time the view looks (nearly) straight down.
     float FirstPersonSetBack = 0.2f;
+    float FirstPersonLookDownSetBack = 0.2f;
 
     // Footsteps: every footstep event the graph fires, with the foot (0 left, 1 right) and where it is in the world.
     std::function<void(int foot, const glm::vec3& world)> OnFootstep;
@@ -108,8 +110,8 @@ private:
     std::vector<TravelCheck> m_Travel;
     bool m_HidingUpper = false;
     float m_AirTime = 0.0f;
-    bool m_Jumping = false;
-    float m_SetBack = 0.0f; // m, eased toward FirstPersonSetBack in first person // from a jump's take-off until the feet are down
+    bool m_Jumping = false; // from a jump's take-off until the feet are down
+    float m_SetBack = 0.0f; // m the body stands behind the eye now (eased; 0 in third person)
     struct PendingStep {
         int Foot = 0;
     };

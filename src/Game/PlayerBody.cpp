@@ -205,9 +205,12 @@ void PlayerBody::Update(World& world, Player& player, float dt) {
     m_LastParams = a;
 
     // First person the body stands a little behind the eye, so looking down shows the legs ahead rather than the hips
-    // under the camera; eased so the crossover doesn't jump it.
+    // under the camera - further the steeper the look down; eased so the crossover doesn't jump it.
     {
-        const float goal = player.HideThirdPersonHeadFromCamera() ? FirstPersonSetBack : 0.0f;
+        const float down = std::clamp((-player.Cam.Pitch - 50.0f) / 35.0f, 0.0f, 1.0f); // 50 to 85 degrees down
+        const float goal = player.HideThirdPersonHeadFromCamera()
+                               ? FirstPersonSetBack + FirstPersonLookDownSetBack * down * down * (3.0f - 2.0f * down)
+                               : 0.0f;
         m_SetBack = goal + (m_SetBack - goal) * std::exp(-dt / 0.08f);
     }
     const float facing = glm::radians(player.FacingYaw);
