@@ -862,7 +862,12 @@ void TestQuantumHelperRules() {
     const std::string rules = ProjectPaths::Resolve("assets/Characters/Quantum/Rig/Quantum_Body.helpers.json");
     HelperBoneSolver h;
     std::string err;
-    CHECK(h.LoadFile(rules, &err)); // the rules file is in the repo
+    // The rules file is in the repo but not in the packaged engine, which ships no character assets.
+    if (!std::filesystem::exists(std::filesystem::u8path(rules))) {
+        UnitTestSupport::Skip("the Quantum helper rules are not in this project (packaged build)");
+        return;
+    }
+    CHECK(h.LoadFile(rules, &err));
     if (!std::filesystem::exists(std::filesystem::u8path(fbx))) {
         UnitTestSupport::Skip("the Quantum character is not in this checkout");
         return;
