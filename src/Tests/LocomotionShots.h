@@ -71,5 +71,6 @@ private:
     bool m_WasAirborne = false;
     int m_SinceLanding = -1;
     bool m_LandingShot = false;
-    std::vector<std::string> m_Log; // per video frame: state, clip, speed, slide (frames.csv)
+    std::vector<std::string> m_Log;    // per video frame: state, clip, speed, slide (video/frames.csv)
+    std::vector<std::string> m_AllLog; // per 60 Hz step, every segment: slide at the weight-bearing point, ankle, ball (frames_all.csv)
 };

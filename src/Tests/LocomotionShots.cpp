@@ -52,6 +52,7 @@ void LocomotionShots::Reset() {
     m_HaveHome = false;
     m_Fill = entt::null;
     m_Log.clear();
+    m_AllLog.clear();
 }
 
 void LocomotionShots::PlaceFill(World& world, const Player& p) {
@@ -101,6 +102,10 @@ void LocomotionShots::Build() {
             p.View.SetShoulder(1.0f);
             WideBoom(p, 3.4f, -10.0f);
             FindRunway(p);
+            if (b)
+                for (const PlayerBody::TravelCheck& t : b->TravelChecks())
+                    std::printf("[LocoShots] travel %s: placed at %.0f, its feet say %.0f (%.2f m/s)%s\n", t.Clip.c_str(), t.Labelled,
+                                t.Measured, t.Speed, t.Ok ? "" : "  MISMATCH");
             p.View.Snap();
             if (b) b->ResetMeters();
         }
@@ -114,7 +119,7 @@ void LocomotionShots::Build() {
     seg("crouch walk", 200, true, [=](Player& p, PlayerBody*, int f) { Input(p, f < 40 ? none : right, false, false, true); },
         {{30, "tp_crouch"}, {170, "tp_crouch_walk"}});
     seg("stand", 60, true, [=](Player& p, PlayerBody*, int) { Input(p, none); });
-    seg("jump", 150, true, [=](Player& p, PlayerBody*, int f) { Input(p, left, false, false, false, f == 70); }, {{84, "tp_jump_air"}});
+    seg("jump", 150, true, [=](Player& p, PlayerBody*, int f) { Input(p, left, false, false, false, f == 70); }, {{92, "tp_jump_air"}});
     seg("settle", 60, true, [=](Player& p, PlayerBody*, int) { Input(p, none); });
     // Stills.
     seg("turn in place", 150, false, [=](Player& p, PlayerBody*, int f) {
@@ -133,7 +138,9 @@ void LocomotionShots::Build() {
                 Log::Error("[LocoShots] no slope near the spawn");
                 ++m_Failures;
             }
-            WideBoom(p, 1.8f, -32.0f);
+            // Close, looking down from the side, the view's pivot at the hips (not the head) so the feet are in frame.
+            WideBoom(p, 2.0f, -28.0f);
+            p.View.Config.ShoulderHeight = p.View.Config.AimShoulderHeight = -0.85f;
             p.View.Snap();
             if (b) b->ResetMeters();
         }
@@ -148,8 +155,10 @@ void LocomotionShots::Build() {
             GoHome(p);
             p.View.SetThirdPerson(false);
             p.View.Snap();
-            p.Cam.Pitch = -62.0f;
+            p.Cam.Pitch = -80.0f; // looking down at the feet
+            ShortGrass(true);     // the legs are the subject (put back after)
         }
+        if (f == 149) ShortGrass(false);
         Input(p, f < 70 ? none : glm::vec2(0.0f, 1.0f), true);
     }, {{60, "fp_legs"}, {130, "fp_legs_walk"}});
 }
@@ -328,6 +337,16 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
         m_Log.push_back(line);
         ++m_VideoFrames;
     }
+    {
+        char line[512];
+        std::snprintf(line, sizeof(line), "%d,%s,%d,%s,%s,%.2f,%.1f,%d,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", m_TotalFrames, s.Name.c_str(), m_Frame,
+                      body ? body->StateName().c_str() : "-", body ? body->LeadClipName().c_str() : "-",
+                      std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, (int)p.Grounded, p.Feet.y,
+                      body ? body->LastSlide(0) : -1.0f, body ? body->LastSlide(1) : -1.0f,
+                      body ? body->LastAnkleSlide(0) : -1.0f, body ? body->LastAnkleSlide(1) : -1.0f,
+                      body ? body->LastBallSlide(0) : -1.0f, body ? body->LastBallSlide(1) : -1.0f);
+        m_AllLog.push_back(line);
+    }
     ++m_TotalFrames;
     for (const Shot& shot : s.Shots)
         if (shot.Frame == m_Frame) Still(p, body, capture, shot.Name);
@@ -359,6 +378,9 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
             std::ofstream csv(std::filesystem::u8path(m_Dir + "/video/frames.csv"));
             csv << "frame,t,segment,state,clip,speed,facing,grounded,footsteps,vy,feetY,slideL,slideR,firstPerson\n";
             for (const std::string& l : m_Log) csv << l << "\n";
+            std::ofstream all(std::filesystem::u8path(m_Dir + "/frames_all.csv"));
+            all << "step,segment,frame,state,clip,speed,facing,grounded,feetY,slideL,slideR,ankleL,ankleR,ballL,ballR\n";
+            for (const std::string& l : m_AllLog) all << l << "\n";
             std::cout << "[LocoShots] done: " << m_VideoFrames << " video frames" << std::endl;
         }
     }
