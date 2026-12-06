@@ -235,6 +235,10 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     player.Gaits = &gaits;
     player.HoldAim = drawn && HandGun().ReadyHold();
     Anim::AnimParams a = Anim::FromPlayerAnimParams(pa);
+    // Stopped: the way it last moved, not straight ahead (stopped dead by a post mid-diagonal, the blend snapped to the
+    // forward loop in one frame).
+    if (pa.Speed > 0.05f) m_LastDirection = a.Direction;
+    else a.Direction = m_LastDirection;
     a.Grounded = !m_Jumping && (player.Grounded || m_AirTime < 0.12f);
     a.Stance = m_AimStance ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
     a.WishSpeed = player.WishSpeed;
@@ -282,6 +286,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.ActionLayerWeight = m_ActionLayer >= 0 ? ch.Graph.LayerWeight(m_ActionLayer) : 0.0f;
         w.BodyToWorld = toWorld;
         w.AimPoint = weapon->AimPoint;
+        w.AimFrom = weapon->AimFrom;
+        w.HaveAimFrom = true;
         HandGun().Drive(w, in.Params, in);
     }
     m_LastParams = in.Params;

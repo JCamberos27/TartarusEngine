@@ -13,6 +13,8 @@
 #include <iostream>
 
 void WeaponSoak::Reset() {
+    if (m_Digest) std::fclose(m_Digest);
+    m_Digest = nullptr;
     auto select = std::move(SelectWeapon);
     *this = WeaponSoak(m_Dir);
     SelectWeapon = std::move(select);
@@ -25,6 +27,11 @@ void WeaponSoak::Reset() {
         m_FilmFirst = std::atoi(range.substr(0, dash).c_str());
         m_FilmLast = std::atoi(range.substr(dash + 1).c_str());
     }
+#if defined(_MSC_VER)
+    if (Enabled() && fopen_s(&m_Digest, (m_Dir + "/digest.txt").c_str(), "w") != 0) m_Digest = nullptr;
+#else
+    if (Enabled()) m_Digest = std::fopen((m_Dir + "/digest.txt").c_str(), "w");
+#endif
 }
 
 unsigned WeaponSoak::Rand() {
@@ -124,7 +131,18 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
     if (!Enabled() || Done()) return;
     const int frame = m_Frame++;
     if (w && w->Spawned()) m_Shots += w->Controller().ShotsThisStep();
+    if (m_Digest) {
+        const WeaponActionTimeline* tl = w && w->Spawned() ? &w->Controller().Timeline() : nullptr;
+        glm::vec3 gun(0.0f);
+        if (body && body->Active() && body->Gun().Spawned()) gun = glm::vec3(glm::inverse(body->ModelToWorld()) * body->Gun().GunWorld()[3]);
+        std::fprintf(m_Digest, "%d feet %.5f %.5f %.5f v %.5f %.5f %.5f cam %.4f %.4f face %.4f fp %d action %s %.4f gun %.5f %.5f %.5f seed %u\n",
+                     frame, p.Feet.x, p.Feet.y, p.Feet.z, p.Velocity.x, p.Velocity.y, p.Velocity.z, p.Cam.Yaw, p.Cam.Pitch, p.FacingYaw,
+                     (int)p.ShowFirstPersonRig(), tl && tl->Playing() ? tl->Action()->Id.c_str() : "-", tl ? tl->Time() : 0.0f, gun.x, gun.y,
+                     gun.z, m_Seed);
+    }
     if (Done()) {
+        if (m_Digest) std::fclose(m_Digest);
+        m_Digest = nullptr;
         p.ScriptedMove = false;
         p.ScriptAim = p.ScriptWalk = p.ScriptCrouch = false;
         char line[400];
@@ -205,9 +223,10 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
                                   hr.z, hl.x, hl.y, hl.z, ch->AimCorrectionDegrees(), ch->Feet.PelvisOffset(), body->LeadClipName().c_str(),
                                   ch->Graph.LeadClipTime(0), body->LastParams().Direction);
                     const Anim::AnimParams& lp = body->LastParams();
-                    char pa[160];
-                    std::snprintf(pa, sizeof(pa), " aimYaw %.1f aimPitch %.1f stance %d action %d at %.3f fire %d", lp.AimYaw, lp.AimPitch,
-                                  (int)lp.Stance, (int)lp.Action, lp.ActionTime, (int)lp.Fire);
+                    const glm::vec3 ap = glm::vec3(glm::inverse(body->ModelToWorld()) * glm::vec4(w->AimPoint(), 1.0f));
+                    char pa[240];
+                    std::snprintf(pa, sizeof(pa), " aimYaw %.1f aimPitch %.1f aimPt body (%.2f %.2f %.2f) stance %d action %d at %.3f fire %d", lp.AimYaw,
+                                  lp.AimPitch, ap.x, ap.y, ap.z, (int)lp.Stance, (int)lp.Action, lp.ActionTime, (int)lp.Fire);
                     states += pa;
                     states += st;
                 }

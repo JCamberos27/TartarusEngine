@@ -65,6 +65,7 @@ public:
     struct WeaponFrame {
         const WeaponController* Controller = nullptr;
         glm::vec3 AimPoint{0.0f};
+        glm::vec3 AimFrom{0.0f}; // the crosshair ray's start
     };
     void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
@@ -149,6 +150,7 @@ private:
     float m_AirTime = 0.0f;
     bool m_Jumping = false; // from a jump's take-off until the feet are down
     float m_SetBack = 0.0f; // m the body stands behind the eye now (eased; 0 in third person)
+    float m_LastDirection = 0.0f; // the move direction while it moved (held through a stop)
     struct PendingStep {
         int Foot = 0;
     };

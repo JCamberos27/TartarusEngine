@@ -354,13 +354,15 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
 
     // The aim: from the muzzle (where it was last frame; the aim pose's before then) to the aim point, body frame.
     // Last frame's muzzle only where the point is far enough that the aim pose's own swing of the muzzle can't swing the
-    // aim back: near (the crosshair on a tree at the shoulder), from the stance's fixed muzzle. The two fed each other:
-    // backing into a tree, the aim flipped +-80 degrees every frame and the gun with it.
+    // aim back: near (the crosshair on a tree at the shoulder), along the crosshair's own ray, which no pose moves. The
+    // two fed each other: backing into a tree, the aim flipped +-80 degrees every frame and the gun with it. (Not from
+    // the stance's fixed muzzle: a post a hand in front of the eye is behind the muzzle, and the aim turned round.)
     m_AimPoint = in.AimPoint;
     m_Aiming = in.Aiming;
     {
         const glm::vec3 target = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(in.AimPoint, 1.0f));
-        const glm::vec3 fixed(m_AimMuzzle[in.Crouched ? 1 : 0][3]);
+        const glm::vec3 fixed = in.HaveAimFrom ? glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(in.AimFrom, 1.0f))
+                                               : glm::vec3(m_AimMuzzle[in.Crouched ? 1 : 0][3]);
         const float live =
             m_Placed && m_Aiming ? Smooth01((glm::length(target - fixed) - kAimNearMetres) / kAimNearMetres) : 0.0f;
         const glm::vec3 muzzle = glm::mix(fixed, glm::vec3(m_MuzzleInBody[3]), live);
@@ -462,7 +464,15 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.AimCorrect = m_AimCorrectWeight > 0.0f;
     f.AimBone = m_IkHandGun;
     f.AimMuzzleOffset = m_MuzzleOnBone;
-    f.AimTarget = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(in.AimPoint, 1.0f));
+    // Its target no nearer the eye than kAimCorrectMinMetres along the crosshair's ray: a point a hand from the muzzle
+    // has no line, and the capped turn flipped side to side as the gun swayed past it.
+    glm::vec3 correctAt = in.AimPoint;
+    if (in.HaveAimFrom) {
+        const glm::vec3 ray = in.AimPoint - in.AimFrom;
+        const float len = glm::length(ray);
+        if (len > 1e-4f && len < kAimCorrectMinMetres) correctAt = in.AimFrom + ray * (kAimCorrectMinMetres / len);
+    }
+    f.AimTarget = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(correctAt, 1.0f));
     f.AimWeight = Smooth01(m_AimCorrectWeight) * Smooth01(m_HandBlend);
     f.AimHold = hold;
 }

@@ -530,6 +530,7 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     const glm::vec3 look = -glm::normalize(glm::vec3(f.CameraWorld[2]));
     const glm::vec3 eye = glm::vec3(f.CameraWorld[3]) +
                           look * std::max(0.0f, glm::dot(glm::vec3(f.EyeWorld[3]) - glm::vec3(f.CameraWorld[3]), look));
+    m_AimFrom = eye;
     m_AimPoint = eye + look * range;
     QueryFilter filter;
     filter.HitTriggers = 0;

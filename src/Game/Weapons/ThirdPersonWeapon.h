@@ -62,7 +62,8 @@ public:
     static constexpr float kInsertSeconds = 0.3f; // the left hand on the magazine's insert path before mag_in
     static constexpr float kSwapSeconds = 0.15f;
     static constexpr float kAimCorrectSeconds = 0.25f; // the aim correction eased in / out
-    static constexpr float kAimNearMetres = 1.5f;     // aim point nearer: the aim from the stance's fixed muzzle (then the live one by 2x)
+    static constexpr float kAimCorrectMinMetres = 3.0f; // the aim correction's target, pushed out along the crosshair's ray
+    static constexpr float kAimNearMetres = 1.5f;     // aim point nearer: the aim along the crosshair's ray (then from the live muzzle by 2x)
 
     // ---- measuring the clips (Spawn, the unit tests) ----
     // `bone`'s path through `clip` at `rate`, in the frame of frameBone x frameOffset (the gun: ik_hand_gun x attach).
@@ -92,6 +93,8 @@ public:
         float ActionLayerWeight = 0.0f; // the graph's action layer as it was last frame
         glm::mat4 BodyToWorld{1.0f};
         glm::vec3 AimPoint{0.0f};       // what the crosshair is on (world)
+        glm::vec3 AimFrom{0.0f};        // where the crosshair's ray starts (world), if HaveAimFrom
+        bool HaveAimFrom = false;
     };
     // Before the body's pose: the graph's weapon parameters (weapon class, action, action time, fire, fire time,
     // aimYaw / aimPitch) and the hands' IK.

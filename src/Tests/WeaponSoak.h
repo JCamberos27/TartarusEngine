@@ -13,6 +13,7 @@
 // doing, and the first few are captured as PNGs. A non-finite muzzle is an error. The summary line counts what ran.
 #include <glm/glm.hpp>
 
+#include <cstdio>
 #include <functional>
 #include <string>
 
@@ -66,4 +67,5 @@ private:
     float m_BodyY = 0.0f;
     bool m_HaveBodyY = false;
     const FirstPersonWeapon* m_LastGun = nullptr; // the gun in hand last frame (a switch changes it)
+    std::FILE* m_Digest = nullptr; // <dir>/digest.txt: one line of state per frame, to diff two runs of one seed
 };
