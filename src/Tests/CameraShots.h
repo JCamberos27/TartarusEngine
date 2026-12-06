@@ -12,7 +12,8 @@ class Player;
 // tree behind the player (found by casting round the spawn). Then the player's gun (Game/Weapons), held on chosen
 // frames of its timeline: first-person idle, mid tac reload (the magazine out), mid empty reload, sights up, a
 // third-person shot (the first-person rig hidden, the shot's debug line from the muzzle), and first person facing a wall
-// from 0.35 m (the gun reaches into it and still draws whole). The weapon shots are skipped,
+// from 0.35 m (the gun reaches into it and still draws whole), and first person walking and jogging forward (the arms
+// on their walk and sprint clips). The weapon shots are skipped,
 // not failed, when the weapon's assets are not on disk. Each pose is held a few frames before its capture.
 class CameraShots {
 public:
@@ -32,7 +33,7 @@ public:
     void AfterFrame(Player& player, FirstPersonWeapon* weapon, const Capture& capture);
 
 private:
-    static constexpr int kSteps = 12;
+    static constexpr int kSteps = 15;
     static constexpr int kFirstWeaponStep = 6;
     bool PlaceAgainstWall(Player& player);
     // Turns the player to the nearest wall round the eye and stands `distance` m short of it. False: none within 4 m.

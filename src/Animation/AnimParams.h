@@ -11,6 +11,19 @@ namespace Anim {
 
 enum class AnimStance : std::uint8_t { Relaxed = 0, Aim = 1 };
 enum class AnimPosture : std::uint8_t { Stand = 0, Crouch = 1 };
+// The weapon action the upper body shows (its clip played at ActionTime: the action timeline's time warped onto the
+// clip), and the fire layer's clip (FireTime into it). Pump and the per-round reload's parts are the shotgun's (its
+// actions by their weapon-file ids).
+enum class AnimAction : std::uint8_t {
+    None = 0, Reload = 1, Draw = 2, Holster = 3, Inspect = 4,
+    Pump = 5, ReloadStart = 6, ReloadStartEmpty = 7, ReloadLoop = 8, ReloadLoopEnd = 9, ReloadEnd = 10,
+};
+// The action's name in a graph's conditions (and the weapon file's action id for the shotgun's): "none", "reload", ...
+const char* AnimActionName(AnimAction a);
+// The action a weapon action shows on the body: draw, holster, inspect, pump and the per-round parts by id; any other
+// (the magazine reloads) is a reload.
+AnimAction AnimActionForWeaponAction(const std::string& id);
+enum class AnimFire : std::uint8_t { None = 0, Single = 1, Auto = 2 };
 
 // One-shot events: set for the frame they happen on, cleared by the driver (or AnimParams::ClearEvents) after Update.
 enum AnimEventFlag : std::uint32_t {
@@ -42,6 +55,11 @@ struct AnimParams {
     float WishGait = 0.0f;      // WishSpeed as a gait coordinate
     float FacingError = 0.0f;   // degrees the body has still to turn to face where it should (+ right)
     bool Strafe = false;        // the facing is held (first person, aiming): the body moves in any direction without turning
+    // Weapon presentation, driven from the weapon's own clock (a state with "time" plays its clip at these, not dt).
+    AnimAction Action = AnimAction::None;
+    float ActionTime = 0.0f;    // s into the action's third-person clip
+    AnimFire Fire = AnimFire::None;
+    float FireTime = 0.0f;      // s into the fire clip
 
     void Raise(AnimEventFlag e) { Events |= (std::uint32_t)e; }
     bool Has(AnimEventFlag e) const { return (Events & (std::uint32_t)e) != 0; }
@@ -56,6 +74,7 @@ AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponC
 enum class AnimParamId : std::uint8_t {
     Speed, Direction, Stance, Posture, AimYaw, AimPitch, FacingYaw, HitDirection, WeaponClass, Grounded,
     WishSpeed, WishDirection, GaitSpeed, WishGait, FacingError, Strafe,
+    Action, ActionTime, Fire, FireTime,
     TransitionClip, // 1 while the layer plays a transition clip (the graph's own): guards a state's transition to itself
     StateTime,      // seconds in the layer's current state (the graph's own)
     NormalizedTime, // the current state's leading clip, 0..1 of its length (a loop's cycles counted: 1.5 = halfway through the 2nd)
@@ -63,7 +82,8 @@ enum class AnimParamId : std::uint8_t {
 };
 bool ParseAnimParam(const std::string& name, AnimParamId& out);
 bool ParseAnimEvent(const std::string& name, std::uint32_t& flag);
-// Stance / posture names ("relaxed", "aim", "stand", "crouch") as the numbers a condition compares against.
+// Stance / posture / action / fire names ("relaxed", "aim", "stand", "crouch", "reload", "auto") as the numbers a
+// condition compares against.
 bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out);
 // A parameter's value (TransitionClip / StateTime / NormalizedTime: 0, the graph supplies them).
 float AnimParamValue(const AnimParams& p, AnimParamId id);

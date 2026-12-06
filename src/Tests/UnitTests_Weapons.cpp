@@ -4,9 +4,11 @@
 
 #include "../Core/Paths.h"
 #include "../Game/Weapons/ClipEventExtraction.h"
+#include "../Game/Weapons/FirstPersonWeapon.h"
 #include "../Game/Weapons/WeaponActionTimeline.h"
 #include "../Game/Weapons/WeaponClip.h"
 #include "../Game/Weapons/WeaponDefinition.h"
+#include "../Game/Weapons/WeaponLoadout.h"
 #include "../Game/Weapons/WeaponTimeWarp.h"
 
 #include <json.hpp>
@@ -67,12 +69,19 @@ void TestAkFile() {
     CHECK(d.Fire.Modes.size() == 2 && d.Fire.Modes[0] == WeaponFireMode::Auto);
     CHECK(d.Fire.Magazine == 30 && d.Fire.Chamber);
     CHECK(Near(d.FirstPerson.RecoilKickDegrees, 0.0f)); // the clips play as authored
+    // The arms while moving: walk, and the sprint's in / loop / out.
+    CHECK(!d.FirstPerson.Move.WalkClip.empty() && !d.FirstPerson.Move.SprintClip.empty());
+    CHECK(!d.FirstPerson.Move.SprintInClip.empty() && !d.FirstPerson.Move.SprintOutClip.empty());
+    CHECK(d.FirstPerson.Move.BlendTime > 0.0f);
     for (const char* id : {"fire", "tac_reload", "empty_reload", "draw", "holster", "inspect"}) {
         const WeaponAction* a = d.FindAction(id);
         CHECK(a != nullptr);
         if (!a) continue;
         CHECK(!a->FirstPerson.Arms.empty());
-        CHECK(!a->ThirdPerson.Body.empty()); // placeholders until the third-person body lands
+        // Every action but inspect has a third-person clip from the library (the Rifle pack has no inspect: the body
+        // keeps holding the gun while the first-person view plays it).
+        CHECK(a->ThirdPerson.Body.empty() == (std::string(id) == "inspect"));
+        CHECK(a->ThirdPerson.Body.rfind("RFL_", 0) == 0 || a->ThirdPerson.Body.empty());
     }
     const WeaponAction* tac = d.FindAction("tac_reload");
     const WeaponAction* empty = d.FindAction("empty_reload");
@@ -125,6 +134,104 @@ void TestValidation() {
     // A shotgun needs the per-round reload's actions, not the magazine's.
     CHECK(!LoadsWith([](nlohmann::json& j) { j["class"] = "shotgun"; }, &err) && err.find("reload_start") != std::string::npos);
     CHECK(!LoadsWith([](nlohmann::json& j) { j = nlohmann::json::array(); }));
+    // The movement clips: a negative blend, a clip that isn't a path; none at all is fine (the idle shows).
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["blendTime"] = -0.1; }, &err) &&
+          err.find("movement.blendTime") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["walk"] = 3; }));
+    CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"].erase("movement"); }));
+    // Cycling: a name it knows; a pump gun needs its pump (with a chamber event) and a chamber.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["fire"]["cycle"] = "bolt"; }, &err) && err.find("fire.cycle") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["fire"]["cycle"] = "pump"; }, &err) && err.find("actions.pump") != std::string::npos);
+    CHECK(!LoadsWith([](nlohmann::json& j) {
+        j["fire"]["cycle"] = "pump";
+        j["actions"]["pump"] = j["actions"]["fire"];
+    }, &err) && err.find("pump.events.chamber") != std::string::npos);
+    CHECK(LoadsWith([](nlohmann::json& j) {
+        j["fire"]["cycle"] = "pump";
+        j["actions"]["pump"] = j["actions"]["fire"];
+        j["actions"]["pump"]["events"] = {{"chamber", 0.05}};
+        j["actions"]["pump"]["firstPerson"].erase("clipEvents");
+    }));
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["inspect"]["aimable"] = "yes"; }));
+    WeaponDefinition d;
+    if (LoadAk(d)) {
+        CHECK(d.FindAction("fire")->Aimable && !d.FindAction("tac_reload")->Aimable && d.Fire.Cycle == WeaponCycle::Self);
+        // Written back out, it reads the same (the defaults stay implicit).
+        WeaponDefinition back;
+        CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, err) && back.FindAction("fire")->Aimable &&
+              back.ToJsonString() == d.ToJsonString() && d.ToJsonString().find("aimable") == std::string::npos);
+    }
+}
+
+// The first-person arms' movement layer: walk / sprint in, loop, out, easing in and out of the idle and actions.
+void TestFpMovementLayer() {
+    using L = FirstPersonWeapon::MovementLayer;
+    using C = L::Clip;
+    using M = FirstPersonWeapon::Movement;
+    const float dt = 1.0f / 60.0f;
+    auto fresh = [] {
+        L l;
+        l.Length[(int)C::Walk] = 1.0f;
+        l.Length[(int)C::SprintIn] = 0.5f;
+        l.Length[(int)C::Sprint] = 0.8f;
+        l.Length[(int)C::SprintOut] = 0.6f;
+        l.BlendTime = 0.2f;
+        return l;
+    };
+    auto run = [&](L& l, M want, float seconds, bool free = true) {
+        bool switched = false;
+        for (float t = 0.0f; t < seconds - 1e-4f; t += dt) {
+            l.Step(want, free, dt);
+            switched |= l.Switched;
+        }
+        return switched;
+    };
+    // Walking: the walk loops in, at its own pace, and eases out on stopping, then rests.
+    L l = fresh();
+    run(l, M::Walk, 0.1f);
+    CHECK(l.Current == C::Walk && l.Weight > 0.3f && l.Weight < 0.7f);
+    run(l, M::Walk, 1.5f);
+    CHECK(l.Current == C::Walk && Near(l.Weight, 1.0f) && l.Time < 1.0f);
+    CHECK(Near(l.Time, std::fmod(1.6f, 1.0f), 2.0f * dt)); // looped, not rescaled
+    run(l, M::None, 0.1f);
+    CHECK(l.Current == C::Walk && l.Weight > 0.3f && l.Weight < 0.7f);
+    run(l, M::None, 0.2f);
+    CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
+    // Sprinting: the in plays once into the loop (a fade between them), the out once back to rest.
+    l = fresh();
+    run(l, M::Sprint, 0.4f);
+    CHECK(l.Current == C::SprintIn);
+    CHECK(run(l, M::Sprint, 0.2f) && l.Current == C::Sprint && l.Fade < 1.0f);
+    run(l, M::Sprint, 2.0f);
+    CHECK(l.Current == C::Sprint && Near(l.Fade, 1.0f) && Near(l.Weight, 1.0f));
+    run(l, M::None, 0.3f);
+    CHECK(l.Current == C::SprintOut && Near(l.Weight, 1.0f)); // the out plays in full
+    run(l, M::None, 0.6f);
+    CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
+    // Sprint to walk goes through the out; walk to sprint through the in.
+    l = fresh();
+    run(l, M::Sprint, 1.0f);
+    run(l, M::Walk, 0.3f);
+    CHECK(l.Current == C::SprintOut);
+    run(l, M::Walk, 0.4f);
+    CHECK(l.Current == C::Walk && Near(l.Weight, 1.0f));
+    run(l, M::Sprint, 0.1f);
+    CHECK(l.Current == C::SprintIn);
+    // An action or the sights take the arms: the sprint eases out but keeps running, and comes back without the in.
+    l = fresh();
+    run(l, M::Sprint, 1.0f);
+    run(l, M::Sprint, 0.3f, /*free=*/false);
+    CHECK(l.Current == C::Sprint && Near(l.Weight, 0.0f));
+    CHECK(!run(l, M::Sprint, 0.3f) && l.Current == C::Sprint && Near(l.Weight, 1.0f));
+    // A clip that isn't there: no in (straight to the loop), no walk (the idle shows).
+    l = fresh();
+    l.Length[(int)C::SprintIn] = 0.0f;
+    run(l, M::Sprint, 0.05f);
+    CHECK(l.Current == C::Sprint);
+    l = fresh();
+    l.Length[(int)C::Walk] = 0.0f;
+    run(l, M::Walk, 0.5f);
+    CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
 }
 
 void TestTimeWarp() {
@@ -268,6 +375,143 @@ void TestReloadGameplay() {
     CHECK(c.ShotsThisStep() == 0 && !c.AimAllowed());
     c.Update(0.0f, h);
     CHECK(c.Timeline().Is("draw") && !c.Holstered());
+}
+
+// A pump shotgun in code (no files): a 4-round tube plus the chamber.
+WeaponDefinition MakeShotgun(bool startEmpty, bool loopEnd) {
+    WeaponDefinition d;
+    d.Id = "test_shotgun";
+    d.Class = WeaponClass::Shotgun;
+    d.Fire.Rpm = 300.0f;
+    d.Fire.Magazine = 4;
+    d.Fire.Chamber = true;
+    d.Fire.Cycle = WeaponCycle::Pump;
+    auto add = [&](const char* id, float dur, std::vector<WeaponEvent> ev, bool aimable = false) {
+        WeaponAction a;
+        a.Id = id;
+        a.Duration = dur;
+        a.Events = std::move(ev);
+        a.Aimable = aimable;
+        d.Actions.push_back(a);
+    };
+    add("fire", 0.7f, Ev({{"shot", 0.0f}}), true);
+    add("pump", 0.75f, Ev({{"chamber", 0.4f}}), true);
+    add("reload_start", 0.5f, {});
+    if (startEmpty) add("reload_start_empty", 2.0f, Ev({{"round_in", 1.2f}}));
+    add("reload_loop", 1.0f, Ev({{"round_in", 0.5f}}));
+    if (loopEnd) add("reload_loop_end", 1.5f, Ev({{"round_in", 0.5f}}));
+    add("reload_end", 0.8f, {});
+    add("draw", 0.5f, {});
+    add("holster", 0.5f, {});
+    return d;
+}
+
+// Runs the controller until it rests (or `frames` run out), with `in` each step; the actions it played, in order.
+std::vector<std::string> RunActions(WeaponController& c, const WeaponInput& first, int frames = 1000,
+                                    const WeaponInput* each = nullptr) {
+    const float step = 1.0f / 64.0f;
+    std::vector<std::string> seen;
+    c.Update(0.0f, first);
+    if (c.Timeline().Playing()) seen.push_back(c.Timeline().Action()->Id);
+    for (int i = 0; i < frames && c.Timeline().Playing(); ++i) {
+        const WeaponAction* before = c.Timeline().Action();
+        const float t = c.Timeline().Time();
+        c.Update(step, each ? *each : WeaponInput{});
+        // A new action, or the same one again (a loop restarts: its time goes back).
+        if (c.Timeline().Playing() && (c.Timeline().Action() != before || c.Timeline().Time() < t))
+            seen.push_back(c.Timeline().Action()->Id);
+    }
+    return seen;
+}
+
+void TestShotgunGameplay() {
+    using V = std::vector<std::string>;
+    const float step = 1.0f / 64.0f;
+    WeaponDefinition d = MakeShotgun(/*startEmpty=*/true, /*loopEnd=*/true);
+    WeaponController c;
+    c.Reset(d, /*draw=*/false);
+    CHECK(c.Ammo().Total() == 5 && c.ReloadAction().empty());
+
+    // Fire: the shot empties the chamber (no round stripped); the pump follows on its own and chambers from the tube.
+    WeaponInput fire;
+    fire.FirePressed = fire.FireHeld = true;
+    c.Update(0.0f, fire);
+    CHECK(c.ShotsThisStep() == 1 && !c.Ammo().Chambered && c.Ammo().Magazine == 4);
+    CHECK(c.AimAllowed());
+    WeaponInput hold;
+    hold.FireHeld = true;
+    bool shotEarly = false, aimAll = true, sawPump = false;
+    for (int i = 0; i < 200 && c.Timeline().Playing(); ++i) {
+        c.Update(step, i == 20 ? fire : hold); // a press mid-fire: the chamber is empty, nothing leaves
+        shotEarly = shotEarly || c.ShotsThisStep() > 0;
+        aimAll = aimAll && c.AimAllowed();
+        sawPump = sawPump || c.Timeline().Is("pump");
+    }
+    CHECK(!shotEarly && aimAll && sawPump);
+    CHECK(c.Ammo().Chambered && c.Ammo().Magazine == 3);
+
+    // The pump picks up the fire's leftover time: one long step across the fire's end lands inside the pump.
+    c.Update(0.0f, fire);
+    c.Update(1.0f, {});
+    CHECK(c.Timeline().Is("pump") && Near(c.Timeline().Time(), 0.3f, 1e-4f));
+    for (int i = 0; i < 100 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(c.Ammo().Chambered && c.Ammo().Magazine == 2);
+
+    // Reload with the chamber loaded: start, a loop per round, the last round by loop_end (no reload_end after it).
+    WeaponInput r;
+    r.ReloadPressed = true;
+    CHECK(c.ReloadAction() == "reload_start");
+    CHECK(RunActions(c, r) == V({"reload_start", "reload_loop", "reload_loop_end"}));
+    CHECK(c.Ammo().Magazine == 4 && c.Ammo().Chambered && !c.Timeline().Playing());
+
+    // Dry: start_empty loads the chamber, then the tube.
+    c.SetAmmo({0, false});
+    CHECK(c.ReloadAction() == "reload_start_empty");
+    CHECK(RunActions(c, r) == V({"reload_start_empty", "reload_loop", "reload_loop", "reload_loop", "reload_loop_end"}));
+    CHECK(c.Ammo().Magazine == 4 && c.Ammo().Chambered);
+
+    // Only the chamber short and the tube full: the pump, not a reload; the trigger on that empty chamber pumps too.
+    c.SetAmmo({4, false});
+    CHECK(c.ReloadAction() == "pump");
+    c.Update(0.0f, fire);
+    CHECK(c.Timeline().Is("pump") && c.ShotsThisStep() == 0);
+    for (int i = 0; i < 100 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(c.Ammo().Chambered && c.Ammo().Magazine == 3);
+
+    // The trigger mid-reload: the round in hand goes in, then reload_end; still held as it ends, the gun fires at once.
+    c.SetAmmo({1, true});
+    c.Update(0.0f, r);
+    for (int i = 0; i < 40; ++i) c.Update(step, {}); // into the first loop (start is 0.5 s)
+    CHECK(c.Timeline().Is("reload_loop"));
+    c.Update(step, fire);
+    bool firedAtEnd = false, sawEnd = false;
+    for (int i = 0; i < 400; ++i) {
+        c.Update(step, hold);
+        sawEnd = sawEnd || c.Timeline().Is("reload_end");
+        if (c.ShotsThisStep() > 0) {
+            firedAtEnd = sawEnd;
+            break;
+        }
+    }
+    CHECK(sawEnd && firedAtEnd);
+    CHECK(c.Ammo().Magazine == 2 && !c.Ammo().Chambered); // one round loaded, then the one in the chamber fired
+
+    // Without the optional actions: plain start, loops, reload_end; a dry gun's first loop round goes to the chamber.
+    WeaponDefinition plain = MakeShotgun(false, false);
+    WeaponController p;
+    p.Reset(plain, false);
+    p.SetAmmo({2, false});
+    CHECK(p.ReloadAction() == "reload_start");
+    CHECK(RunActions(p, r) == V({"reload_start", "reload_loop", "reload_loop", "reload_loop", "reload_end"}));
+    CHECK(p.Ammo().Magazine == 4 && p.Ammo().Chambered);
+
+    // Nothing to fire: the trigger doesn't cut a dry reload short.
+    p.SetAmmo({0, false});
+    p.Update(0.0f, r);
+    for (int i = 0; i < 40; ++i) p.Update(step, {});
+    p.Update(step, fire);
+    for (int i = 0; i < 1000 && p.Timeline().Playing(); ++i) p.Update(step, {});
+    CHECK(p.Ammo().Magazine == 4 && p.Ammo().Chambered);
 }
 
 void TestFireRate() {
@@ -426,6 +670,254 @@ void TestAkClipEvents() {
         CHECK(arms != nullptr);
         if (arms && a.FirstPerson.Timing.Length > 0.0f) CHECK(std::abs(arms->Length() - a.FirstPerson.Timing.Length) <= frame);
     }
+    // The movement clips load and run longer than a frame.
+    for (const std::string* rel : {&d.FirstPerson.Move.WalkClip, &d.FirstPerson.Move.SprintInClip,
+                                   &d.FirstPerson.Move.SprintClip, &d.FirstPerson.Move.SprintOutClip}) {
+        if (!std::filesystem::is_regular_file(ProjectPaths::Resolve(*rel), ec)) continue;
+        std::string err;
+        auto clip = WeaponClip::Load(ProjectPaths::Resolve(*rel), err);
+        CHECK(clip != nullptr);
+        if (clip) std::cout << "[UnitTest]   " << *rel << ": " << clip->Length() << " s\n";
+        CHECK(clip && clip->Length() > frame);
+    }
+}
+const char* const k870File = "weapons/remington870.weapon.json";
+
+// The 870: its file loads; the pump and shell events measured from its weapon-rig clips are the data's; every clip is
+// the data's length; and it plays a dry reload to full (skips when the clips are not on disk).
+void TestR870() {
+    if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(k870File)))) {
+        UnitTestSupport::Skip("the 870 weapon file is not in this project (packaged build)");
+        return;
+    }
+    WeaponDefinition d;
+    std::string err;
+    CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve(k870File), d, err));
+    if (!err.empty()) std::cout << "[UnitTest]   " << err << "\n";
+    if (d.Id.empty()) return;
+    CHECK(d.Class == WeaponClass::Shotgun && d.Fire.Cycle == WeaponCycle::Pump && d.Fire.Magazine == 4);
+    CHECK(d.HolsterSlot == WeaponHolsterSlot::BackSecondary);
+    CHECK(d.FindAction("pump")->Aimable && d.FindAction("fire")->Aimable && !d.FindAction("reload_loop")->Aimable);
+
+    // Gameplay on the real timelines: a dry gun reloads to 4 + 1, the shot then pumps the next one in.
+    WeaponController c;
+    c.Reset(d, false);
+    c.SetAmmo({0, false});
+    WeaponInput r;
+    r.ReloadPressed = true;
+    CHECK(c.ReloadAction() == "reload_start_empty");
+    c.Update(0.0f, r);
+    for (int i = 0; i < 2000 && c.Timeline().Playing(); ++i) c.Update(1.0f / 60.0f, {});
+    CHECK(c.Ammo().Magazine == 4 && c.Ammo().Chambered);
+    WeaponInput fire;
+    fire.FirePressed = fire.FireHeld = true;
+    c.Update(0.0f, fire);
+    CHECK(c.ShotsThisStep() == 1);
+    for (int i = 0; i < 200 && c.Timeline().Playing(); ++i) c.Update(1.0f / 60.0f, {});
+    CHECK(c.Ammo().Magazine == 3 && c.Ammo().Chambered);
+
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(ProjectPaths::Resolve(d.FindAction("pump")->FirstPerson.Weapon), ec)) {
+        std::cout << "[UnitTest]   skipped the clip measures: the 870's clips are not on disk\n";
+        return;
+    }
+    const ClipEventSettings s;
+    const float frame = 1.0f / 60.0f + 1e-3f;
+    auto clipTime = [](const WeaponAction& a, const char* e) {
+        for (const WeaponEvent& x : a.FirstPerson.Timing.Events)
+            if (x.Name == e) return x.Time;
+        return -1.0f;
+    };
+    auto track = [&](const WeaponAction& a, const char* bone, BoneTrack& t) {
+        std::string e;
+        auto clip = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Weapon), e);
+        if (!clip) std::cout << "[UnitTest]   " << e << "\n";
+        return clip && ClipEvents::TrackFromClip(*clip, bone, d.FirstPerson.WeaponRoot, 60.0f, t);
+    };
+    // The pump's stroke: back, then home (the action closes: the chamber, or the shell put in the port).
+    for (const char* id : {"pump", "reload_start_empty"}) {
+        const WeaponAction& a = *d.FindAction(id);
+        BoneTrack pump;
+        CHECK(track(a, "Pump", pump));
+        if (pump.Transforms.empty()) continue;
+        const int back = ClipEvents::FurthestFromStart(pump, s);
+        const float tBack = ClipEvents::TimeOf(pump, back);
+        const float tHome = ClipEvents::TimeOf(pump, ClipEvents::ReturnToStartAfter(pump, back, s));
+        std::cout << "[UnitTest]   " << id << ": pump_back " << tBack << " s, home " << tHome << " s (measured)\n";
+        CHECK(std::abs(tBack - clipTime(a, "pump_back")) <= frame);
+        CHECK(std::abs(tHome - clipTime(a, std::string(id) == "pump" ? "chamber" : "round_in")) <= frame);
+    }
+    // A shell pushed into the tube.
+    for (const char* id : {"reload_loop", "reload_loop_end"}) {
+        const WeaponAction& a = *d.FindAction(id);
+        BoneTrack shell;
+        CHECK(track(a, "Shell", shell));
+        if (shell.Transforms.empty()) continue;
+        const float in = ClipEvents::TimeOf(shell, ClipEvents::LastBeforeJump(shell, s));
+        std::cout << "[UnitTest]   " << id << ": round_in " << in << " s (measured)\n";
+        CHECK(std::abs(in - clipTime(a, "round_in")) <= frame);
+    }
+    // Each clip's length is the data's (the weapon rig's clips stop when the gun stops moving: never longer).
+    for (const WeaponAction& a : d.Actions) {
+        std::string e;
+        auto arms = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Arms), e);
+        CHECK(arms != nullptr);
+        if (arms) {
+            std::cout << "[UnitTest]   " << a.Id << ": arms " << arms->Length() << " s\n";
+            CHECK(std::abs(arms->Length() - a.FirstPerson.Timing.Length) <= frame);
+        }
+        if (a.FirstPerson.Weapon.empty()) continue;
+        auto gun = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Weapon), e);
+        CHECK(gun != nullptr);
+        if (gun) std::cout << "[UnitTest]   " << a.Id << ": weapon " << gun->Length() << " s\n";
+        if (gun) CHECK(gun->Length() <= a.FirstPerson.Timing.Length + frame);
+    }
+}
+// Abuse: random presses and steps (0 to 0.4 s, some exactly 0) on every gun. The rules that must hold whatever the
+// player does: the rounds stay in range and only a reload event adds any; a shot needs a round and a drawn gun; the
+// sights only with an aimable action (or none); nothing plays forever; the same inputs give the same result.
+void TestControllerFuzz() {
+    std::vector<WeaponDefinition> guns{MakeShotgun(true, true), MakeShotgun(false, false)};
+    for (const char* file : {kAkFile, k870File}) {
+        WeaponDefinition d;
+        std::string err;
+        if (std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file))) &&
+            WeaponDefinition::LoadFile(ProjectPaths::Resolve(file), d, err))
+            guns.push_back(d);
+    }
+    for (const WeaponDefinition& d : guns) {
+        auto run = [&](unsigned seed, std::vector<int>* trace) {
+            WeaponController c;
+            c.Reset(d, seed % 2 == 0);
+            unsigned x = seed * 2654435761u + 1u;
+            auto rnd = [&] { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; };
+            bool ok = true;
+            float playingFor = 0.0f, lastTime = 0.0f;
+            std::string playing;
+            const int cap = d.Fire.Magazine + (d.Fire.Chamber ? 1 : 0);
+            for (int i = 0; i < 4000; ++i) {
+                WeaponInput in;
+                const unsigned r = rnd();
+                in.FireHeld = (r & 3) != 0 && (r & 64);
+                in.FirePressed = in.FireHeld && (r & 8);
+                in.ReloadPressed = (r % 23) == 0;
+                in.HolsterPressed = (r % 97) == 0;
+                in.InspectPressed = (r % 131) == 0;
+                in.ModePressed = (r % 61) == 0;
+                in.AimHeld = (r & 16) != 0;
+                const float dt = (r % 11) == 0 ? 0.0f : float(rnd() % 400) / 1000.0f;
+                const int before = c.Ammo().Total();
+                const bool holstered = c.Holstered();
+                c.Update(dt, in);
+                const WeaponAmmo& a = c.Ammo();
+                ok = ok && a.Magazine >= 0 && a.Magazine <= d.Fire.Magazine && a.Total() <= cap;
+                bool refilled = false;
+                for (const WeaponEventRecord& e : c.Events())
+                    refilled = refilled || e.Event == "ammo_refill" || e.Event == "round_in" || e.Event == "chamber";
+                ok = ok && (a.Total() <= before || refilled);                    // rounds only come from a reload
+                ok = ok && a.Total() >= before - c.ShotsThisStep();               // and only leave by the shot
+                ok = ok && (c.ShotsThisStep() == 0 || (!holstered && before > 0)); // no shot from nothing
+                if (c.AimAllowed()) ok = ok && !c.Holstered() && (!c.Timeline().Playing() || c.Timeline().Action()->Aimable);
+                const std::string now = c.Timeline().Playing() ? c.Timeline().Action()->Id : std::string();
+                const float t = c.Timeline().Time();
+                // The same action still going (not ended and started again this step: its time went on).
+                playingFor = now == playing && !now.empty() && t >= lastTime ? playingFor + dt : 0.0f;
+                playing = now;
+                lastTime = t;
+                ok = ok && playingFor < 6.0f; // the longest action is 5 s: nothing is stuck on one
+                if (trace) trace->push_back(a.Total() * 1000 + c.ShotsThisStep() * 100 + (int)now.size());
+                if (!ok) {
+                    std::cout << "[UnitTest]   " << d.Id << " seed " << seed << " step " << i << ": ammo " << a.Magazine
+                              << "+" << a.Chambered << " before " << before << " action '" << now << "'\n";
+                    break;
+                }
+            }
+            return ok;
+        };
+        for (unsigned seed = 1; seed <= 24; ++seed) CHECK(run(seed, nullptr));
+        std::vector<int> t1, t2;
+        run(7, &t1);
+        run(7, &t2);
+        CHECK(t1 == t2);
+    }
+}
+// Switching guns: the one in hand goes away (cutting a reload where it is), then the other comes out; each keeps its
+// rounds; asking again mid-switch changes where it goes.
+void TestWeaponLoadout() {
+    const float step = 1.0f / 64.0f;
+    WeaponDefinition a = MakeShotgun(true, true), b = MakeShotgun(false, false);
+    b.Id = "test_shotgun_b";
+    WeaponController guns[2];
+    guns[0].Reset(a, false);
+    guns[1].Reset(b, false);
+    guns[1].SetHolstered();
+    WeaponLoadout l;
+    l.Reset(2, 0);
+    // Runs the switch the way Play does: Step, act on it, then the gun in hand's Update. The steps it took.
+    auto run = [&](int maxSteps, const WeaponInput& in = {}) {
+        int n = 0;
+        for (; n < maxSteps; ++n) {
+            switch (l.Step(guns[l.Active()])) {
+                case WeaponLoadout::Do::Holster: CHECK(guns[l.Active()].HolsterForSwitch()); break;
+                case WeaponLoadout::Do::Swap:
+                    if (!guns[l.Active()].Holstered()) guns[l.Active()].SetHolstered();
+                    CHECK(guns[l.Active()].TryStart("draw"));
+                    break;
+                case WeaponLoadout::Do::Nothing: break;
+            }
+            guns[l.Active()].Update(step, in);
+            if (!l.Switching() && !guns[l.Active()].Timeline().Playing()) break;
+        }
+        return n;
+    };
+    CHECK(l.Active() == 0 && !l.Switching());
+    l.Select(0); // the one in hand: nothing
+    CHECK(!l.Switching());
+    l.Select(5); // no such slot
+    CHECK(!l.Switching());
+
+    // Mid-reload switch: the reload stops where it is (one shell in), the other gun comes out drawn.
+    guns[0].SetAmmo({1, true});
+    WeaponInput r;
+    r.ReloadPressed = true;
+    guns[0].Update(0.0f, r);
+    for (int i = 0; i < 60; ++i) guns[0].Update(step, {}); // past the start, into the first loop
+    for (int i = 0; i < 40; ++i) guns[0].Update(step, {}); // past the first shell's round_in (0.5 s into the loop)
+    const WeaponAmmo cut = guns[0].Ammo();
+    CHECK(cut.Magazine == 2 && guns[0].Timeline().Is("reload_loop"));
+    l.Select(1);
+    CHECK(l.Switching() && l.Pending() == 1);
+    run(400);
+    CHECK(l.Active() == 1 && !l.Switching() && !guns[1].Holstered() && !guns[1].Timeline().Playing());
+    CHECK(guns[0].Holstered() && guns[0].Ammo().Magazine == cut.Magazine && guns[0].Ammo().Chambered == cut.Chambered);
+    CHECK(guns[1].Ammo().Total() == 5);
+
+    // Changing your mind mid-switch: the gun being put away comes straight back out once it's away.
+    l.Select(0);
+    run(5);
+    CHECK(guns[1].Timeline().Is("holster"));
+    l.Select(1);
+    CHECK(l.Pending() == 1);
+    run(400);
+    CHECK(l.Active() == 1 && !guns[1].Holstered());
+
+    // Cycling wraps and follows a switch already going.
+    l.Cycle(+1);
+    CHECK(l.Pending() == 0);
+    l.Cycle(+1);
+    CHECK(l.Pending() == 1);
+    l.Cycle(-1);
+    CHECK(l.Pending() == 0);
+    run(400);
+    CHECK(l.Active() == 0 && !guns[0].Holstered() && guns[0].Ammo().Magazine == cut.Magazine);
+    // A gun holstered by the player's own Holster key: the switch skips straight to the swap.
+    WeaponInput h;
+    h.HolsterPressed = true;
+    guns[0].Update(0.0f, h);
+    for (int i = 0; i < 100; ++i) guns[0].Update(step, {});
+    CHECK(guns[0].Holstered());
+    l.Select(1);
+    CHECK(l.Step(guns[0]) == WeaponLoadout::Do::Swap && l.Active() == 1);
 }
 } // namespace
 
@@ -438,4 +930,9 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: fire cadence and modes", TestFireRate});
     tests.push_back({"weapons: clip event measures", TestClipEventMeasure});
     tests.push_back({"weapons: AK clip events match the data", TestAkClipEvents});
+    tests.push_back({"weapons: first-person arms walk and sprint", TestFpMovementLayer});
+    tests.push_back({"weapons: shotgun pump and per-round reload", TestShotgunGameplay});
+    tests.push_back({"weapons: the 870 file, its clip events and its reload", TestR870});
+    tests.push_back({"weapons: the controller under random abuse", TestControllerFuzz});
+    tests.push_back({"weapons: switching guns", TestWeaponLoadout});
 }

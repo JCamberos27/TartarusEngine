@@ -48,10 +48,34 @@ struct WeaponShot {
 
 class FirstPersonWeapon {
 public:
+    // What the player's legs are doing, for the arms (PlayFrame: walking = Walk held or crouched; Sprint = the faster
+    // gaits, jog and run).
+    enum class Movement { None, Walk, Sprint };
+
+    // The arms' movement layer (WeaponFirstPersonView::Movement) as a state machine, apart from the rig so it can be
+    // tested alone. Each Step: Walk loops while walking; on Sprint, SprintIn plays once and then Sprint loops; leaving
+    // Sprint (or SprintIn) plays SprintOut once, then whatever is wanted. Clips play at their own pace. When the arms
+    // aren't `free` (an action is playing, the sights are up, the gun is away) Weight eases to 0 over BlendTime with
+    // the clip still running, and back up once they are; standing still eases it out the same way after a walk
+    // (after SprintOut, which ends on the idle).
+    struct MovementLayer {
+        enum class Clip { None, Walk, SprintIn, Sprint, SprintOut };
+        Clip Current = Clip::None;
+        float Time = 0.0f;    // s into Current
+        float Weight = 0.0f;  // 0 the idle (or action) .. 1 the movement clip
+        float Fade = 1.0f;    // 0..1: from the pose shown at the last switch to Current's own
+        bool Switched = false;// out, per Step: Current changed (the caller keeps the pose it was showing, to fade from)
+        float Length[5] = {}; // s, per Clip: 0 = not bound (that clip is skipped, or the movement shows the idle)
+        float BlendTime = 0.2f;
+        bool Has(Clip c) const { return Length[(int)c] > 0.0f; }
+        void Step(Movement want, bool free, float dt);
+    };
+
     // The camera and the player's state this frame.
     struct Frame {
         float dt = 0.0f;
         WeaponInput Input;
+        Movement Move = Movement::None;    // the player's legs (the arms' movement layer)
         bool FirstPersonView = true;       // the FP rig shows (Player::ShowFirstPersonRig)
         glm::mat4 CameraWorld{1.0f};       // the render camera, camera -> world (-Z forward)
         glm::mat4 EyeWorld{1.0f};          // the eye with the camera's turn (where the rig hangs in third person)
@@ -67,15 +91,66 @@ public:
     // on disk (they are not in git): the weapon stays off, everything else plays on.
     bool Spawn(World& world, AssetLibrary& assets);
     bool Spawned() const { return m_Spawned; }
+    bool Visible() const { return m_Visible; } // the rig shows (first person, the gun out or an action playing)
     // Play ended: the rig entities go (if the world still holds them).
     void Despawn(World& world);
 
     // The step: gameplay, then the pose and placement. Call after the player (and its camera) moved.
-    void Update(World& world, const Frame& f);
+    void Update(World& world, const Frame& f) {
+        Step(world, f);
+        Present(world, f);
+    }
+    // Or in two, with the third-person body posed in between (it reads the step's action, rounds and aim point; the
+    // shots then leave from its muzzle as placed this frame): the gameplay and the aim point ...
+    void Step(World& world, const Frame& f);
+    // ... then the first-person pose and placement, the muzzle check and the shots.
+    void Present(World& world, const Frame& f) {
+        PresentPose(world, f);
+        PresentShots(f);
+    }
+    // Present in two, so the body can take the arms' pose in between: the pose and placement ...
+    void PresentPose(World& world, const Frame& f);
+    // ... then the muzzle check and the shots (from the body's muzzle as placed this frame).
+    void PresentShots(const Frame& f);
+
+    // One body: the third-person body wears these arms (its own arms posed onto this rig, PlayerBody), so the rig's arms
+    // mesh is not drawn; the gun still is. Set before PresentPose.
+    bool BodyWearsArms = false;
+    // Draw the rig's own arms even so (TARTARUS_FP_ARMS_VIEW rig|both: the reference the body's arms are compared with).
+    bool DrawRigArms = false;
+    // The share of the depth range, at its front, the view model is squeezed into (Model::SetViewModelDepth): enough
+    // that the world draws behind it from ~5 cm out with the 0.05 m near plane. The body's arms that hold this gun
+    // share it (PlayerBody), so the gun and the hands keep their order.
+    static constexpr float ViewModelDepth = 0.02f;
+    // One body, held at the hip: how far (m; x right, y up, z forward in the view's yaw frame) the rig moves from where
+    // the camera puts it so its shoulders hang where the body's chest carries them (PlayerBody::FirstPersonChestAnchor).
+    // Set before PresentPose. AnchorApplied: the world move the last placement made (faded by the sights).
+    glm::vec3 ChestAnchor{0.0f};
+    const glm::vec3& AnchorApplied() const { return m_AnchorApplied; }
+    // The rig as posed and placed by the last PresentPose: its arms model (model-space node globals) and its world
+    // transform; RigLive while it shows (first person, the gun out or an action playing).
+    const Model* ArmsModel() const { return m_Arms.get(); }
+    const glm::mat4& RigWorldNow() const { return m_RigWorld; }
+    // How far (m) the right hand is from where the clips hold the gun (its place in the gun socket's frame in the idle):
+    // every authored clip keeps it there (0); more is the pose pipeline pulling the hand off the gun. -1: no rig.
+    float RightGripError() const;
+    bool RigLive() const { return m_RigLive; }
+    // What the crosshair is on this step (the camera's ray against the world, or the range's end).
+    const glm::vec3& AimPoint() const { return m_AimPoint; }
+    const glm::vec3& AimFrom() const { return m_AimFrom; } // where that ray starts (level with the eye)
+    // Something is between the muzzle and the aim point (a wall the barrel is against): the shot would strike it.
+    // BlockedPoint is where. GatherShotLines marks it (a red ring where the crosshair's shot really lands).
+    bool MuzzleBlocked() const { return m_Blocked; }
+    const glm::vec3& BlockedPoint() const { return m_BlockedPoint; }
+    bool ShowBlockedCue = true;
+    // The check itself: a collider on the line from `muzzle` to `aimPoint` short of it (by more than 10 cm, so the
+    // aim point's own surface doesn't count). False without physics.
+    static bool BlockedShot(const glm::vec3& muzzle, const glm::vec3& aimPoint, glm::vec3& at);
 
     // The FOV multiplier with the sights up (1 at the hip).
     float FovScale() const;
     float AimWeight() const { return m_Aim; }
+    const MovementLayer& MoveLayer() const { return m_Move; }
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
@@ -92,6 +167,8 @@ public:
     void ClearHold() { m_Holding = false; }
     // Tests: pulls the trigger on the next Update (as a press).
     void ScriptTrigger() { m_ScriptFire = true; }
+    // Tests and the shot harnesses: added to the next step's input (each flag OR'd), then cleared.
+    WeaponInput ScriptInput;
     // The world muzzle of the FP gun as last posed.
     const glm::mat4& MuzzleWorld() const { return m_MuzzleWorld; }
 
@@ -99,12 +176,16 @@ private:
     struct ActionClips {
         WeaponClipBinding Arms, Weapon;
         WeaponTimeWarp Warp;
+        // Its right hand never leaves the grip (measured at spawn over the whole clip): the blends keep it there.
+        bool HoldsGrip = true;
     };
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
+    void PoseMovement(); // m_MovePose from m_Move (after its Step)
     glm::mat4 RigWorld(const glm::mat4& camera, float aimWeight) const;
     void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
     void FireShots(int count, const Frame& f);
+    glm::mat4 ShotMuzzle() const; // the third-person body's muzzle when there is one, else this gun's
     void LogEvent(const WeaponEventRecord& e) const;
 
     WeaponDefinition m_Def;
@@ -119,16 +200,38 @@ private:
     std::shared_ptr<Model> m_Arms, m_Weapon;
     std::map<std::string, ActionClips> m_Actions;
     WeaponClipBinding m_IdleClip, m_AimClip;
+    WeaponClipBinding m_MoveClips[5]; // per MovementLayer::Clip (None stays empty)
+    MovementLayer m_Move;
+    std::vector<LocalTRS> m_MovePose, m_MoveFrom; // the movement layer's pose shown, and the one it fades from
     std::vector<LocalTRS> m_ArmsBind, m_WeaponBind, m_ArmsPose, m_WeaponPose, m_AdsPose, m_Scratch;
     glm::vec3 m_HipAnchor{0.0f};     // the anchor bone in the idle clip's first frame (a fallback; arms model space)
     glm::mat4 m_SightRef{1.0f};      // the sight socket in the aim clip's first frame (arms model space)
     glm::vec3 m_EyeFromAnchor{0.0f}; // the eye (the sight point in the aim pose) from the anchor bone, model space
-    int m_SocketNode = -1, m_AnchorNode = -1, m_WeaponRootNode = -1, m_HandLNode = -1;
+    int m_SocketNode = -1, m_AnchorNode = -1, m_WeaponRootNode = -1, m_HandLNode = -1, m_HandRNode = -1;
+    glm::vec3 m_GripRef{0.0f}; // the right hand in the gun socket's frame, idle (RightGripError)
+    // The grip as every clip holds it: the right hand in the socket's frame (idle), the right arm's nodes, the rig's
+    // parents, and how much of the pose shown holds it (blended as the poses are: 0 while a clip lets go).
+    glm::mat4 m_GripFull{1.0f};
+    int m_UpperRNode = -1, m_LowerRNode = -1;
+    std::vector<int> m_ArmsParents;
+    std::vector<glm::mat4> m_ArmsGlobals;
+    float m_HeldShown = 1.0f, m_HeldFrom = 1.0f;
+    void WeldGrip(float held); // the right hand back onto the grip after the blends, by `held`
     std::vector<int> m_SpareNodes;
     bool m_SpareHidden = false;
     bool m_Visible = false;
+    bool m_ArmsShown = false; // the arms mesh as last shown (off while the body wears the arms)
+    bool m_RigLive = false;
+    mutable glm::vec3 m_AnchorApplied{0.0f};
+    bool m_PosedThisFrame = false; // PresentPose ran since the last Step (PresentShots needs it)
 
     float m_IdleTime = 0.0f;
+    // The base pose (the idle or an action, before the movement and the sights) eased from the last one shown when it
+    // changes (PoseRig).
+    static constexpr float kBaseBlendSeconds = 0.12f;
+    std::string m_BaseAction;
+    float m_BaseFade = 1.0f;
+    std::vector<LocalTRS> m_BaseShownArms, m_BaseShownWeapon, m_BaseFromArms, m_BaseFromWeapon;
     float m_Aim = 0.0f;   // 0 hip .. 1 sights
     float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
     bool m_Holding = false;
@@ -136,6 +239,11 @@ private:
     std::string m_HoldAction;
     float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
 
+    bool m_Stepped = false; // Step ran and Present has not yet
+    bool m_WantAim = false; // this step asked for the sights (Step decides, Present poses)
+    glm::vec3 m_AimPoint{0.0f}, m_AimFrom{0.0f};
+    bool m_Blocked = false;
+    glm::vec3 m_BlockedPoint{0.0f}, m_BlockedMuzzle{0.0f};
     glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f};
     std::vector<WeaponShot> m_Shots;
 };

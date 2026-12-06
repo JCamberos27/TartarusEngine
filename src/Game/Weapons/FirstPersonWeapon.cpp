@@ -7,6 +7,7 @@
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
 #include "Renderer/Model.h"
+#include "Animation/AnimIK.h"
 #include "World.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -18,9 +19,6 @@
 #include <filesystem>
 
 namespace {
-// The share of the depth range, at its front, the view model is squeezed into (Model::SetViewModelDepth): enough
-// that the world draws behind it from ~5 cm out with the 0.05 m near plane.
-constexpr float kViewModelDepth = 0.02f;
 constexpr float kShotLineSeconds = 1.5f;
 
 float Smooth01(float t) {
@@ -59,6 +57,53 @@ void SetShown(World& world, entt::entity e, bool shown) {
     else world.Registry.emplace_or_replace<DeactivatedTag>(e);
 }
 } // namespace
+
+void FirstPersonWeapon::MovementLayer::Step(Movement want, bool free, float dt) {
+    using C = Clip;
+    Switched = false;
+    dt = std::max(dt, 0.0f);
+    auto to = [&](C c) {
+        if (c == Current) return;
+        Current = c;
+        Time = 0.0f;
+        Fade = Weight > 0.0f && BlendTime > 0.0f ? 0.0f : 1.0f;
+        Switched = true;
+    };
+    const bool sprinting = Current == C::SprintIn || Current == C::Sprint;
+    const C out = Has(C::SprintOut) ? C::SprintOut : C::None;
+    // What the legs ask for (a clip that isn't bound shows the idle: None).
+    if (want == Movement::Sprint && Has(C::Sprint)) {
+        if (!sprinting) to(Has(C::SprintIn) ? C::SprintIn : C::Sprint);
+    } else if (want == Movement::Walk && Has(C::Walk)) {
+        if (sprinting) to(out == C::None ? C::Walk : out);
+        else if (Current != C::SprintOut) to(C::Walk);
+    } else if (sprinting) {
+        to(out);
+    }
+    // Play on; the one-shots hand over at their end (the overflow carried into the next clip).
+    Time += dt;
+    for (int guard = 0; guard < 4; ++guard) {
+        const float len = Length[(int)Current];
+        if (Current == C::None || !(len > 0.0f) || Time < len) break;
+        if (Current == C::Walk || Current == C::Sprint) {
+            Time = std::fmod(Time, len);
+            break;
+        }
+        const float over = Time - len;
+        if (Current == C::SprintIn) to(C::Sprint);
+        else to(want == Movement::Walk && Has(C::Walk) ? C::Walk : C::None);
+        Time = over;
+    }
+    if (Fade < 1.0f) Fade = BlendTime > 0.0f ? std::min(1.0f, Fade + dt / BlendTime) : 1.0f;
+    // In while the arms are free and a clip is wanted (SprintOut runs to its end); out otherwise.
+    const bool wanted = Current == C::SprintOut || (Current == C::Walk && want == Movement::Walk) ||
+                        ((Current == C::SprintIn || Current == C::Sprint) && want == Movement::Sprint);
+    const float goal = free && Current != C::None && wanted ? 1.0f : 0.0f;
+    const float step = BlendTime > 0.0f ? dt / BlendTime : 1.0f;
+    Weight = goal > Weight ? std::min(goal, Weight + step) : std::max(goal, Weight - step);
+    // Eased out with nothing to come back to: rest.
+    if (Weight <= 0.0f && free && !wanted && Current != C::None) to(C::None);
+}
 
 bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) {
     m_DefLoaded = false;
@@ -110,11 +155,33 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_AnchorNode = m_Arms->NodeIndex(v.AnchorBone);
     m_WeaponRootNode = m_Weapon->NodeIndex(v.WeaponRoot);
     m_HandLNode = m_Arms->NodeIndex("hand_l");
+    m_HandRNode = m_Arms->NodeIndex("hand_r");
+    m_UpperRNode = m_Arms->NodeIndex("upperarm_r");
+    m_LowerRNode = m_Arms->NodeIndex("lowerarm_r");
+    m_ArmsParents.assign((size_t)m_Arms->NodeCount(), -1);
+    for (int i = 0; i < m_Arms->NodeCount(); ++i) m_ArmsParents[(size_t)i] = m_Arms->NodeParent(i);
     if (m_SocketNode < 0 || m_AnchorNode < 0 || m_WeaponRootNode < 0)
         return fail("the socket, anchor or weapon root bone is missing from the rigs");
 
     std::string err;
     if (!BindClip(v.IdleClip, *m_Arms, m_IdleClip, err) || !BindClip(v.AimClip, *m_Arms, m_AimClip, err)) return fail(err);
+    // The movement clips are optional: one not on disk leaves that movement on the idle.
+    m_Move = MovementLayer{};
+    m_Move.BlendTime = v.Move.BlendTime;
+    {
+        using C = MovementLayer::Clip;
+        const std::pair<C, const std::string*> moves[] = {{C::Walk, &v.Move.WalkClip},
+                                                          {C::SprintIn, &v.Move.SprintInClip},
+                                                          {C::Sprint, &v.Move.SprintClip},
+                                                          {C::SprintOut, &v.Move.SprintOutClip}};
+        for (const auto& [c, rel] : moves) {
+            WeaponClipBinding& b = m_MoveClips[(int)c];
+            b = WeaponClipBinding{};
+            if (rel->empty() || !FileOnDisk(*rel)) continue;
+            if (!BindClip(*rel, *m_Arms, b, err)) return fail(err);
+            m_Move.Length[(int)c] = b.Valid() ? b.Clip()->Length() : 0.0f;
+        }
+    }
     m_Actions.clear();
     for (const WeaponAction& a : m_Def.Actions) {
         ActionClips& c = m_Actions[a.Id];
@@ -141,6 +208,30 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         glm::mat4 anchor(1.0f);
         m_Arms->NodeModelTransform(m_AnchorNode, anchor);
         m_HipAnchor = glm::vec3(anchor[3]);
+        if (m_HandRNode >= 0) {
+            glm::mat4 socket(1.0f), hand(1.0f);
+            m_Arms->NodeModelTransform(m_SocketNode, socket);
+            m_Arms->NodeModelTransform(m_HandRNode, hand);
+            m_GripRef = glm::vec3(glm::inverse(socket) * hand[3]);
+            m_GripFull = glm::inverse(socket) * hand;
+            // Which actions let go of the grip (an inspect turning the gun over in the other hand): sampled at 30 Hz.
+            for (auto& [id, ac] : m_Actions) {
+                ac.HoldsGrip = true;
+                if (!ac.Arms.Valid()) continue;
+                const float len = ac.Arms.Clip()->Length();
+                for (float t = 0.0f; t <= len + 1e-4f && ac.HoldsGrip; t += 1.0f / 30.0f) {
+                    std::vector<LocalTRS> p = m_ArmsBind;
+                    ac.Arms.Apply(std::min(t, len), p);
+                    m_Arms->SetLocalPose(p);
+                    glm::mat4 s(1.0f), hr(1.0f);
+                    m_Arms->NodeModelTransform(m_SocketNode, s);
+                    m_Arms->NodeModelTransform(m_HandRNode, hr);
+                    if (glm::length(glm::vec3(glm::inverse(s) * hr[3]) - m_GripRef) > 0.002f) ac.HoldsGrip = false;
+                }
+                if (!ac.HoldsGrip) Log::Info("[Weapon] " + m_Def.Id + " " + id + ": the right hand lets go of the grip");
+            }
+            m_Arms->SetLocalPose(pose);
+        }
         if (m_AimClip.Valid()) {
             pose = m_ArmsBind;
             m_AimClip.Apply(0.0f, pose);
@@ -165,8 +256,8 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     for (const std::string& b : v.SpareMagazineBones)
         if (const int n = m_Weapon->NodeIndex(b); n >= 0) m_SpareNodes.push_back(n);
     m_SpareHidden = false;
-    m_Arms->SetViewModelDepth(kViewModelDepth);
-    m_Weapon->SetViewModelDepth(kViewModelDepth);
+    m_Arms->SetViewModelDepth(ViewModelDepth);
+    m_Weapon->SetViewModelDepth(ViewModelDepth);
 
     auto make = [&](const std::shared_ptr<Model>& model, const char* name) {
         const entt::entity e = world.CreateModelEntity(model, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), name);
@@ -182,12 +273,17 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_WeaponEntity = make(m_Weapon, "FP Weapon (runtime)");
     m_SceneLoads = world.SceneLoads;
     m_Visible = false;
+    m_ArmsShown = false;
+    m_RigLive = false;
     m_Spawned = true;
     m_Controller.Reset(m_Def, /*draw=*/true);
     m_IdleTime = 0.0f;
     m_Aim = 0.0f;
     m_Kick = 0.0f;
     m_Shots.clear();
+    m_BaseAction.clear();
+    m_BaseFade = 1.0f;
+    m_BaseShownArms.clear();
     Log::Info("[Weapon] " + m_Def.DisplayName + " (" + m_Def.Id + ") ready: " + std::to_string(m_Controller.Ammo().Total()) +
               " rounds");
     return true;
@@ -236,6 +332,22 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         if (auto it = m_Actions.find(action); it != m_Actions.end()) ac = &it->second;
     float clipTime = 0.0f;
     if (ac) clipTime = ac->Warp.ClipTime(time);
+    // The idle or an action taking over from the other (or one action from another): from the pose shown (as drawn:
+    // the movement and the sights in it), over kBaseBlendSeconds, so the arms never jump to a clip's first frame, nor
+    // drop an aimable action's motion off the sights at once. Not into a fire: its kick is the first frame. Back to the
+    // idle it starts from its first frame (where the action clips end).
+    if (action != m_BaseAction) {
+        const bool fade = action != "fire" && m_BaseShownArms.size() == m_ArmsPose.size();
+        if (fade) {
+            m_BaseFromArms = m_BaseShownArms;
+            m_BaseFromWeapon = m_BaseShownWeapon;
+        }
+        m_BaseFade = fade ? 0.0f : 1.0f;
+        m_HeldFrom = m_HeldShown;
+        if (action.empty()) m_IdleTime = -dt;
+        m_BaseAction = action;
+    }
+    float held = ac && ac->Arms.Valid() && !ac->HoldsGrip ? 0.0f : 1.0f; // the share of the pose that holds the grip
     if (ac && ac->Arms.Valid()) {
         ac->Arms.Apply(clipTime, m_ArmsPose);
     } else if (m_IdleClip.Valid()) {
@@ -246,11 +358,19 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     }
     if (ac && ac->Weapon.Valid()) ac->Weapon.Apply(clipTime, m_WeaponPose);
 
-    // Sights up: the aim pose, with a firing clip's motion (its frames against its first) on top, so the kick reads.
+    // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
+    if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) {
+        BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
+        held += (1.0f - held) * Smooth01(m_Move.Weight); // the movement clips hold it
+    }
+
+    // Sights up: the aim pose, with an aimable action's motion (its frames against its first) on top, so a fire's kick
+    // and a pump's stroke read.
     if (aimWeight > 0.0f && m_AimClip.Valid()) {
         m_AdsPose = m_ArmsBind;
         m_AimClip.Apply(0.0f, m_AdsPose);
-        if (ac && action == "fire" && ac->Arms.Valid()) {
+        const WeaponAction* playing = ac ? m_Def.FindAction(action) : nullptr;
+        if (playing && playing->Aimable && ac->Arms.Valid()) {
             std::vector<LocalTRS> first = m_ArmsBind;
             ac->Arms.Apply(0.0f, first);
             for (size_t i = 0; i < m_AdsPose.size(); ++i) {
@@ -259,7 +379,22 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
             }
         }
         BlendPose(m_ArmsPose, m_AdsPose, Smooth01(aimWeight));
+        const float adsHeld = playing && playing->Aimable && ac->Arms.Valid() && !ac->HoldsGrip ? 0.0f : 1.0f;
+        held += (adsHeld - held) * Smooth01(aimWeight);
     }
+    if (m_BaseFade < 1.0f) {
+        m_BaseFade = std::min(1.0f, m_BaseFade + (kBaseBlendSeconds > 0.0f ? dt / kBaseBlendSeconds : 1.0f));
+        const float from = 1.0f - Smooth01(m_BaseFade);
+        BlendPose(m_ArmsPose, m_BaseFromArms, from);
+        BlendPose(m_WeaponPose, m_BaseFromWeapon, from);
+        held += (m_HeldFrom - held) * from;
+    }
+    // Blended joint by joint, a hand the clips weld to the gun drifts off it (the arm's chain and the gun socket's are
+    // separate branches): put it back.
+    WeldGrip(held);
+    m_HeldShown = held;
+    m_BaseShownArms = m_ArmsPose;
+    m_BaseShownWeapon = m_WeaponPose;
     m_Arms->SetLocalPose(m_ArmsPose);
     m_Weapon->SetLocalPose(m_WeaponPose);
 
@@ -284,6 +419,25 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     }
 }
 
+void FirstPersonWeapon::PoseMovement() {
+    if (m_MovePose.size() != m_ArmsBind.size()) m_MovePose = m_ArmsBind;
+    // A switch fades from the pose shown until now (None holds it: the movement is easing out).
+    if (m_Move.Switched) m_MoveFrom = m_MovePose;
+    if (m_MoveFrom.size() != m_ArmsBind.size()) m_MoveFrom = m_ArmsBind;
+    const WeaponClipBinding& b = m_MoveClips[(int)m_Move.Current];
+    if (m_Move.Current == MovementLayer::Clip::None || !b.Valid()) {
+        m_MovePose = m_MoveFrom;
+        return;
+    }
+    m_MovePose = m_ArmsBind;
+    b.Apply(m_Move.Time, m_MovePose);
+    if (m_Move.Fade < 1.0f) {
+        std::vector<LocalTRS> to = m_MovePose;
+        m_MovePose = m_MoveFrom;
+        BlendPose(m_MovePose, to, Smooth01(m_Move.Fade));
+    }
+}
+
 glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) const {
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
     glm::mat4 kick(1.0f);
@@ -294,10 +448,25 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) 
     glm::mat4 posed(1.0f);
     if (m_Arms && m_Arms->NodeModelTransform(m_AnchorNode, posed)) anchor = glm::vec3(posed[3]);
     anchor += m_EyeFromAnchor;
-    const glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    // One body: the hip hold hangs from the body's chest (ChestAnchor, in the view's yaw frame), turning with the view;
+    // the sights below stay the camera's, so the anchor fades out as they come up.
+    glm::vec3 chest(0.0f);
+    if (BodyWearsArms && glm::length(ChestAnchor) > 0.0f) {
+        glm::vec3 forward = -glm::vec3(camera[2]);
+        forward.y = 0.0f;
+        if (glm::length(forward) > 1e-4f) {
+            forward = glm::normalize(forward);
+            const glm::vec3 right = glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f));
+            chest = ChestAnchor.x * right + ChestAnchor.y * glm::vec3(0.0f, 1.0f, 0.0f) + ChestAnchor.z * forward;
+            hip = glm::translate(glm::mat4(1.0f), chest) * hip;
+        }
+    }
+    m_AnchorApplied = chest;
     if (!(aimWeight > 0.0f) || v.Sight.Bone.empty()) return hip;
     const glm::mat4 ads = camera * kick * glm::translate(glm::mat4(1.0f), v.AimViewOffset) * glm::inverse(m_SightRef);
     const float s = Smooth01(aimWeight);
+    m_AnchorApplied = chest * (1.0f - s);
     return Rigid(glm::mix(glm::vec3(hip[3]), glm::vec3(ads[3]), s), glm::slerp(RotationOf(hip), RotationOf(ads), s));
 }
 
@@ -314,31 +483,54 @@ void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, b
     if (world.Registry.valid(m_ArmsEntity)) world.SetWorldPose(m_ArmsEntity, glm::vec3(rigWorld[3]), RotationOf(rigWorld));
     if (world.Registry.valid(m_WeaponEntity))
         world.SetWorldPose(m_WeaponEntity, glm::vec3(m_WeaponWorld[3]), RotationOf(m_WeaponWorld));
+    m_RigLive = visible;
     if (visible != m_Visible) {
-        SetShown(world, m_ArmsEntity, visible);
         SetShown(world, m_WeaponEntity, visible);
         m_Visible = visible;
     }
+    const bool arms = visible && (!BodyWearsArms || DrawRigArms);
+    if (arms != m_ArmsShown) {
+        SetShown(world, m_ArmsEntity, arms);
+        m_ArmsShown = arms;
+    }
 }
 
-void FirstPersonWeapon::FireShots(int count, const Frame& f) {
-    if (count <= 0) return;
+void FirstPersonWeapon::WeldGrip(float held) {
+    if (!(held > 0.0f) || m_UpperRNode < 0 || m_LowerRNode < 0 || m_HandRNode < 0 || m_SocketNode < 0 ||
+        m_ArmsParents.size() != m_ArmsPose.size())
+        return;
+    m_ArmsGlobals.resize(m_ArmsPose.size());
+    Anim::IK::RefreshGlobals(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, 0);
+    const glm::mat4 want = m_ArmsGlobals[(size_t)m_SocketNode] * m_GripFull;
+    const glm::quat rot = glm::normalize(glm::quat_cast(glm::mat3(want)));
+    Anim::IK::SolveTwoBone(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, m_UpperRNode, m_LowerRNode, m_HandRNode, glm::vec3(want[3]),
+                           &rot, std::min(held, 1.0f));
+}
+
+float FirstPersonWeapon::RightGripError() const {
+    if (!m_Spawned || !m_Arms || m_HandRNode < 0 || m_SocketNode < 0) return -1.0f;
+    glm::mat4 socket(1.0f), hand(1.0f);
+    if (!m_Arms->NodeModelTransform(m_SocketNode, socket) || !m_Arms->NodeModelTransform(m_HandRNode, hand)) return -1.0f;
+    return glm::length(glm::vec3(glm::inverse(socket) * hand[3]) - m_GripRef);
+}
+
+glm::mat4 FirstPersonWeapon::ShotMuzzle() const {
     glm::mat4 muzzle = m_MuzzleWorld;
     if (ThirdPersonMuzzle) {
         glm::mat4 tp(1.0f);
         if (ThirdPersonMuzzle(tp)) muzzle = tp;
     }
+    return muzzle;
+}
+
+void FirstPersonWeapon::FireShots(int count, const Frame& f) {
+    if (count <= 0) return;
+    const glm::mat4 muzzle = ShotMuzzle();
     const float range = f.Range > 0.0f ? f.Range : m_Def.Fire.Range;
     QueryFilter filter;
     filter.HitTriggers = 0;
-    // The crosshair's point: the camera's ray.
-    const glm::vec3 eye(f.CameraWorld[3]);
-    const glm::vec3 look = -glm::normalize(glm::vec3(f.CameraWorld[2]));
-    glm::vec3 aim = eye + look * range;
-    RaycastHit hit;
+    const glm::vec3 aim = m_AimPoint; // the crosshair's point: the camera's ray (Step)
     const bool physics = PhysicsWorld::IsActive();
-    if (physics && PhysicsWorld::RaycastFiltered(&eye.x, &look.x, range, filter, hit) && hit.Hit)
-        aim = glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]);
     for (int i = 0; i < count; ++i) {
         WeaponShot s;
         s.Muzzle = glm::vec3(muzzle[3]);
@@ -349,7 +541,7 @@ void FirstPersonWeapon::FireShots(int count, const Frame& f) {
         if (len > 1e-4f) {
             dir /= len;
             RaycastHit h;
-            if (physics && PhysicsWorld::RaycastFiltered(&s.Muzzle.x, &dir.x, len + 0.05f, filter, h) && h.Hit) {
+            if (physics && PhysicsWorld::RaycastFiltered(&s.Muzzle.x, &dir.x, std::min(len + 0.05f, range), filter, h) && h.Hit) {
                 s.Impact = glm::vec3(h.Point[0], h.Point[1], h.Point[2]);
                 s.Hit = true;
             }
@@ -362,7 +554,22 @@ void FirstPersonWeapon::FireShots(int count, const Frame& f) {
     }
 }
 
-void FirstPersonWeapon::Update(World& world, const Frame& f) {
+bool FirstPersonWeapon::BlockedShot(const glm::vec3& muzzle, const glm::vec3& aimPoint, glm::vec3& at) {
+    if (!PhysicsWorld::IsActive()) return false;
+    glm::vec3 dir = aimPoint - muzzle;
+    const float len = glm::length(dir);
+    if (!(len > 0.15f)) return false;
+    dir /= len;
+    QueryFilter filter;
+    filter.HitTriggers = 0;
+    RaycastHit h;
+    if (!PhysicsWorld::RaycastFiltered(&muzzle.x, &dir.x, len - 0.1f, filter, h) || !h.Hit) return false;
+    at = glm::vec3(h.Point[0], h.Point[1], h.Point[2]);
+    return true;
+}
+
+void FirstPersonWeapon::Step(World& world, const Frame& f) {
+    m_Stepped = false;
     if (!m_Spawned) return;
     if (world.SceneLoads != m_SceneLoads) { // the world was reloaded under us: the entities are gone
         Despawn(world);
@@ -379,16 +586,45 @@ void FirstPersonWeapon::Update(World& world, const Frame& f) {
         input.FirePressed = input.FireHeld = true;
         m_ScriptFire = false;
     }
+    input.FireHeld |= ScriptInput.FireHeld;
+    input.FirePressed |= ScriptInput.FirePressed;
+    input.ReloadPressed |= ScriptInput.ReloadPressed;
+    input.HolsterPressed |= ScriptInput.HolsterPressed;
+    input.InspectPressed |= ScriptInput.InspectPressed;
+    input.ModePressed |= ScriptInput.ModePressed;
+    input.AimHeld |= ScriptInput.AimHeld;
+    ScriptInput = WeaponInput{};
     m_Controller.Update(dt, input);
     for (const WeaponEventRecord& e : m_Controller.Events()) LogEvent(e);
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
-    const bool wantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
+    m_WantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
     const float rate = v.AimBlendTime > 0.0f ? dt / v.AimBlendTime : 1.0f;
-    m_Aim = std::clamp(m_Aim + (wantAim ? rate : -rate), 0.0f, 1.0f);
+    m_Aim = std::clamp(m_Aim + (m_WantAim ? rate : -rate), 0.0f, 1.0f);
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
     m_Kick *= std::exp(-12.0f * dt);
 
-    // Presentation.
+    // The crosshair's point: the camera's ray, to the range's end when it meets nothing. It starts level with the
+    // player's eye: in third person the camera is behind them, and a tree between the camera and the player (backing
+    // into it) is not something they aim at - the body turned round to aim at it.
+    const float range = f.Range > 0.0f ? f.Range : m_Def.Fire.Range;
+    const glm::vec3 look = -glm::normalize(glm::vec3(f.CameraWorld[2]));
+    const glm::vec3 eye = glm::vec3(f.CameraWorld[3]) +
+                          look * std::max(0.0f, glm::dot(glm::vec3(f.EyeWorld[3]) - glm::vec3(f.CameraWorld[3]), look));
+    m_AimFrom = eye;
+    m_AimPoint = eye + look * range;
+    QueryFilter filter;
+    filter.HitTriggers = 0;
+    RaycastHit hit;
+    if (PhysicsWorld::IsActive() && PhysicsWorld::RaycastFiltered(&eye.x, &look.x, range, filter, hit) && hit.Hit)
+        m_AimPoint = glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]);
+    m_Stepped = true;
+}
+
+void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
+    if (!m_Spawned || !m_Stepped) return;
+    m_Stepped = false;
+    m_PosedThisFrame = true;
+    const float dt = std::max(f.dt, 0.0f);
     const WeaponActionTimeline& tl = m_Controller.Timeline();
     std::string action = tl.Playing() ? tl.Action()->Id : std::string();
     float time = tl.Time();
@@ -399,17 +635,52 @@ void FirstPersonWeapon::Update(World& world, const Frame& f) {
         aim = m_HoldAim;
         m_Aim = aim;
     }
+    // The arms follow the legs only while nothing else has them: no action, sights down, the gun out. A held pose
+    // (tests, shots) shows no movement.
+    if (m_Holding) {
+        m_Move.Weight = 0.0f;
+    } else {
+        const bool free = action.empty() && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
+        m_Move.Step(f.Move, free, dt);
+        PoseMovement();
+    }
     PoseRig(action, time, aim, m_Holding ? 0.0f : dt);
     const bool holstered = m_Controller.Holstered() && action.empty();
     PlaceEntities(world, RigWorld(f.FirstPersonView ? f.CameraWorld : f.EyeWorld, aim), f.FirstPersonView && !holstered);
+}
+
+void FirstPersonWeapon::PresentShots(const Frame& f) {
+    if (!m_PosedThisFrame) return;
+    m_PosedThisFrame = false;
+    // The muzzle against the aim point: a wall the barrel is up against takes the shot short of the crosshair.
+    m_Blocked = false;
+    if (!m_Controller.Holstered()) {
+        m_BlockedMuzzle = glm::vec3(ShotMuzzle()[3]);
+        m_Blocked = BlockedShot(m_BlockedMuzzle, m_AimPoint, m_BlockedPoint);
+    }
     FireShots(m_Controller.ShotsThisStep(), f);
 }
 
 void FirstPersonWeapon::GatherShotLines(std::vector<float>& out) const {
-    if (!ShowShotLines) return;
     auto seg = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec4& c) {
         out.insert(out.end(), {a.x, a.y, a.z, c.r, c.g, c.b, c.a, b.x, b.y, b.z, c.r, c.g, c.b, c.a});
     };
+    // The blocked cue: a red ring facing the muzzle where the shot would really land, and the line to it.
+    if (ShowBlockedCue && m_Blocked) {
+        const glm::vec3 n = glm::normalize(m_BlockedMuzzle - m_BlockedPoint);
+        const glm::vec3 u = glm::normalize(std::fabs(n.y) < 0.9f ? glm::cross(n, glm::vec3(0, 1, 0)) : glm::cross(n, glm::vec3(1, 0, 0)));
+        const glm::vec3 w = glm::cross(n, u), c = m_BlockedPoint + n * 0.01f;
+        const glm::vec4 red(1.0f, 0.2f, 0.15f, 1.0f);
+        const float r = 0.05f;
+        for (int i = 0; i < 16; ++i) {
+            const float a0 = 6.2831853f * (float)i / 16.0f, a1 = 6.2831853f * (float)(i + 1) / 16.0f;
+            seg(c + (u * std::cos(a0) + w * std::sin(a0)) * r, c + (u * std::cos(a1) + w * std::sin(a1)) * r, red);
+        }
+        seg(c - u * r * 0.6f, c + u * r * 0.6f, red);
+        seg(c - w * r * 0.6f, c + w * r * 0.6f, red);
+        seg(m_BlockedMuzzle, m_BlockedPoint, glm::vec4(1.0f, 0.2f, 0.15f, 0.35f));
+    }
+    if (!ShowShotLines) return;
     for (const WeaponShot& s : m_Shots) {
         const float fade = 1.0f - s.Age / kShotLineSeconds;
         seg(s.Muzzle, s.Impact, glm::vec4(1.0f, 0.85f, 0.2f, fade));

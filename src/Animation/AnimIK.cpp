@@ -100,6 +100,17 @@ void SetGlobal(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat
     RefreshGlobals(pose, parents, globals, i);
 }
 
+void TurnChain(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, const std::vector<int>& chain,
+               const glm::quat& turn) {
+    if (chain.empty()) return;
+    // Each bone takes its share on top of what its parents' shares already turned it by.
+    const glm::quat part = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, 1.0f / (float)chain.size());
+    for (int b : chain) {
+        if (!ValidNode(pose, b)) continue;
+        SetGlobal(pose, parents, globals, b, Position(globals[(size_t)b]), glm::normalize(part * Rotation(globals[(size_t)b])));
+    }
+}
+
 bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int upper, int lower,
                   int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel) {
     if (!ValidNode(pose, upper) || !ValidNode(pose, lower) || !ValidNode(pose, end)) return false;

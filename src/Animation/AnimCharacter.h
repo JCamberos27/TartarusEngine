@@ -3,7 +3,10 @@
 //
 //   AnimParams -> AnimGraphInstance (layers, blends, inertialization, events)
 //              -> foot / pelvis grounding (contact-window foot locks, stride warp) at fixed 60 Hz sub-steps
-//              -> left-hand IK (target x the clips' IK weight curve)
+//              -> the graph's carried bones re-placed (a gun bone follows the hand the pelvis moved)
+//              -> aim correction (the spine turns a held gun's bore the rest of the way onto the aim point)
+//              -> right-hand IK (a held gun's grip), left-hand IK (target x the clips' IK weight curve)
+//              -> taken arms (one body in first person: the arms posed onto another rig's, the hands IK'd onto its hands)
 //              -> helper bones (twist, correctives)
 //              -> the pose, ready for Model::SetLocalPose
 //
@@ -15,6 +18,31 @@
 
 namespace Anim {
 
+// One body in first person: the character's arms take another rig's arm pose (the first-person view's arms, the same
+// skeleton). Each listed bone's model-space rotation is set (parents first: the upper arm, its twist bones, the forearm,
+// the hand, the fingers), then the hand is IK'd onto HandPos from the character's own shoulder and the elbow turned to
+// point where the other rig's does: the hands land exactly where the other rig's do (its gun stays in them), the grip and
+// fingers are its, and the arm hangs from this body's own shoulder. The other rig is a view model, posed for the camera,
+// and its shoulders are not where a body's are: a hand out of reach is reached for as a person would, the clavicle
+// pushing the shoulder forward (up to MaxClavicleDegrees) and then the chest leaning in (up to MaxLeanDegrees).
+struct TakenArm {
+    bool Valid = false;
+    int Clavicle = -1;              // the upper arm's parent, when it is the clavicle (-1: no reach from the shoulder)
+    int Upper = -1, Lower = -1, Hand = -1;
+    std::vector<int> Nodes;         // parents first
+    std::vector<glm::quat> Rot;     // each one's wanted model-space rotation
+    glm::vec3 HandPos{0.0f};        // the other rig's hand (model space)
+    glm::vec3 ElbowPos{0.0f};       // the other rig's elbow (model space): the bend's direction, from its shoulder
+    glm::vec3 ShoulderPos{0.0f};    // the other rig's shoulder (its upper arm's joint, model space)
+};
+struct TakenArms {
+    TakenArm Side[2];               // [0] left, [1] right
+    float Weight = 1.0f;
+    float MaxClavicleDegrees = 25.0f;
+    float MaxLeanDegrees = 15.0f;
+    float ReachFraction = 0.97f;    // of the arm's length: reached for past this (an arm short of straight)
+};
+
 struct AnimFrameInput {
     float Dt = 1.0f / 60.0f;
     AnimParams Params;
@@ -24,8 +52,33 @@ struct AnimFrameInput {
     bool FootIK = true;
     bool LeftHandIK = false;
     glm::mat4 LeftHandTarget{1.0f};      // model space (e.g. the weapon's grip socket in the character's frame)
+    // Or a target on a bone as posed this frame (after grounding and carries): that bone's model matrix x the offset.
+    int LeftHandTargetBone = -1;
+    glm::mat4 LeftHandTargetOffset{1.0f};
     float LeftHandWeight = 1.0f;         // x the clips' left-hand IK curve
+    bool LeftHandClipCurve = true;       // false: LeftHandWeight alone (the caller has its own curve)
+    // The right hand onto a target on a bone (a gun's grip on the carried gun bone), solved before the left.
+    bool RightHandIK = false;
+    int RightHandTargetBone = -1;
+    glm::mat4 RightHandTargetOffset{1.0f};
+    float RightHandWeight = 1.0f;
+    // Aim correction, before the hands: what the aim offset's poses leave between a held gun's bore and the aim point,
+    // closed by turning the spine (capped). The muzzle rides AimBone (a carried bone) at AimMuzzleOffset, bore down its
+    // -z. AimHold re-applies last frame's turn instead of solving (a recoil's kick isn't aimed away).
+    bool AimCorrect = false;
+    int AimBone = -1;
+    glm::mat4 AimMuzzleOffset{1.0f};
+    glm::vec3 AimTarget{0.0f};           // model space
+    float AimWeight = 1.0f;
+    float AimMaxDegrees = 25.0f;
+    bool AimHold = false;
     bool Helpers = true;
+    const TakenArms* Arms = nullptr;     // one body in first person (null: the clips' arms)
+    // The head looks along HeadLookDir (model space): the neck and head turn the rest of the way from where the pose
+    // has the face (first person: the eyes, and the camera at them, look where the view does).
+    bool HeadLook = false;
+    glm::vec3 HeadLookDir{0.0f, 0.0f, 1.0f};
+    float HeadLookMaxDegrees = 85.0f;
 };
 
 class AnimCharacter {
@@ -40,15 +93,41 @@ public:
     const Pose& GraphPose() const { return m_GraphPose; }
     // Model-space matrices of the output before the helper bones were driven (what IK saw last).
     const std::vector<glm::mat4>& Globals() const { return m_Globals; }
+    // The aim correction's turn this frame (degrees; 0 when off).
+    float AimCorrectionDegrees() const { return m_AimDegrees; }
+    // Taken arms this frame: how far (m) each hand and elbow ended from the other rig's ([0] left, [1] right); -1 when off.
+    float TakenHandError(int side) const { return m_TakenHandError[side & 1]; }
+    float TakenElbowError(int side) const { return m_TakenElbowError[side & 1]; }
+    // The head as it stood before the arms were taken (a lean to reach them moves it): the eyes for a camera the taken
+    // arms' rig hangs from, which must not follow the lean made to reach that rig.
+    const glm::mat4& HeadBeforeArms() const { return m_HeadBeforeArms; }
+    // The taken arms' shoulders (their upper arms' joints, model space; the midpoint of those taken) before the arms were
+    // taken: where the body's chest carries them, before any reach.
+    const glm::vec3& ShouldersBeforeArms() const { return m_ShouldersBeforeArms; }
 
     AnimGraphInstance Graph;
     IK::FootGrounding Feet;
-    IK::LimbChain LeftArm;
+    IK::LimbChain LeftArm, RightArm;
 
 private:
+    void AimCorrect(const AnimFrameInput& in);
+    void TakeArms(const TakenArms& arms);
+    void HeadLook(const AnimFrameInput& in);
+    void ReachFor(const TakenArms& arms);
+
     const Skeleton* m_Skel = nullptr;
     const HelperBoneSolver* m_Helpers = nullptr;
     bool m_HaveFeet = false;
+    std::vector<int> m_Spine;            // spine_01.. upward: the aim correction's chain
+    std::vector<int> m_Neck;             // neck_01.. head: the head look's chain
+    glm::quat m_HeadBindRot{1.0f, 0.0f, 0.0f, 0.0f}; // the head's model-space rotation at bind (its face along +Z)
+    glm::mat4 m_HeadBeforeArms{1.0f};
+    glm::vec3 m_ShouldersBeforeArms{0.0f};
+    glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
+    float m_AimDegrees = 0.0f;
+    float m_TakenHandError[2] = {-1.0f, -1.0f}, m_TakenElbowError[2] = {-1.0f, -1.0f};
+    float m_FootWeight = -1.0f; // foot IK eased in and out (off the ground and back), never switched; < 0: not yet
     Pose m_Pose;
     Pose m_GraphPose;
     std::vector<glm::mat4> m_Globals;

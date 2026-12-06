@@ -58,8 +58,15 @@ struct WeaponEventRecord {
 };
 
 // The weapon's state machine: idle, firing (the trigger, the cadence, semi or auto), the reloads (tac when there's a
-// round left, empty when dry), draw / holster, inspect; and the rounds. Sprint is not an action: the third-person body
-// tops out at Run (no sprint clips), so the first-person IdleToSprint clip is not used for gameplay sprint.
+// round left, empty when dry; a shotgun's per-round chain), the pump, draw / holster, inspect; and the rounds. Sprint
+// is not an action (the first-person arms' sprint clips are presentation only: FirstPersonWeapon::MovementLayer).
+//
+// Chains (an action that ends starts the next itself, the step's leftover time carried into it so nothing stalls):
+//   fire -> pump                                   (fire.cycle pump; a fire cut short by another action skips it, and
+//                                                   the trigger on the empty chamber then pumps)
+//   reload_start[_empty] -> reload_loop ... -> reload_end, or -> reload_loop_end for the last round when the gun has it
+//   The trigger during a per-round reload (with a round to fire once it ends) finishes the round in hand, then
+//   reload_end; still held when the reload ends, the gun fires.
 class WeaponController {
 public:
     // A full, drawn gun with nothing playing (`draw`: start the draw action instead).
@@ -75,17 +82,27 @@ public:
     // The events of the last Update, in order (shots included).
     const std::vector<WeaponEventRecord>& Events() const { return m_Events; }
     int ShotsThisStep() const { return m_Shots; }
-    // The sights may be up: drawn, and nothing but firing playing.
+    // The sights may be up: drawn, and nothing playing but an aimable action (WeaponAction::Aimable: fire, a pump).
     bool AimAllowed() const;
-    // What R does now: "tac_reload", "empty_reload" or "" (full, or a per-round gun's tube full).
+    // What R does now: "tac_reload", "empty_reload"; a per-round gun's "reload_start" or "reload_start_empty" (its
+    // chamber empty); a pump gun with a full tube and an empty chamber pumps; "" when there is nothing to load.
     std::string ReloadAction() const;
     // Starts an action by id if the gun can (not mid draw / holster / reload); false if it can't or doesn't exist.
     bool TryStart(const std::string& id);
+    // A weapon switch: the holster now, whatever is playing (a reload stops where it is: the rounds it already loaded
+    // stay, the rest don't come). False when holstered or holstering already, or the gun has no holster.
+    bool HolsterForSwitch();
+    // The gun put away at once (a weapon that isn't in hand: the next draw brings it out).
+    void SetHolstered() { m_Timeline.Stop(); m_Holstered = true; m_ReloadCancel = m_FireQueued = false; }
 
 private:
     void Begin(const WeaponAction& a);
     void Dispatch(const WeaponEvent& e);
     void Fire();
+    // The action that follows `finished` on its own (see Chains above), or null.
+    const WeaponAction* Next(const std::string& finished);
+    int RoundsWanted() const; // rounds a per-round reload still has to load (tube and chamber)
+    bool PerRoundReloading() const;
 
     const WeaponDefinition* m_Def = nullptr;
     WeaponActionTimeline m_Timeline;
@@ -94,6 +111,8 @@ private:
     bool m_Holstered = false;
     float m_Cooldown = 0.0f; // s until the next round may leave
     int m_Shots = 0;
+    bool m_ReloadCancel = false; // the trigger came during a per-round reload: reload_end after the round in hand
+    bool m_FireQueued = false;   // the trigger came during a per-round reload: fire as it ends, if still held
     std::vector<WeaponEventRecord> m_Events;
     std::vector<const WeaponEvent*> m_Fired;
 };

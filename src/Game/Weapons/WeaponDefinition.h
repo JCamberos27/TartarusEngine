@@ -16,7 +16,15 @@
 // The class picks the rules that differ between kinds of gun, never per-weapon code:
 //   rifle, pistol  - magazine reload: tac_reload (rounds left) and empty_reload (dry), the mag refilled at ammo_refill,
 //                    and an empty reload's chamber event loads the first round
-//   shotgun        - per-round reload: reload_start, reload_loop (each round_in loads one round), reload_end
+//   shotgun        - per-round reload: reload_start, then reload_loop once per round (its round_in loads one), then
+//                    reload_end. Optional: reload_start_empty (used when the chamber is empty: its round_in loads the
+//                    chamber) and reload_loop_end (the last round in and back to ready in one: no reload_end after it).
+//                    The trigger during the reload finishes the round in hand, then reload_end.
+//
+// ---- Cycling ------------------------------------------------------------------------------------------------------------
+//   self (default) - the shot strips the next round into the chamber
+//   pump           - the shot leaves the chamber empty; the pump action follows every fire (its chamber event loads the
+//                    next round from the tube), and the trigger on an empty chamber pumps
 // Rotations are Euler degrees applied Y, then X, then Z (the engine's TransformComponent convention).
 #include <glm/glm.hpp>
 
@@ -27,10 +35,12 @@ enum class WeaponClass { Rifle, Shotgun, Pistol };
 enum class WeaponFireMode { Semi, Auto };
 enum class WeaponHolsterSlot { BackPrimary, BackSecondary, Hip };
 enum class WeaponReloadKind { Magazine, PerRound };
+enum class WeaponCycle { Self, Pump };
 
 const char* WeaponClassName(WeaponClass c);
 const char* WeaponFireModeName(WeaponFireMode m);
 const char* WeaponHolsterSlotName(WeaponHolsterSlot s);
+const char* WeaponCycleName(WeaponCycle c);
 // The reload rule a class uses (see the top of this file).
 WeaponReloadKind WeaponReloadKindFor(WeaponClass c);
 
@@ -65,14 +75,24 @@ struct WeaponFirstPersonClips {
     std::string Arms;
     std::string Weapon;
     WeaponClipTiming Timing;
+    // A per-round reload's part that loads a round: the round (sockets.shellBone) in the left hand's frame as the
+    // first-person clip holds it at round_in (measured off that clip). Third person, the round rides the hand so.
+    bool HasShellInHand = false;
+    WeaponTRS ShellInHand;
 };
 
-// Third person: a clip id from the animation library (placeholders until the TP body lands) and its event times. Two
+// Third person: a clip id from the animation library and its event times, standing and (optionally) crouched. Two
 // actions may name the same clip (the AK's tac and empty reloads share one third-person reload): each warps it onto
-// its own timeline.
+// its own timeline. ClipLength may stop short of the clip's end (a draw's settle, a holster's arm coming back): that
+// much is warped onto the action and the body plays the rest at its own pace once the action is over. Clip events the
+// timeline doesn't name are the body's own marks (grab: the hand takes the gun off the back; release: it lets go).
 struct WeaponThirdPersonClips {
     std::string Body;
     WeaponClipTiming Timing;
+    std::string CrouchBody; // empty: Body crouched too
+    WeaponClipTiming CrouchTiming;
+    const std::string& BodyFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchBody : Body; }
+    const WeaponClipTiming& TimingFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchTiming : Timing; }
 };
 
 struct WeaponAction {
@@ -81,6 +101,9 @@ struct WeaponAction {
     std::vector<WeaponEvent> Events; // sorted by time
     WeaponFirstPersonClips FirstPerson;
     WeaponThirdPersonClips ThirdPerson;
+    // The sights may stay up through it; with them up the first-person arms show it as its motion (frames against its
+    // first) on top of the aim pose. Default: fire only.
+    bool Aimable = false;
 
     const WeaponEvent* FindEvent(const std::string& name) const;
 };
@@ -91,6 +114,7 @@ struct WeaponFire {
     int Magazine = 30;     // rounds a full magazine (or tube) holds
     bool Chamber = true;   // a round can sit in the chamber on top of a full magazine (30 + 1)
     float Range = 400.0f;  // m, the shot's ray
+    WeaponCycle Cycle = WeaponCycle::Self; // how the next round gets into the chamber (see Cycling above)
     float CycleSeconds() const { return Rpm > 0.0f ? 60.0f / Rpm : 0.0f; }
 };
 
@@ -119,6 +143,15 @@ struct WeaponFirstPersonView {
     float SpareMagazineGrabDistance = 0.21f;
     // A small, data-driven kick on top of the clips. Zero = off: the clips play exactly as authored.
     float RecoilKickDegrees = 0.0f; // each shot tips the view model up this much, easing back
+    // The arms while the player moves (FirstPersonWeapon::Movement), over the idle, at the clips' own pace: Walk loops
+    // while walking; on the faster gaits SprintIn plays once, then Sprint loops, and SprintOut plays once on the way
+    // back. An action (fire, reload, ...) or the sights take the arms back over BlendTime. Every clip is optional:
+    // without one, that movement shows the idle.
+    struct Movement {
+        std::string WalkClip;
+        std::string SprintInClip, SprintClip, SprintOutClip;
+        float BlendTime = 0.2f; // s, between the clips and in / out of the movement
+    } Move;
 };
 
 struct WeaponDefinition {
@@ -136,6 +169,9 @@ struct WeaponDefinition {
     WeaponSocket LeftHandGrip;
     WeaponSocket Muzzle;  // the muzzle point; the bore leaves along the socket frame's -Z axis
     std::string MagazineBone;
+    // The round the left hand loads (a per-round reload's shell; optional): third person it rides the hand from when
+    // the weapon rig's clip takes it out until round_in, and stays hidden in the gun otherwise.
+    std::string ShellBone;
     WeaponFire Fire;
     WeaponFirstPersonView FirstPerson;
     std::vector<WeaponAction> Actions;

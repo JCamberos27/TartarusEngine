@@ -352,7 +352,9 @@ bool LoadConfig(const std::string& path, Config& c, std::string& error) {
         Pack p;
         p.Name = pj.value("name", "");
         p.Title = pj.value("title", p.Name);
-        p.Root = ResolveSourcePath(c, pj.value("root", ""));
+        // "root": the folder the pack's clips sit in (relative to the source folder, or "project:" + a project path).
+        const std::string root = pj.value("root", "");
+        p.Root = root.rfind("project:", 0) == 0 ? ProjectPaths::Resolve(root.substr(8)) : ResolveSourcePath(c, root);
         // "rest": the rig whose pose the pack's clips retarget from (relative to the source folder, or "project:" + a
         // project path); absent, each clip file's own stored pose is the rest.
         const std::string rest = pj.value("rest", "");
