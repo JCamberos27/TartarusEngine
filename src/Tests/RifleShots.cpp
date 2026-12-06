@@ -8,6 +8,7 @@
 #include "PhysicsWorld.h"
 #include "Player.h"
 #include "PlayerBody.h"
+#include "Renderer/Model.h"
 
 #include <cmath>
 #include <cstdio>
@@ -324,6 +325,37 @@ void LocomotionShots::BuildRifle() {
         Move(p, none);
         p.ScriptToggleView = f == 20 || f == 150; // into first person, and back out
     }, {{24, "rifle_dolly_in_mid"}, {120, "rifle_fp_idle"}, {156, "rifle_dolly_out_mid"}, {250, "rifle_tp_again"}});
+    // First person at the hip, the mouse looking round: pitch all the way down to up and back (3 s), yaw 75 degrees either way (4 s),
+    // then quick 30 degree flicks (2 s). The view model should hold its pose on the camera (rig_cam_* in rifle_frames.csv).
+    seg("first person look around", 540, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 3.0f, 0.0f);
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+        }
+        const float t = (float)f / 60.0f;
+        if (f < 180) p.Cam.Pitch = -89.0f * std::cos(6.2831853f * t / 3.0f);
+        else if (f < 420) {
+            p.Cam.Pitch = -5.0f;
+            p.Cam.Yaw = m_Heading + 90.0f + 75.0f * std::sin(6.2831853f * (t - 3.0f) / 4.0f);
+        } else {
+            const int k = (f - 420) / 20, i = (f - 420) % 20;
+            const float a = std::min(1.0f, (float)i / 6.0f) * 30.0f;
+            p.Cam.Yaw = m_Heading + 90.0f + ((k % 2) == 0 ? a - 15.0f : 15.0f - a);
+        }
+        Move(p, none, false, false, false, false);
+    }, {{2, "rifle_fp_look_down"}, {90, "rifle_fp_look_up"}, {240, "rifle_fp_look_right"}, {360, "rifle_fp_look_left"},
+        {424, "rifle_fp_flick"}});
+    // Then all the way up and held there (2 s), and at 75 degrees (1 s): the hold must sit still.
+    seg("first person look up hold", 210, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+        }
+        p.Cam.Yaw = m_Heading + 90.0f;
+        p.Cam.Pitch = f < 30 ? -5.0f + 94.0f * glm::smoothstep(0.0f, 1.0f, (float)f / 30.0f) : (f < 150 ? 89.0f : 75.0f);
+        Move(p, none, false, false, false, false);
+    }, {{100, "rifle_fp_up_hold"}, {190, "rifle_fp_up75_hold"}});
     seg("first person fire", 200, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             p.View.SetThirdPerson(false);
@@ -404,9 +436,31 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
             cant = -glm::degrees(std::atan2(glm::dot(glm::cross(r, up), f), glm::dot(r, up)));
         }
     }
-    char line[1100];
+    // First person: the rig against the camera (mm; x right, y up, z back) and its forward's yaw / pitch there (degrees),
+    // and the chest anchor's size (mm). Holding still on the camera, these stay put however the view turns.
+    glm::vec3 rigCam(0.0f);
+    float rigYaw = 0.0f, rigPitch = 0.0f, anchorMm = 0.0f;
+    if (m_Weapon && m_Weapon->RigLive()) {
+        const glm::mat4 rc = p.Cam.ViewMatrix() * m_Weapon->RigWorldNow();
+        rigCam = glm::vec3(rc[3]) * 1000.0f;
+        const glm::vec3 fw = glm::normalize(glm::vec3(rc[2]));
+        rigYaw = glm::degrees(std::atan2(fw.x, -fw.z));
+        rigPitch = glm::degrees(std::asin(std::clamp(fw.y, -1.0f, 1.0f)));
+        anchorMm = glm::length(m_Weapon->AnchorApplied()) * 1000.0f;
+    }
+    // The body's left hand and the rig's against the camera (mm): still while the view holds still.
+    glm::vec3 bodyHl(0.0f), rigHl(0.0f);
+    if (m_Weapon && m_Weapon->RigLive() && body && ch) {
+        const glm::mat4 view = p.Cam.ViewMatrix();
+        if (const int b = body->BoneIndex("hand_l"); b >= 0)
+            bodyHl = glm::vec3(view * body->ModelToWorld() * ch->Globals()[(size_t)b][3]) * 1000.0f;
+        glm::mat4 h(1.0f);
+        if (const Model* arms = m_Weapon->ArmsModel(); arms && arms->NodeTransform("hand_l", h))
+            rigHl = glm::vec3(view * m_Weapon->RigWorldNow() * h[3]) * 1000.0f;
+    }
+    char line[1300];
     std::snprintf(line, sizeof(line),
-                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f",
+                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",
                   m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), layer(1).c_str(), layer(2).c_str(), layer(3).c_str(),
                   g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
                   std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
@@ -419,6 +473,10 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   ch && ch->CheekGapAfter() >= 0.0f ? ch->CheekGapAfter() * 1000.0f : -1.0f,
                   ch ? ch->CheekGapVector().x * 1000.0f : 0.0f, ch ? ch->CheekGapVector().y * 1000.0f : 0.0f,
                   ch ? ch->CheekGapVector().z * 1000.0f : 0.0f, boreYaw, boreVsCam, cant, ch ? ch->ButtGap().x * 1000.0f : 0.0f,
-                  ch ? ch->ButtGap().y * 1000.0f : 0.0f, ch ? ch->ButtGap().z * 1000.0f : 0.0f, ch ? ch->CheekHeadRoll() : 0.0f);
+                  ch ? ch->ButtGap().y * 1000.0f : 0.0f, ch ? ch->ButtGap().z * 1000.0f : 0.0f, ch ? ch->CheekHeadRoll() : 0.0f,
+                  rigCam.x, rigCam.y, rigCam.z, rigYaw, rigPitch, anchorMm,
+                  ch ? ch->TakenHandError(0) * 1000.0f : -1.0f, ch ? ch->TakenHandError(1) * 1000.0f : -1.0f,
+                  ch ? ch->TakenElbowError(0) * 1000.0f : -1.0f, ch ? ch->TakenElbowError(1) * 1000.0f : -1.0f,
+                  bodyHl.x, bodyHl.y, bodyHl.z, rigHl.x, rigHl.y, rigHl.z);
     m_RifleLog.push_back(line);
 }
