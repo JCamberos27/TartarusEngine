@@ -292,6 +292,9 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.HaveAimFrom = true;
         HandGun().Drive(w, in.Params, in);
     }
+    // First person: the body keeps its chest up whatever the view's pitch (the head looks down, the first-person arms
+    // aim). Bent down with the aim, the chest swung forward under the camera and filled the bottom of the screen.
+    if (player.HideThirdPersonHeadFromCamera()) in.Params.AimPitch = std::max(in.Params.AimPitch, FirstPersonMinAimPitch);
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
     if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();
@@ -306,12 +309,14 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
 
-    // First person: the waist up off the camera (the first-person arms and gun are the upper body there), kept in the
-    // shadows: the hips and legs stay. Collapsed onto spine_01's joint, so the skin closes over the cut (cut away per
-    // pixel, looking down showed the inside of the body); cut higher, the closed belly read as a shapeless lump.
+    // First person: only what the first-person view replaces is off the camera, the head (the camera is in it) and the
+    // arms from the shoulder (the first-person arms hold the gun); the torso, hips and legs stay one body. Each part
+    // collapses onto its own joint so the skin closes over there (cut away per pixel, the openings showed the inside of
+    // the body; any cut across the torso showed its edge when looking down). Shadows keep the whole body.
     const bool hide = player.HideThirdPersonHeadFromCamera();
     if (hide != m_HidingUpper) {
-        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"spine_01"} : std::vector<std::string>{}, true, true);
+        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"neck_01", "upperarm_l", "upperarm_r"} : std::vector<std::string>{},
+                                     true, true);
         m_HidingUpper = hide;
     }
 

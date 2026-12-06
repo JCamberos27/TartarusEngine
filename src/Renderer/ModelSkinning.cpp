@@ -239,16 +239,30 @@ void Model::SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescend
     PoseState& p = Pose();
     std::memset(p.HideMask, 0, sizeof p.HideMask);
     p.AnyHidden = false;
-    p.HideCollapseNode = collapse && !nodes.empty() && nodes[0] >= 0 && nodes[0] < NodeCount() ? nodes[0] : -1;
+    std::memset(p.HideSlot, 0, sizeof p.HideSlot);
+    for (int& n : p.HideCollapseNodes) n = -1;
     std::vector<char> hidden(m_D->Nodes.size(), 0);
+    std::vector<signed char> slotOf(m_D->Nodes.size(), -1); // the collapse slot of a listed node (its subtree inherits it)
+    int slots = 0;
     for (int n : nodes)
-        if (n >= 0 && n < NodeCount()) hidden[(size_t)n] = 1;
+        if (n >= 0 && n < NodeCount()) {
+            hidden[(size_t)n] = 1;
+            if (collapse && slotOf[(size_t)n] < 0) {
+                if (slots < PoseState::kHideCollapseSlots) p.HideCollapseNodes[slots] = n;
+                slotOf[(size_t)n] = (signed char)(slots < PoseState::kHideCollapseSlots ? slots : 0);
+                ++slots;
+            }
+        }
     for (size_t i = 0; i < hidden.size(); ++i) { // parents first: a subtree follows its root
         const int parent = m_D->Nodes[i].Parent;
-        if (withDescendants && parent >= 0 && hidden[(size_t)parent]) hidden[i] = 1;
+        if (withDescendants && parent >= 0 && hidden[(size_t)parent]) {
+            hidden[i] = 1;
+            if (slotOf[i] < 0) slotOf[i] = slotOf[(size_t)parent];
+        }
         const int b = m_D->Nodes[i].BoneId;
         if (hidden[i] && b >= 0 && b < MAX_BONES) {
             p.HideMask[b >> 5] |= 1u << (b & 31);
+            if (slotOf[i] > 0) p.HideSlot[b >> 4] |= (std::uint32_t)slotOf[i] << ((b & 15) * 2);
             p.AnyHidden = true;
         }
     }
@@ -318,8 +332,13 @@ void Model::BindSkinning(Shader& shader) const {
     // int[16] on the GL side (the loader has glUniform1iv): the bits arrive unchanged, Skin.glsl reads them as uint.
     if (hide && L.hideBoneMask >= 0) glUniform1iv(L.hideBoneMask, MAX_BONES / 32, reinterpret_cast<const GLint*>(p.HideMask));
     if (hide && L.hideCollapse >= 0) {
-        const bool collapse = p.HideCollapseNode >= 0 && p.HideCollapseNode < (int)p.Globals.size();
-        const glm::vec3 at = collapse ? glm::vec3(p.Globals[(size_t)p.HideCollapseNode][3]) : glm::vec3(0.0f);
-        glUniform4f(L.hideCollapse, at.x, at.y, at.z, collapse ? 1.0f : 0.0f);
+        glm::vec4 at[PoseState::kHideCollapseSlots] = {};
+        for (int s = 0; s < PoseState::kHideCollapseSlots; ++s) {
+            const int n = p.HideCollapseNodes[s];
+            if (n >= 0 && n < (int)p.Globals.size()) at[s] = glm::vec4(glm::vec3(p.Globals[(size_t)n][3]), 1.0f);
+        }
+        for (int s = 0; s < PoseState::kHideCollapseSlots; ++s) // an array's elements sit at consecutive locations; [0].w = 1: collapse on
+            glUniform4f(L.hideCollapse + s, at[s].x, at[s].y, at[s].z, at[s].w);
+        if (L.hideSlot >= 0) glUniform1iv(L.hideSlot, MAX_BONES / 16, reinterpret_cast<const GLint*>(p.HideSlot));
     }
 }

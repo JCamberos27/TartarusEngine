@@ -86,6 +86,7 @@ public:
     // waist); and how much more by the time the view looks (nearly) straight down.
     float FirstPersonSetBack = 0.2f;
     float FirstPersonLookDownSetBack = 0.2f;
+    float FirstPersonMinAimPitch = -15.0f; // degrees: how far first person lets the body's aim bend the chest down
 
     // Footsteps: every footstep event the graph fires, with the foot (0 left, 1 right) and where it is in the world.
     std::function<void(int foot, const glm::vec3& world)> OnFootstep;
