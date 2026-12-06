@@ -160,6 +160,14 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     if (m_HeadBone >= 0) { // the eyes in the head's frame, from where they are at bind (m_Scratch: the bind globals)
         const glm::mat4& head = m_Scratch[(size_t)m_HeadBone];
         m_EyeInHead = glm::vec3(AffineInverse(head) * glm::vec4(Anim::Position(head) + EyeFromHeadAtBind, 1.0f));
+        // The right eye: toward the right shoulder from the centre, level.
+        const int ul = m_Skel.Find("upperarm_l"), ur = m_Skel.Find("upperarm_r");
+        glm::vec3 right(0.0f);
+        if (ul >= 0 && ur >= 0) right = Anim::Position(m_Scratch[(size_t)ur]) - Anim::Position(m_Scratch[(size_t)ul]);
+        right.y = 0.0f;
+        right = glm::length(right) > 1e-4f ? glm::normalize(right) : glm::vec3(0.0f);
+        m_AimEyeInHead = glm::vec3(AffineInverse(head) *
+                                   glm::vec4(Anim::Position(head) + EyeFromHeadAtBind + right * AimingEyeFromCentre, 1.0f));
     }
     m_HaveEye = false;
     m_EyeOffset = glm::vec3(0.0f);
@@ -332,12 +340,15 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.Controller = weapon->Controller;
         w.Crouched = crouched;
         w.Aiming = m_AimStance;
+        w.FirstPerson = player.ShowFirstPersonRig(); // the shoulder raise and cheek weld eased out (a cut popped the gun 28 cm)
         w.ActionLayerWeight = m_ActionLayer >= 0 ? ch.Graph.LayerWeight(m_ActionLayer) : 0.0f;
         w.BodyToWorld = toWorld;
         w.AimPoint = weapon->AimPoint;
         w.AimFrom = weapon->AimFrom;
+        w.AimDir = weapon->AimDir;
         w.HaveAimFrom = true;
         HandGun().Drive(w, in.Params, in);
+        in.CheekEyeInHead = m_AimEyeInHead;
     }
     // One body in first person: the arms take the first-person rig's pose (its gun is the one in these hands).
     in.Arms = nullptr;

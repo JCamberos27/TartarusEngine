@@ -1242,6 +1242,77 @@ void TestShoulderReachAndFingers() {
     CHECK(worst < 0.5f);
 }
 
+// The cheek weld: the upper chest, neck and head bring the eye onto a gun's sight line, within their caps, by weight,
+// the face along the sights; nothing below the upper chest moves.
+void TestCheekWeld() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int head = s.Find("head"), neck1 = s.Find("neck_01"), pelvis = s.Find("pelvis"), spine4 = s.Find("spine_04");
+    CHECK(head >= 0 && neck1 >= 0 && pelvis >= 0 && spine4 >= 0);
+    // The sights `below` m under the eye and 2 cm to its side, 25 cm ahead, looking forward (-Z along the body's +z);
+    // on the pelvis (a bone the bend doesn't move, as a carried gun's isn't). Returns the gaps before / after, and the pose.
+    struct Run {
+        float Before = -1.0f, After = -1.0f;
+        std::vector<glm::mat4> G;
+    };
+    auto run = [&](float below, float weight, bool on) {
+        Run r;
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        in.Helpers = false;
+        c.Update(in);
+        const glm::mat4 h = c.Globals()[(size_t)head];
+        in.CheekEyeInHead = glm::vec3(glm::inverse(h) * glm::vec4(Position(h) + glm::vec3(0.0f, 0.07f, 0.08f), 1.0f));
+        const glm::vec3 eye = glm::vec3(h * glm::vec4(in.CheekEyeInHead, 1.0f));
+        const glm::mat4 sight = glm::translate(glm::mat4(1.0f), eye + glm::vec3(0.02f, -below, 0.25f)) *
+                                glm::mat4_cast(glm::angleAxis(glm::pi<float>(), glm::vec3(0, 1, 0)));
+        in.CheekWeld = on;
+        in.CheekBone = pelvis;
+        in.CheekSightOffset = glm::inverse(c.Globals()[(size_t)pelvis]) * sight;
+        in.CheekWeight = weight;
+        in.Dt = 0.0f; // the same pose again: only the weld differs
+        c.Update(in);
+        r.Before = c.CheekGapBefore();
+        r.After = c.CheekGapAfter();
+        LocalToModel(s, c.Output(), r.G);
+        return r;
+    };
+    const Run off = run(0.02f, 1.0f, false), full = run(0.02f, 1.0f, true), half = run(0.02f, 0.5f, true), far = run(0.30f, 1.0f, true);
+    std::printf("[UnitTest]   cheek weld: eye %.1f mm off the sights -> %.1f mm (half weight %.1f mm; 30 cm below: %.1f -> %.1f mm)\n",
+                full.Before * 1000.0f, full.After * 1000.0f, half.After * 1000.0f, far.Before * 1000.0f, far.After * 1000.0f);
+    CHECK(off.Before < 0.0f && off.After < 0.0f);
+    CHECK(full.Before > 0.02f && full.After < 0.003f);
+    CHECK(half.After > full.After + 0.005f && half.After < full.Before - 0.005f);
+    CHECK(far.After < far.Before - 0.01f && far.After > 0.05f);
+    // Within the caps: the head turned no more than the bend + the face (20 + 30 degrees) from where it stood.
+    auto turned = [](const glm::mat4& a, const glm::mat4& b) {
+        return glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(Rotation(a), Rotation(b))))));
+    };
+    CHECK(turned(off.G[(size_t)head], far.G[(size_t)head]) <= 50.5f);
+    // Nothing below the upper chest moved.
+    float moved = 0.0f;
+    for (int b : {spine4, pelvis, s.Find("thigh_l"), s.Find("foot_r")})
+        if (b >= 0) moved = std::max(moved, glm::length(Position(off.G[(size_t)b]) - Position(full.G[(size_t)b])) + turned(off.G[(size_t)b], full.G[(size_t)b]));
+    CHECK(moved < 1e-4f);
+    CHECK(turned(off.G[(size_t)neck1], full.G[(size_t)neck1]) > 1.0f);
+    // The face within the slack of the sights (forward, +z): not looking down at the gun.
+    std::vector<glm::mat4> bind;
+    LocalToModel(s, s.Bind, bind);
+    const glm::vec3 face = Rotation(full.G[(size_t)head]) * glm::inverse(Rotation(bind[(size_t)head])) * glm::vec3(0, 0, 1);
+    const float faceOff = glm::degrees(std::acos(std::clamp(glm::normalize(face).z, -1.0f, 1.0f)));
+    std::printf("[UnitTest]   cheek weld: the face %.1f degrees off the sights\n", faceOff);
+    CHECK(faceOff < 11.0f);
+}
+
 } // namespace
 
 void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
@@ -1258,6 +1329,7 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: PlayerAnimParams map to AnimParams", TestPlayerParams);
     tests.emplace_back("AnimRuntime: two-bone IK reaches, clamps, keeps the bend plane", TestTwoBoneIK);
     tests.emplace_back("AnimRuntime: support shoulder reach (capped) and the grip's fingers", TestShoulderReachAndFingers);
+    tests.emplace_back("AnimRuntime: cheek weld brings the eye onto the sights (capped, weighted, face along them)", TestCheekWeld);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
     tests.emplace_back("AnimRuntime: Quantum helper rules resolve on the body", TestQuantumHelperRules);

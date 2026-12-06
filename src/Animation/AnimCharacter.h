@@ -4,7 +4,9 @@
 //   AnimParams -> AnimGraphInstance (layers, blends, inertialization, events)
 //              -> foot / pelvis grounding (contact-window foot locks, stride warp) at fixed 60 Hz sub-steps
 //              -> the graph's carried bones re-placed (a gun bone follows the hand the pelvis moved)
-//              -> aim correction (the spine turns a held gun's bore the rest of the way onto the aim point)
+//              -> the gun raised while aimed (a carried bone moved in its own frame), then the aim correction (the
+//                 spine turns a held gun's bore the rest of the way onto the aim point)
+//              -> cheek weld (aiming: the upper chest, neck and head bring the eye down onto the gun's sights)
 //              -> right-hand IK (a held gun's grip), left-hand IK (target x the clips' IK weight curve)
 //              -> taken arms (one body in first person: the arms posed onto another rig's, the hands IK'd onto its hands)
 //              -> helper bones (twist, correctives)
@@ -83,6 +85,24 @@ struct AnimFrameInput {
     float AimWeight = 1.0f;
     float AimMaxDegrees = 25.0f;
     bool AimHold = false;
+    // A carried bone moved in its own frame by RaiseOnBone x RaiseWeight (a gun raised to the shoulder while aimed),
+    // before the aim correction (which aims it raised) and again after its carries re-place it.
+    int RaiseBone = -1;
+    glm::vec3 RaiseOnBone{0.0f};
+    float RaiseWeight = 0.0f;
+    // The cheek on the stock (aiming a long gun): after the gun is placed and before the hands' IK, the upper chest and
+    // neck bend (spine_05, neck_01, neck_02 sharing it; at most CheekNeckMaxDegrees in all) so the eye (CheekEyeInHead, in
+    // the head bone's frame) comes onto the sights' line, and the head turns (at most CheekFaceMaxDegrees) so the face is
+    // within CheekFaceSlackDegrees of looking down them. The sights' frame rides CheekBone (a carried bone) at
+    // CheekSightOffset, -Z down the sights. Solved whole, then blended in by CheekWeight; the hands then reach the gun.
+    bool CheekWeld = false;
+    int CheekBone = -1;
+    glm::mat4 CheekSightOffset{1.0f};
+    glm::vec3 CheekEyeInHead{0.0f};
+    float CheekWeight = 1.0f;
+    float CheekNeckMaxDegrees = 20.0f;   // a tilt onto the stock: the gun comes up to the face (aimRaise), not the head down to it
+    float CheekFaceMaxDegrees = 30.0f;
+    float CheekFaceSlackDegrees = 10.0f;
     bool Helpers = true;
     const TakenArms* Arms = nullptr;     // one body in first person (null: the clips' arms)
     // The head looks along HeadLookDir (model space): the neck and head turn the rest of the way from where the pose
@@ -106,6 +126,11 @@ public:
     const std::vector<glm::mat4>& Globals() const { return m_Globals; }
     // The aim correction's turn this frame (degrees; 0 when off).
     float AimCorrectionDegrees() const { return m_AimDegrees; }
+    // The cheek weld this frame: the eye's distance (m) from the sights' line before it and after it; -1 when off.
+    float CheekGapBefore() const { return m_CheekGap[0]; }
+    float CheekGapAfter() const { return m_CheekGap[1]; }
+    // ...and before it, as a vector (model space): from the sights' line to the eye.
+    const glm::vec3& CheekGapVector() const { return m_CheekVec; }
     // Taken arms this frame: how far (m) each hand and elbow ended from the other rig's ([0] left, [1] right); -1 when off.
     float TakenHandError(int side) const { return m_TakenHandError[side & 1]; }
     float TakenElbowError(int side) const { return m_TakenElbowError[side & 1]; }
@@ -122,6 +147,8 @@ public:
 
 private:
     void AimCorrect(const AnimFrameInput& in);
+    void RaiseGun(const AnimFrameInput& in);
+    void CheekWeld(const AnimFrameInput& in);
     void TakeArms(const TakenArms& arms);
     void HeadLook(const AnimFrameInput& in);
     void SetFingers(const AnimFrameInput::Fingers& fingers);
@@ -133,6 +160,10 @@ private:
     bool m_HaveFeet = false;
     std::vector<int> m_Spine;            // spine_01.. upward: the aim correction's chain
     std::vector<int> m_Neck;             // neck_01.. head: the head look's chain
+    std::vector<int> m_NeckOnly, m_HeadOnly; // the cheek weld's bend (spine_05 and the neck below the head), the head
+    std::vector<glm::quat> m_NeckSaved;  // those bones' local rotations before the cheek weld (blended back by weight)
+    float m_CheekGap[2] = {-1.0f, -1.0f};
+    glm::vec3 m_CheekVec{0.0f};
     glm::quat m_HeadBindRot{1.0f, 0.0f, 0.0f, 0.0f}; // the head's model-space rotation at bind (its face along +Z)
     glm::mat4 m_HeadBeforeArms{1.0f};
     glm::vec3 m_ShouldersBeforeArms{0.0f};

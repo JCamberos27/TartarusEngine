@@ -163,6 +163,13 @@ struct WeaponDefinition {
     std::string ArmsModel;
     // Third person: the gun on the body's ik_hand_gun bone (Bone + Offset), on the back (or hip) while holstered.
     WeaponSocket ThirdPersonAttach;
+    // Aimed, the gun rides this far (m) from where the clips carry it, in its sights' frame: x right, y up, z back.
+    // The rifle clips hold the stock on the middle of the chest, under the face; moved up and out, it sits in the right
+    // shoulder with the sights under the right eye, and the cheek weld tilts the head the rest of the way.
+    glm::vec3 ThirdPersonAimOffset{0.0f};
+    // Aimed, the cheek comes down onto the stock (the head and upper chest bend so the eye is on the sights). Only for
+    // clips that shoulder the gun: a hold at the chest leaves the sights out of the neck's reach.
+    bool ThirdPersonCheekWeld = false;
     WeaponHolsterSlot HolsterSlot = WeaponHolsterSlot::BackPrimary;
     WeaponSocket Holster; // the body bone it rides holstered, and its offset there
     // Sockets on the weapon rig.

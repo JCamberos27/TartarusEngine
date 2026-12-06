@@ -94,10 +94,12 @@ public:
         const WeaponController* Controller = nullptr;
         bool Crouched = false;
         bool Aiming = false;            // the aim stance (the aim offset on)
+        bool FirstPerson = false;       // the view is the body's eyes: the gun isn't shouldered (eased out, not cut)
         float ActionLayerWeight = 0.0f; // the graph's action layer as it was last frame
         glm::mat4 BodyToWorld{1.0f};
         glm::vec3 AimPoint{0.0f};       // what the crosshair is on (world)
         glm::vec3 AimFrom{0.0f};        // where the crosshair's ray starts (world), if HaveAimFrom
+        glm::vec3 AimDir{0.0f};         // and its direction (world, unit; with HaveAimFrom)
         bool HaveAimFrom = false;
     };
     // Before the body's pose: the graph's weapon parameters (weapon class, action, action time, fire, fire time,
@@ -174,6 +176,9 @@ private:
     float m_FireLead = kSingleClipLead; // s into the single-shot clip at the round (the 870's kicks on its first frame)
     glm::mat4 m_AimMuzzle[2]{glm::mat4(1.0f), glm::mat4(1.0f)}; // the muzzle in the aim pose (body space), stand / crouch
     glm::mat4 m_MuzzleOnBone{1.0f}; // the muzzle on the carried gun bone (the aim correction's)
+    glm::mat4 m_SightOnBone{1.0f};  // the first-person sights' eye point on the carried gun bone (the cheek weld's)
+    bool m_HaveSight = false;
+    glm::vec3 m_RaiseOnBone{0.0f};  // the aimed offset (thirdPerson.aimOffset, in the sights' frame) in the gun bone's frame
     std::map<std::string, ClipData> m_ClipData;
     std::map<std::string, TpAction> m_Tp;
     std::map<std::string, RigAction> m_Rig;
@@ -197,4 +202,6 @@ private:
     glm::vec3 m_AimPoint{0.0f};
     bool m_Aiming = false;
     float m_AimCorrectWeight = 0.0f; // eased in with the aim, out for actions and the hands off the gun
+    float m_ShoulderWeight = 0.0f;   // the gun raised to the shoulder and the cheek on it: aimed, through no action but
+                                     // an aimable one (fire), eased in and out over kAimCorrectSeconds
 };

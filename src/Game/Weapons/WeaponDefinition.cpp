@@ -222,6 +222,8 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
     }
     if (const json* tp = r.Obj(root, "thirdPerson", "", true)) {
         r.Socket(*tp, "attach", d.ThirdPersonAttach, "thirdPerson.", true);
+        r.Vec3(*tp, "aimOffset", d.ThirdPersonAimOffset, "thirdPerson.");
+        r.Bool(*tp, "cheekWeld", d.ThirdPersonCheekWeld, "thirdPerson.");
         if (const json* h = r.Obj(*tp, "holster", "thirdPerson.", true)) {
             std::string slot;
             r.Str(*h, "slot", slot, "thirdPerson.holster.", true);
@@ -466,6 +468,9 @@ std::string WeaponDefinition::ToJsonString() const {
     holster["bone"] = Holster.Bone;
     holster = OTrs(Holster.Offset, holster);
     j["thirdPerson"] = oj{{"attach", OSocket(ThirdPersonAttach)}, {"holster", holster}};
+    if (ThirdPersonAimOffset != glm::vec3(0.0f))
+        j["thirdPerson"]["aimOffset"] = {ThirdPersonAimOffset.x, ThirdPersonAimOffset.y, ThirdPersonAimOffset.z};
+    if (ThirdPersonCheekWeld) j["thirdPerson"]["cheekWeld"] = true;
     oj sockets;
     sockets["leftHandGrip"] = OSocket(LeftHandGrip);
     sockets["muzzle"] = OSocket(Muzzle);

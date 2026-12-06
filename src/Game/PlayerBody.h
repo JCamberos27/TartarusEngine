@@ -73,6 +73,7 @@ public:
         const WeaponController* Controller = nullptr;
         glm::vec3 AimPoint{0.0f};
         glm::vec3 AimFrom{0.0f}; // the crosshair ray's start
+        glm::vec3 AimDir{0.0f};  // and its direction
         const FirstPersonWeapon* FirstPersonArms = nullptr; // first person, one body: the rig whose arms the body takes
     };
     void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
@@ -115,6 +116,8 @@ public:
     // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
     // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
     glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};
+    // The aiming eye (the right) from the eyes' centre, toward the right shoulder (m): the one the cheek weld puts on the sights.
+    float AimingEyeFromCentre = 0.032f;
 
     // Footsteps: every footstep event the graph fires, with the foot (0 left, 1 right) and where it is in the world.
     std::function<void(int foot, const glm::vec3& world)> OnFootstep;
@@ -183,6 +186,7 @@ private:
     // The camera's eyes: in the head bone's frame, and their offset from the pivot as last smoothed (world).
     int m_HeadBone = -1;
     glm::vec3 m_EyeInHead{0.0f};
+    glm::vec3 m_AimEyeInHead{0.0f}; // the right eye, in the head bone's frame
     glm::vec3 m_EyeOffset{0.0f};
     bool m_HaveEye = false;
     // Taken arms: the body's arm bones matched by name to a first-person rig's (built once per rig model).

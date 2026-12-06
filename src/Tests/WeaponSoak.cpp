@@ -301,6 +301,10 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
                     std::snprintf(pa, sizeof(pa), " aimYaw %.1f aimPitch %.1f aimPt body (%.2f %.2f %.2f) stance %d action %d at %.3f fire %d", lp.AimYaw,
                                   lp.AimPitch, ap.x, ap.y, ap.z, (int)lp.Stance, (int)lp.Action, lp.ActionTime, (int)lp.Fire);
                     states += pa;
+                    const glm::vec3 af = glm::vec3(glm::inverse(body->ModelToWorld()) * glm::vec4(w->AimFrom(), 1.0f));
+                    const glm::vec3 cam = glm::vec3(glm::inverse(body->ModelToWorld()) * glm::vec4(p.Cam.Position, 1.0f));
+                    std::snprintf(pa, sizeof(pa), " aimFrom body (%.2f %.2f %.2f) cam body (%.2f %.2f %.2f)", af.x, af.y, af.z, cam.x, cam.y, cam.z);
+                    states += pa;
                     states += st;
                 }
                 std::cout << trace << states << std::endl;

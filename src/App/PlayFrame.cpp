@@ -105,6 +105,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             bw.Controller = &Weapon().Controller();
             bw.AimPoint = Weapon().AimPoint();
             bw.AimFrom = Weapon().AimFrom();
+            bw.AimDir = Weapon().AimDir();
             if (weapon && Weapon().BodyWearsArms && Weapon().RigLive()) bw.FirstPersonArms = &Weapon();
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;

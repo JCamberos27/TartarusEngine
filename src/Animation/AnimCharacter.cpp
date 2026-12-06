@@ -22,6 +22,12 @@ bool AnimCharacter::Init(const Skeleton& skel, const AnimGraphDef& graph, const 
     for (const char* name : {"neck_01", "neck_02", "head"})
         if (const int b = skel.Find(name); b >= 0) m_Neck.push_back(b);
     if (!m_Neck.empty()) m_HeadBindRot = Rotation(m_Globals[(size_t)m_Neck.back()]);
+    // The weld's bend: the upper chest and the neck below the head (a bend from the chest up, not a kink at the neck).
+    m_NeckOnly.clear();
+    if (!m_Spine.empty() && !m_Neck.empty()) m_NeckOnly.push_back(m_Spine.back());
+    m_NeckOnly.insert(m_NeckOnly.end(), m_Neck.begin(), m_Neck.end() - (m_Neck.empty() ? 0 : 1));
+    m_HeadOnly.assign(m_Neck.empty() ? m_Neck.end() : m_Neck.end() - 1, m_Neck.end());
+    m_NeckSaved.assign(m_NeckOnly.size() + m_HeadOnly.size(), glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
     return Graph.Bind(graph, skel, clips, problems);
 }
 
@@ -48,7 +54,9 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
         Feet.Solve(*m_Skel, m_Pose, m_Globals, in.ModelToWorld, in.Ground, g, in.Dt);
     }
     if (Graph.CarryCount() > 0) Graph.ApplyCarries(m_Pose, m_Globals);
+    RaiseGun(in);
     AimCorrect(in);
+    CheekWeld(in); // after the gun is placed and before the hands: the upper chest may bend, the hands then go to the gun
     if (in.RightHandIK && RightArm.Valid() && in.RightHandTargetBone >= 0 && in.RightHandTargetBone < m_Skel->Count()) {
         const float w = std::clamp(in.RightHandWeight, 0.0f, 1.0f);
         const glm::mat4 target = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandTargetOffset;
@@ -112,6 +120,83 @@ void AnimCharacter::SetFingers(const AnimFrameInput::Fingers& fg) {
         l.R = glm::normalize(glm::slerp(l.R, local, w));
         m_Globals[(size_t)n] = parent * l.ToMatrix();
     }
+}
+
+void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
+    m_CheekGap[0] = m_CheekGap[1] = -1.0f;
+    const float w = std::clamp(in.CheekWeight, 0.0f, 1.0f);
+    if (!in.CheekWeld || w <= 0.0f || m_NeckOnly.empty() || m_HeadOnly.empty() || in.CheekBone < 0 || in.CheekBone >= m_Skel->Count())
+        return;
+    const std::vector<int>& parents = m_Skel->Parents;
+    const int head = m_HeadOnly.front();
+    const glm::mat4 sight = m_Globals[(size_t)in.CheekBone] * in.CheekSightOffset;
+    const glm::vec3 s = Position(sight);
+    if (glm::length(glm::vec3(sight[2])) < 1e-6f) return;
+    const glm::vec3 f = -glm::normalize(glm::vec3(sight[2])); // down the sights
+    auto eye = [&] { return glm::vec3(m_Globals[(size_t)head] * glm::vec4(in.CheekEyeInHead, 1.0f)); };
+    auto gap = [&](const glm::vec3& e) { glm::vec3 d = e - s; return glm::length(d - f * glm::dot(d, f)); };
+    m_CheekGap[0] = gap(eye());
+    {
+        const glm::vec3 d = eye() - s;
+        m_CheekVec = d - f * glm::dot(d, f);
+    }
+    auto chainBone = [&](size_t k) { return k < m_NeckOnly.size() ? m_NeckOnly[k] : m_HeadOnly[k - m_NeckOnly.size()]; };
+    for (size_t k = 0; k < m_NeckSaved.size(); ++k) m_NeckSaved[k] = m_Pose[(size_t)chainBone(k)].R;
+    auto angleOf = [](glm::quat q) { return 2.0f * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f)); };
+    auto capped = [&](glm::quat q, float most) {
+        if (q.w < 0.0f) q = -q;
+        const float a = angleOf(q);
+        return a > most && a > 1e-6f ? glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), q, most / a) : q;
+    };
+    const float neckMost = glm::radians(std::max(in.CheekNeckMaxDegrees, 0.0f));
+    const float faceMost = glm::radians(std::max(in.CheekFaceMaxDegrees, 0.0f));
+    const float faceSlack = glm::radians(std::max(in.CheekFaceSlackDegrees, 0.0f));
+    glm::quat neckTurn(1.0f, 0.0f, 0.0f, 0.0f), faceTurn(1.0f, 0.0f, 0.0f, 0.0f);
+    // Passes of face then eye, and the face once more last (the bend turns it with the neck).
+    for (int pass = 0; pass < 8; ++pass) {
+        // The face along the sights (the head alone; the eyes are in front of its joint, so this moves them too).
+        const glm::vec3 face = Rotation(m_Globals[(size_t)head]) * glm::inverse(m_HeadBindRot) * glm::vec3(0.0f, 0.0f, 1.0f);
+        if (glm::length(face) > 1e-6f) {
+            // Left within the slack of the sights (the eyes look up under the brow), turned the rest of the way.
+            glm::quat toSights = IK::RotationBetween(glm::normalize(face), f);
+            if (toSights.w < 0.0f) toSights = -toSights;
+            const float off = angleOf(toSights);
+            toSights = off > faceSlack ? glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), toSights, (off - faceSlack) / off)
+                                       : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            const glm::quat want = toSights * faceTurn;
+            const glm::quat q = capped(want, faceMost) * glm::inverse(faceTurn);
+            IK::TurnChain(m_Pose, parents, m_Globals, m_HeadOnly, q);
+            faceTurn = glm::normalize(q * faceTurn);
+        }
+        if (pass == 7) break;
+        // The eye onto the line, the neck turning about its base: where the line crosses the sphere the eye moves on
+        // (the crossing nearer the eye), or where it passes nearest that sphere when it misses it.
+        const glm::vec3 base = Position(m_Globals[(size_t)m_NeckOnly.front()]), e = eye();
+        const float r = glm::length(e - base);
+        if (r < 1e-4f) break;
+        const float tn = glm::dot(base - s, f);
+        const float d2 = glm::dot(s + f * tn - base, s + f * tn - base);
+        glm::vec3 goal = s + f * tn;
+        if (r * r > d2) {
+            const float hlf = std::sqrt(r * r - d2);
+            const glm::vec3 a = s + f * (tn - hlf), b = s + f * (tn + hlf);
+            goal = glm::length(a - e) < glm::length(b - e) ? a : b;
+        }
+        if (glm::length(goal - base) < 1e-4f) break;
+        const glm::quat want = IK::RotationBetween(glm::normalize(e - base), glm::normalize(goal - base)) * neckTurn;
+        const glm::quat q = capped(want, neckMost) * glm::inverse(neckTurn);
+        // Shared up the chain (a bend, not a kink at its base); the passes take up what sharing it leaves.
+        IK::TurnChain(m_Pose, parents, m_Globals, m_NeckOnly, q);
+        neckTurn = glm::normalize(q * neckTurn);
+    }
+    if (w < 1.0f) {
+        for (size_t k = 0; k < m_NeckSaved.size(); ++k) {
+            LocalTRS& l = m_Pose[(size_t)chainBone(k)];
+            l.R = glm::normalize(glm::slerp(m_NeckSaved[k], l.R, w));
+        }
+        IK::RefreshGlobals(m_Pose, parents, m_Globals, m_NeckOnly.front());
+    }
+    m_CheekGap[1] = gap(eye());
 }
 
 void AnimCharacter::HeadLook(const AnimFrameInput& in) {
@@ -272,6 +357,14 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
     }
     m_AimDegrees = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(m_AimTurn.w), 0.0f, 1.0f)));
     if (Graph.CarryCount() > 0) Graph.ApplyCarries(m_Pose, m_Globals); // the gun back onto the hand the spine moved
+    RaiseGun(in); // ...and raised again (the carry put it back where the clip holds it)
+}
+
+void AnimCharacter::RaiseGun(const AnimFrameInput& in) {
+    const float w = std::clamp(in.RaiseWeight, 0.0f, 1.0f);
+    if (w <= 0.0f || in.RaiseBone < 0 || in.RaiseBone >= m_Skel->Count() || glm::length(in.RaiseOnBone) < 1e-6f) return;
+    const glm::mat4& g = m_Globals[(size_t)in.RaiseBone];
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.RaiseBone, glm::vec3(g * glm::vec4(in.RaiseOnBone * w, 1.0f)), Rotation(g));
 }
 
 } // namespace Anim

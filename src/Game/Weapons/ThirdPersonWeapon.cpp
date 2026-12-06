@@ -171,6 +171,16 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         glm::mat4 muzzleBind(1.0f);
         m_Gun->NodeModelTransform(m_MuzzleNode, muzzleBind);
         m_MuzzleOnBone = m_Attach * toRoot * muzzleBind * def.Muzzle.Offset.Matrix();
+        // The sights: their eye point, on the gun's own bone (the cheek weld brings the eye onto their line).
+        const int sightNode = def.FirstPerson.Sight.Bone.empty() ? -1 : m_Gun->NodeIndex(def.FirstPerson.Sight.Bone);
+        glm::mat4 sightBind(1.0f);
+        m_HaveSight = sightNode >= 0 && m_Gun->NodeModelTransform(sightNode, sightBind);
+        if (m_HaveSight) m_SightOnBone = m_Attach * toRoot * sightBind * def.FirstPerson.Sight.Offset.Matrix();
+        m_RaiseOnBone = glm::vec3(0.0f);
+        if (m_HaveSight)
+            for (int a = 0; a < 3; ++a) // the sights' axes, unit length (the attach may scale)
+                if (const glm::vec3 axis(m_SightOnBone[a]); glm::length(axis) > 1e-6f)
+                    m_RaiseOnBone += glm::normalize(axis) * def.ThirdPersonAimOffset[a];
     }
     const glm::mat4 magInRoot = toRoot * magBind;
     const glm::vec3 magwell(magInRoot[3]), grip(m_GripL[3]);
@@ -388,7 +398,12 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     m_AimPoint = in.AimPoint;
     m_Aiming = in.Aiming;
     {
-        const glm::vec3 target = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(in.AimPoint, 1.0f));
+        // (A ray that starts inside what it hits has no length: a point along its direction instead, near, so it is
+        // measured from the ray's start as near points are: from the live muzzle, the aim swung it and flickered.)
+        glm::vec3 aimAt = in.AimPoint;
+        if (in.HaveAimFrom && glm::length(in.AimDir) > 0.5f && glm::length(in.AimPoint - in.AimFrom) < 0.05f)
+            aimAt = in.AimFrom + glm::normalize(in.AimDir) * (0.5f * kAimNearMetres);
+        const glm::vec3 target = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(aimAt, 1.0f));
         const glm::vec3 fixed = in.HaveAimFrom ? glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(in.AimFrom, 1.0f))
                                                : glm::vec3(m_AimMuzzle[in.Crouched ? 1 : 0][3]);
         const float live =
@@ -498,15 +513,30 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.AimMuzzleOffset = m_MuzzleOnBone;
     // Its target no nearer the eye than kAimCorrectMinMetres along the crosshair's ray: a point a hand from the muzzle
     // has no line, and the capped turn flipped side to side as the gun swayed past it.
+    // The ray's own direction, not the point's: standing with a trunk at the shoulder the ray starts inside it, its
+    // point is its start, and aimed at that the capped turn flipped the gun 30 cm every frame.
     glm::vec3 correctAt = in.AimPoint;
-    if (in.HaveAimFrom) {
-        const glm::vec3 ray = in.AimPoint - in.AimFrom;
-        const float len = glm::length(ray);
-        if (len > 1e-4f && len < kAimCorrectMinMetres) correctAt = in.AimFrom + ray * (kAimCorrectMinMetres / len);
+    if (in.HaveAimFrom && glm::length(in.AimDir) > 0.5f) {
+        const float len = glm::length(in.AimPoint - in.AimFrom);
+        if (len < kAimCorrectMinMetres) correctAt = in.AimFrom + glm::normalize(in.AimDir) * kAimCorrectMinMetres;
     }
     f.AimTarget = glm::vec3(AffineInverse(in.BodyToWorld) * glm::vec4(correctAt, 1.0f));
     f.AimWeight = Smooth01(m_AimCorrectWeight) * Smooth01(m_HandBlend);
     f.AimHold = hold;
+    // The cheek on the stock while aimed: the head comes down onto the sights as the spine brings the gun on target.
+    // The gun at the shoulder and the cheek on it: aimed and through no action but an aimable one (a reload, an inspect
+    // take it down; a weapon-rig-only action has no body clip, so the action layer's weight alone doesn't show it).
+    const bool shouldered = m_Aiming && m_InHand && !in.FirstPerson && (!action || action->Aimable);
+    const float shoulderTarget = shouldered ? 1.0f - std::clamp(in.ActionLayerWeight, 0.0f, 1.0f) : 0.0f;
+    m_ShoulderWeight += std::clamp(shoulderTarget - m_ShoulderWeight, -dt / kAimCorrectSeconds, dt / kAimCorrectSeconds);
+    const float shoulderW = Smooth01(m_ShoulderWeight) * Smooth01(m_HandBlend);
+    f.CheekWeld = m_Def && m_Def->ThirdPersonCheekWeld && m_HaveSight && shoulderW > 0.0f;
+    f.CheekBone = m_IkHandGun;
+    f.CheekSightOffset = m_SightOnBone;
+    f.CheekWeight = shoulderW;
+    f.RaiseBone = m_IkHandGun;
+    f.RaiseOnBone = m_RaiseOnBone;
+    f.RaiseWeight = shoulderW;
 }
 
 glm::mat4 ThirdPersonWeapon::GunRootInBody(const std::vector<glm::mat4>& globals, bool inHand) const {
@@ -518,7 +548,7 @@ void ThirdPersonWeapon::Stow() {
     m_Live = m_ShownCrouched = false;
     m_ClipTime = 0.0f;
     m_Drawn = m_InHand = false;
-    m_HandBlend = m_Swap = m_InsertWeight = m_AimCorrectWeight = 0.0f;
+    m_HandBlend = m_Swap = m_InsertWeight = m_AimCorrectWeight = m_ShoulderWeight = 0.0f;
     m_Aiming = m_Auto = false;
     m_SinceShot = 1e3f;
     LeftHandWeight = 0.0f;

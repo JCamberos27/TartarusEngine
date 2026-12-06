@@ -141,6 +141,7 @@ public:
     // What the crosshair is on this step (the camera's ray against the world, or the range's end).
     const glm::vec3& AimPoint() const { return m_AimPoint; }
     const glm::vec3& AimFrom() const { return m_AimFrom; } // where that ray starts (level with the eye)
+    const glm::vec3& AimDir() const { return m_AimDir; }   // and its direction (unit)
     // Something is between the muzzle and the aim point (a wall the barrel is against): the shot would strike it.
     // BlockedPoint is where. GatherShotLines marks it (a red ring where the crosshair's shot really lands).
     bool MuzzleBlocked() const { return m_Blocked; }
@@ -246,7 +247,7 @@ private:
 
     bool m_Stepped = false; // Step ran and Present has not yet
     bool m_WantAim = false; // this step asked for the sights (Step decides, Present poses)
-    glm::vec3 m_AimPoint{0.0f}, m_AimFrom{0.0f};
+    glm::vec3 m_AimPoint{0.0f}, m_AimFrom{0.0f}, m_AimDir{0.0f, 0.0f, -1.0f};
     bool m_Blocked = false;
     glm::vec3 m_BlockedPoint{0.0f}, m_BlockedMuzzle{0.0f};
     glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f};
