@@ -233,7 +233,9 @@ def act(name):
     return cond('action', '==', name)
 action_states = [{'name': 'None', 'empty': True}]
 action_T = []
-# The 870 (Remington870 3P set): its clips are the upper body alone, standing; crouched they play over the crouch.
+# The 870 is held, aimed and fired with the Rifle pack (one body language for both long guns); its own set (Remington870
+# 3P, the upper body alone, standing; crouched they play over the crouch) keeps what the Rifle pack has no clip for: the
+# shell-by-shell reload, the pump and the inspect. Those carry the gun on the right hand (the weapon's onHand clips).
 W870 = 'W870_StandShotgun_Static_N_'
 for a, clip in (('reload_start', 'ReloadStart'), ('reload_start_empty', 'ReloadStartEmpty'), ('reload_loop', 'ReloadLoop'),
                 ('reload_loop_end', 'ReloadLoopEnd'), ('reload_end', 'ReloadEnd'), ('draw', None), ('holster', None),
@@ -270,7 +272,7 @@ aim_T = [
 fire_states = [{'name': 'None', 'empty': True},
                {'name': 'Single', 'clip': need('RFL_StandRelaxed_Static_N_FireSingle'), 'time': 'fireTime', 'loop': False},
                {'name': 'Auto', 'clip': need('RFL_StandRelaxed_Static_N_FireContinuous'), 'time': 'fireTime', 'loop': True},
-               {'name': 'Shotgun', 'clip': need(W870 + 'Fire'), 'time': 'fireTime', 'loop': False}]
+               {'name': 'Shotgun', 'clip': need('RFL_StandRelaxed_Static_N_FirePowerful'), 'time': 'fireTime', 'loop': False}]
 fire_T = [
     {'from': '*', 'to': 'Single', 'duration': 0.06, 'when': [RIFLE, cond('fire', '==', 'single')]},
     {'from': '*', 'to': 'Auto', 'duration': 0.06, 'when': [RIFLE, cond('fire', '==', 'auto')]},
@@ -278,14 +280,6 @@ fire_T = [
     {'from': ['Single', 'Auto', 'Shotgun'], 'to': 'None', 'duration': 0.2, 'when': [cond('fire', '==', 'none')]},
 ]
 
-hold_states = [{'name': 'None', 'empty': True},
-               {'name': 'Hold', 'clip': need('W870_StandShotgun_Idle_N_Loop')},
-               {'name': 'Aim', 'clip': need('W870_StandAim_Static_N_Pose'), 'loop': False}]
-hold_T = [
-    {'from': '*', 'to': 'Hold', 'duration': 0.25, 'when': [SHOTGUN, cond('stance', '==', 'relaxed')]},
-    {'from': '*', 'to': 'Aim', 'duration': 0.2, 'when': [SHOTGUN, cond('stance', '==', 'aim')]},
-    {'from': ['Hold', 'Aim'], 'to': 'None', 'duration': 0.2, 'when': [cond('weaponClass', '!=', 'shotgun')]},
-]
 cycle_states = [{'name': 'None', 'empty': True},
                 {'name': 'Pump', 'clip': need(W870 + 'Pump'), 'time': 'actionTime', 'loop': False}]
 cycle_T = [
@@ -302,17 +296,10 @@ graph = {
                       {'bone': 'ik_hand_root', 'weight': 1.0}],
         'aimChain': [{'bone': 'spine_01', 'weight': 1.0}],
         'recoil': [{'bone': 'spine_03', 'weight': 1.0}],
-        # The 870's hold: from spine_03 up (the arms and the gun) its own, in model space; below, the legs' lean and
-        # twist partly kept.
-        'shotgunUpper': [{'bone': 'spine_01', 'weight': 0.3, 'descendants': False},
-                         {'bone': 'spine_02', 'weight': 0.6, 'descendants': False},
-                         {'bone': 'spine_03', 'weight': 1.0}, {'bone': 'ik_hand_root', 'weight': 1.0}],
     },
     'blendSpaces': blend,
     'layers': [
         {'name': 'locomotion', 'entry': 'Idle', 'states': mob['states'] + r_states + a_states, 'transitions': SW + mob['transitions'] + r_T + a_T},
-        {'name': 'shotgun', 'blend': 'meshOverride', 'mask': 'shotgunUpper', 'fadeIn': 0.2, 'fadeOut': 0.2, 'entry': 'None',
-         'states': hold_states, 'transitions': hold_T},
         {'name': 'cycle', 'blend': 'additive', 'mask': 'recoil', 'fadeIn': 0.08, 'fadeOut': 0.15, 'entry': 'None',
          'states': cycle_states, 'transitions': cycle_T},
         {'name': 'action', 'blend': 'override', 'mask': 'upperBody', 'fadeIn': 0.15, 'fadeOut': 0.25, 'entry': 'None',
@@ -328,9 +315,9 @@ for i in sorted(used):
     if not c: continue
     if c.get('loop') and c.get('loopSeamCm', 0) >= 1.0: problems.append(f'seam {i} {c["loopSeamCm"]}')
 header = ('// Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack\'s relaxed and aim\n'
-          '// locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870\'s own upper body over them (its\n'
-          '// hold or shouldered pose) and its pump added on top; an upper-body action layer (reloads, draw, holster, the 870\'s\n'
-          '// inspect) played at the weapon timeline\'s warped time; the aim offset (the RFL point poses at their measured barrel\n'
+          '// locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870\'s pump added on top; an upper-body\n'
+          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload and inspect)\n'
+          '// played at the weapon timeline\'s warped time; the aim offset (the RFL point poses at their measured barrel\n'
           '// angles); and the recoil additive (the fire clips at the weapon\'s own cadence). Generated by\n'
           '// tools/anim/gen_armed_graph.py from the library manifest and the unarmed graph: start offsets from the clips\' root\n'
           '// velocity, blend-space rows are gaits so speeds come from the clips.\n')

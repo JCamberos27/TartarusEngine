@@ -348,6 +348,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.AimDir = weapon->AimDir;
         w.HaveAimFrom = true;
         HandGun().Drive(w, in.Params, in);
+        in.FollowLayer = m_ActionLayer; // an onHand clip's gun follows its hand by the action layer's weight
         in.CheekEyeInHead = m_AimEyeInHead;
     }
     // One body in first person: the arms take the first-person rig's pose (its gun is the one in these hands).

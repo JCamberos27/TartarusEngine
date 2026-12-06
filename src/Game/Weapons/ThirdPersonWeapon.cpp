@@ -116,6 +116,11 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     m_HolsterBone = skel.Find(def.Holster.Bone);
     m_HandL = skel.Find("hand_l");
     m_HandR = skel.Find("hand_r");
+    m_ActionBone = def.ThirdPersonActionAttach.Bone.empty() ? -1 : skel.Find(def.ThirdPersonActionAttach.Bone);
+    m_ActionAttach = def.ThirdPersonActionAttach.Offset.Matrix();
+    m_FollowHand = false;
+    if (!def.ThirdPersonActionAttach.Bone.empty() && m_ActionBone < 0)
+        return fail("the body has no " + def.ThirdPersonActionAttach.Bone + " (thirdPerson.actionAttach)");
     if (m_IkHandGun < 0 || m_HolsterBone < 0 || m_HandL < 0 || m_HandR < 0)
         return fail("the body has no " + def.ThirdPersonAttach.Bone + " / " + def.Holster.Bone + " / hand bones");
     m_RootNode = m_Gun->NodeIndex(def.FirstPerson.WeaponRoot);
@@ -165,7 +170,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     if (fpGrip)
         Log::Info("[ThirdPersonWeapon] " + def.Id + ": the first-person grip, fingers " + std::to_string(m_FingerNodes[0].size()) +
                   " left / " + std::to_string(m_FingerNodes[1].size()) + " right");
-    m_GripL = toRoot * gripBind * m_LeftGripOffset;
+    m_GripL = glm::translate(glm::mat4(1.0f), def.ThirdPersonLeftHandShift) * toRoot * gripBind * m_LeftGripOffset;
     m_GripLNow = m_GripL;
     {
         glm::mat4 muzzleBind(1.0f);
@@ -190,15 +195,19 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     m_Tp.clear();
     std::vector<glm::mat4> g;
     Anim::Pose pose;
-    auto measure = [&](const std::string& id, const WeaponClipTiming& timing) -> const ClipData* {
+    // The bone a clip carries the gun on, and the gun root's offset there.
+    auto carrier = [&](bool onHand) { return onHand ? m_ActionBone : m_IkHandGun; };
+    auto carried = [&](bool onHand) { return onHand ? m_ActionAttach : m_Attach; };
+    auto measure = [&](const std::string& id, const WeaponClipTiming& timing, bool onHand) -> const ClipData* {
         if (auto it = m_ClipData.find(id); it != m_ClipData.end()) return &it->second;
         const Anim::ClipSource* c = clips.FindClip(id);
         if (!c) return nullptr;
         ClipData& d = m_ClipData[id];
         d.Clip = c;
         d.Length = c->Meta().Length;
+        d.OnHand = onHand;
         ClipEvents::HandTrack hand;
-        TrackBone(*c, skel, m_IkHandGun, m_Attach, m_HandL, hand);
+        TrackBone(*c, skel, carrier(onHand), carried(onHand), m_HandL, hand);
         d.GripCurve.clear();
         for (const glm::vec3& p : hand.Points) d.GripCurve.push_back(GripWeight(glm::length(p - grip)));
         d.Grab = EventTime(timing, "grab");
@@ -209,7 +218,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         if (d.MagOut >= 0.0f) { // the magazine as the hand takes it: seated, in the hand's frame
             c->Sample(d.MagOut, pose);
             Anim::LocalToModel(skel, pose, g);
-            d.HandToMag = AffineInverse(g[(size_t)m_HandL]) * g[(size_t)m_IkHandGun] * m_Attach * magInRoot;
+            d.HandToMag = AffineInverse(g[(size_t)m_HandL]) * g[(size_t)carrier(onHand)] * carried(onHand) * magInRoot;
         }
         return &d;
     };
@@ -217,12 +226,13 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     for (const WeaponAction& a : def.Actions) {
         const WeaponThirdPersonClips& tp = a.ThirdPerson;
         if (tp.Body.empty() || a.Id == "fire") continue; // fire is the recoil layer, at the round's cadence
+        if (tp.OnHand && m_ActionBone < 0) return fail("actions." + a.Id + ".thirdPerson.onHand: no thirdPerson.actionAttach");
         TpAction& t = m_Tp[a.Id];
         t.Kind = Anim::AnimActionForWeaponAction(a.Id);
         for (int crouched = 0; crouched < 2; ++crouched) {
             const std::string& id = tp.BodyFor(crouched != 0);
             const WeaponClipTiming& timing = tp.TimingFor(crouched != 0);
-            const ClipData* d = measure(id, timing);
+            const ClipData* d = measure(id, timing, tp.OnHand);
             if (!d) return fail("actions." + a.Id + ": third-person clip " + id + " is not in the library");
             t.Clip[crouched] = d;
             const float length = timing.Length > 0.0f ? timing.Length : d->Length;
@@ -234,7 +244,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
             if (t.Kind == Anim::AnimAction::Reload || t.Kind == Anim::AnimAction::ReloadStart) {
                 d->Clip->Sample(0.0f, pose);
                 Anim::LocalToModel(skel, pose, g);
-                const glm::mat4 root = g[(size_t)m_IkHandGun] * m_Attach;
+                const glm::mat4 root = g[(size_t)carrier(d->OnHand)] * carried(d->OnHand);
                 glm::mat4 muzzleBind(1.0f);
                 m_Gun->NodeModelTransform(m_MuzzleNode, muzzleBind);
                 m_AimMuzzle[crouched] = root * toRoot * muzzleBind * def.Muzzle.Offset.Matrix();
@@ -317,6 +327,7 @@ void ThirdPersonWeapon::Despawn(World* world) {
 
 void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFrameInput& f) {
     f.LeftHandIK = f.RightHandIK = false;
+    f.FollowWeight = 0.0f;
     LeftHandWeight = 0.0f;
     LeftOnMagazine = false;
     ActionClipTime = -1.0f;
@@ -446,8 +457,16 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
         glm::mat4 root(1.0f), grip(1.0f);
         m_Gun->NodeModelTransform(m_RootNode, root);
         m_Gun->NodeModelTransform(m_GripNode, grip);
-        m_GripLNow = AffineInverse(root) * grip * m_LeftGripOffset;
+        m_GripLNow = glm::translate(glm::mat4(1.0f), m_Def->ThirdPersonLeftHandShift) * AffineInverse(root) * grip * m_LeftGripOffset;
     }
+
+    // An onHand clip carries the gun on its hand: the gun bone taken there by the action layer's weight (the body sets the
+    // layer), until a clip that carries it on the gun bone shows.
+    if (clip && m_Shown->Kind != Anim::AnimAction::Pump) m_FollowHand = clip->OnHand; // (a pump is the cycle layer's)
+    f.FollowBone = m_IkHandGun;
+    f.FollowTarget = m_ActionBone;
+    f.FollowOffset = m_ActionAttach * AffineInverse(m_Attach);
+    f.FollowWeight = m_FollowHand && m_ActionBone >= 0 ? 1.0f : 0.0f;
 
     // The hands.
     f.RightHandIK = m_HandBlend > 0.0f;
@@ -549,7 +568,7 @@ void ThirdPersonWeapon::Stow() {
     m_ClipTime = 0.0f;
     m_Drawn = m_InHand = false;
     m_HandBlend = m_Swap = m_InsertWeight = m_AimCorrectWeight = m_ShoulderWeight = 0.0f;
-    m_Aiming = m_Auto = false;
+    m_Aiming = m_Auto = m_FollowHand = false;
     m_SinceShot = 1e3f;
     LeftHandWeight = 0.0f;
     LeftOnMagazine = MagazineOnHand = ShellOnHand = false;

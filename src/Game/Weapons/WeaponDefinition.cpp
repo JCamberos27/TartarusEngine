@@ -222,8 +222,10 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
     }
     if (const json* tp = r.Obj(root, "thirdPerson", "", true)) {
         r.Socket(*tp, "attach", d.ThirdPersonAttach, "thirdPerson.", true);
+        r.Socket(*tp, "actionAttach", d.ThirdPersonActionAttach, "thirdPerson.", false);
         r.Vec3(*tp, "aimOffset", d.ThirdPersonAimOffset, "thirdPerson.");
         r.Bool(*tp, "cheekWeld", d.ThirdPersonCheekWeld, "thirdPerson.");
+        r.Vec3(*tp, "leftHandShift", d.ThirdPersonLeftHandShift, "thirdPerson.");
         if (const json* h = r.Obj(*tp, "holster", "thirdPerson.", true)) {
             std::string slot;
             r.Str(*h, "slot", slot, "thirdPerson.holster.", true);
@@ -325,6 +327,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Str(*tp, "body", act.ThirdPerson.Body, p + "thirdPerson.", false);
                 r.Num(*tp, "clipLength", act.ThirdPerson.Timing.Length, p + "thirdPerson.", false);
                 r.Events(*tp, "clipEvents", act.ThirdPerson.Timing.Events, p + "thirdPerson.");
+                r.Bool(*tp, "onHand", act.ThirdPerson.OnHand, p + "thirdPerson.");
                 if (const json* c = r.Obj(*tp, "crouch", p + "thirdPerson.", false)) {
                     r.Str(*c, "body", act.ThirdPerson.CrouchBody, p + "thirdPerson.crouch.", true);
                     r.Num(*c, "clipLength", act.ThirdPerson.CrouchTiming.Length, p + "thirdPerson.crouch.", false);
@@ -471,6 +474,9 @@ std::string WeaponDefinition::ToJsonString() const {
     if (ThirdPersonAimOffset != glm::vec3(0.0f))
         j["thirdPerson"]["aimOffset"] = {ThirdPersonAimOffset.x, ThirdPersonAimOffset.y, ThirdPersonAimOffset.z};
     if (ThirdPersonCheekWeld) j["thirdPerson"]["cheekWeld"] = true;
+    if (ThirdPersonLeftHandShift != glm::vec3(0.0f))
+        j["thirdPerson"]["leftHandShift"] = {ThirdPersonLeftHandShift.x, ThirdPersonLeftHandShift.y, ThirdPersonLeftHandShift.z};
+    if (!ThirdPersonActionAttach.Bone.empty()) j["thirdPerson"]["actionAttach"] = OSocket(ThirdPersonActionAttach);
     oj sockets;
     sockets["leftHandGrip"] = OSocket(LeftHandGrip);
     sockets["muzzle"] = OSocket(Muzzle);
@@ -534,6 +540,7 @@ std::string WeaponDefinition::ToJsonString() const {
             t["body"] = a.ThirdPerson.Body;
             if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
             if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
+            if (a.ThirdPerson.OnHand) t["onHand"] = true;
             if (!a.ThirdPerson.CrouchBody.empty()) {
                 oj c;
                 c["body"] = a.ThirdPerson.CrouchBody;

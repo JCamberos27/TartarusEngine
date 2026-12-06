@@ -1244,6 +1244,63 @@ void TestShoulderReachAndFingers() {
 
 // The cheek weld: the upper chest, neck and head bring the eye onto a gun's sight line, within their caps, by weight,
 // the face along the sights; nothing below the upper chest moves.
+// An onHand clip's gun: the gun bone taken onto another bone x an offset, by weight x a layer's weight, then raised.
+void TestFollowGun() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int gun = s.Find("ik_hand_gun"), hand = s.Find("hand_r");
+    CHECK(gun >= 0 && hand >= 0);
+    const glm::mat4 offset = glm::translate(glm::mat4(1.0f), glm::vec3(0.1f, -0.05f, 0.2f)) *
+                             glm::mat4_cast(glm::angleAxis(glm::radians(40.0f), glm::normalize(glm::vec3(1, 2, 0))));
+    auto run = [&](float weight, int layer, glm::vec3 raise, glm::mat4& before) {
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        in.Helpers = false;
+        in.FootIK = false;
+        c.Update(in);
+        before = c.Globals()[(size_t)gun];
+        in.FollowBone = gun;
+        in.FollowTarget = hand;
+        in.FollowOffset = offset;
+        in.FollowWeight = weight;
+        in.FollowLayer = layer;
+        in.RaiseBone = gun;
+        in.RaiseOnBone = raise;
+        in.RaiseWeight = glm::length(raise) > 0.0f ? 1.0f : 0.0f;
+        in.Dt = 0.0f; // the same pose again: only the follow differs
+        c.Update(in);
+        return std::make_pair(c.Globals()[(size_t)gun], c.Globals()[(size_t)hand] * offset);
+    };
+    glm::mat4 before(1.0f);
+    auto [full, want] = run(1.0f, -1, glm::vec3(0.0f), before);
+    const float mm = 1000.0f * glm::length(Position(full) - Position(want));
+    const float deg = glm::degrees(glm::angle(Rotation(full) * glm::inverse(Rotation(want))));
+    std::printf("[UnitTest]   follow: %.3f mm, %.3f deg off the hand x offset (was %.1f mm)\n", mm, deg,
+                1000.0f * glm::length(Position(before) - Position(want)));
+    CHECK(mm < 0.5f && deg < 0.1f);
+    CHECK(glm::length(Position(before) - Position(want)) > 0.1f); // it really moved
+    auto [half, want2] = run(0.5f, -1, glm::vec3(0.0f), before);
+    CHECK(glm::length(Position(half) - 0.5f * (Position(before) + Position(want2))) < 1e-3f);
+    auto [off, want3] = run(0.0f, -1, glm::vec3(0.0f), before);
+    CHECK(glm::length(Position(off) - Position(before)) < 1e-5f);
+    // By the layer's weight: the base layer is always on.
+    auto [layered, want4] = run(1.0f, def.FindLayer("loco"), glm::vec3(0.0f), before);
+    CHECK(glm::length(Position(layered) - Position(want4)) < 5e-4f);
+    // Followed, then raised in its own (followed) frame.
+    const glm::vec3 raise(0.0f, 0.1f, 0.0f);
+    auto [raised, want5] = run(1.0f, -1, raise, before);
+    CHECK(glm::length(Position(raised) - glm::vec3(want5 * glm::vec4(raise, 1.0f))) < 5e-4f);
+}
+
 void TestCheekWeld() {
     const Skeleton s = Humanoid();
     MapClipProvider clips;
@@ -1330,6 +1387,7 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: two-bone IK reaches, clamps, keeps the bend plane", TestTwoBoneIK);
     tests.emplace_back("AnimRuntime: support shoulder reach (capped) and the grip's fingers", TestShoulderReachAndFingers);
     tests.emplace_back("AnimRuntime: cheek weld brings the eye onto the sights (capped, weighted, face along them)", TestCheekWeld);
+    tests.emplace_back("AnimRuntime: an onHand clip's gun follows its hand (weighted, by layer, then raised)", TestFollowGun);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
     tests.emplace_back("AnimRuntime: Quantum helper rules resolve on the body", TestQuantumHelperRules);

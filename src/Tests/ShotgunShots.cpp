@@ -83,6 +83,17 @@ void LocomotionShots::BuildShotgun() {
     seg("870 jog", 120, [=](Player& p, PlayerBody*, int) { Move(p, right); }, {{100, "870_jog"}});
     seg("870 run", 120, [=](Player& p, PlayerBody*, int) { Move(p, right, false, true); }, {{100, "870_run"}});
     seg("870 stop", 80, [=](Player& p, PlayerBody*, int) { Move(p, none); }, {{70, "870_stopped"}});
+    // Shouldered: standing, walking, jogging and crouch-walking aimed (off the right shoulder: the cheek on the stock).
+    seg("870 aim idle", 120, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) offShoulder(p, 1.0f);
+        Move(p, none, false, false, false, true);
+    }, {{100, "870_aim_idle"}});
+    seg("870 aim walk", 150, [=](Player& p, PlayerBody*, int) { Move(p, right, true, false, false, true); }, {{130, "870_aim_walk"}});
+    seg("870 aim jog", 120, [=](Player& p, PlayerBody*, int) { Move(p, right, false, false, false, true); }, {{100, "870_aim_jog"}});
+    seg("870 crouch aim walk", 150, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) offShoulder(p, 1.0f);
+        Move(p, right, true, false, true, true);
+    }, {{130, "870_crouch_aim_walk"}});
 
     // The shot (0.7 s) and the pump chained after it (back at 0.133 s, home at 0.3 s): fire at 20.
     for (int side = 0; side < 2; ++side) {

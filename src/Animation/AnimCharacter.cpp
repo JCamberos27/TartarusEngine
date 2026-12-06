@@ -360,7 +360,19 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
     RaiseGun(in); // ...and raised again (the carry put it back where the clip holds it)
 }
 
+void AnimCharacter::FollowGun(const AnimFrameInput& in) {
+    float w = std::clamp(in.FollowWeight, 0.0f, 1.0f);
+    if (in.FollowLayer >= 0) w *= std::clamp(Graph.LayerWeight(in.FollowLayer), 0.0f, 1.0f);
+    const int n = m_Skel->Count();
+    if (w <= 0.0f || in.FollowBone < 0 || in.FollowBone >= n || in.FollowTarget < 0 || in.FollowTarget >= n) return;
+    const glm::mat4& g = m_Globals[(size_t)in.FollowBone];
+    const glm::mat4 to = m_Globals[(size_t)in.FollowTarget] * in.FollowOffset;
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.FollowBone, glm::mix(glm::vec3(g[3]), glm::vec3(to[3]), w),
+                  glm::slerp(Rotation(g), Rotation(to), w));
+}
+
 void AnimCharacter::RaiseGun(const AnimFrameInput& in) {
+    FollowGun(in); // the gun onto the hand first (an on-hand clip), then raised
     const float w = std::clamp(in.RaiseWeight, 0.0f, 1.0f);
     if (w <= 0.0f || in.RaiseBone < 0 || in.RaiseBone >= m_Skel->Count() || glm::length(in.RaiseOnBone) < 1e-6f) return;
     const glm::mat4& g = m_Globals[(size_t)in.RaiseBone];

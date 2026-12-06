@@ -137,6 +137,7 @@ public:
         float MagOut = -1.0f, MagIn = -1.0f; // from the data
         glm::mat4 HandToMag{1.0f};           // the magazine in the left hand's frame at mag_out
         float RoundIn = -1.0f;               // a per-round reload's round_in (clip s), from the data
+        bool OnHand = false;                 // it carries the gun on thirdPerson.actionAttach (measured in that frame)
     };
     const ClipData* FindClipData(const std::string& id) const;
     static float GripCurveAt(const ClipData& c, float t);
@@ -168,6 +169,9 @@ private:
     int m_RootNode = -1, m_MuzzleNode = -1, m_MagNode = -1, m_ShellNode = -1;
     std::vector<int> m_SpareNodes, m_AllNodes;
     glm::mat4 m_Attach{1.0f}, m_Holster{1.0f}, m_GripL{1.0f}, m_GripR{1.0f};
+    int m_ActionBone = -1;            // thirdPerson.actionAttach's bone (-1: none): the onHand clips carry the gun there
+    glm::mat4 m_ActionAttach{1.0f};
+    bool m_FollowHand = false;        // the action layer's clip is an onHand one (kept while it fades out)
     glm::mat4 m_LeftGripOffset{1.0f}; // the left hand in the grip bone's frame (the socket's offset, or the grip's)
     std::vector<int> m_FingerNodes[2];        // the grip's fingers on the body ([0] left, [1] right), parents first
     std::vector<glm::quat> m_FingerRot[2];    // each in its hand's frame

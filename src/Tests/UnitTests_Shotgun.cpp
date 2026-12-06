@@ -148,11 +148,11 @@ void TestShotgunGraphStates() {
     p.WeaponClass = AnimHash("shotgun");
     settle(1.5f);
     CHECK(layer("locomotion").rfind("RIdle", 0) == 0);
-    CHECK(layer("shotgun") == "Hold");
+    CHECK(r->Graph.FindLayer("shotgun") < 0); // held and aimed as the rifle is: no layer of its own
     p.Stance = AnimStance::Aim;
     settle(1.0f);
     CHECK(layer("locomotion").rfind("AIdle", 0) == 0);
-    CHECK(layer("shotgun") == "Aim" && layer("aim") == "Stand");
+    CHECK(layer("aim") == "Stand");
     p.Fire = AnimFire::Single;
     settle(0.2f);
     CHECK(layer("recoil") == "Shotgun");
@@ -175,12 +175,12 @@ void TestShotgunGraphStates() {
     p.Action = AnimAction::Reload;
     settle(0.4f);
     CHECK(layer("action") != "Reload" && layer("action") != "CrouchReload");
-    // Back to the rifle: the 870's upper body goes, the rifle's recoil comes back.
+    // Back to the rifle: the rifle's recoil comes back.
     p.Action = AnimAction::None;
     p.WeaponClass = AnimHash("rifle");
     p.Fire = AnimFire::Single;
     settle(0.5f);
-    CHECK(layer("shotgun") == "None" && layer("recoil") == "Single");
+    CHECK(layer("recoil") == "Single");
     CHECK(AnimActionForWeaponAction("reload_loop_end") == AnimAction::ReloadLoopEnd);
     CHECK(AnimActionForWeaponAction("tac_reload") == AnimAction::Reload);
     CHECK(std::string(AnimActionName(AnimAction::ReloadStartEmpty)) == "reload_start_empty");
@@ -193,15 +193,19 @@ void TestShotgunThirdPersonData() {
     const ShotgunRig* r = nullptr;
     if (RigAbsent(r)) return;
     const WeaponDefinition& d = r->Def;
-    const int handR = r->Skel.Find(d.ThirdPersonAttach.Bone), ikg = r->Skel.Find("ik_hand_gun"), handL = r->Skel.Find("hand_l");
-    CHECK(d.ThirdPersonAttach.Bone == "hand_r" && handR >= 0 && ikg >= 0 && handL >= 0);
-    const glm::mat4 attach = d.ThirdPersonAttach.Offset.Matrix();
+    // Held as the rifle is (on ik_hand_gun); its own clips (onHand) carry it on the right hand, as actionAttach has it.
+    const int handR = r->Skel.Find(d.ThirdPersonActionAttach.Bone), ikg = r->Skel.Find("ik_hand_gun"), handL = r->Skel.Find("hand_l");
+    CHECK(d.ThirdPersonAttach.Bone == "ik_hand_gun" && d.ThirdPersonActionAttach.Bone == "hand_r" && handR >= 0 && ikg >= 0 && handL >= 0);
+    const glm::mat4 attach = d.ThirdPersonActionAttach.Offset.Matrix();
+    for (const char* id : {"reload_start", "reload_start_empty", "reload_loop", "reload_loop_end", "reload_end", "inspect"}) {
+        const WeaponAction* a = d.FindAction(id);
+        CHECK(a != nullptr && a->ThirdPerson.OnHand);
+    }
     Pose pose;
     std::vector<glm::mat4> g;
     float worstMm = 0.0f, worstDeg = 0.0f;
-    for (const char* id : {"W870_StandShotgun_Idle_N_Loop", "W870_StandAim_Static_N_Pose", "W870_StandShotgun_Static_N_Fire",
-                           "W870_StandShotgun_Static_N_Pump", "W870_StandShotgun_Static_N_ReloadLoop",
-                           "W870_StandShotgun_Static_N_ReloadStartEmpty"}) {
+    for (const char* id : {"W870_StandShotgun_Static_N_Pump", "W870_StandShotgun_Static_N_ReloadLoop",
+                           "W870_StandShotgun_Static_N_ReloadStartEmpty", "W870_StandShotgun_Static_N_Inspect"}) {
         const ClipSource* c = r->Lib.FindClip(id);
         CHECK(c != nullptr);
         if (!c) continue;
@@ -311,7 +315,7 @@ void TestShotgunThirdPersonData() {
         if (c && grab > 0.0f) {
             c->Sample(grab, pose);
             LocalToModel(r->Skel, pose, g);
-            const glm::mat4 atGrab = glm::inverse(g[(size_t)spine]) * g[(size_t)handR] * attach;
+            const glm::mat4 atGrab = glm::inverse(g[(size_t)spine]) * g[(size_t)ikg] * d.ThirdPersonAttach.Offset.Matrix();
             const glm::mat4 holster = d.Holster.Offset.Matrix();
             const glm::vec3 off = glm::vec3(holster[3]) - glm::vec3(atGrab[3]);
             std::printf("[UnitTest]   870 holster vs the grab: (%.3f %.3f %.3f) m, %.2f deg\n", off.x, off.y, off.z,

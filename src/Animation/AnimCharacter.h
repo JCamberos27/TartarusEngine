@@ -90,6 +90,12 @@ struct AnimFrameInput {
     int RaiseBone = -1;
     glm::vec3 RaiseOnBone{0.0f};
     float RaiseWeight = 0.0f;
+    // A carried bone taken onto another (a gun bone onto the hand a clip carries that gun in): its model matrix moved
+    // toward FollowTarget's x FollowOffset by FollowWeight x the graph layer FollowLayer's weight (-1: no layer), before
+    // the raise. A clip authored for the gun on its hand plays over clips that carry it on the gun bone.
+    int FollowBone = -1, FollowTarget = -1, FollowLayer = -1;
+    glm::mat4 FollowOffset{1.0f};
+    float FollowWeight = 0.0f;
     // The cheek on the stock (aiming a long gun): after the gun is placed and before the hands' IK, the upper chest and
     // neck bend (spine_05, neck_01, neck_02 sharing it; at most CheekNeckMaxDegrees in all) so the eye (CheekEyeInHead, in
     // the head bone's frame) comes onto the sights' line, and the head turns (at most CheekFaceMaxDegrees) so the face is
@@ -148,6 +154,7 @@ public:
 private:
     void AimCorrect(const AnimFrameInput& in);
     void RaiseGun(const AnimFrameInput& in);
+    void FollowGun(const AnimFrameInput& in);
     void CheekWeld(const AnimFrameInput& in);
     void TakeArms(const TakenArms& arms);
     void HeadLook(const AnimFrameInput& in);

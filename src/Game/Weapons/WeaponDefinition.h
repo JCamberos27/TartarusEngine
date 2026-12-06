@@ -91,6 +91,9 @@ struct WeaponThirdPersonClips {
     WeaponClipTiming Timing;
     std::string CrouchBody; // empty: Body crouched too
     WeaponClipTiming CrouchTiming;
+    // The clip carries the gun on thirdPerson.actionAttach (a hand), not on the attach bone: a set authored for this gun
+    // on its own hand (the 870's reloads), played over clips that carry it on ik_hand_gun.
+    bool OnHand = false;
     const std::string& BodyFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchBody : Body; }
     const WeaponClipTiming& TimingFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchTiming : Timing; }
 };
@@ -163,6 +166,8 @@ struct WeaponDefinition {
     std::string ArmsModel;
     // Third person: the gun on the body's ik_hand_gun bone (Bone + Offset), on the back (or hip) while holstered.
     WeaponSocket ThirdPersonAttach;
+    // Where the actions marked onHand carry the gun (a hand bone and the gun root's offset on it); empty bone: none.
+    WeaponSocket ThirdPersonActionAttach;
     // Aimed, the gun rides this far (m) from where the clips carry it, in its sights' frame: x right, y up, z back.
     // The rifle clips hold the stock on the middle of the chest, under the face; moved up and out, it sits in the right
     // shoulder with the sights under the right eye, and the cheek weld tilts the head the rest of the way.
@@ -170,6 +175,9 @@ struct WeaponDefinition {
     // Aimed, the cheek comes down onto the stock (the head and upper chest bend so the eye is on the sights). Only for
     // clips that shoulder the gun: a hold at the chest leaves the sights out of the neck's reach.
     bool ThirdPersonCheekWeld = false;
+    // The third-person left hand moved on its grip, in the gun root's frame (m): the first-person grip holds a long fore-end
+    // where the view wants it (the 870's pump at its front end), past where the body's arm reaches it bent.
+    glm::vec3 ThirdPersonLeftHandShift{0.0f};
     WeaponHolsterSlot HolsterSlot = WeaponHolsterSlot::BackPrimary;
     WeaponSocket Holster; // the body bone it rides holstered, and its offset there
     // Sockets on the weapon rig.
