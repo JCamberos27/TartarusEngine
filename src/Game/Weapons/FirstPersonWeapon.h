@@ -23,6 +23,7 @@
 #include "WeaponClip.h"
 #include "WeaponDefinition.h"
 #include "WeaponHandGrip.h"
+#include "WeaponCameraShake.h"
 #include "WeaponRecoil.h"
 #include "WeaponTimeWarp.h"
 
@@ -165,6 +166,11 @@ public:
     // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
     glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
     bool HasRecoil() const { return m_HasRecoil; }
+    // The per-shot camera shake this frame (feel.cameraShake), for the render camera only; third person takes
+    // ThirdPersonShakeScale of it.
+    const CameraEffectPose& Shake() const { return m_ShakePose; }
+    bool HasShake() const { return m_HasShake; }
+    float ThirdPersonShakeScale = 0.5f;
     const RecoilAnimation& Recoil() const { return m_Recoil; }
     float AimWeight() const { return m_Aim; }
     const MovementLayer& MoveLayer() const { return m_Move; }
@@ -269,6 +275,10 @@ private:
     std::mt19937 m_Rng{0x5eed};
     float m_SemiRelease = -1.0f;
     glm::vec2 m_ViewKick{0.0f};
+    CameraShakeAsset m_ShakeData;
+    bool m_HasShake = false;
+    CameraShakeState m_Shake;
+    CameraEffectPose m_ShakePose;
     glm::mat4 RecoilKick(const glm::mat4& rigInCamera) const; // the gun-model kick, in the camera's frame
     bool m_Holding = false;
     bool m_ScriptFire = false;

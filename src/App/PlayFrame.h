@@ -52,6 +52,7 @@ public:
             w.ThirdPersonMuzzle = nullptr;
         }
         for (bool& failed : m_BodyArmFailed) failed = false;
+        m_Shake = CameraEffectApplied{};
     }
 
     // The guns the player carries (Game/Weapons), one slot each: the AK, then the 870. TARTARUS_WEAPON picks the one
@@ -76,5 +77,6 @@ private:
     FirstPersonWeapon m_Weapons[kSlots];
     WeaponLoadout m_Loadout;
     bool m_WeaponLoadTried = false;
+    CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next
     bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
 };

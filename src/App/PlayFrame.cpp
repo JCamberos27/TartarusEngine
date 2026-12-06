@@ -71,6 +71,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     }
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
+        m_Shake.Remove(player.Cam); // last frame's shake: the view is the player's own again
         player.Update(gameDt, gameHasInput);
         // The weapon's gameplay and the first-person rig's pose, then the body (its gun posed from that step; in first
         // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
@@ -113,6 +114,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (weapon) {
             Weapon().PresentShots(wf);
             if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(); // the sights' zoom (the rig sets Fov every Update)
+            if (Weapon().HasShake()) m_Shake = ApplyCameraEffect(player.Cam, Weapon().Shake()); // this frame only
         }
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)

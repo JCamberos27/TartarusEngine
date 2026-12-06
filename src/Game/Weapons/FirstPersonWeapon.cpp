@@ -124,6 +124,12 @@ bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) 
         else if (RecoilAnimData::FromJson(j["recoil"], m_RecoilData, &why)) m_HasRecoil = true;
         if (!m_HasRecoil) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no recoil, " + m_Def.Feel.Recoil + ": " + why);
     }
+    m_HasShake = false;
+    if (!m_Def.Feel.CameraShake.empty()) {
+        std::string why;
+        m_HasShake = CameraShakeAsset::LoadFile(ProjectPaths::Resolve(m_Def.Feel.CameraShake), m_ShakeData, &why);
+        if (!m_HasShake) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no camera shake, " + why);
+    }
     return true;
 }
 
@@ -297,6 +303,8 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_Recoil = RecoilAnimation{};
     m_SemiRelease = -1.0f;
     m_ViewKick = glm::vec2(0.0f);
+    m_Shake.Reset();
+    m_ShakePose = CameraEffectPose{};
     m_Shots.clear();
     m_BaseAction.clear();
     m_BaseFade = 1.0f;
@@ -708,6 +716,12 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
         }
         m_Recoil.Update(m_RecoilData, aiming, std::min(dt, 0.1f), m_Rng); // a hitch must not fling the springs
         m_ViewKick += glm::vec2(m_Recoil.RecoilDelta.y, m_Recoil.RecoilDelta.x);
+    }
+    // The camera shake: one per round, summed while they last.
+    if (m_HasShake) {
+        for (int i = 0; i < m_Controller.ShotsThisStep(); ++i)
+            m_Shake.Trigger(m_ShakeData, m_WantAim, f.FirstPersonView ? 1.0f : ThirdPersonShakeScale);
+        m_ShakePose = m_Shake.Update(dt);
     }
 
     // The crosshair's point: the camera's ray, to the range's end when it meets nothing. It starts level with the

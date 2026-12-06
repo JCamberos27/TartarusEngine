@@ -10,6 +10,7 @@
 #include "PlayerBody.h"
 #include "Renderer/Model.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
@@ -507,5 +508,17 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                       -r.OutLoc.z * 1000.0f, -e.x, -e.y, e.z);
         recoil = rb;
     }
-    m_RifleLog.push_back(std::string(line) + recoil);
+    // The camera shake this frame (degrees pitch / yaw / roll as the camera's own, and its offset in mm).
+    std::string shake = ",0,0,0,0";
+    if (m_Weapon && m_Weapon->HasShake()) {
+        const CameraEffectPose& sh = m_Weapon->Shake();
+        const glm::mat3 r = glm::mat3_cast(sh.Rotation);
+        const glm::vec3 fwd = -r[2];
+        char sb[128];
+        std::snprintf(sb, sizeof(sb), ",%.3f,%.3f,%.3f,%.2f", glm::degrees(std::asin(std::clamp(fwd.y, -1.0f, 1.0f))),
+                      glm::degrees(std::atan2(-fwd.x, -fwd.z)), glm::degrees(std::atan2(r[0].y, r[0].x)),
+                      glm::length(sh.Position) * 1000.0f);
+        shake = sb;
+    }
+    m_RifleLog.push_back(std::string(line) + recoil + shake);
 }

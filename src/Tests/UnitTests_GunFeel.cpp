@@ -5,7 +5,9 @@
 
 #include "Core/Paths.h"
 #include "../Game/Weapons/FirstPersonWeapon.h"
+#include "../Game/Weapons/WeaponCameraShake.h"
 #include "../Game/Weapons/WeaponRecoil.h"
+#include "Camera.h"
 
 #include <glm/gtx/euler_angles.hpp>
 
@@ -110,10 +112,56 @@ void TestShippedWeaponsLoadTheirRecoil() {
         CHECK(d.PlayRate > 0.0f && d.VerticalRecoil.x > 0.0f && d.Kickback.x < 0.0f); // it kicks back and climbs
     }
 }
+// The camera shake: a shot's curves scaled per axis (less aimed, less in third person), summed while live, gone after
+// its duration; on the camera for a frame and taken off exactly; the shipped files load.
+void TestCameraShake() {
+    CameraShakeAsset a;
+    a.Duration = 0.2f;
+    a.AdsScale = 0.5f;
+    Curve bump;
+    bump.Keys = {{0, 0, 0, 0}, {0.5f, 1, 0, 0}, {1, 0, 0, 0}};
+    a.Rotation[0] = bump;              // pitch, 1 deg at the middle
+    a.Position[2] = bump;              // back, 1 m at the middle (big, to read)
+    CameraShakeState s;
+    s.Trigger(a, false);
+    CameraEffectPose p = s.Update(0.1f);
+    const glm::vec3 fwd = -glm::mat3_cast(p.Rotation)[2];
+    CHECK(std::abs(glm::degrees(std::asin(fwd.y)) - 1.0f) < 1e-3f);
+    CHECK(std::abs(p.Position.z - 1.0f) < 1e-4f);
+    s.Trigger(a, true);
+    s.Trigger(a, false, 0.5f);
+    CHECK(s.Live() == 3);
+    p = s.Update(0.0f); // the first at its peak; the new ones at their start (zero)
+    CHECK(std::abs(p.Position.z - 1.0f) < 1e-4f);
+    p = s.Update(0.1f); // first done; the aimed one 0.5 at its peak, the third person one 0.5
+    CHECK(s.Live() == 2);
+    CHECK(std::abs(p.Position.z - 1.0f) < 1e-4f);
+    p = s.Update(0.1f);
+    CHECK(s.Live() == 0 && p.Position == glm::vec3(0.0f));
+    // On the camera and off again: the view is the player's own.
+    Camera cam;
+    cam.Position = glm::vec3(1, 2, 3);
+    cam.Pitch = 10.0f;
+    cam.Yaw = -40.0f;
+    CameraEffectPose e;
+    e.Position = glm::vec3(0.01f, 0.02f, 0.03f);
+    e.Rotation = glm::angleAxis(glm::radians(0.7f), glm::vec3(1, 0, 0)) * glm::angleAxis(glm::radians(-1.5f), glm::vec3(0, 0, 1));
+    CameraEffectApplied on = ApplyCameraEffect(cam, e);
+    CHECK(std::abs(cam.Pitch - 10.7f) < 0.05f && std::abs(cam.Roll) > 1.0f);
+    on.Remove(cam);
+    CHECK(glm::length(cam.Position - glm::vec3(1, 2, 3)) < 1e-5f);
+    CHECK(std::abs(cam.Pitch - 10.0f) < 1e-4f && std::abs(cam.Yaw + 40.0f) < 1e-4f && std::abs(cam.Roll) < 1e-4f);
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(file, why) && gun.HasShake());
+    }
+}
 } // namespace
 
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);
     tests.emplace_back("Gun feel: the AK and 870 load their recoil files", TestShippedWeaponsLoadTheirRecoil);
+    tests.emplace_back("Gun feel: camera shake (per-axis curves, aimed and third-person scales, on the camera and off)", TestCameraShake);
 }
