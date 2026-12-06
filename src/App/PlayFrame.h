@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 
+#include "FxSpriteRenderer.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Game/Weapons/WeaponLoadout.h"
 
@@ -53,6 +54,7 @@ public:
         }
         for (bool& failed : m_BodyArmFailed) failed = false;
         m_Shake = CameraEffectApplied{};
+        FxSpriteRenderer::Get().BeginFrame(); // no muzzle smoke left hanging in the editor
     }
 
     // The guns the player carries (Game/Weapons), one slot each: the AK, then the 870. TARTARUS_WEAPON picks the one

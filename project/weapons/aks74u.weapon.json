@@ -27,7 +27,7 @@
     "chamber": true,
     "range": 400
   },
-  "feel": { "recoil": "assets/Weapons/AKS74U/AKS74U.recoil", "cameraShake": "assets/Weapons/AKS74U/AKS74U.camerashake" },
+  "feel": { "recoil": "assets/Weapons/AKS74U/AKS74U.recoil", "cameraShake": "assets/Weapons/AKS74U/AKS74U.camerashake", "muzzleFx": "assets/Weapons/AKS74U/AKS74U.muzzlefx" },
   "firstPerson": {
     "anchorBone": "head",
     "view": { "rotation": [0, 180, 0] },

@@ -67,6 +67,7 @@ void Model::BeginRenderFrame() {
 Model::ShadowCasterScope::ShadowCasterScope() : Prev(g_ShadowCasters) { g_ShadowCasters = true; }
 Model::ShadowCasterScope::~ShadowCasterScope() { g_ShadowCasters = Prev; }
 bool Model::DrawingShadowCasters() { return g_ShadowCasters; }
+bool Model::DrawingViewModels() { return g_ViewModelScope; }
 Model::ViewModelDepthScope::ViewModelDepthScope() : Prev(g_ViewModelScope) { g_ViewModelScope = true; }
 Model::ViewModelDepthScope::~ViewModelDepthScope() { g_ViewModelScope = Prev; }
 

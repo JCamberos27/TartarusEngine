@@ -306,6 +306,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
     if (const json* feel = r.Obj(root, "feel", "", false)) {
         r.Str(*feel, "recoil", d.Feel.Recoil, "feel.", false);
         r.Str(*feel, "cameraShake", d.Feel.CameraShake, "feel.", false);
+        r.Str(*feel, "muzzleFx", d.Feel.MuzzleFx, "feel.", false);
     }
     if (const json* actions = r.Obj(root, "actions", "", true)) {
         for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
@@ -507,6 +508,7 @@ std::string WeaponDefinition::ToJsonString() const {
         oj feel;
         if (!Feel.Recoil.empty()) feel["recoil"] = Feel.Recoil;
         if (!Feel.CameraShake.empty()) feel["cameraShake"] = Feel.CameraShake;
+        if (!Feel.MuzzleFx.empty()) feel["muzzleFx"] = Feel.MuzzleFx;
         if (!feel.empty()) j["feel"] = feel;
     }
     const WeaponFirstPersonView& v = FirstPerson;

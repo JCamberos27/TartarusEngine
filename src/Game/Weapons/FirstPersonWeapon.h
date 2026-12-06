@@ -24,6 +24,7 @@
 #include "WeaponDefinition.h"
 #include "WeaponHandGrip.h"
 #include "WeaponCameraShake.h"
+#include "MuzzleFx.h"
 #include "WeaponRecoil.h"
 #include "WeaponTimeWarp.h"
 
@@ -171,13 +172,19 @@ public:
     const CameraEffectPose& Shake() const { return m_ShakePose; }
     bool HasShake() const { return m_HasShake; }
     float ThirdPersonShakeScale = 0.5f;
+    // The muzzle flash, smoke and light (feel.muzzleFx), at the muzzle as drawn: this gun's in first person, the
+    // body's in third. SubmitFx queues its sprites (after Present).
+    bool HasMuzzleFx() const { return m_HasMuzzleFx; }
+    const MuzzleFx& Muzzle() const { return m_MuzzleFx; }
+    MuzzleFx& Muzzle() { return m_MuzzleFx; }
+    void SubmitFx(FxSpriteRenderer& renderer) const { if (m_HasMuzzleFx) m_MuzzleFx.Submit(renderer); }
     const RecoilAnimation& Recoil() const { return m_Recoil; }
     float AimWeight() const { return m_Aim; }
     const MovementLayer& MoveLayer() const { return m_Move; }
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
-    bool ShowShotLines = true;
+    bool ShowShotLines = false; // the debug lines (muzzle -> impact): off, F9 in Play toggles them
     // Line segments (x0 y0 z0 r g b  x1 y1 z1 r g b per segment, DebugLineRenderer's layout) for the recent shots.
     void GatherShotLines(std::vector<float>& out) const;
 
@@ -215,6 +222,7 @@ private:
     void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
     void FireShots(int count, const Frame& f);
     glm::mat4 ShotMuzzle() const; // the third-person body's muzzle when there is one, else this gun's
+    glm::mat4 DrawnMuzzle(const Frame& f) const; // the muzzle the player sees: this gun's in first person, else ShotMuzzle
     void LogEvent(const WeaponEventRecord& e) const;
 
     WeaponDefinition m_Def;
@@ -279,6 +287,9 @@ private:
     bool m_HasShake = false;
     CameraShakeState m_Shake;
     CameraEffectPose m_ShakePose;
+    MuzzleFxAsset m_MuzzleData;
+    bool m_HasMuzzleFx = false;
+    MuzzleFx m_MuzzleFx;
     glm::mat4 RecoilKick(const glm::mat4& rigInCamera) const; // the gun-model kick, in the camera's frame
     bool m_Holding = false;
     bool m_ScriptFire = false;

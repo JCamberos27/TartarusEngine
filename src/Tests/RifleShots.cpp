@@ -4,6 +4,8 @@
 
 #include "Animation/AnimGraph.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
+#include "Renderer/FxSpriteRenderer.h"
+#include "Core/Profiler.h"
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
@@ -388,12 +390,33 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, none, false, false, false, f >= 210);
     }, {{24, "rifle_recoil_semi_kick"}, {149, "rifle_recoil_hip_auto"}, {279, "rifle_recoil_ads_auto"}});
+    // The muzzle flash and smoke: a hip tap, a tap with the sights up, then one in third person. Stills on the shot's own
+    // frame (the flash lives ~4 frames) and once the smoke has risen.
+    seg("muzzle fx", 210, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (f == 140) {
+            p.View.SetThirdPerson(true);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && (f == 20 || f == 100 || f == 170)) w->FirePressed = w->FireHeld = true;
+        Move(p, none, false, false, false, f >= 70 && f < 140);
+    }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {32, "muzzle_hip_smoke"}, {100, "muzzle_ads_flash"},
+        {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"}, {182, "muzzle_tp_smoke"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
             full();
             mode(WeaponFireMode::Semi);
+            if (m_Weapon) m_Weapon->ShowShotLines = true; // what these stills are of (off by default: F9)
         }
+        if (f == 119 && m_Weapon) m_Weapon->ShowShotLines = false;
         if (WeaponInput* w = gun(); w && (f == 30 || f == 70)) w->FirePressed = w->FireHeld = true;
         Move(p, none, false, false, false, true);
     }, {{34, "rifle_tp_shot_line"}, {74, "rifle_tp_shot_line_2"}});
@@ -520,5 +543,24 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                       glm::length(sh.Position) * 1000.0f);
         shake = sb;
     }
-    m_RifleLog.push_back(std::string(line) + recoil + shake);
+    // The muzzle effects: sprites live, sprites queued for drawing, the light's intensity now.
+    // And the first-person gun's muzzle in the camera's frame (mm; x right, y up, z back).
+    const glm::vec3 mz = m_Weapon ? glm::vec3(p.Cam.ViewMatrix() * m_Weapon->MuzzleWorld()[3]) * 1000.0f : glm::vec3(0.0f);
+    // The sprites' GPU time and the whole frame's (the latest frames read back since the last row; lagged a few frames).
+    static unsigned s_GpuSerial = 0;
+    float fxGpu = 0.0f, fxResolve = 0.0f, frameGpu = 0.0f;
+    Profiler::ForEachGpuFrameAfter(s_GpuSerial, [&](const Profiler::GpuFrameResult& r) {
+        s_GpuSerial = r.Serial;
+        frameGpu = r.FrameMs;
+        fxGpu = fxResolve = 0.0f;
+        if (r.Scopes)
+            for (const Profiler::Entry& e : *r.Scopes)
+                if (e.Name == "FX Sprites") fxGpu += e.Milliseconds;
+                else if (e.Name == "FX Depth Resolve") fxResolve += e.Milliseconds;
+    });
+    char fb[200];
+    std::snprintf(fb, sizeof(fb), ",%d,%d,%.3f,%.1f,%.1f,%.1f,%.3f,%.3f,%.2f", m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().Live() : 0,
+                  FxSpriteRenderer::Get().Queued(), m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().LightIntensity() : 0.0f,
+                  mz.x, mz.y, mz.z, fxGpu, fxResolve, frameGpu);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb);
 }

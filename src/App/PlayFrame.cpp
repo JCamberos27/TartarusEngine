@@ -12,6 +12,7 @@
 #include "EditorSettings.h"
 #include "Env.h"
 #include "Flashlight.h"
+#include "FxSpriteRenderer.h"
 #include "Input.h"
 #include "InputMap.h"
 #include "Log.h"
@@ -69,6 +70,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     PROFILE_SCOPE("Physics Step");
     PhysicsWorld::Step(gameDt, world);
     }
+    FxSpriteRenderer::Get().BeginFrame(); // this frame's effect sprites (queued below)
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
         m_Shake.Remove(player.Cam); // last frame's shake: the view is the player's own again
@@ -115,6 +117,15 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             Weapon().PresentShots(wf);
             if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(); // the sights' zoom (the rig sets Fov every Update)
             if (Weapon().HasShake()) m_Shake = ApplyCameraEffect(player.Cam, Weapon().Shake()); // this frame only
+            // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
+            for (int slot = 0; slot < kSlots; ++slot) {
+                FirstPersonWeapon& w = m_Weapons[slot];
+                if (slot == m_Loadout.Active()) w.SubmitFx(FxSpriteRenderer::Get());
+                else if (w.HasMuzzleFx() && (w.Muzzle().Live() > 0 || w.Muzzle().LightIntensity() > 0.0f)) {
+                    w.Muzzle().Clear();
+                    w.Muzzle().PlaceLight();
+                }
+            }
         }
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)
@@ -122,6 +133,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
+        if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F9)) { // the debug shot lines, on every gun
+            const bool show = !Weapon().ShowShotLines;
+            for (FirstPersonWeapon& w : m_Weapons) w.ShowShotLines = show;
+        }
     }
     if (player.Spectate) {
         const float yaw = glm::radians(player.FacingYaw);

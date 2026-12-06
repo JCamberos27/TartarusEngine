@@ -1,5 +1,6 @@
 #include "SceneRenderer.h"
 #include "SceneViewPass.h"
+#include "FxSpriteRenderer.h"
 #include <cstdio>
 #include <cstdlib>
 #include <array>
@@ -1017,6 +1018,7 @@ void SceneRenderer::BindFrameResources(const FrameState& fs) const {
 }
 
 void SceneRenderer::WarmEffects(const World&) {
+    FxSpriteRenderer::Get().WarmUp();
     GrassRenderer::Get().WarmUp();
     ImpostorRenderer::Get().WarmUp();
 }

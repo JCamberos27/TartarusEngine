@@ -380,6 +380,7 @@ public:
         ViewModelDepthScope& operator=(const ViewModelDepthScope&) = delete;
         bool Prev;
     };
+    static bool DrawingViewModels(); // a ViewModelDepthScope is alive
 
 private:
     Model() = default; // used only by CreatePrimitive; file-based loading always goes through the path constructor

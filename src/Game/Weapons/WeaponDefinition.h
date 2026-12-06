@@ -125,6 +125,7 @@ struct WeaponFire {
 struct WeaponFeel {
     std::string Recoil;      // a .recoil file: the gun-model kick and the camera climb (WeaponRecoil.h)
     std::string CameraShake; // a .camerashake file: the per-shot camera shake
+    std::string MuzzleFx;    // a .muzzlefx file: the flash, smoke and light per shot (MuzzleFx.h)
 };
 
 // The first-person view: how the arms rig hangs off the camera, how the gun sits in the hands, and the sights.

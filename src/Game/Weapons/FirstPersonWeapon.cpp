@@ -130,6 +130,12 @@ bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) 
         m_HasShake = CameraShakeAsset::LoadFile(ProjectPaths::Resolve(m_Def.Feel.CameraShake), m_ShakeData, &why);
         if (!m_HasShake) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no camera shake, " + why);
     }
+    m_HasMuzzleFx = false;
+    if (!m_Def.Feel.MuzzleFx.empty()) {
+        std::string why;
+        m_HasMuzzleFx = MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(m_Def.Feel.MuzzleFx), m_MuzzleData, &why);
+        if (!m_HasMuzzleFx) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no muzzle fx, " + why);
+    }
     return true;
 }
 
@@ -305,6 +311,10 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_ViewKick = glm::vec2(0.0f);
     m_Shake.Reset();
     m_ShakePose = CameraEffectPose{};
+    if (m_HasMuzzleFx) {
+        m_MuzzleFx.Load(m_MuzzleData, &assets);
+        m_MuzzleFx.Spawn(world);
+    }
     m_Shots.clear();
     m_BaseAction.clear();
     m_BaseFade = 1.0f;
@@ -322,6 +332,7 @@ void FirstPersonWeapon::Despawn(World& world) {
         if (world.Registry.valid(m_WeaponEntity)) world.DestroyEntityAndChildren(m_WeaponEntity);
     }
     m_ArmsEntity = m_WeaponEntity = entt::null;
+    m_MuzzleFx.Despawn(world);
     m_Arms.reset();
     m_Weapon.reset();
     m_Actions.clear();
@@ -615,6 +626,12 @@ glm::mat4 FirstPersonWeapon::ShotMuzzle() const {
     return muzzle;
 }
 
+glm::mat4 FirstPersonWeapon::DrawnMuzzle(const Frame& f) const {
+    glm::mat4 m = f.FirstPersonView ? m_MuzzleWorld : ShotMuzzle();
+    for (int c = 0; c < 3; ++c) m[c] = glm::vec4(glm::normalize(glm::vec3(m[c])), 0.0f); // a frame: no scale
+    return m;
+}
+
 void FirstPersonWeapon::FireShots(int count, const Frame& f) {
     if (count <= 0) return;
     const glm::mat4 muzzle = ShotMuzzle();
@@ -800,7 +817,15 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
         m_BlockedMuzzle = glm::vec3(ShotMuzzle()[3]);
         m_Blocked = BlockedShot(m_BlockedMuzzle, m_AimPoint, m_BlockedPoint);
     }
-    FireShots(m_Controller.ShotsThisStep(), f);
+    // The muzzle effects: what is live ages and follows the muzzle as drawn, then this step's rounds, then the light.
+    const int rounds = m_Controller.ShotsThisStep();
+    const glm::mat4 drawn = DrawnMuzzle(f);
+    if (m_HasMuzzleFx) m_MuzzleFx.Update(f.dt, drawn, f.FirstPersonView ? ViewModelDepth : 0.0f);
+    FireShots(rounds, f);
+    if (m_HasMuzzleFx) {
+        for (int i = 0; i < rounds; ++i) m_MuzzleFx.Fire(drawn);
+        m_MuzzleFx.PlaceLight();
+    }
 }
 
 void FirstPersonWeapon::GatherShotLines(std::vector<float>& out) const {

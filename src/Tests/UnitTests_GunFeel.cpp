@@ -5,7 +5,9 @@
 
 #include "Core/Paths.h"
 #include "../Game/Weapons/FirstPersonWeapon.h"
+#include "../Game/Weapons/MuzzleFx.h"
 #include "../Game/Weapons/WeaponCameraShake.h"
+#include "FxSpriteRenderer.h"
 #include "../Game/Weapons/WeaponRecoil.h"
 #include "Camera.h"
 
@@ -159,9 +161,95 @@ void TestCameraShake() {
 }
 } // namespace
 
+// The muzzle effects: the shipped files load (the AK's flash, core and two smokes, the 870's), bad data is refused; a
+// round makes each burst's sprites; the flash rides the muzzle (and is drawn with the view model in first person) and is
+// gone after its life, the smoke stays where it was made and rises; the light peaks at intensity x the player's share and
+// fades with the square of the time left.
+void TestMuzzleFx() {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(file, why));
+        CHECK(gun.HasMuzzleFx());
+        MuzzleFxAsset a;
+        CHECK(MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(gun.Definition().Feel.MuzzleFx), a, &why));
+        CHECK(a.Bursts.size() >= 3 && a.Flash.Intensity > 0.0f);
+        for (const MuzzleFxAsset::Burst& b : a.Bursts)
+            if (b.Shade == MuzzleFxAsset::Burst::Look::Flash) {
+                CHECK(b.Local && !b.Texture.empty() && b.Life < 0.1f);
+                CHECK(std::filesystem::exists(ProjectPaths::Resolve(b.Texture) + ".meta")); // its texture is a project asset
+            }
+    }
+    MuzzleFxAsset bad;
+    CHECK(!MuzzleFxAsset::FromJsonString("{\"bursts\": [{\"look\": \"fire\"}]}", bad));
+    CHECK(!MuzzleFxAsset::FromJsonString("{\"bursts\": [{\"life\": -1}]}", bad));
+    CHECK(!MuzzleFxAsset::FromJsonString("{\"bursts\": [{\"alpha\": [[0.5, 1], [0.2, 0]]}]}", bad));
+    CHECK(Near(MuzzleFxAsset::CurveAt({{0, 1}, {0.5f, 0.5f}, {1, 0}}, 0.25f), 0.75f));
+
+    MuzzleFxAsset a;
+    MuzzleFxAsset::Burst flash;
+    flash.Shade = MuzzleFxAsset::Burst::Look::Flash;
+    flash.Life = 0.05f;
+    flash.StartSize = flash.EndSize = 0.1f;
+    flash.AlphaCurve = {{0, 1}, {1, 0}};
+    MuzzleFxAsset::Burst smoke;
+    smoke.Shade = MuzzleFxAsset::Burst::Look::Smoke;
+    smoke.Local = false;
+    smoke.Count = 2;
+    smoke.Life = 1.0f;
+    smoke.Direction = glm::vec3(0, 1, 0);
+    smoke.Speed = 1.0f;
+    smoke.StartAlpha = smoke.EndAlpha = 0.5f;
+    smoke.AlphaCurve = {{0, 0}, {0.1f, 1}, {1, 0}};
+    a.Bursts = {flash, smoke};
+    a.Flash.Intensity = 20.0f;
+    a.Flash.PlayerScale = 0.5f;
+    a.Flash.FlashTime = 0.1f;
+    MuzzleFx fx;
+    fx.Load(a, nullptr);
+    glm::mat4 muzzle = glm::translate(glm::mat4(1.0f), glm::vec3(1, 2, 3));
+    fx.Update(0.0f, muzzle, 0.02f);
+    fx.Fire(muzzle);
+    fx.PlaceLight();
+    CHECK(fx.Live() == 3);
+    CHECK(Near(fx.LightIntensity(), 10.0f));
+    FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    r.BeginFrame();
+    fx.Submit(r);
+    CHECK(r.Queued() == 1); // the smoke fades in from 0 (its alpha at t 0); the flash is up at once
+    CHECK(r.Queue()[0].Shade == FxSpriteRenderer::Mode::Additive && Near(r.Queue()[0].ViewModelDepth, 0.02f));
+    CHECK(glm::length(r.Queue()[0].Pos - glm::vec3(1, 2, 3)) < 1e-5f);
+    // 30 ms on, the muzzle moved: the flash goes with it, the smoke doesn't; the light is at (1 - 0.3)^2.
+    const glm::mat4 moved = glm::translate(glm::mat4(1.0f), glm::vec3(1, 2, 2));
+    fx.Update(0.03f, moved, 0.0f);
+    fx.PlaceLight();
+    CHECK(Near(fx.LightIntensity(), 10.0f * 0.49f, 1e-3f));
+    r.BeginFrame();
+    fx.Submit(r);
+    CHECK(r.Queued() == 3);
+    int flashes = 0;
+    for (const FxSpriteRenderer::Sprite& s : r.Queue()) {
+        if (s.Shade == FxSpriteRenderer::Mode::Additive) {
+            ++flashes;
+            CHECK(glm::length(s.Pos - glm::vec3(1, 2, 2)) < 1e-5f && s.ViewModelDepth == 0.0f); // third person: world depth
+        } else {
+            CHECK(Near(s.Pos.z, 3.0f, 1e-3f) && s.Pos.y > 2.0f); // left in the world where it was made, rising
+        }
+    }
+    CHECK(flashes == 1);
+    fx.Update(0.05f, moved, 0.0f);
+    fx.PlaceLight();
+    CHECK(fx.Live() == 2 && Near(fx.LightIntensity(), 10.0f * 0.04f, 1e-3f)); // the flash's life is over, the light nearly out
+    fx.Update(1.0f, moved, 0.0f);
+    fx.PlaceLight();
+    CHECK(fx.Live() == 0 && fx.LightIntensity() == 0.0f);
+    r.BeginFrame();
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);
     tests.emplace_back("Gun feel: the AK and 870 load their recoil files", TestShippedWeaponsLoadTheirRecoil);
     tests.emplace_back("Gun feel: camera shake (per-axis curves, aimed and third-person scales, on the camera and off)", TestCameraShake);
+    tests.emplace_back("Gun feel: muzzle flash, smoke and light (files, lifetimes, following the muzzle, the light's fade)", TestMuzzleFx);
 }
