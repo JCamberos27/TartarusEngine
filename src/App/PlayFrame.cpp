@@ -79,6 +79,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
         FirstPersonWeapon::Frame wf;
         const bool weapon = StepWeapon(in, wf);
+        if (!weapon) player.LookScale = 1.0f;
         if (weapon) {
             Weapon().BodyWearsArms = in.body && in.body->Active() && in.body->Armed(m_Loadout.Active()) && in.body->WearsFirstPersonArms;
             Weapon().ChestAnchor = Weapon().BodyWearsArms ? in.body->FirstPersonChestAnchor() : glm::vec3(0.0f);
@@ -115,7 +116,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         }
         if (weapon) {
             Weapon().PresentShots(wf);
-            if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(); // the sights' zoom (the rig sets Fov every Update)
+            // The sights' zoom (the rig sets Fov every Update), and the mouse slowed by as much (next frame's look).
+            const float baseFov = player.Cam.Fov;
+            if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(baseFov);
+            player.LookScale = wf.FirstPersonView ? Weapon().LookScale(baseFov) : 1.0f;
             // The arms and gun at their own FOV (the old view model's), against the camera's as it now is.
             const float vmScale = wf.FirstPersonView ? Weapon().ViewModelScaleFor(player.Cam.Fov) : 1.0f;
             Weapon().SetViewModelScale(vmScale);

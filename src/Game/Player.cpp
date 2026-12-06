@@ -44,8 +44,8 @@ void Player::Update(float dt, bool readInput) {
     if (ScriptedMove ? ScriptSwapShoulder : (readInput && InputMap::GetButtonDown("Swap Shoulder"))) View.SwapShoulder();
     LookDelta = glm::vec2(0.0f);
     if (readInput) {
-        const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity;
-        const float mouseYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity;
+        const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity * LookScale;
+        const float mouseYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity * LookScale;
         // TARTARUS_PERF_TURN: a steady turn, so --perf-bench measures a turning view (the worst case for anything
         // cached across frames) rather than a still one.
         static const float s_PerfTurn = Env::Float(Env::Var::PerfTurn, 0.0f);

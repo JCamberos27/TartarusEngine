@@ -380,8 +380,38 @@ void FirstPersonWeapon::SetViewModelScale(float scale) {
     m_MuzzleFx.ViewModelScale = scale;
 }
 
-float FirstPersonWeapon::FovScale() const {
-    return 1.0f + (m_Def.FirstPerson.AimFovScale - 1.0f) * Smooth01(m_Aim);
+float WeaponZoomedFov(float fov, float zoom, float t) {
+    if (t <= 0.0f || zoom <= 1.0f) return fov;
+    const float full = std::tan(glm::radians(fov) * 0.5f);
+    const float half = glm::mix(full, full / zoom, std::min(t, 1.0f));
+    return glm::degrees(2.0f * std::atan(half));
+}
+
+void WeaponZoomSpring(float& zoom, float& rate, float target, float time, float dt) {
+    if (!(time > 0.0f)) {
+        zoom = target;
+        rate = 0.0f;
+        return;
+    }
+    if (!(dt > 0.0f)) return;
+    const float w = 4.7f / time; // about 98% settled after `time`
+    const float x = zoom - target;
+    const float e = std::exp(-w * dt);
+    const float next = (x + (rate + w * x) * dt) * e;
+    rate = (rate - (rate + w * x) * w * dt) * e;
+    zoom = std::clamp(target + next, 0.0f, 1.0f);
+}
+
+float FirstPersonWeapon::FovScale(float baseFov) const {
+    const WeaponFirstPersonView& v = m_Def.FirstPerson;
+    if (v.AimZoom > 0.0f) return baseFov > 0.0f ? WeaponZoomedFov(baseFov, v.AimZoom, m_Zoom) / baseFov : 1.0f;
+    return 1.0f + (v.AimFovScale - 1.0f) * Smooth01(m_Aim);
+}
+
+float FirstPersonWeapon::LookScale(float baseFov) const {
+    if (!(baseFov > 0.0f)) return 1.0f;
+    const float fov = baseFov * FovScale(baseFov);
+    return std::tan(glm::radians(fov) * 0.5f) / std::tan(glm::radians(baseFov) * 0.5f);
 }
 
 void FirstPersonWeapon::LogEvent(const WeaponEventRecord& e) const {
@@ -797,6 +827,8 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     m_WantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
     const float rate = v.AimBlendTime > 0.0f ? dt / v.AimBlendTime : 1.0f;
     m_Aim = std::clamp(m_Aim + (m_WantAim ? rate : -rate), 0.0f, 1.0f);
+    // The sights' zoom: a critically damped spring; a re-press mid-way turns round smoothly instead of restarting.
+    WeaponZoomSpring(m_Zoom, m_ZoomRate, m_WantAim ? 1.0f : 0.0f, v.AimZoomTime, dt);
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
     m_Kick *= std::exp(-12.0f * dt);
     // The recoil: each round plays a kick (the gun model, about the gun) and climbs the view; held auto loops, and the

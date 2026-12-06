@@ -495,7 +495,39 @@ void TestSwayAndBreath() {
     CHECK(!WeaponSwayAsset::FromJsonString("{\"version\": 2}", bad, &why));
 }
 
+// The sights' zoom: the AK 1.3x over 0.18 s and the 870 1.2x over 0.13 s (their old values); full zoom narrows the view's
+// width by exactly that and slows the mouse by as much; the spring is ~98% there at its time, never overshoots, and a
+// release mid-way turns round smoothly.
+void TestAimZoom() {
+    FirstPersonWeapon ak, pump;
+    std::string why;
+    CHECK(ak.Load("weapons/aks74u.weapon.json", why) && pump.Load("weapons/remington870.weapon.json", why));
+    CHECK(Near(ak.Definition().FirstPerson.AimZoom, 1.3f) && Near(ak.Definition().FirstPerson.AimZoomTime, 0.18f));
+    CHECK(Near(pump.Definition().FirstPerson.AimZoom, 1.2f) && Near(pump.Definition().FirstPerson.AimZoomTime, 0.13f));
+    const float base = 58.7155f; // 90 degrees across at 16:9
+    const float zoomed = WeaponZoomedFov(base, 1.3f, 1.0f);
+    CHECK(Near(std::tan(glm::radians(base) * 0.5f) / std::tan(glm::radians(zoomed) * 0.5f), 1.3f, 1e-4f));
+    CHECK(Near(WeaponZoomedFov(base, 1.3f, 0.0f), base) && WeaponZoomedFov(base, 1.3f, 0.5f) < base && WeaponZoomedFov(base, 1.3f, 0.5f) > zoomed);
+    CHECK(Near(ak.FovScale(base), 1.0f) && Near(ak.LookScale(base), 1.0f)); // at the hip
+    float z = 0.0f, rate = 0.0f, prev = 0.0f;
+    bool monotonic = true;
+    for (int i = 0; i < 11; ++i) { // 0.18 s at 60 fps (and a little)
+        WeaponZoomSpring(z, rate, 1.0f, 0.18f, 1.0f / 60.0f);
+        monotonic = monotonic && z >= prev;
+        prev = z;
+    }
+    CHECK(monotonic && z > 0.95f && z <= 1.0f);
+    z = 0.5f, rate = 4.0f; // half way in, still opening: let go
+    WeaponZoomSpring(z, rate, 0.0f, 0.18f, 1.0f / 60.0f);
+    CHECK(z > 0.5f && z < 0.6f); // it carries on a little, then turns round
+    for (int i = 0; i < 60; ++i) WeaponZoomSpring(z, rate, 0.0f, 0.18f, 1.0f / 60.0f);
+    CHECK(z < 0.001f);
+    WeaponZoomSpring(z, rate, 1.0f, 0.0f, 1.0f / 60.0f);
+    CHECK(z == 1.0f && rate == 0.0f); // no time: straight there
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: the sights' zoom (old magnification and time, the mouse slowed by as much, the spring)", TestAimZoom);
     tests.emplace_back("Gun feel: sway and breathing (files, the breath curve, turn and settle, sights calmer, winded)", TestSwayAndBreath);
     tests.emplace_back("Gun feel: casings (eject blocks, lifetime rules, the view test)", TestShellCasings);
     tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);

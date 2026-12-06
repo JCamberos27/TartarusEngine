@@ -49,6 +49,7 @@ public:
     float Gravity = -18.0f;
     bool Grounded = false;
     float MouseSensitivity = 0.1f;
+    float LookScale = 1.0f; // the mouse's share this frame (the sights' zoom slows it: PlayFrame sets it)
     bool InvertY = false;
     // The weapon's recoil climb (degrees: pitch, yaw), added to the view at the next Update with the mouse; and the
     // player's own look that Update (the mouse alone, degrees), which the recoil counts a pull-down against.

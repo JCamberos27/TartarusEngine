@@ -198,7 +198,11 @@ struct WeaponFirstPersonView {
     // camera, so its -Z runs down the sights and its +Y is up. No bone = the sights-up pose hangs off the anchor too.
     WeaponSocket Sight;
     float AimBlendTime = 0.18f;   // s into / out of the sights
-    float AimFovScale = 0.9f;     // the camera's FOV times this with the sights up
+    float AimFovScale = 0.9f;     // the camera's FOV times this with the sights up (when AimZoom is 0)
+    // The old sights' zoom: the world magnified AimZoom times (in view width, so the mouse slows by as much), eased by a
+    // critically damped spring settled in about AimZoomTime. 0: AimFovScale instead.
+    float AimZoom = 0.0f;
+    float AimZoomTime = 0.18f;
     glm::vec3 AimViewOffset{0.0f};// the rig's extra move in the camera's frame with the sights up (a fine trim)
     // Weapon bones that only show while the left hand is within GrabDistance of them (a spare magazine parked at the
     // pouch outside a reload).

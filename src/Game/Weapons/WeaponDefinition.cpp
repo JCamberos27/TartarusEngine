@@ -308,6 +308,10 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Socket(*fp, "sight", v.Sight, p, false);
         r.Num(*fp, "aimBlendTime", v.AimBlendTime, p, false);
         r.Num(*fp, "aimFovScale", v.AimFovScale, p, false);
+        r.Num(*fp, "aimZoom", v.AimZoom, p, false);
+        r.Num(*fp, "aimZoomTime", v.AimZoomTime, p, false);
+        if (v.AimZoom != 0.0f && !(v.AimZoom >= 1.0f && v.AimZoom <= 8.0f)) r.Fail("firstPerson.aimZoom", "must be 0 (aimFovScale) or 1..8");
+        if (!(v.AimZoomTime >= 0.0f && v.AimZoomTime <= 1.0f)) r.Fail("firstPerson.aimZoomTime", "must be 0..1 s");
         r.Vec3(*fp, "aimViewOffset", v.AimViewOffset, p);
         if (fp->contains("bodyFraming")) v.HasBodyFraming = true, r.Vec3(*fp, "bodyFraming", v.BodyFraming, p);
         if (const json* hf = r.Obj(*fp, "hipFraming", p, false)) {
@@ -635,6 +639,10 @@ std::string WeaponDefinition::ToJsonString() const {
     if (!v.Sight.Bone.empty()) fp["sight"] = OSocket(v.Sight);
     fp["aimBlendTime"] = v.AimBlendTime;
     fp["aimFovScale"] = v.AimFovScale;
+    if (v.AimZoom != 0.0f) {
+        fp["aimZoom"] = v.AimZoom;
+        fp["aimZoomTime"] = v.AimZoomTime;
+    }
     fp["aimViewOffset"] = OVec(v.AimViewOffset);
     if (v.HasBodyFraming) fp["bodyFraming"] = OVec(v.BodyFraming);
     if (v.HasHipFraming) fp["hipFraming"] = oj{{"offset", OVec(v.HipFramingOffset)}, {"rotation", OVec(v.HipFramingRotation)}};

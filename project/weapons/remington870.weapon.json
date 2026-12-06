@@ -47,6 +47,8 @@
     "sight": { "bone": "870", "position": [0, 0.205, 0.0655], "rotation": [-89.82, 180, 0] },
     "aimBlendTime": 0.18,
     "aimFovScale": 0.9,
+    "aimZoom": 1.2,
+    "aimZoomTime": 0.13,
     "aimViewOffset": [0, 0, 0],
     "recoilKickDegrees": 0,
     "movement": {

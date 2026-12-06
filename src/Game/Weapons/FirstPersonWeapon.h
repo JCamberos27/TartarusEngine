@@ -65,6 +65,10 @@ struct WeaponHit {
 // A direction inside the cone of `halfAngleDegrees` about `dir` (unit), uniform over the cone's solid angle; u1, u2
 // uniform in 0..1.
 glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2);
+// The old sights' zoom: a vertical FOV narrowed by `zoom` (magnification) at `t` (0..1) of the way, in view width.
+float WeaponZoomedFov(float fov, float zoom, float t);
+// Its ease: a critically damped spring from `zoom` (and `rate`) toward `target`, about 98% there after `time` s.
+void WeaponZoomSpring(float& zoom, float& rate, float target, float time, float dt);
 
 class FirstPersonWeapon {
 public:
@@ -181,7 +185,10 @@ public:
     static bool BlockedShot(const glm::vec3& muzzle, const glm::vec3& aimPoint, glm::vec3& at);
 
     // The FOV multiplier with the sights up (1 at the hip).
-    float FovScale() const;
+    float FovScale(float baseFov = 60.0f) const;
+    // The mouse's share with the sights up: the view's width zoomed against the hip's (1 at the hip).
+    float LookScale(float baseFov) const;
+    float Zoom() const { return m_Zoom; } // 0 hip .. 1 the sights' full zoom (the spring)
     // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
     glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
     bool HasRecoil() const { return m_HasRecoil; }
@@ -332,6 +339,7 @@ private:
     std::mt19937 m_EjectRng{0xca5e};
     float m_SemiRelease = -1.0f;
     glm::vec2 m_ViewKick{0.0f};
+    float m_Zoom = 0.0f, m_ZoomRate = 0.0f;
     WeaponSwayAsset m_SwayData;
     bool m_HasSway = false;
     WeaponSway m_Sway;
