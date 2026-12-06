@@ -178,6 +178,8 @@ struct WeaponDefinition {
     // The third-person left hand moved on its grip, in the gun root's frame (m): the first-person grip holds a long fore-end
     // where the view wants it (the 870's pump at its front end), past where the body's arm reaches it bent.
     glm::vec3 ThirdPersonLeftHandShift{0.0f};
+    // Aimed, the gun rolled about its sights' line so they are level (the clips hold it canted).
+    bool ThirdPersonLevelSights = false;
     WeaponHolsterSlot HolsterSlot = WeaponHolsterSlot::BackPrimary;
     WeaponSocket Holster; // the body bone it rides holstered, and its offset there
     // Sockets on the weapon rig.

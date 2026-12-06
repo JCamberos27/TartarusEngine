@@ -96,6 +96,14 @@ bool ThirdPersonWeapon::MuzzleWorld(glm::mat4& out) const {
     return true;
 }
 
+bool ThirdPersonWeapon::SightWorld(glm::mat4& out) const {
+    if (!m_Placed || !m_HaveSight) return false;
+    glm::mat4 sight(1.0f);
+    if (!m_Gun || !m_Gun->NodeModelTransform(m_SightNode, sight)) return false;
+    out = m_GunWorld * sight * m_Def->FirstPerson.Sight.Offset.Matrix();
+    return true;
+}
+
 bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDefinition& def, const Anim::Skeleton& skel,
                               const Anim::LibraryClipProvider& clips, std::string* why, const WeaponHandGrip* handGrip) {
     Despawn(nullptr);
@@ -180,6 +188,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         const int sightNode = def.FirstPerson.Sight.Bone.empty() ? -1 : m_Gun->NodeIndex(def.FirstPerson.Sight.Bone);
         glm::mat4 sightBind(1.0f);
         m_HaveSight = sightNode >= 0 && m_Gun->NodeModelTransform(sightNode, sightBind);
+        m_SightNode = sightNode;
         if (m_HaveSight) m_SightOnBone = m_Attach * toRoot * sightBind * def.FirstPerson.Sight.Offset.Matrix();
         m_RaiseOnBone = glm::vec3(0.0f);
         if (m_HaveSight)
@@ -556,6 +565,7 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.RaiseBone = m_IkHandGun;
     f.RaiseOnBone = m_RaiseOnBone;
     f.RaiseWeight = shoulderW;
+    f.LevelWeight = m_Def && m_Def->ThirdPersonLevelSights && m_HaveSight ? shoulderW : 0.0f;
 }
 
 glm::mat4 ThirdPersonWeapon::GunRootInBody(const std::vector<glm::mat4>& globals, bool inHand) const {

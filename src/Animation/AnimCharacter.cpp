@@ -371,12 +371,29 @@ void AnimCharacter::FollowGun(const AnimFrameInput& in) {
                   glm::slerp(Rotation(g), Rotation(to), w));
 }
 
+void AnimCharacter::LevelGun(const AnimFrameInput& in) {
+    const float w = std::clamp(in.LevelWeight, 0.0f, 1.0f);
+    if (w <= 0.0f || in.CheekBone < 0 || in.CheekBone >= m_Skel->Count()) return;
+    const glm::mat4& g = m_Globals[(size_t)in.CheekBone];
+    const glm::mat4 s = g * in.CheekSightOffset;
+    const glm::vec3 f = glm::normalize(-glm::vec3(s[2])), up = glm::normalize(glm::vec3(s[1]));
+    const glm::vec3 ref = glm::vec3(0.0f, 1.0f, 0.0f) - f * f.y;
+    if (glm::length(ref) < 0.2f) return; // the sights near vertical: no up to level to
+    const glm::vec3 r = glm::normalize(ref);
+    const float angle = std::atan2(glm::dot(glm::cross(up, r), f), glm::dot(up, r));
+    const glm::quat q = glm::angleAxis(angle * w, f);
+    const glm::vec3 pivot(s[3]);
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.CheekBone, pivot + q * (glm::vec3(g[3]) - pivot), q * Rotation(g));
+}
+
 void AnimCharacter::RaiseGun(const AnimFrameInput& in) {
     FollowGun(in); // the gun onto the hand first (an on-hand clip), then raised
     const float w = std::clamp(in.RaiseWeight, 0.0f, 1.0f);
-    if (w <= 0.0f || in.RaiseBone < 0 || in.RaiseBone >= m_Skel->Count() || glm::length(in.RaiseOnBone) < 1e-6f) return;
-    const glm::mat4& g = m_Globals[(size_t)in.RaiseBone];
-    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.RaiseBone, glm::vec3(g * glm::vec4(in.RaiseOnBone * w, 1.0f)), Rotation(g));
+    if (w > 0.0f && in.RaiseBone >= 0 && in.RaiseBone < m_Skel->Count() && glm::length(in.RaiseOnBone) >= 1e-6f) {
+        const glm::mat4& g = m_Globals[(size_t)in.RaiseBone];
+        IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.RaiseBone, glm::vec3(g * glm::vec4(in.RaiseOnBone * w, 1.0f)), Rotation(g));
+    }
+    LevelGun(in); // ...and its sights levelled about their line
 }
 
 } // namespace Anim

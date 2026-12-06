@@ -106,6 +106,9 @@ struct AnimFrameInput {
     glm::mat4 CheekSightOffset{1.0f};
     glm::vec3 CheekEyeInHead{0.0f};
     float CheekWeight = 1.0f;
+    // The sights levelled (aimed): after the raise, the gun bone (CheekBone) rolled about the sights' line (CheekSightOffset)
+    // by LevelWeight of what puts their up under the model's up. The clips cant a gun as they hold it.
+    float LevelWeight = 0.0f;
     float CheekNeckMaxDegrees = 20.0f;   // a tilt onto the stock: the gun comes up to the face (aimRaise), not the head down to it
     float CheekFaceMaxDegrees = 30.0f;
     float CheekFaceSlackDegrees = 10.0f;
@@ -155,6 +158,7 @@ private:
     void AimCorrect(const AnimFrameInput& in);
     void RaiseGun(const AnimFrameInput& in);
     void FollowGun(const AnimFrameInput& in);
+    void LevelGun(const AnimFrameInput& in);
     void CheekWeld(const AnimFrameInput& in);
     void TakeArms(const TakenArms& arms);
     void HeadLook(const AnimFrameInput& in);

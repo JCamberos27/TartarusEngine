@@ -387,9 +387,26 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     const glm::vec2 drift = g && ch ? g->GripDriftMm(ch->GraphPose()) : glm::vec2(-1.0f);
     // The gun in the body's frame (its jumps are the gun's, not the camera's or the walk's).
     const glm::vec3 gunInBody = g && body ? glm::vec3(glm::inverse(body->ModelToWorld()) * g->GunWorld()[3]) : glm::vec3(0.0f);
-    char line[1024];
+    // The sights against the body and the camera: yaw (degrees, + to the character's left) of the line down them, from
+    // the body's forward and from the camera's; cant (degrees, + the top rolled to the character's left).
+    float boreYaw = 0.0f, boreVsCam = 0.0f, cant = 0.0f;
+    if (glm::mat4 sw(1.0f); g && body && g->InHand() && g->SightWorld(sw)) {
+        const glm::mat4 toBody = glm::inverse(body->ModelToWorld());
+        const glm::vec3 f = glm::normalize(glm::vec3(toBody * -sw[2])), up = glm::normalize(glm::vec3(toBody * sw[1]));
+        const glm::vec3 cam = glm::vec3(toBody * glm::vec4(p.Cam.Front(), 0.0f));
+        boreYaw = glm::degrees(std::atan2(f.x, f.z));
+        boreVsCam = glm::degrees(std::atan2(f.x, f.z) - std::atan2(cam.x, cam.z));
+        while (boreVsCam > 180.0f) boreVsCam -= 360.0f;
+        while (boreVsCam < -180.0f) boreVsCam += 360.0f;
+        const glm::vec3 ref = glm::vec3(0, 1, 0) - f * f.y;
+        if (glm::length(ref) > 1e-3f) {
+            const glm::vec3 r = glm::normalize(ref);
+            cant = -glm::degrees(std::atan2(glm::dot(glm::cross(r, up), f), glm::dot(r, up)));
+        }
+    }
+    char line[1100];
     std::snprintf(line, sizeof(line),
-                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f",
+                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f",
                   m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), layer(1).c_str(), layer(2).c_str(), layer(3).c_str(),
                   g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
                   std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
@@ -401,6 +418,6 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   ch && ch->CheekGapBefore() >= 0.0f ? ch->CheekGapBefore() * 1000.0f : -1.0f,
                   ch && ch->CheekGapAfter() >= 0.0f ? ch->CheekGapAfter() * 1000.0f : -1.0f,
                   ch ? ch->CheekGapVector().x * 1000.0f : 0.0f, ch ? ch->CheekGapVector().y * 1000.0f : 0.0f,
-                  ch ? ch->CheekGapVector().z * 1000.0f : 0.0f);
+                  ch ? ch->CheekGapVector().z * 1000.0f : 0.0f, boreYaw, boreVsCam, cant);
     m_RifleLog.push_back(line);
 }

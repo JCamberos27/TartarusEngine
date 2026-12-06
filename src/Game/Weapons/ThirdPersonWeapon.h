@@ -114,6 +114,8 @@ public:
     // The muzzle in the world as last placed (the bore along its -Z). False before the first Place.
     bool MuzzleWorld(glm::mat4& out) const;
     const glm::mat4& GunWorld() const { return m_GunWorld; }
+    // The first-person sights' frame on the gun as last placed (x right, y up, -z down the sights); false without sights.
+    bool SightWorld(glm::mat4& out) const;
 
     // Measures, from the last Place: the hands against where the gun wants them (mm; -1 when that hand isn't on it),
     // and the barrel against the line from the muzzle to the aim point (degrees).
@@ -182,6 +184,7 @@ private:
     glm::mat4 m_MuzzleOnBone{1.0f}; // the muzzle on the carried gun bone (the aim correction's)
     glm::mat4 m_SightOnBone{1.0f};  // the first-person sights' eye point on the carried gun bone (the cheek weld's)
     bool m_HaveSight = false;
+    int m_SightNode = -1;
     glm::vec3 m_RaiseOnBone{0.0f};  // the aimed offset (thirdPerson.aimOffset, in the sights' frame) in the gun bone's frame
     std::map<std::string, ClipData> m_ClipData;
     std::map<std::string, TpAction> m_Tp;

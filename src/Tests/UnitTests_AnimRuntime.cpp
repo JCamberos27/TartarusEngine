@@ -1301,6 +1301,63 @@ void TestFollowGun() {
     CHECK(glm::length(Position(raised) - glm::vec3(want5 * glm::vec4(raise, 1.0f))) < 5e-4f);
 }
 
+// Aimed, a gun the clip holds canted rolls about its sights' line until their up is under the model's up (by weight).
+void TestLevelGun() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int gun = s.Find("ik_hand_gun");
+    CHECK(gun >= 0);
+    // The sights 30 cm out along the gun, looking 10 degrees down and canted 30 degrees.
+    const glm::quat look = glm::angleAxis(glm::pi<float>(), glm::vec3(0, 1, 0)) * glm::angleAxis(glm::radians(-10.0f), glm::vec3(1, 0, 0));
+    const glm::quat cant = glm::angleAxis(glm::radians(30.0f), glm::vec3(0, 0, -1));
+    struct Out {
+        float Cant = 0.0f;
+        glm::vec3 Sight{0.0f}, Line{0.0f};
+    };
+    auto run = [&](float weight) {
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        in.Helpers = false;
+        in.FootIK = false;
+        c.Update(in);
+        const glm::mat4 g = c.Globals()[(size_t)gun];
+        const glm::mat4 sightWorld = glm::translate(glm::mat4(1.0f), Position(g) + glm::vec3(0.0f, 0.0f, 0.3f)) * glm::mat4_cast(look * cant);
+        in.CheekBone = gun;
+        in.CheekSightOffset = glm::inverse(g) * sightWorld;
+        in.LevelWeight = weight;
+        in.Dt = 0.0f; // the same pose again: only the levelling differs
+        c.Update(in);
+        const glm::mat4 sw = c.Globals()[(size_t)gun] * in.CheekSightOffset;
+        const glm::vec3 f = glm::normalize(-glm::vec3(sw[2])), up = glm::normalize(glm::vec3(sw[1]));
+        const glm::vec3 ref = glm::normalize(glm::vec3(0, 1, 0) - f * f.y);
+        Out o;
+        o.Cant = glm::degrees(std::atan2(glm::dot(glm::cross(ref, up), f), glm::dot(ref, up)));
+        o.Sight = glm::vec3(sw[3]);
+        o.Line = f;
+        return std::make_pair(o, std::make_pair(glm::vec3(sightWorld[3]), glm::normalize(-glm::vec3(sightWorld[2]))));
+    };
+    auto [off, was0] = run(0.0f);
+    auto [full, was1] = run(1.0f);
+    auto [half, was2] = run(0.5f);
+    std::printf("[UnitTest]   level: cant %.2f deg -> %.3f deg (half weight %.2f); sights moved %.3f mm, line turned %.4f deg\n", off.Cant,
+                full.Cant, half.Cant, 1000.0f * glm::length(full.Sight - was1.first), glm::degrees(std::acos(std::min(1.0f, glm::dot(full.Line, was1.second)))));
+    CHECK(std::abs(std::abs(off.Cant) - 30.0f) < 0.1f);
+    CHECK(std::abs(full.Cant) < 0.05f);
+    CHECK(std::abs(std::abs(half.Cant) - 15.0f) < 0.1f);
+    // A roll about the sights' own line: the sights stay where they were, looking where they looked.
+    CHECK(glm::length(full.Sight - was1.first) < 1e-4f);
+    CHECK(glm::dot(full.Line, was1.second) > 0.99999f);
+}
+
 void TestCheekWeld() {
     const Skeleton s = Humanoid();
     MapClipProvider clips;
@@ -1387,6 +1444,7 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: two-bone IK reaches, clamps, keeps the bend plane", TestTwoBoneIK);
     tests.emplace_back("AnimRuntime: support shoulder reach (capped) and the grip's fingers", TestShoulderReachAndFingers);
     tests.emplace_back("AnimRuntime: cheek weld brings the eye onto the sights (capped, weighted, face along them)", TestCheekWeld);
+    tests.emplace_back("AnimRuntime: aimed, a canted gun rolls level about its sights' line (weighted)", TestLevelGun);
     tests.emplace_back("AnimRuntime: an onHand clip's gun follows its hand (weighted, by layer, then raised)", TestFollowGun);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
