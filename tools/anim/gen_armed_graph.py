@@ -229,6 +229,8 @@ blend['aimCrouch'] = aim_space('CrouchAim', [
 
 RIFLE = cond('weaponClass', '==', 'rifle')
 SHOTGUN = cond('weaponClass', '==', 'shotgun')
+PISTOL = cond('weaponClass', '==', 'pistol')
+NOT_PISTOL = cond('weaponClass', '!=', 'pistol')
 def act(name):
     return cond('action', '==', name)
 action_states = [{'name': 'None', 'empty': True}]
@@ -251,9 +253,15 @@ for a, stand, crouch in (('reload', 'RFL_StandAim_Static_N_Reload', 'RFL_CrouchA
     A = a.capitalize()
     action_states.append({'name': A, 'clip': need(stand), 'time': 'actionTime', 'loop': False})
     action_states.append({'name': 'Crouch' + A, 'clip': need(crouch), 'time': 'actionTime', 'loop': False})
-    gun = [RIFLE] if a == 'reload' else [ARMED]
+    gun = [RIFLE] if a == 'reload' else [ARMED, NOT_PISTOL]
     action_T.append({'from': '*', 'to': A, 'duration': 0.15, 'when': gun + [act(a), cond('posture', '==', 'stand')]})
     action_T.append({'from': '*', 'to': 'Crouch' + A, 'duration': 0.2, 'when': gun + [act(a), cond('posture', '==', 'crouch')]})
+# The .38 (and any pistol): its own set (Revolver38 3P, the upper body alone), every action, standing or crouched.
+R38 = 'R38_StandRevolver_Static_N_'
+for a, clip in (('reload', 'Reload'), ('draw', 'Draw'), ('holster', 'Holster'), ('inspect', 'Inspect')):
+    name = 'Pistol' + clip
+    action_states.append({'name': name, 'clip': need(R38 + clip), 'time': 'actionTime', 'loop': False})
+    action_T.append({'from': '*', 'to': name, 'duration': 0.15, 'when': [PISTOL, act(a)]})
 action_T.append({'from': '*', 'to': 'None', 'duration': 0.25, 'when': [act('none')]})
 
 aim_states = [{'name': 'None', 'empty': True},
@@ -274,6 +282,7 @@ fire_states = [{'name': 'None', 'empty': True},
                {'name': 'Auto', 'clip': need('RFL_StandRelaxed_Static_N_FireContinuous'), 'time': 'fireTime', 'loop': True},
                {'name': 'Shotgun', 'clip': need('RFL_StandRelaxed_Static_N_FirePowerful'), 'time': 'fireTime', 'loop': False}]
 fire_T = [
+    {'from': '*', 'to': 'Single', 'duration': 0.06, 'when': [PISTOL, cond('fire', '==', 'single')]},
     {'from': '*', 'to': 'Single', 'duration': 0.06, 'when': [RIFLE, cond('fire', '==', 'single')]},
     {'from': '*', 'to': 'Auto', 'duration': 0.06, 'when': [RIFLE, cond('fire', '==', 'auto')]},
     {'from': '*', 'to': 'Shotgun', 'duration': 0.04, 'when': [SHOTGUN, cond('fire', '==', 'single')]},
@@ -286,6 +295,22 @@ cycle_T = [
     {'from': '*', 'to': 'Pump', 'duration': 0.08, 'when': [SHOTGUN, act('pump')]},
     {'from': 'Pump', 'to': 'None', 'duration': 0.15, 'when': [cond('action', '!=', 'pump')]},
     {'from': 'Pump', 'to': 'None', 'duration': 0.12, 'when': [cond('weaponClass', '!=', 'shotgun')]},
+]
+
+# A pistol is held by its own clips over the rifle sets' legs: the upper body overridden by the revolver's hip hold, its
+# sights-up pose, or its sprint carry (the aim offset still turns the chest onto the aim).
+hold_states = [{'name': 'None', 'empty': True},
+               {'name': 'PistolHip', 'clip': need('R38_StandRevolver_Idle_N_Loop'), 'loop': True},
+               {'name': 'PistolAim', 'clip': need('R38_StandAim_Static_N_Pose'), 'loop': True},
+               {'name': 'PistolSprint', 'clip': need('R38_StandRevolver_Sprint_N_Loop'), 'loop': True}]
+RELAXED = cond('stance', '==', 'relaxed')
+hold_T = [
+    {'from': '*', 'to': 'None', 'duration': 0.2, 'when': [NOT_PISTOL]},
+    {'from': ['None', 'PistolHip', 'PistolSprint'], 'to': 'PistolAim', 'duration': 0.15, 'when': [PISTOL, cond('stance', '==', 'aim')]},
+    {'from': ['None', 'PistolHip'], 'to': 'PistolSprint', 'duration': 0.25, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '>', 2.6)]},
+    {'from': ['None', 'PistolAim'], 'to': 'PistolHip', 'duration': 0.2, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '<', 2.6)]},
+    {'from': 'PistolSprint', 'to': 'PistolHip', 'duration': 0.3, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '<', 2.4)]},
+    {'from': 'PistolAim', 'to': 'PistolSprint', 'duration': 0.25, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '>', 2.6)]},
 ]
 
 graph = {
@@ -302,6 +327,8 @@ graph = {
         {'name': 'locomotion', 'entry': 'Idle', 'states': mob['states'] + r_states + a_states, 'transitions': SW + mob['transitions'] + r_T + a_T},
         {'name': 'cycle', 'blend': 'additive', 'mask': 'recoil', 'fadeIn': 0.08, 'fadeOut': 0.15, 'entry': 'None',
          'states': cycle_states, 'transitions': cycle_T},
+        {'name': 'hold', 'blend': 'override', 'mask': 'upperBody', 'fadeIn': 0.15, 'fadeOut': 0.2, 'entry': 'None',
+         'states': hold_states, 'transitions': hold_T},
         {'name': 'action', 'blend': 'override', 'mask': 'upperBody', 'fadeIn': 0.15, 'fadeOut': 0.25, 'entry': 'None',
          'states': action_states, 'transitions': action_T},
         {'name': 'aim', 'blend': 'meshAdditive', 'mask': 'aimChain', 'fadeIn': 0.15, 'fadeOut': 0.2, 'entry': 'None',
@@ -316,7 +343,8 @@ for i in sorted(used):
     if c.get('loop') and c.get('loopSeamCm', 0) >= 1.0: problems.append(f'seam {i} {c["loopSeamCm"]}')
 header = ('// Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack\'s relaxed and aim\n'
           '// locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870\'s pump added on top; an upper-body\n'
-          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload and inspect)\n'
+          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload and inspect, the .38\'s own set); a pistol\'s\n'
+          '// upper-body hold (the .38\'s hip, sights and sprint clips over the rifle legs)\n'
           '// played at the weapon timeline\'s warped time; the aim offset (the RFL point poses at their measured barrel\n'
           '// angles); and the recoil additive (the fire clips at the weapon\'s own cadence). Generated by\n'
           '// tools/anim/gen_armed_graph.py from the library manifest and the unarmed graph: start offsets from the clips\' root\n'
