@@ -405,6 +405,7 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
         std::fflush(stdout);
         m_Frame = 0;
         ++m_Seg;
+        if (const std::string until = Env::Str(Env::Var::ShotsUntil); !until.empty() && s.Name == until) m_Seg = (int)m_Segs.size();
         if (Done()) {
             p.ScriptedMove = false;
             std::ofstream csv(std::filesystem::u8path(m_Dir + "/video/frames.csv"));
