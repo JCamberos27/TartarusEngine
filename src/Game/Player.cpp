@@ -42,13 +42,22 @@ void Player::Update(float dt, bool readInput) {
     else if (!View.Config.ThirdPersonAllowed)
         View.SetThirdPerson(false);
     if (ScriptedMove ? ScriptSwapShoulder : (readInput && InputMap::GetButtonDown("Swap Shoulder"))) View.SwapShoulder();
+    LookDelta = glm::vec2(0.0f);
     if (readInput) {
         const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity;
+        const float mouseYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity;
         // TARTARUS_PERF_TURN: a steady turn, so --perf-bench measures a turning view (the worst case for anything
         // cached across frames) rather than a still one.
         static const float s_PerfTurn = Env::Float(Env::Var::PerfTurn, 0.0f);
+        const float before = Cam.Pitch;
         Cam.Pitch = std::clamp(Cam.Pitch + mousePitch, -89.0f, 89.0f);
-        Cam.Yaw += static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity + s_PerfTurn * dt;
+        Cam.Yaw += mouseYaw + s_PerfTurn * dt;
+        LookDelta = glm::vec2(Cam.Pitch - before, mouseYaw);
+    }
+    if (ViewKick != glm::vec2(0.0f)) {
+        Cam.Pitch = std::clamp(Cam.Pitch + ViewKick.x, -89.0f, 89.0f);
+        Cam.Yaw += ViewKick.y;
+        ViewKick = glm::vec2(0.0f);
     }
     const float yaw = glm::radians(Cam.Yaw);
     const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));

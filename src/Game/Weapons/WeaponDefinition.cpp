@@ -303,6 +303,10 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             r.Num(*mv, "blendTime", v.Move.BlendTime, mp, false);
         }
     }
+    if (const json* feel = r.Obj(root, "feel", "", false)) {
+        r.Str(*feel, "recoil", d.Feel.Recoil, "feel.", false);
+        r.Str(*feel, "cameraShake", d.Feel.CameraShake, "feel.", false);
+    }
     if (const json* actions = r.Obj(root, "actions", "", true)) {
         for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
             const std::string p = "actions." + it.key() + ".";
@@ -499,6 +503,12 @@ std::string WeaponDefinition::ToJsonString() const {
     fire["range"] = Fire.Range;
     if (Fire.Cycle != WeaponCycle::Self) fire["cycle"] = WeaponCycleName(Fire.Cycle);
     j["fire"] = fire;
+    {
+        oj feel;
+        if (!Feel.Recoil.empty()) feel["recoil"] = Feel.Recoil;
+        if (!Feel.CameraShake.empty()) feel["cameraShake"] = Feel.CameraShake;
+        if (!feel.empty()) j["feel"] = feel;
+    }
     const WeaponFirstPersonView& v = FirstPerson;
     oj fp;
     fp["anchorBone"] = v.AnchorBone;

@@ -368,6 +368,25 @@ void LocomotionShots::BuildRifle() {
         if (WeaponInput* w = gun(); w && f == 120) w->ReloadPressed = true;
         Move(p, none, false, false, false, f < 100);
     }, {{60, "rifle_fp_fire"}, {120 + 60, "rifle_fp_reload"}});
+    // Recoil: hip semi taps, a hip auto burst, an aimed auto burst; the view is left to climb (no look held).
+    seg("first person recoil", 330, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (f == 90) mode(WeaponFireMode::Auto);
+        if (f == 200) full();
+        if (WeaponInput* w = gun(); w && (f == 20 || f == 50)) w->FirePressed = w->FireHeld = true;
+        if (WeaponInput* w = gun(); w && ((f >= 110 && f < 150) || (f >= 240 && f < 280))) {
+            w->FireHeld = true;
+            w->FirePressed = f == 110 || f == 240;
+        }
+        Move(p, none, false, false, false, f >= 210);
+    }, {{24, "rifle_recoil_semi_kick"}, {149, "rifle_recoil_hip_auto"}, {279, "rifle_recoil_ads_auto"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -478,5 +497,15 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   ch ? ch->TakenHandError(0) * 1000.0f : -1.0f, ch ? ch->TakenHandError(1) * 1000.0f : -1.0f,
                   ch ? ch->TakenElbowError(0) * 1000.0f : -1.0f, ch ? ch->TakenElbowError(1) * 1000.0f : -1.0f,
                   bodyHl.x, bodyHl.y, bodyHl.z, rigHl.x, rigHl.y, rigHl.z);
-    m_RifleLog.push_back(line);
+    // The recoil: the gun-model kick (camera frame: mm, and degrees pitch / yaw / roll) and the climb owed to the view.
+    std::string recoil = ",0,0,0,0,0,0";
+    if (m_Weapon && m_Weapon->HasRecoil()) {
+        const RecoilAnimation& r = m_Weapon->Recoil();
+        const glm::vec3 e = glm::degrees(glm::eulerAngles(r.OutRot));
+        char rb[160];
+        std::snprintf(rb, sizeof(rb), ",%.2f,%.2f,%.2f,%.3f,%.3f,%.3f", r.OutLoc.x * 1000.0f, r.OutLoc.y * 1000.0f,
+                      -r.OutLoc.z * 1000.0f, -e.x, -e.y, e.z);
+        recoil = rb;
+    }
+    m_RifleLog.push_back(std::string(line) + recoil);
 }

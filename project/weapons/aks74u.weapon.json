@@ -27,6 +27,7 @@
     "chamber": true,
     "range": 400
   },
+  "feel": { "recoil": "assets/Weapons/AKS74U/AKS74U.recoil", "cameraShake": "assets/Weapons/AKS74U/AKS74U.camerashake" },
   "firstPerson": {
     "anchorBone": "head",
     "view": { "rotation": [0, 180, 0] },

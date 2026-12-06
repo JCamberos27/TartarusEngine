@@ -121,6 +121,12 @@ struct WeaponFire {
     float CycleSeconds() const { return Rpm > 0.0f ? 60.0f / Rpm : 0.0f; }
 };
 
+// Gun feel: the tuning files the shot's look and feel come from (project-relative; empty: none).
+struct WeaponFeel {
+    std::string Recoil;      // a .recoil file: the gun-model kick and the camera climb (WeaponRecoil.h)
+    std::string CameraShake; // a .camerashake file: the per-shot camera shake
+};
+
 // The first-person view: how the arms rig hangs off the camera, how the gun sits in the hands, and the sights.
 struct WeaponFirstPersonView {
     // The rig is placed so its AnchorBone (posed this frame; plus the eye's offset from it, measured from the aim pose's
@@ -203,6 +209,7 @@ struct WeaponDefinition {
     // the weapon rig's clip takes it out until round_in, and stays hidden in the gun otherwise.
     std::string ShellBone;
     WeaponFire Fire;
+    WeaponFeel Feel;
     WeaponFirstPersonView FirstPerson;
     std::vector<WeaponAction> Actions;
 

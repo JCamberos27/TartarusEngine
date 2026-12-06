@@ -23,6 +23,7 @@
 #include "WeaponClip.h"
 #include "WeaponDefinition.h"
 #include "WeaponHandGrip.h"
+#include "WeaponRecoil.h"
 #include "WeaponTimeWarp.h"
 
 #include <entt/entt.hpp>
@@ -81,6 +82,7 @@ public:
         glm::mat4 CameraWorld{1.0f};       // the render camera, camera -> world (-Z forward)
         glm::mat4 EyeWorld{1.0f};          // the eye with the camera's turn (where the rig hangs in third person)
         float Range = 0.0f;                // 0 = the weapon's own range
+        glm::vec2 LookDelta{0.0f};         // the player's own look this frame (degrees: pitch, yaw; Player::LookDelta)
     };
 
     // Reads the weapon file (project-relative). False (and `error`) when it is missing or invalid.
@@ -160,6 +162,10 @@ public:
 
     // The FOV multiplier with the sights up (1 at the hip).
     float FovScale() const;
+    // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
+    glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
+    bool HasRecoil() const { return m_HasRecoil; }
+    const RecoilAnimation& Recoil() const { return m_Recoil; }
     float AimWeight() const { return m_Aim; }
     const MovementLayer& MoveLayer() const { return m_Move; }
     WeaponController& Controller() { return m_Controller; }
@@ -255,6 +261,15 @@ private:
     float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
     glm::vec3 m_EyeLead{0.0f}, m_EyeLeadVel{0.0f}; // the camera to the hip hold's eye (world), see EyeLeadFrequency
     bool m_HaveEyeLead = false;
+    // Gun feel: the recoil (feel.recoil): its tuning, the solver, the semi shot's release timer and the climb not yet
+    // taken by the view.
+    RecoilAnimData m_RecoilData;
+    bool m_HasRecoil = false;
+    RecoilAnimation m_Recoil;
+    std::mt19937 m_Rng{0x5eed};
+    float m_SemiRelease = -1.0f;
+    glm::vec2 m_ViewKick{0.0f};
+    glm::mat4 RecoilKick(const glm::mat4& rigInCamera) const; // the gun-model kick, in the camera's frame
     bool m_Holding = false;
     bool m_ScriptFire = false;
     std::string m_HoldAction;

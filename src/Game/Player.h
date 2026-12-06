@@ -50,6 +50,10 @@ public:
     bool Grounded = false;
     float MouseSensitivity = 0.1f;
     bool InvertY = false;
+    // The weapon's recoil climb (degrees: pitch, yaw), added to the view at the next Update with the mouse; and the
+    // player's own look that Update (the mouse alone, degrees), which the recoil counts a pull-down against.
+    glm::vec2 ViewKick{0.0f};
+    glm::vec2 LookDelta{0.0f};
     float KillY = -20.0f;
     glm::vec3 RespawnFeet{0.0f, 1.0f, 0.0f};
     // Crouching (the Input Manager's "Crouch", held): the capsule shrinks to CrouchHeight metres and

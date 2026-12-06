@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 
 namespace {
 constexpr float kShotLineSeconds = 1.5f;
@@ -112,6 +113,17 @@ bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) 
     m_Def = std::move(def);
     m_File = weaponFile;
     m_DefLoaded = true;
+    // Gun feel: the recoil tuning. A missing or bad file leaves the gun without recoil (logged), not unloaded.
+    m_HasRecoil = false;
+    if (!m_Def.Feel.Recoil.empty()) {
+        std::ifstream in(ProjectPaths::Resolve(m_Def.Feel.Recoil), std::ios::binary);
+        nlohmann::json j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+        std::string why;
+        if (!in) why = "can't open it";
+        else if (j.is_discarded() || !j.is_object() || !j.contains("recoil")) why = "not a recoil file";
+        else if (RecoilAnimData::FromJson(j["recoil"], m_RecoilData, &why)) m_HasRecoil = true;
+        if (!m_HasRecoil) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no recoil, " + m_Def.Feel.Recoil + ": " + why);
+    }
     return true;
 }
 
@@ -282,6 +294,9 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_Aim = 0.0f;
     m_Kick = 0.0f;
     m_HaveEyeLead = false;
+    m_Recoil = RecoilAnimation{};
+    m_SemiRelease = -1.0f;
+    m_ViewKick = glm::vec2(0.0f);
     m_Shots.clear();
     m_BaseAction.clear();
     m_BaseFade = 1.0f;
@@ -464,10 +479,11 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight, 
     glm::mat4 posed(1.0f);
     if (m_Arms && m_Arms->NodeModelTransform(m_AnchorNode, posed)) anchor = glm::vec3(posed[3]);
     anchor += m_EyeFromAnchor;
-    glm::mat4 hip = hipFrom * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    glm::mat4 held = v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
     // The authored camera: it rides the posed anchor bone (its turn too), so the game camera sees the rig exactly as the
     // clips' camera did.
-    if (v.HasCamera) hip = hipFrom * kick * glm::inverse(posed * v.Camera.Matrix());
+    if (v.HasCamera) held = glm::inverse(posed * v.Camera.Matrix());
+    glm::mat4 hip = hipFrom * kick * RecoilKick(held) * held;
     // One body: the hip hold hangs from the body's chest (ChestAnchor, in the view's yaw frame), turning with the view;
     // the sights below stay the camera's, so the anchor fades out as they come up.
     glm::vec3 chest(0.0f);
@@ -483,10 +499,23 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight, 
     }
     m_AnchorApplied = chest;
     if (!(aimWeight > 0.0f) || v.Sight.Bone.empty()) return hip;
-    const glm::mat4 ads = camera * kick * glm::translate(glm::mat4(1.0f), v.AimViewOffset) * glm::inverse(m_SightRef);
+    const glm::mat4 sights = glm::translate(glm::mat4(1.0f), v.AimViewOffset) * glm::inverse(m_SightRef);
+    const glm::mat4 ads = camera * kick * RecoilKick(sights) * sights;
     const float s = Smooth01(aimWeight);
     m_AnchorApplied = chest * (1.0f - s);
     return Rigid(glm::mix(glm::vec3(hip[3]), glm::vec3(ads[3]), s), glm::slerp(RotationOf(hip), RotationOf(ads), s));
+}
+
+glm::mat4 FirstPersonWeapon::RecoilKick(const glm::mat4& rigInCamera) const {
+    if (!m_HasRecoil) return glm::mat4(1.0f);
+    // The solver's axes are Unity's (+Z forward): reflected into the camera's (-Z forward). It turns about the gun (the
+    // pivot offsets are already in its position), so the kick is round the hand's gun bone as it sits in the view.
+    const glm::vec3 loc = m_Recoil.OutLoc * glm::vec3(1.0f, 1.0f, -1.0f);
+    const glm::quat rot(m_Recoil.OutRot.w, -m_Recoil.OutRot.x, -m_Recoil.OutRot.y, m_Recoil.OutRot.z);
+    glm::mat4 socket(1.0f);
+    if (m_Arms) m_Arms->NodeModelTransform(m_SocketNode, socket);
+    const glm::vec3 gun(rigInCamera * socket[3]);
+    return glm::translate(glm::mat4(1.0f), gun + loc) * glm::mat4_cast(rot) * glm::translate(glm::mat4(1.0f), -gun);
 }
 
 void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible) {
@@ -657,6 +686,29 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     m_Aim = std::clamp(m_Aim + (m_WantAim ? rate : -rate), 0.0f, 1.0f);
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
     m_Kick *= std::exp(-12.0f * dt);
+    // The recoil: each round plays a kick (the gun model, about the gun) and climbs the view; held auto loops, and the
+    // trigger's release (a semi round's own cycle time) lets it settle. The player's pull-down counts against the climb.
+    if (m_HasRecoil) {
+        const bool aiming = m_WantAim;
+        const bool automatic = m_Controller.Mode() == WeaponFireMode::Auto;
+        m_Recoil.UpdateDeltaInput(glm::vec2(f.LookDelta.y, f.LookDelta.x)); // the solver's order: horizontal, vertical
+        for (int i = 0; i < m_Controller.ShotsThisStep(); ++i) {
+            m_Recoil.Play(m_RecoilData, aiming, m_Def.Fire.Rpm, automatic ? RecoilFireMode::Auto : RecoilFireMode::Semi, m_Rng,
+                          -1.0, dt);
+            m_SemiRelease = automatic ? -1.0f : m_Def.Fire.CycleSeconds();
+        }
+        if (m_SemiRelease >= 0.0f) {
+            m_SemiRelease -= dt;
+            if (m_SemiRelease <= 0.0f) {
+                m_Recoil.Stop();
+                m_SemiRelease = -1.0f;
+            }
+        } else if (automatic && !input.FireHeld) {
+            m_Recoil.Stop();
+        }
+        m_Recoil.Update(m_RecoilData, aiming, std::min(dt, 0.1f), m_Rng); // a hitch must not fling the springs
+        m_ViewKick += glm::vec2(m_Recoil.RecoilDelta.y, m_Recoil.RecoilDelta.x);
+    }
 
     // The crosshair's point: the camera's ray, to the range's end when it meets nothing. It starts level with the
     // player's eye: in third person the camera is behind them, and a tree between the camera and the player (backing

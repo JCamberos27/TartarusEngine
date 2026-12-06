@@ -225,7 +225,9 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     f.FirstPersonView = player.ShowFirstPersonRig();
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
+    f.LookDelta = player.LookDelta;
     gun.Step(*in.world, f);
+    player.ViewKick += gun.TakeViewKick(); // the recoil's climb, on the view at the next update
     return gun.Spawned();
 }
 

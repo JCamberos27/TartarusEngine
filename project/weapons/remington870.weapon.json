@@ -23,6 +23,7 @@
     "shellBone": "Shell"
   },
   "fire": { "rpm": 80, "modes": ["semi"], "magazine": 4, "chamber": true, "range": 60, "cycle": "pump" },
+  "feel": { "recoil": "assets/Weapons/Remington870/Remington870.recoil", "cameraShake": "assets/Weapons/Remington870/Remington870.camerashake" },
   "firstPerson": {
     "anchorBone": "head",
     "view": { "rotation": [0, 180, 0] },
