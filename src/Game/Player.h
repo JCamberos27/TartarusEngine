@@ -57,6 +57,9 @@ public:
     float CrouchHeight = 0.0f;
     float CrouchSpeedMultiplier = 0.45f;
     bool Crouched = false;
+    // The keys' gears: walking unless Shift is held, which jogs (Run is not on a key). Off: jog, Shift runs, Alt walks.
+    // A script (ScriptWalk / ScriptSprint) always asks for its gear directly.
+    bool WalkByDefault = true;
     bool Sprinting = false; // out, per Update: the sprint key counted this frame
     bool Walking = false;   // out, per Update: the walk key was held this frame
     // A jump pressed this long before landing still happens on landing, and one pressed this long
@@ -106,6 +109,9 @@ public:
     // With a body, an idle facing held to the camera (aim, first person) no longer locks to it: it holds until the body
     // turns in place (FacingError, the degrees it is behind, + right).
     bool HoldIdleFacing = false;
+    // First person: the most a still body waiting for its turn in place falls behind the view (degrees). The legs are on
+    // screen there: spun faster than the turn clips go, they're dragged round rather than left facing the back.
+    float FirstPersonMaxTwist = 70.0f;
     // In: the body holds the aim stance without Aim held (a gun just fired): the facing locks to the camera and the move
     // strafes, as with Aim (the camera does not pull in).
     bool HoldAim = false;

@@ -112,6 +112,7 @@ public:
 
     // Read-only views for tests and the harness.
     const Anim::AnimCharacter* Character() const { return m_Character.get(); }
+    int BoneIndex(const std::string& name) const { return m_Skel.Find(name); } // -1: no such bone
     const Anim::LocomotionGaits& Gaits() const { return m_Gaits; }            // unarmed
     const Anim::LocomotionGaits& RifleGaits(bool aim) const { return aim ? m_AimGaits : m_RifleGaits; }
     const Anim::LibraryClipProvider& Clips() const { return m_Clips; }

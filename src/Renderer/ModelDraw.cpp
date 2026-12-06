@@ -85,6 +85,7 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.useSkinning = shader.Loc("uUseSkinning");
     L.hideBoneMask = shader.Loc("uHideBoneMask");
     if (L.hideBoneMask < 0) L.hideBoneMask = shader.Loc("uHideBoneMask[0]");
+    L.hideCollapse = shader.Loc("uHideCollapse");
     L.viewModelDepth = shader.Loc("uViewModelDepth");
     return L;
 }

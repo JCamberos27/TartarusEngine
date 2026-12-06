@@ -257,8 +257,10 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
                                : 0.0f;
         m_SetBack = goal + (m_SetBack - goal) * std::exp(-dt / 0.08f);
     }
-    const float facing = glm::radians(player.FacingYaw);
-    const glm::vec3 bodyAt = player.Feet - glm::vec3(std::cos(facing), 0.0f, std::sin(facing)) * m_SetBack;
+    // Back along the view, not the facing: a body still waiting for its turn in place faces away from the view, and
+    // set back along its facing it swung round the camera (looking down, the legs showed ahead and to the side).
+    const float back = glm::radians(player.Cam.Yaw);
+    const glm::vec3 bodyAt = player.Feet - glm::vec3(std::cos(back), 0.0f, std::sin(back)) * m_SetBack;
     const glm::mat4 toWorld = BodyToWorld(bodyAt, player.FacingYaw);
     m_ToWorld = toWorld;
     PlayerGround ground;
@@ -304,10 +306,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
 
-    // First person: the chest up off the camera, kept in the shadows.
+    // First person: the upper belly up off the camera (the first-person arms and gun are the upper body there), kept
+    // in the shadows. Collapsed onto spine_03's joint, so the skin closes over the cut: cut away per pixel, looking
+    // down showed the inside of the body.
     const bool hide = player.HideThirdPersonHeadFromCamera();
     if (hide != m_HidingUpper) {
-        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"spine_04"} : std::vector<std::string>{}, true);
+        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"spine_03"} : std::vector<std::string>{}, true, true);
         m_HidingUpper = hide;
     }
 

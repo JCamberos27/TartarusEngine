@@ -28,7 +28,7 @@ struct MaterialLocs {
     int materialSubstrate, foliage, windVertexMask, translucency, windStrength, windFrequency, windFlutter, windHeight;
     int opacity, clothInterior, model, normalMatrix;
     // Skin.glsl: 0 static / 1 skinned / 2 skinned with camera-hidden bones, and the hidden bones' bits.
-    int useSkinning, hideBoneMask;
+    int useSkinning, hideBoneMask, hideCollapse;
     int viewModelDepth; // Skin.glsl uViewModelDepth (Model::SetViewModelDepth)
 };
 

@@ -11,6 +11,9 @@ layout (location = 9) in vec4 aWeights2;
 uniform int uUseSkinning;
 // One bit per bone id (MAX_BONES = 512): bone b is bit (b & 31) of word (b >> 5). Ints, read as uint (same bits).
 uniform int uHideBoneMask[16];
+// w = 1: the hidden bones collapse onto xyz (the cut's joint, model space) instead of being discarded per pixel, so the
+// skin closes over at the cut rather than leaving it open (Model::SetCameraHiddenBones, collapse). w = 0: discarded.
+uniform vec4 uHideCollapse;
 layout(std430, binding = 1) readonly buffer BoneBlock { mat4 uBones[]; };
 // A first-person view model (Model::SetViewModelDepth) in the game view's camera passes: the fraction of the depth range,
 // at its front, its depth is squeezed into, so it draws over the world it pokes into. 0 = off (every other draw).
@@ -22,6 +25,8 @@ vec4 ViewModelClip(vec4 clip) {
     return clip;
 }
 
+bool SkinBoneHidden(uint bone);
+
 // The weighted palette blend; the identity for a vertex bound to no bone.
 mat4 SkinMatrix() {
     uint ids[8] = uint[8](aBoneIDs.x, aBoneIDs.y, aBoneIDs.z, aBoneIDs.w, aBoneIDs2.x, aBoneIDs2.y, aBoneIDs2.z, aBoneIDs2.w);
@@ -29,9 +34,11 @@ mat4 SkinMatrix() {
     int last = uBones.length() - 1;
     mat4 skin = mat4(0.0);
     float total = 0.0;
+    bool collapse = uUseSkinning == 2 && uHideCollapse.w > 0.5;
+    mat4 point = mat4(vec4(0.0), vec4(0.0), vec4(0.0), vec4(uHideCollapse.xyz, 1.0));
     for (int i = 0; i < 8; ++i) {
         if (weights[i] > 0.0) {
-            skin += uBones[min(int(ids[i]), last)] * weights[i]; // never out of range
+            skin += (collapse && SkinBoneHidden(ids[i]) ? point : uBones[min(int(ids[i]), last)]) * weights[i]; // never out of range
             total += weights[i];
         }
     }
@@ -45,7 +52,7 @@ bool SkinBoneHidden(uint bone) {
 
 // The share of the vertex's weight on camera-hidden bones (0 when nothing is hidden).
 float SkinHiddenWeight() {
-    if (uUseSkinning != 2) return 0.0;
+    if (uUseSkinning != 2 || uHideCollapse.w > 0.5) return 0.0; // collapsed: nothing left to discard
     uint ids[8] = uint[8](aBoneIDs.x, aBoneIDs.y, aBoneIDs.z, aBoneIDs.w, aBoneIDs2.x, aBoneIDs2.y, aBoneIDs2.z, aBoneIDs2.w);
     float weights[8] = float[8](aWeights.x, aWeights.y, aWeights.z, aWeights.w, aWeights2.x, aWeights2.y, aWeights2.z, aWeights2.w);
     float hidden = 0.0;

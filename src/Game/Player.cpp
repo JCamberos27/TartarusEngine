@@ -31,11 +31,12 @@ void Player::Update(float dt, bool readInput) {
     dt = std::max(0.0f, dt);
     glm::vec2 move(ScriptedMove ? ScriptMove.x : (readInput ? InputMap::GetAxis("Horizontal") : 0.0f),
                    ScriptedMove ? ScriptMove.y : (readInput ? InputMap::GetAxis("Vertical") : 0.0f));
-    const bool sprintKey = ScriptedMove ? ScriptSprint : (readInput && InputMap::GetButton("Sprint"));
+    const bool shiftKey = readInput && InputMap::GetButton("Sprint");
+    const bool sprintKey = ScriptedMove ? ScriptSprint : (!WalkByDefault && shiftKey);
     const bool crouchKey = ScriptedMove ? ScriptCrouch : (readInput && InputMap::GetButton("Crouch"));
     const bool jumpDown = JumpEnabled && (ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump")));
     const bool aimKey = ScriptedMove ? ScriptAim : (readInput && InputMap::GetButton("Aim"));
-    const bool walkKey = ScriptedMove ? ScriptWalk : (readInput && InputMap::GetButton("Walk"));
+    const bool walkKey = ScriptedMove ? ScriptWalk : WalkByDefault ? !shiftKey : (readInput && InputMap::GetButton("Walk"));
     if (View.Config.ThirdPersonAllowed && (ScriptedMove ? ScriptToggleView : (readInput && InputMap::GetButtonDown("Toggle View"))))
         View.ToggleView();
     else if (!View.Config.ThirdPersonAllowed)
@@ -168,6 +169,10 @@ void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, boo
         FacingYaw = StepFacingYaw(FacingYaw, glm::degrees(std::atan2(wish.z, wish.x)), dt, FacingTurnTime, FacingTurnRate);
     } else {
         FacingYaw = WrapDegrees(FacingYaw);
+    }
+    if (View.ShowFirstPersonRig()) {
+        const float twist = WrapDegrees(Cam.Yaw - FacingYaw);
+        if (std::abs(twist) > FirstPersonMaxTwist) FacingYaw = WrapDegrees(Cam.Yaw - std::copysign(FirstPersonMaxTwist, twist));
     }
     FacingError = (aimKey || HoldAim || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
     BodyMotion = ClipMotion{}; // one frame's

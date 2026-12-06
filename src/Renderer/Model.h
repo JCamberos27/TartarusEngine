@@ -339,8 +339,10 @@ public:
     // Vertices weighted mostly to these bones are hidden from the camera passes (the view, the depth pre-pass, the
     // selection outline) but still cast shadows: a first-person body's head. `withDescendants`: each node's whole
     // subtree (the face bones under the head). Names that match no node are ignored; empty shows everything.
-    void SetCameraHiddenBones(const std::vector<std::string>& nodes, bool withDescendants = true);
-    void SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants = true);
+    // collapse: the hidden part shrinks onto the first node's joint (the skin closes over the cut) instead of being cut
+    // away per pixel (which leaves the cut open: looking into the body).
+    void SetCameraHiddenBones(const std::vector<std::string>& nodes, bool withDescendants = true, bool collapse = false);
+    void SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants = true, bool collapse = false);
     bool HasCameraHiddenBones() const;
     // A first-person view model (the FP arms and their gun): inside a ViewModelDepthScope (the game view's camera
     // passes) its depth is squeezed into the front `fraction` of the depth range, so it draws over the world even with
@@ -417,6 +419,7 @@ private:
         glm::vec3 BoundsMin{0.0f}, BoundsMax{0.0f};
         std::uint32_t HideMask[MAX_BONES / 32] = {}; // camera-hidden bone ids (Skin.glsl uHideBoneMask)
         bool AnyHidden = false;
+        int HideCollapseNode = -1; // SetCameraHiddenNodes(collapse): the node the hidden part collapses onto
         float ViewModelDepth = 0.0f; // SetViewModelDepth
         // Where this frame's palette sits in the bone ring, and for which pose.
         std::uint64_t UploadEpoch = 0, UploadVersion = 0;

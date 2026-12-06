@@ -234,11 +234,12 @@ void Model::PosedBounds(glm::vec3& outMin, glm::vec3& outMax) const {
     outMax = p.BoundsMax;
 }
 
-void Model::SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants) {
+void Model::SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants, bool collapse) {
     if (!IsSkinned()) return;
     PoseState& p = Pose();
     std::memset(p.HideMask, 0, sizeof p.HideMask);
     p.AnyHidden = false;
+    p.HideCollapseNode = collapse && !nodes.empty() && nodes[0] >= 0 && nodes[0] < NodeCount() ? nodes[0] : -1;
     std::vector<char> hidden(m_D->Nodes.size(), 0);
     for (int n : nodes)
         if (n >= 0 && n < NodeCount()) hidden[(size_t)n] = 1;
@@ -253,11 +254,11 @@ void Model::SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescend
     }
 }
 
-void Model::SetCameraHiddenBones(const std::vector<std::string>& names, bool withDescendants) {
+void Model::SetCameraHiddenBones(const std::vector<std::string>& names, bool withDescendants, bool collapse) {
     std::vector<int> nodes;
     for (const std::string& name : names)
         if (const int n = NodeIndex(name); n >= 0) nodes.push_back(n);
-    SetCameraHiddenNodes(nodes, withDescendants);
+    SetCameraHiddenNodes(nodes, withDescendants, collapse);
 }
 
 bool Model::HasCameraHiddenBones() const { return IsSkinned() && m_Pose && m_Pose->AnyHidden; }
@@ -316,4 +317,9 @@ void Model::BindSkinning(Shader& shader) const {
         shader.SetFloat(L.viewModelDepth, g_ViewModelScope && !g_ShadowCasters ? p.ViewModelDepth : 0.0f);
     // int[16] on the GL side (the loader has glUniform1iv): the bits arrive unchanged, Skin.glsl reads them as uint.
     if (hide && L.hideBoneMask >= 0) glUniform1iv(L.hideBoneMask, MAX_BONES / 32, reinterpret_cast<const GLint*>(p.HideMask));
+    if (hide && L.hideCollapse >= 0) {
+        const bool collapse = p.HideCollapseNode >= 0 && p.HideCollapseNode < (int)p.Globals.size();
+        const glm::vec3 at = collapse ? glm::vec3(p.Globals[(size_t)p.HideCollapseNode][3]) : glm::vec3(0.0f);
+        glUniform4f(L.hideCollapse, at.x, at.y, at.z, collapse ? 1.0f : 0.0f);
+    }
 }
