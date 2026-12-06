@@ -6,6 +6,8 @@
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Renderer/FxSpriteRenderer.h"
 #include "Core/Profiler.h"
+#include "Components.h"
+#include "World.h"
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
 #include "Player.h"
@@ -409,6 +411,58 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, f >= 70 && f < 140);
     }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {32, "muzzle_hip_smoke"}, {100, "muzzle_ads_flash"},
         {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"}, {182, "muzzle_tp_smoke"}});
+    // Where rounds land: a crate made for the test (wood: holes, chips, dust; dynamic: pushed, its holes ride it), the
+    // floor just ahead, a far wall. One round each, spaced for the 870's pump.
+    seg("impacts", 260, [=](Player& p, PlayerBody*, int f) {
+        static entt::entity crate = entt::null;
+        static glm::vec3 crateStart(0.0f), crateRest(0.0f);
+        const float yaw = m_Heading + 90.0f;
+        const glm::vec3 fwd3(std::cos(glm::radians(yaw)), 0.0f, std::sin(glm::radians(yaw)));
+        auto aimAt = [&](const glm::vec3& t) {
+            const glm::vec3 d = t - p.Pivot;
+            p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(d.z, d.x));
+            p.Cam.Pitch = glm::degrees(std::asin(std::clamp(d.y / std::max(glm::length(d), 1e-4f), -1.0f, 1.0f)));
+        };
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = p.FacingYaw = yaw;
+            p.Cam.Pitch = 0.0f;
+            full();
+            mode(WeaponFireMode::Semi);
+            if (m_World) {
+                crateStart = p.Feet + fwd3 * 1.6f + glm::vec3(0.0f, 0.25f, 0.0f);
+                crate = m_World->CreateModelEntity(Model::CreatePrimitive("cube", "primitive://cube#impact-test"), crateStart,
+                                                   glm::vec3(0.0f), glm::vec3(0.5f), "Wooden Crate (impact test)");
+                ColliderComponent c;
+                c.Kind = ColliderComponent::Shape::Box;
+                m_World->Registry.emplace_or_replace<ColliderComponent>(crate, c);
+                RigidbodyComponent rb;
+                rb.Mass = 6.0f;
+                m_World->Registry.emplace_or_replace<RigidbodyComponent>(crate, rb);
+            }
+        }
+        glm::vec3 cratePos = crateStart;
+        if (m_World && m_World->Registry.valid(crate)) cratePos = m_World->Registry.get<TransformComponent>(crate).Position;
+        if (f == 29) crateRest = cratePos; // settled (it is made a little above the floor)
+        if (f < 120) aimAt(cratePos + glm::vec3(0.0f, 0.05f, 0.0f));
+        else if (f < 180) aimAt(p.Feet + fwd3 * 5.0f + glm::vec3(1.2f * fwd3.z, 0.0f, -1.2f * fwd3.x));
+        else p.Cam.Pitch = 2.0f, p.Cam.Yaw = p.FacingYaw = yaw;
+        if (WeaponInput* w = gun(); w && (f == 30 || f == 80 || f == 140 || f == 200)) w->FirePressed = w->FireHeld = true;
+        if (m_World && (f == 29 || f == 79 || f == 119 || f == 139 || f == 179 || f == 259)) {
+            int holes = 0;
+            for (auto e : m_World->Registry.view<DecalComponent, HiddenInSceneTag>()) (void)e, ++holes;
+            std::cout << "[RifleShots] impacts f" << f << " crate moved " << glm::length(cratePos - crateStart) * 100.0f << " cm from where made, " << glm::length(cratePos - crateRest) * 100.0f << " cm since settling, holes " << holes
+                      << ", fx sprites " << FxSpriteRenderer::Get().Queued() << std::endl;
+        }
+        if (f == 259 && m_World && m_World->Registry.valid(crate)) {
+            m_World->DestroyEntityAndChildren(crate);
+            crate = entt::null;
+        }
+        Move(p, none, false, false, false, false);
+    }, {{31, "impact_crate_burst"}, {36, "impact_crate_chips"}, {118, "impact_crate_holes"}, {141, "impact_floor_burst"},
+        {150, "impact_floor_dust"}, {178, "impact_floor_holes"}, {201, "impact_wall_burst"}});
     // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
     seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {

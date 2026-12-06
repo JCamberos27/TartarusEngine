@@ -6,6 +6,9 @@
 #include "Core/Paths.h"
 #include "../Game/Weapons/FirstPersonWeapon.h"
 #include "../Game/Weapons/MuzzleFx.h"
+#include "../Game/Weapons/ShotImpacts.h"
+#include "Components.h"
+#include "World.h"
 #include "../Game/Weapons/WeaponCameraShake.h"
 #include "FxSpriteRenderer.h"
 #include "../Game/Weapons/WeaponRecoil.h"
@@ -314,7 +317,87 @@ void TestOldFraming() {
           Near(back.FirstPerson.AimViewModelZoom, 1.1f));
 }
 
+// Impacts: the surface table; the old procedural hole (dark bore, soot ring, clear corners, a lip in the normal map);
+// the burst (sparks off metal and none off wood, fewer per pellet, all gone after their lives); a hole is a hidden
+// runtime decal entity facing out of the surface, the oldest going past the cap, all gone on Clear.
+void TestShotImpacts() {
+    CHECK(ImpactSurfaceFromName("Steel_Grate_01") == ImpactSurface::Metal);
+    CHECK(ImpactSurfaceFromName("SM_Oak_Trunk") == ImpactSurface::Wood);
+    CHECK(ImpactSurfaceFromName("Terrain") == ImpactSurface::Dirt);
+    CHECK(ImpactSurfaceFromName("brick wall") == ImpactSurface::Rock);
+    CHECK(ImpactSurfaceFromName("Painting") == ImpactSurface::Concrete); // "tin" is not a word in the table
+    CHECK(ImpactSurfaceFromName("") == ImpactSurface::Concrete);
+
+    std::vector<std::uint8_t> albedo, normal;
+    HoleMaps::Bake(32, albedo, normal);
+    CHECK(albedo.size() == 64u * 64u * 4u && normal.size() == albedo.size());
+    auto at = [&](const std::vector<std::uint8_t>& im, int x, int y, int c) { return (int)im[((size_t)y * 64 + x) * 4 + c]; };
+    CHECK(at(albedo, 16, 16, 3) == 255 && at(albedo, 16, 16, 0) < 30); // cell 0's centre: the bore, black
+    CHECK(at(albedo, 0, 0, 3) < 8 && at(albedo, 48, 48, 3) == 255);    // a corner: clear; cell 3's centre: the bore
+    CHECK(at(albedo, 16 + 9, 16, 3) > 20 && at(albedo, 16 + 9, 16, 3) < 200); // the soot ring, between
+    CHECK(at(normal, 16, 16, 2) > 250 && std::abs(at(normal, 16 + 6, 16, 0) - 128) > 20); // flat in the bore, a lip at its edge
+
+    World world;
+    ShotImpacts fx;
+    fx.Seed(3);
+    fx.MakeHoles = false;
+    WeaponHit hit;
+    hit.Point = glm::vec3(0.0f);
+    hit.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+    hit.Dir = glm::normalize(glm::vec3(0.0f, -1.0f, -1.0f));
+    const entt::entity plate = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Steel Plate");
+    const entt::entity log = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Wood Log");
+    hit.Entity = (std::uint32_t)plate;
+    fx.Hit(world, hit);
+    CHECK(fx.LastSurface() == ImpactSurface::Metal);
+    const int metal = fx.Live();
+    CHECK(metal == 1 + 2 + 10); // dust, chips, sparks
+    fx.Clear(world);
+    hit.Entity = (std::uint32_t)log;
+    fx.Hit(world, hit);
+    CHECK(fx.LastSurface() == ImpactSurface::Wood && fx.Live() == 1 + 7);
+    fx.Clear(world);
+    hit.Pellets = 8;
+    fx.Hit(world, hit);
+    CHECK(fx.Live() == 1 + 2); // a pellet: about 1/sqrt(8) of the chips
+    FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    fx.Update(0.02f); // the dust fades in from nothing: at age 0 it is skipped
+    r.BeginFrame();
+    fx.Submit(r);
+    CHECK(r.Queued() == fx.Live());
+    for (int i = 0; i < 40; ++i) fx.Update(0.05f);
+    CHECK(fx.Live() == 0);
+    r.BeginFrame();
+
+    // Holes: a runtime decal facing out of the surface, the cap, Clear.
+    fx.MakeHoles = true;
+    hit.Pellets = 1;
+    hit.HoleRadius = 0.004f;
+    hit.Normal = glm::vec3(1.0f, 0.0f, 0.0f);
+    fx.Hit(world, hit);
+    if (fx.Holes() == 1) { // the maps can be written (a project folder)
+        entt::entity hole = entt::null;
+        for (auto e : world.Registry.view<DecalComponent, HiddenInSceneTag, SceneLockedTag>()) hole = e;
+        CHECK(world.Registry.valid(hole));
+        const DecalComponent& d = world.Registry.get<DecalComponent>(hole);
+        CHECK(d.AssetPath == ShotImpacts::kHoleDecal && Near(d.Size.x, 0.02f) && Near(d.Size.z, ShotImpacts::kHoleDepth));
+        const glm::mat4 m = world.ComposeWorldTransform(hole);
+        CHECK(glm::dot(glm::normalize(glm::vec3(m[2])), glm::vec3(1.0f, 0.0f, 0.0f)) > 0.999f);
+        for (int i = 0; i < ShotImpacts::kMaxHoles + 5; ++i) fx.Hit(world, hit);
+        CHECK(fx.Holes() == ShotImpacts::kMaxHoles);
+        int alive = 0;
+        for (auto e : world.Registry.view<DecalComponent>()) (void)e, ++alive;
+        CHECK(alive == ShotImpacts::kMaxHoles);
+        fx.Clear(world);
+        alive = 0;
+        for (auto e : world.Registry.view<DecalComponent>()) (void)e, ++alive;
+        CHECK(alive == 0 && fx.Holes() == 0);
+    }
+    r.BeginFrame();
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);
     tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);
     tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);

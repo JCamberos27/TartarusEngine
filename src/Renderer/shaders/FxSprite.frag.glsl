@@ -153,8 +153,11 @@ void main() {
         for (uint j = 0u; j < count; ++j) {
             uint li = uClusterLightIndices[off + j];
             if (int(uLights[li].PositionType.w) == 0) continue;
-            float d = length(uLights[li].PositionType.xyz - vWorld);
-            lit += albedo * uLights[li].ColorRange.rgb * (LightDistanceAtten(d, uLights[li].ColorRange.a) * LightBoxFade(li, vWorld)) * 0.5 / PI;
+            vec3 toL = uLights[li].PositionType.xyz - vWorld;
+            float d = length(toL);
+            // A spot (the flashlight) lights only inside its cone: without it the light stopped at the clusters' edges.
+            float cone = int(uLights[li].PositionType.w) == 2 ? SpotConeAtten(li, toL / max(d, 1e-4)) : 1.0;
+            lit += albedo * uLights[li].ColorRange.rgb * (cone * LightDistanceAtten(d, uLights[li].ColorRange.a) * LightBoxFade(li, vWorld)) * 0.5 / PI;
         }
     }
     lit += albedo * (uIBLEnabled == 1 ? texture(uIrradianceMap, vec3(0.0, 1.0, 0.0)).rgb * uIBLIntensity : vec3(0.03));

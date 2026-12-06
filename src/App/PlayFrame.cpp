@@ -121,6 +121,11 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             Weapon().SetViewModelScale(vmScale);
             if (in.body) in.body->SetViewModelScale(vmScale);
             if (Weapon().HasShake()) m_Shake = ApplyCameraEffect(player.Cam, Weapon().Shake()); // this frame only
+            // Where this step's rounds struck (every gun: one put away mid-burst still lands its last).
+            for (FirstPersonWeapon& w : m_Weapons)
+                for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);
+            m_Impacts.Update(gameDt);
+            m_Impacts.Submit(FxSpriteRenderer::Get());
             // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
