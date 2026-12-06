@@ -56,6 +56,7 @@ public:
         for (bool& failed : m_BodyArmFailed) failed = false;
         m_Shake = CameraEffectApplied{};
         m_Impacts.Clear(world); // the holes and what is still flying
+        m_Casings.Clear(world);
         FxSpriteRenderer::Get().BeginFrame(); // no muzzle smoke left hanging in the editor
     }
 
@@ -69,6 +70,7 @@ public:
     const WeaponLoadout& Loadout() const { return m_Loadout; }
     // Where rounds strike: holes, chips, dust and sparks (every gun's).
     ShotImpacts& Impacts() { return m_Impacts; }
+    ShellCasings& Casings() { return m_Casings; }
     // Tests and shots: ask for a slot as keys 1 / 2 do (consumed by the next step).
     int ScriptSelect = -1;
 
@@ -83,6 +85,7 @@ private:
     FirstPersonWeapon m_Weapons[kSlots];
     WeaponLoadout m_Loadout;
     ShotImpacts m_Impacts;
+    ShellCasings m_Casings;
     bool m_WeaponLoadTried = false;
     CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next
     bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)

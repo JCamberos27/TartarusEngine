@@ -31,6 +31,7 @@
     "holeRadius": 0.0027,
     "damage": { "base": 34, "head": 3, "limb": 0.75, "falloffStart": 25, "falloffEnd": 60, "falloffMin": 0.6 }
   },
+  "eject": { "model": "assets/Weapons/AKS74U/Casing_545x39.fbx", "material": "assets/Weapons/AKS74U/Materials/Cartridge_545x39mm.mat", "bone": "root", "on": "shot", "origin": [-0.04, 0.015, -0.02], "direction": [-0.185496, 0.324617, -0.927478], "speed": 4.5, "speedJitter": 0.15, "spread": 10, "spin": 30 },
   "feel": { "recoil": "assets/Weapons/AKS74U/AKS74U.recoil", "cameraShake": "assets/Weapons/AKS74U/AKS74U.camerashake", "muzzleFx": "assets/Weapons/AKS74U/AKS74U.muzzlefx" },
   "firstPerson": {
     "anchorBone": "head",

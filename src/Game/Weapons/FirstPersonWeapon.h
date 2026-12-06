@@ -26,6 +26,7 @@
 #include "WeaponCameraShake.h"
 #include "MuzzleFx.h"
 #include "WeaponRecoil.h"
+#include "ShellCasings.h"
 #include "WeaponTimeWarp.h"
 
 #include <entt/entt.hpp>
@@ -211,8 +212,11 @@ public:
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
     // The rounds that struck something since the last call (the impacts' input; at most 256 kept).
     std::vector<WeaponHit> TakeHits() { std::vector<WeaponHit> h; h.swap(m_Hits); return h; }
-    // Seeds the pellets' spread (tests and captures repeat exactly).
-    void SeedShots(unsigned seed) { m_ShotRng.seed(seed); }
+    // The spent cases thrown out since the last call (the weapon's eject block; velocity without the player's own).
+    std::vector<CasingSpawn> TakeEjections() { std::vector<CasingSpawn> c; c.swap(m_Ejections); return c; }
+    // Seeds the pellets' spread and the cases' throw (tests and captures repeat exactly).
+    void SeedShots(unsigned seed) { m_ShotRng.seed(seed); m_EjectRng.seed(seed ^ 0xca5eu); }
+    bool DebugEjections = false; // captures: each case thrown is printed (port, throw and bore in the camera frame)
     bool ShowShotLines = false; // the debug lines (muzzle -> impact): off, F9 in Play toggles them
     // Line segments (x0 y0 z0 r g b  x1 y1 z1 r g b per segment, DebugLineRenderer's layout) for the recent shots.
     void GatherShotLines(std::vector<float>& out) const;
@@ -313,6 +317,12 @@ private:
     std::mt19937 m_Rng{0x5eed};
     std::mt19937 m_ShotRng{0x5e11}; // the pellets' spread
     std::vector<WeaponHit> m_Hits;
+    // Spent cases: thrown this step, the hulls still in the gun (an event-ejected gun's), the next chamber (Origins).
+    void Eject(const Frame& f);
+    std::vector<CasingSpawn> m_Ejections;
+    int m_Spent = 0, m_EjectSlot = 0;
+    bool m_EjectWarned = false;
+    std::mt19937 m_EjectRng{0xca5e};
     float m_SemiRelease = -1.0f;
     glm::vec2 m_ViewKick{0.0f};
     CameraShakeAsset m_ShakeData;

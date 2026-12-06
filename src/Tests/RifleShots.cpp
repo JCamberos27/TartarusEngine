@@ -463,6 +463,43 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, false);
     }, {{31, "impact_crate_burst"}, {36, "impact_crate_chips"}, {118, "impact_crate_holes"}, {141, "impact_floor_burst"},
         {150, "impact_floor_dust"}, {178, "impact_floor_holes"}, {201, "impact_wall_burst"}});
+    // Spent cases: three rounds from the hip (the AK throws one a shot; the 870 one each pump), the sights, then look
+    // down and right at where they lie; a third-person round last. Logs where each case is (right / ahead of the
+    // player, height off the floor) and how many sleep.
+    seg("casings", 300, [=](Player& p, PlayerBody*, int f) {
+        const float yaw = m_Heading + 90.0f;
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = p.FacingYaw = yaw;
+            p.Cam.Pitch = 0.0f;
+            full();
+            mode(WeaponFireMode::Semi);
+            if (m_Weapon) m_Weapon->DebugEjections = true;
+        }
+        if (f == 299 && m_Weapon) m_Weapon->DebugEjections = false;
+        if (f == 175) p.Cam.Pitch = -30.0f, p.Cam.Yaw = p.FacingYaw = yaw + 70.0f;
+        if (f == 220) {
+            p.Cam.Pitch = 0.0f, p.Cam.Yaw = p.FacingYaw = yaw;
+            p.View.SetThirdPerson(true);
+        }
+        if (WeaponInput* w = gun(); w && (f == 20 || f == 70 || f == 120 || f == 240)) w->FirePressed = w->FireHeld = true;
+        if (m_World && (f == 24 || f == 60 || f == 110 || f == 170 || f == 299)) {
+            const glm::vec3 fwd3(std::cos(glm::radians(yaw)), 0.0f, std::sin(glm::radians(yaw)));
+            const glm::vec3 right3(-fwd3.z, 0.0f, fwd3.x);
+            int n = 0;
+            std::cout << "[RifleShots] casings f" << f << ":";
+            for (auto e : m_World->Registry.view<RenderableComponent, HiddenInSceneTag, TransformComponent>(entt::exclude<DecalComponent>)) {
+                const glm::vec3 d = m_World->Registry.get<TransformComponent>(e).Position - p.Feet;
+                std::cout << " [r " << glm::dot(d, right3) << " f " << glm::dot(d, fwd3) << " up " << d.y << "]";
+                ++n;
+            }
+            std::cout << " (" << n << ")" << std::endl;
+        }
+        Move(p, none, false, false, false, f >= 100 && f < 140);
+    }, {{22, "casing_hip_out"}, {24, "casing_hip_flight"}, {28, "casing_hip_fall"}, {74, "casing_hip2_out"},
+        {124, "casing_ads_out"}, {200, "casing_on_ground"}, {244, "casing_tp_out"}, {270, "casing_tp_ground"}});
     // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
     seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {

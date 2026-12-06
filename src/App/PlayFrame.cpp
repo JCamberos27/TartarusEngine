@@ -126,6 +126,13 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                 for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);
             m_Impacts.Update(gameDt);
             m_Impacts.Submit(FxSpriteRenderer::Get());
+            // The spent cases: out of the port at the player's own speed plus the throw; they lie where they land.
+            for (FirstPersonWeapon& w : m_Weapons)
+                for (CasingSpawn c : w.TakeEjections()) {
+                    c.Velocity += player.Velocity;
+                    if (in.assets) m_Casings.Spawn(world, *in.assets, c);
+                }
+            m_Casings.Update(world, gameDt, player.Cam, player.Pivot);
             // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];

@@ -142,6 +142,24 @@ struct WeaponFeel {
     std::string MuzzleFx;    // a .muzzlefx file: the flash, smoke and light per shot (MuzzleFx.h)
 };
 
+// Spent cases: what comes out of the port and how (the old .fpsanim's eject block). Origin and Direction are in the
+// weapon model's Bone frame as posed; On is "shot" (one a round, as it fires) or an action event's name (one each time
+// it fires, when a spent case is in the chamber: the 870's pump_back). Origins, when given, are one per chamber,
+// taken in turn (a revolver's cylinder).
+struct WeaponEject {
+    bool Enabled = false;
+    std::string Model, Material;
+    std::string Bone = "root";
+    std::string On = "shot";
+    glm::vec3 Origin{0.0f};
+    std::vector<glm::vec3> Origins;
+    glm::vec3 Direction{1.0f, 0.0f, 0.0f};
+    float Speed = 3.0f;       // m/s, on top of the player's own
+    float SpeedJitter = 0.15f; // +- that fraction
+    float Spread = 10.0f;     // degrees: the cone about Direction
+    float Spin = 20.0f;       // rad/s end over end
+};
+
 // The first-person view: how the arms rig hangs off the camera, how the gun sits in the hands, and the sights.
 struct WeaponFirstPersonView {
     // The rig is placed so its AnchorBone (posed this frame; plus the eye's offset from it, measured from the aim pose's
@@ -235,6 +253,7 @@ struct WeaponDefinition {
     std::string ShellBone;
     WeaponFire Fire;
     WeaponFeel Feel;
+    WeaponEject Eject;
     WeaponFirstPersonView FirstPerson;
     std::vector<WeaponAction> Actions;
 

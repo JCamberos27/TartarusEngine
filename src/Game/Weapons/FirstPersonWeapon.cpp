@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -318,6 +319,8 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     }
     m_Shots.clear();
     m_Hits.clear();
+    m_Ejections.clear();
+    m_Spent = m_EjectSlot = 0;
     m_BaseAction.clear();
     m_BaseFade = 1.0f;
     m_BaseShownArms.clear();
@@ -343,6 +346,8 @@ void FirstPersonWeapon::Despawn(World& world) {
     m_Holding = false;
     m_Shots.clear();
     m_Hits.clear();
+    m_Ejections.clear();
+    m_Spent = m_EjectSlot = 0;
 }
 
 void FirstPersonWeapon::Hold(const std::string& action, float time, float aim) {
@@ -890,6 +895,21 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
     const glm::mat4 drawn = DrawnMuzzle(f);
     if (m_HasMuzzleFx) m_MuzzleFx.Update(f.dt, drawn, f.FirstPersonView ? ViewModelDepth : 0.0f);
     FireShots(rounds, f);
+    // The spent cases: one a round as it fires, or the hulls left in the gun as the action's event works them out.
+    if (m_Def.Eject.Enabled) {
+        const WeaponEject& ej = m_Def.Eject;
+        if (ej.On == "shot") {
+            for (int i = 0; i < rounds; ++i) Eject(f);
+        } else {
+            m_Spent = std::min(m_Spent + rounds, std::max(1, (int)ej.Origins.size()));
+            for (const WeaponEventRecord& e : m_Controller.Events())
+                if (e.Event == ej.On && m_Spent > 0) {
+                    if (!ej.Origins.empty() && m_Spent == std::max(1, (int)ej.Origins.size())) m_EjectSlot = 0;
+                    for (int n = ej.Origins.empty() ? 1 : m_Spent; n > 0; --n) Eject(f);
+                    m_Spent = 0;
+                }
+        }
+    }
     if (m_HasMuzzleFx) {
         // Drawn at its own FOV, the gun is seen stretched about the view axis: what leaves it into the world (the smoke)
         // leaves the barrel as seen, as the old view model's did.
@@ -901,6 +921,57 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
         for (int i = 0; i < rounds; ++i) m_MuzzleFx.Fire(seen);
         m_MuzzleFx.PlaceLight();
     }
+}
+
+void FirstPersonWeapon::Eject(const Frame& f) {
+    const WeaponEject& ej = m_Def.Eject;
+    if (!m_Weapon || ej.Model.empty()) return;
+    glm::mat4 bone(1.0f), muzzleBone(1.0f);
+    if (!m_Weapon->NodeTransform(ej.Bone, bone)) {
+        if (!m_EjectWarned) Log::Warn("[Weapon] " + m_Def.DisplayName + ": eject.bone '" + ej.Bone + "' is not in the gun model.");
+        m_EjectWarned = true;
+        return;
+    }
+    m_Weapon->NodeTransform(m_Def.Muzzle.Bone, muzzleBone);
+    // The gun as the player sees it: first person, this rig's, stretched about the view axis as it is drawn (the old
+    // view model's port); third person, the body's, found from its muzzle.
+    glm::mat4 R;
+    if (f.FirstPersonView) {
+        R = m_WeaponWorld * bone;
+        if (m_ViewModelScale != 1.0f)
+            R = f.CameraWorld * glm::scale(glm::mat4(1.0f), glm::vec3(m_ViewModelScale, m_ViewModelScale, 1.0f)) * glm::inverse(f.CameraWorld) * R;
+    } else {
+        R = ShotMuzzle() * glm::inverse(muzzleBone * m_Def.Muzzle.Offset.Matrix()) * bone;
+    }
+    const int slot = m_EjectSlot++;
+    const glm::vec3 local = ej.Origins.empty() ? ej.Origin : ej.Origins[(size_t)slot % ej.Origins.size()];
+    const glm::vec3 port(R * glm::vec4(local, 1.0f));
+    const glm::vec3 out = glm::normalize(glm::mat3(R) * ej.Direction);
+    const glm::vec3 muzzle(R * glm::inverse(bone) * muzzleBone * m_Def.Muzzle.Offset.Matrix()[3]);
+    glm::vec3 bore = muzzle - port;
+    bore = glm::dot(bore, bore) > 1e-8f ? glm::normalize(bore) : -glm::normalize(glm::vec3(f.CameraWorld[2]));
+    // Out along the eject direction inside a small cone; the case leaves lying down the bore, base first, tumbling end
+    // over end about the axis across the bore and the throw (the mesh's long axis is its local +Y).
+    std::uniform_real_distribution<float> u(0.0f, 1.0f), s(-1.0f, 1.0f);
+    const glm::vec3 dir = PelletDirection(out, ej.Spread, u(m_EjectRng), u(m_EjectRng));
+    CasingSpawn c;
+    c.Model = ej.Model;
+    c.Material = ej.Material;
+    c.Position = port;
+    c.Velocity = dir * ej.Speed * (1.0f + ej.SpeedJitter * s(m_EjectRng));
+    glm::vec3 across = glm::cross(bore, dir);
+    if (glm::dot(across, across) < 1e-6f) across = glm::vec3(0.0f, 1.0f, 0.0f);
+    const glm::vec3 a = glm::normalize(across);
+    const glm::vec3 y = -bore, x = glm::normalize(glm::cross(y, a)), z = glm::cross(x, y);
+    c.Rotation = glm::quat_cast(glm::mat3(x, y, z));
+    c.AngularVelocity = a * ej.Spin * (0.75f + 0.5f * u(m_EjectRng)) + glm::vec3(s(m_EjectRng), s(m_EjectRng), s(m_EjectRng)) * ej.Spin * 0.2f;
+    if (DebugEjections) {
+        const glm::vec3 cf = -glm::normalize(glm::vec3(f.CameraWorld[2])), cr = glm::normalize(glm::vec3(f.CameraWorld[0]));
+        const glm::vec3 rel = port - glm::vec3(f.CameraWorld[3]);
+        std::printf("[EjectDbg] fp=%d port(r %.3f f %.3f u %.3f) out(r %.2f f %.2f u %.2f) bore(r %.2f f %.2f u %.2f)\n", (int)f.FirstPersonView,
+                    glm::dot(rel, cr), glm::dot(rel, cf), rel.y, glm::dot(out, cr), glm::dot(out, cf), out.y, glm::dot(bore, cr), glm::dot(bore, cf), bore.y);
+    }
+    if (m_Ejections.size() < 64) m_Ejections.push_back(c);
 }
 
 void FirstPersonWeapon::GatherShotLines(std::vector<float>& out) const {

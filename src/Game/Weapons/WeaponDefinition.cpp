@@ -346,6 +346,38 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Str(*feel, "cameraShake", d.Feel.CameraShake, "feel.", false);
         r.Str(*feel, "muzzleFx", d.Feel.MuzzleFx, "feel.", false);
     }
+    if (const json* ej = r.Obj(root, "eject", "", false)) {
+        WeaponEject& e = d.Eject;
+        const std::string p = "eject.";
+        e.Enabled = true;
+        r.Str(*ej, "model", e.Model, p, true);
+        r.Str(*ej, "material", e.Material, p, false);
+        r.Str(*ej, "bone", e.Bone, p, false);
+        r.Str(*ej, "on", e.On, p, false);
+        r.Vec3(*ej, "origin", e.Origin, p);
+        r.Vec3(*ej, "direction", e.Direction, p);
+        if (auto os = ej->find("origins"); os != ej->end()) {
+            if (!os->is_array()) r.Fail(p + "origins", "must be a list of [x, y, z]");
+            else
+                for (const json& o : *os) {
+                    if (!o.is_array() || o.size() != 3 || !o[0].is_number() || !o[1].is_number() || !o[2].is_number()) {
+                        r.Fail(p + "origins", "must be a list of [x, y, z]");
+                        break;
+                    }
+                    e.Origins.emplace_back(o[0].get<float>(), o[1].get<float>(), o[2].get<float>());
+                }
+        }
+        r.Num(*ej, "speed", e.Speed, p, false);
+        r.Num(*ej, "speedJitter", e.SpeedJitter, p, false);
+        r.Num(*ej, "spread", e.Spread, p, false);
+        r.Num(*ej, "spin", e.Spin, p, false);
+        if (r.Ok() && !(glm::length(e.Direction) > 1e-4f)) r.Fail(p + "direction", "must not be zero");
+        if (r.Ok() && !(e.Speed >= 0.0f && e.Speed <= 30.0f)) r.Fail(p + "speed", "must be 0..30 m/s");
+        if (r.Ok() && !(e.SpeedJitter >= 0.0f && e.SpeedJitter <= 1.0f)) r.Fail(p + "speedJitter", "must be 0..1");
+        if (r.Ok() && !(e.Spread >= 0.0f && e.Spread <= 90.0f)) r.Fail(p + "spread", "must be 0..90 degrees");
+        if (r.Ok() && !(e.Spin >= 0.0f && e.Spin <= 200.0f)) r.Fail(p + "spin", "must be 0..200 rad/s");
+        if (r.Ok() && e.On.empty()) r.Fail(p + "on", "must be \"shot\" or an event name");
+    }
     if (const json* actions = r.Obj(root, "actions", "", true)) {
         for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
             const std::string p = "actions." + it.key() + ".";
@@ -568,6 +600,25 @@ std::string WeaponDefinition::ToJsonString() const {
         if (!Feel.CameraShake.empty()) feel["cameraShake"] = Feel.CameraShake;
         if (!Feel.MuzzleFx.empty()) feel["muzzleFx"] = Feel.MuzzleFx;
         if (!feel.empty()) j["feel"] = feel;
+    }
+    if (Eject.Enabled) {
+        const WeaponEject def;
+        oj ej;
+        ej["model"] = Eject.Model;
+        if (!Eject.Material.empty()) ej["material"] = Eject.Material;
+        if (Eject.Bone != def.Bone) ej["bone"] = Eject.Bone;
+        if (Eject.On != def.On) ej["on"] = Eject.On;
+        ej["origin"] = OVec(Eject.Origin);
+        if (!Eject.Origins.empty()) {
+            ej["origins"] = oj::array();
+            for (const glm::vec3& o : Eject.Origins) ej["origins"].push_back(OVec(o));
+        }
+        ej["direction"] = OVec(Eject.Direction);
+        ej["speed"] = Eject.Speed;
+        ej["speedJitter"] = Eject.SpeedJitter;
+        ej["spread"] = Eject.Spread;
+        ej["spin"] = Eject.Spin;
+        j["eject"] = ej;
     }
     const WeaponFirstPersonView& v = FirstPerson;
     oj fp;

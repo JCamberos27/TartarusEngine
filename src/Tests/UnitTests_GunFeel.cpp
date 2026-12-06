@@ -396,7 +396,63 @@ void TestShotImpacts() {
     r.BeginFrame();
 }
 
+// Casings: both guns' eject blocks load (the AK's one a shot, the 870's on pump_back, their old values) and survive a
+// round trip, a bad one is refused; the lifetime rules: a case far behind and out of sight goes, one in view stays
+// however far; past the soft cap the oldest unseen go first, past the hard cap the oldest even in view; the view test.
+void TestShellCasings() {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(file, why));
+        const WeaponEject& e = gun.Definition().Eject;
+        CHECK(e.Enabled && !e.Model.empty() && std::filesystem::exists(ProjectPaths::Resolve(e.Model) + ".meta"));
+        CHECK(e.Material.empty() || std::filesystem::exists(ProjectPaths::Resolve(e.Material)));
+        WeaponDefinition back;
+        CHECK(WeaponDefinition::FromJsonString(gun.Definition().ToJsonString(), back, why));
+        CHECK(back.Eject.On == e.On && back.Eject.Bone == e.Bone && back.Eject.Origin == e.Origin && back.Eject.Speed == e.Speed);
+    }
+    {
+        FirstPersonWeapon ak, pump;
+        std::string why;
+        CHECK(ak.Load("weapons/aks74u.weapon.json", why) && pump.Load("weapons/remington870.weapon.json", why));
+        CHECK(ak.Definition().Eject.On == "shot" && Near(ak.Definition().Eject.Speed, 4.5f) && Near(ak.Definition().Eject.Spin, 30.0f));
+        CHECK(pump.Definition().Eject.On == "pump_back" && pump.Definition().Eject.Bone == "Main" && Near(pump.Definition().Eject.Speed, 2.5f));
+        std::string text = ak.Definition().ToJsonString();
+        const size_t at = text.find("\"speed\": 4.5");
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) {
+            text.replace(at, 12, "\"speed\": 99.0");
+            WeaponDefinition bad;
+            CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("eject.speed") != std::string::npos);
+        }
+    }
+
+    ShellCasings::Settings s;
+    s.DespawnDistance = 10.0f;
+    s.SoftCap = 3;
+    s.HardCap = 5;
+    std::vector<ShellCasings::LifeInput> c(4);
+    for (int i = 0; i < 4; ++i) c[(size_t)i].Order = (std::uint64_t)i, c[(size_t)i].Position = glm::vec3(1.0f, 0.0f, 0.0f);
+    c[0].Position = glm::vec3(20.0f, 0.0f, 0.0f), c[0].Seen = false; // far, unseen: goes
+    c[1].Position = glm::vec3(30.0f, 0.0f, 0.0f), c[1].Seen = true;  // far, seen: stays
+    CHECK(ShellCasings::PickRemovals(c, glm::vec3(0.0f), s) == std::vector<int>{0});
+    c[0].Position = glm::vec3(1.0f, 0.0f, 0.0f), c[0].Seen = true;
+    c[2].Seen = false; // 4 > soft cap 3: the oldest unseen (2) goes, not the older seen ones
+    CHECK(ShellCasings::PickRemovals(c, glm::vec3(0.0f), s) == std::vector<int>{2});
+    std::vector<ShellCasings::LifeInput> many(7);
+    for (int i = 0; i < 7; ++i) many[(size_t)i].Order = (std::uint64_t)(10 - i); // all seen; index 6 the oldest
+    const std::vector<int> gone = ShellCasings::PickRemovals(many, glm::vec3(0.0f), s);
+    CHECK(gone.size() == 2 && gone[0] == 5 && gone[1] == 6); // down to the hard cap, oldest first
+
+    const glm::vec3 eye(0.0f), front(0.0f, 0.0f, -1.0f), right(1.0f, 0.0f, 0.0f), up(0.0f, 1.0f, 0.0f);
+    CHECK(ShellCasings::InView(eye, front, right, up, 60.0f, 1.78f, glm::vec3(0.0f, 0.0f, -5.0f), 0.01f));
+    CHECK(!ShellCasings::InView(eye, front, right, up, 60.0f, 1.78f, glm::vec3(0.0f, 0.0f, 5.0f), 0.01f));  // behind
+    CHECK(!ShellCasings::InView(eye, front, right, up, 60.0f, 1.78f, glm::vec3(0.0f, 4.0f, -5.0f), 0.01f)); // above the top
+    CHECK(ShellCasings::InView(eye, front, right, up, 60.0f, 1.78f, glm::vec3(0.0f, 2.9f, -5.0f), 0.05f));
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: casings (eject blocks, lifetime rules, the view test)", TestShellCasings);
     tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);
     tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);
     tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);
