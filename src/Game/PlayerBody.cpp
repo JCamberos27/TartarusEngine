@@ -397,8 +397,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // First person, armed or not: the chest only leans with the view, and the head looks the rest of the way (the camera
     // is at its eyes). Bent to the view's pitch, as the third-person aim bends it, the body folded over at the waist
     // looking down and the camera looked at its own back; with the head level, it looked down onto the shoulders.
+    // The aim is the view's own: the third-person gun's (from its muzzle to the aim point) isn't in these hands, and
+    // looking straight up the point overhead swung round the muzzle as the chest turned, flipping the aim yaw +-50
+    // degrees every frame (the chest and arms twitched).
     if (player.HideThirdPersonHeadFromCamera()) {
-        in.Params.AimPitch = std::clamp(in.Params.AimPitch, FirstPersonChestPitchDown, FirstPersonChestPitchUp);
+        in.Params.AimYaw = WrapDegrees(player.Cam.Yaw - player.FacingYaw);
+        in.Params.AimPitch = std::clamp(player.Cam.Pitch, FirstPersonChestPitchDown, FirstPersonChestPitchUp);
         in.HeadLook = true;
         in.HeadLookDir = glm::inverse(glm::mat3(toWorld)) * player.Cam.Front();
     }
