@@ -108,7 +108,7 @@ void LocomotionShots::BuildRifle() {
     };
     auto drawn = [this]() { return m_Weapon && !m_Weapon->Controller().Holstered(); };
     auto full = [this]() {
-        if (m_Weapon) m_Weapon->Controller().SetAmmo({m_Weapon->Definition().Fire.Magazine, true});
+        if (m_Weapon) m_Weapon->Controller().SetAmmo({m_Weapon->Definition().Fire.Magazine, m_Weapon->Definition().Fire.Chamber});
     };
     // Down the runway (the aim segments: the facing is the camera's, so the camera looks the way the moves go).
     auto downRunway = [this](Player& p, float back, float pitch) {
@@ -525,6 +525,32 @@ void LocomotionShots::BuildRifle() {
         Move(p, f >= 340 && f < 400 ? strafe : (f >= 470 && f < 540 ? fwd : none), false, f >= 470 && f < 540, false, f >= 400 && f < 460);
     }, {{120, "sway_breath_in"}, {170, "sway_breath_out"}, {250, "sway_turn_right"}, {310, "sway_turn_left"}, {380, "sway_strafe"},
         {450, "sway_ads"}, {560, "sway_winded"}});
+    // A pistol's third person (the .38's own clips over the rifle legs): the hip hold from his front right, the sights and
+    // a shot over the shoulder, a reload dumping the cylinder from the front, then holstered on the hip.
+    seg("pistol third person", 720, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0 || f == 180) {
+            if (f == 0) GoHome(p);
+            p.View.SetThirdPerson(true);
+            p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Yaw = m_Heading + 90.0f + 150.0f;
+            p.View.SetShoulder(1.0f);
+            Boom(p, 2.0f, -12.0f);
+            p.View.Snap();
+            if (m_Weapon)
+                m_Weapon->Controller().SetAmmo(f == 0 ? WeaponAmmo{m_Weapon->Definition().Fire.Magazine, false} : WeaponAmmo{2, false});
+        }
+        if (f == 80) {
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            Boom(p, 1.6f, -4.0f, 0.6f);
+            p.View.Snap();
+        }
+        WeaponInput* w = gun();
+        if (w && f == 100) w->FirePressed = w->FireHeld = true;
+        if (w && f == 200) w->ReloadPressed = true;
+        if (w && f == 620 && drawn()) w->HolsterPressed = true;
+        Move(p, none, false, false, false, f >= 80 && f < 180);
+    }, {{40, "pistol_tp_hip"}, {98, "pistol_tp_aim"}, {104, "pistol_tp_fire"}, {200 + 40, "pistol_tp_crane_open"},
+        {200 + 64, "pistol_tp_dump"}, {200 + 200, "pistol_tp_loading"}, {200 + 340, "pistol_tp_closed"}, {640, "pistol_tp_holster_mid"}, {710, "pistol_tp_holstered"}});
     // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
     seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {

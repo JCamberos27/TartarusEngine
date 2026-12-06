@@ -12,6 +12,7 @@
 #include "../Game/Weapons/WeaponCameraShake.h"
 #include "FxSpriteRenderer.h"
 #include "../Game/Weapons/WeaponRecoil.h"
+#include "../Game/Weapons/WeaponTimeWarp.h"
 #include "Camera.h"
 
 #include <glm/gtx/euler_angles.hpp>
@@ -105,7 +106,7 @@ void TestUnityControllerRecoil() {
 }
 // The shipped guns name their recoil files (feel.recoil); each parses and the weapon loads it.
 void TestShippedWeaponsLoadTheirRecoil() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
@@ -157,7 +158,7 @@ void TestCameraShake() {
     on.Remove(cam);
     CHECK(glm::length(cam.Position - glm::vec3(1, 2, 3)) < 1e-5f);
     CHECK(std::abs(cam.Pitch - 10.0f) < 1e-4f && std::abs(cam.Yaw + 40.0f) < 1e-4f && std::abs(cam.Roll) < 1e-4f);
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why) && gun.HasShake());
@@ -170,14 +171,16 @@ void TestCameraShake() {
 // gone after its life, the smoke stays where it was made and rises; the light peaks at intensity x the player's share and
 // fades with the square of the time left.
 void TestMuzzleFx() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
         CHECK(gun.HasMuzzleFx());
         MuzzleFxAsset a;
         CHECK(MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(gun.Definition().Feel.MuzzleFx), a, &why));
-        CHECK(a.Bursts.size() >= 3 && a.Flash.Intensity > 0.0f);
+        // flash + core always; the rifle and the shotgun smoke too, the .38 never did (its old prefab had no smoke)
+        const bool smoke = std::string(file).find("revolver38") == std::string::npos;
+        CHECK(a.Bursts.size() >= (smoke ? 3u : 2u) && a.Flash.Intensity > 0.0f);
         for (const MuzzleFxAsset::Burst& b : a.Bursts)
             if (b.Shade == MuzzleFxAsset::Burst::Look::Flash) {
                 CHECK(b.Local && !b.Texture.empty() && b.Life < 0.1f);
@@ -400,7 +403,7 @@ void TestShotImpacts() {
 // round trip, a bad one is refused; the lifetime rules: a case far behind and out of sight goes, one in view stays
 // however far; past the soft cap the oldest unseen go first, past the hard cap the oldest even in view; the view test.
 void TestShellCasings() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
@@ -455,7 +458,7 @@ void TestShellCasings() {
 // a quarter breath); a turn moves the gun and it settles back once the turn stops; the sights up make all of it smaller;
 // sprinting winds the breath and it recovers; a bad file is refused.
 void TestSwayAndBreath() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
@@ -526,7 +529,76 @@ void TestAimZoom() {
     CHECK(z == 1.0f && rate == 0.0f); // no time: straight there
 }
 
+// The .38: a revolver on the pistol rules (fire.cylinder: no magazine bone; mag_out / mag_in are the crane), the shot on
+// the press with the clip started at its hammer fall (the trigger pull skipped), six rounds and no chamber, and the
+// cylinder dump: the eject block's six chambers, the live rounds' own model, kept through a round trip.
+void TestRevolver38() {
+    FirstPersonWeapon gun;
+    std::string why;
+    CHECK(gun.Load("weapons/revolver38.weapon.json", why));
+    const WeaponDefinition& d = gun.Definition();
+    CHECK(d.Class == WeaponClass::Pistol && d.Fire.Cylinder && !d.Fire.Chamber && d.Fire.Magazine == 6 && d.MagazineBone.empty());
+    CHECK(d.Eject.On == "mag_out" && d.Eject.Origins.size() == 6 && !d.Eject.LiveModel.empty() && d.Eject.LiveModel != d.Eject.Model);
+    CHECK(std::filesystem::exists(ProjectPaths::Resolve(d.Eject.LiveModel) + ".meta"));
+    CHECK(Near(d.FirstPerson.AimZoom, 1.2f) && Near(d.FirstPerson.AimZoomTime, 0.13f));
+    CHECK(gun.HasRecoil() && gun.HasShake() && gun.HasMuzzleFx() && gun.HasSway());
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
+    CHECK(back.Fire.Cylinder && back.Eject.LiveModel == d.Eject.LiveModel && back.Eject.Origins == d.Eject.Origins);
+    {   // Without the cylinder it is a pistol missing its magazine bone; live rounds need chambers and an event.
+        std::string text = d.ToJsonString();
+        const size_t at = text.find("\"cylinder\": true");
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) {
+            text.replace(at, 16, "\"cylinder\": false");
+            WeaponDefinition bad;
+            CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("magazineBone") != std::string::npos);
+        }
+        text = d.ToJsonString();
+        const size_t on = text.find("\"on\": \"mag_out\"");
+        CHECK(on != std::string::npos);
+        if (on != std::string::npos) {
+            text.replace(on, 15, "\"on\": \"shot\"");
+            WeaponDefinition bad;
+            CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("liveModel") != std::string::npos);
+        }
+    }
+    {   // The fire clip starts at its shot (the hammer falls on the press) and runs to its end over the action.
+        const WeaponAction* fire = d.FindAction("fire");
+        CHECK(fire && fire->FindEvent("shot") && fire->FindEvent("shot")->Time == 0.0f);
+        WeaponTimeWarp w;
+        CHECK(fire && WeaponTimeWarp::Build(fire->Duration, fire->Events, fire->FirstPerson.Timing.Length, fire->FirstPerson.Timing.Events, w, &why));
+        CHECK(Near(w.ClipTime(0.0f), 0.1167f, 1e-4f) && Near(w.ClipTime(fire->Duration), 0.7667f, 1e-4f));
+        CHECK(Near(w.ClipTime(fire->Duration * 0.5f), (0.1167f + 0.7667f) * 0.5f, 1e-3f));
+    }
+    {   // Six shots then dry; the reload swings the crane out (mag_out) before the rounds go in and fills all six.
+        WeaponController c;
+        c.Reset(d, false);
+        CHECK(c.Ammo().Total() == 6);
+        int shots = 0;
+        for (int i = 0; i < 200 && shots < 8; ++i) {
+            WeaponInput in;
+            in.FirePressed = in.FireHeld = (i % 25) == 0;
+            c.Update(1.0f / 60.0f, in);
+            shots += c.ShotsThisStep();
+        }
+        CHECK(shots == 6 && c.Ammo().Total() == 0);
+        CHECK(c.TryStart(c.ReloadAction()));
+        float out = -1.0f, refill = -1.0f, t = 0.0f;
+        for (int i = 0; i < 60 * 7; ++i) {
+            c.Update(1.0f / 60.0f, WeaponInput{});
+            t += 1.0f / 60.0f;
+            for (const WeaponEventRecord& e : c.Events()) {
+                if (e.Event == "mag_out" && out < 0.0f) out = t;
+                if (e.Event == "ammo_refill" && refill < 0.0f) refill = t;
+            }
+        }
+        CHECK(out > 0.9f && out < 1.05f && refill > 5.3f && refill < 5.45f && c.Ammo().Total() == 6);
+    }
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: the .38 (cylinder, the shot on the press, the six-round dump with live rounds)", TestRevolver38);
     tests.emplace_back("Gun feel: the sights' zoom (old magnification and time, the mouse slowed by as much, the spring)", TestAimZoom);
     tests.emplace_back("Gun feel: sway and breathing (files, the breath curve, turn and settle, sights calmer, winded)", TestSwayAndBreath);
     tests.emplace_back("Gun feel: casings (eject blocks, lifetime rules, the view test)", TestShellCasings);
@@ -535,7 +607,7 @@ void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);
-    tests.emplace_back("Gun feel: the AK and 870 load their recoil files", TestShippedWeaponsLoadTheirRecoil);
+    tests.emplace_back("Gun feel: the shipped guns load their recoil files", TestShippedWeaponsLoadTheirRecoil);
     tests.emplace_back("Gun feel: camera shake (per-axis curves, aimed and third-person scales, on the camera and off)", TestCameraShake);
     tests.emplace_back("Gun feel: muzzle flash, smoke and light (files, lifetimes, following the muzzle, the light's fade)", TestMuzzleFx);
 }
