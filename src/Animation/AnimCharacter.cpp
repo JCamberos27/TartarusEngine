@@ -59,8 +59,10 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
         if (in.LeftHandClipCurve) w *= Graph.LeftHandIKWeight();
         const bool onBone = in.LeftHandTargetBone >= 0 && in.LeftHandTargetBone < m_Skel->Count();
         const glm::mat4 target = onBone ? m_Globals[(size_t)in.LeftHandTargetBone] * in.LeftHandTargetOffset : in.LeftHandTarget;
+        if (w > 0.0f && in.LeftHandReachDegrees > 0.0f) ReachShoulder(LeftArm, Position(target), w, in.LeftHandReachDegrees);
         if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, LeftArm, target, w);
     }
+    for (const AnimFrameInput::Fingers& fg : in.HandFingers) SetFingers(fg);
     m_TakenHandError[0] = m_TakenHandError[1] = m_TakenElbowError[0] = m_TakenElbowError[1] = -1.0f;
     if (in.HeadLook) HeadLook(in);
     if (!m_Neck.empty()) m_HeadBeforeArms = m_Globals[(size_t)m_Neck.back()];
@@ -73,6 +75,43 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     }
     if (in.Arms && in.Arms->Weight > 0.0f) TakeArms(*in.Arms);
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
+}
+
+void AnimCharacter::ReachShoulder(const IK::LimbChain& arm, const glm::vec3& target, float weight, float maxDegrees) {
+    const std::vector<int>& parents = m_Skel->Parents;
+    const int clavicle = parents[(size_t)arm.Upper];
+    if (clavicle < 0) return;
+    const glm::vec3 clav = Position(m_Globals[(size_t)clavicle]), shoulder = Position(m_Globals[(size_t)arm.Upper]);
+    const float reach = glm::length(Position(m_Globals[(size_t)arm.Lower]) - shoulder) +
+                        glm::length(Position(m_Globals[(size_t)arm.End]) - Position(m_Globals[(size_t)arm.Lower]));
+    const glm::vec3 d = target - shoulder;
+    const float len = glm::length(d);
+    const float miss = len - reach * 0.97f; // an arm just short of straight
+    if (miss <= 0.0f || len < 1e-6f) return;
+    const glm::vec3 from = shoulder - clav, to = shoulder + d / len * miss - clav;
+    if (glm::length(from) < 1e-4f || glm::length(to) < 1e-4f) return;
+    glm::quat turn = IK::RotationBetween(glm::normalize(from), glm::normalize(to));
+    if (turn.w < 0.0f) turn = -turn;
+    const float angle = 2.0f * std::acos(std::clamp(turn.w, -1.0f, 1.0f)), most = glm::radians(maxDegrees);
+    if (angle > most && angle > 1e-6f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, most / angle);
+    IK::TurnChain(m_Pose, parents, m_Globals, std::vector<int>{clavicle}, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, weight));
+}
+
+void AnimCharacter::SetFingers(const AnimFrameInput::Fingers& fg) {
+    const float w = std::clamp(fg.Weight, 0.0f, 1.0f);
+    if (w <= 0.0f || !fg.Nodes || !fg.InHand || fg.Nodes->size() != fg.InHand->size() || fg.Hand < 0 || fg.Hand >= m_Skel->Count())
+        return;
+    const std::vector<int>& parents = m_Skel->Parents;
+    const glm::quat hand = Rotation(m_Globals[(size_t)fg.Hand]);
+    for (size_t k = 0; k < fg.Nodes->size(); ++k) {
+        const int n = (*fg.Nodes)[k];
+        if (n < 0 || n >= m_Skel->Count() || parents[(size_t)n] < 0) continue;
+        const glm::mat4& parent = m_Globals[(size_t)parents[(size_t)n]];
+        const glm::quat local = glm::normalize(glm::inverse(Rotation(parent)) * hand * (*fg.InHand)[k]);
+        LocalTRS& l = m_Pose[(size_t)n];
+        l.R = glm::normalize(glm::slerp(l.R, local, w));
+        m_Globals[(size_t)n] = parent * l.ToMatrix();
+    }
 }
 
 void AnimCharacter::HeadLook(const AnimFrameInput& in) {

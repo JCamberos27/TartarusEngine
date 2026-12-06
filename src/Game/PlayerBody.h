@@ -61,7 +61,8 @@ public:
     static constexpr int kGunSlots = 2;
     // A gun on the body (after Start) in `slot`: its model, the third-person clips measured. False (that slot stays
     // empty) when the weapon's assets are missing; `why` says which. A slot other than the one in hand starts stowed.
-    bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr, int slot = 0);
+    bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr, int slot = 0,
+             const WeaponHandGrip* grip = nullptr);
     bool Armed(int slot) const { return slot >= 0 && slot < kGunSlots && m_Guns[slot].Spawned(); }
     // Which slot the weapon's gameplay drives (a weapon switch, once the old gun is holstered): the other goes to its
     // holster slot and stays there.

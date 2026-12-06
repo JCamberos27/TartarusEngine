@@ -1,5 +1,8 @@
 #include "Tests/LocomotionShots.h"
 
+#include "Env.h"
+#include "Game/Weapons/ThirdPersonWeapon.h"
+
 #include "ComponentsRender.h"
 #include "Log.h"
 #include "PhysicsTypes.h"
@@ -38,6 +41,7 @@ void Input(Player& p, glm::vec2 move, bool walk = false, bool sprint = false, bo
 
 LocomotionShots::LocomotionShots(std::string dir, bool rifle, bool shotgun)
     : m_Dir(std::move(dir)), m_Rifle(rifle || shotgun) {
+    m_CloseUps = m_Rifle && Env::Flag(Env::Var::GripCloseups);
     if (shotgun) BuildShotgun();
     else if (m_Rifle) BuildRifle();
     else Build();
@@ -315,6 +319,25 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
     m_World = &world;
     s.Drive(p, body, m_Frame);
     PlaceFill(world, p);
+    // The close-ups: the three frames after a still, looking at the gun's root from its right, its left and in front.
+    p.Spectate = p.SpectateAtPoint = false;
+    if (const int k = m_CloseUps && body && body->Gun().InHand() ? CloseUp(s, nullptr) : 0) {
+        static const glm::vec3 kViews[3] = {{0.75f, 0.12f, 0.2f}, {-0.75f, 0.12f, 0.2f}, {0.2f, 0.3f, 0.75f}};
+        p.Spectate = p.SpectateAtPoint = true;
+        p.SpectatePoint = glm::vec3(body->Gun().GunWorld()[3]);
+        p.SpectateOffset = kViews[k - 1];
+    }
+}
+
+int LocomotionShots::CloseUp(const Segment& s, std::string* name) const {
+    static const char* kNames[3] = {"_close_right", "_close_left", "_close_front"};
+    for (const Shot& shot : s.Shots)
+        for (int k = 1; k <= 3; ++k)
+            if (m_Frame == shot.Frame + k && shot.Frame + k < s.Frames) {
+                if (name) *name = shot.Name + kNames[k - 1];
+                return k;
+            }
+    return 0;
 }
 
 void LocomotionShots::Still(Player& p, PlayerBody* body, const Capture& capture, const std::string& name) {
@@ -358,6 +381,7 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
     ++m_TotalFrames;
     for (const Shot& shot : s.Shots)
         if (shot.Frame == m_Frame) Still(p, body, capture, shot.Name);
+    if (std::string close; p.SpectateAtPoint && CloseUp(s, &close)) Still(p, body, capture, close);
     // The landing: a few frames after the feet are down again.
     if (s.Name == "jump") {
         if (!p.Grounded) m_WasAirborne = true;

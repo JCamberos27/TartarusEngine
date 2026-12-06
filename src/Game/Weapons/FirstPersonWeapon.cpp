@@ -231,6 +231,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
                 if (!ac.HoldsGrip) Log::Info("[Weapon] " + m_Def.Id + " " + id + ": the right hand lets go of the grip");
             }
             m_Arms->SetLocalPose(pose);
+            MeasureHandGrip();
         }
         if (m_AimClip.Valid()) {
             pose = m_ArmsBind;
@@ -505,6 +506,42 @@ void FirstPersonWeapon::WeldGrip(float held) {
     const glm::quat rot = glm::normalize(glm::quat_cast(glm::mat3(want)));
     Anim::IK::SolveTwoBone(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, m_UpperRNode, m_LowerRNode, m_HandRNode, glm::vec3(want[3]),
                            &rot, std::min(held, 1.0f));
+}
+
+void FirstPersonWeapon::MeasureHandGrip() {
+    // The arms as posed now (the idle's first frame), the gun at rest: each hand in the gun's frame, each finger in its hand's.
+    m_HandGrip = WeaponHandGrip{};
+    const int gripNode = m_Weapon->NodeIndex(m_Def.LeftHandGrip.Bone);
+    if (m_HandLNode < 0 || m_HandRNode < 0 || gripNode < 0) return;
+    m_Weapon->SetLocalPose(m_WeaponBind);
+    glm::mat4 socket(1.0f), root(1.0f), grip(1.0f), handL(1.0f), handR(1.0f);
+    m_Arms->NodeModelTransform(m_SocketNode, socket);
+    m_Arms->NodeModelTransform(m_HandLNode, handL);
+    m_Arms->NodeModelTransform(m_HandRNode, handR);
+    m_Weapon->NodeModelTransform(m_WeaponRootNode, root);
+    m_Weapon->NodeModelTransform(gripNode, grip);
+    const glm::mat4 rootInArms = socket * m_Def.FirstPerson.Mount.Matrix(); // the gun's root node, as PresentPose hangs it
+    const glm::mat4 gripInArms = rootInArms * glm::inverse(root) * grip;
+    m_HandGrip.RightInRoot = glm::inverse(rootInArms) * handR;
+    m_HandGrip.LeftInGrip = glm::inverse(gripInArms) * handL;
+    const int hands[2] = {m_HandLNode, m_HandRNode};
+    for (int s = 0; s < 2; ++s) {
+        glm::mat4 hand(1.0f);
+        m_Arms->NodeModelTransform(hands[s], hand);
+        const glm::mat3 hr(hand);
+        const glm::quat handRot = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(hr[0]), glm::normalize(hr[1]), glm::normalize(hr[2]))));
+        for (int n = hands[s] + 1; n < m_Arms->NodeCount(); ++n) {
+            int up = m_Arms->NodeParent(n);
+            while (up > hands[s]) up = m_Arms->NodeParent(up);
+            if (up != hands[s]) continue;
+            glm::mat4 m(1.0f);
+            m_Arms->NodeModelTransform(n, m);
+            const glm::mat3 r(m);
+            const glm::quat q = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(r[0]), glm::normalize(r[1]), glm::normalize(r[2]))));
+            m_HandGrip.Fingers[s].push_back({m_Arms->NodeName(n), glm::normalize(glm::inverse(handRot) * q)});
+        }
+    }
+    m_HandGrip.Valid = true;
 }
 
 float FirstPersonWeapon::RightGripError() const {

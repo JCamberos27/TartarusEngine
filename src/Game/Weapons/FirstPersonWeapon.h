@@ -22,6 +22,7 @@
 #include "WeaponActionTimeline.h"
 #include "WeaponClip.h"
 #include "WeaponDefinition.h"
+#include "WeaponHandGrip.h"
 #include "WeaponTimeWarp.h"
 
 #include <entt/entt.hpp>
@@ -134,6 +135,8 @@ public:
     // How far (m) the right hand is from where the clips hold the gun (its place in the gun socket's frame in the idle):
     // every authored clip keeps it there (0); more is the pose pipeline pulling the hand off the gun. -1: no rig.
     float RightGripError() const;
+    // Both hands on this gun as the first-person idle holds them (measured at spawn): the third-person body's grip.
+    const WeaponHandGrip& HandGrip() const { return m_HandGrip; }
     bool RigLive() const { return m_RigLive; }
     // What the crosshair is on this step (the camera's ray against the world, or the range's end).
     const glm::vec3& AimPoint() const { return m_AimPoint; }
@@ -212,11 +215,13 @@ private:
     // The grip as every clip holds it: the right hand in the socket's frame (idle), the right arm's nodes, the rig's
     // parents, and how much of the pose shown holds it (blended as the poses are: 0 while a clip lets go).
     glm::mat4 m_GripFull{1.0f};
+    WeaponHandGrip m_HandGrip;
     int m_UpperRNode = -1, m_LowerRNode = -1;
     std::vector<int> m_ArmsParents;
     std::vector<glm::mat4> m_ArmsGlobals;
     float m_HeldShown = 1.0f, m_HeldFrom = 1.0f;
-    void WeldGrip(float held); // the right hand back onto the grip after the blends, by `held`
+    void WeldGrip(float held);
+    void MeasureHandGrip(); // m_HandGrip, from the arms as posed (the idle's first frame) // the right hand back onto the grip after the blends, by `held`
     std::vector<int> m_SpareNodes;
     bool m_SpareHidden = false;
     bool m_Visible = false;

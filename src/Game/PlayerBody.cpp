@@ -174,7 +174,8 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     return true;
 }
 
-bool PlayerBody::Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why, int slot) {
+bool PlayerBody::Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why, int slot,
+                     const WeaponHandGrip* grip) {
     if (!m_Active) {
         if (why) *why = "no body";
         return false;
@@ -183,7 +184,7 @@ bool PlayerBody::Arm(World& world, AssetLibrary& assets, const WeaponDefinition&
         if (why) *why = "no such gun slot";
         return false;
     }
-    if (!m_Guns[slot].Spawn(world, assets, weapon, m_Skel, m_Clips, why)) return false;
+    if (!m_Guns[slot].Spawn(world, assets, weapon, m_Skel, m_Clips, why, grip)) return false;
     if (slot != m_Hand) m_Guns[slot].Stow();
     std::cout << "[PlayerBody] " << weapon.DisplayName << " on the body" << std::endl;
     return true;

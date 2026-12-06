@@ -92,7 +92,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                     FirstPersonWeapon& w = m_Weapons[slot];
                     if (!w.Spawned() || in.body->Armed(slot) || m_BodyArmFailed[slot]) continue;
                     std::string why;
-                    if (in.body->Arm(world, *in.assets, w.Definition(), &why, slot)) {
+                    if (in.body->Arm(world, *in.assets, w.Definition(), &why, slot, &w.HandGrip())) {
                         PlayerBody* body = in.body;
                         w.ThirdPersonMuzzle = [body](glm::mat4& m) { return body->MuzzleWorld(m); };
                     } else {
@@ -124,7 +124,8 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         const float yaw = glm::radians(player.FacingYaw);
         const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), up(0.0f, 1.0f, 0.0f);
         const glm::vec3 side = glm::normalize(glm::cross(forward, up));
-        const glm::vec3 eye = player.Cam.Position, look = eye - 0.3f * up;
+        const glm::vec3 eye = player.SpectateAtPoint ? player.SpectatePoint : player.Cam.Position;
+        const glm::vec3 look = player.SpectateAtPoint ? player.SpectatePoint : eye - 0.3f * up;
         player.SpectateSaved = player.Cam;
         player.SpectateSwapped = true;
         player.Cam.Position = eye + player.SpectateOffset.x * side + player.SpectateOffset.y * up + player.SpectateOffset.z * forward;
@@ -133,7 +134,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             player.Cam.Yaw = glm::degrees(std::atan2(d.z, d.x));
             player.Cam.Pitch = glm::degrees(std::asin(std::clamp(d.y / glm::length(d), -1.0f, 1.0f)));
         }
-        player.Cam.Fov = 50.0f;
+        player.Cam.Fov = player.SpectateAtPoint ? 40.0f : 50.0f;
     }
 }
 

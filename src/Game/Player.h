@@ -96,6 +96,9 @@ public:
     // chest): the frame's camera is swapped after the step and put back before the next (Cam stays the look's state).
     bool Spectate = false;
     glm::vec3 SpectateOffset{0.0f};
+    // ...or looking at SpectatePoint (world), from SpectateOffset off it in the body's frame (a close-up of the hands).
+    bool SpectateAtPoint = false;
+    glm::vec3 SpectatePoint{0.0f};
     bool SpectateSwapped = false;
     Camera SpectateSaved;
 

@@ -75,6 +75,8 @@ private:
 
     std::string m_Dir;
     bool m_Rifle = false;
+    bool m_CloseUps = false; // TARTARUS_GRIP_CLOSEUPS: the frames after each still film the hands on the gun
+    int CloseUp(const Segment& s, std::string* name) const; // this frame's close-up view (1..3), or 0
     FirstPersonWeapon* m_Weapon = nullptr;
     std::vector<std::string> m_RifleLog; // per 60 Hz step: the gun's measures (rifle_frames.csv)
     std::vector<Segment> m_Segs;

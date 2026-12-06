@@ -1181,6 +1181,67 @@ void TestPipelineBenchmark() {
 #endif
 }
 
+// The third-person grip: a fore-end out of the arm's reach brings the support shoulder forward (capped), and the fingers
+// take the grip's rotations in the hand's frame.
+void TestShoulderReachAndFingers() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int handL = s.Find("hand_l"), upperL = s.Find("upperarm_l"), clavL = s.Find("clavicle_l");
+    std::vector<int> fingers;
+    std::vector<glm::quat> inHand;
+    for (int n = 0; n < s.Count(); ++n) {
+        int up = s.Parents[(size_t)n];
+        while (up > handL) up = s.Parents[(size_t)up];
+        if (up != handL || n == handL) continue;
+        fingers.push_back(n);
+        inHand.push_back(glm::angleAxis(glm::radians(10.0f + 5.0f * (float)fingers.size()), glm::normalize(glm::vec3(0.2f, 0.3f, 1.0f))));
+    }
+    CHECK(fingers.size() == 19);
+    // Each character's first frame: where the hand starts and where the shoulder is, then a target 0.15 m past straight.
+    auto run = [&](float reachDegrees, bool withFingers, std::vector<glm::mat4>& g) {
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        c.Update(in);
+        const glm::vec3 shoulder = Position(c.Globals()[(size_t)upperL]);
+        const glm::vec3 target = shoulder + glm::vec3(0.0f, 0.0f, 0.54f + 0.15f);
+        in.LeftHandIK = true;
+        in.LeftHandWeight = 1.0f;
+        in.LeftHandTarget = glm::translate(glm::mat4(1.0f), target);
+        in.LeftHandReachDegrees = reachDegrees;
+        if (withFingers) in.HandFingers[0] = {handL, &fingers, &inHand, 1.0f};
+        c.Update(in);
+        LocalToModel(s, c.Output(), g);
+        return glm::length(Position(g[(size_t)handL]) - target);
+    };
+    std::vector<glm::mat4> plain, reached, fingered;
+    const float missPlain = run(0.0f, false, plain), missReach = run(25.0f, false, reached);
+    run(0.0f, true, fingered);
+    std::printf("[UnitTest]   fore-end 0.15 m out of reach: hand short by %.3f m, %.3f m with the shoulder's reach\n", missPlain, missReach);
+    CHECK(missPlain > 0.1f);
+    CHECK(missReach < missPlain - 0.02f);
+    // The clavicle turned, by no more than the cap.
+    const glm::quat a = Rotation(plain[(size_t)clavL]), b = Rotation(reached[(size_t)clavL]);
+    const float turned = glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(a, b)))));
+    CHECK(turned > 1.0f && turned <= 25.5f);
+    // The fingers: each at its grip rotation in the hand's frame; the fingerless run left them as the clip had them.
+    float worst = 0.0f;
+    const glm::quat hand = Rotation(fingered[(size_t)handL]);
+    for (size_t k = 0; k < fingers.size(); ++k) {
+        const glm::quat q = glm::inverse(hand) * Rotation(fingered[(size_t)fingers[k]]);
+        worst = std::max(worst, glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(glm::normalize(q), inHand[k]))))));
+    }
+    CHECK(worst < 0.5f);
+}
+
 } // namespace
 
 void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
@@ -1196,6 +1257,7 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: graph JSON errors and missing clips", TestGraphParseErrors);
     tests.emplace_back("AnimRuntime: PlayerAnimParams map to AnimParams", TestPlayerParams);
     tests.emplace_back("AnimRuntime: two-bone IK reaches, clamps, keeps the bend plane", TestTwoBoneIK);
+    tests.emplace_back("AnimRuntime: support shoulder reach (capped) and the grip's fingers", TestShoulderReachAndFingers);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
     tests.emplace_back("AnimRuntime: Quantum helper rules resolve on the body", TestQuantumHelperRules);

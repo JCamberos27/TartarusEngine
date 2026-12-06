@@ -56,7 +56,18 @@ struct AnimFrameInput {
     int LeftHandTargetBone = -1;
     glm::mat4 LeftHandTargetOffset{1.0f};
     float LeftHandWeight = 1.0f;         // x the clips' left-hand IK curve
+    // A left-hand target past the arm's reach is reached for: the clavicle turns the shoulder toward it (up to this many
+    // degrees; 0: no reach), as a shooter's support shoulder comes forward to a long gun's fore-end.
+    float LeftHandReachDegrees = 0.0f;
     bool LeftHandClipCurve = true;       // false: LeftHandWeight alone (the caller has its own curve)
+    // Fingers onto a grip, after the hands' IK: each node's rotation in its hand's frame, by Weight. [0] left, [1] right.
+    struct Fingers {
+        int Hand = -1;
+        const std::vector<int>* Nodes = nullptr;
+        const std::vector<glm::quat>* InHand = nullptr;
+        float Weight = 0.0f;
+    };
+    Fingers HandFingers[2];
     // The right hand onto a target on a bone (a gun's grip on the carried gun bone), solved before the left.
     bool RightHandIK = false;
     int RightHandTargetBone = -1;
@@ -113,6 +124,8 @@ private:
     void AimCorrect(const AnimFrameInput& in);
     void TakeArms(const TakenArms& arms);
     void HeadLook(const AnimFrameInput& in);
+    void SetFingers(const AnimFrameInput::Fingers& fingers);
+    void ReachShoulder(const IK::LimbChain& arm, const glm::vec3& target, float weight, float maxDegrees);
     void ReachFor(const TakenArms& arms);
 
     const Skeleton* m_Skel = nullptr;

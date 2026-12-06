@@ -28,6 +28,7 @@
 #include "WeaponActionTimeline.h"
 #include "WeaponClip.h"
 #include "WeaponDefinition.h"
+#include "WeaponHandGrip.h"
 #include "WeaponTimeWarp.h"
 
 #include "Animation/AnimCharacter.h"
@@ -60,6 +61,7 @@ public:
     // Rounds closer than this many cycles apart are a burst (FireContinuous).
     static constexpr float kBurstCycles = 1.6f;
     static constexpr float kInsertSeconds = 0.3f; // the left hand on the magazine's insert path before mag_in
+    static constexpr float kLeftReachDegrees = 25.0f; // the support shoulder comes forward this far for a fore-end out of reach
     static constexpr float kSwapSeconds = 0.15f;
     static constexpr float kAimCorrectSeconds = 0.25f; // the aim correction eased in / out
     static constexpr float kAimCorrectMinMetres = 3.0f; // the aim correction's target, pushed out along the crosshair's ray
@@ -75,8 +77,10 @@ public:
     // ---- the gun ----
     // Makes the gun entity and measures the third-person clips. False (and `why`) when the weapon model is not on disk,
     // a bone is missing or a clip the actions name is not in the library.
+    // With `grip` (the first-person clips' hands on this gun) the hands take its grip: the gun stays where the clips
+    // carry it, both hands go where that grip holds it and the fingers close as its do.
     bool Spawn(World& world, AssetLibrary& assets, const WeaponDefinition& def, const Anim::Skeleton& skel,
-               const Anim::LibraryClipProvider& clips, std::string* why = nullptr);
+               const Anim::LibraryClipProvider& clips, std::string* why = nullptr, const WeaponHandGrip* grip = nullptr);
     // Forgets the gun; destroys its entity when `world` is given and still holds it (Play's snapshot restore removes it
     // with the body otherwise).
     void Despawn(World* world);
@@ -162,6 +166,9 @@ private:
     int m_RootNode = -1, m_MuzzleNode = -1, m_MagNode = -1, m_ShellNode = -1;
     std::vector<int> m_SpareNodes, m_AllNodes;
     glm::mat4 m_Attach{1.0f}, m_Holster{1.0f}, m_GripL{1.0f}, m_GripR{1.0f};
+    glm::mat4 m_LeftGripOffset{1.0f}; // the left hand in the grip bone's frame (the socket's offset, or the grip's)
+    std::vector<int> m_FingerNodes[2];        // the grip's fingers on the body ([0] left, [1] right), parents first
+    std::vector<glm::quat> m_FingerRot[2];    // each in its hand's frame
     glm::mat4 m_GripLNow{1.0f}; // the left grip on the rig as posed this frame (its bone may move: the 870's pump)
     int m_GripNode = -1;
     float m_FireLead = kSingleClipLead; // s into the single-shot clip at the round (the 870's kicks on its first frame)

@@ -5,6 +5,7 @@
 #include "Assets/AssetLibrary.h"
 #include "Components.h"
 #include "Core/Paths.h"
+#include "Log.h"
 #include "Renderer/Model.h"
 #include "World.h"
 
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <string>
 
 namespace {
 
@@ -95,7 +97,7 @@ bool ThirdPersonWeapon::MuzzleWorld(glm::mat4& out) const {
 }
 
 bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDefinition& def, const Anim::Skeleton& skel,
-                              const Anim::LibraryClipProvider& clips, std::string* why) {
+                              const Anim::LibraryClipProvider& clips, std::string* why, const WeaponHandGrip* handGrip) {
     Despawn(nullptr);
     auto fail = [&](const std::string& w) {
         if (why) *why = w;
@@ -137,7 +139,33 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     const glm::mat4 toRoot = AffineInverse(rootBind);
     m_Attach = def.ThirdPersonAttach.Offset.Matrix();
     m_Holster = def.Holster.Offset.Matrix();
-    m_GripL = toRoot * gripBind * def.LeftHandGrip.Offset.Matrix();
+    m_LeftGripOffset = def.LeftHandGrip.Offset.Matrix();
+    const bool fpGrip = handGrip && handGrip->Valid;
+    for (int s = 0; s < 2; ++s) {
+        m_FingerNodes[s].clear();
+        m_FingerRot[s].clear();
+    }
+    if (fpGrip) {
+        // The gun stays where the clips carry it (the gun bone's frame x the weapon's attach: upright, its bore down the
+        // clips' prop's). The hands come to it as the first-person grip holds it: the clips' own wrists were authored
+        // around another gun's grip (the Rifle pack's M4: the AK's grip sits ~70 degrees round from that hand's roll).
+        m_LeftGripOffset = handGrip->LeftInGrip;
+        const int hands[2] = {m_HandL, m_HandR};
+        for (int s = 0; s < 2; ++s)
+            for (const WeaponHandGrip::Finger& fg : handGrip->Fingers[s]) {
+                const int n = skel.Find(fg.Bone);
+                if (n < 0) continue;
+                int up = skel.Parents[(size_t)n];
+                while (up > hands[s]) up = skel.Parents[(size_t)up];
+                if (up != hands[s]) continue; // not below this hand on the body
+                m_FingerNodes[s].push_back(n);
+                m_FingerRot[s].push_back(fg.InHand);
+            }
+    }
+    if (fpGrip)
+        Log::Info("[ThirdPersonWeapon] " + def.Id + ": the first-person grip, fingers " + std::to_string(m_FingerNodes[0].size()) +
+                  " left / " + std::to_string(m_FingerNodes[1].size()) + " right");
+    m_GripL = toRoot * gripBind * m_LeftGripOffset;
     m_GripLNow = m_GripL;
     {
         glm::mat4 muzzleBind(1.0f);
@@ -200,7 +228,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
                 glm::mat4 muzzleBind(1.0f);
                 m_Gun->NodeModelTransform(m_MuzzleNode, muzzleBind);
                 m_AimMuzzle[crouched] = root * toRoot * muzzleBind * def.Muzzle.Offset.Matrix();
-                if (!haveGripR) m_GripR = AffineInverse(root) * g[(size_t)m_HandR];
+                if (!haveGripR) m_GripR = fpGrip ? handGrip->RightInRoot : AffineInverse(root) * g[(size_t)m_HandR];
                 haveGripR = true;
             }
         }
@@ -403,7 +431,7 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
         glm::mat4 root(1.0f), grip(1.0f);
         m_Gun->NodeModelTransform(m_RootNode, root);
         m_Gun->NodeModelTransform(m_GripNode, grip);
-        m_GripLNow = AffineInverse(root) * grip * m_Def->LeftHandGrip.Offset.Matrix();
+        m_GripLNow = AffineInverse(root) * grip * m_LeftGripOffset;
     }
 
     // The hands.
@@ -451,7 +479,11 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
         }
     }
     f.LeftHandWeight = left;
+    f.LeftHandReachDegrees = kLeftReachDegrees;
     LeftHandWeight = left;
+    // The fingers close on the gun as the first-person grip's do, while the hand holds it (not on a magazine or a round).
+    f.HandFingers[0] = {m_HandL, &m_FingerNodes[0], &m_FingerRot[0], LeftOnMagazine ? 0.0f : left};
+    f.HandFingers[1] = {m_HandR, &m_FingerNodes[1], &m_FingerRot[1], Smooth01(m_HandBlend)};
 
     // The aim correction: the spine turns the bore the rest of the way onto the aim point (the aim offset's poses get it
     // close; their grid's gaps and the clips' own sway leave a few degrees). Off through an action (the clip moves the
