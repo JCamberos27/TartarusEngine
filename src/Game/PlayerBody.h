@@ -102,7 +102,7 @@ public:
     ArmsViewMode ArmsView = ArmsViewMode::Body;
     // First person: how far the body's aim may pitch the chest (degrees, + up); the head looks the rest of the way.
     float FirstPersonChestPitchDown = -20.0f;
-    float FirstPersonChestPitchUp = 30.0f;
+    float FirstPersonChestPitchUp = 50.0f;
     // The camera's way to the body's eyes: the smoothing's time constants (s; across, and up and down) and the farthest
     // the eyes may be from the capsule's pivot (m).
     float EyeFollowTime = 0.06f;
@@ -113,6 +113,13 @@ public:
     // rig's). The anchor carries the rest, so the rig no longer swings its shoulders about the eye. FollowTime: s.
     glm::vec3 FirstPersonAnchorFraming{-0.105f, -0.052f, -0.014f};
     float FirstPersonAnchorFollowTime = 0.08f;
+    // How much of that the view model takes (0: the hip hold is fixed to the camera, as the clips were authored, and the
+    // body's arms reach for it; 1: it hangs from the body's chest, which doesn't turn or pitch with the view as fast or as
+    // far, so the arms swung about the screen as the mouse moved).
+    float FirstPersonAnchorWeight = 0.0f;
+    // The other way round: the body's chest twists and leans (spine_01..05) toward the rig's shoulders, up to this many
+    // degrees, before its arms reach for the rig's hands (Anim::TakenArms::FollowShoulderDegrees; 0: off).
+    float FirstPersonFollowShoulderDegrees = 30.0f;
     // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
     // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
     glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};

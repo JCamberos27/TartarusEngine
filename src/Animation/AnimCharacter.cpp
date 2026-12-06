@@ -244,6 +244,33 @@ void AnimCharacter::ReachFor(const TakenArms& arms) {
         const float most = glm::radians(std::max(mostDegrees, 0.0f));
         return angle > most && angle > 1e-6f ? glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), q, most / angle) : q;
     };
+    // The chest follows the other rig's shoulders first (both taken): the spine turns so the shoulders' midpoint lies the
+    // way the rig's does from the spine's base, and the line across them turns to the rig's, capped. With the rig fixed to
+    // the camera, the body twists and leans with the view and the arms keep the rig's shape.
+    // (The turn spreads over the spine's bones, each pivoting at its own height, so one pass falls short: a few passes
+    // converge, all within the one cap.)
+    glm::quat followed(1.0f, 0.0f, 0.0f, 0.0f);
+    for (int pass = 0; pass < 3 && arms.FollowShoulderDegrees > 0.0f && !m_Spine.empty() && valid(arms.Side[0]) && valid(arms.Side[1]);
+         ++pass) {
+        const glm::vec3 pivot = Position(m_Globals[(size_t)m_Spine.front()]);
+        const glm::vec3 bl = Position(m_Globals[(size_t)arms.Side[0].Upper]), br = Position(m_Globals[(size_t)arms.Side[1].Upper]);
+        const glm::vec3 from = (bl + br) * 0.5f - pivot;
+        const glm::vec3 to = (arms.Side[0].ShoulderPos + arms.Side[1].ShoulderPos) * 0.5f - pivot;
+        if (glm::length(from) > 1e-4f && glm::length(to) > 1e-4f) {
+            const glm::vec3 t = glm::normalize(to);
+            glm::quat q = IK::RotationBetween(glm::normalize(from), t);
+            // The twist about the new direction: the body's line across the shoulders onto the rig's.
+            glm::vec3 a = q * (br - bl), b = arms.Side[1].ShoulderPos - arms.Side[0].ShoulderPos;
+            a -= t * glm::dot(a, t);
+            b -= t * glm::dot(b, t);
+            if (glm::length(a) > 1e-4f && glm::length(b) > 1e-4f) q = IK::RotationBetween(glm::normalize(a), glm::normalize(b)) * q;
+            // Capped as a whole: the turn so far plus this one at most the cap.
+            const glm::quat total = capped(q * followed, arms.FollowShoulderDegrees);
+            const glm::quat turn = total * glm::inverse(followed);
+            followed = total;
+            IK::TurnChain(m_Pose, parents, m_Globals, m_Spine, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, w));
+        }
+    }
     // The clavicle first: it turns so the shoulder moves toward the hand by what's missing.
     for (const TakenArm& a : arms.Side) {
         if (!valid(a) || a.Clavicle < 0 || a.Clavicle >= count) continue;

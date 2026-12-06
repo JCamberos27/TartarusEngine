@@ -381,6 +381,9 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
                 }
             }
             m_Taken.Weight = 1.0f;
+            m_Taken.FollowShoulderDegrees = FirstPersonFollowShoulderDegrees;
+            m_Taken.MaxLeanDegrees = 30.0f;
+            m_Taken.MaxClavicleDegrees = 35.0f;
             in.Arms = &m_Taken;
             // The third-person gun isn't in these hands: its aim correction is off.
             in.AimCorrect = false;
@@ -422,6 +425,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
             goal = glm::vec3(glm::dot(d, right), d.y, glm::dot(d, forward)) - (fv.HasBodyFraming ? fv.BodyFraming : FirstPersonAnchorFraming);
         }
         const float k = dt > 0.0f ? std::exp(-dt / std::max(FirstPersonAnchorFollowTime, 1e-3f)) : 0.0f;
+        goal *= std::clamp(FirstPersonAnchorWeight, 0.0f, 1.0f);
         m_ChestAnchor = goal + (m_ChestAnchor - goal) * k;
     }
     world.SetWorldPose(m_Entity, bodyAt, glm::quat_cast(glm::mat3(toWorld)));

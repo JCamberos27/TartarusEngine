@@ -377,6 +377,77 @@ void TestOneBody() {
     CHECK(Near(glm::degrees(std::acos(std::clamp(glm::dot(face(), glm::vec3(0, 0, 1)), -1.0f, 1.0f))), 60.0f, 0.1f));
 }
 
+// First person with the hip hold fixed to the camera: the chest turns toward the rig's shoulders (lean and twist, capped)
+// before the arms reach, so the arms keep the rig's shape.
+void TestChestFollowsShoulders() {
+    Skeleton s;
+    const int root = s.AddBone("root", -1, At(glm::vec3(0.0f)));
+    const int s1 = s.AddBone("spine_01", root, At(glm::vec3(0, 1.0f, 0)));
+    const int s2 = s.AddBone("spine_02", s1, At(glm::vec3(0, 0.2f, 0)));
+    const int s3 = s.AddBone("spine_03", s2, At(glm::vec3(0, 0.2f, 0)));
+    int upper[2], lower[2], hand[2], clav[2];
+    for (int side = 0; side < 2; ++side) { // [0] left (+x), [1] right
+        const float x = side == 0 ? 1.0f : -1.0f;
+        clav[side] = s.AddBone(side == 0 ? "clavicle_l" : "clavicle_r", s3, At(glm::vec3(0.03f * x, 0.05f, 0)));
+        upper[side] = s.AddBone(side == 0 ? "upperarm_l" : "upperarm_r", clav[side], At(glm::vec3(0.15f * x, 0, 0)));
+        lower[side] = s.AddBone(side == 0 ? "lowerarm_l" : "lowerarm_r", upper[side], At(glm::vec3(0.28f * x, 0, 0)));
+        hand[side] = s.AddBone(side == 0 ? "hand_l" : "hand_r", lower[side], At(glm::vec3(0.27f * x, 0, 0)));
+    }
+    MapClipProvider clips;
+    clips.Add("base", Keyed(1.0f, true, {s.Bind, s.Bind}));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(R"({ "layers": [ { "name": "base", "entry": "Idle", "states": [ { "name": "Idle", "clip": "base" } ] } ] })", &err));
+    AnimCharacter ch;
+    CHECK(ch.Init(s, def, clips, nullptr));
+    AnimFrameInput in;
+    in.FootIK = false;
+    in.Helpers = false;
+    ch.Update(in);
+    const std::vector<glm::mat4> bind = ch.Globals();
+    const glm::vec3 pivot(bind[(size_t)s1][3]);
+    auto pos = [&](int b) { return glm::vec3(ch.Globals()[(size_t)b][3]); };
+    // The rig's shoulders: the body's turned about spine_01 (leaned 8 degrees forward and twisted 10 to the left).
+    auto rigArms = [&](float leanDeg, float twistDeg) {
+        const glm::quat q = glm::angleAxis(glm::radians(twistDeg), glm::vec3(0, 1, 0)) * glm::angleAxis(glm::radians(leanDeg), glm::vec3(1, 0, 0));
+        TakenArms arms;
+        for (int side = 0; side < 2; ++side) {
+            TakenArm& a = arms.Side[side];
+            a.Valid = true;
+            a.Clavicle = clav[side];
+            a.Upper = upper[side];
+            a.Lower = lower[side];
+            a.Hand = hand[side];
+            a.ShoulderPos = pivot + q * (glm::vec3(bind[(size_t)upper[side]][3]) - pivot);
+            a.ElbowPos = a.ShoulderPos + q * glm::vec3(0, -0.2f, 0.18f);
+            a.HandPos = a.ShoulderPos + q * glm::vec3(0, -0.1f, 0.4f);
+        }
+        return arms;
+    };
+    auto shoulderErr = [&](const TakenArms& arms) { // mm, both shoulders from the rig's
+        return 1000.0f * std::max(glm::length(pos(upper[0]) - arms.Side[0].ShoulderPos), glm::length(pos(upper[1]) - arms.Side[1].ShoulderPos));
+    };
+    TakenArms arms = rigArms(8.0f, 10.0f);
+    in.Arms = &arms;
+    ch.Update(in); // off (0 degrees): the chest stays
+    const float offErr = shoulderErr(arms);
+    CHECK(glm::length(pos(s3) - glm::vec3(bind[(size_t)s3][3])) < 1e-4f);
+    arms.FollowShoulderDegrees = 30.0f;
+    ch.Update(in);
+    const float onErr = shoulderErr(arms);
+    std::printf("[UnitTest]   chest follows: shoulders %.1f mm off the rig's when off, %.1f mm when on\n", offErr, onErr);
+    CHECK(offErr > 30.0f && onErr < 0.1f * offErr);
+    CHECK(ch.TakenHandError(0) < 1e-3f && ch.TakenHandError(1) < 1e-3f);
+    // Capped: a 50 degree twist turns the chest by at most 30.
+    arms = rigArms(0.0f, 50.0f);
+    arms.FollowShoulderDegrees = 30.0f;
+    ch.Update(in);
+    const glm::vec3 b0 = glm::vec3(bind[(size_t)upper[1]][3]) - glm::vec3(bind[(size_t)upper[0]][3]), b1 = pos(upper[1]) - pos(upper[0]);
+    const float turned = glm::degrees(std::acos(std::clamp(glm::dot(glm::normalize(glm::vec3(b0.x, 0, b0.z)), glm::normalize(glm::vec3(b1.x, 0, b1.z))), -1.0f, 1.0f)));
+    std::printf("[UnitTest]   chest follows: a 50 degree twist turned the shoulders %.1f degrees (cap 30)\n", turned);
+    CHECK(turned < 30.5f && turned > 20.0f);
+}
+
 void TestGripWeight() {
     CHECK(Near(ThirdPersonWeapon::GripWeight(0.0f), 1.0f) && Near(ThirdPersonWeapon::GripWeight(0.03f), 1.0f));
     CHECK(Near(ThirdPersonWeapon::GripWeight(0.10f), 0.0f) && Near(ThirdPersonWeapon::GripWeight(0.5f), 0.0f));
@@ -686,6 +757,7 @@ void RegisterRifleTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Rifle: aim correction turns the spine so the carried bore meets the target (capped, held)", TestAimCorrection);
     tests.emplace_back("Rifle: left-hand grip weight and curve", TestGripWeight);
     tests.emplace_back("One body: taken arms land from the body's shoulders, bend as the rig's, reach; head look", TestOneBody);
+    tests.emplace_back("One body: the chest turns toward the rig's shoulders (lean and twist, capped) before the arms reach", TestChestFollowsShoulders);
     tests.emplace_back("Rifle: graph picks unarmed / relaxed / aim sets, action, aim and recoil states", TestRifleGraphStates);
     tests.emplace_back("Rifle: third-person reload events measured = data, warped onto the timelines; grip curve", TestRifleReloadEvents);
     tests.emplace_back("Rifle: draw grab / holster release measured = data, inside the action", TestRifleDrawHolsterSwap);

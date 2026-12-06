@@ -42,6 +42,7 @@ struct TakenArms {
     float Weight = 1.0f;
     float MaxClavicleDegrees = 25.0f;
     float MaxLeanDegrees = 15.0f;
+    float FollowShoulderDegrees = 0.0f; // the chest turned toward the other rig's shoulders first, up to this (0: off)
     float ReachFraction = 0.97f;    // of the arm's length: reached for past this (an arm short of straight)
 };
 

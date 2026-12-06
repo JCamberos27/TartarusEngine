@@ -127,6 +127,13 @@ public:
     // the camera puts it so its shoulders hang where the body's chest carries them (PlayerBody::FirstPersonChestAnchor).
     // Set before PresentPose. AnchorApplied: the world move the last placement made (faded by the sights).
     glm::vec3 ChestAnchor{0.0f};
+    // One body: see HeldUp (degrees; lag 0: off).
+    float HoldPitchUpKnee = 60.0f;
+    float HoldPitchUpLag = 12.0f;
+    // One body: the hip hold hangs from the camera plus the way on to the body's eyes, followed by a critically damped
+    // spring of this frequency (1/s; 0: the eyes at once). The camera is pulled in off the eyes when the way there meets
+    // something (a post, a tree); followed at once, a two-frame pull jumped the gun 15-20 cm on screen.
+    float EyeLeadFrequency = 12.0f;
     const glm::vec3& AnchorApplied() const { return m_AnchorApplied; }
     // The rig as posed and placed by the last PresentPose: its arms model (model-space node globals) and its world
     // transform; RigLive while it shows (first person, the gun out or an action playing).
@@ -186,7 +193,13 @@ private:
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
     void PoseMovement(); // m_MovePose from m_Move (after its Step)
-    glm::mat4 RigWorld(const glm::mat4& camera, float aimWeight) const;
+    // hipFrom: where the hip hold hangs (the camera, or with one body the body's eyes: where the camera is unless a tree
+    // keeps it back or the view is mid-swap); the sights are always the camera's.
+    glm::mat4 RigWorld(const glm::mat4& camera, float aimWeight, const glm::mat4& hipFrom) const;
+    // One body, looking up: the eye frame the hip hold hangs from, pitched up only to HoldPitchUpKnee in full and then
+    // easing toward HoldPitchUpLag degrees less than the view (a head tilting back on the neck while the arms stay with the
+    // chest: locked to the view all the way, the rig's shoulders swing up in front of the face, out of the body's reach).
+    glm::mat4 HeldUp(const glm::mat4& eye) const;
     void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
     void FireShots(int count, const Frame& f);
     glm::mat4 ShotMuzzle() const; // the third-person body's muzzle when there is one, else this gun's
@@ -240,6 +253,8 @@ private:
     std::vector<LocalTRS> m_BaseShownArms, m_BaseShownWeapon, m_BaseFromArms, m_BaseFromWeapon;
     float m_Aim = 0.0f;   // 0 hip .. 1 sights
     float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
+    glm::vec3 m_EyeLead{0.0f}, m_EyeLeadVel{0.0f}; // the camera to the hip hold's eye (world), see EyeLeadFrequency
+    bool m_HaveEyeLead = false;
     bool m_Holding = false;
     bool m_ScriptFire = false;
     std::string m_HoldAction;

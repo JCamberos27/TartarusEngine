@@ -281,6 +281,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_IdleTime = 0.0f;
     m_Aim = 0.0f;
     m_Kick = 0.0f;
+    m_HaveEyeLead = false;
     m_Shots.clear();
     m_BaseAction.clear();
     m_BaseFade = 1.0f;
@@ -439,7 +440,21 @@ void FirstPersonWeapon::PoseMovement() {
     }
 }
 
-glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) const {
+glm::mat4 FirstPersonWeapon::HeldUp(const glm::mat4& eye) const {
+    const glm::vec3 fwd = -glm::normalize(glm::vec3(eye[2]));
+    const float pitch = glm::degrees(std::asin(std::clamp(fwd.y, -1.0f, 1.0f)));
+    const float knee = std::max(HoldPitchUpKnee, 0.0f);
+    if (!(HoldPitchUpLag > 0.0f) || pitch <= knee) return eye;
+    const float held = knee + HoldPitchUpLag * std::tanh((pitch - knee) / HoldPitchUpLag);
+    // Turned back down about the eye, round the view's right.
+    const glm::vec3 right = glm::normalize(glm::vec3(eye[0]));
+    const glm::mat4 r = glm::rotate(glm::mat4(1.0f), glm::radians(held - pitch), right);
+    glm::mat4 out = r * glm::mat4(glm::mat3(eye));
+    out[3] = eye[3];
+    return out;
+}
+
+glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight, const glm::mat4& hipFrom) const {
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
     glm::mat4 kick(1.0f);
     if (m_Kick != 0.0f) kick = glm::rotate(glm::mat4(1.0f), glm::radians(m_Kick), glm::vec3(1.0f, 0.0f, 0.0f));
@@ -449,10 +464,10 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) 
     glm::mat4 posed(1.0f);
     if (m_Arms && m_Arms->NodeModelTransform(m_AnchorNode, posed)) anchor = glm::vec3(posed[3]);
     anchor += m_EyeFromAnchor;
-    glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    glm::mat4 hip = hipFrom * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
     // The authored camera: it rides the posed anchor bone (its turn too), so the game camera sees the rig exactly as the
     // clips' camera did.
-    if (v.HasCamera) hip = camera * kick * glm::inverse(posed * v.Camera.Matrix());
+    if (v.HasCamera) hip = hipFrom * kick * glm::inverse(posed * v.Camera.Matrix());
     // One body: the hip hold hangs from the body's chest (ChestAnchor, in the view's yaw frame), turning with the view;
     // the sights below stay the camera's, so the anchor fades out as they come up.
     glm::vec3 chest(0.0f);
@@ -687,7 +702,27 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     }
     PoseRig(action, time, aim, m_Holding ? 0.0f : dt);
     const bool holstered = m_Controller.Holstered() && action.empty();
-    PlaceEntities(world, RigWorld(f.FirstPersonView ? f.CameraWorld : f.EyeWorld, aim), f.FirstPersonView && !holstered);
+    // One body: the hip hold hangs from the body's eyes, so the arms stay in its hands when the camera can't be there;
+    // reached from the camera by a spring, so a camera pulled in for a frame or two doesn't jump the gun on screen.
+    const glm::mat4& view = f.FirstPersonView ? f.CameraWorld : f.EyeWorld;
+    glm::mat4 hipFrom = view;
+    if (BodyWearsArms) {
+        hipFrom = HeldUp(f.EyeWorld);
+        const glm::vec3 cam(view[3]), lead = glm::vec3(f.EyeWorld[3]) - cam;
+        if (!m_HaveEyeLead || EyeLeadFrequency <= 0.0f) {
+            m_EyeLead = lead;
+            m_EyeLeadVel = glm::vec3(0.0f);
+            m_HaveEyeLead = true;
+        } else if (dt > 0.0f) {
+            // Critically damped, exact for the step: x(t) = (x0 + (v0 + w x0) t) e^-wt toward the target.
+            const float w = EyeLeadFrequency, e = std::exp(-w * dt);
+            const glm::vec3 x0 = m_EyeLead - lead, j = m_EyeLeadVel + w * x0;
+            m_EyeLead = lead + (x0 + j * dt) * e;
+            m_EyeLeadVel = (m_EyeLeadVel - w * j * dt) * e;
+        }
+        hipFrom[3] = glm::vec4(cam + m_EyeLead, 1.0f);
+    }
+    PlaceEntities(world, RigWorld(view, aim, hipFrom), f.FirstPersonView && !holstered);
 }
 
 void FirstPersonWeapon::PresentShots(const Frame& f) {
