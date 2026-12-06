@@ -451,7 +451,52 @@ void TestShellCasings() {
     CHECK(ShellCasings::InView(eye, front, right, up, 60.0f, 1.78f, glm::vec3(0.0f, 2.9f, -5.0f), 0.05f));
 }
 
+// Sway and breathing: both guns' .sway files load (the old blocks); the breath is the old curve (0.12 degrees of pitch at
+// a quarter breath); a turn moves the gun and it settles back once the turn stops; the sights up make all of it smaller;
+// sprinting winds the breath and it recovers; a bad file is refused.
+void TestSwayAndBreath() {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"}) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(file, why));
+        CHECK(gun.HasSway());
+        WeaponSwayAsset a;
+        CHECK(WeaponSwayAsset::LoadFile(ProjectPaths::Resolve(gun.Definition().Feel.Sway), a, &why));
+        CHECK(a.SwayEnabled && a.Breath.Enabled && Near(a.Breath.Period, 4.0f) && Near(a.Breath.AdsScale, 0.35f));
+        CHECK(Near(a.Breath.Pitch.Evaluate(0.25f), 0.12f) && Near(a.Breath.PositionY.Evaluate(0.25f), 0.0006f));
+
+        WeaponSwayAsset still = a;
+        still.Breath.Enabled = false; // the sway alone
+        WeaponSway hip, ads;
+        float peakHip = 0.0f, peakAds = 0.0f;
+        for (int i = 0; i < 15; ++i) { // 45 degrees right in a quarter second
+            hip.Update(still, glm::vec2(0.0f), glm::vec2(0.0f, 3.0f), 0.0f, false, 1.0f / 60.0f);
+            ads.Update(still, glm::vec2(0.0f), glm::vec2(0.0f, 3.0f), 1.0f, false, 1.0f / 60.0f);
+            peakHip = std::max(peakHip, glm::degrees(glm::angle(hip.Rotation())));
+            peakAds = std::max(peakAds, glm::degrees(glm::angle(ads.Rotation())));
+        }
+        CHECK(peakHip > 0.3f && peakHip < 5.0f);
+        CHECK(peakAds < peakHip * 0.7f);
+        for (int i = 0; i < 180; ++i) hip.Update(still, glm::vec2(0.0f), glm::vec2(0.0f), 0.0f, false, 1.0f / 60.0f);
+        CHECK(glm::degrees(glm::angle(hip.Rotation())) < 0.05f && glm::length(hip.Position()) < 0.0002f); // settled
+
+        WeaponSway breath;
+        float peak = 0.0f;
+        for (int i = 0; i < 240; ++i) breath.Update(a, glm::vec2(0.0f), glm::vec2(0.0f), 0.0f, false, 1.0f / 60.0f), peak = std::max(peak, glm::length(breath.Position()));
+        CHECK(peak > 0.0002f && peak < 0.003f); // under 3 mm: small
+        for (int i = 0; i < 240; ++i) breath.Update(a, glm::vec2(0.0f, 1.0f), glm::vec2(0.0f), 0.0f, true, 1.0f / 60.0f);
+        CHECK(breath.Exertion() > 0.99f);
+        for (int i = 0; i < 300; ++i) breath.Update(a, glm::vec2(0.0f), glm::vec2(0.0f), 0.0f, false, 1.0f / 60.0f);
+        CHECK(breath.Exertion() < 0.01f);
+    }
+    WeaponSwayAsset bad;
+    std::string why;
+    CHECK(!WeaponSwayAsset::FromJsonString("{\"version\": 1, \"breath\": {\"period\": 0}}", bad, &why) && why.find("period") != std::string::npos);
+    CHECK(!WeaponSwayAsset::FromJsonString("{\"version\": 2}", bad, &why));
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: sway and breathing (files, the breath curve, turn and settle, sights calmer, winded)", TestSwayAndBreath);
     tests.emplace_back("Gun feel: casings (eject blocks, lifetime rules, the view test)", TestShellCasings);
     tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);
     tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);

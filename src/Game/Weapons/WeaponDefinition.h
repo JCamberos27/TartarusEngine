@@ -140,6 +140,7 @@ struct WeaponFeel {
     std::string Recoil;      // a .recoil file: the gun-model kick and the camera climb (WeaponRecoil.h)
     std::string CameraShake; // a .camerashake file: the per-shot camera shake
     std::string MuzzleFx;    // a .muzzlefx file: the flash, smoke and light per shot (MuzzleFx.h)
+    std::string Sway;        // a .sway file: the gun's sway (look, movement) and breathing (WeaponSway.h)
 };
 
 // Spent cases: what comes out of the port and how (the old .fpsanim's eject block). Origin and Direction are in the

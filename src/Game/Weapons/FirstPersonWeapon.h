@@ -26,6 +26,7 @@
 #include "WeaponCameraShake.h"
 #include "MuzzleFx.h"
 #include "WeaponRecoil.h"
+#include "WeaponSway.h"
 #include "ShellCasings.h"
 #include "WeaponTimeWarp.h"
 
@@ -100,6 +101,8 @@ public:
         glm::mat4 EyeWorld{1.0f};          // the eye with the camera's turn (where the rig hangs in third person)
         float Range = 0.0f;                // 0 = the weapon's own range
         glm::vec2 LookDelta{0.0f};         // the player's own look this frame (degrees: pitch, yaw; Player::LookDelta)
+        glm::vec2 MoveInput{0.0f};         // the player's movement in the view's frame (right, forward; walk pace = 1, up to 1)
+        bool Sprinting = false;            // at a sprint's pace (winds the breathing)
     };
 
     // Reads the weapon file (project-relative). False (and `error`) when it is missing or invalid.
@@ -182,6 +185,9 @@ public:
     // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
     glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
     bool HasRecoil() const { return m_HasRecoil; }
+    // The gun's sway and breathing (feel.sway): its offset in the camera's frame this frame.
+    bool HasSway() const { return m_HasSway; }
+    const WeaponSway& Sway() const { return m_Sway; }
     // The per-shot camera shake this frame (feel.cameraShake), for the render camera only; third person takes
     // ThirdPersonShakeScale of it.
     const CameraEffectPose& Shake() const { return m_ShakePose; }
@@ -216,6 +222,7 @@ public:
     std::vector<CasingSpawn> TakeEjections() { std::vector<CasingSpawn> c; c.swap(m_Ejections); return c; }
     // Seeds the pellets' spread and the cases' throw (tests and captures repeat exactly).
     void SeedShots(unsigned seed) { m_ShotRng.seed(seed); m_EjectRng.seed(seed ^ 0xca5eu); }
+    bool SwayOn = true;          // the sway and breathing on the gun (captures: A/B)
     bool DebugEjections = false; // captures: each case thrown is printed (port, throw and bore in the camera frame)
     bool ShowShotLines = false; // the debug lines (muzzle -> impact): off, F9 in Play toggles them
     // Line segments (x0 y0 z0 r g b  x1 y1 z1 r g b per segment, DebugLineRenderer's layout) for the recent shots.
@@ -325,6 +332,9 @@ private:
     std::mt19937 m_EjectRng{0xca5e};
     float m_SemiRelease = -1.0f;
     glm::vec2 m_ViewKick{0.0f};
+    WeaponSwayAsset m_SwayData;
+    bool m_HasSway = false;
+    WeaponSway m_Sway;
     CameraShakeAsset m_ShakeData;
     bool m_HasShake = false;
     CameraShakeState m_Shake;

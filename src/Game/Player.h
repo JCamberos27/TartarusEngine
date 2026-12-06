@@ -93,6 +93,7 @@ public:
     bool ScriptCrouch = false;
     bool ScriptJump = false;
     bool ScriptAim = false;          // Aim held
+    glm::vec2 ScriptLook{0.0f};      // a turn this frame as the mouse would make it (degrees: pitch, yaw; consumed)
     bool ScriptToggleView = false;   // a V press, this frame
     bool ScriptSwapShoulder = false; // an X press, this frame
     bool ScriptWalk = false;         // Walk held

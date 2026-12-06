@@ -500,6 +500,31 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, f >= 100 && f < 140);
     }, {{22, "casing_hip_out"}, {24, "casing_hip_flight"}, {28, "casing_hip_fall"}, {74, "casing_hip2_out"},
         {124, "casing_ads_out"}, {200, "casing_on_ground"}, {244, "casing_tp_out"}, {270, "casing_tp_ground"}});
+    // Sway and breathing: standing still (the breath), a quick turn right then left (the look sway lags it), a strafe
+    // right (the movement sway), the sights up still (calmer), a sprint and stop (winded). Logs the gun's offset.
+    seg("sway", 600, [=](Player& p, PlayerBody*, int f) {
+        const float yaw = m_Heading + 90.0f;
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = p.FacingYaw = yaw;
+            p.Cam.Pitch = 0.0f;
+            full();
+        }
+        if (f >= 240 && f < 255) p.ScriptLook = glm::vec2(0.0f, 3.0f);  // 45 degrees right in a quarter second
+        if (f >= 300 && f < 315) p.ScriptLook = glm::vec2(0.0f, -3.0f); // and back
+        if (m_Weapon && (f % 10 == 0 || (f >= 238 && f < 270) || (f >= 298 && f < 330))) {
+            const WeaponSway& s = m_Weapon->Sway();
+            const glm::vec3 e = glm::degrees(glm::eulerAngles(s.Rotation()));
+            std::cout << "[RifleShots] sway f" << f << " pos_mm " << s.Position().x * 1000.0f << " " << s.Position().y * 1000.0f << " "
+                      << s.Position().z * 1000.0f << " rot_deg " << e.x << " " << e.y << " " << e.z << " breath " << s.BreathPhase()
+                      << " winded " << s.Exertion() << " aim " << m_Weapon->AimWeight() << std::endl;
+        }
+        const glm::vec2 strafe(1.0f, 0.0f);
+        Move(p, f >= 340 && f < 400 ? strafe : (f >= 470 && f < 540 ? fwd : none), false, f >= 470 && f < 540, false, f >= 400 && f < 460);
+    }, {{120, "sway_breath_in"}, {170, "sway_breath_out"}, {250, "sway_turn_right"}, {310, "sway_turn_left"}, {380, "sway_strafe"},
+        {450, "sway_ads"}, {560, "sway_winded"}});
     // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
     seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {

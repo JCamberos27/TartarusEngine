@@ -126,6 +126,12 @@ bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) 
         else if (RecoilAnimData::FromJson(j["recoil"], m_RecoilData, &why)) m_HasRecoil = true;
         if (!m_HasRecoil) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no recoil, " + m_Def.Feel.Recoil + ": " + why);
     }
+    m_HasSway = false;
+    if (!m_Def.Feel.Sway.empty()) {
+        std::string why;
+        m_HasSway = WeaponSwayAsset::LoadFile(ProjectPaths::Resolve(m_Def.Feel.Sway), m_SwayData, &why);
+        if (!m_HasSway) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no sway, " + why);
+    }
     m_HasShake = false;
     if (!m_Def.Feel.CameraShake.empty()) {
         std::string why;
@@ -556,11 +562,20 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight, 
 }
 
 glm::mat4 FirstPersonWeapon::RecoilKick(const glm::mat4& rigInCamera) const {
-    if (!m_HasRecoil) return glm::mat4(1.0f);
+    if (!m_HasRecoil && !m_HasSway) return glm::mat4(1.0f);
     // The solver's axes are Unity's (+Z forward): reflected into the camera's (-Z forward). It turns about the gun (the
-    // pivot offsets are already in its position), so the kick is round the hand's gun bone as it sits in the view.
-    const glm::vec3 loc = m_Recoil.OutLoc * glm::vec3(1.0f, 1.0f, -1.0f);
-    const glm::quat rot(m_Recoil.OutRot.w, -m_Recoil.OutRot.x, -m_Recoil.OutRot.y, m_Recoil.OutRot.z);
+    // pivot offsets are already in its position), so the kick is round the hand's gun bone as it sits in the view. The
+    // sway and breathing go on the same way, under the kick.
+    glm::vec3 loc(0.0f);
+    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+    if (m_HasRecoil) {
+        loc = m_Recoil.OutLoc * glm::vec3(1.0f, 1.0f, -1.0f);
+        rot = glm::quat(m_Recoil.OutRot.w, -m_Recoil.OutRot.x, -m_Recoil.OutRot.y, m_Recoil.OutRot.z);
+    }
+    if (m_HasSway && SwayOn) {
+        loc += m_Sway.Position();
+        rot = rot * m_Sway.Rotation();
+    }
     glm::mat4 socket(1.0f);
     if (m_Arms) m_Arms->NodeModelTransform(m_SocketNode, socket);
     const glm::vec3 gun(rigInCamera * socket[3]);
@@ -807,6 +822,8 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
         m_Recoil.Update(m_RecoilData, aiming, std::min(dt, 0.1f), m_Rng); // a hitch must not fling the springs
         m_ViewKick += glm::vec2(m_Recoil.RecoilDelta.y, m_Recoil.RecoilDelta.x);
     }
+    // The sway and breathing: the look and the movement keys, calmer with the sights up (a hitch must not fling the springs).
+    if (m_HasSway) m_Sway.Update(m_SwayData, f.MoveInput, f.LookDelta, m_Aim, f.Sprinting, std::min(dt, 0.1f));
     // The camera shake: one per round, summed while they last.
     if (m_HasShake) {
         for (int i = 0; i < m_Controller.ShotsThisStep(); ++i)

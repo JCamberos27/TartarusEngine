@@ -54,6 +54,13 @@ void Player::Update(float dt, bool readInput) {
         Cam.Yaw += mouseYaw + s_PerfTurn * dt;
         LookDelta = glm::vec2(Cam.Pitch - before, mouseYaw);
     }
+    if (ScriptLook != glm::vec2(0.0f)) {
+        const float before = Cam.Pitch;
+        Cam.Pitch = std::clamp(Cam.Pitch + ScriptLook.x, -89.0f, 89.0f);
+        Cam.Yaw += ScriptLook.y;
+        LookDelta += glm::vec2(Cam.Pitch - before, ScriptLook.y);
+        ScriptLook = glm::vec2(0.0f);
+    }
     if (ViewKick != glm::vec2(0.0f)) {
         Cam.Pitch = std::clamp(Cam.Pitch + ViewKick.x, -89.0f, 89.0f);
         Cam.Yaw += ViewKick.y;

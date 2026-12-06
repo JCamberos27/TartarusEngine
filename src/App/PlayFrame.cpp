@@ -264,6 +264,18 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
     f.LookDelta = player.LookDelta;
+    {
+        // The movement in the view's frame, a walk's pace = 1 (the sway leans into it); a sprint's pace winds the breath.
+        glm::vec3 fwd = player.Cam.Front();
+        fwd.y = 0.0f;
+        fwd = glm::length(fwd) > 1e-4f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, -1.0f);
+        const glm::vec3 right = glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::vec2 move(glm::dot(player.Velocity, right), glm::dot(player.Velocity, fwd));
+        move /= std::max(player.MoveSpeed, 0.1f);
+        if (glm::length(move) > 1.0f) move = glm::normalize(move);
+        f.MoveInput = player.Grounded ? move : glm::vec2(0.0f);
+        f.Sprinting = player.Grounded && glm::length(glm::vec2(player.Velocity.x, player.Velocity.z)) > player.SprintSpeed * 0.9f;
+    }
     gun.Step(*in.world, f);
     player.ViewKick += gun.TakeViewKick(); // the recoil's climb, on the view at the next update
     return gun.Spawned();
