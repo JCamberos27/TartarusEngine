@@ -306,12 +306,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
 
-    // First person: the upper belly up off the camera (the first-person arms and gun are the upper body there), kept
-    // in the shadows. Collapsed onto spine_03's joint, so the skin closes over the cut: cut away per pixel, looking
-    // down showed the inside of the body.
+    // First person: the waist up off the camera (the first-person arms and gun are the upper body there), kept in the
+    // shadows: the hips and legs stay. Collapsed onto spine_01's joint, so the skin closes over the cut (cut away per
+    // pixel, looking down showed the inside of the body); cut higher, the closed belly read as a shapeless lump.
     const bool hide = player.HideThirdPersonHeadFromCamera();
     if (hide != m_HidingUpper) {
-        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"spine_03"} : std::vector<std::string>{}, true, true);
+        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"spine_01"} : std::vector<std::string>{}, true, true);
         m_HidingUpper = hide;
     }
 
