@@ -1,5 +1,6 @@
 #include "PlayFrame.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <GLFW/glfw3.h>
@@ -34,6 +35,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     PlayState& play = *in.play;
     const bool playUsesPlayer = play.UsesPlayer;
     const entt::entity playControllerEntity = play.ControllerEntity;
+    if (player.SpectateSwapped) { // a test filmed the last frame from outside: the look's own camera back
+        player.Cam = player.SpectateSaved;
+        player.SpectateSwapped = false;
+    }
 
     // Doors, drawers and lids (Openable) and light switches / lamps (LightSwitch): Interact works whichever of them is
     // nearest under the crosshair; the openables all move.
@@ -67,10 +72,14 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
         player.Update(gameDt, gameHasInput);
-        // The weapon's gameplay, then the body (its gun posed from that step), then the first-person rig and the shots
-        // (from the body's muzzle as placed this frame).
+        // The weapon's gameplay and the first-person rig's pose, then the body (its gun posed from that step; in first
+        // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
         FirstPersonWeapon::Frame wf;
         const bool weapon = StepWeapon(in, wf);
+        if (weapon) {
+            Weapon().BodyWearsArms = in.body && in.body->Active() && in.body->Armed(m_Loadout.Active()) && in.body->WearsFirstPersonArms;
+            Weapon().PresentPose(world, wf);
+        }
         if (in.body) {
             PROFILE_SCOPE("Player Body");
             // The body's guns: the one in hand follows the loadout (a switch swaps them once the old one is away), each
@@ -94,11 +103,12 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             bw.Controller = &Weapon().Controller();
             bw.AimPoint = Weapon().AimPoint();
             bw.AimFrom = Weapon().AimFrom();
+            if (weapon && Weapon().BodyWearsArms && Weapon().RigLive()) bw.FirstPersonArms = &Weapon();
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
         }
         if (weapon) {
-            Weapon().Present(world, wf);
+            Weapon().PresentShots(wf);
             if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(); // the sights' zoom (the rig sets Fov every Update)
         }
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
@@ -107,6 +117,21 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
+    }
+    if (player.Spectate) {
+        const float yaw = glm::radians(player.FacingYaw);
+        const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), up(0.0f, 1.0f, 0.0f);
+        const glm::vec3 side = glm::normalize(glm::cross(forward, up));
+        const glm::vec3 eye = player.Cam.Position, look = eye - 0.3f * up;
+        player.SpectateSaved = player.Cam;
+        player.SpectateSwapped = true;
+        player.Cam.Position = eye + player.SpectateOffset.x * side + player.SpectateOffset.y * up + player.SpectateOffset.z * forward;
+        const glm::vec3 d = look - player.Cam.Position;
+        if (glm::length(d) > 1e-3f) {
+            player.Cam.Yaw = glm::degrees(std::atan2(d.z, d.x));
+            player.Cam.Pitch = glm::degrees(std::asin(std::clamp(d.y / glm::length(d), -1.0f, 1.0f)));
+        }
+        player.Cam.Fov = 50.0f;
     }
 }
 

@@ -1,9 +1,11 @@
 #pragma once
 // The player's camera rig: one boom hung off one pivot, for first and third person alike.
 //
-// Pivot: the capsule's feet + the stance's spring-eased eye height (Player::Update's Pivot). Never a head bone, so no
-// walk bob or animation reaches the camera. First person is the boom at length 0: the camera sits on the pivot with the
-// controller's own FOV, exactly the first-person view the player always had.
+// Pivot: the capsule's feet + the stance's spring-eased eye height (Player::Update's Pivot). First person is the boom at
+// length 0 with the controller's own FOV, the camera at the body's eyes: the pivot moved by HeadEye (the body's eyes
+// from the pivot, PlayerBody, smoothed there), so the view is the body's own and never sees it from outside. HeadEye
+// fades out along the dolly; third person hangs off the pivot alone (no walk bob reaches the boom). The way from the
+// pivot to the eyes is swept like the boom, so leaning into a wall never puts the camera in it.
 //
 // Third person is a tight over-the-shoulder view (Resident Evil 4 Remake style): out to the side and a touch up from the
 // pivot (the shoulder point), then back along the view. Aim (held) pulls in tighter and closer, near first person, with a
@@ -61,6 +63,7 @@ public:
 
 struct PlayerCameraFrame {
     glm::vec3 Pivot{0.0f};
+    glm::vec3 HeadEye{0.0f}; // the body's eyes from the pivot (world); zero without a body
     float Yaw = -90.0f;   // the view (the player's mouse look), degrees, Camera's convention
     float Pitch = 0.0f;
     float BaseFov = 60.0f; // the first-person vertical FOV

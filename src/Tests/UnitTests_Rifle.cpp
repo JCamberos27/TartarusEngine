@@ -289,6 +289,94 @@ void TestAimCorrection() {
     CHECK(ch.AimCorrectionDegrees() == 0.0f && boreError(ahead) < 0.01f);
 }
 
+// ---- synthetic: one body (first person) --------------------------------------------------------------------------------
+
+// root -> spine_01 -> spine_02 -> clavicle_r -> upperarm_r -> lowerarm_r -> hand_r; spine_02 -> neck_01 -> head. Faces +z.
+Skeleton OneBodyRig() {
+    Skeleton s;
+    const int root = s.AddBone("root", -1, At(glm::vec3(0.0f)));
+    const int s1 = s.AddBone("spine_01", root, At(glm::vec3(0, 1.0f, 0)));
+    const int s2 = s.AddBone("spine_02", s1, At(glm::vec3(0, 0.4f, 0)));
+    const int cl = s.AddBone("clavicle_r", s2, At(glm::vec3(-0.03f, 0.05f, 0)));
+    const int ua = s.AddBone("upperarm_r", cl, At(glm::vec3(-0.15f, 0, 0)));
+    const int la = s.AddBone("lowerarm_r", ua, At(glm::vec3(-0.28f, 0, 0)));
+    s.AddBone("hand_r", la, At(glm::vec3(-0.27f, 0, 0)));
+    const int n1 = s.AddBone("neck_01", s2, At(glm::vec3(0, 0.1f, 0)));
+    s.AddBone("head", n1, At(glm::vec3(0, 0.12f, 0)));
+    return s;
+}
+
+void TestOneBody() {
+    const Skeleton s = OneBodyRig();
+    MapClipProvider clips;
+    clips.Add("base", Keyed(1.0f, true, {s.Bind, s.Bind}));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(R"({ "layers": [ { "name": "base", "entry": "Idle", "states": [ { "name": "Idle", "clip": "base" } ] } ] })", &err));
+    AnimCharacter ch;
+    CHECK(ch.Init(s, def, clips, nullptr));
+    AnimFrameInput in;
+    in.FootIK = false;
+    in.Helpers = false;
+    ch.Update(in);
+    const std::vector<glm::mat4> bind = ch.Globals();
+    const glm::vec3 shoulder(bind[4][3]);
+    const float reach = 0.28f + 0.27f;
+    TakenArms arms;
+    TakenArm& a = arms.Side[1];
+    a.Valid = true;
+    a.Clavicle = 3;
+    a.Upper = 4;
+    a.Lower = 5;
+    a.Hand = 6;
+    a.Nodes = {4, 5, 6};
+    for (int n : a.Nodes) a.Rot.push_back(glm::quat_cast(glm::mat3(bind[(size_t)n])));
+    // The other rig's arm: its shoulder 0.1 m above this body's, its elbow bent down, its hand ahead.
+    a.ShoulderPos = shoulder + glm::vec3(0, 0.1f, 0);
+    a.ElbowPos = a.ShoulderPos + glm::vec3(-0.05f, -0.2f, 0.18f);
+    auto bendDot = [&]() { // this elbow's bend direction against the other rig's, each about its own shoulder->hand line
+        const glm::vec3 sh(ch.Globals()[4][3]), el(ch.Globals()[5][3]), ha(ch.Globals()[6][3]);
+        auto across = [](glm::vec3 v, glm::vec3 axis) { axis = glm::normalize(axis); return glm::normalize(v - axis * glm::dot(v, axis)); };
+        const glm::vec3 ours = glm::normalize(ha - sh), theirs = glm::normalize(a.HandPos - a.ShoulderPos);
+        return glm::dot(across(el - sh, ours), IK::RotationBetween(theirs, ours) * across(a.ElbowPos - a.ShoulderPos, theirs));
+    };
+    // In reach: the hand lands on the other rig's (from this body's own shoulder) and the elbow bends its way.
+    a.HandPos = shoulder + glm::normalize(glm::vec3(-0.1f, -0.15f, 1.0f)) * (reach * 0.8f);
+    in.Arms = &arms;
+    ch.Update(in);
+    const float inReach = glm::length(glm::vec3(ch.Globals()[6][3]) - a.HandPos);
+    CHECK(inReach < 1e-3f && Near(ch.TakenHandError(1), inReach, 1e-5f));
+    CHECK(bendDot() > 0.99f);
+    CHECK(glm::length(glm::vec3(ch.Globals()[4][3]) - shoulder) < 1e-4f); // no reach needed: the shoulder stays
+    CHECK(ch.TakenHandError(0) < 0.0f);                                   // the left arm wasn't taken
+    // Past reach: the clavicle pushes the shoulder out and the chest leans in; the hand still lands.
+    a.HandPos = shoulder + glm::normalize(glm::vec3(-0.1f, -0.15f, 1.0f)) * (reach + 0.12f);
+    ch.Update(in);
+    const float pastReach = ch.TakenHandError(1);
+    const glm::vec3 headBefore(ch.HeadBeforeArms()[3]);
+    std::printf("[UnitTest]   one body: hand %.2f mm off in reach, %.2f mm off 12 cm past reach (shoulder moved %.1f cm)\n",
+                inReach * 1000.0f, pastReach * 1000.0f, 100.0f * glm::length(glm::vec3(ch.Globals()[4][3]) - shoulder));
+    CHECK(pastReach < 0.01f);
+    CHECK(glm::length(glm::vec3(ch.Globals()[4][3]) - shoulder) > 0.03f);
+    // The eyes' head is the one from before the lean (the camera mustn't chase the rig it carries).
+    CHECK(glm::length(headBefore - glm::vec3(bind[8][3])) < 1e-4f && glm::length(glm::vec3(ch.Globals()[8][3]) - headBefore) > 1e-3f);
+    // Weight 0 and none: the clips' arms.
+    arms.Weight = 0.0f;
+    ch.Update(in);
+    CHECK(glm::length(glm::vec3(ch.Globals()[6][3]) - glm::vec3(bind[6][3])) < 1e-5f && ch.TakenHandError(1) < 0.0f);
+    // The head looks where it's told (the neck and head turn), capped.
+    in.Arms = nullptr;
+    in.HeadLook = true;
+    in.HeadLookDir = glm::normalize(glm::vec3(0.3f, -0.8f, 0.6f));
+    ch.Update(in);
+    auto face = [&]() { return glm::quat_cast(glm::mat3(ch.Globals()[8])) * glm::inverse(glm::quat_cast(glm::mat3(bind[8]))) * glm::vec3(0, 0, 1); };
+    CHECK(glm::dot(face(), in.HeadLookDir) > std::cos(glm::radians(0.1f)));
+    in.HeadLookDir = glm::vec3(0, 0, -1);
+    in.HeadLookMaxDegrees = 60.0f;
+    ch.Update(in);
+    CHECK(Near(glm::degrees(std::acos(std::clamp(glm::dot(face(), glm::vec3(0, 0, 1)), -1.0f, 1.0f))), 60.0f, 0.1f));
+}
+
 void TestGripWeight() {
     CHECK(Near(ThirdPersonWeapon::GripWeight(0.0f), 1.0f) && Near(ThirdPersonWeapon::GripWeight(0.03f), 1.0f));
     CHECK(Near(ThirdPersonWeapon::GripWeight(0.10f), 0.0f) && Near(ThirdPersonWeapon::GripWeight(0.5f), 0.0f));
@@ -597,6 +685,7 @@ void RegisterRifleTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Rifle: aim grid gaps blend their row's neighbours", TestAimGridFill);
     tests.emplace_back("Rifle: aim correction turns the spine so the carried bore meets the target (capped, held)", TestAimCorrection);
     tests.emplace_back("Rifle: left-hand grip weight and curve", TestGripWeight);
+    tests.emplace_back("One body: taken arms land from the body's shoulders, bend as the rig's, reach; head look", TestOneBody);
     tests.emplace_back("Rifle: graph picks unarmed / relaxed / aim sets, action, aim and recoil states", TestRifleGraphStates);
     tests.emplace_back("Rifle: third-person reload events measured = data, warped onto the timelines; grip curve", TestRifleReloadEvents);
     tests.emplace_back("Rifle: draw grab / holster release measured = data, inside the action", TestRifleDrawHolsterSwap);

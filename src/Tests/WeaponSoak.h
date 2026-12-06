@@ -39,6 +39,8 @@ public:
     std::function<void(int slot)> SelectWeapon; // keys 1 / 2 (unset: no switches)
 
 private:
+    float m_ArmHandWorst = 0.0f, m_ArmElbowWorst = 0.0f; // one body: the taken arms' worst miss (mm)
+    int m_ArmFrames = 0;
     unsigned Rand();
     float Rand01() { return float(Rand() % 10000) / 10000.0f; }
 

@@ -53,6 +53,8 @@ bool FileOnDisk(const std::string& rel) {
     return std::filesystem::is_regular_file(ProjectPaths::Resolve(rel), ec);
 }
 
+constexpr float kShoulderBelowEye = 0.22f; // m: the arms' pitch pivot looking down (the shoulders, under the eye)
+
 void SetShown(World& world, entt::entity e, bool shown) {
     if (!world.Registry.valid(e)) return;
     if (shown) world.Registry.remove<DeactivatedTag>(e);
@@ -246,6 +248,8 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_WeaponEntity = make(m_Weapon, "FP Weapon (runtime)");
     m_SceneLoads = world.SceneLoads;
     m_Visible = false;
+    m_ArmsShown = false;
+    m_RigLive = false;
     m_Spawned = true;
     m_Controller.Reset(m_Def, /*draw=*/true);
     m_IdleTime = 0.0f;
@@ -407,7 +411,11 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) 
     glm::mat4 posed(1.0f);
     if (m_Arms && m_Arms->NodeModelTransform(m_AnchorNode, posed)) anchor = glm::vec3(posed[3]);
     anchor += m_EyeFromAnchor;
-    const glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    // Looking down, the arms swing from the shoulders, not the eye: pitched about the eye the gun swept back into the
+    // chest of the body that wears these arms. Level and up the eye's (unchanged); the sights below keep the camera's.
+    if (const glm::vec3 up(camera[1]); camera[2][1] > 0.0f) // looking down: the camera's back axis points up
+        hip = glm::translate(glm::mat4(1.0f), kShoulderBelowEye * (glm::normalize(up) - glm::vec3(0.0f, 1.0f, 0.0f))) * hip;
     if (!(aimWeight > 0.0f) || v.Sight.Bone.empty()) return hip;
     const glm::mat4 ads = camera * kick * glm::translate(glm::mat4(1.0f), v.AimViewOffset) * glm::inverse(m_SightRef);
     const float s = Smooth01(aimWeight);
@@ -427,10 +435,15 @@ void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, b
     if (world.Registry.valid(m_ArmsEntity)) world.SetWorldPose(m_ArmsEntity, glm::vec3(rigWorld[3]), RotationOf(rigWorld));
     if (world.Registry.valid(m_WeaponEntity))
         world.SetWorldPose(m_WeaponEntity, glm::vec3(m_WeaponWorld[3]), RotationOf(m_WeaponWorld));
+    m_RigLive = visible;
     if (visible != m_Visible) {
-        SetShown(world, m_ArmsEntity, visible);
         SetShown(world, m_WeaponEntity, visible);
         m_Visible = visible;
+    }
+    const bool arms = visible && !BodyWearsArms;
+    if (arms != m_ArmsShown) {
+        SetShown(world, m_ArmsEntity, arms);
+        m_ArmsShown = arms;
     }
 }
 
@@ -540,9 +553,10 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     m_Stepped = true;
 }
 
-void FirstPersonWeapon::Present(World& world, const Frame& f) {
+void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     if (!m_Spawned || !m_Stepped) return;
     m_Stepped = false;
+    m_PosedThisFrame = true;
     const float dt = std::max(f.dt, 0.0f);
     const WeaponActionTimeline& tl = m_Controller.Timeline();
     std::string action = tl.Playing() ? tl.Action()->Id : std::string();
@@ -566,7 +580,11 @@ void FirstPersonWeapon::Present(World& world, const Frame& f) {
     PoseRig(action, time, aim, m_Holding ? 0.0f : dt);
     const bool holstered = m_Controller.Holstered() && action.empty();
     PlaceEntities(world, RigWorld(f.FirstPersonView ? f.CameraWorld : f.EyeWorld, aim), f.FirstPersonView && !holstered);
+}
 
+void FirstPersonWeapon::PresentShots(const Frame& f) {
+    if (!m_PosedThisFrame) return;
+    m_PosedThisFrame = false;
     // The muzzle against the aim point: a wall the barrel is up against takes the shot short of the crosshair.
     m_Blocked = false;
     if (!m_Controller.Holstered()) {

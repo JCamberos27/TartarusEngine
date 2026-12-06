@@ -4,6 +4,8 @@
 #include "Components.h"
 #include "Log.h"
 #include "Model.h"
+#include "Animation.h"
+#include "Game/Weapons/FirstPersonWeapon.h"
 #include "Core/Paths.h"
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
@@ -153,7 +155,14 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     m_HidingUpper = false;
     m_AirTime = 0.0f;
     m_Jumping = false;
-    m_SetBack = 0.0f;
+    m_HeadBone = m_Skel.Find("head");
+    if (m_HeadBone >= 0) { // the eyes in the head's frame, from where they are at bind (m_Scratch: the bind globals)
+        const glm::mat4& head = m_Scratch[(size_t)m_HeadBone];
+        m_EyeInHead = glm::vec3(AffineInverse(head) * glm::vec4(Anim::Position(head) + EyeFromHeadAtBind, 1.0f));
+    }
+    m_HaveEye = false;
+    m_EyeOffset = glm::vec3(0.0f);
+    m_ArmMap = ArmMap{};
     m_HaveCapsule = false;
     m_HaveLast = false;
     FootstepCount = 0;
@@ -186,10 +195,57 @@ void PlayerBody::Stop(Player& player) {
     player.HoldAim = false;
     player.HoldIdleFacing = false;
     player.BodyMotion = Player::ClipMotion{};
+    player.HeadEyeOffset = glm::vec3(0.0f);
+    m_ArmMap = ArmMap{};
     m_Active = false;
     m_Entity = entt::null;
     m_Character.reset();
     m_Body.reset();
+}
+
+void PlayerBody::MapArms(const Model& fp) {
+    m_ArmMap = ArmMap{};
+    m_ArmMap.Fp = &fp;
+    const int n = m_Skel.Count();
+    for (int s = 0; s < 2; ++s) {
+        const char* side = s ? "_r" : "_l";
+        const int upper = m_Skel.Find(std::string("upperarm") + side);
+        m_ArmMap.Upper[s] = upper;
+        m_ArmMap.Lower[s] = m_Skel.Find(std::string("lowerarm") + side);
+        m_ArmMap.Hand[s] = m_Skel.Find(std::string("hand") + side);
+        if (upper < 0) return;
+        if (const int clav = m_Skel.Find(std::string("clavicle") + side); clav >= 0 && m_Skel.Parents[(size_t)upper] == clav)
+            m_ArmMap.Clavicle[s] = clav; // the shoulder reaches forward from it
+        // The upper arm and everything under it (parents come first), where both rigs have the bone and both skin with it.
+        std::vector<char> in((size_t)n, 0);
+        for (int i = upper; i < n; ++i) {
+            const int p = m_Skel.Parents[(size_t)i];
+            if (i != upper && !(p >= 0 && in[(size_t)p])) continue;
+            in[(size_t)i] = 1;
+            const std::string& name = m_Skel.Names[(size_t)i];
+            ArmLink l;
+            l.BodyNode = i;
+            l.FpNode = fp.NodeIndex(name);
+            l.FpBone = fp.BoneId(name);
+            const int bodyBone = m_Body->BoneId(name);
+            if (l.FpNode < 0 || l.FpBone < 0 || bodyBone < 0) continue;
+            l.BodyBind = AffineInverse(m_Body->InverseBindMatrix(bodyBone));
+            m_ArmMap.Side[s].push_back(l);
+        }
+        bool chain[3] = {false, false, false};
+        for (const ArmLink& l : m_ArmMap.Side[s]) {
+            chain[0] |= l.BodyNode == m_ArmMap.Upper[s];
+            chain[1] |= l.BodyNode == m_ArmMap.Lower[s];
+            chain[2] |= l.BodyNode == m_ArmMap.Hand[s];
+        }
+        if (!(chain[0] && chain[1] && chain[2])) {
+            Log::Warn("[PlayerBody] the first-person arms don't share the body's arm bones: first person keeps its own arms");
+            return;
+        }
+    }
+    m_ArmMap.Valid = true;
+    std::cout << "[PlayerBody] one body: " << m_ArmMap.Side[0].size() << " + " << m_ArmMap.Side[1].size()
+              << " arm bones taken from the first-person rig" << std::endl;
 }
 
 void PlayerBody::SetGunInHand(int slot) {
@@ -248,19 +304,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     a.GaitSpeed = gaits.GaitCoordinate(pa.Speed, pa.MoveDirection, crouched);
     a.WishGait = gaits.GaitCoordinate(player.WishSpeed, player.Strafing ? player.WishDirection : 0.0f, crouched);
 
-    // First person the body stands a little behind the eye, so looking down shows the legs ahead rather than the hips
-    // under the camera - further the steeper the look down; eased so the crossover doesn't jump it.
-    {
-        const float down = std::clamp((-player.Cam.Pitch - 50.0f) / 35.0f, 0.0f, 1.0f); // 50 to 85 degrees down
-        const float goal = player.HideThirdPersonHeadFromCamera()
-                               ? FirstPersonSetBack + FirstPersonLookDownSetBack * down * down * (3.0f - 2.0f * down)
-                               : 0.0f;
-        m_SetBack = goal + (m_SetBack - goal) * std::exp(-dt / 0.08f);
-    }
-    // Back along the view, not the facing: a body still waiting for its turn in place faces away from the view, and
-    // set back along its facing it swung round the camera (looking down, the legs showed ahead and to the side).
-    const float back = glm::radians(player.Cam.Yaw);
-    const glm::vec3 bodyAt = player.Feet - glm::vec3(std::cos(back), 0.0f, std::sin(back)) * m_SetBack;
+    // The body stands on the capsule in both views: in first person the camera is its eyes (below), never apart from it.
+    const glm::vec3 bodyAt = player.Feet;
     const glm::mat4 toWorld = BodyToWorld(bodyAt, player.FacingYaw);
     m_ToWorld = toWorld;
     PlayerGround ground;
@@ -292,9 +337,54 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.HaveAimFrom = true;
         HandGun().Drive(w, in.Params, in);
     }
-    // First person: the body keeps its chest up whatever the view's pitch (the head looks down, the first-person arms
-    // aim). Bent down with the aim, the chest swung forward under the camera and filled the bottom of the screen.
-    if (player.HideThirdPersonHeadFromCamera()) in.Params.AimPitch = std::max(in.Params.AimPitch, FirstPersonMinAimPitch);
+    // One body in first person: the arms take the first-person rig's pose (its gun is the one in these hands).
+    in.Arms = nullptr;
+    if (weapon && weapon->FirstPersonArms && player.ShowFirstPersonRig()) {
+        const FirstPersonWeapon& fpw = *weapon->FirstPersonArms;
+        const Model* fp = fpw.ArmsModel();
+        if (fp && m_ArmMap.Fp != fp) MapArms(*fp);
+        if (fp && m_ArmMap.Valid) {
+            // The rig's bone b as the body's: where the body's bone must be for its skin to sit where the rig's skin does.
+            const glm::mat4 rigToBody = AffineInverse(toWorld) * fpw.RigWorldNow();
+            for (int s = 0; s < 2; ++s) {
+                Anim::TakenArm& t = m_Taken.Side[s];
+                t.Valid = true;
+                t.Upper = m_ArmMap.Upper[s];
+                t.Clavicle = m_ArmMap.Clavicle[s];
+                t.Lower = m_ArmMap.Lower[s];
+                t.Hand = m_ArmMap.Hand[s];
+                t.Nodes.clear();
+                t.Rot.clear();
+                for (const ArmLink& l : m_ArmMap.Side[s]) {
+                    glm::mat4 g(1.0f);
+                    if (!fp->NodeModelTransform(l.FpNode, g)) continue;
+                    const glm::mat4 m = rigToBody * g * fp->InverseBindMatrix(l.FpBone) * l.BodyBind;
+                    t.Nodes.push_back(l.BodyNode);
+                    t.Rot.push_back(Anim::Rotation(m));
+                    if (l.BodyNode == t.Hand) t.HandPos = Anim::Position(m);
+                    if (l.BodyNode == t.Lower) t.ElbowPos = Anim::Position(m);
+                    if (l.BodyNode == t.Upper) t.ShoulderPos = Anim::Position(m);
+                }
+            }
+            m_Taken.Weight = 1.0f;
+            in.Arms = &m_Taken;
+            // The third-person gun isn't in these hands: its aim correction is off.
+            in.AimCorrect = false;
+            // Nor do its actions or recoil play on the body: the first-person clip moves these arms, and the third-person
+            // clip's upper body (a reload's hunch over the gun) bent the chest up into the camera.
+            in.Params.Action = Anim::AnimAction::None;
+            in.Params.ActionTime = 0.0f;
+            in.Params.Fire = Anim::AnimFire::None;
+        }
+    }
+    // First person, armed or not: the chest only leans with the view, and the head looks the rest of the way (the camera
+    // is at its eyes). Bent to the view's pitch, as the third-person aim bends it, the body folded over at the waist
+    // looking down and the camera looked at its own back; with the head level, it looked down onto the shoulders.
+    if (player.HideThirdPersonHeadFromCamera()) {
+        in.Params.AimPitch = std::clamp(in.Params.AimPitch, FirstPersonChestPitchDown, FirstPersonChestPitchUp);
+        in.HeadLook = true;
+        in.HeadLookDir = glm::inverse(glm::mat3(toWorld)) * player.Cam.Front();
+    }
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
     if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();
@@ -304,19 +394,36 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     ch.Update(in);
     m_Body->SetLocalPose(ch.Output());
     world.SetWorldPose(m_Entity, bodyAt, glm::quat_cast(glm::mat3(toWorld)));
+    // The camera's eyes: the head's, from the capsule's pivot, smoothed (the mocap's jitter off, its bob and lean kept)
+    // and kept within reach of the pivot. Player hands it to the camera rig next frame.
+    if (m_HeadBone >= 0) {
+        // (Arms taken: the head before the chest leaned to reach them; see HeadBeforeArms.)
+        const glm::mat4& head = in.Arms ? ch.HeadBeforeArms() : ch.Globals()[(size_t)m_HeadBone];
+        const glm::vec3 eye = glm::vec3(toWorld * (head * glm::vec4(m_EyeInHead, 1.0f)));
+        glm::vec3 goal = eye - player.Pivot;
+        if (const float len = glm::length(goal); len > EyeMaxOffset) goal *= EyeMaxOffset / len;
+        if (!m_HaveEye || !(dt > 0.0f)) {
+            m_EyeOffset = goal;
+        } else { // across quickly (the eyes stay in the head), up and down softer (no step or lean bounces the view)
+            const float across = std::exp(-dt / std::max(EyeFollowTime, 1e-3f));
+            const float upDown = std::exp(-dt / std::max(EyeFollowTimeVertical, 1e-3f));
+            m_EyeOffset = glm::vec3(goal.x + (m_EyeOffset.x - goal.x) * across, goal.y + (m_EyeOffset.y - goal.y) * upDown,
+                                    goal.z + (m_EyeOffset.z - goal.z) * across);
+        }
+        m_HaveEye = true;
+        player.HeadEyeOffset = m_EyeOffset;
+    }
     // The gun in hand, and the others on their holster slots.
     for (int slot = 0; slot < kGunSlots; ++slot)
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
 
-    // First person: only what the first-person view replaces is off the camera, the head (the camera is in it) and the
-    // arms from the shoulder (the first-person arms hold the gun); the torso, hips and legs stay one body. Each part
-    // collapses onto its own joint so the skin closes over there (cut away per pixel, the openings showed the inside of
-    // the body; any cut across the torso showed its edge when looking down). Shadows keep the whole body.
+    // First person: only the head and neck are off the camera (the camera is in the head), collapsed onto the neck's
+    // base so the skin closes over there, below and behind the eyes; the shadows keep them. (Collapsed onto the head's
+    // own joint, the jaw and chin squeezed into a dome in front of the lens.)
     const bool hide = player.HideThirdPersonHeadFromCamera();
     if (hide != m_HidingUpper) {
-        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"neck_01", "upperarm_l", "upperarm_r"} : std::vector<std::string>{},
-                                     true, true);
+        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"neck_01"} : std::vector<std::string>{}, true, true);
         m_HidingUpper = hide;
     }
 

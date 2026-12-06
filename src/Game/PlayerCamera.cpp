@@ -13,6 +13,7 @@ float Toward(float x, float goal, float step) { return x < goal ? std::min(goal,
 
 constexpr float kSideLegEnd = 0.5f;   // the dolly's sideways leg runs over t 0 .. 0.5
 constexpr float kBackLegStart = 0.4f; // and the back leg over t 0.4 .. 1
+constexpr float kEyeProbeRadius = 0.06f; // m, the sphere swept from the pivot to the body's eyes
 } // namespace
 
 float PlayerCameraRig::SideEase(float t) { return Smooth01(t / kSideLegEnd); }
@@ -46,8 +47,16 @@ void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     m_Side = -1.0f + 2.0f * Smooth01((m_SideLinear + 1.0f) * 0.5f);
     m_Aim = Smooth01(m_AimLinear);
 
+    // First person at the body's eyes, as far as the way there is clear; the offset fades out as the boom goes back.
+    glm::vec3 pivot = in.Pivot;
+    const float headLen = glm::length(in.HeadEye) * (1.0f - Smooth01(m_T));
+    if (headLen > 1e-4f) {
+        const glm::vec3 dir = glm::normalize(in.HeadEye);
+        const float clear = in.Probe ? in.Probe->Clearance(in.Pivot, dir, kEyeProbeRadius, headLen) : headLen;
+        pivot += dir * std::clamp(clear, 0.0f, headLen);
+    }
     if (m_T <= 0.0f) { // first person: the boom at length 0, the controller's own FOV
-        m_Position = in.Pivot;
+        m_Position = pivot;
         m_Fov = in.BaseFov;
         m_Distance = 0.0f;
         m_SideReach = m_BackReach = 1.0f;
@@ -71,16 +80,16 @@ void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     const glm::vec3 sideVec = right * offset.x + up * offset.y;
     const float sideLen = glm::length(sideVec);
     float sideAllowed = 1.0f;
-    if (in.Probe && sideLen > 1e-4f) sideAllowed = in.Probe->Clearance(in.Pivot, sideVec / sideLen, radius, sideLen) / sideLen;
+    if (in.Probe && sideLen > 1e-4f) sideAllowed = in.Probe->Clearance(pivot, sideVec / sideLen, radius, sideLen) / sideLen;
     m_SideReach = reach(m_SideReach, sideAllowed);
-    const glm::vec3 shoulder = in.Pivot + sideVec * m_SideReach;
+    const glm::vec3 shoulder = pivot + sideVec * m_SideReach;
     // Leg 2: from where leg 1 got to, back along the view.
     const float backLen = offset.z;
     float backAllowed = 1.0f;
     if (in.Probe && backLen > 1e-4f) backAllowed = in.Probe->Clearance(shoulder, -front, radius, backLen) / backLen;
     m_BackReach = reach(m_BackReach, backAllowed);
     m_Position = shoulder - front * (backLen * m_BackReach);
-    m_Distance = glm::length(m_Position - in.Pivot);
+    m_Distance = glm::length(m_Position - pivot);
 
     const float overShoulder = s.ThirdPersonFovScale * (1.0f + (s.AimFovScale - 1.0f) * m_Aim);
     m_Fov = in.BaseFov * (1.0f + (overShoulder - 1.0f) * Smooth01(m_T));

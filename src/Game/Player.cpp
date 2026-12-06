@@ -181,6 +181,7 @@ void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, boo
     PhysicsCameraProbe probe;
     PlayerCameraFrame frame;
     frame.Pivot = Pivot;
+    frame.HeadEye = HeadEyeOffset;
     frame.Yaw = Cam.Yaw;
     frame.Pitch = Cam.Pitch;
     frame.BaseFov = BaseFov;

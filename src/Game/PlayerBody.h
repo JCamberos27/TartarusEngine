@@ -16,8 +16,13 @@
 // clip's motion for the next frame (Player::BodyMotion), so the capsule goes where the clip goes; the loops move by the
 // player's own speed, the gaits' measured ones (Player::Gaits).
 //
-// The camera never reads a bone (Player's pivot is the capsule's). First person hides the chest, arms, hands, head and
-// hair from the camera (spine_04's subtree) and keeps them in the shadows; the legs and hips stay in view.
+// First person is this one body. The camera is at its eyes (Player::HeadEyeOffset, smoothed; the rig sweeps the way
+// there): the chest leans only part way with the view (FirstPersonChestPitch*) and the neck and head look the rest, so
+// looking down the eyes come out over the chest. Armed, its arms take the first-person rig's (the same skeleton): each
+// arm bone turned to the rig's and the hands IK'd onto the rig's hands from the body's own shoulders (the clavicles and
+// then the chest reaching when the rig's hands are farther), so the first-person gun sits in the body's hands; the
+// third-person gun's aim, actions and recoil stay off the body. Only the head and neck are hidden from the camera
+// (collapsed onto the neck's base); the shadows keep everything.
 //
 // Without the body's assets (CI) Start fails quietly and the player stays the bodiless walker.
 #include "Animation/AnimCharacter.h"
@@ -34,6 +39,7 @@
 #include <vector>
 
 class AssetLibrary;
+class FirstPersonWeapon;
 class Model;
 class Player;
 class World;
@@ -66,6 +72,7 @@ public:
         const WeaponController* Controller = nullptr;
         glm::vec3 AimPoint{0.0f};
         glm::vec3 AimFrom{0.0f}; // the crosshair ray's start
+        const FirstPersonWeapon* FirstPersonArms = nullptr; // first person, one body: the rig whose arms the body takes
     };
     void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
@@ -82,11 +89,19 @@ public:
     bool DebugOpen = false;
     void DrawDebugPanel();
 
-    // First person: how far (m) the body stands behind the eye, so looking down shows the legs (not the inside of the
-    // waist); and how much more by the time the view looks (nearly) straight down.
-    float FirstPersonSetBack = 0.2f;
-    float FirstPersonLookDownSetBack = 0.2f;
-    float FirstPersonMinAimPitch = -15.0f; // degrees: how far first person lets the body's aim bend the chest down
+    // One body in first person: the body wears the first-person rig's arms (off: the rig draws its own arms mesh).
+    bool WearsFirstPersonArms = true;
+    // First person: how far the body's aim may pitch the chest (degrees, + up); the head looks the rest of the way.
+    float FirstPersonChestPitchDown = -20.0f;
+    float FirstPersonChestPitchUp = 30.0f;
+    // The camera's way to the body's eyes: the smoothing's time constants (s; across, and up and down) and the farthest
+    // the eyes may be from the capsule's pivot (m).
+    float EyeFollowTime = 0.06f;
+    float EyeFollowTimeVertical = 0.15f;
+    float EyeMaxOffset = 0.6f;
+    // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
+    // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
+    glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};
 
     // Footsteps: every footstep event the graph fires, with the foot (0 left, 1 right) and where it is in the world.
     std::function<void(int foot, const glm::vec3& world)> OnFootstep;
@@ -151,7 +166,24 @@ private:
     bool m_HidingUpper = false;
     float m_AirTime = 0.0f;
     bool m_Jumping = false; // from a jump's take-off until the feet are down
-    float m_SetBack = 0.0f; // m the body stands behind the eye now (eased; 0 in third person)
+    // The camera's eyes: in the head bone's frame, and their offset from the pivot as last smoothed (world).
+    int m_HeadBone = -1;
+    glm::vec3 m_EyeInHead{0.0f};
+    glm::vec3 m_EyeOffset{0.0f};
+    bool m_HaveEye = false;
+    // Taken arms: the body's arm bones matched by name to a first-person rig's (built once per rig model).
+    struct ArmLink {
+        int BodyNode = -1, FpNode = -1, FpBone = -1;
+        glm::mat4 BodyBind{1.0f}; // the body bone's bind global (the inverse of its inverse bind)
+    };
+    struct ArmMap {
+        const Model* Fp = nullptr;
+        std::vector<ArmLink> Side[2];
+        int Clavicle[2] = {-1, -1}, Upper[2] = {-1, -1}, Lower[2] = {-1, -1}, Hand[2] = {-1, -1};
+        bool Valid = false;
+    } m_ArmMap;
+    Anim::TakenArms m_Taken;
+    void MapArms(const Model& fp);
     float m_LastDirection = 0.0f; // the move direction while it moved (held through a stop)
     struct PendingStep {
         int Foot = 0;

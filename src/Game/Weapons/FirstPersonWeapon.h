@@ -104,7 +104,23 @@ public:
     // shots then leave from its muzzle as placed this frame): the gameplay and the aim point ...
     void Step(World& world, const Frame& f);
     // ... then the first-person pose and placement, the muzzle check and the shots.
-    void Present(World& world, const Frame& f);
+    void Present(World& world, const Frame& f) {
+        PresentPose(world, f);
+        PresentShots(f);
+    }
+    // Present in two, so the body can take the arms' pose in between: the pose and placement ...
+    void PresentPose(World& world, const Frame& f);
+    // ... then the muzzle check and the shots (from the body's muzzle as placed this frame).
+    void PresentShots(const Frame& f);
+
+    // One body: the third-person body wears these arms (its own arms posed onto this rig, PlayerBody), so the rig's arms
+    // mesh is not drawn; the gun still is. Set before PresentPose.
+    bool BodyWearsArms = false;
+    // The rig as posed and placed by the last PresentPose: its arms model (model-space node globals) and its world
+    // transform; RigLive while it shows (first person, the gun out or an action playing).
+    const Model* ArmsModel() const { return m_Arms.get(); }
+    const glm::mat4& RigWorldNow() const { return m_RigWorld; }
+    bool RigLive() const { return m_RigLive; }
     // What the crosshair is on this step (the camera's ray against the world, or the range's end).
     const glm::vec3& AimPoint() const { return m_AimPoint; }
     const glm::vec3& AimFrom() const { return m_AimFrom; } // where that ray starts (level with the eye)
@@ -179,6 +195,9 @@ private:
     std::vector<int> m_SpareNodes;
     bool m_SpareHidden = false;
     bool m_Visible = false;
+    bool m_ArmsShown = false; // the arms mesh as last shown (off while the body wears the arms)
+    bool m_RigLive = false;
+    bool m_PosedThisFrame = false; // PresentPose ran since the last Step (PresentShots needs it)
 
     float m_IdleTime = 0.0f;
     // The base pose (the idle or an action, before the movement and the sights) eased from the last one shown when it

@@ -26,6 +26,7 @@ public:
     glm::vec3 Feet{0.0f};              // out: the capsule's feet this frame
     float BaseFov = 60.0f;             // the first-person vertical FOV (the controller's); Cam.Fov is the rig's
     PlayerCameraRig View;
+    glm::vec3 HeadEyeOffset{0.0f};    // in: the body's eyes from the Pivot (PlayerBody, smoothed); the first-person camera's
     float FacingYaw = -90.0f;          // degrees, the camera's yaw convention, wrapped
     // Relaxed: the facing's time constant toward the walk's heading (s) and its fastest turn (deg/s). Aim / first person:
     // the same toward the camera's yaw.
@@ -91,6 +92,12 @@ public:
     bool ScriptToggleView = false;   // a V press, this frame
     bool ScriptSwapShoulder = false; // an X press, this frame
     bool ScriptWalk = false;         // Walk held
+    // A test films this frame from outside (Spectate: side, up, forward from the eyes, in the body's frame, looking at the
+    // chest): the frame's camera is swapped after the step and put back before the next (Cam stays the look's state).
+    bool Spectate = false;
+    glm::vec3 SpectateOffset{0.0f};
+    bool SpectateSwapped = false;
+    Camera SpectateSaved;
 
     // ---- With a body (PlayerBody) ----
     // Gaits set: the move's speeds are the body's locomotion loops' measured ones (LocomotionGaits): Walk held walks,
@@ -132,8 +139,9 @@ public:
     bool ShowFirstPersonRig() const { return View.ShowFirstPersonRig(); }
     bool ShowThirdPersonUpperBody() const { return View.ShowThirdPersonUpperBody(); }
     bool HideThirdPersonHeadFromCamera() const { return View.HideThirdPersonHeadFromCamera(); }
-    // Cam as seen from the eye (Pivot) rather than the rig: what the player's own eyes and hands use (interaction, the torch).
-    Camera EyeCamera() const { Camera c = Cam; c.Position = Pivot; return c; }
+    // Cam as seen from the eye (the body's eyes) rather than the rig: what the player's own eyes and hands use (interaction,
+    // the torch).
+    Camera EyeCamera() const { Camera c = Cam; c.Position = Pivot + HeadEyeOffset; return c; }
 
 private:
     PlayerAnimParams m_Anim;

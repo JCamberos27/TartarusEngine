@@ -52,6 +52,12 @@ void WeaponSoak::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     const float dt = 1.0f / 60.0f; // the script's own clock: it changes its mind in frames, not seconds
     p.ScriptedMove = true;
     p.ScriptToggleView = p.ScriptSwapShoulder = p.ScriptJump = false;
+    { // TARTARUS_WEAPON_SOAK_SPECTATE: the captured range filmed from outside the body
+        std::istringstream in(Env::Str(Env::Var::WeaponSoakSpectate, ""));
+        glm::vec3 off;
+        p.Spectate = (in >> off.x >> off.y >> off.z) && m_Frame >= m_FilmFirst && m_Frame <= m_FilmLast;
+        p.SpectateOffset = off;
+    }
     if (m_Frame == 0) { // TARTARUS_WEAPON_SOAK_AT: start somewhere else
         glm::vec3 at;
         std::istringstream in(Env::Str(Env::Var::WeaponSoakAt, ""));
@@ -168,7 +174,18 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
         glm::vec3 gun(0.0f);
         glm::vec3 pelvis(0.0f); // the pelvis in the body's frame
         glm::vec3 eye(0.0f); // the camera in the body's frame (first person: where the body stands under the eye)
+        float hand[2] = {-1.0f, -1.0f}, elbow[2] = {-1.0f, -1.0f}; // one body: the taken arms against the rig's (mm)
         if (body && body->Active()) {
+            if (const Anim::AnimCharacter* ch = body->Character())
+                for (int s = 0; s < 2; ++s) {
+                    hand[s] = ch->TakenHandError(s) < 0.0f ? -1.0f : ch->TakenHandError(s) * 1000.0f;
+                    elbow[s] = ch->TakenElbowError(s) < 0.0f ? -1.0f : ch->TakenElbowError(s) * 1000.0f;
+                    if (hand[s] >= 0.0f) {
+                        m_ArmHandWorst = std::max(m_ArmHandWorst, hand[s]);
+                        m_ArmElbowWorst = std::max(m_ArmElbowWorst, elbow[s]);
+                        m_ArmFrames += s;
+                    }
+                }
             if (body->Gun().Spawned()) gun = glm::vec3(glm::inverse(body->ModelToWorld()) * body->Gun().GunWorld()[3]);
             eye = glm::vec3(glm::inverse(body->ModelToWorld()) * glm::vec4(p.Cam.Position, 1.0f));
             const int pelvisBone = body->BoneIndex("pelvis");
@@ -177,10 +194,10 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
         }
         std::fprintf(m_Digest,
                      "%d feet %.5f %.5f %.5f v %.5f %.5f %.5f cam %.4f %.4f face %.4f fp %d action %s %.4f gun %.5f %.5f %.5f eye %.4f %.4f %.4f "
-                     "pelvis %.4f %.4f %.4f seed %u\n",
+                     "pelvis %.4f %.4f %.4f arms %.1f %.1f %.1f %.1f seed %u\n",
                      frame, p.Feet.x, p.Feet.y, p.Feet.z, p.Velocity.x, p.Velocity.y, p.Velocity.z, p.Cam.Yaw, p.Cam.Pitch, p.FacingYaw,
                      (int)p.ShowFirstPersonRig(), tl && tl->Playing() ? tl->Action()->Id.c_str() : "-", tl ? tl->Time() : 0.0f, gun.x, gun.y,
-                     gun.z, eye.x, eye.y, eye.z, pelvis.x, pelvis.y, pelvis.z, m_Seed);
+                     gun.z, eye.x, eye.y, eye.z, pelvis.x, pelvis.y, pelvis.z, hand[0], hand[1], elbow[0], elbow[1], m_Seed);
     }
     if (Done()) {
         if (m_Digest) std::fclose(m_Digest);
@@ -194,6 +211,9 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
                       kFrames, m_Fp.Judged, m_Fp.Pops, m_Fp.Worst, m_Tp.Judged, m_Tp.Pops, m_Tp.Worst, m_Tp.Flickers, m_Shots, m_Swaps,
                       m_Switches);
         std::cout << line << std::endl;
+        if (m_ArmFrames > 0)
+            std::printf("[WeaponSoak] one body: %d frames with taken arms, hands worst %.1f mm, elbows worst %.1f mm\n", m_ArmFrames,
+                        m_ArmHandWorst, m_ArmElbowWorst);
         return;
     }
     if (frame >= m_FilmFirst && frame <= m_FilmLast && capture) capture(m_Dir, "soak_frame_" + std::to_string(frame));

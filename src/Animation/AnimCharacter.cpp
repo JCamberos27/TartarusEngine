@@ -18,6 +18,10 @@ bool AnimCharacter::Init(const Skeleton& skel, const AnimGraphDef& graph, const 
     m_Spine.clear();
     for (const char* name : {"spine_01", "spine_02", "spine_03", "spine_04", "spine_05"})
         if (const int b = skel.Find(name); b >= 0) m_Spine.push_back(b);
+    m_Neck.clear();
+    for (const char* name : {"neck_01", "neck_02", "head"})
+        if (const int b = skel.Find(name); b >= 0) m_Neck.push_back(b);
+    if (!m_Neck.empty()) m_HeadBindRot = Rotation(m_Globals[(size_t)m_Neck.back()]);
     return Graph.Bind(graph, skel, clips, problems);
 }
 
@@ -57,7 +61,126 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
         const glm::mat4 target = onBone ? m_Globals[(size_t)in.LeftHandTargetBone] * in.LeftHandTargetOffset : in.LeftHandTarget;
         if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, LeftArm, target, w);
     }
+    m_TakenHandError[0] = m_TakenHandError[1] = m_TakenElbowError[0] = m_TakenElbowError[1] = -1.0f;
+    if (in.HeadLook) HeadLook(in);
+    if (!m_Neck.empty()) m_HeadBeforeArms = m_Globals[(size_t)m_Neck.back()];
+    if (in.Arms && in.Arms->Weight > 0.0f) TakeArms(*in.Arms);
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
+}
+
+void AnimCharacter::HeadLook(const AnimFrameInput& in) {
+    if (m_Neck.empty() || glm::length(in.HeadLookDir) < 1e-6f) return;
+    const int head = m_Neck.back();
+    const glm::vec3 face = Rotation(m_Globals[(size_t)head]) * glm::inverse(m_HeadBindRot) * glm::vec3(0.0f, 0.0f, 1.0f);
+    glm::quat turn = IK::RotationBetween(glm::normalize(face), glm::normalize(in.HeadLookDir));
+    if (turn.w < 0.0f) turn = -turn;
+    const float angle = 2.0f * std::acos(std::clamp(turn.w, -1.0f, 1.0f));
+    const float most = glm::radians(std::max(in.HeadLookMaxDegrees, 0.0f));
+    if (angle > most && angle > 1e-6f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, most / angle);
+    IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Neck, turn);
+}
+
+void AnimCharacter::ReachFor(const TakenArms& arms) {
+    const std::vector<int>& parents = m_Skel->Parents;
+    const int count = m_Skel->Count();
+    const float w = std::clamp(arms.Weight, 0.0f, 1.0f);
+    auto valid = [&](const TakenArm& a) {
+        return a.Valid && a.Upper >= 0 && a.Lower >= 0 && a.Hand >= 0 && a.Upper < count && a.Lower < count && a.Hand < count;
+    };
+    // How far the hand is past reach from the shoulder (m), and which way.
+    auto shortBy = [&](const TakenArm& a, glm::vec3& dir) {
+        const glm::vec3 shoulder = Position(m_Globals[(size_t)a.Upper]);
+        const float reach = glm::length(Position(m_Globals[(size_t)a.Lower]) - shoulder) +
+                            glm::length(Position(m_Globals[(size_t)a.Hand]) - Position(m_Globals[(size_t)a.Lower]));
+        const glm::vec3 d = a.HandPos - shoulder;
+        const float len = glm::length(d);
+        dir = len > 1e-6f ? d / len : glm::vec3(0.0f);
+        return std::max(len - reach * arms.ReachFraction, 0.0f);
+    };
+    auto capped = [](glm::quat q, float mostDegrees) {
+        if (q.w < 0.0f) q = -q;
+        const float angle = 2.0f * std::acos(std::clamp(q.w, -1.0f, 1.0f));
+        const float most = glm::radians(std::max(mostDegrees, 0.0f));
+        return angle > most && angle > 1e-6f ? glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), q, most / angle) : q;
+    };
+    // The clavicle first: it turns so the shoulder moves toward the hand by what's missing.
+    for (const TakenArm& a : arms.Side) {
+        if (!valid(a) || a.Clavicle < 0 || a.Clavicle >= count) continue;
+        glm::vec3 dir;
+        const float miss = shortBy(a, dir);
+        if (miss <= 0.0f) continue;
+        const glm::vec3 clav = Position(m_Globals[(size_t)a.Clavicle]), shoulder = Position(m_Globals[(size_t)a.Upper]);
+        const glm::vec3 from = shoulder - clav, to = shoulder + dir * miss - clav;
+        if (glm::length(from) < 1e-4f || glm::length(to) < 1e-4f) continue;
+        const glm::quat turn = capped(IK::RotationBetween(glm::normalize(from), glm::normalize(to)), arms.MaxClavicleDegrees);
+        IK::TurnChain(m_Pose, parents, m_Globals, std::vector<int>{a.Clavicle}, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, w));
+    }
+    // Then the chest leans so the shoulders (their midpoint, when both are taken) move by what they still miss.
+    if (m_Spine.empty()) return;
+    glm::vec3 shift(0.0f), mid(0.0f);
+    int taken = 0;
+    for (const TakenArm& a : arms.Side) {
+        if (!valid(a)) continue;
+        glm::vec3 dir;
+        shift += dir * shortBy(a, dir);
+        mid += Position(m_Globals[(size_t)a.Upper]);
+        ++taken;
+    }
+    if (taken == 0 || glm::length(shift) < 1e-4f) return;
+    shift /= (float)taken;
+    mid /= (float)taken;
+    const glm::vec3 pivot = Position(m_Globals[(size_t)m_Spine.front()]);
+    const glm::vec3 from = mid - pivot, to = mid + shift * 2.0f - pivot; // x2: the lean spread over the chain falls short
+    if (glm::length(from) < 1e-4f || glm::length(to) < 1e-4f) return;
+    const glm::quat turn = capped(IK::RotationBetween(glm::normalize(from), glm::normalize(to)), arms.MaxLeanDegrees);
+    IK::TurnChain(m_Pose, parents, m_Globals, m_Spine, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, w));
+}
+
+void AnimCharacter::TakeArms(const TakenArms& arms) {
+    const std::vector<int>& parents = m_Skel->Parents;
+    const float w = std::clamp(arms.Weight, 0.0f, 1.0f);
+    const int count = m_Skel->Count();
+    ReachFor(arms);
+    for (int s = 0; s < 2; ++s) {
+        const TakenArm& a = arms.Side[s];
+        if (!a.Valid || a.Upper < 0 || a.Lower < 0 || a.Hand < 0 || a.Upper >= count || a.Lower >= count || a.Hand >= count)
+            continue;
+        // The arm's shape: each bone turned to the other rig's (in the parent's frame as it now stands).
+        for (size_t k = 0; k < a.Nodes.size() && k < a.Rot.size(); ++k) {
+            const int n = a.Nodes[k];
+            if (n < 0 || n >= count) continue;
+            const int p = parents[(size_t)n];
+            const glm::quat parentRot = p >= 0 ? Rotation(m_Globals[(size_t)p]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            const glm::quat want = w >= 1.0f ? a.Rot[k] : glm::slerp(Rotation(m_Globals[(size_t)n]), a.Rot[k], w);
+            m_Pose[(size_t)n].R = glm::normalize(glm::inverse(parentRot) * want);
+            IK::RefreshGlobals(m_Pose, parents, m_Globals, n);
+        }
+        // Then the hand onto the other rig's hand from this body's own shoulder (drawn in short of straight past reach);
+        // the hand keeps the rotation it was just given, the fingers theirs.
+        const glm::vec3 shoulder = Position(m_Globals[(size_t)a.Upper]);
+        const float reach = glm::length(Position(m_Globals[(size_t)a.Lower]) - shoulder) +
+                            glm::length(Position(m_Globals[(size_t)a.Hand]) - Position(m_Globals[(size_t)a.Lower]));
+        const glm::vec3 goal = IK::ClampReach(shoulder, a.HandPos, reach);
+        IK::SolveTwoBone(m_Pose, parents, m_Globals, a.Upper, a.Lower, a.Hand, goal, nullptr, w);
+        // And the elbow turned about the shoulder->hand line to point as the other rig's does about its own.
+        const glm::vec3 line = goal - shoulder, theirLine = a.HandPos - a.ShoulderPos;
+        if (glm::length(line) > 1e-4f && glm::length(theirLine) > 1e-4f) {
+            const glm::vec3 axis = glm::normalize(line), theirAxis = glm::normalize(theirLine);
+            glm::vec3 have = Position(m_Globals[(size_t)a.Lower]) - shoulder;
+            have -= axis * glm::dot(have, axis);
+            glm::vec3 want = a.ElbowPos - a.ShoulderPos;
+            want = IK::RotationBetween(theirAxis, axis) * (want - theirAxis * glm::dot(want, theirAxis));
+            if (glm::length(have) > 1e-4f && glm::length(want) > 1e-4f) {
+                have = glm::normalize(have);
+                want = glm::normalize(want);
+                const float swivel = std::atan2(glm::dot(glm::cross(have, want), axis), glm::dot(have, want));
+                IK::SolveTwoBone(m_Pose, parents, m_Globals, a.Upper, a.Lower, a.Hand, goal, nullptr, 1.0f, swivel * w);
+            }
+        }
+        m_TakenHandError[s] = glm::length(Position(m_Globals[(size_t)a.Hand]) - a.HandPos);
+        // The arm's shape against the other rig's, each from its own shoulder.
+        m_TakenElbowError[s] = glm::length((Position(m_Globals[(size_t)a.Lower]) - shoulder) - (a.ElbowPos - a.ShoulderPos));
+    }
 }
 
 void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
