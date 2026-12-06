@@ -6,12 +6,14 @@
 #include "Log.h"
 #include "Player.h"
 #include "PlayerBody.h"
+#include "Physics/PhysicsWorld.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <sstream>
 
 void WeaponSoak::Reset() {
     if (m_Digest) std::fclose(m_Digest);
@@ -50,6 +52,16 @@ void WeaponSoak::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     const float dt = 1.0f / 60.0f; // the script's own clock: it changes its mind in frames, not seconds
     p.ScriptedMove = true;
     p.ScriptToggleView = p.ScriptSwapShoulder = p.ScriptJump = false;
+    if (m_Frame == 0) { // TARTARUS_WEAPON_SOAK_AT: start somewhere else
+        glm::vec3 at;
+        std::istringstream in(Env::Str(Env::Var::WeaponSoakAt, ""));
+        if (in >> at.x >> at.y >> at.z) {
+            PhysicsWorld::SetCharacterFootPosition(&at.x);
+            p.Feet = at;
+            p.Pivot = at + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+            p.Velocity = glm::vec3(0.0f);
+        }
+    }
     // A new move every 0.3 - 2 s: stand, walk, jog (the sprint arms), any direction; sometimes crouched.
     if ((m_MoveLeft -= dt) <= 0.0f) {
         m_MoveLeft = 0.3f + 1.7f * Rand01();

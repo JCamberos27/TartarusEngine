@@ -1,4 +1,5 @@
 #include "Tests/SmokeHarness.h"
+#include "SkySettings.h"
 
 #include "App/LaunchOptions.h"
 #include "AssetDatabase.h"
@@ -253,6 +254,19 @@ void SmokeHarness::LoadScene() {
                        std::to_string(inFlight) + " decodes still in flight");
     }
     if (m_SceneLoadOk) SmokeChecks::SceneLoaded(world, m_Ctx.assets, path);
+    if (Env::Int(Env::Var::TestDaylight, 0) != 0) { // the scene as loaded, at midday: no fog, no night grade
+        ApplySkyPreset(world.Render.Sky, SkyPreset::ClearDay);
+        world.Render.Sky.SkyIntensity = 1.0f;
+        world.Render.ExposureEV = 0.0f;
+        world.Render.VolumetricEnabled = false;
+        // The scene's directional (a dim moon at night) lit as a sun: the sky places it by the clock.
+        for (auto [e, light] : world.Registry.view<LightComponent>().each())
+            if (light.Kind == LightComponent::Type::Directional) {
+                light.Color = glm::vec3(1.0f, 0.95f, 0.85f);
+                light.Intensity = 5.0f;
+            }
+        std::cout << "[SmokeTest]   daylight (TARTARUS_TEST_DAYLIGHT)" << std::endl;
+    }
     m_FramesRendered = 0;
     m_PerfPlay = 1;
     m_PerfReplay = false;
