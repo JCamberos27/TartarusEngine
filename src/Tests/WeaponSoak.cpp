@@ -7,6 +7,7 @@
 #include "Player.h"
 #include "PlayerBody.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -20,6 +21,9 @@ void WeaponSoak::Reset() {
     SelectWeapon = std::move(select);
     m_Seed ^= (unsigned)Env::Int(Env::Var::WeaponSoakSeed, 0) * 2654435761u;
     if (m_Seed == 0) m_Seed = 1;
+    m_Look = Env::Int(Env::Var::WeaponSoakLook, 0) != 0;
+    m_LookSeed ^= m_Seed;
+    if (m_LookSeed == 0) m_LookSeed = 1;
     std::cout << "[WeaponSoak] seed " << Env::Int(Env::Var::WeaponSoakSeed, 0) << std::endl;
     const std::string range = Env::Str(Env::Var::WeaponSoakFrames, "");
     m_FilmFirst = m_FilmLast = -1;
@@ -58,6 +62,22 @@ void WeaponSoak::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     if ((m_AimLeft -= dt) <= 0.0f) {
         m_AimLeft = 0.2f + 1.5f * Rand01();
         p.ScriptAim = Rand() % 3 == 0;
+    }
+    // Looking around: a new look every 0.5 - 2 s, often steeply down at the feet, turning or not.
+    if (m_Look) {
+        auto look = [&] {
+            m_LookSeed ^= m_LookSeed << 13;
+            m_LookSeed ^= m_LookSeed >> 17;
+            m_LookSeed ^= m_LookSeed << 5;
+            return float(m_LookSeed % 10000) / 10000.0f;
+        };
+        if ((m_LookLeft -= dt) <= 0.0f) {
+            m_LookLeft = 0.5f + 1.5f * look();
+            m_PitchGoal = look() < 0.5f ? -60.0f - 25.0f * look() : -40.0f + 60.0f * look();
+            m_YawRate = look() < 0.4f ? 0.0f : (look() - 0.5f) * 360.0f;
+        }
+        p.Cam.Pitch += std::clamp(m_PitchGoal - p.Cam.Pitch, -120.0f * dt, 120.0f * dt);
+        p.Cam.Yaw += m_YawRate * dt;
     }
     // The view swapped every ~8 s on average (the dolly both ways).
     if (Rand() % 480 == 0) p.ScriptToggleView = true;
@@ -134,11 +154,21 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
     if (m_Digest) {
         const WeaponActionTimeline* tl = w && w->Spawned() ? &w->Controller().Timeline() : nullptr;
         glm::vec3 gun(0.0f);
-        if (body && body->Active() && body->Gun().Spawned()) gun = glm::vec3(glm::inverse(body->ModelToWorld()) * body->Gun().GunWorld()[3]);
-        std::fprintf(m_Digest, "%d feet %.5f %.5f %.5f v %.5f %.5f %.5f cam %.4f %.4f face %.4f fp %d action %s %.4f gun %.5f %.5f %.5f seed %u\n",
+        glm::vec3 pelvis(0.0f); // the pelvis in the body's frame
+        glm::vec3 eye(0.0f); // the camera in the body's frame (first person: where the body stands under the eye)
+        if (body && body->Active()) {
+            if (body->Gun().Spawned()) gun = glm::vec3(glm::inverse(body->ModelToWorld()) * body->Gun().GunWorld()[3]);
+            eye = glm::vec3(glm::inverse(body->ModelToWorld()) * glm::vec4(p.Cam.Position, 1.0f));
+            const int pelvisBone = body->BoneIndex("pelvis");
+            if (const Anim::AnimCharacter* ch = body->Character(); ch && pelvisBone >= 0 && pelvisBone < (int)ch->Globals().size())
+                pelvis = glm::vec3(ch->Globals()[(size_t)pelvisBone][3]);
+        }
+        std::fprintf(m_Digest,
+                     "%d feet %.5f %.5f %.5f v %.5f %.5f %.5f cam %.4f %.4f face %.4f fp %d action %s %.4f gun %.5f %.5f %.5f eye %.4f %.4f %.4f "
+                     "pelvis %.4f %.4f %.4f seed %u\n",
                      frame, p.Feet.x, p.Feet.y, p.Feet.z, p.Velocity.x, p.Velocity.y, p.Velocity.z, p.Cam.Yaw, p.Cam.Pitch, p.FacingYaw,
                      (int)p.ShowFirstPersonRig(), tl && tl->Playing() ? tl->Action()->Id.c_str() : "-", tl ? tl->Time() : 0.0f, gun.x, gun.y,
-                     gun.z, m_Seed);
+                     gun.z, eye.x, eye.y, eye.z, pelvis.x, pelvis.y, pelvis.z, m_Seed);
     }
     if (Done()) {
         if (m_Digest) std::fclose(m_Digest);

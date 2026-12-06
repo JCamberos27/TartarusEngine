@@ -48,6 +48,10 @@ private:
     int m_FilmFirst = -1, m_FilmLast = -1; // TARTARUS_WEAPON_SOAK_FRAMES: frames captured whole
     // The script's state.
     float m_MoveLeft = 0.0f, m_AimLeft = 0.0f, m_HoldFireLeft = 0.0f;
+    // TARTARUS_WEAPON_SOAK_LOOK: the look's own script (its own seed, so the moves and presses stay the same run).
+    bool m_Look = false;
+    unsigned m_LookSeed = 0x9E3779B9u;
+    float m_LookLeft = 0.0f, m_PitchGoal = 0.0f, m_YawRate = 0.0f;
     // The watch, per view: the last two steps and what the gun was doing then.
     struct Track {
         bool Have = false;
