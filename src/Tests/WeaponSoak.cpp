@@ -28,10 +28,16 @@ void WeaponSoak::Reset() {
     if (m_LookSeed == 0) m_LookSeed = 1;
     std::cout << "[WeaponSoak] seed " << Env::Int(Env::Var::WeaponSoakSeed, 0) << std::endl;
     const std::string range = Env::Str(Env::Var::WeaponSoakFrames, "");
-    m_FilmFirst = m_FilmLast = -1;
-    if (const size_t dash = range.find('-'); dash != std::string::npos && dash > 0) {
-        m_FilmFirst = std::atoi(range.substr(0, dash).c_str());
-        m_FilmLast = std::atoi(range.substr(dash + 1).c_str());
+    m_Film.clear();
+    for (size_t at = 0; at < range.size();) {
+        size_t end = range.find(',', at);
+        if (end == std::string::npos) end = range.size();
+        const std::string part = range.substr(at, end - at);
+        if (const size_t dash = part.find('-'); dash != std::string::npos && dash > 0)
+            m_Film.emplace_back(std::atoi(part.substr(0, dash).c_str()), std::atoi(part.substr(dash + 1).c_str()));
+        else if (!part.empty())
+            m_Film.emplace_back(std::atoi(part.c_str()), std::atoi(part.c_str()));
+        at = end + 1;
     }
 #if defined(_MSC_VER)
     if (Enabled() && fopen_s(&m_Digest, (m_Dir + "/digest.txt").c_str(), "w") != 0) m_Digest = nullptr;
@@ -55,7 +61,7 @@ void WeaponSoak::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     { // TARTARUS_WEAPON_SOAK_SPECTATE: the captured range filmed from outside the body
         std::istringstream in(Env::Str(Env::Var::WeaponSoakSpectate, ""));
         glm::vec3 off;
-        p.Spectate = (in >> off.x >> off.y >> off.z) && m_Frame >= m_FilmFirst && m_Frame <= m_FilmLast;
+        p.Spectate = (in >> off.x >> off.y >> off.z) && Filming(m_Frame);
         p.SpectateOffset = off;
     }
     if (m_Frame == 0) { // TARTARUS_WEAPON_SOAK_AT: start somewhere else
@@ -175,6 +181,9 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
         glm::vec3 pelvis(0.0f); // the pelvis in the body's frame
         glm::vec3 eye(0.0f); // the camera in the body's frame (first person: where the body stands under the eye)
         float hand[2] = {-1.0f, -1.0f}, elbow[2] = {-1.0f, -1.0f}; // one body: the taken arms against the rig's (mm)
+        // The first-person rig's right hand against where its clips hold the gun (mm; -1 none).
+        const float grip = w && w->Spawned() && p.ShowFirstPersonRig() && w->RightGripError() >= 0.0f ? w->RightGripError() * 1000.0f : -1.0f;
+        if (grip > m_GripWorst) m_GripWorst = grip;
         if (body && body->Active()) {
             if (const Anim::AnimCharacter* ch = body->Character())
                 for (int s = 0; s < 2; ++s) {
@@ -194,10 +203,10 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
         }
         std::fprintf(m_Digest,
                      "%d feet %.5f %.5f %.5f v %.5f %.5f %.5f cam %.4f %.4f face %.4f fp %d action %s %.4f gun %.5f %.5f %.5f eye %.4f %.4f %.4f "
-                     "pelvis %.4f %.4f %.4f arms %.1f %.1f %.1f %.1f seed %u\n",
+                     "pelvis %.4f %.4f %.4f arms %.1f %.1f %.1f %.1f grip %.1f seed %u\n",
                      frame, p.Feet.x, p.Feet.y, p.Feet.z, p.Velocity.x, p.Velocity.y, p.Velocity.z, p.Cam.Yaw, p.Cam.Pitch, p.FacingYaw,
                      (int)p.ShowFirstPersonRig(), tl && tl->Playing() ? tl->Action()->Id.c_str() : "-", tl ? tl->Time() : 0.0f, gun.x, gun.y,
-                     gun.z, eye.x, eye.y, eye.z, pelvis.x, pelvis.y, pelvis.z, hand[0], hand[1], elbow[0], elbow[1], m_Seed);
+                     gun.z, eye.x, eye.y, eye.z, pelvis.x, pelvis.y, pelvis.z, hand[0], hand[1], elbow[0], elbow[1], grip, m_Seed);
     }
     if (Done()) {
         if (m_Digest) std::fclose(m_Digest);
@@ -214,9 +223,11 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
         if (m_ArmFrames > 0)
             std::printf("[WeaponSoak] one body: %d frames with taken arms, hands worst %.1f mm, elbows worst %.1f mm\n", m_ArmFrames,
                         m_ArmHandWorst, m_ArmElbowWorst);
+        if (m_GripWorst >= 0.0f)
+            std::printf("[WeaponSoak] first-person grip: the right hand off the gun, worst %.1f mm\n", m_GripWorst);
         return;
     }
-    if (frame >= m_FilmFirst && frame <= m_FilmLast && capture) capture(m_Dir, "soak_frame_" + std::to_string(frame));
+    if (Filming(frame) && capture) capture(m_Dir, "soak_frame_" + std::to_string(frame));
     if (!w || !w->Spawned()) return;
     const bool fp = p.ShowFirstPersonRig();
     if (p.ScriptToggleView) ++m_Swaps;
@@ -260,7 +271,7 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
             m_Tp.Have = false;
         } else {
             if (shot) m_Tp.Quiet = 3;
-            if (frame >= m_FilmFirst && frame <= m_FilmLast) {
+            if (Filming(frame)) {
                 const glm::mat4& m = body->ModelToWorld();
                 const glm::vec3 gw = glm::vec3(tp->GunWorld()[3]);
                 char trace[640];

@@ -94,6 +94,10 @@ public:
 
     // One body in first person: the body wears the first-person rig's arms (off: the rig draws its own arms mesh).
     bool WearsFirstPersonArms = true;
+    // What first person draws of the arms (TARTARUS_FP_ARMS_VIEW): the body's (Body), the rig's own with the body's off
+    // the camera (Rig: the reference), or both. Everything else (camera, gun, the body's pose) is the same in all three.
+    enum class ArmsViewMode { Body, Rig, Both };
+    ArmsViewMode ArmsView = ArmsViewMode::Body;
     // First person: how far the body's aim may pitch the chest (degrees, + up); the head looks the rest of the way.
     float FirstPersonChestPitchDown = -20.0f;
     float FirstPersonChestPitchUp = 30.0f;
@@ -171,7 +175,8 @@ private:
     bool m_AimStance = false;
     std::unique_ptr<Anim::AnimCharacter> m_Character;
     std::vector<TravelCheck> m_Travel;
-    bool m_HidingUpper = false;
+    int m_HidingUpper = 0; // 0 nothing, 1 the head, 2 the head and arms
+    bool m_ArmsViewModel = false; // the arms draw in the first-person gun's view-model depth
     float m_AirTime = 0.0f;
     bool m_Jumping = false; // from a jump's take-off until the feet are down
     // The camera's eyes: in the head bone's frame, and their offset from the pivot as last smoothed (world).

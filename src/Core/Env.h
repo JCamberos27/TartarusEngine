@@ -31,6 +31,7 @@
     X(TestDaylight, "TARTARUS_TEST_DAYLIGHT", Int, "1: Play runs at midday with no fog and a neutral exposure (to look at bodies and hands, not the mood); Stop restores the scene") \
     X(WeaponSoakAt, "TARTARUS_WEAPON_SOAK_AT", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: \"x y z\" the feet start here (a room to look at)") \
     X(WeaponSoakSpectate, "TARTARUS_WEAPON_SOAK_SPECTATE", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: \"side up forward\" (m, the body's frame) film the captured range from there, looking at the chest") \
+    X(FpArmsView, "TARTARUS_FP_ARMS_VIEW", Str, "first person, one body: body (default) | rig: the first-person rig's own arms drawn, the body's off the camera (the reference to compare with) | both") \
     X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
     X(RifleShots, "TARTARUS_RIFLE_SHOTS", Str, "--smoke-test: as TARTARUS_LOCO_SHOTS, the body armed: rifle stances, fire, reloads, draw / holster") \

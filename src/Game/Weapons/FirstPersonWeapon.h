@@ -116,6 +116,12 @@ public:
     // One body: the third-person body wears these arms (its own arms posed onto this rig, PlayerBody), so the rig's arms
     // mesh is not drawn; the gun still is. Set before PresentPose.
     bool BodyWearsArms = false;
+    // Draw the rig's own arms even so (TARTARUS_FP_ARMS_VIEW rig|both: the reference the body's arms are compared with).
+    bool DrawRigArms = false;
+    // The share of the depth range, at its front, the view model is squeezed into (Model::SetViewModelDepth): enough
+    // that the world draws behind it from ~5 cm out with the 0.05 m near plane. The body's arms that hold this gun
+    // share it (PlayerBody), so the gun and the hands keep their order.
+    static constexpr float ViewModelDepth = 0.02f;
     // One body, held at the hip: how far (m; x right, y up, z forward in the view's yaw frame) the rig moves from where
     // the camera puts it so its shoulders hang where the body's chest carries them (PlayerBody::FirstPersonChestAnchor).
     // Set before PresentPose. AnchorApplied: the world move the last placement made (faded by the sights).
@@ -125,6 +131,9 @@ public:
     // transform; RigLive while it shows (first person, the gun out or an action playing).
     const Model* ArmsModel() const { return m_Arms.get(); }
     const glm::mat4& RigWorldNow() const { return m_RigWorld; }
+    // How far (m) the right hand is from where the clips hold the gun (its place in the gun socket's frame in the idle):
+    // every authored clip keeps it there (0); more is the pose pipeline pulling the hand off the gun. -1: no rig.
+    float RightGripError() const;
     bool RigLive() const { return m_RigLive; }
     // What the crosshair is on this step (the camera's ray against the world, or the range's end).
     const glm::vec3& AimPoint() const { return m_AimPoint; }
@@ -167,6 +176,8 @@ private:
     struct ActionClips {
         WeaponClipBinding Arms, Weapon;
         WeaponTimeWarp Warp;
+        // Its right hand never leaves the grip (measured at spawn over the whole clip): the blends keep it there.
+        bool HoldsGrip = true;
     };
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
@@ -196,7 +207,16 @@ private:
     glm::vec3 m_HipAnchor{0.0f};     // the anchor bone in the idle clip's first frame (a fallback; arms model space)
     glm::mat4 m_SightRef{1.0f};      // the sight socket in the aim clip's first frame (arms model space)
     glm::vec3 m_EyeFromAnchor{0.0f}; // the eye (the sight point in the aim pose) from the anchor bone, model space
-    int m_SocketNode = -1, m_AnchorNode = -1, m_WeaponRootNode = -1, m_HandLNode = -1;
+    int m_SocketNode = -1, m_AnchorNode = -1, m_WeaponRootNode = -1, m_HandLNode = -1, m_HandRNode = -1;
+    glm::vec3 m_GripRef{0.0f}; // the right hand in the gun socket's frame, idle (RightGripError)
+    // The grip as every clip holds it: the right hand in the socket's frame (idle), the right arm's nodes, the rig's
+    // parents, and how much of the pose shown holds it (blended as the poses are: 0 while a clip lets go).
+    glm::mat4 m_GripFull{1.0f};
+    int m_UpperRNode = -1, m_LowerRNode = -1;
+    std::vector<int> m_ArmsParents;
+    std::vector<glm::mat4> m_ArmsGlobals;
+    float m_HeldShown = 1.0f, m_HeldFrom = 1.0f;
+    void WeldGrip(float held); // the right hand back onto the grip after the blends, by `held`
     std::vector<int> m_SpareNodes;
     bool m_SpareHidden = false;
     bool m_Visible = false;

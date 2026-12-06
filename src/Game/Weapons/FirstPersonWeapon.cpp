@@ -7,6 +7,7 @@
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
 #include "Renderer/Model.h"
+#include "Animation/AnimIK.h"
 #include "World.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -18,9 +19,6 @@
 #include <filesystem>
 
 namespace {
-// The share of the depth range, at its front, the view model is squeezed into (Model::SetViewModelDepth): enough
-// that the world draws behind it from ~5 cm out with the 0.05 m near plane.
-constexpr float kViewModelDepth = 0.02f;
 constexpr float kShotLineSeconds = 1.5f;
 
 float Smooth01(float t) {
@@ -157,6 +155,11 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_AnchorNode = m_Arms->NodeIndex(v.AnchorBone);
     m_WeaponRootNode = m_Weapon->NodeIndex(v.WeaponRoot);
     m_HandLNode = m_Arms->NodeIndex("hand_l");
+    m_HandRNode = m_Arms->NodeIndex("hand_r");
+    m_UpperRNode = m_Arms->NodeIndex("upperarm_r");
+    m_LowerRNode = m_Arms->NodeIndex("lowerarm_r");
+    m_ArmsParents.assign((size_t)m_Arms->NodeCount(), -1);
+    for (int i = 0; i < m_Arms->NodeCount(); ++i) m_ArmsParents[(size_t)i] = m_Arms->NodeParent(i);
     if (m_SocketNode < 0 || m_AnchorNode < 0 || m_WeaponRootNode < 0)
         return fail("the socket, anchor or weapon root bone is missing from the rigs");
 
@@ -205,6 +208,30 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         glm::mat4 anchor(1.0f);
         m_Arms->NodeModelTransform(m_AnchorNode, anchor);
         m_HipAnchor = glm::vec3(anchor[3]);
+        if (m_HandRNode >= 0) {
+            glm::mat4 socket(1.0f), hand(1.0f);
+            m_Arms->NodeModelTransform(m_SocketNode, socket);
+            m_Arms->NodeModelTransform(m_HandRNode, hand);
+            m_GripRef = glm::vec3(glm::inverse(socket) * hand[3]);
+            m_GripFull = glm::inverse(socket) * hand;
+            // Which actions let go of the grip (an inspect turning the gun over in the other hand): sampled at 30 Hz.
+            for (auto& [id, ac] : m_Actions) {
+                ac.HoldsGrip = true;
+                if (!ac.Arms.Valid()) continue;
+                const float len = ac.Arms.Clip()->Length();
+                for (float t = 0.0f; t <= len + 1e-4f && ac.HoldsGrip; t += 1.0f / 30.0f) {
+                    std::vector<LocalTRS> p = m_ArmsBind;
+                    ac.Arms.Apply(std::min(t, len), p);
+                    m_Arms->SetLocalPose(p);
+                    glm::mat4 s(1.0f), hr(1.0f);
+                    m_Arms->NodeModelTransform(m_SocketNode, s);
+                    m_Arms->NodeModelTransform(m_HandRNode, hr);
+                    if (glm::length(glm::vec3(glm::inverse(s) * hr[3]) - m_GripRef) > 0.002f) ac.HoldsGrip = false;
+                }
+                if (!ac.HoldsGrip) Log::Info("[Weapon] " + m_Def.Id + " " + id + ": the right hand lets go of the grip");
+            }
+            m_Arms->SetLocalPose(pose);
+        }
         if (m_AimClip.Valid()) {
             pose = m_ArmsBind;
             m_AimClip.Apply(0.0f, pose);
@@ -229,8 +256,8 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     for (const std::string& b : v.SpareMagazineBones)
         if (const int n = m_Weapon->NodeIndex(b); n >= 0) m_SpareNodes.push_back(n);
     m_SpareHidden = false;
-    m_Arms->SetViewModelDepth(kViewModelDepth);
-    m_Weapon->SetViewModelDepth(kViewModelDepth);
+    m_Arms->SetViewModelDepth(ViewModelDepth);
+    m_Weapon->SetViewModelDepth(ViewModelDepth);
 
     auto make = [&](const std::shared_ptr<Model>& model, const char* name) {
         const entt::entity e = world.CreateModelEntity(model, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), name);
@@ -316,9 +343,11 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
             m_BaseFromWeapon = m_BaseShownWeapon;
         }
         m_BaseFade = fade ? 0.0f : 1.0f;
+        m_HeldFrom = m_HeldShown;
         if (action.empty()) m_IdleTime = -dt;
         m_BaseAction = action;
     }
+    float held = ac && ac->Arms.Valid() && !ac->HoldsGrip ? 0.0f : 1.0f; // the share of the pose that holds the grip
     if (ac && ac->Arms.Valid()) {
         ac->Arms.Apply(clipTime, m_ArmsPose);
     } else if (m_IdleClip.Valid()) {
@@ -330,7 +359,10 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     if (ac && ac->Weapon.Valid()) ac->Weapon.Apply(clipTime, m_WeaponPose);
 
     // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
-    if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
+    if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) {
+        BlendPose(m_ArmsPose, m_MovePose, Smooth01(m_Move.Weight));
+        held += (1.0f - held) * Smooth01(m_Move.Weight); // the movement clips hold it
+    }
 
     // Sights up: the aim pose, with an aimable action's motion (its frames against its first) on top, so a fire's kick
     // and a pump's stroke read.
@@ -347,13 +379,20 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
             }
         }
         BlendPose(m_ArmsPose, m_AdsPose, Smooth01(aimWeight));
+        const float adsHeld = playing && playing->Aimable && ac->Arms.Valid() && !ac->HoldsGrip ? 0.0f : 1.0f;
+        held += (adsHeld - held) * Smooth01(aimWeight);
     }
     if (m_BaseFade < 1.0f) {
         m_BaseFade = std::min(1.0f, m_BaseFade + (kBaseBlendSeconds > 0.0f ? dt / kBaseBlendSeconds : 1.0f));
         const float from = 1.0f - Smooth01(m_BaseFade);
         BlendPose(m_ArmsPose, m_BaseFromArms, from);
         BlendPose(m_WeaponPose, m_BaseFromWeapon, from);
+        held += (m_HeldFrom - held) * from;
     }
+    // Blended joint by joint, a hand the clips weld to the gun drifts off it (the arm's chain and the gun socket's are
+    // separate branches): put it back.
+    WeldGrip(held);
+    m_HeldShown = held;
     m_BaseShownArms = m_ArmsPose;
     m_BaseShownWeapon = m_WeaponPose;
     m_Arms->SetLocalPose(m_ArmsPose);
@@ -449,11 +488,30 @@ void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, b
         SetShown(world, m_WeaponEntity, visible);
         m_Visible = visible;
     }
-    const bool arms = visible && !BodyWearsArms;
+    const bool arms = visible && (!BodyWearsArms || DrawRigArms);
     if (arms != m_ArmsShown) {
         SetShown(world, m_ArmsEntity, arms);
         m_ArmsShown = arms;
     }
+}
+
+void FirstPersonWeapon::WeldGrip(float held) {
+    if (!(held > 0.0f) || m_UpperRNode < 0 || m_LowerRNode < 0 || m_HandRNode < 0 || m_SocketNode < 0 ||
+        m_ArmsParents.size() != m_ArmsPose.size())
+        return;
+    m_ArmsGlobals.resize(m_ArmsPose.size());
+    Anim::IK::RefreshGlobals(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, 0);
+    const glm::mat4 want = m_ArmsGlobals[(size_t)m_SocketNode] * m_GripFull;
+    const glm::quat rot = glm::normalize(glm::quat_cast(glm::mat3(want)));
+    Anim::IK::SolveTwoBone(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, m_UpperRNode, m_LowerRNode, m_HandRNode, glm::vec3(want[3]),
+                           &rot, std::min(held, 1.0f));
+}
+
+float FirstPersonWeapon::RightGripError() const {
+    if (!m_Spawned || !m_Arms || m_HandRNode < 0 || m_SocketNode < 0) return -1.0f;
+    glm::mat4 socket(1.0f), hand(1.0f);
+    if (!m_Arms->NodeModelTransform(m_SocketNode, socket) || !m_Arms->NodeModelTransform(m_HandRNode, hand)) return -1.0f;
+    return glm::length(glm::vec3(glm::inverse(socket) * hand[3]) - m_GripRef);
 }
 
 glm::mat4 FirstPersonWeapon::ShotMuzzle() const {

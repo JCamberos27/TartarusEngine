@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 class FirstPersonWeapon;
 class Player;
@@ -47,7 +49,14 @@ private:
     std::string m_Dir;
     unsigned m_Seed = 0x2545F491u; // TARTARUS_WEAPON_SOAK_SEED mixes in (Reset)
     int m_Frame = 0;
-    int m_FilmFirst = -1, m_FilmLast = -1; // TARTARUS_WEAPON_SOAK_FRAMES: frames captured whole
+    // TARTARUS_WEAPON_SOAK_FRAMES: frames captured whole ("a-b,c,d-e": ranges and single frames)
+    std::vector<std::pair<int, int>> m_Film;
+    float m_GripWorst = -1.0f; // the first-person rig's right hand off the gun, worst (mm)
+    bool Filming(int frame) const {
+        for (const auto& r : m_Film)
+            if (frame >= r.first && frame <= r.second) return true;
+        return false;
+    }
     // The script's state.
     float m_MoveLeft = 0.0f, m_AimLeft = 0.0f, m_HoldFireLeft = 0.0f;
     // TARTARUS_WEAPON_SOAK_LOOK: the look's own script (its own seed, so the moves and presses stay the same run).

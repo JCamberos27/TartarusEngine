@@ -21,10 +21,19 @@ layout(std430, binding = 1) readonly buffer BoneBlock { mat4 uBones[]; };
 // A first-person view model (Model::SetViewModelDepth) in the game view's camera passes: the fraction of the depth range,
 // at its front, its depth is squeezed into, so it draws over the world it pokes into. 0 = off (every other draw).
 uniform float uViewModelDepth;
+// 1: only part of the mesh is the view model (Model::SetViewModelBones): a vertex's depth is squeezed by the share of
+// its weight on the bones in uViewModelBoneMask (same bit layout as uHideBoneMask), so the seam blends. 0: all of it.
+uniform int uViewModelBones;
+uniform int uViewModelBoneMask[16];
+
+float ViewModelShare();
 
 // The clip position with the view model's depth squeezed (OpenGL's -1..1 depth: -w is the near plane).
 vec4 ViewModelClip(vec4 clip) {
-    if (uViewModelDepth > 0.0) clip.z = -clip.w + uViewModelDepth * (clip.z + clip.w);
+    if (uViewModelDepth > 0.0) {
+        float share = uViewModelBones != 0 ? ViewModelShare() : 1.0;
+        if (share > 0.0) clip.z = mix(clip.z, -clip.w + uViewModelDepth * (clip.z + clip.w), share);
+    }
     return clip;
 }
 
@@ -57,6 +66,19 @@ mat4 SkinMatrix() {
 bool SkinBoneHidden(uint bone) {
     if (bone >= 512u) return false;
     return ((uint(uHideBoneMask[bone >> 5u]) >> (bone & 31u)) & 1u) != 0u;
+}
+
+// The share of the vertex's weight on the view-model bones (uViewModelBones).
+float ViewModelShare() {
+    uint ids[8] = uint[8](aBoneIDs.x, aBoneIDs.y, aBoneIDs.z, aBoneIDs.w, aBoneIDs2.x, aBoneIDs2.y, aBoneIDs2.z, aBoneIDs2.w);
+    float weights[8] = float[8](aWeights.x, aWeights.y, aWeights.z, aWeights.w, aWeights2.x, aWeights2.y, aWeights2.z, aWeights2.w);
+    float share = 0.0, total = 0.0;
+    for (int i = 0; i < 8; ++i)
+        if (weights[i] > 0.0) {
+            total += weights[i];
+            if (ids[i] < 512u && ((uint(uViewModelBoneMask[ids[i] >> 5u]) >> (ids[i] & 31u)) & 1u) != 0u) share += weights[i];
+        }
+    return total > 0.0001 ? share / total : 0.0;
 }
 
 // The share of the vertex's weight on camera-hidden bones (0 when nothing is hidden).

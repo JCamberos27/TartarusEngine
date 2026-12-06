@@ -350,6 +350,10 @@ public:
     // the gun's muzzle inside a wall. 0 = off (the default). Shadow passes never squeeze.
     void SetViewModelDepth(float fraction);
     float ViewModelDepth() const;
+    // Only these bones (and those under them) are the view model: the rest of the mesh keeps its depth, and a vertex
+    // weighted to both is squeezed by its share (the one-body player's arms in first person, with the gun they hold).
+    // Empty: the whole mesh (the default).
+    void SetViewModelBones(const std::vector<std::string>& names);
     // The skeleton under this instance's pose as world-space segments, each bone to its parent (the root's frame
     // nodes left out), for the editor's skeleton overlay (DebugLineGather).
     void SkeletonLines(const glm::mat4& world, std::vector<std::pair<glm::vec3, glm::vec3>>& out) const;
@@ -426,6 +430,8 @@ private:
         int HideCollapseNodes[kHideCollapseSlots] = {-1, -1, -1, -1};
         std::uint32_t HideSlot[MAX_BONES / 16] = {}; // Skin.glsl uHideSlot
         float ViewModelDepth = 0.0f; // SetViewModelDepth
+        std::uint32_t ViewModelMask[MAX_BONES / 32] = {}; // SetViewModelBones (Skin.glsl uViewModelBoneMask)
+        bool ViewModelBones = false;
         // Where this frame's palette sits in the bone ring, and for which pose.
         std::uint64_t UploadEpoch = 0, UploadVersion = 0;
         std::ptrdiff_t UploadOffset = 0;

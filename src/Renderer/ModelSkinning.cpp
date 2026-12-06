@@ -284,6 +284,25 @@ void Model::SetViewModelDepth(float fraction) {
 
 float Model::ViewModelDepth() const { return IsSkinned() && m_Pose ? m_Pose->ViewModelDepth : 0.0f; }
 
+void Model::SetViewModelBones(const std::vector<std::string>& names) {
+    if (!IsSkinned()) return;
+    PoseState& p = Pose();
+    std::memset(p.ViewModelMask, 0, sizeof p.ViewModelMask);
+    p.ViewModelBones = false;
+    std::vector<char> in(m_D->Nodes.size(), 0);
+    for (const std::string& name : names)
+        if (const int n = NodeIndex(name); n >= 0) in[(size_t)n] = 1;
+    for (size_t i = 0; i < in.size(); ++i) { // parents first: a subtree follows its root
+        const int parent = m_D->Nodes[i].Parent;
+        if (parent >= 0 && in[(size_t)parent]) in[i] = 1;
+        const int b = m_D->Nodes[i].BoneId;
+        if (in[i] && b >= 0 && b < MAX_BONES) {
+            p.ViewModelMask[b >> 5] |= 1u << (b & 31);
+            p.ViewModelBones = true;
+        }
+    }
+}
+
 void Model::SkeletonLines(const glm::mat4& world, std::vector<std::pair<glm::vec3, glm::vec3>>& out) const {
     if (!IsSkinned()) return;
     ResolvePose();
@@ -309,6 +328,7 @@ void Model::BindSkinning(Shader& shader) const {
     if (!IsSkinned()) {
         shader.SetInt(L.useSkinning, 0);
         if (L.viewModelDepth >= 0) shader.SetFloat(L.viewModelDepth, 0.0f);
+        if (L.viewModelBones >= 0) shader.SetInt(L.viewModelBones, 0);
         return;
     }
     const std::vector<glm::mat4>& palette = SkinPalette();
@@ -327,8 +347,11 @@ void Model::BindSkinning(Shader& shader) const {
     BindBoneRange((GLintptr)p.UploadOffset, bytes);
     const bool hide = p.AnyHidden && !g_ShadowCasters;
     shader.SetInt(L.useSkinning, hide ? 2 : 1);
-    if (L.viewModelDepth >= 0)
-        shader.SetFloat(L.viewModelDepth, g_ViewModelScope && !g_ShadowCasters ? p.ViewModelDepth : 0.0f);
+    const bool viewModel = g_ViewModelScope && !g_ShadowCasters && p.ViewModelDepth > 0.0f;
+    if (L.viewModelDepth >= 0) shader.SetFloat(L.viewModelDepth, viewModel ? p.ViewModelDepth : 0.0f);
+    if (L.viewModelBones >= 0) shader.SetInt(L.viewModelBones, viewModel && p.ViewModelBones ? 1 : 0);
+    if (viewModel && p.ViewModelBones && L.viewModelBoneMask >= 0)
+        glUniform1iv(L.viewModelBoneMask, MAX_BONES / 32, reinterpret_cast<const GLint*>(p.ViewModelMask));
     // int[16] on the GL side (the loader has glUniform1iv): the bits arrive unchanged, Skin.glsl reads them as uint.
     if (hide && L.hideBoneMask >= 0) glUniform1iv(L.hideBoneMask, MAX_BONES / 32, reinterpret_cast<const GLint*>(p.HideMask));
     if (hide && L.hideCollapse >= 0) {

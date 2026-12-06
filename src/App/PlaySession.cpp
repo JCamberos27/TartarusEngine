@@ -140,6 +140,9 @@ void PlaySession::Start() {
         std::string why;
         if (!Env::IsSet(Env::Var::NoPlayerBody) && !m_Body.Start(m_World, m_Assets, m_Player, &why))
             Log::Info("Play: no player body (" + why + ")");
+        const std::string armsView = Env::Str(Env::Var::FpArmsView, "body");
+        m_Body.ArmsView = armsView == "rig" ? PlayerBody::ArmsViewMode::Rig
+                        : armsView == "both" ? PlayerBody::ArmsViewMode::Both : PlayerBody::ArmsViewMode::Body;
     } else {
         m_Player.Cam.Position = m_EditorCamera.Position;
         m_Player.Cam.Yaw = m_EditorCamera.Yaw;

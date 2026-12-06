@@ -152,7 +152,8 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     player.HoldIdleFacing = true;
     m_ActionLayer = m_Graph.FindLayer("action");
     m_AimStance = false;
-    m_HidingUpper = false;
+    m_HidingUpper = 0;
+    m_ArmsViewModel = false;
     m_AirTime = 0.0f;
     m_Jumping = false;
     m_HeadBone = m_Skel.Find("head");
@@ -438,9 +439,22 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // base so the skin closes over there, below and behind the eyes; the shadows keep them. (Collapsed onto the head's
     // own joint, the jaw and chin squeezed into a dome in front of the lens.)
     const bool hide = player.HideThirdPersonHeadFromCamera();
-    if (hide != m_HidingUpper) {
-        m_Body->SetCameraHiddenBones(hide ? std::vector<std::string>{"neck_01"} : std::vector<std::string>{}, true, true);
-        m_HidingUpper = hide;
+    // One body: the arms holding the first-person gun draw in its view-model depth (the gun is squeezed to the front of
+    // the depth range so it never sinks into a wall; at their true depth the hands went behind it, the fingers that
+    // wrap it hidden).
+    const bool armsViewModel = in.Arms != nullptr;
+    if (armsViewModel != m_ArmsViewModel) {
+        m_Body->SetViewModelBones(armsViewModel ? std::vector<std::string>{"upperarm_l", "upperarm_r"} : std::vector<std::string>{});
+        m_Body->SetViewModelDepth(armsViewModel ? FirstPersonWeapon::ViewModelDepth : 0.0f);
+        m_ArmsViewModel = armsViewModel;
+    }
+    const int hideMode = !hide ? 0 : ArmsView == ArmsViewMode::Rig ? 2 : 1;
+    if (hideMode != m_HidingUpper) {
+        std::vector<std::string> bones;
+        if (hideMode >= 1) bones.push_back("neck_01");
+        if (hideMode == 2) bones.insert(bones.end(), {"upperarm_l", "upperarm_r"});
+        m_Body->SetCameraHiddenBones(bones, true, true);
+        m_HidingUpper = hideMode;
     }
 
     // Where the feet bear weight (the lower of ankle and ball: the heel, then the toes as it rolls), drawn and as

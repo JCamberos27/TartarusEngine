@@ -79,6 +79,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (weapon) {
             Weapon().BodyWearsArms = in.body && in.body->Active() && in.body->Armed(m_Loadout.Active()) && in.body->WearsFirstPersonArms;
             Weapon().ChestAnchor = Weapon().BodyWearsArms ? in.body->FirstPersonChestAnchor() : glm::vec3(0.0f);
+            Weapon().DrawRigArms = in.body && in.body->ArmsView != PlayerBody::ArmsViewMode::Body;
             Weapon().PresentPose(world, wf);
         }
         if (in.body) {
