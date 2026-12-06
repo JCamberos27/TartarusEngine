@@ -57,6 +57,9 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     RaiseGun(in);
     AimCorrect(in);
     CheekWeld(in); // after the gun is placed and before the hands: the upper chest may bend, the hands then go to the gun
+    m_ButtGap = in.ButtMeasure && RightArm.Valid() && in.CheekBone >= 0 && in.CheekBone < m_Skel->Count()
+                    ? glm::vec3(m_Globals[(size_t)in.CheekBone] * glm::vec4(in.ButtOnBone, 1.0f)) - Position(m_Globals[(size_t)RightArm.Upper])
+                    : glm::vec3(0.0f);
     if (in.RightHandIK && RightArm.Valid() && in.RightHandTargetBone >= 0 && in.RightHandTargetBone < m_Skel->Count()) {
         const float w = std::clamp(in.RightHandWeight, 0.0f, 1.0f);
         const glm::mat4 target = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandTargetOffset;
@@ -124,6 +127,7 @@ void AnimCharacter::SetFingers(const AnimFrameInput::Fingers& fg) {
 
 void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
     m_CheekGap[0] = m_CheekGap[1] = -1.0f;
+    m_CheekRoll = 0.0f;
     const float w = std::clamp(in.CheekWeight, 0.0f, 1.0f);
     if (!in.CheekWeld || w <= 0.0f || m_NeckOnly.empty() || m_HeadOnly.empty() || in.CheekBone < 0 || in.CheekBone >= m_Skel->Count())
         return;
@@ -197,6 +201,12 @@ void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
         IK::RefreshGlobals(m_Pose, parents, m_Globals, m_NeckOnly.front());
     }
     m_CheekGap[1] = gap(eye());
+    {
+        const glm::vec3 up = Rotation(m_Globals[(size_t)head]) * glm::inverse(m_HeadBindRot) * glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 a = up - f * glm::dot(up, f), b = glm::vec3(sight[1]) - f * glm::dot(glm::vec3(sight[1]), f);
+        if (glm::length(a) > 1e-4f && glm::length(b) > 1e-4f)
+            m_CheekRoll = glm::degrees(std::atan2(glm::dot(glm::cross(glm::normalize(b), glm::normalize(a)), f), glm::dot(glm::normalize(b), glm::normalize(a))));
+    }
 }
 
 void AnimCharacter::HeadLook(const AnimFrameInput& in) {

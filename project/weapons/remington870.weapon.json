@@ -10,10 +10,11 @@
   "thirdPerson": {
     "attach": { "bone": "ik_hand_gun", "position": [-0.0404, 0.0303, 0.0681], "rotation": [39.36, -4.8, -126.63] },
     "actionAttach": { "bone": "hand_r", "position": [-0.1895, -0.0305, 0.0236], "rotation": [-14.93, -6.35, -90.23] },
-    "aimOffset": [0.08, 0.15, -0.15],
+    "aimOffset": [0.10, 0.15, -0.10],
     "leftHandShift": [0, 0.10, 0],
     "cheekWeld": true,
     "levelSights": true,
+    "butt": [0, -0.135, 0.20],
     "holster": { "slot": "back_secondary", "bone": "spine_03", "position": [0.3093, 0.2657, 0.0988], "rotation": [27.97, -23.84, -90.92] }
   },
   "sockets": {

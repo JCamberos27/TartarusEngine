@@ -566,6 +566,8 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.RaiseOnBone = m_RaiseOnBone;
     f.RaiseWeight = shoulderW;
     f.LevelWeight = m_Def && m_Def->ThirdPersonLevelSights && m_HaveSight ? shoulderW : 0.0f;
+    f.ButtMeasure = m_Def && m_HaveSight && m_Def->ThirdPersonButt != glm::vec3(0.0f) && shoulderW > 0.0f;
+    if (f.ButtMeasure) f.ButtOnBone = glm::vec3(m_SightOnBone * glm::vec4(m_Def->ThirdPersonButt, 1.0f));
 }
 
 glm::mat4 ThirdPersonWeapon::GunRootInBody(const std::vector<glm::mat4>& globals, bool inHand) const {

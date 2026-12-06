@@ -227,6 +227,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Bool(*tp, "cheekWeld", d.ThirdPersonCheekWeld, "thirdPerson.");
         r.Vec3(*tp, "leftHandShift", d.ThirdPersonLeftHandShift, "thirdPerson.");
         r.Bool(*tp, "levelSights", d.ThirdPersonLevelSights, "thirdPerson.");
+        r.Vec3(*tp, "butt", d.ThirdPersonButt, "thirdPerson.");
         if (const json* h = r.Obj(*tp, "holster", "thirdPerson.", true)) {
             std::string slot;
             r.Str(*h, "slot", slot, "thirdPerson.holster.", true);
@@ -476,6 +477,7 @@ std::string WeaponDefinition::ToJsonString() const {
         j["thirdPerson"]["aimOffset"] = {ThirdPersonAimOffset.x, ThirdPersonAimOffset.y, ThirdPersonAimOffset.z};
     if (ThirdPersonCheekWeld) j["thirdPerson"]["cheekWeld"] = true;
     if (ThirdPersonLevelSights) j["thirdPerson"]["levelSights"] = true;
+    if (ThirdPersonButt != glm::vec3(0.0f)) j["thirdPerson"]["butt"] = {ThirdPersonButt.x, ThirdPersonButt.y, ThirdPersonButt.z};
     if (ThirdPersonLeftHandShift != glm::vec3(0.0f))
         j["thirdPerson"]["leftHandShift"] = {ThirdPersonLeftHandShift.x, ThirdPersonLeftHandShift.y, ThirdPersonLeftHandShift.z};
     if (!ThirdPersonActionAttach.Bone.empty()) j["thirdPerson"]["actionAttach"] = OSocket(ThirdPersonActionAttach);

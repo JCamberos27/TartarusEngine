@@ -406,7 +406,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     }
     char line[1100];
     std::snprintf(line, sizeof(line),
-                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f",
+                  "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f",
                   m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), layer(1).c_str(), layer(2).c_str(), layer(3).c_str(),
                   g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
                   std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
@@ -418,6 +418,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   ch && ch->CheekGapBefore() >= 0.0f ? ch->CheekGapBefore() * 1000.0f : -1.0f,
                   ch && ch->CheekGapAfter() >= 0.0f ? ch->CheekGapAfter() * 1000.0f : -1.0f,
                   ch ? ch->CheekGapVector().x * 1000.0f : 0.0f, ch ? ch->CheekGapVector().y * 1000.0f : 0.0f,
-                  ch ? ch->CheekGapVector().z * 1000.0f : 0.0f, boreYaw, boreVsCam, cant);
+                  ch ? ch->CheekGapVector().z * 1000.0f : 0.0f, boreYaw, boreVsCam, cant, ch ? ch->ButtGap().x * 1000.0f : 0.0f,
+                  ch ? ch->ButtGap().y * 1000.0f : 0.0f, ch ? ch->ButtGap().z * 1000.0f : 0.0f, ch ? ch->CheekHeadRoll() : 0.0f);
     m_RifleLog.push_back(line);
 }

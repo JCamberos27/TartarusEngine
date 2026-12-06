@@ -109,6 +109,9 @@ struct AnimFrameInput {
     // The sights levelled (aimed): after the raise, the gun bone (CheekBone) rolled about the sights' line (CheekSightOffset)
     // by LevelWeight of what puts their up under the model's up. The clips cant a gun as they hold it.
     float LevelWeight = 0.0f;
+    // Measured only (ButtGap): the butt (ButtOnBone, a point on CheekBone) from the right upper arm's joint, aimed.
+    glm::vec3 ButtOnBone{0.0f};
+    bool ButtMeasure = false;
     float CheekNeckMaxDegrees = 20.0f;   // a tilt onto the stock: the gun comes up to the face (aimRaise), not the head down to it
     float CheekFaceMaxDegrees = 30.0f;
     float CheekFaceSlackDegrees = 10.0f;
@@ -140,6 +143,10 @@ public:
     float CheekGapAfter() const { return m_CheekGap[1]; }
     // ...and before it, as a vector (model space): from the sights' line to the eye.
     const glm::vec3& CheekGapVector() const { return m_CheekVec; }
+    // ...and the head's roll about the sights' line after it (degrees, + top toward the character's right).
+    float CheekHeadRoll() const { return m_CheekRoll; }
+    // The butt from the right upper arm's joint (model space, m) after the cheek weld; 0 when not measured.
+    const glm::vec3& ButtGap() const { return m_ButtGap; }
     // Taken arms this frame: how far (m) each hand and elbow ended from the other rig's ([0] left, [1] right); -1 when off.
     float TakenHandError(int side) const { return m_TakenHandError[side & 1]; }
     float TakenElbowError(int side) const { return m_TakenElbowError[side & 1]; }
@@ -175,6 +182,8 @@ private:
     std::vector<glm::quat> m_NeckSaved;  // those bones' local rotations before the cheek weld (blended back by weight)
     float m_CheekGap[2] = {-1.0f, -1.0f};
     glm::vec3 m_CheekVec{0.0f};
+    float m_CheekRoll = 0.0f;
+    glm::vec3 m_ButtGap{0.0f};
     glm::quat m_HeadBindRot{1.0f, 0.0f, 0.0f, 0.0f}; // the head's model-space rotation at bind (its face along +Z)
     glm::mat4 m_HeadBeforeArms{1.0f};
     glm::vec3 m_ShouldersBeforeArms{0.0f};

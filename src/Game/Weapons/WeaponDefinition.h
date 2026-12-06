@@ -180,6 +180,9 @@ struct WeaponDefinition {
     glm::vec3 ThirdPersonLeftHandShift{0.0f};
     // Aimed, the gun rolled about its sights' line so they are level (the clips hold it canted).
     bool ThirdPersonLevelSights = false;
+    // The butt pad's middle in the sights' frame (m: right, up, back; 0 = not given). Measured against the shoulder only
+    // (rifle_frames.csv), to place the gun with aimOffset.
+    glm::vec3 ThirdPersonButt{0.0f};
     WeaponHolsterSlot HolsterSlot = WeaponHolsterSlot::BackPrimary;
     WeaponSocket Holster; // the body bone it rides holstered, and its offset there
     // Sockets on the weapon rig.
