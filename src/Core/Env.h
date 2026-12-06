@@ -35,6 +35,7 @@
     X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
     X(ShotsUntil, "TARTARUS_SHOTS_UNTIL", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: end the run after the segment of this name (a quick look at the early ones)") \
+    X(ShotsFrom, "TARTARUS_SHOTS_FROM", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: after the first (setup) segment, skip ahead to the segment of this name") \
     X(RifleShots, "TARTARUS_RIFLE_SHOTS", Str, "--smoke-test: as TARTARUS_LOCO_SHOTS, the body armed: rifle stances, fire, reloads, draw / holster") \
     X(GripCloseups, "TARTARUS_GRIP_CLOSEUPS", Flag, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS: each still also gets three close-ups of the hands on the gun (right, left, front)") \
     X(ShotgunShots, "TARTARUS_SHOTGUN_SHOTS", Str, "--smoke-test with TARTARUS_WEAPON a shotgun: its hold, fire and pump, per-round reloads, holster / draw (stills)") \

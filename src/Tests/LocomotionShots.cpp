@@ -406,6 +406,10 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
         m_Frame = 0;
         ++m_Seg;
         if (const std::string until = Env::Str(Env::Var::ShotsUntil); !until.empty() && s.Name == until) m_Seg = (int)m_Segs.size();
+        // Skip ahead after the first (setup) segment to the one named.
+        if (const std::string from = Env::Str(Env::Var::ShotsFrom); !from.empty() && m_Seg == 1)
+            for (size_t i = 1; i < m_Segs.size(); ++i)
+                if (m_Segs[i].Name == from) m_Seg = (int)i;
         if (Done()) {
             p.ScriptedMove = false;
             std::ofstream csv(std::filesystem::u8path(m_Dir + "/video/frames.csv"));
