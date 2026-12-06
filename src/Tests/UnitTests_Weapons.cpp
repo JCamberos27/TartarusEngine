@@ -69,6 +69,15 @@ void TestAkFile() {
     CHECK(d.Fire.Modes.size() == 2 && d.Fire.Modes[0] == WeaponFireMode::Auto);
     CHECK(d.Fire.Magazine == 30 && d.Fire.Chamber);
     CHECK(Near(d.FirstPerson.RecoilKickDegrees, 0.0f)); // the clips play as authored
+    // The first-person view is the clips' own camera: the Blender scene's, a child of the head bone, measured there
+    // (looking down the rig's forward, level).
+    CHECK(d.FirstPerson.HasCamera && d.FirstPerson.HasBodyFraming);
+    {
+        const glm::mat4 cam = d.FirstPerson.Camera.Matrix();
+        CHECK(glm::length(glm::vec3(cam[3]) - glm::vec3(0.0297f, -0.0876f, -0.0334f)) < 1e-4f);
+        CHECK(glm::length(-glm::vec3(cam[2]) - glm::vec3(-0.1087f, -0.9915f, 0.0718f)) < 2e-3f);
+        CHECK(glm::length(glm::vec3(cam[1]) - glm::vec3(0.994f, -0.109f, 0.0f)) < 2e-3f);
+    }
     // The arms while moving: walk, and the sprint's in / loop / out.
     CHECK(!d.FirstPerson.Move.WalkClip.empty() && !d.FirstPerson.Move.SprintClip.empty());
     CHECK(!d.FirstPerson.Move.SprintInClip.empty() && !d.FirstPerson.Move.SprintOutClip.empty());

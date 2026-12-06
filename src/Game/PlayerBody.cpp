@@ -418,7 +418,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
             const float yaw = glm::radians(player.Cam.Yaw);
             const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
             const glm::vec3 d = body - rig;
-            goal = glm::vec3(glm::dot(d, right), d.y, glm::dot(d, forward)) - FirstPersonAnchorFraming;
+            const WeaponFirstPersonView& fv = weapon->FirstPersonArms->Definition().FirstPerson;
+            goal = glm::vec3(glm::dot(d, right), d.y, glm::dot(d, forward)) - (fv.HasBodyFraming ? fv.BodyFraming : FirstPersonAnchorFraming);
         }
         const float k = dt > 0.0f ? std::exp(-dt / std::max(FirstPersonAnchorFollowTime, 1e-3f)) : 0.0f;
         m_ChestAnchor = goal + (m_ChestAnchor - goal) * k;

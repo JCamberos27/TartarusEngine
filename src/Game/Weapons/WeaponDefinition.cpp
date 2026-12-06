@@ -271,6 +271,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         const std::string p = "firstPerson.";
         r.Str(*fp, "anchorBone", v.AnchorBone, p, false);
         if (const json* view = r.Obj(*fp, "view", p, false)) r.Trs(*view, v.View, p + "view.");
+        if (const json* cam = r.Obj(*fp, "camera", p, false)) v.HasCamera = true, r.Trs(*cam, v.Camera, p + "camera.");
         r.Str(*fp, "socket", v.Socket, p, false);
         r.Str(*fp, "weaponRoot", v.WeaponRoot, p, false);
         if (const json* mount = r.Obj(*fp, "mount", p, false)) r.Trs(*mount, v.Mount, p + "mount.");
@@ -280,6 +281,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Num(*fp, "aimBlendTime", v.AimBlendTime, p, false);
         r.Num(*fp, "aimFovScale", v.AimFovScale, p, false);
         r.Vec3(*fp, "aimViewOffset", v.AimViewOffset, p);
+        if (fp->contains("bodyFraming")) v.HasBodyFraming = true, r.Vec3(*fp, "bodyFraming", v.BodyFraming, p);
         r.Num(*fp, "recoilKickDegrees", v.RecoilKickDegrees, p, false);
         if (const json* spare = r.Obj(*fp, "spareMagazine", p, false)) {
             auto bones = spare->find("bones");
@@ -501,6 +503,7 @@ std::string WeaponDefinition::ToJsonString() const {
     oj fp;
     fp["anchorBone"] = v.AnchorBone;
     fp["view"] = OTrs(v.View);
+    if (v.HasCamera) fp["camera"] = OTrs(v.Camera);
     fp["socket"] = v.Socket;
     fp["weaponRoot"] = v.WeaponRoot;
     fp["mount"] = OTrs(v.Mount);
@@ -510,6 +513,7 @@ std::string WeaponDefinition::ToJsonString() const {
     fp["aimBlendTime"] = v.AimBlendTime;
     fp["aimFovScale"] = v.AimFovScale;
     fp["aimViewOffset"] = OVec(v.AimViewOffset);
+    if (v.HasBodyFraming) fp["bodyFraming"] = OVec(v.BodyFraming);
     if (!v.SpareMagazineBones.empty())
         fp["spareMagazine"] = oj{{"bones", v.SpareMagazineBones}, {"grabDistance", v.SpareMagazineGrabDistance}};
     fp["recoilKickDegrees"] = v.RecoilKickDegrees;

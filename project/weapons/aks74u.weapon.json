@@ -30,6 +30,8 @@
   "firstPerson": {
     "anchorBone": "head",
     "view": { "rotation": [0, 180, 0] },
+    "camera": {"position": [0.0297, -0.0876, -0.0334], "rotation": [-97.485, -56.571, -33.204]},
+    "bodyFraming": [-0.051, -0.105, 0.043],
     "socket": "ik_hand_gun",
     "weaponRoot": "root",
     "mount": { "rotation": [0, 90, 90] },

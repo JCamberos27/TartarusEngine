@@ -450,6 +450,9 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) 
     if (m_Arms && m_Arms->NodeModelTransform(m_AnchorNode, posed)) anchor = glm::vec3(posed[3]);
     anchor += m_EyeFromAnchor;
     glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
+    // The authored camera: it rides the posed anchor bone (its turn too), so the game camera sees the rig exactly as the
+    // clips' camera did.
+    if (v.HasCamera) hip = camera * kick * glm::inverse(posed * v.Camera.Matrix());
     // One body: the hip hold hangs from the body's chest (ChestAnchor, in the view's yaw frame), turning with the view;
     // the sights below stay the camera's, so the anchor fades out as they come up.
     glm::vec3 chest(0.0f);

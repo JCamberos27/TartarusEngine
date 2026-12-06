@@ -128,6 +128,16 @@ struct WeaponFirstPersonView {
     // FBX's axes to the camera's: -Z forward) and moved by View.Position in the camera's frame (x right, y up, z back).
     std::string AnchorBone = "head";
     WeaponTRS View;
+    // The camera the first-person clips were authored through, in AnchorBone's frame (-Z forward, +Y up): when set
+    // the rig is placed so this camera, riding the posed anchor, is the game camera (the view is the clips' own, 1:1).
+    // View and the sight-derived eye are then not used for the hip hold.
+    bool HasCamera = false;
+    WeaponTRS Camera;
+    // One body: the body's shoulders against the rig's (as Camera puts them) at rest, hip, standing (m; x right, y up,
+    // z forward, the view's yaw frame). The chest anchor carries only the difference from this, so at rest the view is
+    // the authored one. Unset = PlayerBody::FirstPersonAnchorFraming.
+    bool HasBodyFraming = false;
+    glm::vec3 BodyFraming{0.0f};
     // The weapon model rides the arms rig: weapon bone `WeaponRoot` lands on arms bone `Socket` through `Mount`.
     std::string Socket = "ik_hand_gun";
     std::string WeaponRoot = "root";
