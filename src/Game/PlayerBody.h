@@ -67,6 +67,8 @@ public:
     // Which slot the weapon's gameplay drives (a weapon switch, once the old gun is holstered): the other goes to its
     // holster slot and stays there.
     void SetGunInHand(int slot);
+    // The first-person gun's view-model FOV stretch (FirstPersonWeapon::SetViewModelScale) on the arms holding it.
+    void SetViewModelScale(float scale);
     int GunInHand() const { return m_Hand; }
     // The weapon's state this frame: its gameplay (stepped already) and what the crosshair is on.
     struct WeaponFrame {

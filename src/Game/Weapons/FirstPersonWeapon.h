@@ -194,6 +194,17 @@ public:
     void SubmitFx(FxSpriteRenderer& renderer) const { if (m_HasMuzzleFx) m_MuzzleFx.Submit(renderer); }
     const RecoilAnimation& Recoil() const { return m_Recoil; }
     float AimWeight() const { return m_Aim; }
+    // The pre-overhaul framing (firstPerson.hipFraming, viewModelFov): the hip hold pinned to the camera by the arms'
+    // head bone with the old offsets, and the arms and gun drawn at their own FOV. False: today's (the clips' camera,
+    // the one-body chest anchor and eye spring, the world's FOV). Play's F10 flips it (A/B).
+    bool OldFraming = true;
+    bool HasOldFraming() const { return m_Def.FirstPerson.HasHipFraming || m_Def.FirstPerson.ViewModelFov > 0.0f; }
+    // The view model's FOV stretch for a world camera of `worldFov` degrees (vertical): tan(world / 2) / tan(its / 2),
+    // its FOV narrowed by aimViewModelZoom as the sights come up. 1 without a viewModelFov (or OldFraming off).
+    float ViewModelScaleFor(float worldFov) const;
+    // Applies it to the rig's arms and gun and the flash riding the muzzle (PlayFrame, once the camera's FOV is final).
+    void SetViewModelScale(float scale);
+    float ViewModelScale() const { return m_ViewModelScale; }
     const MovementLayer& MoveLayer() const { return m_Move; }
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
@@ -290,6 +301,7 @@ private:
     float m_BaseFade = 1.0f;
     std::vector<LocalTRS> m_BaseShownArms, m_BaseShownWeapon, m_BaseFromArms, m_BaseFromWeapon;
     float m_Aim = 0.0f;   // 0 hip .. 1 sights
+    float m_ViewModelScale = 1.0f;
     float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
     glm::vec3 m_EyeLead{0.0f}, m_EyeLeadVel{0.0f}; // the camera to the hip hold's eye (world), see EyeLeadFrequency
     bool m_HaveEyeLead = false;

@@ -21,6 +21,8 @@ layout(std430, binding = 1) readonly buffer BoneBlock { mat4 uBones[]; };
 // A first-person view model (Model::SetViewModelDepth) in the game view's camera passes: the fraction of the depth range,
 // at its front, its depth is squeezed into, so it draws over the world it pokes into. 0 = off (every other draw).
 uniform float uViewModelDepth;
+// And its own FOV (Model::SetViewModelScale): screen x and y stretched by this about the view axis, by the same share.
+uniform float uViewModelScale;
 // 1: only part of the mesh is the view model (Model::SetViewModelBones): a vertex's depth is squeezed by the share of
 // its weight on the bones in uViewModelBoneMask (same bit layout as uHideBoneMask), so the seam blends. 0: all of it.
 uniform int uViewModelBones;
@@ -32,7 +34,10 @@ float ViewModelShare();
 vec4 ViewModelClip(vec4 clip) {
     if (uViewModelDepth > 0.0) {
         float share = uViewModelBones != 0 ? ViewModelShare() : 1.0;
-        if (share > 0.0) clip.z = mix(clip.z, -clip.w + uViewModelDepth * (clip.z + clip.w), share);
+        if (share > 0.0) {
+            clip.z = mix(clip.z, -clip.w + uViewModelDepth * (clip.z + clip.w), share);
+            if (uViewModelScale > 0.0) clip.xy *= mix(1.0, uViewModelScale, share);
+        }
     }
     return clip;
 }

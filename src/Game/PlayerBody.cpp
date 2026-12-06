@@ -258,6 +258,10 @@ void PlayerBody::MapArms(const Model& fp) {
               << " arm bones taken from the first-person rig" << std::endl;
 }
 
+void PlayerBody::SetViewModelScale(float scale) {
+    if (m_Body) m_Body->SetViewModelScale(scale);
+}
+
 void PlayerBody::SetGunInHand(int slot) {
     if (slot < 0 || slot >= kGunSlots || slot == m_Hand) return;
     m_Guns[m_Hand].Stow();

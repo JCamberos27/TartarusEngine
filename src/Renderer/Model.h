@@ -350,6 +350,11 @@ public:
     // the gun's muzzle inside a wall. 0 = off (the default). Shadow passes never squeeze.
     void SetViewModelDepth(float fraction);
     float ViewModelDepth() const;
+    // The view model drawn at its own FOV (the old first-person gun's): its screen x and y stretched by `scale` about the
+    // view axis (tan(world FOV / 2) / tan(its FOV / 2): the same as projecting it at that FOV), by the same share
+    // SetViewModelBones gives its depth. 1 = the world's FOV. Only where its depth is squeezed (not shadows).
+    void SetViewModelScale(float scale);
+    float ViewModelScale() const;
     // Only these bones (and those under them) are the view model: the rest of the mesh keeps its depth, and a vertex
     // weighted to both is squeezed by its share (the one-body player's arms in first person, with the gun they hold).
     // Empty: the whole mesh (the default).
@@ -431,6 +436,7 @@ private:
         int HideCollapseNodes[kHideCollapseSlots] = {-1, -1, -1, -1};
         std::uint32_t HideSlot[MAX_BONES / 16] = {}; // Skin.glsl uHideSlot
         float ViewModelDepth = 0.0f; // SetViewModelDepth
+        float ViewModelScale = 1.0f; // SetViewModelScale
         std::uint32_t ViewModelMask[MAX_BONES / 32] = {}; // SetViewModelBones (Skin.glsl uViewModelBoneMask)
         bool ViewModelBones = false;
         // Where this frame's palette sits in the bone ring, and for which pose.

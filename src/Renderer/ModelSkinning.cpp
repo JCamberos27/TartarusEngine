@@ -4,6 +4,8 @@
 #include "Model.h"
 #include "Shader.h"
 #include "gl.h"
+
+#include <cmath>
 #include "ModelDrawInternal.h"
 
 #include <algorithm>
@@ -283,6 +285,13 @@ void Model::SetViewModelDepth(float fraction) {
     Pose().ViewModelDepth = std::clamp(fraction, 0.0f, 1.0f);
 }
 
+void Model::SetViewModelScale(float scale) {
+    if (!IsSkinned()) return;
+    Pose().ViewModelScale = std::isfinite(scale) && scale > 0.0f ? scale : 1.0f;
+}
+
+float Model::ViewModelScale() const { return IsSkinned() && m_Pose ? m_Pose->ViewModelScale : 1.0f; }
+
 float Model::ViewModelDepth() const { return IsSkinned() && m_Pose ? m_Pose->ViewModelDepth : 0.0f; }
 
 void Model::SetViewModelBones(const std::vector<std::string>& names) {
@@ -329,6 +338,7 @@ void Model::BindSkinning(Shader& shader) const {
     if (!IsSkinned()) {
         shader.SetInt(L.useSkinning, 0);
         if (L.viewModelDepth >= 0) shader.SetFloat(L.viewModelDepth, 0.0f);
+        if (L.viewModelScale >= 0) shader.SetFloat(L.viewModelScale, 1.0f);
         if (L.viewModelBones >= 0) shader.SetInt(L.viewModelBones, 0);
         return;
     }
@@ -350,6 +360,7 @@ void Model::BindSkinning(Shader& shader) const {
     shader.SetInt(L.useSkinning, hide ? 2 : 1);
     const bool viewModel = g_ViewModelScope && !g_ShadowCasters && p.ViewModelDepth > 0.0f;
     if (L.viewModelDepth >= 0) shader.SetFloat(L.viewModelDepth, viewModel ? p.ViewModelDepth : 0.0f);
+    if (L.viewModelScale >= 0) shader.SetFloat(L.viewModelScale, viewModel ? p.ViewModelScale : 1.0f);
     if (L.viewModelBones >= 0) shader.SetInt(L.viewModelBones, viewModel && p.ViewModelBones ? 1 : 0);
     if (viewModel && p.ViewModelBones && L.viewModelBoneMask >= 0)
         glUniform1iv(L.viewModelBoneMask, MAX_BONES / 32, reinterpret_cast<const GLint*>(p.ViewModelMask));

@@ -261,7 +261,10 @@ void MuzzleFx::Submit(FxSpriteRenderer& renderer) const {
             const auto& tex = m_Textures[(size_t)p.Burst];
             s.Texture = tex ? tex->GLHandle() : 0u;
             s.RedMask = b.RedMask;
-            if (b.Local) s.ViewModelDepth = m_ViewModelDepth; // riding the gun: drawn with it
+            if (b.Local) { // riding the gun: drawn with it
+                s.ViewModelDepth = m_ViewModelDepth;
+                if (m_ViewModelDepth > 0.0f) s.ViewModelScale = ViewModelScale;
+            }
         } else {
             s.Shade = FxSpriteRenderer::Mode::LitSmoke;
             s.Smoke = b.Smoke;

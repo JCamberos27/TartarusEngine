@@ -90,6 +90,7 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.hideSlot = shader.Loc("uHideSlot");
     if (L.hideSlot < 0) L.hideSlot = shader.Loc("uHideSlot[0]");
     L.viewModelDepth = shader.Loc("uViewModelDepth");
+    L.viewModelScale = shader.Loc("uViewModelScale");
     L.viewModelBones = shader.Loc("uViewModelBones");
     L.viewModelBoneMask = shader.Loc("uViewModelBoneMask");
     if (L.viewModelBoneMask < 0) L.viewModelBoneMask = shader.Loc("uViewModelBoneMask[0]");

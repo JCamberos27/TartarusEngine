@@ -409,6 +409,25 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, f >= 70 && f < 140);
     }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {32, "muzzle_hip_smoke"}, {100, "muzzle_ads_flash"},
         {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"}, {182, "muzzle_tp_smoke"}});
+    // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
+    seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            full();
+            if (m_Weapon) m_Weapon->OldFraming = true;
+        }
+        if (m_Weapon && f == 40) m_Weapon->OldFraming = false;
+        if (m_Weapon && f == 80) m_Weapon->OldFraming = true;
+        if (f == 150) p.Cam.Pitch = -55.0f;
+        if (f == 200) p.Cam.Pitch = 0.0f;
+        if (m_Weapon && (f == 30 || f == 70 || f == 130 || f == 190 || f == 250))
+            std::cout << "[RifleShots] framing f" << f << " old=" << m_Weapon->OldFraming << " vm_scale=" << m_Weapon->ViewModelScale()
+                      << " aim=" << m_Weapon->AimWeight() << std::endl;
+        Move(p, f >= 200 ? fwd : none, false, false, false, f >= 90 && f < 140);
+    }, {{30, "framing_old_hip"}, {70, "framing_today_hip"}, {130, "framing_old_ads"}, {190, "framing_old_down"}, {250, "framing_old_walk"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);

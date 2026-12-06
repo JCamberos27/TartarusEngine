@@ -20,7 +20,7 @@ struct GpuSprite { // std430, matches FxSpriteCommon.glsl
     glm::vec4 Smoke;
     glm::vec4 Motion; // age, seed, evolution, aspect
     glm::ivec4 Info;  // texture slot, mode, red mask
-    glm::vec4 Extra;  // view-model depth
+    glm::vec4 Extra;  // view-model depth, view-model FOV stretch
 };
 static_assert(sizeof(GpuSprite) == 112, "std430 layout");
 constexpr unsigned kSpriteBinding = 10, kDepthUnit = 17;
@@ -60,7 +60,7 @@ int FxSpriteRenderer::Draw(const glm::mat4& view, const glm::mat4& proj, const H
         g.Smoke = s.Smoke;
         g.Motion = glm::vec4(s.Age, s.Seed, s.Evolution, s.Aspect);
         g.Info = glm::ivec4(slot, (int)s.Shade, s.RedMask ? 1 : 0, 0);
-        g.Extra = glm::vec4(s.ViewModelDepth, 0.0f, 0.0f, 0.0f);
+        g.Extra = glm::vec4(s.ViewModelDepth, s.ViewModelScale, 0.0f, 0.0f);
         sorted.emplace_back(depth, g);
     }
     if (sorted.empty()) return 0;

@@ -310,6 +310,16 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Num(*fp, "aimFovScale", v.AimFovScale, p, false);
         r.Vec3(*fp, "aimViewOffset", v.AimViewOffset, p);
         if (fp->contains("bodyFraming")) v.HasBodyFraming = true, r.Vec3(*fp, "bodyFraming", v.BodyFraming, p);
+        if (const json* hf = r.Obj(*fp, "hipFraming", p, false)) {
+            v.HasHipFraming = true;
+            r.Vec3(*hf, "offset", v.HipFramingOffset, p + "hipFraming.");
+            r.Vec3(*hf, "rotation", v.HipFramingRotation, p + "hipFraming.");
+        }
+        r.Num(*fp, "viewModelFov", v.ViewModelFov, p, false);
+        r.Num(*fp, "aimViewModelZoom", v.AimViewModelZoom, p, false);
+        if (v.ViewModelFov != 0.0f && !(v.ViewModelFov >= 10.0f && v.ViewModelFov <= 120.0f))
+            r.Fail("firstPerson.viewModelFov", "must be 0 (the world's) or 10..120 degrees");
+        if (!(v.AimViewModelZoom >= 1.0f && v.AimViewModelZoom <= 4.0f)) r.Fail("firstPerson.aimViewModelZoom", "must be 1..4");
         r.Num(*fp, "recoilKickDegrees", v.RecoilKickDegrees, p, false);
         if (const json* spare = r.Obj(*fp, "spareMagazine", p, false)) {
             auto bones = spare->find("bones");
@@ -574,6 +584,9 @@ std::string WeaponDefinition::ToJsonString() const {
     fp["aimFovScale"] = v.AimFovScale;
     fp["aimViewOffset"] = OVec(v.AimViewOffset);
     if (v.HasBodyFraming) fp["bodyFraming"] = OVec(v.BodyFraming);
+    if (v.HasHipFraming) fp["hipFraming"] = oj{{"offset", OVec(v.HipFramingOffset)}, {"rotation", OVec(v.HipFramingRotation)}};
+    if (v.ViewModelFov != 0.0f) fp["viewModelFov"] = v.ViewModelFov;
+    if (v.AimViewModelZoom != 1.0f) fp["aimViewModelZoom"] = v.AimViewModelZoom;
     if (!v.SpareMagazineBones.empty())
         fp["spareMagazine"] = oj{{"bones", v.SpareMagazineBones}, {"grabDistance", v.SpareMagazineGrabDistance}};
     fp["recoilKickDegrees"] = v.RecoilKickDegrees;

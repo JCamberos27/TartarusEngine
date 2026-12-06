@@ -286,7 +286,36 @@ void TestPelletsAndDamage() {
     CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("fire.pellets") != std::string::npos);
 }
 
+// The old framing: both guns carry the old view (head bone on the camera, the scene's offsets, the AK's 6 cm back) and the
+// old view-model FOV (50 degrees vertical, x1.1 aimed); its stretch against the 90-degree-horizontal camera at 16:9
+// (58.7 degrees vertical) is 1.206, the sights' 1.1 zoom on it as they come up; off (F10) it is 1.
+void TestOldFraming() {
+    FirstPersonWeapon ak, shotgun;
+    std::string why;
+    CHECK(ak.Load("weapons/aks74u.weapon.json", why) && shotgun.Load("weapons/remington870.weapon.json", why));
+    const WeaponFirstPersonView& a = ak.Definition().FirstPerson;
+    const WeaponFirstPersonView& s = shotgun.Definition().FirstPerson;
+    CHECK(a.HasHipFraming && s.HasHipFraming && ak.HasOldFraming());
+    CHECK(glm::length(a.HipFramingOffset - glm::vec3(0.0562f, -0.032f, 0.06f)) < 1e-6f);
+    CHECK(glm::length(s.HipFramingOffset - glm::vec3(0.0562f, -0.032f, 0.0f)) < 1e-6f);
+    CHECK(glm::length(a.HipFramingRotation - glm::vec3(-0.24f, 0.39f, 0.0f)) < 1e-6f);
+    CHECK(Near(a.ViewModelFov, 50.0f) && Near(a.AimViewModelZoom, 1.1f) && Near(s.ViewModelFov, 50.0f));
+    const float vertical = glm::degrees(2.0f * std::atan(std::tan(glm::radians(45.0f)) * 9.0f / 16.0f));
+    CHECK(Near(vertical, 58.7155f, 1e-3f));
+    CHECK(Near(ak.ViewModelScaleFor(vertical), 0.5625f / std::tan(glm::radians(25.0f)), 1e-4f));
+    CHECK(Near(ak.ViewModelScaleFor(vertical), 1.2063f, 1e-3f));
+    CHECK(ak.ViewModelScaleFor(0.0f) == 1.0f);
+    ak.OldFraming = false;
+    CHECK(ak.ViewModelScaleFor(vertical) == 1.0f);
+    // Round trip.
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(ak.Definition().ToJsonString(), back, why));
+    CHECK(back.FirstPerson.HasHipFraming && Near(back.FirstPerson.HipFramingOffset.z, 0.06f) && Near(back.FirstPerson.ViewModelFov, 50.0f) &&
+          Near(back.FirstPerson.AimViewModelZoom, 1.1f));
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);
     tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);

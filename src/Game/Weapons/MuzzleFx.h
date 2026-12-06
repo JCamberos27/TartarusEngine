@@ -84,6 +84,8 @@ public:
     // Queues every live sprite.
     void Submit(FxSpriteRenderer& renderer) const;
 
+    // The gun's view-model FOV stretch (Model::SetViewModelScale): the flash riding it is drawn with the same.
+    float ViewModelScale = 1.0f;
     int Live() const { return (int)m_Particles.size(); }
     float LightIntensity() const { return m_LightNow; }
     // Seeds the spread and the per-sprite randomness (tests and captures repeat exactly).

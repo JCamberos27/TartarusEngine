@@ -159,6 +159,16 @@ struct WeaponFirstPersonView {
     // the authored one. Unset = PlayerBody::FirstPersonAnchorFraming.
     bool HasBodyFraming = false;
     glm::vec3 BodyFraming{0.0f};
+    // The pre-overhaul hold (hipFraming): the arms' AnchorBone, as posed, pinned on the camera, turned by View.Rotation
+    // then HipFramingRotation (degrees, Euler YXZ) and moved by HipFramingOffset in the camera's frame (x right, y up,
+    // z back), from the camera itself (no eye spring, no chest anchor). Camera and BodyFraming are then not used at the
+    // hip; the sights still come up to the camera. FirstPersonWeapon::OldFraming switches it off (A/B).
+    bool HasHipFraming = false;
+    glm::vec3 HipFramingOffset{0.0f}, HipFramingRotation{0.0f};
+    // The arms and gun drawn at their own vertical FOV (degrees; 0 = the world's), narrowed by AimViewModelZoom with
+    // the sights up (the old view-model pass: 50, x1.1).
+    float ViewModelFov = 0.0f;
+    float AimViewModelZoom = 1.0f;
     // The weapon model rides the arms rig: weapon bone `WeaponRoot` lands on arms bone `Socket` through `Mount`.
     std::string Socket = "ik_hand_gun";
     std::string WeaponRoot = "root";

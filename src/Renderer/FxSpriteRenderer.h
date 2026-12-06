@@ -31,6 +31,7 @@ public:
         // share of the range as the gun's is (Model::SetViewModelDepth) in the game view's camera passes: it draws in
         // front of the gun where it is in front of it, never behind the hand or sights the world-depth flash hid behind.
         float ViewModelDepth = 0.0f;
+        float ViewModelScale = 1.0f; // and its FOV stretch, as the gun's (Model::SetViewModelScale)
         // Procedural smoke.
         glm::vec4 Smoke{1.0f, 3.0f, 0.5f, 0.65f}; // density, noise scale, turbulence, softness
         float Age = 0.0f, Seed = 0.0f, Evolution = 0.65f;

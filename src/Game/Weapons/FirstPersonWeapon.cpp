@@ -9,6 +9,7 @@
 #include "Renderer/Model.h"
 #include "Animation/AnimIK.h"
 #include "World.h"
+#include "RotationMath.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -351,6 +352,23 @@ void FirstPersonWeapon::Hold(const std::string& action, float time, float aim) {
     m_HoldAim = std::clamp(aim, 0.0f, 1.0f);
 }
 
+float FirstPersonWeapon::ViewModelScaleFor(float worldFov) const {
+    const WeaponFirstPersonView& v = m_Def.FirstPerson;
+    if (!OldFraming || !(v.ViewModelFov > 0.0f) || !(worldFov > 0.0f && worldFov < 179.0f)) return 1.0f;
+    // The old ZoomedFov: the half-angle's tangent narrowed by the zoom as the sights come up.
+    const float own = std::tan(glm::radians(v.ViewModelFov) * 0.5f);
+    const float zoomed = own + (own / v.AimViewModelZoom - own) * Smooth01(m_Aim);
+    return std::tan(glm::radians(worldFov) * 0.5f) / zoomed;
+}
+
+void FirstPersonWeapon::SetViewModelScale(float scale) {
+    if (!std::isfinite(scale) || !(scale > 0.0f)) scale = 1.0f;
+    m_ViewModelScale = scale;
+    if (m_Arms) m_Arms->SetViewModelScale(scale);
+    if (m_Weapon) m_Weapon->SetViewModelScale(scale);
+    m_MuzzleFx.ViewModelScale = scale;
+}
+
 float FirstPersonWeapon::FovScale() const {
     return 1.0f + (m_Def.FirstPerson.AimFovScale - 1.0f) * Smooth01(m_Aim);
 }
@@ -504,11 +522,16 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight, 
     // The authored camera: it rides the posed anchor bone (its turn too), so the game camera sees the rig exactly as the
     // clips' camera did.
     if (v.HasCamera) held = glm::inverse(posed * v.Camera.Matrix());
+    // The old hold: the posed anchor (the head) on the camera, turned and moved as the old view model was.
+    const bool old = OldFraming && v.HasHipFraming;
+    if (old)
+        held = glm::translate(glm::mat4(1.0f), v.HipFramingOffset) * v.View.Matrix() *
+               glm::mat4_cast(QuaternionFromEulerYXZ(v.HipFramingRotation)) * glm::translate(glm::mat4(1.0f), -glm::vec3(posed[3]));
     glm::mat4 hip = hipFrom * kick * RecoilKick(held) * held;
     // One body: the hip hold hangs from the body's chest (ChestAnchor, in the view's yaw frame), turning with the view;
     // the sights below stay the camera's, so the anchor fades out as they come up.
     glm::vec3 chest(0.0f);
-    if (BodyWearsArms && glm::length(ChestAnchor) > 0.0f) {
+    if (!old && BodyWearsArms && glm::length(ChestAnchor) > 0.0f) {
         glm::vec3 forward = -glm::vec3(camera[2]);
         forward.y = 0.0f;
         if (glm::length(forward) > 1e-4f) {
@@ -834,7 +857,7 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     // reached from the camera by a spring, so a camera pulled in for a frame or two doesn't jump the gun on screen.
     const glm::mat4& view = f.FirstPersonView ? f.CameraWorld : f.EyeWorld;
     glm::mat4 hipFrom = view;
-    if (BodyWearsArms) {
+    if (BodyWearsArms && !(OldFraming && m_Def.FirstPerson.HasHipFraming)) { // the old hold hangs from the camera itself
         hipFrom = HeldUp(f.EyeWorld);
         const glm::vec3 cam(view[3]), lead = glm::vec3(f.EyeWorld[3]) - cam;
         if (!m_HaveEyeLead || EyeLeadFrequency <= 0.0f) {
@@ -868,7 +891,14 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
     if (m_HasMuzzleFx) m_MuzzleFx.Update(f.dt, drawn, f.FirstPersonView ? ViewModelDepth : 0.0f);
     FireShots(rounds, f);
     if (m_HasMuzzleFx) {
-        for (int i = 0; i < rounds; ++i) m_MuzzleFx.Fire(drawn);
+        // Drawn at its own FOV, the gun is seen stretched about the view axis: what leaves it into the world (the smoke)
+        // leaves the barrel as seen, as the old view model's did.
+        glm::mat4 seen = drawn;
+        if (f.FirstPersonView && m_ViewModelScale != 1.0f) {
+            const glm::mat4 toView = glm::inverse(f.CameraWorld);
+            seen = f.CameraWorld * glm::scale(glm::mat4(1.0f), glm::vec3(m_ViewModelScale, m_ViewModelScale, 1.0f)) * toView * drawn;
+        }
+        for (int i = 0; i < rounds; ++i) m_MuzzleFx.Fire(seen);
         m_MuzzleFx.PlaceLight();
     }
 }

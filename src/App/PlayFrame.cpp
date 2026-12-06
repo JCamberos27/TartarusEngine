@@ -116,6 +116,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (weapon) {
             Weapon().PresentShots(wf);
             if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(); // the sights' zoom (the rig sets Fov every Update)
+            // The arms and gun at their own FOV (the old view model's), against the camera's as it now is.
+            const float vmScale = wf.FirstPersonView ? Weapon().ViewModelScaleFor(player.Cam.Fov) : 1.0f;
+            Weapon().SetViewModelScale(vmScale);
+            if (in.body) in.body->SetViewModelScale(vmScale);
             if (Weapon().HasShake()) m_Shake = ApplyCameraEffect(player.Cam, Weapon().Shake()); // this frame only
             // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
             for (int slot = 0; slot < kSlots; ++slot) {
@@ -133,6 +137,11 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
         if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
+        if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F10)) { // the old framing against today's (A/B), every gun
+            const bool old = !Weapon().OldFraming;
+            for (FirstPersonWeapon& w : m_Weapons) w.OldFraming = old;
+            Log::Info(std::string("[Weapon] framing: ") + (old ? "old (head bone, own FOV)" : "today's (clips' camera, world FOV)"));
+        }
         if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F9)) { // the debug shot lines, on every gun
             const bool show = !Weapon().ShowShotLines;
             for (FirstPersonWeapon& w : m_Weapons) w.ShowShotLines = show;
