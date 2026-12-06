@@ -58,7 +58,7 @@ public:
     // Forgets the body (Play's snapshot restore removes its entity) and gives the player back its own speeds.
     void Stop(Player& player);
     // The guns the body carries: one in hand (driven by the weapon's gameplay), the others on their holster slots.
-    static constexpr int kGunSlots = 2;
+    static constexpr int kGunSlots = 3;
     // A gun on the body (after Start) in `slot`: its model, the third-person clips measured. False (that slot stays
     // empty) when the weapon's assets are missing; `why` says which. A slot other than the one in hand starts stowed.
     bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr, int slot = 0,

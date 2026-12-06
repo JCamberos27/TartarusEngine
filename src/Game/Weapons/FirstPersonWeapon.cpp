@@ -944,7 +944,8 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
     const glm::mat4 drawn = DrawnMuzzle(f);
     if (m_HasMuzzleFx) m_MuzzleFx.Update(f.dt, drawn, f.FirstPersonView ? ViewModelDepth : 0.0f);
     FireShots(rounds, f);
-    // The spent cases: one a round as it fires, or the hulls left in the gun as the action's event works them out.
+    // The spent cases: one a round as it fires, or the hulls left in the gun as the action's event works them out. A
+    // cylinder (a live model) dumps every chamber at once: the hulls fired since it was filled, then the live rounds.
     if (m_Def.Eject.Enabled) {
         const WeaponEject& ej = m_Def.Eject;
         if (ej.On == "shot") {
@@ -953,8 +954,14 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
             m_Spent = std::min(m_Spent + rounds, std::max(1, (int)ej.Origins.size()));
             for (const WeaponEventRecord& e : m_Controller.Events())
                 if (e.Event == ej.On && m_Spent > 0) {
-                    if (!ej.Origins.empty() && m_Spent == std::max(1, (int)ej.Origins.size())) m_EjectSlot = 0;
-                    for (int n = ej.Origins.empty() ? 1 : m_Spent; n > 0; --n) Eject(f);
+                    const int chambers = (int)ej.Origins.size();
+                    if (!ej.LiveModel.empty()) {
+                        m_EjectSlot = 0;
+                        for (int n = 0; n < chambers; ++n) Eject(f, n >= m_Spent);
+                    } else {
+                        if (chambers > 0 && m_Spent == chambers) m_EjectSlot = 0;
+                        for (int n = chambers == 0 ? 1 : m_Spent; n > 0; --n) Eject(f);
+                    }
                     m_Spent = 0;
                 }
         }
@@ -972,7 +979,7 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
     }
 }
 
-void FirstPersonWeapon::Eject(const Frame& f) {
+void FirstPersonWeapon::Eject(const Frame& f, bool live) {
     const WeaponEject& ej = m_Def.Eject;
     if (!m_Weapon || ej.Model.empty()) return;
     glm::mat4 bone(1.0f), muzzleBone(1.0f);
@@ -1004,7 +1011,7 @@ void FirstPersonWeapon::Eject(const Frame& f) {
     std::uniform_real_distribution<float> u(0.0f, 1.0f), s(-1.0f, 1.0f);
     const glm::vec3 dir = PelletDirection(out, ej.Spread, u(m_EjectRng), u(m_EjectRng));
     CasingSpawn c;
-    c.Model = ej.Model;
+    c.Model = live && !ej.LiveModel.empty() ? ej.LiveModel : ej.Model;
     c.Material = ej.Material;
     c.Position = port;
     c.Velocity = dir * ej.Speed * (1.0f + ej.SpeedJitter * s(m_EjectRng));

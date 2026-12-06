@@ -116,6 +116,9 @@ struct WeaponFire {
     std::vector<WeaponFireMode> Modes{WeaponFireMode::Semi}; // the first is the default
     int Magazine = 30;     // rounds a full magazine (or tube) holds
     bool Chamber = true;   // a round can sit in the chamber on top of a full magazine (30 + 1)
+    // A revolver: the rounds sit in a cylinder that stays on the gun, so its reload has no magazine bone to carry
+    // (mag_out / mag_in are the crane swinging out and back; the weapon clip moves the cylinder and the rounds).
+    bool Cylinder = false;
     float Range = 400.0f;  // m, the shot's ray
     WeaponCycle Cycle = WeaponCycle::Self; // how the next round gets into the chamber (see Cycling above)
     // A round is Pellets rays (a shotgun's shot), each inside a cone of SpreadHip / SpreadAim degrees (its half angle;
@@ -150,6 +153,7 @@ struct WeaponFeel {
 struct WeaponEject {
     bool Enabled = false;
     std::string Model, Material;
+    std::string LiveModel; // a revolver's unfired rounds, dumped with the hulls (empty: only the spent come out)
     std::string Bone = "root";
     std::string On = "shot";
     glm::vec3 Origin{0.0f};

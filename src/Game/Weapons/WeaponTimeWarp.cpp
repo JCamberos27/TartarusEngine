@@ -57,6 +57,13 @@ bool WeaponTimeWarp::Build(float actionDuration, const std::vector<WeaponEvent>&
         const glm::vec2 prev = knots.back();
         // An event at an end of both sides sits on the end knot already (shot at 0 of a fire clip).
         if (k.x == prev.x && k.y == prev.y) continue;
+        // An event at the action's start but inside the clip starts the clip there: what comes before it in the clip is
+        // skipped (a double-action revolver's trigger pull: the hammer falls as the shot leaves, on the press).
+        if (names.empty() && k.x == 0.0f && prev == glm::vec2(0.0f) && k.y > 0.0f) {
+            knots.back() = k;
+            names.push_back(sharedNames[i]);
+            continue;
+        }
         if (!(k.x > prev.x) || !(k.y > prev.y)) {
             const std::string before = names.empty() ? std::string("the start") : "'" + names.back() + "'";
             return fail("event '" + sharedNames[i] + "' comes before " + before +

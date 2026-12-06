@@ -332,7 +332,7 @@ private:
     std::mt19937 m_ShotRng{0x5e11}; // the pellets' spread
     std::vector<WeaponHit> m_Hits;
     // Spent cases: thrown this step, the hulls still in the gun (an event-ejected gun's), the next chamber (Origins).
-    void Eject(const Frame& f);
+    void Eject(const Frame& f, bool live = false);
     std::vector<CasingSpawn> m_Ejections;
     int m_Spent = 0, m_EjectSlot = 0;
     bool m_EjectWarned = false;

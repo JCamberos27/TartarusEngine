@@ -254,6 +254,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Num(*f, "rpm", d.Fire.Rpm, "fire.", true);
         r.Int(*f, "magazine", d.Fire.Magazine, "fire.", true);
         r.Bool(*f, "chamber", d.Fire.Chamber, "fire.");
+        r.Bool(*f, "cylinder", d.Fire.Cylinder, "fire.");
         r.Num(*f, "range", d.Fire.Range, "fire.", false);
         std::string cycle;
         r.Str(*f, "cycle", cycle, "fire.", false);
@@ -357,6 +358,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         e.Enabled = true;
         r.Str(*ej, "model", e.Model, p, true);
         r.Str(*ej, "material", e.Material, p, false);
+        r.Str(*ej, "liveModel", e.LiveModel, p, false);
         r.Str(*ej, "bone", e.Bone, p, false);
         r.Str(*ej, "on", e.On, p, false);
         r.Vec3(*ej, "origin", e.Origin, p);
@@ -382,6 +384,8 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         if (r.Ok() && !(e.Spread >= 0.0f && e.Spread <= 90.0f)) r.Fail(p + "spread", "must be 0..90 degrees");
         if (r.Ok() && !(e.Spin >= 0.0f && e.Spin <= 200.0f)) r.Fail(p + "spin", "must be 0..200 rad/s");
         if (r.Ok() && e.On.empty()) r.Fail(p + "on", "must be \"shot\" or an event name");
+        if (r.Ok() && !e.LiveModel.empty() && (e.On == "shot" || e.Origins.empty()))
+            r.Fail(p + "liveModel", "needs 'origins' (one a chamber) and an event to dump them on");
     }
     if (const json* actions = r.Obj(root, "actions", "", true)) {
         for (auto it = actions->begin(); it != actions->end() && r.Ok(); ++it) {
@@ -462,7 +466,7 @@ bool WeaponDefinition::Validate(std::string& error) const {
     if (Holster.Bone.empty()) return fail("thirdPerson.holster.bone: empty");
     if (Muzzle.Bone.empty()) return fail("sockets.muzzle.bone: empty");
     if (LeftHandGrip.Bone.empty()) return fail("sockets.leftHandGrip.bone: empty");
-    if (ReloadKind() == WeaponReloadKind::Magazine && MagazineBone.empty())
+    if (ReloadKind() == WeaponReloadKind::Magazine && MagazineBone.empty() && !Fire.Cylinder)
         return fail("sockets.magazineBone: a magazine-fed weapon needs its magazine bone");
     if (!(Fire.Rpm > 0.0f)) return fail("fire.rpm: must be above 0");
     if (Fire.Magazine < 1) return fail("fire.magazine: must be at least 1");
@@ -576,6 +580,7 @@ std::string WeaponDefinition::ToJsonString() const {
     fire["modes"] = modes;
     fire["magazine"] = Fire.Magazine;
     fire["chamber"] = Fire.Chamber;
+    if (Fire.Cylinder) fire["cylinder"] = true;
     fire["range"] = Fire.Range;
     if (Fire.Cycle != WeaponCycle::Self) fire["cycle"] = WeaponCycleName(Fire.Cycle);
     {
@@ -612,6 +617,7 @@ std::string WeaponDefinition::ToJsonString() const {
         oj ej;
         ej["model"] = Eject.Model;
         if (!Eject.Material.empty()) ej["material"] = Eject.Material;
+        if (!Eject.LiveModel.empty()) ej["liveModel"] = Eject.LiveModel;
         if (Eject.Bone != def.Bone) ej["bone"] = Eject.Bone;
         if (Eject.On != def.On) ej["on"] = Eject.On;
         ej["origin"] = OVec(Eject.Origin);

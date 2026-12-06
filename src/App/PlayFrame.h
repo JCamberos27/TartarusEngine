@@ -62,8 +62,9 @@ public:
 
     // The guns the player carries (Game/Weapons), one slot each: the AK, then the 870. TARTARUS_WEAPON picks the one
     // in hand at the start (a file not in the loadout takes the first slot).
-    static constexpr int kSlots = 2;
-    static constexpr const char* kLoadout[kSlots] = {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json"};
+    static constexpr int kSlots = 3;
+    static constexpr const char* kLoadout[kSlots] = {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json",
+                                                     "weapons/revolver38.weapon.json"};
     // The gun in hand (or being put away / drawn): its first-person arms and weapon, ammo and actions.
     FirstPersonWeapon& Weapon() { return m_Weapons[m_Loadout.Active()]; }
     FirstPersonWeapon& WeaponInSlot(int slot) { return m_Weapons[slot]; }
