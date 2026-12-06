@@ -31,6 +31,7 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -49,6 +50,19 @@ struct WeaponShot {
     bool Hit = false;        // it struck a collider
     float Age = 0.0f;        // s since it was fired
 };
+
+// A round (a pellet) striking a collider: what the impact effects and the hole are made from.
+struct WeaponHit {
+    glm::vec3 Point{0.0f}, Normal{0.0f, 1.0f, 0.0f};
+    glm::vec3 Dir{0.0f, 0.0f, -1.0f}; // the way it was flying (unit)
+    std::uint32_t Entity = 0xFFFFFFFFu; // what it struck (entt::null: nothing named)
+    float HoleRadius = 0.004f;
+    int Pellets = 1;                  // of its round (a shotgun's: fewer effects each)
+};
+
+// A direction inside the cone of `halfAngleDegrees` about `dir` (unit), uniform over the cone's solid angle; u1, u2
+// uniform in 0..1.
+glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2);
 
 class FirstPersonWeapon {
 public:
@@ -184,6 +198,10 @@ public:
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
+    // The rounds that struck something since the last call (the impacts' input; at most 256 kept).
+    std::vector<WeaponHit> TakeHits() { std::vector<WeaponHit> h; h.swap(m_Hits); return h; }
+    // Seeds the pellets' spread (tests and captures repeat exactly).
+    void SeedShots(unsigned seed) { m_ShotRng.seed(seed); }
     bool ShowShotLines = false; // the debug lines (muzzle -> impact): off, F9 in Play toggles them
     // Line segments (x0 y0 z0 r g b  x1 y1 z1 r g b per segment, DebugLineRenderer's layout) for the recent shots.
     void GatherShotLines(std::vector<float>& out) const;
@@ -281,6 +299,8 @@ private:
     bool m_HasRecoil = false;
     RecoilAnimation m_Recoil;
     std::mt19937 m_Rng{0x5eed};
+    std::mt19937 m_ShotRng{0x5e11}; // the pellets' spread
+    std::vector<WeaponHit> m_Hits;
     float m_SemiRelease = -1.0f;
     glm::vec2 m_ViewKick{0.0f};
     CameraShakeAsset m_ShakeData;

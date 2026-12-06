@@ -22,7 +22,13 @@
     "muzzle": { "bone": "870", "position": [0, -0.631, 0.0326], "rotation": [-90, 180, 0] },
     "shellBone": "Shell"
   },
-  "fire": { "rpm": 80, "modes": ["semi"], "magazine": 4, "chamber": true, "range": 60, "cycle": "pump" },
+  "fire": {
+    "rpm": 80, "modes": ["semi"], "magazine": 4, "chamber": true, "range": 60, "cycle": "pump",
+    "pellets": 8, "spreadHip": 3.5, "spreadAim": 2.2,
+    "impulse": 14, "maxPushSpeed": 9,
+    "holeRadius": 0.0042,
+    "damage": { "base": 14, "head": 2, "limb": 0.75, "falloffStart": 8, "falloffEnd": 25, "falloffMin": 0.2 }
+  },
   "feel": { "recoil": "assets/Weapons/Remington870/Remington870.recoil", "cameraShake": "assets/Weapons/Remington870/Remington870.camerashake", "muzzleFx": "assets/Weapons/Remington870/Remington870.muzzlefx" },
   "firstPerson": {
     "anchorBone": "head",

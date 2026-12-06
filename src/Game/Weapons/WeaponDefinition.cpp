@@ -161,6 +161,13 @@ const char* WeaponFireModeName(WeaponFireMode m) { return EnumName(m, kModes); }
 const char* WeaponHolsterSlotName(WeaponHolsterSlot s) { return EnumName(s, kSlots); }
 const char* WeaponCycleName(WeaponCycle c) { return EnumName(c, kCycles); }
 
+float WeaponFire::DamageAt(float distance) const {
+    if (!(distance > FalloffStart)) return Damage;
+    if (!(FalloffEnd > FalloffStart) || distance >= FalloffEnd) return Damage * FalloffMin;
+    const float t = (distance - FalloffStart) / (FalloffEnd - FalloffStart);
+    return Damage * (1.0f + (FalloffMin - 1.0f) * t);
+}
+
 WeaponReloadKind WeaponReloadKindFor(WeaponClass c) {
     return c == WeaponClass::Shotgun ? WeaponReloadKind::PerRound : WeaponReloadKind::Magazine;
 }
@@ -251,6 +258,27 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         std::string cycle;
         r.Str(*f, "cycle", cycle, "fire.", false);
         if (!cycle.empty() && !ParseEnum(cycle, kCycles, d.Fire.Cycle)) r.Fail("fire.cycle", "must be \"self\" or \"pump\"");
+        r.Int(*f, "pellets", d.Fire.Pellets, "fire.", false);
+        r.Num(*f, "spreadHip", d.Fire.SpreadHip, "fire.", false);
+        r.Num(*f, "spreadAim", d.Fire.SpreadAim, "fire.", false);
+        r.Num(*f, "impulse", d.Fire.Impulse, "fire.", false);
+        r.Num(*f, "maxPushSpeed", d.Fire.MaxPushSpeed, "fire.", false);
+        r.Num(*f, "holeRadius", d.Fire.HoleRadius, "fire.", false);
+        if (d.Fire.Pellets < 1 || d.Fire.Pellets > 32) r.Fail("fire.pellets", "must be 1..32");
+        if (d.Fire.SpreadHip < 0.0f || d.Fire.SpreadHip > 45.0f || d.Fire.SpreadAim < 0.0f || d.Fire.SpreadAim > 45.0f)
+            r.Fail("fire.spreadHip", "spreads must be 0..45 degrees");
+        if (d.Fire.Impulse < 0.0f || d.Fire.MaxPushSpeed < 0.0f) r.Fail("fire.impulse", "must not be negative");
+        if (d.Fire.HoleRadius < 0.0f || d.Fire.HoleRadius > 0.05f) r.Fail("fire.holeRadius", "must be 0..0.05 m");
+        if (const json* dmg = r.Obj(*f, "damage", "fire.", false)) {
+            const std::string p = "fire.damage.";
+            r.Num(*dmg, "base", d.Fire.Damage, p, true);
+            r.Num(*dmg, "head", d.Fire.HeadMultiplier, p, false);
+            r.Num(*dmg, "limb", d.Fire.LimbMultiplier, p, false);
+            r.Num(*dmg, "falloffStart", d.Fire.FalloffStart, p, false);
+            r.Num(*dmg, "falloffEnd", d.Fire.FalloffEnd, p, false);
+            r.Num(*dmg, "falloffMin", d.Fire.FalloffMin, p, false);
+            if (d.Fire.Damage < 0.0f || d.Fire.FalloffEnd < d.Fire.FalloffStart) r.Fail("fire.damage", "base >= 0, falloffEnd >= falloffStart");
+        }
         auto modes = f->find("modes");
         if (modes == f->end()) r.Fail("fire.modes", "missing");
         else if (!modes->is_array() || modes->empty()) r.Fail("fire.modes", "must be a list such as [\"auto\", \"semi\"]");
@@ -503,6 +531,26 @@ std::string WeaponDefinition::ToJsonString() const {
     fire["chamber"] = Fire.Chamber;
     fire["range"] = Fire.Range;
     if (Fire.Cycle != WeaponCycle::Self) fire["cycle"] = WeaponCycleName(Fire.Cycle);
+    {
+        const WeaponFire def;
+        if (Fire.Pellets != def.Pellets) fire["pellets"] = Fire.Pellets;
+        if (Fire.SpreadHip != def.SpreadHip) fire["spreadHip"] = Fire.SpreadHip;
+        if (Fire.SpreadAim != def.SpreadAim) fire["spreadAim"] = Fire.SpreadAim;
+        if (Fire.Impulse != def.Impulse) fire["impulse"] = Fire.Impulse;
+        if (Fire.MaxPushSpeed != def.MaxPushSpeed) fire["maxPushSpeed"] = Fire.MaxPushSpeed;
+        if (Fire.HoleRadius != def.HoleRadius) fire["holeRadius"] = Fire.HoleRadius;
+        if (Fire.Damage != def.Damage || Fire.HeadMultiplier != def.HeadMultiplier || Fire.LimbMultiplier != def.LimbMultiplier ||
+            Fire.FalloffStart != def.FalloffStart || Fire.FalloffEnd != def.FalloffEnd || Fire.FalloffMin != def.FalloffMin) {
+            oj dmg;
+            dmg["base"] = Fire.Damage;
+            dmg["head"] = Fire.HeadMultiplier;
+            dmg["limb"] = Fire.LimbMultiplier;
+            dmg["falloffStart"] = Fire.FalloffStart;
+            dmg["falloffEnd"] = Fire.FalloffEnd;
+            dmg["falloffMin"] = Fire.FalloffMin;
+            fire["damage"] = dmg;
+        }
+    }
     j["fire"] = fire;
     {
         oj feel;

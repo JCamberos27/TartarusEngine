@@ -316,6 +316,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         m_MuzzleFx.Spawn(world);
     }
     m_Shots.clear();
+    m_Hits.clear();
     m_BaseAction.clear();
     m_BaseFade = 1.0f;
     m_BaseShownArms.clear();
@@ -340,6 +341,7 @@ void FirstPersonWeapon::Despawn(World& world) {
     m_SpawnFailed = false;
     m_Holding = false;
     m_Shots.clear();
+    m_Hits.clear();
 }
 
 void FirstPersonWeapon::Hold(const std::string& action, float time, float aim) {
@@ -632,34 +634,77 @@ glm::mat4 FirstPersonWeapon::DrawnMuzzle(const Frame& f) const {
     return m;
 }
 
+glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2) {
+    if (!(halfAngleDegrees > 0.0f)) return dir;
+    const float cosMax = std::cos(glm::radians(halfAngleDegrees));
+    const float c = 1.0f - u1 * (1.0f - cosMax), s = std::sqrt(std::max(0.0f, 1.0f - c * c));
+    const float phi = 6.28318530718f * u2;
+    const glm::vec3 a = std::abs(dir.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 x = glm::normalize(glm::cross(a, dir)), y = glm::cross(dir, x);
+    return glm::normalize(dir * c + (x * std::cos(phi) + y * std::sin(phi)) * s);
+}
+
 void FirstPersonWeapon::FireShots(int count, const Frame& f) {
     if (count <= 0) return;
     const glm::mat4 muzzle = ShotMuzzle();
-    const float range = f.Range > 0.0f ? f.Range : m_Def.Fire.Range;
+    const WeaponFire& fire = m_Def.Fire;
+    const float range = f.Range > 0.0f ? f.Range : fire.Range;
     QueryFilter filter;
     filter.HitTriggers = 0;
     const glm::vec3 aim = m_AimPoint; // the crosshair's point: the camera's ray (Step)
     const bool physics = PhysicsWorld::IsActive();
+    const int pellets = std::max(1, fire.Pellets);
+    const float spread = m_WantAim ? fire.SpreadAim : fire.SpreadHip;
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     for (int i = 0; i < count; ++i) {
-        WeaponShot s;
-        s.Muzzle = glm::vec3(muzzle[3]);
-        s.AimPoint = aim;
-        s.Impact = aim;
-        glm::vec3 dir = aim - s.Muzzle;
-        const float len = glm::length(dir);
-        if (len > 1e-4f) {
-            dir /= len;
+        const glm::vec3 from(muzzle[3]);
+        glm::vec3 line = aim - from;
+        const float len = glm::length(line);
+        if (!(len > 1e-4f)) continue;
+        line /= len;
+        float pushed = 0.0f;
+        for (int p = 0; p < pellets; ++p) {
+            // A pellet's own line inside the cone; one round with no spread flies dead on the crosshair (and stops just
+            // past it: the aim point is on the surface the camera's ray found).
+            const bool straight = pellets == 1 && !(spread > 0.0f);
+            const glm::vec3 dir = straight ? line : PelletDirection(line, spread, unit(m_ShotRng), unit(m_ShotRng));
+            const float reach = straight ? std::min(len + 0.05f, range) : range;
+            WeaponShot s;
+            s.Muzzle = from;
+            s.AimPoint = aim;
+            s.Impact = straight ? aim : from + dir * reach;
             RaycastHit h;
-            if (physics && PhysicsWorld::RaycastFiltered(&s.Muzzle.x, &dir.x, std::min(len + 0.05f, range), filter, h) && h.Hit) {
+            if (physics && PhysicsWorld::RaycastFiltered(&s.Muzzle.x, &dir.x, reach, filter, h) && h.Hit) {
                 s.Impact = glm::vec3(h.Point[0], h.Point[1], h.Point[2]);
                 s.Hit = true;
+                if (m_Hits.size() < 256) {
+                    WeaponHit w;
+                    w.Point = s.Impact;
+                    w.Normal = glm::vec3(h.Normal[0], h.Normal[1], h.Normal[2]);
+                    w.Dir = dir;
+                    w.Entity = h.Entity;
+                    w.HoleRadius = fire.HoleRadius;
+                    w.Pellets = pellets;
+                    m_Hits.push_back(w);
+                }
+                // The shove: the round's, shared between its pellets (each capped as the whole round's would be).
+                if (fire.Impulse > 0.0f) {
+                    const glm::vec3 j = dir * (fire.Impulse / (float)pellets);
+                    pushed += PhysicsWorld::AddImpulseAtPoint(h.Entity, &j.x, h.Point, fire.MaxPushSpeed / (float)pellets);
+                }
             }
+            m_Shots.push_back(s);
         }
-        m_Shots.push_back(s);
-        char line[200];
-        std::snprintf(line, sizeof(line), "[Weapon] shot from (%.2f %.2f %.2f) to (%.2f %.2f %.2f)%s", s.Muzzle.x,
-                      s.Muzzle.y, s.Muzzle.z, s.Impact.x, s.Impact.y, s.Impact.z, s.Hit ? " hit" : "");
-        Log::Info(line);
+        const WeaponShot& s = m_Shots.back();
+        char msg[220];
+        std::snprintf(msg, sizeof(msg), "[Weapon] shot from (%.2f %.2f %.2f) to (%.2f %.2f %.2f)%s%s", s.Muzzle.x,
+                      s.Muzzle.y, s.Muzzle.z, s.Impact.x, s.Impact.y, s.Impact.z, s.Hit ? " hit" : "",
+                      pellets > 1 ? " (last pellet)" : "");
+        Log::Info(msg);
+        if (pushed > 0.0f) {
+            std::snprintf(msg, sizeof(msg), "[Weapon] pushed %.2f N*s", pushed);
+            Log::Info(msg);
+        }
     }
 }
 

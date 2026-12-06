@@ -16,7 +16,7 @@ class FxSpriteRenderer {
 public:
     static FxSpriteRenderer& Get(); // deliberately leaked (GL objects outlive static destruction otherwise)
 
-    enum class Mode { LitSmoke = 1, Additive = 2 };
+    enum class Mode { LitSmoke = 1, Additive = 2, Chip = 3 }; // Chip: a lit solid speck (an impact's debris)
     struct Sprite {
         glm::vec3 Pos{0.0f};
         float Size = 0.1f;          // height (metres)
@@ -24,7 +24,7 @@ public:
         float Rot = 0.0f;           // radians, about the view axis
         glm::vec4 Color{1.0f};      // rgb linear (x intensity), a opacity
         Mode Shade = Mode::Additive;
-        unsigned Texture = 0;       // GL texture name; 0 = none (smoke is procedural; an additive one is a flat quad)
+        unsigned Texture = 0;       // GL texture name; 0 = none (smoke and chips are procedural; an additive one a soft dot)
         bool RedMask = false;       // the texture's red channel is the shape, white
         float Aspect = 1.0f;        // width / height
         // > 0: part of the first-person view model (the player's own muzzle flash), its depth squeezed into this front

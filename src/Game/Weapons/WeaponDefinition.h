@@ -118,6 +118,20 @@ struct WeaponFire {
     bool Chamber = true;   // a round can sit in the chamber on top of a full magazine (30 + 1)
     float Range = 400.0f;  // m, the shot's ray
     WeaponCycle Cycle = WeaponCycle::Self; // how the next round gets into the chamber (see Cycling above)
+    // A round is Pellets rays (a shotgun's shot), each inside a cone of SpreadHip / SpreadAim degrees (its half angle;
+    // the hip's whenever the sights aren't up) about the line to the crosshair. 1 with no spread: dead on.
+    int Pellets = 1;
+    float SpreadHip = 0.0f, SpreadAim = 0.0f;
+    // The shove a round gives the dynamic body it strikes: Impulse N*s at the hit (so it spins as well as flies), its
+    // velocity change capped at MaxPushSpeed m/s (a light prop doesn't rocket off). A shotgun's pellets share it.
+    float Impulse = 0.0f, MaxPushSpeed = 8.0f;
+    float HoleRadius = 0.004f; // m: the hole a round (a pellet) leaves; game-sized, so it reads past a few metres
+    // What a hit on a character costs it: Damage per round (per pellet), x Head / Limb by where it lands, scaled from
+    // 1 at FalloffStart metres to FalloffMin at FalloffEnd and beyond. Nothing takes damage yet: kept in the data.
+    float Damage = 34.0f, HeadMultiplier = 3.0f, LimbMultiplier = 0.75f;
+    float FalloffStart = 25.0f, FalloffEnd = 60.0f, FalloffMin = 0.6f;
+    // The damage one pellet does at `distance` metres, before the head / limb multiplier.
+    float DamageAt(float distance) const;
     float CycleSeconds() const { return Rpm > 0.0f ? 60.0f / Rpm : 0.0f; }
 };
 

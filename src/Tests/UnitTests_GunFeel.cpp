@@ -16,6 +16,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <random>
 
 namespace {
 bool Near(float a,float b,float epsilon=1e-5f) { return std::abs(a-b)<epsilon; }
@@ -246,7 +247,47 @@ void TestMuzzleFx() {
     r.BeginFrame();
 }
 
+// Pellets: every direction inside its cone, spread over it (not bunched on the axis or the rim); no spread is dead on.
+// The shipped 870 carries its old numbers (8 pellets, 3.5 / 2.2 degrees, 14 N*s capped at 9 m/s); damage falls off.
+void TestPelletsAndDamage() {
+    const glm::vec3 axis = glm::normalize(glm::vec3(0.3f, -0.2f, -1.0f));
+    CHECK(PelletDirection(axis, 0.0f, 0.7f, 0.2f) == axis);
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<float> u(0.0f, 1.0f);
+    const float cosMax = std::cos(glm::radians(3.5f));
+    int inner = 0;
+    const int n = 4000;
+    for (int i = 0; i < n; ++i) {
+        const glm::vec3 d = PelletDirection(axis, 3.5f, u(rng), u(rng));
+        CHECK(Near(glm::length(d), 1.0f, 1e-4f));
+        CHECK(glm::dot(d, axis) >= cosMax - 1e-6f);
+        if (glm::dot(d, axis) > std::cos(glm::radians(3.5f / std::sqrt(2.0f)))) ++inner; // half the cone's area
+    }
+    CHECK(std::abs(inner / (float)n - 0.5f) < 0.04f);
+    const glm::vec3 up = PelletDirection(glm::vec3(0.0f, 1.0f, 0.0f), 10.0f, 0.5f, 0.5f); // the axis along +Y
+    CHECK(glm::dot(up, glm::vec3(0.0f, 1.0f, 0.0f)) >= std::cos(glm::radians(10.0f)) - 1e-6f);
+
+    FirstPersonWeapon ak, shotgun;
+    std::string why;
+    CHECK(ak.Load("weapons/aks74u.weapon.json", why) && shotgun.Load("weapons/remington870.weapon.json", why));
+    const WeaponFire& a = ak.Definition().Fire;
+    const WeaponFire& s = shotgun.Definition().Fire;
+    CHECK(a.Pellets == 1 && a.SpreadHip == 0.0f && Near(a.Impulse, 5.0f) && Near(a.MaxPushSpeed, 7.0f) && Near(a.HoleRadius, 0.0027f));
+    CHECK(s.Pellets == 8 && Near(s.SpreadHip, 3.5f) && Near(s.SpreadAim, 2.2f) && Near(s.Impulse, 14.0f) && Near(s.MaxPushSpeed, 9.0f));
+    CHECK(Near(a.DamageAt(10.0f), 34.0f) && Near(a.DamageAt(60.0f), 34.0f * 0.6f) && Near(a.DamageAt(42.5f), 34.0f * 0.8f));
+    CHECK(Near(s.DamageAt(8.0f), 14.0f) && Near(s.DamageAt(100.0f), 14.0f * 0.2f));
+    // The fields round-trip through the writer.
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(shotgun.Definition().ToJsonString(), back, why));
+    CHECK(back.Fire.Pellets == 8 && Near(back.Fire.SpreadAim, 2.2f) && Near(back.Fire.FalloffMin, 0.2f) && Near(back.Fire.HoleRadius, 0.0042f));
+    WeaponDefinition bad;
+    std::string text = shotgun.Definition().ToJsonString();
+    text.replace(text.find("\"pellets\": 8"), 12, "\"pellets\": 0");
+    CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("fire.pellets") != std::string::npos);
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);
     tests.emplace_back("Gun feel: the AK and 870 load their recoil files", TestShippedWeaponsLoadTheirRecoil);

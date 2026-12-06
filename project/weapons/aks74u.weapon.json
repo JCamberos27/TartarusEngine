@@ -25,7 +25,11 @@
     "modes": ["auto", "semi"],
     "magazine": 30,
     "chamber": true,
-    "range": 400
+    "range": 400,
+    "impulse": 5,
+    "maxPushSpeed": 7,
+    "holeRadius": 0.0027,
+    "damage": { "base": 34, "head": 3, "limb": 0.75, "falloffStart": 25, "falloffEnd": 60, "falloffMin": 0.6 }
   },
   "feel": { "recoil": "assets/Weapons/AKS74U/AKS74U.recoil", "cameraShake": "assets/Weapons/AKS74U/AKS74U.camerashake", "muzzleFx": "assets/Weapons/AKS74U/AKS74U.muzzlefx" },
   "firstPerson": {

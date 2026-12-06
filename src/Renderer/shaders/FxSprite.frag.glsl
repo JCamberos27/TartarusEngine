@@ -2,7 +2,9 @@
 // Effect sprites (FxSpriteRenderer.h). Two looks, both output premultiplied (dst = src + dst * (1 - a)):
 //   1 lit smoke - procedural (two scrolling value-noise layers x gradient noise, shaped by soft lobes), lit soft:
 //                 half-Lambert sun and moon with their shadows, the clustered lamps (the muzzle light among them), the sky.
-//   2 additive  - muzzle flash: the texture (or its red channel as the shape) x colour, no coverage.
+//   2 additive  - muzzle flash: the texture (or its red channel as the shape) x colour, no coverage; untextured, a
+//                 soft round dot (an impact's spark, stretched along its Axis).
+//   3 chip      - a solid speck of debris (an impact's chips): a ragged disc, lit like the smoke.
 // Soft against the scene's depth so nothing cuts a hard line where it meets a surface.
 
 vec3 vWorldPos = vec3(0.0); // ModelShading's functions read it: here the sprite's fragment
@@ -110,8 +112,14 @@ void main() {
     }
 
     if (mode == 2) {
-        vec4 tex = s.Info.x >= 0 ? FxTexture(s.Info.x, vUV) : vec4(1.0);
-        if (s.Info.z == 1) tex = vec4(1.0, 1.0, 1.0, tex.r);
+        vec4 tex = vec4(1.0);
+        if (s.Info.x >= 0) tex = FxTexture(s.Info.x, vUV);
+        else {
+            vec2 c = vUV * 2.0 - 1.0;
+            float r2 = dot(c, c);
+            tex.a = r2 < 1.0 ? (1.0 - r2) * (1.0 - r2) : 0.0;
+        }
+        if (s.Info.x >= 0 && s.Info.z == 1) tex = vec4(1.0, 1.0, 1.0, tex.r);
         float a = tex.a * s.Color.a * soft;
         if (a < 0.002) discard;
         // Through the fog as a lamp is: what the volume lets through from here to the eye.
@@ -119,7 +127,15 @@ void main() {
         return;
     }
 
-    float alpha = SmokeCoverage(s, vUV * 2.0 - 1.0, s.Color.a * soft) * s.Color.a * soft;
+    float alpha;
+    if (mode == 3) {
+        vec2 c = vUV * 2.0 - 1.0;
+        float ang = atan(c.y, c.x), seed = s.Motion.y * 40.0;
+        float edge = 0.8 + 0.12 * sin(ang * 3.0 + seed) + 0.08 * sin(ang * 7.0 + seed * 1.7);
+        alpha = (1.0 - smoothstep(edge - 0.15, edge, length(c))) * s.Color.a;
+    } else {
+        alpha = SmokeCoverage(s, vUV * 2.0 - 1.0, s.Color.a * soft) * s.Color.a * soft;
+    }
     if (alpha < 0.002) discard;
     vec3 V = normalize(uViewPos - vWorld);
     vec3 N = dot(vFacing, V) < 0.0 ? -vFacing : vFacing;
