@@ -64,6 +64,13 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     m_TakenHandError[0] = m_TakenHandError[1] = m_TakenElbowError[0] = m_TakenElbowError[1] = -1.0f;
     if (in.HeadLook) HeadLook(in);
     if (!m_Neck.empty()) m_HeadBeforeArms = m_Globals[(size_t)m_Neck.back()];
+    if (in.Arms) {
+        glm::vec3 mid(0.0f);
+        int n = 0;
+        for (const TakenArm& a : in.Arms->Side)
+            if (a.Valid && a.Upper >= 0 && a.Upper < m_Skel->Count()) mid += Position(m_Globals[(size_t)a.Upper]), ++n;
+        m_ShouldersBeforeArms = n ? mid / (float)n : glm::vec3(0.0f);
+    }
     if (in.Arms && in.Arms->Weight > 0.0f) TakeArms(*in.Arms);
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
 }

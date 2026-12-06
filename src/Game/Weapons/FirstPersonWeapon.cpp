@@ -53,8 +53,6 @@ bool FileOnDisk(const std::string& rel) {
     return std::filesystem::is_regular_file(ProjectPaths::Resolve(rel), ec);
 }
 
-constexpr float kShoulderBelowEye = 0.22f; // m: the arms' pitch pivot looking down (the shoulders, under the eye)
-
 void SetShown(World& world, entt::entity e, bool shown) {
     if (!world.Registry.valid(e)) return;
     if (shown) world.Registry.remove<DeactivatedTag>(e);
@@ -412,13 +410,24 @@ glm::mat4 FirstPersonWeapon::RigWorld(const glm::mat4& camera, float aimWeight) 
     if (m_Arms && m_Arms->NodeModelTransform(m_AnchorNode, posed)) anchor = glm::vec3(posed[3]);
     anchor += m_EyeFromAnchor;
     glm::mat4 hip = camera * kick * v.View.Matrix() * glm::translate(glm::mat4(1.0f), -anchor);
-    // Looking down, the arms swing from the shoulders, not the eye: pitched about the eye the gun swept back into the
-    // chest of the body that wears these arms. Level and up the eye's (unchanged); the sights below keep the camera's.
-    if (const glm::vec3 up(camera[1]); camera[2][1] > 0.0f) // looking down: the camera's back axis points up
-        hip = glm::translate(glm::mat4(1.0f), kShoulderBelowEye * (glm::normalize(up) - glm::vec3(0.0f, 1.0f, 0.0f))) * hip;
+    // One body: the hip hold hangs from the body's chest (ChestAnchor, in the view's yaw frame), turning with the view;
+    // the sights below stay the camera's, so the anchor fades out as they come up.
+    glm::vec3 chest(0.0f);
+    if (BodyWearsArms && glm::length(ChestAnchor) > 0.0f) {
+        glm::vec3 forward = -glm::vec3(camera[2]);
+        forward.y = 0.0f;
+        if (glm::length(forward) > 1e-4f) {
+            forward = glm::normalize(forward);
+            const glm::vec3 right = glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f));
+            chest = ChestAnchor.x * right + ChestAnchor.y * glm::vec3(0.0f, 1.0f, 0.0f) + ChestAnchor.z * forward;
+            hip = glm::translate(glm::mat4(1.0f), chest) * hip;
+        }
+    }
+    m_AnchorApplied = chest;
     if (!(aimWeight > 0.0f) || v.Sight.Bone.empty()) return hip;
     const glm::mat4 ads = camera * kick * glm::translate(glm::mat4(1.0f), v.AimViewOffset) * glm::inverse(m_SightRef);
     const float s = Smooth01(aimWeight);
+    m_AnchorApplied = chest * (1.0f - s);
     return Rigid(glm::mix(glm::vec3(hip[3]), glm::vec3(ads[3]), s), glm::slerp(RotationOf(hip), RotationOf(ads), s));
 }
 

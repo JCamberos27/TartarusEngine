@@ -101,6 +101,9 @@ public:
     // The head as it stood before the arms were taken (a lean to reach them moves it): the eyes for a camera the taken
     // arms' rig hangs from, which must not follow the lean made to reach that rig.
     const glm::mat4& HeadBeforeArms() const { return m_HeadBeforeArms; }
+    // The taken arms' shoulders (their upper arms' joints, model space; the midpoint of those taken) before the arms were
+    // taken: where the body's chest carries them, before any reach.
+    const glm::vec3& ShouldersBeforeArms() const { return m_ShouldersBeforeArms; }
 
     AnimGraphInstance Graph;
     IK::FootGrounding Feet;
@@ -119,6 +122,7 @@ private:
     std::vector<int> m_Neck;             // neck_01.. head: the head look's chain
     glm::quat m_HeadBindRot{1.0f, 0.0f, 0.0f, 0.0f}; // the head's model-space rotation at bind (its face along +Z)
     glm::mat4 m_HeadBeforeArms{1.0f};
+    glm::vec3 m_ShouldersBeforeArms{0.0f};
     glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
     glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
     float m_AimDegrees = 0.0f;

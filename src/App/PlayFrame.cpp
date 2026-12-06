@@ -78,6 +78,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         const bool weapon = StepWeapon(in, wf);
         if (weapon) {
             Weapon().BodyWearsArms = in.body && in.body->Active() && in.body->Armed(m_Loadout.Active()) && in.body->WearsFirstPersonArms;
+            Weapon().ChestAnchor = Weapon().BodyWearsArms ? in.body->FirstPersonChestAnchor() : glm::vec3(0.0f);
             Weapon().PresentPose(world, wf);
         }
         if (in.body) {

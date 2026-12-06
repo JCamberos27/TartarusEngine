@@ -116,6 +116,11 @@ public:
     // One body: the third-person body wears these arms (its own arms posed onto this rig, PlayerBody), so the rig's arms
     // mesh is not drawn; the gun still is. Set before PresentPose.
     bool BodyWearsArms = false;
+    // One body, held at the hip: how far (m; x right, y up, z forward in the view's yaw frame) the rig moves from where
+    // the camera puts it so its shoulders hang where the body's chest carries them (PlayerBody::FirstPersonChestAnchor).
+    // Set before PresentPose. AnchorApplied: the world move the last placement made (faded by the sights).
+    glm::vec3 ChestAnchor{0.0f};
+    const glm::vec3& AnchorApplied() const { return m_AnchorApplied; }
     // The rig as posed and placed by the last PresentPose: its arms model (model-space node globals) and its world
     // transform; RigLive while it shows (first person, the gun out or an action playing).
     const Model* ArmsModel() const { return m_Arms.get(); }
@@ -197,6 +202,7 @@ private:
     bool m_Visible = false;
     bool m_ArmsShown = false; // the arms mesh as last shown (off while the body wears the arms)
     bool m_RigLive = false;
+    mutable glm::vec3 m_AnchorApplied{0.0f};
     bool m_PosedThisFrame = false; // PresentPose ran since the last Step (PresentShots needs it)
 
     float m_IdleTime = 0.0f;

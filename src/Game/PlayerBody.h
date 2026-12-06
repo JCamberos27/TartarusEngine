@@ -75,6 +75,9 @@ public:
         const FirstPersonWeapon* FirstPersonArms = nullptr; // first person, one body: the rig whose arms the body takes
     };
     void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
+    // One body: where the first-person rig's hip hold must move (FirstPersonWeapon::ChestAnchor) so its shoulders hang
+    // from this body's chest, smoothed; used for the next frame's rig.
+    const glm::vec3& FirstPersonChestAnchor() const { return m_ChestAnchor; }
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
     const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
     bool AimStance() const { return m_AimStance; }
@@ -99,6 +102,11 @@ public:
     float EyeFollowTime = 0.06f;
     float EyeFollowTimeVertical = 0.15f;
     float EyeMaxOffset = 0.6f;
+    // The rig's shoulders against the body's at hip, level, in the view's yaw frame (m; x right, y up, z forward): the
+    // view model's own framing, kept (measured: the body's shoulders 10.5 cm left of, 5 cm under and 1.4 cm behind the
+    // rig's). The anchor carries the rest, so the rig no longer swings its shoulders about the eye. FollowTime: s.
+    glm::vec3 FirstPersonAnchorFraming{-0.105f, -0.052f, -0.014f};
+    float FirstPersonAnchorFollowTime = 0.08f;
     // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
     // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
     glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};
@@ -182,6 +190,7 @@ private:
         int Clavicle[2] = {-1, -1}, Upper[2] = {-1, -1}, Lower[2] = {-1, -1}, Hand[2] = {-1, -1};
         bool Valid = false;
     } m_ArmMap;
+    glm::vec3 m_ChestAnchor{0.0f};
     Anim::TakenArms m_Taken;
     void MapArms(const Model& fp);
     float m_LastDirection = 0.0f; // the move direction while it moved (held through a stop)

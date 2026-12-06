@@ -393,6 +393,22 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     m_Steps.clear();
     ch.Update(in);
     m_Body->SetLocalPose(ch.Output());
+    // The rig's hip hold from the body's chest: where its shoulders (as the camera alone would put them) must go to hang
+    // from the body's (before any reach), less the view model's own framing; in the view's yaw frame, smoothed.
+    {
+        glm::vec3 goal(0.0f);
+        if (in.Arms) {
+            const glm::vec3 body = glm::vec3(toWorld * glm::vec4(ch.ShouldersBeforeArms(), 1.0f));
+            const glm::vec3 rig = glm::vec3(toWorld * glm::vec4((m_Taken.Side[0].ShoulderPos + m_Taken.Side[1].ShoulderPos) * 0.5f, 1.0f)) -
+                                  weapon->FirstPersonArms->AnchorApplied();
+            const float yaw = glm::radians(player.Cam.Yaw);
+            const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
+            const glm::vec3 d = body - rig;
+            goal = glm::vec3(glm::dot(d, right), d.y, glm::dot(d, forward)) - FirstPersonAnchorFraming;
+        }
+        const float k = dt > 0.0f ? std::exp(-dt / std::max(FirstPersonAnchorFollowTime, 1e-3f)) : 0.0f;
+        m_ChestAnchor = goal + (m_ChestAnchor - goal) * k;
+    }
     world.SetWorldPose(m_Entity, bodyAt, glm::quat_cast(glm::mat3(toWorld)));
     // The camera's eyes: the head's, from the capsule's pivot, smoothed (the mocap's jitter off, its bob and lean kept)
     // and kept within reach of the pivot. Player hands it to the camera rig next frame.
