@@ -459,7 +459,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // The gun in hand, and the others on their holster slots.
     for (int slot = 0; slot < kGunSlots; ++slot)
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
-            m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera());
+            m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera(),
+                               slot == m_Hand && in.Arms ? &weapon->FirstPersonArms->WeaponWorldNow() : nullptr);
 
     // First person: only the head and neck are off the camera (the camera is in the head), collapsed onto the neck's
     // base so the skin closes over there, below and behind the eyes; the shadows keep them. (Collapsed onto the head's

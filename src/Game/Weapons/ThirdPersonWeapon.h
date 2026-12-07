@@ -106,7 +106,11 @@ public:
     // aimYaw / aimPitch) and the hands' IK.
     void Drive(const Input& in, Anim::AnimParams& params, Anim::AnimFrameInput& frame);
     // After: the gun's place and pose. `globals` are the body's final model matrices.
-    void Place(World& world, const glm::mat4& bodyToWorld, const std::vector<glm::mat4>& globals, bool firstPerson);
+    // heldWorld (first person, one body): the gun model's world transform where the first-person rig holds it. The
+    // body's hands hold that gun, so in hand this one goes there too (it is off the camera, but its shadow and its muzzle
+    // must be the hands' gun's).
+    void Place(World& world, const glm::mat4& bodyToWorld, const std::vector<glm::mat4>& globals, bool firstPerson,
+               const glm::mat4* heldWorld = nullptr);
 
     bool Drawn() const { return m_Drawn; }     // the body holds the rifle (weapon class rifle): drawn, or drawing / holstering
     bool InHand() const { return m_InHand; }

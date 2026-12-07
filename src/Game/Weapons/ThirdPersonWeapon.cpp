@@ -595,7 +595,7 @@ void ThirdPersonWeapon::Stow() {
 }
 
 void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const std::vector<glm::mat4>& globals,
-                              bool firstPerson) {
+                              bool firstPerson, const glm::mat4* heldWorld) {
     if (!m_Spawned) return;
     if (world.SceneLoads != m_SceneLoads || !world.Registry.valid(m_Entity)) { // the world was reloaded under us
         Despawn(nullptr);
@@ -603,10 +603,13 @@ void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const 
     }
     if (globals.size() <= (size_t)std::max({m_IkHandGun, m_HolsterBone, m_HandL, m_HandR})) return;
     // Hand or back; across a swap, from the other one (each where its bone is now) eased over.
-    glm::mat4 root = GunRootInBody(globals, m_InHand);
-    if (m_Swap > 0.0f) root = BlendRigid(GunRootInBody(globals, !m_InHand), root, Smooth01(1.0f - m_Swap));
     glm::mat4 rootModel(1.0f);
     m_Gun->NodeModelTransform(m_RootNode, rootModel);
+    const auto rootAt = [&](bool inHand) {
+        return inHand && heldWorld ? AffineInverse(bodyToWorld) * *heldWorld * rootModel : GunRootInBody(globals, inHand);
+    };
+    glm::mat4 root = rootAt(m_InHand);
+    if (m_Swap > 0.0f) root = BlendRigid(rootAt(!m_InHand), root, Smooth01(1.0f - m_Swap));
     const glm::mat4 gunInBody = root * AffineInverse(rootModel);
 
     // The magazine rides the left hand from mag_out to mag_in (where it was in the hand as it left the gun).

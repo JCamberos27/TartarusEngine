@@ -69,6 +69,12 @@ glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1
 float WeaponZoomedFov(float fov, float zoom, float t);
 // Its ease: a critically damped spring from `zoom` (and `rate`) toward `target`, about 98% there after `time` s.
 void WeaponZoomSpring(float& zoom, float& rate, float target, float time, float dt);
+// The hands on the gun (PoseRig): a hand's transform in the gun socket's frame in a local pose; and the two-bone IK that
+// puts the hand (upper / lower / hand) back at `handInSocket` from the socket as posed. Returns how far the hand was
+// off it (model units); `after`: how far it still is (an out-of-reach target).
+glm::mat4 WeaponHandInSocket(const std::vector<LocalTRS>& pose, const std::vector<int>& parents, int socket, int hand);
+float WeaponLockHand(std::vector<LocalTRS>& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int socket,
+                     int upper, int lower, int hand, const glm::mat4& handInSocket, float* after = nullptr);
 
 class FirstPersonWeapon {
 public:
@@ -165,9 +171,13 @@ public:
     // transform; RigLive while it shows (first person, the gun out or an action playing).
     const Model* ArmsModel() const { return m_Arms.get(); }
     const glm::mat4& RigWorldNow() const { return m_RigWorld; }
+    const glm::mat4& WeaponWorldNow() const { return m_WeaponWorld; } // the gun model's world transform as placed
     // How far (m) the right hand is from where the clips hold the gun (its place in the gun socket's frame in the idle):
     // every authored clip keeps it there (0); more is the pose pipeline pulling the hand off the gun. -1: no rig.
     float RightGripError() const;
+    // How far the hands had drifted off the gun in the blends this frame, before they were put back (mm; left, right).
+    glm::vec2 HandSlipMm() const { return m_HandSlip * 1000.0f; }
+    glm::vec2 HandResidualMm() const { return m_HandResidual * 1000.0f; }
     // Both hands on this gun as the first-person idle holds them (measured at spawn): the third-person body's grip.
     const WeaponHandGrip& HandGrip() const { return m_HandGrip; }
     bool RigLive() const { return m_RigLive; }
@@ -294,16 +304,22 @@ private:
     glm::vec3 m_EyeFromAnchor{0.0f}; // the eye (the sight point in the aim pose) from the anchor bone, model space
     int m_SocketNode = -1, m_AnchorNode = -1, m_WeaponRootNode = -1, m_HandLNode = -1, m_HandRNode = -1;
     glm::vec3 m_GripRef{0.0f}; // the right hand in the gun socket's frame, idle (RightGripError)
-    // The grip as every clip holds it: the right hand in the socket's frame (idle), the right arm's nodes, the rig's
-    // parents, and how much of the pose shown holds it (blended as the poses are: 0 while a clip lets go).
-    glm::mat4 m_GripFull{1.0f};
     WeaponHandGrip m_HandGrip;
-    int m_UpperRNode = -1, m_LowerRNode = -1;
+    // The hands on the gun: each hand in the gun socket's frame as the clips hold it, blended as the poses are (the
+    // poses themselves blend joint by joint, the arms' chains and the socket's separately, so a hand drifts off the gun
+    // mid-blend); LockHands puts both back there. Shown: this frame's; From: the one an action change fades from.
+    struct HandsOnGun {
+        glm::mat4 L{1.0f}, R{1.0f};
+    };
+    HandsOnGun m_HandsShown, m_HandsFrom;
+    glm::vec2 m_HandSlip{0.0f};     // how far each hand (left, right) had drifted off the gun before LockHands (m)
+    glm::vec2 m_HandResidual{0.0f}; // and how far off it each still is after (m): an out-of-reach target
+    int m_UpperLNode = -1, m_LowerLNode = -1, m_UpperRNode = -1, m_LowerRNode = -1;
     std::vector<int> m_ArmsParents;
     std::vector<glm::mat4> m_ArmsGlobals;
-    float m_HeldShown = 1.0f, m_HeldFrom = 1.0f;
-    void WeldGrip(float held);
-    void MeasureHandGrip(); // m_HandGrip, from the arms as posed (the idle's first frame) // the right hand back onto the grip after the blends, by `held`
+    HandsOnGun HandsInSocket(const std::vector<LocalTRS>& pose) const;
+    void LockHands(const HandsOnGun& want);
+    void MeasureHandGrip(); // m_HandGrip, from the arms as posed (the idle's first frame)
     std::vector<int> m_SpareNodes;
     bool m_SpareHidden = false;
     bool m_Visible = false;
