@@ -632,6 +632,48 @@ void TestPlayerParams() {
     CHECK(a.AimPitch == 12.0f && a.Has(AnimEvent_Jump) && !a.Has(AnimEvent_Land) && a.WeaponClass == AnimHash("rifle"));
 }
 
+// The "weapon" condition: two guns of one class (two pistols) pick their own states by the weapon's id, the class's
+// other gun everything else; a gun change leaves the one set for the other.
+void TestGraphWeaponParam() {
+    const char* graph = R"({
+  "layers": [
+    { "name": "loco", "entry": "Idle", "states": [ { "name": "Idle", "clip": "idle" } ] },
+    { "name": "hold", "entry": "None",
+      "states": [ { "name": "None", "empty": true }, { "name": "PM", "clip": "idle" }, { "name": "R38", "clip": "idle" } ],
+      "transitions": [
+        { "from": "None", "to": "PM", "when": [ { "param": "weapon", "op": "==", "value": "makarov" } ] },
+        { "from": "None", "to": "R38", "when": [ { "param": "weaponClass", "op": "==", "value": "pistol" },
+                                                 { "param": "weapon", "op": "!=", "value": "makarov" } ] },
+        { "from": "PM", "to": "None", "when": [ { "param": "weapon", "op": "!=", "value": "makarov" } ] },
+        { "from": "R38", "to": "None", "when": [ { "param": "weapon", "op": "==", "value": "makarov" } ] }
+      ] }
+  ] })";
+    Skeleton s = Chain();
+    MapClipProvider clips;
+    clips.Add("idle", MakeClip(s, 1.0f, true, 5.0f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(graph, &err));
+    AnimGraphInstance g;
+    CHECK(g.Bind(def, s, clips));
+    Pose out;
+    AnimParams p;
+    p.WeaponClass = AnimHash("pistol");
+    p.Weapon = AnimHash("makarov");
+    g.Update(0.01f, p, out);
+    CHECK(g.CurrentStateName(1) == "PM");
+    p.Weapon = AnimHash("revolver38"); // the other pistol: out of the Makarov's set, into the class's
+    g.Update(0.01f, p, out);
+    g.Update(0.01f, p, out);
+    CHECK(g.CurrentStateName(1) == "R38");
+    p.Weapon = AnimHash("makarov");
+    g.Update(0.01f, p, out);
+    g.Update(0.01f, p, out);
+    CHECK(g.CurrentStateName(1) == "PM");
+    AnimParamId id{};
+    CHECK(ParseAnimParam("weapon", id) && id == AnimParamId::Weapon);
+}
+
 // ---- IK -----------------------------------------------------------------------------------------------------------------
 
 void TestTwoBoneIK() {
@@ -1430,6 +1472,7 @@ void TestCheekWeld() {
 } // namespace
 
 void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("AnimRuntime: the weapon condition (one class, each gun its own states)", TestGraphWeaponParam);
     tests.emplace_back("AnimRuntime: blend weights normalize, order-free, hemisphere-safe", TestBlendWeights);
     tests.emplace_back("AnimRuntime: bone masks (descendants, override order) and masked blend", TestMask);
     tests.emplace_back("AnimRuntime: local additive (identity, rebuild, weight)", TestAdditiveIdentity);

@@ -373,6 +373,19 @@ void LocomotionShots::BuildRifle() {
         if (WeaponInput* w = gun(); w && f == 120) w->ReloadPressed = true;
         Move(p, none, false, false, false, f < 100);
     }, {{60, "rifle_fp_fire"}, {120 + 60, "rifle_fp_reload"}});
+    // The last round: a gun with a last-shot pose (the pistol's slide) stays open on the empty gun until the reload.
+    seg("first person last shot", 420, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            mode(WeaponFireMode::Semi);
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({0, true});
+        }
+        if (WeaponInput* w = gun(); w && f == 30) w->FirePressed = w->FireHeld = true;
+        if (WeaponInput* w = gun(); w && f == 120) w->ReloadPressed = true;
+        Move(p, none, false, false, false, false);
+    }, {{28, "fp_last_shot_before"}, {90, "fp_last_shot_open"}, {119, "fp_last_shot_open_idle"}, {120 + 200, "fp_last_shot_reload"},
+        {410, "fp_last_shot_closed"}});
     // Recoil: hip semi taps, a hip auto burst, an aimed auto burst; the view is left to climb (no look held).
     seg("first person recoil", 330, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {

@@ -106,7 +106,8 @@ void TestUnityControllerRecoil() {
 }
 // The shipped guns name their recoil files (feel.recoil); each parses and the weapon loads it.
 void TestShippedWeaponsLoadTheirRecoil() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
+                             "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
@@ -158,7 +159,8 @@ void TestCameraShake() {
     on.Remove(cam);
     CHECK(glm::length(cam.Position - glm::vec3(1, 2, 3)) < 1e-5f);
     CHECK(std::abs(cam.Pitch - 10.0f) < 1e-4f && std::abs(cam.Yaw + 40.0f) < 1e-4f && std::abs(cam.Roll) < 1e-4f);
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
+                             "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why) && gun.HasShake());
@@ -171,15 +173,18 @@ void TestCameraShake() {
 // gone after its life, the smoke stays where it was made and rises; the light peaks at intensity x the player's share and
 // fades with the square of the time left.
 void TestMuzzleFx() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
+                             "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
         CHECK(gun.HasMuzzleFx());
         MuzzleFxAsset a;
         CHECK(MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(gun.Definition().Feel.MuzzleFx), a, &why));
-        // flash + core always; the rifle and the shotgun smoke too, the .38 never did (its old prefab had no smoke)
-        const bool smoke = std::string(file).find("revolver38") == std::string::npos;
+        // flash + core always; the rifle and the shotgun smoke too, the .38 never did (its old prefab had no smoke), nor
+        // the Makarov (its file is the .38's)
+        const std::string name(file);
+        const bool smoke = name.find("revolver38") == std::string::npos && name.find("makarov") == std::string::npos;
         CHECK(a.Bursts.size() >= (smoke ? 3u : 2u) && a.Flash.Intensity > 0.0f);
         for (const MuzzleFxAsset::Burst& b : a.Bursts)
             if (b.Shade == MuzzleFxAsset::Burst::Look::Flash) {
@@ -403,7 +408,8 @@ void TestShotImpacts() {
 // round trip, a bad one is refused; the lifetime rules: a case far behind and out of sight goes, one in view stays
 // however far; past the soft cap the oldest unseen go first, past the hard cap the oldest even in view; the view test.
 void TestShellCasings() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
+                             "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
@@ -458,7 +464,8 @@ void TestShellCasings() {
 // a quarter breath); a turn moves the gun and it settles back once the turn stops; the sights up make all of it smaller;
 // sprinting winds the breath and it recovers; a bad file is refused.
 void TestSwayAndBreath() {
-    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json"}) {
+    for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
+                             "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
         std::string why;
         CHECK(gun.Load(file, why));
@@ -597,7 +604,71 @@ void TestRevolver38() {
     }
 }
 
+// The Makarov: a magazine pistol (eight in the magazine and one chambered, the magazine bone carried by the left hand),
+// the shot on the press with its clip started at the hammer fall, the last round's own weapon clip (the slide locked
+// back), which only the fire may have; empty, the reload is the empty one and its chamber event racks a round.
+void TestMakarov() {
+    FirstPersonWeapon gun;
+    std::string why;
+    CHECK(gun.Load("weapons/makarov.weapon.json", why));
+    const WeaponDefinition& d = gun.Definition();
+    CHECK(d.Class == WeaponClass::Pistol && !d.Fire.Cylinder && d.Fire.Chamber && d.Fire.Magazine == 8);
+    CHECK(d.MagazineBone == "Magazine_Full" && d.Fire.Modes == std::vector<WeaponFireMode>{WeaponFireMode::Semi});
+    CHECK(gun.HasRecoil() && gun.HasShake() && gun.HasMuzzleFx() && gun.HasSway());
+    const WeaponAction* fire = d.FindAction("fire");
+    CHECK(fire && !fire->FirstPerson.LastShotWeapon.empty() && fire->FirstPerson.LastShotWeapon != fire->FirstPerson.Weapon);
+    CHECK(fire && std::filesystem::exists(ProjectPaths::Resolve(fire->FirstPerson.LastShotWeapon) + ".meta"));
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
+    CHECK(back.FindAction("fire") && fire && back.FindAction("fire")->FirstPerson.LastShotWeapon == fire->FirstPerson.LastShotWeapon);
+    {   // A last shot on any other action is refused.
+        std::string text = d.ToJsonString();
+        const size_t at = text.find("\"weapon\": \"assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Reload.fbx\"");
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) {
+            text.insert(at, "\"lastShotWeapon\": \"assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_LastShot.fbx\", ");
+            WeaponDefinition bad;
+            CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("lastShotWeapon") != std::string::npos);
+        }
+    }
+    {   // The fire clip starts at its shot (the hammer falls on the press) and runs to its end over the action.
+        CHECK(fire && fire->FindEvent("shot") && fire->FindEvent("shot")->Time == 0.0f);
+        WeaponTimeWarp w;
+        CHECK(fire && WeaponTimeWarp::Build(fire->Duration, fire->Events, fire->FirstPerson.Timing.Length, fire->FirstPerson.Timing.Events, w, &why));
+        CHECK(fire && Near(w.ClipTime(0.0f), 0.0333f, 1e-4f) && Near(w.ClipTime(fire->Duration), 0.5667f, 1e-4f));
+    }
+    {   // Nine shots then dry; empty, the reload is the empty one: the magazine out and in, then the slide racks a round.
+        WeaponController c;
+        c.Reset(d, false);
+        CHECK(c.Ammo().Total() == 9);
+        int shots = 0;
+        for (int i = 0; i < 400 && shots < 12; ++i) {
+            WeaponInput in;
+            in.FirePressed = in.FireHeld = (i % 40) == 0;
+            c.Update(1.0f / 60.0f, in);
+            shots += c.ShotsThisStep();
+        }
+        CHECK(shots == 9 && c.Ammo().Total() == 0);
+        CHECK(c.ReloadAction() == "empty_reload");
+        CHECK(c.TryStart(c.ReloadAction()));
+        float out = -1.0f, chamber = -1.0f, t = 0.0f;
+        for (int i = 0; i < 60 * 5; ++i) {
+            c.Update(1.0f / 60.0f, WeaponInput{});
+            t += 1.0f / 60.0f;
+            for (const WeaponEventRecord& e : c.Events()) {
+                if (e.Event == "mag_out" && out < 0.0f) out = t;
+                if (e.Event == "chamber" && chamber < 0.0f) chamber = t;
+            }
+        }
+        CHECK(out > 0.65f && out < 0.75f && chamber > 3.0f && chamber < 3.1f);
+        CHECK(c.Ammo().Chambered && c.Ammo().Total() == 8); // a full magazine, one of it racked into the chamber
+        c.SetAmmo({3, true});
+        CHECK(c.ReloadAction() == "tac_reload");
+    }
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: the Makarov (magazine and chamber, the shot on the press, the slide's last shot, the empty reload)", TestMakarov);
     tests.emplace_back("Gun feel: the .38 (cylinder, the shot on the press, the six-round dump with live rounds)", TestRevolver38);
     tests.emplace_back("Gun feel: the sights' zoom (old magnification and time, the mouse slowed by as much, the spring)", TestAimZoom);
     tests.emplace_back("Gun feel: sway and breathing (files, the breath curve, turn and settle, sights calmer, winded)", TestSwayAndBreath);
