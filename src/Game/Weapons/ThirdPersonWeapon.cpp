@@ -351,6 +351,7 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     const WeaponAction* action = tl.Playing() ? tl.Action() : nullptr;
     m_Drawn = !c.Holstered();
     p.WeaponClass = m_Drawn ? Anim::AnimHash(WeaponClassName(m_Def->Class)) : 0u;
+    p.Weapon = m_Drawn ? Anim::AnimHash(m_Def->Id) : 0u;
 
     // The action shown: the playing one's clip at its warped time; once it is over, the rest of its clip at 1x until
     // anything else starts (or the posture changes).

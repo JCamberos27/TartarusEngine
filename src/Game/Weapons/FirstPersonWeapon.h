@@ -252,6 +252,7 @@ public:
 private:
     struct ActionClips {
         WeaponClipBinding Arms, Weapon;
+        WeaponClipBinding LastShot; // the fire's, for the round that empties the gun
         WeaponTimeWarp Warp;
         // Its right hand never leaves the grip (measured at spawn over the whole clip): the blends keep it there.
         bool HoldsGrip = true;

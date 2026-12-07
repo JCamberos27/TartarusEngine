@@ -222,6 +222,9 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         if (!a.FirstPerson.Weapon.empty() && FileOnDisk(a.FirstPerson.Weapon) &&
             !BindClip(a.FirstPerson.Weapon, *m_Weapon, c.Weapon, err))
             return fail(err);
+        if (!a.FirstPerson.LastShotWeapon.empty() && FileOnDisk(a.FirstPerson.LastShotWeapon) &&
+            !BindClip(a.FirstPerson.LastShotWeapon, *m_Weapon, c.LastShot, err))
+            return fail(err);
         float length = a.FirstPerson.Timing.Length;
         if (!(length > 0.0f))
             length = c.Arms.Valid() ? c.Arms.Clip()->Length() : c.Weapon.Valid() ? c.Weapon.Clip()->Length() : a.Duration;
@@ -429,6 +432,12 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         if (auto it = m_Actions.find(action); it != m_Actions.end()) ac = &it->second;
     float clipTime = 0.0f;
     if (ac) clipTime = ac->Warp.ClipTime(time);
+    // Emptied by a fire with a last-shot clip: the gun as that clip leaves it (the slide held open) until an action's
+    // own weapon clip takes it; the fire that empties it plays that clip.
+    const WeaponClipBinding* lastShot = nullptr;
+    if (auto it = m_Actions.find("fire"); it != m_Actions.end() && it->second.LastShot.Valid()) lastShot = &it->second.LastShot;
+    const bool open = lastShot && m_Controller.Ammo().Total() == 0;
+    if (open) lastShot->Apply(lastShot->Clip()->Length(), m_WeaponPose);
     // The idle or an action taking over from the other (or one action from another): from the pose shown (as drawn:
     // the movement and the sights in it), over kBaseBlendSeconds, so the arms never jump to a clip's first frame, nor
     // drop an aimable action's motion off the sights at once. Not into a fire: its kick is the first frame. Back to the
@@ -453,7 +462,10 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         if (len > 0.0f) m_IdleTime = std::fmod(m_IdleTime, len);
         m_IdleClip.Apply(m_IdleTime, m_ArmsPose);
     }
-    if (ac && ac->Weapon.Valid()) ac->Weapon.Apply(clipTime, m_WeaponPose);
+    if (ac) {
+        const WeaponClipBinding& weapon = open && ac->LastShot.Valid() ? ac->LastShot : ac->Weapon;
+        if (weapon.Valid()) weapon.Apply(clipTime, m_WeaponPose);
+    }
 
     // Moving: the walk / sprint clips over the idle (or an action, while they ease out of its way).
     if (m_Move.Weight > 0.0f && m_MovePose.size() == m_ArmsPose.size()) {

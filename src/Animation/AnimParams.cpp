@@ -46,6 +46,7 @@ bool ParseAnimParam(const std::string& name, AnimParamId& out) {
         {"facingError", AnimParamId::FacingError}, {"strafe", AnimParamId::Strafe},
         {"action", AnimParamId::Action},       {"actionTime", AnimParamId::ActionTime},
         {"fire", AnimParamId::Fire},           {"fireTime", AnimParamId::FireTime},
+        {"weapon", AnimParamId::Weapon},
         {"transitionClip", AnimParamId::TransitionClip},
         {"stateTime", AnimParamId::StateTime}, {"normalizedTime", AnimParamId::NormalizedTime},
     };
@@ -102,6 +103,7 @@ float AnimParamValue(const AnimParams& p, AnimParamId id) {
     case AnimParamId::FacingYaw: return p.FacingYaw;
     case AnimParamId::HitDirection: return p.HitDirection;
     case AnimParamId::WeaponClass: return (float)p.WeaponClass; // compared by exact hash (AnimGraph keeps it integral)
+    case AnimParamId::Weapon: return (float)p.Weapon;
     case AnimParamId::Grounded: return p.Grounded ? 1.0f : 0.0f;
     case AnimParamId::WishSpeed: return p.WishSpeed;
     case AnimParamId::WishDirection: return p.WishDirection;

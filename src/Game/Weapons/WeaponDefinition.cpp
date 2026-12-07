@@ -404,6 +404,9 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             if (const json* fp = r.Obj(a, "firstPerson", p, false)) {
                 r.Str(*fp, "arms", act.FirstPerson.Arms, p + "firstPerson.", false);
                 r.Str(*fp, "weapon", act.FirstPerson.Weapon, p + "firstPerson.", false);
+                r.Str(*fp, "lastShotWeapon", act.FirstPerson.LastShotWeapon, p + "firstPerson.", false);
+                if (r.Ok() && !act.FirstPerson.LastShotWeapon.empty() && act.Id != "fire")
+                    r.Fail(p + "firstPerson.lastShotWeapon", "only the fire has a last shot");
                 r.Num(*fp, "clipLength", act.FirstPerson.Timing.Length, p + "firstPerson.", false);
                 if (const json* sh = r.Obj(*fp, "shellInHand", p + "firstPerson.", false)) {
                     r.Trs(*sh, act.FirstPerson.ShellInHand, p + "firstPerson.shellInHand.");
@@ -679,6 +682,7 @@ std::string WeaponDefinition::ToJsonString() const {
         oj f;
         if (!a.FirstPerson.Arms.empty()) f["arms"] = a.FirstPerson.Arms;
         if (!a.FirstPerson.Weapon.empty()) f["weapon"] = a.FirstPerson.Weapon;
+        if (!a.FirstPerson.LastShotWeapon.empty()) f["lastShotWeapon"] = a.FirstPerson.LastShotWeapon;
         if (a.FirstPerson.Timing.Length > 0.0f) f["clipLength"] = a.FirstPerson.Timing.Length;
         if (!a.FirstPerson.Timing.Events.empty()) f["clipEvents"] = OEvents(a.FirstPerson.Timing.Events);
         if (a.FirstPerson.HasShellInHand) f["shellInHand"] = OTrs(a.FirstPerson.ShellInHand);

@@ -203,7 +203,7 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                         if (!ParseOp(cj.value("op", std::string("==")), c.Op)) Fail("unknown op in a condition on '" + p + "'");
                         c.Abs = cj.value("abs", false);
                         const json v = cj.value("value", json(0.0f));
-                        if (c.Param == AnimParamId::WeaponClass) {
+                        if (c.Param == AnimParamId::WeaponClass || c.Param == AnimParamId::Weapon) { // by name, as a hash
                             const std::string name = v.is_string() ? v.get<std::string>() : std::string();
                             c.Hash = (name == "unarmed" || name == "none") ? 0u : AnimHash(name);
                             if (c.Op != CondOp::Ne) c.Op = CondOp::Eq;
@@ -634,8 +634,8 @@ bool AnimGraphInstance::CheckConditions(const AnimTransitionDef& t, const LayerR
             if (!(params.Events & c.EventFlag)) return false;
             continue;
         }
-        if (c.Param == AnimParamId::WeaponClass) {
-            const bool eq = params.WeaponClass == c.Hash;
+        if (c.Param == AnimParamId::WeaponClass || c.Param == AnimParamId::Weapon) {
+            const bool eq = (c.Param == AnimParamId::Weapon ? params.Weapon : params.WeaponClass) == c.Hash;
             if (c.Op == CondOp::Ne ? eq : !eq) return false;
             continue;
         }

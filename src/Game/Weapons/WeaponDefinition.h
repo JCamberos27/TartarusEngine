@@ -74,6 +74,10 @@ struct WeaponClipTiming {
 struct WeaponFirstPersonClips {
     std::string Arms;
     std::string Weapon;
+    // The fire only: the weapon clip of the round that leaves the gun empty (none in the magazine or the chamber), in
+    // place of Weapon. Its last frame is the gun's pose while it stays empty (a pistol's slide locked back) until an
+    // action's own weapon clip takes over (the empty reload's starts there).
+    std::string LastShotWeapon;
     WeaponClipTiming Timing;
     // A per-round reload's part that loads a round: the round (sockets.shellBone) in the left hand's frame as the
     // first-person clip holds it at round_in (measured off that clip). Third person, the round rides the hand so.

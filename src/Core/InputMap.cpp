@@ -84,6 +84,7 @@ std::vector<Action> Defaults() {
         act("Weapon 1", GLFW_KEY_1, kNone, kNone, kNone),
         act("Weapon 2", GLFW_KEY_2, kNone, kNone, kNone),
         act("Weapon 3", GLFW_KEY_3, kNone, kNone, kNone),
+        act("Weapon 4", GLFW_KEY_4, kNone, kNone, kNone),
     };
 }
 

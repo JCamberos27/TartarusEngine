@@ -224,11 +224,12 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         if (!w.Loaded() || !w.Spawn(*in.world, *in.assets)) continue;
         if (slot != m_Loadout.Active() && !w.Controller().Holstered()) w.Controller().SetHolstered();
     }
-    // A switch: keys 1 / 2 / 3 and the wheel (down: the next gun).
+    // A switch: keys 1 / 2 / 3 / 4 and the wheel (down: the next gun).
     if (in.gameHasInput) {
         if (InputMap::GetButtonDown("Weapon 1")) Select(0);
         if (InputMap::GetButtonDown("Weapon 2")) Select(1);
         if (InputMap::GetButtonDown("Weapon 3")) Select(2);
+        if (InputMap::GetButtonDown("Weapon 4")) Select(3);
         if (const double wheel = Input::GetScrollDeltaY(); wheel != 0.0) {
             m_Loadout.Cycle(wheel < 0.0 ? 1 : -1);
             if (m_Loadout.Switching() && !m_Weapons[m_Loadout.Pending()].Loaded()) m_Loadout.Select(m_Loadout.Active());

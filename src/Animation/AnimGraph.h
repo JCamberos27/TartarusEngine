@@ -60,8 +60,8 @@
 // }
 // Conditions: "param" one of speed, direction, stance, posture, aimYaw, aimPitch, facingYaw, hitDirection, weaponClass,
 // grounded, wishSpeed, wishDirection, gaitSpeed, wishGait, facingError, strafe, transitionClip (1 while one plays), stateTime,
-// normalizedTime, action, actionTime, fire, fireTime; "op" one of > >= < <= == !=; "value" a number or a name (relaxed / aim, stand /
-// crouch, a weapon class); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
+// normalizedTime, action, actionTime, fire, fireTime, weapon; "op" one of > >= < <= == !=; "value" a number or a name (relaxed /
+// aim, stand / crouch, a weapon class, a weapon's id for weapon: == and != only); "abs": true compares |param|. Or "event": fire / reload / equip / jump / land / hit.
 //
 // Driven time: a state with "time": "<param>" plays its clip at that parameter's seconds instead of advancing it by dt
 // (a weapon action's clip held to the weapon's own clock, WeaponTimeWarp). Its events fire as the time crosses them.
@@ -91,7 +91,7 @@ struct AnimCondition {
     CondOp Op = CondOp::Gt;
     float Value = 0.0f;
     bool Abs = false;
-    std::uint32_t Hash = 0; // weaponClass: compared by hash
+    std::uint32_t Hash = 0; // weaponClass / weapon: compared by hash
 };
 
 enum class TransitionKind : std::uint8_t { Inertial, WaitForEnd, Clip };

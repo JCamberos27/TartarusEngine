@@ -45,6 +45,7 @@ struct AnimParams {
     float FacingYaw = 0.0f;    // the body's world yaw
     float HitDirection = 0.0f; // where the last hit came from, relative to the facing
     std::uint32_t WeaponClass = 0; // Anim::AnimHash of the class name ("rifle", "shotgun"); 0 = unarmed
+    std::uint32_t Weapon = 0;      // Anim::AnimHash of the weapon's id ("makarov"): a gun's own clips; 0 = unarmed
     bool Grounded = true;
     std::uint32_t Events = 0;  // AnimEventFlag bits
     // Locomotion: what the move input asks for, and speeds as gait coordinates (0 still, 1 walk, 2 jog, 3 run: the
@@ -74,7 +75,7 @@ AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponC
 enum class AnimParamId : std::uint8_t {
     Speed, Direction, Stance, Posture, AimYaw, AimPitch, FacingYaw, HitDirection, WeaponClass, Grounded,
     WishSpeed, WishDirection, GaitSpeed, WishGait, FacingError, Strafe,
-    Action, ActionTime, Fire, FireTime,
+    Action, ActionTime, Fire, FireTime, Weapon,
     TransitionClip, // 1 while the layer plays a transition clip (the graph's own): guards a state's transition to itself
     StateTime,      // seconds in the layer's current state (the graph's own)
     NormalizedTime, // the current state's leading clip, 0..1 of its length (a loop's cycles counted: 1.5 = halfway through the 2nd)
