@@ -240,11 +240,11 @@
     },
     {
       "name": "AK",
-      "title": "AKS-74U weapon set (third person: the actions the Rifle pack has no clip for)",
+      "title": "AKS-74U weapon set (third person: the melee and regrip the Rifle pack has no clip for)",
       "root": "project:assets/Weapons/AKS74U/ThirdPerson",
       "rest": "project:assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
       "boneMap": "animations/bake/bonemap_ue5.json",
-      "include": ["*_3P_Inspect.fbx", "*_3P_Mag_Check.fbx", "*_3P_Melee.fbx", "*_3P_Regrip.fbx"],
+      "include": ["*_3P_Melee.fbx", "*_3P_Regrip.fbx"],
       "inPlace": true,
       "defaultMode": "Rifle",
       "prefixTokens": ["AKS", "74U", "A", "3P"],

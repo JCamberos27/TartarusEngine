@@ -740,9 +740,14 @@ void TestRifleDrawHolsterSwap() {
                         swapAt, a->Duration, t.Length / a->Duration);
         }
     }
-    // What the Rifle pack has no clip for (inspect, mag check, melee, regrip) comes from the AK's own set: in the library,
-    // as long as the action, and a state of the graph's action layer.
-    for (const char* id : {"inspect", "mag_check", "melee", "regrip"}) {
+    // The inspect and the mag check are first person only: no third-person clip, the body keeps holding the gun.
+    for (const char* id : {"inspect", "mag_check"}) {
+        const WeaponAction* a = r->Ak.FindAction(id);
+        CHECK(a && a->FirstPersonOnly && a->ThirdPerson.Body.empty());
+    }
+    // The melee and the regrip (the Rifle pack has none) come from the AK's own set: in the library, as long as the
+    // action, and a state of the graph's action layer.
+    for (const char* id : {"melee", "regrip"}) {
         const WeaponAction* a = r->Ak.FindAction(id);
         CHECK(a && a->ThirdPerson.OnHand && a->ThirdPerson.Body.rfind("AK_", 0) == 0);
         if (!a) continue;

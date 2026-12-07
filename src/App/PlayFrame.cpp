@@ -270,6 +270,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     if (player.Grounded && player.WishSpeed > 0.1f)
         f.Move = player.Walking || player.Crouched ? FirstPersonWeapon::Movement::Walk : FirstPersonWeapon::Movement::Sprint;
     f.FirstPersonView = player.ShowFirstPersonRig();
+    f.Input.FirstPerson = f.FirstPersonView;
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
     f.LookDelta = player.LookDelta;

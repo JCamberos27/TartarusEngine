@@ -609,8 +609,8 @@ void LocomotionShots::BuildRifle() {
         if (f == 159) p.ScriptedMove = false;
     }, {{90, "rifle_muzzle_blocked"}, {104, "rifle_muzzle_blocked_shot"}});
     // The extra actions: the mag check (R held half a second), the melee (Q), the regrip (started at once: standing
-    // idle it waits 10..20 s), first person and then third; then the inspect in third person (the gun changes hands).
-    seg("extra actions", 1320, [=](Player& p, PlayerBody*, int f) {
+    // idle it waits 10..20 s), first person and then third (where R held and T start nothing: first person only).
+    seg("extra actions", 1000, [=](Player& p, PlayerBody*, int f) {
         if (f == 0 || f == 500) {
             if (f == 0) GoHome(p);
             p.View.SetThirdPerson(f == 500);
@@ -625,8 +625,8 @@ void LocomotionShots::BuildRifle() {
             full();
         }
         WeaponInput* w = gun();
-        if (w && f == 1010) w->InspectPressed = true;
-        const int g = f < 1000 ? f % 500 : -1;
+        const int g = f % 500;
+        if (w && f == 560) w->InspectPressed = true; // third person: nothing
         if (w && g >= 10 && g < 40) {
             w->ReloadPressed = g == 10;
             w->ReloadHeld = true;
@@ -640,9 +640,8 @@ void LocomotionShots::BuildRifle() {
                       << std::endl;
         Move(p, none);
     }, {{60, "extra_mag_check_start"}, {150, "extra_mag_check_mid"}, {250, "extra_mag_check_late"}, {335, "extra_melee_wind"},
-        {345, "extra_melee_hit"}, {450, "extra_regrip"}, {560, "extra_tp_mag_check"}, {650, "extra_tp_mag_check_mid"},
-        {345 + 500, "extra_tp_melee"}, {450 + 500, "extra_tp_regrip"}, {1060, "extra_tp_inspect_a"}, {1130, "extra_tp_inspect_b"},
-        {1200, "extra_tp_inspect_c"}, {1270, "extra_tp_inspect_d"}});
+        {345, "extra_melee_hit"}, {450, "extra_regrip"}, {650, "extra_tp_no_check"},
+        {345 + 500, "extra_tp_melee"}, {450 + 500, "extra_tp_regrip"}});
 }
 
 void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {

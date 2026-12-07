@@ -289,18 +289,16 @@
       }
     },
     "inspect": {
+      "firstPersonOnly": true,
       "duration": 5.9833,
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Inspect.fbx",
         "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Inspect.fbx",
         "clipLength": 5.9833
-      },
-      "thirdPerson": {
-        "body": "PM_StandPistol_Static_N_Inspect",
-        "clipLength": 5.9833
       }
     },
     "mag_check": {
+      "firstPersonOnly": true,
       "duration": 4.4667,
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Mag_Check.fbx",

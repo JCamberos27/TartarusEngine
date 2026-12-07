@@ -120,6 +120,7 @@
       }
     },
     "inspect": {
+      "firstPersonOnly": true,
       "duration": 4.7,
       "events": { "bolt_back": 3.0, "bolt_release": 3.5333 },
       "firstPerson": {
@@ -127,17 +128,16 @@
         "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Inspect.fbx",
         "clipLength": 4.7,
         "clipEvents": { "bolt_back": 3.0, "bolt_release": 3.5333 }
-      },
-      "thirdPerson": { "body": "AK_StandRifle_Static_N_Inspect", "onHand": true }
+      }
     },
     "mag_check": {
+      "firstPersonOnly": true,
       "duration": 4.3333,
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Mag_Check.fbx",
         "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Mag_Check.fbx",
         "clipLength": 4.3333
-      },
-      "thirdPerson": { "body": "AK_StandRifle_Static_N_MagCheck", "onHand": true }
+      }
     },
     "melee": {
       "duration": 1.0833,

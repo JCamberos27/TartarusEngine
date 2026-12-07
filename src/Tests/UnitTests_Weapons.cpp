@@ -91,11 +91,10 @@ void TestAkFile() {
         CHECK(a != nullptr);
         if (!a) continue;
         CHECK(!a->FirstPerson.Arms.empty());
-        // Every action has a third-person clip from the library: the Rifle pack's, or for the inspect (the Rifle pack
-        // has none) the AK's own set, carried on its own gun bone.
-        const bool own = std::string(id) == "inspect";
-        CHECK(a->ThirdPerson.Body.rfind(own ? "AK_" : "RFL_", 0) == 0);
-        CHECK(a->ThirdPerson.OnHand == own);
+        // Every action but the inspect has a third-person clip from the Rifle pack; the inspect is first person only.
+        const bool inspect = std::string(id) == "inspect";
+        CHECK(inspect ? a->ThirdPerson.Body.empty() : a->ThirdPerson.Body.rfind("RFL_", 0) == 0);
+        CHECK(a->FirstPersonOnly == inspect);
     }
     const WeaponAction* tac = d.FindAction("tac_reload");
     const WeaponAction* empty = d.FindAction("empty_reload");
@@ -877,10 +876,16 @@ void TestExtraActionsData() {
         CHECK(!check->Fidget && !melee->Fidget && (!regrip || regrip->Fidget));
         CHECK(!check->Aimable && !melee->Aimable && (!regrip || !regrip->Aimable));
         CHECK(!check->FirstPerson.Weapon.empty()); // the gun's own clip: the magazine (the cylinder, the tube) shown
-        const bool tpSet = d.Id != "makarov"; // the Makarov's set has none of them
+        // The inspect and the mag check are first person only (no third-person clip); the melee and the regrip play on
+        // the body where its set has them (all but the Makarov's).
+        const WeaponAction* inspect = d.FindAction("inspect");
+        CHECK(inspect && inspect->FirstPersonOnly && inspect->ThirdPerson.Body.empty());
+        CHECK(check->FirstPersonOnly && check->ThirdPerson.Body.empty());
+        CHECK(!melee->FirstPersonOnly && (!regrip || !regrip->FirstPersonOnly));
+        const bool tpSet = d.Id != "makarov";
         for (const WeaponAction* a : {check, melee, regrip}) {
             if (!a) continue;
-            CHECK(a->ThirdPerson.Body.empty() != tpSet);
+            if (a != check) CHECK(a->ThirdPerson.Body.empty() != tpSet);
             CHECK(Near(a->Duration, a->FirstPerson.Timing.Length));
             std::error_code ec;
             if (!std::filesystem::is_regular_file(ProjectPaths::Resolve(a->FirstPerson.Arms), ec)) continue;
@@ -980,6 +985,36 @@ void TestMagCheckAndMelee() {
     b.SetAmmo({5, true});
     b.Update(step, press);
     CHECK(b.Timeline().Is("tac_reload"));
+    // Third person: the inspect and the mag check don't start (R reloads as it goes down, held or not); the melee does;
+    // going to third person cuts an inspect short.
+    WeaponController t;
+    t.Reset(d, false);
+    t.SetAmmo({20, true});
+    WeaponInput tpInspect, tpPress, tpHold, tpQ;
+    tpInspect.InspectPressed = true;
+    tpPress.ReloadPressed = tpPress.ReloadHeld = true;
+    tpHold.ReloadHeld = true;
+    tpQ.MeleePressed = true;
+    for (WeaponInput* in : {&tpInspect, &tpPress, &tpHold, &tpQ}) in->FirstPerson = false;
+    t.Update(step, tpInspect);
+    CHECK(!t.Timeline().Playing());
+    CHECK(!t.TryStart("inspect") && !t.TryStart("mag_check"));
+    t.Update(step, tpPress);
+    CHECK(t.Timeline().Is("tac_reload"));
+    for (int i = 0; i < 60; ++i) t.Update(step, tpHold);
+    CHECK(t.Timeline().Is("tac_reload"));
+    for (int i = 0; i < 400 && t.Timeline().Playing(); ++i) t.Update(step, {});
+    t.Update(0.0f, tpQ);
+    CHECK(t.Timeline().Is("melee"));
+    for (int i = 0; i < 400 && t.Timeline().Playing(); ++i) t.Update(step, {});
+    WeaponInput fpInspect;
+    fpInspect.InspectPressed = true;
+    t.Update(step, fpInspect);
+    CHECK(t.Timeline().Is("inspect"));
+    WeaponInput tp;
+    tp.FirstPerson = false;
+    t.Update(step, tp);
+    CHECK(!t.Timeline().Playing());
 }
 
 // The idle regrip: after 10..20 s standing idle it plays by itself, once, and the clock starts again; moving, the sights

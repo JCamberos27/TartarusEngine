@@ -1,7 +1,7 @@
 // Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack's relaxed and aim
 // locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870's pump added on top; an upper-body
-// action layer (reloads, draw, holster, the 870's own shell-by-shell reload, inspect, mag check,
-// melee and regrip, the AK's own inspect, mag check, melee and regrip, each pistol's own set:
+// action layer (reloads, draw, holster, the 870's own shell-by-shell reload, melee and regrip,
+// the AK's own melee and regrip, each pistol's own set (no inspect or mag check: first person only):
 // the Makarov's, the .38's for any other); a pistol's upper-body hold (its set's hip, sights and sprint clips
 // over the rifle legs)
 // played at the weapon timeline's warped time; the aim offset (the RFL point poses at their measured barrel
@@ -6000,18 +6000,6 @@
      "loop": false
     },
     {
-     "name": "ShotgunInspect",
-     "clip": "W870_StandShotgun_Static_N_Inspect",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
-     "name": "ShotgunMagCheck",
-     "clip": "W870_StandShotgun_Static_N_MagCheck",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
      "name": "ShotgunMelee",
      "clip": "W870_StandShotgun_Static_N_Melee",
      "time": "actionTime",
@@ -6060,18 +6048,6 @@
      "loop": false
     },
     {
-     "name": "RifleInspect",
-     "clip": "AK_StandRifle_Static_N_Inspect",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
-     "name": "RifleMagCheck",
-     "clip": "AK_StandRifle_Static_N_MagCheck",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
      "name": "RifleMelee",
      "clip": "AK_StandRifle_Static_N_Melee",
      "time": "actionTime",
@@ -6102,18 +6078,6 @@
      "loop": false
     },
     {
-     "name": "PistolInspect",
-     "clip": "R38_StandRevolver_Static_N_Inspect",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
-     "name": "PistolMagCheck",
-     "clip": "R38_StandRevolver_Static_N_MagCheck",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
      "name": "PistolMelee",
      "clip": "R38_StandRevolver_Static_N_Melee",
      "time": "actionTime",
@@ -6140,12 +6104,6 @@
     {
      "name": "PMHolster",
      "clip": "PM_StandPistol_Static_N_Holster",
-     "time": "actionTime",
-     "loop": false
-    },
-    {
-     "name": "PMInspect",
-     "clip": "PM_StandPistol_Static_N_Inspect",
      "time": "actionTime",
      "loop": false
     }
@@ -6233,40 +6191,6 @@
        "param": "action",
        "op": "==",
        "value": "reload_end"
-      }
-     ]
-    },
-    {
-     "from": "*",
-     "to": "ShotgunInspect",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "shotgun"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "inspect"
-      }
-     ]
-    },
-    {
-     "from": "*",
-     "to": "ShotgunMagCheck",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "shotgun"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "mag_check"
       }
      ]
     },
@@ -6458,40 +6382,6 @@
     },
     {
      "from": "*",
-     "to": "RifleInspect",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "rifle"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "inspect"
-      }
-     ]
-    },
-    {
-     "from": "*",
-     "to": "RifleMagCheck",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "rifle"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "mag_check"
-      }
-     ]
-    },
-    {
-     "from": "*",
      "to": "RifleMelee",
      "duration": 0.15,
      "when": [
@@ -6587,50 +6477,6 @@
        "param": "action",
        "op": "==",
        "value": "holster"
-      }
-     ]
-    },
-    {
-     "from": "*",
-     "to": "PistolInspect",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "pistol"
-      },
-      {
-       "param": "weapon",
-       "op": "!=",
-       "value": "makarov"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "inspect"
-      }
-     ]
-    },
-    {
-     "from": "*",
-     "to": "PistolMagCheck",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "pistol"
-      },
-      {
-       "param": "weapon",
-       "op": "!=",
-       "value": "makarov"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "mag_check"
       }
      ]
     },
@@ -6741,28 +6587,6 @@
        "param": "action",
        "op": "==",
        "value": "holster"
-      }
-     ]
-    },
-    {
-     "from": "*",
-     "to": "PMInspect",
-     "duration": 0.15,
-     "when": [
-      {
-       "param": "weaponClass",
-       "op": "==",
-       "value": "pistol"
-      },
-      {
-       "param": "weapon",
-       "op": "==",
-       "value": "makarov"
-      },
-      {
-       "param": "action",
-       "op": "==",
-       "value": "inspect"
       }
      ]
     },

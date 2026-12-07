@@ -51,6 +51,7 @@ struct WeaponInput {
     bool ModePressed = false;    // the next of the weapon's fire modes
     bool AimHeld = false;
     bool Moving = false; // walking, running or in the air: no fidget starts, and one playing stops
+    bool FirstPerson = true; // the view: a first-person-only action (WeaponAction::FirstPersonOnly) needs it
 };
 
 // Something the weapon did this step, for the presentation and the log.
@@ -73,7 +74,8 @@ struct WeaponEventRecord {
 //   reload_end; still held when the reload ends, the gun fires.
 class WeaponController {
 public:
-    // R held this long checks the magazine (a gun with a mag_check; without one R reloads as it goes down).
+    // R held this long checks the magazine (a gun with a mag_check, in first person if it is first-person only; else R
+    // reloads as it goes down).
     static constexpr float kReloadHoldSeconds = 0.35f;
     // Standing idle (drawn, nothing playing, the sights down, not moving) this long, a random time in the range, the
     // gun's fidget plays; the old guns' 10..20 s.
@@ -97,8 +99,8 @@ public:
     // What R does now: "tac_reload", "empty_reload"; a per-round gun's "reload_start" or "reload_start_empty" (its
     // chamber empty); a pump gun with a full tube and an empty chamber pumps; "" when there is nothing to load.
     std::string ReloadAction() const;
-    // Starts an action by id if the gun can (not mid draw / holster / reload; a fire or a fidget gives way); false if
-    // it can't or doesn't exist.
+    // Starts an action by id if the gun can (not mid draw / holster / reload; a fire or a fidget gives way; a
+    // first-person-only one only in first person, as of the last Update); false if it can't or doesn't exist.
     bool TryStart(const std::string& id);
     // A weapon switch: the holster now, whatever is playing (a reload stops where it is: the rounds it already loaded
     // stay, the rest don't come). False when holstered or holstering already, or the gun has no holster.
@@ -124,6 +126,7 @@ private:
     int m_Shots = 0;
     bool m_ReloadCancel = false; // the trigger came during a per-round reload: reload_end after the round in hand
     bool m_FireQueued = false;   // the trigger came during a per-round reload: fire as it ends, if still held
+    bool m_FirstPerson = true; // the last Update's view
     float m_ReloadHeld = -1.0f; // s R has been held towards a mag check (-1: not down, or its press is spent)
     float m_IdleTime = 0.0f;    // s standing idle (the fidget's clock)
     float m_FidgetDelay = 0.0f; // s idle before the next fidget

@@ -78,6 +78,7 @@ bool WeaponController::TryStart(const std::string& id) {
     if (!m_Def) return false;
     const WeaponAction* a = m_Def->FindAction(id);
     if (!a) return false;
+    if (a->FirstPersonOnly && !m_FirstPerson) return false;
     const bool drawAction = id == "draw";
     if (m_Holstered != drawAction) return false; // holstered: only the draw; drawn: anything but the draw
     // Firing and a fidget can be cut short by anything; the others play to their end.
@@ -158,6 +159,10 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
     if (!m_Def) return;
     dt = std::max(dt, 0.0f);
 
+    // Third person: a first-person-only action (the inspect, the mag check) stops, and none starts.
+    m_FirstPerson = in.FirstPerson;
+    if (!in.FirstPerson && m_Timeline.Playing() && m_Timeline.Action()->FirstPersonOnly) m_Timeline.Stop();
+
     // A fidget gives way to anything the player does: the trigger, the sights, a key, moving.
     if (m_Timeline.Playing() && m_Timeline.Action()->Fidget &&
         (in.FireHeld || in.FirePressed || in.ReloadPressed || in.ReloadHeld || in.HolsterPressed || in.InspectPressed ||
@@ -205,7 +210,8 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
         const std::string id = ReloadAction();
         if (!id.empty()) TryStart(id);
     };
-    if (!m_Def->FindAction("mag_check")) {
+    const WeaponAction* check = m_Def->FindAction("mag_check");
+    if (!check || (check->FirstPersonOnly && !in.FirstPerson)) {
         if (in.ReloadPressed) reload();
         m_ReloadHeld = -1.0f;
     } else {

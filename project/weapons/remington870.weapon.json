@@ -149,24 +149,21 @@
       }
     },
     "inspect": {
+      "firstPersonOnly": true,
       "duration": 5.0,
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Inspect.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Inspect.fbx",
         "clipLength": 5.0
-      },
-      "thirdPerson": { "body": "W870_StandShotgun_Static_N_Inspect", "onHand": true }
+      }
     },
     "mag_check": {
+      "firstPersonOnly": true,
       "duration": 2.4,
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Mag_Check.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Mag_Check.fbx",
         "clipLength": 2.4
-      },
-      "thirdPerson": {
-        "body": "W870_StandShotgun_Static_N_MagCheck",
-        "onHand": true
       }
     },
     "melee": {

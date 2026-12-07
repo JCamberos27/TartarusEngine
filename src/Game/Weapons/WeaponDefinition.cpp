@@ -405,6 +405,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             r.Num(a, "duration", act.Duration, p, true);
             r.Bool(a, "aimable", act.Aimable, p);
             r.Bool(a, "fidget", act.Fidget, p);
+            r.Bool(a, "firstPersonOnly", act.FirstPersonOnly, p);
             r.Events(a, "events", act.Events, p);
             if (const json* fp = r.Obj(a, "firstPerson", p, false)) {
                 r.Str(*fp, "arms", act.FirstPerson.Arms, p + "firstPerson.", false);
@@ -687,6 +688,7 @@ std::string WeaponDefinition::ToJsonString() const {
         o["events"] = OEvents(a.Events);
         if (a.Aimable != (a.Id == "fire")) o["aimable"] = a.Aimable;
         if (a.Fidget) o["fidget"] = true;
+        if (a.FirstPersonOnly) o["firstPersonOnly"] = true;
         oj f;
         if (!a.FirstPerson.Arms.empty()) f["arms"] = a.FirstPerson.Arms;
         if (!a.FirstPerson.Weapon.empty()) f["weapon"] = a.FirstPerson.Weapon;
