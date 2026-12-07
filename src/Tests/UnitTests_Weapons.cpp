@@ -63,6 +63,9 @@ void TestAkFile() {
     CHECK(d.ReloadKind() == WeaponReloadKind::Magazine);
     CHECK(!d.WeaponModel.empty() && !d.ArmsModel.empty());
     CHECK(d.ThirdPersonAttach.Bone == "ik_hand_gun");
+    // The AK's own third-person set carries the gun on its own ik_hand_gun (UE convention: the first-person mount).
+    CHECK(d.ThirdPersonActionAttach.Bone == "ik_hand_gun");
+    CHECK(glm::length(d.ThirdPersonActionAttach.Offset.Rotation - d.FirstPerson.Mount.Rotation) < 1e-4f);
     CHECK(d.HolsterSlot == WeaponHolsterSlot::BackPrimary);
     CHECK(!d.Holster.Bone.empty());
     CHECK(d.Muzzle.Bone == "root" && d.LeftHandGrip.Bone == "root" && d.MagazineBone == "magazine");
@@ -88,10 +91,11 @@ void TestAkFile() {
         CHECK(a != nullptr);
         if (!a) continue;
         CHECK(!a->FirstPerson.Arms.empty());
-        // Every action but inspect has a third-person clip from the library (the Rifle pack has no inspect: the body
-        // keeps holding the gun while the first-person view plays it).
-        CHECK(a->ThirdPerson.Body.empty() == (std::string(id) == "inspect"));
-        CHECK(a->ThirdPerson.Body.rfind("RFL_", 0) == 0 || a->ThirdPerson.Body.empty());
+        // Every action has a third-person clip from the library: the Rifle pack's, or for the inspect (the Rifle pack
+        // has none) the AK's own set, carried on its own gun bone.
+        const bool own = std::string(id) == "inspect";
+        CHECK(a->ThirdPerson.Body.rfind(own ? "AK_" : "RFL_", 0) == 0);
+        CHECK(a->ThirdPerson.OnHand == own);
     }
     const WeaponAction* tac = d.FindAction("tac_reload");
     const WeaponAction* empty = d.FindAction("empty_reload");
@@ -873,7 +877,7 @@ void TestExtraActionsData() {
         CHECK(!check->Fidget && !melee->Fidget && (!regrip || regrip->Fidget));
         CHECK(!check->Aimable && !melee->Aimable && (!regrip || !regrip->Aimable));
         CHECK(!check->FirstPerson.Weapon.empty()); // the gun's own clip: the magazine (the cylinder, the tube) shown
-        const bool tpSet = d.Id == "remington870" || d.Id == "revolver38";
+        const bool tpSet = d.Id != "makarov"; // the Makarov's set has none of them
         for (const WeaponAction* a : {check, melee, regrip}) {
             if (!a) continue;
             CHECK(a->ThirdPerson.Body.empty() != tpSet);

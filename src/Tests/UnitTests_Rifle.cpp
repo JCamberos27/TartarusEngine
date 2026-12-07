@@ -740,9 +740,20 @@ void TestRifleDrawHolsterSwap() {
                         swapAt, a->Duration, t.Length / a->Duration);
         }
     }
-    // Inspect has no third-person clip: the body keeps holding the gun.
-    const WeaponAction* inspect = r->Ak.FindAction("inspect");
-    CHECK(inspect && inspect->ThirdPerson.Body.empty());
+    // What the Rifle pack has no clip for (inspect, mag check, melee, regrip) comes from the AK's own set: in the library,
+    // as long as the action, and a state of the graph's action layer.
+    for (const char* id : {"inspect", "mag_check", "melee", "regrip"}) {
+        const WeaponAction* a = r->Ak.FindAction(id);
+        CHECK(a && a->ThirdPerson.OnHand && a->ThirdPerson.Body.rfind("AK_", 0) == 0);
+        if (!a) continue;
+        const ClipSource* c = r->Lib.FindClip(a->ThirdPerson.Body);
+        CHECK(c != nullptr);
+        if (c) CHECK(std::abs(c->Meta().Length - a->Duration) <= 1.0f / 60.0f + 1e-3f);
+        const AnimLayerDef& layer = r->Graph.Layers[(size_t)r->Graph.FindLayer("action")];
+        bool state = false;
+        for (const auto& st : layer.States) state = state || st.Clip == a->ThirdPerson.Body;
+        CHECK(state);
+    }
 }
 
 // The aim offset's samples: each at its measured barrel angles in the graph, the grid filled by interpolation, every

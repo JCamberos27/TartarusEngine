@@ -1,7 +1,7 @@
 // Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack's relaxed and aim
 // locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870's pump added on top; an upper-body
 // action layer (reloads, draw, holster, the 870's own shell-by-shell reload, inspect, mag check,
-// melee and regrip, each pistol's own set:
+// melee and regrip, the AK's own inspect, mag check, melee and regrip, each pistol's own set:
 // the Makarov's, the .38's for any other); a pistol's upper-body hold (its set's hip, sights and sprint clips
 // over the rifle legs)
 // played at the weapon timeline's warped time; the aim offset (the RFL point poses at their measured barrel
@@ -6060,6 +6060,30 @@
      "loop": false
     },
     {
+     "name": "RifleInspect",
+     "clip": "AK_StandRifle_Static_N_Inspect",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "RifleMagCheck",
+     "clip": "AK_StandRifle_Static_N_MagCheck",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "RifleMelee",
+     "clip": "AK_StandRifle_Static_N_Melee",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "RifleRegrip",
+     "clip": "AK_StandRifle_Static_N_Regrip",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
      "name": "PistolReload",
      "clip": "R38_StandRevolver_Static_N_Reload",
      "time": "actionTime",
@@ -6429,6 +6453,74 @@
        "param": "posture",
        "op": "==",
        "value": "crouch"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "RifleInspect",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "inspect"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "RifleMagCheck",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "mag_check"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "RifleMelee",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "melee"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "RifleRegrip",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "regrip"
       }
      ]
     },

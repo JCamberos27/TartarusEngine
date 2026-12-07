@@ -245561,6 +245561,286 @@
    "strideLength": 0.0,
    "turnDeg": 0.0,
    "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      4.7
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      4.7
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "AK/AK_StandRifle_Static_N_Inspect.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 283,
+   "gait": "Static",
+   "id": "AK_StandRifle_Static_N_Inspect",
+   "ikHandGun": {
+    "driftDeg": 62.95,
+    "driftMm": 133.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 62.95,
+    "sourceDriftMm": 133.0
+   },
+   "inPlace": true,
+   "kind": "Inspect",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     4.7,
+     1.0
+    ]
+   ],
+   "length": 4.7,
+   "loop": false,
+   "pack": "AK",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "AKS-74U_A_3P_Inspect.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandRifle",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      4.333
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      4.333
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "AK/AK_StandRifle_Static_N_MagCheck.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 261,
+   "gait": "Static",
+   "id": "AK_StandRifle_Static_N_MagCheck",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "MagCheck",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     4.3333,
+     1.0
+    ]
+   ],
+   "length": 4.3333,
+   "loop": false,
+   "pack": "AK",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "AKS-74U_A_3P_Mag_Check.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandRifle",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      1.083
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      1.083
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "AK/AK_StandRifle_Static_N_Melee.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 66,
+   "gait": "Static",
+   "id": "AK_StandRifle_Static_N_Melee",
+   "ikHandGun": {
+    "driftDeg": 87.54,
+    "driftMm": 155.6,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 87.54,
+    "sourceDriftMm": 155.6
+   },
+   "inPlace": true,
+   "kind": "Melee",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     1.0833,
+     1.0
+    ]
+   ],
+   "length": 1.0833,
+   "loop": false,
+   "pack": "AK",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "AKS-74U_A_3P_Melee.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandRifle",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.667
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.667
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "AK/AK_StandRifle_Static_N_Regrip.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 41,
+   "gait": "Static",
+   "id": "AK_StandRifle_Static_N_Regrip",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Regrip",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.6667,
+     1.0
+    ]
+   ],
+   "length": 0.6667,
+   "loop": false,
+   "pack": "AK",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "AKS-74U_A_3P_Regrip.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandRifle",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
   }
  ],
  "config": "animations/bake/library.bake.json",
@@ -245704,6 +245984,15 @@
    "family": "ue5",
    "name": "PM",
    "title": "Makarov PM weapon set (third person)",
+   "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
+  },
+  {
+   "baked": 4,
+   "boneMap": "animations/bake/bonemap_ue5.json",
+   "failed": 0,
+   "family": "ue5",
+   "name": "AK",
+   "title": "AKS-74U weapon set (third person: the actions the Rifle pack has no clip for)",
    "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
   }
  ],

@@ -139,6 +139,11 @@ public:
         const Anim::ClipSource* Clip = nullptr;
         float Length = 0.0f;                 // the clip's full length
         std::vector<float> GripCurve;        // left-hand weight per 1/30 s
+        // Right-hand weight per 1/30 s: 1 while the clip's right hand stays where it holds the gun at the clip's start
+        // (in the carried gun's frame), easing to 0 as it lets go (an inspect passing the gun to the left hand). Always 1
+        // for any clip but an onHand one carried on a gun bone (the right hand's own carry, the
+        // Rifle pack's). Empty: 1.
+        std::vector<float> RightCurve;
         float Grab = -1.0f, Release = -1.0f; // the draw's grab / the holster's release (clip s), from the data
         float MagOut = -1.0f, MagIn = -1.0f; // from the data
         glm::mat4 HandToMag{1.0f};           // the magazine in the left hand's frame at mag_out
@@ -147,6 +152,7 @@ public:
     };
     const ClipData* FindClipData(const std::string& id) const;
     static float GripCurveAt(const ClipData& c, float t);
+    static float RightCurveAt(const ClipData& c, float t);
     // An action's third-person warp (standing / crouched); null when it has no third-person clip.
     const WeaponTimeWarp* Warp(const std::string& action, bool crouched) const;
 

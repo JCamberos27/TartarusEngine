@@ -71,6 +71,18 @@ bool ThirdPersonWeapon::TrackBone(const Anim::ClipSource& clip, const Anim::Skel
 
 float ThirdPersonWeapon::GripWeight(float distance) { return 1.0f - Smooth01((distance - 0.03f) / 0.07f); }
 
+namespace {
+float CurveAt(const std::vector<float>& curve, float t) {
+    if (curve.empty()) return 1.0f;
+    const float x = std::clamp(t * 30.0f, 0.0f, (float)(curve.size() - 1));
+    const size_t i = (size_t)x;
+    const size_t j = std::min(i + 1, curve.size() - 1);
+    return glm::mix(curve[i], curve[j], x - (float)i);
+}
+} // namespace
+
+float ThirdPersonWeapon::RightCurveAt(const ClipData& c, float t) { return CurveAt(c.RightCurve, t); }
+
 float ThirdPersonWeapon::GripCurveAt(const ClipData& c, float t) {
     if (c.GripCurve.empty()) return 1.0f;
     const float x = std::clamp(t * 30.0f, 0.0f, (float)(c.GripCurve.size() - 1));
@@ -219,6 +231,17 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
         TrackBone(*c, skel, carrier(onHand), carried(onHand), m_HandL, hand);
         d.GripCurve.clear();
         for (const glm::vec3& p : hand.Points) d.GripCurve.push_back(GripWeight(glm::length(p - grip)));
+        d.RightCurve.clear();
+        if (onHand && m_ActionBone != m_HandR) { // a set carried on its own gun bone (the AK's)
+            ClipEvents::HandTrack right;
+            TrackBone(*c, skel, carrier(onHand), carried(onHand), m_HandR, right);
+            bool lets = false;
+            for (const glm::vec3& p : right.Points) {
+                d.RightCurve.push_back(GripWeight(glm::length(p - right.Points.front())));
+                lets = lets || d.RightCurve.back() < 1.0f;
+            }
+            if (!lets) d.RightCurve.clear();
+        }
         d.Grab = EventTime(timing, "grab");
         d.Release = EventTime(timing, "release");
         d.MagOut = EventTime(timing, "mag_out");
@@ -483,6 +506,9 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.RightHandTargetBone = m_IkHandGun;
     f.RightHandTargetOffset = m_Attach * m_GripR;
     f.RightHandWeight = Smooth01(m_HandBlend);
+    // A clip whose right hand lets go of the gun (it carries the gun on its own bone): the hand goes with the clip there.
+    if (clip && m_Shown->Kind != Anim::AnimAction::Pump && !clip->RightCurve.empty())
+        f.RightHandWeight *= glm::mix(1.0f, RightCurveAt(*clip, m_ClipTime), std::clamp(in.ActionLayerWeight, 0.0f, 1.0f));
     float left = m_InHand ? 1.0f : 0.0f;
     // (A pump is added over the hold, not an action-layer clip: the hand stays on the pump through it.)
     if (clip && m_Shown->Kind != Anim::AnimAction::Pump)

@@ -262,6 +262,15 @@ for a, stand, crouch in (('reload', 'RFL_StandAim_Static_N_Reload', 'RFL_CrouchA
     gun = [RIFLE] if a == 'reload' else [ARMED, NOT_PISTOL]
     action_T.append({'from': '*', 'to': A, 'duration': 0.15, 'when': gun + [act(a), cond('posture', '==', 'stand')]})
     action_T.append({'from': '*', 'to': 'Crouch' + A, 'duration': 0.2, 'when': gun + [act(a), cond('posture', '==', 'crouch')]})
+# The AK: its own set (AKS-74U 3P, the upper body alone) for what the Rifle pack has no clip for: the inspect, the mag
+# check, the melee and the regrip. Carried on the right hand (the weapon's onHand clips).
+AK = 'AK_StandRifle_Static_N_'
+for a, clip in (('inspect', 'Inspect'), ('mag_check', 'MagCheck'), ('melee', 'Melee'), ('regrip', 'Regrip')):
+    if AK + clip not in clips:
+        continue
+    name = 'Rifle' + clip
+    action_states.append({'name': name, 'clip': need(AK + clip), 'time': 'actionTime', 'loop': False})
+    action_T.append({'from': '*', 'to': name, 'duration': 0.15, 'when': [RIFLE, act(a)]})
 # A pistol: its own set (Revolver38 3P / MakarovPM 3P, the upper body alone), every action, standing or crouched.
 for prefix, cset, _, which in PISTOL_SETS:
     # The mag check, the melee and the regrip where the set has them (the Makarov's has none: the body holds the gun).
@@ -360,7 +369,7 @@ for i in sorted(used):
 header = ('// Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack\'s relaxed and aim\n'
           '// locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870\'s pump added on top; an upper-body\n'
           '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload, inspect, mag check,\n'
-          '// melee and regrip, each pistol\'s own set:\n'
+          '// melee and regrip, the AK\'s own inspect, mag check, melee and regrip, each pistol\'s own set:\n'
           '// the Makarov\'s, the .38\'s for any other); a pistol\'s upper-body hold (its set\'s hip, sights and sprint clips\n'
           '// over the rifle legs)\n'
           '// played at the weapon timeline\'s warped time; the aim offset (the RFL point poses at their measured barrel\n'
