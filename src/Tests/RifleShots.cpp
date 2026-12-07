@@ -736,5 +736,9 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     std::snprintf(fb, sizeof(fb), ",%d,%d,%.3f,%.1f,%.1f,%.1f,%.3f,%.3f,%.2f", m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().Live() : 0,
                   FxSpriteRenderer::Get().Queued(), m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().LightIntensity() : 0.0f,
                   mz.x, mz.y, mz.z, fxGpu, fxResolve, frameGpu);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb);
+    // The first-person hands on the gun: how far each (left, right) had drifted in the blends, and is off after the lock.
+    const glm::vec2 slip = m_Weapon ? m_Weapon->HandSlipMm() : glm::vec2(-1.0f), left = m_Weapon ? m_Weapon->HandResidualMm() : glm::vec2(-1.0f);
+    char hb[80];
+    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f", slip.x, slip.y, left.x, left.y);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
 }

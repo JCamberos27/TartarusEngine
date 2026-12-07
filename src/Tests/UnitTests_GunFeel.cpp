@@ -667,7 +667,48 @@ void TestMakarov() {
     }
 }
 
+// The hands on the gun: an arm whose hand is welded to the gun socket in each of two poses drifts off it when the poses
+// blend joint by joint (the arm's chain and the socket's are separate branches); the lock puts it back exactly, at the
+// weld's turn too.
+void TestHandsLockToGun() {
+    const std::vector<int> parents = {-1, 0, 0, 2, 3}; // root; the gun socket; shoulder, elbow, hand
+    std::vector<LocalTRS> bind(5);
+    bind[2].T = glm::vec3(0.2f, 1.4f, 0.0f);
+    bind[3].T = glm::vec3(0.3f, 0.0f, 0.0f);
+    bind[3].R = glm::angleAxis(glm::radians(-40.0f), glm::vec3(0, 1, 0)); // a bent elbow: the pole
+    bind[4].T = glm::vec3(0.28f, 0.0f, 0.0f);
+    const glm::mat4 grip = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.02f, 0.05f)) *
+                           glm::mat4_cast(glm::angleAxis(glm::radians(25.0f), glm::normalize(glm::vec3(1, 1, 0))));
+    std::vector<glm::mat4> g;
+    std::vector<LocalTRS> a = bind, b = bind;
+    a[1].T = glm::vec3(0.1f, 1.2f, -0.4f);
+    a[1].R = glm::angleAxis(glm::radians(10.0f), glm::vec3(0, 1, 0));
+    b[1].T = glm::vec3(-0.05f, 1.05f, -0.25f);
+    b[1].R = glm::angleAxis(glm::radians(-60.0f), glm::vec3(1, 0, 0)) * glm::angleAxis(glm::radians(30.0f), glm::vec3(0, 0, 1));
+    float after = 1.0f;
+    WeaponLockHand(a, parents, g, 1, 2, 3, 4, grip, &after); // each pose welded, as the clips are
+    CHECK(after < 1e-4f);
+    WeaponLockHand(b, parents, g, 1, 2, 3, 4, grip, &after);
+    CHECK(after < 1e-4f);
+    const auto near = [](const glm::mat4& x, const glm::mat4& y) {
+        float d = glm::length(glm::vec3(x[3]) - glm::vec3(y[3]));
+        for (int c = 0; c < 3; ++c) d = std::max(d, glm::length(glm::normalize(glm::vec3(x[c])) - glm::normalize(glm::vec3(y[c]))));
+        return d;
+    };
+    CHECK(near(WeaponHandInSocket(a, parents, 1, 4), grip) < 1e-4f && near(WeaponHandInSocket(b, parents, 1, 4), grip) < 1e-4f);
+    std::vector<LocalTRS> mid = a; // half way, joint by joint
+    for (size_t i = 0; i < mid.size(); ++i) {
+        mid[i].T = glm::mix(a[i].T, b[i].T, 0.5f);
+        mid[i].R = glm::slerp(a[i].R, b[i].R, 0.5f);
+    }
+    const float drift = WeaponLockHand(mid, parents, g, 1, 2, 3, 4, grip, &after);
+    CHECK(drift > 0.005f); // off the gun by more than 5 mm before
+    CHECK(after < 1e-4f && near(WeaponHandInSocket(mid, parents, 1, 4), grip) < 1e-3f); // on it after, turned as welded
+    CHECK(glm::length(mid[1].T - glm::mix(a[1].T, b[1].T, 0.5f)) < 1e-6f); // the gun itself not moved
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: the hands lock to the gun (a blended pose drifts off it; the lock puts each hand back)", TestHandsLockToGun);
     tests.emplace_back("Gun feel: the Makarov (magazine and chamber, the shot on the press, the slide's last shot, the empty reload)", TestMakarov);
     tests.emplace_back("Gun feel: the .38 (cylinder, the shot on the press, the six-round dump with live rounds)", TestRevolver38);
     tests.emplace_back("Gun feel: the sights' zoom (old magnification and time, the mouse slowed by as much, the spring)", TestAimZoom);
