@@ -259,6 +259,9 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         std::string cycle;
         r.Str(*f, "cycle", cycle, "fire.", false);
         if (!cycle.empty() && !ParseEnum(cycle, kCycles, d.Fire.Cycle)) r.Fail("fire.cycle", "must be \"self\" or \"pump\"");
+        r.Num(*f, "cycleDelay", d.Fire.CycleDelay, "fire.", false);
+        if (d.Fire.CycleDelay < 0.0f || d.Fire.CycleDelay > 2.0f) r.Fail("fire.cycleDelay", "must be 0..2 seconds");
+        if (d.Fire.CycleDelay > 0.0f && d.Fire.Cycle != WeaponCycle::Pump) r.Fail("fire.cycleDelay", "only a pump gun has one");
         r.Int(*f, "pellets", d.Fire.Pellets, "fire.", false);
         r.Num(*f, "spreadHip", d.Fire.SpreadHip, "fire.", false);
         r.Num(*f, "spreadAim", d.Fire.SpreadAim, "fire.", false);
@@ -326,6 +329,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             r.Fail("firstPerson.viewModelFov", "must be 0 (the world's) or 10..120 degrees");
         if (!(v.AimViewModelZoom >= 1.0f && v.AimViewModelZoom <= 4.0f)) r.Fail("firstPerson.aimViewModelZoom", "must be 1..4");
         r.Num(*fp, "recoilKickDegrees", v.RecoilKickDegrees, p, false);
+        r.Bool(*fp, "hipFireClip", v.HipFireClip, p);
         if (const json* spare = r.Obj(*fp, "spareMagazine", p, false)) {
             auto bones = spare->find("bones");
             if (bones != spare->end()) {
@@ -586,6 +590,7 @@ std::string WeaponDefinition::ToJsonString() const {
     if (Fire.Cylinder) fire["cylinder"] = true;
     fire["range"] = Fire.Range;
     if (Fire.Cycle != WeaponCycle::Self) fire["cycle"] = WeaponCycleName(Fire.Cycle);
+    if (Fire.CycleDelay != 0.0f) fire["cycleDelay"] = Fire.CycleDelay;
     {
         const WeaponFire def;
         if (Fire.Pellets != def.Pellets) fire["pellets"] = Fire.Pellets;
@@ -660,6 +665,7 @@ std::string WeaponDefinition::ToJsonString() const {
     if (!v.SpareMagazineBones.empty())
         fp["spareMagazine"] = oj{{"bones", v.SpareMagazineBones}, {"grabDistance", v.SpareMagazineGrabDistance}};
     fp["recoilKickDegrees"] = v.RecoilKickDegrees;
+    if (v.HipFireClip) fp["hipFireClip"] = true;
     {
         const WeaponFirstPersonView::Movement& m = v.Move;
         oj mv;

@@ -328,6 +328,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_IdleTime = 0.0f;
     m_Aim = 0.0f;
     m_Kick = 0.0f;
+    m_FireArms = true;
     m_HaveEyeLead = false;
     m_Recoil = RecoilAnimation{};
     m_SemiRelease = -1.0f;
@@ -436,12 +437,20 @@ void FirstPersonWeapon::LogEvent(const WeaponEventRecord& e) const {
     Log::Info(line);
 }
 
+namespace {
+const std::string kNoAction;
+}
+
 void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aimWeight, float dt) {
     m_ArmsPose = m_ArmsBind;
     m_WeaponPose = m_WeaponBind;
     const ActionClips* ac = nullptr;
     if (!action.empty())
         if (auto it = m_Actions.find(action); it != m_Actions.end()) ac = &it->second;
+    // A solver-only round: the gun's own clip (bolt, slide) plays, the arms stay on what they were doing.
+    const bool armsIdle = action == "fire" && !m_FireArms;
+    const std::string& armsAction = armsIdle ? kNoAction : action;
+    const ActionClips* armsAc = armsIdle ? nullptr : ac;
     float clipTime = 0.0f;
     if (ac) clipTime = ac->Warp.ClipTime(time);
     // Emptied by a fire with a last-shot clip: the gun as that clip leaves it (the slide held open) until an action's
@@ -454,19 +463,19 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     // the movement and the sights in it), over kBaseBlendSeconds, so the arms never jump to a clip's first frame, nor
     // drop an aimable action's motion off the sights at once. Not into a fire: its kick is the first frame. Back to the
     // idle it starts from its first frame (where the action clips end).
-    if (action != m_BaseAction) {
-        const bool fade = action != "fire" && m_BaseShownArms.size() == m_ArmsPose.size();
+    if (armsAction != m_BaseAction) {
+        const bool fade = armsAction != "fire" && m_BaseShownArms.size() == m_ArmsPose.size();
         if (fade) {
             m_BaseFromArms = m_BaseShownArms;
             m_BaseFromWeapon = m_BaseShownWeapon;
         }
         m_BaseFade = fade ? 0.0f : 1.0f;
         m_HandsFrom = m_HandsShown;
-        if (action.empty()) m_IdleTime = -dt;
-        m_BaseAction = action;
+        if (armsAction.empty()) m_IdleTime = -dt;
+        m_BaseAction = armsAction;
     }
-    if (ac && ac->Arms.Valid()) {
-        ac->Arms.Apply(clipTime, m_ArmsPose);
+    if (armsAc && armsAc->Arms.Valid()) {
+        armsAc->Arms.Apply(clipTime, m_ArmsPose);
     } else if (m_IdleClip.Valid()) {
         m_IdleTime += dt;
         const float len = m_IdleClip.Clip()->Length();
@@ -494,10 +503,10 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     if (aimWeight > 0.0f && m_AimClip.Valid()) {
         m_AdsPose = m_ArmsBind;
         m_AimClip.Apply(0.0f, m_AdsPose);
-        const WeaponAction* playing = ac ? m_Def.FindAction(action) : nullptr;
-        if (playing && playing->Aimable && ac->Arms.Valid()) {
+        const WeaponAction* playing = armsAc ? m_Def.FindAction(action) : nullptr;
+        if (playing && playing->Aimable && armsAc->Arms.Valid()) {
             std::vector<LocalTRS> first = m_ArmsBind;
-            ac->Arms.Apply(0.0f, first);
+            armsAc->Arms.Apply(0.0f, first);
             for (size_t i = 0; i < m_AdsPose.size(); ++i) {
                 m_AdsPose[i].T += m_ArmsPose[i].T - first[i].T;
                 m_AdsPose[i].R = glm::normalize(m_AdsPose[i].R * glm::inverse(first[i].R) * m_ArmsPose[i].R);
@@ -757,6 +766,10 @@ glm::mat4 FirstPersonWeapon::DrawnMuzzle(const Frame& f) const {
     return m;
 }
 
+bool WeaponFireClipShown(const WeaponDefinition& def, bool hasRecoil, bool aiming) {
+    return !hasRecoil || (def.FirstPerson.HipFireClip && !aiming);
+}
+
 glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2) {
     if (!(halfAngleDegrees > 0.0f)) return dir;
     const float cosMax = std::cos(glm::radians(halfAngleDegrees));
@@ -880,6 +893,9 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     // The sights' zoom: a critically damped spring; a re-press mid-way turns round smoothly instead of restarting.
     WeaponZoomSpring(m_Zoom, m_ZoomRate, m_WantAim ? 1.0f : 0.0f, v.AimZoomTime, dt);
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
+    // Whose kick the round is (the old rule): with a recoil file the solver's alone, the arms staying in their idle, walk
+    // or sights; with HipFireClip a hip round is the Fire clip's instead.
+    if (m_Controller.ShotsThisStep() > 0) m_FireArms = WeaponFireClipShown(m_Def, m_HasRecoil, m_WantAim);
     m_Kick *= std::exp(-12.0f * dt);
     // The recoil: each round plays a kick (the gun model, about the gun) and climbs the view; held auto loops, and the
     // trigger's release (a semi round's own cycle time) lets it settle. The player's pull-down counts against the climb.
@@ -887,7 +903,7 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
         const bool aiming = m_WantAim;
         const bool automatic = m_Controller.Mode() == WeaponFireMode::Auto;
         m_Recoil.UpdateDeltaInput(glm::vec2(f.LookDelta.y, f.LookDelta.x)); // the solver's order: horizontal, vertical
-        for (int i = 0; i < m_Controller.ShotsThisStep(); ++i) {
+        for (int i = 0; i < m_Controller.ShotsThisStep() && !m_FireArms; ++i) {
             m_Recoil.Play(m_RecoilData, aiming, m_Def.Fire.Rpm, automatic ? RecoilFireMode::Auto : RecoilFireMode::Semi, m_Rng,
                           -1.0, dt);
             m_SemiRelease = automatic ? -1.0f : m_Def.Fire.CycleSeconds();
@@ -951,7 +967,8 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     if (m_Holding) {
         m_Move.Weight = 0.0f;
     } else {
-        const bool free = action.empty() && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
+        const bool armsFree = action.empty() || (action == "fire" && !m_FireArms);
+        const bool free = armsFree && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
         m_Move.Step(f.Move, free, dt);
         PoseMovement();
     }

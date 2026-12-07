@@ -72,6 +72,9 @@ void WeaponZoomSpring(float& zoom, float& rate, float target, float time, float 
 // The hands on the gun (PoseRig): a hand's transform in the gun socket's frame in a local pose; and the two-bone IK that
 // puts the hand (upper / lower / hand) back at `handInSocket` from the socket as posed. Returns how far the hand was
 // off it (model units); `after`: how far it still is (an out-of-reach target).
+// Whose kick a round is: true, the arms' Fire clip (no recoil file, or a hip round of a HipFireClip gun); false, the
+// recoil solver's alone, the arms staying in their idle, walk or sights (the old rule).
+bool WeaponFireClipShown(const WeaponDefinition& def, bool hasRecoil, bool aiming);
 glm::mat4 WeaponHandInSocket(const std::vector<LocalTRS>& pose, const std::vector<int>& parents, int socket, int hand);
 float WeaponLockHand(std::vector<LocalTRS>& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int socket,
                      int upper, int lower, int hand, const glm::mat4& handInSocket, float* after = nullptr);
@@ -338,6 +341,7 @@ private:
     float m_Aim = 0.0f;   // 0 hip .. 1 sights
     float m_ViewModelScale = 1.0f;
     float m_Kick = 0.0f;  // deg, the recoil kick (RecoilKickDegrees), easing back
+    bool m_FireArms = true; // the last shot plays the arms' Fire clip (no recoil file, or a hip shot with HipFireClip)
     glm::vec3 m_EyeLead{0.0f}, m_EyeLeadVel{0.0f}; // the camera to the hip hold's eye (world), see EyeLeadFrequency
     bool m_HaveEyeLead = false;
     // Gun feel: the recoil (feel.recoil): its tuning, the solver, the semi shot's release timer and the climb not yet

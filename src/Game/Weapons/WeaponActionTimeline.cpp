@@ -162,8 +162,11 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
         m_Fired.clear();
         m_Timeline.Advance(step, m_Fired);
         for (const WeaponEvent* e : m_Fired) Dispatch(*e);
-        if (!m_Timeline.Finished()) break;
-        step = std::max(0.0f, step - (m_Timeline.Action()->Duration - before));
+        // A pump gun's fire ends at its cycle delay: the pump comes straight after the shot, as the old gun's did.
+        const float delay = m_Def->Fire.Cycle == WeaponCycle::Pump && m_Timeline.Is("fire") ? m_Def->Fire.CycleDelay : 0.0f;
+        const bool cut = delay > 0.0f && m_Timeline.Time() >= delay;
+        if (!m_Timeline.Finished() && !cut) break;
+        step = std::max(0.0f, before + step - (cut ? std::min(delay, m_Timeline.Action()->Duration) : m_Timeline.Action()->Duration));
         const std::string id = m_Timeline.Action()->Id;
         if (id == "holster") m_Holstered = true;
         m_Timeline.Stop();

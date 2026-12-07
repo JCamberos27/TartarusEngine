@@ -23,7 +23,7 @@
     "shellBone": "Shell"
   },
   "fire": {
-    "rpm": 80, "modes": ["semi"], "magazine": 4, "chamber": true, "range": 60, "cycle": "pump",
+    "rpm": 80, "modes": ["semi"], "magazine": 4, "chamber": true, "range": 60, "cycle": "pump", "cycleDelay": 0.12,
     "pellets": 8, "spreadHip": 3.5, "spreadAim": 2.2,
     "impulse": 14, "maxPushSpeed": 9,
     "holeRadius": 0.0042,

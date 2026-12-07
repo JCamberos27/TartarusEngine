@@ -607,6 +607,62 @@ void TestRevolver38() {
 // The Makarov: a magazine pistol (eight in the magazine and one chambered, the magazine bone carried by the left hand),
 // the shot on the press with its clip started at the hammer fall, the last round's own weapon clip (the slide locked
 // back), which only the fire may have; empty, the reload is the empty one and its chamber event racks a round.
+void TestWhoseKick() {
+    const char* guns[4] = {"aks74u", "remington870", "revolver38", "makarov"};
+    for (const char* name : guns) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(std::string("weapons/") + name + ".weapon.json", why));
+        const WeaponDefinition& d = gun.Definition();
+        const bool pistol = std::string(name) == "revolver38" || std::string(name) == "makarov";
+        // The old rule: the rifle and the shotgun kick by the solver alone; the pistols play the clip from the hip.
+        CHECK(gun.HasRecoil() && d.FirstPerson.HipFireClip == pistol);
+        CHECK(!WeaponFireClipShown(d, true, true));
+        CHECK(WeaponFireClipShown(d, true, false) == pistol);
+        CHECK(WeaponFireClipShown(d, false, true) && WeaponFireClipShown(d, false, false)); // no recoil file: the clip
+        CHECK(d.Fire.CycleDelay == (std::string(name) == "remington870" ? 0.12f : 0.0f));
+        WeaponDefinition back;
+        CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
+        CHECK(back.FirstPerson.HipFireClip == d.FirstPerson.HipFireClip && back.Fire.CycleDelay == d.Fire.CycleDelay);
+    }
+    {   // A cycle delay is a pump gun's only.
+        FirstPersonWeapon ak;
+        std::string why;
+        CHECK(ak.Load("weapons/aks74u.weapon.json", why));
+        std::string text = ak.Definition().ToJsonString();
+        const size_t at = text.find("\"rpm\"");
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) {
+            text.insert(at, "\"cycleDelay\": 0.1, ");
+            WeaponDefinition bad;
+            CHECK(!WeaponDefinition::FromJsonString(text, bad, why) && why.find("cycleDelay") != std::string::npos);
+        }
+    }
+    {   // The 870: the pump starts 0.12 s after the shot (it waited out the 0.7 s fire before), and the next shot follows it.
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load("weapons/remington870.weapon.json", why));
+        WeaponController c;
+        c.Reset(gun.Definition(), false);
+        const float dt = 1.0f / 120.0f;
+        float t = 0.0f, pumpAt = -1.0f, pumpEnd = -1.0f;
+        int shots = 0;
+        for (int i = 0; i < 240; ++i) {
+            WeaponInput in;
+            in.FirePressed = in.FireHeld = i == 0;
+            c.Update(dt, in);
+            shots += c.ShotsThisStep();
+            t = c.ShotsThisStep() > 0 ? 0.0f : t + dt; // from the shot (it goes off at the step's end)
+            if (pumpAt < 0.0f && c.Timeline().Is("pump")) pumpAt = t;
+            if (pumpAt >= 0.0f && pumpEnd < 0.0f && !c.Timeline().Playing()) pumpEnd = t;
+        }
+        CHECK(shots == 1 && c.Ammo().Chambered);
+        CHECK(pumpAt >= 0.12f - 1e-4f && pumpAt <= 0.12f + dt + 1e-4f);
+        const WeaponAction* pump = gun.Definition().FindAction("pump");
+        CHECK(pump && pumpEnd > 0.0f && Near(pumpEnd, 0.12f + pump->Duration, dt + 1e-4f));
+    }
+}
+
 void TestMakarov() {
     FirstPersonWeapon gun;
     std::string why;
@@ -709,6 +765,7 @@ void TestHandsLockToGun() {
 
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: the hands lock to the gun (a blended pose drifts off it; the lock puts each hand back)", TestHandsLockToGun);
+    tests.emplace_back("Gun feel: whose kick a round is (solver-only rifle and shotgun, the pistols' hip clip), the 870's pump 0.12 s after the shot", TestWhoseKick);
     tests.emplace_back("Gun feel: the Makarov (magazine and chamber, the shot on the press, the slide's last shot, the empty reload)", TestMakarov);
     tests.emplace_back("Gun feel: the .38 (cylinder, the shot on the press, the six-round dump with live rounds)", TestRevolver38);
     tests.emplace_back("Gun feel: the sights' zoom (old magnification and time, the mouse slowed by as much, the spring)", TestAimZoom);

@@ -125,6 +125,8 @@ struct WeaponFire {
     bool Cylinder = false;
     float Range = 400.0f;  // m, the shot's ray
     WeaponCycle Cycle = WeaponCycle::Self; // how the next round gets into the chamber (see Cycling above)
+    // A pump gun: the pump starts CycleDelay seconds after the shot, cutting the fire action short (0: once it ends).
+    float CycleDelay = 0.0f;
     // A round is Pellets rays (a shotgun's shot), each inside a cone of SpreadHip / SpreadAim degrees (its half angle;
     // the hip's whenever the sights aren't up) about the line to the crosshair. 1 with no spread: dead on.
     int Pellets = 1;
@@ -218,6 +220,10 @@ struct WeaponFirstPersonView {
     float SpareMagazineGrabDistance = 0.21f;
     // A small, data-driven kick on top of the clips. Zero = off: the clips play exactly as authored.
     float RecoilKickDegrees = 0.0f; // each shot tips the view model up this much, easing back
+    // With a recoil file the shot is the solver's alone: the Fire clip's arms are not shown (its weapon clip, the bolt or
+    // slide, still plays). HipFireClip: hip shots play the arms' Fire clip instead, and the solver only kicks sights-up
+    // shots (the old revolver's rule).
+    bool HipFireClip = false;
     // The arms while the player moves (FirstPersonWeapon::Movement), over the idle, at the clips' own pace: Walk loops
     // while walking; on the faster gaits SprintIn plays once, then Sprint loops, and SprintOut plays once on the way
     // back. An action (fire, reload, ...) or the sights take the arms back over BlendTime. Every clip is optional:

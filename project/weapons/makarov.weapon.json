@@ -191,6 +191,7 @@
       0
     ],
     "recoilKickDegrees": 0,
+    "hipFireClip": true,
     "movement": {
       "walk": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Walk.fbx",
       "sprintIn": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_IdleToSprint.fbx",

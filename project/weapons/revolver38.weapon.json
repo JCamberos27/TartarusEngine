@@ -224,6 +224,7 @@
       0
     ],
     "recoilKickDegrees": 0,
+    "hipFireClip": true,
     "movement": {
       "walk": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Walk.fbx",
       "sprintIn": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_IdleToSprint.fbx",
