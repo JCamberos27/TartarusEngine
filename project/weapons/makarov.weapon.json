@@ -21,6 +21,7 @@
         0
       ]
     },
+    "aimOffset": [0, 0, -0.12],
     "levelSights": true,
     "holster": {
       "slot": "hip",
@@ -185,11 +186,7 @@
     "aimFovScale": 0.9,
     "aimZoom": 1.2,
     "aimZoomTime": 0.13,
-    "aimViewOffset": [
-      0,
-      0,
-      0
-    ],
+    "aimViewOffset": [0, 0, -0.10],
     "recoilKickDegrees": 0,
     "hipFireClip": true,
     "movement": {

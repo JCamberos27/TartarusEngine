@@ -562,7 +562,7 @@ void LocomotionShots::BuildRifle() {
         if (w && f == 200) w->ReloadPressed = true;
         if (w && f == 620 && drawn()) w->HolsterPressed = true;
         Move(p, none, false, false, false, f >= 80 && f < 180);
-    }, {{40, "pistol_tp_hip"}, {98, "pistol_tp_aim"}, {104, "pistol_tp_fire"}, {200 + 40, "pistol_tp_crane_open"},
+    }, {{40, "pistol_tp_hip"}, {96, "pistol_tp_aim_side"}, {98, "pistol_tp_aim"}, {104, "pistol_tp_fire"}, {200 + 40, "pistol_tp_crane_open"},
         {200 + 64, "pistol_tp_dump"}, {200 + 200, "pistol_tp_loading"}, {200 + 340, "pistol_tp_closed"}, {640, "pistol_tp_holster_mid"}, {710, "pistol_tp_holstered"}});
     // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
     seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
@@ -574,6 +574,9 @@ void LocomotionShots::BuildRifle() {
             full();
             if (m_Weapon) m_Weapon->OldFraming = true;
         }
+        // The pistol's segment before this one ends holstered: drawn again (the sights at f 90 need the gun out).
+        if (f == 1 && !drawn())
+            if (WeaponInput* w = gun()) w->HolsterPressed = true;
         if (m_Weapon && f == 40) m_Weapon->OldFraming = false;
         if (m_Weapon && f == 80) m_Weapon->OldFraming = true;
         if (f == 150) p.Cam.Pitch = -55.0f;
@@ -582,7 +585,7 @@ void LocomotionShots::BuildRifle() {
             std::cout << "[RifleShots] framing f" << f << " old=" << m_Weapon->OldFraming << " vm_scale=" << m_Weapon->ViewModelScale()
                       << " aim=" << m_Weapon->AimWeight() << std::endl;
         Move(p, f >= 200 ? fwd : none, false, false, false, f >= 90 && f < 140);
-    }, {{30, "framing_old_hip"}, {70, "framing_today_hip"}, {130, "framing_old_ads"}, {190, "framing_old_down"}, {250, "framing_old_walk"}});
+    }, {{30, "framing_old_hip"}, {70, "framing_today_hip"}, {130, "framing_old_ads"}, {134, "framing_ads_side"}, {190, "framing_old_down"}, {250, "framing_old_walk"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -772,7 +775,19 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   mz.x, mz.y, mz.z, fxGpu, fxResolve, frameGpu);
     // The first-person hands on the gun: how far each (left, right) had drifted in the blends, and is off after the lock.
     const glm::vec2 slip = m_Weapon ? m_Weapon->HandSlipMm() : glm::vec2(-1.0f), left = m_Weapon ? m_Weapon->HandResidualMm() : glm::vec2(-1.0f);
-    char hb[80];
-    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f", slip.x, slip.y, left.x, left.y);
+    // The body's arms, how straight (left, right): shoulder to hand over the arm's length (1: locked out; -1: no body).
+    glm::vec2 reach(-1.0f);
+    if (body && ch)
+        for (int i = 0; i < 2; ++i) {
+            const char* sd = i == 0 ? "l" : "r";
+            const int u = body->BoneIndex(std::string("upperarm_") + sd), lo = body->BoneIndex(std::string("lowerarm_") + sd),
+                      h = body->BoneIndex(std::string("hand_") + sd);
+            if (u < 0 || lo < 0 || h < 0) continue;
+            const glm::vec3 pu(ch->Globals()[(size_t)u][3]), pl(ch->Globals()[(size_t)lo][3]), ph(ch->Globals()[(size_t)h][3]);
+            const float len = glm::length(pl - pu) + glm::length(ph - pl);
+            if (len > 1e-4f) reach[i] = glm::length(ph - pu) / len;
+        }
+    char hb[120];
+    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f", slip.x, slip.y, left.x, left.y, reach.x, reach.y);
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
 }

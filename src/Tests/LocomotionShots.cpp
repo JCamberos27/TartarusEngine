@@ -327,6 +327,13 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
         p.SpectatePoint = glm::vec3(body->Gun().GunWorld()[3]);
         p.SpectateOffset = kViews[k - 1];
     }
+    // A still named *_side is filmed from the body's right, level with the chest, a little in front (a profile).
+    for (const Shot& shot : s.Shots)
+        if (shot.Frame == m_Frame && shot.Name.size() > 5 && shot.Name.compare(shot.Name.size() - 5, 5, "_side") == 0) {
+            p.Spectate = true;
+            p.SpectateAtPoint = false;
+            p.SpectateOffset = glm::vec3(2.4f, -0.25f, 0.6f);
+        }
 }
 
 int LocomotionShots::CloseUp(const Segment& s, std::string* name) const {
@@ -422,7 +429,7 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
                 std::ofstream rifle(std::filesystem::u8path(m_Dir + "/rifle_frames.csv"));
                 rifle << "step,segment,frame,state,action_state,aim_state,recoil_state,action_clip,clip_time,speed,facing,cam_yaw,"
                          "cam_pitch,aim_stance,aim_yaw,aim_pitch,aim_err,grip_r_mm,grip_l_mm,left_w,on_mag,part_on_hand,in_hand,"
-                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm,gun_x,gun_y,gun_z,cheek0_mm,cheek_mm,cheek_x_mm,cheek_y_mm,cheek_z_mm,bore_yaw,bore_vs_cam,cant,butt_x_mm,butt_y_mm,butt_z_mm,head_roll,rig_cam_x,rig_cam_y,rig_cam_z,rig_cam_yaw,rig_cam_pitch,anchor_mm,hand_l_mm,hand_r_mm,elbow_l_mm,elbow_r_mm,body_hl_x,body_hl_y,body_hl_z,rig_hl_x,rig_hl_y,rig_hl_z,kick_x_mm,kick_y_mm,kick_back_mm,kick_pitch,kick_yaw,kick_roll,shake_pitch,shake_yaw,shake_roll,shake_mm,fx_live,fx_queued,fx_light,muzzle_cam_x,muzzle_cam_y,muzzle_cam_z,fx_gpu_ms,fx_resolve_ms,frame_gpu_ms,fp_slip_l_mm,fp_slip_r_mm,fp_off_l_mm,fp_off_r_mm\n";
+                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm,gun_x,gun_y,gun_z,cheek0_mm,cheek_mm,cheek_x_mm,cheek_y_mm,cheek_z_mm,bore_yaw,bore_vs_cam,cant,butt_x_mm,butt_y_mm,butt_z_mm,head_roll,rig_cam_x,rig_cam_y,rig_cam_z,rig_cam_yaw,rig_cam_pitch,anchor_mm,hand_l_mm,hand_r_mm,elbow_l_mm,elbow_r_mm,body_hl_x,body_hl_y,body_hl_z,rig_hl_x,rig_hl_y,rig_hl_z,kick_x_mm,kick_y_mm,kick_back_mm,kick_pitch,kick_yaw,kick_roll,shake_pitch,shake_yaw,shake_roll,shake_mm,fx_live,fx_queued,fx_light,muzzle_cam_x,muzzle_cam_y,muzzle_cam_z,fx_gpu_ms,fx_resolve_ms,frame_gpu_ms,fp_slip_l_mm,fp_slip_r_mm,fp_off_l_mm,fp_off_r_mm,reach_l,reach_r\n";
                 for (const std::string& l : m_RifleLog) rifle << l << "\n";
             }
             std::cout << "[LocoShots] done: " << m_VideoFrames << " video frames" << std::endl;

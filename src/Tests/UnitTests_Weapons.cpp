@@ -882,6 +882,15 @@ void TestExtraActionsData() {
         CHECK(inspect && inspect->FirstPersonOnly && inspect->ThirdPerson.Body.empty());
         CHECK(check->FirstPersonOnly && check->ThirdPerson.Body.empty());
         CHECK(!melee->FirstPersonOnly && (!regrip || !regrip->FirstPersonOnly));
+        // A pistol aims with its arms out: the gun goes forward with the sights up (third person 12 cm in its sights'
+        // frame, first person 10 cm along the view; the arms' reach measured, harness reach_l / reach_r). The long
+        // guns' first-person sights stay where their clips put them.
+        if (d.Class == WeaponClass::Pistol) {
+            CHECK(Near(d.ThirdPersonAimOffset.z, -0.12f) && Near(d.ThirdPersonAimOffset.x, 0.0f) && Near(d.ThirdPersonAimOffset.y, 0.0f));
+            CHECK(Near(d.FirstPerson.AimViewOffset.z, -0.10f));
+        } else {
+            CHECK(d.FirstPerson.AimViewOffset == glm::vec3(0.0f));
+        }
         const bool tpSet = d.Id != "makarov";
         for (const WeaponAction* a : {check, melee, regrip}) {
             if (!a) continue;
