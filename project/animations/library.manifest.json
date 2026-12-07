@@ -244991,6 +244991,576 @@
    "strideLength": 0.0,
    "turnDeg": 0.0,
    "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.017
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.017
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandAim_Static_N_Pose.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 2,
+   "gait": "Static",
+   "id": "PM_StandAim_Static_N_Pose",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Pose",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.0167,
+     1.0
+    ]
+   ],
+   "length": 0.0167,
+   "loop": false,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Aim.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandAim",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.767
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.767
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Static_N_Draw.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 47,
+   "gait": "Static",
+   "id": "PM_StandPistol_Static_N_Draw",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Draw",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7667,
+     1.0
+    ]
+   ],
+   "length": 0.7667,
+   "loop": false,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Draw.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.567
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.567
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Static_N_Fire.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 35,
+   "gait": "Static",
+   "id": "PM_StandPistol_Static_N_Fire",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Fire",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.5667,
+     1.0
+    ]
+   ],
+   "length": 0.5667,
+   "loop": false,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Fire.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": -0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.417
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.417
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Static_N_Holster.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 26,
+   "gait": "Static",
+   "id": "PM_StandPistol_Static_N_Holster",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Holster",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.4167,
+     0.0
+    ]
+   ],
+   "length": 0.4167,
+   "loop": false,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Holster.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      2.0
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      2.0
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Idle_N_Loop.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 121,
+   "gait": "Idle",
+   "id": "PM_StandPistol_Idle_N_Loop",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Loop",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     2.0,
+     1.0
+    ]
+   ],
+   "length": 2.0,
+   "loop": true,
+   "loopClosingFrameAdded": false,
+   "loopSeamBeforeCloseCm": 0.0,
+   "loopSeamBone": "",
+   "loopSeamCm": 0.0,
+   "loopSeamGapCm": 0.0,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Idle.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      5.983
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      5.983
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Static_N_Inspect.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 360,
+   "gait": "Static",
+   "id": "PM_StandPistol_Static_N_Inspect",
+   "ikHandGun": {
+    "driftDeg": 14.85,
+    "driftMm": 11.1,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 14.85,
+    "sourceDriftMm": 11.1
+   },
+   "inPlace": true,
+   "kind": "Inspect",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     5.9833,
+     1.0
+    ]
+   ],
+   "length": 5.9833,
+   "loop": false,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Inspect.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      3.3
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      3.3
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Static_N_Reload.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 199,
+   "gait": "Static",
+   "id": "PM_StandPistol_Static_N_Reload",
+   "ikHandGun": {
+    "driftDeg": 14.18,
+    "driftMm": 11.8,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 14.18,
+    "sourceDriftMm": 11.8
+   },
+   "inPlace": true,
+   "kind": "Reload",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     3.3,
+     0.0
+    ]
+   ],
+   "length": 3.3,
+   "loop": false,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Reload.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.767
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.767
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "PM/PM_StandPistol_Sprint_N_Loop.tanim",
+   "flags": [],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 48,
+   "gait": "Sprint",
+   "id": "PM_StandPistol_Sprint_N_Loop",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "Loop",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.7833,
+     1.0
+    ]
+   ],
+   "length": 0.7833,
+   "loop": true,
+   "loopClosingFrameAdded": true,
+   "loopSeamBeforeCloseCm": 0.0,
+   "loopSeamBone": "",
+   "loopSeamCm": 0.0,
+   "loopSeamGapCm": 0.0,
+   "pack": "PM",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 0.0,
+    "contactHeightMeanCm": 0.0,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.0,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "MakarovPM_A_3P_Sprint.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandPistol",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
   }
  ],
  "config": "animations/bake/library.bake.json",
@@ -245125,6 +245695,15 @@
    "family": "ue5",
    "name": "R38",
    "title": ".38 Special revolver weapon set (third person)",
+   "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
+  },
+  {
+   "baked": 8,
+   "boneMap": "animations/bake/bonemap_ue5.json",
+   "failed": 0,
+   "family": "ue5",
+   "name": "PM",
+   "title": "Makarov PM weapon set (third person)",
    "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
   }
  ],

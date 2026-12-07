@@ -231,6 +231,12 @@ RIFLE = cond('weaponClass', '==', 'rifle')
 SHOTGUN = cond('weaponClass', '==', 'shotgun')
 PISTOL = cond('weaponClass', '==', 'pistol')
 NOT_PISTOL = cond('weaponClass', '!=', 'pistol')
+# Each pistol with a set of its own: (state prefix, the set's clips, its own aim pose, the weapon it is for). A pistol
+# without one of its own (the .38, any other) takes the first, the revolver's.
+MAKAROV = cond('weapon', '==', 'makarov')
+NOT_MAKAROV = cond('weapon', '!=', 'makarov')
+PISTOL_SETS = [('Pistol', 'R38_StandRevolver_', 'R38_StandAim_Static_N_Pose', NOT_MAKAROV),
+               ('PM', 'PM_StandPistol_', 'PM_StandAim_Static_N_Pose', MAKAROV)]
 def act(name):
     return cond('action', '==', name)
 action_states = [{'name': 'None', 'empty': True}]
@@ -256,12 +262,12 @@ for a, stand, crouch in (('reload', 'RFL_StandAim_Static_N_Reload', 'RFL_CrouchA
     gun = [RIFLE] if a == 'reload' else [ARMED, NOT_PISTOL]
     action_T.append({'from': '*', 'to': A, 'duration': 0.15, 'when': gun + [act(a), cond('posture', '==', 'stand')]})
     action_T.append({'from': '*', 'to': 'Crouch' + A, 'duration': 0.2, 'when': gun + [act(a), cond('posture', '==', 'crouch')]})
-# The .38 (and any pistol): its own set (Revolver38 3P, the upper body alone), every action, standing or crouched.
-R38 = 'R38_StandRevolver_Static_N_'
-for a, clip in (('reload', 'Reload'), ('draw', 'Draw'), ('holster', 'Holster'), ('inspect', 'Inspect')):
-    name = 'Pistol' + clip
-    action_states.append({'name': name, 'clip': need(R38 + clip), 'time': 'actionTime', 'loop': False})
-    action_T.append({'from': '*', 'to': name, 'duration': 0.15, 'when': [PISTOL, act(a)]})
+# A pistol: its own set (Revolver38 3P / MakarovPM 3P, the upper body alone), every action, standing or crouched.
+for prefix, cset, _, which in PISTOL_SETS:
+    for a, clip in (('reload', 'Reload'), ('draw', 'Draw'), ('holster', 'Holster'), ('inspect', 'Inspect')):
+        name = prefix + clip
+        action_states.append({'name': name, 'clip': need(cset + 'Static_N_' + clip), 'time': 'actionTime', 'loop': False})
+        action_T.append({'from': '*', 'to': name, 'duration': 0.15, 'when': [PISTOL, which, act(a)]})
 action_T.append({'from': '*', 'to': 'None', 'duration': 0.25, 'when': [act('none')]})
 
 aim_states = [{'name': 'None', 'empty': True},
@@ -297,21 +303,27 @@ cycle_T = [
     {'from': 'Pump', 'to': 'None', 'duration': 0.12, 'when': [cond('weaponClass', '!=', 'shotgun')]},
 ]
 
-# A pistol is held by its own clips over the rifle sets' legs: the upper body overridden by the revolver's hip hold, its
-# sights-up pose, or its sprint carry (the aim offset still turns the chest onto the aim).
-hold_states = [{'name': 'None', 'empty': True},
-               {'name': 'PistolHip', 'clip': need('R38_StandRevolver_Idle_N_Loop'), 'loop': True},
-               {'name': 'PistolAim', 'clip': need('R38_StandAim_Static_N_Pose'), 'loop': True},
-               {'name': 'PistolSprint', 'clip': need('R38_StandRevolver_Sprint_N_Loop'), 'loop': True}]
+# A pistol is held by its own clips over the rifle sets' legs: the upper body overridden by its set's hip hold, its
+# sights-up pose, or its sprint carry (the aim offset still turns the chest onto the aim). From one pistol's set to
+# another's through None.
+hold_states = [{'name': 'None', 'empty': True}]
 RELAXED = cond('stance', '==', 'relaxed')
-hold_T = [
-    {'from': '*', 'to': 'None', 'duration': 0.2, 'when': [NOT_PISTOL]},
-    {'from': ['None', 'PistolHip', 'PistolSprint'], 'to': 'PistolAim', 'duration': 0.15, 'when': [PISTOL, cond('stance', '==', 'aim')]},
-    {'from': ['None', 'PistolHip'], 'to': 'PistolSprint', 'duration': 0.25, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '>', 2.6)]},
-    {'from': ['None', 'PistolAim'], 'to': 'PistolHip', 'duration': 0.2, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '<', 2.6)]},
-    {'from': 'PistolSprint', 'to': 'PistolHip', 'duration': 0.3, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '<', 2.4)]},
-    {'from': 'PistolAim', 'to': 'PistolSprint', 'duration': 0.25, 'when': [PISTOL, RELAXED, cond('gaitSpeed', '>', 2.6)]},
-]
+hold_T = [{'from': '*', 'to': 'None', 'duration': 0.2, 'when': [NOT_PISTOL]}]
+for prefix, cset, aim_pose, which in PISTOL_SETS:
+    hip, aim, sprint = prefix + 'Hip', prefix + 'Aim', prefix + 'Sprint'
+    hold_states += [{'name': hip, 'clip': need(cset + 'Idle_N_Loop'), 'loop': True},
+                    {'name': aim, 'clip': need(aim_pose), 'loop': True},
+                    {'name': sprint, 'clip': need(cset + 'Sprint_N_Loop'), 'loop': True}]
+    others = [q + w for q, _, _, _ in PISTOL_SETS if q != prefix for w in ('Hip', 'Aim', 'Sprint')]
+    G = [PISTOL, which]
+    hold_T += [
+        {'from': others, 'to': 'None', 'duration': 0.2, 'when': G},
+        {'from': ['None', hip, sprint], 'to': aim, 'duration': 0.15, 'when': G + [cond('stance', '==', 'aim')]},
+        {'from': ['None', hip], 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED, cond('gaitSpeed', '>', 2.6)]},
+        {'from': ['None', aim], 'to': hip, 'duration': 0.2, 'when': G + [RELAXED, cond('gaitSpeed', '<', 2.6)]},
+        {'from': sprint, 'to': hip, 'duration': 0.3, 'when': G + [RELAXED, cond('gaitSpeed', '<', 2.4)]},
+        {'from': aim, 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED, cond('gaitSpeed', '>', 2.6)]},
+    ]
 
 graph = {
     'eventWeightThreshold': 0.3, 'playRateDeviation': 0.1,
@@ -343,8 +355,9 @@ for i in sorted(used):
     if c.get('loop') and c.get('loopSeamCm', 0) >= 1.0: problems.append(f'seam {i} {c["loopSeamCm"]}')
 header = ('// Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack\'s relaxed and aim\n'
           '// locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870\'s pump added on top; an upper-body\n'
-          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload and inspect, the .38\'s own set); a pistol\'s\n'
-          '// upper-body hold (the .38\'s hip, sights and sprint clips over the rifle legs)\n'
+          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload and inspect, each pistol\'s own set:\n'
+          '// the Makarov\'s, the .38\'s for any other); a pistol\'s upper-body hold (its set\'s hip, sights and sprint clips\n'
+          '// over the rifle legs)\n'
           '// played at the weapon timeline\'s warped time; the aim offset (the RFL point poses at their measured barrel\n'
           '// angles); and the recoil additive (the fire clips at the weapon\'s own cadence). Generated by\n'
           '// tools/anim/gen_armed_graph.py from the library manifest and the unarmed graph: start offsets from the clips\' root\n'
