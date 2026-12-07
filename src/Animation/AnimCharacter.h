@@ -33,6 +33,10 @@ struct TakenArm {
     int Upper = -1, Lower = -1, Hand = -1;
     std::vector<int> Nodes;         // parents first
     std::vector<glm::quat> Rot;     // each one's wanted model-space rotation
+    // Each one's wanted model-space position (may be empty: rotations only). Below the hand (fingers, thumb,
+    // metacarpals) each bone takes its offset from its parent as the other rig has it: a clip that moves a joint (a
+    // thumb's base slid along the palm to close a grip) moves this body's too.
+    std::vector<glm::vec3> Pos;
     glm::vec3 HandPos{0.0f};        // the other rig's hand (model space)
     glm::vec3 ElbowPos{0.0f};       // the other rig's elbow (model space): the bend's direction, from its shoulder
     glm::vec3 ShoulderPos{0.0f};    // the other rig's shoulder (its upper arm's joint, model space)

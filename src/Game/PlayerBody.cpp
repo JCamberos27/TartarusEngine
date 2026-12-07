@@ -373,12 +373,14 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
                 t.Hand = m_ArmMap.Hand[s];
                 t.Nodes.clear();
                 t.Rot.clear();
+                t.Pos.clear();
                 for (const ArmLink& l : m_ArmMap.Side[s]) {
                     glm::mat4 g(1.0f);
                     if (!fp->NodeModelTransform(l.FpNode, g)) continue;
                     const glm::mat4 m = rigToBody * g * fp->InverseBindMatrix(l.FpBone) * l.BodyBind;
                     t.Nodes.push_back(l.BodyNode);
                     t.Rot.push_back(Anim::Rotation(m));
+                    t.Pos.push_back(Anim::Position(m));
                     if (l.BodyNode == t.Hand) t.HandPos = Anim::Position(m);
                     if (l.BodyNode == t.Lower) t.ElbowPos = Anim::Position(m);
                     if (l.BodyNode == t.Upper) t.ShoulderPos = Anim::Position(m);

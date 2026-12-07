@@ -314,6 +314,12 @@ void AnimCharacter::TakeArms(const TakenArms& arms) {
         if (!a.Valid || a.Upper < 0 || a.Lower < 0 || a.Hand < 0 || a.Upper >= count || a.Lower >= count || a.Hand >= count)
             continue;
         // The arm's shape: each bone turned to the other rig's (in the parent's frame as it now stands).
+        const bool positions = a.Pos.size() == a.Nodes.size();
+        const auto belowHand = [&](int n) {
+            for (int up = parents[(size_t)n]; up >= 0; up = parents[(size_t)up])
+                if (up == a.Hand) return true;
+            return false;
+        };
         for (size_t k = 0; k < a.Nodes.size() && k < a.Rot.size(); ++k) {
             const int n = a.Nodes[k];
             if (n < 0 || n >= count) continue;
@@ -321,6 +327,15 @@ void AnimCharacter::TakeArms(const TakenArms& arms) {
             const glm::quat parentRot = p >= 0 ? Rotation(m_Globals[(size_t)p]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
             const glm::quat want = w >= 1.0f ? a.Rot[k] : glm::slerp(Rotation(m_Globals[(size_t)n]), a.Rot[k], w);
             m_Pose[(size_t)n].R = glm::normalize(glm::inverse(parentRot) * want);
+            // Below the hand, the joint where the other rig has it from its parent (taken before it: parents come first).
+            if (positions && p >= 0 && belowHand(n)) {
+                for (size_t j = 0; j < k; ++j) {
+                    if (a.Nodes[j] != p) continue;
+                    const glm::vec3 t = glm::inverse(a.Rot[j]) * (a.Pos[k] - a.Pos[j]);
+                    m_Pose[(size_t)n].T = glm::mix(m_Pose[(size_t)n].T, t, w);
+                    break;
+                }
+            }
             IK::RefreshGlobals(m_Pose, parents, m_Globals, n);
         }
         // Then the hand onto the other rig's hand from this body's own shoulder (drawn in short of straight past reach);

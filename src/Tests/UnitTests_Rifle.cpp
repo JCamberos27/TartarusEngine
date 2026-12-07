@@ -377,6 +377,64 @@ void TestOneBody() {
     CHECK(Near(glm::degrees(std::acos(std::clamp(glm::dot(face(), glm::vec3(0, 0, 1)), -1.0f, 1.0f))), 60.0f, 0.1f));
 }
 
+// One body: a joint the rig's clip moves below the hand (the Makarov's thumb base, slid 7 mm along the palm to close the
+// grip) moves this body's too; with rotations only it stayed at rest and the web of the hand opened off the gun.
+void TestTakenFingerJoints() {
+    Skeleton s = OneBodyRig();
+    const int thumb = s.AddBone("thumb_01_r", 6, At(glm::vec3(-0.02f, 0.0f, 0.03f)));
+    const int tip = s.AddBone("thumb_02_r", thumb, At(glm::vec3(-0.035f, 0.0f, 0.0f)));
+    MapClipProvider clips;
+    clips.Add("base", Keyed(1.0f, true, {s.Bind, s.Bind}));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(R"({ "layers": [ { "name": "base", "entry": "Idle", "states": [ { "name": "Idle", "clip": "base" } ] } ] })", &err));
+    AnimCharacter ch;
+    CHECK(ch.Init(s, def, clips, nullptr));
+    AnimFrameInput in;
+    in.FootIK = false;
+    in.Helpers = false;
+    ch.Update(in);
+    const std::vector<glm::mat4> bind = ch.Globals();
+    TakenArms arms;
+    TakenArm& a = arms.Side[1];
+    a.Valid = true;
+    a.Clavicle = 3;
+    a.Upper = 4;
+    a.Lower = 5;
+    a.Hand = 6;
+    a.Nodes = {4, 5, 6, thumb, tip};
+    for (int n : a.Nodes) a.Rot.push_back(glm::quat_cast(glm::mat3(bind[(size_t)n])));
+    a.ShoulderPos = glm::vec3(bind[4][3]);
+    a.ElbowPos = glm::vec3(bind[5][3]) + glm::vec3(0, -0.02f, 0);
+    a.HandPos = glm::vec3(bind[6][3]) + glm::vec3(0.05f, 0, 0.1f); // the hand moves: the joints below ride on it
+    // The rig's thumb: its base 7 mm along the palm from where this body has it, the tip with it; the forearm's joint
+    // 30 mm off (above the hand: the body's own chain decides it, not the rig's).
+    const glm::vec3 slide(0.004f, -0.003f, 0.005f);
+    for (int n : a.Nodes) a.Pos.push_back(glm::vec3(bind[(size_t)n][3]) + (n == thumb || n == tip ? slide : glm::vec3(0.0f)));
+    a.Pos[1] += glm::vec3(0, 0.03f, 0);
+    in.Arms = &arms;
+    ch.Update(in);
+    const glm::mat4 hand = ch.Globals()[6];
+    auto inHand = [&](int n, const std::vector<glm::mat4>& g) { return glm::vec3(glm::inverse(g[6]) * g[(size_t)n][3]); };
+    const glm::vec3 want = glm::vec3(glm::inverse(bind[6]) * glm::vec4(glm::vec3(bind[(size_t)thumb][3]) + slide, 1.0f));
+    const float thumbErr = glm::length(inHand(thumb, ch.Globals()) - want);
+    const float tipErr = glm::length(inHand(tip, ch.Globals()) - (want + glm::vec3(-0.035f, 0, 0)));
+    std::printf("[UnitTest]   taken thumb joint: base %.3f mm, tip %.3f mm from the rig's (in the hand's frame)\n", thumbErr * 1000.0f,
+                tipErr * 1000.0f);
+    CHECK(thumbErr < 1e-5f && tipErr < 1e-5f);
+    CHECK(ch.TakenHandError(1) < 1e-3f && glm::length(glm::vec3(hand[3]) - a.HandPos) < 1e-3f);
+    // Rotations only (no positions given): the joints keep this body's own offsets, as before.
+    a.Pos.clear();
+    ch.Update(in);
+    CHECK(glm::length(inHand(thumb, ch.Globals()) - inHand(thumb, bind)) < 1e-5f);
+    // Half weight: half way.
+    for (int n : a.Nodes) a.Pos.push_back(glm::vec3(bind[(size_t)n][3]) + (n == thumb || n == tip ? slide : glm::vec3(0.0f)));
+    arms.Weight = 0.5f;
+    ch.Update(in);
+    const glm::vec3 half = inHand(thumb, ch.Globals()) - inHand(thumb, bind);
+    CHECK(glm::length(half - glm::inverse(glm::mat3(bind[6])) * slide * 0.5f) < 1e-4f);
+}
+
 // First person with the hip hold fixed to the camera: the chest turns toward the rig's shoulders (lean and twist, capped)
 // before the arms reach, so the arms keep the rig's shape.
 void TestChestFollowsShoulders() {
@@ -757,6 +815,7 @@ void RegisterRifleTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Rifle: aim correction turns the spine so the carried bore meets the target (capped, held)", TestAimCorrection);
     tests.emplace_back("Rifle: left-hand grip weight and curve", TestGripWeight);
     tests.emplace_back("One body: taken arms land from the body's shoulders, bend as the rig's, reach; head look", TestOneBody);
+    tests.emplace_back("One body: the rig's finger and thumb joints (moved by its clip) are taken too", TestTakenFingerJoints);
     tests.emplace_back("One body: the chest turns toward the rig's shoulders (lean and twist, capped) before the arms reach", TestChestFollowsShoulders);
     tests.emplace_back("Rifle: graph picks unarmed / relaxed / aim sets, action, aim and recoil states", TestRifleGraphStates);
     tests.emplace_back("Rifle: third-person reload events measured = data, warped onto the timelines; grip curve", TestRifleReloadEvents);
