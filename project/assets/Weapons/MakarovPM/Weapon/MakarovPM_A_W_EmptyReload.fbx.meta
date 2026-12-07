@@ -1,0 +1,10 @@
+{
+  "folder": "assets/Weapons/MakarovPM/Weapon",
+  "guid": "0f0baa9aefeeb10a",
+  "materialRemap": {
+    "pm": "assets/Weapons/MakarovPM/Materials/MakarovPM.mat",
+    "cartridge_9x18mm": "assets/Weapons/MakarovPM/Materials/Cartridge_9x18mm.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}

@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "light": {
+    "intensity": 16.0,
+    "range": 7.0,
+    "color": [
+      1.0,
+      0.72,
+      0.38
+    ],
+    "flashTime": 0.055,
+    "playerScale": 0.35
+  },
+  "bursts": [
+    {
+      "name": "Muzzle Flash",
+      "look": "flash",
+      "texture": "assets/Effects/Muzzle/7.png",
+      "redMask": true,
+      "local": true,
+      "count": 1,
+      "life": 0.055,
+      "lifeRandom": 0.12,
+      "startSize": 0.0675,
+      "endSize": 0.1035,
+      "sizeRandom": 0.22,
+      "startColor": [
+        1.0,
+        0.7,
+        0.22
+      ],
+      "endColor": [
+        1.0,
+        0.24,
+        0.025
+      ],
+      "intensity": 4.5,
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          0.2,
+          0.9
+        ],
+        [
+          0.55,
+          0.4
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "rotation": 360.0
+    },
+    {
+      "name": "Muzzle Core",
+      "look": "flash",
+      "texture": "assets/Effects/Muzzle/T_MuzzleCore.png",
+      "redMask": true,
+      "local": true,
+      "count": 1,
+      "life": 0.038,
+      "lifeRandom": 0.08,
+      "startSize": 0.0684,
+      "endSize": 0.0376,
+      "sizeRandom": 0.12,
+      "startColor": [
+        1.0,
+        1.0,
+        0.94
+      ],
+      "endColor": [
+        1.0,
+        0.66,
+        0.22
+      ],
+      "intensity": 18.0,
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          0.35,
+          0.75
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "rotation": 360.0
+    }
+  ]
+}
