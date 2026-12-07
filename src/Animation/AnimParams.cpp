@@ -6,7 +6,8 @@ namespace Anim {
 
 namespace {
 const char* const kActions[] = {"none", "reload", "draw", "holster", "inspect", "pump", "reload_start",
-                                "reload_start_empty", "reload_loop", "reload_loop_end", "reload_end"};
+                                "reload_start_empty", "reload_loop", "reload_loop_end", "reload_end", "mag_check",
+                                "melee", "regrip"};
 constexpr int kActionCount = (int)(sizeof(kActions) / sizeof(kActions[0]));
 } // namespace
 

@@ -8,6 +8,7 @@
 // then finished. Steps never skip an event however large they are.
 #include "WeaponDefinition.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -43,10 +44,13 @@ struct WeaponInput {
     bool FireHeld = false;
     bool FirePressed = false;  // this frame
     bool ReloadPressed = false;
+    bool ReloadHeld = false;     // R down: held kReloadHoldSeconds it checks the magazine, a tap reloads (as it's let go)
     bool HolsterPressed = false; // holsters a drawn gun, draws a holstered one
     bool InspectPressed = false;
+    bool MeleePressed = false;
     bool ModePressed = false;    // the next of the weapon's fire modes
     bool AimHeld = false;
+    bool Moving = false; // walking, running or in the air: no fidget starts, and one playing stops
 };
 
 // Something the weapon did this step, for the presentation and the log.
@@ -58,8 +62,8 @@ struct WeaponEventRecord {
 };
 
 // The weapon's state machine: idle, firing (the trigger, the cadence, semi or auto), the reloads (tac when there's a
-// round left, empty when dry; a shotgun's per-round chain), the pump, draw / holster, inspect; and the rounds. Sprint
-// is not an action (the first-person arms' sprint clips are presentation only: FirstPersonWeapon::MovementLayer).
+// round left, empty when dry; a shotgun's per-round chain), the pump, draw / holster, inspect, the mag check (R held),
+// the melee, the idle fidget (the regrip: WeaponAction::Fidget); and the rounds. Sprint is not an action (the first-person arms' sprint clips are presentation only: FirstPersonWeapon::MovementLayer).
 //
 // Chains (an action that ends starts the next itself, the step's leftover time carried into it so nothing stalls):
 //   fire -> pump                                   (fire.cycle pump; a fire cut short by another action skips it, and
@@ -69,6 +73,12 @@ struct WeaponEventRecord {
 //   reload_end; still held when the reload ends, the gun fires.
 class WeaponController {
 public:
+    // R held this long checks the magazine (a gun with a mag_check; without one R reloads as it goes down).
+    static constexpr float kReloadHoldSeconds = 0.35f;
+    // Standing idle (drawn, nothing playing, the sights down, not moving) this long, a random time in the range, the
+    // gun's fidget plays; the old guns' 10..20 s.
+    static constexpr float kFidgetMinSeconds = 10.0f, kFidgetMaxSeconds = 20.0f;
+
     // A full, drawn gun with nothing playing (`draw`: start the draw action instead).
     void Reset(const WeaponDefinition& def, bool draw);
     void Update(float dt, const WeaponInput& in);
@@ -87,7 +97,8 @@ public:
     // What R does now: "tac_reload", "empty_reload"; a per-round gun's "reload_start" or "reload_start_empty" (its
     // chamber empty); a pump gun with a full tube and an empty chamber pumps; "" when there is nothing to load.
     std::string ReloadAction() const;
-    // Starts an action by id if the gun can (not mid draw / holster / reload); false if it can't or doesn't exist.
+    // Starts an action by id if the gun can (not mid draw / holster / reload; a fire or a fidget gives way); false if
+    // it can't or doesn't exist.
     bool TryStart(const std::string& id);
     // A weapon switch: the holster now, whatever is playing (a reload stops where it is: the rounds it already loaded
     // stay, the rest don't come). False when holstered or holstering already, or the gun has no holster.
@@ -113,6 +124,11 @@ private:
     int m_Shots = 0;
     bool m_ReloadCancel = false; // the trigger came during a per-round reload: reload_end after the round in hand
     bool m_FireQueued = false;   // the trigger came during a per-round reload: fire as it ends, if still held
+    float m_ReloadHeld = -1.0f; // s R has been held towards a mag check (-1: not down, or its press is spent)
+    float m_IdleTime = 0.0f;    // s standing idle (the fidget's clock)
+    float m_FidgetDelay = 0.0f; // s idle before the next fidget
+    std::uint32_t m_Rng = 0x9E3779B9u;
+    void NextFidgetDelay();
     std::vector<WeaponEventRecord> m_Events;
     std::vector<const WeaponEvent*> m_Fired;
 };

@@ -164,7 +164,9 @@ void TestShotgunGraphStates() {
         {AnimAction::ReloadStart, "ShotgunReloadStart"}, {AnimAction::ReloadStartEmpty, "ShotgunReloadStartEmpty"},
         {AnimAction::ReloadLoop, "ShotgunReloadLoop"},   {AnimAction::ReloadLoopEnd, "ShotgunReloadLoopEnd"},
         {AnimAction::ReloadEnd, "ShotgunReloadEnd"},     {AnimAction::Inspect, "ShotgunInspect"},
-        {AnimAction::Draw, "Draw"},                      {AnimAction::Holster, "Holster"}};
+        {AnimAction::Draw, "Draw"},                      {AnimAction::Holster, "Holster"},
+        {AnimAction::MagCheck, "ShotgunMagCheck"},       {AnimAction::Melee, "ShotgunMelee"},
+        {AnimAction::Regrip, "ShotgunRegrip"}};
     for (const auto& part : parts) {
         p.Action = part.a;
         settle(0.2f);
@@ -184,6 +186,29 @@ void TestShotgunGraphStates() {
     CHECK(AnimActionForWeaponAction("reload_loop_end") == AnimAction::ReloadLoopEnd);
     CHECK(AnimActionForWeaponAction("tac_reload") == AnimAction::Reload);
     CHECK(std::string(AnimActionName(AnimAction::ReloadStartEmpty)) == "reload_start_empty");
+    for (const char* id : {"mag_check", "melee", "regrip"})
+        CHECK(std::string(AnimActionName(AnimActionForWeaponAction(id))) == id);
+    // A pistol: the .38's set has the mag check, the melee and the regrip; the Makarov's has none of them, so its body
+    // keeps holding the gun (no action state) while its first-person view plays them.
+    p.Fire = AnimFire::None;
+    p.WeaponClass = AnimHash("pistol");
+    const struct { AnimAction a; const char* state; } pistol[] = {
+        {AnimAction::Inspect, "PistolInspect"}, {AnimAction::MagCheck, "PistolMagCheck"},
+        {AnimAction::Melee, "PistolMelee"},     {AnimAction::Regrip, "PistolRegrip"}};
+    for (const auto& part : pistol) {
+        p.Weapon = AnimHash("revolver38");
+        p.Action = AnimAction::None;
+        settle(0.4f);
+        p.Action = part.a;
+        settle(0.2f);
+        CHECK(layer("action") == part.state);
+        p.Weapon = AnimHash("makarov");
+        p.Action = AnimAction::None;
+        settle(0.4f);
+        p.Action = part.a;
+        settle(0.2f);
+        CHECK(layer("action") == (part.a == AnimAction::Inspect ? std::string("PMInspect") : std::string("None")));
+    }
 }
 
 // The weapon file's third-person numbers, against the clips: the gun rides the right hand as the 870's clips carry it;
@@ -197,7 +222,8 @@ void TestShotgunThirdPersonData() {
     const int handR = r->Skel.Find(d.ThirdPersonActionAttach.Bone), ikg = r->Skel.Find("ik_hand_gun"), handL = r->Skel.Find("hand_l");
     CHECK(d.ThirdPersonAttach.Bone == "ik_hand_gun" && d.ThirdPersonActionAttach.Bone == "hand_r" && handR >= 0 && ikg >= 0 && handL >= 0);
     const glm::mat4 attach = d.ThirdPersonActionAttach.Offset.Matrix();
-    for (const char* id : {"reload_start", "reload_start_empty", "reload_loop", "reload_loop_end", "reload_end", "inspect"}) {
+    for (const char* id : {"reload_start", "reload_start_empty", "reload_loop", "reload_loop_end", "reload_end", "inspect",
+                           "mag_check", "melee", "regrip"}) {
         const WeaponAction* a = d.FindAction(id);
         CHECK(a != nullptr && a->ThirdPerson.OnHand);
     }

@@ -323,6 +323,41 @@
         "body": "R38_StandRevolver_Static_N_Inspect",
         "clipLength": 6.2333
       }
+    },
+    "mag_check": {
+      "duration": 3.5667,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Mag_Check.fbx",
+        "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Mag_Check.fbx",
+        "clipLength": 3.5667
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_MagCheck",
+        "clipLength": 3.5667
+      }
+    },
+    "melee": {
+      "duration": 1.15,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Melee.fbx",
+        "clipLength": 1.15
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Melee",
+        "clipLength": 1.15
+      }
+    },
+    "regrip": {
+      "duration": 0.7333,
+      "fidget": true,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Regrip.fbx",
+        "clipLength": 0.7333
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Regrip",
+        "clipLength": 0.7333
+      }
     }
   }
 }

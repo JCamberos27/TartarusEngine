@@ -243,11 +243,11 @@ action_states = [{'name': 'None', 'empty': True}]
 action_T = []
 # The 870 is held, aimed and fired with the Rifle pack (one body language for both long guns); its own set (Remington870
 # 3P, the upper body alone, standing; crouched they play over the crouch) keeps what the Rifle pack has no clip for: the
-# shell-by-shell reload, the pump and the inspect. Those carry the gun on the right hand (the weapon's onHand clips).
+# shell-by-shell reload, the pump, the inspect, the mag check, the melee and the regrip. Those carry the gun on the right hand (the weapon's onHand clips).
 W870 = 'W870_StandShotgun_Static_N_'
 for a, clip in (('reload_start', 'ReloadStart'), ('reload_start_empty', 'ReloadStartEmpty'), ('reload_loop', 'ReloadLoop'),
                 ('reload_loop_end', 'ReloadLoopEnd'), ('reload_end', 'ReloadEnd'), ('draw', None), ('holster', None),
-                ('inspect', 'Inspect')):
+                ('inspect', 'Inspect'), ('mag_check', 'MagCheck'), ('melee', 'Melee'), ('regrip', 'Regrip')):
     if clip is None:
         continue  # the 870 draws from the back like the rifle (the W870 draw starts with the gun already in hand)
     name = 'Shotgun' + clip
@@ -264,7 +264,11 @@ for a, stand, crouch in (('reload', 'RFL_StandAim_Static_N_Reload', 'RFL_CrouchA
     action_T.append({'from': '*', 'to': 'Crouch' + A, 'duration': 0.2, 'when': gun + [act(a), cond('posture', '==', 'crouch')]})
 # A pistol: its own set (Revolver38 3P / MakarovPM 3P, the upper body alone), every action, standing or crouched.
 for prefix, cset, _, which in PISTOL_SETS:
-    for a, clip in (('reload', 'Reload'), ('draw', 'Draw'), ('holster', 'Holster'), ('inspect', 'Inspect')):
+    # The mag check, the melee and the regrip where the set has them (the Makarov's has none: the body holds the gun).
+    for a, clip in (('reload', 'Reload'), ('draw', 'Draw'), ('holster', 'Holster'), ('inspect', 'Inspect'),
+                    ('mag_check', 'MagCheck'), ('melee', 'Melee'), ('regrip', 'Regrip')):
+        if a in ('mag_check', 'melee', 'regrip') and cset + 'Static_N_' + clip not in clips:
+            continue
         name = prefix + clip
         action_states.append({'name': name, 'clip': need(cset + 'Static_N_' + clip), 'time': 'actionTime', 'loop': False})
         action_T.append({'from': '*', 'to': name, 'duration': 0.15, 'when': [PISTOL, which, act(a)]})
@@ -355,7 +359,8 @@ for i in sorted(used):
     if c.get('loop') and c.get('loopSeamCm', 0) >= 1.0: problems.append(f'seam {i} {c["loopSeamCm"]}')
 header = ('// Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack\'s relaxed and aim\n'
           '// locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870\'s pump added on top; an upper-body\n'
-          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload and inspect, each pistol\'s own set:\n'
+          '// action layer (reloads, draw, holster, the 870\'s own shell-by-shell reload, inspect, mag check,\n'
+          '// melee and regrip, each pistol\'s own set:\n'
           '// the Makarov\'s, the .38\'s for any other); a pistol\'s upper-body hold (its set\'s hip, sights and sprint clips\n'
           '// over the rifle legs)\n'
           '// played at the weapon timeline\'s warped time; the aim offset (the RFL point poses at their measured barrel\n'

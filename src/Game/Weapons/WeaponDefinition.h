@@ -111,6 +111,9 @@ struct WeaponAction {
     // The sights may stay up through it; with them up the first-person arms show it as its motion (frames against its
     // first) on top of the aim pose. Default: fire only.
     bool Aimable = false;
+    // A fidget (the regrip): the hands' own idle business. It plays by itself after a while standing idle
+    // (WeaponController), and anything the player does (the trigger, the sights, a reload, moving) cuts it short.
+    bool Fidget = false;
 
     const WeaponEvent* FindEvent(const std::string& name) const;
 };

@@ -258,11 +258,14 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         f.Input.FireHeld = InputMap::GetButton("Fire");
         f.Input.FirePressed = InputMap::GetButtonDown("Fire");
         f.Input.ReloadPressed = InputMap::GetButtonDown("Reload");
+        f.Input.ReloadHeld = InputMap::GetButton("Reload");
         f.Input.HolsterPressed = InputMap::GetButtonDown("Holster");
         f.Input.InspectPressed = InputMap::GetButtonDown("Inspect");
+        f.Input.MeleePressed = InputMap::GetButtonDown("Melee");
         f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
     }
     f.Input.AimHeld = player.Aiming;
+    f.Input.Moving = !player.Grounded || player.WishSpeed > 0.1f;
     // The arms' movement: walk while walking (Walk held, or crouched), sprint on the faster gaits (jog and run).
     if (player.Grounded && player.WishSpeed > 0.1f)
         f.Move = player.Walking || player.Crouched ? FirstPersonWeapon::Movement::Walk : FirstPersonWeapon::Movement::Sprint;

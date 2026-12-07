@@ -13,6 +13,7 @@
 
 #include <json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -850,6 +851,202 @@ void TestControllerFuzz() {
         CHECK(t1 == t2);
     }
 }
+// The extra actions, back from the old guns: the mag check (R held), the melee (Q) and the idle regrip (the fidget).
+// Every gun has the mag check and the melee, all but the Makarov a regrip (Omar's file has none); each plays its whole
+// first-person clip; the third-person body plays them where its set has them (the 870's and the .38's).
+void TestExtraActionsData() {
+    const float frame = 1.0f / 60.0f + 1e-3f;
+    for (const char* file : {kAkFile, "weapons/makarov.weapon.json", k870File, "weapons/revolver38.weapon.json"}) {
+        if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file)))) {
+            UnitTestSupport::Skip(std::string(file) + " is not in this project (packaged build)");
+            continue;
+        }
+        WeaponDefinition d;
+        std::string err;
+        CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve(file), d, err));
+        const WeaponAction* check = d.FindAction("mag_check");
+        const WeaponAction* melee = d.FindAction("melee");
+        const WeaponAction* regrip = d.FindAction("regrip");
+        CHECK(check && melee);
+        if (!check || !melee) continue;
+        CHECK((regrip == nullptr) == (d.Id == "makarov"));
+        CHECK(!check->Fidget && !melee->Fidget && (!regrip || regrip->Fidget));
+        CHECK(!check->Aimable && !melee->Aimable && (!regrip || !regrip->Aimable));
+        CHECK(!check->FirstPerson.Weapon.empty()); // the gun's own clip: the magazine (the cylinder, the tube) shown
+        const bool tpSet = d.Id == "remington870" || d.Id == "revolver38";
+        for (const WeaponAction* a : {check, melee, regrip}) {
+            if (!a) continue;
+            CHECK(a->ThirdPerson.Body.empty() != tpSet);
+            CHECK(Near(a->Duration, a->FirstPerson.Timing.Length));
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(ProjectPaths::Resolve(a->FirstPerson.Arms), ec)) continue;
+            auto arms = WeaponClip::Load(ProjectPaths::Resolve(a->FirstPerson.Arms), err);
+            CHECK(arms != nullptr);
+            if (arms) std::cout << "[UnitTest]   " << d.Id << " " << a->Id << ": " << arms->Length() << " s\n";
+            if (arms) CHECK(std::abs(arms->Length() - a->Duration) <= frame);
+            if (a->FirstPerson.Weapon.empty() || !std::filesystem::is_regular_file(ProjectPaths::Resolve(a->FirstPerson.Weapon), ec))
+                continue;
+            auto gun = WeaponClip::Load(ProjectPaths::Resolve(a->FirstPerson.Weapon), err);
+            CHECK(gun && std::abs(gun->Length() - a->Duration) <= frame);
+        }
+        // Written and read back, the fidget mark stays.
+        WeaponDefinition back;
+        CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, err));
+        CHECK(back.ToJsonString() == d.ToJsonString());
+        CHECK(!regrip || back.FindAction("regrip")->Fidget);
+    }
+}
+
+// R: a tap reloads as it's let go, a hold checks the magazine (and then reloads nothing); Q swings the melee, which plays
+// out and doesn't restart; a gun with no mag check reloads as R goes down.
+void TestMagCheckAndMelee() {
+    if (AkAbsent()) return;
+    WeaponDefinition d;
+    if (!LoadAk(d)) {
+        CHECK(false);
+        return;
+    }
+    const float step = 1.0f / 64.0f;
+    WeaponController c;
+    c.Reset(d, false);
+    c.SetAmmo({20, true});
+    WeaponInput press, hold, up;
+    press.ReloadPressed = press.ReloadHeld = true;
+    hold.ReloadHeld = true;
+    // A tap: down for 0.2 s, then let go. Nothing while it's down; the tac reload as it comes up.
+    c.Update(step, press);
+    for (float t = step; t < 0.2f; t += step) c.Update(step, hold);
+    CHECK(!c.Timeline().Playing());
+    c.Update(step, up);
+    CHECK(c.Timeline().Is("tac_reload"));
+    for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(c.Ammo().Magazine == 30);
+    // A hold: the mag check at 0.35 s; letting go after reloads nothing (the magazine is spent on the check).
+    c.SetAmmo({20, true});
+    c.Update(step, press);
+    float held = step;
+    while (!c.Timeline().Playing() && held < 1.0f) {
+        c.Update(step, hold);
+        held += step;
+    }
+    CHECK(c.Timeline().Is("mag_check"));
+    CHECK(std::abs(held - WeaponController::kReloadHoldSeconds) <= step + 1e-4f);
+    for (int i = 0; i < 20; ++i) c.Update(step, hold);
+    c.Update(step, up);
+    CHECK(c.Timeline().Is("mag_check"));
+    CHECK(!c.AimAllowed()); // the sights stay down through it
+    for (int i = 0; i < 1000 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(!c.Timeline().Playing() && c.Ammo().Magazine == 20); // a look, not a reload
+    // One step's press and release (a script, the harness): a tap.
+    WeaponInput tap;
+    tap.ReloadPressed = true;
+    c.Update(step, tap);
+    CHECK(c.Timeline().Is("tac_reload"));
+    for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    // The melee: Q starts it; Q again mid-swing doesn't restart it; R doesn't cut it; it plays to its end.
+    WeaponInput q;
+    q.MeleePressed = true;
+    c.Update(0.0f, q);
+    CHECK(c.Timeline().Is("melee"));
+    c.Update(0.25f, {});
+    c.Update(0.0f, q);
+    CHECK(c.Timeline().Is("melee") && Near(c.Timeline().Time(), 0.25f));
+    c.SetAmmo({10, true});
+    c.Update(0.0f, tap);
+    CHECK(c.Timeline().Is("melee"));
+    float swing = 0.25f;
+    while (c.Timeline().Playing() && swing < 5.0f) {
+        c.Update(step, {});
+        swing += step;
+    }
+    CHECK(std::abs(swing - d.FindAction("melee")->Duration) <= step + 1e-4f);
+    // The trigger cuts a melee short? No: only fire and a fidget give way.
+    WeaponInput fire;
+    fire.FirePressed = fire.FireHeld = true;
+    c.Update(0.0f, q);
+    c.Update(step, fire);
+    CHECK(c.Timeline().Is("melee") && c.ShotsThisStep() == 0);
+    // No mag check on the gun: R reloads as it goes down, held or not.
+    WeaponDefinition bare = d;
+    bare.Actions.erase(std::remove_if(bare.Actions.begin(), bare.Actions.end(),
+                                      [](const WeaponAction& a) { return a.Id == "mag_check"; }),
+                       bare.Actions.end());
+    WeaponController b;
+    b.Reset(bare, false);
+    b.SetAmmo({5, true});
+    b.Update(step, press);
+    CHECK(b.Timeline().Is("tac_reload"));
+}
+
+// The idle regrip: after 10..20 s standing idle it plays by itself, once, and the clock starts again; moving, the sights
+// or a pressed key keep it from starting; anything the player does cuts it short, and the trigger still fires.
+void TestFidget() {
+    if (AkAbsent()) return;
+    WeaponDefinition d;
+    if (!LoadAk(d)) {
+        CHECK(false);
+        return;
+    }
+    const float step = 1.0f / 64.0f;
+    WeaponController c;
+    c.Reset(d, false);
+    auto idleUntilFidget = [&](const WeaponInput& in, float limit) {
+        float t = 0.0f;
+        while (!c.Timeline().Is("regrip") && t < limit) {
+            c.Update(step, in);
+            t += step;
+        }
+        return t;
+    };
+    const float first = idleUntilFidget({}, 30.0f);
+    std::cout << "[UnitTest]   the first regrip after " << first << " s idle\n";
+    CHECK(c.Timeline().Is("regrip"));
+    CHECK(first >= WeaponController::kFidgetMinSeconds - step && first <= WeaponController::kFidgetMaxSeconds + step);
+    // It plays out, and the next waits its own 10..20 s.
+    for (int i = 0; i < 200 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(!c.Timeline().Playing());
+    const float second = idleUntilFidget({}, 30.0f);
+    CHECK(second >= WeaponController::kFidgetMinSeconds - step && second <= WeaponController::kFidgetMaxSeconds + step);
+    // Moving or aiming: none starts, however long.
+    for (int i = 0; i < 200 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    WeaponInput moving, aiming;
+    moving.Moving = true;
+    aiming.AimHeld = true;
+    CHECK(idleUntilFidget(moving, 25.0f) >= 25.0f && !c.Timeline().Playing());
+    CHECK(idleUntilFidget(aiming, 25.0f) >= 25.0f && !c.Timeline().Playing());
+    // Cut short: by the sights, by moving, by a key; and by the trigger, whose shot still goes that step.
+    WeaponInput fire, r, q;
+    fire.FirePressed = fire.FireHeld = true;
+    r.ReloadPressed = true;
+    q.MeleePressed = true;
+    for (const WeaponInput* cut : {&aiming, &moving, &q, &fire}) {
+        idleUntilFidget({}, 30.0f);
+        CHECK(c.Timeline().Is("regrip"));
+        c.Update(step, {});
+        const int before = c.Ammo().Total();
+        c.Update(step, *cut);
+        CHECK(!c.Timeline().Is("regrip"));
+        if (cut == &q) CHECK(c.Timeline().Is("melee"));
+        if (cut == &fire) CHECK(c.ShotsThisStep() == 1 && c.Ammo().Total() == before - 1);
+        for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    }
+    c.SetAmmo({10, true});
+    idleUntilFidget({}, 30.0f);
+    c.Update(step, r);
+    CHECK(c.Timeline().Is("tac_reload"));
+    // The same run of delays every time (the harness replays to the frame).
+    WeaponController x, y;
+    x.Reset(d, false);
+    y.Reset(d, false);
+    std::vector<int> tx, ty;
+    for (int i = 0; i < 64 * 60; ++i) {
+        x.Update(step, {});
+        y.Update(step, {});
+        if (x.Timeline().Is("regrip") && x.Timeline().Time() <= step) tx.push_back(i);
+        if (y.Timeline().Is("regrip") && y.Timeline().Time() <= step) ty.push_back(i);
+    }
+    CHECK(tx == ty && tx.size() >= 2);
+}
 // Switching guns: the one in hand goes away (cutting a reload where it is), then the other comes out; each keeps its
 // rounds; asking again mid-switch changes where it goes.
 void TestWeaponLoadout() {
@@ -944,4 +1141,7 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: the 870 file, its clip events and its reload", TestR870});
     tests.push_back({"weapons: the controller under random abuse", TestControllerFuzz});
     tests.push_back({"weapons: switching guns", TestWeaponLoadout});
+    tests.push_back({"weapons: the mag check, melee and regrip in every gun's file", TestExtraActionsData});
+    tests.push_back({"weapons: R held checks the magazine, Q swings the melee", TestMagCheckAndMelee});
+    tests.push_back({"weapons: the idle regrip plays by itself and gives way", TestFidget});
 }

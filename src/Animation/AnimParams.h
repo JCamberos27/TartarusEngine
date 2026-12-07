@@ -17,10 +17,12 @@ enum class AnimPosture : std::uint8_t { Stand = 0, Crouch = 1 };
 enum class AnimAction : std::uint8_t {
     None = 0, Reload = 1, Draw = 2, Holster = 3, Inspect = 4,
     Pump = 5, ReloadStart = 6, ReloadStartEmpty = 7, ReloadLoop = 8, ReloadLoopEnd = 9, ReloadEnd = 10,
+    MagCheck = 11, Melee = 12, Regrip = 13,
 };
 // The action's name in a graph's conditions (and the weapon file's action id for the shotgun's): "none", "reload", ...
 const char* AnimActionName(AnimAction a);
-// The action a weapon action shows on the body: draw, holster, inspect, pump and the per-round parts by id; any other
+// The action a weapon action shows on the body: draw, holster, inspect, pump, the per-round parts, the mag check, the
+// melee and the regrip by id; any other
 // (the magazine reloads) is a reload.
 AnimAction AnimActionForWeaponAction(const std::string& id);
 enum class AnimFire : std::uint8_t { None = 0, Single = 1, Auto = 2 };

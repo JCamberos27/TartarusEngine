@@ -879,6 +879,8 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     input.FireHeld |= ScriptInput.FireHeld;
     input.FirePressed |= ScriptInput.FirePressed;
     input.ReloadPressed |= ScriptInput.ReloadPressed;
+    input.ReloadHeld |= ScriptInput.ReloadHeld;
+    input.MeleePressed |= ScriptInput.MeleePressed;
     input.HolsterPressed |= ScriptInput.HolsterPressed;
     input.InspectPressed |= ScriptInput.InspectPressed;
     input.ModePressed |= ScriptInput.ModePressed;

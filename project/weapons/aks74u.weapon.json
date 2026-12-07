@@ -127,6 +127,29 @@
         "clipLength": 4.7,
         "clipEvents": { "bolt_back": 3.0, "bolt_release": 3.5333 }
       }
+    },
+    "mag_check": {
+      "duration": 4.3333,
+      "firstPerson": {
+        "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Mag_Check.fbx",
+        "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Mag_Check.fbx",
+        "clipLength": 4.3333
+      }
+    },
+    "melee": {
+      "duration": 1.0833,
+      "firstPerson": {
+        "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Melee.fbx",
+        "clipLength": 1.0833
+      }
+    },
+    "regrip": {
+      "duration": 0.6667,
+      "fidget": true,
+      "firstPerson": {
+        "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Regrip.fbx",
+        "clipLength": 0.6667
+      }
     }
   }
 }

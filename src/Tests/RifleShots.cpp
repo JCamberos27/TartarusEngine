@@ -608,6 +608,39 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, true);
         if (f == 159) p.ScriptedMove = false;
     }, {{90, "rifle_muzzle_blocked"}, {104, "rifle_muzzle_blocked_shot"}});
+    // The extra actions: the mag check (R held half a second), the melee (Q), the regrip (started at once: standing
+    // idle it waits 10..20 s), first person and then third.
+    seg("extra actions", 1000, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0 || f == 500) {
+            if (f == 0) GoHome(p);
+            p.View.SetThirdPerson(f == 500);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            if (f == 500) {
+                p.Cam.Yaw = m_Heading + 90.0f + 150.0f;
+                p.View.SetShoulder(1.0f);
+                Boom(p, 2.0f, -10.0f);
+            }
+            p.View.Snap();
+            full();
+        }
+        WeaponInput* w = gun();
+        const int g = f % 500;
+        if (w && g >= 10 && g < 40) {
+            w->ReloadPressed = g == 10;
+            w->ReloadHeld = true;
+        }
+        if (w && g == 320) w->MeleePressed = true;
+        if (m_Weapon && g == 430 && !m_Weapon->Controller().TryStart("regrip"))
+            std::cout << "[RifleShots] extra actions f" << f << ": no regrip on this gun" << std::endl;
+        if (m_Weapon && (g == 60 || g == 150 || g == 345 || g == 450))
+            std::cout << "[RifleShots] extra actions f" << f << ": "
+                      << (m_Weapon->Controller().Timeline().Playing() ? m_Weapon->Controller().Timeline().Action()->Id : "idle")
+                      << std::endl;
+        Move(p, none);
+    }, {{60, "extra_mag_check_start"}, {150, "extra_mag_check_mid"}, {250, "extra_mag_check_late"}, {335, "extra_melee_wind"},
+        {345, "extra_melee_hit"}, {450, "extra_regrip"}, {560, "extra_tp_mag_check"}, {650, "extra_tp_mag_check_mid"},
+        {345 + 500, "extra_tp_melee"}, {450 + 500, "extra_tp_regrip"}});
 }
 
 void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {

@@ -1,6 +1,7 @@
 // Quantum with a gun: the unarmed graph (Mobility Pro, the guns on the back) plus the Rifle pack's relaxed and aim
 // locomotion sets (both guns: weaponClass not unarmed), switched by stance; the 870's pump added on top; an upper-body
-// action layer (reloads, draw, holster, the 870's own shell-by-shell reload and inspect, each pistol's own set:
+// action layer (reloads, draw, holster, the 870's own shell-by-shell reload, inspect, mag check,
+// melee and regrip, each pistol's own set:
 // the Makarov's, the .38's for any other); a pistol's upper-body hold (its set's hip, sights and sprint clips
 // over the rifle legs)
 // played at the weapon timeline's warped time; the aim offset (the RFL point poses at their measured barrel
@@ -6005,6 +6006,24 @@
      "loop": false
     },
     {
+     "name": "ShotgunMagCheck",
+     "clip": "W870_StandShotgun_Static_N_MagCheck",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "ShotgunMelee",
+     "clip": "W870_StandShotgun_Static_N_Melee",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "ShotgunRegrip",
+     "clip": "W870_StandShotgun_Static_N_Regrip",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
      "name": "Reload",
      "clip": "RFL_StandAim_Static_N_Reload",
      "time": "actionTime",
@@ -6061,6 +6080,24 @@
     {
      "name": "PistolInspect",
      "clip": "R38_StandRevolver_Static_N_Inspect",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "PistolMagCheck",
+     "clip": "R38_StandRevolver_Static_N_MagCheck",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "PistolMelee",
+     "clip": "R38_StandRevolver_Static_N_Melee",
+     "time": "actionTime",
+     "loop": false
+    },
+    {
+     "name": "PistolRegrip",
+     "clip": "R38_StandRevolver_Static_N_Regrip",
      "time": "actionTime",
      "loop": false
     },
@@ -6189,6 +6226,57 @@
        "param": "action",
        "op": "==",
        "value": "inspect"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "ShotgunMagCheck",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "shotgun"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "mag_check"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "ShotgunMelee",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "shotgun"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "melee"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "ShotgunRegrip",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "shotgun"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "regrip"
       }
      ]
     },
@@ -6429,6 +6517,72 @@
        "param": "action",
        "op": "==",
        "value": "inspect"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "PistolMagCheck",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "!=",
+       "value": "makarov"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "mag_check"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "PistolMelee",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "!=",
+       "value": "makarov"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "melee"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "PistolRegrip",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "!=",
+       "value": "makarov"
+      },
+      {
+       "param": "action",
+       "op": "==",
+       "value": "regrip"
       }
      ]
     },

@@ -30,8 +30,20 @@ void WeaponController::Reset(const WeaponDefinition& def, bool draw) {
     m_Shots = 0;
     m_ReloadCancel = m_FireQueued = false;
     m_Events.clear();
+    m_ReloadHeld = -1.0f;
+    m_IdleTime = 0.0f;
+    m_Rng = 0x9E3779B9u;
+    NextFidgetDelay();
     if (draw)
         if (const WeaponAction* a = def.FindAction("draw")) Begin(*a);
+}
+
+void WeaponController::NextFidgetDelay() {
+    m_Rng ^= m_Rng << 13; // xorshift32: the same run of delays every time (the harness replays)
+    m_Rng ^= m_Rng >> 17;
+    m_Rng ^= m_Rng << 5;
+    const float u = (float)(m_Rng >> 8) / 16777216.0f;
+    m_FidgetDelay = kFidgetMinSeconds + (kFidgetMaxSeconds - kFidgetMinSeconds) * u;
 }
 
 bool WeaponController::AimAllowed() const {
@@ -68,8 +80,8 @@ bool WeaponController::TryStart(const std::string& id) {
     if (!a) return false;
     const bool drawAction = id == "draw";
     if (m_Holstered != drawAction) return false; // holstered: only the draw; drawn: anything but the draw
-    // Firing can be cut short by anything; the others play to their end.
-    if (m_Timeline.Playing() && !m_Timeline.Is("fire")) return false;
+    // Firing and a fidget can be cut short by anything; the others play to their end.
+    if (m_Timeline.Playing() && !m_Timeline.Is("fire") && !m_Timeline.Action()->Fidget) return false;
     Begin(*a);
     return true;
 }
@@ -146,6 +158,12 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
     if (!m_Def) return;
     dt = std::max(dt, 0.0f);
 
+    // A fidget gives way to anything the player does: the trigger, the sights, a key, moving.
+    if (m_Timeline.Playing() && m_Timeline.Action()->Fidget &&
+        (in.FireHeld || in.FirePressed || in.ReloadPressed || in.ReloadHeld || in.HolsterPressed || in.InspectPressed ||
+         in.MeleePressed || in.AimHeld || in.Moving))
+        m_Timeline.Stop();
+
     // The trigger during a per-round reload: finish the round in hand, then out (only if there is something to fire),
     // and fire as it ends if the trigger is still down.
     if (in.FirePressed && (m_Ammo.Chambered || m_Ammo.Magazine > 0)) {
@@ -182,11 +200,28 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
 
     // New actions.
     if (in.HolsterPressed) TryStart(m_Holstered ? "draw" : "holster");
-    if (in.ReloadPressed) {
-        const std::string reload = ReloadAction();
-        if (!reload.empty()) TryStart(reload);
+    // R: with a mag check, a tap reloads as it's let go and a hold checks the magazine; without one it reloads now.
+    const auto reload = [this] {
+        const std::string id = ReloadAction();
+        if (!id.empty()) TryStart(id);
+    };
+    if (!m_Def->FindAction("mag_check")) {
+        if (in.ReloadPressed) reload();
+        m_ReloadHeld = -1.0f;
+    } else {
+        if (in.ReloadPressed) m_ReloadHeld = 0.0f;
+        if (m_ReloadHeld >= 0.0f) {
+            if (!in.ReloadHeld) { // let go (or a press and release in one step): a tap
+                reload();
+                m_ReloadHeld = -1.0f;
+            } else if ((m_ReloadHeld += dt) >= kReloadHoldSeconds) {
+                TryStart("mag_check");
+                m_ReloadHeld = -1.0f;
+            }
+        }
     }
     if (in.InspectPressed) TryStart("inspect");
+    if (in.MeleePressed) TryStart("melee");
     if (in.ModePressed && m_Def->Fire.Modes.size() > 1) {
         const auto& modes = m_Def->Fire.Modes;
         const auto at = std::find(modes.begin(), modes.end(), m_Mode);
@@ -213,4 +248,20 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
             Fire();
     }
     if (m_Cooldown < 0.0f) m_Cooldown = 0.0f;
+
+    // The fidget: after a while standing idle, the gun's own (the first action marked one).
+    if (!m_Holstered && !m_Timeline.Playing() && !in.AimHeld && !in.Moving && !in.FireHeld && m_ReloadHeld < 0.0f) {
+        m_IdleTime += dt;
+        if (m_IdleTime >= m_FidgetDelay) {
+            m_IdleTime = 0.0f;
+            NextFidgetDelay();
+            for (const WeaponAction& a : m_Def->Actions)
+                if (a.Fidget) {
+                    Begin(a);
+                    break;
+                }
+        }
+    } else {
+        m_IdleTime = 0.0f;
+    }
 }
