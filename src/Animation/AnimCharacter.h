@@ -58,6 +58,7 @@ struct AnimFrameInput {
     glm::vec3 VelocityWorld{0.0f};       // for the stride warp
     bool FootIK = true;
     float HeelPlant = 0.0f;              // 0..1, the foot IK's heel plant (IK::FootGroundingInput::HeelPlant)
+    float SoleContact = 0.0f;            // 0..1, the foot IK's soles on the ground in a step (IK::FootGroundingInput::SoleContact)
     bool LeftHandIK = false;
     glm::mat4 LeftHandTarget{1.0f};      // model space (e.g. the weapon's grip socket in the character's frame)
     // Or a target on a bone as posed this frame (after grounding and carries): that bone's model matrix x the offset.

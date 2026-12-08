@@ -273,6 +273,17 @@ bool TerrainGround::Probe(float x, float z, float /*fromY*/, GroundHit& out) con
 
 // ---- foot / pelvis grounding ----
 
+bool FootGrounding::SoleLows(int foot, const std::vector<glm::mat4>& globals, glm::vec3& heel, glm::vec3& toe) const {
+    heel = toe = glm::vec3(0.0f, 1e9f, 0.0f);
+    for (const SolePoint& p : m_Sole[foot]) {
+        if (p.Joint < 0 || (size_t)p.Joint >= globals.size()) continue;
+        const glm::vec3 at = glm::vec3(globals[(size_t)p.Joint] * glm::vec4(p.Local, 1.0f));
+        glm::vec3& low = p.Heel ? heel : toe;
+        if (at.y < low.y) low = at;
+    }
+    return heel.y < 1e8f && toe.y < 1e8f;
+}
+
 bool FootGrounding::Setup(const Skeleton& skel) {
     Pelvis = skel.Find("pelvis");
     const char* sides[2] = {"_l", "_r"};
@@ -357,20 +368,49 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
     const glm::vec3 upModel = glm::normalize(glm::mat3(worldToModel) * up);
     glm::quat plantRot[2] = {glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f)};
     glm::vec3 plantShift[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // world
+    // The turn about the ball that brings the point `fromBall` (model) down by `drop` (model units), its length kept.
+    auto lowerAboutBall = [&](const glm::vec3& fromBall, float drop) {
+        const glm::quat none(1.0f, 0.0f, 0.0f, 0.0f);
+        const float vy = glm::dot(fromBall, upModel), len = glm::length(fromBall);
+        const glm::vec3 across = fromBall - upModel * vy;
+        if (len < 1e-5f || glm::length(across) < 1e-5f || drop <= 1e-7f) return none;
+        const float vy2 = std::max(vy - drop, -0.9f * len);
+        const glm::vec3 v2 = glm::normalize(across) * std::sqrt(std::max(0.0f, len * len - vy2 * vy2)) + upModel * vy2;
+        return RotationBetween(fromBall / len, v2 / len);
+    };
+    const float invScale = 1.0f / std::max(1e-6f, worldScale);
     for (int f = 0; f < 2; ++f) {
         FootState& st = m_Foot[f];
-        const bool standing = Legs[f].Ball >= 0 && ballLift[f] < S.HeelPlantBallHeight;
+        // With a sole: its lowest heel and toe points over the animation's ground (world m).
+        glm::vec3 soleHeel(0.0f), soleToe(0.0f);
+        const bool sole = Legs[f].Ball >= 0 && SoleLows(f, globals, soleHeel, soleToe);
+        const float heelH = soleHeel.y * worldScale, toeH = soleToe.y * worldScale;
+        const bool standing = Legs[f].Ball >= 0 && (sole ? std::min(heelH, toeH) : ballLift[f]) < S.HeelPlantBallHeight;
         st.Plant = approach(st.Plant, standing ? std::clamp(in.HeelPlant, 0.0f, 1.0f) : 0.0f, S.HeelPlantHalflife);
-        const float lower = std::max(0.0f, heelRise[f] - S.HeelPlantTolerance) * st.Plant / std::max(1e-6f, worldScale);
-        if (Legs[f].Ball < 0 || lower <= 1e-6f) continue;
-        const glm::vec3 v = Position(globals[(size_t)Legs[f].Foot]) - Position(globals[(size_t)Legs[f].Ball]);
-        const float vy = glm::dot(v, upModel), len = glm::length(v);
-        const glm::vec3 across = v - upModel * vy;
-        if (glm::length(across) < 1e-5f) continue;
-        const float vy2 = std::max(vy - lower, -0.9f * len);
-        const glm::vec3 v2 = glm::normalize(across) * std::sqrt(std::max(0.0f, len * len - vy2 * vy2)) + upModel * vy2;
-        plantRot[f] = RotationBetween(v / len, v2 / len);
-        plantShift[f] = glm::mat3(modelToWorld) * (v2 - v);
+        st.Stance = approach(st.Stance, sole && in.Contact[f] ? std::clamp(in.SoleContact, 0.0f, 1.0f) : 0.0f, S.HeelPlantHalflife);
+        const float guard = sole ? std::clamp(in.SoleContact, 0.0f, 1.0f) : 0.0f; // the sole never into the ground
+        if (Legs[f].Ball < 0 || (st.Plant <= 1e-6f && st.Stance <= 1e-6f && guard <= 1e-6f)) continue;
+        const glm::vec3 ball = Position(globals[(size_t)Legs[f].Ball]);
+        const glm::vec3 v = Position(globals[(size_t)Legs[f].Foot]) - ball;
+        glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+        float contact = 0.0f; // world m: the whole foot up (+) or down (-) onto its ground
+        if (sole) {
+            // The heel's lowest point down to the toes' lowest, then the lower of the two onto the ground.
+            // In a step only part of it (SoleStanceHeel), so the heel still rolls up to push off.
+            const float rise = std::max(0.0f, heelH - toeH - S.HeelPlantTolerance);
+            const float step = (1.0f - st.Plant) * st.Stance;
+            const float lower = rise * st.Plant + std::min(rise, S.SoleStanceHeel) * step;
+            rot = lowerAboutBall(soleHeel - ball, lower * invScale);
+            const float low = std::min(toeH, heelH - lower);
+            contact = std::clamp(-low, -S.SoleContactMax, S.SoleContactMax) * st.Plant +
+                      std::clamp(-low, -S.SoleStanceDrop, S.SoleContactMax) * step;
+            // Whatever is still under the ground raised out (in the air too: the clips land heel first into the floor).
+            contact += std::clamp(-(low + contact), 0.0f, std::max(0.0f, S.SoleContactMax - contact)) * guard;
+        } else {
+            rot = lowerAboutBall(v, std::max(0.0f, heelRise[f] - S.HeelPlantTolerance) * st.Plant * invScale);
+        }
+        plantRot[f] = rot;
+        plantShift[f] = glm::mat3(modelToWorld) * (rot * v - v) + up * contact;
     }
 
     float need[2] = {0.0f, 0.0f};
@@ -397,7 +437,15 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
             // The ankle that puts the held point where it's pinned.
             const glm::vec3 ankle = st.Pin - (st.OnBall ? ballOffset[f] : glm::vec3(0.0f));
             const glm::vec3 lag(ankle.x - foot[f].x, 0.0f, ankle.z - foot[f].z);
-            if (glm::length(lag) > S.MaxLockDistance) {
+            // Out of the leg's reach (the body turned or leaned off it): the leg would stop short and the foot hang in
+            // the air, toes down. Let go as well.
+            const LegChain& leg = Legs[f];
+            const glm::vec3 hipW = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)leg.Thigh]), 1.0f)) + up * m_PelvisOffset;
+            const float legLen = worldScale * (glm::length(Position(globals[(size_t)leg.Calf]) - Position(globals[(size_t)leg.Thigh])) +
+                                               glm::length(Position(globals[(size_t)leg.Foot]) - Position(globals[(size_t)leg.Calf])));
+            const glm::vec3 held(ankle.x, st.Have ? st.GroundY + (foot[f].y - groundY0) : foot[f].y, ankle.z);
+            const bool outOfReach = glm::length(held - hipW) > legLen * 0.995f + S.LockReachSlack;
+            if (glm::length(lag) > S.MaxLockDistance || outOfReach) {
                 st.Locked = false; // fell too far behind (the body ran off it): let go and catch up
                 st.Dragged = true;
                 st.ReleaseOffset = st.ReleaseFrom = lag;
@@ -449,7 +497,10 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
             const glm::vec3 hipW = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)leg.Thigh]), 1.0f));
             const float legLen = worldScale * (glm::length(Position(globals[(size_t)leg.Calf]) - Position(globals[(size_t)leg.Thigh])) +
                                                glm::length(Position(globals[(size_t)leg.Foot]) - Position(globals[(size_t)leg.Calf])));
-            const float most = legLen * 0.99f;
+            // Within where the leg solve starts easing its reach in (below), or the foot stops short of its ground.
+            const float animReach = worldScale * glm::length(Position(globals[(size_t)leg.Foot]) - Position(globals[(size_t)leg.Thigh])) /
+                                    std::max(1e-6f, legLen);
+            const float most = legLen * std::clamp(animReach, 0.98f, 0.994f);
             // How far the hip must come down for the leg to reach `toFoot` (from the hip): |toFoot + up*d| = most.
             auto hipDrop = [&](const glm::vec3& toFoot) {
                 const float dist = glm::length(toFoot);
@@ -493,7 +544,21 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
         // Never asked past the leg's reach (it would snap straight and flip the knee) - but a leg the animation already
         // holds near straight isn't drawn in below what it has.
         const float animReach = glm::length(Position(globals[(size_t)leg.Foot]) - hip) / std::max(1e-6f, length);
-        goalModel = ClampReach(hip, goalModel, length, std::clamp(animReach, 0.98f, 0.994f), 0.995f);
+        const float knee = std::clamp(animReach, 0.98f, 0.994f);
+        const float onSole = std::max(st.Plant, st.Stance);
+        if (onSole > 0.0f) {
+            // A foot on its sole out of reach comes in toward the hip along the ground, not up off it (the clamp below
+            // would leave it hanging, toes down).
+            const glm::vec3 d = goalModel - hip;
+            const float vertical = glm::dot(d, upModel), soft = knee * length;
+            const glm::vec3 across = d - upModel * vertical;
+            const float have = glm::length(across);
+            if (glm::length(d) > soft && std::fabs(vertical) < soft && have > 1e-6f) {
+                const float fit = std::sqrt(soft * soft - vertical * vertical);
+                if (have > fit) goalModel = hip + upModel * vertical + across * glm::mix(1.0f, fit / have, onSole * weight);
+            }
+        }
+        goalModel = ClampReach(hip, goalModel, length, knee, 0.995f);
 
         const float lift = foot[f].y - groundY0 - m_RestHeight[f] * glm::length(glm::vec3(modelToWorld[1]));
         const float tilt = weight * (1.0f - std::clamp(lift / std::max(1e-3f, S.AlignFadeHeight), 0.0f, 1.0f));

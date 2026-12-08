@@ -50,6 +50,7 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
         g.Contact[1] = Graph.FootContact(1) > 0.5f;
         g.StrideScale = Graph.StrideWarp();
         g.HeelPlant = in.HeelPlant;
+        g.SoleContact = in.SoleContact;
         const glm::vec3 v(in.VelocityWorld.x, 0.0f, in.VelocityWorld.z);
         g.VelocityDirWorld = glm::length(v) > 1e-3f ? glm::normalize(v) : glm::vec3(0.0f);
         Feet.Solve(*m_Skel, m_Pose, m_Globals, in.ModelToWorld, in.Ground, g, in.Dt);

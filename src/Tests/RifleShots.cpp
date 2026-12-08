@@ -585,7 +585,9 @@ void LocomotionShots::BuildRifle() {
             std::cout << "[RifleShots] framing f" << f << " old=" << m_Weapon->OldFraming << " vm_scale=" << m_Weapon->ViewModelScale()
                       << " aim=" << m_Weapon->AimWeight() << std::endl;
         Move(p, f >= 200 ? fwd : none, false, false, false, f >= 90 && f < 140);
-    }, {{30, "framing_old_hip"}, {70, "framing_today_hip"}, {76, "framing_hip_side"}, {130, "framing_old_ads"}, {134, "framing_ads_side"}, {190, "framing_old_down"}, {246, "framing_walk_side"}, {250, "framing_old_walk"}});
+    }, {{30, "framing_old_hip"}, {56, "fp_hip_feetR"}, {62, "fp_hip_feetL"}, {70, "framing_today_hip"}, {76, "framing_hip_side"},
+        {116, "fp_ads_feetR"}, {122, "fp_ads_feetL"}, {130, "framing_old_ads"}, {134, "framing_ads_side"}, {170, "fp_down_feetR"},
+        {176, "fp_down_feetL"}, {182, "framing_down_side"}, {190, "framing_old_down"}, {246, "framing_walk_side"}, {250, "framing_old_walk"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -671,8 +673,8 @@ void LocomotionShots::BuildRifle() {
                       << " facing " << WrapDegrees(p.FacingYaw - (m_Heading + 90.0f)) << " lag "
                       << glm::length(p.View.FollowLag()) << " distance " << p.View.Distance() << std::endl;
         Move(p, f >= 60 && f < 360 ? right : none, false, false, false, f >= 420 && f < 560);
-    }, {{50, "follow_idle"}, {90, "follow_run_start"}, {200, "follow_run_swing"}, {340, "follow_run_behind"},
-        {410, "follow_stopped"}, {500, "follow_aim"}});
+    }, {{30, "tp_idle_feetR"}, {36, "tp_idle_feetL"}, {50, "follow_idle"}, {90, "follow_run_start"}, {200, "follow_run_swing"},
+        {340, "follow_run_behind"}, {410, "follow_stopped"}, {500, "follow_aim"}, {530, "tp_aim_feetR"}, {536, "tp_aim_feetL"}});
 }
 
 void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
@@ -833,8 +835,11 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     const Anim::AnimCharacter* fc = body ? body->Character() : nullptr;
     const float pelvisMm = fc ? 1000.0f * fc->Feet.PelvisOffset() : 0.0f;
     const glm::vec2 plant = fc ? glm::vec2(fc->Feet.HeelPlant(0), fc->Feet.HeelPlant(1)) : glm::vec2(0.0f);
-    char hb[260];
-    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f", slip.x, slip.y, left.x,
-                  left.y, reach.x, reach.y, lean, leanBefore, heel.x, heel.y, heelClip.x, heelClip.y, pelvisMm, plant.x, plant.y);
+    // The soles over the floor (the mesh's own heel and toes, mm): what the eye sees, not a bone against bind.
+    const glm::vec4 sole = body ? body->SoleHeightsMm() : glm::vec4(0.0f);
+    char hb[320];
+    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f", slip.x,
+                  slip.y, left.x, left.y, reach.x, reach.y, lean, leanBefore, heel.x, heel.y, heelClip.x, heelClip.y, pelvisMm, plant.x,
+                  plant.y, sole.x, sole.y, sole.z, sole.w);
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
 }

@@ -143,6 +143,79 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
         m_AnkleRest[f] = Anim::Position(m_Scratch[(size_t)m_FootBone[f]]).y;
         m_BallRest[f] = Anim::Position(m_Scratch[(size_t)m_BallBone[f]]).y;
     }
+    // The feet's own vertices (mostly on foot_* / ball_*), with their four strongest influences, for the sole meter.
+    for (int mi = 0; mi < m_Body->MeshCount(); ++mi) {
+        const ModelMesh& mesh = m_Body->Mesh(mi);
+        const auto& pos = mesh.LocalPositions();
+        const auto& skin = mesh.Skin();
+        if (skin.size() != pos.size()) continue;
+        for (size_t v = 0; v < pos.size(); ++v) {
+            const SkinInfluence& in = skin[v];
+            int top = 0;
+            for (int k = 1; k < MAX_BONE_INFLUENCE; ++k)
+                if (in.Weights[k] > in.Weights[top]) top = k;
+            const int topNode = m_Body->BoneNode((int)in.Bones[top]);
+            const int f = (topNode == m_FootBone[0] || topNode == m_BallBone[0]) ? 0
+                          : (topNode == m_FootBone[1] || topNode == m_BallBone[1]) ? 1 : -1;
+            if (f < 0 || in.Weights[top] <= 0.0f) continue;
+            SoleVertex sv;
+            sv.P = pos[v];
+            int order[MAX_BONE_INFLUENCE];
+            for (int k = 0; k < MAX_BONE_INFLUENCE; ++k) order[k] = k;
+            std::sort(order, order + MAX_BONE_INFLUENCE, [&](int a, int b) { return in.Weights[a] > in.Weights[b]; });
+            float sum = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                const int i = order[k];
+                if (in.Weights[i] <= 0.0f) break;
+                sv.Node[k] = m_Body->BoneNode((int)in.Bones[i]);
+                sv.InvBind[k] = m_Body->InverseBindMatrix((int)in.Bones[i]);
+                sv.W[k] = in.Weights[i];
+                sum += in.Weights[i];
+            }
+            for (float& w : sv.W) w /= std::max(sum, 1e-6f);
+            m_Sole[f].push_back(sv);
+        }
+    }
+    m_BindSole = SoleHeights(m_Scratch, glm::mat4(1.0f), 0.0f, nullptr);
+    Log::Info("[PlayerBody] soles at bind (mm over the ground, heel / toes): left " + std::to_string(m_BindSole.x) + " / " +
+              std::to_string(m_BindSole.y) + ", right " + std::to_string(m_BindSole.z) + " / " + std::to_string(m_BindSole.w) +
+              " (" + std::to_string(m_Sole[0].size()) + " + " + std::to_string(m_Sole[1].size()) + " vertices)");
+    // The foot IK's soles: the bottom 2 cm of each foot at bind, rigid on the vertex's strongest joint, in the heel (the
+    // rear third along the foot) or the toes (the front third).
+    for (int f = 0; f < 2; ++f) {
+        const glm::vec3 ankle = Anim::Position(m_Scratch[(size_t)m_FootBone[f]]);
+        const glm::vec3 ball = Anim::Position(m_Scratch[(size_t)m_BallBone[f]]);
+        glm::vec3 fwd(ball.x - ankle.x, 0.0f, ball.z - ankle.z);
+        fwd = glm::length(fwd) > 1e-5f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, 1.0f);
+        float lo = 1e9f, hi = -1e9f, bottom = 1e9f;
+        for (const SoleVertex& sv : m_Sole[f]) {
+            const float t = glm::dot(sv.P - ankle, fwd);
+            lo = std::min(lo, t);
+            hi = std::max(hi, t);
+            bottom = std::min(bottom, sv.P.y);
+        }
+        const float third = (hi - lo) / 3.0f;
+        std::vector<Anim::IK::FootGrounding::SolePoint> pts;
+        for (const SoleVertex& sv : m_Sole[f]) {
+            const float t = glm::dot(sv.P - ankle, fwd);
+            if (sv.P.y > bottom + 0.02f || sv.Node[0] < 0 || (t > lo + third && t < hi - third)) continue;
+            Anim::IK::FootGrounding::SolePoint p;
+            p.Joint = sv.Node[0];
+            p.Local = glm::vec3(sv.InvBind[0] * glm::vec4(sv.P, 1.0f));
+            p.Heel = t <= lo + third;
+            pts.push_back(p);
+        }
+        // Every k-th, at most kMaxSolePoints a foot: the lowest of them is within a millimetre or two of the mesh's.
+        constexpr size_t kMaxSolePoints = 256;
+        if (pts.size() > kMaxSolePoints) {
+            const size_t k = (pts.size() + kMaxSolePoints - 1) / kMaxSolePoints;
+            size_t n = 0;
+            for (size_t i = 0; i < pts.size(); i += k) pts[n++] = pts[i];
+            pts.resize(n);
+        }
+        Log::Info(std::string("[PlayerBody] foot IK sole ") + (f ? "right" : "left") + ": " + std::to_string(pts.size()) + " points");
+        m_Character->Feet.SetSole(f, std::move(pts));
+    }
 
     const glm::vec3 zero(0.0f), one(1.0f);
     m_Entity = world.CreateModelEntity(m_Body, player.Feet, zero, one, "Quantum (player body)");
@@ -285,6 +358,58 @@ std::string PlayerBody::LeadClipName() const { return m_Character ? IdOf(m_Chara
 
 std::string PlayerBody::StateName() const { return m_Character ? m_Character->Graph.CurrentStateName(0) : std::string("-"); }
 
+glm::vec4 PlayerBody::SoleHeights(const std::vector<glm::mat4>& globals, const glm::mat4& toWorld, float floorY,
+                                  const Anim::IK::GroundQuery* ground) const {
+    glm::vec4 out(0.0f);
+    for (int f = 0; f < 2; ++f) {
+        if (m_Sole[f].empty()) continue;
+        const glm::vec3 ankle = glm::vec3(toWorld * glm::vec4(Anim::Position(globals[(size_t)m_FootBone[f]]), 1.0f));
+        const glm::vec3 ball = glm::vec3(toWorld * glm::vec4(Anim::Position(globals[(size_t)m_BallBone[f]]), 1.0f));
+        glm::vec3 fwd(ball.x - ankle.x, 0.0f, ball.z - ankle.z);
+        fwd = glm::length(fwd) > 1e-5f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, 1.0f);
+        std::vector<glm::vec3> w;
+        w.reserve(m_Sole[f].size());
+        float lo = 1e9f, hi = -1e9f;
+        for (const SoleVertex& sv : m_Sole[f]) {
+            glm::vec4 p(0.0f);
+            for (int k = 0; k < 4 && sv.Node[k] >= 0; ++k)
+                p += sv.W[k] * (globals[(size_t)sv.Node[k]] * (sv.InvBind[k] * glm::vec4(sv.P, 1.0f)));
+            const glm::vec3 pw = glm::vec3(toWorld * glm::vec4(glm::vec3(p), 1.0f));
+            const float t = glm::dot(pw - ankle, fwd);
+            lo = std::min(lo, t);
+            hi = std::max(hi, t);
+            w.push_back(pw);
+        }
+        const float third = (hi - lo) / 3.0f;
+        glm::vec3 heel(0.0f, 1e9f, 0.0f), toe(0.0f, 1e9f, 0.0f);
+        for (const glm::vec3& pw : w) {
+            const float t = glm::dot(pw - ankle, fwd);
+            if (t <= lo + third && pw.y < heel.y) heel = pw;
+            if (t >= hi - third && pw.y < toe.y) toe = pw;
+        }
+        auto floorAt = [&](const glm::vec3& at) {
+            Anim::IK::GroundHit hit;
+            return ground && ground->Probe(at.x, at.z, at.y + 0.5f, hit) ? hit.Height : floorY;
+        };
+        out[2 * f] = 1000.0f * (heel.y - floorAt(heel));
+        out[2 * f + 1] = 1000.0f * (toe.y - floorAt(toe));
+    }
+    return out;
+}
+
+glm::vec4 PlayerBody::SoleHeightsMm() const {
+    if (!m_Character) return glm::vec4(0.0f);
+    std::vector<glm::mat4> g;
+    Anim::LocalToModel(m_Skel, m_Character->Output(), g);
+    PlayerGround ground;
+    if (m_SoleGrid) {
+        ground.Terrain.Grid = m_SoleGrid.get();
+        ground.Terrain.TerrainToWorld = glm::translate(glm::mat4(1.0f), m_SoleGridOrigin);
+        ground.HaveTerrain = true;
+    }
+    return SoleHeights(g, m_ToWorld, m_ToWorld[3].y, &ground);
+}
+
 glm::vec2 PlayerBody::HeelLiftMm(bool asAnimated) const {
     if (!m_Character || m_FootBone[0] < 0 || m_BallBone[0] < 0 || m_FootBone[1] < 0 || m_BallBone[1] < 0) return glm::vec2(0.0f);
     std::vector<glm::mat4> g;
@@ -341,6 +466,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         ground.Terrain.TerrainToWorld = glm::translate(glm::mat4(1.0f), terrainOrigin);
         ground.HaveTerrain = true;
     }
+    m_SoleGrid = grid;
+    m_SoleGridOrigin = terrainOrigin;
     Anim::AnimFrameInput in;
     in.Dt = dt;
     in.Params = a;
@@ -438,6 +565,10 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         const float step = dt > 0.0f ? dt / std::max(HeelPlantFadeTime, 1e-3f) : 1.0f;
         m_HeelPlant += std::clamp((still ? 1.0f : 0.0f) - m_HeelPlant, -step, step);
         in.HeelPlant = m_HeelPlant * m_HeelPlant * (3.0f - 2.0f * m_HeelPlant);
+        // Moving: each foot's sole on the ground while its clip has it there (the clips sink the toes in a step).
+        const bool onGround = SoleContactMoving && a.Grounded && !crouched;
+        m_SoleContact += std::clamp((onGround ? 1.0f : 0.0f) - m_SoleContact, -step, step);
+        in.SoleContact = m_SoleContact * m_SoleContact * (3.0f - 2.0f * m_SoleContact);
     }
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).

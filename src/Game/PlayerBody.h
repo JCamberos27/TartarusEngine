@@ -85,6 +85,13 @@ public:
     // How far each heel (left, right) is up over its ball against their rest heights (mm; + on the toes): as drawn, or
     // as the clips had it (before the feet were grounded). Zero without a body.
     glm::vec2 HeelLiftMm(bool asAnimated) const;
+    // The soles against the floor, from the skinned mesh itself (each foot's vertices, as drawn): the lowest point of the
+    // rear third (the heel) and of the front third (the toes), mm over the ground under each (terrain or a physics ray
+    // down, as the foot IK probes it). x / y the left heel / toes, z / w the right's. A foot flat on the floor reads
+    // about the same at both ends; on tiptoe the heel is well up.
+    glm::vec4 SoleHeightsMm() const;
+    // ... the same at bind, standing on model y = 0: whether the mesh's own feet are flat (the reference).
+    glm::vec4 BindSoleHeightsMm() const { return m_BindSole; }
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
     const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
     bool AimStance() const { return m_AimStance; }
@@ -121,6 +128,7 @@ public:
     bool PlantHeelsStanding = true;
     float HeelPlantFadeTime = 0.3f;
     float HeelPlantMaxSpeed = 0.3f; // m/s
+    bool SoleContactMoving = true;  // the soles kept on the ground in each step too (not crouched)
     // The camera's way to the body's eyes: the smoothing's time constants (s; across, and up and down) and the farthest
     // the eyes may be from the capsule's pivot (m).
     float EyeFollowTime = 0.06f;
@@ -226,8 +234,9 @@ private:
         bool Valid = false;
     } m_ArmMap;
     glm::vec3 m_ChestAnchor{0.0f};
-    float m_Upright = 0.0f;
-    float m_HeelPlant = 0.0f; // the heel plant's weight now (0 moving .. 1 standing)   // FirstPersonUprightLean's weight now (0 third person .. 1 first)
+    float m_Upright = 0.0f; // FirstPersonUprightLean's weight now (0 third person .. 1 first)
+    float m_SoleContact = 0.0f; // SoleContactMoving's weight now
+    float m_HeelPlant = 0.0f; // the heel plant's weight now (0 moving .. 1 standing)
     float m_ReachLean = 0.0f; // the arms' reach's lean of the upper body, smoothed (degrees; the upright allows for it)
     Anim::TakenArms m_Taken;
     void MapArms(const Model& fp);
@@ -246,6 +255,19 @@ private:
     glm::vec3 m_LastAnkle[2]{}, m_LastBall[2]{};
     float m_LastAnkleSlide[2] = {0.0f, 0.0f}, m_LastBallSlide[2] = {0.0f, 0.0f};
     float m_AnkleRest[2] = {0.0f, 0.0f}, m_BallRest[2] = {0.0f, 0.0f};
+    struct SoleVertex {
+        glm::vec3 P{0.0f};
+        int Node[4] = {-1, -1, -1, -1};
+        glm::mat4 InvBind[4];
+        float W[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    };
+    std::vector<SoleVertex> m_Sole[2];
+    glm::vec4 m_BindSole{0.0f};
+    std::shared_ptr<const struct TerrainGrid> m_SoleGrid; // the ground the sole meter probes (last frame's terrain)
+    glm::vec3 m_SoleGridOrigin{0.0f};
+    // floorY: one flat floor (bind); ground: probe under each heel and toe instead (when given).
+    glm::vec4 SoleHeights(const std::vector<glm::mat4>& globals, const glm::mat4& toWorld, float floorY,
+                          const Anim::IK::GroundQuery* ground) const;
     bool m_OnBall[2] = {false, false}; // the drawn foot's weight is on its ball (the heel is up)
     bool m_WasContact[2] = {false, false};
     float m_GroundSlopeDeg = 0.0f;

@@ -815,6 +815,89 @@ void TestHeelPlant() {
     CHECK(Near(rise(g, L), rise(anim, L), 1e-3f) && step.HeelPlant(0) < 0.01f);
 }
 
+// Soles (FootGrounding::SetSole): the plant goes by the mesh's own heel and toes. Standing, the heel's lowest point comes
+// down to the toes' and the sole sits on the ground; in a step (SoleContact, the clip's contact) up to SoleStanceHeel of
+// the heel's lift comes off; and a sole sunk into the ground is raised out of it, contact or not.
+void TestSolePlant() {
+    const Skeleton s = Legs();
+    std::vector<glm::mat4> bindG, g;
+    LocalToModel(s, s.Bind, bindG);
+    auto withSoles = [&](IK::FootGrounding& feet) {
+        CHECK(feet.Setup(s));
+        for (int f = 0; f < 2; ++f) {
+            const IK::LegChain& leg = feet.Legs[f];
+            const glm::vec3 ankle = Position(bindG[(size_t)leg.Foot]), ball = Position(bindG[(size_t)leg.Ball]);
+            std::vector<IK::FootGrounding::SolePoint> pts;
+            for (float dx : {-0.03f, 0.03f}) { // on the ground at bind: the heel under and behind the ankle, the toes ahead of the ball
+                IK::FootGrounding::SolePoint heel, toe;
+                heel.Joint = leg.Foot;
+                heel.Local = glm::vec3(glm::inverse(bindG[(size_t)leg.Foot]) * glm::vec4(ankle.x + dx, 0.0f, ankle.z - 0.05f, 1.0f));
+                heel.Heel = true;
+                toe.Joint = leg.Ball;
+                toe.Local = glm::vec3(glm::inverse(bindG[(size_t)leg.Ball]) * glm::vec4(ball.x + dx, 0.0f, ball.z + 0.05f, 1.0f));
+                pts.push_back(heel);
+                pts.push_back(toe);
+            }
+            feet.SetSole(f, pts);
+        }
+    };
+    IK::FootGrounding probe;
+    withSoles(probe);
+    const IK::LegChain L = probe.Legs[0];
+    glm::vec3 heel, toe;
+    CHECK(probe.SoleLows(0, bindG, heel, toe) && Near(heel.y, 0.0f, 1e-5f) && Near(toe.y, 0.0f, 1e-5f));
+    IK::PlaneGround flat;
+    // The left heel up (the foot pitched 15 degrees about the ball, the ball kept at its height), the leg `down` lower.
+    auto run = [&](IK::FootGrounding& feet, float plant, float soleContact, bool contact, float down) {
+        Pose pose;
+        for (int f = 0; f < 60; ++f) {
+            pose = s.Bind;
+            pose[(size_t)L.Foot].R = glm::normalize(pose[(size_t)L.Foot].R * Rot(15.0f, glm::vec3(1, 0, 0)));
+            const float ballDrop = 0.05f * std::cos(glm::radians(15.0f)) + 0.12f * std::sin(glm::radians(15.0f)) - 0.05f;
+            pose[(size_t)L.Thigh].T.y += ballDrop - down;
+            LocalToModel(s, pose, g);
+            IK::FootGroundingInput in;
+            in.HeelPlant = plant;
+            in.SoleContact = soleContact;
+            in.Contact[0] = in.Contact[1] = contact;
+            feet.Solve(s, pose, g, glm::mat4(1.0f), &flat, in, 1.0f / 60.0f);
+        }
+    };
+    std::vector<glm::mat4> anim;
+    {
+        Pose pose = s.Bind;
+        pose[(size_t)L.Foot].R = glm::normalize(pose[(size_t)L.Foot].R * Rot(15.0f, glm::vec3(1, 0, 0)));
+        pose[(size_t)L.Thigh].T.y += 0.05f * std::cos(glm::radians(15.0f)) + 0.12f * std::sin(glm::radians(15.0f)) - 0.05f;
+        LocalToModel(s, pose, anim);
+    }
+    glm::vec3 animHeel, animToe;
+    probe.SoleLows(0, anim, animHeel, animToe);
+    const float animRise = animHeel.y - animToe.y;
+    CHECK(animRise > 0.03f); // the animation's heel well up over its toes
+    // Standing: flat, on the ground.
+    IK::FootGrounding stand;
+    withSoles(stand);
+    run(stand, 1.0f, 0.0f, false, 0.0f);
+    CHECK(stand.SoleLows(0, g, heel, toe));
+    CHECK(heel.y - toe.y < stand.Settings.HeelPlantTolerance + 2e-3f && heel.y - toe.y > -2e-3f);
+    CHECK(std::fabs(std::min(heel.y, toe.y)) < 2e-3f);
+    // In a step: SoleStanceHeel of it off, the rest left for the heel to roll up with.
+    IK::FootGrounding step;
+    withSoles(step);
+    run(step, 0.0f, 1.0f, true, 0.0f);
+    CHECK(step.SoleLows(0, g, heel, toe));
+    const float keep = animRise - step.Settings.HeelPlantTolerance - step.Settings.SoleStanceHeel;
+    CHECK(Near(heel.y - toe.y, keep + step.Settings.HeelPlantTolerance, 3e-3f));
+    // Sunk 1 cm more into the ground, no contact window: raised out; without SoleContact left where it is.
+    IK::FootGrounding guard, none;
+    withSoles(guard);
+    withSoles(none);
+    run(guard, 0.0f, 1.0f, false, 0.01f);
+    CHECK(guard.SoleLows(0, g, heel, toe) && std::min(heel.y, toe.y) > -1e-3f);
+    run(none, 0.0f, 0.0f, false, 0.01f);
+    CHECK(none.SoleLows(0, g, heel, toe) && std::min(heel.y, toe.y) < -0.015f); // the pitched toes 1.3 cm under too
+}
+
 void TestFootGrounding() {
     const Skeleton s = Legs();
     IK::FootGrounding feet;
@@ -1553,6 +1636,7 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: an onHand clip's gun follows its hand (weighted, by layer, then raised)", TestFollowGun);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
     tests.emplace_back("AnimRuntime: heel plant (a raised heel down about its ball, toes kept; off; a step left alone)", TestHeelPlant);
+    tests.emplace_back("AnimRuntime: sole plant (flat on the ground standing, part of the heel in a step, never sunk in)", TestSolePlant);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
     tests.emplace_back("AnimRuntime: Quantum helper rules resolve on the body", TestQuantumHelperRules);
     tests.emplace_back("AnimRuntime: 20 characters through the whole pipeline (benchmark)", TestPipelineBenchmark);
