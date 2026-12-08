@@ -105,14 +105,15 @@ public:
     // the camera (Rig: the reference), or both. Everything else (camera, gun, the body's pose) is the same in all three.
     enum class ArmsViewMode { Body, Rig, Both };
     ArmsViewMode ArmsView = ArmsViewMode::Body;
-    // First person: how far the body's aim may pitch the chest (degrees, + up); the head looks the rest of the way.
-    float FirstPersonChestPitchDown = -20.0f;
+    // First person: how far the body's aim may pitch the chest (degrees, + up); the neck and head look the rest of the way.
+    // Down only a little (was -20): looking down the spine bent 30-40 degrees forward, seen from outside a stoop.
+    float FirstPersonChestPitchDown = -8.0f;
     float FirstPersonChestPitchUp = 50.0f;
     // First person: the upper body stands up to at most this forward lean (degrees, the spine's base to the head; the
     // chest's pitch down with the view comes on top). The aimed stance first person plays (it strafes) leans 24-29
     // degrees, and the chest reaching for the rig's arms leaned it to 41: from outside (the scene view, the shadow) a
     // hunch. Eased in and out over UprightFadeTime (s) as the view goes in and out of the head. Negative: off.
-    float FirstPersonUprightLean = 10.0f;
+    float FirstPersonUprightLean = 5.0f;
     float UprightFadeTime = 0.25f;
     // Standing still (grounded, not crouched): the idles' raised heels (the aimed idle's back heel 4 cm up: on tiptoe)
     // planted flat by the foot IK, eased in and out over HeelPlantFadeTime (s) as the body stops and starts. A foot that
