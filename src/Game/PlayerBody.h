@@ -114,13 +114,15 @@ public:
     enum class ArmsViewMode { Body, Rig, Both };
     ArmsViewMode ArmsView = ArmsViewMode::Body;
     // First person: how far the body's aim may pitch the chest (degrees, + up); the neck and head look the rest of the way.
-    // Down only a little (was -20): looking down the spine bent 30-40 degrees forward, seen from outside a stoop.
-    float FirstPersonChestPitchDown = -8.0f;
-    float FirstPersonChestPitchUp = 50.0f;
-    // First person: the upper body stands up to at most this forward lean (degrees, the spine's base to the head; the
-    // chest's pitch down with the view comes on top). The aimed stance first person plays (it strafes) leans 24-29
-    // degrees, and the chest reaching for the rig's arms leaned it to 41: from outside (the scene view, the shadow) a
-    // hunch. Eased in and out over UprightFadeTime (s) as the view goes in and out of the head. Negative: off.
+    // The whole way (the aim poses' own range, as third person aimed): looking down the body bends down to look, the
+    // camera at its eyes. (-8 had the body stand still while the view turned: the camera seemed to curve on its own.)
+    float FirstPersonChestPitchDown = -89.0f;
+    float FirstPersonChestPitchUp = 89.0f;
+    // First person: the upper body stands up to at most this forward lean (degrees, the spine's base to the head) plus
+    // the view's pitch down (looking down it bends down with it), and never leans for the reach to the rig's arms. The
+    // aimed stance first person plays moving and in the sights leans 22-29 degrees: kept, the eye sat 15 cm lower
+    // walking or aiming than standing (the view dipped at every start). Eased in and out over UprightFadeTime (s) as the
+    // view goes in and out of the head. Negative: off.
     float FirstPersonUprightLean = 5.0f;
     // First person standing still (not aiming, not just fired): the relaxed rifle idle, not the aimed one (a crouched
     // combat stance). The chest still turns to the view; moving plays the aimed set as before.
@@ -137,7 +139,7 @@ public:
     // the eyes may be from the capsule's pivot (m).
     float EyeFollowTime = 0.06f;
     float EyeFollowTimeVertical = 0.15f;
-    float EyeMaxOffset = 0.6f;
+    float EyeMaxOffset = 1.5f; // a guard only: the camera rig sweeps a sphere from the pivot to the eyes (walls)
     // The rig's shoulders against the body's at hip, level, in the view's yaw frame (m; x right, y up, z forward): the
     // view model's own framing, kept (measured: the body's shoulders 10.5 cm left of, 5 cm under and 1.4 cm behind the
     // rig's). The anchor carries the rest, so the rig no longer swings its shoulders about the eye. FollowTime: s.

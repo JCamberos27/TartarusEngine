@@ -590,6 +590,45 @@ void LocomotionShots::BuildRifle() {
     }, {{30, "framing_old_hip"}, {56, "fp_hip_feetR"}, {62, "fp_hip_feetL"}, {70, "framing_today_hip"}, {76, "framing_hip_side"},
         {116, "fp_ads_feetR"}, {122, "fp_ads_feetL"}, {130, "framing_old_ads"}, {134, "framing_ads_side"}, {170, "fp_down_feetR"},
         {176, "fp_down_feetL"}, {182, "framing_down_side"}, {190, "framing_old_down"}, {246, "framing_walk_side"}, {250, "framing_old_walk"}});
+    // Looking down, first person against third person aimed at the same pitch (the body the same clips): each view's
+    // stills (first person, profile), and the geometry printed: the eye and pelvis ahead of the toes, the lean.
+    seg("look down", 300, [=](Player& p, PlayerBody* b, int f) {
+        static const float kPitch[3] = {0.0f, -45.0f, -89.0f};
+        const int v = f / 50, k = f % 50;
+        const bool tp = v >= 3;
+        if (k == 0) {
+            p.View.SetThirdPerson(tp);
+            if (tp) {
+                p.View.SetShoulder(1.0f);
+                Boom(p, 2.6f, -10.0f);
+            }
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.View.Snap();
+        }
+        p.Cam.Pitch = kPitch[v % 3];
+        if (b && k == 44) {
+            const Anim::AnimCharacter* ch = b->Character();
+            auto at = [&](const char* bone) {
+                const int i = b->BoneIndex(bone);
+                return i >= 0 && ch ? glm::vec3(b->ModelToWorld() * ch->Globals()[(size_t)i][3]) : glm::vec3(0.0f);
+            };
+            const glm::vec3 fwd = glm::normalize(glm::vec3(b->ModelToWorld()[2]));
+            const glm::vec3 toes = 0.5f * (at("ball_l") + at("ball_r")), eye = p.EyeCamera().Position, pelvis = at("pelvis"),
+                            head = at("head"), neck = at("neck_01");
+            auto pitchOf = [&](const glm::vec3& from, const glm::vec3& to) {
+                const glm::vec3 d = to - from;
+                return glm::degrees(std::atan2(glm::dot(d, fwd), d.y));
+            };
+            std::printf("[RifleShots] look down %s view %.0f: eye ahead of toes %.0f mm, %.0f mm up, from pivot %.0f mm; pelvis "
+                        "ahead %.0f mm; lean pelvis-neck %.1f, neck-head %.1f deg\n",
+                        tp ? "TP aimed" : "FP", p.Cam.Pitch, 1000.0f * glm::dot(eye - toes, fwd), 1000.0f * (eye.y - toes.y),
+                        1000.0f * glm::length(p.HeadEyeOffset), 1000.0f * glm::dot(pelvis - toes, fwd), pitchOf(pelvis, neck),
+                        pitchOf(neck, head));
+        }
+        Move(p, none, false, false, false, tp);
+    }, {{40, "look_fp_p0_fp"}, {42, "look_fp_p0_side"}, {90, "look_fp_p45_fp"}, {92, "look_fp_p45_side"},
+        {140, "look_fp_p89_fp"}, {142, "look_fp_p89_side"}, {192, "look_tp_p0_side"}, {242, "look_tp_p45_side"},
+        {292, "look_tp_p89_side"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
