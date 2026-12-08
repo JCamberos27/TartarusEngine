@@ -29,6 +29,22 @@ glm::vec3 PlayerCameraRig::PathOffset(float t, float side, float aim) const {
     return glm::vec3(side * shoulder * lateral, height * lateral, boom * BackEase(t));
 }
 
+float PlayerCameraRig::AutoFollowYaw(const PlayerCameraSettings& s, float viewYaw, float moveYaw, float speed, float sinceLook,
+                                     float dt) {
+    if (!s.AutoFollow || !(dt > 0.0f) || speed < s.AutoFollowMinSpeed || sinceLook < s.AutoFollowDelay) return viewYaw;
+    float gap = std::fmod(moveYaw - viewYaw + 540.0f, 360.0f) - 180.0f; // -180 .. 180
+    if (std::abs(gap) >= s.AutoFollowMaxAngle) return viewYaw;
+    const float pace = std::clamp(speed / std::max(s.AutoFollowFullSpeed, 1e-3f), 0.0f, 1.0f);
+    // Eased in over the half second after the delay, so the swing never starts with a jerk; faded out toward the side.
+    const float ramp = Smooth01((sinceLook - s.AutoFollowDelay) / 0.5f);
+    const float fade = 1.0f - Smooth01((std::abs(gap) - s.AutoFollowFadeAngle) /
+                                       std::max(s.AutoFollowMaxAngle - s.AutoFollowFadeAngle, 1e-3f));
+    const float k = pace * ramp * fade;
+    const float step = gap * (1.0f - std::exp(-std::max(s.AutoFollowRate, 0.0f) * k * dt));
+    const float most = std::max(s.AutoFollowMaxTurnRate, 0.0f) * k * dt;
+    return viewYaw + std::clamp(step, -most, most);
+}
+
 void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     const PlayerCameraSettings& s = Config;
     const float dt = std::max(0.0f, in.Dt);
@@ -47,6 +63,24 @@ void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     m_Side = -1.0f + 2.0f * Smooth01((m_SideLinear + 1.0f) * 0.5f);
     m_Aim = Smooth01(m_AimLinear);
 
+    // The trailing pivot's lag behind the pivot: the pivot's move added, then eased out (across quickly, up and down
+    // softer), at most FollowMaxLag. A snap, a teleport (2 m in a frame) or first person starts it over; paused, it holds.
+    {
+        const glm::vec3 moved = in.Pivot - m_LastPivot;
+        if (snap || !m_HaveLastPivot || glm::length(moved) > 2.0f || m_T <= 0.0f) {
+            m_Lag = glm::vec3(0.0f);
+        } else if (dt > 0.0f) {
+            m_Lag -= moved;
+            const float across = s.FollowTime > 0.0f ? std::exp(-dt / s.FollowTime) : 0.0f;
+            const float upDown = s.FollowTimeVertical > 0.0f ? std::exp(-dt / s.FollowTimeVertical) : 0.0f;
+            m_Lag = glm::vec3(m_Lag.x * across, m_Lag.y * upDown, m_Lag.z * across);
+        }
+        if (const float len = glm::length(m_Lag); len > std::max(s.FollowMaxLag, 0.0f) && len > 0.0f)
+            m_Lag *= std::max(s.FollowMaxLag, 0.0f) / len;
+        m_LastPivot = in.Pivot;
+        m_HaveLastPivot = true;
+    }
+
     // First person at the body's eyes, as far as the way there is clear; the offset fades out as the boom goes back.
     glm::vec3 pivot = in.Pivot;
     const float headLen = glm::length(in.HeadEye) * (1.0f - Smooth01(m_T));
@@ -61,6 +95,15 @@ void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
         m_Distance = 0.0f;
         m_SideReach = m_BackReach = 1.0f;
         return;
+    }
+    // The trailing pivot, faded in with the dolly and out with the aim, only as far as the way back to it is clear.
+    {
+        const glm::vec3 lag = m_Lag * (Smooth01(m_T) * (1.0f - m_Aim));
+        const float lagLen = glm::length(lag);
+        if (lagLen > 1e-4f) {
+            const float clear = in.Probe ? in.Probe->Clearance(pivot, lag / lagLen, std::max(0.0f, s.ProbeRadius), lagLen) : lagLen;
+            pivot += lag / lagLen * std::clamp(clear, 0.0f, lagLen);
+        }
     }
 
     const float yaw = glm::radians(in.Yaw), pitch = glm::radians(std::clamp(in.Pitch, -89.0f, 89.0f));

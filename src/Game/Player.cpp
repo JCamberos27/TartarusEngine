@@ -61,6 +61,7 @@ void Player::Update(float dt, bool readInput) {
         LookDelta += glm::vec2(Cam.Pitch - before, ScriptLook.y);
         ScriptLook = glm::vec2(0.0f);
     }
+    SinceLook = (std::abs(LookDelta.x) > 1e-3f || std::abs(LookDelta.y) > 1e-3f) ? 0.0f : SinceLook + dt;
     if (ViewKick != glm::vec2(0.0f)) {
         Cam.Pitch = std::clamp(Cam.Pitch + ViewKick.x, -89.0f, 89.0f);
         Cam.Yaw += ViewKick.y;
@@ -192,6 +193,13 @@ void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, boo
     }
     FacingError = (aimKey || HoldAim || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
     BodyMotion = ClipMotion{}; // one frame's
+
+    // Third person, not aiming: running with the mouse left alone, the view swings round behind the move (auto-follow).
+    if (View.WantsThirdPerson() && !View.ShowFirstPersonRig() && !aimKey && !HoldAim) {
+        const glm::vec2 v(Velocity.x, Velocity.z);
+        if (glm::length(v) > 1e-3f)
+            Cam.Yaw = PlayerCameraRig::AutoFollowYaw(View.Config, Cam.Yaw, glm::degrees(std::atan2(v.y, v.x)), glm::length(v), SinceLook, dt);
+    }
 
     // The camera: the rig on the pivot.
     PhysicsCameraProbe probe;

@@ -204,6 +204,23 @@ void RegisterGameplayComponents() {
         { "Crossover Distance", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.CrossoverDistance), 0.005f,
           "Closer to the eye than this (metres), the frame is first person: the first-person rig draws and the body's\n"
           "head is hidden. From here out the third-person upper body draws. One threshold both ways.", 0.0f, 1.0f },
+        { "Follow Time", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.FollowTime), 0.005f,
+          "Third person: the camera trails the character, easing back in with this time constant (seconds). 0 = no lag.\n"
+          "Aiming takes the lag out.", 0.0f, 1.0f },
+        { "Follow Time Vertical", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.FollowTimeVertical), 0.005f,
+          "... up and down (steps, jumps, crouching).", 0.0f, 1.0f },
+        { "Follow Max Lag", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.FollowMaxLag), 0.01f,
+          "... and the most it falls behind, metres.", 0.0f, 2.0f },
+        { "Auto Follow", T::Bool, TARTARUS_REFLECT_FIELD(C, Camera.AutoFollow), 0.0f,
+          "Third person, not aiming: running with the mouse left alone, the camera swings round behind the character." },
+        { "Auto Follow Delay", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AutoFollowDelay), 0.05f,
+          "Seconds after the mouse last moved before the camera starts to swing.", 0.0f, 10.0f },
+        { "Auto Follow Rate", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AutoFollowRate), 0.05f,
+          "How fast it swings at a run (1/s: the share of the gap closed each second; slower when walking).", 0.0f, 10.0f },
+        { "Auto Follow Max Turn Rate", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AutoFollowMaxTurnRate), 1.0f,
+          "... but never faster than this, degrees a second at a run.", 0.0f, 360.0f },
+        { "Auto Follow Fade Angle", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AutoFollowFadeAngle), 1.0f,
+          "Running more than this many degrees off the view, the swing fades out (gone at 120: a sideways run only curves).", 0.0f, 180.0f },
     };
     m.Fields.insert(m.Fields.end(), thirdPerson.begin(), thirdPerson.end());
     m.Fields[thirdPersonFrom].Group = "Facing";

@@ -645,6 +645,34 @@ void LocomotionShots::BuildRifle() {
     }, {{60, "extra_mag_check_start"}, {150, "extra_mag_check_mid"}, {250, "extra_mag_check_late"}, {335, "extra_melee_wind"},
         {345, "extra_melee_hit"}, {450, "extra_regrip"}, {650, "extra_tp_no_check"},
         {345 + 500, "extra_tp_melee"}, {450 + 500, "extra_tp_regrip"}});
+    // The third-person follow camera as Play has it (the defaults: 2.5 m back, the lag, auto-follow): standing, then
+    // running to the camera's right with the mouse left alone (after 1 s the view swings round behind the run), stopping,
+    // and aiming (the pull-in over the shoulder).
+    seg("follow camera", 600, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            const PlayerCameraSettings d;
+            PlayerCameraSettings& c = p.View.Config;
+            c.BoomLength = d.BoomLength;
+            c.ShoulderOffset = d.ShoulderOffset;
+            c.ShoulderHeight = d.ShoulderHeight;
+            c.AimBoomLength = d.AimBoomLength;
+            c.AimShoulderOffset = d.AimShoulderOffset;
+            c.AimShoulderHeight = d.AimShoulderHeight;
+            p.View.SetThirdPerson(true);
+            p.View.SetShoulder(1.0f);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = -5.0f;
+            p.View.Snap();
+            full();
+        }
+        if (f % 60 == 0)
+            std::cout << "[RifleShots] follow camera f" << f << ": view yaw " << WrapDegrees(p.Cam.Yaw - (m_Heading + 90.0f))
+                      << " facing " << WrapDegrees(p.FacingYaw - (m_Heading + 90.0f)) << " lag "
+                      << glm::length(p.View.FollowLag()) << " distance " << p.View.Distance() << std::endl;
+        Move(p, f >= 60 && f < 360 ? right : none, false, false, false, f >= 420 && f < 560);
+    }, {{50, "follow_idle"}, {90, "follow_run_start"}, {200, "follow_run_swing"}, {340, "follow_run_behind"},
+        {410, "follow_stopped"}, {500, "follow_aim"}});
 }
 
 void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {

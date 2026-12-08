@@ -35,6 +35,7 @@ public:
     float AimFacingTurnTime = 0.0f;     // 0: a constant-rate turn that lands exactly on the camera's yaw and stays locked
     float AimFacingTurnRate = 1080.0f;
     bool Aiming = false; // out, per Update: Aim held this frame
+    float SinceLook = 0.0f; // out: seconds since the view was last turned by the mouse (or a script); auto-follow waits on it
     glm::vec3 Velocity{0.0f};
 
     // Capsule dims: radius = Size.x/2, total height = Size.y (cylinder part = Size.y - Size.x).

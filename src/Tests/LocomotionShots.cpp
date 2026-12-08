@@ -317,6 +317,14 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
     Segment& s = m_Segs[(size_t)m_Seg];
     if (m_Frame == 0) std::cout << "[LocoShots] segment " << s.Name << " at video frame " << m_VideoFrames << std::endl;
     m_World = &world;
+    // The camera's lag and auto-follow only in the segment that films them: everywhere else the camera holds where the
+    // segment puts it (the runs go straight across the view, the meters compare run to run).
+    {
+        const bool follow = s.Name == "follow camera";
+        const PlayerCameraSettings d;
+        p.View.Config.AutoFollow = follow && d.AutoFollow;
+        p.View.Config.FollowMaxLag = follow ? d.FollowMaxLag : 0.0f;
+    }
     s.Drive(p, body, m_Frame);
     PlaceFill(world, p);
     // The close-ups: the three frames after a still, looking at the gun's root from its right, its left and in front.

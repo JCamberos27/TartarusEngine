@@ -110,6 +110,7 @@ void Run(Player& p, float seconds) {
 void TestFacingRelaxed() {
     if (PhysicsWorld::IsActive()) PhysicsWorld::Destroy();
     Player p = FloatingPlayer(true);
+    p.View.Config.AutoFollow = false; // the body's turn alone (auto-follow has its own test)
     p.Update(kDt, false); // settles the rig over the shoulder
     CHECK(p.ShowThirdPersonUpperBody());
     p.ScriptMove = glm::vec2(1.0f, 0.0f); // walk right (camera-relative): heading yaw 90
@@ -298,7 +299,7 @@ void TestShoulderSwapAndAim() {
     const glm::vec3 pivot(0.0f, 1.6f, 0.0f);
     const ViewFrame vf(0.0f, 0.0f);
     rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt));
-    CHECK(vf.Local(rig.Position() - pivot).x > 0.4f); // right shoulder
+    CHECK(Near(vf.Local(rig.Position() - pivot).x, rig.Config.ShoulderOffset, 1e-4f)); // right shoulder
     rig.SwapShoulder();
     int frames = 0;
     while (rig.Side() > -1.0f && frames < 600) { rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt)); ++frames; }
@@ -397,7 +398,7 @@ void TestBoomCollision() {
     // A wall right at the right shoulder (yaw 0: right is +Z): the sideways leg is cut short at once, the camera
     // still goes back over what's left of the shoulder.
     FakeWorld side;
-    side.Planes.push_back({glm::vec3(0.0f, 0.0f, 0.3f), glm::vec3(0.0f, 0.0f, -1.0f)});
+    side.Planes.push_back({glm::vec3(0.0f, 0.0f, r + 0.3f * rig.Config.ShoulderOffset), glm::vec3(0.0f, 0.0f, -1.0f)});
     rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt, &side));
     CHECK(side.Clear(rig.Position(), r));
     CHECK(rig.SideReach() < 0.5f && rig.BackReach() > 0.99f && rig.ShowThirdPersonUpperBody());
@@ -452,6 +453,91 @@ struct BoxWorld {
     }
     ~BoxWorld() { PhysicsWorld::Destroy(); }
 };
+
+// --- Following ---------------------------------------------------------------------------------------------------
+
+// Auto-follow: nothing until the mouse has rested AutoFollowDelay, nothing while slow or walking at the camera; then the
+// view swings toward the walk, eased in, never past it, the short way round, faster the faster the walk.
+void TestAutoFollow() {
+    PlayerCameraSettings s;
+    using R = PlayerCameraRig;
+    CHECK(R::AutoFollowYaw(s, 0.0f, 90.0f, 3.5f, s.AutoFollowDelay - 0.01f, kDt) == 0.0f); // the mouse moved lately
+    CHECK(R::AutoFollowYaw(s, 0.0f, 90.0f, s.AutoFollowMinSpeed * 0.5f, 5.0f, kDt) == 0.0f); // standing about
+    CHECK(R::AutoFollowYaw(s, 0.0f, 180.0f, 3.5f, 5.0f, kDt) == 0.0f);                    // walking at the camera
+    CHECK(R::AutoFollowYaw(s, 0.0f, 90.0f, 3.5f, 5.0f, 0.0f) == 0.0f);                    // paused
+    PlayerCameraSettings off = s;
+    off.AutoFollow = false;
+    CHECK(R::AutoFollowYaw(off, 0.0f, 90.0f, 3.5f, 5.0f, kDt) == 0.0f);
+    // The swing, from the moment the delay runs out: starts gently, never overshoots or turns faster than its cap,
+    // nearly there in 5 s.
+    float yaw = 0.0f, since = s.AutoFollowDelay, firstStep = -1.0f, fastest = 0.0f;
+    bool monotonic = true;
+    for (int i = 0; i < 300; ++i) {
+        const float next = R::AutoFollowYaw(s, yaw, 90.0f, s.AutoFollowFullSpeed, since, kDt);
+        if (next < yaw - 1e-5f || next > 90.0f + 1e-4f) monotonic = false;
+        fastest = std::max(fastest, (next - yaw) / kDt);
+        if (firstStep < 0.0f) firstStep = next - yaw;
+        yaw = next;
+        since += kDt;
+    }
+    CHECK(monotonic);
+    CHECK(firstStep < 0.01f);
+    CHECK(yaw > 85.0f && yaw <= 90.0f);
+    CHECK(fastest <= s.AutoFollowMaxTurnRate + 1e-2f);
+    // Held sideways (the move stays 90 degrees off however the view turns): a slow bend, under half the cap.
+    const float sideways = R::AutoFollowYaw(s, 0.0f, 90.0f, s.AutoFollowFullSpeed, 3.0f, kDt);
+    CHECK(sideways > 0.0f && sideways / kDt < 0.5f * s.AutoFollowMaxTurnRate + 1e-3f);
+    // A walk is slower to swing than a run.
+    float walk = 0.0f, run = 0.0f;
+    for (int i = 0; i < 60; ++i) {
+        walk = R::AutoFollowYaw(s, walk, 90.0f, s.AutoFollowFullSpeed * 0.4f, 3.0f, kDt);
+        run = R::AutoFollowYaw(s, run, 90.0f, s.AutoFollowFullSpeed, 3.0f, kDt);
+    }
+    CHECK(walk > 0.0f && walk < run);
+    // Across +-180: the short way (170 -> -170 is +20, not -340).
+    const float wrapped = R::AutoFollowYaw(s, 170.0f, -170.0f, 3.5f, 3.0f, kDt);
+    CHECK(wrapped > 170.0f && wrapped < 190.0f);
+}
+
+// The trailing pivot: running, the camera falls a little behind (at most FollowMaxLag) and catches up once the body
+// stops; a teleport and first person reset it; aiming holds the camera exactly on its offset.
+void TestFollowLag() {
+    PlayerCameraRig rig;
+    rig.SetThirdPerson(true);
+    rig.Snap();
+    glm::vec3 pivot(0.0f, 1.6f, 0.0f);
+    const ViewFrame vf(0.0f, 0.0f);
+    rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt));
+    const glm::vec3 rest = vf.Local(rig.Position() - pivot);
+    CHECK(glm::length(rig.FollowLag()) == 0.0f);
+    bool capped = true;
+    for (int i = 0; i < 60; ++i) { // running forward (+X) at 5 m/s for a second
+        pivot.x += 5.0f * kDt;
+        rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt));
+        if (glm::length(rig.FollowLag()) > rig.Config.FollowMaxLag + 1e-4f) capped = false;
+    }
+    CHECK(capped);
+    CHECK(rig.FollowLag().x < -0.1f);                                      // behind the run
+    CHECK(vf.Local(rig.Position() - pivot).z > rest.z + 0.1f);            // so the camera is that much further back
+    for (int i = 0; i < 60; ++i) rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt)); // stopped
+    CHECK(glm::length(rig.FollowLag()) < 0.01f);
+    CHECK(Near(vf.Local(rig.Position() - pivot), rest, 0.01f));
+    // A teleport starts it over.
+    for (int i = 0; i < 10; ++i) { pivot.x += 5.0f * kDt; rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt)); }
+    pivot.x += 30.0f;
+    rig.Update(Frame(pivot, 0.0f, 0.0f, false, kDt));
+    CHECK(glm::length(rig.FollowLag()) == 0.0f);
+    // Aimed: on the aim offset exactly while running.
+    for (int i = 0; i < 60; ++i) { pivot.x += 5.0f * kDt; rig.Update(Frame(pivot, 0.0f, 0.0f, true, kDt)); }
+    CHECK(Near(vf.Local(rig.Position() - pivot),
+               glm::vec3(rig.Config.AimShoulderOffset, rig.Config.AimShoulderHeight, rig.Config.AimBoomLength), 1e-4f));
+    // First person: on the pivot, no lag.
+    PlayerCameraRig fp;
+    fp.Snap();
+    glm::vec3 q(0.0f, 1.6f, 0.0f);
+    for (int i = 0; i < 30; ++i) { q.x += 5.0f * kDt; fp.Update(Frame(q, 0.0f, 0.0f, false, kDt)); }
+    CHECK(fp.Position() == q && glm::length(fp.FollowLag()) == 0.0f);
+}
 
 // PhysicsWorld::SphereCast, and the player over the shoulder with a real wall behind it: the boom pulls in clear of the
 // wall; a jump reports Jumped then Landed.
@@ -516,5 +602,7 @@ void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PlayerCameraShoulderSwapAndAim", TestShoulderSwapAndAim});
     tests.push_back({"PlayerCameraCrossoverOneThreshold", TestCrossoverOneThreshold});
     tests.push_back({"PlayerCameraBoomCollision", TestBoomCollision});
+    tests.push_back({"PlayerCameraAutoFollow", TestAutoFollow});
+    tests.push_back({"PlayerCameraFollowLag", TestFollowLag});
     tests.push_back({"PlayerCameraPhysX", TestPlayerCameraPhysX});
 }
