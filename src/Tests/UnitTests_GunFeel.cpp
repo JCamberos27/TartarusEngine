@@ -32,6 +32,17 @@ RecoilAnimData Fixture() {
     d.AimRot={0.5f,0.25f,0.75f}; d.AimLoc={0.25f,0.5f,0.75f};
     return d;
 }
+// The shipped guns' files: a packaged build's project has none, so the tests that load them skip there.
+bool GunsAbsent() {
+    for (const char* f : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
+                          "weapons/makarov.weapon.json"})
+        if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(f)))) {
+            UnitTestSupport::Skip(std::string(f) + " is not in this project (packaged build)");
+            return true;
+        }
+    return false;
+}
+
 void TestRecoilAnimationPort() {
     auto d=Fixture(); std::mt19937 rng(7);
     RecoilAnimation state;
@@ -106,6 +117,7 @@ void TestUnityControllerRecoil() {
 }
 // The shipped guns name their recoil files (feel.recoil); each parses and the weapon loads it.
 void TestShippedWeaponsLoadTheirRecoil() {
+    if (GunsAbsent()) return;
     for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
                              "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
@@ -123,6 +135,7 @@ void TestShippedWeaponsLoadTheirRecoil() {
 // The camera shake: a shot's curves scaled per axis (less aimed, less in third person), summed while live, gone after
 // its duration; on the camera for a frame and taken off exactly; the shipped files load.
 void TestCameraShake() {
+    if (GunsAbsent()) return;
     CameraShakeAsset a;
     a.Duration = 0.2f;
     a.AdsScale = 0.5f;
@@ -173,6 +186,7 @@ void TestCameraShake() {
 // gone after its life, the smoke stays where it was made and rises; the light peaks at intensity x the player's share and
 // fades with the square of the time left.
 void TestMuzzleFx() {
+    if (GunsAbsent()) return;
     for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
                              "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
@@ -261,6 +275,7 @@ void TestMuzzleFx() {
 // Pellets: every direction inside its cone, spread over it (not bunched on the axis or the rim); no spread is dead on.
 // The shipped 870 carries its old numbers (8 pellets, 3.5 / 2.2 degrees, 14 N*s capped at 9 m/s); damage falls off.
 void TestPelletsAndDamage() {
+    if (GunsAbsent()) return;
     const glm::vec3 axis = glm::normalize(glm::vec3(0.3f, -0.2f, -1.0f));
     CHECK(PelletDirection(axis, 0.0f, 0.7f, 0.2f) == axis);
     std::mt19937 rng(7);
@@ -301,6 +316,7 @@ void TestPelletsAndDamage() {
 // old view-model FOV (50 degrees vertical, x1.1 aimed); its stretch against the 90-degree-horizontal camera at 16:9
 // (58.7 degrees vertical) is 1.206, the sights' 1.1 zoom on it as they come up; off (F10) it is 1.
 void TestOldFraming() {
+    if (GunsAbsent()) return;
     FirstPersonWeapon ak, shotgun;
     std::string why;
     CHECK(ak.Load("weapons/aks74u.weapon.json", why) && shotgun.Load("weapons/remington870.weapon.json", why));
@@ -408,6 +424,7 @@ void TestShotImpacts() {
 // round trip, a bad one is refused; the lifetime rules: a case far behind and out of sight goes, one in view stays
 // however far; past the soft cap the oldest unseen go first, past the hard cap the oldest even in view; the view test.
 void TestShellCasings() {
+    if (GunsAbsent()) return;
     for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
                              "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
@@ -464,6 +481,7 @@ void TestShellCasings() {
 // a quarter breath); a turn moves the gun and it settles back once the turn stops; the sights up make all of it smaller;
 // sprinting winds the breath and it recovers; a bad file is refused.
 void TestSwayAndBreath() {
+    if (GunsAbsent()) return;
     for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
                              "weapons/makarov.weapon.json"}) {
         FirstPersonWeapon gun;
@@ -509,6 +527,7 @@ void TestSwayAndBreath() {
 // width by exactly that and slows the mouse by as much; the spring is ~98% there at its time, never overshoots, and a
 // release mid-way turns round smoothly.
 void TestAimZoom() {
+    if (GunsAbsent()) return;
     FirstPersonWeapon ak, pump;
     std::string why;
     CHECK(ak.Load("weapons/aks74u.weapon.json", why) && pump.Load("weapons/remington870.weapon.json", why));
@@ -540,6 +559,7 @@ void TestAimZoom() {
 // the press with the clip started at its hammer fall (the trigger pull skipped), six rounds and no chamber, and the
 // cylinder dump: the eject block's six chambers, the live rounds' own model, kept through a round trip.
 void TestRevolver38() {
+    if (GunsAbsent()) return;
     FirstPersonWeapon gun;
     std::string why;
     CHECK(gun.Load("weapons/revolver38.weapon.json", why));
@@ -608,6 +628,7 @@ void TestRevolver38() {
 // the shot on the press with its clip started at the hammer fall, the last round's own weapon clip (the slide locked
 // back), which only the fire may have; empty, the reload is the empty one and its chamber event racks a round.
 void TestWhoseKick() {
+    if (GunsAbsent()) return;
     const char* guns[4] = {"aks74u", "remington870", "revolver38", "makarov"};
     for (const char* name : guns) {
         FirstPersonWeapon gun;
@@ -664,6 +685,7 @@ void TestWhoseKick() {
 }
 
 void TestMakarov() {
+    if (GunsAbsent()) return;
     FirstPersonWeapon gun;
     std::string why;
     CHECK(gun.Load("weapons/makarov.weapon.json", why));
