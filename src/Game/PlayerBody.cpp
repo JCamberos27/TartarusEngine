@@ -432,6 +432,13 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         in.UprightMaxLeanDegrees = std::max(FirstPersonUprightLean, 0.0f) + std::max(-in.Params.AimPitch, 0.0f);
         in.UprightReachLeanDegrees = in.Arms ? m_ReachLean : 0.0f;
     }
+    // Standing still: the heels down (the idles stand on their toes).
+    {
+        const bool still = PlantHeelsStanding && a.Grounded && !crouched && in.Params.Speed < HeelPlantMaxSpeed;
+        const float step = dt > 0.0f ? dt / std::max(HeelPlantFadeTime, 1e-3f) : 1.0f;
+        m_HeelPlant += std::clamp((still ? 1.0f : 0.0f) - m_HeelPlant, -step, step);
+        in.HeelPlant = m_HeelPlant * m_HeelPlant * (3.0f - 2.0f * m_HeelPlant);
+    }
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
     if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();

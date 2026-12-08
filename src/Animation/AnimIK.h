@@ -124,6 +124,12 @@ struct FootGroundingSettings {
     float MaxLockDistance = 0.35f; // m a locked foot may fall behind the animated one before it lets go
     float ProbeUp = 0.6f;          // m above the animated foot the ground probe starts
     float SubStep = 1.0f / 60.0f;  // s, the fixed step the smoothing and lock release run at
+    // Heel plant (FootGroundingInput::HeelPlant): a heel the animation holds up over its ball is brought down to within
+    // HeelPlantTolerance of flat (as at bind), the foot turned about the ball, the toes kept as they were. Only a foot
+    // whose ball is within HeelPlantBallHeight of the ground (one standing on it, not one stepping).
+    float HeelPlantTolerance = 0.004f;  // m
+    float HeelPlantBallHeight = 0.03f;  // m over the ball's rest height
+    float HeelPlantHalflife = 0.06f;    // s, each foot's plant eased in and out
 };
 
 struct FootGroundingInput {
@@ -134,6 +140,8 @@ struct FootGroundingInput {
     // plays within +-10% of the motion's speed (play-rate matching); the rest is made up here.
     float StrideScale = 1.0f;
     glm::vec3 VelocityDirWorld{0.0f}; // horizontal; zero = no stride warp
+    // 0..1: standing still, raised heels are planted (see FootGroundingSettings::HeelPlant*). The caller eases it.
+    float HeelPlant = 0.0f;
 };
 
 // Per character: grounding state (pelvis offset, the feet's smoothed ground heights, foot locks).
@@ -155,6 +163,7 @@ public:
     float PelvisOffset() const { return m_PelvisOffset; } // world m (<= 0)
     glm::vec3 FootTarget(int foot) const { return m_Foot[foot].Target; } // world, last solve
     bool Locked(int foot) const { return m_Foot[foot].Locked; }
+    float HeelPlant(int foot) const { return m_Foot[foot].Plant; } // each foot's plant weight, last solve
 
 private:
     struct FootState {
@@ -168,6 +177,7 @@ private:
         float GroundY = 0.0f;          // smoothed ground height under the foot
         glm::vec3 Normal{0.0f, 1.0f, 0.0f};
         glm::vec3 Target{0.0f};
+        float Plant = 0.0f;            // the heel plant, eased
     };
     FootState m_Foot[2];
     float m_RestHeight[2] = {0.0f, 0.0f}; // each ankle's height over the ground at bind (model space)

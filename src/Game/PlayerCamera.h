@@ -8,7 +8,8 @@
 // pivot to the eyes is swept like the boom, so leaning into a wall never puts the camera in it.
 //
 // Third person is a follow camera (open-world style): the shoulder point a little to the side of and above the pivot, then
-// 2.5 m back along the view, so the character stands a touch left of centre in the lower half of the frame. It trails the
+// 2.5 m back along the view and BoomDrop down (to about shoulder height), so the character stands a touch left of centre
+// with its feet in frame even looking level. It trails the
 // pivot a little (FollowTime: a lag that eases out, cut short by walls, less while aiming) and, running with the mouse left
 // alone, swings round behind the way the character runs (AutoFollow*; Player applies it). Aim (held) pulls in to a close
 // over-the-shoulder view with a slight zoom. X swaps the shoulder. V dollies between first and third person in DollyTime: the path leaves the eye
@@ -39,6 +40,9 @@ struct PlayerCameraSettings {
     float BoomLength = 2.50f;
     float ShoulderOffset = 0.35f;
     float ShoulderHeight = 0.30f;
+    // How far the back leg also drops (m), so the camera ends lower than the shoulder point: the feet in frame. Faded out
+    // with the aim (the aimed camera sits at AimShoulderHeight).
+    float BoomDrop = 0.60f;
     // ... while aiming.
     float AimBoomLength = 1.10f;
     float AimShoulderOffset = 0.45f;
@@ -134,6 +138,8 @@ public:
     static float BackEase(float t);
     // The camera's offset from the pivot in the view's frame for dolly `t`, with no walls: x right, y up, z back.
     glm::vec3 PathOffset(float t, float side, float aim) const;
+    // The back leg's drop at dolly t and aim blend (part of PathOffset's y).
+    float BackDrop(float t, float aim) const;
 
 private:
     bool m_WantThird = false;

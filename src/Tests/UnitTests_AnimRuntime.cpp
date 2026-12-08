@@ -753,6 +753,68 @@ Skeleton Legs() {
     return s;
 }
 
+// Heel plant: an animated pose with the left heel up 3 cm over its ball (the foot pitched 15 degrees about the ball)
+// stands flat with the plant on: the heel down to within the tolerance, the ball where it was, the toes as animated, the
+// flat right foot untouched. Off, or with the ball off the ground (a
+// step), nothing changes.
+void TestHeelPlant() {
+    const Skeleton s = Legs();
+    std::vector<glm::mat4> bindG, g;
+    LocalToModel(s, s.Bind, bindG);
+    IK::FootGrounding probe;
+    CHECK(probe.Setup(s));
+    const IK::LegChain L = probe.Legs[0], R = probe.Legs[1];
+    auto raised = [&](float ballUp) {
+        Pose p = s.Bind;
+        p[(size_t)L.Foot].R = glm::normalize(p[(size_t)L.Foot].R * Rot(15.0f, glm::vec3(1, 0, 0)));
+        // The ball's drop from the pitch, made up by lifting the leg: the ball back at its rest height (+ ballUp).
+        const float ballDrop = 0.05f * std::cos(glm::radians(15.0f)) + 0.12f * std::sin(glm::radians(15.0f)) - 0.05f;
+        p[(size_t)L.Thigh].T.y += ballDrop + ballUp;
+        return p;
+    };
+    auto rise = [&](const std::vector<glm::mat4>& m, const IK::LegChain& leg) {
+        return (Position(m[(size_t)leg.Foot]).y - Position(bindG[(size_t)leg.Foot]).y) -
+               (Position(m[(size_t)leg.Ball]).y - Position(bindG[(size_t)leg.Ball]).y);
+    };
+    IK::PlaneGround flat;
+    auto run = [&](float plant, float ballUp, IK::FootGrounding& feet, std::vector<glm::mat4>& anim) {
+        Pose pose;
+        for (int f = 0; f < 60; ++f) {
+            pose = raised(ballUp);
+            LocalToModel(s, pose, g);
+            anim = g;
+            IK::FootGroundingInput in;
+            in.HeelPlant = plant;
+            feet.Solve(s, pose, g, glm::mat4(1.0f), &flat, in, 1.0f / 60.0f);
+        }
+    };
+    std::vector<glm::mat4> anim;
+    IK::FootGrounding on;
+    on.Setup(s);
+    run(1.0f, 0.0f, on, anim);
+    CHECK(rise(anim, L) > 0.025f);                                     // the animation's heel up ~3 cm
+    CHECK(rise(g, L) < on.Settings.HeelPlantTolerance + 1e-3f);        // planted
+    CHECK(rise(g, L) > on.Settings.HeelPlantTolerance - 1e-3f);        // to the tolerance, not past it
+    CHECK(Near(Position(g[(size_t)L.Ball]), Position(anim[(size_t)L.Ball]), 3e-3f)); // turned about the ball
+    CHECK(SameRot(Rotation(g[(size_t)L.Ball]), Rotation(anim[(size_t)L.Ball]), 1e-4f)); // the toes as they were
+    CHECK(Near(Position(g[(size_t)R.Foot]), Position(anim[(size_t)R.Foot]), 1e-3f));     // the flat foot untouched
+    // This leg stands 99% straight, so the heel's 2.5 cm comes partly from the pelvis: never more than the heel came down,
+    // and the leg never asked past its reach.
+    CHECK(on.PelvisOffset() < 0.0f && on.PelvisOffset() > -(rise(anim, L) + 2e-3f));
+    CHECK(glm::length(Position(g[(size_t)L.Foot]) - Position(g[(size_t)L.Thigh])) <= 0.995f * 0.88f + 1e-4f);
+    CHECK(on.HeelPlant(0) > 0.99f);
+    // Off: the heel stays up.
+    IK::FootGrounding off;
+    off.Setup(s);
+    run(0.0f, 0.0f, off, anim);
+    CHECK(Near(rise(g, L), rise(anim, L), 1e-3f));
+    // The ball 5 cm up (a step): left alone.
+    IK::FootGrounding step;
+    step.Setup(s);
+    run(1.0f, 0.05f, step, anim);
+    CHECK(Near(rise(g, L), rise(anim, L), 1e-3f) && step.HeelPlant(0) < 0.01f);
+}
+
 void TestFootGrounding() {
     const Skeleton s = Legs();
     IK::FootGrounding feet;
@@ -1490,6 +1552,7 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: aimed, a canted gun rolls level about its sights' line (weighted)", TestLevelGun);
     tests.emplace_back("AnimRuntime: an onHand clip's gun follows its hand (weighted, by layer, then raised)", TestFollowGun);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
+    tests.emplace_back("AnimRuntime: heel plant (a raised heel down about its ball, toes kept; off; a step left alone)", TestHeelPlant);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
     tests.emplace_back("AnimRuntime: Quantum helper rules resolve on the body", TestQuantumHelperRules);
     tests.emplace_back("AnimRuntime: 20 characters through the whole pipeline (benchmark)", TestPipelineBenchmark);

@@ -829,8 +829,12 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     }
     // Each heel over its ball against rest (mm; + on the toes): as drawn, and as the clips had it.
     const glm::vec2 heel = body ? body->HeelLiftMm(false) : glm::vec2(0.0f), heelClip = body ? body->HeelLiftMm(true) : glm::vec2(0.0f);
-    char hb[220];
-    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", slip.x, slip.y, left.x, left.y, reach.x,
-                  reach.y, lean, leanBefore, heel.x, heel.y, heelClip.x, heelClip.y);
+    // The foot IK's pelvis drop (mm, - down) and the heel plant's weight on each foot.
+    const Anim::AnimCharacter* fc = body ? body->Character() : nullptr;
+    const float pelvisMm = fc ? 1000.0f * fc->Feet.PelvisOffset() : 0.0f;
+    const glm::vec2 plant = fc ? glm::vec2(fc->Feet.HeelPlant(0), fc->Feet.HeelPlant(1)) : glm::vec2(0.0f);
+    char hb[260];
+    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f", slip.x, slip.y, left.x,
+                  left.y, reach.x, reach.y, lean, leanBefore, heel.x, heel.y, heelClip.x, heelClip.y, pelvisMm, plant.x, plant.y);
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
 }

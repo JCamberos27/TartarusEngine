@@ -340,14 +340,37 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
     // ballOffset: the ball from the ankle, horizontal (the foot's own turn, as animated).
     glm::vec3 ballOffset[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
     bool ballDown[2] = {false, false}, heelDown[2] = {true, true}; // which is clearly the lower (5 mm either way)
+    float heelRise[2] = {0.0f, 0.0f}, ballLift[2] = {1.0f, 1.0f};  // world m: the heel over the ball (against bind), the ball
     const float worldScale = glm::length(glm::vec3(modelToWorld[1]));
     for (int f = 0; f < 2; ++f) {
         if (Legs[f].Ball < 0) continue;
         const glm::vec3 ballW = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)Legs[f].Ball]), 1.0f));
         ballOffset[f] = glm::vec3(ballW.x - animFoot[f].x, 0.0f, ballW.z - animFoot[f].z);
-        const float ballLift = ballW.y - m_BallRest[f] * worldScale, heelLift = animFoot[f].y - m_RestHeight[f] * worldScale;
-        ballDown[f] = ballLift < heelLift - 0.005f;
-        heelDown[f] = heelLift < ballLift - 0.005f;
+        ballLift[f] = ballW.y - groundY0 - m_BallRest[f] * worldScale;
+        const float heelLift = animFoot[f].y - groundY0 - m_RestHeight[f] * worldScale;
+        ballDown[f] = ballLift[f] < heelLift - 0.005f;
+        heelDown[f] = heelLift < ballLift[f] - 0.005f;
+        heelRise[f] = heelLift - ballLift[f];
+    }
+
+    // Heel plant: the foot turned about its ball until the heel is down (model space: the turn, and the ankle's move).
+    const glm::vec3 upModel = glm::normalize(glm::mat3(worldToModel) * up);
+    glm::quat plantRot[2] = {glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f)};
+    glm::vec3 plantShift[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}; // world
+    for (int f = 0; f < 2; ++f) {
+        FootState& st = m_Foot[f];
+        const bool standing = Legs[f].Ball >= 0 && ballLift[f] < S.HeelPlantBallHeight;
+        st.Plant = approach(st.Plant, standing ? std::clamp(in.HeelPlant, 0.0f, 1.0f) : 0.0f, S.HeelPlantHalflife);
+        const float lower = std::max(0.0f, heelRise[f] - S.HeelPlantTolerance) * st.Plant / std::max(1e-6f, worldScale);
+        if (Legs[f].Ball < 0 || lower <= 1e-6f) continue;
+        const glm::vec3 v = Position(globals[(size_t)Legs[f].Foot]) - Position(globals[(size_t)Legs[f].Ball]);
+        const float vy = glm::dot(v, upModel), len = glm::length(v);
+        const glm::vec3 across = v - upModel * vy;
+        if (glm::length(across) < 1e-5f) continue;
+        const float vy2 = std::max(vy - lower, -0.9f * len);
+        const glm::vec3 v2 = glm::normalize(across) * std::sqrt(std::max(0.0f, len * len - vy2 * vy2)) + upModel * vy2;
+        plantRot[f] = RotationBetween(v / len, v2 / len);
+        plantShift[f] = glm::mat3(modelToWorld) * (v2 - v);
     }
 
     float need[2] = {0.0f, 0.0f};
@@ -416,8 +439,29 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
             st.Normal = glm::normalize(glm::mix(normal, st.Normal, keep));
         }
         target.y = std::min(st.GroundY + lift, foot[f].y + S.MaxFootRaise);
-        st.Target = target;
         need[f] = target.y - foot[f].y;
+        // The planted heel: the ankle lower (and a touch back). The pelvis gives only the reach the plant itself adds (to
+        // the animated foot, not to a lock trailing behind: that one the leg is drawn in for as before), never more than
+        // the heel came down.
+        if (glm::dot(plantShift[f], plantShift[f]) > 0.0f) {
+            target += plantShift[f];
+            const LegChain& leg = Legs[f];
+            const glm::vec3 hipW = glm::vec3(modelToWorld * glm::vec4(Position(globals[(size_t)leg.Thigh]), 1.0f));
+            const float legLen = worldScale * (glm::length(Position(globals[(size_t)leg.Calf]) - Position(globals[(size_t)leg.Thigh])) +
+                                               glm::length(Position(globals[(size_t)leg.Foot]) - Position(globals[(size_t)leg.Calf])));
+            const float most = legLen * 0.99f;
+            // How far the hip must come down for the leg to reach `toFoot` (from the hip): |toFoot + up*d| = most.
+            auto hipDrop = [&](const glm::vec3& toFoot) {
+                const float dist = glm::length(toFoot);
+                if (dist <= most || toFoot.y >= 0.0f) return 0.0f;
+                const float b = toFoot.y, c = dist * dist - most * most;
+                return std::max(0.0f, -b - std::sqrt(std::max(0.0f, b * b - c)));
+            };
+            const glm::vec3 base = foot[f] + up * need[f] - hipW;
+            const float extra = std::clamp(hipDrop(base + plantShift[f]) - hipDrop(base), 0.0f, std::max(0.0f, -plantShift[f].y));
+            need[f] -= extra;
+        }
+        st.Target = target;
     }
 
     // The pelvis drops so the lower foot can reach its ground (the legs can't stretch); it never rises.
@@ -438,7 +482,6 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
     }
 
     // Each leg to its target, the foot tilted to the ground (fading out as it lifts).
-    const glm::vec3 upModel = glm::normalize(glm::mat3(worldToModel) * up);
     for (int f = 0; f < 2; ++f) {
         const LegChain& leg = Legs[f];
         const FootState& st = m_Foot[f];
@@ -460,8 +503,15 @@ void FootGrounding::Solve(const Skeleton& skel, Pose& pose, std::vector<glm::mat
         float frac = tilt;
         if (angle > limit && angle > 1e-6f) frac *= limit / angle;
         align = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), align, frac);
-        const glm::quat footRot = glm::normalize(align * Rotation(globals[(size_t)leg.Foot]));
+        const bool planted = plantRot[f].w < 1.0f - 1e-7f && leg.Ball >= 0;
+        const glm::quat toes = planted ? align * Rotation(globals[(size_t)leg.Ball]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        const glm::quat plant = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), plantRot[f], weight);
+        const glm::quat footRot = glm::normalize(align * plant * Rotation(globals[(size_t)leg.Foot]));
         SolveTwoBone(pose, skel.Parents, globals, leg.Thigh, leg.Calf, leg.Foot, goalModel, &footRot, 1.0f);
+        if (planted) { // the toes stay as they were on the ground; only the foot behind them turned
+            pose[(size_t)leg.Ball].R = glm::normalize(glm::inverse(Rotation(globals[(size_t)leg.Foot])) * toes);
+            RefreshGlobals(pose, skel.Parents, globals, leg.Ball);
+        }
     }
 }
 

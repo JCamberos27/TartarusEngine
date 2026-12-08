@@ -180,6 +180,8 @@ void RegisterGameplayComponents() {
           "Crossover Distance.", 0.0f, 2.0f },
         { "Shoulder Height", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.ShoulderHeight), 0.01f,
           "Third person: metres the shoulder point is above the eye.", -1.0f, 1.0f },
+        { "Boom Drop", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.BoomDrop), 0.01f,
+          "Third person: metres the camera also drops on its way back (lower: more of the legs in frame; none while aiming).", 0.0f, 1.5f },
         { "Aim Boom Length", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimBoomLength), 0.01f,
           "Aiming (hold the right mouse button) over the shoulder: the boom pulls in to this.", 0.0f, 5.0f },
         { "Aim Shoulder Offset", T::Float, TARTARUS_REFLECT_FIELD(C, Camera.AimShoulderOffset), 0.01f,

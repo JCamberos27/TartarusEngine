@@ -26,7 +26,11 @@ glm::vec3 PlayerCameraRig::PathOffset(float t, float side, float aim) const {
     const float height = s.ShoulderHeight + (s.AimShoulderHeight - s.ShoulderHeight) * a;
     const float boom = std::max(0.0f, s.BoomLength + (s.AimBoomLength - s.BoomLength) * a);
     const float lateral = SideEase(t);
-    return glm::vec3(side * shoulder * lateral, height * lateral, boom * BackEase(t));
+    return glm::vec3(side * shoulder * lateral, height * lateral - BackDrop(t, aim), boom * BackEase(t));
+}
+
+float PlayerCameraRig::BackDrop(float t, float aim) const {
+    return std::max(0.0f, Config.BoomDrop) * (1.0f - std::clamp(aim, 0.0f, 1.0f)) * BackEase(t);
 }
 
 float PlayerCameraRig::AutoFollowYaw(const PlayerCameraSettings& s, float viewYaw, float moveYaw, float speed, float sinceLook,
@@ -120,18 +124,20 @@ void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     };
     const float radius = std::max(0.0f, s.ProbeRadius);
     // Leg 1: pivot -> shoulder point (sideways and up).
-    const glm::vec3 sideVec = right * offset.x + up * offset.y;
+    const float drop = BackDrop(m_T, m_Aim);
+    const glm::vec3 sideVec = right * offset.x + up * (offset.y + drop);
     const float sideLen = glm::length(sideVec);
     float sideAllowed = 1.0f;
     if (in.Probe && sideLen > 1e-4f) sideAllowed = in.Probe->Clearance(pivot, sideVec / sideLen, radius, sideLen) / sideLen;
     m_SideReach = reach(m_SideReach, sideAllowed);
     const glm::vec3 shoulder = pivot + sideVec * m_SideReach;
-    // Leg 2: from where leg 1 got to, back along the view.
-    const float backLen = offset.z;
+    // Leg 2: from where leg 1 got to, back along the view (and down by the drop).
+    const glm::vec3 backVec = -front * offset.z - up * drop;
+    const float backLen = glm::length(backVec);
     float backAllowed = 1.0f;
-    if (in.Probe && backLen > 1e-4f) backAllowed = in.Probe->Clearance(shoulder, -front, radius, backLen) / backLen;
+    if (in.Probe && backLen > 1e-4f) backAllowed = in.Probe->Clearance(shoulder, backVec / backLen, radius, backLen) / backLen;
     m_BackReach = reach(m_BackReach, backAllowed);
-    m_Position = shoulder - front * (backLen * m_BackReach);
+    m_Position = shoulder + backVec * m_BackReach;
     m_Distance = glm::length(m_Position - pivot);
 
     const float overShoulder = s.ThirdPersonFovScale * (1.0f + (s.AimFovScale - 1.0f) * m_Aim);

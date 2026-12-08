@@ -114,6 +114,12 @@ public:
     // hunch. Eased in and out over UprightFadeTime (s) as the view goes in and out of the head. Negative: off.
     float FirstPersonUprightLean = 10.0f;
     float UprightFadeTime = 0.25f;
+    // Standing still (grounded, not crouched): the idles' raised heels (the aimed idle's back heel 4 cm up: on tiptoe)
+    // planted flat by the foot IK, eased in and out over HeelPlantFadeTime (s) as the body stops and starts. A foot that
+    // steps (turning in place) is left alone while its ball is up.
+    bool PlantHeelsStanding = true;
+    float HeelPlantFadeTime = 0.3f;
+    float HeelPlantMaxSpeed = 0.3f; // m/s
     // The camera's way to the body's eyes: the smoothing's time constants (s; across, and up and down) and the farthest
     // the eyes may be from the capsule's pivot (m).
     float EyeFollowTime = 0.06f;
@@ -219,7 +225,8 @@ private:
         bool Valid = false;
     } m_ArmMap;
     glm::vec3 m_ChestAnchor{0.0f};
-    float m_Upright = 0.0f;   // FirstPersonUprightLean's weight now (0 third person .. 1 first)
+    float m_Upright = 0.0f;
+    float m_HeelPlant = 0.0f; // the heel plant's weight now (0 moving .. 1 standing)   // FirstPersonUprightLean's weight now (0 third person .. 1 first)
     float m_ReachLean = 0.0f; // the arms' reach's lean of the upper body, smoothed (degrees; the upright allows for it)
     Anim::TakenArms m_Taken;
     void MapArms(const Model& fp);

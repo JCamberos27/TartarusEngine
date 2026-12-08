@@ -221,7 +221,8 @@ void TestDollyTiming() {
     CHECK(Near(rig.Fov(), 59.0f * rig.Config.ThirdPersonFovScale, 1e-3f));
     const ViewFrame vf(yaw, pitch);
     const glm::vec3 local = vf.Local(rig.Position() - pivot);
-    CHECK(Near(local, glm::vec3(rig.Config.ShoulderOffset, rig.Config.ShoulderHeight, rig.Config.BoomLength), 1e-4f));
+    CHECK(Near(local, glm::vec3(rig.Config.ShoulderOffset, rig.Config.ShoulderHeight - rig.Config.BoomDrop, rig.Config.BoomLength),
+               1e-4f));
     // And back again, the same time.
     rig.ToggleView();
     frames = 0;
