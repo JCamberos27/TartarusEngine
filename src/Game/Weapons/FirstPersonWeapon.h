@@ -235,6 +235,7 @@ public:
     float ViewModelScale() const { return m_ViewModelScale; }
     const MovementLayer& MoveLayer() const { return m_Move; }
     float AdsWalkWeight() const { return m_AdsWalk; }
+    float AdsWalkGripShiftMm() const { return m_AdsWalkGripShift; }
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
@@ -306,6 +307,7 @@ private:
     std::vector<LocalTRS> m_WalkMean; // the walk clip's average pose (its motion in the sights is taken about it)
     float m_AdsWalk = 0.0f;           // 0..1: moving in the sights (the walk's motion over the aim pose)
     float m_AdsWalkTime = 0.0f;       // s into the walk clip, paced by the ground speed
+    float m_AdsWalkGripShift = 0.0f;  // mm: how far the walk's share would have slid a hand on the gun (kept off)
     std::vector<LocalTRS> m_ArmsBind, m_WeaponBind, m_ArmsPose, m_WeaponPose, m_AdsPose, m_Scratch;
     glm::vec3 m_HipAnchor{0.0f};     // the anchor bone in the idle clip's first frame (a fallback; arms model space)
     glm::mat4 m_SightRef{1.0f};      // the sight socket in the aim clip's first frame (arms model space)

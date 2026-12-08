@@ -535,6 +535,10 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
                 m_AdsPose[i].R = glm::normalize(m_AdsPose[i].R * glm::inverse(first[i].R) * m_ArmsPose[i].R);
             }
         }
+        // The grip on the gun is the aim pose's (the walk below moves the gun, the hands go with it): read before the
+        // walk, as a share of each bone's motion moves the hands and the gun's socket by different amounts.
+        const HandsOnGun adsGrip = HandsInSocket(m_AdsPose);
+        m_AdsWalkGripShift = 0.0f;
         // Walking: a share of the walk's motion (each bone against its average over the loop) on top.
         const float walkShare = m_Def.FirstPerson.Move.AdsWalkScale * Smooth01(m_AdsWalk);
         const WeaponClipBinding& walk = m_MoveClips[(int)MovementLayer::Clip::Walk];
@@ -547,7 +551,12 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
                 m_AdsPose[i].R = glm::normalize(m_AdsPose[i].R * glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), d, walkShare));
             }
         }
-        blendHands(HandsInSocket(m_AdsPose), Smooth01(aimWeight));
+        if (walkShare > 0.0f) { // what the walk would have done to the grip (mm, the larger hand's)
+            const HandsOnGun walked = HandsInSocket(m_AdsPose);
+            m_AdsWalkGripShift = 1000.0f * std::max(glm::length(glm::vec3(walked.L[3]) - glm::vec3(adsGrip.L[3])),
+                                                    glm::length(glm::vec3(walked.R[3]) - glm::vec3(adsGrip.R[3])));
+        }
+        blendHands(adsGrip, Smooth01(aimWeight));
         BlendPose(m_ArmsPose, m_AdsPose, Smooth01(aimWeight));
     }
     if (m_BaseFade < 1.0f) {

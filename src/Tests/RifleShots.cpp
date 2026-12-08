@@ -970,10 +970,26 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     char ss[200];
     std::snprintf(ss, sizeof(ss), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", ch ? ch->ShoulderShift(0) * 1000.0f : -1.0f,
                   ch ? ch->ShoulderShift(1) * 1000.0f : -1.0f, miss[0].x, miss[0].y, miss[0].z, miss[1].x, miss[1].y, miss[1].z);
+    // The drawn gun in the body's right hand (mm, and degrees off the first frame's turn): still while the grip holds;
+    // and the drawn gun against the first-person rig's gun now (mm).
+    glm::vec3 gunInHand(0.0f);
+    float gunInHandDeg = 0.0f, gunVsRig = -1.0f;
+    if (g && body && ch && g->InHand())
+        if (const int b = body->BoneIndex("hand_r"); b >= 0) {
+            const glm::mat4 rel = glm::inverse(body->ModelToWorld() * ch->Globals()[(size_t)b]) * g->GunWorld();
+            gunInHand = glm::vec3(rel[3]) * 1000.0f;
+            static glm::quat s_First(1.0f, 0.0f, 0.0f, 0.0f);
+            const glm::quat q = glm::normalize(glm::quat_cast(glm::mat3(rel)));
+            if (m_Frame == 0) s_First = q;
+            gunInHandDeg = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(glm::dot(q, s_First)), 0.0f, 1.0f)));
+            if (m_Weapon) gunVsRig = glm::length(glm::vec3(g->GunWorld()[3]) - glm::vec3(m_Weapon->WeaponWorldNow()[3])) * 1000.0f;
+        }
+    char gh[96];
+    std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f", gunInHand.x, gunInHand.y, gunInHand.z, gunInHandDeg, gunVsRig);
     char aw[32];
-    std::snprintf(aw, sizeof(aw), ",%.3f", m_Weapon ? m_Weapon->AdsWalkWeight() : 0.0f);
+    std::snprintf(aw, sizeof(aw), ",%.3f,%.1f", m_Weapon ? m_Weapon->AdsWalkWeight() : 0.0f, m_Weapon ? m_Weapon->AdsWalkGripShiftMm() : 0.0f);
     char sh[220];
     std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,
                   shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw + gh);
 }
