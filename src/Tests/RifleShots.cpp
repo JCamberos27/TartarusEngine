@@ -787,7 +787,19 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
             const float len = glm::length(pl - pu) + glm::length(ph - pl);
             if (len > 1e-4f) reach[i] = glm::length(ph - pu) / len;
         }
-    char hb[120];
-    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f", slip.x, slip.y, left.x, left.y, reach.x, reach.y);
+    // The body's forward lean (degrees; pelvis to head against up, in the body's own frame, + forward): as posed, and in
+    // first person with the arms taken also before the chest reached for them (-999: no reach this frame).
+    float lean = 0.0f, leanBefore = -999.0f;
+    if (body && ch) {
+        const int pv = body->BoneIndex("pelvis"), hd = body->BoneIndex("head");
+        if (pv >= 0 && hd >= 0) {
+            const glm::vec3 pp(ch->Globals()[(size_t)pv][3]);
+            const auto leanOf = [&](const glm::vec3& head) { const glm::vec3 d = head - pp; return glm::degrees(std::atan2(d.z, d.y)); };
+            lean = leanOf(glm::vec3(ch->Globals()[(size_t)hd][3]));
+            if (m_Weapon && m_Weapon->BodyWearsArms && p.HideThirdPersonHeadFromCamera()) leanBefore = leanOf(glm::vec3(ch->HeadBeforeArms()[3]));
+        }
+    }
+    char hb[160];
+    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", slip.x, slip.y, left.x, left.y, reach.x, reach.y, lean, leanBefore);
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
 }
