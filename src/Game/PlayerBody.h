@@ -114,9 +114,11 @@ public:
     enum class ArmsViewMode { Body, Rig, Both };
     ArmsViewMode ArmsView = ArmsViewMode::Body;
     // First person: how far the body's aim may pitch the chest (degrees, + up); the neck and head look the rest of the way.
-    // The whole way (the aim poses' own range, as third person aimed): looking down the body bends down to look, the
-    // camera at its eyes. (-8 had the body stand still while the view turned: the camera seemed to curve on its own.)
-    float FirstPersonChestPitchDown = -89.0f;
+    // Down to -20 (the aim poses bend it as third person aimed), the head bows the rest: looking all the way down the
+    // shorts, a leg and the feet are in the frame (swept, harness "look down": -25 loses the shorts, -30 and past put the
+    // knees under the frame's bottom, -89 showed only the toes; -8 left the belly in the way and the body standing still
+    // while the view turned). The gun covers the right leg at any bend: it hangs from the camera.
+    float FirstPersonChestPitchDown = -20.0f;
     float FirstPersonChestPitchUp = 89.0f;
     // First person: the upper body stands up to at most this forward lean (degrees, the spine's base to the head) plus
     // the view's pitch down (looking down it bends down with it), and never leans for the reach to the rig's arms. The
