@@ -653,6 +653,20 @@ void LocomotionShots::BuildRifle() {
     }, {{38, "ads_fire_before"}, {44, "ads_fire_a44"}, {50, "ads_fire_a50"}, {56, "ads_fire_a56"}, {62, "ads_fire_a62"},
         {68, "ads_fire_a68"}, {80, "ads_fire_a80"}, {100, "ads_fire_a100"}, {128, "ads_fire_a128"}, {136, "ads_fire_after"},
         {162, "ads_fire_s162"}, {164, "ads_fire_s164"}, {166, "ads_fire_s166"}, {192, "ads_fire_s192"}});
+    // First person inspect, from the press to the end hold and back (the clip's 360 frames; stills cover a 30 or 60 fps
+    // clip's end hold, frames 316-359).
+    seg("fp inspect", 800, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+        }
+        if (WeaponInput* w = gun()) w->InspectPressed = f == 10;
+        Move(p, none);
+    }, {{8, "inspect_before"}, {200, "inspect_f200"}, {340, "inspect_f340"}, {360, "inspect_f360"},
+        {650, "inspect_f650"}, {690, "inspect_f690"}, {725, "inspect_f725"}, {790, "inspect_after"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
