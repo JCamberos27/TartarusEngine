@@ -667,6 +667,20 @@ void LocomotionShots::BuildRifle() {
         Move(p, none);
     }, {{8, "inspect_before"}, {200, "inspect_f200"}, {340, "inspect_f340"}, {360, "inspect_f360"},
         {650, "inspect_f650"}, {690, "inspect_f690"}, {725, "inspect_f725"}, {790, "inspect_after"}});
+    // First person in the sights, moving: still, walking forward, strafing right, still, then turning; the body's
+    // forearms against the camera (the elbow_cam columns) should hold with the hands and the gun.
+    seg("ads walk", 720, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+        }
+        if (f >= 600) p.Cam.Yaw += 0.5f;
+        Move(p, f < 120 ? none : f < 300 ? fwd : f < 480 ? right : none, false, false, false, true);
+    }, {{100, "ads_walk_still"}, {200, "ads_walk_fwd_a"}, {230, "ads_walk_fwd_b"}, {260, "ads_walk_fwd_c"},
+        {380, "ads_walk_right_a"}, {410, "ads_walk_right_b"}, {560, "ads_walk_stopped"}, {680, "ads_walk_turn"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -925,5 +939,18 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     char st[200];
     std::snprintf(st, sizeof(st), ",%s,%d,%.1f,%.1f,%.1f", layer(4).c_str(), body ? (int)body->RelaxedIdle() : 0,
                   1000.0f * p.HeadEyeOffset.x, 1000.0f * p.HeadEyeOffset.y, 1000.0f * p.HeadEyeOffset.z);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st);
+    // The body's elbows and right hand against the camera (mm; x right, y up, z back): with the hands held on the gun,
+    // an elbow moving here is the forearm swinging on screen.
+    glm::vec3 elbowCam[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}, handRCam(0.0f);
+    if (body && ch) {
+        const glm::mat4 vm = p.Cam.ViewMatrix() * body->ModelToWorld();
+        for (int i = 0; i < 2; ++i)
+            if (const int b = body->BoneIndex(i == 0 ? "lowerarm_l" : "lowerarm_r"); b >= 0)
+                elbowCam[i] = glm::vec3(vm * ch->Globals()[(size_t)b][3]) * 1000.0f;
+        if (const int b = body->BoneIndex("hand_r"); b >= 0) handRCam = glm::vec3(vm * ch->Globals()[(size_t)b][3]) * 1000.0f;
+    }
+    char ec[200];
+    std::snprintf(ec, sizeof(ec), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", elbowCam[0].x, elbowCam[0].y, elbowCam[0].z,
+                  elbowCam[1].x, elbowCam[1].y, elbowCam[1].z, handRCam.x, handRCam.y, handRCam.z);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec);
 }
