@@ -799,7 +799,10 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
             if (m_Weapon && m_Weapon->BodyWearsArms && p.HideThirdPersonHeadFromCamera()) leanBefore = leanOf(glm::vec3(ch->HeadBeforeArms()[3]));
         }
     }
-    char hb[160];
-    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f", slip.x, slip.y, left.x, left.y, reach.x, reach.y, lean, leanBefore);
+    // Each heel over its ball against rest (mm; + on the toes): as drawn, and as the clips had it.
+    const glm::vec2 heel = body ? body->HeelLiftMm(false) : glm::vec2(0.0f), heelClip = body ? body->HeelLiftMm(true) : glm::vec2(0.0f);
+    char hb[220];
+    std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", slip.x, slip.y, left.x, left.y, reach.x,
+                  reach.y, lean, leanBefore, heel.x, heel.y, heelClip.x, heelClip.y);
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
 }

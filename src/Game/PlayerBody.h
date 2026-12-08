@@ -82,6 +82,9 @@ public:
     // One body: where the first-person rig's hip hold must move (FirstPersonWeapon::ChestAnchor) so its shoulders hang
     // from this body's chest, smoothed; used for the next frame's rig.
     const glm::vec3& FirstPersonChestAnchor() const { return m_ChestAnchor; }
+    // How far each heel (left, right) is up over its ball against their rest heights (mm; + on the toes): as drawn, or
+    // as the clips had it (before the feet were grounded). Zero without a body.
+    glm::vec2 HeelLiftMm(bool asAnimated) const;
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
     const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
     bool AimStance() const { return m_AimStance; }

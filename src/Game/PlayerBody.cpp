@@ -285,6 +285,17 @@ std::string PlayerBody::LeadClipName() const { return m_Character ? IdOf(m_Chara
 
 std::string PlayerBody::StateName() const { return m_Character ? m_Character->Graph.CurrentStateName(0) : std::string("-"); }
 
+glm::vec2 PlayerBody::HeelLiftMm(bool asAnimated) const {
+    if (!m_Character || m_FootBone[0] < 0 || m_BallBone[0] < 0 || m_FootBone[1] < 0 || m_BallBone[1] < 0) return glm::vec2(0.0f);
+    std::vector<glm::mat4> g;
+    Anim::LocalToModel(m_Skel, asAnimated ? m_Character->GraphPose() : m_Character->Output(), g);
+    glm::vec2 out(0.0f);
+    for (int f = 0; f < 2; ++f)
+        out[f] = 1000.0f * ((Anim::Position(g[(size_t)m_FootBone[f]]).y - m_AnkleRest[f]) -
+                            (Anim::Position(g[(size_t)m_BallBone[f]]).y - m_BallRest[f]));
+    return out;
+}
+
 void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFrame* weapon) {
     if (!m_Active || !m_Character || !world.Registry.valid(m_Entity)) return;
     Anim::AnimCharacter& ch = *m_Character;
