@@ -95,6 +95,7 @@ public:
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
     const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
     bool AimStance() const { return m_AimStance; }
+    bool RelaxedIdle() const { return m_RelaxedIdle; }
     // The body's model -> world as last posed (where its root was put this frame).
     const glm::mat4& ModelToWorld() const { return m_ToWorld; }
     // The gun's muzzle in the world (where the shot leaves from in both views). False without a gun.
@@ -121,6 +122,9 @@ public:
     // degrees, and the chest reaching for the rig's arms leaned it to 41: from outside (the scene view, the shadow) a
     // hunch. Eased in and out over UprightFadeTime (s) as the view goes in and out of the head. Negative: off.
     float FirstPersonUprightLean = 5.0f;
+    // First person standing still (not aiming, not just fired): the relaxed rifle idle, not the aimed one (a crouched
+    // combat stance). The chest still turns to the view; moving plays the aimed set as before.
+    bool FirstPersonRelaxedIdle = true;
     float UprightFadeTime = 0.25f;
     // Standing still (grounded, not crouched): the idles' raised heels (the aimed idle's back heel 4 cm up: on tiptoe)
     // planted flat by the foot IK, eased in and out over HeelPlantFadeTime (s) as the body stops and starts. A foot that
@@ -210,6 +214,7 @@ private:
     ThirdPersonWeapon& HandGun() { return m_Guns[m_Hand]; }
     int m_ActionLayer = -1;
     bool m_AimStance = false;
+    bool m_RelaxedIdle = false; // first person standing still: the relaxed idle under the aimed chest
     std::unique_ptr<Anim::AnimCharacter> m_Character;
     std::vector<TravelCheck> m_Travel;
     int m_HidingUpper = 0; // 0 nothing, 1 the head, 2 the head and arms

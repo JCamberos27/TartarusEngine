@@ -58,6 +58,9 @@ struct AnimParams {
     float WishGait = 0.0f;      // WishSpeed as a gait coordinate
     float FacingError = 0.0f;   // degrees the body has still to turn to face where it should (+ right)
     bool Strafe = false;        // the facing is held (first person, aiming): the body moves in any direction without turning
+    // The upper body aims (the aim layer) under the relaxed stance too: first person standing still stands in the relaxed
+    // idle (the aimed one is a crouched combat stance) with the chest still turned to the view.
+    bool UpperAim = false;
     // Weapon presentation, driven from the weapon's own clock (a state with "time" plays its clip at these, not dt).
     AnimAction Action = AnimAction::None;
     float ActionTime = 0.0f;    // s into the action's third-person clip
@@ -77,7 +80,7 @@ AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponC
 enum class AnimParamId : std::uint8_t {
     Speed, Direction, Stance, Posture, AimYaw, AimPitch, FacingYaw, HitDirection, WeaponClass, Grounded,
     WishSpeed, WishDirection, GaitSpeed, WishGait, FacingError, Strafe,
-    Action, ActionTime, Fire, FireTime, Weapon,
+    Action, ActionTime, Fire, FireTime, Weapon, UpperAim,
     TransitionClip, // 1 while the layer plays a transition clip (the graph's own): guards a state's transition to itself
     StateTime,      // seconds in the layer's current state (the graph's own)
     NormalizedTime, // the current state's leading clip, 0..1 of its length (a loop's cycles counted: 1.5 = halfway through the 2nd)

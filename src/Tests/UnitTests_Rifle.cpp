@@ -647,6 +647,18 @@ void TestRifleGraphStates() {
     settle(1.5f);
     CHECK(layer("locomotion").rfind("AIdle", 0) == 0);
     CHECK(layer("aim") == "Stand");
+    // First person standing still: the relaxed idle under the aimed chest (the aim layer kept by UpperAim).
+    p.Stance = AnimStance::Relaxed;
+    p.UpperAim = true;
+    settle(1.5f);
+    CHECK(layer("locomotion").rfind("RIdle", 0) == 0);
+    CHECK(layer("aim") == "Stand");
+    p.UpperAim = false;
+    settle(1.0f);
+    CHECK(layer("aim") == "None");
+    p.Stance = AnimStance::Aim;
+    settle(1.5f);
+    CHECK(layer("locomotion").rfind("AIdle", 0) == 0);
     p.Posture = AnimPosture::Crouch;
     settle(2.0f);
     CHECK(layer("locomotion").rfind("ACrouch", 0) == 0);

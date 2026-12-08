@@ -225,6 +225,7 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     player.HoldIdleFacing = true;
     m_ActionLayer = m_Graph.FindLayer("action");
     m_AimStance = false;
+    m_RelaxedIdle = false;
     m_HidingUpper = 0;
     m_ArmsViewModel = false;
     m_AirTime = 0.0f;
@@ -446,7 +447,14 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     if (pa.Speed > 0.05f) m_LastDirection = a.Direction;
     else a.Direction = m_LastDirection;
     a.Grounded = !m_Jumping && (player.Grounded || m_AirTime < 0.12f);
-    a.Stance = m_AimStance ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
+    // First person standing still, only because first person (not aiming, not just fired): the legs and body in the
+    // relaxed idle, as the aimed idle is a crouched combat stance (knees bent, chest over the front foot); the chest
+    // still turns to the view (the aim layer). Moving keeps the aimed set (it strafes under the view) and its speeds.
+    const bool fpOnly = m_AimStance && !player.Aiming && !HandGun().ReadyHold();
+    const bool standingStill = !crouched && player.WishSpeed < 0.1f && pa.Speed < 0.1f;
+    m_RelaxedIdle = FirstPersonRelaxedIdle && fpOnly && standingStill;
+    a.Stance = m_AimStance && !m_RelaxedIdle ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
+    a.UpperAim = m_AimStance;
     a.WishSpeed = player.WishSpeed;
     a.WishDirection = player.WishDirection;
     a.Strafe = player.Strafing;
@@ -768,7 +776,7 @@ void PlayerBody::DrawDebugPanel() {
     if (Gun().Spawned()) {
         const ThirdPersonWeapon& g = Gun();
         ImGui::Text("gun: %s%s, %s stance; action %s at %.2f s", g.Drawn() ? "drawn" : "holstered", g.InHand() ? " in hand" : "",
-                    m_AimStance ? "aim" : "relaxed", g.ActionClip.empty() ? "-" : g.ActionClip.c_str(), g.ActionClipTime);
+                    m_AimStance ? (m_RelaxedIdle ? "aim (relaxed idle)" : "aim") : "relaxed", g.ActionClip.empty() ? "-" : g.ActionClip.c_str(), g.ActionClipTime);
         ImGui::Text("  grip error: right %.1f mm, left %.1f mm (weight %.2f%s%s); aim error %.2f deg", g.RightGripErrorMm,
                     g.LeftGripErrorMm, g.LeftHandWeight, g.LeftOnMagazine ? ", on the magazine" : "",
                     g.MagazineOnHand ? ", magazine in hand" : "", g.AimErrorDeg);

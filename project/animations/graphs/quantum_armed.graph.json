@@ -6662,6 +6662,38 @@
     },
     {
      "from": "*",
+     "to": "Stand",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "!=",
+       "value": "unarmed"
+      },
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": true
+      },
+      {
+       "param": "action",
+       "op": "!=",
+       "value": "draw"
+      },
+      {
+       "param": "action",
+       "op": "!=",
+       "value": "holster"
+      },
+      {
+       "param": "posture",
+       "op": "==",
+       "value": "stand"
+      }
+     ]
+    },
+    {
+     "from": "*",
      "to": "Crouch",
      "duration": 0.2,
      "when": [
@@ -6674,6 +6706,38 @@
        "param": "stance",
        "op": "==",
        "value": "aim"
+      },
+      {
+       "param": "action",
+       "op": "!=",
+       "value": "draw"
+      },
+      {
+       "param": "action",
+       "op": "!=",
+       "value": "holster"
+      },
+      {
+       "param": "posture",
+       "op": "==",
+       "value": "crouch"
+      }
+     ]
+    },
+    {
+     "from": "*",
+     "to": "Crouch",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "!=",
+       "value": "unarmed"
+      },
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": true
       },
       {
        "param": "action",
@@ -6719,6 +6783,11 @@
        "param": "stance",
        "op": "==",
        "value": "relaxed"
+      },
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": false
       }
      ]
     },

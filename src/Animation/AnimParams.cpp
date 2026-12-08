@@ -47,7 +47,7 @@ bool ParseAnimParam(const std::string& name, AnimParamId& out) {
         {"facingError", AnimParamId::FacingError}, {"strafe", AnimParamId::Strafe},
         {"action", AnimParamId::Action},       {"actionTime", AnimParamId::ActionTime},
         {"fire", AnimParamId::Fire},           {"fireTime", AnimParamId::FireTime},
-        {"weapon", AnimParamId::Weapon},
+        {"weapon", AnimParamId::Weapon},       {"upperAim", AnimParamId::UpperAim},
         {"transitionClip", AnimParamId::TransitionClip},
         {"stateTime", AnimParamId::StateTime}, {"normalizedTime", AnimParamId::NormalizedTime},
     };
@@ -86,7 +86,7 @@ bool ParseAnimEnumValue(AnimParamId param, const std::string& name, float& out) 
         static const char* kFire[] = {"none", "single", "auto"};
         for (int i = 0; i < 3; ++i)
             if (name == kFire[i]) { out = (float)i; return true; }
-    } else if (param == AnimParamId::Grounded || param == AnimParamId::Strafe) {
+    } else if (param == AnimParamId::Grounded || param == AnimParamId::Strafe || param == AnimParamId::UpperAim) {
         if (name == "true") { out = 1.0f; return true; }
         if (name == "false") { out = 0.0f; return true; }
     }
@@ -112,6 +112,7 @@ float AnimParamValue(const AnimParams& p, AnimParamId id) {
     case AnimParamId::WishGait: return p.WishGait;
     case AnimParamId::FacingError: return p.FacingError;
     case AnimParamId::Strafe: return p.Strafe ? 1.0f : 0.0f;
+    case AnimParamId::UpperAim: return p.UpperAim ? 1.0f : 0.0f;
     case AnimParamId::Action: return (float)p.Action;
     case AnimParamId::ActionTime: return p.ActionTime;
     case AnimParamId::Fire: return (float)p.Fire;

@@ -5,6 +5,7 @@
 #include "Animation/AnimGraph.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Renderer/FxSpriteRenderer.h"
+#include "Core/Env.h"
 #include "Core/Profiler.h"
 #include "Components.h"
 #include "World.h"
@@ -129,6 +130,7 @@ void LocomotionShots::BuildRifle() {
             FindRunway(p);
             p.View.Snap();
             if (b) b->ResetMeters();
+            if (b) b->FirstPersonRelaxedIdle = Env::Int(Env::Var::FpRelaxedIdle, 1) != 0;
         }
         if (f == 1 && !drawn())
             if (WeaponInput* w = gun()) w->HolsterPressed = true; // draw
@@ -841,5 +843,10 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     std::snprintf(hb, sizeof(hb), ",%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f", slip.x,
                   slip.y, left.x, left.y, reach.x, reach.y, lean, leanBefore, heel.x, heel.y, heelClip.x, heelClip.y, pelvisMm, plant.x,
                   plant.y, sole.x, sole.y, sole.z, sole.w);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb);
+    // The aim layer's state (the armed graph's fifth layer), whether first person stands in the relaxed idle, and the
+    // camera's eyes from the pivot (mm): the view rides the head, so a stance change moves it.
+    char st[200];
+    std::snprintf(st, sizeof(st), ",%s,%d,%.1f,%.1f,%.1f", layer(4).c_str(), body ? (int)body->RelaxedIdle() : 0,
+                  1000.0f * p.HeadEyeOffset.x, 1000.0f * p.HeadEyeOffset.y, 1000.0f * p.HeadEyeOffset.z);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st);
 }
