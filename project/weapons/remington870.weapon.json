@@ -169,6 +169,7 @@
     },
     "melee": {
       "duration": 1.1167,
+      "keepGrip": true,
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Melee.fbx",
         "clipLength": 1.1167

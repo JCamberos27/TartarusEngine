@@ -360,6 +360,29 @@ void TestOneBody() {
     CHECK(glm::length(glm::vec3(ch.Globals()[4][3]) - shoulder) > 0.03f);
     // The eyes' head is the one from before the lean (the camera mustn't chase the rig it carries).
     CHECK(glm::length(headBefore - glm::vec3(bind[8][3])) < 1e-4f && glm::length(glm::vec3(ch.Globals()[8][3]) - headBefore) > 1e-3f);
+    CHECK(ch.TakenReachShift(1) == 0.0f); // no shoulder shift unless asked
+    // With a shoulder shift allowed (the player's first-person body): what the clavicle and the lean can't make up, the
+    // shoulder joint itself slides toward the hand, up to its cap; none while the hand is in reach. (Clavicle and lean
+    // held still here, so the shift does it all.)
+    {
+        TakenArms still = arms;
+        still.MaxClavicleDegrees = 0.0f;
+        still.MaxLeanDegrees = 0.0f;
+        in.Arms = &still;
+        ch.Update(in);
+        const float without = ch.TakenHandError(1);
+        still.ReachShiftMax = 0.08f;
+        ch.Update(in);
+        std::printf("[UnitTest]   one body: 12 cm past reach, no clavicle or lean: hand %.1f mm off, %.1f mm with the shoulder shift (%.1f mm)\n",
+                    without * 1000.0f, ch.TakenHandError(1) * 1000.0f, ch.TakenReachShift(1) * 1000.0f);
+        CHECK(without > 0.1f);
+        CHECK(Near(ch.TakenReachShift(1), 0.08f, 1e-5f) && ch.TakenReachShift(0) == 0.0f);
+        CHECK(Near(ch.TakenHandError(1), without - 0.08f, 0.003f));
+        still.Side[1].HandPos = shoulder + glm::normalize(glm::vec3(-0.1f, -0.15f, 1.0f)) * (reach * 0.8f);
+        ch.Update(in);
+        CHECK(ch.TakenReachShift(1) == 0.0f && ch.TakenHandError(1) < 1e-3f);
+        in.Arms = &arms;
+    }
     // Weight 0 and none: the clips' arms.
     arms.Weight = 0.0f;
     ch.Update(in);

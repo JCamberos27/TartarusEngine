@@ -332,6 +332,7 @@ private:
         glm::mat4 L{1.0f}, R{1.0f};
     };
     HandsOnGun m_HandsShown, m_HandsFrom;
+    HandsOnGun m_IdleHands; // the hands on the gun in the idle's first frame: the grip a keepGrip action holds
     glm::vec2 m_HandSlip{0.0f};     // how far each hand (left, right) had drifted off the gun before LockHands (m)
     glm::vec2 m_HandResidual{0.0f}; // and how far off it each still is after (m): an out-of-reach target
     int m_UpperLNode = -1, m_LowerLNode = -1, m_UpperRNode = -1, m_LowerRNode = -1;

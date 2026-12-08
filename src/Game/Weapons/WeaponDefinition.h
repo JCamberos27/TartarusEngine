@@ -114,6 +114,9 @@ struct WeaponAction {
     // A fidget (the regrip): the hands' own idle business. It plays by itself after a while standing idle
     // (WeaponController), and anything the player does (the trigger, the sights, a reload, moving) cuts it short.
     bool Fidget = false;
+    // The first-person right hand stays on the grip through it (the clip's own hand is put back on the gun): for a clip
+    // whose hand drifts off the gun it should hold (a melee swung by the grip).
+    bool KeepGrip = false;
     // Only in first person (the inspect, the mag check): third person can't start it, and going to third person cuts
     // one short. It has no third-person clip.
     bool FirstPersonOnly = false;

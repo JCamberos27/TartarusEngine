@@ -38,7 +38,10 @@
     X(ShotsFrom, "TARTARUS_SHOTS_FROM", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: after the first (setup) segment, skip ahead to the segment of this name") \
     X(RifleShots, "TARTARUS_RIFLE_SHOTS", Str, "--smoke-test: as TARTARUS_LOCO_SHOTS, the body armed: rifle stances, fire, reloads, draw / holster") \
     X(GripCloseups, "TARTARUS_GRIP_CLOSEUPS", Flag, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS: each still also gets three close-ups of the hands on the gun (right, left, front)") \
-    X(FpStrideLock, "TARTARUS_FP_STRIDE_LOCK", Int, "with TARTARUS_RIFLE_SHOTS: 0 the first-person walk and sprint loops play on their own clock (not in step with the legs), to compare")     X(FpRelaxedIdle, "TARTARUS_FP_RELAXED_IDLE", Int, "with TARTARUS_RIFLE_SHOTS: 0 first person standing still keeps the aimed idle (the old crouched stance, to compare)") \
+    X(FpShoulderHoldHip, "TARTARUS_FP_SHOULDER_HOLD_HIP", Str, "with TARTARUS_RIFLE_SHOTS: the body's shoulders follow the rig's this much at the hip (PlayerBody::FirstPersonShoulderHoldHip; empty: as built)") \
+    X(FpHoldUp, "TARTARUS_FP_HOLD_UP", Str, "with TARTARUS_RIFLE_SHOTS: knee,lag (degrees) of the hip hold looking up (FirstPersonWeapon::HoldPitchUpKnee / HoldPitchUpLag, the eye-hung hold; empty: as built)") \
+    X(FpStrideLock, "TARTARUS_FP_STRIDE_LOCK", Int, "with TARTARUS_RIFLE_SHOTS: 0 the first-person walk and sprint loops play on their own clock (not in step with the legs), to compare") \
+    X(FpRelaxedIdle, "TARTARUS_FP_RELAXED_IDLE", Int, "with TARTARUS_RIFLE_SHOTS: 0 first person standing still keeps the aimed idle (the old crouched stance, to compare)") \
     X(ShotgunShots, "TARTARUS_SHOTGUN_SHOTS", Str, "--smoke-test with TARTARUS_WEAPON a shotgun: its hold, fire and pump, per-round reloads, holster / draw (stills)") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \
     X(RestartFakeBuild, "TARTARUS_RESTART_FAKE_BUILD", Str, "Rebuild & Restart test hook: ok|fail, no CMake/relaunch")  \

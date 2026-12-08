@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 
 namespace {
@@ -132,6 +133,12 @@ void LocomotionShots::BuildRifle() {
             if (b) b->ResetMeters();
             if (b) b->FirstPersonRelaxedIdle = Env::Int(Env::Var::FpRelaxedIdle, 1) != 0;
             if (m_Weapon) m_Weapon->SetStrideLock(Env::Int(Env::Var::FpStrideLock, 1) != 0);
+            if (const std::string hold = Env::Str(Env::Var::FpShoulderHoldHip); b && !hold.empty())
+                b->FirstPersonShoulderHoldHip = std::stof(hold);
+            if (const std::string up = Env::Str(Env::Var::FpHoldUp); m_Weapon && up.find(',') != std::string::npos) {
+                m_Weapon->HoldPitchUpKnee = std::stof(up.substr(0, up.find(',')));
+                m_Weapon->HoldPitchUpLag = std::stof(up.substr(up.find(',') + 1));
+            }
         }
         if (f == 1 && !drawn())
             if (WeaponInput* w = gun()) w->HolsterPressed = true; // draw
@@ -1016,6 +1023,9 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                       mv ? mv->Weight : 0.0f, body ? body->StridePhase() : -1.0f, body ? body->StrideRate() : 0.0f,
                       ch ? ch->Graph.FootContact(0) : 0.0f, ch ? ch->Graph.FootContact(1) : 0.0f,
                       m_Weapon ? m_Weapon->AdsWalkTime() : 0.0f);
+        const size_t used = std::strlen(aw);
+        std::snprintf(aw + used, sizeof(aw) - used, ",%.1f,%.1f", ch ? ch->TakenReachShift(0) * 1000.0f : 0.0f,
+                      ch ? ch->TakenReachShift(1) * 1000.0f : 0.0f);
     }
     char sh[220];
     std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,

@@ -48,6 +48,9 @@ struct TakenArms {
     float MaxLeanDegrees = 15.0f;
     float FollowShoulderDegrees = 0.0f; // the chest turned toward the other rig's shoulders first, up to this (0: off)
     float ReachFraction = 0.97f;    // of the arm's length: reached for past this (an arm short of straight)
+    // Last, a hand still out of reach (the clavicle and the lean capped, the shoulders held): the shoulder's joint itself
+    // moved toward it, at most this far (m; 0: off). Off screen in first person; it keeps a long gun's fore hand on it.
+    float ReachShiftMax = 0.0f;
     // The shoulders held against the other rig (0..1), after the chest's follow and reach. A view model's shoulders are
     // not a body's, so the gap from each of the body's shoulders to the rig's (in the rig's frame) is the stance's own;
     // it is learned standing still (ShoulderRefSettle, over ShoulderRefSettleTime s), one per stance (crouched or not, at
@@ -181,6 +184,7 @@ public:
     const glm::vec3& ButtGap() const { return m_ButtGap; }
     // Taken arms this frame: how far (m) each hand and elbow ended from the other rig's ([0] left, [1] right); -1 when off.
     float TakenHandError(int side) const { return m_TakenHandError[side & 1]; }
+    float TakenReachShift(int side) const { return m_TakenReachShift[side & 1]; } // m, the shoulder moved for the hand
     float TakenElbowError(int side) const { return m_TakenElbowError[side & 1]; }
     // How far the shoulder hold moved each upper arm's joint this frame (m; -1: not taken).
     float ShoulderShift(int side) const { return m_ShoulderShift[side & 1]; }
@@ -233,6 +237,7 @@ private:
     glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
     float m_AimDegrees = 0.0f;
     float m_TakenHandError[2] = {-1.0f, -1.0f}, m_TakenElbowError[2] = {-1.0f, -1.0f};
+    float m_TakenReachShift[2] = {0.0f, 0.0f};
     float m_ShoulderShift[2] = {-1.0f, -1.0f};
     glm::vec3 m_ShoulderMiss[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
     glm::vec3 m_ShoulderRef[2][2][2] = {};       // [crouched][in the sights][side]: the stance's gap, in the rig's frame

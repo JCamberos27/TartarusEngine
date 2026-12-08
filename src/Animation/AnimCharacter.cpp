@@ -383,10 +383,19 @@ void AnimCharacter::TakeArms(const TakenArms& arms) {
             IK::RefreshGlobals(m_Pose, parents, m_Globals, n);
         }
         // Then the hand onto the other rig's hand from this body's own shoulder (drawn in short of straight past reach);
-        // the hand keeps the rotation it was just given, the fingers theirs.
-        const glm::vec3 shoulder = Position(m_Globals[(size_t)a.Upper]);
+        // the hand keeps the rotation it was just given, the fingers theirs. Still out of reach: the shoulder's joint moves
+        // toward it first, as far as ReachShiftMax.
+        m_TakenReachShift[s] = 0.0f;
+        glm::vec3 shoulder = Position(m_Globals[(size_t)a.Upper]);
         const float reach = glm::length(Position(m_Globals[(size_t)a.Lower]) - shoulder) +
                             glm::length(Position(m_Globals[(size_t)a.Hand]) - Position(m_Globals[(size_t)a.Lower]));
+        if (const float far = glm::length(a.HandPos - shoulder) - reach * 0.995f; far > 0.0f && arms.ReachShiftMax > 0.0f) {
+            const float by = std::min(far, arms.ReachShiftMax) * w;
+            const glm::vec3 to = shoulder + glm::normalize(a.HandPos - shoulder) * by;
+            IK::SetGlobal(m_Pose, parents, m_Globals, a.Upper, to, Rotation(m_Globals[(size_t)a.Upper]));
+            shoulder = Position(m_Globals[(size_t)a.Upper]);
+            m_TakenReachShift[s] = by;
+        }
         const glm::vec3 goal = IK::ClampReach(shoulder, a.HandPos, reach);
         IK::SolveTwoBone(m_Pose, parents, m_Globals, a.Upper, a.Lower, a.Hand, goal, nullptr, w);
         // And the elbow turned about the shoulder->hand line to point as the other rig's does about its own.

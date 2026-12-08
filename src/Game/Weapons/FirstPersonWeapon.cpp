@@ -311,6 +311,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         glm::mat4 anchor(1.0f);
         m_Arms->NodeModelTransform(m_AnchorNode, anchor);
         m_HipAnchor = glm::vec3(anchor[3]);
+        m_IdleHands = HandsInSocket(pose);
         // Each loop's step dip: where the gun is lowest on screen, from its rise and fall twice a loop (the loop's second
         // harmonic; the first is the sway from side to side, once a stride).
         {
@@ -574,6 +575,9 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         if (weapon.Valid()) weapon.Apply(clipTime, m_WeaponPose);
     }
     HandsOnGun hands = HandsInSocket(m_ArmsPose);
+    // An action that holds the grip whatever its clip's hand does: the right hand back on it.
+    if (armsAc)
+        if (const WeaponAction* a = m_Def.FindAction(armsAction); a && a->KeepGrip) hands.R = m_IdleHands.R;
     const auto blendHands = [&hands](const HandsOnGun& to, float w) {
         hands.L = BlendRigidMat(hands.L, to.L, w);
         hands.R = BlendRigidMat(hands.R, to.R, w);

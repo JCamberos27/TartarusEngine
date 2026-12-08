@@ -540,6 +540,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
                 const float aim = std::clamp(fpw.AimWeight(), 0.0f, 1.0f);
                 m_Taken.ShoulderHold = FirstPersonShoulderHoldHip + (FirstPersonShoulderHoldAim - FirstPersonShoulderHoldHip) * aim;
                 m_Taken.ShoulderHoldMax = FirstPersonShoulderHoldMax;
+                m_Taken.ReachShiftMax = FirstPersonReachShiftMax;
                 m_Taken.RigInModel = Anim::Rotation(rigToBody);
                 // The stance's shoulders learned standing still and not turning (the view's yaw rate under 20 deg/s).
                 const float yawRate = dt > 0.0f ? std::fabs(WrapDegrees(player.Cam.Yaw - m_HoldLastYaw)) / dt : 0.0f;

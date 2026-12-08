@@ -159,6 +159,9 @@ void TestValidation() {
     CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["phaseOffset"] = 0.6; }, &err) &&
           err.find("movement.phaseOffset") != std::string::npos);
     CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["phaseOffset"] = -0.25; }));
+    // An action that keeps the right hand on the grip: a flag, nothing else.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["actions"]["melee"]["keepGrip"] = "yes"; }));
+    CHECK(LoadsWith([](nlohmann::json& j) { j["actions"]["melee"]["keepGrip"] = true; }));
     {
         WeaponDefinition plain, ak;
         std::string e;
@@ -992,6 +995,9 @@ void TestExtraActionsData() {
         CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, err));
         CHECK(back.ToJsonString() == d.ToJsonString());
         CHECK(!regrip || back.FindAction("regrip")->Fidget);
+        // The 870's melee clip lets go of the grip (its hand drifts 76 mm off): it keeps the idle's grip instead.
+        CHECK(melee->KeepGrip == (d.Id == "remington870") && back.FindAction("melee")->KeepGrip == melee->KeepGrip);
+        CHECK(!check->KeepGrip && (!regrip || !regrip->KeepGrip));
     }
 }
 
