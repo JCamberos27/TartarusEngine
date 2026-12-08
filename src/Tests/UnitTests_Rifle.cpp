@@ -506,6 +506,61 @@ void TestChestFollowsShoulders() {
     CHECK(turned < 30.5f && turned > 20.0f);
 }
 
+// First person's upright: the spine turns so its base-to-head line leans no more than the most (less what the reach
+// will add), blended by the weight; nothing below the spine moves, and a pose already upright is left alone.
+void TestUpright() {
+    Skeleton s;
+    const int root = s.AddBone("root", -1, At(glm::vec3(0.0f)));
+    const int s1 = s.AddBone("spine_01", root, At(glm::vec3(0, 1.0f, 0)));
+    const int s2 = s.AddBone("spine_02", s1, At(glm::vec3(0, 0.2f, 0.08f)));
+    const int s3 = s.AddBone("spine_03", s2, At(glm::vec3(0, 0.2f, 0.1f)));
+    const int n1 = s.AddBone("neck_01", s3, At(glm::vec3(0, 0.15f, 0.06f)));
+    const int hd = s.AddBone("head", n1, At(glm::vec3(0, 0.1f, 0.03f)));
+    MapClipProvider clips;
+    clips.Add("base", Keyed(1.0f, true, {s.Bind, s.Bind}));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(R"({ "layers": [ { "name": "base", "entry": "Idle", "states": [ { "name": "Idle", "clip": "base" } ] } ] })", &err));
+    AnimCharacter ch;
+    CHECK(ch.Init(s, def, clips, nullptr));
+    AnimFrameInput in;
+    in.FootIK = false;
+    in.Helpers = false;
+    auto lean = [&]() {
+        const glm::vec3 d = glm::vec3(ch.Globals()[(size_t)hd][3]) - glm::vec3(ch.Globals()[(size_t)s1][3]);
+        return glm::degrees(std::atan2(d.z, d.y));
+    };
+    ch.Update(in);
+    const float posed = lean();
+    const glm::vec3 base(ch.Globals()[(size_t)s1][3]);
+    CHECK(posed > 20.0f); // the pose leans (about 22 degrees)
+    in.UprightWeight = 1.0f;
+    in.UprightMaxLeanDegrees = 10.0f;
+    ch.Update(in);
+    const float full = lean();
+    in.UprightWeight = 0.5f;
+    ch.Update(in);
+    const float half = lean();
+    in.UprightWeight = 1.0f;
+    in.UprightReachLeanDegrees = 4.0f; // the reach will lean it 4 more: stood up 4 further
+    ch.Update(in);
+    const float allowed = lean();
+    in.UprightReachLeanDegrees = -6.0f; // the reach will lean it back 6: stood up 6 less
+    ch.Update(in);
+    const float back = lean();
+    in.UprightReachLeanDegrees = 0.0f;
+    in.UprightMaxLeanDegrees = 40.0f; // already within: untouched
+    ch.Update(in);
+    const float within = lean();
+    std::printf("[UnitTest]   upright: posed %.2f, most 10 -> %.2f, half weight %.2f, reach +4 -> %.2f, reach -6 -> %.2f, most 40 -> %.2f\n",
+                posed, full, half, allowed, back, within);
+    CHECK(std::abs(full - 10.0f) < 0.5f);
+    CHECK(std::abs(half - 0.5f * (posed + 10.0f)) < 0.5f);
+    CHECK(std::abs(allowed - 6.0f) < 0.5f && std::abs(back - 16.0f) < 0.5f);
+    CHECK(std::abs(within - posed) < 1e-3f);
+    CHECK(glm::length(glm::vec3(ch.Globals()[(size_t)s1][3]) - base) < 1e-5f); // the spine's base stays
+}
+
 void TestGripWeight() {
     CHECK(Near(ThirdPersonWeapon::GripWeight(0.0f), 1.0f) && Near(ThirdPersonWeapon::GripWeight(0.03f), 1.0f));
     CHECK(Near(ThirdPersonWeapon::GripWeight(0.10f), 0.0f) && Near(ThirdPersonWeapon::GripWeight(0.5f), 0.0f));
@@ -833,6 +888,7 @@ void RegisterRifleTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("One body: taken arms land from the body's shoulders, bend as the rig's, reach; head look", TestOneBody);
     tests.emplace_back("One body: the rig's finger and thumb joints (moved by its clip) are taken too", TestTakenFingerJoints);
     tests.emplace_back("One body: the chest turns toward the rig's shoulders (lean and twist, capped) before the arms reach", TestChestFollowsShoulders);
+    tests.emplace_back("One body: first person stands the upper body up (the most lean, less the reach's, blended)", TestUpright);
     tests.emplace_back("Rifle: graph picks unarmed / relaxed / aim sets, action, aim and recoil states", TestRifleGraphStates);
     tests.emplace_back("Rifle: third-person reload events measured = data, warped onto the timelines; grip curve", TestRifleReloadEvents);
     tests.emplace_back("Rifle: draw grab / holster release measured = data, inside the action", TestRifleDrawHolsterSwap);

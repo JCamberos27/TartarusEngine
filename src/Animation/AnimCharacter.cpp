@@ -75,6 +75,7 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     }
     for (const AnimFrameInput::Fingers& fg : in.HandFingers) SetFingers(fg);
     m_TakenHandError[0] = m_TakenHandError[1] = m_TakenElbowError[0] = m_TakenElbowError[1] = -1.0f;
+    if (in.UprightWeight > 0.0f) Straighten(in);
     if (in.HeadLook) HeadLook(in);
     if (!m_Neck.empty()) m_HeadBeforeArms = m_Globals[(size_t)m_Neck.back()];
     if (in.Arms) {
@@ -84,8 +85,19 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
             if (a.Valid && a.Upper >= 0 && a.Upper < m_Skel->Count()) mid += Position(m_Globals[(size_t)a.Upper]), ++n;
         m_ShouldersBeforeArms = n ? mid / (float)n : glm::vec3(0.0f);
     }
-    if (in.Arms && in.Arms->Weight > 0.0f) TakeArms(*in.Arms);
+    m_ReachLean = 0.0f;
+    if (in.Arms && in.Arms->Weight > 0.0f) {
+        const float before = SpineLean();
+        TakeArms(*in.Arms);
+        m_ReachLean = glm::degrees(SpineLean() - before);
+    }
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
+}
+
+float AnimCharacter::SpineLean() const {
+    if (m_Spine.empty() || m_Neck.empty()) return 0.0f;
+    const glm::vec3 d = Position(m_Globals[(size_t)m_Neck.back()]) - Position(m_Globals[(size_t)m_Spine.front()]);
+    return std::atan2(d.z, d.y);
 }
 
 void AnimCharacter::ReachShoulder(const IK::LimbChain& arm, const glm::vec3& target, float weight, float maxDegrees) {
@@ -206,6 +218,33 @@ void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
         const glm::vec3 a = up - f * glm::dot(up, f), b = glm::vec3(sight[1]) - f * glm::dot(glm::vec3(sight[1]), f);
         if (glm::length(a) > 1e-4f && glm::length(b) > 1e-4f)
             m_CheekRoll = glm::degrees(std::atan2(glm::dot(glm::cross(glm::normalize(b), glm::normalize(a)), f), glm::dot(glm::normalize(b), glm::normalize(a))));
+    }
+}
+
+void AnimCharacter::Straighten(const AnimFrameInput& in) {
+    if (m_Spine.empty() || m_Neck.empty()) return;
+    const float w = std::clamp(in.UprightWeight, 0.0f, 1.0f);
+    const float most = glm::radians(std::clamp(in.UprightMaxLeanDegrees, -89.0f, 89.0f));
+    auto lean = [&](glm::vec3& d, float& r) {
+        d = Position(m_Globals[(size_t)m_Neck.back()]) - Position(m_Globals[(size_t)m_Spine.front()]);
+        r = std::sqrt(d.y * d.y + d.z * d.z);
+        return std::atan2(d.z, d.y);
+    };
+    glm::vec3 d;
+    float r;
+    const float before = lean(d, r);
+    // Aimed for: no more than the stance's own lean or the most, less what the reach will add (it may lean the chest
+    // back too: a rig whose shoulders are behind the body's), within 30 degrees of the pose; the weight blends it.
+    const float reach = glm::radians(std::clamp(in.UprightReachLeanDegrees, -30.0f, 30.0f));
+    const float want = std::clamp(std::min(before, most) - reach, before - glm::radians(60.0f), before + glm::radians(30.0f));
+    if (r < 1e-4f || std::abs(want - before) < 1e-4f) return;
+    const float goal = before + (want - before) * w;
+    // The turn spreads over the spine's bones, each pivoting at its own height, so one pass falls short: a few converge.
+    for (int pass = 0; pass < 3; ++pass) {
+        if (pass > 0 && std::abs(lean(d, r) - goal) < 1e-4f) return;
+        if (r < 1e-4f) return;
+        const glm::vec3 to(d.x, r * std::cos(goal), r * std::sin(goal));
+        IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, IK::RotationBetween(glm::normalize(d), glm::normalize(to)));
     }
 }
 

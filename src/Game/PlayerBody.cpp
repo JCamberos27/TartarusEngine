@@ -412,6 +412,15 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         in.HeadLook = true;
         in.HeadLookDir = glm::inverse(glm::mat3(toWorld)) * player.Cam.Front();
     }
+    // First person: the upper body upright (the stance's lean off; the chest's pitch down with the view kept).
+    {
+        const float goal = player.HideThirdPersonHeadFromCamera() && FirstPersonUprightLean >= 0.0f ? 1.0f : 0.0f;
+        const float step = dt > 0.0f ? dt / std::max(UprightFadeTime, 1e-3f) : 1.0f;
+        m_Upright += std::clamp(goal - m_Upright, -step, step);
+        in.UprightWeight = m_Upright * m_Upright * (3.0f - 2.0f * m_Upright); // eased
+        in.UprightMaxLeanDegrees = std::max(FirstPersonUprightLean, 0.0f) + std::max(-in.Params.AimPitch, 0.0f);
+        in.UprightReachLeanDegrees = in.Arms ? m_ReachLean : 0.0f;
+    }
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
     if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();
@@ -420,6 +429,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     m_Steps.clear();
     ch.Update(in);
     m_Body->SetLocalPose(ch.Output());
+    // The reach's lean, for the next frame's upright: followed over ~0.1 s (a step in it is the rig moving, not noise).
+    {
+        const float target = in.Arms ? ch.ReachLeanDegrees() : 0.0f;
+        const float k = dt > 0.0f ? std::exp(-dt / 0.1f) : 0.0f;
+        m_ReachLean = target + (m_ReachLean - target) * k;
+    }
     // The rig's hip hold from the body's chest: where its shoulders (as the camera alone would put them) must go to hang
     // from the body's (before any reach), less the view model's own framing; in the view's yaw frame, smoothed.
     {

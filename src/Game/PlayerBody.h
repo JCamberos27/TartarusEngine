@@ -105,6 +105,12 @@ public:
     // First person: how far the body's aim may pitch the chest (degrees, + up); the head looks the rest of the way.
     float FirstPersonChestPitchDown = -20.0f;
     float FirstPersonChestPitchUp = 50.0f;
+    // First person: the upper body stands up to at most this forward lean (degrees, the spine's base to the head; the
+    // chest's pitch down with the view comes on top). The aimed stance first person plays (it strafes) leans 24-29
+    // degrees, and the chest reaching for the rig's arms leaned it to 41: from outside (the scene view, the shadow) a
+    // hunch. Eased in and out over UprightFadeTime (s) as the view goes in and out of the head. Negative: off.
+    float FirstPersonUprightLean = 10.0f;
+    float UprightFadeTime = 0.25f;
     // The camera's way to the body's eyes: the smoothing's time constants (s; across, and up and down) and the farthest
     // the eyes may be from the capsule's pivot (m).
     float EyeFollowTime = 0.06f;
@@ -210,6 +216,8 @@ private:
         bool Valid = false;
     } m_ArmMap;
     glm::vec3 m_ChestAnchor{0.0f};
+    float m_Upright = 0.0f;   // FirstPersonUprightLean's weight now (0 third person .. 1 first)
+    float m_ReachLean = 0.0f; // the arms' reach's lean of the upper body, smoothed (degrees; the upright allows for it)
     Anim::TakenArms m_Taken;
     void MapArms(const Model& fp);
     float m_LastDirection = 0.0f; // the move direction while it moved (held through a stop)

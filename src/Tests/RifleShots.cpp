@@ -585,7 +585,7 @@ void LocomotionShots::BuildRifle() {
             std::cout << "[RifleShots] framing f" << f << " old=" << m_Weapon->OldFraming << " vm_scale=" << m_Weapon->ViewModelScale()
                       << " aim=" << m_Weapon->AimWeight() << std::endl;
         Move(p, f >= 200 ? fwd : none, false, false, false, f >= 90 && f < 140);
-    }, {{30, "framing_old_hip"}, {70, "framing_today_hip"}, {130, "framing_old_ads"}, {134, "framing_ads_side"}, {190, "framing_old_down"}, {250, "framing_old_walk"}});
+    }, {{30, "framing_old_hip"}, {70, "framing_today_hip"}, {76, "framing_hip_side"}, {130, "framing_old_ads"}, {134, "framing_ads_side"}, {190, "framing_old_down"}, {246, "framing_walk_side"}, {250, "framing_old_walk"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);

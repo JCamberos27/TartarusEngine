@@ -127,6 +127,13 @@ struct AnimFrameInput {
     bool HeadLook = false;
     glm::vec3 HeadLookDir{0.0f, 0.0f, 1.0f};
     float HeadLookMaxDegrees = 85.0f;
+    // The upper body straightened (first person): the spine turns so the line from its base to the head leans forward
+    // at most UprightMaxLeanDegrees (in the model's up / forward plane, +z forward), less UprightReachLeanDegrees (what
+    // the arms' reach will lean it after: ReachLeanDegrees, the caller's smoothed last), by UprightWeight. After the
+    // graph (the legs keep their stance) and before the head look and the arms. Weight 0: off.
+    float UprightMaxLeanDegrees = 10.0f;
+    float UprightReachLeanDegrees = 0.0f;
+    float UprightWeight = 0.0f;
 };
 
 class AnimCharacter {
@@ -161,6 +168,8 @@ public:
     // The taken arms' shoulders (their upper arms' joints, model space; the midpoint of those taken) before the arms were
     // taken: where the body's chest carries them, before any reach.
     const glm::vec3& ShouldersBeforeArms() const { return m_ShouldersBeforeArms; }
+    // How far the arms' reach leaned the upper body this frame (degrees forward, the spine's base to the head; 0 without).
+    float ReachLeanDegrees() const { return m_ReachLean; }
 
     AnimGraphInstance Graph;
     IK::FootGrounding Feet;
@@ -174,6 +183,7 @@ private:
     void CheekWeld(const AnimFrameInput& in);
     void TakeArms(const TakenArms& arms);
     void HeadLook(const AnimFrameInput& in);
+    void Straighten(const AnimFrameInput& in);
     void SetFingers(const AnimFrameInput::Fingers& fingers);
     void ReachShoulder(const IK::LimbChain& arm, const glm::vec3& target, float weight, float maxDegrees);
     void ReachFor(const TakenArms& arms);
@@ -192,6 +202,8 @@ private:
     glm::quat m_HeadBindRot{1.0f, 0.0f, 0.0f, 0.0f}; // the head's model-space rotation at bind (its face along +Z)
     glm::mat4 m_HeadBeforeArms{1.0f};
     glm::vec3 m_ShouldersBeforeArms{0.0f};
+    float m_ReachLean = 0.0f;
+    float SpineLean() const; // the spine's base to the head against up (radians, forward +; model frame)
     glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
     glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
     float m_AimDegrees = 0.0f;
