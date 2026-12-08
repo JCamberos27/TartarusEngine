@@ -39,7 +39,9 @@ void main() {
     viewPos += right * c.x + up * c.y;
     gl_Position = uProj * vec4(viewPos, 1.0);
     if (uViewModels == 1 && s.Extra.x > 0.0) { // Skin.glsl's ViewModelClip: OpenGL's -1..1 depth, -w the near plane
-        gl_Position.z = -gl_Position.w + s.Extra.x * (gl_Position.z + gl_Position.w);
+        const float kViewModelNear = 0.005; // Skin.glsl's: the same squeeze, from the view model's own near plane
+        gl_Position.z = gl_Position.w < kViewModelNear ? -gl_Position.w
+                                                       : (-1.0 + 2.0 * s.Extra.x) * gl_Position.w - 2.0 * s.Extra.x * kViewModelNear;
         if (s.Extra.y > 0.0) gl_Position.xy *= s.Extra.y;
     }
     mat3 toWorld = transpose(mat3(uView)); // the view's rotation is orthonormal

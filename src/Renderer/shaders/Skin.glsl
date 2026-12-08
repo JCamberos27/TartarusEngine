@@ -35,7 +35,12 @@ vec4 ViewModelClip(vec4 clip) {
     if (uViewModelDepth > 0.0) {
         float share = uViewModelBones != 0 ? ViewModelShare() : 1.0;
         if (share > 0.0) {
-            clip.z = mix(clip.z, -clip.w + uViewModelDepth * (clip.z + clip.w), share);
+            // Squeezed by distance (clip.w: the view depth) from a near plane of its own, 5 mm, not the camera's 5 cm:
+            // the gun kicked back to the face in the sights (the AK's dust cover ~3 cm in recoil) drew cut open, its
+            // insides showing. Linear in w (perspective-correct), the same front share of the range as before.
+            const float kViewModelNear = 0.005;
+            float vm = (-1.0 + 2.0 * uViewModelDepth) * clip.w - 2.0 * uViewModelDepth * kViewModelNear;
+            clip.z = mix(clip.z, clip.w < kViewModelNear ? -clip.w : vm, share);
             if (uViewModelScale > 0.0) clip.xy *= mix(1.0, uViewModelScale, share);
         }
     }

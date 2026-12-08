@@ -633,6 +633,26 @@ void LocomotionShots::BuildRifle() {
     }, {{56, "look_c15_fp"}, {58, "look_c15_side"}, {116, "look_c20_fp"}, {118, "look_c20_side"}, {176, "look_c25_fp"},
         {178, "look_c25_side"}, {236, "look_c30_fp"}, {238, "look_c30_side"}, {296, "look_c35_fp"}, {298, "look_c35_side"},
         {356, "look_c89_fp"}, {358, "look_c89_side"}});
+    // First person in the sights, firing: full auto for 1.5 s, then two single shots; first person stills through it.
+    seg("ads fire", 240, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Auto);
+        }
+        if (f == 150) mode(WeaponFireMode::Semi);
+        if (WeaponInput* w = gun()) {
+            const bool held = (f >= 40 && f < 130) || (f >= 160 && f < 164) || (f >= 190 && f < 194);
+            w->FireHeld = held;
+            w->FirePressed = f == 40 || f == 160 || f == 190;
+        }
+        Move(p, none, false, false, false, true);
+    }, {{38, "ads_fire_before"}, {44, "ads_fire_a44"}, {50, "ads_fire_a50"}, {56, "ads_fire_a56"}, {62, "ads_fire_a62"},
+        {68, "ads_fire_a68"}, {80, "ads_fire_a80"}, {100, "ads_fire_a100"}, {128, "ads_fire_a128"}, {136, "ads_fire_after"},
+        {162, "ads_fire_s162"}, {164, "ads_fire_s164"}, {166, "ads_fire_s166"}, {192, "ads_fire_s192"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
