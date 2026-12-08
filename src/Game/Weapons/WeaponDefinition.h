@@ -241,6 +241,10 @@ struct WeaponFirstPersonView {
         // Walking in the sights: this share of the walk clip's motion (about its own average pose, so the sights keep
         // their place on average) over the aim pose, so the gun and hands step with the walk (0: the sights hold still).
         float AdsWalkScale = 0.6f;
+        // In step with the legs: each loop's step dip lands this share of a stride after a footfall (-0.5..0.5), so the
+        // gun dips with the camera's own dip: the head is lowest a little after the foot lands and the eye follows it a
+        // little behind (measured in the fp locomotion shots: 0.25 of a step at a walk, 0.33-0.36 at a jog and run).
+        float PhaseOffset = 0.15f;
     } Move;
 };
 

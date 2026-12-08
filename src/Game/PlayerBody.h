@@ -196,6 +196,11 @@ public:
     const Anim::LocomotionGaits& RifleGaits(bool aim) const { return aim ? m_AimGaits : m_RifleGaits; }
     const Anim::LibraryClipProvider& Clips() const { return m_Clips; }
     std::string LeadClipName() const;
+    // The legs' stride, from the leading locomotion clip's foot landings (ClipMeta::StridePhaseAt): 0..1, 0 the right
+    // foot landing and 0.5 the left's; -1 when it has none (standing, airborne, a clip without landings). As of the last
+    // Update. The rate: strides per second, smoothed (0 without a phase).
+    float StridePhase() const { return m_StridePhase; }
+    float StrideRate() const { return m_StrideRate; }
     const Anim::AnimParams& LastParams() const { return m_LastParams; } // what the graph read last frame
     std::string StateName() const;
     entt::entity Entity() const { return m_Entity; }
@@ -290,6 +295,7 @@ private:
     float m_LastSlide[2] = {0.0f, 0.0f}, m_LastRawSlide[2] = {0.0f, 0.0f};
     Anim::AnimParams m_LastParams;
     float m_CapsuleSpeed = 0.0f, m_ClipSpeed = 0.0f;
+    float m_StridePhase = -1.0f, m_StrideRate = 0.0f;
     bool m_RootMotion = false;
     std::vector<glm::mat4> m_Scratch;
     Anim::Pose m_RawPose;

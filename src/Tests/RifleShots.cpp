@@ -131,6 +131,7 @@ void LocomotionShots::BuildRifle() {
             p.View.Snap();
             if (b) b->ResetMeters();
             if (b) b->FirstPersonRelaxedIdle = Env::Int(Env::Var::FpRelaxedIdle, 1) != 0;
+            if (m_Weapon) m_Weapon->SetStrideLock(Env::Int(Env::Var::FpStrideLock, 1) != 0);
         }
         if (f == 1 && !drawn())
             if (WeaponInput* w = gun()) w->HolsterPressed = true; // draw
@@ -681,6 +682,27 @@ void LocomotionShots::BuildRifle() {
         Move(p, f < 120 ? none : f < 300 ? fwd : f < 480 ? right : none, false, false, false, true);
     }, {{100, "ads_walk_still"}, {200, "ads_walk_fwd_a"}, {230, "ads_walk_fwd_b"}, {260, "ads_walk_fwd_c"},
         {380, "ads_walk_right_a"}, {410, "ads_walk_right_b"}, {560, "ads_walk_stopped"}, {680, "ads_walk_turn"}});
+    // First person, the arms' walk and sprint loops against the legs: still, walk, jog, walk and jog in turn, stop; back
+    // to the start, run, stop; back, then walk and jog in the sights, stop (each leg of it inside the 36 m runway).
+    seg("fp locomotion", 1720, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0 || f == 860 || f == 1180) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+        }
+        glm::vec2 dir = none;
+        bool walk = false, run = false;
+        if (f >= 60 && f < 360) dir = fwd, walk = true;
+        else if (f >= 360 && f < 600) dir = fwd;
+        else if (f >= 600 && f < 780) dir = fwd, walk = ((f - 600) / 45) % 2 == 0;
+        else if (f >= 920 && f < 1100) dir = fwd, run = true;
+        else if (f >= 1240 && f < 1440) dir = fwd, walk = true;
+        else if (f >= 1440 && f < 1640) dir = fwd;
+        Move(p, dir, walk, run, false, f >= 1180);
+    }, {{300, "fp_loco_walk"}, {550, "fp_loco_jog"}, {1050, "fp_loco_run"}, {1400, "fp_loco_ads_walk"}, {1600, "fp_loco_ads_jog"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -986,8 +1008,15 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
         }
     char gh[96];
     std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f", gunInHand.x, gunInHand.y, gunInHand.z, gunInHandDeg, gunVsRig);
-    char aw[32];
-    std::snprintf(aw, sizeof(aw), ",%.3f,%.1f", m_Weapon ? m_Weapon->AdsWalkWeight() : 0.0f, m_Weapon ? m_Weapon->AdsWalkGripShiftMm() : 0.0f);
+    char aw[160];
+    {
+        const FirstPersonWeapon::MovementLayer* mv = m_Weapon ? &m_Weapon->MoveLayer() : nullptr;
+        std::snprintf(aw, sizeof(aw), ",%.3f,%.1f,%d,%.4f,%.3f,%.4f,%.4f,%.3f,%.3f,%.4f", m_Weapon ? m_Weapon->AdsWalkWeight() : 0.0f,
+                      m_Weapon ? m_Weapon->AdsWalkGripShiftMm() : 0.0f, mv ? (int)mv->Current : -1, mv ? mv->Time : 0.0f,
+                      mv ? mv->Weight : 0.0f, body ? body->StridePhase() : -1.0f, body ? body->StrideRate() : 0.0f,
+                      ch ? ch->Graph.FootContact(0) : 0.0f, ch ? ch->Graph.FootContact(1) : 0.0f,
+                      m_Weapon ? m_Weapon->AdsWalkTime() : 0.0f);
+    }
     char sh[220];
     std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,
                   shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);

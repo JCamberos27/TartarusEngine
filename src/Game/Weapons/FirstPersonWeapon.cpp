@@ -70,18 +70,38 @@ void SetShown(World& world, entt::entity e, bool shown) {
     if (shown) world.Registry.remove<DeactivatedTag>(e);
     else world.Registry.emplace_or_replace<DeactivatedTag>(e);
 }
+
+// A loop of `len` s (two steps: a dip each half) at `time`, moved on `dt` in step with the legs: at their stride rate,
+// and drawn toward the phase that puts its dip (`dip`, a share of the loop) on a footfall (`phase`, 0..1, plus the
+// rate's share of this frame: the body's phase is a frame old). Either footfall will do (the loop's two steps look
+// alike), so the pull is never more than a quarter loop. `snap` jumps there (a switch, under its fade; or unseen).
+float StrideLockedTime(float time, float len, float dip, float phase, float rate, float dt, bool snap) {
+    if (!(len > 0.0f)) return 0.0f;
+    float u = time / len;
+    const float step = rate * dt;
+    const float want = dip + phase + step;
+    float err = want - (u + step);
+    err -= 0.5f * std::floor(err / 0.5f + 0.5f); // to the nearer footfall: [-0.25, 0.25)
+    if (snap) u += step + err;
+    else u += step + std::clamp(err * std::min(1.0f, dt / 0.25f), -0.35f * step, 0.35f * step);
+    u -= std::floor(u);
+    return u * len;
+}
 } // namespace
 
-void FirstPersonWeapon::MovementLayer::Step(Movement want, bool free, float dt) {
+void FirstPersonWeapon::MovementLayer::Step(Movement want, bool free, float dt, float stridePhase, float strideRate) {
     using C = Clip;
     Switched = false;
     dt = std::max(dt, 0.0f);
+    const bool stride = StrideLock && stridePhase >= 0.0f && strideRate > 0.0f;
+    bool snap = Weight <= 0.0f; // unseen: straight into step
     auto to = [&](C c) {
         if (c == Current) return;
         Current = c;
         Time = 0.0f;
         Fade = Weight > 0.0f && BlendTime > 0.0f ? 0.0f : 1.0f;
         Switched = true;
+        snap = true; // under the switch's fade
     };
     const bool sprinting = Current == C::SprintIn || Current == C::Sprint;
     const C out = Has(C::SprintOut) ? C::SprintOut : C::None;
@@ -94,19 +114,30 @@ void FirstPersonWeapon::MovementLayer::Step(Movement want, bool free, float dt) 
     } else if (sprinting) {
         to(out);
     }
-    // Play on; the one-shots hand over at their end (the overflow carried into the next clip).
-    Time += dt;
-    for (int guard = 0; guard < 4; ++guard) {
-        const float len = Length[(int)Current];
-        if (Current == C::None || !(len > 0.0f) || Time < len) break;
-        if (Current == C::Walk || Current == C::Sprint) {
-            Time = std::fmod(Time, len);
-            break;
+    // Play on; the one-shots hand over at their end (the overflow carried into the next clip). The loops keep step with
+    // the legs when there is a stride to keep to.
+    const bool loopNow = Current == C::Walk || Current == C::Sprint;
+    if (stride && loopNow) {
+        Time = StrideLockedTime(Time, Length[(int)Current], Dip[(int)Current], stridePhase - PhaseOffset, strideRate, dt, snap);
+    } else {
+        Time += dt;
+        for (int guard = 0; guard < 4; ++guard) {
+            const float len = Length[(int)Current];
+            if (Current == C::None || !(len > 0.0f) || Time < len) break;
+            if (Current == C::Walk || Current == C::Sprint) {
+                Time = std::fmod(Time, len);
+                break;
+            }
+            const float over = Time - len;
+            if (Current == C::SprintIn) to(C::Sprint);
+            else to(want == Movement::Walk && Has(C::Walk) ? C::Walk : C::None);
+            Time = over;
+            if (stride && (Current == C::Walk || Current == C::Sprint)) {
+                // Handed over to a loop: straight into step (under the switch's fade).
+                Time = StrideLockedTime(0.0f, Length[(int)Current], Dip[(int)Current], stridePhase - PhaseOffset, strideRate, dt, true);
+                break;
+            }
         }
-        const float over = Time - len;
-        if (Current == C::SprintIn) to(C::Sprint);
-        else to(want == Movement::Walk && Has(C::Walk) ? C::Walk : C::None);
-        Time = over;
     }
     if (Fade < 1.0f) Fade = BlendTime > 0.0f ? std::min(1.0f, Fade + dt / BlendTime) : 1.0f;
     // In while the arms are free and a clip is wanted (SprintOut runs to its end); out otherwise.
@@ -213,6 +244,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     // The movement clips are optional: one not on disk leaves that movement on the idle.
     m_Move = MovementLayer{};
     m_Move.BlendTime = v.Move.BlendTime;
+    m_Move.PhaseOffset = v.Move.PhaseOffset;
     {
         using C = MovementLayer::Clip;
         const std::pair<C, const std::string*> moves[] = {{C::Walk, &v.Move.WalkClip},
@@ -279,6 +311,38 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         glm::mat4 anchor(1.0f);
         m_Arms->NodeModelTransform(m_AnchorNode, anchor);
         m_HipAnchor = glm::vec3(anchor[3]);
+        // Each loop's step dip: where the gun is lowest on screen, from its rise and fall twice a loop (the loop's second
+        // harmonic; the first is the sway from side to side, once a stride).
+        {
+            const glm::mat4 held = v.HasCamera ? glm::inverse(anchor * v.Camera.Matrix()) : v.View.Matrix();
+            const glm::vec3 up = glm::normalize(glm::inverse(glm::mat3(held)) * glm::vec3(0.0f, 1.0f, 0.0f));
+            for (MovementLayer::Clip c : {MovementLayer::Clip::Walk, MovementLayer::Clip::Sprint}) {
+                const WeaponClipBinding& b = m_MoveClips[(int)c];
+                const float len = m_Move.Length[(int)c];
+                m_Move.Dip[(int)c] = 0.0f;
+                if (!b.Valid() || !(len > 0.0f)) continue;
+                constexpr int kSamples = 64;
+                float re = 0.0f, im = 0.0f;
+                for (int k = 0; k < kSamples; ++k) {
+                    std::vector<LocalTRS> p = m_ArmsBind;
+                    b.Apply(len * (float)k / (float)kSamples, p);
+                    m_Arms->SetLocalPose(p);
+                    glm::mat4 s(1.0f);
+                    m_Arms->NodeModelTransform(m_SocketNode, s);
+                    const float y = glm::dot(glm::vec3(s[3]), up);
+                    const float a = 4.0f * glm::pi<float>() * (float)k / (float)kSamples;
+                    re += y * std::cos(a);
+                    im += y * std::sin(a);
+                }
+                // y ~ A cos(4 pi u - phi), phi = atan2(im, re): highest at u = phi / 4 pi, lowest a quarter loop on.
+                float dip = (std::atan2(im, re) + glm::pi<float>()) / (4.0f * glm::pi<float>());
+                dip -= 0.5f * std::floor(dip / 0.5f);
+                m_Move.Dip[(int)c] = dip;
+            }
+            m_Arms->SetLocalPose(pose);
+            Log::Info("[Weapon] " + m_Def.DisplayName + " step dips: walk " + std::to_string(m_Move.Dip[(int)MovementLayer::Clip::Walk]) +
+                      ", sprint " + std::to_string(m_Move.Dip[(int)MovementLayer::Clip::Sprint]) + " of the loop");
+        }
         if (m_HandRNode >= 0) {
             glm::mat4 socket(1.0f), hand(1.0f);
             m_Arms->NodeModelTransform(m_SocketNode, socket);
@@ -1015,16 +1079,23 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     } else {
         const bool armsFree = action.empty() || (action == "fire" && !m_FireArms);
         const bool free = armsFree && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
-        m_Move.Step(f.Move, free, dt);
+        m_Move.Step(f.Move, free, dt, f.StridePhase, f.StrideRate);
         PoseMovement();
-        // Moving in the sights (any pace: the faster gaits too, the sights slow nothing): the walk clip on its own clock,
-        // at its pace at a walk (kWalkPace) and up to half again faster; in over the movement's blend time, out the same.
+        // Moving in the sights (any pace: the faster gaits too, the sights slow nothing): the walk clip in step with the
+        // legs (as the movement layer), or without a stride on its own clock, at its pace at a walk (kWalkPace) and up to
+        // half again faster; in over the movement's blend time, out the same.
         constexpr float kWalkPace = 1.8f; // m/s: Player::MoveSpeed, the pace the walk clips were made at
         const bool adsWalk = aim > 0.0f && f.Move != Movement::None && !m_WalkMean.empty();
         const float step = m_Move.BlendTime > 0.0f ? dt / m_Move.BlendTime : 1.0f;
+        const bool adsWalkWasOff = m_AdsWalk <= 0.0f;
         m_AdsWalk = adsWalk ? std::min(1.0f, m_AdsWalk + step) : std::max(0.0f, m_AdsWalk - step);
-        if (const float len = m_Move.Length[(int)MovementLayer::Clip::Walk]; m_AdsWalk > 0.0f && len > 0.0f)
-            m_AdsWalkTime = std::fmod(m_AdsWalkTime + dt * std::clamp(f.GroundSpeed / kWalkPace, 0.6f, 1.5f), len);
+        if (const float len = m_Move.Length[(int)MovementLayer::Clip::Walk]; m_AdsWalk > 0.0f && len > 0.0f) {
+            if (m_Move.StrideLock && f.StridePhase >= 0.0f && f.StrideRate > 0.0f)
+                m_AdsWalkTime = StrideLockedTime(m_AdsWalkTime, len, m_Move.Dip[(int)MovementLayer::Clip::Walk],
+                                                 f.StridePhase - m_Move.PhaseOffset, f.StrideRate, dt, adsWalkWasOff);
+            else
+                m_AdsWalkTime = std::fmod(m_AdsWalkTime + dt * std::clamp(f.GroundSpeed / kWalkPace, 0.6f, 1.5f), len);
+        }
     }
     if (m_Holding) m_AdsWalk = 0.0f;
     PoseRig(action, time, aim, m_Holding ? 0.0f : dt);

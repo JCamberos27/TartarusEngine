@@ -270,6 +270,10 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     if (player.Grounded && player.WishSpeed > 0.1f)
         f.Move = player.Walking || player.Crouched ? FirstPersonWeapon::Movement::Walk : FirstPersonWeapon::Movement::Sprint;
     f.GroundSpeed = std::hypot(player.Velocity.x, player.Velocity.z);
+    if (in.body && in.body->Active()) { // the legs' stride, for the arms to keep step with
+        f.StridePhase = in.body->StridePhase();
+        f.StrideRate = in.body->StrideRate();
+    }
     f.FirstPersonView = player.ShowFirstPersonRig();
     f.Input.FirstPerson = f.FirstPersonView;
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());

@@ -745,6 +745,22 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         if (const Anim::ClipSource* c = ch.Graph.PlayClip(0, k)) m_ClipSpeed += ch.Graph.PlayWeight(0, k) * c->Meta().Speed;
     m_ClipSpeed *= ch.Graph.PlayRate(0);
 
+    // The stride: where the leading clip is between its foot landings, and how fast that goes (from frame to frame: it
+    // follows the play rate, the blend and the marker sync alike).
+    {
+        const float was = m_StridePhase;
+        const Anim::ClipSource* lead = ch.Graph.PlayingTransitionClip(0) ? nullptr : ch.Graph.LeadClip(0);
+        m_StridePhase = lead && player.Grounded ? lead->Meta().StridePhaseAt(ch.Graph.LeadClipTime(0)) : -1.0f;
+        if (m_StridePhase < 0.0f) {
+            m_StrideRate = 0.0f;
+        } else if (was >= 0.0f && dt > 1e-5f) {
+            float d = m_StridePhase - was;
+            d -= std::floor(d + 0.5f);
+            const float r = std::clamp(d / dt, 0.0f, 4.0f);
+            m_StrideRate = m_StrideRate > 0.0f ? m_StrideRate + (r - m_StrideRate) * std::min(1.0f, dt / 0.1f) : r;
+        }
+    }
+
     // An authored clip with root motion moves the capsule next frame: a transition clip's curve, or a turning loop's
     // even turn (turn in place: a loop that turns without going anywhere; the Rifle pack's walk and jog loops drift a
     // few degrees a cycle and are not turns).

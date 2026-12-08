@@ -100,8 +100,14 @@ public:
         bool Switched = false;// out, per Step: Current changed (the caller keeps the pose it was showing, to fade from)
         float Length[5] = {}; // s, per Clip: 0 = not bound (that clip is skipped, or the movement shows the idle)
         float BlendTime = 0.2f;
+        // In step with the legs: Walk and Sprint follow the body's stride (Frame::StridePhase) when there is one, each
+        // loop's step dip (Dip: its share of the loop where the gun is lowest, 0..0.5; found at spawn) on a footfall,
+        // PhaseOffset (of a stride) later. Without a stride they play on their own clock, as authored.
+        bool StrideLock = true;
+        float Dip[5] = {};
+        float PhaseOffset = 0.0f;
         bool Has(Clip c) const { return Length[(int)c] > 0.0f; }
-        void Step(Movement want, bool free, float dt);
+        void Step(Movement want, bool free, float dt, float stridePhase = -1.0f, float strideRate = 0.0f);
     };
 
     // The camera and the player's state this frame.
@@ -117,6 +123,8 @@ public:
         glm::vec2 MoveInput{0.0f};         // the player's movement in the view's frame (right, forward; walk pace = 1, up to 1)
         bool Sprinting = false;            // at a sprint's pace (winds the breathing)
         float GroundSpeed = 0.0f;          // m/s over the ground (paces the walk in the sights)
+        float StridePhase = -1.0f;         // the body's stride, 0..1 (0 the right foot landing), -1 none: PlayerBody
+        float StrideRate = 0.0f;           // strides per second (the phase as of the body's last update: this runs first)
     };
 
     // Reads the weapon file (project-relative). False (and `error`) when it is missing or invalid.
@@ -234,6 +242,8 @@ public:
     void SetViewModelScale(float scale);
     float ViewModelScale() const { return m_ViewModelScale; }
     const MovementLayer& MoveLayer() const { return m_Move; }
+    void SetStrideLock(bool on) { m_Move.StrideLock = on; } // tests: the loops in step with the legs (default) or not
+    float AdsWalkTime() const { return m_AdsWalkTime; }
     float AdsWalkWeight() const { return m_AdsWalk; }
     float AdsWalkGripShiftMm() const { return m_AdsWalkGripShift; }
     WeaponController& Controller() { return m_Controller; }

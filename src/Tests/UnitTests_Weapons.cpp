@@ -155,6 +155,10 @@ void TestValidation() {
     CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["adsWalkScale"] = -0.1; }, &err) &&
           err.find("movement.adsWalkScale") != std::string::npos);
     CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["adsWalkScale"] = 0.0; }));
+    // In step with the legs: the dip's offset from a footfall, within half a stride either way.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["phaseOffset"] = 0.6; }, &err) &&
+          err.find("movement.phaseOffset") != std::string::npos);
+    CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["phaseOffset"] = -0.25; }));
     {
         WeaponDefinition plain, ak;
         std::string e;
@@ -257,6 +261,70 @@ void TestFpMovementLayer() {
     l.Length[(int)C::Walk] = 0.0f;
     run(l, M::Walk, 0.5f);
     CHECK(l.Current == C::None && Near(l.Weight, 0.0f));
+
+    // In step with the legs: the body's stride (a walk's 1.167 s, 0.857 strides a second) drives the loops, the dip on
+    // a footfall (either), whatever the loop's own length.
+    struct Legs {
+        float Phase = 0.3f, Rate = 1.0f / 1.1667f;
+    };
+    auto loopShare = [](const L& x) { return x.Time / x.Length[(int)x.Current]; };
+    auto offStep = [&](const L& x, const Legs& legs) { // how far the loop's dip is from a footfall, in loops
+        float e = loopShare(x) - (x.Dip[(int)x.Current] + legs.Phase);
+        e -= 0.5f * std::floor(e / 0.5f + 0.5f);
+        return std::fabs(e);
+    };
+    auto runLegs = [&](L& x, M want, float seconds, Legs& legs, float* maxStep = nullptr) {
+        for (float t = 0.0f; t < seconds - 1e-4f; t += dt) {
+            const float before = x.Time;
+            const C cur = x.Current;
+            x.Step(want, true, dt, legs.Phase, legs.Rate); // the body's phase from its last update ...
+            legs.Phase += legs.Rate * dt;                  // ... then the body moves on
+            legs.Phase -= std::floor(legs.Phase);
+            if (maxStep && cur == x.Current && !x.Switched && x.Weight > 0.0f) {
+                float d = (x.Time - before) / x.Length[(int)x.Current];
+                d -= std::floor(d);
+                *maxStep = std::max(*maxStep, d);
+            }
+        }
+    };
+    l = fresh();
+    l.Dip[(int)C::Walk] = 0.12f;
+    l.Dip[(int)C::Sprint] = 0.31f;
+    Legs legs;
+    runLegs(l, M::Walk, 0.05f, legs);
+    CHECK(l.Current == C::Walk && offStep(l, legs) < 0.005f); // straight into step
+    float maxStep = 0.0f;
+    runLegs(l, M::Walk, 2.0f, legs, &maxStep);
+    CHECK(offStep(l, legs) < 0.005f);
+    CHECK(Near(maxStep, legs.Rate * dt, 0.002f)); // at the legs' pace (a 1 s loop: 0.857 a second, not 1)
+    // Knocked out of step (a hitch): drawn back within a second, never more than a third faster or slower a frame.
+    l.Time = std::fmod(l.Time + 0.1f * l.Length[(int)C::Walk], l.Length[(int)C::Walk]);
+    maxStep = 0.0f;
+    runLegs(l, M::Walk, 1.0f, legs, &maxStep);
+    CHECK(offStep(l, legs) < 0.01f);
+    CHECK(maxStep < 1.36f * legs.Rate * dt);
+    // Into the sprint: the in on its own clock, then the loop straight into step (its own dip), the legs now a jog's.
+    legs.Rate = 1.0f / 0.7f;
+    runLegs(l, M::Sprint, 0.8f, legs);
+    CHECK(l.Current == C::Sprint && offStep(l, legs) < 0.005f);
+    runLegs(l, M::Sprint, 2.0f, legs);
+    CHECK(offStep(l, legs) < 0.005f);
+    // Turned off: the loops play on their own clock with the legs there all the same.
+    l = fresh();
+    l.StrideLock = false;
+    legs = Legs{};
+    runLegs(l, M::Walk, 1.6f, legs);
+    CHECK(Near(l.Time, std::fmod(1.6f, 1.0f), 2.0f * dt));
+    // PhaseOffset: the dip lands that share of a stride after the footfall.
+    l = fresh();
+    l.PhaseOffset = 0.1f;
+    legs = Legs{};
+    runLegs(l, M::Walk, 1.0f, legs);
+    {
+        float e = loopShare(l) - (l.Dip[(int)C::Walk] + legs.Phase - 0.1f);
+        e -= 0.5f * std::floor(e / 0.5f + 0.5f);
+        CHECK(std::fabs(e) < 0.005f);
+    }
 }
 
 void TestTimeWarp() {
