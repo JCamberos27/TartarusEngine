@@ -154,6 +154,12 @@ public:
     // The other way round: the body's chest twists and leans (spine_01..05) toward the rig's shoulders, up to this many
     // degrees, before its arms reach for the rig's hands (Anim::TakenArms::FollowShoulderDegrees; 0: off).
     float FirstPersonFollowShoulderDegrees = 30.0f;
+    // In the sights (by the first-person gun's aim weight; the hip by 1 - it): the body's shoulders held against the rig
+    // where they stand when standing still (Anim::TakenArms::ShoulderHold), so the forearms keep still with the hands and
+    // the gun as the walk, a strafe or a turn moves the chest. Max: how far an upper arm's joint may be moved for it.
+    float FirstPersonShoulderHoldAim = 1.0f;
+    float FirstPersonShoulderHoldHip = 0.0f;
+    float FirstPersonShoulderHoldMax = 0.16f; // m
     // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
     // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
     glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};
@@ -246,6 +252,7 @@ private:
     float m_Upright = 0.0f; // FirstPersonUprightLean's weight now (0 third person .. 1 first)
     float m_SoleContact = 0.0f; // SoleContactMoving's weight now
     float m_HeelPlant = 0.0f; // the heel plant's weight now (0 moving .. 1 standing)
+    float m_HoldLastYaw = 0.0f; // the view's yaw last frame (the shoulder hold learns its stance not turning)
     float m_ReachLean = 0.0f; // the arms' reach's lean of the upper body, smoothed (degrees; the upright allows for it)
     Anim::TakenArms m_Taken;
     void MapArms(const Model& fp);

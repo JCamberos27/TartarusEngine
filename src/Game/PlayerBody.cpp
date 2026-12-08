@@ -536,6 +536,19 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
             m_Taken.FollowShoulderDegrees = FirstPersonFollowShoulderDegrees;
             m_Taken.MaxLeanDegrees = 30.0f;
             m_Taken.MaxClavicleDegrees = 35.0f;
+            {
+                const float aim = std::clamp(fpw.AimWeight(), 0.0f, 1.0f);
+                m_Taken.ShoulderHold = FirstPersonShoulderHoldHip + (FirstPersonShoulderHoldAim - FirstPersonShoulderHoldHip) * aim;
+                m_Taken.ShoulderHoldMax = FirstPersonShoulderHoldMax;
+                m_Taken.RigInModel = Anim::Rotation(rigToBody);
+                // The stance's shoulders learned standing still and not turning (the view's yaw rate under 20 deg/s).
+                const float yawRate = dt > 0.0f ? std::fabs(WrapDegrees(player.Cam.Yaw - m_HoldLastYaw)) / dt : 0.0f;
+                m_HoldLastYaw = player.Cam.Yaw;
+                m_Taken.ShoulderRefSettle = player.WishSpeed < 0.1f && in.Params.Speed < 0.1f && yawRate < 20.0f;
+                m_Taken.ShoulderRefAim = aim;
+                m_Taken.ShoulderRefCrouched = crouched;
+                m_Taken.ShoulderRefOwner = reinterpret_cast<std::uintptr_t>(fp);
+            }
             in.Arms = &m_Taken;
             // The third-person gun isn't in these hands: its aim correction is off.
             in.AimCorrect = false;

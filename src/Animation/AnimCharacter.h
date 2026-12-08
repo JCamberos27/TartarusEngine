@@ -48,6 +48,24 @@ struct TakenArms {
     float MaxLeanDegrees = 15.0f;
     float FollowShoulderDegrees = 0.0f; // the chest turned toward the other rig's shoulders first, up to this (0: off)
     float ReachFraction = 0.97f;    // of the arm's length: reached for past this (an arm short of straight)
+    // The shoulders held against the other rig (0..1), after the chest's follow and reach. A view model's shoulders are
+    // not a body's, so the gap from each of the body's shoulders to the rig's (in the rig's frame) is the stance's own;
+    // it is learned standing still (ShoulderRefSettle, over ShoulderRefSettleTime s), one per stance (crouched or not, at
+    // the hip and in the sights, blended by ShoulderRefAim), and kept while moving. Each frame the chest turns back toward
+    // that gap (the midpoint's direction and the twist across the shoulders, at most ShoulderHoldMaxDegrees), then each
+    // upper arm's joint is moved the rest of the way (at most ShoulderHoldMax, m; the stretch taken up at the shoulder).
+    // With the rig on the camera, the arms keep the one shape against it they have standing: the forearms hold still with
+    // the hands and the gun however the walk, a strafe or a turn moves the chest.
+    float ShoulderHold = 0.0f;
+    float ShoulderHoldMax = 0.16f;
+    float ShoulderHoldMaxDegrees = 40.0f;
+    float ShoulderHoldClavicleDegrees = 20.0f;
+    glm::quat RigInModel{1.0f, 0.0f, 0.0f, 0.0f}; // the other rig's rotation in the model frame
+    bool ShoulderRefSettle = false;
+    float ShoulderRefSettleTime = 0.15f;
+    float ShoulderRefAim = 0.0f;
+    bool ShoulderRefCrouched = false;
+    std::uintptr_t ShoulderRefOwner = 0;          // a change (another rig) starts the stances over
 };
 
 struct AnimFrameInput {
@@ -164,6 +182,10 @@ public:
     // Taken arms this frame: how far (m) each hand and elbow ended from the other rig's ([0] left, [1] right); -1 when off.
     float TakenHandError(int side) const { return m_TakenHandError[side & 1]; }
     float TakenElbowError(int side) const { return m_TakenElbowError[side & 1]; }
+    // How far the shoulder hold moved each upper arm's joint this frame (m; -1: not taken).
+    float ShoulderShift(int side) const { return m_ShoulderShift[side & 1]; }
+    // The gap the hold closes (the other rig's shoulder less the body's, model space, before the hold).
+    const glm::vec3& ShoulderMiss(int side) const { return m_ShoulderMiss[side & 1]; }
     // The head as it stood before the arms were taken (a lean to reach them moves it): the eyes for a camera the taken
     // arms' rig hangs from, which must not follow the lean made to reach that rig.
     const glm::mat4& HeadBeforeArms() const { return m_HeadBeforeArms; }
@@ -189,6 +211,7 @@ private:
     void SetFingers(const AnimFrameInput::Fingers& fingers);
     void ReachShoulder(const IK::LimbChain& arm, const glm::vec3& target, float weight, float maxDegrees);
     void ReachFor(const TakenArms& arms);
+    void HoldShoulders(const TakenArms& arms);
 
     const Skeleton* m_Skel = nullptr;
     const HelperBoneSolver* m_Helpers = nullptr;
@@ -210,6 +233,12 @@ private:
     glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
     float m_AimDegrees = 0.0f;
     float m_TakenHandError[2] = {-1.0f, -1.0f}, m_TakenElbowError[2] = {-1.0f, -1.0f};
+    float m_ShoulderShift[2] = {-1.0f, -1.0f};
+    glm::vec3 m_ShoulderMiss[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+    glm::vec3 m_ShoulderRef[2][2][2] = {};       // [crouched][in the sights][side]: the stance's gap, in the rig's frame
+    bool m_ShoulderRefValid[2][2] = {};
+    std::uintptr_t m_ShoulderRefOwner = 0;
+    float m_Dt = 1.0f / 60.0f;
     float m_FootWeight = -1.0f; // foot IK eased in and out (off the ground and back), never switched; < 0: not yet
     Pose m_Pose;
     Pose m_GraphPose;

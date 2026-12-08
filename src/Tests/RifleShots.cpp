@@ -949,8 +949,29 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                 elbowCam[i] = glm::vec3(vm * ch->Globals()[(size_t)b][3]) * 1000.0f;
         if (const int b = body->BoneIndex("hand_r"); b >= 0) handRCam = glm::vec3(vm * ch->Globals()[(size_t)b][3]) * 1000.0f;
     }
+    // Each shoulder (the upper arm's joint) against the camera: the body's, and the first-person rig's (mm).
+    glm::vec3 shBody[2] = {glm::vec3(0.0f), glm::vec3(0.0f)}, shRig[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+    for (int i = 0; i < 2; ++i) {
+        const char* bn = i == 0 ? "upperarm_l" : "upperarm_r";
+        if (body && ch)
+            if (const int b = body->BoneIndex(bn); b >= 0)
+                shBody[i] = glm::vec3(p.Cam.ViewMatrix() * body->ModelToWorld() * ch->Globals()[(size_t)b][3]) * 1000.0f;
+        glm::mat4 h(1.0f);
+        if (m_Weapon && m_Weapon->RigLive())
+            if (const Model* arms = m_Weapon->ArmsModel(); arms && arms->NodeTransform(bn, h))
+                shRig[i] = glm::vec3(p.Cam.ViewMatrix() * m_Weapon->RigWorldNow() * h[3]) * 1000.0f;
+    }
     char ec[200];
     std::snprintf(ec, sizeof(ec), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", elbowCam[0].x, elbowCam[0].y, elbowCam[0].z,
                   elbowCam[1].x, elbowCam[1].y, elbowCam[1].z, handRCam.x, handRCam.y, handRCam.z);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec);
+    glm::vec3 miss[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+    if (body && ch)
+        for (int i = 0; i < 2; ++i) miss[i] = glm::vec3(p.Cam.ViewMatrix() * body->ModelToWorld() * glm::vec4(ch->ShoulderMiss(i), 0.0f)) * 1000.0f;
+    char ss[200];
+    std::snprintf(ss, sizeof(ss), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", ch ? ch->ShoulderShift(0) * 1000.0f : -1.0f,
+                  ch ? ch->ShoulderShift(1) * 1000.0f : -1.0f, miss[0].x, miss[0].y, miss[0].z, miss[1].x, miss[1].y, miss[1].z);
+    char sh[220];
+    std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,
+                  shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss);
 }
