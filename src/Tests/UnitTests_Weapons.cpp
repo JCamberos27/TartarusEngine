@@ -151,6 +151,18 @@ void TestValidation() {
     CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["blendTime"] = -0.1; }, &err) &&
           err.find("movement.blendTime") != std::string::npos);
     CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["walk"] = 3; }));
+    // The walk in the sights: a share of the walk clip, never negative; 0.6 unless the file says.
+    CHECK(!LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["adsWalkScale"] = -0.1; }, &err) &&
+          err.find("movement.adsWalkScale") != std::string::npos);
+    CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"]["movement"]["adsWalkScale"] = 0.0; }));
+    {
+        WeaponDefinition plain, ak;
+        std::string e;
+        CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve("weapons/makarov.weapon.json"), plain, e));
+        CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve("weapons/aks74u.weapon.json"), ak, e));
+        CHECK(std::fabs(plain.FirstPerson.Move.AdsWalkScale - 0.6f) < 1e-6f);
+        CHECK(std::fabs(ak.FirstPerson.Move.AdsWalkScale - 0.35f) < 1e-6f);
+    }
     CHECK(LoadsWith([](nlohmann::json& j) { j["firstPerson"].erase("movement"); }));
     // Cycling: a name it knows; a pump gun needs its pump (with a chamber event) and a chamber.
     CHECK(!LoadsWith([](nlohmann::json& j) { j["fire"]["cycle"] = "bolt"; }, &err) && err.find("fire.cycle") != std::string::npos);

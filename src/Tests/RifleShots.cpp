@@ -970,8 +970,10 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     char ss[200];
     std::snprintf(ss, sizeof(ss), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", ch ? ch->ShoulderShift(0) * 1000.0f : -1.0f,
                   ch ? ch->ShoulderShift(1) * 1000.0f : -1.0f, miss[0].x, miss[0].y, miss[0].z, miss[1].x, miss[1].y, miss[1].z);
+    char aw[32];
+    std::snprintf(aw, sizeof(aw), ",%.3f", m_Weapon ? m_Weapon->AdsWalkWeight() : 0.0f);
     char sh[220];
     std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,
                   shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss);
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw);
 }

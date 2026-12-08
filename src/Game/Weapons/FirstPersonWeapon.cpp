@@ -247,6 +247,29 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     }
 
     m_Arms->BindLocalPose(m_ArmsBind);
+    // The walk's average pose over its loop (rotations: the sign-aligned mean, renormalised).
+    m_WalkMean.clear();
+    m_AdsWalk = 0.0f;
+    if (const WeaponClipBinding& walk = m_MoveClips[(int)MovementLayer::Clip::Walk]; walk.Valid() && m_Move.Has(MovementLayer::Clip::Walk)) {
+        constexpr int kSamples = 48;
+        const float len = m_Move.Length[(int)MovementLayer::Clip::Walk];
+        std::vector<LocalTRS> sample, sum = m_ArmsBind;
+        std::vector<glm::vec4> rot(m_ArmsBind.size(), glm::vec4(0.0f));
+        for (LocalTRS& t : sum) t.T = glm::vec3(0.0f);
+        for (int k = 0; k < kSamples; ++k) {
+            sample = m_ArmsBind;
+            walk.Apply(len * (float)k / (float)kSamples, sample);
+            for (size_t i = 0; i < sample.size(); ++i) {
+                sum[i].T += sample[i].T / (float)kSamples;
+                glm::vec4 q(sample[i].R.x, sample[i].R.y, sample[i].R.z, sample[i].R.w);
+                if (k > 0 && glm::dot(q, rot[i]) < 0.0f) q = -q;
+                rot[i] += q;
+            }
+        }
+        for (size_t i = 0; i < sum.size(); ++i)
+            if (glm::length(rot[i]) > 1e-6f) sum[i].R = glm::normalize(glm::quat(rot[i].w, rot[i].x, rot[i].y, rot[i].z));
+        m_WalkMean = std::move(sum);
+    }
     m_Weapon->BindLocalPose(m_WeaponBind);
     // The references the rig hangs by: the anchor in the idle's first frame, the sight in the aim's first frame.
     {
@@ -510,6 +533,18 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
             for (size_t i = 0; i < m_AdsPose.size(); ++i) {
                 m_AdsPose[i].T += m_ArmsPose[i].T - first[i].T;
                 m_AdsPose[i].R = glm::normalize(m_AdsPose[i].R * glm::inverse(first[i].R) * m_ArmsPose[i].R);
+            }
+        }
+        // Walking: a share of the walk's motion (each bone against its average over the loop) on top.
+        const float walkShare = m_Def.FirstPerson.Move.AdsWalkScale * Smooth01(m_AdsWalk);
+        const WeaponClipBinding& walk = m_MoveClips[(int)MovementLayer::Clip::Walk];
+        if (walkShare > 0.0f && walk.Valid() && m_WalkMean.size() == m_AdsPose.size()) {
+            m_Scratch = m_ArmsBind;
+            walk.Apply(m_AdsWalkTime, m_Scratch);
+            for (size_t i = 0; i < m_AdsPose.size(); ++i) {
+                m_AdsPose[i].T += (m_Scratch[i].T - m_WalkMean[i].T) * walkShare;
+                const glm::quat d = glm::normalize(glm::inverse(m_WalkMean[i].R) * m_Scratch[i].R);
+                m_AdsPose[i].R = glm::normalize(m_AdsPose[i].R * glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), d, walkShare));
             }
         }
         blendHands(HandsInSocket(m_AdsPose), Smooth01(aimWeight));
@@ -973,7 +1008,16 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
         const bool free = armsFree && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
         m_Move.Step(f.Move, free, dt);
         PoseMovement();
+        // Moving in the sights (any pace: the faster gaits too, the sights slow nothing): the walk clip on its own clock,
+        // at its pace at a walk (kWalkPace) and up to half again faster; in over the movement's blend time, out the same.
+        constexpr float kWalkPace = 1.8f; // m/s: Player::MoveSpeed, the pace the walk clips were made at
+        const bool adsWalk = aim > 0.0f && f.Move != Movement::None && !m_WalkMean.empty();
+        const float step = m_Move.BlendTime > 0.0f ? dt / m_Move.BlendTime : 1.0f;
+        m_AdsWalk = adsWalk ? std::min(1.0f, m_AdsWalk + step) : std::max(0.0f, m_AdsWalk - step);
+        if (const float len = m_Move.Length[(int)MovementLayer::Clip::Walk]; m_AdsWalk > 0.0f && len > 0.0f)
+            m_AdsWalkTime = std::fmod(m_AdsWalkTime + dt * std::clamp(f.GroundSpeed / kWalkPace, 0.6f, 1.5f), len);
     }
+    if (m_Holding) m_AdsWalk = 0.0f;
     PoseRig(action, time, aim, m_Holding ? 0.0f : dt);
     const bool holstered = m_Controller.Holstered() && action.empty();
     // One body: the hip hold hangs from the body's eyes, so the arms stay in its hands when the camera can't be there;

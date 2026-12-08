@@ -348,6 +348,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             r.Str(*mv, "sprint", v.Move.SprintClip, mp, false);
             r.Str(*mv, "sprintOut", v.Move.SprintOutClip, mp, false);
             r.Num(*mv, "blendTime", v.Move.BlendTime, mp, false);
+            r.Num(*mv, "adsWalkScale", v.Move.AdsWalkScale, mp, false);
         }
     }
     if (const json* feel = r.Obj(root, "feel", "", false)) {
@@ -484,6 +485,7 @@ bool WeaponDefinition::Validate(std::string& error) const {
     if (FirstPerson.IdleClip.empty()) return fail("firstPerson.idleClip: empty");
     if (!(FirstPerson.AimBlendTime >= 0.0f)) return fail("firstPerson.aimBlendTime: must not be negative");
     if (!(FirstPerson.Move.BlendTime >= 0.0f)) return fail("firstPerson.movement.blendTime: must not be negative");
+    if (!(FirstPerson.Move.AdsWalkScale >= 0.0f)) return fail("firstPerson.movement.adsWalkScale: must not be negative");
     if (!(FirstPerson.AimFovScale > 0.1f && FirstPerson.AimFovScale <= 1.0f))
         return fail("firstPerson.aimFovScale: must be in (0.1, 1]");
     for (const WeaponAction& a : Actions) {
@@ -675,6 +677,7 @@ std::string WeaponDefinition::ToJsonString() const {
         if (!m.SprintInClip.empty()) mv["sprintIn"] = m.SprintInClip;
         if (!m.SprintClip.empty()) mv["sprint"] = m.SprintClip;
         if (!m.SprintOutClip.empty()) mv["sprintOut"] = m.SprintOutClip;
+        if (m.AdsWalkScale != 0.6f) mv["adsWalkScale"] = m.AdsWalkScale;
         if (!mv.empty()) {
             mv["blendTime"] = m.BlendTime;
             fp["movement"] = mv;

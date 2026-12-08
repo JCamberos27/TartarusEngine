@@ -238,6 +238,9 @@ struct WeaponFirstPersonView {
         std::string WalkClip;
         std::string SprintInClip, SprintClip, SprintOutClip;
         float BlendTime = 0.2f; // s, between the clips and in / out of the movement
+        // Walking in the sights: this share of the walk clip's motion (about its own average pose, so the sights keep
+        // their place on average) over the aim pose, so the gun and hands step with the walk (0: the sights hold still).
+        float AdsWalkScale = 0.6f;
     } Move;
 };
 

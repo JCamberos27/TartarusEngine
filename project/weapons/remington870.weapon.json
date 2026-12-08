@@ -53,6 +53,7 @@
     "recoilKickDegrees": 0,
     "movement": {
       "walk": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Walk.fbx",
+      "adsWalkScale": 0.35,
       "sprintIn": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_IdleToSprint.fbx",
       "sprint": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Sprint.fbx",
       "sprintOut": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_SprintToIdle.fbx",

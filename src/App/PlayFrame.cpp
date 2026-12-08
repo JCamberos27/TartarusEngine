@@ -269,6 +269,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     // The arms' movement: walk while walking (Walk held, or crouched), sprint on the faster gaits (jog and run).
     if (player.Grounded && player.WishSpeed > 0.1f)
         f.Move = player.Walking || player.Crouched ? FirstPersonWeapon::Movement::Walk : FirstPersonWeapon::Movement::Sprint;
+    f.GroundSpeed = std::hypot(player.Velocity.x, player.Velocity.z);
     f.FirstPersonView = player.ShowFirstPersonRig();
     f.Input.FirstPerson = f.FirstPersonView;
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
