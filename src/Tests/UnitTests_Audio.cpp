@@ -1356,6 +1356,10 @@ void TestWeaponSoundIdsAndTiming() {
     CHECK(std::abs(ago[0] - 1.0f / 60.0f) < 1e-6f);
 
     // The controller keeps the actions begun until they are taken (a draw started between steps included).
+    if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve("weapons/aks74u.weapon.json")))) {
+        UnitTestSupport::Skip("the AK weapon file is not in this project (packaged build)");
+        return;
+    }
     WeaponDefinition d;
     std::string err;
     CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve("weapons/aks74u.weapon.json"), d, err));
@@ -1405,6 +1409,11 @@ void TestProjectAudioDataParses() {
         CHECK(bank.Find(id) != nullptr);
     // Each gun's sounds name its real events and actions (a typo would be silent), and each gun has its shot.
     for (const char* gun : {"aks74u", "makarov", "remington870", "revolver38"}) {
+        const std::string file = ProjectPaths::Resolve(std::string("weapons/") + gun + ".weapon.json");
+        if (!std::filesystem::exists(std::filesystem::u8path(file))) {
+            UnitTestSupport::Skip("the weapon files are not in this project (packaged build)");
+            continue;
+        }
         WeaponDefinition d;
         std::string why;
         CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve(std::string("weapons/") + gun + ".weapon.json"), d, why));
