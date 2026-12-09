@@ -105,6 +105,8 @@ bool WeaponController::HolsterForSwitch() {
 
 void WeaponController::Begin(const WeaponAction& a) {
     m_Timeline.Start(a);
+    if (m_Started.size() >= kStartedKept) m_Started.erase(m_Started.begin());
+    m_Started.push_back(a.Id);
     if (a.Id == "draw") m_Holstered = false;
     // Its events at 0 fire now.
     m_Fired.clear();

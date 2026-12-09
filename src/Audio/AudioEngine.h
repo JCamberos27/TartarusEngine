@@ -55,6 +55,12 @@ public:
     static std::size_t DecodedBytes(const DecodedSounds& sounds); // the decoded PCM it holds
     static int DecodedCount(const DecodedSounds& sounds);         // the files it tried (failures included)
     static bool IsPreloaded(const std::string& path);
+    // A span of a file: "<file>#span=<start>-<end>" (seconds). Preloaded under that name, only those frames are decoded (a few steps
+    // out of a 30 s footstep take); a region of it then counts from the span's start. SplitSpan gives the file back, and the span
+    // when there is one.
+    static constexpr const char* kSpanTag = "#span=";
+    static std::string SpanPath(const std::string& file, double start, double end);
+    static std::string SplitSpan(const std::string& path, double* start = nullptr, double* end = nullptr);
     // Voices share a preloaded sound's decoded data by reference (#171): a reload while one plays is safe, the old PCM
     // lives until the last voice playing it is reaped.
     // Re-decodes a preloaded sound after its file changed on disk (`path` absolute; preloaded

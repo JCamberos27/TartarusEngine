@@ -1,0 +1,520 @@
+{
+  "version": 1,
+  "events": {
+    "weapon.revolver38.shot#A": {
+      "bus": "weapons",
+      "notes": "Revolver. Close: Tactical Shooter Pack R08 (3 takes, to 2.6 s of their tails). Far and echoes: Lord of War S&W .357 distant.",
+      "maxInstances": 3,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 400,
+          "gainDb": -1.1,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Fire_01.WAV",
+              "start": 0.0,
+              "end": 2.6
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Fire_02.WAV",
+              "start": 0.0,
+              "end": 2.6,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Fire_03.WAV",
+              "start": 0.0,
+              "end": 2.6
+            }
+          ],
+          "noRepeat": 1
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 3.0,
+          "takes": [
+            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 1.46,
+              "end": 3.06
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 3.08,
+              "end": 4.29,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 4.31,
+              "end": 5.71,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 5.73,
+              "end": 7.28
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 7.3,
+              "end": 9.286
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 3.0,
+          "takes": [
+            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 1.46,
+              "end": 3.06
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 3.08,
+              "end": 4.29,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 4.31,
+              "end": 5.71,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 5.73,
+              "end": 7.28
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 7.3,
+              "end": 9.286
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.revolver38.shot#B": {
+      "bus": "weapons",
+      "notes": "Revolver, B: Lord of War S&W .357 Magnum close. Far and echoes: S&W distant.",
+      "maxInstances": 3,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 60,
+          "gainDb": -5.0,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot.wav",
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots.wav",
+              "start": 0.02,
+              "end": 1.435
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots.wav",
+              "start": 1.455,
+              "end": 3.09,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots.wav",
+              "start": 3.11,
+              "end": 4.325
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots.wav",
+              "start": 4.345,
+              "end": 5.72,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots.wav",
+              "start": 5.74,
+              "end": 7.285,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots.wav",
+              "start": 7.305,
+              "end": 9.324,
+              "gainDb": 1.5
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 3.0,
+          "takes": [
+            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 1.46,
+              "end": 3.06
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 3.08,
+              "end": 4.29,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 4.31,
+              "end": 5.71,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 5.73,
+              "end": 7.28
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 7.3,
+              "end": 9.286
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 3.0,
+          "takes": [
+            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 1.46,
+              "end": 3.06
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 3.08,
+              "end": 4.29,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 4.31,
+              "end": 5.71,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 5.73,
+              "end": 7.28
+            },
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
+              "start": 7.3,
+              "end": 9.286
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.revolver38.mag_out": {
+      "bus": "weapons",
+      "notes": "Cylinder out and the empties dumped: Tactical Shooter Pack R08 open cylinder, then an eject (3 takes) 0.45 s after.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "name": "open",
+          "fadeOutMs": 40,
+          "gainDb": 6.5,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/R08/S_R08_OpenCylinder.WAV"
+          ],
+          "noRepeat": 1
+        },
+        {
+          "name": "eject",
+          "delayMs": 450,
+          "fadeOutMs": 120,
+          "gainDb": 13.1,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_01.WAV",
+              "gainDb": -1.7
+            },
+            "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_03.WAV",
+            "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_05.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.round_in": {
+      "bus": "weapons",
+      "notes": "A round into the cylinder: Tactical Shooter Pack R08 insert.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.4,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": 5.9,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Insert.WAV",
+              "gainDb": 3.6
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
+              "start": 2.57,
+              "end": 2.98,
+              "gainDb": -3.6
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.mag_in": {
+      "bus": "weapons",
+      "notes": "Cylinder closed: Tactical Shooter Pack R08.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -0.1,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/R08/S_R08_CloseCylinder.WAV",
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
+              "start": 3.5,
+              "end": 4.1
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.draw": {
+      "bus": "weapons",
+      "notes": "Draw: Tactical Shooter Pack R08.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 14.3,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/R08/S_R08_Draw.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.holster": {
+      "bus": "weapons",
+      "notes": "Holster: Tactical Shooter Pack R08.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 15.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/R08/S_R08_Holster.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.inspect": {
+      "bus": "weapons",
+      "notes": "Inspect: Tactical Shooter Pack R08.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": 15.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/R08/S_R08_Inspect.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.mag_check": {
+      "bus": "weapons",
+      "notes": "Checking the cylinder: Tactical Shooter Pack R08 ammo check.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": -3.1,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_AmmoCheck.WAV",
+              "start": 0.0,
+              "end": 3.55
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.melee": {
+      "bus": "weapons",
+      "notes": "Melee swing, the clothes: Tactical Shooter Pack General Aim Out.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.0,
+              "end": 0.7
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.dry_fire": {
+      "bus": "weapons",
+      "notes": "The hammer falling on an empty chamber: Lord of War Winchester 1886 dry fire (7 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -0.3,
+          "takes": [
+            "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-1.wav",
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-2.wav",
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-3.wav",
+              "gainDb": -0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-4.wav",
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-5.wav",
+              "gainDb": 0.7
+            },
+            "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-6.wav",
+            "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-7.wav"
+          ],
+          "noRepeat": 3
+        }
+      ]
+    }
+  }
+}

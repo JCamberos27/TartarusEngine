@@ -4,6 +4,8 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -43,6 +45,13 @@ public:
     int InstanceCount() const { return (int)m_Instances.size(); }
     int MaxVoices = 48;
     int ForcedWalls = -1; // the Sound Test panel's occluder: >= 0 replaces the occlusion rays' answer
+    // The listener inside (1) or out (0): outdoor events (SoundEvent::Outdoor) are muffled by as much, eased over kIndoorEaseSeconds.
+    float IndoorTarget = 0.0f;
+    float Indoor() const { return m_Indoor; }
+    static constexpr float kIndoorGain = 0.22f, kIndoorCutoffHz = 650.0f, kIndoorEaseSeconds = 0.35f;
+    // The outdoor muffle at an indoor amount: its gain, and its low-pass (log-eased from open to kIndoorCutoffHz). (Pure: tests.)
+    static float IndoorGain(float indoor) { return 1.0f + (kIndoorGain - 1.0f) * std::clamp(indoor, 0.0f, 1.0f); }
+    static float IndoorCutoffHz(float indoor);
     int Stolen() const { return m_Stolen; }
     int Dropped() const { return m_Dropped; }
 
@@ -61,7 +70,7 @@ private:
         std::string EventId, CapKey; // CapKey: the event's id, or "<id>#echo" for its echoes
         int Priority = 50;
         float StealFadeMs = 30.0f;
-        bool Spatial = false, Occlusion = false, Loop = false;
+        bool Spatial = false, Occlusion = false, Loop = false, Outdoor = false;
         float AirAbsorption = 0.0f;
         glm::vec3 Position{0.0f};
         std::uint64_t Order = 0;
@@ -85,4 +94,5 @@ private:
     AudioSpace* m_Space = nullptr;
     size_t m_OcclusionCursor = 0;
     int m_Stolen = 0, m_Dropped = 0;
+    float m_Indoor = 0.0f;
 };

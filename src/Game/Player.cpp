@@ -146,6 +146,7 @@ void Player::Update(float dt, bool readInput) {
     const bool mover = PhysicsWorld::LastMoverResult(moverVelocity, &moverGrounded, &stepDelta);
     if (mover && (GroundAccelTime > 0.0f || GroundDecelTime > 0.0f || AirAccelTime > 0.0f)) { Velocity.x = moverVelocity[0]; Velocity.z = moverVelocity[2]; }
     Grounded = mover && moverGrounded;
+    m_FallSpeed = std::max(0.0f, -Velocity.y); // before the floor takes it: how hard a landing this frame is
     if ((Grounded && Velocity.y < 0.0f) || ((flags & PhysicsWorld::CC_UP) && Velocity.y > 0.0f)) Velocity.y = 0.0f;
     const float platformYaw = PhysicsWorld::PlatformYawDelta();
     Cam.Yaw += platformYaw;
@@ -229,6 +230,7 @@ void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, boo
     a.Grounded = Grounded;
     a.Jumped = jumped;
     a.Landed = Grounded && !wasGrounded && !jumped;
+    a.LandSpeed = a.Landed ? m_FallSpeed : 0.0f;
 }
 
 glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& target, float dt, float accelTime, float decelTime) {

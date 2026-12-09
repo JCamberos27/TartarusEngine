@@ -1,0 +1,714 @@
+{
+  "version": 1,
+  "events": {
+    "weapon.remington870.shot#A": {
+      "bus": "weapons",
+      "notes": "Remington 870. Close: Lord of War Mossberg 590, 12 gauge (7 takes). Far and echoes: Mossberg distant.",
+      "maxInstances": 3,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 60,
+          "gainDb": -4.7,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-single-shot.wav",
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
+              "start": 0.02,
+              "end": 1.85,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
+              "start": 1.87,
+              "end": 3.16,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
+              "start": 3.18,
+              "end": 4.325
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
+              "start": 4.345,
+              "end": 5.51,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
+              "start": 5.53,
+              "end": 6.795,
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
+              "start": 6.815,
+              "end": 7.99
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 2.7,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-single-shot-distant.wav",
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 0.015,
+              "end": 1.435,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 1.455,
+              "end": 2.37,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 2.39,
+              "end": 3.79
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 3.81,
+              "end": 5.215,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 5.235,
+              "end": 6.525
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 6.545,
+              "end": 7.845,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 2.7,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-single-shot-distant.wav",
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 0.015,
+              "end": 1.435,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 1.455,
+              "end": 2.37,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 2.39,
+              "end": 3.79
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 3.81,
+              "end": 5.215,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 5.235,
+              "end": 6.525
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 6.545,
+              "end": 7.845,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.shot#B": {
+      "bus": "weapons",
+      "notes": "Remington 870, B: Tactical Shooter Pack Herrington 11-87 (with its tail). Far and echoes: Mossberg distant.",
+      "maxInstances": 3,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 200,
+          "gainDb": 1.6,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/Herrington_11-87/Fire/S_Herrington_11-87_Unsuppressed_1_With_Tail.wav",
+              "gainDb": -0.4
+            },
+            "assets/Sound/TacticalShooterPack/Herrington_11-87/Fire/S_Herrington_11-87_Unsuppressed_2_With_Tail.wav",
+            "assets/Sound/TacticalShooterPack/Herrington_11-87/Fire/S_Herrington_11-87_Unsuppressed_3_With_Tail.wav"
+          ],
+          "noRepeat": 1
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 2.7,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-single-shot-distant.wav",
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 0.015,
+              "end": 1.435,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 1.455,
+              "end": 2.37,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 2.39,
+              "end": 3.79
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 3.81,
+              "end": 5.215,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 5.235,
+              "end": 6.525
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 6.545,
+              "end": 7.845,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 2.7,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-single-shot-distant.wav",
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 0.015,
+              "end": 1.435,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 1.455,
+              "end": 2.37,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 2.39,
+              "end": 3.79
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 3.81,
+              "end": 5.215,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 5.235,
+              "end": 6.525
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots-distant.wav",
+              "start": 6.545,
+              "end": 7.845,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.pump_back": {
+      "bus": "weapons",
+      "notes": "The pump, back and home: Lord of War Mossberg 590 (the quick strokes, 4 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -1.9,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-charge-2.wav",
+              "gainDb": 1.1
+            },
+            "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-charge-5.wav",
+            "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-charge-6.wav",
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-charge-9.wav",
+              "gainDb": -0.3
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.remington870.round_in": {
+      "bus": "weapons",
+      "notes": "A shell into the tube: Tactical Shooter Pack Herrington reload loop, Lord of War Mossberg shell inserts.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": 3.7,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/Herrington_11-87/Actions/S_Herrington_11-87_Reload_Loop.wav",
+              "start": 0.34,
+              "end": 1.0,
+              "gainDb": 4.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-shell-inserts-1.wav",
+              "start": 0.02,
+              "end": 0.56,
+              "gainDb": -3.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-shell-inserts-2.wav",
+              "start": 0.53,
+              "end": 1.1
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.remington870.reload_start": {
+      "bus": "weapons",
+      "notes": "Turning the gun to load: Lord of War M4 grabs.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.1,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-1.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-4.wav",
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "gainDb": 2.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "gainDb": -3.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.reload_start_empty": {
+      "bus": "weapons",
+      "notes": "Turning the gun to load: Lord of War M4 grabs.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.1,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-1.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-4.wav",
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "gainDb": 2.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "gainDb": -3.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.reload_end": {
+      "bus": "weapons",
+      "notes": "Back up from loading: Lord of War M4 grabs.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.1,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-1.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-4.wav",
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "gainDb": 2.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "gainDb": -3.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.draw": {
+      "bus": "weapons",
+      "notes": "Draw: Tactical Shooter Pack General Equip.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 15.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_Equip.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.remington870.holster": {
+      "bus": "weapons",
+      "notes": "Holster: Tactical Shooter Pack General Unequip.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 15.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_UnEquip.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.remington870.inspect": {
+      "bus": "weapons",
+      "notes": "Inspect: Tactical Shooter Pack Herrington 11-87.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/Herrington_11-87/Actions/S_Herrington_11-87_Inspect.WAV",
+              "start": 0.0,
+              "end": 5.0
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.remington870.mag_check": {
+      "bus": "weapons",
+      "notes": "Checking the tube: Lord of War M4 grabs.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.1,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-1.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-4.wav",
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "gainDb": 2.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "gainDb": -3.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.regrip": {
+      "bus": "weapons",
+      "notes": "Regrip: Lord of War M4 grabs.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.1,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-1.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-4.wav",
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "gainDb": 2.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "gainDb": -3.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.remington870.melee": {
+      "bus": "weapons",
+      "notes": "Melee swing, the clothes: Tactical Shooter Pack General Aim Out.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.0,
+              "end": 0.7
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.remington870.dry_fire": {
+      "bus": "weapons",
+      "notes": "Trigger on an empty chamber: Lord of War Mossberg dry fire (4 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -4.6,
+          "takes": [
+            "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-dry-fire-1.wav",
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-dry-fire-2.wav",
+              "gainDb": -3.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-dry-fire-3.wav",
+              "gainDb": 0.9
+            },
+            "assets/Sound/LordOfWar/Mossberg590/Foley/mossberg590-shotgun-foley-dry-fire-4.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    }
+  }
+}

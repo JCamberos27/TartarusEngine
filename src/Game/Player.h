@@ -82,6 +82,7 @@ public:
     float DoorwayAssist = 0.5f;          // the custom mover's nudge past a clipped jamb (FirstPersonControllerComponent)
     float DoorwayAssistMaxAngle = 35.0f;
     float m_SinceGrounded = 0.0f, m_JumpBuffer = 0.0f;
+    float m_FallSpeed = 0.0f; // m/s downward as the last move ended, before a landing zeroes it (PlayerAnimParams::LandSpeed)
     float CrouchBlend = 0.0f; // 0 standing .. 1 crouched: eases the eye height
     float CrouchBlendRate = 0.0f; // ... its rate (per second): the ease is a spring, so the view starts and stops moving smoothly
     float StepEase = 0.0f;     // the eye's lag behind a step up or down the feet just took (m): eased out to 0

@@ -87,6 +87,7 @@ SoundPlayer::InstanceId SoundPlayer::Play(const std::string& eventId, const Para
     in.Spatial = spatial;
     in.Occlusion = spatial && e->Occlusion;
     in.Loop = e->Loop;
+    in.Outdoor = e->Outdoor;
     in.AirAbsorption = e->AirAbsorption;
     in.Position = p.Position;
     in.Order = ++m_Order;
@@ -108,15 +109,16 @@ SoundPlayer::InstanceId SoundPlayer::Play(const std::string& eventId, const Para
         fx.MaxDistance = e->MaxDistance;
         fx.RolloffFactor = e->RolloffFactor;
         fx.ReverbSend = e->ReverbSend;
-        fx.Occlusion = spatial && (e->Occlusion || e->AirAbsorption > 0.0f);
-        fx.Cutoff = air;
+        fx.Occlusion = (spatial && (e->Occlusion || e->AirAbsorption > 0.0f)) || e->Outdoor;
+        fx.Cutoff = e->Outdoor ? std::min(air, IndoorCutoffHz(m_Indoor)) : air;
+        if (e->Outdoor) fx.Gain = IndoorGain(m_Indoor);
         fx.StartFrame = start + (std::uint64_t)std::max(0.0f, l.DelayMs * 0.001f * rate);
-        fx.RegionStart = t.Start;
-        fx.RegionEnd = t.End;
+        fx.RegionStart = t.PlayStart();
+        fx.RegionEnd = t.PlayEnd();
         fx.FadeInMs = l.FadeInMs;
         fx.FadeOutMs = l.FadeOutMs;
         const float lin = DbToLin(gainDb + l.GainDb + t.GainDb) * w;
-        const AudioEngine::SoundHandle h = AudioEngine::Play(ProjectPaths::Resolve(t.File), lin, e->Loop, e->Bus, 0.0f, &fx);
+        const AudioEngine::SoundHandle h = AudioEngine::Play(t.PlayPath(ProjectPaths::Resolve(t.File)), lin, e->Loop, e->Bus, 0.0f, &fx);
         if (h != AudioEngine::InvalidHandle) in.Voices.push_back({h});
     }
     if (in.Voices.empty()) return kNone;
@@ -154,13 +156,13 @@ void SoundPlayer::StartEchoes(const SoundEvent& e, const glm::vec3& source, std:
         fx.Occlusion = true;
         fx.Cutoff = AirCutoffHz(taps[i].Path, std::max(e.AirAbsorption, 1.0f));
         fx.StartFrame = startFrame + (std::uint64_t)(taps[i].Delay * rate) + (std::uint64_t)std::max(0.0f, l.DelayMs * 0.001f * rate);
-        fx.RegionStart = t.Start;
-        fx.RegionEnd = t.End;
+        fx.RegionStart = t.PlayStart();
+        fx.RegionEnd = t.PlayEnd();
         fx.FadeInMs = l.FadeInMs;
         fx.FadeOutMs = l.FadeOutMs;
         const float spread = 10.0f / (10.0f + taps[i].Path); // the longer the path, the quieter the echo
         const float lin = gain * DbToLin(e.ReflectionGainDb + l.GainDb + t.GainDb) * spread;
-        const AudioEngine::SoundHandle h = AudioEngine::Play(ProjectPaths::Resolve(t.File), lin, false, e.Bus, 0.0f, &fx);
+        const AudioEngine::SoundHandle h = AudioEngine::Play(t.PlayPath(ProjectPaths::Resolve(t.File)), lin, false, e.Bus, 0.0f, &fx);
         if (h == AudioEngine::InvalidHandle) continue;
         Instance in;
         in.Id = m_NextId++;
@@ -202,10 +204,19 @@ bool SoundPlayer::IsPlaying(InstanceId id) const {
     return false;
 }
 
+float SoundPlayer::IndoorCutoffHz(float indoor) {
+    const float t = std::clamp(indoor, 0.0f, 1.0f);
+    return 20000.0f * std::pow(kIndoorCutoffHz / 20000.0f, t);
+}
+
 void SoundPlayer::ApplyFilter(Instance& in) {
-    const float air = AirCutoffHz(glm::length(in.Position - m_Listener), in.AirAbsorption);
-    const float cutoff = std::min(air, in.OccCutoff);
-    for (Voice& v : in.Voices) AudioEngine::SetOcclusion(v.Handle, cutoff, in.OccGain);
+    const float air = in.Spatial ? AirCutoffHz(glm::length(in.Position - m_Listener), in.AirAbsorption) : 20000.0f;
+    float cutoff = std::min(air, in.OccCutoff), gain = in.OccGain;
+    if (in.Outdoor) {
+        cutoff = std::min(cutoff, IndoorCutoffHz(m_Indoor));
+        gain *= IndoorGain(m_Indoor);
+    }
+    for (Voice& v : in.Voices) AudioEngine::SetOcclusion(v.Handle, cutoff, gain);
 }
 
 void SoundPlayer::Update(const glm::vec3& listener, AudioSpace* space, float dt, int occlusionRays) {
@@ -233,8 +244,9 @@ void SoundPlayer::Update(const glm::vec3& listener, AudioSpace* space, float dt,
     }
     // Smooth toward each instance's target (an eighth of a second), then filter.
     const float k = 1.0f - std::exp(-dt / 0.125f);
+    m_Indoor += (std::clamp(IndoorTarget, 0.0f, 1.0f) - m_Indoor) * (1.0f - std::exp(-dt / kIndoorEaseSeconds));
     for (Instance& in : m_Instances) {
-        if (!in.Spatial) continue;
+        if (!in.Spatial && !in.Outdoor) continue;
         const float g = in.Occlusion ? OcclusionGain(in.Walls) : 1.0f;
         const float c = in.Occlusion ? OcclusionCutoffHz(in.Walls) : 20000.0f;
         in.OccGain += (g - in.OccGain) * k;

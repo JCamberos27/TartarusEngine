@@ -24,6 +24,15 @@ struct SoundTake {
     float Start = 0.0f;        // seconds into the file (0 = its start)
     float End = 0.0f;          // seconds (0 = its end)
     float GainDb = 0.0f;
+    // The span of File that is decoded for it (SoundBank::AssignSpans): set when every take of the file is a region, so only the
+    // used pieces of a long take are held in memory. 0..0 = the whole file.
+    float SpanStart = 0.0f, SpanEnd = 0.0f;
+    bool Spanned() const { return SpanEnd > SpanStart; }
+    // What the engine plays: the resolved file, with the span's tag when there is one.
+    std::string PlayPath(const std::string& resolvedFile) const;
+    // The region within what PlayPath decodes.
+    float PlayStart() const { return Spanned() ? Start - SpanStart : Start; }
+    float PlayEnd() const { return Spanned() ? End - SpanStart : End; }
 };
 
 enum class SoundRange { All, Near, Far };
@@ -59,6 +68,7 @@ struct SoundEvent {
     float RolloffFactor = 1.0f;
     float AirAbsorption = 1.0f;         // scales the distance low-pass (0 = none)
     bool Occlusion = true;              // walls between the listener and the source muffle it
+    bool Outdoor = false;               // an outside bed: muffled while the listener is in a room (SoundPlayer::IndoorTarget)
     float ReverbSend = 0.0f;            // linear send into the listener's space
     float CrossfadeStart = 0.0f, CrossfadeEnd = 0.0f; // metres: Near layers fade into Far ones over this range
     bool Reflections = false;           // the Echo layer replays off the surfaces around the listener
@@ -96,7 +106,13 @@ public:
     float RandomUniform(float lo, float hi); // the bank's own generator (seeded: tests are deterministic)
     void Seed(std::uint32_t seed) { m_Rng.seed(seed); }
 
-    std::vector<std::string> AllFiles(bool streamed) const; // every take file (of streamed events, or of preloaded ones)
+    // Every take file (of streamed events, or of preloaded ones); a spanned file once per span, with its tag
+    // (AudioEngine::SpanPath on the project-relative file).
+    std::vector<std::string> AllFiles(bool streamed) const;
+    // Gives each take of a file used only in regions (by preloaded events) its span: the regions merged where they lie within
+    // kSpanMergeGap of each other, padded by kSpanPad. LoadDirectory calls it; Add() does not (tests call it themselves).
+    void AssignSpans();
+    static constexpr float kSpanPad = 0.02f, kSpanMergeGap = 0.25f;
 
 private:
     std::map<std::string, SoundEvent> m_Events;

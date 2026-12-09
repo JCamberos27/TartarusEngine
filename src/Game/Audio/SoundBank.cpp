@@ -81,6 +81,7 @@ bool SoundBank::ParseInto(const std::string& text, const std::string& sourceName
             Get(j, "rolloffFactor", e.RolloffFactor);
             Get(j, "airAbsorption", e.AirAbsorption);
             Get(j, "occlusion", e.Occlusion);
+            Get(j, "outdoor", e.Outdoor);
             Get(j, "reverbSend", e.ReverbSend);
             Get(j, "reflections", e.Reflections);
             Get(j, "reflectionGainDb", e.ReflectionGainDb);
@@ -158,6 +159,7 @@ int SoundBank::LoadDirectory(const std::string& dir, std::vector<std::string>* e
     }
     m_Events = std::move(events);
     m_History.clear();
+    AssignSpans();
     return (int)m_Events.size();
 }
 
@@ -207,11 +209,52 @@ float SoundBank::RandomUniform(float lo, float hi) {
     return std::uniform_real_distribution<float>(lo, hi)(m_Rng);
 }
 
+std::string SoundTake::PlayPath(const std::string& resolvedFile) const {
+    return Spanned() ? AudioEngine::SpanPath(resolvedFile, SpanStart, SpanEnd) : resolvedFile;
+}
+
 std::vector<std::string> SoundBank::AllFiles(bool streamed) const {
     std::set<std::string> files;
     for (const auto& [id, e] : m_Events)
         if (e.Stream == streamed)
             for (const SoundLayer& l : e.Layers)
-                for (const SoundTake& t : l.Takes) files.insert(t.File);
+                for (const SoundTake& t : l.Takes) files.insert(t.PlayPath(t.File));
     return {files.begin(), files.end()};
+}
+
+void SoundBank::AssignSpans() {
+    std::map<std::string, std::vector<std::pair<float, float>>> regions;
+    std::set<std::string> whole;
+    for (auto& [id, e] : m_Events)
+        for (SoundLayer& l : e.Layers)
+            for (SoundTake& t : l.Takes) {
+                t.SpanStart = t.SpanEnd = 0.0f;
+                if (e.Stream) continue;
+                if (t.End > t.Start) regions[t.File].emplace_back(t.Start, t.End);
+                else whole.insert(t.File);
+            }
+    std::map<std::string, std::vector<std::pair<float, float>>> spans;
+    for (auto& [file, rs] : regions) {
+        if (whole.count(file)) continue;
+        std::sort(rs.begin(), rs.end());
+        std::vector<std::pair<float, float>>& out = spans[file];
+        for (const auto& [a, b] : rs) {
+            const float s0 = std::max(0.0f, a - kSpanPad), s1 = b + kSpanPad;
+            if (!out.empty() && s0 <= out.back().second + kSpanMergeGap) out.back().second = std::max(out.back().second, s1);
+            else out.emplace_back(s0, s1);
+        }
+    }
+    for (auto& [id, e] : m_Events)
+        for (SoundLayer& l : e.Layers)
+            for (SoundTake& t : l.Takes) {
+                const auto it = spans.find(t.File);
+                if (it == spans.end() || e.Stream || !(t.End > t.Start)) continue;
+                for (const auto& [a, b] : it->second)
+                    if (t.Start >= a && t.End <= b) {
+                        // The tag prints milliseconds: the span is rounded out to them so the region stays inside.
+                        t.SpanStart = std::floor(a * 1000.0f) / 1000.0f;
+                        t.SpanEnd = std::ceil(b * 1000.0f) / 1000.0f;
+                        break;
+                    }
+            }
 }

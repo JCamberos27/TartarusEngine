@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "events": {
+    "weapon.aks74u.shot#A": {
+      "bus": "weapons",
+      "notes": "AKS-74U. Close: Tactical Shooter Pack AK105 (3 takes). Far and echoes: Lord of War M4 distant.",
+      "maxInstances": 6,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 60,
+          "gainDb": 1.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/AK105/Fire/S_AK105_Fire_Unsuppressed_0.wav",
+            "assets/Sound/TacticalShooterPack/AK105/Fire/S_AK105_Fire_Unsuppressed_1.wav",
+            "assets/Sound/TacticalShooterPack/AK105/Fire/S_AK105_Fire_Unsuppressed_2.wav"
+          ],
+          "noRepeat": 1
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 5.2,
+          "takes": [
+            "assets/Sound/LordOfWar/M4/Shots/m4-rifle-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 0.87,
+              "end": 1.86,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 1.88,
+              "end": 3.54
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 3.56,
+              "end": 4.83,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 4.85,
+              "end": 6.145,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 6.165,
+              "end": 7.789
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 5.2,
+          "takes": [
+            "assets/Sound/LordOfWar/M4/Shots/m4-rifle-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 0.87,
+              "end": 1.86,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 1.88,
+              "end": 3.54
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 3.56,
+              "end": 4.83,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 4.85,
+              "end": 6.145,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 6.165,
+              "end": 7.789
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.aks74u.shot#B": {
+      "bus": "weapons",
+      "notes": "AKS-74U, B: Lord of War M4 close. Far and echoes: M4 distant.",
+      "maxInstances": 6,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 60,
+          "gainDb": -2.4,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-single-shot.wav",
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-5-single-shots.wav",
+              "start": 0.06,
+              "end": 1.375
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-5-single-shots.wav",
+              "start": 1.395,
+              "end": 2.81,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-5-single-shots.wav",
+              "start": 2.83,
+              "end": 4.23,
+              "gainDb": -1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-5-single-shots.wav",
+              "start": 4.25,
+              "end": 5.64
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-5-single-shots.wav",
+              "start": 5.66,
+              "end": 6.989
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 5.2,
+          "takes": [
+            "assets/Sound/LordOfWar/M4/Shots/m4-rifle-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 0.87,
+              "end": 1.86,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 1.88,
+              "end": 3.54
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 3.56,
+              "end": 4.83,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 4.85,
+              "end": 6.145,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 6.165,
+              "end": 7.789
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 5.2,
+          "takes": [
+            "assets/Sound/LordOfWar/M4/Shots/m4-rifle-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 0.87,
+              "end": 1.86,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 1.88,
+              "end": 3.54
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 3.56,
+              "end": 4.83,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 4.85,
+              "end": 6.145,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Shots/m4-rifle-6-single-shots-distant.wav",
+              "start": 6.165,
+              "end": 7.789
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.aks74u.mag_out": {
+      "bus": "weapons",
+      "notes": "Magazine out: Tactical Shooter Pack AK105 reloads, the release and pull.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": 0.9,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Tactical.WAV",
+              "start": 0.4,
+              "end": 1.15,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Empty.WAV",
+              "start": 0.42,
+              "end": 1.3,
+              "gainDb": 0.9
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.mag_in": {
+      "bus": "weapons",
+      "notes": "Magazine in and seated: Tactical Shooter Pack AK105 reloads.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -1.4,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Tactical.WAV",
+              "start": 1.62,
+              "end": 3.1
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Empty.WAV",
+              "start": 1.64,
+              "end": 2.5
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.bolt_back": {
+      "bus": "weapons",
+      "notes": "Charging handle back: Tactical Shooter Pack AK105 empty reload.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 15,
+          "gainDb": -0.3,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Empty.WAV",
+              "start": 2.98,
+              "end": 3.2
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.bolt_release": {
+      "bus": "weapons",
+      "notes": "Bolt home: Tactical Shooter Pack AK105 empty reload.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -2.6,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Empty.WAV",
+              "start": 3.18,
+              "end": 3.85
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.tac_reload": {
+      "bus": "weapons",
+      "notes": "The reload's first grab: Tactical Shooter Pack AK105.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 30,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Reload_Tactical.WAV",
+              "start": 0.1,
+              "end": 0.4
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.draw": {
+      "bus": "weapons",
+      "notes": "Draw: Tactical Shooter Pack AK105.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 1.8,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Draw.WAV",
+              "start": 0.15,
+              "end": 1.5
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.holster": {
+      "bus": "weapons",
+      "notes": "Holster: Tactical Shooter Pack AK105.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 1.1,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Holster.WAV",
+              "start": 0.45,
+              "end": 1.5
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.inspect": {
+      "bus": "weapons",
+      "notes": "Inspect, the handling: Tactical Shooter Pack AK105 (the bolt is its own event).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_Inspect.WAV",
+              "start": 0.0,
+              "end": 2.9
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.mag_check": {
+      "bus": "weapons",
+      "notes": "Magazine check: Tactical Shooter Pack AK105.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": -1.7,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/AK105/Actions/S_AK105_MagCheck.WAV",
+              "start": 0.0,
+              "end": 4.3
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.regrip": {
+      "bus": "weapons",
+      "notes": "Regrip: Lord of War M4 grabs (6 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.1,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-1.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-4.wav",
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "gainDb": 2.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "gainDb": -3.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.aks74u.melee": {
+      "bus": "weapons",
+      "notes": "Melee swing, the clothes: Tactical Shooter Pack General Aim Out.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.0,
+              "end": 0.7
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.aks74u.mode": {
+      "bus": "weapons",
+      "notes": "Fire selector: Lord of War M4 (6 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -3.5,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-fire-selector-switch-1.wav",
+              "gainDb": -1.5
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-fire-selector-switch-2.wav",
+              "gainDb": -0.4
+            },
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-fire-selector-switch-3.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-fire-selector-switch-4.wav",
+              "gainDb": 6.0
+            },
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-fire-selector-switch-5.wav",
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-fire-selector-switch-6.wav"
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.aks74u.dry_fire": {
+      "bus": "weapons",
+      "notes": "Trigger on an empty chamber: Lord of War M4 dry fire (4 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -5.7,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-dry-fire-1.wav",
+              "gainDb": 0.3
+            },
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-dry-fire-2.wav",
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-dry-fire-3.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-dry-fire-4.wav",
+              "gainDb": -0.4
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    }
+  }
+}

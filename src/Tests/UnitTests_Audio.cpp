@@ -7,6 +7,10 @@
 #include "../Audio/MasterLimiter.h"
 #include "../Audio/Resampler.h"
 #include "../Game/Audio/AudioSpace.h"
+#include "../Game/Audio/GameAudio.h"
+#include "../Game/Audio/PlayerAudio.h"
+#include "../Game/Audio/WeaponAudio.h"
+#include "../Game/Weapons/WeaponActionTimeline.h"
 #include "../Game/Audio/SoundBank.h"
 #include "../Game/Audio/SoundPlayer.h"
 #include "Core/Paths.h"
@@ -1239,6 +1243,134 @@ void TestAudioSpaceRoomsAndReflections() {
 
 // The project's own audio data (project/audio) parses, and every preset the rooms and scenes name exists. (The payloads are not in
 // git, so their files are not required here.)
+// A span of a file is named by a tag on its path, and only the span is decoded: a region inside it plays those frames.
+void TestSpanPathsAndBankSpans() {
+    double a = -1.0, b = -1.0;
+    const std::string tagged = AudioEngine::SpanPath("C:/x/steps.wav", 1.5, 2.25);
+    CHECK(AudioEngine::SplitSpan(tagged, &a, &b) == "C:/x/steps.wav" && std::abs(a - 1.5) < 1e-9 && std::abs(b - 2.25) < 1e-9);
+    a = b = -1.0;
+    CHECK(AudioEngine::SplitSpan("C:/x/plain.wav", &a, &b) == "C:/x/plain.wav" && a == -1.0);
+    CHECK(AudioEngine::SplitSpan("C:/x/bad.wav#span=2-1") == "C:/x/bad.wav#span=2-1"); // not a span: left whole
+
+    SoundBank bank;
+    std::string err;
+    std::map<std::string, SoundEvent> parsed;
+    CHECK(SoundBank::ParseInto(R"({"version":1,"events":{
+        "steps": {"bus":"footsteps","layers":[{"takes":[
+            {"file":"a.wav","start":1.0,"end":1.4}, {"file":"a.wav","start":1.5,"end":1.9}, {"file":"a.wav","start":20.0,"end":20.3},
+            {"file":"b.wav","start":3.0,"end":3.2}, "c.wav" ]}]},
+        "whole": {"bus":"footsteps","layers":[{"takes":["b.wav"]}]},
+        "bed": {"bus":"ambience","stream":true,"layers":[{"takes":[{"file":"d.wav","start":5.0,"end":6.0}]}]}
+    }})", "spans", parsed, err));
+    for (const auto& [id, ev] : parsed) bank.Add(ev);
+    bank.AssignSpans();
+    const SoundEvent* e = bank.FindExact("steps");
+    CHECK(e && e->Layers[0].Takes.size() == 5);
+    if (!e || e->Layers[0].Takes.size() != 5) return;
+    const std::vector<SoundTake>& t = e->Layers[0].Takes;
+    // The two near regions share one span (padded), the far one has its own; a file also played whole has none; nor does a stream.
+    CHECK(t[0].Spanned() && t[0].SpanStart == t[1].SpanStart && t[0].SpanEnd == t[1].SpanEnd);
+    CHECK(std::abs(t[0].SpanStart - (1.0f - SoundBank::kSpanPad)) < 1e-3f && std::abs(t[0].SpanEnd - (1.9f + SoundBank::kSpanPad)) < 1e-3f);
+    CHECK(t[2].Spanned() && t[2].SpanStart > t[1].SpanEnd);
+    CHECK(!t[3].Spanned() && !t[4].Spanned());
+    CHECK(!bank.FindExact("bed")->Layers[0].Takes[0].Spanned());
+    CHECK(std::abs(t[1].PlayStart() - (1.5f - t[1].SpanStart)) < 1e-6f && std::abs(t[1].PlayEnd() - (1.9f - t[1].SpanStart)) < 1e-6f);
+    CHECK(t[1].PlayStart() >= 0.0f && t[1].PlayEnd() <= t[1].SpanEnd - t[1].SpanStart);
+    const std::vector<std::string> files = bank.AllFiles(false);
+    CHECK(std::count_if(files.begin(), files.end(), [](const std::string& f) { return f.rfind("a.wav#span=", 0) == 0; }) == 2);
+    CHECK(std::count(files.begin(), files.end(), "b.wav") == 1 && std::count(files.begin(), files.end(), "c.wav") == 1);
+
+    // Decoded: a span of a real file holds only its frames, and a region of it plays the frames the whole file has there.
+    AudioEngine::PreloadFormat fmt;
+    fmt.Channels = 1;
+    fmt.SampleRate = 48000;
+    const std::filesystem::path wavPath = UnitTestSupport::TempDir("spans") / "ramp.wav";
+    const std::string wav = wavPath.u8string();
+    {
+        std::vector<float> ramp((size_t)48000 * 2 * 2); // 2 s, stereo
+        for (size_t i = 0; i < ramp.size(); ++i) ramp[i] = (float)(((i / 2) % 4800) / 4800.0 - 0.5);
+        WriteWav16(wavPath, ramp, 48000);
+    }
+    auto whole = AudioEngine::DecodeForPreload({wav}, fmt);
+    auto span = AudioEngine::DecodeForPreload({AudioEngine::SpanPath(wav, 0.5, 0.75)}, fmt);
+    CHECK(AudioEngine::DecodedBytes(*whole) == (size_t)96000 * sizeof(float));
+    CHECK(AudioEngine::DecodedBytes(*span) == (size_t)12000 * sizeof(float));
+}
+
+// Outdoor beds dip and darken indoors; the bed for a scene follows its time of day unless the scene names its own.
+void TestIndoorMuffleAndAmbienceChoice() {
+    CHECK(SoundPlayer::IndoorGain(0.0f) == 1.0f && std::abs(SoundPlayer::IndoorGain(1.0f) - SoundPlayer::kIndoorGain) < 1e-6f);
+    CHECK(std::abs(SoundPlayer::IndoorCutoffHz(0.0f) - 20000.0f) < 1.0f && std::abs(SoundPlayer::IndoorCutoffHz(1.0f) - SoundPlayer::kIndoorCutoffHz) < 1.0f);
+    CHECK(SoundPlayer::IndoorCutoffHz(0.5f) < 20000.0f && SoundPlayer::IndoorCutoffHz(0.5f) > SoundPlayer::kIndoorCutoffHz);
+    GameAudio::AmbienceConfig c;
+    c.Day = "day";
+    c.Night = "night";
+    c.Scenes["Cellar"] = "drips";
+    CHECK(GameAudio::AmbienceFor(c, "Forest", 18.8f) == "night" && GameAudio::AmbienceFor(c, "Forest", 2.0f) == "night");
+    CHECK(GameAudio::AmbienceFor(c, "TestRange", 14.5f) == "day" && GameAudio::AmbienceFor(c, "Forest", 6.0f) == "day");
+    CHECK(GameAudio::AmbienceFor(c, "Cellar", 23.0f) == "drips");
+    c.NightFrom = 1.0f;
+    c.NightUntil = 4.0f; // a night that does not wrap
+    CHECK(GameAudio::AmbienceFor(c, "Forest", 2.0f) == "night" && GameAudio::AmbienceFor(c, "Forest", 23.0f) == "day");
+}
+
+// What a foot lands on, from the names in the scenes; the step's level by speed and stance; a landing by how hard.
+void TestFootSurfacesAndLevels() {
+    CHECK(FootSurfaceFromName("Forest Floor") == FootSurface::Dirt);
+    CHECK(FootSurfaceFromName("Forest_ground_scan_var2_Collider") == FootSurface::Dirt);
+    CHECK(FootSurfaceFromName("Floor_5x_3x M_Wood_Planks") == FootSurface::Wood);
+    CHECK(FootSurfaceFromName("Floor_3x_3x Tiles_bathroom") == FootSurface::Concrete);
+    CHECK(FootSurfaceFromName("Carpet_hallway") == FootSurface::Carpet);
+    CHECK(FootSurfaceFromName("Porch_floor_3x_2x") == FootSurface::Wood);
+    CHECK(FootSurfaceFromName("Stairs_main_L") == FootSurface::Wood);
+    CHECK(FootSurfaceFromName("Road_driveway_piece") == FootSurface::Concrete);
+    CHECK(FootSurfaceFromName("Metal grate") == FootSurface::Metal);
+    CHECK(FootSurfaceFromName("Lawn") == FootSurface::Grass && FootSurfaceFromName("Gravel path") == FootSurface::Gravel);
+    CHECK(FootSurfaceFromName("Box") == FootSurface::Concrete);
+    CHECK(PlayerAudio::FootEvent(FootSurface::Dirt, "walk") == "foot.dirt.walk");
+    CHECK(PlayerAudio::GaitFor(1.8f) == PlayerAudio::Gait::Walk && PlayerAudio::GaitFor(3.5f) == PlayerAudio::Gait::Run);
+    CHECK(PlayerAudio::StepGainDb(1.0f, false) < PlayerAudio::StepGainDb(1.8f, false));
+    CHECK(PlayerAudio::StepGainDb(1.8f, true) < PlayerAudio::StepGainDb(1.8f, false) - 6.0f);
+    CHECK(PlayerAudio::StepGainDb(5.0f, false) >= PlayerAudio::StepGainDb(3.0f, false));
+    CHECK(PlayerAudio::LandGainDb(PlayerAudio::kHardLanding) < PlayerAudio::LandGainDb(6.0f) && PlayerAudio::LandGainDb(20.0f) <= 3.0f);
+}
+
+// A gun's events and actions name its sounds; shots within one step land a cycle apart, the last at the fire action's time.
+void TestWeaponSoundIdsAndTiming() {
+    CHECK(WeaponAudio::EventId("aks74u", "shot") == "weapon.aks74u.shot");
+    CHECK(WeaponAudio::EventId("aks74u", "mode_auto") == "weapon.aks74u.mode" && WeaponAudio::EventId("aks74u", "mode_semi") == "weapon.aks74u.mode");
+    const float cycle = 60.0f / 700.0f;
+    // A 100 ms step that saw two shots: the fire action restarted 10 ms before the step's end.
+    std::vector<WeaponEventRecord> ev = {{"fire", "shot", 0.0f, 29}, {"fire", "bolt_back", 0.0333f, 29}, {"fire", "shot", 0.0f, 28}};
+    std::vector<float> ago = WeaponAudio::Ago(ev, "fire", 0.010f, cycle, 0.1f);
+    CHECK(std::abs(ago[2] - 0.010f) < 1e-5f && std::abs(ago[0] - (0.010f + cycle)) < 1e-5f);
+    CHECK(ago[1] == 0.0f); // its time is past the playing fire's: from the instance before, heard at the step's end
+    // A reload's event lands where its action's clock put it; one from an action already over, at the end.
+    ev = {{"tac_reload", "mag_out", 0.9f, 0}};
+    ago = WeaponAudio::Ago(ev, "tac_reload", 0.912f, cycle, 1.0f / 60.0f);
+    CHECK(std::abs(ago[0] - 0.012f) < 1e-5f);
+    ago = WeaponAudio::Ago(ev, "draw", 0.1f, cycle, 1.0f / 60.0f);
+    CHECK(ago[0] == 0.0f);
+    // Clamped to the step.
+    ago = WeaponAudio::Ago({{"fire", "shot", 0.0f, 1}}, "fire", 0.5f, cycle, 1.0f / 60.0f);
+    CHECK(std::abs(ago[0] - 1.0f / 60.0f) < 1e-6f);
+
+    // The controller keeps the actions begun until they are taken (a draw started between steps included).
+    WeaponDefinition d;
+    std::string err;
+    CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve("weapons/aks74u.weapon.json"), d, err));
+    WeaponController c;
+    c.Reset(d, true);
+    c.Update(1.0f / 60.0f, WeaponInput{});
+    std::vector<std::string> started = c.TakeStarted();
+    CHECK(started.size() == 1 && started[0] == "draw");
+    CHECK(c.TakeStarted().empty());
+    for (int i = 0; i < 60; ++i) c.Update(1.0f / 60.0f, WeaponInput{});
+    CHECK(c.TryStart("inspect"));
+    started = c.TakeStarted();
+    CHECK(started.size() == 1 && started[0] == "inspect");
+}
+
 void TestProjectAudioDataParses() {
     SoundBank bank;
     std::vector<std::string> errors;
@@ -1260,6 +1392,36 @@ void TestProjectAudioDataParses() {
         CHECK(space.Presets().count(space.PresetFor(room)) == 1);
     std::ifstream mix(ProjectPaths::Resolve("audio/mix.json"));
     CHECK(mix.good() && nlohmann::json::accept(mix));
+
+    // The game's sounds are all there: every surface's four foot events (water falls back to concrete), the body's foley, the beds.
+    for (const char* surface : {"concrete", "wood", "metal", "carpet", "grass", "gravel", "dirt", "sand", "snow"})
+        for (const char* what : {"walk", "run", "land", "scuff"}) {
+            const std::string id = std::string("foot.") + surface + "." + what;
+            if (!bank.Find(id)) std::cout << "  missing " << id << "\n";
+            CHECK(bank.Find(id) != nullptr);
+        }
+    for (const char* id : {"foley.cloth.step", "foley.gear.run", "foley.jump", "foley.land", "foley.cloth.crouch", "foley.cloth.stand",
+                           "foley.aim.in", "foley.aim.out", "amb.field.day", "amb.field.night"})
+        CHECK(bank.Find(id) != nullptr);
+    // Each gun's sounds name its real events and actions (a typo would be silent), and each gun has its shot.
+    for (const char* gun : {"aks74u", "makarov", "remington870", "revolver38"}) {
+        WeaponDefinition d;
+        std::string why;
+        CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve(std::string("weapons/") + gun + ".weapon.json"), d, why));
+        std::set<std::string> names = {"shot", "dry_fire", "mode"};
+        for (const WeaponAction& a : d.Actions) {
+            names.insert(a.Id);
+            for (const WeaponEvent& e : a.Events) names.insert(e.Name);
+        }
+        const std::string prefix = std::string("weapon.") + gun + ".";
+        CHECK(bank.Find(prefix + "shot") != nullptr);
+        for (const auto& [id, e] : bank.Events()) {
+            if (e.Base.rfind(prefix, 0) != 0) continue;
+            const bool known = names.count(e.Base.substr(prefix.size())) != 0;
+            if (!known) std::cout << "  " << id << " names nothing the " << gun << " does\n";
+            CHECK(known);
+        }
+    }
 }
 
 } // namespace
@@ -1292,5 +1454,9 @@ void RegisterAudioTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Audio: SidechainDucking", TestSidechainDucking});
     tests.push_back({"Audio: PlayerCapsAndStealing", TestPlayerCapsAndStealing});
     tests.push_back({"Audio: AudioSpaceRoomsAndReflections", TestAudioSpaceRoomsAndReflections});
+    tests.push_back({"Audio: SpanPathsAndBankSpans", TestSpanPathsAndBankSpans});
+    tests.push_back({"Audio: IndoorMuffleAndAmbienceChoice", TestIndoorMuffleAndAmbienceChoice});
+    tests.push_back({"Audio: FootSurfacesAndLevels", TestFootSurfacesAndLevels});
+    tests.push_back({"Audio: WeaponSoundIdsAndTiming", TestWeaponSoundIdsAndTiming});
     tests.push_back({"Audio: ProjectAudioDataParses", TestProjectAudioDataParses});
 }

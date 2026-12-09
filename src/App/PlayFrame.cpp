@@ -13,6 +13,7 @@
 #include "Env.h"
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
+#include "Game/Audio/GameAudio.h"
 #include "Input.h"
 #include "InputMap.h"
 #include "Log.h"
@@ -94,6 +95,18 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         FirstPersonWeapon::Frame wf;
         const bool weapon = StepWeapon(in, wf);
         if (!weapon) player.LookScale = 1.0f;
+        // The guns' sounds: the one in hand from its step, the others' begun actions (a holster on a switch).
+        const bool armed = weapon && !Weapon().Controller().Holstered();
+        if (GameAudio* ga = GameAudio::Get()) {
+            PROFILE_SCOPE("Weapon Audio");
+            const float clockPerGame = gameDt > 0.0f ? in.dt / gameDt : 1.0f;
+            for (int slot = 0; slot < kSlots; ++slot) {
+                FirstPersonWeapon& w = m_Weapons[slot];
+                if (!w.Loaded()) continue;
+                if (weapon && slot == m_Loadout.Active()) m_WeaponAudio.Step(w.Controller(), gameDt, ga->Now(), player.Pivot, clockPerGame);
+                else m_WeaponAudio.StepIdle(w.Controller(), ga->Now(), player.Pivot);
+            }
+        }
         // The view's own motion from the body's movement (first person): on the camera before the gun hangs from it, so
         // the gun moves with the head. The gameplay above (the aim's ray, the shots) had the player's own view.
         {
@@ -151,7 +164,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             // straight down would flip its yaw. Off for the body's update, then back.
             const bool loco = m_LocoView.On;
             m_LocoView.Remove(player.Cam);
+            // Its footsteps (the graph's foot plants, during its update): the player's sound of them.
+            in.body->OnFootstep = [this, &world, &player, armed](int, const glm::vec3& at) { m_PlayerAudio.OnFootstep(world, player, at, armed); };
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
+            in.body->OnFootstep = nullptr;
             // Switching views with the gun in both hands: the first-person gun where the body's right hand now has it.
             if (glm::mat4 grip(1.0f); weapon && Weapon().RigLive() && in.body->GripGunWorld(grip))
                 Weapon().PlaceGunAt(world, grip);
@@ -207,6 +223,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
                 }
             }
         }
+        m_PlayerAudio.Update(world, player, armed, gameDt);
         if (playControllerEntity != entt::null && world.Registry.valid(playControllerEntity)) {
             const float yaw = glm::radians(player.FacingYaw); // the body's facing; forward = (cos, 0, sin)
             world.SetWorldPose(playControllerEntity, player.Pivot - glm::vec3(0.0f, player.EyeHeight, 0.0f),

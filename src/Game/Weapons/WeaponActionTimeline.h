@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 class WeaponActionTimeline {
@@ -94,6 +95,10 @@ public:
     // The events of the last Update, in order (shots included).
     const std::vector<WeaponEventRecord>& Events() const { return m_Events; }
     int ShotsThisStep() const { return m_Shots; }
+    // The actions begun since the last take (by Update, a chain, or TryStart between Updates), oldest first: the sound of a draw,
+    // a holster, a reload's start. The caller empties it; nobody taking it keeps only the last kStartedKept.
+    std::vector<std::string> TakeStarted() { return std::exchange(m_Started, {}); }
+    static constexpr size_t kStartedKept = 16;
     // A double-action gun (WeaponFire::DoubleActionPull): how far back its hammer is (0 down, 1 at the let-off), and
     // whether a pull is under way. The round leaves, and the hammer drops, as it gets to 1.
     float Hammer() const { return m_Hammer; }
@@ -137,6 +142,7 @@ private:
     bool m_Pulling = false; // its trigger is on the way back
     bool m_FireWhenRaised = false;
     int m_Shots = 0;
+    std::vector<std::string> m_Started;
     bool m_ReloadCancel = false; // the trigger came during a per-round reload: reload_end after the round in hand
     bool m_FireQueued = false;   // the trigger came during a per-round reload: fire as it ends, if still held
     bool m_FirstPerson = true; // the last Update's view

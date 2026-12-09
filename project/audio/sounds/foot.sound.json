@@ -1,0 +1,3773 @@
+{
+  "version": 1,
+  "events": {
+    "foot.concrete.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on concrete: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -11.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 0.603,
+              "end": 1.065
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 3.298,
+              "end": 3.76,
+              "gainDb": -1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 5.983,
+              "end": 6.445,
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 7.978,
+              "end": 8.44,
+              "gainDb": 1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 10.673,
+              "end": 11.135
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 13.298,
+              "end": 13.76,
+              "gainDb": 1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 15.978,
+              "end": 16.44,
+              "gainDb": -3.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 18.673,
+              "end": 19.135,
+              "gainDb": -1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 21.298,
+              "end": 21.76,
+              "gainDb": 1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 23.298,
+              "end": 23.76,
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 25.983,
+              "end": 26.445,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Walk Concrete Sequence_Ocular_Stride.wav",
+              "start": 28.603,
+              "end": 29.065,
+              "gainDb": -1.8
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.concrete.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on concrete: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -7.6,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 0.573,
+              "end": 0.83,
+              "gainDb": 1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 2.838,
+              "end": 3.1,
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 5.388,
+              "end": 5.68,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 7.683,
+              "end": 7.995,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 11.123,
+              "end": 11.4,
+              "gainDb": -1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 13.698,
+              "end": 13.975
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 15.998,
+              "end": 16.29,
+              "gainDb": -4.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 18.573,
+              "end": 18.83
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 20.838,
+              "end": 21.1,
+              "gainDb": -1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 23.103,
+              "end": 23.385,
+              "gainDb": -3.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 25.978,
+              "end": 26.27,
+              "gainDb": 2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Run Concrete Sequence_Ocular_Stride.wav",
+              "start": 28.293,
+              "end": 28.585,
+              "gainDb": 2.8
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.concrete.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on concrete: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": 4.5,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Stomp 01_Ocular_Stride.wav",
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Stomp 02_Ocular_Stride.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Stomp 03_Ocular_Stride.wav",
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Stomp 04_Ocular_Stride.wav",
+              "gainDb": -0.5
+            },
+            "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Stomp 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.concrete.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on concrete: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -8.0,
+          "takes": [
+            "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Slide Short 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -2.3
+            },
+            "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Slide Short 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Concrete/FEETHmn_BOOTS-Boots Concrete Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 2.3
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.wood.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on wood: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -12.2,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 0.603,
+              "end": 1.065
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 3.293,
+              "end": 3.755
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 5.983,
+              "end": 6.445
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 7.978,
+              "end": 8.44,
+              "gainDb": 2.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 10.668,
+              "end": 11.13,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 13.293,
+              "end": 13.755,
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 15.978,
+              "end": 16.44,
+              "gainDb": -0.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 18.668,
+              "end": 19.13,
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 21.293,
+              "end": 21.755,
+              "gainDb": 2.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 23.293,
+              "end": 23.755,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 25.983,
+              "end": 26.445,
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Walk Wood Sequence_Ocular_Stride.wav",
+              "start": 28.603,
+              "end": 29.065,
+              "gainDb": 0.3
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.wood.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on wood: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -5.5,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 0.573,
+              "end": 0.835,
+              "gainDb": -3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 3.103,
+              "end": 3.385
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 5.683,
+              "end": 5.975,
+              "gainDb": -2.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 8.588,
+              "end": 8.85,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 11.123,
+              "end": 11.4,
+              "gainDb": -3.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 13.698,
+              "end": 13.975,
+              "gainDb": 2.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 16.293,
+              "end": 16.585,
+              "gainDb": 3.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 18.838,
+              "end": 19.1,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 21.388,
+              "end": 21.68
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 24.293,
+              "end": 24.585,
+              "gainDb": -1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 26.838,
+              "end": 27.1,
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Run Wood Sequence_Ocular_Stride.wav",
+              "start": 29.403,
+              "end": 29.715,
+              "gainDb": 0.8
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.wood.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on wood: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -1.9,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Stomp 01_Ocular_Stride.wav",
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Stomp 02_Ocular_Stride.wav",
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Stomp 03_Ocular_Stride.wav",
+              "gainDb": 0.6
+            },
+            "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Stomp 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Stomp 05_Ocular_Stride.wav",
+              "gainDb": -1.0
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.wood.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on wood: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -8.5,
+          "takes": [
+            "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Slide Short 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Slide Short 02_Ocular_Stride.wav",
+              "gainDb": -2.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Slide Short 03_Ocular_Stride.wav",
+              "gainDb": 5.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Slide Short 04_Ocular_Stride.wav",
+              "gainDb": -2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Wood/FEETHmn_BOOTS-Boots Wood Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 2.5
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.metal.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on metal: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -10.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 0.698,
+              "end": 1.16,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 3.388,
+              "end": 3.85,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 6.078,
+              "end": 6.54,
+              "gainDb": -2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 8.698,
+              "end": 9.16,
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 11.388,
+              "end": 11.85
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 14.078,
+              "end": 14.54,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 16.073,
+              "end": 16.535
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 18.763,
+              "end": 19.225,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 21.388,
+              "end": 21.85
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 24.073,
+              "end": 24.535,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 26.763,
+              "end": 27.225,
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Walk Metal Sequence_Ocular_Stride.wav",
+              "start": 29.388,
+              "end": 29.691,
+              "gainDb": -1.7
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.metal.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on metal: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -8.7,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 0.573,
+              "end": 0.835,
+              "gainDb": 1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 3.108,
+              "end": 3.385,
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 5.683,
+              "end": 5.98,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 8.588,
+              "end": 8.855,
+              "gainDb": -3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 11.123,
+              "end": 11.4,
+              "gainDb": -1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 13.698,
+              "end": 13.98,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 16.293,
+              "end": 16.585
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 18.838,
+              "end": 19.105,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 21.388,
+              "end": 21.68,
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 24.293,
+              "end": 24.585
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 26.838,
+              "end": 27.105,
+              "gainDb": 4.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Run Metal Sequence_Ocular_Stride.wav",
+              "start": 29.403,
+              "end": 29.715,
+              "gainDb": 0.3
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.metal.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on metal: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": 1.2,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Stomp 01_Ocular_Stride.wav",
+              "gainDb": -1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Stomp 02_Ocular_Stride.wav",
+              "gainDb": 1.6
+            },
+            "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Stomp 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Stomp 04_Ocular_Stride.wav",
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Stomp 05_Ocular_Stride.wav",
+              "gainDb": -1.5
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.metal.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on metal: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -7.5,
+          "takes": [
+            "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Slide Short 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Slide Short 02_Ocular_Stride.wav",
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Slide Short 03_Ocular_Stride.wav",
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Slide Short 04_Ocular_Stride.wav",
+              "gainDb": -1.5
+            },
+            "assets/Sound/OcularStride/Boots/Metal/FEETHmn_BOOTS-Boots Metal Slide Short 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.carpet.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on carpet: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -8.9,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 0.613,
+              "end": 1.075,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 2.688,
+              "end": 3.15,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 5.308,
+              "end": 5.77,
+              "gainDb": -2.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 8.613,
+              "end": 9.075,
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 11.308,
+              "end": 11.77,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 13.308,
+              "end": 13.77
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 16.008,
+              "end": 16.47
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 18.688,
+              "end": 19.15,
+              "gainDb": 1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 21.993,
+              "end": 22.455,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 24.003,
+              "end": 24.465,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 26.698,
+              "end": 27.16,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Walk Carpet Sequence_Ocular_Stride.wav",
+              "start": 29.318,
+              "end": 29.78,
+              "gainDb": -0.5
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.carpet.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on carpet: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -5.2,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 0.608,
+              "end": 0.825,
+              "gainDb": 1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 3.123,
+              "end": 3.41,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 5.678,
+              "end": 5.96,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 8.623,
+              "end": 8.845,
+              "gainDb": 2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 11.123,
+              "end": 11.42,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 13.718,
+              "end": 13.98,
+              "gainDb": -0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 16.278,
+              "end": 16.57,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 18.873,
+              "end": 19.085,
+              "gainDb": 2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 21.383,
+              "end": 21.695,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 24.308,
+              "end": 24.62,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 26.858,
+              "end": 27.12,
+              "gainDb": 2.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Run Carpet Sequence_Ocular_Stride.wav",
+              "start": 29.423,
+              "end": 29.735,
+              "gainDb": -0.8
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.carpet.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on carpet: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -1.8,
+          "takes": [
+            "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 02_Ocular_Stride.wav",
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 03_Ocular_Stride.wav",
+              "gainDb": 6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 04_Ocular_Stride.wav",
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 05_Ocular_Stride.wav",
+              "gainDb": 6.0
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.carpet.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Boots on carpet: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -7.8,
+          "takes": [
+            "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 02_Ocular_Stride.wav",
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 03_Ocular_Stride.wav",
+              "gainDb": 6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 04_Ocular_Stride.wav",
+              "gainDb": -1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Boots/Carpet/FEETHmn_BOOTS-Boots Carpet Single Step 05_Ocular_Stride.wav",
+              "gainDb": 6.0
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.grass.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on grass: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -2.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 0.638,
+              "end": 1.1,
+              "gainDb": -4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 3.268,
+              "end": 3.73,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 5.953,
+              "end": 6.415,
+              "gainDb": -3.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 8.628,
+              "end": 9.09,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 10.868,
+              "end": 11.28,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 13.403,
+              "end": 13.865,
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 16.578,
+              "end": 16.965,
+              "gainDb": -2.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 19.448,
+              "end": 19.91,
+              "gainDb": 4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 22.153,
+              "end": 22.615,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 24.128,
+              "end": 24.59,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 26.678,
+              "end": 27.14,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 28.973,
+              "end": 29.435,
+              "gainDb": -5.3
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.grass.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on grass: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -1.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 0.553,
+              "end": 0.79,
+              "gainDb": -3.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 3.368,
+              "end": 3.64,
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 5.673,
+              "end": 5.885,
+              "gainDb": -5.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 8.833,
+              "end": 9.105,
+              "gainDb": 4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 11.383,
+              "end": 11.65,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 13.938,
+              "end": 14.235,
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 16.238,
+              "end": 16.53,
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 18.793,
+              "end": 19.055,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 21.343,
+              "end": 21.615,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 24.253,
+              "end": 24.565,
+              "gainDb": -1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 26.518,
+              "end": 26.825,
+              "gainDb": -2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 29.353,
+              "end": 29.65,
+              "gainDb": 2.5
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.grass.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on grass: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -0.6,
+          "takes": [
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 01_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 02_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 03_Ocular_Stride.wav",
+              "gainDb": -4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 04_Ocular_Stride.wav",
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 05_Ocular_Stride.wav",
+              "gainDb": -0.9
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.grass.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on grass: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -5.6,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 01_Ocular_Stride.wav",
+              "gainDb": 2.5
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 02_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 04_Ocular_Stride.wav",
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 0.9
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.gravel.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on gravel: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -6.5,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 0.598,
+              "end": 1.06,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 3.293,
+              "end": 3.755
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 5.978,
+              "end": 6.44
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 9.293,
+              "end": 9.755,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 11.978,
+              "end": 12.38,
+              "gainDb": 2.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 14.383,
+              "end": 14.775,
+              "gainDb": 2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 16.103,
+              "end": 16.565,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 18.668,
+              "end": 19.06,
+              "gainDb": -3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 21.288,
+              "end": 21.75,
+              "gainDb": -2.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 23.683,
+              "end": 24.145,
+              "gainDb": -5.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 26.668,
+              "end": 27.13,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 29.288,
+              "end": 29.75,
+              "gainDb": -1.2
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.gravel.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on gravel: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -4.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 0.578,
+              "end": 0.805,
+              "gainDb": 2.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 3.068,
+              "end": 3.38,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 5.778,
+              "end": 5.99,
+              "gainDb": 2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 8.213,
+              "end": 8.455,
+              "gainDb": -4.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 11.393,
+              "end": 11.68,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 13.958,
+              "end": 14.27,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 17.108,
+              "end": 17.325,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 19.668,
+              "end": 19.885,
+              "gainDb": -3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 22.283,
+              "end": 22.56,
+              "gainDb": -2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 24.698,
+              "end": 24.925,
+              "gainDb": 3.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 27.378,
+              "end": 27.6,
+              "gainDb": -2.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 29.708,
+              "end": 30.02,
+              "gainDb": -2.1
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.gravel.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on gravel: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": 2.4,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 01_Ocular_Stride.wav",
+              "gainDb": 0.8
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 02_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 03_Ocular_Stride.wav",
+              "gainDb": -2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 04_Ocular_Stride.wav",
+              "gainDb": -4.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 05_Ocular_Stride.wav",
+              "gainDb": 1.3
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.gravel.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on gravel: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -1.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -3.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 04_Ocular_Stride.wav",
+              "gainDb": 0.6
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.sand.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on sand: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -2.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 0.673,
+              "end": 1.135,
+              "gainDb": -2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 2.768,
+              "end": 3.23,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 5.348,
+              "end": 5.81,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 7.778,
+              "end": 8.2,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 9.978,
+              "end": 10.44,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 12.393,
+              "end": 12.78,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 13.978,
+              "end": 14.44,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 17.738,
+              "end": 18.2,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 19.523,
+              "end": 19.965,
+              "gainDb": 3.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 21.348,
+              "end": 21.81,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 25.388,
+              "end": 25.85,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 27.778,
+              "end": 28.24,
+              "gainDb": -0.8
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.sand.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on sand: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -2.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 0.558,
+              "end": 0.825,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 2.838,
+              "end": 3.1,
+              "gainDb": 4.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 5.683,
+              "end": 5.97
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 8.583,
+              "end": 8.87,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 11.393,
+              "end": 11.685
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 14.273,
+              "end": 14.56,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 16.588,
+              "end": 16.855,
+              "gainDb": -2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 19.378,
+              "end": 19.68
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 21.673,
+              "end": 21.985,
+              "gainDb": 1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 23.993,
+              "end": 24.275,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 27.378,
+              "end": 27.675,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 29.693,
+              "end": 30.005,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.sand.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on sand: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -2.6,
+          "takes": [
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 02_Ocular_Stride.wav",
+              "gainDb": -1.4
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 04_Ocular_Stride.wav",
+              "gainDb": -3.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 05_Ocular_Stride.wav",
+              "gainDb": 6.0
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.sand.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on sand: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -6.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -0.7
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 1.6
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.snow.walk": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on snow: walk (12 takes cut from the walk sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -6.7,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 0.698,
+              "end": 1.16,
+              "gainDb": -1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 3.413,
+              "end": 3.875,
+              "gainDb": 1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 6.078,
+              "end": 6.47,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 8.083,
+              "end": 8.545,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 10.238,
+              "end": 10.7,
+              "gainDb": 2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 12.708,
+              "end": 13.17,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 15.398,
+              "end": 15.86,
+              "gainDb": -1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 17.508,
+              "end": 17.97,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 21.383,
+              "end": 21.77,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 23.388,
+              "end": 23.85,
+              "gainDb": -3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 26.763,
+              "end": 27.225,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 29.388,
+              "end": 29.85,
+              "gainDb": 0.4
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.snow.run": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on snow: run (12 takes cut from the run sequence).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -5.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 1.108,
+              "end": 1.37,
+              "gainDb": -1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 3.733,
+              "end": 3.965,
+              "gainDb": -2.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 5.973,
+              "end": 6.195,
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 8.508,
+              "end": 8.78,
+              "gainDb": 3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 11.313,
+              "end": 11.625,
+              "gainDb": -2.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 13.598,
+              "end": 13.86,
+              "gainDb": 2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 16.203,
+              "end": 16.485,
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 19.303,
+              "end": 19.615,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 21.708,
+              "end": 21.915,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 24.793,
+              "end": 25.03,
+              "gainDb": -0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 26.848,
+              "end": 27.115,
+              "gainDb": -4.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 29.593,
+              "end": 29.905,
+              "gainDb": 1.0
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.snow.land": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on snow: land (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": 2.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 01_Ocular_Stride.wav",
+              "gainDb": -6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 02_Ocular_Stride.wav",
+              "gainDb": -1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 03_Ocular_Stride.wav",
+              "gainDb": 6.0
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 05_Ocular_Stride.wav",
+              "gainDb": 5.9
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.snow.scuff": {
+      "bus": "footsteps",
+      "notes": "Ocular Stride, Generic on snow: scuff (5 takes).",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "gainDb": -7.9,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 03_Ocular_Stride.wav",
+              "gainDb": 1.6
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 04_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.walk#A": {
+      "bus": "footsteps",
+      "notes": "Forest floor A: Sand + Grass: soft soil with plant rustle.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -5.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 0.673,
+              "end": 1.135,
+              "gainDb": -2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 2.768,
+              "end": 3.23,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 5.348,
+              "end": 5.81,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 7.778,
+              "end": 8.2,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 9.978,
+              "end": 10.44,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 12.393,
+              "end": 12.78,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 13.978,
+              "end": 14.44,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 17.738,
+              "end": 18.2,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 19.523,
+              "end": 19.965,
+              "gainDb": 3.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 21.348,
+              "end": 21.81,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 25.388,
+              "end": 25.85,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 27.778,
+              "end": 28.24,
+              "gainDb": -0.8
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -6.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 0.638,
+              "end": 1.1,
+              "gainDb": -4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 3.268,
+              "end": 3.73,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 5.953,
+              "end": 6.415,
+              "gainDb": -3.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 8.628,
+              "end": 9.09,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 10.868,
+              "end": 11.28,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 13.403,
+              "end": 13.865,
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 16.578,
+              "end": 16.965,
+              "gainDb": -2.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 19.448,
+              "end": 19.91,
+              "gainDb": 4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 22.153,
+              "end": 22.615,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 24.128,
+              "end": 24.59,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 26.678,
+              "end": 27.14,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 28.973,
+              "end": 29.435,
+              "gainDb": -5.3
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.run#A": {
+      "bus": "footsteps",
+      "notes": "Forest floor A: Sand + Grass: soft soil with plant rustle.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -5.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 0.558,
+              "end": 0.825,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 2.838,
+              "end": 3.1,
+              "gainDb": 4.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 5.683,
+              "end": 5.97
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 8.583,
+              "end": 8.87,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 11.393,
+              "end": 11.685
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 14.273,
+              "end": 14.56,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 16.588,
+              "end": 16.855,
+              "gainDb": -2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 19.378,
+              "end": 19.68
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 21.673,
+              "end": 21.985,
+              "gainDb": 1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 23.993,
+              "end": 24.275,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 27.378,
+              "end": 27.675,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 29.693,
+              "end": 30.005,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -5.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 0.553,
+              "end": 0.79,
+              "gainDb": -3.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 3.368,
+              "end": 3.64,
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 5.673,
+              "end": 5.885,
+              "gainDb": -5.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 8.833,
+              "end": 9.105,
+              "gainDb": 4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 11.383,
+              "end": 11.65,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 13.938,
+              "end": 14.235,
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 16.238,
+              "end": 16.53,
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 18.793,
+              "end": 19.055,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 21.343,
+              "end": 21.615,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 24.253,
+              "end": 24.565,
+              "gainDb": -1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 26.518,
+              "end": 26.825,
+              "gainDb": -2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 29.353,
+              "end": 29.65,
+              "gainDb": 2.5
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.land#A": {
+      "bus": "footsteps",
+      "notes": "Forest floor A: Sand + Grass: soft soil with plant rustle.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -5.6,
+          "takes": [
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 02_Ocular_Stride.wav",
+              "gainDb": -1.4
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 04_Ocular_Stride.wav",
+              "gainDb": -3.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 05_Ocular_Stride.wav",
+              "gainDb": 6.0
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -4.6,
+          "takes": [
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 01_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 02_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 03_Ocular_Stride.wav",
+              "gainDb": -4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 04_Ocular_Stride.wav",
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 05_Ocular_Stride.wav",
+              "gainDb": -0.9
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.scuff#A": {
+      "bus": "footsteps",
+      "notes": "Forest floor A: Sand + Grass: soft soil with plant rustle.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -9.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -0.7
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 1.6
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -9.6,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 01_Ocular_Stride.wav",
+              "gainDb": 2.5
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 02_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 04_Ocular_Stride.wav",
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 0.9
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.walk#B": {
+      "bus": "footsteps",
+      "notes": "Forest floor B: Grass + a little Gravel: plant rustle with a few stones.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -4.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 0.638,
+              "end": 1.1,
+              "gainDb": -4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 3.268,
+              "end": 3.73,
+              "gainDb": -0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 5.953,
+              "end": 6.415,
+              "gainDb": -3.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 8.628,
+              "end": 9.09,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 10.868,
+              "end": 11.28,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 13.403,
+              "end": 13.865,
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 16.578,
+              "end": 16.965,
+              "gainDb": -2.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 19.448,
+              "end": 19.91,
+              "gainDb": 4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 22.153,
+              "end": 22.615,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 24.128,
+              "end": 24.59,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 26.678,
+              "end": 27.14,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Walk Grass Sequence_Ocular_Stride.wav",
+              "start": 28.973,
+              "end": 29.435,
+              "gainDb": -5.3
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -16.5,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 0.598,
+              "end": 1.06,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 3.293,
+              "end": 3.755
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 5.978,
+              "end": 6.44
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 9.293,
+              "end": 9.755,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 11.978,
+              "end": 12.38,
+              "gainDb": 2.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 14.383,
+              "end": 14.775,
+              "gainDb": 2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 16.103,
+              "end": 16.565,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 18.668,
+              "end": 19.06,
+              "gainDb": -3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 21.288,
+              "end": 21.75,
+              "gainDb": -2.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 23.683,
+              "end": 24.145,
+              "gainDb": -5.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 26.668,
+              "end": 27.13,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 29.288,
+              "end": 29.75,
+              "gainDb": -1.2
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.run#B": {
+      "bus": "footsteps",
+      "notes": "Forest floor B: Grass + a little Gravel: plant rustle with a few stones.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -3.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 0.553,
+              "end": 0.79,
+              "gainDb": -3.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 3.368,
+              "end": 3.64,
+              "gainDb": -0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 5.673,
+              "end": 5.885,
+              "gainDb": -5.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 8.833,
+              "end": 9.105,
+              "gainDb": 4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 11.383,
+              "end": 11.65,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 13.938,
+              "end": 14.235,
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 16.238,
+              "end": 16.53,
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 18.793,
+              "end": 19.055,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 21.343,
+              "end": 21.615,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 24.253,
+              "end": 24.565,
+              "gainDb": -1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 26.518,
+              "end": 26.825,
+              "gainDb": -2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Run Grass Sequence_Ocular_Stride.wav",
+              "start": 29.353,
+              "end": 29.65,
+              "gainDb": 2.5
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -14.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 0.578,
+              "end": 0.805,
+              "gainDb": 2.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 3.068,
+              "end": 3.38,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 5.778,
+              "end": 5.99,
+              "gainDb": 2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 8.213,
+              "end": 8.455,
+              "gainDb": -4.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 11.393,
+              "end": 11.68,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 13.958,
+              "end": 14.27,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 17.108,
+              "end": 17.325,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 19.668,
+              "end": 19.885,
+              "gainDb": -3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 22.283,
+              "end": 22.56,
+              "gainDb": -2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 24.698,
+              "end": 24.925,
+              "gainDb": 3.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 27.378,
+              "end": 27.6,
+              "gainDb": -2.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 29.708,
+              "end": 30.02,
+              "gainDb": -2.1
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.land#B": {
+      "bus": "footsteps",
+      "notes": "Forest floor B: Grass + a little Gravel: plant rustle with a few stones.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -2.6,
+          "takes": [
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 01_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 02_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 03_Ocular_Stride.wav",
+              "gainDb": -4.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 04_Ocular_Stride.wav",
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Stomp 05_Ocular_Stride.wav",
+              "gainDb": -0.9
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -7.6,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 01_Ocular_Stride.wav",
+              "gainDb": 0.8
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 02_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 03_Ocular_Stride.wav",
+              "gainDb": -2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 04_Ocular_Stride.wav",
+              "gainDb": -4.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 05_Ocular_Stride.wav",
+              "gainDb": 1.3
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.scuff#B": {
+      "bus": "footsteps",
+      "notes": "Forest floor B: Grass + a little Gravel: plant rustle with a few stones.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "grass",
+          "gainDb": -7.6,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 01_Ocular_Stride.wav",
+              "gainDb": 2.5
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 02_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 04_Ocular_Stride.wav",
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Grass/FEETHmn_GENERIC-Generic Footwear Grass Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 0.9
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -11.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -3.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 04_Ocular_Stride.wav",
+              "gainDb": 0.6
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.walk#C": {
+      "bus": "footsteps",
+      "notes": "Forest floor C: Sand + Snow: soft soil with a dry crunch like leaf litter.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -5.8,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 0.673,
+              "end": 1.135,
+              "gainDb": -2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 2.768,
+              "end": 3.23,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 5.348,
+              "end": 5.81,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 7.778,
+              "end": 8.2,
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 9.978,
+              "end": 10.44,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 12.393,
+              "end": 12.78,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 13.978,
+              "end": 14.44,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 17.738,
+              "end": 18.2,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 19.523,
+              "end": 19.965,
+              "gainDb": 3.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 21.348,
+              "end": 21.81,
+              "gainDb": 0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 25.388,
+              "end": 25.85,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Walk Sand Sequence_Ocular_Stride.wav",
+              "start": 27.778,
+              "end": 28.24,
+              "gainDb": -0.8
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "snow",
+          "gainDb": -12.7,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 0.698,
+              "end": 1.16,
+              "gainDb": -1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 3.413,
+              "end": 3.875,
+              "gainDb": 1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 6.078,
+              "end": 6.47,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 8.083,
+              "end": 8.545,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 10.238,
+              "end": 10.7,
+              "gainDb": 2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 12.708,
+              "end": 13.17,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 15.398,
+              "end": 15.86,
+              "gainDb": -1.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 17.508,
+              "end": 17.97,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 21.383,
+              "end": 21.77,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 23.388,
+              "end": 23.85,
+              "gainDb": -3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 26.763,
+              "end": 27.225,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Walk Snow Sequence_Ocular_Stride.wav",
+              "start": 29.388,
+              "end": 29.85,
+              "gainDb": 0.4
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.run#C": {
+      "bus": "footsteps",
+      "notes": "Forest floor C: Sand + Snow: soft soil with a dry crunch like leaf litter.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -5.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 0.558,
+              "end": 0.825,
+              "gainDb": 2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 2.838,
+              "end": 3.1,
+              "gainDb": 4.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 5.683,
+              "end": 5.97
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 8.583,
+              "end": 8.87,
+              "gainDb": -1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 11.393,
+              "end": 11.685
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 14.273,
+              "end": 14.56,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 16.588,
+              "end": 16.855,
+              "gainDb": -2.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 19.378,
+              "end": 19.68
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 21.673,
+              "end": 21.985,
+              "gainDb": 1.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 23.993,
+              "end": 24.275,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 27.378,
+              "end": 27.675,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Run Sand Sequence_Ocular_Stride.wav",
+              "start": 29.693,
+              "end": 30.005,
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "snow",
+          "gainDb": -11.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 1.108,
+              "end": 1.37,
+              "gainDb": -1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 3.733,
+              "end": 3.965,
+              "gainDb": -2.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 5.973,
+              "end": 6.195,
+              "gainDb": -1.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 8.508,
+              "end": 8.78,
+              "gainDb": 3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 11.313,
+              "end": 11.625,
+              "gainDb": -2.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 13.598,
+              "end": 13.86,
+              "gainDb": 2.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 16.203,
+              "end": 16.485,
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 19.303,
+              "end": 19.615,
+              "gainDb": 1.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 21.708,
+              "end": 21.915,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 24.793,
+              "end": 25.03,
+              "gainDb": -0.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 26.848,
+              "end": 27.115,
+              "gainDb": -4.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Run Snow Sequence_Ocular_Stride.wav",
+              "start": 29.593,
+              "end": 29.905,
+              "gainDb": 1.0
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.land#C": {
+      "bus": "footsteps",
+      "notes": "Forest floor C: Sand + Snow: soft soil with a dry crunch like leaf litter.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -5.6,
+          "takes": [
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 01_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 02_Ocular_Stride.wav",
+              "gainDb": -1.4
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 03_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 04_Ocular_Stride.wav",
+              "gainDb": -3.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Stomp 05_Ocular_Stride.wav",
+              "gainDb": 6.0
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "snow",
+          "gainDb": -4.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 01_Ocular_Stride.wav",
+              "gainDb": -6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 02_Ocular_Stride.wav",
+              "gainDb": -1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 03_Ocular_Stride.wav",
+              "gainDb": 6.0
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Stomp 05_Ocular_Stride.wav",
+              "gainDb": 5.9
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.scuff#C": {
+      "bus": "footsteps",
+      "notes": "Forest floor C: Sand + Snow: soft soil with a dry crunch like leaf litter.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "sand",
+          "gainDb": -9.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 3.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -0.7
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 04_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Sand/FEETHmn_GENERIC-Generic Footwear Sand Slide Short 05_Ocular_Stride.wav",
+              "gainDb": 1.6
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "fadeOutMs": 25,
+          "name": "snow",
+          "gainDb": -13.9,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -0.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 1.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 03_Ocular_Stride.wav",
+              "gainDb": 1.6
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 04_Ocular_Stride.wav",
+            "assets/Sound/OcularStride/Generic Footwear/Snow/FEETHmn_GENERIC-Generic Footwear Snow Slide Short 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.walk#D": {
+      "bus": "footsteps",
+      "notes": "Forest floor D: Gravel alone.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -6.5,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 0.598,
+              "end": 1.06,
+              "gainDb": 1.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 3.293,
+              "end": 3.755
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 5.978,
+              "end": 6.44
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 9.293,
+              "end": 9.755,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 11.978,
+              "end": 12.38,
+              "gainDb": 2.9
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 14.383,
+              "end": 14.775,
+              "gainDb": 2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 16.103,
+              "end": 16.565,
+              "gainDb": 3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 18.668,
+              "end": 19.06,
+              "gainDb": -3.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 21.288,
+              "end": 21.75,
+              "gainDb": -2.7
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 23.683,
+              "end": 24.145,
+              "gainDb": -5.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 26.668,
+              "end": 27.13,
+              "gainDb": -1.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Walk Gravel Sequence_Ocular_Stride.wav",
+              "start": 29.288,
+              "end": 29.75,
+              "gainDb": -1.2
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.run#D": {
+      "bus": "footsteps",
+      "notes": "Forest floor D: Gravel alone.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -4.0,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 0.578,
+              "end": 0.805,
+              "gainDb": 2.6
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 3.068,
+              "end": 3.38,
+              "gainDb": -0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 5.778,
+              "end": 5.99,
+              "gainDb": 2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 8.213,
+              "end": 8.455,
+              "gainDb": -4.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 11.393,
+              "end": 11.68,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 13.958,
+              "end": 14.27,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 17.108,
+              "end": 17.325,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 19.668,
+              "end": 19.885,
+              "gainDb": -3.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 22.283,
+              "end": 22.56,
+              "gainDb": -2.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 24.698,
+              "end": 24.925,
+              "gainDb": 3.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 27.378,
+              "end": 27.6,
+              "gainDb": -2.2
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Run Gravel Sequence_Ocular_Stride.wav",
+              "start": 29.708,
+              "end": 30.02,
+              "gainDb": -2.1
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foot.dirt.land#D": {
+      "bus": "footsteps",
+      "notes": "Forest floor D: Gravel alone.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": 2.4,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 01_Ocular_Stride.wav",
+              "gainDb": 0.8
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 02_Ocular_Stride.wav",
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 03_Ocular_Stride.wav",
+              "gainDb": -2.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 04_Ocular_Stride.wav",
+              "gainDb": -4.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Stomp 05_Ocular_Stride.wav",
+              "gainDb": 1.3
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foot.dirt.scuff#D": {
+      "bus": "footsteps",
+      "notes": "Forest floor D: Gravel alone.",
+      "pitchSemitones": 0.25,
+      "volumeDb": 1.5,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "rolloffFactor": 1.0,
+      "reverbSend": 0.18,
+      "airAbsorption": 1.0,
+      "layers": [
+        {
+          "fadeOutMs": 25,
+          "name": "gravel",
+          "gainDb": -1.3,
+          "takes": [
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 01_Ocular_Stride.wav",
+              "gainDb": -6.0
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 02_Ocular_Stride.wav",
+              "gainDb": 0.5
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 03_Ocular_Stride.wav",
+              "gainDb": -3.3
+            },
+            {
+              "file": "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 04_Ocular_Stride.wav",
+              "gainDb": 0.6
+            },
+            "assets/Sound/OcularStride/Generic Footwear/Gravel/FEETHmn_GENERIC-Generic Footwear Gravel Slide Short 05_Ocular_Stride.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    }
+  }
+}
