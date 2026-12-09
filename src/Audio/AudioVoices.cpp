@@ -281,7 +281,9 @@ AudioEngine::SoundHandle AudioEngine::Play(const std::string& path, float volume
         return InvalidHandle;
     } else if (ma_sound_init_from_file(&g_Audio.Engine, path.c_str(), MA_SOUND_FLAG_STREAM, group, nullptr,
                                        sound.get()) != MA_SUCCESS) {
-        Log::Error("Audio: failed to load sound '" + path + "'.", LogContext::Asset(path));
+        // A Drive file not fetched yet (a fresh checkout, CI): the asset scan's warning already counts it, not an error.
+        if (!AssetDatabase::IsUnfetchedExternal(AudioEngine::SplitSpan(path)))
+            Log::Error("Audio: failed to load sound '" + path + "'.", LogContext::Asset(path));
         return InvalidHandle;
     }
 
