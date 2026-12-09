@@ -344,6 +344,15 @@ void LocomotionShots::BuildRifle() {
         Move(p, none);
         p.ScriptToggleView = f == 20 || f == 150; // into first person, and back out
     }, {{24, "rifle_dolly_in_mid"}, {120, "rifle_fp_idle"}, {156, "rifle_dolly_out_mid"}, {250, "rifle_tp_again"}});
+    // The same walking, and V again mid-way (the camera turns round): in at 30, out at 150, in at 230 and back out at 245.
+    seg("view switch walking", 360, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 2.2f, -6.0f);
+            full();
+        }
+        Move(p, f >= 10 && f < 330 ? glm::vec2(0.0f, 1.0f) : none, true);
+        p.ScriptToggleView = f == 30 || f == 150 || f == 230 || f == 245;
+    }, {{40, "view_walk_in_mid"}, {160, "view_walk_out_mid"}, {250, "view_walk_turned"}});
     // First person at the hip, the mouse looking round: pitch all the way down to up and back (3 s), yaw 75 degrees either way (4 s),
     // then quick 30 degree flicks (2 s). The view model should hold its pose on the camera (rig_cam_* in rifle_frames.csv).
     seg("first person look around", 540, [=](Player& p, PlayerBody*, int f) {
@@ -578,6 +587,24 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, f >= 80 && f < 180);
     }, {{40, "pistol_tp_hip"}, {96, "pistol_tp_aim_side"}, {98, "pistol_tp_aim"}, {104, "pistol_tp_fire"}, {200 + 40, "pistol_tp_crane_open"},
         {200 + 64, "pistol_tp_dump"}, {200 + 200, "pistol_tp_loading"}, {200 + 340, "pistol_tp_closed"}, {640, "pistol_tp_holster_mid"}, {710, "pistol_tp_holstered"}});
+    // A pistol put away and drawn in third person, from its right side: the hand takes it to the hip and back (its clips
+    // only lower and raise it in front).
+    seg("pistol holster and draw", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(true);
+            p.FacingYaw = m_Heading;
+            p.Cam.Yaw = m_Heading + 60.0f;
+            p.View.SetShoulder(1.0f);
+            Boom(p, 1.8f, -12.0f);
+            p.View.Snap();
+            full();
+        }
+        WeaponInput* w = gun();
+        if (w && f == 30 && drawn()) w->HolsterPressed = true;
+        if (w && f == 140 && !drawn()) w->HolsterPressed = true;
+        Move(p, none);
+    }, {{30 + 18, "pistol_holster_carry"}, {30 + 40, "pistol_holster_stowed"}, {140 + 6, "pistol_draw_reach"}, {140 + 22, "pistol_draw_lift"}, {250, "pistol_drawn"}});
     // The old hold against today's, the same pose: hip (old, then today's: F10 in Play), sights, looking down, walking.
     seg("framing", 260, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
@@ -1222,5 +1249,28 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     char sh[220];
     std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,
                   shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);
-    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw + gh);
+    // The view between first and third person, and the gun as it shows on screen (whichever of the two is drawn): the
+    // muzzle's direction off the view's centre (degrees, the view model's FOV scale in), and its distance (mm).
+    char vx[256];
+    {
+        const float fovScaleNow = m_Weapon && m_Weapon->Visible() ? m_Weapon->ViewModelScale() : 1.0f;
+        int shown = 0;
+        glm::mat4 shownMz(1.0f);
+        if (m_Weapon && m_Weapon->Visible()) {
+            shownMz = m_Weapon->MuzzleWorld();
+            shown = 1;
+        } else if (body && body->MuzzleWorld(shownMz) && !p.HideThirdPersonHeadFromCamera()) {
+            shown = 2;
+        }
+        const glm::vec3 c = glm::vec3(p.Cam.ViewMatrix() * shownMz[3]);
+        const float sx = shown ? glm::degrees(std::atan(fovScaleNow * c.x / std::max(-c.z, 1e-3f))) : 0.0f;
+        const float sy = shown ? glm::degrees(std::atan(fovScaleNow * c.y / std::max(-c.z, 1e-3f))) : 0.0f;
+        std::snprintf(vx, sizeof(vx), ",%.4f,%.4f,%.4f,%.4f,%.3f,%.4f,%d,%.3f,%.3f,%.1f,%.4f,%.4f,%.4f", p.View.Dolly(),
+                      p.View.FirstPersonWeight(), m_Weapon ? m_Weapon->HandoverWeight() : 0.0f,
+                      body ? body->TakenArmsWeight() : 0.0f, p.Cam.Fov, p.View.Distance(), shown, sx, sy,
+                      shown ? glm::length(c) * 1000.0f : 0.0f, p.Cam.Position.x, p.Cam.Position.y, p.Cam.Position.z);
+        const size_t used = std::strlen(vx);
+        std::snprintf(vx + used, sizeof(vx) - used, ",%.1f", body && body->Active() ? body->Gun().HandToHolsterGripMm : -1.0f);
+    }
+    m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw + gh + vx);
 }

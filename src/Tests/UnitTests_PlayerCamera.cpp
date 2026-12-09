@@ -242,6 +242,48 @@ void TestDollyTiming() {
     CHECK(rig.Position() == held);
 }
 
+// V again mid-way: the camera slows, stops and comes back (its speed eased over kDollyTurnSeconds), not bounced off;
+// and how first person the view is (FirstPersonWeight) runs 1 at the eye down to 0 at the crossover, smoothly.
+void TestDollyTurnAndFirstPersonWeight() {
+    PlayerCameraRig rig;
+    const glm::vec3 pivot(0.0f, 1.6f, 0.0f);
+    const float yaw = 0.0f, pitch = 0.0f, dt = 1.0f / 120.0f;
+    rig.Update(Frame(pivot, yaw, pitch, false, kDt));
+    CHECK(rig.FirstPersonWeight() == 1.0f);
+    rig.ToggleView();
+    std::vector<glm::vec3> at{rig.Position()};
+    float lastW = 1.0f;
+    bool wSmooth = true, wDown = true, zeroAtCross = true;
+    for (int i = 0; i < 36; ++i) { // out past the crossover (0.3 of 0.6 s)
+        rig.Update(Frame(pivot, yaw, pitch, false, dt));
+        at.push_back(rig.Position());
+        const float w = rig.FirstPersonWeight();
+        if (w > lastW + 1e-6f) wDown = false;
+        if (std::fabs(w - lastW) > 0.12f) wSmooth = false; // over the ~0.15 s the camera takes to the crossover
+        if (!rig.ShowFirstPersonRig() && w != 0.0f) zeroAtCross = false;
+        lastW = w;
+    }
+    CHECK(wDown);
+    CHECK(wSmooth);
+    CHECK(zeroAtCross);
+    CHECK(lastW == 0.0f);
+    rig.ToggleView(); // and back, mid-way
+    for (int i = 0; i < 120; ++i) {
+        rig.Update(Frame(pivot, yaw, pitch, false, dt));
+        at.push_back(rig.Position());
+    }
+    CHECK(rig.Dolly() == 0.0f && rig.Position() == pivot && rig.FirstPersonWeight() == 1.0f);
+    // The camera's speed changes by at most a little a frame around the turn (it stopped dead and reversed before: about
+    // twice its speed in one frame).
+    float worstKick = 0.0f, fastest = 0.0f;
+    for (size_t i = 2; i < at.size(); ++i) {
+        const glm::vec3 v1 = (at[i - 1] - at[i - 2]) / dt, v2 = (at[i] - at[i - 1]) / dt;
+        worstKick = std::max(worstKick, glm::length(v2 - v1));
+        fastest = std::max(fastest, glm::length(v2));
+    }
+    CHECK(fastest > 1.0f && worstKick < 0.25f * fastest);
+}
+
 // The path leaves the eye sideways (and up) first: whenever the camera is within the crossover distance of the pivot it
 // has not moved back at all, so it never passes behind (through) the head - out or back, either shoulder, aiming or not,
 // at any pitch.
@@ -595,6 +637,7 @@ void TestPlayerCameraPhysX() {
 
 void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PlayerFacingStep", TestFacingStep});
+    tests.push_back({"PlayerCameraDollyTurnAndFirstPersonWeight", TestDollyTurnAndFirstPersonWeight});
     tests.push_back({"PlayerFacingRelaxed", TestFacingRelaxed});
     tests.push_back({"PlayerFacingAim", TestFacingAim});
     tests.push_back({"PlayerCameraFirstPersonIdentity", TestFirstPersonIdentity});

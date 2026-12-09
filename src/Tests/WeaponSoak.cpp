@@ -189,12 +189,20 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
                 for (int s = 0; s < 2; ++s) {
                     hand[s] = ch->TakenHandError(s) < 0.0f ? -1.0f : ch->TakenHandError(s) * 1000.0f;
                     elbow[s] = ch->TakenElbowError(s) < 0.0f ? -1.0f : ch->TakenElbowError(s) * 1000.0f;
-                    if (hand[s] >= 0.0f) {
+                    // (Only with the arms fully the rig's: easing in or out they are part of the way, by design.)
+                    if (hand[s] >= 0.0f && body->TakenArmsWeight() >= 1.0f) {
+                        if (hand[s] > m_ArmHandWorst) m_ArmHandWorstFrame = frame;
                         m_ArmHandWorst = std::max(m_ArmHandWorst, hand[s]);
                         m_ArmElbowWorst = std::max(m_ArmElbowWorst, elbow[s]);
                         m_ArmFrames += s;
                     }
                 }
+            if (Filming(frame) && w)
+                std::printf("[WeaponSoak] arms %d: hands %.1f / %.1f mm, weight %.3f, handover %.3f, action '%s' t=%.3f, fp %d lean %.2f shift %.3f/%.3f anchor %.3f %.3f %.3f cam d %.3f\n", frame, hand[0], hand[1],
+                            body->TakenArmsWeight(), w->HandoverWeight(), w->Controller().Timeline().Action() ? w->Controller().Timeline().Action()->Id.c_str() : "",
+                            w->Controller().Timeline().Time(), (int)p.ShowFirstPersonRig(), body->Character() ? body->Character()->ReachLeanDegrees() : 0.0f,
+                            body->Character() ? body->Character()->TakenReachShift(0) : 0.0f, body->Character() ? body->Character()->TakenReachShift(1) : 0.0f,
+                            body->FirstPersonChestAnchor().x, body->FirstPersonChestAnchor().y, body->FirstPersonChestAnchor().z, p.View.Distance());
             if (body->Gun().Spawned()) gun = glm::vec3(glm::inverse(body->ModelToWorld()) * body->Gun().GunWorld()[3]);
             eye = glm::vec3(glm::inverse(body->ModelToWorld()) * glm::vec4(p.Cam.Position, 1.0f));
             const int pelvisBone = body->BoneIndex("pelvis");
@@ -223,6 +231,7 @@ void WeaponSoak::AfterFrame(Player& p, FirstPersonWeapon* w, const PlayerBody* b
         if (m_ArmFrames > 0)
             std::printf("[WeaponSoak] one body: %d frames with taken arms, hands worst %.1f mm, elbows worst %.1f mm\n", m_ArmFrames,
                         m_ArmHandWorst, m_ArmElbowWorst);
+        if (m_ArmFrames > 0) std::printf("[WeaponSoak] one body: the hands' worst at frame %d\n", m_ArmHandWorstFrame);
         if (m_GripWorst >= 0.0f)
             std::printf("[WeaponSoak] first-person grip: the right hand off the gun, worst %.1f mm\n", m_GripWorst);
         return;
