@@ -338,6 +338,11 @@ private:
     // The cylinder's index: it starts once the trigger is a fifth of the way back out, takes 65 ms to the stop and runs
     // 2 deg past it.
     static constexpr float kCylinderIndexPull = 0.8f, kCylinderIndexSeconds = 0.065f, kCylinderOvertravelDegrees = 2.0f;
+    // A double action's cylinder is turned and locked in this share of the pull (before the hammer lets off).
+    static constexpr float kCylinderLockShare = 0.7f;
+    float CylinderIndexSeconds() const {
+        return m_Def.Fire.DoubleActionPull > 0.0f ? kCylinderLockShare * m_Def.Fire.DoubleActionPull : kCylinderIndexSeconds;
+    }
     std::vector<int> m_WeaponParents;
     int m_TriggerNode = -1, m_HammerNode = -1, m_CylinderNode = -1;
     int m_IndexNodes[3] = {-1, -1, -1}; // index_01_r .. index_03_r
@@ -349,6 +354,8 @@ private:
     float m_CylinderIndex = 1.0f; // s since the last chamber's index began; < 0 while it waits for the trigger to come out
     int m_CylinderTurns = 0;
     const WeaponAction* m_MechanicsAction = nullptr; // the action StepMechanics last saw (a reload's start)
+    float m_HammerBack = 0.0f; // a double action's hammer drawn back by the pull (the controller's)
+    bool m_WasPulling = false;
     float m_FingerCurl = 0.0f, m_FingerOff = 0.0f, m_HammerShown = -1.0f, m_CylinderShown = -1.0f;
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);

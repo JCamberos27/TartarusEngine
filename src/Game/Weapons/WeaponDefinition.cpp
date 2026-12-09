@@ -271,6 +271,8 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Num(*f, "cycleDelay", d.Fire.CycleDelay, "fire.", false);
         if (d.Fire.CycleDelay < 0.0f || d.Fire.CycleDelay > 2.0f) r.Fail("fire.cycleDelay", "must be 0..2 seconds");
         if (d.Fire.CycleDelay > 0.0f && d.Fire.Cycle != WeaponCycle::Pump) r.Fail("fire.cycleDelay", "only a pump gun has one");
+        r.Num(*f, "doubleActionPull", d.Fire.DoubleActionPull, "fire.", false);
+        if (d.Fire.DoubleActionPull < 0.0f || d.Fire.DoubleActionPull > 0.5f) r.Fail("fire.doubleActionPull", "must be 0..0.5 seconds");
         r.Int(*f, "pellets", d.Fire.Pellets, "fire.", false);
         r.Num(*f, "spreadHip", d.Fire.SpreadHip, "fire.", false);
         r.Num(*f, "spreadAim", d.Fire.SpreadAim, "fire.", false);
@@ -306,6 +308,9 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 d.Fire.Modes.push_back(mode);
             }
         }
+        if (d.Fire.DoubleActionPull > 0.0f &&
+            std::find(d.Fire.Modes.begin(), d.Fire.Modes.end(), WeaponFireMode::Auto) != d.Fire.Modes.end())
+            r.Fail("fire.doubleActionPull", "a double-action gun fires semi only");
     }
     if (const json* fp = r.Obj(root, "firstPerson", "", true)) {
         WeaponFirstPersonView& v = d.FirstPerson;
@@ -629,6 +634,7 @@ std::string WeaponDefinition::ToJsonString() const {
     fire["range"] = Fire.Range;
     if (Fire.Cycle != WeaponCycle::Self) fire["cycle"] = WeaponCycleName(Fire.Cycle);
     if (Fire.CycleDelay != 0.0f) fire["cycleDelay"] = Fire.CycleDelay;
+    if (Fire.DoubleActionPull != 0.0f) fire["doubleActionPull"] = Fire.DoubleActionPull;
     {
         const WeaponFire def;
         if (Fire.Pellets != def.Pellets) fire["pellets"] = Fire.Pellets;

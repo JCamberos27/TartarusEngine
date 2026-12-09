@@ -94,6 +94,10 @@ public:
     // The events of the last Update, in order (shots included).
     const std::vector<WeaponEventRecord>& Events() const { return m_Events; }
     int ShotsThisStep() const { return m_Shots; }
+    // A double-action gun (WeaponFire::DoubleActionPull): how far back its hammer is (0 down, 1 at the let-off), and
+    // whether a pull is under way. The round leaves, and the hammer drops, as it gets to 1.
+    float Hammer() const { return m_Hammer; }
+    bool Pulling() const { return m_Pulling; }
     // The sights may be up: drawn, and nothing playing but an aimable action (WeaponAction::Aimable: fire, a pump).
     bool AimAllowed() const;
     // What R does now: "tac_reload", "empty_reload"; a per-round gun's "reload_start" or "reload_start_empty" (its
@@ -112,6 +116,8 @@ private:
     void Begin(const WeaponAction& a);
     void Dispatch(const WeaponEvent& e);
     void Fire();
+    // A double-action gun's trigger this step (WeaponFire::DoubleActionPull).
+    void PullDoubleAction(float dt, bool wantFire, bool idleOrFiring);
     // The action that follows `finished` on its own (see Chains above), or null.
     const WeaponAction* Next(const std::string& finished);
     int RoundsWanted() const; // rounds a per-round reload still has to load (tube and chamber)
@@ -127,6 +133,8 @@ private:
     // and a frame), and whether the round goes then (the trigger still held).
     static constexpr float kRaiseAfterCut = 0.22f;
     float m_Raising = 0.0f;
+    float m_Hammer = 0.0f;   // a double-action gun's hammer, 0 down .. 1 at the let-off
+    bool m_Pulling = false; // its trigger is on the way back
     bool m_FireWhenRaised = false;
     int m_Shots = 0;
     bool m_ReloadCancel = false; // the trigger came during a per-round reload: reload_end after the round in hand

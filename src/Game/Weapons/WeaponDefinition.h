@@ -136,6 +136,10 @@ struct WeaponFire {
     WeaponCycle Cycle = WeaponCycle::Self; // how the next round gets into the chamber (see Cycling above)
     // A pump gun: the pump starts CycleDelay seconds after the shot, cutting the fire action short (0: once it ends).
     float CycleDelay = 0.0f;
+    // A double-action revolver: s from the press to the round, the trigger drawing the hammer back and turning the
+    // cylinder, the round leaving as the hammer falls (0: it leaves on the press). A press is a whole pull: it goes on to
+    // the shot (a dry click with the cylinder empty) unless an action takes the gun first.
+    float DoubleActionPull = 0.0f;
     // A round is Pellets rays (a shotgun's shot), each inside a cone of SpreadHip / SpreadAim degrees (its half angle;
     // the hip's whenever the sights aren't up) about the line to the crosshair. 1 with no spread: dead on.
     int Pellets = 1;

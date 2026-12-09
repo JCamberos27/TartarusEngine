@@ -74,6 +74,7 @@
     "magazine": 6,
     "chamber": false,
     "cylinder": true,
+    "doubleActionPull": 0.06,
     "range": 150,
     "impulse": 7,
     "maxPushSpeed": 7,

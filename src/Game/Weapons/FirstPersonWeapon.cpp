@@ -644,6 +644,8 @@ void FirstPersonWeapon::FindMechanics() {
     m_HammerFall = m_CylinderIndex = 1.0f;
     m_CylinderTurns = 0;
     m_MechanicsAction = nullptr;
+    m_WasPulling = false;
+    m_HammerBack = 0.0f;
     m_WeaponParents.assign((size_t)m_Weapon->NodeCount(), -1);
     for (int i = 0; i < m_Weapon->NodeCount(); ++i) m_WeaponParents[(size_t)i] = m_Weapon->NodeParent(i);
     const char* index[3] = {"index_01_r", "index_02_r", "index_03_r"};
@@ -714,9 +716,18 @@ void FirstPersonWeapon::StepMechanics(const WeaponInput& input, float dt) {
     const int shots = m_Controller.ShotsThisStep();
     // The finger is on the trigger at the ready (or firing): held fire holds it back.
     const bool ready = !m_Controller.Holstered() && (!tl.Playing() || tl.Is("fire"));
+    // A double action (WeaponFire::DoubleActionPull): the pull's own clock is the controller's; the trigger draws the
+    // hammer back and turns the cylinder before the round goes.
+    const bool doubleAction = m_Def.Fire.DoubleActionPull > 0.0f;
     // A pull on an empty gun: the trigger goes back all the same, and a double action works the hammer and cylinder.
-    const bool dry = shots == 0 && ready && input.FirePressed && m_Controller.Ammo().Total() == 0;
+    bool dry = false;
+    if (doubleAction) {
+        for (const WeaponEventRecord& e : m_Controller.Events()) dry = dry || e.Event == "dry_fire";
+    } else {
+        dry = shots == 0 && ready && input.FirePressed && m_Controller.Ammo().Total() == 0;
+    }
     const float target = ready && input.FireHeld ? 1.0f : 0.0f;
+    m_HammerBack = doubleAction ? m_Controller.Hammer() : 0.0f;
     // A reload that empties the cylinder starts it from its own pose again. Its rounds hang off the cylinder, and a
     // turn kept under the reload clip would swing the one in the hand round the cylinder's axis, away from the fingers
     // (a whole number of chambers: the closed cylinder looks the same either way).
@@ -727,13 +738,27 @@ void FirstPersonWeapon::StepMechanics(const WeaponInput& input, float dt) {
         m_CylinderIndex = 1.0f;
     }
     m_MechanicsAction = doing;
-    if (shots > 0) m_TriggerPull = 1.0f;
+    if (shots > 0 || dry) m_TriggerPull = 1.0f;
+    else if (doubleAction && m_Controller.Pulling()) m_TriggerPull = std::max(m_TriggerPull, m_HammerBack);
     else if (m_TriggerPull < target) m_TriggerPull = std::min(target, m_TriggerPull + dt / kTriggerPressSeconds);
     else m_TriggerPull = std::max(target, m_TriggerPull - dt / kTriggerReleaseSeconds);
-    if (shots > 0 || dry) {
+    if (doubleAction) {
+        // The cylinder indexes as the pull starts and is locked by the let-off (kCylinderLockShare of the pull).
+        const bool started = m_Controller.Pulling() && !m_WasPulling;
+        m_WasPulling = m_Controller.Pulling();
+        if (started && m_CylinderNode >= 0) {
+            const bool unfinished = m_CylinderIndex >= 0.0f && m_CylinderIndex < CylinderIndexSeconds();
+            m_CylinderTurns = (m_CylinderTurns + (unfinished ? 1 : 0)) % 6 + 1;
+            m_CylinderIndex = 0.0f;
+        } else if (m_CylinderIndex >= 0.0f) {
+            m_CylinderIndex = std::min(m_CylinderIndex + dt, 1.0f);
+        }
+        if (shots > 0 || dry) m_HammerFall = 0.0f;
+        else m_HammerFall = std::min(1.0f, m_HammerFall + dt / kHammerFallSeconds);
+    } else if (shots > 0 || dry) {
         m_HammerFall = 0.0f;
         if (m_CylinderNode >= 0) {
-            const bool unfinished = m_CylinderIndex < kCylinderIndexSeconds; // a turn cut short finishes
+            const bool unfinished = m_CylinderIndex < CylinderIndexSeconds(); // a turn cut short finishes
             m_CylinderTurns = (m_CylinderTurns + (unfinished ? 1 : 0)) % 6 + 1;
             m_CylinderIndex = -1.0f;
         }
@@ -758,7 +783,7 @@ void FirstPersonWeapon::WorkMechanics(const std::string& action, const ActionCli
         LocalTRS& c = m_WeaponPose[(size_t)m_CylinderNode];
         if (action == "fire") c.R = m_WeaponBind[(size_t)m_CylinderNode].R;
         const float index = m_CylinderIndex < 0.0f ? 0.0f
-                                                    : RevolverCylinderIndex(m_CylinderIndex, kCylinderIndexSeconds,
+                                                    : RevolverCylinderIndex(m_CylinderIndex, CylinderIndexSeconds(),
                                                                             glm::radians(kCylinderOvertravelDegrees) / m_CylinderStep);
         const float turned = ((float)m_CylinderTurns - 1.0f + index) * m_CylinderStep;
         const float a = m_CylinderTurns > 0 ? turned : 0.0f;
@@ -768,9 +793,10 @@ void FirstPersonWeapon::WorkMechanics(const std::string& action, const ActionCli
     m_HammerShown = -1.0f;
     if (m_HammerNode >= 0) {
         LocalTRS& h = m_WeaponPose[(size_t)m_HammerNode];
-        if (m_HammerFall < 1.0f && ready)
-            h.R = glm::normalize(m_WeaponBind[(size_t)m_HammerNode].R *
-                                 glm::slerp(m_HammerCock, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), Smooth01(m_HammerFall)));
+        // Back as far as the trigger has drawn it (a double action's pull), or falling from full cock after the let-off.
+        const float back = std::max(m_HammerBack, m_HammerFall < 1.0f ? 1.0f - Smooth01(m_HammerFall) : 0.0f);
+        if (back > 0.0f && ready)
+            h.R = glm::normalize(m_WeaponBind[(size_t)m_HammerNode].R * glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), m_HammerCock, back));
         m_HammerShown = glm::degrees(AngleOf(glm::inverse(m_WeaponBind[(size_t)m_HammerNode].R) * h.R));
     }
     m_FingerCurl = m_FingerOff = 0.0f;

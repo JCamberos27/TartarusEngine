@@ -1051,6 +1051,89 @@ void TestRevolverCylinderIndex() {
     CHECK(RevolverCylinderIndex(T + 0.2f, T, over) == 1.0f);
 }
 
+// The .38's double action (fire.doubleActionPull): a press draws the hammer back over the pull and the round leaves as
+// it gets there (not on the press); a tap is a whole pull; an empty cylinder clicks; a reload started mid-pull takes it;
+// the data checks.
+void TestDoubleActionPull() {
+    const char* file = "weapons/revolver38.weapon.json";
+    if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file)))) {
+        UnitTestSupport::Skip(std::string(file) + " is not in this project (packaged build)");
+        return;
+    }
+    const std::string text = UnitTestSupport::ReadAll(ProjectPaths::Resolve(file));
+    WeaponDefinition d;
+    std::string err;
+    CHECK(WeaponDefinition::FromJsonString(text, d, err));
+    CHECK(std::abs(d.Fire.DoubleActionPull - 0.06f) < 1e-6f);
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, err) && back.Fire.DoubleActionPull == d.Fire.DoubleActionPull);
+    const auto loads = [&](auto edit) {
+        nlohmann::json j = nlohmann::json::parse(text);
+        edit(j["fire"]);
+        WeaponDefinition x;
+        std::string e;
+        return WeaponDefinition::FromJsonString(j.dump(), x, e);
+    };
+    CHECK(!loads([](nlohmann::json& f) { f["doubleActionPull"] = 0.6; }));
+    CHECK(!loads([](nlohmann::json& f) { f["doubleActionPull"] = -0.1; }));
+    CHECK(!loads([](nlohmann::json& f) { f["modes"] = {"semi", "auto"}; }));
+
+    const float dt = 1.0f / 60.0f;
+    WeaponController c;
+    c.Reset(d, false);
+    // A tap: the press only. Frame 0 starts the pull; the round goes on frame 3 (0.06 s at 60 Hz), the hammer back to 0.
+    int shotAt = -1;
+    float hammerBefore = 0.0f;
+    for (int f = 0; f < 10; ++f) {
+        WeaponInput in;
+        in.FirePressed = in.FireHeld = f == 0;
+        if (shotAt < 0) hammerBefore = c.Hammer();
+        c.Update(dt, in);
+        if (f == 0) CHECK(c.ShotsThisStep() == 0 && c.Pulling() && c.Hammer() > 0.2f && c.Hammer() < 0.35f);
+        if (c.ShotsThisStep() > 0 && shotAt < 0) shotAt = f;
+    }
+    CHECK(shotAt == 3);
+    CHECK(hammerBefore > 0.8f && hammerBefore < 1.0f);
+    CHECK(!c.Pulling() && c.Hammer() == 0.0f && c.Ammo().Total() == 5);
+    // A press inside the cycle (200 rpm, 0.3 s after the shot) starts nothing; one after it does.
+    {
+        WeaponInput in;
+        in.FirePressed = in.FireHeld = true;
+        c.Update(dt, in);
+        CHECK(!c.Pulling() && c.Hammer() == 0.0f); // 0.13 s after the shot: still cycling
+    }
+    c.Reset(d, false);
+    // A reload pressed mid-pull (three rounds in: something to load) takes the gun: no round.
+    WeaponAmmo three = c.Ammo();
+    three.Magazine = 3;
+    c.SetAmmo(three);
+    int shots = 0;
+    for (int f = 0; f < 20; ++f) {
+        WeaponInput in;
+        in.FirePressed = in.FireHeld = f == 0;
+        in.ReloadPressed = in.ReloadHeld = f == 1;
+        c.Update(dt, in);
+        shots += c.ShotsThisStep();
+    }
+    CHECK(shots == 0 && !c.Pulling() && c.Hammer() == 0.0f);
+    // Empty: the pull ends in a click (an event, no round).
+    c.Reset(d, false);
+    WeaponAmmo empty = c.Ammo();
+    empty.Magazine = 0;
+    empty.Chambered = false;
+    c.SetAmmo(empty);
+    bool click = false;
+    shots = 0;
+    for (int f = 0; f < 6; ++f) {
+        WeaponInput in;
+        in.FirePressed = in.FireHeld = f == 0;
+        c.Update(dt, in);
+        shots += c.ShotsThisStep();
+        for (const WeaponEventRecord& e : c.Events()) click = click || e.Event == "dry_fire";
+    }
+    CHECK(click && shots == 0);
+}
+
 void TestCylinderRoundByRound() {
     const char* file = "weapons/revolver38.weapon.json";
     if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file)))) {
@@ -1428,6 +1511,7 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: the mag check, melee and regrip in every gun's file", TestExtraActionsData});
     tests.push_back({"weapons: a cylinder loaded a round at a time (an event listed with several times)", TestCylinderRoundByRound});
     tests.push_back({"weapons: a revolver's cylinder index (steady to the stop, past it, settled)", TestRevolverCylinderIndex});
+    tests.push_back({"weapons: a double-action pull (the round on the let-off, a tap a whole pull, a click when empty)", TestDoubleActionPull});
     tests.push_back({"weapons: R held checks the magazine, Q swings the melee", TestMagCheckAndMelee});
     tests.push_back({"weapons: the idle regrip plays by itself and gives way", TestFidget});
 }

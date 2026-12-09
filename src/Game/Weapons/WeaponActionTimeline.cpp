@@ -30,6 +30,8 @@ void WeaponController::Reset(const WeaponDefinition& def, bool draw) {
     m_Shots = 0;
     m_ReloadCancel = m_FireQueued = m_FireWhenRaised = false;
     m_Raising = 0.0f;
+    m_Hammer = 0.0f;
+    m_Pulling = false;
     m_Events.clear();
     m_ReloadHeld = -1.0f;
     m_IdleTime = 0.0f;
@@ -146,6 +148,28 @@ void WeaponController::Fire() {
     if (!fire) return;
     Begin(*fire);
     m_Cooldown += m_Def->Fire.CycleSeconds();
+}
+
+void WeaponController::PullDoubleAction(float dt, bool wantFire, bool idleOrFiring) {
+    // An action that takes the gun (a reload, a holster, an inspect) takes the pull with it; its clip has the hammer.
+    if (!idleOrFiring) {
+        m_Pulling = false;
+        m_Hammer = 0.0f;
+        return;
+    }
+    if (wantFire && !m_Pulling && m_Cooldown <= 0.0f) m_Pulling = true;
+    if (!m_Pulling) return;
+    m_Hammer = std::min(1.0f, m_Hammer + dt / m_Def->Fire.DoubleActionPull);
+    if (m_Hammer < 1.0f) return;
+    // The let-off: the hammer drops on a round, or on an empty chamber (a click, and the next pull waits the cycle too).
+    m_Pulling = false;
+    m_Hammer = 0.0f;
+    if (m_Def->Fire.Chamber ? m_Ammo.Chambered : m_Ammo.Magazine > 0) {
+        Fire();
+    } else {
+        m_Events.push_back({"", "dry_fire", 0.0f, m_Ammo.Total()});
+        m_Cooldown += m_Def->Fire.CycleSeconds();
+    }
 }
 
 const WeaponAction* WeaponController::Next(const std::string& finished) {
@@ -273,7 +297,9 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
     if (wantFire && m_Def->Fire.Cycle == WeaponCycle::Pump && !m_Ammo.Chambered && m_Ammo.Magazine > 0 &&
         !m_Holstered && !m_Timeline.Playing())
         TryStart("pump");
-    if (wantFire && idleOrFiring) {
+    if (m_Def->Fire.DoubleActionPull > 0.0f) {
+        PullDoubleAction(dt, wantFire, idleOrFiring);
+    } else if (wantFire && idleOrFiring) {
         const bool canShoot = m_Def->Fire.Chamber ? m_Ammo.Chambered : m_Ammo.Magazine > 0;
         if (canShoot && m_Cooldown <= 0.0f) Fire();
         // Auto fire at a step longer than the cycle: the rounds due this step, each from a fresh action.
