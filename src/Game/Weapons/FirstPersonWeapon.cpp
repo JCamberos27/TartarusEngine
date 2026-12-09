@@ -538,6 +538,86 @@ const std::string kNoAction;
 }
 
 
+
+std::string FirstPersonWeapon::DescribeRig() const {
+    std::string out;
+    char line[256];
+    const auto moved = [&](const char* what, const WeaponClipBinding& b, const std::vector<LocalTRS>& bind, const Model& m) {
+        if (!b.Valid()) return;
+        const float len = b.Clip()->Length();
+        std::vector<LocalTRS> first = bind, pose = bind;
+        b.Apply(0.0f, first);
+        std::vector<float> mm(first.size(), 0.0f), deg(first.size(), 0.0f);
+        for (int k = 1; k <= 60; ++k) {
+            pose = bind;
+            b.Apply(len * (float)k / 60.0f, pose);
+            for (size_t i = 0; i < pose.size(); ++i) {
+                mm[i] = std::max(mm[i], 1000.0f * glm::length(pose[i].T - first[i].T));
+                deg[i] = std::max(deg[i], glm::degrees(2.0f * std::acos(std::clamp(std::fabs(glm::dot(pose[i].R, first[i].R)), 0.0f, 1.0f))));
+            }
+        }
+        std::snprintf(line, sizeof(line), "  %s (%.2f s):", what, len);
+        out += line;
+        for (size_t i = 0; i < mm.size(); ++i)
+            if (mm[i] > 0.5f || deg[i] > 1.0f) {
+                std::snprintf(line, sizeof(line), " %s %.0fmm/%.0fdeg;", m.NodeName((int)i).c_str(), mm[i], deg[i]);
+                out += line;
+            }
+        out += '\n';
+    };
+    if (m_Weapon) {
+        out += "weapon nodes:";
+        for (int i = 0; i < m_Weapon->NodeCount(); ++i) out += " " + m_Weapon->NodeName(i);
+        out += '\n';
+    }
+    if (m_Arms) {
+        out += "arms finger nodes:";
+        for (int i = 0; i < m_Arms->NodeCount(); ++i) {
+            std::string n = m_Arms->NodeName(i), low = n;
+            for (char& ch : low) ch = (char)std::tolower((unsigned char)ch);
+            if (low.find("index") != std::string::npos || low.find("finger") != std::string::npos || low.find("thumb") != std::string::npos)
+                out += " " + n;
+        }
+        out += '\n';
+    }
+    for (const auto& [id, c] : m_Actions) {
+        if (m_Weapon) moved((id + " weapon").c_str(), c.Weapon, m_WeaponBind, *m_Weapon);
+        if (m_Weapon) moved((id + " last shot").c_str(), c.LastShot, m_WeaponBind, *m_Weapon);
+        if (m_Arms) moved((id + " arms").c_str(), c.Arms, m_ArmsBind, *m_Arms);
+    }
+    if (m_Arms && m_IdleClip.Valid()) moved("idle arms", m_IdleClip, m_ArmsBind, *m_Arms);
+    // The working parts through each clip that moves them, against the gun's bind pose (the idle's gun): every 1/30 s,
+    // mm along their travel and degrees turned.
+    if (m_Weapon) {
+        for (const auto& [id, c] : m_Actions)
+            for (const WeaponClipBinding* b : {&c.Weapon, &c.LastShot}) {
+                if (!b->Valid()) continue;
+                const float len = b->Clip()->Length();
+                for (const char* part : {"Hammer", "Trigger", "Cylinder", "Slide"}) {
+                    const int n = m_Weapon->NodeIndex(part);
+                    if (n < 0) continue;
+                    std::string row;
+                    float most = 0.0f;
+                    for (float t = 0.0f; t <= len + 1e-4f; t += 1.0f / 30.0f) {
+                        std::vector<LocalTRS> pose = m_WeaponBind;
+                        b->Apply(t, pose);
+                        const LocalTRS& a = pose[(size_t)n];
+                        const LocalTRS& r = m_WeaponBind[(size_t)n];
+                        const float deg = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(glm::dot(a.R, r.R)), 0.0f, 1.0f)));
+                        const float mm = 1000.0f * glm::length(a.T - r.T);
+                        most = std::max(most, std::max(deg, mm));
+                        std::snprintf(line, sizeof(line), " %.0f", mm > 0.5f ? mm : deg);
+                        row += line;
+                    }
+                    if (most < 0.5f) continue;
+                    std::snprintf(line, sizeof(line), "  curve %s%s %s (%s):", id.c_str(), b == &c.LastShot ? " last shot" : "", part,
+                                  std::string(part) == "Slide" ? "mm" : "deg");
+                    out += line + row + '\n';
+                }
+            }
+    }
+    return out;
+}
 void FirstPersonWeapon::FindLockedNodes() {
     m_Locked.clear();
     const auto it = m_Actions.find("fire");

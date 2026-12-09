@@ -221,6 +221,9 @@ public:
     float ActionGunWeight() const { return m_ActionGunWeight; }
     // How far open the empty gun's lock shows this frame: 1 held back, 0 home; -1 a gun without one (tests).
     float SlideOpen() const { return m_SlideOpen; }
+    // A survey of the rigs for tools and tests: the weapon's nodes, the arms' finger nodes, and per action clip the nodes
+    // it moves (largest offset from its first frame: mm and degrees), one line each.
+    std::string DescribeRig() const;
     float ActionGunShare() const { return m_ActionGunShare; }
     bool HasRecoil() const { return m_HasRecoil; }
     // The gun's sway and breathing (feel.sway): its offset in the camera's frame this frame.
