@@ -26,6 +26,8 @@ void SetGlobal(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat
                const glm::quat& rot);
 // The shortest rotation taking unit `from` onto unit `to` (exact down to parallel, unlike glm::rotation).
 glm::quat RotationBetween(const glm::vec3& from, const glm::vec3& to);
+// One bone turned in model space about its own position (TurnChain of one, without a chain to build).
+void TurnBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int bone, const glm::quat& turn);
 // Turns a chain (root first, e.g. the spine) by the model-space rotation `turn`, spread evenly over its bones (each
 // about its own pivot); the globals below it are refreshed.
 void TurnChain(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, const std::vector<int>& chain,

@@ -100,15 +100,43 @@ void SetGlobal(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat
     RefreshGlobals(pose, parents, globals, i);
 }
 
+void TurnBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int bone, const glm::quat& turn) {
+    if (!ValidNode(pose, bone)) return;
+    SetGlobal(pose, parents, globals, bone, Position(globals[(size_t)bone]), glm::normalize(turn * Rotation(globals[(size_t)bone])));
+}
+
 void TurnChain(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, const std::vector<int>& chain,
                const glm::quat& turn) {
     if (chain.empty()) return;
-    // Each bone takes its share on top of what its parents' shares already turned it by.
+    // Each bone takes its share on top of what its parents' shares already turned it by. Only the chain is kept current
+    // as it goes (each bone, then the bones down to the next one); everything below it is refreshed once at the end.
+    // The same result as refreshing the whole subtree after every bone, without redoing the arms and hands each time.
     const glm::quat part = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, 1.0f / (float)chain.size());
-    for (int b : chain) {
+    const auto global = [&](int i) {
+        const int p = parents[(size_t)i];
+        const glm::mat4 local = pose[(size_t)i].ToMatrix();
+        globals[(size_t)i] = p >= 0 ? AffineMul(globals[(size_t)p], local) : local;
+    };
+    int first = -1;
+    for (size_t k = 0; k < chain.size(); ++k) {
+        const int b = chain[k];
         if (!ValidNode(pose, b)) continue;
-        SetGlobal(pose, parents, globals, b, Position(globals[(size_t)b]), glm::normalize(part * Rotation(globals[(size_t)b])));
+        SetLocalFromGlobal(pose, parents, globals, b, Position(globals[(size_t)b]), glm::normalize(part * Rotation(globals[(size_t)b])));
+        global(b);
+        if (first < 0) first = b;
+        if (k + 1 >= chain.size() || !ValidNode(pose, chain[k + 1])) continue;
+        // The path from b down to the next chain bone (usually its child); not below b: the whole subtree, as before.
+        int path[64];
+        int n = 0;
+        int i = chain[k + 1];
+        while (i >= 0 && i != b && n < 64) path[n++] = i, i = parents[(size_t)i];
+        if (i == b) {
+            while (n > 0) global(path[--n]);
+        } else {
+            RefreshGlobals(pose, parents, globals, b);
+        }
     }
+    if (first >= 0) RefreshGlobals(pose, parents, globals, first);
 }
 
 bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int upper, int lower,

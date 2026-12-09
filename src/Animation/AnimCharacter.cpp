@@ -125,7 +125,7 @@ void AnimCharacter::ReachShoulder(const IK::LimbChain& arm, const glm::vec3& tar
     if (turn.w < 0.0f) turn = -turn;
     const float angle = 2.0f * std::acos(std::clamp(turn.w, -1.0f, 1.0f)), most = glm::radians(maxDegrees);
     if (angle > most && angle > 1e-6f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, most / angle);
-    IK::TurnChain(m_Pose, parents, m_Globals, std::vector<int>{clavicle}, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, weight));
+    IK::TurnBone(m_Pose, parents, m_Globals, clavicle, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, weight));
 }
 
 void AnimCharacter::SetFingers(const AnimFrameInput::Fingers& fg) {
@@ -328,7 +328,7 @@ void AnimCharacter::ReachFor(const TakenArms& arms) {
         const glm::vec3 from = shoulder - clav, to = shoulder + dir * miss - clav;
         if (glm::length(from) < 1e-4f || glm::length(to) < 1e-4f) continue;
         const glm::quat turn = capped(IK::RotationBetween(glm::normalize(from), glm::normalize(to)), arms.MaxClavicleDegrees);
-        IK::TurnChain(m_Pose, parents, m_Globals, std::vector<int>{a.Clavicle}, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, w));
+        IK::TurnBone(m_Pose, parents, m_Globals, a.Clavicle, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, w));
     }
     // Then the chest leans so the shoulders (their midpoint, when both are taken) move by what they still miss.
     if (m_Spine.empty()) return;
@@ -495,7 +495,7 @@ void AnimCharacter::HoldShoulders(const TakenArms& arms) {
                 const float angle = 2.0f * std::acos(std::clamp(q.w, -1.0f, 1.0f));
                 const float cap = glm::radians(arms.ShoulderHoldClavicleDegrees);
                 if (angle > cap && angle > 1e-6f) q = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), q, cap / angle);
-                IK::TurnChain(m_Pose, parents, m_Globals, std::vector<int>{clav}, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), q, hold));
+                IK::TurnBone(m_Pose, parents, m_Globals, clav, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), q, hold));
             }
         }
         const glm::vec3 have = Position(m_Globals[(size_t)side[s]->Upper]);
