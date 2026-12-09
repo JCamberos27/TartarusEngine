@@ -141,6 +141,24 @@ int ClipMeta::MarkerBefore(float t, float& secondsSince) const {
     return (int)SyncMarkers.size() - 1;
 }
 
+float ClipMeta::StridePhaseAt(float t) const {
+    if (!Loop || !(Length > 0.0f) || SyncMarkers.empty()) return -1.0f;
+    const int n = (int)SyncMarkers.size();
+    for (int i = 0; i + 1 < n; ++i)
+        if (SyncMarkers[(size_t)i + 1].Time - SyncMarkers[(size_t)i].Time < 0.05f) return -1.0f;
+    if (n > 1 && SyncMarkers.front().Time + Length - SyncMarkers.back().Time < 0.05f) return -1.0f;
+    float since = 0.0f;
+    const int k = MarkerBefore(t, since);
+    if (k < 0) return -1.0f;
+    const SyncMarker& m = SyncMarkers[(size_t)k];
+    const SyncMarker& next = SyncMarkers[(size_t)((k + 1) % n)];
+    const float span = k + 1 < n ? next.Time - m.Time : next.Time + Length - m.Time;
+    const float f = std::clamp(since / std::max(span, 1e-4f), 0.0f, 1.0f);
+    // Landings alternate: each is half a stride; one foot's only: a whole one.
+    const float p = (m.Foot == 1 ? 0.0f : 0.5f) + (next.Foot != m.Foot ? 0.5f : 1.0f) * f;
+    return p - std::floor(p);
+}
+
 const ClipSource* MapClipProvider::FindClip(const std::string& id) const {
     const auto it = m_Clips.find(id);
     return it == m_Clips.end() ? nullptr : it->second;

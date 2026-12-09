@@ -19,6 +19,12 @@ void BlendPoses(const Pose* const* poses, const float* weights, int count, Pose&
 void BlendTwo(const Pose& a, const Pose& b, float t, Pose& out);
 // base blended toward layer, per bone by weight x mask (null mask = every bone).
 void BlendMasked(Pose& base, const Pose& layer, const BoneMask* mask, float weight);
+// The same with the rotations blended in MODEL space: each masked bone turns toward the layer's model-space rotation
+// (relative to the root), so the layer's bones hold their authored orientation whatever the unmasked bones below them
+// do (an upper body held on legs whose pelvis twists another way). Translations and scales blend as BlendMasked's.
+// `baseModel` / `layerModel` are the caller's scratch (resized here, no allocation once sized).
+void BlendMaskedMeshSpace(const Skeleton& skel, Pose& base, const Pose& layer, const BoneMask* mask, float weight,
+                          std::vector<glm::quat>& baseModel, std::vector<glm::quat>& layerModel);
 
 // Local-space additive: delta = pose relative to ref, bone by bone (T: pose - ref, R: inverse(ref) * pose, S: ratio).
 // ApplyAdditive puts weight x mask of it on base (R: base * slerp(identity, delta)). An additive of a pose against
@@ -60,6 +66,9 @@ struct BlendSpace2D {
     std::string Name;
     std::string XParam = "direction", YParam = "speed";
     float XPeriod = 360.0f; // X wraps with this period (0: X is clamped like Y)
+    // A row's missing points: false = the row's nearest sample stands in; true (clamped X only) = each row blends
+    // between the samples it does have on either side of x (an aim grid whose corner rows hold only L90 / C / R90).
+    bool FillInterpolate = false;
     std::vector<BlendSample> Samples;
 
     // Builds the grid. False (with a message) when there are no samples or a row has no sample at all.
@@ -69,6 +78,7 @@ struct BlendSpace2D {
 
     std::vector<float> Xs, Ys;   // grid axes, ascending (X folded into [-period/2, period/2) when circular)
     std::vector<int> Grid;       // Ys.size() x Xs.size() sample indices
+    std::vector<char> Explicit;  // per grid point: a sample sits there (not filled in)
     std::vector<std::string> Warnings; // from Finalize: duplicates, filled-in points
 };
 

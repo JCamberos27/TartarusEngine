@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "id": "revolver38",
+  "displayName": "Calder .38",
+  "class": "pistol",
+  "models": {
+    "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
+    "fpArms": "assets/Characters/Quantum/FirstPerson/Quantum_Arms_FP.fbx"
+  },
+  "thirdPerson": {
+    "attach": {
+      "bone": "ik_hand_gun",
+      "position": [
+        0,
+        0,
+        -0.0064
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "aimOffset": [0, 0, -0.12],
+    "levelSights": true,
+    "holster": {
+      "slot": "hip",
+      "bone": "pelvis",
+      "position": [
+        -0.1,
+        0.03,
+        0.215
+      ],
+      "rotation": [
+        0,
+        -90,
+        180
+      ]
+    }
+  },
+  "sockets": {
+    "leftHandGrip": {
+      "bone": "Root",
+      "position": [
+        0.0323,
+        -0.0562,
+        -0.117
+      ],
+      "rotation": [
+        -15.36,
+        -141.76,
+        -31.25
+      ]
+    },
+    "muzzle": {
+      "bone": "Root",
+      "position": [
+        0,
+        0.0528,
+        0.114
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ]
+    }
+  },
+  "fire": {
+    "rpm": 200,
+    "modes": [
+      "semi"
+    ],
+    "magazine": 6,
+    "chamber": false,
+    "cylinder": true,
+    "doubleActionPull": 0.06,
+    "range": 150,
+    "impulse": 7,
+    "maxPushSpeed": 7,
+    "holeRadius": 0.0045,
+    "damage": {
+      "base": 46,
+      "head": 2.5,
+      "limb": 0.75,
+      "falloffStart": 12,
+      "falloffEnd": 35,
+      "falloffMin": 0.45
+    }
+  },
+  "eject": {
+    "model": "assets/Weapons/Revolver38/Casing_38Special.fbx",
+    "liveModel": "assets/Weapons/Revolver38/Round_38Special.fbx",
+    "material": "assets/Weapons/Revolver38/Materials/Bullet38.mat",
+    "bone": "Root",
+    "on": "mag_out",
+    "origin": [
+      0.0353,
+      0.0128,
+      -0.0172
+    ],
+    "origins": [
+      [
+        0.048,
+        0.0128,
+        -0.0172
+      ],
+      [
+        0.0419,
+        0.024,
+        -0.0172
+      ],
+      [
+        0.0289,
+        0.024,
+        -0.0172
+      ],
+      [
+        0.0221,
+        0.0128,
+        -0.0172
+      ],
+      [
+        0.0289,
+        0.0015,
+        -0.0172
+      ],
+      [
+        0.0419,
+        0.0015,
+        -0.0172
+      ]
+    ],
+    "direction": [
+      0.0122,
+      0.0038,
+      -0.4873
+    ],
+    "speed": 0.6,
+    "speedJitter": 0.3,
+    "spread": 12,
+    "spin": 8
+  },
+  "feel": {
+    "recoil": "assets/Weapons/Revolver38/Revolver38.recoil",
+    "cameraShake": "assets/Weapons/Revolver38/Revolver38.camerashake",
+    "muzzleFx": "assets/Weapons/Revolver38/Revolver38.muzzlefx",
+    "sway": "assets/Weapons/Revolver38/Revolver38.sway"
+  },
+  "firstPerson": {
+    "anchorBone": "head",
+    "view": {
+      "rotation": [
+        0,
+        180,
+        0
+      ]
+    },
+    "camera": {
+      "position": [
+        0.0297,
+        -0.0876,
+        -0.0334
+      ],
+      "rotation": [
+        -97.485,
+        -56.571,
+        -33.204
+      ]
+    },
+    "bodyFraming": [
+      -0.057,
+      -0.046,
+      0.013
+    ],
+    "hipFraming": {
+      "offset": [
+        0.0562,
+        -0.032,
+        0
+      ],
+      "rotation": [
+        -0.24,
+        0.39,
+        0
+      ]
+    },
+    "viewModelFov": 50,
+    "aimViewModelZoom": 1.1,
+    "socket": "ik_hand_gun",
+    "weaponRoot": "Root",
+    "mount": {
+      "position": [
+        0,
+        0,
+        -0.0064
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "idleClip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Idle.fbx",
+    "aimClip": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Aim.fbx",
+    "sight": {
+      "bone": "Root",
+      "position": [
+        0,
+        0.0688,
+        -0.263
+      ],
+      "rotation": [
+        0.75,
+        180,
+        0
+      ]
+    },
+    "aimBlendTime": 0.18,
+    "aimFovScale": 0.9,
+    "aimZoom": 1.2,
+    "aimZoomTime": 0.13,
+    "aimViewOffset": [0, 0, -0.10],
+    "recoilKickDegrees": 0,
+    "hipFireClip": true,
+    "movement": {
+      "walk": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Walk.fbx",
+      "sprintIn": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_IdleToSprint.fbx",
+      "sprint": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Sprint.fbx",
+      "sprintOut": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_SprintToIdle.fbx",
+      "blendTime": 0.2
+    }
+  },
+  "actions": {
+    "fire": {
+      "duration": 0.4792,
+      "events": {
+        "shot": 0
+      },
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Fire.fbx",
+        "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Fire.fbx",
+        "clipLength": 0.7667,
+        "clipEvents": {
+          "shot": 0.1167
+        }
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Fire",
+        "clipLength": 0.7667,
+        "clipEvents": {
+          "shot": 0.1167
+        }
+      }
+    },
+    "tac_reload": {
+      "duration": 9.9667,
+      "events": {
+        "mag_out": 0.967,
+        "round_in": [2.2, 3.5, 4.8, 5.967, 7.233, 8.567],
+        "mag_in": 9.133
+      },
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Reload.fbx",
+        "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Reload.fbx",
+        "clipLength": 9.9667
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Reload",
+        "clipLength": 6.2,
+        "clipEvents": {
+          "mag_out": 0.967,
+          "mag_in": 5.267
+        }
+      }
+    },
+    "empty_reload": {
+      "duration": 9.9667,
+      "events": {
+        "mag_out": 0.967,
+        "round_in": [2.2, 3.5, 4.8, 5.967, 7.233, 8.567],
+        "mag_in": 9.133,
+        "chamber": 9.133
+      },
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Reload.fbx",
+        "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Reload.fbx",
+        "clipLength": 9.9667
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Reload",
+        "clipLength": 6.2,
+        "clipEvents": {
+          "mag_out": 0.967,
+          "mag_in": 5.267
+        }
+      }
+    },
+    "draw": {
+      "duration": 0.7667,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Draw.fbx",
+        "clipLength": 0.7667
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Draw",
+        "clipLength": 0.7667
+      }
+    },
+    "holster": {
+      "duration": 0.5,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Holster.fbx",
+        "clipLength": 0.5
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Holster",
+        "clipLength": 0.5
+      }
+    },
+    "inspect": {
+      "firstPersonOnly": true,
+      "duration": 6.2333,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Inspect.fbx",
+        "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Inspect.fbx",
+        "clipLength": 6.2333
+      }
+    },
+    "mag_check": {
+      "firstPersonOnly": true,
+      "duration": 3.5667,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Mag_Check.fbx",
+        "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Mag_Check.fbx",
+        "clipLength": 3.5667
+      }
+    },
+    "melee": {
+      "duration": 1.15,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Melee.fbx",
+        "clipLength": 1.15
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Melee",
+        "clipLength": 1.15
+      }
+    },
+    "regrip": {
+      "duration": 0.7333,
+      "fidget": true,
+      "firstPerson": {
+        "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Regrip.fbx",
+        "clipLength": 0.7333
+      },
+      "thirdPerson": {
+        "body": "R38_StandRevolver_Static_N_Regrip",
+        "clipLength": 0.7333
+      }
+    }
+  }
+}

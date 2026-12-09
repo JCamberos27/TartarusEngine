@@ -14,6 +14,7 @@
 #include "PhysicsWorld.h"
 #include "Player.h"
 #include "PlayerBody.h"
+#include "SkySettings.h"
 #include "ProjectSettings.h"
 #include "TimeService.h"
 #include "Window.h"
@@ -58,6 +59,18 @@ void PlaySession::Start() {
     if (m_Editor.InPrefabMode()) m_Editor.ExitPrefabMode(m_World, m_Assets); // #176 - Play runs the scene
     if (EditorModuleHost::ConsoleState().ClearOnPlay) Log::Clear(); // #236 A5
     m_Editor.OnEnterPlayMode(m_World);
+    if (Env::Int(Env::Var::TestDaylight, 0) != 0) { // look at bodies and hands at midday: no fog, no night grade
+        ApplySkyPreset(m_World.Render.Sky, SkyPreset::ClearDay); // Stop restores the scene's own settings (the snapshot)
+        m_World.Render.Sky.SkyIntensity = 1.0f;
+        m_World.Render.ExposureEV = 0.0f;
+        m_World.Render.VolumetricEnabled = false;
+        for (auto [e, light] : m_World.Registry.view<LightComponent>().each()) // the night's moon, lit as the sun
+            if (light.Kind == LightComponent::Type::Directional) {
+                light.Color = glm::vec3(1.0f, 0.95f, 0.85f);
+                light.Intensity = 5.0f;
+            }
+        Log::Info("Play at midday (TARTARUS_TEST_DAYLIGHT).");
+    }
     m_Assets.BeginPlayScope(); // Stop forgets what Play loads (OnExitPlayMode)
     Time::SetTimeScale(ProjectSettings::Time().TimeScale); // #144 - each run starts from the project's scale
     m_State.ErrPauseSeen = Log::CountOf(LogLevel::Error); // ignore errors that predate this run
@@ -127,6 +140,9 @@ void PlaySession::Start() {
         std::string why;
         if (!Env::IsSet(Env::Var::NoPlayerBody) && !m_Body.Start(m_World, m_Assets, m_Player, &why))
             Log::Info("Play: no player body (" + why + ")");
+        const std::string armsView = Env::Str(Env::Var::FpArmsView, "body");
+        m_Body.ArmsView = armsView == "rig" ? PlayerBody::ArmsViewMode::Rig
+                        : armsView == "both" ? PlayerBody::ArmsViewMode::Both : PlayerBody::ArmsViewMode::Body;
     } else {
         m_Player.Cam.Position = m_EditorCamera.Position;
         m_Player.Cam.Yaw = m_EditorCamera.Yaw;

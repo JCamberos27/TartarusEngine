@@ -339,14 +339,26 @@ public:
     // Vertices weighted mostly to these bones are hidden from the camera passes (the view, the depth pre-pass, the
     // selection outline) but still cast shadows: a first-person body's head. `withDescendants`: each node's whole
     // subtree (the face bones under the head). Names that match no node are ignored; empty shows everything.
-    void SetCameraHiddenBones(const std::vector<std::string>& nodes, bool withDescendants = true);
-    void SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants = true);
+    // collapse: each listed node's hidden subtree shrinks onto that node's own joint (the skin closes over the cut; the
+    // first four nodes get their own joint, the rest share the first's) instead of being cut away per pixel (which leaves
+    // the cut open: looking into the body).
+    void SetCameraHiddenBones(const std::vector<std::string>& nodes, bool withDescendants = true, bool collapse = false);
+    void SetCameraHiddenNodes(const std::vector<int>& nodes, bool withDescendants = true, bool collapse = false);
     bool HasCameraHiddenBones() const;
     // A first-person view model (the FP arms and their gun): inside a ViewModelDepthScope (the game view's camera
     // passes) its depth is squeezed into the front `fraction` of the depth range, so it draws over the world even with
     // the gun's muzzle inside a wall. 0 = off (the default). Shadow passes never squeeze.
     void SetViewModelDepth(float fraction);
     float ViewModelDepth() const;
+    // The view model drawn at its own FOV (the old first-person gun's): its screen x and y stretched by `scale` about the
+    // view axis (tan(world FOV / 2) / tan(its FOV / 2): the same as projecting it at that FOV), by the same share
+    // SetViewModelBones gives its depth. 1 = the world's FOV. Only where its depth is squeezed (not shadows).
+    void SetViewModelScale(float scale);
+    float ViewModelScale() const;
+    // Only these bones (and those under them) are the view model: the rest of the mesh keeps its depth, and a vertex
+    // weighted to both is squeezed by its share (the one-body player's arms in first person, with the gun they hold).
+    // Empty: the whole mesh (the default).
+    void SetViewModelBones(const std::vector<std::string>& names);
     // The skeleton under this instance's pose as world-space segments, each bone to its parent (the root's frame
     // nodes left out), for the editor's skeleton overlay (DebugLineGather).
     void SkeletonLines(const glm::mat4& world, std::vector<std::pair<glm::vec3, glm::vec3>>& out) const;
@@ -373,6 +385,7 @@ public:
         ViewModelDepthScope& operator=(const ViewModelDepthScope&) = delete;
         bool Prev;
     };
+    static bool DrawingViewModels(); // a ViewModelDepthScope is alive
 
 private:
     Model() = default; // used only by CreatePrimitive; file-based loading always goes through the path constructor
@@ -417,7 +430,15 @@ private:
         glm::vec3 BoundsMin{0.0f}, BoundsMax{0.0f};
         std::uint32_t HideMask[MAX_BONES / 32] = {}; // camera-hidden bone ids (Skin.glsl uHideBoneMask)
         bool AnyHidden = false;
+        // SetCameraHiddenNodes(collapse): the joints the hidden parts collapse onto (one per listed node, up to
+        // kHideCollapseSlots; -1 = none) and, two bits per bone, which of them each hidden bone collapses onto.
+        static constexpr int kHideCollapseSlots = 4;
+        int HideCollapseNodes[kHideCollapseSlots] = {-1, -1, -1, -1};
+        std::uint32_t HideSlot[MAX_BONES / 16] = {}; // Skin.glsl uHideSlot
         float ViewModelDepth = 0.0f; // SetViewModelDepth
+        float ViewModelScale = 1.0f; // SetViewModelScale
+        std::uint32_t ViewModelMask[MAX_BONES / 32] = {}; // SetViewModelBones (Skin.glsl uViewModelBoneMask)
+        bool ViewModelBones = false;
         // Where this frame's palette sits in the bone ring, and for which pose.
         std::uint64_t UploadEpoch = 0, UploadVersion = 0;
         std::ptrdiff_t UploadOffset = 0;

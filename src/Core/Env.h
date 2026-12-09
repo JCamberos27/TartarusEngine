@@ -25,7 +25,25 @@
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
     X(CameraShots, "TARTARUS_CAMERA_SHOTS", Str, "--smoke-test: Play each scene, capture the player camera's views as PNGs here") \
+    X(WeaponSoak, "TARTARUS_WEAPON_SOAK", Str, "--smoke-test: Play each scene with random moves and gun presses, report pops of the first-person gun (and capture them) here") \
+    X(WeaponSoakFrames, "TARTARUS_WEAPON_SOAK_FRAMES", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: capture and trace every frame in this range (\"first-last\") to look at a pop") \
+    X(WeaponSoakLook, "TARTARUS_WEAPON_SOAK_LOOK", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: 1 also looks around (down to the feet, turning), a separate script stream") \
+    X(TestDaylight, "TARTARUS_TEST_DAYLIGHT", Int, "1: Play runs at midday with no fog and a neutral exposure (to look at bodies and hands, not the mood); Stop restores the scene") \
+    X(WeaponSoakAt, "TARTARUS_WEAPON_SOAK_AT", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: \"x y z\" the feet start here (a room to look at)") \
+    X(WeaponSoakSpectate, "TARTARUS_WEAPON_SOAK_SPECTATE", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: \"side up forward\" (m, the body's frame) film the captured range from there, looking at the chest") \
+    X(FpArmsView, "TARTARUS_FP_ARMS_VIEW", Str, "first person, one body: body (default) | rig: the first-person rig's own arms drawn, the body's off the camera (the reference to compare with) | both") \
+    X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
+    X(ShotsUntil, "TARTARUS_SHOTS_UNTIL", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: end the run after the segment of this name (a quick look at the early ones)") \
+    X(ShotsFrom, "TARTARUS_SHOTS_FROM", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: after the first (setup) segment, skip ahead to the segment of this name") \
+    X(RifleShots, "TARTARUS_RIFLE_SHOTS", Str, "--smoke-test: as TARTARUS_LOCO_SHOTS, the body armed: rifle stances, fire, reloads, draw / holster") \
+    X(GripCloseups, "TARTARUS_GRIP_CLOSEUPS", Flag, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS: each still also gets three close-ups of the hands on the gun (right, left, front)") \
+    X(FpShoulderHoldHip, "TARTARUS_FP_SHOULDER_HOLD_HIP", Str, "with TARTARUS_RIFLE_SHOTS: the body's shoulders follow the rig's this much at the hip (PlayerBody::FirstPersonShoulderHoldHip; empty: as built)") \
+    X(FpHoldUp, "TARTARUS_FP_HOLD_UP", Str, "with TARTARUS_RIFLE_SHOTS: knee,lag (degrees) of the hip hold looking up (FirstPersonWeapon::HoldPitchUpKnee / HoldPitchUpLag, the eye-hung hold; empty: as built)") \
+    X(FpStrideLock, "TARTARUS_FP_STRIDE_LOCK", Int, "with TARTARUS_RIFLE_SHOTS: 0 the first-person walk and sprint loops play on their own clock (not in step with the legs), to compare") \
+    X(ViewMotion, "TARTARUS_VIEW_MOTION", Int, "0: the first-person view's own motion off (the lean, stride roll and landing, and the view following an action), to compare") \
+    X(FpRelaxedIdle, "TARTARUS_FP_RELAXED_IDLE", Int, "with TARTARUS_RIFLE_SHOTS: 0 first person standing still keeps the aimed idle (the old crouched stance, to compare)") \
+    X(ShotgunShots, "TARTARUS_SHOTGUN_SHOTS", Str, "--smoke-test with TARTARUS_WEAPON a shotgun: its hold, fire and pump, per-round reloads, holster / draw (stills)") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \
     X(RestartFakeBuild, "TARTARUS_RESTART_FAKE_BUILD", Str, "Rebuild & Restart test hook: ok|fail, no CMake/relaunch")  \
     X(EditorTestScale, "TARTARUS_EDITOR_TEST_SCALE", Float, "--editor-tests: UI scale override")                      \
@@ -38,7 +56,7 @@
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
     /* Player tuning */                                                                                                                            \
     X(NoPlayerBody, "TARTARUS_NO_PLAYER_BODY", Flag, "Play without the player's animated body (the bodiless walker)") \
-    X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
+    X(Weapon, "TARTARUS_WEAPON", Str, "Play with this weapon file (project-relative, e.g. weapons/remington870.weapon.json; unset: the starting weapon)")     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
     X(MicroBench, "TARTARUS_MICROBENCH", Flag, "unit tests: print opt-in micro-timings")                              \

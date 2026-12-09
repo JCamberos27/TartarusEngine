@@ -14,6 +14,7 @@
 #include "LightBuffer.h"
 #include "ClusterGrid.h"
 #include "DecalSystem.h"
+#include "FxSpriteRenderer.h"
 #include "HdrTarget.h"
 #include "Ssao.h"
 #include "MaterialAsset.h"
@@ -85,6 +86,13 @@ void SceneRenderer::ViewPass::Run() {
     if (!m_S.TransparentList.empty()) {
         PROFILE_GPU_SCOPE("Transparent");
         DrawTransparentList(m_S.TransparentList);
+    }
+    // Effect sprites last (muzzle flash and smoke): depth-tested against everything above, blended, no depth write.
+    // A probe's room capture keeps only the room.
+    if (!m_Ctx.ProbeCapture && m_Ctx.DebugView == 0 && Perspective(m_Ctx.Proj) && FxSpriteRenderer::Get().Queued() > 0) {
+        m_Stats.DrawCalls += FxSpriteRenderer::Get().Draw(m_Ctx.View, m_Ctx.Proj, m_Ctx.TxHdr,
+                                                          [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });
+        m_R.BindFrameResources(m_Fs);
     }
     } // end "Scene Draw" profile scope
 }

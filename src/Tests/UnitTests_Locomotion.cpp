@@ -355,6 +355,86 @@ void TestCyclicMarkerSync() {
     CHECK(samePhase);
 }
 
+void TestStridePhase() {
+    // a: right lands at 0.3, left at 0.7 (0.8 s): 0 and 0.5 on the landings, even between them, round the seam.
+    ClipMeta a;
+    a.Loop = true;
+    a.Length = 0.8f;
+    a.Contacts[1] = {{0.3f, 0.5f}};
+    a.Contacts[0] = {{0.7f, 0.1f}};
+    a.SyncMarkers = MarkersFromContacts(a);
+    CHECK(Near(a.StridePhaseAt(0.3f), 0.0f, 1e-4f));
+    CHECK(Near(a.StridePhaseAt(0.5f), 0.25f, 1e-4f));
+    CHECK(Near(a.StridePhaseAt(0.7f), 0.5f, 1e-4f));
+    CHECK(Near(a.StridePhaseAt(0.1f), 0.75f, 1e-4f)); // 0.2 s past the left landing, of 0.4
+    CHECK(Near(a.StridePhaseAt(0.29f), 0.9875f, 1e-3f)); // 0.39 s past the left landing, of 0.4
+    // One foot marked: its landing, the cycle even from there.
+    ClipMeta one;
+    one.Loop = true;
+    one.Length = 1.0f;
+    one.Contacts[0] = {{0.2f, 0.5f}};
+    one.SyncMarkers = MarkersFromContacts(one);
+    CHECK(Near(one.StridePhaseAt(0.2f), 0.5f, 1e-4f));
+    CHECK(Near(one.StridePhaseAt(0.7f), 0.0f, 1e-4f) || Near(one.StridePhaseAt(0.7f), 1.0f, 1e-4f));
+    // A stand (both feet down throughout), a one-shot, no landings: none.
+    ClipMeta stand;
+    stand.Loop = true;
+    stand.Length = 2.0f;
+    stand.Contacts[0] = {{0.0f, 2.0f}};
+    stand.Contacts[1] = {{0.0f, 2.0f}};
+    stand.SyncMarkers = MarkersFromContacts(stand);
+    CHECK(stand.StridePhaseAt(0.5f) < 0.0f);
+    ClipMeta shot = a;
+    shot.Loop = false;
+    CHECK(shot.StridePhaseAt(0.5f) < 0.0f);
+    ClipMeta bare;
+    bare.Loop = true;
+    bare.Length = 1.0f;
+    CHECK(bare.StridePhaseAt(0.5f) < 0.0f);
+    // Through a marker-synced blend of two loops (different lengths, starting on different feet): the leading clip's
+    // phase only ever moves on, a little a frame, whichever clip leads.
+    const Skeleton s = OneBone();
+    MapClipProvider clips;
+    ClipMeta b;
+    b.Loop = true;
+    b.Length = 1.0f;
+    b.Contacts[0] = {{0.1f, 0.4f}};
+    b.Contacts[1] = {{0.6f, 0.9f}};
+    b.SyncMarkers = MarkersFromContacts(b);
+    clips.Add("a", MetaClip(s, a));
+    clips.Add("b", MetaClip(s, b));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kSyncGraph, &err));
+    AnimGraphInstance g;
+    CHECK(g.Bind(def, s, clips));
+    Pose out;
+    AnimParams p;
+    p.GaitSpeed = 1.0f;
+    float was = -1.0f;
+    bool steady = true;
+    int checked = 0;
+    for (int i = 0; i < 240; ++i) {
+        p.Direction = 45.0f + 40.0f * std::sin(i * 0.05f); // the lead goes back and forth between them
+        g.Update(1.0f / 60.0f, p, out);
+        const ClipSource* lead = g.LeadClip(0);
+        const float ph = lead ? lead->Meta().StridePhaseAt(g.LeadClipTime(0)) : -1.0f;
+        if (ph < 0.0f) {
+            steady = false;
+            continue;
+        }
+        if (was >= 0.0f) {
+            float d = ph - was;
+            d -= std::floor(d);
+            steady = steady && d > 0.0f && d < 0.05f;
+            ++checked;
+        }
+        was = ph;
+    }
+    CHECK(checked > 200);
+    CHECK(steady);
+}
+
 } // namespace
 
 void RegisterLocomotionTests(UnitTestSupport::TestList& tests) {
@@ -365,4 +445,5 @@ void RegisterLocomotionTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Locomotion: root motion, distance and speed matching", TestRootMotion);
     tests.emplace_back("Locomotion: distance-matched stop, start offset, guarded pivot", TestDistanceMatchedStop);
     tests.emplace_back("Locomotion: foot-marker sync across loops starting on different feet", TestCyclicMarkerSync);
+    tests.emplace_back("Locomotion: the stride's phase from the foot landings", TestStridePhase);
 }

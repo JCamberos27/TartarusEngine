@@ -1,0 +1,39 @@
+{
+  "factorsScaleMaps": true,
+  "matVersion": 2,
+  "name": "Makarov PM",
+  "properties": {
+    "_AOMap": "assets/Weapons/MakarovPM/Textures/MakarovPM_AO.png",
+    "_AlbedoMap": "assets/Weapons/MakarovPM/Textures/MakarovPM_BaseColor.png",
+    "_BaseColor": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "_DoubleSided": true,
+    "_EmissiveColor": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "_EmissiveMap": "",
+    "_EmissiveStrength": 1.0,
+    "_Metallic": 1.0,
+    "_MetallicMap": "assets/Weapons/MakarovPM/Textures/MakarovPM_Metallic.png",
+    "_MetallicRoughnessMap": "",
+    "_NormalFlipY": true,
+    "_NormalMap": "assets/Weapons/MakarovPM/Textures/MakarovPM_Normal.png",
+    "_Roughness": 1.0,
+    "_RoughnessMap": "assets/Weapons/MakarovPM/Textures/MakarovPM_Roughness.png",
+    "_Triplanar": false,
+    "_TriplanarScale": 1.0
+  },
+  "shader": "engine://Standard.shader",
+  "textureGuids": {
+    "_AOMap": "4c515e31f4ca1e54",
+    "_AlbedoMap": "b042f89d68135cb2",
+    "_MetallicMap": "e263752e9eb74049",
+    "_NormalMap": "492ee0a7a1e9069b",
+    "_RoughnessMap": "bb883e6cff9868b1"
+  }
+}

@@ -115,6 +115,10 @@ bool IsTriggerOccupied(unsigned triggerEntity);
 // --- Forces (#185 PR 7) ----------------------------------------------------------------
 // An impulse to every dynamic body within `radius` of `center`, scaled by distance (Play's G key).
 void AddExplosionForce(const float center[3], float radius, float strength, float upwardBias);
+// A shot's shove: `impulse` (N*s, world) at `worldPos` on a dynamic body, so it spins as well as flies. With maxSpeed > 0
+// the velocity change is capped at maxSpeed m/s (a light prop doesn't rocket off). Returns the impulse applied (its
+// length, N*s); 0 for an unknown, static or kinematic entity, or outside Play.
+float AddImpulseAtPoint(unsigned entity, const float impulse[3], const float worldPos[3], float maxSpeed);
 
 // --- Shape queries (#170) ------------------------------------------------------------
 // Layer-masked / trigger-aware (QueryFilter). Rotations are quaternions xyzw, null = identity.
