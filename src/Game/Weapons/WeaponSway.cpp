@@ -91,6 +91,8 @@ WeaponSwayLayer LayerOf(const json& o, const char* key) {
     l.AdsScale = Number(*it, "adsScale", l.AdsScale);
     if (!(l.AdsScale >= 0.0f && l.AdsScale <= 1.0f)) throw std::runtime_error(std::string(key) + ".adsScale must be 0..1");
     if (l.DampingFactor < 0.0f) throw std::runtime_error(std::string(key) + ".dampingFactor must not be negative");
+    l.InputGain = Number(*it, "inputGain", l.InputGain);
+    if (!(l.InputGain >= 0.0f && l.InputGain <= 20.0f)) throw std::runtime_error(std::string(key) + ".inputGain must be 0..20");
     return l;
 }
 } // namespace
@@ -193,7 +195,7 @@ void WeaponSway::Update(const WeaponSwayAsset& a, const glm::vec2& move, const g
     if (a.SwayEnabled) {
         // The movement layer: the keys (right, forward) lean the gun, eased, then each axis through its spring.
         const WeaponSwayLayer& m = a.Move;
-        const float moveScale = 1.0f + (m.AdsScale - 1.0f) * aim;
+        const float moveScale = (1.0f + (m.AdsScale - 1.0f) * aim) * m.InputGain;
         const glm::vec3 moveRot = glm::vec3(move.y, move.x, move.x) * moveScale;
         const glm::vec3 movePos = glm::vec3(move.x, move.y, move.y) * moveScale / 100.0f;
         const float alpha = Alpha(m.DampingFactor, dt);
@@ -203,7 +205,7 @@ void WeaponSway::Update(const WeaponSwayAsset& a, const glm::vec2& move, const g
         m_MoveRotation = Spring(m_MoveRotation, m_MoveRotationTarget, m.Rotation, m_MoveRotState, dt);
         // The look layer: the turn (yaw, pitch; a hundredth of a degree a unit) builds a target that bleeds away.
         const WeaponSwayLayer& l = a.Aim;
-        m_AimTarget += glm::vec2(look.y, look.x) * 0.01f;
+        m_AimTarget += glm::vec2(look.y, look.x) * 0.01f * l.InputGain;
         m_AimTarget = glm::mix(m_AimTarget, glm::vec2(0.0f), Alpha(l.DampingFactor, dt));
         const float aimScale = 1.0f + (l.AdsScale - 1.0f) * aim;
         const glm::vec3 aimPos = glm::vec3(m_AimTarget, 0.0f) * aimScale / 100.0f;

@@ -666,14 +666,19 @@ void TestSwayAndBreath() {
         WeaponSwayAsset still = a;
         still.Breath.Enabled = false; // the sway alone
         WeaponSway hip, ads;
-        float peakHip = 0.0f, peakAds = 0.0f;
-        for (int i = 0; i < 15; ++i) { // 45 degrees right in a quarter second
-            hip.Update(still, glm::vec2(0.0f), glm::vec2(0.0f, 3.0f), 0.0f, false, 1.0f / 60.0f);
-            ads.Update(still, glm::vec2(0.0f), glm::vec2(0.0f, 3.0f), 1.0f, false, 1.0f / 60.0f);
+        float peakHip = 0.0f, peakAds = 0.0f, lagHip = 0.0f;
+        for (int i = 0; i < 20; ++i) { // 45 degrees right in a quarter second, then a twelfth of a second to land
+            const glm::vec2 look(0.0f, i < 15 ? 3.0f : 0.0f);
+            hip.Update(still, glm::vec2(0.0f), look, 0.0f, false, 1.0f / 60.0f);
+            ads.Update(still, glm::vec2(0.0f), look, 1.0f, false, 1.0f / 60.0f);
             peakHip = std::max(peakHip, glm::degrees(glm::angle(hip.Rotation())));
             peakAds = std::max(peakAds, glm::degrees(glm::angle(ads.Rotation())));
+            lagHip = std::max(lagHip, glm::length(hip.Position()));
         }
-        CHECK(peakHip > 0.3f && peakHip < 5.0f);
+        std::printf("[UnitTest]   sway: %s, a 180 deg/s turn: %.2f deg and %.1f mm at the hip, %.2f deg in the sights (inputGain %.1f)\n",
+                    file, peakHip, lagHip * 1000.0f, peakAds, a.Aim.InputGain);
+        // It reads: a few degrees and about a centimetre on a quick turn (the old port's 1 deg and 3 mm didn't), capped.
+        CHECK(peakHip > 2.5f && peakHip < 8.0f && lagHip > 0.006f && lagHip < 0.025f);
         CHECK(peakAds < peakHip * 0.7f);
         for (int i = 0; i < 180; ++i) hip.Update(still, glm::vec2(0.0f), glm::vec2(0.0f), 0.0f, false, 1.0f / 60.0f);
         CHECK(glm::degrees(glm::angle(hip.Rotation())) < 0.05f && glm::length(hip.Position()) < 0.0002f); // settled
@@ -691,6 +696,8 @@ void TestSwayAndBreath() {
     std::string why;
     CHECK(!WeaponSwayAsset::FromJsonString("{\"version\": 1, \"breath\": {\"period\": 0}}", bad, &why) && why.find("period") != std::string::npos);
     CHECK(!WeaponSwayAsset::FromJsonString("{\"version\": 2}", bad, &why));
+    CHECK(!WeaponSwayAsset::FromJsonString("{\"version\": 1, \"sway\": {\"aimingSway\": {\"inputGain\": -1}}}", bad, &why) &&
+          why.find("inputGain") != std::string::npos);
 }
 
 // The sights' zoom: the AK 1.3x over 0.18 s and the 870 1.2x over 0.13 s (their old values); full zoom narrows the view's

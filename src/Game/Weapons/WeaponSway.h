@@ -22,6 +22,7 @@ struct WeaponSwayLayer {
     WeaponSwaySpring Position, Rotation;
     float DampingFactor = 8.0f; // how fast the target eases (1/s)
     float AdsScale = 0.0f;      // of the input with the sights up
+    float InputGain = 1.0f;     // the input's scale into the target (1: the old port's, where a 180 deg/s turn barely shows)
 };
 struct WeaponBreath {
     bool Enabled = true;

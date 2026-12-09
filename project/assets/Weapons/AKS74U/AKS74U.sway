@@ -6,6 +6,7 @@
     "adsCurveSmoothing": 10.0,
     "aimingSway": {
       "adsScale": 0.51,
+      "inputGain": 3.5,
       "dampingFactor": 8.0,
       "position": {
         "clamp": [

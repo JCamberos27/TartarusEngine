@@ -58,6 +58,7 @@
           1
         ]
       },
+      "inputGain": 6.0,
       "dampingFactor": 8,
       "space": "ComponentSpace",
       "adsScale": 0.51
