@@ -1038,6 +1038,12 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     m_HandsShown = hands;
     m_BaseShownArms = m_ArmsPose;
     m_BaseShownWeapon = m_WeaponPose;
+    // The pose a fade starts from holds the cylinder as the clip had it: WorkMechanics adds the turned chambers on top of
+    // whatever it is given, and a fade from a pose with them in would show them twice (a turn more, spinning back).
+    if (m_CylinderNode >= 0 && m_CylinderShown != 0.0f) {
+        LocalTRS& c = m_BaseShownWeapon[(size_t)m_CylinderNode];
+        c.R = glm::normalize(c.R * glm::angleAxis(-glm::radians(m_CylinderShown), m_CylinderAxis));
+    }
     m_Arms->SetLocalPose(m_ArmsPose);
     m_Weapon->SetLocalPose(m_WeaponPose);
 
