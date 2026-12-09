@@ -1022,6 +1022,44 @@ void TestControllerFuzz() {
     }
 }
 // The extra actions, back from the old guns: the mag check (R held), the melee (Q) and the idle regrip (the fidget).
+// A cylinder loaded a round at a time: an event listed with several times ("round_in": [..]), one per chamber, between
+// the crane out and in; the list survives a save and load; a round short, a round outside the swing or a bad entry fail.
+void TestCylinderRoundByRound() {
+    const char* file = "weapons/revolver38.weapon.json";
+    if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file)))) {
+        UnitTestSupport::Skip(std::string(file) + " is not in this project (packaged build)");
+        return;
+    }
+    const std::string text = UnitTestSupport::ReadAll(ProjectPaths::Resolve(file));
+    WeaponDefinition d;
+    std::string err;
+    CHECK(WeaponDefinition::FromJsonString(text, d, err));
+    for (const char* id : {"tac_reload", "empty_reload"}) {
+        const WeaponAction* a = d.FindAction(id);
+        CHECK(a != nullptr);
+        if (!a) continue;
+        int rounds = 0;
+        for (const WeaponEvent& e : a->Events) rounds += e.Name == "round_in";
+        CHECK(rounds == 6 && !a->FindEvent("ammo_refill"));
+    }
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, err));
+    CHECK(back.FindAction("tac_reload") && back.FindAction("tac_reload")->Events.size() == d.FindAction("tac_reload")->Events.size());
+    const auto loads = [&](auto edit) {
+        nlohmann::json j = nlohmann::json::parse(text);
+        edit(j["actions"]["tac_reload"]["events"]);
+        WeaponDefinition x;
+        std::string e;
+        return WeaponDefinition::FromJsonString(j.dump(), x, e);
+    };
+    CHECK(!loads([](nlohmann::json& ev) { ev["round_in"].erase(ev["round_in"].size() - 1); }));
+    CHECK(!loads([](nlohmann::json& ev) { ev["round_in"][0] = 0.5; }));
+    CHECK(!loads([](nlohmann::json& ev) { ev["round_in"][5] = 9.5; }));
+    CHECK(!loads([](nlohmann::json& ev) { ev["round_in"][2] = "x"; }));
+    CHECK(!loads([](nlohmann::json& ev) { ev["round_in"] = nlohmann::json::array(); }));
+    CHECK(loads([](nlohmann::json& ev) { ev.erase("round_in"); ev["ammo_refill"] = 9.2; })); // all at once still loads
+}
+
 // Every gun has the mag check and the melee, all but the Makarov a regrip (Omar's file has none); each plays its whole
 // first-person clip; the third-person body plays them where its set has them (the 870's and the .38's).
 void TestExtraActionsData() {
@@ -1361,6 +1399,7 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: the controller under random abuse", TestControllerFuzz});
     tests.push_back({"weapons: switching guns", TestWeaponLoadout});
     tests.push_back({"weapons: the mag check, melee and regrip in every gun's file", TestExtraActionsData});
+    tests.push_back({"weapons: a cylinder loaded a round at a time (an event listed with several times)", TestCylinderRoundByRound});
     tests.push_back({"weapons: R held checks the magazine, Q swings the melee", TestMagCheckAndMelee});
     tests.push_back({"weapons: the idle regrip plays by itself and gives way", TestFidget});
 }

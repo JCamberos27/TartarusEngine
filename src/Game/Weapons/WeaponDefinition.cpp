@@ -95,11 +95,16 @@ struct Reader {
         auto it = j.find(key);
         if (it == j.end()) return;
         if (!it->is_object()) return Fail(path + key, "must be an object of name: seconds");
+        // name: seconds, or name: [seconds, ...] for an event that happens more than once (each round into a cylinder).
         for (auto e = it->begin(); e != it->end(); ++e) {
-            if (!e.value().is_number()) return Fail(path + key + "." + e.key(), "must be a number (seconds)");
-            const float t = e.value().get<float>();
-            if (!std::isfinite(t)) return Fail(path + key + "." + e.key(), "must be finite");
-            out.push_back({e.key(), t});
+            const bool list = e.value().is_array();
+            if (list && e.value().empty()) return Fail(path + key + "." + e.key(), "must list at least one time");
+            for (const json& v : list ? e.value() : json::array({e.value()})) {
+                if (!v.is_number()) return Fail(path + key + "." + e.key(), "must be a number (seconds) or a list of them");
+                const float t = v.get<float>();
+                if (!std::isfinite(t)) return Fail(path + key + "." + e.key(), "must be finite");
+                out.push_back({e.key(), t});
+            }
         }
         std::stable_sort(out.begin(), out.end(), [](const WeaponEvent& a, const WeaponEvent& b) { return a.Time < b.Time; });
     }
@@ -151,7 +156,11 @@ nlohmann::ordered_json OSocket(const WeaponSocket& s) {
 }
 nlohmann::ordered_json OEvents(const std::vector<WeaponEvent>& events) {
     nlohmann::ordered_json o = nlohmann::ordered_json::object();
-    for (const WeaponEvent& e : events) o[e.Name] = e.Time;
+    for (const WeaponEvent& e : events) {
+        if (!o.contains(e.Name)) o[e.Name] = e.Time;
+        else if (o[e.Name].is_array()) o[e.Name].push_back(e.Time);
+        else o[e.Name] = nlohmann::ordered_json::array({o[e.Name].get<float>(), e.Time});
+    }
     return o;
 }
 } // namespace
@@ -518,8 +527,11 @@ bool WeaponDefinition::Validate(std::string& error) const {
     for (const WeaponActionRequirement& req : WeaponRequiredActions(Class)) {
         const WeaponAction* a = FindAction(req.Action);
         if (!a) return fail(std::string("actions.") + req.Action + ": a " + WeaponClassName(Class) + " needs it");
-        for (const char* e : req.Events)
+        for (const char* e : req.Events) {
+            // A cylinder may be loaded a round at a time (a round_in per chamber) instead of all at once.
+            if (Fire.Cylinder && std::string(e) == "ammo_refill" && a->FindEvent("round_in")) continue;
             if (!a->FindEvent(e)) return fail(std::string("actions.") + req.Action + ".events." + e + ": missing");
+        }
         if (a->FirstPerson.Arms.empty() && a->FirstPerson.Weapon.empty())
             return fail(std::string("actions.") + req.Action + ".firstPerson: names no clip");
     }
@@ -528,8 +540,27 @@ bool WeaponDefinition::Validate(std::string& error) const {
         for (const char* id : {"tac_reload", "empty_reload"}) {
             const WeaponAction* a = FindAction(id);
             const float out = a->FindEvent("mag_out")->Time, in = a->FindEvent("mag_in")->Time;
-            const float refill = a->FindEvent("ammo_refill")->Time;
             if (!(out < in)) return fail(std::string("actions.") + id + ": mag_out must come before mag_in");
+            if (!a->FindEvent("ammo_refill")) {
+                // Round by round (a cylinder): one round_in per chamber, all after the empties are out and before
+                // the crane closes; the chamber event (if any) after the last.
+                int rounds = 0;
+                float last = out;
+                for (const WeaponEvent& e : a->Events) {
+                    if (e.Name != "round_in") continue;
+                    if (e.Time < out || e.Time > in)
+                        return fail(std::string("actions.") + id + ".events.round_in: every round goes in between mag_out and mag_in");
+                    ++rounds;
+                    last = std::max(last, e.Time);
+                }
+                if (rounds != Fire.Magazine)
+                    return fail(std::string("actions.") + id + ".events.round_in: " + std::to_string(rounds) + " rounds for " +
+                                std::to_string(Fire.Magazine) + " chambers");
+                if (const WeaponEvent* chamber = a->FindEvent("chamber"); chamber && chamber->Time < last)
+                    return fail(std::string("actions.") + id + ": chamber must not come before the last round_in");
+                continue;
+            }
+            const float refill = a->FindEvent("ammo_refill")->Time;
             if (refill < in) return fail(std::string("actions.") + id + ": ammo_refill must not come before mag_in");
             if (const WeaponEvent* chamber = a->FindEvent("chamber"); chamber && chamber->Time < refill)
                 return fail(std::string("actions.") + id + ": chamber must not come before ammo_refill");

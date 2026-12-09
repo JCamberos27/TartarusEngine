@@ -831,6 +831,27 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, none, false, false, false, false);
     }, {{149, "inspect_fire_before"}, {152, "inspect_fire_cut"}, {160, "inspect_fire_shot"}});
+    // The gun's rigs surveyed into the log (TARTARUS_SHOTS_FROM="rig survey"): nodes, finger nodes, what each clip moves.
+    seg("rig survey", 4, [=](Player& p, PlayerBody*, int f) {
+        if (f == 1 && m_Weapon) std::cout << "[RigSurvey] " << m_Weapon->Definition().Id << '\n' << m_Weapon->DescribeRig() << std::flush;
+        Move(p, none, false, false, false, false);
+    }, {});
+    // A first-person reload after three shots, every round counted in (TARTARUS_SHOTS_FROM="fp reload"): the pistol and
+    // the revolver's cylinder in view, slightly down.
+    seg("fp reload", 900, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.Cam.Pitch = -8.0f;
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (WeaponInput* w = gun()) {
+            w->FirePressed = w->FireHeld = f == 30 || f == 60 || f == 90;
+            w->ReloadPressed = f == 150;
+        }
+        Move(p, none, false, false, false, false);
+    }, {{40, "fp_reload_after_shot"}, {300, "fp_reload_open"}, {500, "fp_reload_loading"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);

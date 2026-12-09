@@ -253,38 +253,46 @@
       }
     },
     "tac_reload": {
-      "duration": 6.2,
+      "duration": 9.9667,
       "events": {
         "mag_out": 0.967,
-        "mag_in": 5.267,
-        "ammo_refill": 5.367
+        "round_in": [2.2, 3.5, 4.8, 5.967, 7.233, 8.567],
+        "mag_in": 9.133
       },
       "firstPerson": {
         "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Reload.fbx",
         "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Reload.fbx",
-        "clipLength": 6.2
+        "clipLength": 9.9667
       },
       "thirdPerson": {
         "body": "R38_StandRevolver_Static_N_Reload",
-        "clipLength": 6.2
+        "clipLength": 6.2,
+        "clipEvents": {
+          "mag_out": 0.967,
+          "mag_in": 5.267
+        }
       }
     },
     "empty_reload": {
-      "duration": 6.2,
+      "duration": 9.9667,
       "events": {
         "mag_out": 0.967,
-        "mag_in": 5.267,
-        "ammo_refill": 5.367,
-        "chamber": 5.367
+        "round_in": [2.2, 3.5, 4.8, 5.967, 7.233, 8.567],
+        "mag_in": 9.133,
+        "chamber": 9.133
       },
       "firstPerson": {
         "arms": "assets/Weapons/Revolver38/FirstPerson/Revolver38_A_FP_Reload.fbx",
         "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Reload.fbx",
-        "clipLength": 6.2
+        "clipLength": 9.9667
       },
       "thirdPerson": {
         "body": "R38_StandRevolver_Static_N_Reload",
-        "clipLength": 6.2
+        "clipLength": 6.2,
+        "clipEvents": {
+          "mag_out": 0.967,
+          "mag_in": 5.267
+        }
       }
     },
     "draw": {

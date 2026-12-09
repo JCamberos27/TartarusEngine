@@ -39,9 +39,17 @@ bool WeaponTimeWarp::Build(float actionDuration, const std::vector<WeaponEvent>&
     // The shared events, in timeline order.
     std::vector<std::pair<float, float>> shared;
     std::vector<std::string> sharedNames;
-    for (const WeaponEvent& a : actionEvents) {
+    // An event that happens more than once pairs by occurrence: the action's nth with the clip's nth.
+    for (std::size_t ai = 0; ai < actionEvents.size(); ++ai) {
+        const WeaponEvent& a = actionEvents[ai];
+        std::size_t nth = 0;
+        for (std::size_t k = 0; k < ai; ++k) nth += actionEvents[k].Name == a.Name;
         for (const WeaponEvent& c : clipEvents) {
             if (c.Name != a.Name) continue;
+            if (nth > 0) {
+                --nth;
+                continue;
+            }
             if (a.Time < 0.0f || a.Time > actionDuration) return fail("event '" + a.Name + "' is outside the action");
             if (c.Time < 0.0f || c.Time > clipLength) return fail("event '" + a.Name + "' is outside the clip");
             shared.emplace_back(a.Time, c.Time);

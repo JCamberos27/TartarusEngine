@@ -797,7 +797,8 @@ void TestRevolver38() {
         CHECK(Near(w.ClipTime(0.0f), 0.1167f, 1e-4f) && Near(w.ClipTime(fire->Duration), 0.7667f, 1e-4f));
         CHECK(Near(w.ClipTime(fire->Duration * 0.5f), (0.1167f + 0.7667f) * 0.5f, 1e-3f));
     }
-    {   // Six shots then dry; the reload swings the crane out (mag_out) before the rounds go in and fills all six.
+    {   // Six shots then dry; the reload swings the crane out (mag_out), then the rounds go in one at a time: each
+        // round_in adds exactly one, in order, and the crane closes (mag_in) on six.
         WeaponController c;
         c.Reset(d, false);
         CHECK(c.Ammo().Total() == 6);
@@ -810,16 +811,33 @@ void TestRevolver38() {
         }
         CHECK(shots == 6 && c.Ammo().Total() == 0);
         CHECK(c.TryStart(c.ReloadAction()));
-        float out = -1.0f, refill = -1.0f, t = 0.0f;
-        for (int i = 0; i < 60 * 7; ++i) {
+        float out = -1.0f, closed = -1.0f, t = 0.0f;
+        int rounds = 0;
+        bool oneEach = true;
+        for (int i = 0; i < 60 * 11; ++i) {
             c.Update(1.0f / 60.0f, WeaponInput{});
             t += 1.0f / 60.0f;
             for (const WeaponEventRecord& e : c.Events()) {
                 if (e.Event == "mag_out" && out < 0.0f) out = t;
-                if (e.Event == "ammo_refill" && refill < 0.0f) refill = t;
+                if (e.Event == "round_in") oneEach = oneEach && e.AmmoAfter == ++rounds;
+                if (e.Event == "mag_in" && closed < 0.0f) closed = t;
             }
         }
-        CHECK(out > 0.9f && out < 1.05f && refill > 5.3f && refill < 5.45f && c.Ammo().Total() == 6);
+        CHECK(out > 0.9f && out < 1.05f && closed > 9.0f && closed < 9.25f);
+        CHECK(rounds == 6 && oneEach && c.Ammo().Total() == 6);
+        // Cut off halfway (the third round in), it keeps what went in; the next reload dumps them and loads six.
+        c.Reset(d, false);
+        for (int i = 0; i < 200; ++i) {
+            WeaponInput in;
+            in.FirePressed = in.FireHeld = (i % 25) == 0;
+            c.Update(1.0f / 60.0f, in);
+        }
+        CHECK(c.TryStart(c.ReloadAction()));
+        for (int i = 0; i < 300; ++i) c.Update(1.0f / 60.0f, WeaponInput{}); // 5.0 s: past the third round (4.8)
+        CHECK(c.Ammo().Total() == 3);
+        c.HolsterForSwitch();
+        for (int i = 0; i < 60; ++i) c.Update(1.0f / 60.0f, WeaponInput{});
+        CHECK(c.Ammo().Total() == 3);
     }
 }
 
