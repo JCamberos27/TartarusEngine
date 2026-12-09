@@ -484,7 +484,8 @@ endforeach()
 # the Apartment's baked textures and the prop packs' meshes and textures under assets/Props/.
 # Absent on CI, present locally - so they are excluded here too. What remains is what git
 # tracks (the Apartment meshes, the prop materials and .meta sidecars, ...).
-foreach(_projdir scenes assets/Audio assets/Environments assets/Props assets/Materials assets/Test)
+# audio/ is the sound data (sound events, mix, reverb): text only, its recordings live under assets/Sound/.
+foreach(_projdir scenes audio assets/Audio assets/Environments assets/Props assets/Materials assets/Test)
   if(EXISTS "${CMAKE_SOURCE_DIR}/project/${_projdir}")
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/project/${_projdir}/"
             DESTINATION "project/${_projdir}"
