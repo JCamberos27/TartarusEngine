@@ -57,6 +57,7 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_SOURCE_DIR}/extern/glloader/*.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
+  ${CMAKE_SOURCE_DIR}/extern/miniaudio_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/ImViewGuizmo_impl.cpp
 )
 
@@ -242,6 +243,7 @@ target_include_directories(TartarusEngine PRIVATE
   ${CMAKE_SOURCE_DIR}/src/Renderer
   ${CMAKE_SOURCE_DIR}/src/Game
   ${CMAKE_SOURCE_DIR}/src/Physics
+  ${CMAKE_SOURCE_DIR}/src/Audio
   ${CMAKE_SOURCE_DIR}/src/Editor
   ${CMAKE_SOURCE_DIR}/src/Assets
   ${CMAKE_SOURCE_DIR}/src/Animation
@@ -293,6 +295,7 @@ set(TARTARUS_VENDORED_SOURCES
   ${MESHOPT_SOURCES}
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
+  ${CMAKE_SOURCE_DIR}/extern/miniaudio_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/ImViewGuizmo_impl.cpp
 )
 set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
@@ -301,9 +304,9 @@ set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
 
 # --- TartarusCore.dll (the engine core as its own module, a step toward hot reload) ---------
 # The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: Core, Renderer,
-# Physics, Assets, the scene data model they use (World, WorldLod, SkySettings,
+# Physics, Audio, Assets, the scene data model they use (World, WorldLod, SkySettings,
 # TimeOfDay, PostProcessVolume, TerrainSystem), and the vendored code (glloader, stb,
-# meshoptimizer, ImGui with its backends, ImGuizmo). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
+# miniaudio, meshoptimizer, ImGui with its backends, ImGuizmo). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
 # (GetContext), so the exe's inline calls and a core copy of the rest would each see their own. That leaves one copy of every global those layers share (ImGui's context, the
 # GL function pointers, the material wind) and is the base the reloadable editor DLL sits on.
 #
@@ -314,10 +317,10 @@ if(TARTARUS_CORE_DLL)
   get_target_property(_exe_sources TartarusEngine SOURCES)
   set(_core_sources "")
   foreach(_s IN LISTS _exe_sources)
-    if(_s MATCHES "/src/(Core|Renderer|Physics|Assets)/"
+    if(_s MATCHES "/src/(Core|Renderer|Physics|Audio|Assets)/"
        OR _s MATCHES "/src/Game/(World|WorldLod|SkySettings|TimeOfDay|PostProcessVolume|TerrainSystem)[.]cpp$"
        OR _s MATCHES "/extern/glloader/"
-       OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl)[.]cpp$"
+       OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
        OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$") # the GL reads of the patched ImGui backend
       list(APPEND _core_sources ${_s})
     endif()

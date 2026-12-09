@@ -14,7 +14,7 @@
 //   3. AssetDatabase::NotifyMoved()  — whenever a file moves (EditorLayer::SyncProjectChanges
 //      applies moves made outside the editor, reported by ProjectWatcher)
 //
-// Tracked (#132): textures, models, prefabs, materials, HDR images, shaders and their GLSL
+// Tracked (#132): textures, models, audio, prefabs, materials, HDR images, shaders and their GLSL
 // sources, scripts, and scenes (.json under project/scenes). References to
 // them are stored as path + GUID: scenes (asset fields, models, prefabs, sky, script paths),
 // .mat textures and shaders, the Build Settings scene list and

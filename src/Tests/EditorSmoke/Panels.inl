@@ -304,6 +304,20 @@ void RegisterPanelsTests() {
          Until("closed", [](Ctx&) { return !EditorSettings::Get().ShowPhysicsPanel && Gone(EditorPanels::PhysicsDebug); })},
     }));
 
+    // ---------------------------------------------------------------------------------- Sound Test
+    Add("panels: Sound Test opens and its x persists", Cat({
+        {FreshScene(), Wait(2)},
+        MenuClick("Window", "Hierarchy", "Sound Test"),
+        {UntilShown(EditorPanels::SoundTest), Wait(3),
+         Shot("sound test", {"###SoundTest"}),
+         ExpectTrue("its controls, when there is a device", [](Ctx&) {
+             return !AudioEngine::IsInitialized() || Find(ByLabel("Reload", "###SoundTest")) != nullptr;
+         }),
+         CloseByX(EditorPanels::SoundTest),
+         Until("closed", [](Ctx&) { return !EditorSettings::Get().ShowSoundTestPanel && Gone(EditorPanels::SoundTest); }),
+         UntilPrefBool("showSoundTestPanel", [] { return false; })},
+    }));
+
     // ---------------------------------------------------------------------------------- other panels
     {
         struct Other { const char* Item; const char* Window; };

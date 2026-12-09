@@ -41,6 +41,7 @@ extern "C" __declspec(dllimport) int __stdcall IsClipboardFormatAvailable(unsign
 #include "Core/Env.h"
 #include "AnimClipPack.h" // the AnimBake suite reads baked clips
 #include "AnimCharacter.h" // the AnimRuntime suite
+#include "AudioEngine.h"   // the Sound Test panel test
 
 #include <GLFW/glfw3.h>
 #include "PngWrite.h"

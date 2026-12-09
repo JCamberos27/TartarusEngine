@@ -97,6 +97,8 @@ const std::unordered_map<std::string, std::string>& KnownExtensions() {
         {".tga",   "texture"}, {".bmp",  "texture"},
         {".fbx",   "model"},   {".obj",  "model"},
         {".gltf",  "model"},   {".glb",  "model"},
+        {".wav",   "audio"},   {".mp3",  "audio"},
+        {".ogg",   "audio"},   {".flac", "audio"},
         {".prefab","prefab"},
         {".mat",   "material"},
         // #132 — HDR images (.hdr / .exr): GUID-tracked like textures.

@@ -171,6 +171,7 @@ struct EditorSettings {
 
     // --- Physics visual debugger (#185) --------------------------------------------------
     bool     ShowPhysicsPanel      = false;  // the dockable Physics debug window
+    bool     ShowSoundTestPanel    = false;  // the Sound Test window (audition, A/B/C rating, environment, meters)
     // The Asset Library panel: an asset collection outside the project (a folder of packs laid
     // out <Category>/<Asset>/) to browse and import from. Per machine, like the other paths here.
     bool        ShowAssetLibrary = false;

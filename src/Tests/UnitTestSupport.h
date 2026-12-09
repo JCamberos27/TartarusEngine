@@ -89,3 +89,4 @@ void RegisterGunFeelTests(UnitTestSupport::TestList& tests); // UnitTests_GunFee
 void RegisterShotgunTests(UnitTestSupport::TestList& tests); // UnitTests_Shotgun.cpp
 void RegisterAnimBakeTests(UnitTestSupport::TestList& tests); // UnitTests_AnimBake.cpp
 void RegisterLocomotionTests(UnitTestSupport::TestList& tests); // UnitTests_Locomotion.cpp
+void RegisterAudioTests(UnitTestSupport::TestList& tests); // UnitTests_Audio.cpp

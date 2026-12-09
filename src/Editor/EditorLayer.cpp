@@ -2185,6 +2185,7 @@ void EditorLayer::DrawPhysicsHud(bool maximized) {
 // stays inspectable and the draw channels adjustable without dropping back to the panels (#185).
 void EditorLayer::DrawPlayModeOverlays(World& world) {
     DrawPhysicsDebugWindow(world);
+    DrawSoundTestWindow(world);
     DrawPhysicsHud(/*maximized=*/true);
 }
 
@@ -2393,6 +2394,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     DrawLightingPanel(world); // #236 R2
     DrawAssetLibraryPanel(world, assets);
     DrawPhysicsDebugWindow(world); // #185 debug tooling
+    DrawSoundTestWindow(world);
     DrawPhysicsHud();             // #185 D
 
     // Auto-save: skipped while Playing (Draw() DOES run during in-panel Play — #90) - the same reason OnExitPlayMode's revert-to-snapshot exists, autosaving

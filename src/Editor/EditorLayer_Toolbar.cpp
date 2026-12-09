@@ -704,6 +704,10 @@ void EditorLayer::DrawWindowMenuBody() {
                 EditorSettings::Save();
             ImGui::MenuItem(ICON_FA_CLOCK_ROTATE_LEFT "  History", nullptr, &m_ShowHistory);
             ImGui::Separator();
+            if (ImGui::MenuItem(ICON_FA_HEADPHONES "  Sound Test", nullptr, &EditorSettings::Get().ShowSoundTestPanel))
+                EditorSettings::Save();
+            if (ImGui::IsItemHovered())
+                EditorUI::SetTooltip("Audition the sound events: A/B/C variants and ratings, distance, walls, environment, bus meters.");
             if (ImGui::MenuItem(ICON_FA_CUBES "  Physics Debug", nullptr, &EditorSettings::Get().ShowPhysicsPanel))
                 EditorSettings::Save();
             if (ImGui::IsItemHovered())
