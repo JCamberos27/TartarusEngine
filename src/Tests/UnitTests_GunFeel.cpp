@@ -612,6 +612,28 @@ void TestViewMotion() {
         std::printf("[UnitTest]   view motion: an action cut off at %.2f deg: largest step %.3f deg a frame\n", held, step);
         CHECK(std::fabs(held) > 1.0f && step < std::fabs(held) * 0.12f && std::fabs(last) < 0.02f);
     }
+    {   // The same at any frame rate: an action held at a turn, then the next one (the other way) fading in over 0.12 s.
+        float at[3];
+        int k = 0;
+        for (const int fps : {30, 60, 240}) {
+            const float step = 1.0f / static_cast<float>(fps);
+            ViewMotion m;
+            ViewMotionAction am;
+            am.Dt = step;
+            am.Weight = 1.0f;
+            am.Move = glm::vec3(0.0f, -0.2f, 0.0f);
+            for (int i = 0; i < fps; ++i) m.UpdateAction(am);
+            am.Move = glm::vec3(0.0f, 0.2f, 0.0f);
+            for (int i = 0; i < fps / 10; ++i) { // 0.1 s into the fade
+                am.Weight = std::min(1.0f, static_cast<float>(i + 1) * step / 0.12f);
+                m.UpdateAction(am);
+            }
+            at[k++] = m.ActionTarget().x; // what the spring chases (its output also carries the frame's own sampling)
+        }
+        std::printf("[UnitTest]   view motion: 0.1 s into a fade, target %.3f / %.3f / %.3f deg at 30 / 60 / 240 fps\n",
+                    at[0], at[1], at[2]);
+        CHECK(Near(at[0], at[2], 0.02f) && Near(at[1], at[2], 0.02f));
+    }
     {   // Landing from 8 m/s: the dip peaks near (8 - LandMinSpeed) * LandDipPerSpeed, then settles; from a step down
         // (1.5 m/s) nothing.
         for (const float fall : {8.0f, 1.5f, 30.0f}) {

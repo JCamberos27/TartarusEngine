@@ -54,9 +54,8 @@ struct SmokeContext {
     std::function<FirstPersonWeapon*()> weaponInHand;
     std::function<void(int slot)> selectWeapon; // keys 1 / 2: a weapon switch
     FirstPersonWeapon* Weapon() const { return weaponInHand ? weaponInHand() : nullptr; }
-    // The first-person view's own motion (PlayFrame): its meters, and its switch (A/B captures).
+    // The first-person view's own motion (PlayFrame): its meters.
     ViewMotion* viewMotion = nullptr;
-    bool* viewMotionOn = nullptr;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from

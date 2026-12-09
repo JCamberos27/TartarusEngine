@@ -376,7 +376,7 @@ void TestOneBody() {
         std::printf("[UnitTest]   one body: 12 cm past reach, no clavicle or lean: hand %.1f mm off, %.1f mm with the shoulder shift (%.1f mm)\n",
                     without * 1000.0f, ch.TakenHandError(1) * 1000.0f, ch.TakenReachShift(1) * 1000.0f);
         CHECK(without > 0.1f);
-        CHECK(Near(ch.TakenReachShift(1), 0.08f, 1e-5f) && ch.TakenReachShift(0) == 0.0f);
+        CHECK(Near(ch.TakenReachShift(1), 0.08f, 1e-5f) && ch.TakenReachShift(0) <= 0.0f /* not taken: -1 */);
         CHECK(Near(ch.TakenHandError(1), without - 0.08f, 0.003f));
         still.Side[1].HandPos = shoulder + glm::normalize(glm::vec3(-0.1f, -0.15f, 1.0f)) * (reach * 0.8f);
         ch.Update(in);

@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 
@@ -134,12 +135,13 @@ void LocomotionShots::BuildRifle() {
             if (b) b->ResetMeters();
             if (b) b->FirstPersonRelaxedIdle = Env::Int(Env::Var::FpRelaxedIdle, 1) != 0;
             if (m_Weapon) m_Weapon->SetStrideLock(Env::Int(Env::Var::FpStrideLock, 1) != 0);
-            if (MotionOn) *MotionOn = Env::Int(Env::Var::ViewMotion, 1) != 0;
-            if (const std::string hold = Env::Str(Env::Var::FpShoulderHoldHip); b && !hold.empty())
-                b->FirstPersonShoulderHoldHip = std::stof(hold);
+            if (b) b->FirstPersonShoulderHoldHip = Env::Float(Env::Var::FpShoulderHoldHip, b->FirstPersonShoulderHoldHip);
             if (const std::string up = Env::Str(Env::Var::FpHoldUp); m_Weapon && up.find(',') != std::string::npos) {
-                m_Weapon->HoldPitchUpKnee = std::stof(up.substr(0, up.find(',')));
-                m_Weapon->HoldPitchUpLag = std::stof(up.substr(up.find(',') + 1));
+                // knee,lag; a part that isn't a number keeps its value (strtof: never throws)
+                char* end = nullptr;
+                const std::string knee = up.substr(0, up.find(',')), lag = up.substr(up.find(',') + 1);
+                if (const float v = std::strtof(knee.c_str(), &end); end != knee.c_str()) m_Weapon->HoldPitchUpKnee = v;
+                if (const float v = std::strtof(lag.c_str(), &end); end != lag.c_str()) m_Weapon->HoldPitchUpLag = v;
             }
         }
         if (f == 1 && !drawn())

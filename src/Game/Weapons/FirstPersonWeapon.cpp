@@ -262,6 +262,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_Actions.clear();
     for (const WeaponAction& a : m_Def.Actions) {
         ActionClips& c = m_Actions[a.Id];
+        c.KeepGrip = a.KeepGrip;
         if (!a.FirstPerson.Arms.empty() && FileOnDisk(a.FirstPerson.Arms) && !BindClip(a.FirstPerson.Arms, *m_Arms, c.Arms, err))
             return fail(err);
         if (!a.FirstPerson.Weapon.empty() && FileOnDisk(a.FirstPerson.Weapon) &&
@@ -596,8 +597,7 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     }
     HandsOnGun hands = HandsInSocket(m_ArmsPose);
     // An action that holds the grip whatever its clip's hand does: the right hand back on it.
-    if (armsAc)
-        if (const WeaponAction* a = m_Def.FindAction(armsAction); a && a->KeepGrip) hands.R = m_IdleHands.R;
+    if (armsAc && armsAc->KeepGrip) hands.R = m_IdleHands.R;
     const auto blendHands = [&hands](const HandsOnGun& to, float w) {
         hands.L = BlendRigidMat(hands.L, to.L, w);
         hands.R = BlendRigidMat(hands.R, to.R, w);
@@ -826,7 +826,8 @@ glm::mat4 FirstPersonWeapon::GunInView(const std::vector<LocalTRS>& pose) const 
     if (m_SocketNode < 0 || m_AnchorNode < 0 || pose.size() != m_ArmsParents.size()) return glm::mat4(1.0f);
     glm::mat4 gun = ModelOf(pose, m_ArmsParents, m_SocketNode);
     gun[3] -= glm::vec4(glm::vec3(ModelOf(pose, m_ArmsParents, m_AnchorNode)[3]), 0.0f);
-    // The hold's turn, model -> camera (RigWorld's, without its moves).
+    // The hold's turn, model -> camera: RigWorld's in the old framing (the default), without its moves. With OldFraming
+    // off RigWorld also turns by the posed anchor bone; that turn isn't in here (the view would follow it only roughly).
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
     glm::mat4 turn = v.View.Matrix();
     if (OldFraming && v.HasHipFraming) turn = turn * glm::mat4_cast(QuaternionFromEulerYXZ(v.HipFramingRotation));

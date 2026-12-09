@@ -37,8 +37,7 @@ class ViewMotion;
 class LocomotionShots {
 public:
     std::function<void(int slot)> SelectWeapon; // a weapon switch (the shotgun sequence's last part)
-    ViewMotion* Motion = nullptr; // the view's own motion: logged; TARTARUS_VIEW_MOTION=0 turns it off through MotionOn
-    bool* MotionOn = nullptr;
+    ViewMotion* Motion = nullptr; // the view's own motion: logged (TARTARUS_VIEW_MOTION=0 turns it off, in PlayFrame)
     using Capture = std::function<bool(const std::string& dir, const std::string& name)>;
 
     explicit LocomotionShots(std::string dir, bool rifle = false, bool shotgun = false);

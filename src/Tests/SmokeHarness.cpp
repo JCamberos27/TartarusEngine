@@ -381,7 +381,6 @@ void SmokeHarness::BeginFrame() {
             } else {
                 m_Loco.SelectWeapon = m_Ctx.selectWeapon;
                 m_Loco.Motion = m_Ctx.viewMotion;
-                m_Loco.MotionOn = m_Ctx.viewMotionOn;
                 m_Loco.BeforeFrame(m_Ctx.world, *m_Ctx.player, m_Ctx.body, m_Ctx.Weapon());
             }
         }

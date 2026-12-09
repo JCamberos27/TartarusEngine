@@ -100,24 +100,25 @@ public:
     // Meters (degrees: pitch, yaw, roll; metres).
     glm::vec3 ActionDegrees() const { return m_Action.Value; }
     glm::vec3 ActionTarget() const { return m_ActionTarget; }
-    glm::vec3 LocomotionDegrees() const { return glm::vec3(m_Lean.Value.x - m_Land.Value.y, 0.0f, m_Lean.Value.z + m_StrideRoll); }
+    glm::vec3 LocomotionDegrees() const { return glm::vec3(m_Lean.Value.x - m_Land.Value.y, 0.0f, m_Lean.Value.z + m_Stride.Value.x); }
     float LandDip() const { return m_Land.Value.x; }
 
 private:
     ViewSpring3 m_Action;
     glm::vec3 m_ActionTarget{0.0f};
-    glm::vec3 m_ActionHeld{0.0f}; // the last target an action set: let go over ActionRelease once it stops
+    glm::vec3 m_ActionLeft{0.0f};   // the angle shown when a fade began (an action cut off, or one blending in): let go of
+                                    // over ActionRelease, and blended from by the weight
+    float m_ActionLastWeight = 0.0f;
     ViewSpring3 m_Lean;  // pitch (nod), 0, roll (strafe)
     ViewSpring3 m_Land;  // x: dip (m, down), y: pitch (degrees, down)
     glm::vec3 m_LandPulse{0.0f};          // the touchdown, decaying over LandPulseTime
     glm::vec3 m_LandPush{0.0f};           // the push on the spring: eased after m_LandPulse (rises from 0, then decays)
     float m_LandPeakPerUnit = 0.0f;       // the spring's peak for a unit push, at m_LandPeakKey's tuning
     glm::vec3 m_LandPeakKey{-1.0f};       // (LandFrequency, LandDamping, LandPulseTime) it was found at
-    float m_StrideRoll = 0.0f;
     ViewSpring3 m_Stride; // x: the stride roll (degrees)
     float m_StrideLead = 0.0f; // the spring's lag at the stride's rate, as a share of a stride (led by it)
     glm::vec3 m_LastVelocity{0.0f};
-    glm::vec2 m_Accel{0.0f}; // smoothed (forward, right) acceleration
+    float m_Accel = 0.0f; // smoothed forward acceleration (m/s^2)
     bool m_HaveVelocity = false;
     bool m_WasGrounded = true;
     float m_FallSpeed = 0.0f;

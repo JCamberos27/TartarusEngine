@@ -41,7 +41,7 @@
     X(FpShoulderHoldHip, "TARTARUS_FP_SHOULDER_HOLD_HIP", Str, "with TARTARUS_RIFLE_SHOTS: the body's shoulders follow the rig's this much at the hip (PlayerBody::FirstPersonShoulderHoldHip; empty: as built)") \
     X(FpHoldUp, "TARTARUS_FP_HOLD_UP", Str, "with TARTARUS_RIFLE_SHOTS: knee,lag (degrees) of the hip hold looking up (FirstPersonWeapon::HoldPitchUpKnee / HoldPitchUpLag, the eye-hung hold; empty: as built)") \
     X(FpStrideLock, "TARTARUS_FP_STRIDE_LOCK", Int, "with TARTARUS_RIFLE_SHOTS: 0 the first-person walk and sprint loops play on their own clock (not in step with the legs), to compare") \
-    X(ViewMotion, "TARTARUS_VIEW_MOTION", Int, "with TARTARUS_RIFLE_SHOTS: 0 the first-person view's own motion off (the lean, stride roll and landing, and the view following an action), to compare") \
+    X(ViewMotion, "TARTARUS_VIEW_MOTION", Int, "0: the first-person view's own motion off (the lean, stride roll and landing, and the view following an action), to compare") \
     X(FpRelaxedIdle, "TARTARUS_FP_RELAXED_IDLE", Int, "with TARTARUS_RIFLE_SHOTS: 0 first person standing still keeps the aimed idle (the old crouched stance, to compare)") \
     X(ShotgunShots, "TARTARUS_SHOTGUN_SHOTS", Str, "--smoke-test with TARTARUS_WEAPON a shotgun: its hold, fire and pump, per-round reloads, holster / draw (stills)") \
     X(EditorTestInstance, "TARTARUS_EDITOR_TEST_INSTANCE", Str, "harness runs: own scratch user folder")              \

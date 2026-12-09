@@ -56,11 +56,14 @@ void ViewMotion::UpdateAction(const ViewMotionAction& in) {
         for (int i = 0; i < 3; ++i) target[i] = t.ActionMax[i] * std::tanh(target[i] / std::max(t.ActionMax[i], 0.01f));
         target *= std::max(in.Share, 0.0f);
     }
-    // What was shown lets go over ActionRelease; an action fading in or out blends from (or into) that, never from
-    // nothing: an action cut off, or one gun's holster and the next one's draw, carry on from the angle shown.
-    if (in.Dt > 0.0f) m_ActionHeld *= std::exp(-in.Dt / std::max(t.ActionRelease, 0.01f));
-    if (w > 0.0f) m_ActionHeld = target = m_ActionHeld + (target - m_ActionHeld) * w;
-    else target = m_ActionHeld;
+    // Never from nothing: when a fade begins (the weight drops: an action cut off, or another blending in) the angle
+    // shown is kept, let go of over ActionRelease, and the weight blends from it. Both by time, not by frame, so the
+    // same at any frame rate. An action cut off, or one gun's holster and the next one's draw, carry on from there.
+    if (!(in.Dt > 0.0f)) return;
+    if (w < m_ActionLastWeight) m_ActionLeft = m_ActionTarget;
+    m_ActionLastWeight = w;
+    m_ActionLeft *= std::exp(-in.Dt / std::max(t.ActionRelease, 0.01f));
+    target = m_ActionLeft + (target - m_ActionLeft) * w;
     m_ActionTarget = target;
     m_Action.Step(target, t.ActionFrequency, t.ActionDamping, in.Dt);
 }
@@ -78,8 +81,7 @@ void ViewMotion::UpdateLocomotion(const ViewMotionLocomotion& in) {
     // The body's acceleration (forward, right), smoothed over ~0.1 s: a stop or a start, not a frame's noise.
     if (m_HaveVelocity && in.Grounded) {
         const glm::vec3 a = (flat - glm::vec3(m_LastVelocity.x, 0.0f, m_LastVelocity.z)) / in.Dt;
-        const glm::vec2 now(glm::dot(a, fwd), glm::dot(a, right));
-        m_Accel += (now - m_Accel) * (1.0f - std::exp(-in.Dt / 0.1f));
+        m_Accel += (glm::dot(a, fwd) - m_Accel) * (1.0f - std::exp(-in.Dt / 0.1f));
     } else {
         m_Accel *= std::exp(-in.Dt / 0.1f);
     }
@@ -90,7 +92,7 @@ void ViewMotion::UpdateLocomotion(const ViewMotionLocomotion& in) {
     // into a strafe (moving right, the right side down).
     const float side = glm::dot(flat, right);
     glm::vec3 lean(0.0f);
-    lean.x = std::clamp(m_Accel.x * t.NodPerAccel, -t.NodMax, t.NodMax);
+    lean.x = std::clamp(m_Accel * t.NodPerAccel, -t.NodMax, t.NodMax);
     lean.z = -t.StrafeRoll * std::clamp(side / std::max(t.RunSpeed, 0.1f), -1.0f, 1.0f);
     if (!in.Grounded) lean = glm::vec3(0.0f);
     m_Lean.Step(lean * aimScale * on, t.LocoFrequency, t.LocoDamping, in.Dt);
@@ -114,7 +116,6 @@ void ViewMotion::UpdateLocomotion(const ViewMotionLocomotion& in) {
     float rollTarget = 0.0f;
     if (stride) rollTarget = -amp * aimScale * std::cos(kTwoPi * (in.StridePhase - t.StridePeak + m_StrideLead));
     m_Stride.Step(glm::vec3(rollTarget, 0.0f, 0.0f), t.StrideFrequency, 1.0f, in.Dt);
-    m_StrideRoll = m_Stride.Value.x;
 
     // Landing: the fall's speed at touchdown kicks the dip (down, and the view nods down), which springs back.
     if (!in.Grounded) m_FallSpeed = std::max(0.0f, -in.Velocity.y);
@@ -156,8 +157,7 @@ void ViewMotion::UpdateLocomotion(const ViewMotionLocomotion& in) {
 }
 
 CameraEffectPose ViewMotion::Locomotion() const {
-    const glm::vec3 deg(m_Lean.Value.x - m_Land.Value.y, 0.0f, m_Lean.Value.z + m_StrideRoll);
-    return ViewMotionPose(deg, glm::vec3(0.0f, -m_Land.Value.x, 0.0f));
+    return ViewMotionPose(LocomotionDegrees(), glm::vec3(0.0f, -m_Land.Value.x, 0.0f));
 }
 
 CameraEffectPose ViewMotion::Action() const { return ViewMotionPose(m_Action.Value); }

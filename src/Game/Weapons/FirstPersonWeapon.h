@@ -214,8 +214,8 @@ public:
     // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
     glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
     // The playing action's own gun motion, as posed this frame (for the view to follow, ViewMotion): the gun's socket
-    // against the action clip's first frame, in the camera's frame (x right, y up, z back), and how much of the action
-    // shows (0: the idle, or a fire, which has its own recoil and shake).
+    // against the gun at rest (the idle's first frame), in the camera's frame (x right, y up, z back), how much of the
+    // action shows (0: the idle, or a fire, which has its own recoil and shake), and how much of it the view follows.
     const glm::quat& ActionGunTurn() const { return m_ActionGunTurn; }
     const glm::vec3& ActionGunMove() const { return m_ActionGunMove; }
     float ActionGunWeight() const { return m_ActionGunWeight; }
@@ -289,6 +289,7 @@ private:
         WeaponTimeWarp Warp;
         // Its right hand never leaves the grip (measured at spawn over the whole clip): the blends keep it there.
         bool HoldsGrip = true;
+        bool KeepGrip = false; // the action's keepGrip (WeaponAction): the right hand held on the idle's grip
     };
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);

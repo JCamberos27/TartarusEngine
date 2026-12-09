@@ -136,7 +136,12 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             bw.AimFrom = Weapon().AimFrom();
             bw.AimDir = Weapon().AimDir();
             if (weapon && Weapon().BodyWearsArms && Weapon().RigLive()) bw.FirstPersonArms = &Weapon();
+            // The body aims by the player's own view (its chest pitch, its turn), not the view's motion on it: a nod near
+            // straight down would flip its yaw. Off for the body's update, then back.
+            const bool loco = m_LocoView.On;
+            m_LocoView.Remove(player.Cam);
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
+            if (loco) m_LocoView = ApplyCameraEffect(player.Cam, m_ViewMotion.Locomotion());
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
         }
         if (weapon) {

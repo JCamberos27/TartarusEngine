@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 
+#include "Env.h"
 #include "FxSpriteRenderer.h"
 #include "Game/Weapons/ShotImpacts.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
@@ -78,7 +79,8 @@ public:
     int ScriptSelect = -1;
     // The first-person view's own motion (Game/ViewMotion.h): the locomotion's lean, stride roll and landing, and the
     // view following the gun through an action. Off: the camera only bobs with the head and kicks with the shots.
-    bool ViewMotionOn = true;
+    // TARTARUS_VIEW_MOTION=0 starts it off (A/B captures, --perf-bench).
+    bool ViewMotionOn = Env::Int(Env::Var::ViewMotion, 1) != 0;
     ViewMotion& Motion() { return m_ViewMotion; }
 
 private:
