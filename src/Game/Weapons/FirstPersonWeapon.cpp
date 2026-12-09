@@ -608,6 +608,10 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
             m_BaseFromWeapon = m_BaseShownWeapon;
         }
         m_BaseFade = fade ? 0.0f : 1.0f;
+        // Back from a look at the gun (an inspect, a mag check: the trigger cuts them with the gun turned away): over
+        // kLookBackSeconds, not the snap of kBaseBlendSeconds (the controller holds the round as long).
+        const WeaponAction* was = m_BaseAction.empty() ? nullptr : m_Def.FindAction(m_BaseAction);
+        m_BaseBlend = armsAction.empty() && was && was->FirstPersonOnly ? kLookBackSeconds : kBaseBlendSeconds;
         m_HandsFrom = m_HandsShown;
         if (armsAction.empty()) m_IdleTime = -dt;
         m_BaseAction = armsAction;
@@ -704,7 +708,7 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         BlendPose(m_ArmsPose, m_AdsPose, Smooth01(aimWeight));
     }
     if (m_BaseFade < 1.0f) {
-        m_BaseFade = std::min(1.0f, m_BaseFade + (kBaseBlendSeconds > 0.0f ? dt / kBaseBlendSeconds : 1.0f));
+        m_BaseFade = std::min(1.0f, m_BaseFade + (m_BaseBlend > 0.0f ? dt / m_BaseBlend : 1.0f));
         const float from = 1.0f - Smooth01(m_BaseFade);
         BlendPose(m_ArmsPose, m_BaseFromArms, from);
         BlendPose(m_WeaponPose, m_BaseFromWeapon, from);

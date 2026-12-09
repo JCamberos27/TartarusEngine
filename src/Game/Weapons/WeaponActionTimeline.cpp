@@ -28,7 +28,8 @@ void WeaponController::Reset(const WeaponDefinition& def, bool draw) {
     m_Holstered = false;
     m_Cooldown = 0.0f;
     m_Shots = 0;
-    m_ReloadCancel = m_FireQueued = false;
+    m_ReloadCancel = m_FireQueued = m_FireWhenRaised = false;
+    m_Raising = 0.0f;
     m_Events.clear();
     m_ReloadHeld = -1.0f;
     m_IdleTime = 0.0f;
@@ -95,7 +96,7 @@ bool WeaponController::HolsterForSwitch() {
     if (!m_Def || m_Holstered || m_Timeline.Is("holster")) return false;
     const WeaponAction* a = m_Def->FindAction("holster");
     if (!a) return false;
-    m_ReloadCancel = m_FireQueued = false;
+    m_ReloadCancel = m_FireQueued = m_FireWhenRaised = false;
     Begin(*a);
     return true;
 }
@@ -248,10 +249,25 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
     m_Cooldown -= dt;
     bool wantFire = m_Mode == WeaponFireMode::Auto ? in.FireHeld : in.FirePressed;
     if (fireAfterReload) wantFire = true;
-    // The trigger cuts a look at the gun (an inspect, a mag check: first person only, nothing to finish) or a fidget.
+    // The trigger cuts a look at the gun (an inspect, a mag check: first person only, nothing to finish) or a fidget. A
+    // fidget leaves the gun on target and fires at once; a look has it turned away, so the round waits for the gun to come
+    // back up (kRaiseAfterCut) and leaves only if the trigger is still held then (not out of the side of an inspect).
     if (wantFire && !m_Holstered && m_Timeline.Playing() &&
-        (m_Timeline.Action()->FirstPersonOnly || m_Timeline.Action()->Fidget))
+        (m_Timeline.Action()->FirstPersonOnly || m_Timeline.Action()->Fidget)) {
+        if (m_Timeline.Action()->FirstPersonOnly) {
+            m_Raising = kRaiseAfterCut;
+            m_FireWhenRaised = true;
+        }
         m_Timeline.Stop();
+    }
+    if (m_Raising > 0.0f) {
+        m_Raising -= dt;
+        wantFire = false;
+        if (!in.FireHeld) m_FireWhenRaised = false;
+    } else if (m_FireWhenRaised) {
+        m_FireWhenRaised = false;
+        if (in.FireHeld) wantFire = true;
+    }
     const bool idleOrFiring = !m_Holstered && (!m_Timeline.Playing() || m_Timeline.Is("fire"));
     // A pump gun with nothing in the chamber: the trigger works the pump instead.
     if (wantFire && m_Def->Fire.Cycle == WeaponCycle::Pump && !m_Ammo.Chambered && m_Ammo.Magazine > 0 &&

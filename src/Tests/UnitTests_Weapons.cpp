@@ -642,7 +642,8 @@ void TestCutOffActions() {
     c.Update(0.0f, r);
     for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) c.Update(step, {});
     CHECK(c.Ammo().Chambered && c.Ammo().Total() == 30);
-    // The trigger cuts an inspect and fires.
+    // The trigger cuts an inspect; the round waits for the gun to come back up, and goes only if the trigger is still
+    // held then. Pressed and let go at once: the inspect cut, nothing fired.
     WeaponInput look;
     look.InspectPressed = true;
     c.Update(0.0f, look);
@@ -651,7 +652,25 @@ void TestCutOffActions() {
     WeaponInput fire;
     fire.FirePressed = fire.FireHeld = true;
     c.Update(step, fire);
-    CHECK(c.ShotsThisStep() == 1 && !c.Timeline().Is("inspect"));
+    CHECK(c.ShotsThisStep() == 0 && !c.Timeline().Playing());
+    WeaponInput held;
+    held.FireHeld = true;
+    int shots = 0, firstAt = -1;
+    for (int i = 0; i < 30; ++i) {
+        c.Update(step, held);
+        if (c.ShotsThisStep() > 0 && firstAt < 0) firstAt = i + 1;
+        shots += c.ShotsThisStep();
+    }
+    CHECK(firstAt >= 13 && firstAt <= 15); // 0.22 s at 60 Hz
+    CHECK(shots >= 1);
+    for (int i = 0; i < 30; ++i) c.Update(step, {});
+    c.Update(0.0f, look);
+    CHECK(c.Timeline().Is("inspect"));
+    for (int i = 0; i < 20; ++i) c.Update(step, {});
+    const int before = c.Ammo().Total();
+    c.Update(step, fire);
+    for (int i = 0; i < 30; ++i) c.Update(step, {});
+    CHECK(c.Ammo().Total() == before && !c.Timeline().Playing());
     // The revolver: switched away after the crane is out, the cylinder holds nothing (its rounds were thrown out).
     WeaponDefinition rv;
     std::string err;

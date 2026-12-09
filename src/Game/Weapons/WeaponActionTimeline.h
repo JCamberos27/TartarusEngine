@@ -123,6 +123,11 @@ private:
     WeaponFireMode m_Mode = WeaponFireMode::Semi;
     bool m_Holstered = false;
     float m_Cooldown = 0.0f; // s until the next round may leave
+    // The trigger cut an inspect or a mag check: s until the gun is back up (FirstPersonWeapon::kLookBackSeconds, 0.2 s,
+    // and a frame), and whether the round goes then (the trigger still held).
+    static constexpr float kRaiseAfterCut = 0.22f;
+    float m_Raising = 0.0f;
+    bool m_FireWhenRaised = false;
     int m_Shots = 0;
     bool m_ReloadCancel = false; // the trigger came during a per-round reload: reload_end after the round in hand
     bool m_FireQueued = false;   // the trigger came during a per-round reload: fire as it ends, if still held

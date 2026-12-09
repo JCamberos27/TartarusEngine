@@ -387,6 +387,8 @@ private:
     // The base pose (the idle or an action, before the movement and the sights) eased from the last one shown when it
     // changes (PoseRig).
     static constexpr float kBaseBlendSeconds = 0.12f;
+    static constexpr float kLookBackSeconds = 0.2f; // WeaponController::kRaiseAfterCut waits for it
+    float m_BaseBlend = kBaseBlendSeconds;
     std::string m_BaseAction;
     float m_BaseFade = 1.0f;
     std::vector<LocalTRS> m_BaseShownArms, m_BaseShownWeapon, m_BaseFromArms, m_BaseFromWeapon;

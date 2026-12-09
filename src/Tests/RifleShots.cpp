@@ -814,6 +814,23 @@ void LocomotionShots::BuildRifle() {
         if (WeaponInput* w = gun(); w && f == 60) w->FirePressed = w->FireHeld = true;
         Move(p, f >= 560 && f < 680 ? fwd : none, false, false, false, f >= 320 && f < 480);
     }, {{50, "fp_stance_rest"}, {100, "fp_stance_after_shot"}, {300, "fp_stance_relaxed_again"}, {420, "fp_stance_sights"}});
+    // The trigger mid-inspect (TARTARUS_SHOTS_FROM="inspect fire"): held at 150 (the gun comes back up, then fires),
+    // and tapped at 380 in a second inspect (the inspect cut, nothing fired).
+    seg("inspect fire", 520, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (WeaponInput* w = gun()) {
+            w->InspectPressed = f == 30 || f == 290;
+            w->FirePressed = f == 150 || f == 380;
+            w->FireHeld = (f >= 150 && f < 190) || f == 380;
+        }
+        Move(p, none, false, false, false, false);
+    }, {{149, "inspect_fire_before"}, {152, "inspect_fire_cut"}, {160, "inspect_fire_shot"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
