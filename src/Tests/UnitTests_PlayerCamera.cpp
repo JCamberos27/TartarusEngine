@@ -259,7 +259,9 @@ void TestDollyTurnAndFirstPersonWeight() {
         at.push_back(rig.Position());
         const float w = rig.FirstPersonWeight();
         if (w > lastW + 1e-6f) wDown = false;
-        if (std::fabs(w - lastW) > 0.12f) wSmooth = false; // over the ~0.15 s the camera takes to the crossover
+        // (Over the ~0.24 s the push takes from the eyes to the crossover: at most 0.121 a 120 Hz frame, where the
+        // camera speeds up past ~0.15 m.)
+        if (std::fabs(w - lastW) > 0.13f) wSmooth = false;
         if (!rig.ShowFirstPersonRig() && w != 0.0f) zeroAtCross = false;
         lastW = w;
     }
@@ -284,25 +286,35 @@ void TestDollyTurnAndFirstPersonWeight() {
     CHECK(fastest > 1.0f && worstKick < 0.25f * fastest);
 }
 
-// The path leaves the eye sideways (and up) first: whenever the camera is within the crossover distance of the pivot it
-// has not moved back at all, so it never passes behind (through) the head - out or back, either shoulder, aiming or not,
-// at any pitch.
-void TestDollyPathOverShoulder() {
+// The path pushes along the view into the eyes: farther from them all the way out (one move, no leg turning a corner),
+// near them coming from behind (lined up with the view), over the shoulder on the way (the sideways part leads), and
+// clear of the head wherever the head still draws (d at or past the crossover) - out or back, either shoulder, aiming or
+// not, at any pitch. (The head as a ball of kHeadRadius about kHeadBack behind the eyes, as the body's is.)
+void TestDollyPathPushIn() {
+    constexpr float kHeadBack = 0.09f, kHeadRadius = 0.11f, kClear = kHeadRadius + 0.06f;
     PlayerCameraRig rig;
     const float dx = rig.Config.CrossoverDistance;
-    // The path itself.
-    bool sideFirst = true;
+    bool outward = true, lined = true, clear = true, over = true;
     for (float aim : {0.0f, 1.0f})
-        for (float side : {-1.0f, 1.0f})
+        for (float side : {-1.0f, 1.0f}) {
+            float last = -1.0f;
             for (int i = 0; i <= 1000; ++i) {
                 const float t = i / 1000.0f;
                 const glm::vec3 o = rig.PathOffset(t, side, aim);
-                if (glm::length(o) < dx && o.z > 1e-6f) sideFirst = false;
-                if (o.z > 1e-6f && glm::length(glm::vec2(o.x, o.y)) < dx) sideFirst = false;
+                const float d = glm::length(o);
+                if (i > 0 && d <= last) outward = false;
+                last = d;
+                if (d > 1e-3f && d < 2.0f * dx && o.z < 0.7f * d) lined = false;
+                if (d >= dx && glm::length(o - glm::vec3(0.0f, 0.0f, kHeadBack)) < kClear) clear = false;
+                if (t > 0.0f && t < 1.0f && PlayerCameraRig::SideEase(t) < PlayerCameraRig::BackEase(t)) over = false;
             }
-    CHECK(sideFirst);
-    CHECK(PlayerCameraRig::SideEase(0.4f) > 0.85f && PlayerCameraRig::BackEase(0.4f) == 0.0f);
-    CHECK(PlayerCameraRig::SideEase(0.0f) == 0.0f && PlayerCameraRig::BackEase(1.0f) == 1.0f);
+        }
+    CHECK(outward);
+    CHECK(lined);
+    CHECK(clear);
+    CHECK(over);
+    CHECK(PlayerCameraRig::SideEase(0.0f) == 0.0f && PlayerCameraRig::BackEase(0.0f) == 0.0f);
+    CHECK(PlayerCameraRig::SideEase(1.0f) == 1.0f && PlayerCameraRig::BackEase(1.0f) == 1.0f);
     // The rig, frame by frame, out and back.
     for (float pitch : {0.0f, 35.0f, -50.0f})
         for (bool left : {false, true})
@@ -315,13 +327,16 @@ void TestDollyPathOverShoulder() {
                 // "behind" when the view pitches down.
                 const ViewFrame level(yaw, 0.0f);
                 r.Update(Frame(pivot, yaw, pitch, aim, kDt));
-                bool ok = true, crossedBeside = true;
+                bool ok = true, crossedClear = true;
                 bool wasRig = r.ShowFirstPersonRig();
+                const ViewFrame view(yaw, pitch);
                 auto check = [&]() {
-                    const float back = level.Local(r.Position() - pivot).z;
-                    if (r.Distance() < dx && back > 1e-4f) ok = false; // behind the head, inside the crossover
-                    if (r.ShowFirstPersonRig() != wasRig && back > 1e-4f) crossedBeside = false;
+                    const glm::vec3 o = view.Local(r.Position() - pivot);
+                    const float headGap = glm::length(o - glm::vec3(0.0f, 0.0f, kHeadBack));
+                    if (r.ShowThirdPersonUpperBody() && headGap < kClear) ok = false; // in the head while it draws
+                    if (r.ShowFirstPersonRig() != wasRig && headGap < kClear) crossedClear = false;
                     wasRig = r.ShowFirstPersonRig();
+                    (void)level;
                 };
                 r.ToggleView();
                 for (int i = 0; i < 45; ++i) { r.Update(Frame(pivot, yaw, pitch, aim, kDt)); check(); }
@@ -330,7 +345,7 @@ void TestDollyPathOverShoulder() {
                 for (int i = 0; i < 45; ++i) { r.Update(Frame(pivot, yaw, pitch, aim, kDt)); check(); }
                 CHECK(r.ShowFirstPersonRig());
                 CHECK(ok);
-                CHECK(crossedBeside);
+                CHECK(crossedClear);
             }
 }
 
@@ -642,7 +657,7 @@ void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PlayerFacingAim", TestFacingAim});
     tests.push_back({"PlayerCameraFirstPersonIdentity", TestFirstPersonIdentity});
     tests.push_back({"PlayerCameraDollyTiming", TestDollyTiming});
-    tests.push_back({"PlayerCameraDollyPathOverShoulder", TestDollyPathOverShoulder});
+    tests.push_back({"PlayerCameraDollyPathPushIn", TestDollyPathPushIn});
     tests.push_back({"PlayerCameraShoulderSwapAndAim", TestShoulderSwapAndAim});
     tests.push_back({"PlayerCameraCrossoverOneThreshold", TestCrossoverOneThreshold});
     tests.push_back({"PlayerCameraBoomCollision", TestBoomCollision});

@@ -1251,7 +1251,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);
     // The view between first and third person, and the gun as it shows on screen (whichever of the two is drawn): the
     // muzzle's direction off the view's centre (degrees, the view model's FOV scale in), and its distance (mm).
-    char vx[256];
+    char vx[400];
     {
         const float fovScaleNow = m_Weapon && m_Weapon->Visible() ? m_Weapon->ViewModelScale() : 1.0f;
         int shown = 0;
@@ -1271,6 +1271,17 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                       shown ? glm::length(c) * 1000.0f : 0.0f, p.Cam.Position.x, p.Cam.Position.y, p.Cam.Position.z);
         const size_t used = std::strlen(vx);
         std::snprintf(vx + used, sizeof(vx) - used, ",%.1f", body && body->Active() ? body->Gun().HandToHolsterGripMm : -1.0f);
+        // The body's hands in the shown gun's frame (mm): steady while they hold it, whichever gun shows.
+        glm::vec3 inGun[2] = {glm::vec3(0.0f), glm::vec3(0.0f)};
+        if (shown && body && ch) {
+            const glm::mat4 toGun = glm::inverse(shownMz) * body->ModelToWorld();
+            const char* names[2] = {"hand_l", "hand_r"};
+            for (int k = 0; k < 2; ++k)
+                if (const int b = body->BoneIndex(names[k]); b >= 0) inGun[k] = glm::vec3(toGun * ch->Globals()[(size_t)b][3]) * 1000.0f;
+        }
+        const size_t used2 = std::strlen(vx);
+        std::snprintf(vx + used2, sizeof(vx) - used2, ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", inGun[0].x, inGun[0].y, inGun[0].z,
+                      inGun[1].x, inGun[1].y, inGun[1].z);
     }
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw + gh + vx);
 }
