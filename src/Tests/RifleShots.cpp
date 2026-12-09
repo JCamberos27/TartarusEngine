@@ -799,6 +799,21 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, false);
     }, {{20, "empty_inspect_before"}, {90, "empty_inspect_a"}, {160, "empty_inspect_b"}, {240, "empty_inspect_c"},
         {320, "empty_inspect_d"}, {480, "empty_inspect_melee"}, {760, "empty_inspect_drawn"}});
+    // First person standing: what moves the camera besides the look (TARTARUS_SHOTS_FROM="fp stance"). A shot at 60
+    // (its ready hold ends ~1 s after), the sights 320-480, a walk 560-680, then still to the end.
+    seg("fp stance", 820, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (WeaponInput* w = gun(); w && f == 60) w->FirePressed = w->FireHeld = true;
+        Move(p, f >= 560 && f < 680 ? fwd : none, false, false, false, f >= 320 && f < 480);
+    }, {{50, "fp_stance_rest"}, {100, "fp_stance_after_shot"}, {300, "fp_stance_relaxed_again"}, {420, "fp_stance_sights"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);

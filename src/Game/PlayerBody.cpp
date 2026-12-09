@@ -447,10 +447,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     if (pa.Speed > 0.05f) m_LastDirection = a.Direction;
     else a.Direction = m_LastDirection;
     a.Grounded = !m_Jumping && (player.Grounded || m_AirTime < 0.12f);
-    // First person standing still, only because first person (not aiming, not just fired): the legs and body in the
-    // relaxed idle, as the aimed idle is a crouched combat stance (knees bent, chest over the front foot); the chest
-    // still turns to the view (the aim layer). Moving keeps the aimed set (it strafes under the view) and its speeds.
-    const bool fpOnly = m_AimStance && !player.Aiming && !HandGun().ReadyHold();
+    // First person standing still: the legs and body in the relaxed idle, as the aimed idle is a crouched combat stance
+    // (knees bent, chest over the front foot); the chest still turns to the view (the aim layer). Moving keeps the aimed
+    // set (it strafes under the view) and its speeds. A shot or the sights keep it too: the camera is the body's eyes,
+    // and the combat crouch sits them 13 cm back, 9 cm lower and 4.5 cm right, so each shot pushed the view back and
+    // the ready hold's end (1 s later) put it back. Third person: the aimed idle while aiming or just fired, as before.
+    const bool fpOnly = m_AimStance && (player.ShowFirstPersonRig() || (!player.Aiming && !HandGun().ReadyHold()));
     const bool standingStill = !crouched && player.WishSpeed < 0.1f && pa.Speed < 0.1f;
     m_RelaxedIdle = FirstPersonRelaxedIdle && fpOnly && standingStill;
     a.Stance = m_AimStance && !m_RelaxedIdle ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
