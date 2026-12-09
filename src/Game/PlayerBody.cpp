@@ -643,7 +643,9 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         m_Upright += std::clamp(goal - m_Upright, -step, step);
         in.UprightWeight = m_Upright * m_Upright * (3.0f - 2.0f * m_Upright); // eased
         in.UprightMaxLeanDegrees = std::max(FirstPersonUprightLean, 0.0f) + std::max(-in.Params.AimPitch, 0.0f);
-        in.UprightReachLeanDegrees = in.Arms ? m_ReachLean : 0.0f;
+        // (No allowance for the reach: the upright's lean, and the eyes on it, are the same whatever the rig. Taking the
+        // reach off ahead moved the head by it, and the camera with it: ~7.5 cm between a rifle's rig and a pistol's.)
+        in.UprightReachLeanDegrees = 0.0f;
     }
     // Standing still: the heels down (the idles stand on their toes).
     {
