@@ -148,13 +148,6 @@ public:
     float EyeFollowTime = 0.06f;
     float EyeFollowTimeVertical = 0.15f;
     float EyeMaxOffset = 1.5f; // a guard only: the camera rig sweeps a sphere from the pivot to the eyes (walls)
-    // A draw or a holster changes the stance, and the stance where the head is (a rifle's ~7.5 cm farther forward than a
-    // pistol's): the camera moved with every weapon switch. Through one the eyes hold their place across (the head's slow
-    // motion taken off, over EyeHoldTime s; its jolt kept), and the offset left is let go only on the move, over
-    // EyeLetGoDistance m walked: standing still, a switch never moves the view.
-    float EyeHoldTime = 0.15f;
-    float EyeHoldAfter = 0.8f; // s past the draw's end: the stance's blend settles after it
-    float EyeLetGoDistance = 0.8f;
     // The rig's shoulders against the body's at hip, level, in the view's yaw frame (m; x right, y up, z forward): the
     // view model's own framing, kept (measured: the body's shoulders 10.5 cm left of, 5 cm under and 1.4 cm behind the
     // rig's). The anchor carries the rest, so the rig no longer swings its shoulders about the eye. FollowTime: s.
@@ -272,11 +265,6 @@ private:
     glm::vec3 m_AimEyeInHead{0.0f}; // the right eye, in the head bone's frame
     glm::vec3 m_EyeOffset{0.0f};
     bool m_HaveEye = false;
-    glm::vec2 m_EyeHeadSlow{0.0f};  // the head across (facing frame: x right, y forward), followed over EyeHoldTime
-    glm::vec2 m_EyeHold{0.0f};      // the eyes moved by this from the head across (held through a draw or holster)
-    glm::vec2 m_EyeHoldRest{0.0f};  // where the eyes rested as the hold began
-    bool m_EyeHolding = false;
-    float m_EyeHoldLeft = 0.0f; // s the hold still runs after the draw or holster ended
     // Taken arms: the body's arm bones matched by name to a first-person rig's (built once per rig model).
     struct ArmLink {
         int BodyNode = -1, FpNode = -1, FpBone = -1;

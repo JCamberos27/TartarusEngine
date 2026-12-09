@@ -697,28 +697,6 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         const glm::vec3 eye = glm::vec3(toWorld * (head * glm::vec4(m_EyeInHead, 1.0f)));
         glm::vec3 goal = eye - player.Pivot;
         if (const float len = glm::length(goal); len > EyeMaxOffset) goal *= EyeMaxOffset / len;
-        {   // Across, held through a draw or a holster (see EyeHoldTime).
-            const float yaw = glm::radians(player.FacingYaw);
-            const glm::vec3 fwd(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
-            const glm::vec2 across(glm::dot(goal, right), glm::dot(goal, fwd));
-            if (!m_HaveEye || !(dt > 0.0f)) m_EyeHeadSlow = across;
-            else m_EyeHeadSlow += (across - m_EyeHeadSlow) * (1.0f - std::exp(-dt / std::max(EyeHoldTime, 1e-3f)));
-            const WeaponAction* act = weapon && weapon->Controller ? weapon->Controller->Timeline().Action() : nullptr;
-            const bool stowing = act && (act->Id == "draw" || act->Id == "holster");
-            if (stowing) m_EyeHoldLeft = EyeHoldAfter;
-            else if (dt > 0.0f) m_EyeHoldLeft = std::max(0.0f, m_EyeHoldLeft - dt);
-            const bool hold = stowing || m_EyeHoldLeft > 0.0f;
-            if (hold && !m_EyeHolding) m_EyeHoldRest = m_EyeHeadSlow + m_EyeHold;
-            m_EyeHolding = hold;
-            if (m_EyeHolding) {
-                m_EyeHold = m_EyeHoldRest - m_EyeHeadSlow;
-            } else if (dt > 0.0f) {
-                const float walked = glm::length(glm::vec2(player.Velocity.x, player.Velocity.z)) * dt;
-                m_EyeHold *= std::exp(-walked / std::max(EyeLetGoDistance, 1e-3f));
-            }
-            const glm::vec2 kept = across + m_EyeHold;
-            goal = right * kept.x + fwd * kept.y + glm::vec3(0.0f, goal.y, 0.0f);
-        }
         if (!m_HaveEye || !(dt > 0.0f)) {
             m_EyeOffset = goal;
         } else { // across quickly (the eyes stay in the head), up and down softer (no step or lean bounces the view)
