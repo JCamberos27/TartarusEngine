@@ -340,6 +340,7 @@ private:
     float m_CylinderStep = 0.0f;        // rad
     float m_TriggerPull = 0.0f, m_HammerFall = 1.0f, m_CylinderTurn = 1.0f;
     int m_CylinderTurns = 0;
+    const WeaponAction* m_MechanicsAction = nullptr; // the action StepMechanics last saw (a reload's start)
     float m_FingerCurl = 0.0f, m_FingerOff = 0.0f, m_HammerShown = -1.0f, m_CylinderShown = -1.0f;
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);

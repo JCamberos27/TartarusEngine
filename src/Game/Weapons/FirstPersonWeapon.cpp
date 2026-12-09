@@ -643,6 +643,7 @@ void FirstPersonWeapon::FindMechanics() {
     m_TriggerPull = 0.0f;
     m_HammerFall = m_CylinderTurn = 1.0f;
     m_CylinderTurns = 0;
+    m_MechanicsAction = nullptr;
     m_WeaponParents.assign((size_t)m_Weapon->NodeCount(), -1);
     for (int i = 0; i < m_Weapon->NodeCount(); ++i) m_WeaponParents[(size_t)i] = m_Weapon->NodeParent(i);
     const char* index[3] = {"index_01_r", "index_02_r", "index_03_r"};
@@ -716,6 +717,16 @@ void FirstPersonWeapon::StepMechanics(const WeaponInput& input, float dt) {
     // A pull on an empty gun: the trigger goes back all the same, and a double action works the hammer and cylinder.
     const bool dry = shots == 0 && ready && input.FirePressed && m_Controller.Ammo().Total() == 0;
     const float target = ready && input.FireHeld ? 1.0f : 0.0f;
+    // A reload that empties the cylinder starts it from its own pose again. Its rounds hang off the cylinder, and a
+    // turn kept under the reload clip would swing the one in the hand round the cylinder's axis, away from the fingers
+    // (a whole number of chambers: the closed cylinder looks the same either way).
+    const WeaponAction* doing = tl.Action();
+    if (m_CylinderNode >= 0 && doing && doing != m_MechanicsAction &&
+        std::any_of(doing->Events.begin(), doing->Events.end(), [](const WeaponEvent& e) { return e.Name == "mag_out"; })) {
+        m_CylinderTurns = 0;
+        m_CylinderTurn = 1.0f;
+    }
+    m_MechanicsAction = doing;
     if (shots > 0) m_TriggerPull = 1.0f;
     else if (m_TriggerPull < target) m_TriggerPull = std::min(target, m_TriggerPull + dt / kTriggerPressSeconds);
     else m_TriggerPull = std::max(target, m_TriggerPull - dt / kTriggerReleaseSeconds);

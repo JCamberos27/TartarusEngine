@@ -41,7 +41,7 @@
     "aimViewModelZoom": 1.1,
     "socket": "ik_hand_gun",
     "weaponRoot": "870",
-    "mount": {},
+    "mount": { "position": [0, 0, -0.016] },
     "idleClip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Idle.fbx",
     "aimClip": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Aim.fbx",
     "sight": { "bone": "870", "position": [0, 0.205, 0.0655], "rotation": [-89.82, 180, 0] },
@@ -94,7 +94,7 @@
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Start_Empty.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Start_Empty.fbx",
-        "shellInHand": { "position": [-0.0657, 0.0911, 0.0008], "rotation": [-35.04, -168.21, 106.81] },
+        "shellInHand": { "position": [-0.0631, 0.0816, 0.0134], "rotation": [-35.04, -168.21, 106.81] },
         "clipLength": 2.6667,
         "clipEvents": { "pump_back": 0.1667, "round_in": 1.9667 }
       },
@@ -106,7 +106,7 @@
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Loop.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Loop.fbx",
-        "shellInHand": { "position": [0.1033, 0.0779, -0.0567], "rotation": [-81.66, -145.54, 53.76] },
+        "shellInHand": { "position": [0.1015, 0.0644, -0.0483], "rotation": [-81.66, -145.54, 53.76] },
         "clipLength": 1.1667,
         "clipEvents": { "round_in": 0.6667 }
       },
@@ -118,7 +118,7 @@
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Loop_End.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Loop_End.fbx",
-        "shellInHand": { "position": [0.1039, 0.0783, -0.0573], "rotation": [-81.65, -146.63, 54.92] },
+        "shellInHand": { "position": [0.102, 0.0648, -0.049], "rotation": [-81.65, -146.63, 54.92] },
         "clipLength": 1.6333,
         "clipEvents": { "round_in": 0.6667 }
       },

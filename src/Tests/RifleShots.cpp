@@ -875,6 +875,25 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, none, false, false, false, false);
     }, {{40, "trigger_shot"}, {44, "trigger_after"}, {195, "trigger_held"}, {230, "trigger_released"}});
+    // The reload walked through, first person (TARTARUS_SHOTS_FROM="fp reload walking"): three shots standing, then
+    // walking forward from just before the reload to its end. The emptied cases and the rounds going in should look as
+    // they do standing.
+    seg("fp reload walking", 900, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = -8.0f;
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (WeaponInput* w = gun()) {
+            w->FirePressed = w->FireHeld = f == 30 || f == 60 || f == 90;
+            w->ReloadPressed = f == 150;
+        }
+        Move(p, f >= 120 && f < 800 ? fwd : none, false, false, false, false);
+    }, {{215, "fp_reload_walk_dump"}, {300, "fp_reload_walk_open"}, {500, "fp_reload_walk_loading"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
