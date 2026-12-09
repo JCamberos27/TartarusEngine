@@ -25,6 +25,8 @@ class World;
 
 // What the harness reads and drives of main's frame loop: references to main's own objects (so every frame sees their
 // current state), and the callbacks for the few things only main can do.
+class ViewMotion;
+
 struct SmokeContext {
     World& world;
     AssetLibrary& assets;
@@ -52,6 +54,9 @@ struct SmokeContext {
     std::function<FirstPersonWeapon*()> weaponInHand;
     std::function<void(int slot)> selectWeapon; // keys 1 / 2: a weapon switch
     FirstPersonWeapon* Weapon() const { return weaponInHand ? weaponInHand() : nullptr; }
+    // The first-person view's own motion (PlayFrame): its meters, and its switch (A/B captures).
+    ViewMotion* viewMotion = nullptr;
+    bool* viewMotionOn = nullptr;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from

@@ -5,6 +5,7 @@
 #include "Game/Weapons/ShotImpacts.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Game/Weapons/WeaponLoadout.h"
+#include "Game/ViewMotion.h"
 
 class AssetLibrary;
 struct Flashlight;
@@ -54,7 +55,8 @@ public:
             w.ThirdPersonMuzzle = nullptr;
         }
         for (bool& failed : m_BodyArmFailed) failed = false;
-        m_Shake = CameraEffectApplied{};
+        m_Shake = m_LocoView = m_ActionView = CameraEffectApplied{};
+        m_ViewMotion.Reset();
         m_Impacts.Clear(world); // the holes and what is still flying
         m_Casings.Clear(world);
         FxSpriteRenderer::Get().BeginFrame(); // no muzzle smoke left hanging in the editor
@@ -74,6 +76,10 @@ public:
     ShellCasings& Casings() { return m_Casings; }
     // Tests and shots: ask for a slot as keys 1 / 2 do (consumed by the next step).
     int ScriptSelect = -1;
+    // The first-person view's own motion (Game/ViewMotion.h): the locomotion's lean, stride roll and landing, and the
+    // view following the gun through an action. Off: the camera only bobs with the head and kicks with the shots.
+    bool ViewMotionOn = true;
+    ViewMotion& Motion() { return m_ViewMotion; }
 
 private:
     // Loads the weapons (once), spawns them, runs a switch and the gun in hand's gameplay step; false when there is no
@@ -89,5 +95,7 @@ private:
     ShellCasings m_Casings;
     bool m_WeaponLoadTried = false;
     CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next
+    CameraEffectApplied m_LocoView, m_ActionView; // the view's own motion this frame (ViewMotion), likewise
+    ViewMotion m_ViewMotion;
     bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
 };

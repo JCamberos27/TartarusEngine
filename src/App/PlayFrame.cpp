@@ -73,13 +73,38 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     FxSpriteRenderer::Get().BeginFrame(); // this frame's effect sprites (queued below)
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
-        m_Shake.Remove(player.Cam); // last frame's shake: the view is the player's own again
+        // Last frame's shake and view motion (taken off as they went on, last first): the view is the player's own again.
+        m_ActionView.Remove(player.Cam);
+        m_Shake.Remove(player.Cam);
+        m_LocoView.Remove(player.Cam);
         player.Update(gameDt, gameHasInput);
         // The weapon's gameplay and the first-person rig's pose, then the body (its gun posed from that step; in first
         // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
         FirstPersonWeapon::Frame wf;
         const bool weapon = StepWeapon(in, wf);
         if (!weapon) player.LookScale = 1.0f;
+        // The view's own motion from the body's movement (first person): on the camera before the gun hangs from it, so
+        // the gun moves with the head. The gameplay above (the aim's ray, the shots) had the player's own view.
+        {
+            ViewMotionLocomotion lm;
+            lm.Dt = gameDt;
+            lm.On = ViewMotionOn && player.ShowFirstPersonRig();
+            lm.Aim = weapon ? Weapon().AimWeight() : 0.0f;
+            lm.Velocity = player.Velocity;
+            lm.Forward = player.Cam.Front();
+            lm.Grounded = player.Grounded;
+            lm.StridePhase = in.body && in.body->Active() ? in.body->StridePhase() : -1.0f;
+            lm.StrideRate = in.body && in.body->Active() ? in.body->StrideRate() : 0.0f;
+            m_ViewMotion.UpdateLocomotion(lm);
+            if (lm.On) {
+                const glm::mat4 before = glm::inverse(player.Cam.ViewMatrix());
+                m_LocoView = ApplyCameraEffect(player.Cam, m_ViewMotion.Locomotion());
+                if (weapon) {
+                    wf.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
+                    wf.EyeWorld = wf.CameraWorld * glm::inverse(before) * wf.EyeWorld;
+                }
+            }
+        }
         if (weapon) {
             Weapon().BodyWearsArms = in.body && in.body->Active() && in.body->Armed(m_Loadout.Active()) && in.body->WearsFirstPersonArms;
             Weapon().ChestAnchor = Weapon().BodyWearsArms ? in.body->FirstPersonChestAnchor() : glm::vec3(0.0f);
@@ -125,6 +150,18 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             Weapon().SetViewModelScale(vmScale);
             if (in.body) in.body->SetViewModelScale(vmScale);
             if (Weapon().HasShake()) m_Shake = ApplyCameraEffect(player.Cam, Weapon().Shake()); // this frame only
+            // The view following the gun through an action: after the gun is placed, so it stays where its clip has it
+            // and the view turns toward it.
+            ViewMotionAction am;
+            am.Dt = gameDt;
+            am.On = ViewMotionOn && wf.FirstPersonView;
+            am.Aim = Weapon().AimWeight();
+            am.Turn = Weapon().ActionGunTurn();
+            am.Move = Weapon().ActionGunMove();
+            am.Weight = Weapon().ActionGunWeight();
+            am.Share = Weapon().ActionGunShare();
+            m_ViewMotion.UpdateAction(am);
+            if (am.On) m_ActionView = ApplyCameraEffect(player.Cam, m_ViewMotion.Action());
             // Where this step's rounds struck (every gun: one put away mid-burst still lands its last).
             for (FirstPersonWeapon& w : m_Weapons)
                 for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);

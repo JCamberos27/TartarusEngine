@@ -32,9 +32,13 @@ class World;
 // draw, the first-person / third-person dolly, first-person fire, a third-person shot with its muzzle -> hit line, and
 // the muzzle blocked by a tree. Every 60 Hz step's weapon measures go to <dir>/rifle_frames.csv.
 // With TARTARUS_SHOTGUN_SHOTS=<dir> (ShotgunShots.cpp; TARTARUS_WEAPON a shotgun) the 870's sequence instead.
+class ViewMotion;
+
 class LocomotionShots {
 public:
     std::function<void(int slot)> SelectWeapon; // a weapon switch (the shotgun sequence's last part)
+    ViewMotion* Motion = nullptr; // the view's own motion: logged; TARTARUS_VIEW_MOTION=0 turns it off through MotionOn
+    bool* MotionOn = nullptr;
     using Capture = std::function<bool(const std::string& dir, const std::string& name)>;
 
     explicit LocomotionShots(std::string dir, bool rifle = false, bool shotgun = false);

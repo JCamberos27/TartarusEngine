@@ -312,6 +312,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         m_Arms->NodeModelTransform(m_AnchorNode, anchor);
         m_HipAnchor = glm::vec3(anchor[3]);
         m_IdleHands = HandsInSocket(pose);
+        m_RestGunFraming = -1;
         // Each loop's step dip: where the gun is lowest on screen, from its rise and fall twice a loop (the loop's second
         // harmonic; the first is the sway from side to side, once a stride).
         {
@@ -532,6 +533,7 @@ const std::string kNoAction;
 void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aimWeight, float dt) {
     m_ArmsPose = m_ArmsBind;
     m_WeaponPose = m_WeaponBind;
+    m_ActionGunWeight = 0.0f;
     const ActionClips* ac = nullptr;
     if (!action.empty())
         if (auto it = m_Actions.find(action); it != m_Actions.end()) ac = &it->second;
@@ -564,6 +566,24 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     }
     if (armsAc && armsAc->Arms.Valid()) {
         armsAc->Arms.Apply(clipTime, m_ArmsPose);
+        // The action's own gun motion (the clip alone: no walk, sights or idle in it), against the gun at rest (the
+        // idle's first frame), not the action's own first frame: a holster and the draw after it, or a reload's loop
+        // and its end, then meet where one leaves off, and every action that puts the gun back ends at nothing.
+        if (armsAction != "fire" && m_AnchorNode >= 0 && m_SocketNode >= 0) {
+            const int framing = OldFraming ? 1 : 0;
+            if (m_RestGunFraming != framing) {
+                std::vector<LocalTRS> rest = m_ArmsBind;
+                if (m_IdleClip.Valid()) m_IdleClip.Apply(0.0f, rest);
+                m_RestGun = GunInView(rest);
+                m_RestGunFraming = framing;
+            }
+            const glm::mat4 now = GunInView(m_ArmsPose);
+            m_ActionGunTurn = glm::normalize(RotationOf(now) * glm::inverse(RotationOf(m_RestGun)));
+            m_ActionGunMove = glm::vec3(now[3]) - glm::vec3(m_RestGun[3]);
+            // Putting a gun away and drawing one take it off screen: the view dips after it, by half.
+            m_ActionGunWeight = 1.0f;
+            m_ActionGunShare = armsAction == "draw" || armsAction == "holster" ? kSwapViewShare : 1.0f;
+        }
     } else if (m_IdleClip.Valid()) {
         m_IdleTime += dt;
         const float len = m_IdleClip.Clip()->Length();
@@ -633,6 +653,7 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         BlendPose(m_ArmsPose, m_BaseFromArms, from);
         BlendPose(m_WeaponPose, m_BaseFromWeapon, from);
         blendHands(m_HandsFrom, from);
+        m_ActionGunWeight *= 1.0f - from;
     }
     // Blended joint by joint, the hands drift off the gun (the arms' chains and the gun socket's are separate
     // branches): put them back where the clips, blended alike, hold them.
@@ -799,6 +820,18 @@ float WeaponLockHand(std::vector<LocalTRS>& pose, const std::vector<int>& parent
     Anim::IK::SolveTwoBone(pose, parents, globals, upper, lower, hand, glm::vec3(target[3]), &rot, 1.0f);
     if (after) *after = glm::length(glm::vec3(ModelOf(pose, parents, hand)[3]) - glm::vec3(target[3]));
     return off;
+}
+
+glm::mat4 FirstPersonWeapon::GunInView(const std::vector<LocalTRS>& pose) const {
+    if (m_SocketNode < 0 || m_AnchorNode < 0 || pose.size() != m_ArmsParents.size()) return glm::mat4(1.0f);
+    glm::mat4 gun = ModelOf(pose, m_ArmsParents, m_SocketNode);
+    gun[3] -= glm::vec4(glm::vec3(ModelOf(pose, m_ArmsParents, m_AnchorNode)[3]), 0.0f);
+    // The hold's turn, model -> camera (RigWorld's, without its moves).
+    const WeaponFirstPersonView& v = m_Def.FirstPerson;
+    glm::mat4 turn = v.View.Matrix();
+    if (OldFraming && v.HasHipFraming) turn = turn * glm::mat4_cast(QuaternionFromEulerYXZ(v.HipFramingRotation));
+    turn[3] = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    return turn * gun;
 }
 
 FirstPersonWeapon::HandsOnGun FirstPersonWeapon::HandsInSocket(const std::vector<LocalTRS>& pose) const {

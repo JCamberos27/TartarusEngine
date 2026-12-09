@@ -13,6 +13,7 @@
 #include "FxSpriteRenderer.h"
 #include "../Game/Weapons/WeaponRecoil.h"
 #include "../Game/Weapons/WeaponTimeWarp.h"
+#include "../Game/ViewMotion.h"
 #include "Camera.h"
 
 #include <glm/gtx/euler_angles.hpp>
@@ -480,6 +481,175 @@ void TestShellCasings() {
 // Sway and breathing: both guns' .sway files load (the old blocks); the breath is the old curve (0.12 degrees of pitch at
 // a quarter breath); a turn moves the gun and it settles back once the turn stops; the sights up make all of it smaller;
 // sprinting winds the breath and it recovers; a bad file is refused.
+// The view's own motion (Game/ViewMotion.h): still, nothing; the view follows an action's gun by its share, overshoots a
+// sudden stop a little and settles, caps, and eases back when the action ends; a strafe leans into it; speeding up tips
+// the view up, slowing tips it down; each planted foot rolls it that way; a fall's landing dips it by its speed, capped;
+// off, it all eases back to rest.
+void TestViewMotion() {
+    const float dt = 1.0f / 60.0f;
+    auto run = [&](ViewMotion& m, int frames, auto&& step) { for (int i = 0; i < frames; ++i) step(m, i); };
+    auto deg = [](const CameraEffectPose& p) { return glm::degrees(glm::angle(p.Rotation)); };
+    {
+        ViewMotion m;
+        ViewMotionLocomotion lm;
+        lm.Dt = dt;
+        ViewMotionAction am;
+        am.Dt = dt;
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateLocomotion(lm); v.UpdateAction(am); });
+        CHECK(deg(m.Locomotion()) < 1e-4f && deg(m.Action()) < 1e-4f && glm::length(m.Locomotion().Position) < 1e-6f);
+    }
+    {   // The gun moved 10 cm right and turned 20 degrees about the view's axis: the view looks a share of the way right
+        // and rolls a share of the turn.
+        ViewMotion m;
+        const ViewMotionTuning& t = m.Tuning;
+        ViewMotionAction am;
+        am.Dt = dt;
+        am.Weight = 1.0f;
+        am.Move = glm::vec3(0.1f, 0.0f, 0.0f);
+        am.Turn = glm::angleAxis(glm::radians(20.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+        const auto soft = [&](float d, int i) { return t.ActionMax[i] * std::tanh(d / t.ActionMax[i]); }; // the soft limit
+        const float yawRaw = glm::degrees(std::atan2(-0.1f, t.ActionDepth)) * t.ActionLookShare;
+        const float yaw = soft(yawRaw, 1);
+        const float roll = soft(20.0f * t.ActionTurnShare, 2);
+        float peak = 0.0f;
+        run(m, 90, [&](ViewMotion& v, int) { v.UpdateAction(am); peak = std::min(peak, v.ActionDegrees().y); });
+        std::printf("[UnitTest]   view motion: gun 10 cm right -> yaw %.2f deg (target %.2f, peak %.2f), roll %.2f\n",
+                    m.ActionDegrees().y, yaw, peak, m.ActionDegrees().z);
+        CHECK(Near(m.ActionDegrees().y, yaw, 0.02f) && Near(m.ActionDegrees().z, roll, 0.02f) && std::fabs(m.ActionDegrees().x) < 0.02f);
+        CHECK(peak < yaw * 1.03f && peak > yaw * 1.3f); // a little past it, then back
+        am.Weight = 0.0f;
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateAction(am); });
+        CHECK(glm::length(m.ActionDegrees()) < 0.01f);
+        // Capped (softly: never past ActionMax), and less of it with the sights up, at ActionAimScale; a draw at half.
+        am.Weight = 1.0f;
+        am.Move = glm::vec3(0.0f, -20.0f, 0.0f);
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateAction(am); });
+        CHECK(m.ActionDegrees().x < 0.0f && m.ActionDegrees().x > -t.ActionMax.x && Near(m.ActionDegrees().x, -t.ActionMax.x, 0.1f));
+        am.Share = 0.5f;
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateAction(am); });
+        CHECK(Near(m.ActionDegrees().x, -0.5f * t.ActionMax.x, 0.06f));
+        am.Share = 1.0f;
+        am.Move = glm::vec3(0.1f, 0.0f, 0.0f);
+        am.Turn = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        am.Aim = 1.0f;
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateAction(am); });
+        CHECK(Near(m.ActionDegrees().y, soft(yawRaw * t.ActionAimScale, 1), 0.02f));
+        am.On = false;
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateAction(am); });
+        CHECK(glm::length(m.ActionDegrees()) < 0.01f);
+    }
+    {   // Strafing right at the run's speed: the right side down by StrafeRoll (no stride: the roll is the lean alone).
+        ViewMotion m;
+        ViewMotionLocomotion lm;
+        lm.Dt = dt;
+        lm.Forward = glm::vec3(0.0f, 0.0f, -1.0f);
+        lm.Velocity = glm::vec3(m.Tuning.RunSpeed, 0.0f, 0.0f); // forward -Z: right is +X
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateLocomotion(lm); });
+        CHECK(Near(m.LocomotionDegrees().z, -m.Tuning.StrafeRoll, 0.02f));
+        // Off: back to rest.
+        lm.On = false;
+        run(m, 120, [&](ViewMotion& v, int) { v.UpdateLocomotion(lm); });
+        CHECK(std::fabs(m.LocomotionDegrees().z) < 0.01f);
+    }
+    {   // Speeding up forward tips the view up; stopping tips it down; both capped.
+        ViewMotion m;
+        ViewMotionLocomotion lm;
+        lm.Dt = dt;
+        float up = 0.0f, down = 0.0f;
+        run(m, 90, [&](ViewMotion& v, int i) {
+            lm.Velocity = glm::vec3(0.0f, 0.0f, -std::min(4.5f, 4.5f * i / 18.0f));
+            v.UpdateLocomotion(lm);
+            up = std::max(up, v.LocomotionDegrees().x);
+        });
+        run(m, 90, [&](ViewMotion& v, int i) {
+            lm.Velocity = glm::vec3(0.0f, 0.0f, -std::max(0.0f, 4.5f - 4.5f * i / 18.0f));
+            v.UpdateLocomotion(lm);
+            down = std::min(down, v.LocomotionDegrees().x);
+        });
+        std::printf("[UnitTest]   view motion: start nod %+.2f deg, stop nod %+.2f deg\n", up, down);
+        CHECK(up > 0.5f && up <= m.Tuning.NodMax * 1.1f && down < -0.5f && down >= -m.Tuning.NodMax * 1.1f);
+    }
+    {   // Walking: the roll onto each planted foot, StrideRollWalk at the walk's speed, right foot down StridePeak after.
+        ViewMotion m;
+        ViewMotionLocomotion lm;
+        lm.Dt = dt;
+        lm.Velocity = glm::vec3(0.0f, 0.0f, -m.Tuning.WalkSpeed);
+        lm.StrideRate = 60.0f / 70.0f;
+        float lo = 0.0f, hi = 0.0f, phaseAtLo = 0.0f;
+        run(m, 240, [&](ViewMotion& v, int i) {
+            lm.StridePhase = std::fmod(i / 70.0f, 1.0f);
+            v.UpdateLocomotion(lm);
+            if (i > 120 && v.LocomotionDegrees().z < lo) lo = v.LocomotionDegrees().z, phaseAtLo = lm.StridePhase;
+            if (i > 120) hi = std::max(hi, v.LocomotionDegrees().z);
+        });
+        CHECK(Near(lo, -m.Tuning.StrideRollWalk, 0.02f) && Near(hi, m.Tuning.StrideRollWalk, 0.02f));
+        CHECK(Near(phaseAtLo, m.Tuning.StridePeak, 0.03f));
+        // The stride dropping out (a stop, a transition clip) and coming back at another phase: no pop.
+        float step = 0.0f, last = m.LocomotionDegrees().z;
+        run(m, 120, [&](ViewMotion& v, int i) {
+            lm.StridePhase = i < 40 ? -1.0f : std::fmod(0.6f + i / 70.0f, 1.0f);
+            v.UpdateLocomotion(lm);
+            step = std::max(step, std::fabs(v.LocomotionDegrees().z - last));
+            last = v.LocomotionDegrees().z;
+        });
+        CHECK(step < 0.06f);
+    }
+    {   // An action cut off at full turn (a fire, a switch): let go of over ActionRelease, no frame-to-frame jump.
+        ViewMotion m;
+        ViewMotionAction am;
+        am.Dt = dt;
+        am.Weight = 1.0f;
+        am.Move = glm::vec3(0.0f, -0.2f, 0.0f);
+        run(m, 90, [&](ViewMotion& v, int) { v.UpdateAction(am); });
+        const float held = m.ActionDegrees().x;
+        am.Weight = 0.0f;
+        float step = 0.0f, last = held;
+        run(m, 120, [&](ViewMotion& v, int) {
+            v.UpdateAction(am);
+            step = std::max(step, std::fabs(v.ActionDegrees().x - last));
+            last = v.ActionDegrees().x;
+        });
+        std::printf("[UnitTest]   view motion: an action cut off at %.2f deg: largest step %.3f deg a frame\n", held, step);
+        CHECK(std::fabs(held) > 1.0f && step < std::fabs(held) * 0.12f && std::fabs(last) < 0.02f);
+    }
+    {   // Landing from 8 m/s: the dip peaks near (8 - LandMinSpeed) * LandDipPerSpeed, then settles; from a step down
+        // (1.5 m/s) nothing.
+        for (const float fall : {8.0f, 1.5f, 30.0f}) {
+            ViewMotion m;
+            ViewMotionLocomotion lm;
+            lm.Dt = dt;
+            lm.Grounded = false;
+            lm.Velocity = glm::vec3(0.0f, -fall, 0.0f);
+            run(m, 10, [&](ViewMotion& v, int) { v.UpdateLocomotion(lm); });
+            lm.Grounded = true;
+            lm.Velocity = glm::vec3(0.0f);
+            float dip = 0.0f, nod = 0.0f, firstStep = -1.0f, peakAt = 0.0f, last = 0.0f, step = 0.0f;
+            run(m, 90, [&](ViewMotion& v, int i) {
+                v.UpdateLocomotion(lm);
+                if (firstStep < 0.0f) firstStep = std::fabs(v.LocomotionDegrees().x);
+                step = std::max(step, std::fabs(v.LocomotionDegrees().x - last));
+                last = v.LocomotionDegrees().x;
+                if (v.LandDip() > dip) dip = v.LandDip(), peakAt = (i + 1) * dt;
+                nod = std::min(nod, v.LocomotionDegrees().x);
+            });
+            // Starts from rest (not fastest on the first frame), down over about a tenth of a second.
+            if (dip > 0.0f) {
+                std::printf("[UnitTest]   view motion: landing at %.1f m/s, first frame %.2f deg, largest step %.2f deg, peak at %.0f ms\n",
+                            fall, firstStep, step, peakAt * 1000.0f);
+                CHECK(firstStep < step * 0.5f && peakAt > 0.07f && peakAt < 0.16f);
+            }
+            const ViewMotionTuning& t = m.Tuning;
+            const float want = std::min(std::max(0.0f, fall - t.LandMinSpeed) * t.LandDipPerSpeed, t.LandDipMax);
+            std::printf("[UnitTest]   view motion: landing at %.1f m/s, dip %.1f mm (want %.1f), nod %.2f deg\n", fall,
+                        dip * 1000.0f, want * 1000.0f, nod);
+            CHECK(Near(dip, want, 0.15f * want + 1e-4f));
+            CHECK(-nod <= t.LandNodMax * 1.05f);
+            CHECK(std::fabs(m.LandDip()) < 0.002f); // settled within 1.5 s
+            CHECK(m.Locomotion().Position.y <= 1e-6f || fall < t.LandMinSpeed);
+        }
+    }
+}
+
 void TestSwayAndBreath() {
     if (GunsAbsent()) return;
     for (const char* file : {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json", "weapons/revolver38.weapon.json",
@@ -792,6 +962,7 @@ void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: the .38 (cylinder, the shot on the press, the six-round dump with live rounds)", TestRevolver38);
     tests.emplace_back("Gun feel: the sights' zoom (old magnification and time, the mouse slowed by as much, the spring)", TestAimZoom);
     tests.emplace_back("Gun feel: sway and breathing (files, the breath curve, turn and settle, sights calmer, winded)", TestSwayAndBreath);
+    tests.emplace_back("View motion: an action's gun followed, strafe lean, start / stop nod, stride roll, landing dip", TestViewMotion);
     tests.emplace_back("Gun feel: casings (eject blocks, lifetime rules, the view test)", TestShellCasings);
     tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);
     tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);

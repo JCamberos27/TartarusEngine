@@ -213,6 +213,13 @@ public:
     float Zoom() const { return m_Zoom; } // 0 hip .. 1 the sights' full zoom (the spring)
     // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
     glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
+    // The playing action's own gun motion, as posed this frame (for the view to follow, ViewMotion): the gun's socket
+    // against the action clip's first frame, in the camera's frame (x right, y up, z back), and how much of the action
+    // shows (0: the idle, or a fire, which has its own recoil and shake).
+    const glm::quat& ActionGunTurn() const { return m_ActionGunTurn; }
+    const glm::vec3& ActionGunMove() const { return m_ActionGunMove; }
+    float ActionGunWeight() const { return m_ActionGunWeight; }
+    float ActionGunShare() const { return m_ActionGunShare; }
     bool HasRecoil() const { return m_HasRecoil; }
     // The gun's sway and breathing (feel.sway): its offset in the camera's frame this frame.
     bool HasSway() const { return m_HasSway; }
@@ -333,12 +340,21 @@ private:
     };
     HandsOnGun m_HandsShown, m_HandsFrom;
     HandsOnGun m_IdleHands; // the hands on the gun in the idle's first frame: the grip a keepGrip action holds
+    glm::quat m_ActionGunTurn{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 m_ActionGunMove{0.0f};
+    float m_ActionGunWeight = 0.0f;
+    float m_ActionGunShare = 1.0f;
+    glm::mat4 m_RestGun{1.0f};  // the gun at rest, in the idle's first frame (GunInView): what an action's moves are from
+    int m_RestGunFraming = -1;  // the OldFraming m_RestGun is for (-1: not yet)
+    static constexpr float kSwapViewShare = 0.5f; // how much of a draw's or holster's gun motion the view follows
     glm::vec2 m_HandSlip{0.0f};     // how far each hand (left, right) had drifted off the gun before LockHands (m)
     glm::vec2 m_HandResidual{0.0f}; // and how far off it each still is after (m): an out-of-reach target
     int m_UpperLNode = -1, m_LowerLNode = -1, m_UpperRNode = -1, m_LowerRNode = -1;
     std::vector<int> m_ArmsParents;
     std::vector<glm::mat4> m_ArmsGlobals;
     HandsOnGun HandsInSocket(const std::vector<LocalTRS>& pose) const;
+    // The gun's socket from the eye (the anchor bone's position), turned into the camera's frame as the hold turns it.
+    glm::mat4 GunInView(const std::vector<LocalTRS>& pose) const;
     void LockHands(const HandsOnGun& want);
     void MeasureHandGrip(); // m_HandGrip, from the arms as posed (the idle's first frame)
     std::vector<int> m_SpareNodes;

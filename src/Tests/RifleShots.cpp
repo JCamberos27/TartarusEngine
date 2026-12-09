@@ -4,6 +4,7 @@
 
 #include "Animation/AnimGraph.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
+#include "Game/ViewMotion.h"
 #include "Renderer/FxSpriteRenderer.h"
 #include "Core/Env.h"
 #include "Core/Profiler.h"
@@ -133,6 +134,7 @@ void LocomotionShots::BuildRifle() {
             if (b) b->ResetMeters();
             if (b) b->FirstPersonRelaxedIdle = Env::Int(Env::Var::FpRelaxedIdle, 1) != 0;
             if (m_Weapon) m_Weapon->SetStrideLock(Env::Int(Env::Var::FpStrideLock, 1) != 0);
+            if (MotionOn) *MotionOn = Env::Int(Env::Var::ViewMotion, 1) != 0;
             if (const std::string hold = Env::Str(Env::Var::FpShoulderHoldHip); b && !hold.empty())
                 b->FirstPersonShoulderHoldHip = std::stof(hold);
             if (const std::string up = Env::Str(Env::Var::FpHoldUp); m_Weapon && up.find(',') != std::string::npos) {
@@ -710,6 +712,38 @@ void LocomotionShots::BuildRifle() {
         else if (f >= 1440 && f < 1640) dir = fwd;
         Move(p, dir, walk, run, false, f >= 1180);
     }, {{300, "fp_loco_walk"}, {550, "fp_loco_jog"}, {1050, "fp_loco_run"}, {1400, "fp_loco_ads_walk"}, {1600, "fp_loco_ads_jog"}});
+    // The view's own motion on the moves "fp locomotion" leaves out (TARTARUS_VIEW_MOTION=0 to compare): a jog strafing
+    // right, then left, stops between; a jump standing; a jump jogging forward.
+    seg("fp moves", 960, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            p.JumpEnabled = true;
+            full();
+        }
+        glm::vec2 dir = none;
+        if (f >= 60 && f < 300) dir = right;
+        else if (f >= 360 && f < 600) dir = left;
+        else if (f >= 780 && f < 930) dir = fwd;
+        Move(p, dir);
+        if (f == 680 || f == 820) p.ScriptJump = true;
+        if (f == 959) p.JumpEnabled = false;
+    }, {{200, "fp_moves_strafe_right"}, {500, "fp_moves_strafe_left"}});
+    // Switching guns in first person (keys 1 / 2): to the next slot and back standing, then again walking.
+    seg("weapon switch", 720, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+        }
+        if (SelectWeapon && (f == 30 || f == 210 || f == 390 || f == 570)) SelectWeapon(f == 30 || f == 390 ? 1 : 0);
+        Move(p, f >= 360 && f < 690 ? fwd : none, true);
+    }, {{60, "fp_switch_away"}, {120, "fp_switch_draw"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -1015,7 +1049,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
         }
     char gh[96];
     std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f", gunInHand.x, gunInHand.y, gunInHand.z, gunInHandDeg, gunVsRig);
-    char aw[160];
+    char aw[320];
     {
         const FirstPersonWeapon::MovementLayer* mv = m_Weapon ? &m_Weapon->MoveLayer() : nullptr;
         std::snprintf(aw, sizeof(aw), ",%.3f,%.1f,%d,%.4f,%.3f,%.4f,%.4f,%.3f,%.3f,%.4f", m_Weapon ? m_Weapon->AdsWalkWeight() : 0.0f,
@@ -1026,6 +1060,11 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
         const size_t used = std::strlen(aw);
         std::snprintf(aw + used, sizeof(aw) - used, ",%.1f,%.1f", ch ? ch->TakenReachShift(0) * 1000.0f : 0.0f,
                       ch ? ch->TakenReachShift(1) * 1000.0f : 0.0f);
+        const glm::vec3 vl = Motion ? Motion->LocomotionDegrees() : glm::vec3(0.0f);
+        const glm::vec3 va = Motion ? Motion->ActionDegrees() : glm::vec3(0.0f);
+        const size_t used2 = std::strlen(aw);
+        std::snprintf(aw + used2, sizeof(aw) - used2, ",%.3f,%.3f,%.1f,%.3f,%.3f,%.3f,%.2f", vl.x, vl.z,
+                      Motion ? Motion->LandDip() * 1000.0f : 0.0f, va.x, va.y, va.z, m_Weapon ? m_Weapon->ActionGunWeight() : 0.0f);
     }
     char sh[220];
     std::snprintf(sh, sizeof(sh), ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", shBody[0].x, shBody[0].y, shBody[0].z,
