@@ -60,6 +60,8 @@
 #include "SelectionOutline.h"
 #include "ViewPipeline.h"
 #include "App/PlayFrame.h"
+#include "AudioEngine.h"
+#include "Game/Audio/GameAudio.h"
 #include "IblProbe.h"
 #include "ReflectionProbeArray.h"  // PR14: placed reflection probes
 #include "ReflectionProbeCapture.h" // probes that capture the room around them
@@ -277,6 +279,14 @@ private:
     struct CoreShutdownGuard {
         ~CoreShutdownGuard() { PhysicsWorld::Shutdown(); }
     } coreShutdownGuard;
+    // The audio device comes up after the PhysX core and goes down before it (and after every voice's owner below).
+    Step step15{[&] {
+        AudioEngine::Init();
+    }};
+    struct AudioShutdownGuard {
+        ~AudioShutdownGuard() { AudioEngine::Shutdown(); }
+    } audioShutdownGuard;
+    GameAudio gameAudio;
     Step step16{[&] {
         ShaderLibrary::Init(EnginePaths::Resolve("assets/shaders"));
         GpuScene::InitSlotStateSupport(); // before any model program compiles: may add _NO_SLOT_STATE
@@ -1204,6 +1214,17 @@ bool AppSession::Frame() {
     if (!play.Playing) playFrame.EndPlay(world); // the weapon's runtime rig leaves with Play
 
     playFrame.Advance(playIn);
+    {
+        PROFILE_SCOPE("Audio Update");
+        GameAudio::FrameIn audioIn;
+        audioIn.World = &world;
+        audioIn.Listener = gameCam;
+        audioIn.Playing = play.Playing;
+        audioIn.Dt = dt;
+        audioIn.ScenePath = editor.CurrentScenePath();
+        gameAudio.Update(audioIn);
+        AudioEngine::Update();
+    }
 
     if (!editorUIVisible) {
         // Maximized play: editor.Draw() (and the real DockSpace() call inside it) doesn't

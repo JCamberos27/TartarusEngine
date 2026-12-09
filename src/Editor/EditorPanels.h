@@ -22,6 +22,7 @@ inline constexpr const char* Lighting     = ICON_FA_LIGHTBULB "  Lighting###Ligh
 inline constexpr const char* Settings     = ICON_FA_GEAR "  Settings###Settings";
 inline constexpr const char* PhysicsDebug = ICON_FA_CUBES "  Physics Debug###PhysicsDebug";
 inline constexpr const char* AssetLibrary = ICON_FA_BOX_ARCHIVE "  Asset Library###AssetLibrary";
+inline constexpr const char* SoundTest    = ICON_FA_HEADPHONES "  Sound Test###SoundTest";
 
 // Layouts saved before the panels had stable ids (imgui.ini) name the windows by
 // their old titles. Renames those [Window][...] sections so the docked positions carry over.

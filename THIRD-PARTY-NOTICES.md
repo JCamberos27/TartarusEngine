@@ -15,6 +15,7 @@ These are checked into the repo directly, so their license terms travel with the
 
 | Component | Version | License | Upstream |
 |---|---|---|---|
+| miniaudio | 0.11.25 | Public domain (Unlicense) **or** MIT-0, at your option — see the license statements at the end of `extern/miniaudio.h` | https://github.com/mackron/miniaudio |
 | stb_image | 2.30 | Public domain (Unlicense) **or** MIT, at your option | https://github.com/nothings/stb |
 | stb_dxt | 1.12 | Public domain (Unlicense) **or** MIT, at your option | https://github.com/nothings/stb |
 | stb_image_write | 1.16 | Public domain (Unlicense) **or** MIT, at your option | https://github.com/nothings/stb |
@@ -91,6 +92,7 @@ Only their `.meta` sidecars, materials and other project data are tracked. The p
 include the Quantum Characters modular pack (the complete Quantum - Modular Casual Bundle from Fab, male and
 female, with its hair, facial hair and headwear), the MC Core Motion animation pack, the AKS-74U and
 Remington 870 models, Kinemation's FPS Animation Pack and Tactical Shooter Pack, KriptoFX Volumetric Blood
-Fluids, Knife Real Blood and PRO Effects, Sonniss GDC bundle recordings, the OpenAIR impulse responses
-(CC BY 4.0, University of York, openairlib.net), the EchoThief impulse responses (Dr. Chris Warren, SDSU)
-and Poly Haven HDRIs (CC0).
+Fluids, Knife Real Blood and PRO Effects, Sonniss GDC bundle recordings, Triune Digital's Real Gun SFX
+(Lord of War) and Hollywood Guns SFX, Ocular Sounds' Stride and The Provence, the OpenAIR impulse responses
+(CC BY 4.0, University of York, openairlib.net: Forest in Wheldrake Wood, Koli National Park, York stairway),
+the EchoThief impulse responses (Dr. Chris Warren, SDSU, echothief.com) and Poly Haven HDRIs (CC0).

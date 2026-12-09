@@ -1,0 +1,75 @@
+{
+  "presets": {
+    "forest": {
+      "ir": "assets/Sound/OpenAIR/Forest-in-WheldrakeWood/S1R2_MS.wav#ms",
+      "wetDb": -14
+    },
+    "field": {
+      "ir": "assets/Sound/OpenAIR/koli-national-park-summer/koli_summer_site1_4way_mono.wav",
+      "wetDb": -16
+    },
+    "room": {
+      "ir": "assets/Sound/EchoThief/Miscellaneous/FourPointsRoom270.wav",
+      "wetDb": -11
+    },
+    "room_large": {
+      "ir": "assets/Sound/EchoThief/Miscellaneous/HartwellTavern.wav",
+      "wetDb": -11
+    },
+    "hallway": {
+      "ir": "assets/Sound/EchoThief/Brutalism/GraffitiHallway.wav",
+      "wetDb": -13
+    },
+    "stairs": {
+      "ir": "assets/Sound/OpenAIR/stairway-university-york/stairwell_ortf.wav",
+      "wetDb": -12
+    },
+    "stairs_concrete": {
+      "ir": "assets/Sound/EchoThief/Stairwells/CCRMAStairwell.wav",
+      "wetDb": -12
+    }
+  },
+  "scenes": {
+    "Forest": {
+      "outdoor": "forest"
+    },
+    "TestRange": {
+      "outdoor": "field"
+    }
+  },
+  "defaultOutdoor": "field",
+  "rooms": [
+    {
+      "match": "storeroom",
+      "preset": "room"
+    },
+    {
+      "match": "stair",
+      "preset": "stairs"
+    },
+    {
+      "match": "hall",
+      "preset": "hallway"
+    },
+    {
+      "match": "landing",
+      "preset": "hallway"
+    },
+    {
+      "match": "kitchen",
+      "preset": "room_large"
+    },
+    {
+      "match": "dining",
+      "preset": "room_large"
+    },
+    {
+      "match": "living",
+      "preset": "room_large"
+    },
+    {
+      "match": "",
+      "preset": "room"
+    }
+  ]
+}
