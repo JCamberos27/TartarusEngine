@@ -1,0 +1,29 @@
+{
+  "busGainDb": {
+    "weapons": 0,
+    "footsteps": 0,
+    "ambience": 0
+  },
+  "masterDb": 0,
+  "reverbReturnDb": 0,
+  "duck": {
+    "enabled": true,
+    "target": "ambience",
+    "source": "weapons",
+    "depthDb": 8,
+    "thresholdDb": -36,
+    "rangeDb": 18,
+    "attackMs": 8,
+    "releaseMs": 700
+  },
+  "limiter": {
+    "enabled": true,
+    "ceilingDb": -1.0,
+    "lookaheadMs": 1.5,
+    "releaseMs": 80
+  },
+  "maxVoices": 48,
+  "variants": {
+    "test.shot": "A"
+  }
+}

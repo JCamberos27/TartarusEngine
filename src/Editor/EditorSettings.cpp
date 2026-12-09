@@ -116,6 +116,7 @@ void ForEachPlainField(EditorSettings& s, Visit&& field) {
     field("entityIconsThroughWalls", s.EntityIconsThroughWalls);
     field("physicsDebugInput", s.PhysicsDebugInput);
     field("showPhysicsPanel", s.ShowPhysicsPanel);
+    field("showSoundTestPanel", s.ShowSoundTestPanel);
     field("showAssetLibrary", s.ShowAssetLibrary);
     field("assetLibraryPath", s.AssetLibraryPath);
     field("physicsHudOverlay", s.PhysicsHudOverlay);

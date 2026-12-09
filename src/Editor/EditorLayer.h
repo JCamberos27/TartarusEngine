@@ -1126,6 +1126,7 @@ private:
     // Physics debug panel + Play HUD overlay (#185). Host-side (EditorLayer is in the exe), so
     // both call PhysicsWorld:: directly. Visibility persists in EditorSettings.
     void DrawPhysicsDebugWindow(World& world);
+    void DrawSoundTestWindow(World& world); // EditorLayer_SoundTest.cpp
     void DrawPhysicsHud(bool maximized = false);
 public:
     // Called from main.cpp during MAXIMIZED play (editor.Draw() is skipped then): the physics

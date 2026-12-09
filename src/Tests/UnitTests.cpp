@@ -109,6 +109,7 @@ int RunUnitTests(const char* filter) {
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
     RegisterAnimBakeTests(tests); // UnitTests_AnimBake.cpp
     RegisterLocomotionTests(tests); // UnitTests_Locomotion.cpp
+    RegisterAudioTests(tests); // UnitTests_Audio.cpp
     RegisterCoreTests(tests); // UnitTests_Core.cpp
     RegisterWeaponsTests(tests); // UnitTests_Weapons.cpp
     RegisterRifleTests(tests); // UnitTests_Rifle.cpp

@@ -482,7 +482,7 @@ void RegisterMenusTests() {
             {"Asset Library", EditorPanels::AssetLibrary},
             {"Lighting", EditorPanels::Lighting}, {"Console", EditorPanels::Console},
             {"Statistics", EditorPanels::Statistics}, {"History", EditorPanels::History},
-            {"Physics Debug", EditorPanels::PhysicsDebug},
+            {"Physics Debug", EditorPanels::PhysicsDebug}, {"Sound Test", EditorPanels::SoundTest},
         };
         Steps s = {FreshScene(), Wait(2)};
         for (const Opt& o : kOpt) {
@@ -499,6 +499,7 @@ void RegisterMenusTests() {
             // Pass or fail: the panels this test can leave on go back to their defaults.
             EditorSettings::Get().SceneShowStats = false;
             EditorSettings::Get().ShowPhysicsPanel = false;
+            EditorSettings::Get().ShowSoundTestPanel = false;
             EditorSettings::Get().ShowAssetLibrary = false;
             EditorSettings::Save();
         });

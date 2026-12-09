@@ -100,6 +100,10 @@
     X(ImpostorDistance, "TARTARUS_IMPOSTOR_DISTANCE", Float, "metres where the impostors start (overrides the sets')")  \
     X(NoSubstrate, "TARTARUS_NO_SUBSTRATE", Flag, "disable decal substrate")                                          \
     X(NoUiThrottle, "TARTARUS_NO_UI_THROTTLE", Flag, "disable the asset browser UI throttle")                         \
+    /* Audio           */                                                                                             \
+    X(AudioOff, "TARTARUS_AUDIO_OFF", Flag, "no audio device: the game runs silent (CI, headless runs)")              \
+    X(Mute, "TARTARUS_MUTE", Flag, "start with the output muted (everything mixes as ever, silently)")                \
+    X(AudioCapture, "TARTARUS_AUDIO_CAPTURE", Str, "record the master output to this WAV file for the whole session") \
     /* Paths           */                                                                                               \
     X(AssetRoot, "TARTARUS_ASSET_ROOT", Str, "engine asset folder override")                                          \
     X(AnimSource, "TARTARUS_ANIM_SOURCE", Str, "--bake-anims: the folder the config's source packs sit in")             \
