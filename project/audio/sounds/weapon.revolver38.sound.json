@@ -291,7 +291,7 @@
     },
     "weapon.revolver38.crane_open": {
       "bus": "weapons",
-      "notes": "The cylinder swung out: R08 open cylinder and empty reload, its stop on the cue.",
+      "notes": "The cylinder swung out: R08 open cylinder, its stop on the cue.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -303,21 +303,13 @@
       "layers": [
         {
           "fadeOutMs": 40,
-          "gainDb": 5.6,
+          "gainDb": 6.5,
           "takes": [
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_OpenCylinder.WAV",
               "start": 0.0,
               "end": 0.635,
-              "sync": 0.192,
-              "gainDb": 0.9
-            },
-            {
-              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
-              "start": 0.2,
-              "end": 0.8,
-              "sync": 0.304,
-              "gainDb": -0.9
+              "sync": 0.192
             }
           ],
           "noRepeat": 1
@@ -326,7 +318,7 @@
     },
     "weapon.revolver38.eject": {
       "bus": "weapons",
-      "notes": "The ejector rod pushed, the empties dumped: R08 ejects (3 takes).",
+      "notes": "The ejector rod pushed, the empties dumped: R08 ejects (3 takes), the brass cut 0.9 s after the push, before the first round goes in.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -337,26 +329,26 @@
       "maxInstances": 4,
       "layers": [
         {
-          "fadeOutMs": 120,
+          "fadeOutMs": 150,
           "gainDb": 13.1,
           "takes": [
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_01.WAV",
               "start": 0.0,
-              "end": 2.304,
+              "end": 1.18,
               "sync": 0.278,
               "gainDb": -1.7
             },
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_03.WAV",
               "start": 0.0,
-              "end": 2.695,
+              "end": 1.05,
               "sync": 0.15
             },
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_05.WAV",
               "start": 0.0,
-              "end": 2.687,
+              "end": 1.06,
               "sync": 0.162
             }
           ],
@@ -378,21 +370,13 @@
       "layers": [
         {
           "fadeOutMs": 40,
-          "gainDb": 5.9,
+          "gainDb": 9.5,
           "takes": [
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Insert.WAV",
               "start": 0.0,
               "end": 0.344,
-              "sync": 0.216,
-              "gainDb": 3.6
-            },
-            {
-              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
-              "start": 2.45,
-              "end": 3.0,
-              "sync": 0.25,
-              "gainDb": -3.6
+              "sync": 0.216
             }
           ],
           "noRepeat": 1
@@ -401,7 +385,7 @@
     },
     "weapon.revolver38.crane_close": {
       "bus": "weapons",
-      "notes": "The cylinder swung shut: R08 close cylinder and empty reload.",
+      "notes": "The cylinder swung shut: R08 close cylinder.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -413,19 +397,13 @@
       "layers": [
         {
           "fadeOutMs": 40,
-          "gainDb": -0.1,
+          "gainDb": -0.2,
           "takes": [
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_CloseCylinder.WAV",
               "start": 0.0,
               "end": 0.667,
               "sync": 0.24
-            },
-            {
-              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
-              "start": 3.4,
-              "end": 4.2,
-              "sync": 0.242
             }
           ],
           "noRepeat": 1
