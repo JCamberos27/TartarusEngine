@@ -1321,6 +1321,11 @@ bool WeaponFireClipShown(const WeaponDefinition& def, bool hasRecoil, bool aimin
     return !hasRecoil || (def.FirstPerson.HipFireClip && !aiming);
 }
 
+float SemiClimbHold(const WeaponDefinition& def) {
+    const float cycle = def.Fire.CycleSeconds();
+    return cycle > 0.0f ? std::min(cycle, kSemiClimbHoldSeconds) : kSemiClimbHoldSeconds;
+}
+
 glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2) {
     if (!(halfAngleDegrees > 0.0f)) return dir;
     const float cosMax = std::cos(glm::radians(halfAngleDegrees));
@@ -1464,7 +1469,7 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     if (m_Controller.ShotsThisStep() > 0) m_FireArms = WeaponFireClipShown(m_Def, m_HasRecoil, m_WantAim);
     m_Kick *= std::exp(-12.0f * dt);
     // The recoil: each round plays a kick (the gun model, about the gun) and climbs the view; held auto loops, and the
-    // trigger's release (a semi round's own cycle time) lets it settle. The player's pull-down counts against the climb.
+    // trigger's release (a semi round: once its climb has peaked, SemiClimbHold) lets it settle. The player's pull-down counts against the climb.
     if (m_HasRecoil) {
         const bool aiming = m_WantAim;
         const bool automatic = m_Controller.Mode() == WeaponFireMode::Auto;
@@ -1472,7 +1477,7 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
         for (int i = 0; i < m_Controller.ShotsThisStep() && !m_FireArms; ++i) {
             m_Recoil.Play(m_RecoilData, aiming, m_Def.Fire.Rpm, automatic ? RecoilFireMode::Auto : RecoilFireMode::Semi, m_Rng,
                           -1.0, dt);
-            m_SemiRelease = automatic ? -1.0f : m_Def.Fire.CycleSeconds();
+            m_SemiRelease = automatic ? -1.0f : SemiClimbHold(m_Def);
         }
         if (m_SemiRelease >= 0.0f) {
             m_SemiRelease -= dt;
