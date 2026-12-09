@@ -131,6 +131,9 @@ void TestInputMap() {
         CHECK(count("Interact") == 1);
         CHECK(saved[0].Positive == 71);      // the file's own binding survives the merge
         CHECK(count("Flashlight") == 1); // the default the file predates comes back
+        // Inspect is on I (it was T): the project's file has no entry for it, so the default is what plays.
+        for (const InputMap::Action& s : saved)
+            if (s.Name == "Inspect") CHECK(s.Positive == 73); // GLFW_KEY_I
     }
 
     // Disabled (no game input): everything reads zero, including unknown names (no crash).

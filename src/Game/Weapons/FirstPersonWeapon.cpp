@@ -263,6 +263,8 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     for (const WeaponAction& a : m_Def.Actions) {
         ActionClips& c = m_Actions[a.Id];
         c.KeepGrip = a.KeepGrip;
+        for (const WeaponEvent& e : a.Events)
+            c.Racks |= e.Name == "chamber" || e.Name == "bolt_release" || e.Name == "round_in";
         if (!a.FirstPerson.Arms.empty() && FileOnDisk(a.FirstPerson.Arms) && !BindClip(a.FirstPerson.Arms, *m_Arms, c.Arms, err))
             return fail(err);
         if (!a.FirstPerson.Weapon.empty() && FileOnDisk(a.FirstPerson.Weapon) &&
@@ -304,6 +306,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         m_WalkMean = std::move(sum);
     }
     m_Weapon->BindLocalPose(m_WeaponBind);
+    FindLockedNodes();
     // The references the rig hangs by: the anchor in the idle's first frame, the sight in the aim's first frame.
     {
         std::vector<LocalTRS> pose = m_ArmsBind;
@@ -534,6 +537,47 @@ namespace {
 const std::string kNoAction;
 }
 
+
+void FirstPersonWeapon::FindLockedNodes() {
+    m_Locked.clear();
+    const auto it = m_Actions.find("fire");
+    if (it == m_Actions.end() || !it->second.LastShot.Valid()) return;
+    std::vector<LocalTRS> open = m_WeaponBind, home = m_WeaponBind;
+    it->second.LastShot.Apply(it->second.LastShot.Clip()->Length(), open);
+    if (it->second.Weapon.Valid()) it->second.Weapon.Apply(it->second.Weapon.Clip()->Length(), home);
+    for (size_t i = 0; i < open.size() && i < home.size(); ++i) {
+        LockedNode k;
+        k.Node = (int)i;
+        k.Rest = home[i];
+        k.Open = open[i];
+        const glm::vec3 d = open[i].T - home[i].T;
+        k.Travel = glm::length(d);
+        if (k.Travel > 1e-6f) k.Dir = d / k.Travel;
+        k.Turn = 2.0f * std::acos(std::clamp(std::fabs(glm::dot(open[i].R, home[i].R)), 0.0f, 1.0f));
+        // Moved more than a millimetre or a degree: a part the lock holds (the slide, the slide stop, the hammer).
+        if (k.Travel < 0.001f) k.Travel = 0.0f;
+        if (k.Turn < glm::radians(1.0f)) k.Turn = 0.0f;
+        if (k.Travel > 0.0f || k.Turn > 0.0f) m_Locked.push_back(k);
+    }
+    // The one that travels furthest first (the slide: the SlideOpen meter).
+    std::sort(m_Locked.begin(), m_Locked.end(), [](const LockedNode& a, const LockedNode& b) { return a.Travel > b.Travel; });
+}
+
+void FirstPersonWeapon::HoldOpen() {
+    for (const LockedNode& k : m_Locked) {
+        if (k.Node < 0 || (size_t)k.Node >= m_WeaponPose.size()) continue;
+        LocalTRS& p = m_WeaponPose[(size_t)k.Node];
+        if (k.Travel > 0.0f) {
+            const float t = glm::dot(p.T - k.Rest.T, k.Dir);
+            if (t < k.Travel) p.T += k.Dir * (k.Travel - t);
+        }
+        if (k.Turn > 0.0f) {
+            const float a = 2.0f * std::acos(std::clamp(std::fabs(glm::dot(p.R, k.Rest.R)), 0.0f, 1.0f));
+            if (a < k.Turn) p.R = k.Open.R;
+        }
+    }
+}
+
 void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aimWeight, float dt) {
     m_ArmsPose = m_ArmsBind;
     m_WeaponPose = m_WeaponBind;
@@ -595,8 +639,17 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
         m_IdleClip.Apply(m_IdleTime, m_ArmsPose);
     }
     if (ac) {
-        const WeaponClipBinding& weapon = open && ac->LastShot.Valid() ? ac->LastShot : ac->Weapon;
+        const bool ownLast = open && ac->LastShot.Valid();
+        const WeaponClipBinding& weapon = ownLast ? ac->LastShot : ac->Weapon;
         if (weapon.Valid()) weapon.Apply(clipTime, m_WeaponPose);
+        // Empty: an inspect, a mag check, a melee, a holster or a draw leaves the slide locked back (their clips were
+        // keyed on a loaded gun: the slide snapped home). Only an action that works the action releases it.
+        if (open && !ownLast && !ac->Racks) HoldOpen();
+    }
+    m_SlideOpen = -1.0f;
+    if (!m_Locked.empty() && m_Locked[0].Travel > 0.0f) {
+        const LockedNode& k = m_Locked[0];
+        m_SlideOpen = glm::dot(m_WeaponPose[(size_t)k.Node].T - k.Rest.T, k.Dir) / k.Travel;
     }
     HandsOnGun hands = HandsInSocket(m_ArmsPose);
     // An action that holds the grip whatever its clip's hand does: the right hand back on it.
@@ -1225,7 +1278,7 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
             const glm::mat4 toView = glm::inverse(f.CameraWorld);
             seen = f.CameraWorld * glm::scale(glm::mat4(1.0f), glm::vec3(m_ViewModelScale, m_ViewModelScale, 1.0f)) * toView * drawn;
         }
-        for (int i = 0; i < rounds; ++i) m_MuzzleFx.Fire(seen);
+        for (int i = 0; i < rounds; ++i) m_MuzzleFx.Fire(drawn, &seen);
         m_MuzzleFx.PlaceLight();
     }
 }

@@ -783,6 +783,22 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, f >= 1040 && f < 1110 ? fwd : none, false, f >= 1040 && f < 1110, false, f >= 800 && f < 900);
     }, {{100, "fire_abuse_empty_held"}, {280, "fire_abuse_reload_held"}, {575, "fire_abuse_switch_firing"}});
+    // Empty, the slide locked back (a gun with a last-shot clip): an inspect, a melee, a holster and a draw keep it back
+    // (TARTARUS_SHOTS_FROM="empty inspect").
+    seg("empty inspect", 800, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({0, false});
+        }
+        if (WeaponInput* w = gun()) {
+            w->InspectPressed = f == 30;
+            w->MeleePressed = f == 460;
+            w->HolsterPressed = f == 560 || f == 660;
+        }
+        Move(p, none, false, false, false, false);
+    }, {{20, "empty_inspect_before"}, {90, "empty_inspect_a"}, {160, "empty_inspect_b"}, {240, "empty_inspect_c"},
+        {320, "empty_inspect_d"}, {480, "empty_inspect_melee"}, {760, "empty_inspect_drawn"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -1086,8 +1102,9 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
             gunInHandDeg = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(glm::dot(q, s_First)), 0.0f, 1.0f)));
             if (m_Weapon) gunVsRig = glm::length(glm::vec3(g->GunWorld()[3]) - glm::vec3(m_Weapon->WeaponWorldNow()[3])) * 1000.0f;
         }
-    char gh[96];
-    std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f", gunInHand.x, gunInHand.y, gunInHand.z, gunInHandDeg, gunVsRig);
+    char gh[128];
+    std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f,%.3f", gunInHand.x, gunInHand.y, gunInHand.z, gunInHandDeg, gunVsRig,
+                  m_Weapon ? m_Weapon->SlideOpen() : -1.0f);
     char aw[320];
     {
         const FirstPersonWeapon::MovementLayer* mv = m_Weapon ? &m_Weapon->MoveLayer() : nullptr;

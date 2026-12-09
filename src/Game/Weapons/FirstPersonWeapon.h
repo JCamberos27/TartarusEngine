@@ -219,6 +219,8 @@ public:
     const glm::quat& ActionGunTurn() const { return m_ActionGunTurn; }
     const glm::vec3& ActionGunMove() const { return m_ActionGunMove; }
     float ActionGunWeight() const { return m_ActionGunWeight; }
+    // How far open the empty gun's lock shows this frame: 1 held back, 0 home; -1 a gun without one (tests).
+    float SlideOpen() const { return m_SlideOpen; }
     float ActionGunShare() const { return m_ActionGunShare; }
     bool HasRecoil() const { return m_HasRecoil; }
     // The gun's sway and breathing (feel.sway): its offset in the camera's frame this frame.
@@ -290,7 +292,22 @@ private:
         // Its right hand never leaves the grip (measured at spawn over the whole clip): the blends keep it there.
         bool HoldsGrip = true;
         bool KeepGrip = false; // the action's keepGrip (WeaponAction): the right hand held on the idle's grip
+        bool Racks = false;    // it works the action (a chamber, bolt_release or round_in event): the empty gun's lock ends
     };
+    // The empty gun's lock (a pistol's slide held back): the weapon nodes the last-shot clip's end leaves away from the
+    // fire's end (the slide home), each with how far back (along Dir) and how far turned it sits. An action that doesn't
+    // work the action keeps them there; its clip can take them further (a slide pulled past the stop), never closer.
+    struct LockedNode {
+        int Node = -1;
+        LocalTRS Rest, Open;
+        glm::vec3 Dir{0.0f}; // unit, rest -> open
+        float Travel = 0.0f; // m along Dir
+        float Turn = 0.0f;   // rad, rest -> open
+    };
+    std::vector<LockedNode> m_Locked;
+    float m_SlideOpen = -1.0f;
+    void FindLockedNodes();
+    void HoldOpen();
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
     void PoseMovement(); // m_MovePose from m_Move (after its Step)
