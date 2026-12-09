@@ -327,6 +327,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     }
 
     m_Entity = world.CreateModelEntity(m_Gun, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Quantum's gun (runtime)");
+    world.Registry.emplace_or_replace<PlayerBodyTag>(m_Entity);
     if (auto* rc = world.Registry.try_get<RenderableComponent>(m_Entity); rc && rc->ModelRef)
         assets.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
     m_SceneLoads = world.SceneLoads;

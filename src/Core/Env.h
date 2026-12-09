@@ -18,6 +18,7 @@
     X(UnlockedFps, "TARTARUS_UNLOCKED_FPS", Flag, "VSync off and no FPS cap, whatever the prefs say (test runs)")     \
     X(PerfWarmup, "TARTARUS_PERF_WARMUP", Int, "--perf-bench warm-up frames before each phase")                       \
     X(PerfPlays, "TARTARUS_PERF_PLAYS", Int, "--perf-bench: Plays per scene (Stop + Play again, each measured)")      \
+    X(PerfTorch, "TARTARUS_PERF_TORCH", Flag, "--perf-bench: the player's flashlight on in the Play phases")          \
     X(PerfPaced, "TARTARUS_PERF_PACED", Str, "--perf-bench: paced frames, 'vsync' or an FPS cap (with TARTARUS_SHOW=1)") \
     X(PerfCsv, "TARTARUS_PERF_CSV", Str, "--perf-bench: append each phase's hitch report to this CSV file")           \
     X(PerfMachine, "TARTARUS_PERF_MACHINE", Str, "--perf-bench: the machine label printed with every phase")          \

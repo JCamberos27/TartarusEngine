@@ -196,6 +196,7 @@ private:
         std::uint32_t id;
         std::uint32_t slot;        // VisibleRenderable::Slot (the GPU scene)
         bool bounded, twoSided;
+        bool player;               // the player's own body and gun (PlayerBodyTag): no shadow in the player's flashlight
         bool animated;             // skinned, its pose changed within the last kMovingFrames
         bool moving;               // moved within the last kMovingFrames (a rolling ball, a door)
         bool settling;             // stopped moving / animating within the last kSettleFrames (see DynamicFor)
@@ -213,9 +214,10 @@ private:
     void RenderPoints(const ShadowFrameInputs& in);
     bool DynamicFor(const LocalCaster& c, int turnSlot, std::uint64_t frame) const;
     // The collect + signature step RenderSpots and RenderPoints share: fills m_Visible / m_VisibleDynamic with the local
-    // casters inside `frustum` (a spot) or `range` (a point; the other is null), and folds each static one's hash into `sig`. Returns whether any visible caster is dynamic.
+    // casters inside `frustum` (a spot) or `range` (a point; the other is null), the player's own left out when
+    // `skipPlayer`, and folds each static one's hash into `sig`. Returns whether any visible caster is dynamic.
     // `busy`: some visible caster is moving or settling (the light can't turn quiet).
-    bool CollectLocalCasters(const Frustum* frustum, const AABB* range, int turnSlot, std::uint64_t frame,
+    bool CollectLocalCasters(const Frustum* frustum, const AABB* range, bool skipPlayer, int turnSlot, std::uint64_t frame,
                              std::uint64_t& sig, bool& busy);
     // A quiet light's verify check: it redrew something (`drawn`) though G4-c would have kept it.
     // Verify mode also names what changed: the static casters of this look against the light's last look.

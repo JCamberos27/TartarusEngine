@@ -431,6 +431,7 @@ void SmokeHarness::PerfFrame() {
             m_PerfReplay = false;
             ++m_PerfPlay;
             m_Ctx.togglePlay();
+            if (m_Ctx.setTorch && Env::Flag(Env::Var::PerfTorch)) m_Ctx.setTorch(true);
             m_Ctx.setMaximized(true);
         }
         const int phaseFrame = (m_FramesRendered - 1) % PerfBench::kPhaseFrames + 1;
@@ -444,8 +445,10 @@ void SmokeHarness::PerfFrame() {
             std::cout << "[PerfBench] view (" << phase << ") " << std::filesystem::path(m_ScenePaths[m_SceneIndex]).filename().string()
                       << ": " << (m_ViewNotLit.empty() ? "Shaded, lit" : "NOT LIT: " + m_ViewNotLit) << std::endl;
             if (m_FramesRendered < m_FrameBudget) {
-                if (!playing) m_Ctx.togglePlay();
-                else if (!playMaximized) m_Ctx.setMaximized(true);
+                if (!playing) {
+                    m_Ctx.togglePlay();
+                    if (m_Ctx.setTorch && Env::Flag(Env::Var::PerfTorch)) m_Ctx.setTorch(true);
+                } else if (!playMaximized) m_Ctx.setMaximized(true);
                 else if (m_PerfPlay < m_PerfPlays) { m_Ctx.togglePlay(); m_PerfReplay = true; } // Stop; Play again next frame
             }
         }
