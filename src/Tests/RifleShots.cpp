@@ -746,6 +746,43 @@ void LocomotionShots::BuildRifle() {
         if (SelectWeapon && (f == 30 || f == 210 || f == 390 || f == 570)) SelectWeapon(f == 30 || f == 390 ? 1 : 0);
         Move(p, f >= 360 && f < 690 ? fwd : none, true);
     }, {{60, "fp_switch_away"}, {120, "fp_switch_draw"}});
+    // The trigger abused, first person (TARTARUS_SHOTS_FROM="fire abuse"): what the gun and the view do when no round
+    // comes out, and when firing meets a reload, a switch, the sights, an inspect, a sprint and a holster.
+    //   30-150 auto held through the last 5 rounds and on, empty | 180, 200 semi taps on empty | 230 reload, the
+    //   trigger held 260-300 (let go before it ends) | 420 full, auto held 420-470, reload pressed at 440 mid-burst |
+    //   540 auto held, switch at 550, held to 600 | 700 back | 800 sights held, reload at 810 | 970 inspect, fire at
+    //   1000 | 1040 sprint, fire held 1050-1100 | 1170 holster, fire at 1190 | 1260 draw.
+    seg("fire abuse", 1320, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            mode(WeaponFireMode::Auto);
+            if (m_Weapon) m_Weapon->Controller().SetAmmo({4, true});
+        }
+        if (f == 175) mode(WeaponFireMode::Semi);
+        if (f == 410) {
+            full();
+            mode(WeaponFireMode::Auto);
+        }
+        if (SelectWeapon && f == 550) SelectWeapon(1);
+        if (SelectWeapon && f == 700) SelectWeapon(0);
+        if (WeaponInput* w = gun()) {
+            const bool held = (f >= 30 && f < 150) || (f >= 260 && f < 300) || (f >= 420 && f < 470) || (f >= 540 && f < 600) ||
+                              (f >= 1050 && f < 1100);
+            w->FireHeld = held;
+            w->FirePressed = f == 30 || f == 180 || f == 200 || f == 260 || f == 420 || f == 540 || f == 1000 || f == 1050 ||
+                             f == 1190;
+            if (f == 1000 || f == 1190) w->FireHeld = true;
+            w->ReloadPressed = f == 230 || f == 440 || f == 810;
+            w->InspectPressed = f == 970;
+            w->HolsterPressed = f == 1170 || f == 1260;
+            w->AimHeld = f >= 800 && f < 900;
+        }
+        Move(p, f >= 1040 && f < 1110 ? fwd : none, false, f >= 1040 && f < 1110, false, f >= 800 && f < 900);
+    }, {{100, "fire_abuse_empty_held"}, {280, "fire_abuse_reload_held"}, {575, "fire_abuse_switch_firing"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);

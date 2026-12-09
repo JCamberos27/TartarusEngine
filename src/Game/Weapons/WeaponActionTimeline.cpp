@@ -71,7 +71,11 @@ std::string WeaponController::ReloadAction() const {
         return "reload_start";
     }
     if (m_Ammo.Magazine >= m_Def->Fire.Magazine && (m_Ammo.Chambered || !m_Def->Fire.Chamber)) return {};
-    return m_Ammo.Magazine > 0 || m_Ammo.Chambered ? "tac_reload" : "empty_reload";
+    // An empty chamber always gets the empty reload, whose chamber event racks a round in: with a full magazine behind
+    // it too (a reload cut off by a switch after the refill but before the rack), which a tac reload would leave dead.
+    const bool empty = m_Def->Fire.Chamber ? !m_Ammo.Chambered : m_Ammo.Magazine == 0;
+    if (empty && m_Def->FindAction("empty_reload")) return "empty_reload";
+    return "tac_reload";
 }
 
 bool WeaponController::TryStart(const std::string& id) {
@@ -120,6 +124,10 @@ void WeaponController::Dispatch(const WeaponEvent& e) {
         ++m_Shots;
     } else if (e.Name == "ammo_refill") {
         m_Ammo.Magazine = f.Magazine;
+    } else if (e.Name == "mag_out" && f.Cylinder) {
+        // The crane out: the cylinder dumps every chamber, the live rounds with the hulls (they fly out as rounds).
+        // Kept, a reload cut off before its refill left them firable while the next reload dumped them again.
+        m_Ammo.Magazine = 0;
     } else if (e.Name == "chamber") {
         if (f.Chamber && !m_Ammo.Chambered && m_Ammo.Magazine > 0) {
             --m_Ammo.Magazine;
@@ -240,6 +248,10 @@ void WeaponController::Update(float dt, const WeaponInput& in) {
     m_Cooldown -= dt;
     bool wantFire = m_Mode == WeaponFireMode::Auto ? in.FireHeld : in.FirePressed;
     if (fireAfterReload) wantFire = true;
+    // The trigger cuts a look at the gun (an inspect, a mag check: first person only, nothing to finish) or a fidget.
+    if (wantFire && !m_Holstered && m_Timeline.Playing() &&
+        (m_Timeline.Action()->FirstPersonOnly || m_Timeline.Action()->Fidget))
+        m_Timeline.Stop();
     const bool idleOrFiring = !m_Holstered && (!m_Timeline.Playing() || m_Timeline.Is("fire"));
     // A pump gun with nothing in the chamber: the trigger works the pump instead.
     if (wantFire && m_Def->Fire.Cycle == WeaponCycle::Pump && !m_Ammo.Chambered && m_Ammo.Magazine > 0 &&

@@ -394,6 +394,8 @@ private:
     bool m_EjectWarned = false;
     std::mt19937 m_EjectRng{0xca5e};
     float m_SemiRelease = -1.0f;
+    float m_SinceShot = 1e9f; // s since a round last came out (held auto recoil stops when they stop)
+    bool m_PutAway = false;   // holstered last step (its recoil and shake are cleared once, as it goes away)
     glm::vec2 m_ViewKick{0.0f};
     float m_Zoom = 0.0f, m_ZoomRate = 0.0f;
     WeaponSwayAsset m_SwayData;

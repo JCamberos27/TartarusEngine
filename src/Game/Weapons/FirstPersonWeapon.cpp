@@ -417,11 +417,14 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_Controller.Reset(m_Def, /*draw=*/true);
     m_IdleTime = 0.0f;
     m_Aim = 0.0f;
+    m_Zoom = m_ZoomRate = 0.0f;
     m_Kick = 0.0f;
     m_FireArms = true;
     m_HaveEyeLead = false;
     m_Recoil = RecoilAnimation{};
     m_SemiRelease = -1.0f;
+    m_SinceShot = 1e9f;
+    m_PutAway = false;
     m_ViewKick = glm::vec2(0.0f);
     m_Shake.Reset();
     m_ShakePose = CameraEffectPose{};
@@ -1041,6 +1044,18 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     // The sights' zoom: a critically damped spring; a re-press mid-way turns round smoothly instead of restarting.
     WeaponZoomSpring(m_Zoom, m_ZoomRate, m_WantAim ? 1.0f : 0.0f, v.AimZoomTime, dt);
     if (m_Controller.ShotsThisStep() > 0) m_Kick += v.RecoilKickDegrees * (float)m_Controller.ShotsThisStep();
+    m_SinceShot = m_Controller.ShotsThisStep() > 0 ? 0.0f : m_SinceShot + dt;
+    // Put away: its recoil, kick and shake end here. A gun in the holster isn't stepped, so anything left running froze
+    // and played out on its next draw (a burst's climb drifting the view down as it came up).
+    if (m_Controller.Holstered() && !m_PutAway) {
+        m_Recoil = RecoilAnimation{};
+        m_SemiRelease = -1.0f;
+        m_ViewKick = glm::vec2(0.0f);
+        m_Kick = 0.0f;
+        m_Shake.Reset();
+        m_ShakePose = CameraEffectPose{};
+    }
+    m_PutAway = m_Controller.Holstered();
     // Whose kick the round is (the old rule): with a recoil file the solver's alone, the arms staying in their idle, walk
     // or sights; with HipFireClip a hip round is the Fire clip's instead.
     if (m_Controller.ShotsThisStep() > 0) m_FireArms = WeaponFireClipShown(m_Def, m_HasRecoil, m_WantAim);
@@ -1062,7 +1077,10 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
                 m_Recoil.Stop();
                 m_SemiRelease = -1.0f;
             }
-        } else if (automatic && !input.FireHeld) {
+        } else if (!input.FireHeld || m_SinceShot > m_Def.Fire.CycleSeconds() * 1.5f + 0.02f) {
+            // Held auto loops only while rounds come out: the trigger let go, or none for a cycle and a half (the mag
+            // empty, the gun cut off by a reload, a sprint or a switch) and it settles. Held on empty it used to go on
+            // kicking and climbing the view with nothing firing. Not by the mode: switched to semi mid-burst, it stops too.
             m_Recoil.Stop();
         }
         m_Recoil.Update(m_RecoilData, aiming, std::min(dt, 0.1f), m_Rng); // a hitch must not fling the springs
@@ -1115,7 +1133,9 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     if (m_Holding) {
         m_Move.Weight = 0.0f;
     } else {
-        const bool armsFree = action.empty() || (action == "fire" && !m_FireArms);
+        // Firing has them too, with a recoil file as with the fire clip: a round in the last 0.3 s (else a jog fired
+        // full auto from the lowered sprint carry, the flash from that muzzle).
+        const bool armsFree = (action.empty() || (action == "fire" && !m_FireArms)) && m_SinceShot > 0.3f;
         const bool free = armsFree && !m_WantAim && !(aim > 0.0f) && !m_Controller.Holstered();
         m_Move.Step(f.Move, free, dt, f.StridePhase, f.StrideRate);
         PoseMovement();

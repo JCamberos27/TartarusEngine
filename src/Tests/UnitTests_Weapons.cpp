@@ -610,6 +610,71 @@ void TestShotgunGameplay() {
     CHECK(p.Ammo().Magazine == 4 && p.Ammo().Chambered);
 }
 
+// Cut-off actions leave the gun right: a reload switched away after its refill but before the rack still racks the next
+// time (it was left full and dead for good); the trigger cuts an inspect; a revolver's crane out dumps the cylinder.
+void TestCutOffActions() {
+    if (AkAbsent()) return;
+    const float step = 1.0f / 60.0f;
+    WeaponDefinition d;
+    if (!LoadAk(d)) {
+        CHECK(false);
+        return;
+    }
+    WeaponController c;
+    c.Reset(d, false);
+    WeaponInput r;
+    r.ReloadPressed = true;
+    c.SetAmmo({0, false});
+    c.Update(0.0f, r);
+    CHECK(c.Timeline().Is("empty_reload"));
+    bool refilled = false;
+    for (int i = 0; i < 400 && !refilled; ++i) {
+        c.Update(step, {});
+        for (const WeaponEventRecord& e : c.Events()) refilled |= e.Event == "ammo_refill";
+    }
+    CHECK(refilled && !c.Ammo().Chambered);
+    CHECK(c.HolsterForSwitch());
+    for (int i = 0; i < 200 && !c.Holstered(); ++i) c.Update(step, {});
+    CHECK(c.Holstered() && c.Ammo().Magazine == 30 && !c.Ammo().Chambered);
+    CHECK(c.TryStart("draw"));
+    for (int i = 0; i < 200 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(c.ReloadAction() == "empty_reload");
+    c.Update(0.0f, r);
+    for (int i = 0; i < 400 && c.Timeline().Playing(); ++i) c.Update(step, {});
+    CHECK(c.Ammo().Chambered && c.Ammo().Total() == 30);
+    // The trigger cuts an inspect and fires.
+    WeaponInput look;
+    look.InspectPressed = true;
+    c.Update(0.0f, look);
+    CHECK(c.Timeline().Is("inspect"));
+    for (int i = 0; i < 20; ++i) c.Update(step, {});
+    WeaponInput fire;
+    fire.FirePressed = fire.FireHeld = true;
+    c.Update(step, fire);
+    CHECK(c.ShotsThisStep() == 1 && !c.Timeline().Is("inspect"));
+    // The revolver: switched away after the crane is out, the cylinder holds nothing (its rounds were thrown out).
+    WeaponDefinition rv;
+    std::string err;
+    if (!WeaponDefinition::LoadFile(ProjectPaths::Resolve("weapons/revolver38.weapon.json"), rv, err)) {
+        CHECK(false);
+        return;
+    }
+    WeaponController g;
+    g.Reset(rv, false);
+    g.SetAmmo({3, false});
+    g.Update(0.0f, r);
+    CHECK(g.Timeline().Playing());
+    bool out = false;
+    for (int i = 0; i < 600 && !out; ++i) {
+        g.Update(step, {});
+        for (const WeaponEventRecord& e : g.Events()) out |= e.Event == "mag_out";
+    }
+    CHECK(out && g.Ammo().Total() == 0);
+    CHECK(g.HolsterForSwitch());
+    for (int i = 0; i < 200 && !g.Holstered(); ++i) g.Update(step, {});
+    CHECK(g.Ammo().Total() == 0 && g.ReloadAction() == "empty_reload");
+}
+
 void TestFireRate() {
     if (AkAbsent()) return;
     WeaponDefinition d;
@@ -1268,6 +1333,7 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: timeline fires events in order", TestTimeline});
     tests.push_back({"weapons: reloads refill at their events", TestReloadGameplay});
     tests.push_back({"weapons: fire cadence and modes", TestFireRate});
+    tests.push_back({"weapons: cut-off actions leave the gun right", TestCutOffActions});
     tests.push_back({"weapons: clip event measures", TestClipEventMeasure});
     tests.push_back({"weapons: AK clip events match the data", TestAkClipEvents});
     tests.push_back({"weapons: first-person arms walk and sprint", TestFpMovementLayer});
