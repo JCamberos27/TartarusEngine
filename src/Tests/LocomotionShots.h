@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+class FirstPersonWeapon;
 class Player;
 class PlayerBody;
 class World;
@@ -23,11 +24,23 @@ class World;
 // spot near it: the player is moved there). The Forest is night: a fill light rides beside the camera so the body
 // reads in the captures (the scene's own lights and the torch are unchanged). For the slope close-up the grass is cut
 // short while it's taken, so the feet show.
+//
+// With TARTARUS_RIFLE_SHOTS=<dir> instead (RifleShots.cpp), the same harness drives the armed body: the rifle's relaxed
+// idle, walk, jog, run and stop from the side; then down the runway the aim idle, the aim walk and jog in 8 directions,
+// an aim sweep (pitch, then yaw past the facing), single and auto fire standing, from the hip and jogging, the tac and
+// empty reloads standing, jogging and crouched, crouch aim, holster (and the unarmed body with the gun on its back),
+// draw, the first-person / third-person dolly, first-person fire, a third-person shot with its muzzle -> hit line, and
+// the muzzle blocked by a tree. Every 60 Hz step's weapon measures go to <dir>/rifle_frames.csv.
+// With TARTARUS_SHOTGUN_SHOTS=<dir> (ShotgunShots.cpp; TARTARUS_WEAPON a shotgun) the 870's sequence instead.
+class ViewMotion;
+
 class LocomotionShots {
 public:
+    std::function<void(int slot)> SelectWeapon; // a weapon switch (the shotgun sequence's last part)
+    ViewMotion* Motion = nullptr; // the view's own motion: logged (TARTARUS_VIEW_MOTION=0 turns it off, in PlayFrame)
     using Capture = std::function<bool(const std::string& dir, const std::string& name)>;
 
-    explicit LocomotionShots(std::string dir);
+    explicit LocomotionShots(std::string dir, bool rifle = false, bool shotgun = false);
     bool Enabled() const { return !m_Dir.empty(); }
     bool Done() const { return m_Seg >= (int)m_Segs.size(); }
     int Failures() const { return m_Failures; }
@@ -35,7 +48,7 @@ public:
 
     void Reset();
     // Before the frame's simulation: the scripted input for the current segment, and the fill light placed.
-    void BeforeFrame(World& world, Player& player, PlayerBody* body);
+    void BeforeFrame(World& world, Player& player, PlayerBody* body, FirstPersonWeapon* weapon = nullptr);
     // After the frame rendered: video frames and stills.
     void AfterFrame(Player& player, PlayerBody* body, const Capture& capture);
 
@@ -52,6 +65,10 @@ private:
         std::vector<Shot> Shots;
     };
     void Build();
+    void BuildRifle(); // RifleShots.cpp
+    void BuildShotgun(); // ShotgunShots.cpp
+    void LogRifle(const Player& p, const PlayerBody* body);
+    bool FaceTree(Player& p, float distance);
     void Still(Player& p, PlayerBody* body, const Capture& capture, const std::string& name);
     bool FindRunway(Player& p);
     void GoHome(Player& p);
@@ -60,6 +77,11 @@ private:
     bool PlaceOnSlope(Player& p);
 
     std::string m_Dir;
+    bool m_Rifle = false;
+    bool m_CloseUps = false; // TARTARUS_GRIP_CLOSEUPS: the frames after each still film the hands on the gun
+    int CloseUp(const Segment& s, std::string* name) const; // this frame's close-up view (1..3), or 0
+    FirstPersonWeapon* m_Weapon = nullptr;
+    std::vector<std::string> m_RifleLog; // per 60 Hz step: the gun's measures (rifle_frames.csv)
     std::vector<Segment> m_Segs;
     int m_Seg = 0, m_Frame = 0, m_Failures = 0, m_VideoFrames = 0, m_TotalFrames = 0;
     float m_Heading = 0.0f;  // camera yaw: the run goes to its right

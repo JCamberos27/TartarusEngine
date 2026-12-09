@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Weapons/MakarovPM/Textures",
+  "guid": "4c515e31f4ca1e54",
+  "importer": {
+    "anisoLevel": 16,
+    "compression": 2,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": false,
+    "maxTextureSize": 4096,
+    "textureType": 0,
+    "wrapMode": 0
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

@@ -1,15 +1,21 @@
 #pragma once
 // The player's camera rig: one boom hung off one pivot, for first and third person alike.
 //
-// Pivot: the capsule's feet + the stance's spring-eased eye height (Player::Update's Pivot). Never a head bone, so no
-// walk bob or animation reaches the camera. First person is the boom at length 0: the camera sits on the pivot with the
-// controller's own FOV, exactly the first-person view the player always had.
+// Pivot: the capsule's feet + the stance's spring-eased eye height (Player::Update's Pivot). First person is the boom at
+// length 0 with the controller's own FOV, the camera at the body's eyes: the pivot moved by HeadEye (the body's eyes
+// from the pivot, PlayerBody, smoothed there), so the view is the body's own and never sees it from outside. HeadEye
+// fades out along the dolly; third person hangs off the pivot alone (no walk bob reaches the boom). The way from the
+// pivot to the eyes is swept like the boom, so leaning into a wall never puts the camera in it.
 //
-// Third person is a tight over-the-shoulder view (Resident Evil 4 Remake style): out to the side and a touch up from the
-// pivot (the shoulder point), then back along the view. Aim (held) pulls in tighter and closer, near first person, with a
-// slight zoom. X swaps the shoulder. V dollies between first and third person in DollyTime: the path leaves the eye
-// sideways and up first (over the shoulder) and only then goes back, so it never passes back through the head; the way
-// back retraces it. The FOV eases with it.
+// Third person is a follow camera (open-world style): the shoulder point a little to the side of and above the pivot, then
+// 2.5 m back along the view and BoomDrop down (to about shoulder height), so the character stands a touch left of centre
+// with its feet in frame even looking level. It trails the
+// pivot a little (FollowTime: a lag that eases out, cut short by walls, less while aiming) and, running with the mouse left
+// alone, swings round behind the way the character runs (AutoFollow*; Player applies it). Aim (held) pulls in to a close
+// over-the-shoulder view with a slight zoom. X swaps the shoulder. V dollies between first and third person in DollyTime: one
+// eased push along the view into the eyes (out of them, the way back), coming in a little over the shoulder and lining up
+// behind the eyes only at the last; the head stops drawing at the crossover, before the camera could reach it. The FOV
+// eases with it.
 //
 // Collision: two sphere casts (ProbeRadius) along the boom's two legs, pivot -> shoulder, then shoulder -> back. A leg
 // that meets something is cut to where the sphere stopped at once (the same frame); once clear it eases back out over
@@ -21,8 +27,8 @@
 //                HideThirdPersonHeadFromCamera() the third-person body's head (and neck) must not draw for this camera
 //     d >= d_x : ShowThirdPersonUpperBody()      the third-person upper body draws (the lower body always does)
 // One threshold, the same in both directions, decided from d alone: no hysteresis band, no per-frame heuristics. Exactly
-// one of ShowFirstPersonRig() / ShowThirdPersonUpperBody() is true on every frame. The dolly path reaches its full
-// sideways offset (> d_x) before it moves back at all, so the switch happens beside the head, never behind it.
+// one of ShowFirstPersonRig() / ShowThirdPersonUpperBody() is true on every frame. At d_x the dolly path is still clear of
+// the head (behind and a little beside the eyes), so the head goes before the camera could be inside it.
 // -----------------------------------------------------------------------------------------------------------------------
 
 #include <glm/glm.hpp>
@@ -32,22 +38,44 @@ struct PlayerCameraSettings {
     bool StartInThirdPerson = false; // Play starts over the shoulder
     // The third-person boom (metres): back from the shoulder point, the shoulder point's side offset from the pivot, and
     // its height over the pivot.
-    float BoomLength = 1.20f;
-    float ShoulderOffset = 0.45f;
-    float ShoulderHeight = 0.05f;
+    float BoomLength = 2.50f;
+    float ShoulderOffset = 0.35f;
+    float ShoulderHeight = 0.30f;
+    // How far the back leg also drops (m), so the camera ends lower than the shoulder point: the feet in frame. Faded out
+    // with the aim (the aimed camera sits at AimShoulderHeight).
+    float BoomDrop = 0.60f;
     // ... while aiming.
-    float AimBoomLength = 0.60f;
-    float AimShoulderOffset = 0.38f;
-    float AimShoulderHeight = 0.0f;
-    // The vertical FOV over the shoulder as a fraction of the first-person one, and the aim's zoom on top of that.
-    float ThirdPersonFovScale = 0.95f;
+    float AimBoomLength = 1.10f;
+    float AimShoulderOffset = 0.45f;
+    float AimShoulderHeight = 0.05f;
+    // The vertical FOV in third person as a fraction of the first-person one, and the aim's zoom on top of that.
+    float ThirdPersonFovScale = 1.0f;
     float AimFovScale = 0.85f;
-    float DollyTime = 0.5f;          // s, first <-> third person
-    float AimBlendTime = 0.15f;      // s, into and out of the aim pull-in
+    float DollyTime = 0.6f;          // s, first <-> third person
+    float AimBlendTime = 0.2f;       // s, into and out of the aim pull-in
     float ShoulderSwapTime = 0.25f;  // s, one shoulder to the other
     float ProbeRadius = 0.12f;       // m, the collision sphere (small, so interiors stay usable)
     float BoomReturnTime = 0.35f;    // s, the time constant a pulled-in boom eases back out with
     float CrossoverDistance = 0.30f; // m, d_x of the crossover rule above
+    // Third person, the camera trails the pivot: time constants (s) across and up and down, and the most it falls behind
+    // (m). Aiming takes it out (the sights stay steady on the move). 0: no lag.
+    float FollowTime = 0.10f;
+    float FollowTimeVertical = 0.20f;
+    float FollowMaxLag = 0.35f;
+    // Third person, not aiming: running (over AutoFollowMinSpeed m/s) with the mouse left alone for AutoFollowDelay s, the
+    // view's yaw swings toward the way the character moves, at up to AutoFollowRate (1/s, the rate the gap closes at full
+    // speed, AutoFollowFullSpeed m/s; slower walking) and never faster than AutoFollowMaxTurnRate deg/s. The move is
+    // camera-relative, so a held sideways key would chase the camera round in circles: the swing fades out from
+    // AutoFollowFadeAngle off the view to nothing at AutoFollowMaxAngle (running at the camera), and a sideways run only
+    // bends into a wide curve.
+    bool AutoFollow = true;
+    float AutoFollowDelay = 1.0f;
+    float AutoFollowRate = 1.5f;
+    float AutoFollowMaxTurnRate = 40.0f;
+    float AutoFollowFadeAngle = 60.0f;
+    float AutoFollowMinSpeed = 0.5f;
+    float AutoFollowFullSpeed = 3.5f;
+    float AutoFollowMaxAngle = 120.0f;
 };
 
 // What the rig casts against. Clearance: how far a sphere of `radius` centred at `from` travels along `dir` (unit length)
@@ -61,6 +89,7 @@ public:
 
 struct PlayerCameraFrame {
     glm::vec3 Pivot{0.0f};
+    glm::vec3 HeadEye{0.0f}; // the body's eyes from the pivot (world); zero without a body
     float Yaw = -90.0f;   // the view (the player's mouse look), degrees, Camera's convention
     float Pitch = 0.0f;
     float BaseFov = 60.0f; // the first-person vertical FOV
@@ -77,6 +106,8 @@ public:
     void SetThirdPerson(bool on) { m_WantThird = on; }
     void SwapShoulder() { m_SideTarget = -m_SideTarget; }
     void SetShoulder(float side) { m_SideTarget = side < 0.0f ? -1.0f : 1.0f; }
+    // V again mid-way: the dolly turns round over this long (s) rather than at once (its speed carried, not reversed).
+    static constexpr float kDollyTurnSeconds = 0.2f;
     // The next Update lands straight on the wanted state (a new Play, a respawn, a capture): no dolly, no blends.
     void Snap() { m_Snap = true; }
 
@@ -90,6 +121,15 @@ public:
     bool ShowFirstPersonRig() const { return m_Distance < Config.CrossoverDistance; }
     bool ShowThirdPersonUpperBody() const { return !ShowFirstPersonRig(); }
     bool HideThirdPersonHeadFromCamera() const { return ShowFirstPersonRig(); }
+    // How first person the view is: 1 at the eyes, easing to 0 as d reaches the crossover (0 past it). What first
+    // person alone has (the sights' zoom, the view model's FOV, the view's own motion) fades by it, so the crossover
+    // drops nothing that still shows.
+    float FirstPersonWeight() const {
+        if (m_Distance <= 0.0f) return 1.0f;
+        if (!(Config.CrossoverDistance > 0.0f) || m_Distance >= Config.CrossoverDistance) return 0.0f;
+        const float x = m_Distance / Config.CrossoverDistance;
+        return 1.0f - x * x * (3.0f - 2.0f * x);
+    }
 
     bool WantsThirdPerson() const { return m_WantThird; }
     float Dolly() const { return m_T; }               // 0 first person .. 1 third person (linear in time)
@@ -98,22 +138,32 @@ public:
     float SideReach() const { return m_SideReach; }   // 0..1 of the shoulder leg the walls allow (eased back out)
     float BackReach() const { return m_BackReach; }   // 0..1 of the back leg
 
-    // The dolly's path: how far along the sideways (and up) leg and the back leg the camera is at dolly t (0..1). The
-    // sideways leg runs over the first half and is done before the back leg starts (at 0.4 it is already ~90 % out);
-    // both flat at their ends.
+    // Auto-follow's step: the view's yaw after `dt` (degrees), for a move of `speed` m/s heading `moveYaw`, the mouse left
+    // alone `sinceLook` s, the view `viewYaw`. Unchanged when it doesn't apply (see AutoFollow*).
+    static float AutoFollowYaw(const PlayerCameraSettings& s, float viewYaw, float moveYaw, float speed, float sinceLook, float dt);
+    glm::vec3 FollowLag() const { return m_Lag; } // how far the trailing pivot is from the pivot (world, m)
+
+    // The dolly's path: how far along the sideways (and up) offset and the back one the camera is at dolly t (0..1): one
+    // ease in and out, the sideways part leading a little (over the shoulder); both flat at their ends.
     static float SideEase(float t);
     static float BackEase(float t);
     // The camera's offset from the pivot in the view's frame for dolly `t`, with no walls: x right, y up, z back.
     glm::vec3 PathOffset(float t, float side, float aim) const;
+    // The back leg's drop at dolly t and aim blend (part of PathOffset's y).
+    float BackDrop(float t, float aim) const;
 
 private:
     bool m_WantThird = false;
     bool m_Snap = true;
     float m_T = 0.0f;
+    float m_TRate = 0.0f; // the dolly's rate now (t/s, signed): turned round mid-way, eased over kDollyTurnSeconds
     float m_SideTarget = 1.0f, m_SideLinear = 1.0f, m_Side = 1.0f;
     float m_AimLinear = 0.0f, m_Aim = 0.0f;
     float m_SideReach = 1.0f, m_BackReach = 1.0f;
     glm::vec3 m_Position{0.0f};
+    glm::vec3 m_Lag{0.0f}; // the trailing pivot, from the pivot
+    glm::vec3 m_LastPivot{0.0f};
+    bool m_HaveLastPivot = false;
     float m_Fov = 60.0f;
     float m_Distance = 0.0f;
 };

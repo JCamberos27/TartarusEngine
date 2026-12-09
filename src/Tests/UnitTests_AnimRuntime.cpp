@@ -632,6 +632,48 @@ void TestPlayerParams() {
     CHECK(a.AimPitch == 12.0f && a.Has(AnimEvent_Jump) && !a.Has(AnimEvent_Land) && a.WeaponClass == AnimHash("rifle"));
 }
 
+// The "weapon" condition: two guns of one class (two pistols) pick their own states by the weapon's id, the class's
+// other gun everything else; a gun change leaves the one set for the other.
+void TestGraphWeaponParam() {
+    const char* graph = R"({
+  "layers": [
+    { "name": "loco", "entry": "Idle", "states": [ { "name": "Idle", "clip": "idle" } ] },
+    { "name": "hold", "entry": "None",
+      "states": [ { "name": "None", "empty": true }, { "name": "PM", "clip": "idle" }, { "name": "R38", "clip": "idle" } ],
+      "transitions": [
+        { "from": "None", "to": "PM", "when": [ { "param": "weapon", "op": "==", "value": "makarov" } ] },
+        { "from": "None", "to": "R38", "when": [ { "param": "weaponClass", "op": "==", "value": "pistol" },
+                                                 { "param": "weapon", "op": "!=", "value": "makarov" } ] },
+        { "from": "PM", "to": "None", "when": [ { "param": "weapon", "op": "!=", "value": "makarov" } ] },
+        { "from": "R38", "to": "None", "when": [ { "param": "weapon", "op": "==", "value": "makarov" } ] }
+      ] }
+  ] })";
+    Skeleton s = Chain();
+    MapClipProvider clips;
+    clips.Add("idle", MakeClip(s, 1.0f, true, 5.0f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(graph, &err));
+    AnimGraphInstance g;
+    CHECK(g.Bind(def, s, clips));
+    Pose out;
+    AnimParams p;
+    p.WeaponClass = AnimHash("pistol");
+    p.Weapon = AnimHash("makarov");
+    g.Update(0.01f, p, out);
+    CHECK(g.CurrentStateName(1) == "PM");
+    p.Weapon = AnimHash("revolver38"); // the other pistol: out of the Makarov's set, into the class's
+    g.Update(0.01f, p, out);
+    g.Update(0.01f, p, out);
+    CHECK(g.CurrentStateName(1) == "R38");
+    p.Weapon = AnimHash("makarov");
+    g.Update(0.01f, p, out);
+    g.Update(0.01f, p, out);
+    CHECK(g.CurrentStateName(1) == "PM");
+    AnimParamId id{};
+    CHECK(ParseAnimParam("weapon", id) && id == AnimParamId::Weapon);
+}
+
 // ---- IK -----------------------------------------------------------------------------------------------------------------
 
 void TestTwoBoneIK() {
@@ -709,6 +751,151 @@ Skeleton Legs() {
         s.AddBone(std::string("ball") + sfx, foot, At(glm::vec3(0, -0.05f, 0.12f)));
     }
     return s;
+}
+
+// Heel plant: an animated pose with the left heel up 3 cm over its ball (the foot pitched 15 degrees about the ball)
+// stands flat with the plant on: the heel down to within the tolerance, the ball where it was, the toes as animated, the
+// flat right foot untouched. Off, or with the ball off the ground (a
+// step), nothing changes.
+void TestHeelPlant() {
+    const Skeleton s = Legs();
+    std::vector<glm::mat4> bindG, g;
+    LocalToModel(s, s.Bind, bindG);
+    IK::FootGrounding probe;
+    CHECK(probe.Setup(s));
+    const IK::LegChain L = probe.Legs[0], R = probe.Legs[1];
+    auto raised = [&](float ballUp) {
+        Pose p = s.Bind;
+        p[(size_t)L.Foot].R = glm::normalize(p[(size_t)L.Foot].R * Rot(15.0f, glm::vec3(1, 0, 0)));
+        // The ball's drop from the pitch, made up by lifting the leg: the ball back at its rest height (+ ballUp).
+        const float ballDrop = 0.05f * std::cos(glm::radians(15.0f)) + 0.12f * std::sin(glm::radians(15.0f)) - 0.05f;
+        p[(size_t)L.Thigh].T.y += ballDrop + ballUp;
+        return p;
+    };
+    auto rise = [&](const std::vector<glm::mat4>& m, const IK::LegChain& leg) {
+        return (Position(m[(size_t)leg.Foot]).y - Position(bindG[(size_t)leg.Foot]).y) -
+               (Position(m[(size_t)leg.Ball]).y - Position(bindG[(size_t)leg.Ball]).y);
+    };
+    IK::PlaneGround flat;
+    auto run = [&](float plant, float ballUp, IK::FootGrounding& feet, std::vector<glm::mat4>& anim) {
+        Pose pose;
+        for (int f = 0; f < 60; ++f) {
+            pose = raised(ballUp);
+            LocalToModel(s, pose, g);
+            anim = g;
+            IK::FootGroundingInput in;
+            in.HeelPlant = plant;
+            feet.Solve(s, pose, g, glm::mat4(1.0f), &flat, in, 1.0f / 60.0f);
+        }
+    };
+    std::vector<glm::mat4> anim;
+    IK::FootGrounding on;
+    on.Setup(s);
+    run(1.0f, 0.0f, on, anim);
+    CHECK(rise(anim, L) > 0.025f);                                     // the animation's heel up ~3 cm
+    CHECK(rise(g, L) < on.Settings.HeelPlantTolerance + 1e-3f);        // planted
+    CHECK(rise(g, L) > on.Settings.HeelPlantTolerance - 1e-3f);        // to the tolerance, not past it
+    CHECK(Near(Position(g[(size_t)L.Ball]), Position(anim[(size_t)L.Ball]), 3e-3f)); // turned about the ball
+    CHECK(SameRot(Rotation(g[(size_t)L.Ball]), Rotation(anim[(size_t)L.Ball]), 1e-4f)); // the toes as they were
+    CHECK(Near(Position(g[(size_t)R.Foot]), Position(anim[(size_t)R.Foot]), 1e-3f));     // the flat foot untouched
+    // This leg stands 99% straight, so the heel's 2.5 cm comes partly from the pelvis: never more than the heel came down,
+    // and the leg never asked past its reach.
+    CHECK(on.PelvisOffset() < 0.0f && on.PelvisOffset() > -(rise(anim, L) + 2e-3f));
+    CHECK(glm::length(Position(g[(size_t)L.Foot]) - Position(g[(size_t)L.Thigh])) <= 0.995f * 0.88f + 1e-4f);
+    CHECK(on.HeelPlant(0) > 0.99f);
+    // Off: the heel stays up.
+    IK::FootGrounding off;
+    off.Setup(s);
+    run(0.0f, 0.0f, off, anim);
+    CHECK(Near(rise(g, L), rise(anim, L), 1e-3f));
+    // The ball 5 cm up (a step): left alone.
+    IK::FootGrounding step;
+    step.Setup(s);
+    run(1.0f, 0.05f, step, anim);
+    CHECK(Near(rise(g, L), rise(anim, L), 1e-3f) && step.HeelPlant(0) < 0.01f);
+}
+
+// Soles (FootGrounding::SetSole): the plant goes by the mesh's own heel and toes. Standing, the heel's lowest point comes
+// down to the toes' and the sole sits on the ground; in a step (SoleContact, the clip's contact) up to SoleStanceHeel of
+// the heel's lift comes off; and a sole sunk into the ground is raised out of it, contact or not.
+void TestSolePlant() {
+    const Skeleton s = Legs();
+    std::vector<glm::mat4> bindG, g;
+    LocalToModel(s, s.Bind, bindG);
+    auto withSoles = [&](IK::FootGrounding& feet) {
+        CHECK(feet.Setup(s));
+        for (int f = 0; f < 2; ++f) {
+            const IK::LegChain& leg = feet.Legs[f];
+            const glm::vec3 ankle = Position(bindG[(size_t)leg.Foot]), ball = Position(bindG[(size_t)leg.Ball]);
+            std::vector<IK::FootGrounding::SolePoint> pts;
+            for (float dx : {-0.03f, 0.03f}) { // on the ground at bind: the heel under and behind the ankle, the toes ahead of the ball
+                IK::FootGrounding::SolePoint heel, toe;
+                heel.Joint = leg.Foot;
+                heel.Local = glm::vec3(glm::inverse(bindG[(size_t)leg.Foot]) * glm::vec4(ankle.x + dx, 0.0f, ankle.z - 0.05f, 1.0f));
+                heel.Heel = true;
+                toe.Joint = leg.Ball;
+                toe.Local = glm::vec3(glm::inverse(bindG[(size_t)leg.Ball]) * glm::vec4(ball.x + dx, 0.0f, ball.z + 0.05f, 1.0f));
+                pts.push_back(heel);
+                pts.push_back(toe);
+            }
+            feet.SetSole(f, pts);
+        }
+    };
+    IK::FootGrounding probe;
+    withSoles(probe);
+    const IK::LegChain L = probe.Legs[0];
+    glm::vec3 heel, toe;
+    CHECK(probe.SoleLows(0, bindG, heel, toe) && Near(heel.y, 0.0f, 1e-5f) && Near(toe.y, 0.0f, 1e-5f));
+    IK::PlaneGround flat;
+    // The left heel up (the foot pitched 15 degrees about the ball, the ball kept at its height), the leg `down` lower.
+    auto run = [&](IK::FootGrounding& feet, float plant, float soleContact, bool contact, float down) {
+        Pose pose;
+        for (int f = 0; f < 60; ++f) {
+            pose = s.Bind;
+            pose[(size_t)L.Foot].R = glm::normalize(pose[(size_t)L.Foot].R * Rot(15.0f, glm::vec3(1, 0, 0)));
+            const float ballDrop = 0.05f * std::cos(glm::radians(15.0f)) + 0.12f * std::sin(glm::radians(15.0f)) - 0.05f;
+            pose[(size_t)L.Thigh].T.y += ballDrop - down;
+            LocalToModel(s, pose, g);
+            IK::FootGroundingInput in;
+            in.HeelPlant = plant;
+            in.SoleContact = soleContact;
+            in.Contact[0] = in.Contact[1] = contact;
+            feet.Solve(s, pose, g, glm::mat4(1.0f), &flat, in, 1.0f / 60.0f);
+        }
+    };
+    std::vector<glm::mat4> anim;
+    {
+        Pose pose = s.Bind;
+        pose[(size_t)L.Foot].R = glm::normalize(pose[(size_t)L.Foot].R * Rot(15.0f, glm::vec3(1, 0, 0)));
+        pose[(size_t)L.Thigh].T.y += 0.05f * std::cos(glm::radians(15.0f)) + 0.12f * std::sin(glm::radians(15.0f)) - 0.05f;
+        LocalToModel(s, pose, anim);
+    }
+    glm::vec3 animHeel, animToe;
+    probe.SoleLows(0, anim, animHeel, animToe);
+    const float animRise = animHeel.y - animToe.y;
+    CHECK(animRise > 0.03f); // the animation's heel well up over its toes
+    // Standing: flat, on the ground.
+    IK::FootGrounding stand;
+    withSoles(stand);
+    run(stand, 1.0f, 0.0f, false, 0.0f);
+    CHECK(stand.SoleLows(0, g, heel, toe));
+    CHECK(heel.y - toe.y < stand.Settings.HeelPlantTolerance + 2e-3f && heel.y - toe.y > -2e-3f);
+    CHECK(std::fabs(std::min(heel.y, toe.y)) < 2e-3f);
+    // In a step: SoleStanceHeel of it off, the rest left for the heel to roll up with.
+    IK::FootGrounding step;
+    withSoles(step);
+    run(step, 0.0f, 1.0f, true, 0.0f);
+    CHECK(step.SoleLows(0, g, heel, toe));
+    const float keep = animRise - step.Settings.HeelPlantTolerance - step.Settings.SoleStanceHeel;
+    CHECK(Near(heel.y - toe.y, keep + step.Settings.HeelPlantTolerance, 3e-3f));
+    // Sunk 1 cm more into the ground, no contact window: raised out; without SoleContact left where it is.
+    IK::FootGrounding guard, none;
+    withSoles(guard);
+    withSoles(none);
+    run(guard, 0.0f, 1.0f, false, 0.01f);
+    CHECK(guard.SoleLows(0, g, heel, toe) && std::min(heel.y, toe.y) > -1e-3f);
+    run(none, 0.0f, 0.0f, false, 0.01f);
+    CHECK(none.SoleLows(0, g, heel, toe) && std::min(heel.y, toe.y) < -0.015f); // the pitched toes 1.3 cm under too
 }
 
 void TestFootGrounding() {
@@ -1181,9 +1368,256 @@ void TestPipelineBenchmark() {
 #endif
 }
 
+// The third-person grip: a fore-end out of the arm's reach brings the support shoulder forward (capped), and the fingers
+// take the grip's rotations in the hand's frame.
+void TestShoulderReachAndFingers() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int handL = s.Find("hand_l"), upperL = s.Find("upperarm_l"), clavL = s.Find("clavicle_l");
+    std::vector<int> fingers;
+    std::vector<glm::quat> inHand;
+    for (int n = 0; n < s.Count(); ++n) {
+        int up = s.Parents[(size_t)n];
+        while (up > handL) up = s.Parents[(size_t)up];
+        if (up != handL || n == handL) continue;
+        fingers.push_back(n);
+        inHand.push_back(glm::angleAxis(glm::radians(10.0f + 5.0f * (float)fingers.size()), glm::normalize(glm::vec3(0.2f, 0.3f, 1.0f))));
+    }
+    CHECK(fingers.size() == 19);
+    // Each character's first frame: where the hand starts and where the shoulder is, then a target 0.15 m past straight.
+    auto run = [&](float reachDegrees, bool withFingers, std::vector<glm::mat4>& g) {
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        c.Update(in);
+        const glm::vec3 shoulder = Position(c.Globals()[(size_t)upperL]);
+        const glm::vec3 target = shoulder + glm::vec3(0.0f, 0.0f, 0.54f + 0.15f);
+        in.LeftHandIK = true;
+        in.LeftHandWeight = 1.0f;
+        in.LeftHandTarget = glm::translate(glm::mat4(1.0f), target);
+        in.LeftHandReachDegrees = reachDegrees;
+        if (withFingers) in.HandFingers[0] = {handL, &fingers, &inHand, 1.0f};
+        c.Update(in);
+        LocalToModel(s, c.Output(), g);
+        return glm::length(Position(g[(size_t)handL]) - target);
+    };
+    std::vector<glm::mat4> plain, reached, fingered;
+    const float missPlain = run(0.0f, false, plain), missReach = run(25.0f, false, reached);
+    run(0.0f, true, fingered);
+    std::printf("[UnitTest]   fore-end 0.15 m out of reach: hand short by %.3f m, %.3f m with the shoulder's reach\n", missPlain, missReach);
+    CHECK(missPlain > 0.1f);
+    CHECK(missReach < missPlain - 0.02f);
+    // The clavicle turned, by no more than the cap.
+    const glm::quat a = Rotation(plain[(size_t)clavL]), b = Rotation(reached[(size_t)clavL]);
+    const float turned = glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(a, b)))));
+    CHECK(turned > 1.0f && turned <= 25.5f);
+    // The fingers: each at its grip rotation in the hand's frame; the fingerless run left them as the clip had them.
+    float worst = 0.0f;
+    const glm::quat hand = Rotation(fingered[(size_t)handL]);
+    for (size_t k = 0; k < fingers.size(); ++k) {
+        const glm::quat q = glm::inverse(hand) * Rotation(fingered[(size_t)fingers[k]]);
+        worst = std::max(worst, glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(glm::normalize(q), inHand[k]))))));
+    }
+    CHECK(worst < 0.5f);
+}
+
+// The cheek weld: the upper chest, neck and head bring the eye onto a gun's sight line, within their caps, by weight,
+// the face along the sights; nothing below the upper chest moves.
+// An onHand clip's gun: the gun bone taken onto another bone x an offset, by weight x a layer's weight, then raised.
+void TestFollowGun() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int gun = s.Find("ik_hand_gun"), hand = s.Find("hand_r");
+    CHECK(gun >= 0 && hand >= 0);
+    const glm::mat4 offset = glm::translate(glm::mat4(1.0f), glm::vec3(0.1f, -0.05f, 0.2f)) *
+                             glm::mat4_cast(glm::angleAxis(glm::radians(40.0f), glm::normalize(glm::vec3(1, 2, 0))));
+    auto run = [&](float weight, int layer, glm::vec3 raise, glm::mat4& before) {
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        in.Helpers = false;
+        in.FootIK = false;
+        c.Update(in);
+        before = c.Globals()[(size_t)gun];
+        in.FollowBone = gun;
+        in.FollowTarget = hand;
+        in.FollowOffset = offset;
+        in.FollowWeight = weight;
+        in.FollowLayer = layer;
+        in.RaiseBone = gun;
+        in.RaiseOnBone = raise;
+        in.RaiseWeight = glm::length(raise) > 0.0f ? 1.0f : 0.0f;
+        in.Dt = 0.0f; // the same pose again: only the follow differs
+        c.Update(in);
+        return std::make_pair(c.Globals()[(size_t)gun], c.Globals()[(size_t)hand] * offset);
+    };
+    glm::mat4 before(1.0f);
+    auto [full, want] = run(1.0f, -1, glm::vec3(0.0f), before);
+    const float mm = 1000.0f * glm::length(Position(full) - Position(want));
+    const float deg = glm::degrees(glm::angle(Rotation(full) * glm::inverse(Rotation(want))));
+    std::printf("[UnitTest]   follow: %.3f mm, %.3f deg off the hand x offset (was %.1f mm)\n", mm, deg,
+                1000.0f * glm::length(Position(before) - Position(want)));
+    CHECK(mm < 0.5f && deg < 0.1f);
+    CHECK(glm::length(Position(before) - Position(want)) > 0.1f); // it really moved
+    auto [half, want2] = run(0.5f, -1, glm::vec3(0.0f), before);
+    CHECK(glm::length(Position(half) - 0.5f * (Position(before) + Position(want2))) < 1e-3f);
+    auto [off, want3] = run(0.0f, -1, glm::vec3(0.0f), before);
+    CHECK(glm::length(Position(off) - Position(before)) < 1e-5f);
+    // By the layer's weight: the base layer is always on.
+    auto [layered, want4] = run(1.0f, def.FindLayer("loco"), glm::vec3(0.0f), before);
+    CHECK(glm::length(Position(layered) - Position(want4)) < 5e-4f);
+    // Followed, then raised in its own (followed) frame.
+    const glm::vec3 raise(0.0f, 0.1f, 0.0f);
+    auto [raised, want5] = run(1.0f, -1, raise, before);
+    CHECK(glm::length(Position(raised) - glm::vec3(want5 * glm::vec4(raise, 1.0f))) < 5e-4f);
+}
+
+// Aimed, a gun the clip holds canted rolls about its sights' line until their up is under the model's up (by weight).
+void TestLevelGun() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int gun = s.Find("ik_hand_gun");
+    CHECK(gun >= 0);
+    // The sights 30 cm out along the gun, looking 10 degrees down and canted 30 degrees.
+    const glm::quat look = glm::angleAxis(glm::pi<float>(), glm::vec3(0, 1, 0)) * glm::angleAxis(glm::radians(-10.0f), glm::vec3(1, 0, 0));
+    const glm::quat cant = glm::angleAxis(glm::radians(30.0f), glm::vec3(0, 0, -1));
+    struct Out {
+        float Cant = 0.0f;
+        glm::vec3 Sight{0.0f}, Line{0.0f};
+    };
+    auto run = [&](float weight) {
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        in.Helpers = false;
+        in.FootIK = false;
+        c.Update(in);
+        const glm::mat4 g = c.Globals()[(size_t)gun];
+        const glm::mat4 sightWorld = glm::translate(glm::mat4(1.0f), Position(g) + glm::vec3(0.0f, 0.0f, 0.3f)) * glm::mat4_cast(look * cant);
+        in.CheekBone = gun;
+        in.CheekSightOffset = glm::inverse(g) * sightWorld;
+        in.LevelWeight = weight;
+        in.Dt = 0.0f; // the same pose again: only the levelling differs
+        c.Update(in);
+        const glm::mat4 sw = c.Globals()[(size_t)gun] * in.CheekSightOffset;
+        const glm::vec3 f = glm::normalize(-glm::vec3(sw[2])), up = glm::normalize(glm::vec3(sw[1]));
+        const glm::vec3 ref = glm::normalize(glm::vec3(0, 1, 0) - f * f.y);
+        Out o;
+        o.Cant = glm::degrees(std::atan2(glm::dot(glm::cross(ref, up), f), glm::dot(ref, up)));
+        o.Sight = glm::vec3(sw[3]);
+        o.Line = f;
+        return std::make_pair(o, std::make_pair(glm::vec3(sightWorld[3]), glm::normalize(-glm::vec3(sightWorld[2]))));
+    };
+    auto [off, was0] = run(0.0f);
+    auto [full, was1] = run(1.0f);
+    auto [half, was2] = run(0.5f);
+    std::printf("[UnitTest]   level: cant %.2f deg -> %.3f deg (half weight %.2f); sights moved %.3f mm, line turned %.4f deg\n", off.Cant,
+                full.Cant, half.Cant, 1000.0f * glm::length(full.Sight - was1.first), glm::degrees(std::acos(std::min(1.0f, glm::dot(full.Line, was1.second)))));
+    CHECK(std::abs(std::abs(off.Cant) - 30.0f) < 0.1f);
+    CHECK(std::abs(full.Cant) < 0.05f);
+    CHECK(std::abs(std::abs(half.Cant) - 15.0f) < 0.1f);
+    // A roll about the sights' own line: the sights stay where they were, looking where they looked.
+    CHECK(glm::length(full.Sight - was1.first) < 1e-4f);
+    CHECK(glm::dot(full.Line, was1.second) > 0.99999f);
+}
+
+void TestCheekWeld() {
+    const Skeleton s = Humanoid();
+    MapClipProvider clips;
+    float phase = 0.0f;
+    for (const char* n : {"idle", "walk_f", "walk_r", "walk_b", "walk_l", "jog_f", "jog_r", "jog_b", "jog_l", "aim_lu", "aim_cu",
+                          "aim_ru", "aim_lc", "aim_cc", "aim_rc", "aim_ld", "aim_cd", "aim_rd", "reload", "hit"})
+        clips.Add(n, BusyClip(s, 1.0f, 2, 0.0f, phase += 0.5f));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBenchGraph, &err));
+    const int head = s.Find("head"), neck1 = s.Find("neck_01"), pelvis = s.Find("pelvis"), spine4 = s.Find("spine_04");
+    CHECK(head >= 0 && neck1 >= 0 && pelvis >= 0 && spine4 >= 0);
+    // The sights `below` m under the eye and 2 cm to its side, 25 cm ahead, looking forward (-Z along the body's +z);
+    // on the pelvis (a bone the bend doesn't move, as a carried gun's isn't). Returns the gaps before / after, and the pose.
+    struct Run {
+        float Before = -1.0f, After = -1.0f;
+        std::vector<glm::mat4> G;
+    };
+    auto run = [&](float below, float weight, bool on) {
+        Run r;
+        AnimCharacter c;
+        CHECK(c.Init(s, def, clips, nullptr));
+        AnimFrameInput in;
+        in.Dt = 1.0f / 60.0f;
+        in.Helpers = false;
+        c.Update(in);
+        const glm::mat4 h = c.Globals()[(size_t)head];
+        in.CheekEyeInHead = glm::vec3(glm::inverse(h) * glm::vec4(Position(h) + glm::vec3(0.0f, 0.07f, 0.08f), 1.0f));
+        const glm::vec3 eye = glm::vec3(h * glm::vec4(in.CheekEyeInHead, 1.0f));
+        const glm::mat4 sight = glm::translate(glm::mat4(1.0f), eye + glm::vec3(0.02f, -below, 0.25f)) *
+                                glm::mat4_cast(glm::angleAxis(glm::pi<float>(), glm::vec3(0, 1, 0)));
+        in.CheekWeld = on;
+        in.CheekBone = pelvis;
+        in.CheekSightOffset = glm::inverse(c.Globals()[(size_t)pelvis]) * sight;
+        in.CheekWeight = weight;
+        in.Dt = 0.0f; // the same pose again: only the weld differs
+        c.Update(in);
+        r.Before = c.CheekGapBefore();
+        r.After = c.CheekGapAfter();
+        LocalToModel(s, c.Output(), r.G);
+        return r;
+    };
+    const Run off = run(0.02f, 1.0f, false), full = run(0.02f, 1.0f, true), half = run(0.02f, 0.5f, true), far = run(0.30f, 1.0f, true);
+    std::printf("[UnitTest]   cheek weld: eye %.1f mm off the sights -> %.1f mm (half weight %.1f mm; 30 cm below: %.1f -> %.1f mm)\n",
+                full.Before * 1000.0f, full.After * 1000.0f, half.After * 1000.0f, far.Before * 1000.0f, far.After * 1000.0f);
+    CHECK(off.Before < 0.0f && off.After < 0.0f);
+    CHECK(full.Before > 0.02f && full.After < 0.003f);
+    CHECK(half.After > full.After + 0.005f && half.After < full.Before - 0.005f);
+    CHECK(far.After < far.Before - 0.01f && far.After > 0.05f);
+    // Within the caps: the head turned no more than the bend + the face (20 + 30 degrees) from where it stood.
+    auto turned = [](const glm::mat4& a, const glm::mat4& b) {
+        return glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(Rotation(a), Rotation(b))))));
+    };
+    CHECK(turned(off.G[(size_t)head], far.G[(size_t)head]) <= 50.5f);
+    // Nothing below the upper chest moved.
+    float moved = 0.0f;
+    for (int b : {spine4, pelvis, s.Find("thigh_l"), s.Find("foot_r")})
+        if (b >= 0) moved = std::max(moved, glm::length(Position(off.G[(size_t)b]) - Position(full.G[(size_t)b])) + turned(off.G[(size_t)b], full.G[(size_t)b]));
+    CHECK(moved < 1e-4f);
+    CHECK(turned(off.G[(size_t)neck1], full.G[(size_t)neck1]) > 1.0f);
+    // The face within the slack of the sights (forward, +z): not looking down at the gun.
+    std::vector<glm::mat4> bind;
+    LocalToModel(s, s.Bind, bind);
+    const glm::vec3 face = Rotation(full.G[(size_t)head]) * glm::inverse(Rotation(bind[(size_t)head])) * glm::vec3(0, 0, 1);
+    const float faceOff = glm::degrees(std::acos(std::clamp(glm::normalize(face).z, -1.0f, 1.0f)));
+    std::printf("[UnitTest]   cheek weld: the face %.1f degrees off the sights\n", faceOff);
+    CHECK(faceOff < 11.0f);
+}
+
 } // namespace
 
 void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("AnimRuntime: the weapon condition (one class, each gun its own states)", TestGraphWeaponParam);
     tests.emplace_back("AnimRuntime: blend weights normalize, order-free, hemisphere-safe", TestBlendWeights);
     tests.emplace_back("AnimRuntime: bone masks (descendants, override order) and masked blend", TestMask);
     tests.emplace_back("AnimRuntime: local additive (identity, rebuild, weight)", TestAdditiveIdentity);
@@ -1196,7 +1630,13 @@ void RegisterAnimRuntimeTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("AnimRuntime: graph JSON errors and missing clips", TestGraphParseErrors);
     tests.emplace_back("AnimRuntime: PlayerAnimParams map to AnimParams", TestPlayerParams);
     tests.emplace_back("AnimRuntime: two-bone IK reaches, clamps, keeps the bend plane", TestTwoBoneIK);
+    tests.emplace_back("AnimRuntime: support shoulder reach (capped) and the grip's fingers", TestShoulderReachAndFingers);
+    tests.emplace_back("AnimRuntime: cheek weld brings the eye onto the sights (capped, weighted, face along them)", TestCheekWeld);
+    tests.emplace_back("AnimRuntime: aimed, a canted gun rolls level about its sights' line (weighted)", TestLevelGun);
+    tests.emplace_back("AnimRuntime: an onHand clip's gun follows its hand (weighted, by layer, then raised)", TestFollowGun);
     tests.emplace_back("AnimRuntime: foot grounding on a slope, pelvis drop, foot lock, stride warp", TestFootGrounding);
+    tests.emplace_back("AnimRuntime: heel plant (a raised heel down about its ball, toes kept; off; a step left alone)", TestHeelPlant);
+    tests.emplace_back("AnimRuntime: sole plant (flat on the ground standing, part of the heel in a step, never sunk in)", TestSolePlant);
     tests.emplace_back("AnimRuntime: helper bone rules (twist, follow, curve)", TestHelperRules);
     tests.emplace_back("AnimRuntime: Quantum helper rules resolve on the body", TestQuantumHelperRules);
     tests.emplace_back("AnimRuntime: 20 characters through the whole pipeline (benchmark)", TestPipelineBenchmark);

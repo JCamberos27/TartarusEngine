@@ -84,5 +84,8 @@ void RegisterPlayerCameraTests(UnitTestSupport::TestList& tests); // UnitTests_P
 void RegisterCoreTests(UnitTestSupport::TestList& tests); // UnitTests_Core.cpp
 void RegisterAssetsTests(UnitTestSupport::TestList& tests); // UnitTests_Assets.cpp
 void RegisterWeaponsTests(UnitTestSupport::TestList& tests); // UnitTests_Weapons.cpp
+void RegisterRifleTests(UnitTestSupport::TestList& tests); // UnitTests_Rifle.cpp
+void RegisterGunFeelTests(UnitTestSupport::TestList& tests); // UnitTests_GunFeel.cpp
+void RegisterShotgunTests(UnitTestSupport::TestList& tests); // UnitTests_Shotgun.cpp
 void RegisterAnimBakeTests(UnitTestSupport::TestList& tests); // UnitTests_AnimBake.cpp
 void RegisterLocomotionTests(UnitTestSupport::TestList& tests); // UnitTests_Locomotion.cpp

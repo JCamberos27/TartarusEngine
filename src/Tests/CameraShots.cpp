@@ -6,6 +6,7 @@
 #include "PhysicsWorld.h"
 #include "Player.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
@@ -13,7 +14,8 @@
 namespace {
 const char* const kNames[] = {"fp",          "tp_right",   "tp_left",         "tp_aim",
                               "dolly_mid",   "tp_wall",    "weapon_fp_idle",  "weapon_fp_tac_reload_mag_out",
-                              "weapon_fp_empty_reload", "weapon_fp_ads", "weapon_tp_shot", "weapon_fp_wall"};
+                              "weapon_fp_empty_reload", "weapon_fp_ads", "weapon_tp_shot", "weapon_fp_wall",
+                              "weapon_fp_walk", "weapon_fp_sprint", "weapon_fp_ads_pump"};
 
 // Mid-way between two of an action's events (its timeline seconds); 0 when the action or an event is missing.
 float Between(const FirstPersonWeapon& w, const char* action, const char* a, const char* b) {
@@ -43,10 +45,21 @@ void CameraShots::BeforeFrame(Player& p, FirstPersonWeapon* w) {
         p.Cam.Pitch = -4.0f;
         switch (m_Step) {
             case 6: Pose(p, false, 1.0f, false); w->Hold("", 0.0f, 0.0f); break;
-            case 7: Pose(p, false, 1.0f, false); w->Hold("tac_reload", Between(*w, "tac_reload", "mag_out", "mag_in"), 0.0f); break;
+            // The reloads: a magazine gun between mag out and in; a per-round gun with a shell at the loading port (just
+            // before it goes in), and the dry start with the shell going into the open port.
+            case 7:
+                Pose(p, false, 1.0f, false);
+                if (w->Definition().FindAction("tac_reload"))
+                    w->Hold("tac_reload", Between(*w, "tac_reload", "mag_out", "mag_in"), 0.0f);
+                else
+                    w->Hold("reload_loop", std::max(0.0f, Between(*w, "reload_loop", "round_in", "round_in") - 0.15f), 0.0f);
+                break;
             case 8:
                 Pose(p, false, 1.0f, false);
-                w->Hold("empty_reload", Between(*w, "empty_reload", "mag_out", "mag_in"), 0.0f);
+                if (w->Definition().FindAction("empty_reload"))
+                    w->Hold("empty_reload", Between(*w, "empty_reload", "mag_out", "mag_in"), 0.0f);
+                else
+                    w->Hold("reload_start_empty", Between(*w, "reload_start_empty", "pump_back", "round_in"), 0.0f);
                 break;
             case 9: Pose(p, false, 1.0f, true); w->Hold("", 0.0f, 1.0f); break;
             case 10: w->ClearHold(); Pose(p, true, 1.0f, false); break;
@@ -59,6 +72,26 @@ void CameraShots::BeforeFrame(Player& p, FirstPersonWeapon* w) {
                 }
                 Pose(p, false, 1.0f, false);
                 w->Hold("", 0.0f, 0.0f);
+                break;
+            case 12:
+            case 13:
+                // Moving forward in first person: walking (Walk held), then jogging (the sprint clips). The gun first
+                // comes to rest (the third-person shot's fire may still be chaining into a pump).
+                if (w->Controller().Timeline().Playing()) {
+                    const WeaponAmmo ammo = w->Controller().Ammo();
+                    w->Controller().Reset(w->Definition(), false);
+                    w->Controller().SetAmmo(ammo);
+                }
+                w->ClearHold();
+                Pose(p, false, 1.0f, false);
+                p.ScriptMove = glm::vec2(0.0f, 1.0f);
+                p.ScriptWalk = m_Step == 12;
+                break;
+            case 14:
+                // A pump gun with the sights up, the pump back: the stroke over the aim pose (the AK has no pump: idle).
+                p.ScriptWalk = false;
+                Pose(p, false, 1.0f, true);
+                w->Hold(w->Definition().FindAction("pump") ? "pump" : "", Between(*w, "pump", "pump_back", "pump_back"), 1.0f);
                 break;
         }
     }
@@ -127,8 +160,16 @@ void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& cap
         }
         if (m_Step >= kFirstWeaponStep && w) {
             const WeaponAmmo& ammo = w->Controller().Ammo();
+            const FirstPersonWeapon::MovementLayer& mv = w->MoveLayer();
             std::cout << "[CameraShots]   weapon: aim=" << w->AimWeight() << " fovScale=" << w->FovScale()
-                      << " ammo=" << ammo.Total() << " shots=" << w->Shots().size() << std::endl;
+                      << " ammo=" << ammo.Total() << " shots=" << w->Shots().size() << " move clip=" << (int)mv.Current
+                      << " t=" << mv.Time << " weight=" << mv.Weight << std::endl;
+            const FirstPersonWeapon::MovementLayer::Clip want =
+                m_Step == 12 ? FirstPersonWeapon::MovementLayer::Clip::Walk : FirstPersonWeapon::MovementLayer::Clip::Sprint;
+            if ((m_Step == 12 || m_Step == 13) && mv.Has(want) && (mv.Current != want || mv.Weight < 0.99f)) {
+                Log::Error(std::string("[CameraShots] ") + kNames[m_Step] + ": the arms are not on the movement clip");
+                ++m_Failures;
+            }
             if (m_Step == 10 && w->Shots().empty()) {
                 Log::Error("[CameraShots] weapon_tp_shot: the scripted trigger fired no shot");
                 ++m_Failures;
@@ -142,6 +183,7 @@ void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& cap
         if (Done()) {
             p.ScriptedMove = false;
             p.ScriptAim = false;
+            p.ScriptWalk = false;
             if (w) w->ClearHold();
         }
     }

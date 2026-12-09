@@ -359,6 +359,22 @@ void AddExplosionForce(const float center[3], float radius, float strength, floa
         b->addForce(dir * (strength * falloff), PxForceMode::eIMPULSE, /*autowake=*/true);
     }
 }
+float AddImpulseAtPoint(unsigned entity, const float impulse[3], const float worldPos[3], float maxSpeed) {
+    if (!g_State) return 0.0f;
+    auto it = g_State->bodyByEntity.find(entity);
+    if (it == g_State->bodyByEntity.end()) return 0.0f;
+    PxRigidDynamic* b = it->second;
+    if (b->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC) return 0.0f;
+    PxVec3 j(impulse[0], impulse[1], impulse[2]);
+    float len = j.magnitude();
+    if (!(len > 0.0f)) return 0.0f;
+    if (maxSpeed > 0.0f) {
+        const float cap = maxSpeed * std::max(b->getMass(), 0.01f);
+        if (len > cap) { j *= cap / len; len = cap; }
+    }
+    PxRigidBodyExt::addForceAtPos(*b, j, PxVec3(worldPos[0], worldPos[1], worldPos[2]), PxForceMode::eIMPULSE, true);
+    return len;
+}
 void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXYZW[4], bool zeroVelocity) {
     if (!g_State) return;
     const glm::quat rotation(rotationXYZW[3], rotationXYZW[0], rotationXYZW[1], rotationXYZW[2]);

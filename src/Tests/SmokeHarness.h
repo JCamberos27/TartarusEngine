@@ -3,6 +3,7 @@
 #include "Tests/CameraShots.h"
 #include "Tests/LocomotionShots.h"
 #include "Tests/PerfBench.h"
+#include "Tests/WeaponSoak.h"
 
 #include <cstddef>
 #include <functional>
@@ -24,6 +25,8 @@ class World;
 
 // What the harness reads and drives of main's frame loop: references to main's own objects (so every frame sees their
 // current state), and the callbacks for the few things only main can do.
+class ViewMotion;
+
 struct SmokeContext {
     World& world;
     AssetLibrary& assets;
@@ -47,7 +50,12 @@ struct SmokeContext {
     std::function<void(bool)> setTorch;
     // TARTARUS_LOCO_SHOTS (Tests/LocomotionShots.h): the player's animated body.
     PlayerBody* body = nullptr;
-    FirstPersonWeapon* weapon = nullptr; // the player's gun (Game/Weapons): the camera shots pose it
+    // The player's gun in hand (Game/Weapons): the camera shots pose it. A function: a weapon switch changes it.
+    std::function<FirstPersonWeapon*()> weaponInHand;
+    std::function<void(int slot)> selectWeapon; // keys 1 / 2: a weapon switch
+    FirstPersonWeapon* Weapon() const { return weaponInHand ? weaponInHand() : nullptr; }
+    // The first-person view's own motion (PlayFrame): its meters.
+    ViewMotion* viewMotion = nullptr;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
@@ -111,6 +119,8 @@ private:
     CameraShots m_Shots;
     bool m_ShotScene = false;
     LocomotionShots m_Loco;
+    WeaponSoak m_Soak;
+    bool m_SoakScene = false;
     bool m_LocoScene = false;
 
     // Across scenes, as the function-local statics they came from were.

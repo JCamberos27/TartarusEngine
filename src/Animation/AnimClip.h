@@ -93,6 +93,10 @@ struct ClipMeta {
     float SpeedMatchTime(float speed) const;
     // The last sync marker at or before `t` (wrapped; a loop looks back across its start): its index, -1 when none.
     int MarkerBefore(float t, float& secondsSince) const;
+    // Where `t` falls in the stride, 0..1: 0 the right foot landing, 0.5 the left's, even between landings (a loop
+    // marked for one foot only: its landing at 0 or 0.5, the cycle even from there). -1 when the clip doesn't loop, has
+    // no landings, or two of them fall together (a stand: both feet down from the start).
+    float StridePhaseAt(float t) const;
 };
 
 class ClipSource {

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "light": { "intensity": 18.0, "range": 7.0, "color": [1.0, 0.72, 0.38], "flashTime": 0.055, "playerScale": 0.35 },
+  "bursts": [
+    {
+      "name": "Muzzle Flash", "look": "flash", "texture": "assets/Effects/Muzzle/7.png", "redMask": true, "local": true,
+ "offset": [
+   0.0,
+   0.0,
+   -0.0254
+ ],
+      "count": 1, "life": 0.055, "lifeRandom": 0.12, "startSize": 0.1320, "endSize": 0.1800, "sizeRandom": 0.22,
+      "startColor": [1.0, 0.7, 0.22], "endColor": [1.0, 0.24, 0.025], "intensity": 4.5,
+      "alpha": [[0.0, 1.0], [0.2, 0.9], [0.55, 0.4], [1.0, 0.0]], "rotation": 360.0
+    },
+    {
+      "name": "Muzzle Core", "look": "flash", "texture": "assets/Effects/Muzzle/T_MuzzleCore.png", "redMask": true, "local": true,
+ "offset": [
+   0.0,
+   0.0,
+   -0.0254
+ ],
+      "count": 1, "life": 0.038, "lifeRandom": 0.08, "startSize": 0.1127, "endSize": 0.0620, "sizeRandom": 0.12,
+      "startColor": [1.0, 1.0, 0.94], "endColor": [1.0, 0.66, 0.22], "intensity": 18.0,
+      "alpha": [[0.0, 1.0], [0.35, 0.75], [1.0, 0.0]], "rotation": 360.0
+    },
+    {
+      "name": "Muzzle Smoke", "look": "smoke", "local": false, "direction": [0.0, 1.0, 0.0],
+      "count": 1, "life": 1.0, "lifeRandom": 0.18, "startSize": 0.07, "endSize": 0.28, "sizeRandom": 0.18,
+      "startColor": [0.62, 0.6, 0.58], "endColor": [0.55, 0.55, 0.55], "startAlpha": 0.06, "endAlpha": 0.0,
+      "alpha": [[0.0, 0.0], [0.08, 1.0], [0.45, 0.8], [1.0, 0.0]], "rotation": 360.0, "spin": 20.0,
+      "speed": 0.85, "speedRandom": 0.25, "spread": 12.0, "drag": 2.4,
+      "acceleration": [0.0, 0.06, 0.0], "velocityOverLife": [0.0, 0.08, 0.0],
+      "smokeDensity": 0.97, "smokeNoiseScale": 3.0, "smokeTurbulence": 0.55, "smokeSoftness": 0.65, "smokeEvolution": 0.65
+    },
+    {
+      "name": "Chamber Smoke", "look": "smoke", "local": false, "offset": [0.0, 0.0148, 0.279], "direction": [0.199, 0.98, 0.006],
+      "count": 1, "life": 1.0, "lifeRandom": 0.18, "startSize": 0.07, "endSize": 0.28, "sizeRandom": 0.18,
+      "startColor": [0.62, 0.6, 0.58], "endColor": [0.55, 0.55, 0.55], "startAlpha": 0.06, "endAlpha": 0.0,
+      "alpha": [[0.0, 0.0], [0.08, 1.0], [0.45, 0.8], [1.0, 0.0]], "rotation": 360.0, "spin": 20.0,
+      "speed": 0.85, "speedRandom": 0.25, "spread": 12.0, "drag": 2.4,
+      "acceleration": [0.0, 0.06, 0.0], "velocityOverLife": [0.0, 0.08, 0.0],
+      "smokeDensity": 0.97, "smokeNoiseScale": 3.0, "smokeTurbulence": 0.55, "smokeSoftness": 0.65, "smokeEvolution": 0.65
+    }
+  ]
+}

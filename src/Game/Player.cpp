@@ -31,23 +31,41 @@ void Player::Update(float dt, bool readInput) {
     dt = std::max(0.0f, dt);
     glm::vec2 move(ScriptedMove ? ScriptMove.x : (readInput ? InputMap::GetAxis("Horizontal") : 0.0f),
                    ScriptedMove ? ScriptMove.y : (readInput ? InputMap::GetAxis("Vertical") : 0.0f));
-    const bool sprintKey = ScriptedMove ? ScriptSprint : (readInput && InputMap::GetButton("Sprint"));
+    const bool shiftKey = readInput && InputMap::GetButton("Sprint");
+    const bool sprintKey = ScriptedMove ? ScriptSprint : (!WalkByDefault && shiftKey);
     const bool crouchKey = ScriptedMove ? ScriptCrouch : (readInput && InputMap::GetButton("Crouch"));
     const bool jumpDown = JumpEnabled && (ScriptedMove ? ScriptJump : (readInput && InputMap::GetButtonDown("Jump")));
     const bool aimKey = ScriptedMove ? ScriptAim : (readInput && InputMap::GetButton("Aim"));
-    const bool walkKey = ScriptedMove ? ScriptWalk : (readInput && InputMap::GetButton("Walk"));
+    const bool walkKey = ScriptedMove ? ScriptWalk : WalkByDefault ? !shiftKey : (readInput && InputMap::GetButton("Walk"));
     if (View.Config.ThirdPersonAllowed && (ScriptedMove ? ScriptToggleView : (readInput && InputMap::GetButtonDown("Toggle View"))))
         View.ToggleView();
     else if (!View.Config.ThirdPersonAllowed)
         View.SetThirdPerson(false);
     if (ScriptedMove ? ScriptSwapShoulder : (readInput && InputMap::GetButtonDown("Swap Shoulder"))) View.SwapShoulder();
+    LookDelta = glm::vec2(0.0f);
     if (readInput) {
-        const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity;
+        const float mousePitch = static_cast<float>(Input::GetMouseDeltaY()) * (InvertY ? -1.0f : 1.0f) * MouseSensitivity * LookScale;
+        const float mouseYaw = static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity * LookScale;
         // TARTARUS_PERF_TURN: a steady turn, so --perf-bench measures a turning view (the worst case for anything
         // cached across frames) rather than a still one.
         static const float s_PerfTurn = Env::Float(Env::Var::PerfTurn, 0.0f);
+        const float before = Cam.Pitch;
         Cam.Pitch = std::clamp(Cam.Pitch + mousePitch, -89.0f, 89.0f);
-        Cam.Yaw += static_cast<float>(Input::GetMouseDeltaX()) * MouseSensitivity + s_PerfTurn * dt;
+        Cam.Yaw += mouseYaw + s_PerfTurn * dt;
+        LookDelta = glm::vec2(Cam.Pitch - before, mouseYaw);
+    }
+    if (ScriptLook != glm::vec2(0.0f)) {
+        const float before = Cam.Pitch;
+        Cam.Pitch = std::clamp(Cam.Pitch + ScriptLook.x, -89.0f, 89.0f);
+        Cam.Yaw += ScriptLook.y;
+        LookDelta += glm::vec2(Cam.Pitch - before, ScriptLook.y);
+        ScriptLook = glm::vec2(0.0f);
+    }
+    SinceLook = (std::abs(LookDelta.x) > 1e-3f || std::abs(LookDelta.y) > 1e-3f) ? 0.0f : SinceLook + dt;
+    if (ViewKick != glm::vec2(0.0f)) {
+        Cam.Pitch = std::clamp(Cam.Pitch + ViewKick.x, -89.0f, 89.0f);
+        Cam.Yaw += ViewKick.y;
+        ViewKick = glm::vec2(0.0f);
     }
     const float yaw = glm::radians(Cam.Yaw);
     const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
@@ -77,9 +95,10 @@ void Player::Update(float dt, bool readInput) {
     const float eye = EyeHeight * (1.0f - CrouchBlend * (1.0f - std::clamp(CrouchHeight / std::max(0.1f, Size.y), 0.0f, 1.0f)) * (CrouchHeight > 0.0f ? 1.0f : 0.0f));
     const bool sprint = !Crouched && sprintKey;
     Sprinting = sprint;
+    Walking = walkKey;
     const float wishLen = glm::length(wish);
     const float wishHeading = wishLen > 1e-3f ? glm::degrees(std::atan2(wish.z, wish.x)) : FacingYaw;
-    Strafing = aimKey || View.ShowFirstPersonRig();
+    Strafing = aimKey || HoldAim || View.ShowFirstPersonRig();
     WishDirection = wishLen > 1e-3f ? WrapDegrees(wishHeading - FacingYaw) : 0.0f;
     glm::vec3 target;
     if (Gaits) {
@@ -161,20 +180,32 @@ void Player::UpdateBodyAndView(float dt, const glm::vec3& wish, bool aimKey, boo
     const bool moving = glm::dot(wish, wish) > 0.01f;
     if (BodyMotion.Active) {
         FacingYaw = WrapDegrees(FacingYaw + BodyMotion.YawRate * dt);
-    } else if (aimKey || View.ShowFirstPersonRig()) {
+    } else if (aimKey || HoldAim || View.ShowFirstPersonRig()) {
         if (!(HoldIdleFacing && !moving)) FacingYaw = StepFacingYaw(FacingYaw, Cam.Yaw, dt, AimFacingTurnTime, AimFacingTurnRate);
     } else if (moving) {
         FacingYaw = StepFacingYaw(FacingYaw, glm::degrees(std::atan2(wish.z, wish.x)), dt, FacingTurnTime, FacingTurnRate);
     } else {
         FacingYaw = WrapDegrees(FacingYaw);
     }
-    FacingError = (aimKey || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
+    if (View.ShowFirstPersonRig()) {
+        const float twist = WrapDegrees(Cam.Yaw - FacingYaw);
+        if (std::abs(twist) > FirstPersonMaxTwist) FacingYaw = WrapDegrees(Cam.Yaw - std::copysign(FirstPersonMaxTwist, twist));
+    }
+    FacingError = (aimKey || HoldAim || View.ShowFirstPersonRig()) ? WrapDegrees(Cam.Yaw - FacingYaw) : 0.0f;
     BodyMotion = ClipMotion{}; // one frame's
+
+    // Third person, not aiming: running with the mouse left alone, the view swings round behind the move (auto-follow).
+    if (View.WantsThirdPerson() && !View.ShowFirstPersonRig() && !aimKey && !HoldAim) {
+        const glm::vec2 v(Velocity.x, Velocity.z);
+        if (glm::length(v) > 1e-3f)
+            Cam.Yaw = PlayerCameraRig::AutoFollowYaw(View.Config, Cam.Yaw, glm::degrees(std::atan2(v.y, v.x)), glm::length(v), SinceLook, dt);
+    }
 
     // The camera: the rig on the pivot.
     PhysicsCameraProbe probe;
     PlayerCameraFrame frame;
     frame.Pivot = Pivot;
+    frame.HeadEye = HeadEyeOffset;
     frame.Yaw = Cam.Yaw;
     frame.Pitch = Cam.Pitch;
     frame.BaseFov = BaseFov;

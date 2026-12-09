@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "id": "makarov",
+  "displayName": "Volkov PM",
+  "class": "pistol",
+  "models": {
+    "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Idle.fbx",
+    "fpArms": "assets/Characters/Quantum/FirstPerson/Quantum_Arms_FP.fbx"
+  },
+  "thirdPerson": {
+    "attach": {
+      "bone": "ik_hand_gun",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "aimOffset": [0, 0, -0.12],
+    "levelSights": true,
+    "holster": {
+      "slot": "hip",
+      "bone": "pelvis",
+      "position": [
+        -0.06,
+        0.15,
+        0.17
+      ],
+      "rotation": [
+        0,
+        -90,
+        180
+      ]
+    }
+  },
+  "sockets": {
+    "leftHandGrip": {
+      "bone": "Root",
+      "position": [
+        0.0464,
+        -0.0746,
+        -0.0789
+      ],
+      "rotation": [
+        18.05,
+        -146.02,
+        -45.99
+      ]
+    },
+    "muzzle": {
+      "bone": "Root",
+      "position": [
+        0,
+        0.0182,
+        0.0856
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ]
+    },
+    "magazineBone": "Magazine_Full"
+  },
+  "fire": {
+    "rpm": 400,
+    "modes": [
+      "semi"
+    ],
+    "magazine": 8,
+    "chamber": true,
+    "range": 120,
+    "impulse": 5,
+    "maxPushSpeed": 7,
+    "holeRadius": 0.0046,
+    "damage": {
+      "base": 34,
+      "head": 2.5,
+      "limb": 0.75,
+      "falloffStart": 10,
+      "falloffEnd": 30,
+      "falloffMin": 0.5
+    }
+  },
+  "eject": {
+    "model": "assets/Weapons/MakarovPM/Casing_9x18.fbx",
+    "material": "assets/Weapons/MakarovPM/Materials/Cartridge_9x18mm.mat",
+    "bone": "Root",
+    "on": "shot",
+    "origin": [
+      -0.008,
+      0.022,
+      0.01
+    ],
+    "direction": [
+      -0.81,
+      0.56,
+      -0.2
+    ],
+    "speed": 3.5,
+    "speedJitter": 0.2,
+    "spread": 12,
+    "spin": 25
+  },
+  "feel": {
+    "recoil": "assets/Weapons/MakarovPM/MakarovPM.recoil",
+    "cameraShake": "assets/Weapons/MakarovPM/MakarovPM.camerashake",
+    "muzzleFx": "assets/Weapons/MakarovPM/MakarovPM.muzzlefx",
+    "sway": "assets/Weapons/MakarovPM/MakarovPM.sway"
+  },
+  "firstPerson": {
+    "anchorBone": "head",
+    "view": {
+      "rotation": [
+        0,
+        180,
+        0
+      ]
+    },
+    "camera": {
+      "position": [
+        0.0297,
+        -0.0876,
+        -0.0334
+      ],
+      "rotation": [
+        -97.485,
+        -56.571,
+        -33.204
+      ]
+    },
+    "bodyFraming": [
+      -0.057,
+      -0.046,
+      0.013
+    ],
+    "hipFraming": {
+      "offset": [
+        0.0562,
+        -0.032,
+        0
+      ],
+      "rotation": [
+        -0.24,
+        0.39,
+        0
+      ]
+    },
+    "viewModelFov": 50,
+    "aimViewModelZoom": 1.1,
+    "socket": "ik_hand_gun",
+    "weaponRoot": "Root",
+    "mount": {
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "idleClip": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Idle.fbx",
+    "aimClip": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Aim.fbx",
+    "sight": {
+      "bone": "Root",
+      "position": [
+        0,
+        0.0351,
+        -0.3031
+      ],
+      "rotation": [
+        -0.49,
+        180,
+        0
+      ]
+    },
+    "aimBlendTime": 0.18,
+    "aimFovScale": 0.9,
+    "aimZoom": 1.2,
+    "aimZoomTime": 0.13,
+    "aimViewOffset": [0, 0, -0.10],
+    "recoilKickDegrees": 0,
+    "hipFireClip": true,
+    "movement": {
+      "walk": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Walk.fbx",
+      "sprintIn": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_IdleToSprint.fbx",
+      "sprint": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Sprint.fbx",
+      "sprintOut": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_SprintToIdle.fbx",
+      "blendTime": 0.2
+    }
+  },
+  "actions": {
+    "fire": {
+      "duration": 0.5333,
+      "events": {
+        "shot": 0
+      },
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Fire.fbx",
+        "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Fire.fbx",
+        "lastShotWeapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_LastShot.fbx",
+        "clipLength": 0.5667,
+        "clipEvents": {
+          "shot": 0.0333
+        }
+      },
+      "thirdPerson": {
+        "body": "PM_StandPistol_Static_N_Fire",
+        "clipLength": 0.5667,
+        "clipEvents": {
+          "shot": 0.0333
+        }
+      }
+    },
+    "tac_reload": {
+      "duration": 3.3,
+      "events": {
+        "mag_out": 0.7,
+        "mag_in": 2.4,
+        "ammo_refill": 2.5
+      },
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Reload.fbx",
+        "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Reload.fbx",
+        "clipLength": 3.3
+      },
+      "thirdPerson": {
+        "body": "PM_StandPistol_Static_N_Reload",
+        "clipLength": 3.3,
+        "clipEvents": {
+          "mag_out": 0.7,
+          "mag_in": 2.4
+        }
+      }
+    },
+    "empty_reload": {
+      "duration": 4.3833,
+      "events": {
+        "mag_out": 0.7,
+        "mag_in": 2.4,
+        "ammo_refill": 2.5,
+        "chamber": 3.05
+      },
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_EmptyReload.fbx",
+        "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_EmptyReload.fbx",
+        "clipLength": 4.3833
+      },
+      "thirdPerson": {
+        "body": "PM_StandPistol_Static_N_Reload",
+        "clipLength": 3.3,
+        "clipEvents": {
+          "mag_out": 0.7,
+          "mag_in": 2.4
+        }
+      }
+    },
+    "draw": {
+      "duration": 0.7667,
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Draw.fbx",
+        "clipLength": 0.7667
+      },
+      "thirdPerson": {
+        "body": "PM_StandPistol_Static_N_Draw",
+        "clipLength": 0.7667
+      }
+    },
+    "holster": {
+      "duration": 0.4167,
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Holster.fbx",
+        "clipLength": 0.4167
+      },
+      "thirdPerson": {
+        "body": "PM_StandPistol_Static_N_Holster",
+        "clipLength": 0.4167
+      }
+    },
+    "inspect": {
+      "firstPersonOnly": true,
+      "duration": 5.9833,
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Inspect.fbx",
+        "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Inspect.fbx",
+        "clipLength": 5.9833
+      }
+    },
+    "mag_check": {
+      "firstPersonOnly": true,
+      "duration": 4.4667,
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Mag_Check.fbx",
+        "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Mag_Check.fbx",
+        "clipLength": 4.4667
+      }
+    },
+    "melee": {
+      "duration": 1.4167,
+      "firstPerson": {
+        "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Melee.fbx",
+        "clipLength": 1.4167
+      }
+    }
+  }
+}

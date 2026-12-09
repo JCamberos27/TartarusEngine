@@ -1,0 +1,1271 @@
+{
+  "bloomEnabled": true,
+  "bloomIntensity": 0.11999999731779099,
+  "bloomKnee": 0.5,
+  "bloomThreshold": 1.2000000476837158,
+  "exposureEV": 0.0,
+  "formatVersion": 4,
+  "gradeColorFilter": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "gradeContrast": 0.0,
+  "gradeSaturation": 0.0,
+  "gradeTemperature": 0.0,
+  "gradeTint": 0.0,
+  "maxPointShadows": 2,
+  "maxSpotShadows": 4,
+  "msaaSamples": 2,
+  "shadowCascades": 4,
+  "shadowDistance": 80.0,
+  "shadowResolution": 2048,
+  "shadowsEnabled": true,
+  "sky": {
+    "aerialPerspectiveScale": 6.0,
+    "altitudeOffsetMeters": 0.0,
+    "atmosphereHeightKm": 100.0,
+    "atmosphereTintsSun": true,
+    "cloudAmbient": 1.0,
+    "cloudBaseMeters": 1500.0,
+    "cloudCoverage": 0.2,
+    "cloudDensity": 1.0,
+    "cloudDetail": 0.44999998807907104,
+    "cloudForwardScattering": 0.800000011920929,
+    "cloudHorizonHaze": 0.019999999552965164,
+    "cloudMultiScattering": 1.0,
+    "cloudPowder": 0.3499999940395355,
+    "cloudQuality": 1,
+    "cloudScale": 1.0,
+    "cloudSeed": 0.0,
+    "cloudShadowStrength": 0.6000000238418579,
+    "cloudShadows": true,
+    "cloudThicknessMeters": 3000.0,
+    "cloudType": 0.44999998807907104,
+    "cloudWindDirection": 45.0,
+    "cloudWindShear": 0.6000000238418579,
+    "cloudWindSpeed": 8.0,
+    "clouds": true,
+    "dayOfYear": 200.0,
+    "groundAlbedo": [
+      0.30000001192092896,
+      0.30000001192092896,
+      0.30000001192092896
+    ],
+    "latitude": 38.0,
+    "mieAbsorption": 1.0,
+    "mieAnisotropy": 0.800000011920929,
+    "mieHeightKm": 1.2000000476837158,
+    "mieScale": 1.0,
+    "moon": true,
+    "moonBrightness": 0.004000000189989805,
+    "moonDiscScale": 1.7999999523162842,
+    "moonPhaseOffset": 0.0,
+    "multipleScattering": 1.0,
+    "nightBrightness": 5.0,
+    "nightGlow": 0.019999999552965164,
+    "northOffset": 0.0,
+    "ozoneScale": 1.0,
+    "planetRadiusKm": 6360.0,
+    "rayleighHeightKm": 8.0,
+    "rayleighScale": 1.0,
+    "rayleighTint": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "seaLevel": 0.0,
+    "skyIntensity": 1.0,
+    "starsBrightness": 1.0,
+    "sunDiscBrightness": 1.0,
+    "sunDiscScale": 0.44999998807907104,
+    "timeOfDay": true,
+    "timeOfDayHours": 14.5
+  },
+  "skyAmbientIntensity": 1.0,
+  "ssaoBias": 0.02500000037252903,
+  "ssaoEnabled": true,
+  "ssaoIntensity": 1.0,
+  "ssaoRadius": 0.5,
+  "tonemapOperator": 1,
+  "_comment": "Test range: flat ground, cover, a ramp and a plain backdrop wall in midday sun with no fog. Engine primitives only; for looking at the player body, the hands on the guns and locomotion.",
+  "volumetricEnabled": false,
+  "boxes": [
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 100,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_light.png",
+              "pathGuid": "c90849c8fc6c88b0"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Ground",
+      "order": 10,
+      "parentId": -1,
+      "position": [
+        0,
+        -0.5,
+        0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        80,
+        1,
+        80
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 101,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Wall N",
+      "order": 11,
+      "parentId": -1,
+      "position": [
+        0,
+        1.5,
+        -40
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        80,
+        3,
+        0.4
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 102,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Wall S",
+      "order": 12,
+      "parentId": -1,
+      "position": [
+        0,
+        1.5,
+        40
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        80,
+        3,
+        0.4
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 103,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Wall W",
+      "order": 13,
+      "parentId": -1,
+      "position": [
+        -40,
+        1.5,
+        0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.4,
+        3,
+        80
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 104,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Wall E",
+      "order": 14,
+      "parentId": -1,
+      "position": [
+        40,
+        1.5,
+        0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.4,
+        3,
+        80
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 105,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Backdrop Wall",
+      "order": 15,
+      "parentId": -1,
+      "position": [
+        0,
+        1.5,
+        6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        6,
+        3,
+        0.3
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 106,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Cover Low 1",
+      "order": 16,
+      "parentId": -1,
+      "position": [
+        -6,
+        0.5,
+        -6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        2,
+        1,
+        0.6
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 107,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Cover High 1",
+      "order": 17,
+      "parentId": -1,
+      "position": [
+        -6,
+        0.8,
+        -10
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        2,
+        1.6,
+        0.6
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 108,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Cover Low 2",
+      "order": 18,
+      "parentId": -1,
+      "position": [
+        -3,
+        0.5,
+        -6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        2,
+        1,
+        0.6
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 109,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Cover High 2",
+      "order": 19,
+      "parentId": -1,
+      "position": [
+        -3,
+        0.8,
+        -10
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        2,
+        1.6,
+        0.6
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 110,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Ramp 12deg",
+      "order": 20,
+      "parentId": -1,
+      "position": [
+        -15,
+        0.9417436940154162,
+        0
+      ],
+      "rotation": [
+        -0.10452846326765347,
+        0,
+        0,
+        0.9945218953682733
+      ],
+      "scale": [
+        6,
+        0.2,
+        10
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 111,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_neutral.png",
+              "pathGuid": "b77ee73b33848f12"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Ramp Platform",
+      "order": 21,
+      "parentId": -1,
+      "position": [
+        -15,
+        1.0395584540887968,
+        6.8907380036690284
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        6,
+        2.0791169081775935,
+        4
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 112,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_orange.png",
+              "pathGuid": "c389fb6bc574bb89"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Marker 5m",
+      "order": 22,
+      "parentId": -1,
+      "position": [
+        6,
+        0.5,
+        -5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.15,
+        1,
+        0.15
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 113,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_orange.png",
+              "pathGuid": "c389fb6bc574bb89"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Marker 10m",
+      "order": 23,
+      "parentId": -1,
+      "position": [
+        6,
+        0.5,
+        -10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.15,
+        1,
+        0.15
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 114,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_orange.png",
+              "pathGuid": "c389fb6bc574bb89"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Marker 15m",
+      "order": 24,
+      "parentId": -1,
+      "position": [
+        6,
+        0.5,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.15,
+        1,
+        0.15
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 115,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_orange.png",
+              "pathGuid": "c389fb6bc574bb89"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Marker 20m",
+      "order": 25,
+      "parentId": -1,
+      "position": [
+        6,
+        0.5,
+        -20.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.15,
+        1,
+        0.15
+      ],
+      "static": true
+    },
+    {
+      "collider": {
+        "friction": 0.8,
+        "isTrigger": false
+      },
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 116,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Materials/Prototype/proto_grid_orange.png",
+              "pathGuid": "c389fb6bc574bb89"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 1.0,
+            "factorsScaleMaps": true,
+            "metallic": 0.0,
+            "metallicMap": "",
+            "metallicRoughnessMap": "",
+            "normalMap": "",
+            "roughness": 0.9,
+            "roughnessMap": "",
+            "triplanar": true,
+            "triplanarScale": 0.25
+          }
+        }
+      ],
+      "name": "Marker 25m",
+      "order": 26,
+      "parentId": -1,
+      "position": [
+        6,
+        0.5,
+        -25.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.15,
+        1,
+        0.15
+      ],
+      "static": true
+    }
+  ],
+  "empties": [
+    {
+      "First Person Controller": {
+        "Air Accel Time": 0.0,
+        "Capsule Height": 1.850000023841858,
+        "Capsule Radius": 0.2199999988079071,
+        "Coyote Time": 0.10000000149011612,
+        "Crouch Height": 1.2000000476837158,
+        "Crouch Speed": 0.41999998688697815,
+        "Doorway Assist": 0.5,
+        "Doorway Assist Max Angle": 35.0,
+        "Eye Height": 1.7000000476837158,
+        "Field of View": 90.0,
+        "Gravity": 18.0,
+        "Ground Accel Time": 0.15,
+        "Ground Decel Time": 0.25,
+        "Invert Y": false,
+        "Jump Buffer Time": 0.11999999731779099,
+        "Jump Speed": 5.5,
+        "Kill Height": -20.0,
+        "Mouse Sensitivity": 0.029999999329447746,
+        "Move Speed": 1.7999999523162842,
+        "Sprint Speed": 3.5
+      },
+      "id": 600,
+      "name": "Player Spawn",
+      "order": 0,
+      "parentId": -1,
+      "position": [
+        0.0,
+        0.05,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light": {
+        "Angular Size": 1.2000000476837158,
+        "Cast Shadows": true,
+        "Color": [
+          1.0,
+          0.96,
+          0.9
+        ],
+        "ColorTempK": 0.0,
+        "Culling Mask": -1,
+        "Intensity": 4.0,
+        "Range": 200.0,
+        "Shadow Bias": 1.0,
+        "Shadow Near Plane": 0.05000000074505806,
+        "Shadow Normal Bias": 1.0,
+        "Shadow Softness": 0.3499999940395355,
+        "Spot Angle": 35.0,
+        "Type": "Directional"
+      },
+      "id": 601,
+      "name": "Sun",
+      "order": 1,
+      "parentId": -1,
+      "position": [
+        0.0,
+        30.0,
+        0.0
+      ],
+      "rotation": [
+        -0.38715118169784546,
+        -0.27481505274772644,
+        -0.12206829339265823,
+        0.8716019988059998
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "models": []
+}

@@ -1,7 +1,12 @@
 #pragma once
 #include <cstdint>
 
+#include "Env.h"
+#include "FxSpriteRenderer.h"
+#include "Game/Weapons/ShotImpacts.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
+#include "Game/Weapons/WeaponLoadout.h"
+#include "Game/ViewMotion.h"
 
 class AssetLibrary;
 struct Flashlight;
@@ -35,23 +40,65 @@ struct PlayFrameInputs {
 // flashlight. Then, every frame, the light flickers.
 class PlayFrame {
 public:
+    // The gun in hand at the start is known before anything loads (the smoke harness holds it from the start).
+    PlayFrame() { m_Loadout.Reset(kSlots, StartingSlot()); }
+
     // The step itself: main calls it only when gameplay advances this frame (playing and not paused, or a Step).
     void Simulate(const PlayFrameInputs& in);
 
     // The light flickers: every frame (they run only on frames the game advances).
     void Advance(const PlayFrameInputs& in);
 
-    // Play is over (called every frame while not playing): the weapon's rig entities go.
-    void EndPlay(World& world) { m_Weapon.Despawn(world); }
+    // Play is over (called every frame while not playing): the weapons' rig entities go.
+    void EndPlay(World& world) {
+        for (FirstPersonWeapon& w : m_Weapons) {
+            w.Despawn(world);
+            w.ThirdPersonMuzzle = nullptr;
+        }
+        for (bool& failed : m_BodyArmFailed) failed = false;
+        m_Shake = m_LocoView = m_ActionView = CameraEffectApplied{};
+        m_ViewMotion.Reset();
+        m_Impacts.Clear(world); // the holes and what is still flying
+        m_Casings.Clear(world);
+        FxSpriteRenderer::Get().BeginFrame(); // no muzzle smoke left hanging in the editor
+    }
 
-    // The player's gun (Game/Weapons): its first-person arms and weapon, ammo and actions.
-    FirstPersonWeapon& Weapon() { return m_Weapon; }
-    // The weapon the player starts with (a weapon file, project-relative).
-    static constexpr const char* kStartingWeapon = "weapons/aks74u.weapon.json";
+    // The guns the player carries (Game/Weapons), one slot each: the AK, the 870, the .38, the Makarov. TARTARUS_WEAPON
+    // picks the one in hand at the start (a file not in the loadout takes the first slot).
+    static constexpr int kSlots = 4;
+    static constexpr const char* kLoadout[kSlots] = {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json",
+                                                     "weapons/revolver38.weapon.json", "weapons/makarov.weapon.json"};
+    // The gun in hand (or being put away / drawn): its first-person arms and weapon, ammo and actions.
+    FirstPersonWeapon& Weapon() { return m_Weapons[m_Loadout.Active()]; }
+    FirstPersonWeapon& WeaponInSlot(int slot) { return m_Weapons[slot]; }
+    const WeaponLoadout& Loadout() const { return m_Loadout; }
+    // Where rounds strike: holes, chips, dust and sparks (every gun's).
+    ShotImpacts& Impacts() { return m_Impacts; }
+    ShellCasings& Casings() { return m_Casings; }
+    // Tests and shots: ask for a slot as keys 1 / 2 do (consumed by the next step).
+    int ScriptSelect = -1;
+    // The first-person view's own motion (Game/ViewMotion.h): the locomotion's lean, stride roll and landing, and the
+    // view following the gun through an action. Off: the camera only bobs with the head and kicks with the shots.
+    // TARTARUS_VIEW_MOTION=0 starts it off (A/B captures, --perf-bench).
+    bool ViewMotionOn = Env::Int(Env::Var::ViewMotion, 1) != 0;
+    ViewMotion& Motion() { return m_ViewMotion; }
 
 private:
-    void UpdateWeapon(const PlayFrameInputs& in);
+    // Loads the weapons (once), spawns them, runs a switch and the gun in hand's gameplay step; false when there is no
+    // weapon in hand.
+    bool StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f);
+    void Select(int slot);
+    // TARTARUS_WEAPON's slot (0 when unset, or a file not in the loadout: it takes the first slot).
+    static int StartingSlot();
 
-    FirstPersonWeapon m_Weapon;
+    FirstPersonWeapon m_Weapons[kSlots];
+    WeaponLoadout m_Loadout;
+    ShotImpacts m_Impacts;
+    ShellCasings m_Casings;
     bool m_WeaponLoadTried = false;
+    CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next
+    CameraEffectApplied m_LocoView, m_ActionView; // the view's own motion this frame (ViewMotion), likewise
+    glm::mat4 m_BodyGunWorld{1.0f}; // FirstPersonWeapon::Frame::BodyGunWorld's storage this frame
+    ViewMotion m_ViewMotion;
+    bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
 };

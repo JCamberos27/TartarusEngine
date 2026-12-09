@@ -4,19 +4,31 @@
 //
 // Per frame, after Player::Update:
 //   the player's move -> AnimParams (speed and the input as gait coordinates from the clips' measured speeds) ->
-//   the locomotion graph (project/animations/graphs/quantum_unarmed.graph.json) -> foot grounding on the ground under
-//   it (the terrain grid, else a physics ray) with foot locks in contact windows -> helper bones -> the skinned body.
+//   the graph (project/animations/graphs/quantum_armed.graph.json) -> foot grounding on the ground under it (the
+//   terrain grid, else a physics ray) with foot locks in contact windows -> the gun's hands -> helper bones -> the
+//   skinned body, and the gun (ThirdPersonWeapon) placed on it.
+// The gun picks the locomotion set: holstered, the unarmed (Mobility) loops with the gun on the back; drawn, the Rifle
+// pack's relaxed loops (the gun low, the body turning to the move), or its aim loops (the gun up, the facing on the
+// camera, strafing; no run) while Aim is held, for a moment after a shot, and first person unless sprinting. Each set
+// has its own measured speeds (Player::Gaits is the one in use). Holstering hands back to the unarmed graph because
+// the Rifle pack's relaxed loops all carry the gun in the hands: there is no rifle-on-the-back locomotion to play.
 // While an authored clip with root motion plays (a start, stop, pivot or turn in place) the body hands the player that
 // clip's motion for the next frame (Player::BodyMotion), so the capsule goes where the clip goes; the loops move by the
 // player's own speed, the gaits' measured ones (Player::Gaits).
 //
-// The camera never reads a bone (Player's pivot is the capsule's). First person hides the chest, arms, hands, head and
-// hair from the camera (spine_04's subtree) and keeps them in the shadows; the legs and hips stay in view.
+// First person is this one body. The camera is at its eyes (Player::HeadEyeOffset, smoothed; the rig sweeps the way
+// there): the chest leans only part way with the view (FirstPersonChestPitch*) and the neck and head look the rest, so
+// looking down the eyes come out over the chest. Armed, its arms take the first-person rig's (the same skeleton): each
+// arm bone turned to the rig's and the hands IK'd onto the rig's hands from the body's own shoulders (the clavicles and
+// then the chest reaching when the rig's hands are farther), so the first-person gun sits in the body's hands; the
+// third-person gun's aim, actions and recoil stay off the body. Only the head and neck are hidden from the camera
+// (collapsed onto the neck's base); the shadows keep everything.
 //
 // Without the body's assets (CI) Start fails quietly and the player stays the bodiless walker.
 #include "Animation/AnimCharacter.h"
 #include "Animation/LibraryClips.h"
 #include "Animation/LocomotionGaits.h"
+#include "Game/Weapons/ThirdPersonWeapon.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
@@ -27,6 +39,7 @@
 #include <vector>
 
 class AssetLibrary;
+class FirstPersonWeapon;
 class Model;
 class Player;
 class World;
@@ -37,14 +50,62 @@ public:
     static constexpr const char* kBody = "assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx";
     static constexpr const char* kHelpers = "assets/Characters/Quantum/Rig/Quantum_Body.helpers.json";
     static constexpr const char* kManifest = "animations/library.manifest.json";
-    static constexpr const char* kGraph = "animations/graphs/quantum_unarmed.graph.json";
+    static constexpr const char* kGraph = "animations/graphs/quantum_armed.graph.json";
 
     // Loads the body, the clip library and the graph, spawns the body in `world` and hands the player its gaits. False
     // (nothing changed) when an asset is missing or doesn't bind; `why` says which.
     bool Start(World& world, AssetLibrary& assets, Player& player, std::string* why = nullptr);
     // Forgets the body (Play's snapshot restore removes its entity) and gives the player back its own speeds.
     void Stop(Player& player);
-    void Update(World& world, Player& player, float dt);
+    // The guns the body carries: one in hand (driven by the weapon's gameplay), the others on their holster slots.
+    static constexpr int kGunSlots = 4;
+    // A gun on the body (after Start) in `slot`: its model, the third-person clips measured. False (that slot stays
+    // empty) when the weapon's assets are missing; `why` says which. A slot other than the one in hand starts stowed.
+    bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr, int slot = 0,
+             const WeaponHandGrip* grip = nullptr);
+    bool Armed(int slot) const { return slot >= 0 && slot < kGunSlots && m_Guns[slot].Spawned(); }
+    // Which slot the weapon's gameplay drives (a weapon switch, once the old gun is holstered): the other goes to its
+    // holster slot and stays there.
+    void SetGunInHand(int slot);
+    // The first-person gun's view-model FOV stretch (FirstPersonWeapon::SetViewModelScale) on the arms holding it.
+    void SetViewModelScale(float scale);
+    int GunInHand() const { return m_Hand; }
+    // The weapon's state this frame: its gameplay (stepped already) and what the crosshair is on.
+    struct WeaponFrame {
+        const WeaponController* Controller = nullptr;
+        glm::vec3 AimPoint{0.0f};
+        glm::vec3 AimFrom{0.0f}; // the crosshair ray's start
+        glm::vec3 AimDir{0.0f};  // and its direction
+        const FirstPersonWeapon* FirstPersonArms = nullptr; // first person, one body: the rig whose arms the body takes
+    };
+    // The gun in hand where the body last held it in its own hands (not the first-person rig's), moved with the body to
+    // where the player is now: where a gun coming into first person starts from. False when it isn't in hand.
+    bool HandGunWorldNow(const Player& player, glm::mat4& out) const;
+    // Switching views with the gun in both hands: where it rides the right hand this frame (false otherwise).
+    bool GripGunWorld(glm::mat4& out) const { if (m_GripGunLive) out = m_GripGunWorld; return m_GripGunLive; }
+    float TakenArmsWeight() const { return m_TakenHeld ? m_TakenWeight : 0.0f; } // the hand-over's (linear) weight
+    void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
+    // One body: where the first-person rig's hip hold must move (FirstPersonWeapon::ChestAnchor) so its shoulders hang
+    // from this body's chest, smoothed; used for the next frame's rig.
+    const glm::vec3& FirstPersonChestAnchor() const { return m_ChestAnchor; }
+    // How far each heel (left, right) is up over its ball against their rest heights (mm; + on the toes): as drawn, or
+    // as the clips had it (before the feet were grounded). Zero without a body.
+    glm::vec2 HeelLiftMm(bool asAnimated) const;
+    // The soles against the floor, from the skinned mesh itself (each foot's vertices, as drawn): the lowest point of the
+    // rear third (the heel) and of the front third (the toes), mm over the ground under each (terrain or a physics ray
+    // down, as the foot IK probes it). x / y the left heel / toes, z / w the right's. A foot flat on the floor reads
+    // about the same at both ends; on tiptoe the heel is well up.
+    glm::vec4 SoleHeightsMm() const;
+    // ... the same at bind, standing on model y = 0: whether the mesh's own feet are flat (the reference).
+    glm::vec4 BindSoleHeightsMm() const { return m_BindSole; }
+    const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
+    const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
+    bool AimStance() const { return m_AimStance; }
+    bool RelaxedIdle() const { return m_RelaxedIdle; }
+    // The body's model -> world as last posed (where its root was put this frame).
+    const glm::mat4& ModelToWorld() const { return m_ToWorld; }
+    // The gun's muzzle in the world (where the shot leaves from in both views). False without a gun.
+    bool MuzzleWorld(glm::mat4& out) const { return m_Active && Gun().MuzzleWorld(out); }
     bool Active() const { return m_Active; }
 
     // The debug panel (F7 in Play): state per layer, blend weights, clip vs capsule speed, foot contacts and locks, the
@@ -52,10 +113,67 @@ public:
     bool DebugOpen = false;
     void DrawDebugPanel();
 
-    // First person: how far (m) the body stands behind the eye, so looking down shows the legs (not the inside of the
-    // waist); and how much more by the time the view looks (nearly) straight down.
-    float FirstPersonSetBack = 0.2f;
-    float FirstPersonLookDownSetBack = 0.2f;
+    // One body in first person: the body wears the first-person rig's arms (off: the rig draws its own arms mesh).
+    bool WearsFirstPersonArms = true;
+    // What first person draws of the arms (TARTARUS_FP_ARMS_VIEW): the body's (Body), the rig's own with the body's off
+    // the camera (Rig: the reference), or both. Everything else (camera, gun, the body's pose) is the same in all three.
+    enum class ArmsViewMode { Body, Rig, Both };
+    ArmsViewMode ArmsView = ArmsViewMode::Body;
+    // First person: how far the body's aim may pitch the chest (degrees, + up); the neck and head look the rest of the way.
+    // Down to -20 (the aim poses bend it as third person aimed), the head bows the rest: looking all the way down the
+    // shorts, a leg and the feet are in the frame (swept, harness "look down": -25 loses the shorts, -30 and past put the
+    // knees under the frame's bottom, -89 showed only the toes; -8 left the belly in the way and the body standing still
+    // while the view turned). The gun covers the right leg at any bend: it hangs from the camera.
+    float FirstPersonChestPitchDown = -20.0f;
+    float FirstPersonChestPitchUp = 89.0f;
+    // First person: the upper body stands up to at most this forward lean (degrees, the spine's base to the head) plus
+    // the view's pitch down (looking down it bends down with it), and never leans for the reach to the rig's arms. The
+    // aimed stance first person plays moving and in the sights leans 22-29 degrees: kept, the eye sat 15 cm lower
+    // walking or aiming than standing (the view dipped at every start). Eased in and out over UprightFadeTime (s) as the
+    // view goes in and out of the head. Negative: off.
+    float FirstPersonUprightLean = 5.0f;
+    // First person standing still (not aiming, not just fired): the relaxed rifle idle, not the aimed one (a crouched
+    // combat stance). The chest still turns to the view; moving plays the aimed set as before.
+    bool FirstPersonRelaxedIdle = true;
+    float UprightFadeTime = 0.25f;
+    // Standing still (grounded, not crouched): the idles' raised heels (the aimed idle's back heel 4 cm up: on tiptoe)
+    // planted flat by the foot IK, eased in and out over HeelPlantFadeTime (s) as the body stops and starts. A foot that
+    // steps (turning in place) is left alone while its ball is up.
+    bool PlantHeelsStanding = true;
+    float HeelPlantFadeTime = 0.3f;
+    float HeelPlantMaxSpeed = 0.3f; // m/s
+    bool SoleContactMoving = true;  // the soles kept on the ground in each step too (not crouched)
+    // The camera's way to the body's eyes: the smoothing's time constants (s; across, and up and down) and the farthest
+    // the eyes may be from the capsule's pivot (m).
+    float EyeFollowTime = 0.06f;
+    float EyeFollowTimeVertical = 0.15f;
+    float EyeMaxOffset = 1.5f; // a guard only: the camera rig sweeps a sphere from the pivot to the eyes (walls)
+    // The rig's shoulders against the body's at hip, level, in the view's yaw frame (m; x right, y up, z forward): the
+    // view model's own framing, kept (measured: the body's shoulders 10.5 cm left of, 5 cm under and 1.4 cm behind the
+    // rig's). The anchor carries the rest, so the rig no longer swings its shoulders about the eye. FollowTime: s.
+    glm::vec3 FirstPersonAnchorFraming{-0.105f, -0.052f, -0.014f};
+    float FirstPersonAnchorFollowTime = 0.08f;
+    // How much of that the view model takes (0: the hip hold is fixed to the camera, as the clips were authored, and the
+    // body's arms reach for it; 1: it hangs from the body's chest, which doesn't turn or pitch with the view as fast or as
+    // far, so the arms swung about the screen as the mouse moved).
+    float FirstPersonAnchorWeight = 0.0f;
+    // The other way round: the body's chest twists and leans (spine_01..05) toward the rig's shoulders, up to this many
+    // degrees, before its arms reach for the rig's hands (Anim::TakenArms::FollowShoulderDegrees; 0: off).
+    float FirstPersonFollowShoulderDegrees = 30.0f;
+    // In the sights (by the first-person gun's aim weight; the hip by 1 - it): the body's shoulders held against the rig
+    // where they stand when standing still (Anim::TakenArms::ShoulderHold), so the forearms keep still with the hands and
+    // the gun as the walk, a strafe or a turn moves the chest. Max: how far an upper arm's joint may be moved for it. At
+    // the hip too: turning hard or looking up, the shoulders go with the gun, so a long gun's fore hand stays on it.
+    float FirstPersonShoulderHoldAim = 1.0f;
+    float FirstPersonShoulderHoldHip = 1.0f;
+    float FirstPersonShoulderHoldMax = 0.16f; // m
+    // A hand the arm still can't reach (a long gun's fore hand, looking up): its shoulder moved toward it, at most (m).
+    float FirstPersonReachShiftMax = 0.08f;
+    // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
+    // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
+    glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};
+    // The aiming eye (the right) from the eyes' centre, toward the right shoulder (m): the one the cheek weld puts on the sights.
+    float AimingEyeFromCentre = 0.032f;
 
     // Footsteps: every footstep event the graph fires, with the foot (0 left, 1 right) and where it is in the world.
     std::function<void(int foot, const glm::vec3& world)> OnFootstep;
@@ -82,9 +200,17 @@ public:
 
     // Read-only views for tests and the harness.
     const Anim::AnimCharacter* Character() const { return m_Character.get(); }
-    const Anim::LocomotionGaits& Gaits() const { return m_Gaits; }
+    int BoneIndex(const std::string& name) const { return m_Skel.Find(name); } // -1: no such bone
+    const Anim::LocomotionGaits& Gaits() const { return m_Gaits; }            // unarmed
+    const Anim::LocomotionGaits& RifleGaits(bool aim) const { return aim ? m_AimGaits : m_RifleGaits; }
     const Anim::LibraryClipProvider& Clips() const { return m_Clips; }
     std::string LeadClipName() const;
+    // The legs' stride, from the leading locomotion clip's foot landings (ClipMeta::StridePhaseAt): 0..1, 0 the right
+    // foot landing and 0.5 the left's; -1 when it has none (standing, airborne, a clip without landings). As of the last
+    // Update. The rate: strides per second, smoothed (0 without a phase).
+    float StridePhase() const { return m_StridePhase; }
+    float StrideRate() const { return m_StrideRate; }
+    const Anim::AnimParams& LastParams() const { return m_LastParams; } // what the graph read last frame
     std::string StateName() const;
     entt::entity Entity() const { return m_Entity; }
     // The in-place loops' travel measured from their feet, against the direction their blend-space sample says.
@@ -105,13 +231,60 @@ private:
     Anim::AnimGraphDef m_Graph;
     Anim::LibraryClipProvider m_Clips;
     Anim::HelperBoneSolver m_Helpers;
-    Anim::LocomotionGaits m_Gaits;
+    Anim::LocomotionGaits m_Gaits, m_RifleGaits, m_AimGaits;
+    ThirdPersonWeapon m_Guns[kGunSlots];
+    int m_Hand = 0;
+    glm::mat4 m_ToWorld{1.0f};
+    ThirdPersonWeapon& HandGun() { return m_Guns[m_Hand]; }
+    int m_ActionLayer = -1;
+    bool m_AimStance = false;
+    bool m_RelaxedIdle = false; // first person standing still: the relaxed idle under the aimed chest
     std::unique_ptr<Anim::AnimCharacter> m_Character;
     std::vector<TravelCheck> m_Travel;
-    bool m_HidingUpper = false;
+    int m_HidingUpper = 0; // 0 nothing, 1 the head, 2 the head and arms
+    bool m_ArmsViewModel = false; // the arms draw in the first-person gun's view-model depth
+    // One body's hand-over: the taken arms' weight (linear; eased as applied), and whether m_Taken holds a pose to ease
+    // out of (the rig's last, in the body's frame, kept once the rig stops showing: a holster put away, the view out).
+    float m_TakenWeight = 0.0f;
+    bool m_TakenHeld = false;
+    // The gun in hand as the body itself last held it (body frame; HandGunWorldNow).
+    glm::mat4 m_HandGunInBody{1.0f};
+    bool m_HandGunHeld = false;
+    glm::mat4 m_RigGunInBody{1.0f}; // the first-person rig's gun as last shown, in the body's frame (eased out of)
+    // The body's own grip in third person, in the right hand's frame: the left hand and the gun (kept while the hands hold
+    // it there); easing between the two views both ride the right hand, blended to the rig's grip by the arms' weight.
+    bool m_TpGripValid = false;
+    glm::mat4 m_TpLeftInRight{1.0f}, m_TpGunInRight{1.0f};
+    bool m_KeepGrip = false, m_GripGunLive = false;
+    glm::mat4 m_GunInRight{1.0f}, m_GripGunWorld{1.0f};
     float m_AirTime = 0.0f;
     bool m_Jumping = false; // from a jump's take-off until the feet are down
-    float m_SetBack = 0.0f; // m the body stands behind the eye now (eased; 0 in third person)
+    // The camera's eyes: in the head bone's frame, and their offset from the pivot as last smoothed (world).
+    int m_HeadBone = -1;
+    glm::vec3 m_EyeInHead{0.0f};
+    glm::vec3 m_AimEyeInHead{0.0f}; // the right eye, in the head bone's frame
+    glm::vec3 m_EyeOffset{0.0f};
+    bool m_HaveEye = false;
+    // Taken arms: the body's arm bones matched by name to a first-person rig's (built once per rig model).
+    struct ArmLink {
+        int BodyNode = -1, FpNode = -1, FpBone = -1;
+        glm::mat4 BodyBind{1.0f}; // the body bone's bind global (the inverse of its inverse bind)
+    };
+    struct ArmMap {
+        const Model* Fp = nullptr;
+        std::vector<ArmLink> Side[2];
+        int Clavicle[2] = {-1, -1}, Upper[2] = {-1, -1}, Lower[2] = {-1, -1}, Hand[2] = {-1, -1};
+        bool Valid = false;
+    } m_ArmMap;
+    glm::vec3 m_ChestAnchor{0.0f};
+    float m_Upright = 0.0f; // FirstPersonUprightLean's weight now (0 third person .. 1 first)
+    float m_SoleContact = 0.0f; // SoleContactMoving's weight now
+    float m_HeelPlant = 0.0f; // the heel plant's weight now (0 moving .. 1 standing)
+    float m_HoldLastYaw = 0.0f; // the view's yaw last frame (the shoulder hold learns its stance not turning)
+    float m_ReachLean = 0.0f; // the arms' reach's lean of the upper body, smoothed (degrees; the upright allows for it)
+    Anim::TakenArms m_Taken;
+    void MapArms(const Model& fp);
+    float m_LastDirection = 0.0f; // the move direction while it moved (held through a stop)
     struct PendingStep {
         int Foot = 0;
     };
@@ -126,12 +299,26 @@ private:
     glm::vec3 m_LastAnkle[2]{}, m_LastBall[2]{};
     float m_LastAnkleSlide[2] = {0.0f, 0.0f}, m_LastBallSlide[2] = {0.0f, 0.0f};
     float m_AnkleRest[2] = {0.0f, 0.0f}, m_BallRest[2] = {0.0f, 0.0f};
+    struct SoleVertex {
+        glm::vec3 P{0.0f};
+        int Node[4] = {-1, -1, -1, -1};
+        glm::mat4 InvBind[4];
+        float W[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    };
+    std::vector<SoleVertex> m_Sole[2];
+    glm::vec4 m_BindSole{0.0f};
+    std::shared_ptr<const struct TerrainGrid> m_SoleGrid; // the ground the sole meter probes (last frame's terrain)
+    glm::vec3 m_SoleGridOrigin{0.0f};
+    // floorY: one flat floor (bind); ground: probe under each heel and toe instead (when given).
+    glm::vec4 SoleHeights(const std::vector<glm::mat4>& globals, const glm::mat4& toWorld, float floorY,
+                          const Anim::IK::GroundQuery* ground) const;
     bool m_OnBall[2] = {false, false}; // the drawn foot's weight is on its ball (the heel is up)
     bool m_WasContact[2] = {false, false};
     float m_GroundSlopeDeg = 0.0f;
     float m_LastSlide[2] = {0.0f, 0.0f}, m_LastRawSlide[2] = {0.0f, 0.0f};
     Anim::AnimParams m_LastParams;
     float m_CapsuleSpeed = 0.0f, m_ClipSpeed = 0.0f;
+    float m_StridePhase = -1.0f, m_StrideRate = 0.0f;
     bool m_RootMotion = false;
     std::vector<glm::mat4> m_Scratch;
     Anim::Pose m_RawPose;

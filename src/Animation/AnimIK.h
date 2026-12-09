@@ -26,6 +26,12 @@ void SetGlobal(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat
                const glm::quat& rot);
 // The shortest rotation taking unit `from` onto unit `to` (exact down to parallel, unlike glm::rotation).
 glm::quat RotationBetween(const glm::vec3& from, const glm::vec3& to);
+// One bone turned in model space about its own position (TurnChain of one, without a chain to build).
+void TurnBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int bone, const glm::quat& turn);
+// Turns a chain (root first, e.g. the spine) by the model-space rotation `turn`, spread evenly over its bones (each
+// about its own pivot); the globals below it are refreshed.
+void TurnChain(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, const std::vector<int>& chain,
+               const glm::quat& turn);
 
 // Two-bone IK (shoulder-elbow-hand, hip-knee-foot). Bends `upper` and `lower` so `end` reaches `targetPos`, keeping the
 // bend plane the pose already has (the animated elbow is the pole). Out-of-reach targets are reached for along the
@@ -118,8 +124,23 @@ struct FootGroundingSettings {
     float AlignFadeHeight = 0.15f; // m a foot lifts over its rest height (the ankle's at bind) by which tilting has faded out
     float LockReleaseTime = 0.2f;  // s a released foot lock takes to catch up with the animation (eased in and out)
     float MaxLockDistance = 0.35f; // m a locked foot may fall behind the animated one before it lets go
+    float LockReachSlack = 0.02f;  // m a locked foot may be held past the leg's reach before it lets go
     float ProbeUp = 0.6f;          // m above the animated foot the ground probe starts
     float SubStep = 1.0f / 60.0f;  // s, the fixed step the smoothing and lock release run at
+    // Heel plant (FootGroundingInput::HeelPlant): a heel the animation holds up over its ball is brought down to within
+    // HeelPlantTolerance of flat (as at bind), the foot turned about the ball, the toes kept as they were. Only a foot
+    // whose ball is within HeelPlantBallHeight of the ground (one standing on it, not one stepping).
+    float HeelPlantTolerance = 0.004f;  // m
+    float HeelPlantBallHeight = 0.03f;  // m over the ball's rest height
+    float HeelPlantHalflife = 0.06f;    // s, each foot's plant eased in and out
+    // With soles (FootGrounding::SetSole) the plant measures the mesh itself: the heel's lowest point is brought down to
+    // the toes' (the foot turned about the ball), then the whole sole set on its ground, by at most this much either way.
+    float SoleContactMax = 0.03f;       // m
+    // FootGroundingInput::SoleContact: a foot its clip has on the ground (moving too) gets its sole on it - toes sunk in
+    // raised out, a sole hovering brought down by at most SoleStanceDrop - and up to SoleStanceHeel of its heel's lift
+    // over its toes taken off (the clips walk toe-down; past that the heel still rolls up for the step).
+    float SoleStanceDrop = 0.01f;       // m
+    float SoleStanceHeel = 0.025f;      // m
 };
 
 struct FootGroundingInput {
@@ -130,6 +151,11 @@ struct FootGroundingInput {
     // plays within +-10% of the motion's speed (play-rate matching); the rest is made up here.
     float StrideScale = 1.0f;
     glm::vec3 VelocityDirWorld{0.0f}; // horizontal; zero = no stride warp
+    // 0..1: standing still, raised heels are planted (see FootGroundingSettings::HeelPlant*). The caller eases it.
+    float HeelPlant = 0.0f;
+    // 0..1: each foot's sole kept on the ground while its clip has it in contact (needs soles; see
+    // FootGroundingSettings::SoleStance*). The caller eases it.
+    float SoleContact = 0.0f;
 };
 
 // Per character: grounding state (pelvis offset, the feet's smoothed ground heights, foot locks).
@@ -151,6 +177,18 @@ public:
     float PelvisOffset() const { return m_PelvisOffset; } // world m (<= 0)
     glm::vec3 FootTarget(int foot) const { return m_Foot[foot].Target; } // world, last solve
     bool Locked(int foot) const { return m_Foot[foot].Locked; }
+    float HeelPlant(int foot) const { return m_Foot[foot].Plant; } // each foot's plant weight, last solve
+
+    // The sole of each foot, from its mesh: points rigid on a joint (`Local` in that joint's model-space frame at bind,
+    // i.e. the inverse bind applied), each in the heel (rear) or the toes (front). Empty: the plant goes by the joints.
+    struct SolePoint {
+        int Joint = -1;
+        glm::vec3 Local{0.0f};
+        bool Heel = false;
+    };
+    void SetSole(int foot, std::vector<SolePoint> points) { m_Sole[foot] = std::move(points); }
+    // The lowest heel and toe points of a foot over the animation's ground (model space y = 0; model units).
+    bool SoleLows(int foot, const std::vector<glm::mat4>& globals, glm::vec3& heel, glm::vec3& toe) const;
 
 private:
     struct FootState {
@@ -164,10 +202,13 @@ private:
         float GroundY = 0.0f;          // smoothed ground height under the foot
         glm::vec3 Normal{0.0f, 1.0f, 0.0f};
         glm::vec3 Target{0.0f};
+        float Plant = 0.0f;            // the heel plant, eased
+        float Stance = 0.0f;           // the sole contact in a step, eased
     };
     FootState m_Foot[2];
     float m_RestHeight[2] = {0.0f, 0.0f}; // each ankle's height over the ground at bind (model space)
     float m_BallRest[2] = {0.0f, 0.0f};   // each ball's
+    std::vector<SolePoint> m_Sole[2];
     float m_PelvisOffset = 0.0f;
     float m_Accum = 0.0f;
     bool m_HavePelvis = false;
