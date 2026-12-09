@@ -70,6 +70,7 @@
     "pump": {
       "duration": 0.7333,
       "events": { "pump_back": 0.1333, "chamber": 0.3 },
+      "sounds": { "pump_back": 0.1333, "pump_forward": 0.3 },
       "aimable": true,
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Pump.fbx",
@@ -81,6 +82,7 @@
     },
     "reload_start": {
       "duration": 0.5,
+      "sounds": { "grip": 0.3 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Start.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Start.fbx",
@@ -91,6 +93,7 @@
     "reload_start_empty": {
       "duration": 2.6667,
       "events": { "pump_back": 0.1667, "round_in": 1.9667 },
+      "sounds": { "pump_back": 0.1667, "pouch": 0.62, "port_drop": 0.97, "pump_forward": 1.9667 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Start_Empty.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Start_Empty.fbx",
@@ -103,6 +106,7 @@
     "reload_loop": {
       "duration": 1.1667,
       "events": { "round_in": 0.6667 },
+      "sounds": { "round_in": 0.6667, "pouch": 0.95 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Loop.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Loop.fbx",
@@ -115,6 +119,7 @@
     "reload_loop_end": {
       "duration": 1.6333,
       "events": { "round_in": 0.6667 },
+      "sounds": { "round_in": 0.6667, "grip": 1.08 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_Loop_End.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Loop_End.fbx",
@@ -126,6 +131,7 @@
     },
     "reload_end": {
       "duration": 0.8333,
+      "sounds": { "grip": 0.45 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Reload_End.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_End.fbx",
@@ -135,6 +141,7 @@
     },
     "draw": {
       "duration": 0.7667,
+      "sounds": { "draw": 0.42 },
       "firstPerson": { "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Draw.fbx", "clipLength": 0.7667 },
       "thirdPerson": {
         "body": "RFL_StandRelaxed_Static_N_EquipGetFromMOB", "clipLength": 1.0333, "clipEvents": { "grab": 0.5667 },
@@ -143,6 +150,7 @@
     },
     "holster": {
       "duration": 0.4667,
+      "sounds": { "holster": 0.43 },
       "firstPerson": { "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Holster.fbx", "clipLength": 0.4667 },
       "thirdPerson": {
         "body": "RFL_StandRelaxed_Static_N_EquipReturnToMOB", "clipLength": 0.7, "clipEvents": { "release": 0.6333 },
@@ -152,6 +160,7 @@
     "inspect": {
       "firstPersonOnly": true,
       "duration": 5.0,
+      "sounds": { "handle": [0.16, 2.6, 4.15], "pump_back_soft": 3.2, "pump_forward_soft": 3.9 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Inspect.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Inspect.fbx",
@@ -161,6 +170,7 @@
     "mag_check": {
       "firstPersonOnly": true,
       "duration": 2.4,
+      "sounds": { "handle": [0.08, 1.66], "pump_back_soft": 0.6, "pump_forward_soft": 1.3 },
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Mag_Check.fbx",
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Mag_Check.fbx",
@@ -169,6 +179,7 @@
     },
     "melee": {
       "duration": 1.1167,
+      "sounds": { "melee": 0.05 },
       "keepGrip": true,
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Melee.fbx",
@@ -181,6 +192,7 @@
     },
     "regrip": {
       "duration": 0.6333,
+      "sounds": { "grip": 0.15 },
       "fidget": true,
       "firstPerson": {
         "arms": "assets/Weapons/Remington870/FirstPerson/Remington870_A_FP_Regrip.fbx",

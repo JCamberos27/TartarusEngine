@@ -79,6 +79,7 @@
     "tac_reload": {
       "duration": 2.8333,
       "events": { "mag_out": 0.9, "mag_in": 1.55, "ammo_refill": 1.55 },
+      "sounds": { "handle": 0.1, "pouch": 0.42, "mag_out": 0.93, "mag_hook": 1.47, "mag_in": 1.545, "grip": 2.3 },
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Tac_Reload.fbx",
         "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Tac_Reload.fbx",
@@ -93,6 +94,7 @@
     "empty_reload": {
       "duration": 3.6667,
       "events": { "mag_out": 0.5, "mag_in": 1.7, "ammo_refill": 1.7, "bolt_back": 2.4333, "bolt_release": 2.6, "chamber": 2.6 },
+      "sounds": { "handle": 0.1, "mag_out": 0.53, "pouch": 0.85, "mag_hook": 1.6, "mag_in": 1.68, "bolt_back": 2.433, "bolt_release": 2.6, "grip": 3.12 },
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Empty_Reload.fbx",
         "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Empty_Reload.fbx",
@@ -106,6 +108,7 @@
     },
     "draw": {
       "duration": 0.7667,
+      "sounds": { "draw": 0.4 },
       "firstPerson": { "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Draw.fbx", "clipLength": 0.7667 },
       "thirdPerson": {
         "body": "RFL_StandRelaxed_Static_N_EquipGetFromMOB", "clipLength": 1.0333, "clipEvents": { "grab": 0.5667 },
@@ -114,6 +117,7 @@
     },
     "holster": {
       "duration": 0.4667,
+      "sounds": { "holster": 0.44 },
       "firstPerson": { "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Holster.fbx", "clipLength": 0.4667 },
       "thirdPerson": {
         "body": "RFL_StandRelaxed_Static_N_EquipReturnToMOB", "clipLength": 0.7, "clipEvents": { "release": 0.6333 },
@@ -124,6 +128,7 @@
       "firstPersonOnly": true,
       "duration": 4.7,
       "events": { "bolt_back": 3.0, "bolt_release": 3.5333 },
+      "sounds": { "handle": [0.16, 1.92, 3.8], "bolt_peek": 2.98, "bolt_release": 3.533 },
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Inspect.fbx",
         "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Inspect.fbx",
@@ -134,6 +139,7 @@
     "mag_check": {
       "firstPersonOnly": true,
       "duration": 4.3333,
+      "sounds": { "mag_out_check": 0.52, "mag_in_check": 3.237, "grip": 3.84 },
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Mag_Check.fbx",
         "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_Mag_Check.fbx",
@@ -142,6 +148,7 @@
     },
     "melee": {
       "duration": 1.0833,
+      "sounds": { "melee": 0.05 },
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Melee.fbx",
         "clipLength": 1.0833
@@ -150,6 +157,7 @@
     },
     "regrip": {
       "duration": 0.6667,
+      "sounds": { "grip": 0.28 },
       "fidget": true,
       "firstPerson": {
         "arms": "assets/Weapons/AKS74U/FirstPerson/AKS-74U_A_FP_Regrip.fbx",

@@ -24,6 +24,10 @@ struct SoundTake {
     float Start = 0.0f;        // seconds into the file (0 = its start)
     float End = 0.0f;          // seconds (0 = its end)
     float GainDb = 0.0f;
+    // The sync point: seconds from the take's start to the moment that lands on the time it is played at (a magazine's
+    // latch, a bolt's clack); what comes before it plays ahead of that time. 0: the take starts there.
+    float Sync = 0.0f;
+    static constexpr float kMaxSync = 0.5f; // what a cue is scheduled ahead by (WeaponAudio): a sync point is no later
     // The span of File that is decoded for it (SoundBank::AssignSpans): set when every take of the file is a region, so only the
     // used pieces of a long take are held in memory. 0..0 = the whole file.
     float SpanStart = 0.0f, SpanEnd = 0.0f;

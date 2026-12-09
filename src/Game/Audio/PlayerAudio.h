@@ -39,6 +39,8 @@ public:
     static Gait GaitFor(float speed) { return speed >= kRunFrom ? Gait::Run : Gait::Walk; }
     static float StepGainDb(float speed, bool crouched);
     static float LandGainDb(float fallSpeed);
+    // The clothes under a step, relative to foley.cloth.step's own level: well under the foot (a walk ~20 dB down).
+    static float ClothGainDb(float speed, bool crouched);
     static std::string FootEvent(FootSurface s, const char* what);
 
 private:
@@ -47,6 +49,7 @@ private:
 
     FootSurface m_Surface = FootSurface::Concrete;
     bool m_Started = false, m_WasCrouched = false, m_WasAiming = false;
+    unsigned m_Steps = 0; // the clothes on every other step, the gear's rattle on the ones between
     float m_SinceFast = 1e9f;   // seconds since the player last moved at kSkidFrom or faster
     float m_SinceSkid = 1e9f;
 };

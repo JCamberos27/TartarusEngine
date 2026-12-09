@@ -80,6 +80,12 @@ float PlayerAudio::StepGainDb(float speed, bool crouched) {
     return (GaitFor(speed) == Gait::Run ? run : walk) + (crouched ? -9.0f : 0.0f);
 }
 
+float PlayerAudio::ClothGainDb(float speed, bool crouched) {
+    const float walk = -16.0f + 4.0f * std::clamp((speed - 0.8f) / 1.0f, 0.0f, 1.0f);
+    const float run = -8.0f + 2.0f * std::clamp((speed - kRunFrom) / 2.5f, 0.0f, 1.0f);
+    return (GaitFor(speed) == Gait::Run ? run : walk) + (crouched ? -4.0f : 0.0f);
+}
+
 float PlayerAudio::LandGainDb(float fallSpeed) {
     // From kHardLanding (-9 dB) to 9 m/s and above (+3): about a 3 m drop.
     return -9.0f + 12.0f * std::clamp((fallSpeed - kHardLanding) / (9.0f - kHardLanding), 0.0f, 1.0f);
@@ -116,11 +122,13 @@ void PlayerAudio::OnFootstep(const World& world, const Player& player, const glm
     const Gait gait = GaitFor(a.Speed);
     const bool crouched = a.Posture == PlayerPosture::Crouch;
     PlayFoot(gait == Gait::Run ? "run" : "walk", at, StepGainDb(a.Speed, crouched));
-    // The clothes with every step (louder the faster), the gear on a run with a gun out.
+    // Under the steps, never over them: the clothes on every other step, and on a run with a gun out the gear's rattle
+    // on the steps between (a rattle every step reads as a loose sling).
     const glm::vec3 chest = player.Feet + glm::vec3(0.0f, 1.2f, 0.0f);
-    const float cloth = gait == Gait::Run ? 1.5f * std::clamp((a.Speed - kRunFrom) / 2.5f, 0.0f, 1.0f) : -9.0f + 4.0f * std::clamp((a.Speed - 0.8f) / 1.0f, 0.0f, 1.0f);
-    ga->Play("foley.cloth.step", &chest, ga->Now(), cloth + (crouched ? -4.0f : 0.0f));
-    if (armed && gait == Gait::Run) ga->Play("foley.gear.run", &chest, ga->Now(), 0.0f);
+    if ((m_Steps++ & 1u) == 0)
+        ga->Play("foley.cloth.step", &chest, ga->Now(), ClothGainDb(a.Speed, crouched));
+    else if (armed && gait == Gait::Run)
+        ga->Play("foley.gear.run", &chest, ga->Now(), -8.0f);
 }
 
 void PlayerAudio::Update(const World& world, const Player& player, bool armed, float dt) {

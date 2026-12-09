@@ -46,6 +46,7 @@ GameAudio::GameAudio() {
 }
 
 GameAudio::~GameAudio() {
+    LogPlayed(); // a session closed in Play
     m_CancelDecode = true;
     if (m_DecodeJob.valid()) m_DecodeJob.wait();
     m_Player.StopAll();
@@ -182,6 +183,21 @@ std::uint64_t GameAudio::FrameFor(double gameTime) const {
     return f <= 0.0 ? 0 : (std::uint64_t)std::llround(f);
 }
 
+void GameAudio::LogPlayed() {
+    // What played, most first: one line, to check a session's sounds against what was done in it.
+    std::vector<std::pair<int, std::string>> top;
+    int total = 0;
+    for (const auto& [id, n] : m_Played) {
+        top.emplace_back(n, id);
+        total += n;
+    }
+    std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
+    std::string line = "Audio: the Play session played " + std::to_string(total) + " sounds of " + std::to_string(top.size()) + " events";
+    for (size_t i = 0; i < top.size() && i < 40; ++i) line += (i ? ", " : ": ") + top[i].second + " x" + std::to_string(top[i].first);
+    if (total > 0) Log::Info(line + ".");
+    m_Played.clear();
+}
+
 SoundPlayer::InstanceId GameAudio::Play(const std::string& eventId, const glm::vec3* position, double at, float gainDb) {
     SoundPlayer::Params p;
     if (position) {
@@ -233,18 +249,7 @@ void GameAudio::Update(const FrameIn& in) {
     }
     if (m_WasPlaying && !in.Playing) {
         m_Player.StopAll(30.0f); // Stop: the game's sounds end with it
-        // What played, most first: one line, to check a session's sounds against what was done in it.
-        std::vector<std::pair<int, std::string>> top;
-        int total = 0;
-        for (const auto& [id, n] : m_Played) {
-            top.emplace_back(n, id);
-            total += n;
-        }
-        std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
-        std::string line = "Audio: the Play session played " + std::to_string(total) + " sounds of " + std::to_string(top.size()) + " events";
-        for (size_t i = 0; i < top.size() && i < 24; ++i) line += (i ? ", " : ": ") + top[i].second + " x" + std::to_string(top[i].first);
-        if (total > 0) Log::Info(line + ".");
-        m_Played.clear();
+        LogPlayed();
     }
     m_WasPlaying = in.Playing;
     // The outdoor bed, while the game plays: the scene's, by its time of day; a change crossfades.

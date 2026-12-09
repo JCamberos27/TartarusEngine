@@ -120,9 +120,14 @@ bool SoundBank::ParseInto(const std::string& text, const std::string& sourceName
                         Get(tj, "start", t.Start);
                         Get(tj, "end", t.End);
                         Get(tj, "gainDb", t.GainDb);
+                        Get(tj, "sync", t.Sync);
                     }
                     if (t.File.empty() || (t.End > 0.0f && t.End <= t.Start)) {
                         error = sourceName + ": event '" + e.Id + "' has a take with no file or an empty region";
+                        return false;
+                    }
+                    if (!(t.Sync >= 0.0f && t.Sync <= SoundTake::kMaxSync) || (t.End > 0.0f && t.Sync >= t.End - t.Start)) {
+                        error = sourceName + ": event '" + e.Id + "' has a take whose sync is outside it (0 .. 0.5 s, before its end)";
                         return false;
                     }
                     l.Takes.push_back(std::move(t));

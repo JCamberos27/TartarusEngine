@@ -1333,6 +1333,9 @@ void TestFootSurfacesAndLevels() {
     CHECK(PlayerAudio::StepGainDb(1.8f, true) < PlayerAudio::StepGainDb(1.8f, false) - 6.0f);
     CHECK(PlayerAudio::StepGainDb(5.0f, false) >= PlayerAudio::StepGainDb(3.0f, false));
     CHECK(PlayerAudio::LandGainDb(PlayerAudio::kHardLanding) < PlayerAudio::LandGainDb(6.0f) && PlayerAudio::LandGainDb(20.0f) <= 3.0f);
+    // The clothes stay well under the foot: 12 dB or more below it, walking or running.
+    for (float v : {1.0f, 1.8f, 3.0f, 5.0f})
+        CHECK(PlayerAudio::ClothGainDb(v, false) <= PlayerAudio::StepGainDb(v, false) - 6.0f && PlayerAudio::ClothGainDb(v, true) < PlayerAudio::ClothGainDb(v, false));
 }
 
 // A gun's events and actions name its sounds; shots within one step land a cycle apart, the last at the fire action's time.
@@ -1355,6 +1358,15 @@ void TestWeaponSoundIdsAndTiming() {
     ago = WeaponAudio::Ago({{"fire", "shot", 0.0f, 1}}, "fire", 0.5f, cycle, 1.0f / 60.0f);
     CHECK(std::abs(ago[0] - 1.0f / 60.0f) < 1e-6f);
 
+    // An action's cues come due once each, up to the lookahead past its time.
+    WeaponAction cued;
+    cued.Duration = 3.0f;
+    cued.Sounds = {{"handle", 0.0f}, {"mag_out", 0.9f}, {"mag_in", 1.5f}, {"grip", 2.3f}};
+    CHECK(WeaponAudio::DueCues(cued, -1.0f, 0.5f) == std::vector<int>({0}));
+    CHECK(WeaponAudio::DueCues(cued, 0.5f, 1.0f) == std::vector<int>({1}));
+    CHECK(WeaponAudio::DueCues(cued, 1.0f, 3.0f) == std::vector<int>({2, 3}));
+    CHECK(WeaponAudio::DueCues(cued, 3.0f, 3.0f).empty());
+
     // The controller keeps the actions begun until they are taken (a draw started between steps included).
     if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve("weapons/aks74u.weapon.json")))) {
         UnitTestSupport::Skip("the AK weapon file is not in this project (packaged build)");
@@ -1369,10 +1381,89 @@ void TestWeaponSoundIdsAndTiming() {
     std::vector<std::string> started = c.TakeStarted();
     CHECK(started.size() == 1 && started[0] == "draw");
     CHECK(c.TakeStarted().empty());
+    // The fire's own bolt events are silent (the shot's recording has them); a cued action's events are heard through its cues.
+    CHECK(WeaponAudio::EventSounds(d, {"fire", "shot", 0.0f, 29}));
+    CHECK(!WeaponAudio::EventSounds(d, {"fire", "bolt_back", 0.0333f, 29}));
+    CHECK(!WeaponAudio::EventSounds(d, {"tac_reload", "mag_out", 0.9f, 0}));
     for (int i = 0; i < 60; ++i) c.Update(1.0f / 60.0f, WeaponInput{});
     CHECK(c.TryStart("inspect"));
     started = c.TakeStarted();
     CHECK(started.size() == 1 && started[0] == "inspect");
+}
+
+// A take's sync point lands on the time it is scheduled for: a click 0.2 s into a take, scheduled with sync 0.2, sounds on
+// that frame (the voice started 0.2 s earlier); scheduled sooner than its lead-in allows, the lead-in is skipped, the click
+// still on time. A sync past the 0.5 s a cue is scheduled ahead by is refused.
+void TestSyncPointLandsOnTheCue() {
+    namespace fs = std::filesystem;
+    AudioEngine::InitOffline(48000);
+    const fs::path two = AudioTestDir() / "sync_click.wav";
+    WriteWav16(two, Clicks(48000, {9600}), 48000); // a click at 0.2 s
+    CHECK(AudioEngine::Load(ProjectPaths::Resolve(two.string())));
+    SoundBank bank;
+    // "cue": the take from the file's start, its sync on the click. "ref": the click itself, no sync (the output's own latency,
+    // the limiter's lookahead, is what a ref's onset is late by).
+    for (const char* id : {"cue", "ref"}) {
+        SoundEvent e;
+        e.Id = e.Base = id;
+        e.Spatial = false;
+        SoundLayer l;
+        SoundTake t;
+        t.File = two.string();
+        t.Start = id[0] == 'c' ? 0.0f : 0.2f;
+        t.End = 0.6f;
+        t.Sync = id[0] == 'c' ? 0.2f : 0.0f;
+        l.Takes.push_back(t);
+        e.Layers.push_back(l);
+        bank.Add(e);
+    }
+    SoundPlayer player(bank);
+    AudioEngine::EnableTaps(true);
+    std::vector<float> a, b, c;
+    auto run = [&](int frames) {
+        for (int done = 0; done < frames; done += 480) {
+            AudioEngine::RenderOffline(nullptr, 480);
+            AudioEngine::Update();
+        }
+        AudioEngine::DrainTaps(a, b, c);
+        return Onsets(a, 0.05f, 1000);
+    };
+    AudioEngine::DrainTaps(a, b, c);
+    a.clear();
+    std::uint64_t now = AudioEngine::EngineTimeFrames();
+    SoundPlayer::Params p;
+    p.StartFrame = now + 12000;
+    CHECK(player.Play("ref", p) != SoundPlayer::kNone);
+    p.StartFrame = now + 36000; // 0.75 s ahead: the whole 0.2 s lead-in plays before the click
+    CHECK(player.Play("cue", p) != SoundPlayer::kNone);
+    std::vector<size_t> on = run(72000);
+    CHECK(on.size() == 2);
+    if (on.size() == 2) {
+        const long long latency = (long long)on[0] - 12000;
+        CHECK(latency >= 0 && latency < 480);
+        CHECK(std::llabs((long long)on[1] - latency - 36000) <= 1);
+    }
+    // Scheduled 0.05 s ahead with a 0.2 s lead-in: what is already past is skipped, the click still on its frame.
+    a.clear();
+    now = AudioEngine::EngineTimeFrames();
+    p.StartFrame = now + 2400;
+    CHECK(player.Play("cue", p) != SoundPlayer::kNone);
+    p.StartFrame = now + 24000;
+    CHECK(player.Play("ref", p) != SoundPlayer::kNone);
+    on = run(48000);
+    CHECK(on.size() == 2);
+    if (on.size() == 2) {
+        const long long latency = (long long)on[1] - 24000;
+        CHECK(std::llabs((long long)on[0] - latency - 2400) <= 1);
+    }
+    AudioEngine::EnableTaps(false);
+    AudioEngine::Shutdown();
+
+    std::map<std::string, SoundEvent> parsed;
+    std::string err;
+    CHECK(SoundBank::ParseInto(R"({"version":1,"events":{"x":{"bus":"weapons","layers":[{"takes":[{"file":"a.wav","start":0,"end":1,"sync":0.3}]}]}}})", "ok", parsed, err));
+    CHECK(!SoundBank::ParseInto(R"({"version":1,"events":{"x":{"bus":"weapons","layers":[{"takes":[{"file":"a.wav","sync":0.7}]}]}}})", "late", parsed, err));
+    CHECK(!SoundBank::ParseInto(R"({"version":1,"events":{"x":{"bus":"weapons","layers":[{"takes":[{"file":"a.wav","start":1,"end":1.2,"sync":0.3}]}]}}})", "past", parsed, err));
 }
 
 void TestProjectAudioDataParses() {
@@ -1418,11 +1509,17 @@ void TestProjectAudioDataParses() {
         std::string why;
         CHECK(WeaponDefinition::LoadFile(ProjectPaths::Resolve(std::string("weapons/") + gun + ".weapon.json"), d, why));
         std::set<std::string> names = {"shot", "dry_fire", "mode"};
+        const std::string prefix = std::string("weapon.") + gun + ".";
         for (const WeaponAction& a : d.Actions) {
             names.insert(a.Id);
             for (const WeaponEvent& e : a.Events) names.insert(e.Name);
+            // Every cue has its sound (a cue named after nothing would be silent).
+            for (const WeaponEvent& e : a.Sounds) {
+                names.insert(e.Name);
+                if (!bank.Find(prefix + e.Name)) std::cout << "  " << gun << "." << a.Id << " cues '" << e.Name << "', which has no sound" << std::endl;
+                CHECK(bank.Find(prefix + e.Name) != nullptr);
+            }
         }
-        const std::string prefix = std::string("weapon.") + gun + ".";
         CHECK(bank.Find(prefix + "shot") != nullptr);
         for (const auto& [id, e] : bank.Events()) {
             if (e.Base.rfind(prefix, 0) != 0) continue;
@@ -1467,5 +1564,6 @@ void RegisterAudioTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Audio: IndoorMuffleAndAmbienceChoice", TestIndoorMuffleAndAmbienceChoice});
     tests.push_back({"Audio: FootSurfacesAndLevels", TestFootSurfacesAndLevels});
     tests.push_back({"Audio: WeaponSoundIdsAndTiming", TestWeaponSoundIdsAndTiming});
+    tests.push_back({"Audio: SyncPointLandsOnTheCue", TestSyncPointLandsOnTheCue});
     tests.push_back({"Audio: ProjectAudioDataParses", TestProjectAudioDataParses});
 }

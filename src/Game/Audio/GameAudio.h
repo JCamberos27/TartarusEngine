@@ -104,6 +104,7 @@ private:
     std::atomic<bool> m_CancelDecode{false};
 
     std::map<std::string, int> m_Played; // this Play session's sounds by event, for the log line at its end
+    void LogPlayed();
     AmbienceConfig m_AmbienceConfig;
     std::string m_AmbienceEvent;            // the bed playing (or tried) this Play session
     SoundPlayer::InstanceId m_Ambience = SoundPlayer::kNone;

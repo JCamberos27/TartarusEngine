@@ -115,6 +115,18 @@ SoundPlayer::InstanceId SoundPlayer::Play(const std::string& eventId, const Para
         fx.StartFrame = start + (std::uint64_t)std::max(0.0f, l.DelayMs * 0.001f * rate);
         fx.RegionStart = t.PlayStart();
         fx.RegionEnd = t.PlayEnd();
+        // A scheduled play puts the take's sync point on its time: the voice starts that much earlier, and what of the lead-in
+        // is already past is skipped (a play for now, the panel's, keeps the whole take).
+        if (t.Sync > 0.0f && p.StartFrame > 0) {
+            const double lead = (double)t.Sync / std::max(pitch, 0.01f) * rate;
+            const double want = (double)fx.StartFrame - lead;
+            if (want >= (double)now) {
+                fx.StartFrame = (std::uint64_t)want;
+            } else {
+                fx.StartFrame = now;
+                fx.RegionStart += (float)(((double)now - want) / rate * pitch);
+            }
+        }
         fx.FadeInMs = l.FadeInMs;
         fx.FadeOutMs = l.FadeOutMs;
         const float lin = DbToLin(gainDb + l.GainDb + t.GainDb) * w;

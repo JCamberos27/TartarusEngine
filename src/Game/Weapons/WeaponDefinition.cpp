@@ -424,6 +424,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             r.Bool(a, "keepGrip", act.KeepGrip, p);
             r.Bool(a, "firstPersonOnly", act.FirstPersonOnly, p);
             r.Events(a, "events", act.Events, p);
+            r.Events(a, "sounds", act.Sounds, p);
             if (const json* fp = r.Obj(a, "firstPerson", p, false)) {
                 r.Str(*fp, "arms", act.FirstPerson.Arms, p + "firstPerson.", false);
                 r.Str(*fp, "weapon", act.FirstPerson.Weapon, p + "firstPerson.", false);
@@ -513,6 +514,12 @@ bool WeaponDefinition::Validate(std::string& error) const {
             if (!ValidId(e.Name)) return fail(p + ".events: '" + e.Name + "' is not a valid event name");
             if (e.Time < 0.0f || e.Time > a.Duration)
                 return fail(p + ".events." + e.Name + ": " + std::to_string(e.Time) + " s is outside the action (0 .. " +
+                            std::to_string(a.Duration) + " s)");
+        }
+        for (const WeaponEvent& e : a.Sounds) {
+            if (!ValidId(e.Name)) return fail(p + ".sounds: '" + e.Name + "' is not a valid sound name");
+            if (e.Time < 0.0f || e.Time > a.Duration)
+                return fail(p + ".sounds." + e.Name + ": " + std::to_string(e.Time) + " s is outside the action (0 .. " +
                             std::to_string(a.Duration) + " s)");
         }
         for (const WeaponClipTiming* t : {&a.FirstPerson.Timing, &a.ThirdPerson.Timing, &a.ThirdPerson.CrouchTiming}) {
@@ -730,6 +737,7 @@ std::string WeaponDefinition::ToJsonString() const {
         oj o;
         o["duration"] = a.Duration;
         o["events"] = OEvents(a.Events);
+        if (!a.Sounds.empty()) o["sounds"] = OEvents(a.Sounds);
         if (a.Aimable != (a.Id == "fire")) o["aimable"] = a.Aimable;
         if (a.Fidget) o["fidget"] = true;
         if (a.KeepGrip) o["keepGrip"] = true;

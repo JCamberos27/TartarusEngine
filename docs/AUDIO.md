@@ -45,15 +45,21 @@ themselves are copied from the packs, as recorded, into `project/assets/Sound/<P
   stops it logs one line: the sounds the session played, by event.
 - **`PlayerAudio`**: the player's body. A foot planting in the body's animation plays `foot.<surface>.<walk|run>` at the
   foot: the surface from a ray down (the hit's tag, name, materials and model, by keyword: `FootSurfaceFromName`), the gait
-  from the speed (run from 2.6 m/s), the level from the speed, -9 dB crouched. With every step the clothes
-  (`foley.cloth.step`), and on a run with a gun out its rattle (`foley.gear.run`). A jump (`foley.jump` and a scuff), a
+  from the speed (run from 2.6 m/s), the level from the speed, -9 dB crouched. Under the steps, well below them
+  (`ClothGainDb`: a walk ~20 dB down): the clothes on every other step (`foley.cloth.step`), and on a run with a gun out
+  its rattle on the steps between (`foley.gear.run`). A jump (`foley.jump` and a scuff), a
   landing over 2.5 m/s (`foot.<surface>.land` and `foley.land`, louder the harder), a skid on a sharp stop from a run
   (`foot.<surface>.scuff`), crouching and standing, the gun up into the aim and down.
-- **`WeaponAudio`**: each gun's events as sounds. Every event of the gun's timeline (`shot`, `bolt_back`, `mag_out`,
-  `round_in`, `chamber`...), the selector (`mode`), the trigger on an empty chamber (`dry_fire`) and every action as it
-  begins (`draw`, `holster`, `inspect`, `reload_start`...) plays `weapon.<gun id>.<name>` when the data has it, at its own
-  instant inside the frame (shots in one frame lie a cycle apart). A name the data lacks is silent; the project-data test
-  fails on a sound named after nothing the gun does.
+- **`WeaponAudio`**: each gun's sounds. The shot, the selector (`mode`) and the trigger on an empty chamber (`dry_fire`)
+  play `weapon.<gun id>.<name>` at their own instant inside the frame (shots in one frame lie a cycle apart). Everything
+  else plays on **cues**: an action's `"sounds"` in its weapon file (`"mag_out": 0.93, "mag_in": 1.545`, action
+  seconds), each at the instant the first-person animation shows that contact: the magazine leaving and latching, the bolt
+  at its stops, the pump at each end of its stroke, the crane swinging out and shut, a round seating, a hand closing on
+  the gun. The times were measured off the clips' own part and hand curves (the magazine's, bolt's, pump's, crane's
+  tracks; the left hand's stops on the gun). A cue is scheduled 0.5 s ahead, so its recording's lead-in plays before the
+  **sync point** (a take's `"sync"`: the click) that lands on the cue; an action cut short (a sprint, a switch) stops
+  the cues it had still to come. An action with cues is heard only through them. The project-data test fails on a cue
+  with no sound and on a sound named after nothing the gun does.
 
 ### Event fields (`*.sound.json`)
 
@@ -62,7 +68,8 @@ themselves are copied from the packs, as recorded, into `project/assets/Sound/<P
 linear), `rolloffFactor`, `airAbsorption`, `occlusion`, `reverbSend`, `crossfade: [start, end]`, `reflections`,
 `reflectionGainDb`, `maxReflections`, `maxEchoInstances`, `notes`, `layers`.
 Layer: `name`, `range` (all / near / far), `echo`, `gainDb`, `delayMs`, `fadeInMs`, `fadeOutMs`, `noRepeat`, `takes`.
-Take: a path, or `{ "file", "start", "end", "gainDb" }` (seconds).
+Take: a path, or `{ "file", "start", "end", "gainDb", "sync" }` (seconds; `sync`, up to 0.5, from the take's start to the
+moment that lands on the time it is played at).
 
 ### The sounds (`project/audio/sounds/`)
 
@@ -71,10 +78,13 @@ Take: a path, or `{ "file", "start", "end", "gainDb" }` (seconds).
 | `foot.sound.json` | Ocular Stride: boots on concrete, wood, metal, carpet; generic footwear on grass, gravel, sand, snow. 12 walk and 12 run steps per surface cut from the sequences, 5 stomps (landings) and 5 short slides (scuffs). The forest floor (`foot.dirt.*`) layers two real surfaces: A sand + grass (the default), B grass + a little gravel, C sand + snow, D gravel. |
 | `foley.sound.json` | Clothes with each step (Lord of War fabric holster), the rifle's rattle on a run (M4 short rattles), jump, landing, crouch, stand, aim in and out (Tactical Shooter Pack General). |
 | `ambience.sound.json` | Ocular The Provence field loops, night and day (streamed, outdoor). |
-| `weapon.aks74u.sound.json` | Shot A: Tactical AK105 close, Lord of War M4 distant far and echoes; B: M4 close. Mechanics cut from the AK105 reloads (magazine out and in, bolt back and home), draw, holster, inspect, magazine check; M4 selector, dry fire, grabs. |
-| `weapon.makarov.sound.json` | Shot A: Glock 17 (9 mm); B: 1911 (.45). 1911 magazine out and in, Glock slide forward and dry fire, holster draw and put-away, WK-11 magazine check. |
-| `weapon.remington870.sound.json` | Shot A: Mossberg 590; B: Tactical Herrington 11-87 with its tail. Mossberg pump strokes, shell inserts (and the Herrington loop), Herrington inspect, Mossberg dry fire. |
-| `weapon.revolver38.sound.json` | Shot A: Tactical R08; B: S&W .357. R08 cylinder open and the empties dumped, rounds in, cylinder closed, draw, holster, inspect, ammo check; the hammer on an empty chamber from the Winchester 1886 dry fire. |
+| `weapon.aks74u.sound.json` | Shot A: Tactical AK105 close, Lord of War M4 distant far and echoes; B: M4 close. Cut from the AK105 reloads and magazine check: the magazine out, its hook and latch, the bolt at the rear and home; AK105 draw and holster; M4 selector, dry fire, grabs. |
+| `weapon.makarov.sound.json` | Shot A: Glock 17 (9 mm); B: 1911 (.45). 1911 magazine out and in, slide eased back; Glock and 1911 slide forward; holster draw and put-away; Glock dry fire. |
+| `weapon.remington870.sound.json` | Shot A: Mossberg 590; B: Tactical Herrington 11-87 with its tail. The Mossberg charges cut into back and forward strokes, shell inserts (and the Herrington loop), a shell into the open port, Mossberg dry fire. |
+| `weapon.revolver38.sound.json` | Shot A: Tactical R08; B: S&W .357. R08 crane out, ejector and empties, rounds in, crane shut, draw, holster; Winchester 1886 hammer cock and dry fire (the hammer). |
+
+Every gun also has `grip` (a hand closing on it: M4 grabs), `handle` (turned in the hands: General aim in / out, equip),
+`melee` (the swing's whoosh), and the long guns `pouch` (a magazine or shell out of its carrier: fabric holster draws).
 
 Levels: every take of a layer is evened to the layer's median loudest 100 ms, and the layer set to a level for its kind
 (shots, mechanics, steps, clothes), at most +15 dB. Each event's `notes` say where its takes come from.

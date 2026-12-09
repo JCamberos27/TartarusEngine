@@ -55,7 +55,11 @@
           "fadeOutMs": 40,
           "gainDb": 3.0,
           "takes": [
-            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+              "start": 0.001,
+              "end": 1.618
+            },
             {
               "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
               "start": 1.46,
@@ -92,7 +96,11 @@
           "fadeOutMs": 40,
           "gainDb": 3.0,
           "takes": [
-            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+              "start": 0.001,
+              "end": 1.618
+            },
             {
               "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
               "start": 1.46,
@@ -156,6 +164,8 @@
           "takes": [
             {
               "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot.wav",
+              "start": 0.0,
+              "end": 1.652,
               "gainDb": -0.7
             },
             {
@@ -201,7 +211,11 @@
           "fadeOutMs": 40,
           "gainDb": 3.0,
           "takes": [
-            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+              "start": 0.001,
+              "end": 1.618
+            },
             {
               "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
               "start": 1.46,
@@ -238,7 +252,11 @@
           "fadeOutMs": 40,
           "gainDb": 3.0,
           "takes": [
-            "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+            {
+              "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-single-shot-distant.wav",
+              "start": 0.001,
+              "end": 1.618
+            },
             {
               "file": "assets/Sound/LordOfWar/SW357/Shots/S&W-357mag-revolver-6-single-shots-distant.wav",
               "start": 1.46,
@@ -271,9 +289,9 @@
         }
       ]
     },
-    "weapon.revolver38.mag_out": {
+    "weapon.revolver38.crane_open": {
       "bus": "weapons",
-      "notes": "Cylinder out and the empties dumped: Tactical Shooter Pack R08 open cylinder, then an eject (3 takes) 0.45 s after.",
+      "notes": "The cylinder swung out: R08 open cylinder and empty reload, its stop on the cue.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -281,28 +299,66 @@
       "reverbSend": 0.15,
       "pitchSemitones": 0.15,
       "volumeDb": 1.0,
+      "maxInstances": 4,
       "layers": [
         {
-          "name": "open",
           "fadeOutMs": 40,
-          "gainDb": 6.5,
+          "gainDb": 5.6,
           "takes": [
-            "assets/Sound/TacticalShooterPack/R08/S_R08_OpenCylinder.WAV"
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_OpenCylinder.WAV",
+              "start": 0.0,
+              "end": 0.635,
+              "sync": 0.192,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
+              "start": 0.2,
+              "end": 0.8,
+              "sync": 0.304,
+              "gainDb": -0.9
+            }
           ],
           "noRepeat": 1
-        },
+        }
+      ]
+    },
+    "weapon.revolver38.eject": {
+      "bus": "weapons",
+      "notes": "The ejector rod pushed, the empties dumped: R08 ejects (3 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
         {
-          "name": "eject",
-          "delayMs": 450,
           "fadeOutMs": 120,
           "gainDb": 13.1,
           "takes": [
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_01.WAV",
+              "start": 0.0,
+              "end": 2.304,
+              "sync": 0.278,
               "gainDb": -1.7
             },
-            "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_03.WAV",
-            "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_05.WAV"
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_03.WAV",
+              "start": 0.0,
+              "end": 2.695,
+              "sync": 0.15
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Eject_05.WAV",
+              "start": 0.0,
+              "end": 2.687,
+              "sync": 0.162
+            }
           ],
           "noRepeat": 1
         }
@@ -310,7 +366,7 @@
     },
     "weapon.revolver38.round_in": {
       "bus": "weapons",
-      "notes": "A round into the cylinder: Tactical Shooter Pack R08 insert.",
+      "notes": "A round into a chamber: R08 insert, seated on the cue.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -318,6 +374,7 @@
       "reverbSend": 0.15,
       "pitchSemitones": 0.4,
       "volumeDb": 1.0,
+      "maxInstances": 4,
       "layers": [
         {
           "fadeOutMs": 40,
@@ -325,12 +382,16 @@
           "takes": [
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Insert.WAV",
+              "start": 0.0,
+              "end": 0.344,
+              "sync": 0.216,
               "gainDb": 3.6
             },
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
-              "start": 2.57,
-              "end": 2.98,
+              "start": 2.45,
+              "end": 3.0,
+              "sync": 0.25,
               "gainDb": -3.6
             }
           ],
@@ -338,9 +399,9 @@
         }
       ]
     },
-    "weapon.revolver38.mag_in": {
+    "weapon.revolver38.crane_close": {
       "bus": "weapons",
-      "notes": "Cylinder closed: Tactical Shooter Pack R08.",
+      "notes": "The cylinder swung shut: R08 close cylinder and empty reload.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -348,16 +409,88 @@
       "reverbSend": 0.15,
       "pitchSemitones": 0.15,
       "volumeDb": 1.0,
+      "maxInstances": 4,
       "layers": [
         {
           "fadeOutMs": 40,
           "gainDb": -0.1,
           "takes": [
-            "assets/Sound/TacticalShooterPack/R08/S_R08_CloseCylinder.WAV",
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_CloseCylinder.WAV",
+              "start": 0.0,
+              "end": 0.667,
+              "sync": 0.24
+            },
             {
               "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Reload_Empty.WAV",
-              "start": 3.5,
-              "end": 4.1
+              "start": 3.4,
+              "end": 4.2,
+              "sync": 0.242
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.hammer_cock": {
+      "bus": "weapons",
+      "notes": "The hammer thumbed back: Lord of War Winchester 1886 hammer cock (2 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": 3.5,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-hammer-cock-1.wav",
+              "start": 0.0,
+              "end": 0.352,
+              "sync": 0.108,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-hammer-cock-2.wav",
+              "start": 0.0,
+              "end": 0.276,
+              "sync": 0.096,
+              "gainDb": -0.6
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.hammer_down": {
+      "bus": "weapons",
+      "notes": "The hammer let down: Lord of War Winchester 1886 dry fire, soft.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -8.3,
+          "takes": [
+            "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-1.wav",
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-2.wav",
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-3.wav",
+              "gainDb": -0.3
             }
           ],
           "noRepeat": 1
@@ -366,7 +499,7 @@
     },
     "weapon.revolver38.draw": {
       "bus": "weapons",
-      "notes": "Draw: Tactical Shooter Pack R08.",
+      "notes": "Draw: R08, its settle on the gun's stop.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -374,12 +507,18 @@
       "reverbSend": 0.15,
       "pitchSemitones": 0.15,
       "volumeDb": 1.0,
+      "maxInstances": 4,
       "layers": [
         {
           "fadeOutMs": 120,
           "gainDb": 14.3,
           "takes": [
-            "assets/Sound/TacticalShooterPack/R08/S_R08_Draw.WAV"
+            {
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Draw.WAV",
+              "start": 0.2,
+              "end": 1.2,
+              "sync": 0.29
+            }
           ],
           "noRepeat": 1
         }
@@ -387,7 +526,7 @@
     },
     "weapon.revolver38.holster": {
       "bus": "weapons",
-      "notes": "Holster: Tactical Shooter Pack R08.",
+      "notes": "Holster: R08.",
       "priority": 60,
       "minDistance": 2.0,
       "maxDistance": 40.0,
@@ -395,82 +534,17 @@
       "reverbSend": 0.15,
       "pitchSemitones": 0.15,
       "volumeDb": 1.0,
+      "maxInstances": 4,
       "layers": [
         {
           "fadeOutMs": 120,
           "gainDb": 15.0,
           "takes": [
-            "assets/Sound/TacticalShooterPack/R08/S_R08_Holster.WAV"
-          ],
-          "noRepeat": 1
-        }
-      ]
-    },
-    "weapon.revolver38.inspect": {
-      "bus": "weapons",
-      "notes": "Inspect: Tactical Shooter Pack R08.",
-      "priority": 60,
-      "minDistance": 2.0,
-      "maxDistance": 40.0,
-      "rolloff": "inverse",
-      "reverbSend": 0.15,
-      "pitchSemitones": 0.15,
-      "volumeDb": 1.0,
-      "layers": [
-        {
-          "fadeOutMs": 150,
-          "gainDb": 15.0,
-          "takes": [
-            "assets/Sound/TacticalShooterPack/R08/S_R08_Inspect.WAV"
-          ],
-          "noRepeat": 1
-        }
-      ]
-    },
-    "weapon.revolver38.mag_check": {
-      "bus": "weapons",
-      "notes": "Checking the cylinder: Tactical Shooter Pack R08 ammo check.",
-      "priority": 60,
-      "minDistance": 2.0,
-      "maxDistance": 40.0,
-      "rolloff": "inverse",
-      "reverbSend": 0.15,
-      "pitchSemitones": 0.15,
-      "volumeDb": 1.0,
-      "layers": [
-        {
-          "fadeOutMs": 150,
-          "gainDb": -3.1,
-          "takes": [
             {
-              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_AmmoCheck.WAV",
+              "file": "assets/Sound/TacticalShooterPack/R08/S_R08_Holster.WAV",
               "start": 0.0,
-              "end": 3.55
-            }
-          ],
-          "noRepeat": 1
-        }
-      ]
-    },
-    "weapon.revolver38.melee": {
-      "bus": "weapons",
-      "notes": "Melee swing, the clothes: Tactical Shooter Pack General Aim Out.",
-      "priority": 60,
-      "minDistance": 2.0,
-      "maxDistance": 40.0,
-      "rolloff": "inverse",
-      "reverbSend": 0.15,
-      "pitchSemitones": 0.15,
-      "volumeDb": 1.0,
-      "layers": [
-        {
-          "fadeOutMs": 80,
-          "gainDb": 15.0,
-          "takes": [
-            {
-              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
-              "start": 0.0,
-              "end": 0.7
+              "end": 0.7,
+              "sync": 0.136
             }
           ],
           "noRepeat": 1
@@ -487,6 +561,7 @@
       "reverbSend": 0.15,
       "pitchSemitones": 0.15,
       "volumeDb": 1.0,
+      "maxInstances": 4,
       "layers": [
         {
           "fadeOutMs": 40,
@@ -513,6 +588,123 @@
             "assets/Sound/LordOfWar/Winchester1886/Foley/winchester1886-rifle-foley-dry-fire-7.wav"
           ],
           "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.revolver38.grip": {
+      "bus": "weapons",
+      "notes": "A hand closing on the gun: Lord of War M4 grabs (4 takes), the grab on the cue.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -9.8,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "start": 0.0,
+              "end": 0.4,
+              "sync": 0.074,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "start": 0.0,
+              "end": 0.3,
+              "sync": 0.048,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "start": 0.0,
+              "end": 0.27,
+              "sync": 0.028,
+              "gainDb": 2.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "start": 0.0,
+              "end": 0.32,
+              "sync": 0.014,
+              "gainDb": -3.7
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.revolver38.handle": {
+      "bus": "weapons",
+      "notes": "The gun turned in the hands: Tactical Shooter Pack General aim in, aim out, equip.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": 12.5,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_In.WAV",
+              "start": 0.15,
+              "end": 0.95,
+              "sync": 0.12
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.1,
+              "end": 0.85,
+              "sync": 0.095,
+              "gainDb": -2.4
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Equip.WAV",
+              "start": 0.1,
+              "end": 0.75,
+              "sync": 0.12,
+              "gainDb": 2.4
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.revolver38.melee": {
+      "bus": "weapons",
+      "notes": "The swing: Tactical Shooter Pack General Aim Out, its whoosh on the swing's fastest.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.1,
+              "end": 0.8,
+              "sync": 0.095
+            }
+          ],
+          "noRepeat": 1
         }
       ]
     }
