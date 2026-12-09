@@ -852,6 +852,29 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, none, false, false, false, false);
     }, {{40, "fp_reload_after_shot"}, {300, "fp_reload_open"}, {500, "fp_reload_loading"}});
+    // The gun's working parts (TARTARUS_SHOTS_FROM="trigger"): three taps, a shot held down for half a second, then
+    // (auto where the gun has it) a held burst, the gun emptied and pulled dry; the sights up for the last taps.
+    seg("trigger", 900, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.Cam.Pitch = 0.0f;
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Semi);
+        }
+        if (f == 300) mode(WeaponFireMode::Auto);
+        if (WeaponInput* w = gun()) {
+            const bool tap = f == 40 || f == 80 || f == 120;
+            const bool held = f >= 180 && f < 210;
+            const bool burst = f >= 320 && f < 360;
+            const bool empty = f >= 420 && f < 640 && (f - 420) % 20 < 3; // taps until it runs dry, then dry pulls
+            const bool ads = f >= 700 && ((f - 700) % 40 < 3);
+            w->FireHeld = tap || held || burst || empty || ads;
+            w->FirePressed = tap || f == 180 || f == 320 || (empty && (f - 420) % 20 == 0) || (ads && (f - 700) % 40 == 0);
+            w->AimHeld = f >= 680;
+        }
+        Move(p, none, false, false, false, false);
+    }, {{40, "trigger_shot"}, {44, "trigger_after"}, {195, "trigger_held"}, {230, "trigger_released"}});
     seg("third person shot", 120, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 2.6f, -4.0f);
@@ -1155,9 +1178,11 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
             gunInHandDeg = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(glm::dot(q, s_First)), 0.0f, 1.0f)));
             if (m_Weapon) gunVsRig = glm::length(glm::vec3(g->GunWorld()[3]) - glm::vec3(m_Weapon->WeaponWorldNow()[3])) * 1000.0f;
         }
-    char gh[128];
-    std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f,%.3f", gunInHand.x, gunInHand.y, gunInHand.z, gunInHandDeg, gunVsRig,
-                  m_Weapon ? m_Weapon->SlideOpen() : -1.0f);
+    char gh[256];
+    std::snprintf(gh, sizeof(gh), ",%.2f,%.2f,%.2f,%.3f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f", gunInHand.x, gunInHand.y, gunInHand.z,
+                  gunInHandDeg, gunVsRig, m_Weapon ? m_Weapon->SlideOpen() : -1.0f, m_Weapon ? m_Weapon->TriggerPull() : 0.0f,
+                  m_Weapon ? m_Weapon->FingerCurlDegrees() : 0.0f, m_Weapon ? m_Weapon->FingerOffTriggerMm() : 0.0f,
+                  m_Weapon ? m_Weapon->HammerDegrees() : -1.0f, m_Weapon ? m_Weapon->CylinderDegrees() : -1.0f);
     char aw[320];
     {
         const FirstPersonWeapon::MovementLayer* mv = m_Weapon ? &m_Weapon->MoveLayer() : nullptr;

@@ -13,11 +13,14 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -307,6 +310,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     }
     m_Weapon->BindLocalPose(m_WeaponBind);
     FindLockedNodes();
+    FindMechanics();
     // The references the rig hangs by: the anchor in the idle's first frame, the sight in the aim's first frame.
     {
         std::vector<LocalTRS> pose = m_ArmsBind;
@@ -576,7 +580,8 @@ std::string FirstPersonWeapon::DescribeRig() const {
             std::string n = m_Arms->NodeName(i), low = n;
             for (char& ch : low) ch = (char)std::tolower((unsigned char)ch);
             if (low.find("index") != std::string::npos || low.find("finger") != std::string::npos || low.find("thumb") != std::string::npos)
-                out += " " + n;
+                out += " " + n + "(bone " + std::to_string(m_Arms->NodeBoneId(i)) + ", parent " +
+                       (m_Arms->NodeParent(i) >= 0 ? m_Arms->NodeName(m_Arms->NodeParent(i)) : std::string("-")) + ")";
         }
         out += '\n';
     }
@@ -618,6 +623,192 @@ std::string FirstPersonWeapon::DescribeRig() const {
     }
     return out;
 }
+namespace {
+float AngleOf(const glm::quat& q) { return 2.0f * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f)); }
+int NodeNamed(const Model& m, const char* want) { // case-insensitive
+    for (int i = 0; i < m.NodeCount(); ++i) {
+        const std::string& n = m.NodeName(i);
+        if (n.size() == std::strlen(want) &&
+            std::equal(n.begin(), n.end(), want, [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); }))
+            return i;
+    }
+    return -1;
+}
+} // namespace
+
+void FirstPersonWeapon::FindMechanics() {
+    m_TriggerNode = m_HammerNode = m_CylinderNode = -1;
+    m_TriggerFull = m_HammerCock = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    m_CylinderStep = 0.0f;
+    m_TriggerPull = 0.0f;
+    m_HammerFall = m_CylinderTurn = 1.0f;
+    m_CylinderTurns = 0;
+    m_WeaponParents.assign((size_t)m_Weapon->NodeCount(), -1);
+    for (int i = 0; i < m_Weapon->NodeCount(); ++i) m_WeaponParents[(size_t)i] = m_Weapon->NodeParent(i);
+    const char* index[3] = {"index_01_r", "index_02_r", "index_03_r"};
+    for (int k = 0; k < 3; ++k) m_IndexNodes[k] = m_Arms->NodeIndex(index[k]);
+    if (m_IndexNodes[2] >= 0) { // the distal joint's length taken as the middle one's (no end bone); the pad 0.6 along it
+        const LocalTRS& d = m_ArmsBind[(size_t)m_IndexNodes[2]];
+        m_IndexPad = glm::inverse(d.R) * d.T * 0.6f;
+    }
+    const int trigger = NodeNamed(*m_Weapon, "trigger");
+    const int hammer = m_Def.Fire.Cylinder ? NodeNamed(*m_Weapon, "hammer") : -1;
+    const int cylinder = m_Def.Fire.Cylinder ? NodeNamed(*m_Weapon, "cylinder") : -1;
+    const auto fit = m_Actions.find("fire");
+    const WeaponClipBinding* fire = fit != m_Actions.end() && fit->second.Weapon.Valid() ? &fit->second.Weapon : nullptr;
+    // Each part's furthest turn from its rest over the fire clip (the full pull, the full cock); the cylinder's turn from
+    // the clip's first frame to its last (a chamber).
+    float most[2] = {0.0f, 0.0f};
+    if (fire) {
+        const float len = fire->Clip()->Length();
+        std::vector<LocalTRS> pose;
+        glm::quat cylFirst(1.0f, 0.0f, 0.0f, 0.0f);
+        for (int k = 0; k <= 120; ++k) {
+            pose = m_WeaponBind;
+            fire->Apply(len * (float)k / 120.0f, pose);
+            const int parts[2] = {trigger, hammer};
+            glm::quat* full[2] = {&m_TriggerFull, &m_HammerCock};
+            for (int p = 0; p < 2; ++p) {
+                if (parts[p] < 0) continue;
+                const glm::quat d = glm::normalize(glm::inverse(m_WeaponBind[(size_t)parts[p]].R) * pose[(size_t)parts[p]].R);
+                if (AngleOf(d) > most[p]) {
+                    most[p] = AngleOf(d);
+                    *full[p] = d;
+                }
+            }
+            if (cylinder >= 0 && k == 0) cylFirst = pose[(size_t)cylinder].R;
+            if (cylinder >= 0 && k == 120) {
+                glm::quat step = glm::normalize(glm::inverse(cylFirst) * pose[(size_t)cylinder].R);
+                if (step.w < 0.0f) step = -step;
+                const float a = AngleOf(step);
+                if (a > glm::radians(10.0f)) {
+                    m_CylinderStep = a;
+                    m_CylinderAxis = glm::normalize(glm::vec3(step.x, step.y, step.z));
+                }
+            }
+        }
+    }
+    if (trigger >= 0 && most[0] > glm::radians(2.0f)) m_TriggerNode = trigger;
+    else if (trigger >= 0) {
+        // The fire clip leaves the trigger alone (the 870): a pull about the gun's side axis, the blade's foot going back.
+        m_Weapon->SetLocalPose(m_WeaponBind);
+        glm::mat4 muzzle(1.0f), trig(1.0f);
+        if (m_Weapon->NodeTransform(m_Def.Muzzle.Bone, muzzle) && m_Weapon->NodeModelTransform(trigger, trig)) {
+            muzzle = muzzle * m_Def.Muzzle.Offset.Matrix();
+            const glm::vec3 bore = -glm::normalize(glm::vec3(muzzle[2])), up = glm::normalize(glm::vec3(muzzle[1]));
+            glm::vec3 side = glm::normalize(glm::cross(bore, up));
+            // A point under the pivot must go rearward (against the bore) for a positive turn about `side`.
+            if (glm::dot(glm::cross(side, -up), -bore) < 0.0f) side = -side;
+            const glm::vec3 local = glm::normalize(glm::inverse(glm::mat3(trig)) * side);
+            m_TriggerFull = glm::angleAxis(glm::radians(kTriggerFallbackDegrees), local);
+            m_TriggerNode = trigger;
+        }
+    }
+    if (hammer >= 0 && most[1] > glm::radians(5.0f)) m_HammerNode = hammer;
+    if (m_CylinderStep > 0.0f) m_CylinderNode = cylinder;
+}
+
+void FirstPersonWeapon::StepMechanics(const WeaponInput& input, float dt) {
+    const WeaponActionTimeline& tl = m_Controller.Timeline();
+    const int shots = m_Controller.ShotsThisStep();
+    // The finger is on the trigger at the ready (or firing): held fire holds it back.
+    const bool ready = !m_Controller.Holstered() && (!tl.Playing() || tl.Is("fire"));
+    // A pull on an empty gun: the trigger goes back all the same, and a double action works the hammer and cylinder.
+    const bool dry = shots == 0 && ready && input.FirePressed && m_Controller.Ammo().Total() == 0;
+    const float target = ready && input.FireHeld ? 1.0f : 0.0f;
+    if (shots > 0) m_TriggerPull = 1.0f;
+    else if (m_TriggerPull < target) m_TriggerPull = std::min(target, m_TriggerPull + dt / kTriggerPressSeconds);
+    else m_TriggerPull = std::max(target, m_TriggerPull - dt / kTriggerReleaseSeconds);
+    if (shots > 0 || dry) {
+        m_HammerFall = 0.0f;
+        if (m_CylinderNode >= 0) {
+            m_CylinderTurns = (m_CylinderTurns + (m_CylinderTurn < 1.0f ? 1 : 0)) % 6 + 1; // a turn cut short finishes
+            m_CylinderTurn = 0.0f;
+        }
+    } else {
+        m_HammerFall = std::min(1.0f, m_HammerFall + dt / kHammerFallSeconds);
+        // The cylinder turns as the trigger comes forward (the shot was on the press), and stays turned.
+        m_CylinderTurn = std::max(m_CylinderTurn, 1.0f - m_TriggerPull);
+    }
+}
+
+void FirstPersonWeapon::WorkMechanics(const std::string& action, const ActionClips* armsAc, float clipTime) {
+    const bool ready = action.empty() || action == "fire";
+    const float pull = Smooth01(m_TriggerPull);
+    // The cylinder: every chamber turned so far on top of whatever the clip does with it (a fire clip's own pull-turn
+    // dropped: it starts on its hammer fall, the turn already made).
+    m_CylinderShown = -1.0f;
+    if (m_CylinderNode >= 0) {
+        LocalTRS& c = m_WeaponPose[(size_t)m_CylinderNode];
+        if (action == "fire") c.R = m_WeaponBind[(size_t)m_CylinderNode].R;
+        const float turned = ((float)m_CylinderTurns - 1.0f + Smooth01(m_CylinderTurn)) * m_CylinderStep;
+        const float a = m_CylinderTurns > 0 ? turned : 0.0f;
+        c.R = glm::normalize(c.R * glm::angleAxis(a, m_CylinderAxis));
+        m_CylinderShown = glm::degrees(a);
+    }
+    m_HammerShown = -1.0f;
+    if (m_HammerNode >= 0) {
+        LocalTRS& h = m_WeaponPose[(size_t)m_HammerNode];
+        if (m_HammerFall < 1.0f && ready)
+            h.R = glm::normalize(m_WeaponBind[(size_t)m_HammerNode].R *
+                                 glm::slerp(m_HammerCock, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), Smooth01(m_HammerFall)));
+        m_HammerShown = glm::degrees(AngleOf(glm::inverse(m_WeaponBind[(size_t)m_HammerNode].R) * h.R));
+    }
+    m_FingerCurl = m_FingerOff = 0.0f;
+    if (m_TriggerNode < 0 || !ready) return;
+    const size_t t = (size_t)m_TriggerNode;
+    const LocalTRS trigRest = m_WeaponBind[t]; // forward: where the finger's own pose has it (a fire clip's pull is replaced)
+    m_WeaponPose[t].R = glm::normalize(m_WeaponBind[t].R * glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), m_TriggerFull, pull));
+    if (m_IndexNodes[0] < 0 || m_IndexNodes[1] < 0 || m_IndexNodes[2] < 0 || m_SocketNode < 0) return;
+    // The finger: the fire clip's own twitch taken out (each clip keyed its own, from none to a 24 degree flick a round),
+    // so every gun's finger is the trigger's.
+    if (action == "fire" && armsAc && armsAc->Arms.Valid()) {
+        m_Scratch = m_ArmsBind;
+        armsAc->Arms.Apply(0.0f, m_Scratch);
+        std::vector<glm::quat> first(3);
+        for (int k = 0; k < 3; ++k) first[k] = m_Scratch[(size_t)m_IndexNodes[k]].R;
+        m_Scratch = m_ArmsBind;
+        armsAc->Arms.Apply(clipTime, m_Scratch);
+        for (int k = 0; k < 3; ++k) {
+            LocalTRS& j = m_ArmsPose[(size_t)m_IndexNodes[k]];
+            j.R = glm::normalize(j.R * glm::inverse(m_Scratch[(size_t)m_IndexNodes[k]].R) * first[k]);
+        }
+    }
+    if (pull <= 1e-4f) return;
+    // Where the trigger carries the pad: the gun hung in the arms' frame as PoseRig hangs it, the trigger at the clips'
+    // rest and as pulled.
+    m_ArmsGlobals.resize(m_ArmsPose.size());
+    Anim::IK::RefreshGlobals(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, 0);
+    const glm::mat4 toArms = m_ArmsGlobals[(size_t)m_SocketNode] * m_Def.FirstPerson.Mount.Matrix() *
+                             glm::inverse(ModelOf(m_WeaponPose, m_WeaponParents, m_WeaponRootNode));
+    const int tp = m_WeaponParents[t];
+    const glm::mat4 parent = tp >= 0 ? ModelOf(m_WeaponPose, m_WeaponParents, tp) : glm::mat4(1.0f);
+    const glm::mat4 carry = toArms * parent * m_WeaponPose[t].ToMatrix() * glm::inverse(parent * trigRest.ToMatrix()) * glm::inverse(toArms);
+    const size_t d = (size_t)m_IndexNodes[2];
+    const auto pad = [&] { return glm::vec3(m_ArmsGlobals[d] * glm::vec4(m_IndexPad, 1.0f)); };
+    const glm::vec3 target = glm::vec3(carry * glm::vec4(pad(), 1.0f));
+    std::vector<glm::quat> before(3);
+    for (int k = 0; k < 3; ++k) before[k] = m_ArmsPose[(size_t)m_IndexNodes[k]].R;
+    // Cyclic coordinate descent, the tip joint first; the knuckle takes a third of its share (it is the stiff one).
+    for (int it = 0; it < 4; ++it) {
+        for (int k = 2; k >= 0; --k) {
+            const size_t j = (size_t)m_IndexNodes[k];
+            const glm::vec3 at(m_ArmsGlobals[j][3]);
+            const glm::vec3 a = pad() - at, b = target - at;
+            if (glm::length(a) < 1e-5f || glm::length(b) < 1e-5f) continue;
+            glm::quat turn = glm::rotation(glm::normalize(a), glm::normalize(b));
+            if (k == 0) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, 0.35f);
+            const int p = m_ArmsParents[j];
+            const glm::quat parentR = p >= 0 ? RotationOf(m_ArmsGlobals[(size_t)p]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            m_ArmsPose[j].R = glm::normalize(glm::inverse(parentR) * turn * parentR * m_ArmsPose[j].R);
+            Anim::IK::RefreshGlobals(m_ArmsPose, m_ArmsParents, m_ArmsGlobals, (int)j);
+        }
+        if (glm::length(pad() - target) < 1e-4f) break;
+    }
+    m_FingerOff = 1000.0f * glm::length(pad() - target);
+    for (int k = 0; k < 3; ++k) m_FingerCurl += glm::degrees(AngleOf(glm::inverse(before[k]) * m_ArmsPose[(size_t)m_IndexNodes[k]].R));
+}
+
 void FirstPersonWeapon::FindLockedNodes() {
     m_Locked.clear();
     const auto it = m_Actions.find("fire");
@@ -798,6 +989,7 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     // Blended joint by joint, the hands drift off the gun (the arms' chains and the gun socket's are separate
     // branches): put them back where the clips, blended alike, hold them.
     LockHands(hands);
+    WorkMechanics(armsAction, armsAc, clipTime);
     m_HandsShown = hands;
     m_BaseShownArms = m_ArmsPose;
     m_BaseShownWeapon = m_WeaponPose;
@@ -1174,6 +1366,7 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     ScriptInput = WeaponInput{};
     m_Controller.Update(dt, input);
     for (const WeaponEventRecord& e : m_Controller.Events()) LogEvent(e);
+    StepMechanics(input, dt);
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
     m_WantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
     const float rate = v.AimBlendTime > 0.0f ? dt / v.AimBlendTime : 1.0f;

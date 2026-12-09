@@ -221,6 +221,14 @@ public:
     float ActionGunWeight() const { return m_ActionGunWeight; }
     // How far open the empty gun's lock shows this frame: 1 held back, 0 home; -1 a gun without one (tests).
     float SlideOpen() const { return m_SlideOpen; }
+    // The working parts as shown (tools and tests): the trigger's pull (0 forward .. 1 back), the right index finger's
+    // curl from its pose (degrees, summed over its joints) and how far its pad sits off the trigger it rides (mm), a
+    // revolver's hammer (degrees back from down) and cylinder (degrees turned, shot by shot; -1 for a gun without).
+    float TriggerPull() const { return m_TriggerPull; }
+    float FingerCurlDegrees() const { return m_FingerCurl; }
+    float FingerOffTriggerMm() const { return m_FingerOff; }
+    float HammerDegrees() const { return m_HammerShown; }
+    float CylinderDegrees() const { return m_CylinderShown; }
     // A survey of the rigs for tools and tests: the weapon's nodes, the arms' finger nodes, and per action clip the nodes
     // it moves (largest offset from its first frame: mm and degrees), one line each.
     std::string DescribeRig() const;
@@ -311,6 +319,28 @@ private:
     float m_SlideOpen = -1.0f;
     void FindLockedNodes();
     void HoldOpen();
+    // The gun's working parts worked in code over the clips. The trigger follows the trigger finger (held back as long
+    // as the fire is held: a held semi stays back, a burst doesn't flutter), the right index finger rides it (its pad
+    // carried as the trigger turns about its pivot, solved down the finger's three joints). A double-action revolver,
+    // whose round leaves on the press: its hammer falls on the shot (from full cock) and its cylinder turns a chamber
+    // as the trigger comes forward, and stays turned (each clip's own cylinder kept on top of it). Measured from the
+    // fire clips at spawn: the trigger's full pull, the hammer's full cock, the cylinder's chamber (its turn over the
+    // fire clip); a trigger the fire clip doesn't move pulls kTriggerFallbackDegrees about the gun's own side axis.
+    void FindMechanics();
+    void StepMechanics(const WeaponInput& input, float dt);
+    void WorkMechanics(const std::string& action, const ActionClips* armsAc, float clipTime);
+    static constexpr float kTriggerFallbackDegrees = 12.0f;
+    static constexpr float kTriggerPressSeconds = 0.05f, kTriggerReleaseSeconds = 0.09f, kHammerFallSeconds = 0.035f;
+    std::vector<int> m_WeaponParents;
+    int m_TriggerNode = -1, m_HammerNode = -1, m_CylinderNode = -1;
+    int m_IndexNodes[3] = {-1, -1, -1}; // index_01_r .. index_03_r
+    glm::vec3 m_IndexPad{0.0f};         // the pad in index_03_r's frame
+    glm::quat m_TriggerFull{1.0f, 0.0f, 0.0f, 0.0f}, m_HammerCock{1.0f, 0.0f, 0.0f, 0.0f}; // local, right of the bind
+    glm::vec3 m_CylinderAxis{0.0f};     // local; the chamber step about it
+    float m_CylinderStep = 0.0f;        // rad
+    float m_TriggerPull = 0.0f, m_HammerFall = 1.0f, m_CylinderTurn = 1.0f;
+    int m_CylinderTurns = 0;
+    float m_FingerCurl = 0.0f, m_FingerOff = 0.0f, m_HammerShown = -1.0f, m_CylinderShown = -1.0f;
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
     void PoseMovement(); // m_MovePose from m_Move (after its Step)
