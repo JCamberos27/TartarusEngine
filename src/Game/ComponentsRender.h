@@ -52,6 +52,10 @@ struct LODGroupComponent {
 // affect physics, scripts or the Hierarchy.
 struct LodCulledTag {};
 
+// Runtime only, never saved: the player's own body and the gun it holds. They cast shadows from every light but the
+// player's flashlight: held at the chest, it threw the arms and gun as a huge shadow down the beam.
+struct PlayerBodyTag {};
+
 // A dynamic light. Point/Spot use the entity's world position; Directional (the sun) ignores
 // position and takes its travel direction from the entity's -Z axis (rotate the entity to aim
 // it), matching the spot-cone convention. Every kind goes through the same LightBuffer SSBO and

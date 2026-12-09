@@ -929,7 +929,7 @@ void ShadowFrame::RenderLocal(const ShadowFrameInputs& in) {
         return;
     }
     // Each light's reach (a spot's map frustum, the box of a point's range) and the key of its own inputs: the map,
-    // its size, the light's matrices, position and range.
+    // its size, the light's matrices, position and range, and whether it leaves the player out (the flashlight).
     const unsigned spotArray = in.spotMap->DepthArray(), pointArray = in.pointMap->DepthCubeArray();
     const int spotRes = in.spotMap->Resolution() * 64 + in.spotMap->Layers();
     const int pointRes = in.pointMap->Resolution() * 64 + in.pointMap->Cubes();
@@ -939,7 +939,9 @@ void ShadowFrame::RenderLocal(const ShadowFrameInputs& in) {
         k = HashBytes(k, &spotRes, sizeof spotRes);
         k = HashBytes(k, &fl.SpotVP[s], sizeof fl.SpotVP[s]);
         k = HashBytes(k, &fl.SpotPos[s], sizeof fl.SpotPos[s]);
-        m_SpotKey[s] = HashBytes(k, &fl.SpotFar[s], sizeof fl.SpotFar[s]);
+        k = HashBytes(k, &fl.SpotFar[s], sizeof fl.SpotFar[s]);
+        const bool torch = s == fl.TorchShadowSlot;
+        m_SpotKey[s] = HashBytes(k, &torch, sizeof torch);
     }
     for (int p = 0; p < fl.PointCount; ++p) {
         m_PointRange[p] = AABB{fl.PointPos[p] - glm::vec3(fl.PointFar[p]), fl.PointPos[p] + glm::vec3(fl.PointFar[p])};
@@ -1036,6 +1038,7 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         lc.slot = v.Slot;
         lc.id = static_cast<std::uint32_t>(entity);
         lc.twoSided = r.CastShadows == RenderableComponent::ShadowCasting::TwoSided;
+        lc.player = world.Registry.all_of<PlayerBodyTag>(entity);
         // A skinned caster animates while its pose changes, and its shadow must follow. First seen counts as settled
         // (unsigned wrap keeps that true on early frames).
         const std::uint64_t pose = CasterPose(lc.model);
@@ -1070,7 +1073,7 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
 // one multiply instead of re-hashing ~100 bytes per caster per light.
 static std::uint64_t HashCaster(std::uint64_t h, std::uint64_t casterHash) { return (h ^ casterHash) * 1099511628211ull; }
 
-bool ShadowFrame::CollectLocalCasters(const Frustum* frustum, const AABB* range, int turnSlot,
+bool ShadowFrame::CollectLocalCasters(const Frustum* frustum, const AABB* range, bool skipPlayer, int turnSlot,
                                       std::uint64_t frame, std::uint64_t& sig, bool& busy) {
     m_Visible.clear();
     m_VisibleDynamic.clear();
@@ -1078,6 +1081,7 @@ bool ShadowFrame::CollectLocalCasters(const Frustum* frustum, const AABB* range,
     busy = false;
     m_VerifyNow.clear();
     for (const LocalCaster& c : m_LocalCasters) {
+        if (c.player && skipPlayer) continue;
         if (c.bounded && (frustum ? !frustum->Intersects(c.bounds) : !range->Intersects(c.bounds))) continue;
         m_Visible.push_back(&c);
         const bool dynamic = DynamicFor(c, turnSlot, frame);
@@ -1154,7 +1158,8 @@ bool ShadowFrame::RenderSpot(const ShadowFrameInputs& in, const LocalPassLocs& l
     sig = HashBytes(sig, &fl.SpotFar[s], sizeof fl.SpotFar[s]);
     // Animated or recently moved casters are drawn over the cached static depth every frame; the rest are the
     // static signature.
-    const bool animated = CollectLocalCasters(&lf, nullptr, s, frame, sig, busy);
+    // The flashlight is in the player's hand: no shadow of the player's own arms and gun in its light.
+    const bool animated = CollectLocalCasters(&lf, nullptr, s == fl.TorchShadowSlot, s, frame, sig, busy);
     const bool staticChanged = sig != m_SpotShadowSig[s];
     // Drawn whole when the light last moved, nothing has changed or moved in it since, and it isn't this light's
     // turn: that layer is still right. Its cache is built on its turn, not all at once the frame after a batch of
@@ -1278,7 +1283,7 @@ void ShadowFrame::RenderPoints(const ShadowFrameInputs& in) {
         // signature (as the spot maps do). A face redraws only when the static casters changed or a moving one is in it
         // (or was, last frame): a body moving past a lamp used to redraw all six faces of every cube in reach.
         bool busy = false, drawn = false, anyFaceDynamic = false;
-        CollectLocalCasters(nullptr, &range, s + 2, frame, sig, busy);
+        CollectLocalCasters(nullptr, &range, false, s + 2, frame, sig, busy);
         const bool staticChanged = sig != m_PointShadowSig[s];
         m_PointShadowSig[s] = sig;
         const glm::mat4 proj = MakePerspective(90.0f, 1.0f, fl.PointNear[s], reach); // #202
