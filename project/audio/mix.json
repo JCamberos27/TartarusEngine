@@ -23,7 +23,11 @@
     "releaseMs": 80
   },
   "maxVoices": 48,
-  "variants": {
-    "test.shot": "A"
-  }
+  "ambience": {
+    "day": "amb.field.day",
+    "night": "amb.field.night",
+    "nightFrom": 18.5,
+    "nightUntil": 6.0
+  },
+  "variants": {}
 }

@@ -7,6 +7,8 @@
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Game/Weapons/WeaponLoadout.h"
 #include "Game/ViewMotion.h"
+#include "Game/Audio/PlayerAudio.h"
+#include "Game/Audio/WeaponAudio.h"
 
 class AssetLibrary;
 struct Flashlight;
@@ -59,6 +61,7 @@ public:
         m_Shake = m_LocoView = m_ActionView = CameraEffectApplied{};
         m_ViewMotion.Reset();
         m_Impacts.Clear(world); // the holes and what is still flying
+        m_PlayerAudio.Reset();
         m_Casings.Clear(world);
         FxSpriteRenderer::Get().BeginFrame(); // no muzzle smoke left hanging in the editor
     }
@@ -94,6 +97,8 @@ private:
     FirstPersonWeapon m_Weapons[kSlots];
     WeaponLoadout m_Loadout;
     ShotImpacts m_Impacts;
+    PlayerAudio m_PlayerAudio;   // footsteps, clothes, jump and landing (Game/Audio/PlayerAudio.h)
+    WeaponAudio m_WeaponAudio;   // the guns' events as sounds (Game/Audio/WeaponAudio.h)
     ShellCasings m_Casings;
     bool m_WeaponLoadTried = false;
     CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next

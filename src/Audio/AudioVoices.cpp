@@ -7,6 +7,9 @@
 #include <chrono>
 #include <thread>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 
 using namespace AudioInternal;
@@ -81,19 +84,31 @@ namespace {
 // No engine state: safe on any thread.
 // Decoded at the file's own rate, then converted to the engine's with the windowed-sinc Resampler (miniaudio's own converter is
 // linear: a 96 kHz recording would fold its ultrasonic content back into the audible band).
+// A path may name a span of its file ("<file>#span=<start>-<end>", seconds: AudioEngine::SpanPath): only those frames are decoded.
 std::shared_ptr<PreloadedClip> DecodeClip(const std::string& path, AudioEngine::PreloadFormat format) {
+    double spanStart = 0.0, spanEnd = 0.0;
+    const std::string file = AudioEngine::SplitSpan(path, &spanStart, &spanEnd);
     ma_decoder_config config = ma_decoder_config_init(ma_format_f32, format.Channels, 0); // 0: the file's own rate
     ma_decoder decoder;
-    if (ma_decoder_init_file(path.c_str(), &config, &decoder) != MA_SUCCESS) return nullptr;
+    if (ma_decoder_init_file(file.c_str(), &config, &decoder) != MA_SUCCESS) return nullptr;
     const ma_uint32 srcRate = decoder.outputSampleRate;
+    ma_uint64 left = ~(ma_uint64)0;
+    if (spanEnd > spanStart) {
+        if (ma_decoder_seek_to_pcm_frame(&decoder, (ma_uint64)(spanStart * srcRate)) != MA_SUCCESS) {
+            ma_decoder_uninit(&decoder);
+            return nullptr;
+        }
+        left = (ma_uint64)std::ceil((spanEnd - spanStart) * srcRate);
+    }
     std::vector<float> pcm;
     std::vector<float> block(4096 * (size_t)format.Channels);
-    for (;;) {
+    while (left > 0) {
         ma_uint64 got = 0;
-        ma_decoder_read_pcm_frames(&decoder, block.data(), 4096, &got);
+        ma_decoder_read_pcm_frames(&decoder, block.data(), std::min<ma_uint64>(4096, left), &got);
         if (got == 0) break;
         pcm.insert(pcm.end(), block.begin(), block.begin() + (size_t)got * format.Channels);
-        if (got < 4096) break;
+        left -= got;
+        if (got < 4096 && left > 0) break;
     }
     ma_decoder_uninit(&decoder);
     if (pcm.empty()) return nullptr;
@@ -111,11 +126,32 @@ std::shared_ptr<PreloadedClip> DecodeClip(const std::string& path, AudioEngine::
 // Load's failure: logged and remembered (Reload(path) lifts it) - unless it is a Drive file not fetched yet, which the
 // asset scan's warning already counts.
 void NoteLoadFailed(const std::string& path) {
-    if (AssetDatabase::IsUnfetchedExternal(path)) return;
+    if (AssetDatabase::IsUnfetchedExternal(AudioEngine::SplitSpan(path))) return;
     Log::Error("Audio: failed to preload '" + path + "'.", LogContext::Asset(path));
     g_Audio.LoadFailed.insert(path);
 }
 } // namespace
+
+std::string AudioEngine::SpanPath(const std::string& file, double start, double end) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%s%.3f-%.3f", kSpanTag, start, end);
+    return file + buf;
+}
+
+std::string AudioEngine::SplitSpan(const std::string& path, double* start, double* end) {
+    const size_t at = path.rfind(kSpanTag);
+    if (at == std::string::npos) return path;
+    const char* p = path.c_str() + at + std::strlen(kSpanTag);
+    char* dash = nullptr;
+    const double a = std::strtod(p, &dash);
+    if (dash == p || *dash != '-') return path;
+    char* tail = nullptr;
+    const double b = std::strtod(dash + 1, &tail);
+    if (tail == dash + 1 || *tail != 0 || !(b > a) || a < 0.0) return path;
+    if (start) *start = a;
+    if (end) *end = b;
+    return path.substr(0, at);
+}
 
 struct AudioEngine::DecodedSounds {
     std::vector<std::pair<std::string, std::shared_ptr<PreloadedClip>>> Clips; // null: the file wouldn't decode
@@ -239,9 +275,15 @@ AudioEngine::SoundHandle AudioEngine::Play(const std::string& path, float volume
             ma_audio_buffer_uninit(buffer.get());
             return InvalidHandle;
         }
+    } else if (path.find(kSpanTag) != std::string::npos || (fx && (fx->RegionStart > 0.0f || fx->RegionEnd > 0.0f))) {
+        // A span or a region plays from decoded PCM only: not decoded yet (the preload is still running), the voice is skipped
+        // rather than streaming the whole file it is a piece of.
+        return InvalidHandle;
     } else if (ma_sound_init_from_file(&g_Audio.Engine, path.c_str(), MA_SOUND_FLAG_STREAM, group, nullptr,
                                        sound.get()) != MA_SUCCESS) {
-        Log::Error("Audio: failed to load sound '" + path + "'.", LogContext::Asset(path));
+        // A Drive file not fetched yet (a fresh checkout, CI): the asset scan's warning already counts it, not an error.
+        if (!AssetDatabase::IsUnfetchedExternal(AudioEngine::SplitSpan(path)))
+            Log::Error("Audio: failed to load sound '" + path + "'.", LogContext::Asset(path));
         return InvalidHandle;
     }
 

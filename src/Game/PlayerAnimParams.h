@@ -28,6 +28,7 @@ struct PlayerAnimParams {
     bool Grounded = false;
     bool Jumped = false;        // event: the jump left the ground this frame
     bool Landed = false;        // event: touched down this frame after being airborne
+    float LandSpeed = 0.0f;     // with Landed: how fast it was falling (m/s); 0 otherwise
 };
 
 // `deg` wrapped to [-180, 180).

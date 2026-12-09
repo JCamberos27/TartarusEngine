@@ -58,6 +58,17 @@ public:
     glm::vec3 ListenerPosition() const { return m_ListenerPos; }
     glm::vec3 ListenerForward() const { return m_ListenerFwd; }
 
+    // The outdoor bed for a scene at a time of day (mix.json "ambience": { "day": id, "night": id, "nightFrom": 18.5,
+    // "nightUntil": 6.0, "scenes": { "<scene stem>": id } }): a scene's own entry first, else day or night by the hour.
+    struct AmbienceConfig {
+        std::string Day, Night;
+        float NightFrom = 18.5f, NightUntil = 6.0f;
+        std::map<std::string, std::string> Scenes;
+    };
+    static std::string AmbienceFor(const AmbienceConfig& c, const std::string& sceneStem, float hours);
+    const AmbienceConfig& Ambience() const { return m_AmbienceConfig; }
+    const std::string& AmbienceEvent() const { return m_AmbienceEvent; }
+
     // Load state, for the panel.
     const std::vector<std::string>& Errors() const { return m_Errors; }
     int PendingDecodes() const { return m_Decoding ? 1 : 0; }
@@ -91,6 +102,12 @@ private:
     std::future<std::shared_ptr<AudioEngine::DecodedSounds>> m_DecodeJob;
     bool m_Decoding = false;
     std::atomic<bool> m_CancelDecode{false};
+
+    std::map<std::string, int> m_Played; // this Play session's sounds by event, for the log line at its end
+    void LogPlayed();
+    AmbienceConfig m_AmbienceConfig;
+    std::string m_AmbienceEvent;            // the bed playing (or tried) this Play session
+    SoundPlayer::InstanceId m_Ambience = SoundPlayer::kNone;
 
     float m_ReloadPoll = 0.0f;
     std::map<std::string, std::filesystem::file_time_type> m_Stamps;

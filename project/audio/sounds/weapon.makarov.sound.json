@@ -1,0 +1,812 @@
+{
+  "version": 1,
+  "events": {
+    "weapon.makarov.shot#A": {
+      "bus": "weapons",
+      "notes": "Makarov. Close: Lord of War Glock 17, 9 mm (11 takes). Far and echoes: Glock 17 distant.",
+      "maxInstances": 4,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 60,
+          "gainDb": -1.8,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-single-shot.wav",
+              "start": 0.0,
+              "end": 1.9,
+              "gainDb": -0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 0.02,
+              "end": 1.88,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 1.9,
+              "end": 3.52
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 3.54,
+              "end": 5.18
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 5.2,
+              "end": 7.06,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 7.08,
+              "end": 8.915
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 8.935,
+              "end": 10.875
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 10.895,
+              "end": 12.84
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 12.86,
+              "end": 14.61
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 14.63,
+              "end": 16.415,
+              "gainDb": -0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots.wav",
+              "start": 16.435,
+              "end": 18.271
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 3.4,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-single-shot-distant.wav",
+              "start": 0.0,
+              "end": 1.356
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 1.65,
+              "end": 3.105
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 3.125,
+              "end": 4.77
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 4.79,
+              "end": 6.62
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 6.64,
+              "end": 8.555
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 8.575,
+              "end": 10.555
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 10.575,
+              "end": 12.57,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 12.59,
+              "end": 14.35,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 14.37,
+              "end": 16.245,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 16.265,
+              "end": 18.084
+            }
+          ],
+          "noRepeat": 4
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 3.4,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-single-shot-distant.wav",
+              "start": 0.0,
+              "end": 1.356
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 1.65,
+              "end": 3.105
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 3.125,
+              "end": 4.77
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 4.79,
+              "end": 6.62
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 6.64,
+              "end": 8.555
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 8.575,
+              "end": 10.555
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 10.575,
+              "end": 12.57,
+              "gainDb": 0.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 12.59,
+              "end": 14.35,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 14.37,
+              "end": 16.245,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Glock17 Shots/glock-pistol17-9mm-10-single-shots-distant.wav",
+              "start": 16.265,
+              "end": 18.084
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "weapon.makarov.shot#B": {
+      "bus": "weapons",
+      "notes": "Makarov, B: Lord of War 1911, .45 (heavier). Far and echoes: 1911 distant.",
+      "maxInstances": 4,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 3,
+      "maxDistance": 1000,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.6,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.35,
+      "crossfade": [
+        25,
+        150
+      ],
+      "reflections": true,
+      "reflectionGainDb": -6,
+      "maxReflections": 4,
+      "maxEchoInstances": 8,
+      "layers": [
+        {
+          "name": "close",
+          "range": "near",
+          "fadeOutMs": 60,
+          "gainDb": -2.3,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-single-shot.wav",
+              "start": 0.001,
+              "end": 1.491
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots.wav",
+              "start": 0.02,
+              "end": 1.455,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots.wav",
+              "start": 1.475,
+              "end": 3.075
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots.wav",
+              "start": 3.095,
+              "end": 4.27
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots.wav",
+              "start": 4.29,
+              "end": 5.795
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots.wav",
+              "start": 5.815,
+              "end": 7.43
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots.wav",
+              "start": 7.45,
+              "end": 9.623
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "far",
+          "range": "far",
+          "fadeOutMs": 40,
+          "gainDb": 0.6,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-distant.wav",
+              "start": 0.001,
+              "end": 1.491
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 1.47,
+              "end": 3.07
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 3.09,
+              "end": 4.27,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 4.29,
+              "end": 5.795,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 5.815,
+              "end": 7.425
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 7.445,
+              "end": 9.623,
+              "gainDb": -0.3
+            }
+          ],
+          "noRepeat": 3
+        },
+        {
+          "name": "echo",
+          "echo": true,
+          "fadeOutMs": 40,
+          "gainDb": 0.6,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-distant.wav",
+              "start": 0.001,
+              "end": 1.491
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 1.47,
+              "end": 3.07
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 3.09,
+              "end": 4.27,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 4.29,
+              "end": 5.795,
+              "gainDb": 0.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 5.815,
+              "end": 7.425
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Shots/1911-pistol-45cal-6-single-shots-distant.wav",
+              "start": 7.445,
+              "end": 9.623,
+              "gainDb": -0.3
+            }
+          ],
+          "noRepeat": 3
+        }
+      ]
+    },
+    "weapon.makarov.mag_out": {
+      "bus": "weapons",
+      "notes": "The heel catch let go, the magazine sliding out: Lord of War 1911 magazine remove (5 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": 6.3,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-remove-1.wav",
+              "start": 0.0,
+              "end": 0.216,
+              "sync": 0.008,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-remove-2.wav",
+              "start": 0.0,
+              "end": 0.243,
+              "sync": 0.006,
+              "gainDb": 1.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-remove-3.wav",
+              "start": 0.0,
+              "end": 0.315,
+              "sync": 0.006
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-remove-4.wav",
+              "start": 0.0,
+              "end": 0.336,
+              "sync": 0.006,
+              "gainDb": -1.7
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-remove-6.wav",
+              "start": 0.0,
+              "end": 0.371,
+              "sync": 0.018,
+              "gainDb": -3.2
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.makarov.mag_in": {
+      "bus": "weapons",
+      "notes": "The magazine pushed home: Lord of War 1911 magazine replace (4 takes), the latch on the cue.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": 0.6,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-replace-2.wav",
+              "start": 0.05,
+              "end": 0.57,
+              "sync": 0.342,
+              "gainDb": 2.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-replace-4.wav",
+              "start": 0.15,
+              "end": 0.7,
+              "sync": 0.332
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-replace-6.wav",
+              "start": 0.0,
+              "end": 0.4,
+              "sync": 0.198,
+              "gainDb": -1.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-magazine-replace-8.wav",
+              "start": 0.0,
+              "end": 0.57,
+              "sync": 0.34
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.makarov.slide_release": {
+      "bus": "weapons",
+      "notes": "The slide let go and slamming forward: Lord of War Glock and 1911 (5 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -2.5,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-slide-sent-forward-1.wav",
+              "start": 0.0,
+              "end": 0.173,
+              "sync": 0.006
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-slide-sent-forward-2.wav",
+              "start": 0.0,
+              "end": 0.388,
+              "sync": 0.006,
+              "gainDb": 0.8
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-slide-sent-forward-3.wav",
+              "start": 0.0,
+              "end": 0.333,
+              "sync": 0.022
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-slide-send-foward-2.wav",
+              "start": 0.0,
+              "end": 0.359,
+              "sync": 0.006,
+              "gainDb": -3.4
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-slide-send-foward-4.wav",
+              "start": 0.0,
+              "end": 0.216,
+              "sync": 0.006,
+              "gainDb": -3.0
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.makarov.slide_back": {
+      "bus": "weapons",
+      "notes": "The slide eased back to look in the chamber: Lord of War 1911 slide lock back (3 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -6.5,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-slide-lock-back-1.wav",
+              "start": 0.0,
+              "end": 0.188,
+              "sync": 0.068
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-slide-lock-back-2.wav",
+              "start": 0.0,
+              "end": 0.204,
+              "sync": 0.084,
+              "gainDb": 1.1
+            },
+            {
+              "file": "assets/Sound/LordOfWar/1911/Foley/1911-pistol-foley-slide-lock-back-3.wav",
+              "start": 0.0,
+              "end": 0.182,
+              "sync": 0.062,
+              "gainDb": -0.4
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.makarov.slide_forward": {
+      "bus": "weapons",
+      "notes": "The slide back home after a look: Lord of War Glock, softer.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -7.3,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-slide-sent-forward-1.wav",
+              "start": 0.0,
+              "end": 0.173,
+              "sync": 0.006
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-slide-sent-forward-2.wav",
+              "start": 0.0,
+              "end": 0.388,
+              "sync": 0.006,
+              "gainDb": 0.6
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-slide-sent-forward-3.wav",
+              "start": 0.0,
+              "end": 0.333,
+              "sync": 0.022
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.makarov.draw": {
+      "bus": "weapons",
+      "notes": "Out of the holster: Tactical Shooter Pack General.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_DrawPistolWithHolster.WAV",
+              "start": 0.05,
+              "end": 1.1,
+              "sync": 0.084
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.makarov.holster": {
+      "bus": "weapons",
+      "notes": "Into the holster: Tactical Shooter Pack General, seated on the cue.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 120,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_HolsterPistolWithHolster.WAV",
+              "start": 0.1,
+              "end": 1.0,
+              "sync": 0.404
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.makarov.dry_fire": {
+      "bus": "weapons",
+      "notes": "Trigger on an empty chamber: Lord of War Glock (4 takes).",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -3.5,
+          "takes": [
+            "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-dry-fire-1.wav",
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-dry-fire-2.wav",
+              "gainDb": 0.3
+            },
+            "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-dry-fire-3.wav",
+            "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-dry-fire-4.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.makarov.grip": {
+      "bus": "weapons",
+      "notes": "A hand closing on the gun: Lord of War M4 grabs (4 takes), the grab on the cue.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -9.8,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-2.wav",
+              "start": 0.0,
+              "end": 0.4,
+              "sync": 0.074,
+              "gainDb": -0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-3.wav",
+              "start": 0.0,
+              "end": 0.3,
+              "sync": 0.048,
+              "gainDb": 0.9
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-5.wav",
+              "start": 0.0,
+              "end": 0.27,
+              "sync": 0.028,
+              "gainDb": 2.3
+            },
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-grabs-6.wav",
+              "start": 0.0,
+              "end": 0.32,
+              "sync": 0.014,
+              "gainDb": -3.7
+            }
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "weapon.makarov.handle": {
+      "bus": "weapons",
+      "notes": "The gun turned in the hands: Tactical Shooter Pack General aim in, aim out, equip.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 150,
+          "gainDb": 12.5,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_In.WAV",
+              "start": 0.15,
+              "end": 0.95,
+              "sync": 0.12
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.1,
+              "end": 0.85,
+              "sync": 0.095,
+              "gainDb": -2.4
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Equip.WAV",
+              "start": 0.1,
+              "end": 0.75,
+              "sync": 0.12,
+              "gainDb": 2.4
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "weapon.makarov.melee": {
+      "bus": "weapons",
+      "notes": "The swing: Tactical Shooter Pack General Aim Out, its whoosh on the swing's fastest.",
+      "priority": 60,
+      "minDistance": 2.0,
+      "maxDistance": 40.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.15,
+      "pitchSemitones": 0.15,
+      "volumeDb": 1.0,
+      "maxInstances": 4,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV",
+              "start": 0.1,
+              "end": 0.8,
+              "sync": 0.095
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    }
+  }
+}

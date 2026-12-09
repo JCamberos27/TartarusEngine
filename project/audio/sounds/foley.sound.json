@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "events": {
+    "foley.cloth.step": {
+      "bus": "footsteps",
+      "notes": "Clothes and gear moving with a step: Lord of War fabric holster handling (9 takes).",
+      "pitchSemitones": 0.6,
+      "volumeDb": 2.0,
+      "maxInstances": 3,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 40,
+          "gainDb": -10.4,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-draw-1.wav",
+              "gainDb": 1.1
+            },
+            "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-draw-2.wav",
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-draw-3.wav",
+              "gainDb": -2.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-draw-4.wav",
+              "gainDb": -5.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-draw-5.wav",
+              "gainDb": -3.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-put-in-1.wav",
+              "gainDb": 2.2
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-put-in-2.wav",
+              "gainDb": 6.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-put-in-3.wav",
+              "gainDb": 2.0
+            },
+            {
+              "file": "assets/Sound/LordOfWar/Glock/Foley/glock-pistol-foley-fabric-holser-put-in-4.wav",
+              "gainDb": -0.7
+            }
+          ],
+          "noRepeat": 4
+        }
+      ]
+    },
+    "foley.gear.run": {
+      "bus": "footsteps",
+      "notes": "The rifle and its sling rattling on a run: Lord of War M4 short rattles (4 takes).",
+      "pitchSemitones": 0.4,
+      "volumeDb": 2.0,
+      "maxInstances": 2,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 60,
+          "gainDb": -6.5,
+          "takes": [
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-short-rattle-1.wav",
+              "gainDb": 1.6
+            },
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-short-rattle-2.wav",
+            {
+              "file": "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-short-rattle-3.wav",
+              "gainDb": -6.0
+            },
+            "assets/Sound/LordOfWar/M4/Foley/m4-rifle-foley-short-rattle-4.wav"
+          ],
+          "noRepeat": 2
+        }
+      ]
+    },
+    "foley.jump": {
+      "bus": "footsteps",
+      "notes": "Push-off: Tactical Shooter Pack General Jump.",
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 60,
+          "gainDb": 5.9,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/General/S_Jump.WAV",
+              "start": 0.0,
+              "end": 0.9
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "foley.land": {
+      "bus": "footsteps",
+      "notes": "Body and gear coming down: Tactical Shooter Pack General Land.",
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 60,
+          "gainDb": -1.7,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_Land.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "foley.cloth.crouch": {
+      "bus": "footsteps",
+      "notes": "Crouching: Tactical Shooter Pack General Pickup (a body bending).",
+      "pitchSemitones": 0.3,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 7.6,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_Pickup.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "foley.cloth.stand": {
+      "bus": "footsteps",
+      "notes": "Standing up: Tactical Shooter Pack General Equip.",
+      "pitchSemitones": 0.3,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_Equip.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "foley.aim.in": {
+      "bus": "weapons",
+      "notes": "The gun up into the aim: Tactical Shooter Pack General Aim In.",
+      "pitchSemitones": 0.2,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 15.0,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_Aim_In.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "foley.aim.out": {
+      "bus": "weapons",
+      "notes": "The gun down out of the aim: Tactical Shooter Pack General Aim Out.",
+      "pitchSemitones": 0.2,
+      "priority": 35,
+      "minDistance": 2.0,
+      "maxDistance": 25.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.12,
+      "layers": [
+        {
+          "fadeOutMs": 80,
+          "gainDb": 14.1,
+          "takes": [
+            "assets/Sound/TacticalShooterPack/General/S_Aim_Out.WAV"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    }
+  }
+}

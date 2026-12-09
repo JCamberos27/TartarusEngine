@@ -227,6 +227,7 @@
         "mag_in": 2.4,
         "ammo_refill": 2.5
       },
+      "sounds": { "mag_out": 0.68, "handle": 1.15, "mag_in": 2.35, "grip": 2.62 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Reload.fbx",
         "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Reload.fbx",
@@ -249,6 +250,7 @@
         "ammo_refill": 2.5,
         "chamber": 3.05
       },
+      "sounds": { "handle": 0.1, "mag_out": 0.7, "mag_in": 2.37, "slide_release": 3.06, "grip": 3.5 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_EmptyReload.fbx",
         "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_EmptyReload.fbx",
@@ -265,6 +267,7 @@
     },
     "draw": {
       "duration": 0.7667,
+      "sounds": { "draw": 0.02 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Draw.fbx",
         "clipLength": 0.7667
@@ -276,6 +279,7 @@
     },
     "holster": {
       "duration": 0.4167,
+      "sounds": { "holster": 0.4 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Holster.fbx",
         "clipLength": 0.4167
@@ -288,6 +292,7 @@
     "inspect": {
       "firstPersonOnly": true,
       "duration": 5.9833,
+      "sounds": { "handle": [0.12, 2.18, 4.8], "slide_back": 3.8, "slide_forward": 4.55 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Inspect.fbx",
         "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Inspect.fbx",
@@ -297,6 +302,7 @@
     "mag_check": {
       "firstPersonOnly": true,
       "duration": 4.4667,
+      "sounds": { "mag_out": 0.6, "handle": 3.0, "mag_in": 3.667 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Mag_Check.fbx",
         "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Mag_Check.fbx",
@@ -305,6 +311,7 @@
     },
     "melee": {
       "duration": 1.4167,
+      "sounds": { "melee": 0.36 },
       "firstPerson": {
         "arms": "assets/Weapons/MakarovPM/FirstPerson/MakarovPM_A_FP_Melee.fbx",
         "clipLength": 1.4167

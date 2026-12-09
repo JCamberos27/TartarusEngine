@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "events": {
+    "amb.field.night": {
+      "bus": "ambience",
+      "notes": "Night: Ocular The Provence, field night loop (streamed). Muffled indoors.",
+      "priority": 90,
+      "loop": true,
+      "stream": true,
+      "spatial": false,
+      "occlusion": false,
+      "outdoor": true,
+      "gainDb": -6,
+      "stealFadeMs": 1500,
+      "layers": [
+        {
+          "fadeInMs": 2500,
+          "takes": [
+            "assets/Sound/OcularProvence/Field Ambience/AMBGras_FIELD-Night Ambience Field Loop 01_Ocular_The Provence.wav"
+          ]
+        }
+      ]
+    },
+    "amb.field.day": {
+      "bus": "ambience",
+      "notes": "Day: Ocular The Provence, field day loop (streamed). Muffled indoors.",
+      "priority": 90,
+      "loop": true,
+      "stream": true,
+      "spatial": false,
+      "occlusion": false,
+      "outdoor": true,
+      "gainDb": -6,
+      "stealFadeMs": 1500,
+      "layers": [
+        {
+          "fadeInMs": 2500,
+          "takes": [
+            "assets/Sound/OcularProvence/Field Ambience/AMBGras_FIELD-Day Ambience Field Loop 01_Ocular_The Provence.wav"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -46,6 +46,7 @@ GameAudio::GameAudio() {
 }
 
 GameAudio::~GameAudio() {
+    LogPlayed(); // a session closed in Play
     m_CancelDecode = true;
     if (m_DecodeJob.valid()) m_DecodeJob.wait();
     m_Player.StopAll();
@@ -98,6 +99,17 @@ void GameAudio::LoadMix() {
             s.ReleaseMs = d.value("releaseMs", s.ReleaseMs);
             AudioEngine::SetDucking(BusNamed(d.value("target", std::string("ambience"))), BusNamed(d.value("source", std::string("weapons"))), s);
         }
+        m_AmbienceConfig = {};
+        if (j.contains("ambience") && j["ambience"].is_object()) {
+            const json& a = j["ambience"];
+            m_AmbienceConfig.Day = a.value("day", std::string());
+            m_AmbienceConfig.Night = a.value("night", std::string());
+            m_AmbienceConfig.NightFrom = a.value("nightFrom", m_AmbienceConfig.NightFrom);
+            m_AmbienceConfig.NightUntil = a.value("nightUntil", m_AmbienceConfig.NightUntil);
+            if (a.contains("scenes") && a["scenes"].is_object())
+                for (auto it = a["scenes"].begin(); it != a["scenes"].end(); ++it)
+                    if (it.value().is_string()) m_AmbienceConfig.Scenes[it.key()] = it.value().get<std::string>();
+        }
         if (j.contains("limiter")) {
             const json& l = j["limiter"];
             LimiterSettings s = AudioEngine::GetMasterLimiter();
@@ -125,7 +137,9 @@ void GameAudio::StartDecode() {
     m_CancelDecode = false;
     std::vector<std::string> paths;
     for (const std::string& f : m_Bank.AllFiles(false)) {
-        const std::string p = ProjectPaths::Resolve(f);
+        double a = 0.0, b = 0.0;
+        const std::string file = AudioEngine::SplitSpan(f, &a, &b);
+        const std::string p = b > a ? AudioEngine::SpanPath(ProjectPaths::Resolve(file), a, b) : ProjectPaths::Resolve(file);
         if (!AudioEngine::IsPreloaded(p)) paths.push_back(p);
     }
     if (paths.empty()) return;
@@ -169,6 +183,21 @@ std::uint64_t GameAudio::FrameFor(double gameTime) const {
     return f <= 0.0 ? 0 : (std::uint64_t)std::llround(f);
 }
 
+void GameAudio::LogPlayed() {
+    // What played, most first: one line, to check a session's sounds against what was done in it.
+    std::vector<std::pair<int, std::string>> top;
+    int total = 0;
+    for (const auto& [id, n] : m_Played) {
+        top.emplace_back(n, id);
+        total += n;
+    }
+    std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
+    std::string line = "Audio: the Play session played " + std::to_string(total) + " sounds of " + std::to_string(top.size()) + " events";
+    for (size_t i = 0; i < top.size() && i < 40; ++i) line += (i ? ", " : ": ") + top[i].second + " x" + std::to_string(top[i].first);
+    if (total > 0) Log::Info(line + ".");
+    m_Played.clear();
+}
+
 SoundPlayer::InstanceId GameAudio::Play(const std::string& eventId, const glm::vec3* position, double at, float gainDb) {
     SoundPlayer::Params p;
     if (position) {
@@ -177,7 +206,9 @@ SoundPlayer::InstanceId GameAudio::Play(const std::string& eventId, const glm::v
     }
     p.StartFrame = at >= 0.0 ? FrameFor(at) : FrameFor(m_GameTime);
     p.GainDb = gainDb;
-    return m_Player.Play(eventId, p);
+    const SoundPlayer::InstanceId id = m_Player.Play(eventId, p);
+    if (id != SoundPlayer::kNone && m_WasPlaying) ++m_Played[eventId];
+    return id;
 }
 
 void GameAudio::Update(const FrameIn& in) {
@@ -216,11 +247,36 @@ void GameAudio::Update(const FrameIn& in) {
         m_ScenePath = in.ScenePath;
         m_Space.OnScene(*in.World, fs::u8path(in.ScenePath).stem().u8string());
     }
-    if (m_WasPlaying && !in.Playing) m_Player.StopAll(30.0f); // Stop: the game's sounds end with it
+    if (m_WasPlaying && !in.Playing) {
+        m_Player.StopAll(30.0f); // Stop: the game's sounds end with it
+        LogPlayed();
+    }
     m_WasPlaying = in.Playing;
+    // The outdoor bed, while the game plays: the scene's, by its time of day; a change crossfades.
+    if (in.Playing && in.World) {
+        const std::string want = AmbienceFor(m_AmbienceConfig, fs::u8path(in.ScenePath).stem().u8string(), in.World->Render.Sky.TimeOfDayHours);
+        if (want != m_AmbienceEvent) {
+            if (m_Ambience != SoundPlayer::kNone) m_Player.Stop(m_Ambience, 1500.0f);
+            m_Ambience = want.empty() ? SoundPlayer::kNone : Play(want);
+            m_AmbienceEvent = want;
+        }
+    } else {
+        m_Ambience = SoundPlayer::kNone;
+        m_AmbienceEvent.clear();
+    }
+    m_Player.IndoorTarget = m_Space.CurrentRoom().empty() ? 0.0f : 1.0f;
 
     m_Space.Update(m_ListenerPos, 2);
     m_Player.Update(m_ListenerPos, &m_Space, in.Dt, 8);
+}
+
+std::string GameAudio::AmbienceFor(const AmbienceConfig& c, const std::string& sceneStem, float hours) {
+    const auto it = c.Scenes.find(sceneStem);
+    if (it != c.Scenes.end()) return it->second;
+    // The night wraps midnight when it starts later than it ends (18.5 .. 6).
+    const bool night = c.NightFrom > c.NightUntil ? (hours >= c.NightFrom || hours < c.NightUntil)
+                                                  : (hours >= c.NightFrom && hours < c.NightUntil);
+    return night ? c.Night : c.Day;
 }
 
 void GameAudio::SaveRatings() {
@@ -234,10 +290,10 @@ void GameAudio::SaveRatings() {
 void GameAudio::SaveVariantSelection() {
     const fs::path path = fs::u8path(AudioDir()) / "mix.json";
     std::string text;
-    json j = json::object();
+    nlohmann::ordered_json j = nlohmann::ordered_json::object(); // the file's own key order kept (it is hand-edited too)
     if (ReadText(path.u8string(), text)) {
         try {
-            j = json::parse(text, nullptr, true, true);
+            j = nlohmann::ordered_json::parse(text, nullptr, true, true);
         } catch (...) {
             return; // (never overwrite a file we cannot read back)
         }

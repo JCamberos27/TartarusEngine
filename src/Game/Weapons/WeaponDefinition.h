@@ -106,6 +106,10 @@ struct WeaponAction {
     std::string Id;
     float Duration = 0.0f;
     std::vector<WeaponEvent> Events; // sorted by time
+    // Its sound cues (action seconds, sorted): each plays "weapon.<gun id>.<name>" with its recording's sync point (the
+    // click, the clack) on that instant, measured off the first-person clips' contacts. An action with cues is heard
+    // through them alone: its events and its start play nothing of their own. Sound only; nothing in the game reads them.
+    std::vector<WeaponEvent> Sounds;
     WeaponFirstPersonClips FirstPerson;
     WeaponThirdPersonClips ThirdPerson;
     // The sights may stay up through it; with them up the first-person arms show it as its motion (frames against its
