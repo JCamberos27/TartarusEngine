@@ -181,8 +181,11 @@ void MuzzleFx::Clear() {
 
 float MuzzleFx::Range(float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(m_Rng); }
 
-void MuzzleFx::Fire(const glm::mat4& muzzle) {
+void MuzzleFx::Fire(const glm::mat4& muzzle, const glm::mat4* released) {
+    // The flash on the shot's own frame must ride the muzzle as drawn, as Update has it every frame after: placed from
+    // the barrel as seen, the view model's stretch was applied twice and the brightest frame sat off the muzzle.
     m_Muzzle = muzzle;
+    const glm::mat4& world = released ? *released : muzzle;
     m_LightAge = 0.0f;
     constexpr size_t kMaxParticles = 96;
     for (size_t bi = 0; bi < m_Asset.Bursts.size(); ++bi) {
@@ -203,8 +206,8 @@ void MuzzleFx::Fire(const glm::mat4& muzzle) {
                 p.Pos = b.Offset;
                 p.Vel = dir * speed;
             } else {
-                p.Pos = glm::vec3(muzzle * glm::vec4(b.Offset, 1.0f));
-                p.Vel = glm::normalize(glm::mat3(muzzle) * dir) * speed;
+                p.Pos = glm::vec3(world * glm::vec4(b.Offset, 1.0f));
+                p.Vel = glm::normalize(glm::mat3(world) * dir) * speed;
             }
             m_Particles.push_back(p);
         }

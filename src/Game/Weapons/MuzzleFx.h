@@ -79,7 +79,9 @@ public:
     // adds this frame's rounds (drawn at their first age), then PlaceLight sets the light from both.
     // viewModelDepth > 0: the muzzle is the first-person gun's, drawn squeezed in front (its flash shares that range).
     void Update(float dt, const glm::mat4& muzzle, float viewModelDepth = 0.0f);
-    void Fire(const glm::mat4& muzzle); // one round leaving the muzzle (world, -Z the bore)
+    // One round leaving the muzzle (world, -Z the bore). The flash rides `muzzle` (as the gun is drawn); what leaves into
+    // the world (the smoke) starts from `released`, the barrel as seen (a view model drawn at its own FOV), when given.
+    void Fire(const glm::mat4& muzzle, const glm::mat4* released = nullptr);
     void PlaceLight();
     // Queues every live sprite.
     void Submit(FxSpriteRenderer& renderer) const;

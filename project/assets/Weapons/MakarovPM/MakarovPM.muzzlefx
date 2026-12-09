@@ -18,11 +18,16 @@
       "texture": "assets/Effects/Muzzle/7.png",
       "redMask": true,
       "local": true,
+      "offset": [
+        0.0,
+        0.0,
+        -0.0169
+      ],
       "count": 1,
       "life": 0.055,
       "lifeRandom": 0.12,
-      "startSize": 0.0675,
-      "endSize": 0.1035,
+      "startSize": 0.0880,
+      "endSize": 0.1200,
       "sizeRandom": 0.22,
       "startColor": [
         1.0,
@@ -61,11 +66,16 @@
       "texture": "assets/Effects/Muzzle/T_MuzzleCore.png",
       "redMask": true,
       "local": true,
+      "offset": [
+        0.0,
+        0.0,
+        -0.0169
+      ],
       "count": 1,
       "life": 0.038,
       "lifeRandom": 0.08,
-      "startSize": 0.0684,
-      "endSize": 0.0376,
+      "startSize": 0.0751,
+      "endSize": 0.0413,
       "sizeRandom": 0.12,
       "startColor": [
         1.0,
