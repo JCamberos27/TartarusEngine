@@ -1024,6 +1024,33 @@ void TestControllerFuzz() {
 // The extra actions, back from the old guns: the mag check (R held), the melee (Q) and the idle regrip (the fidget).
 // A cylinder loaded a round at a time: an event listed with several times ("round_in": [..]), one per chamber, between
 // the crane out and in; the list survives a save and load; a round short, a round outside the swing or a bad entry fail.
+// The .38's cylinder index (RevolverCylinderIndex): still before the hand takes it, never back on itself on the way,
+// at full speed when it reaches the stop (no ease into it), a little past the stop, then settled on it.
+void TestRevolverCylinderIndex() {
+    const float T = 0.065f, over = 2.0f / 60.0f, dt = 1.0f / 600.0f;
+    CHECK(RevolverCylinderIndex(0.0f, T, over) == 0.0f);
+    CHECK(RevolverCylinderIndex(-1.0f, T, over) == 0.0f);
+    float prev = 0.0f;
+    bool forward = true;
+    for (float t = dt; t < T - 0.5f * dt; t += dt) {
+        const float x = RevolverCylinderIndex(t, T, over);
+        forward = forward && x >= prev;
+        prev = x;
+    }
+    CHECK(forward);
+    const float atStop = (RevolverCylinderIndex(T, T, over) - over) - RevolverCylinderIndex(T - dt, T, over);
+    CHECK(std::abs(atStop / dt * T - 1.0f / 0.85f) < 0.02f); // the steady speed, right up to the stop
+    float most = 0.0f, least = 2.0f;
+    for (float t = T; t < T + 0.12f; t += dt) {
+        const float x = RevolverCylinderIndex(t, T, over);
+        most = std::max(most, x);
+        least = std::min(least, x);
+    }
+    CHECK(std::abs(most - (1.0f + over)) < 1e-4f);
+    CHECK(least > 1.0f - over && least < 1.0f);
+    CHECK(RevolverCylinderIndex(T + 0.2f, T, over) == 1.0f);
+}
+
 void TestCylinderRoundByRound() {
     const char* file = "weapons/revolver38.weapon.json";
     if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(file)))) {
@@ -1400,6 +1427,7 @@ void RegisterWeaponsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"weapons: switching guns", TestWeaponLoadout});
     tests.push_back({"weapons: the mag check, melee and regrip in every gun's file", TestExtraActionsData});
     tests.push_back({"weapons: a cylinder loaded a round at a time (an event listed with several times)", TestCylinderRoundByRound});
+    tests.push_back({"weapons: a revolver's cylinder index (steady to the stop, past it, settled)", TestRevolverCylinderIndex});
     tests.push_back({"weapons: R held checks the magazine, Q swings the melee", TestMagCheckAndMelee});
     tests.push_back({"weapons: the idle regrip plays by itself and gives way", TestFidget});
 }

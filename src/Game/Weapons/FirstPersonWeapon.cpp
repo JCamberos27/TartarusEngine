@@ -641,7 +641,7 @@ void FirstPersonWeapon::FindMechanics() {
     m_TriggerFull = m_HammerCock = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
     m_CylinderStep = 0.0f;
     m_TriggerPull = 0.0f;
-    m_HammerFall = m_CylinderTurn = 1.0f;
+    m_HammerFall = m_CylinderIndex = 1.0f;
     m_CylinderTurns = 0;
     m_MechanicsAction = nullptr;
     m_WeaponParents.assign((size_t)m_Weapon->NodeCount(), -1);
@@ -724,7 +724,7 @@ void FirstPersonWeapon::StepMechanics(const WeaponInput& input, float dt) {
     if (m_CylinderNode >= 0 && doing && doing != m_MechanicsAction &&
         std::any_of(doing->Events.begin(), doing->Events.end(), [](const WeaponEvent& e) { return e.Name == "mag_out"; })) {
         m_CylinderTurns = 0;
-        m_CylinderTurn = 1.0f;
+        m_CylinderIndex = 1.0f;
     }
     m_MechanicsAction = doing;
     if (shots > 0) m_TriggerPull = 1.0f;
@@ -733,13 +733,18 @@ void FirstPersonWeapon::StepMechanics(const WeaponInput& input, float dt) {
     if (shots > 0 || dry) {
         m_HammerFall = 0.0f;
         if (m_CylinderNode >= 0) {
-            m_CylinderTurns = (m_CylinderTurns + (m_CylinderTurn < 1.0f ? 1 : 0)) % 6 + 1; // a turn cut short finishes
-            m_CylinderTurn = 0.0f;
+            const bool unfinished = m_CylinderIndex < kCylinderIndexSeconds; // a turn cut short finishes
+            m_CylinderTurns = (m_CylinderTurns + (unfinished ? 1 : 0)) % 6 + 1;
+            m_CylinderIndex = -1.0f;
         }
     } else {
         m_HammerFall = std::min(1.0f, m_HammerFall + dt / kHammerFallSeconds);
         // The cylinder turns as the trigger comes forward (the shot was on the press), and stays turned.
-        m_CylinderTurn = std::max(m_CylinderTurn, 1.0f - m_TriggerPull);
+        if (m_CylinderIndex < 0.0f) {
+            if (m_TriggerPull < kCylinderIndexPull) m_CylinderIndex = 0.0f;
+        } else {
+            m_CylinderIndex = std::min(m_CylinderIndex + dt, 1.0f);
+        }
     }
 }
 
@@ -752,7 +757,10 @@ void FirstPersonWeapon::WorkMechanics(const std::string& action, const ActionCli
     if (m_CylinderNode >= 0) {
         LocalTRS& c = m_WeaponPose[(size_t)m_CylinderNode];
         if (action == "fire") c.R = m_WeaponBind[(size_t)m_CylinderNode].R;
-        const float turned = ((float)m_CylinderTurns - 1.0f + Smooth01(m_CylinderTurn)) * m_CylinderStep;
+        const float index = m_CylinderIndex < 0.0f ? 0.0f
+                                                    : RevolverCylinderIndex(m_CylinderIndex, kCylinderIndexSeconds,
+                                                                            glm::radians(kCylinderOvertravelDegrees) / m_CylinderStep);
+        const float turned = ((float)m_CylinderTurns - 1.0f + index) * m_CylinderStep;
         const float a = m_CylinderTurns > 0 ? turned : 0.0f;
         c.R = glm::normalize(c.R * glm::angleAxis(a, m_CylinderAxis));
         m_CylinderShown = glm::degrees(a);
@@ -1147,6 +1155,20 @@ void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, b
         SetShown(world, m_ArmsEntity, arms);
         m_ArmsShown = arms;
     }
+}
+
+float RevolverCylinderIndex(float t, float seconds, float overtravel) {
+    if (!(t > 0.0f)) return 0.0f;
+    if (!(seconds > 0.0f)) return 1.0f;
+    const float p = t / seconds;
+    if (p < 1.0f) {
+        const float a = 0.3f, top = 1.0f / (1.0f - 0.5f * a); // speed ramps up over [0, a], then holds: 1 at p = 1
+        return p < a ? top * p * p / (2.0f * a) : top * (p - 0.5f * a);
+    }
+    // At the stop: carried past it by the turn's own speed, back off the stop, and still.
+    const float s = t - seconds;
+    if (s > 0.12f) return 1.0f;
+    return 1.0f + overtravel * std::exp(-s / 0.018f) * std::cos(2.0f * glm::pi<float>() * s / 0.05f);
 }
 
 glm::mat4 WeaponHandInSocket(const std::vector<LocalTRS>& pose, const std::vector<int>& parents, int socket, int hand) {

@@ -78,6 +78,10 @@ bool WeaponFireClipShown(const WeaponDefinition& def, bool hasRecoil, bool aimin
 glm::mat4 WeaponHandInSocket(const std::vector<LocalTRS>& pose, const std::vector<int>& parents, int socket, int hand);
 float WeaponLockHand(std::vector<LocalTRS>& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int socket,
                      int upper, int lower, int hand, const glm::mat4& handInSocket, float* after = nullptr);
+// A revolver's cylinder indexing one chamber, as a fraction of the step, `t` s after the hand (pawl) takes it: it picks
+// up speed over the first 30% of `seconds`, turns at a steady rate to the stop (its bolt drops into the notch at 1), runs
+// on `overtravel` (fraction of a step) against the stop and settles there within about 0.1 s.
+float RevolverCylinderIndex(float t, float seconds, float overtravel);
 
 class FirstPersonWeapon {
 public:
@@ -331,6 +335,9 @@ private:
     void WorkMechanics(const std::string& action, const ActionClips* armsAc, float clipTime);
     static constexpr float kTriggerFallbackDegrees = 12.0f;
     static constexpr float kTriggerPressSeconds = 0.05f, kTriggerReleaseSeconds = 0.09f, kHammerFallSeconds = 0.035f;
+    // The cylinder's index: it starts once the trigger is a fifth of the way back out, takes 65 ms to the stop and runs
+    // 2 deg past it.
+    static constexpr float kCylinderIndexPull = 0.8f, kCylinderIndexSeconds = 0.065f, kCylinderOvertravelDegrees = 2.0f;
     std::vector<int> m_WeaponParents;
     int m_TriggerNode = -1, m_HammerNode = -1, m_CylinderNode = -1;
     int m_IndexNodes[3] = {-1, -1, -1}; // index_01_r .. index_03_r
@@ -338,7 +345,8 @@ private:
     glm::quat m_TriggerFull{1.0f, 0.0f, 0.0f, 0.0f}, m_HammerCock{1.0f, 0.0f, 0.0f, 0.0f}; // local, right of the bind
     glm::vec3 m_CylinderAxis{0.0f};     // local; the chamber step about it
     float m_CylinderStep = 0.0f;        // rad
-    float m_TriggerPull = 0.0f, m_HammerFall = 1.0f, m_CylinderTurn = 1.0f;
+    float m_TriggerPull = 0.0f, m_HammerFall = 1.0f;
+    float m_CylinderIndex = 1.0f; // s since the last chamber's index began; < 0 while it waits for the trigger to come out
     int m_CylinderTurns = 0;
     const WeaponAction* m_MechanicsAction = nullptr; // the action StepMechanics last saw (a reload's start)
     float m_FingerCurl = 0.0f, m_FingerOff = 0.0f, m_HammerShown = -1.0f, m_CylinderShown = -1.0f;
