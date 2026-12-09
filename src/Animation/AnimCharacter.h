@@ -103,6 +103,12 @@ struct AnimFrameInput {
     int RightHandTargetBone = -1;
     glm::mat4 RightHandTargetOffset{1.0f};
     float RightHandWeight = 1.0f;
+    // ... or part of the way to a second place (RightHandTargetMix of the way: a gun carried to or from its holster by
+    // hand). Then the target is the two places' gun roots (bone * root) blended, times the grip (the hand on the gun as
+    // the gun itself is placed, so hand and gun stay together).
+    int RightHandTargetBone2 = -1;
+    glm::mat4 RightHandRoot1{1.0f}, RightHandRoot2{1.0f}, RightHandGrip{1.0f};
+    float RightHandTargetMix = 0.0f;
     // Aim correction, before the hands: what the aim offset's poses leave between a held gun's bore and the aim point,
     // closed by turning the spine (capped). The muzzle rides AimBone (a carried bone) at AimMuzzleOffset, bore down its
     // -z. AimHold re-applies last frame's turn instead of solving (a recoil's kick isn't aimed away).

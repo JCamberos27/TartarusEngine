@@ -78,6 +78,10 @@ public:
         glm::vec3 AimDir{0.0f};  // and its direction
         const FirstPersonWeapon* FirstPersonArms = nullptr; // first person, one body: the rig whose arms the body takes
     };
+    // The gun in hand where the body last held it in its own hands (not the first-person rig's), moved with the body to
+    // where the player is now: where a gun coming into first person starts from. False when it isn't in hand.
+    bool HandGunWorldNow(const Player& player, glm::mat4& out) const;
+    float TakenArmsWeight() const { return m_TakenHeld ? m_TakenWeight : 0.0f; } // the hand-over's (linear) weight
     void Update(World& world, Player& player, float dt, const WeaponFrame* weapon = nullptr);
     // One body: where the first-person rig's hip hold must move (FirstPersonWeapon::ChestAnchor) so its shoulders hang
     // from this body's chest, smoothed; used for the next frame's rig.
@@ -237,6 +241,14 @@ private:
     std::vector<TravelCheck> m_Travel;
     int m_HidingUpper = 0; // 0 nothing, 1 the head, 2 the head and arms
     bool m_ArmsViewModel = false; // the arms draw in the first-person gun's view-model depth
+    // One body's hand-over: the taken arms' weight (linear; eased as applied), and whether m_Taken holds a pose to ease
+    // out of (the rig's last, in the body's frame, kept once the rig stops showing: a holster put away, the view out).
+    float m_TakenWeight = 0.0f;
+    bool m_TakenHeld = false;
+    // The gun in hand as the body itself last held it (body frame; HandGunWorldNow).
+    glm::mat4 m_HandGunInBody{1.0f};
+    bool m_HandGunHeld = false;
+    glm::mat4 m_RigGunInBody{1.0f}; // the first-person rig's gun as last shown, in the body's frame (eased out of)
     float m_AirTime = 0.0f;
     bool m_Jumping = false; // from a jump's take-off until the feet are down
     // The camera's eyes: in the head bone's frame, and their offset from the pivot as last smoothed (world).

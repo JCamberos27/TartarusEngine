@@ -129,6 +129,14 @@ public:
         float GroundSpeed = 0.0f;          // m/s over the ground (paces the walk in the sights)
         float StridePhase = -1.0f;         // the body's stride, 0..1 (0 the right foot landing), -1 none: PlayerBody
         float StrideRate = 0.0f;           // strides per second (the phase as of the body's last update: this runs first)
+        // The view between first and third person (PlayerCameraRig::FirstPersonWeight): 1 at the eyes .. 0 where the
+        // camera crosses over. What only first person has (the sights' zoom, the view-model FOV, the view's motion) fades
+        // with it instead of dropping at the crossover.
+        float FirstPersonWeight = 1.0f;
+        bool LeavingFirstPerson = false;   // the view is on its way out to third person: the sights come down now
+        // The third-person gun in the body's hands as the body last held it (world, this frame): a gun coming into view
+        // from third person starts there and moves to the rig's hold over the hand-over. Null when it isn't in hand.
+        const glm::mat4* BodyGunWorld = nullptr;
     };
 
     // Reads the weapon file (project-relative). False (and `error`) when it is missing or invalid.
@@ -141,6 +149,14 @@ public:
     bool Spawn(World& world, AssetLibrary& assets);
     bool Spawned() const { return m_Spawned; }
     bool Visible() const { return m_Visible; } // the rig shows (first person, the gun out or an action playing)
+    // One body: the hand-over between the body's own arms and the rig's, 0..1 eased (1 the arms and gun the rig's). It
+    // rises over kHandoverInSeconds as the rig shows (a draw, the view coming into first person) and falls over
+    // kHandoverOutSeconds as it goes (a holster put away, the view out to third person), so neither snaps.
+    float HandoverWeight() const { return m_Handover * m_Handover * (3.0f - 2.0f * m_Handover); }
+    static constexpr float kHandoverInSeconds = 0.3f, kHandoverOutSeconds = 0.3f;
+    // A draw's is quicker: its arms come up from the hip below the view, and the gun comes into view before 0.3 s.
+    static constexpr float kHandoverDrawSeconds = 0.1f;
+    float HandoverInSeconds() const { return m_HandoverDraw ? kHandoverDrawSeconds : kHandoverInSeconds; }
     // Play ended: the rig entities go (if the world still holds them).
     void Despawn(World& world);
 
@@ -356,6 +372,10 @@ private:
     const WeaponAction* m_MechanicsAction = nullptr; // the action StepMechanics last saw (a reload's start)
     float m_HammerBack = 0.0f; // a double action's hammer drawn back by the pull (the controller's)
     bool m_WasPulling = false;
+    float m_Handover = 0.0f;         // HandoverWeight's linear progress
+    bool m_HaveHandover = false;     // false: the first frame shown lands on it (a new Play)
+    bool m_HandoverFromBody = false; // this hand-over brings the gun from the body's hands (the view coming in)
+    bool m_HandoverDraw = false;     // this hand-over is a draw's (HandoverInSeconds)
     float m_FingerCurl = 0.0f, m_FingerOff = 0.0f, m_HammerShown = -1.0f, m_CylinderShown = -1.0f;
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
     void PoseRig(const std::string& action, float time, float aimWeight, float dt);
@@ -367,7 +387,8 @@ private:
     // easing toward HoldPitchUpLag degrees less than the view (a head tilting back on the neck while the arms stay with the
     // chest: locked to the view all the way, the rig's shoulders swing up in front of the face, out of the body's reach).
     glm::mat4 HeldUp(const glm::mat4& eye) const;
-    void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible);
+    // fromWorld: where the gun comes from over the hand-over (the body's gun), weight `held` of the way to the rig's.
+    void PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible, const glm::mat4* fromWorld = nullptr, float held = 1.0f);
     void FireShots(int count, const Frame& f);
     glm::mat4 ShotMuzzle() const; // the third-person body's muzzle when there is one, else this gun's
     glm::mat4 DrawnMuzzle(const Frame& f) const; // the muzzle the player sees: this gun's in first person, else ShotMuzzle

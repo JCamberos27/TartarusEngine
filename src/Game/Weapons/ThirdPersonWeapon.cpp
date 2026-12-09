@@ -410,7 +410,35 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     if (clip && m_Shown->Kind == Anim::AnimAction::Draw && m_Live) inHand = m_ClipTime >= (clip->Grab >= 0.0f ? clip->Grab : 0.0f);
     if (clip && m_Shown->Kind == Anim::AnimAction::Holster)
         inHand = m_Live && m_ClipTime < (clip->Release >= 0.0f ? clip->Release : clip->Length);
-    if (inHand != m_InHand) m_Swap = 1.0f;
+    // A clip that never takes the gun to the holster (no grab, no release): carried there by hand (see kStowSeconds).
+    {
+        const bool carryHolster = clip && m_Shown->Kind == Anim::AnimAction::Holster && m_Live && clip->Release < 0.0f;
+        const bool carryDraw = clip && m_Shown->Kind == Anim::AnimAction::Draw && clip->Grab < 0.0f;
+        if (m_CarryClip && !carryHolster && !m_Drawn && !clip) m_StowTime = 0.0f; // the holster clip just ended: stow
+        m_CarryClip = carryHolster;
+        if (m_Drawn || clip) m_StowTime = -1.0f;
+        if (m_Drawn || clip || m_HandBlend <= 0.0f) m_LettingGo = false;
+        m_StowMix = m_LettingGo ? 1.0f : 0.0f;
+        if (carryHolster) {
+            inHand = true;
+        } else if (m_StowTime >= 0.0f) {
+            m_StowTime += dt;
+            const float s = std::min(m_StowTime / kStowSeconds, 1.0f);
+            m_StowMix = s * s * (3.0f - 2.0f * s);
+            inHand = s < 1.0f;
+            if (!inHand) {
+                m_StowTime = -1.0f;
+                m_StowMix = 1.0f; // let go at the holster: the hand eases off it there
+                m_LettingGo = true;
+            }
+        } else if (carryDraw) {
+            const float s = std::clamp((m_ClipTime - kReachSeconds) / kLiftSeconds, 0.0f, 1.0f);
+            m_StowMix = 1.0f - s * s * (3.0f - 2.0f * s);
+            inHand = true;
+        }
+    }
+    // Carried to or from the holster, the gun is where the hand has it: no glide of its own.
+    if (inHand != m_InHand) m_Swap = m_StowMix > 0.0f || m_StowTime >= 0.0f || m_LettingGo ? 0.0f : 1.0f;
     m_InHand = inHand;
     m_Swap = std::max(0.0f, m_Swap - dt / kSwapSeconds);
     m_HandBlend = std::clamp(m_HandBlend + (m_InHand ? 1.0f : -1.0f) * dt / kSwapSeconds, 0.0f, 1.0f);
@@ -506,6 +534,11 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.RightHandTargetBone = m_IkHandGun;
     f.RightHandTargetOffset = m_Attach * m_GripR;
     f.RightHandWeight = Smooth01(m_HandBlend);
+    f.RightHandTargetBone2 = m_HolsterBone;
+    f.RightHandRoot1 = m_Attach;
+    f.RightHandRoot2 = m_Holster;
+    f.RightHandGrip = m_GripR;
+    f.RightHandTargetMix = m_StowMix;
     // A clip whose right hand lets go of the gun (it carries the gun on its own bone): the hand goes with the clip there.
     if (clip && m_Shown->Kind != Anim::AnimAction::Pump && !clip->RightCurve.empty())
         f.RightHandWeight *= glm::mix(1.0f, RightCurveAt(*clip, m_ClipTime), std::clamp(in.ActionLayerWeight, 0.0f, 1.0f));
@@ -513,7 +546,7 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     // (A pump is added over the hold, not an action-layer clip: the hand stays on the pump through it.)
     if (clip && m_Shown->Kind != Anim::AnimAction::Pump)
         left = glm::mix(left, m_InHand ? GripCurveAt(*clip, m_ClipTime) : 0.0f, std::clamp(in.ActionLayerWeight, 0.0f, 1.0f));
-    left *= Smooth01(m_HandBlend);
+    left *= Smooth01(m_HandBlend) * (1.0f - m_StowMix); // (not onto a gun still at the holster)
     f.LeftHandIK = true;
     f.LeftHandClipCurve = false;
     f.LeftHandTargetBone = m_IkHandGun;
@@ -607,6 +640,9 @@ void ThirdPersonWeapon::Stow() {
     m_ClipTime = 0.0f;
     m_Drawn = m_InHand = false;
     m_HandBlend = m_Swap = m_InsertWeight = m_AimCorrectWeight = m_ShoulderWeight = 0.0f;
+    m_StowMix = 0.0f;
+    m_StowTime = -1.0f;
+    m_CarryClip = m_LettingGo = false;
     m_Aiming = m_Auto = m_FollowHand = false;
     m_SinceShot = 1e3f;
     LeftHandWeight = 0.0f;
@@ -621,7 +657,7 @@ void ThirdPersonWeapon::Stow() {
 }
 
 void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const std::vector<glm::mat4>& globals,
-                              bool firstPerson, const glm::mat4* heldWorld) {
+                              bool firstPerson, const glm::mat4* heldWorld, float heldWeight) {
     if (!m_Spawned) return;
     if (world.SceneLoads != m_SceneLoads || !world.Registry.valid(m_Entity)) { // the world was reloaded under us
         Despawn(nullptr);
@@ -632,7 +668,11 @@ void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const 
     glm::mat4 rootModel(1.0f);
     m_Gun->NodeModelTransform(m_RootNode, rootModel);
     const auto rootAt = [&](bool inHand) {
-        return inHand && heldWorld ? AffineInverse(bodyToWorld) * *heldWorld * rootModel : GunRootInBody(globals, inHand);
+        if (inHand && m_StowMix > 0.0f && !heldWorld) // carried by hand to or from the holster
+            return BlendRigid(GunRootInBody(globals, true), GunRootInBody(globals, false), std::min(m_StowMix, 1.0f));
+        if (!inHand || !heldWorld) return GunRootInBody(globals, inHand);
+        const glm::mat4 held = AffineInverse(bodyToWorld) * *heldWorld * rootModel;
+        return heldWeight >= 1.0f ? held : BlendRigid(GunRootInBody(globals, true), held, std::max(heldWeight, 0.0f));
     };
     glm::mat4 root = rootAt(m_InHand);
     if (m_Swap > 0.0f) root = BlendRigid(rootAt(!m_InHand), root, Smooth01(1.0f - m_Swap));
@@ -673,6 +713,7 @@ void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const 
 
     // The measures.
     RightGripErrorMm = LeftGripErrorMm = -1.0f;
+    HandToHolsterGripMm = glm::length(glm::vec3(globals[(size_t)m_HandR][3]) - glm::vec3((GunRootInBody(globals, false) * m_GripR)[3])) * 1000.0f;
     if (m_InHand && m_Swap <= 0.0f) {
         RightGripErrorMm = glm::length(glm::vec3(globals[(size_t)m_HandR][3]) - glm::vec3((root * m_GripR)[3])) * 1000.0f;
         if (LeftHandWeight >= 0.999f && !LeftOnMagazine)

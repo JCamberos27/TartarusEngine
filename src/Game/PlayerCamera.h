@@ -105,6 +105,8 @@ public:
     void SetThirdPerson(bool on) { m_WantThird = on; }
     void SwapShoulder() { m_SideTarget = -m_SideTarget; }
     void SetShoulder(float side) { m_SideTarget = side < 0.0f ? -1.0f : 1.0f; }
+    // V again mid-way: the dolly turns round over this long (s) rather than at once (its speed carried, not reversed).
+    static constexpr float kDollyTurnSeconds = 0.2f;
     // The next Update lands straight on the wanted state (a new Play, a respawn, a capture): no dolly, no blends.
     void Snap() { m_Snap = true; }
 
@@ -118,6 +120,15 @@ public:
     bool ShowFirstPersonRig() const { return m_Distance < Config.CrossoverDistance; }
     bool ShowThirdPersonUpperBody() const { return !ShowFirstPersonRig(); }
     bool HideThirdPersonHeadFromCamera() const { return ShowFirstPersonRig(); }
+    // How first person the view is: 1 at the eyes, easing to 0 as d reaches the crossover (0 past it). What first
+    // person alone has (the sights' zoom, the view model's FOV, the view's own motion) fades by it, so the crossover
+    // drops nothing that still shows.
+    float FirstPersonWeight() const {
+        if (m_Distance <= 0.0f) return 1.0f;
+        if (!(Config.CrossoverDistance > 0.0f) || m_Distance >= Config.CrossoverDistance) return 0.0f;
+        const float x = m_Distance / Config.CrossoverDistance;
+        return 1.0f - x * x * (3.0f - 2.0f * x);
+    }
 
     bool WantsThirdPerson() const { return m_WantThird; }
     float Dolly() const { return m_T; }               // 0 first person .. 1 third person (linear in time)
@@ -145,6 +156,7 @@ private:
     bool m_WantThird = false;
     bool m_Snap = true;
     float m_T = 0.0f;
+    float m_TRate = 0.0f; // the dolly's rate now (t/s, signed): turned round mid-way, eased over kDollyTurnSeconds
     float m_SideTarget = 1.0f, m_SideLinear = 1.0f, m_Side = 1.0f;
     float m_AimLinear = 0.0f, m_Aim = 0.0f;
     float m_SideReach = 1.0f, m_BackReach = 1.0f;

@@ -26,6 +26,17 @@
 #include "Profiler.h"
 #include "World.h"
 
+namespace {
+// A view effect at a share of its size (the view part first person: PlayerCameraRig::FirstPersonWeight).
+CameraEffectPose ScaledEffect(const CameraEffectPose& e, float share) {
+    const float w = std::clamp(share, 0.0f, 1.0f);
+    CameraEffectPose s;
+    s.Position = e.Position * w;
+    s.Rotation = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), e.Rotation, w);
+    return s;
+}
+} // namespace
+
 void PlayFrame::Simulate(const PlayFrameInputs& in) {
     // main's names for what the step reads, so the step reads as it did there.
     World& world = *in.world;
@@ -98,7 +109,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             m_ViewMotion.UpdateLocomotion(lm);
             if (lm.On) {
                 const glm::mat4 before = glm::inverse(player.Cam.ViewMatrix());
-                m_LocoView = ApplyCameraEffect(player.Cam, m_ViewMotion.Locomotion());
+                m_LocoView = ApplyCameraEffect(player.Cam, ScaledEffect(m_ViewMotion.Locomotion(), player.View.FirstPersonWeight()));
                 if (weapon) {
                     wf.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
                     wf.EyeWorld = wf.CameraWorld * glm::inverse(before) * wf.EyeWorld;
@@ -141,17 +152,21 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             const bool loco = m_LocoView.On;
             m_LocoView.Remove(player.Cam);
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
-            if (loco) m_LocoView = ApplyCameraEffect(player.Cam, m_ViewMotion.Locomotion());
+            if (loco) m_LocoView = ApplyCameraEffect(player.Cam, ScaledEffect(m_ViewMotion.Locomotion(), player.View.FirstPersonWeight()));
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
         }
         if (weapon) {
             Weapon().PresentShots(wf);
             // The sights' zoom (the rig sets Fov every Update), and the mouse slowed by as much (next frame's look).
-            const float baseFov = player.Cam.Fov;
-            if (wf.FirstPersonView) player.Cam.Fov *= Weapon().FovScale(baseFov);
-            player.LookScale = wf.FirstPersonView ? Weapon().LookScale(baseFov) : 1.0f;
-            // The arms and gun at their own FOV (the old view model's), against the camera's as it now is.
-            const float vmScale = wf.FirstPersonView ? Weapon().ViewModelScaleFor(player.Cam.Fov) : 1.0f;
+            // Each faded by how first person the view is (none of it left at the crossover).
+            const float baseFov = player.Cam.Fov, fpw = wf.FirstPersonWeight;
+            if (wf.FirstPersonView) player.Cam.Fov *= 1.0f + (Weapon().FovScale(baseFov) - 1.0f) * fpw;
+            player.LookScale = wf.FirstPersonView ? 1.0f + (Weapon().LookScale(baseFov) - 1.0f) * fpw : 1.0f;
+            // The arms and gun at their own FOV (the old view model's), against the camera's as it now is; eased in and
+            // out with the hand-over too (from the body's hands, at the world's).
+            const float vmScale = wf.FirstPersonView
+                                      ? 1.0f + (Weapon().ViewModelScaleFor(player.Cam.Fov) - 1.0f) * fpw * Weapon().HandoverWeight()
+                                      : 1.0f;
             Weapon().SetViewModelScale(vmScale);
             if (in.body) in.body->SetViewModelScale(vmScale);
             if (Weapon().HasShake()) m_Shake = ApplyCameraEffect(player.Cam, Weapon().Shake()); // this frame only
@@ -166,7 +181,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             am.Weight = Weapon().ActionGunWeight();
             am.Share = Weapon().ActionGunShare();
             m_ViewMotion.UpdateAction(am);
-            if (am.On) m_ActionView = ApplyCameraEffect(player.Cam, m_ViewMotion.Action());
+            if (am.On) m_ActionView = ApplyCameraEffect(player.Cam, ScaledEffect(m_ViewMotion.Action(), wf.FirstPersonWeight));
             // Where this step's rounds struck (every gun: one put away mid-burst still lands its last).
             for (FirstPersonWeapon& w : m_Weapons)
                 for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);
@@ -317,7 +332,12 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         f.StrideRate = in.body->StrideRate();
     }
     f.FirstPersonView = player.ShowFirstPersonRig();
-    f.Input.FirstPerson = f.FirstPersonView;
+    f.FirstPersonWeight = player.View.FirstPersonWeight();
+    // V pressed for third person: the sights come down and a look at the gun ends now, on the way out, not at the
+    // crossover.
+    f.LeavingFirstPerson = f.FirstPersonView && player.View.WantsThirdPerson();
+    f.Input.FirstPerson = f.FirstPersonView && !f.LeavingFirstPerson;
+    f.BodyGunWorld = in.body && in.body->HandGunWorldNow(player, m_BodyGunWorld) ? &m_BodyGunWorld : nullptr;
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
     f.LookDelta = player.LookDelta;

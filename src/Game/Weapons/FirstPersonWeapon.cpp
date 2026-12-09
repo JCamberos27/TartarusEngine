@@ -645,6 +645,8 @@ void FirstPersonWeapon::FindMechanics() {
     m_CylinderTurns = 0;
     m_MechanicsAction = nullptr;
     m_WasPulling = false;
+    m_HaveHandover = m_HandoverFromBody = false;
+    m_Handover = 0.0f;
     m_HammerBack = 0.0f;
     m_WeaponParents.assign((size_t)m_Weapon->NodeCount(), -1);
     for (int i = 0; i < m_Weapon->NodeCount(); ++i) m_WeaponParents[(size_t)i] = m_Weapon->NodeParent(i);
@@ -918,7 +920,9 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
     // drop an aimable action's motion off the sights at once. Not into a fire: its kick is the first frame. Back to the
     // idle it starts from its first frame (where the action clips end).
     if (armsAction != m_BaseAction) {
-        const bool fade = armsAction != "fire" && m_BaseShownArms.size() == m_ArmsPose.size();
+        // (Nor when the rig wasn't shown: a draw out of the holster, the view coming into first person. The pose it kept
+        // posing out of sight was the idle's; faded from that, a draw showed the gun at the hip hold and dipped it away.)
+        const bool fade = armsAction != "fire" && m_Visible && m_BaseShownArms.size() == m_ArmsPose.size();
         if (fade) {
             m_BaseFromArms = m_BaseShownArms;
             m_BaseFromWeapon = m_BaseShownWeapon;
@@ -1164,12 +1168,15 @@ glm::mat4 FirstPersonWeapon::RecoilKick(const glm::mat4& rigInCamera) const {
     return glm::translate(glm::mat4(1.0f), gun + loc) * glm::mat4_cast(rot) * glm::translate(glm::mat4(1.0f), -gun);
 }
 
-void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible) {
+void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, bool visible, const glm::mat4* fromWorld, float held) {
     glm::mat4 socket(1.0f), root(1.0f);
     m_Arms->NodeModelTransform(m_SocketNode, socket);
     m_Weapon->NodeModelTransform(m_WeaponRootNode, root);
     m_RigWorld = rigWorld;
     m_WeaponWorld = rigWorld * socket * m_Def.FirstPerson.Mount.Matrix() * glm::inverse(root);
+    // Into first person with the gun out: from the body's hands, as the body's arms come up to the rig's (the body eases
+    // its arms over by the same weight), so the gun never leaves them.
+    if (fromWorld && held < 1.0f) m_WeaponWorld = BlendRigidMat(*fromWorld, m_WeaponWorld, std::clamp(held, 0.0f, 1.0f));
     glm::mat4 muzzleBone(1.0f);
     m_Weapon->NodeTransform(m_Def.Muzzle.Bone, muzzleBone);
     m_MuzzleWorld = m_WeaponWorld * muzzleBone * m_Def.Muzzle.Offset.Matrix();
@@ -1433,7 +1440,7 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     for (const WeaponEventRecord& e : m_Controller.Events()) LogEvent(e);
     StepMechanics(input, dt);
     const WeaponFirstPersonView& v = m_Def.FirstPerson;
-    m_WantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView;
+    m_WantAim = f.Input.AimHeld && m_Controller.AimAllowed() && f.FirstPersonView && !f.LeavingFirstPerson;
     const float rate = v.AimBlendTime > 0.0f ? dt / v.AimBlendTime : 1.0f;
     m_Aim = std::clamp(m_Aim + (m_WantAim ? rate : -rate), 0.0f, 1.0f);
     // The sights' zoom: a critically damped spring; a re-press mid-way turns round smoothly instead of restarting.
@@ -1573,7 +1580,22 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
         }
         hipFrom[3] = glm::vec4(cam + m_EyeLead, 1.0f);
     }
-    PlaceEntities(world, RigWorld(view, aim, hipFrom), f.FirstPersonView && !holstered);
+    // The hand-over (one body; see HandoverWeight). Shown again after being away it starts over from 0: from the body's
+    // hands when the view brings it in with the gun already out, from where the clip has it on a draw.
+    const bool inHands = f.FirstPersonView && !holstered;
+    if (inHands && !m_Visible) {
+        m_HandoverFromBody = m_HaveHandover && f.BodyGunWorld && action != "draw";
+        m_HandoverDraw = action == "draw";
+        if (m_HaveHandover || action == "draw") m_Handover = 0.0f;
+    }
+    if (!m_HaveHandover) {
+        if (action != "draw") m_Handover = inHands ? 1.0f : 0.0f;
+        m_HaveHandover = true;
+    } else if (dt > 0.0f) {
+        m_Handover = inHands ? std::min(1.0f, m_Handover + dt / HandoverInSeconds()) : std::max(0.0f, m_Handover - dt / kHandoverOutSeconds);
+    }
+    if (!inHands || m_Handover >= 1.0f) m_HandoverFromBody = false;
+    PlaceEntities(world, RigWorld(view, aim, hipFrom), inHands, m_HandoverFromBody ? f.BodyGunWorld : nullptr, HandoverWeight());
 }
 
 void FirstPersonWeapon::PresentShots(const Frame& f) {

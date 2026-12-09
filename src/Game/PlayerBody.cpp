@@ -59,6 +59,16 @@ public:
     }
 };
 
+glm::mat4 BodyToWorld(const glm::vec3& feet, float facingYawDeg);
+} // namespace
+
+bool PlayerBody::HandGunWorldNow(const Player& player, glm::mat4& out) const {
+    if (!m_HandGunHeld || !Active()) return false;
+    out = BodyToWorld(player.Feet, player.FacingYaw) * m_HandGunInBody; // the body stands at the feet (see Update)
+    return true;
+}
+
+namespace {
 glm::mat4 BodyToWorld(const glm::vec3& feet, float facingYawDeg) {
     // The model faces +Z; the player's facing is (cos yaw, 0, sin yaw).
     const float yaw = glm::radians(facingYawDeg);
@@ -503,9 +513,12 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         in.FollowLayer = m_ActionLayer; // an onHand clip's gun follows its hand by the action layer's weight
         in.CheekEyeInHead = m_AimEyeInHead;
     }
-    // One body in first person: the arms take the first-person rig's pose (its gun is the one in these hands).
+    // One body in first person: the arms take the first-person rig's pose (its gun is the one in these hands). Eased in
+    // and out (FirstPersonWeapon::HandoverWeight's times): as the rig goes, the arms keep its last pose in the body's
+    // frame and ease from it into their own clips; as it shows, they ease from their own into it.
     in.Arms = nullptr;
-    if (weapon && weapon->FirstPersonArms && player.ShowFirstPersonRig()) {
+    const bool takeLive = weapon && weapon->FirstPersonArms && player.ShowFirstPersonRig();
+    if (takeLive) {
         const FirstPersonWeapon& fpw = *weapon->FirstPersonArms;
         const Model* fp = fpw.ArmsModel();
         if (fp && m_ArmMap.Fp != fp) MapArms(*fp);
@@ -534,7 +547,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
                     if (l.BodyNode == t.Upper) t.ShoulderPos = Anim::Position(m);
                 }
             }
-            m_Taken.Weight = 1.0f;
+            m_TakenHeld = true;
             m_Taken.FollowShoulderDegrees = FirstPersonFollowShoulderDegrees;
             m_Taken.MaxLeanDegrees = 30.0f;
             m_Taken.MaxClavicleDegrees = 35.0f;
@@ -552,7 +565,6 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
                 m_Taken.ShoulderRefCrouched = crouched;
                 m_Taken.ShoulderRefOwner = reinterpret_cast<std::uintptr_t>(fp);
             }
-            in.Arms = &m_Taken;
             // The third-person gun isn't in these hands: its aim correction is off.
             in.AimCorrect = false;
             // Nor do its actions or recoil play on the body: the first-person clip moves these arms, and the third-person
@@ -560,6 +572,21 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
             in.Params.Action = Anim::AnimAction::None;
             in.Params.ActionTime = 0.0f;
             in.Params.Fire = Anim::AnimFire::None;
+        }
+    }
+    {
+        const bool live = takeLive && m_TakenHeld;
+        if (!(dt > 0.0f)) {
+        } else if (live) {
+            m_TakenWeight = std::min(1.0f, m_TakenWeight + dt / weapon->FirstPersonArms->HandoverInSeconds());
+        } else {
+            m_TakenWeight = std::max(0.0f, m_TakenWeight - dt / FirstPersonWeapon::kHandoverOutSeconds);
+        }
+        if (!m_TakenHeld) m_TakenWeight = 0.0f;
+        if (m_TakenWeight <= 0.0f && !live) m_TakenHeld = false;
+        if (m_TakenHeld && m_TakenWeight > 0.0f) {
+            m_Taken.Weight = m_TakenWeight * m_TakenWeight * (3.0f - 2.0f * m_TakenWeight);
+            in.Arms = &m_Taken;
         }
     }
     // First person, armed or not: the chest only leans with the view, and the head looks the rest of the way (the camera
@@ -612,7 +639,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // from the body's (before any reach), less the view model's own framing; in the view's yaw frame, smoothed.
     {
         glm::vec3 goal(0.0f);
-        if (in.Arms) {
+        if (in.Arms && takeLive) { // (easing out of a rig no longer shown: no hold to move)
             const glm::vec3 body = glm::vec3(toWorld * glm::vec4(ch.ShouldersBeforeArms(), 1.0f));
             const glm::vec3 rig = glm::vec3(toWorld * glm::vec4((m_Taken.Side[0].ShoulderPos + m_Taken.Side[1].ShoulderPos) * 0.5f, 1.0f)) -
                                   weapon->FirstPersonArms->AnchorApplied();
@@ -647,10 +674,21 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         player.HeadEyeOffset = m_EyeOffset;
     }
     // The gun in hand, and the others on their holster slots.
+    // (Easing out of the rig's arms: from the rig's gun as last shown, by the arms' weight, so it stays in the hands.)
+    if (in.Arms && takeLive) m_RigGunInBody = AffineInverse(toWorld) * weapon->FirstPersonArms->WeaponWorldNow();
+    const glm::mat4 rigGunNow = toWorld * m_RigGunInBody;
     for (int slot = 0; slot < kGunSlots; ++slot)
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera(),
-                               slot == m_Hand && in.Arms ? &weapon->FirstPersonArms->WeaponWorldNow() : nullptr);
+                               slot == m_Hand && in.Arms ? (takeLive ? &weapon->FirstPersonArms->WeaponWorldNow() : &rigGunNow) : nullptr,
+                               in.Arms && !takeLive ? in.Arms->Weight : 1.0f);
+    // Where the body itself holds the gun in hand (not the rig's place): kept while the rig has it.
+    if (armed && m_Guns[m_Hand].Spawned() && !takeLive) {
+        m_HandGunHeld = m_Guns[m_Hand].InHand();
+        m_HandGunInBody = AffineInverse(toWorld) * m_Guns[m_Hand].GunWorld();
+    } else if (!armed) {
+        m_HandGunHeld = false;
+    }
 
     // First person: only the head and neck are off the camera (the camera is in the head), collapsed onto the neck's
     // base so the skin closes over there, below and behind the eyes; the shadows keep them. (Collapsed onto the head's
@@ -659,7 +697,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // One body: the arms holding the first-person gun draw in its view-model depth (the gun is squeezed to the front of
     // the depth range so it never sinks into a wall; at their true depth the hands went behind it, the fingers that
     // wrap it hidden).
-    const bool armsViewModel = in.Arms != nullptr;
+    // (Easing out of the rig's pose into third person they are the body's own again: at their true depth.)
+    const bool armsViewModel = in.Arms != nullptr && hide;
     if (armsViewModel != m_ArmsViewModel) {
         m_Body->SetViewModelBones(armsViewModel ? std::vector<std::string>{"upperarm_l", "upperarm_r"} : std::vector<std::string>{});
         m_Body->SetViewModelDepth(armsViewModel ? FirstPersonWeapon::ViewModelDepth : 0.0f);

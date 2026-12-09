@@ -55,11 +55,28 @@ void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     const bool snap = m_Snap;
     if (snap) {
         m_T = m_WantThird ? 1.0f : 0.0f;
+        m_TRate = 0.0f;
         m_SideLinear = m_SideTarget;
         m_AimLinear = in.Aim ? 1.0f : 0.0f;
         m_Snap = false;
     } else if (dt > 0.0f) {
-        m_T = Toward(m_T, m_WantThird ? 1.0f : 0.0f, dt / std::max(s.DollyTime, 1e-3f));
+        // At the dolly's own rate from rest (the path eases its start); turned round mid-way, the rate eases over to the
+        // other way in kDollyTurnSeconds, so the camera slows, stops and comes back instead of bouncing off.
+        const float target = m_WantThird ? 1.0f : 0.0f, full = 1.0f / std::max(s.DollyTime, 1e-3f);
+        const float want = target > m_T ? full : target < m_T ? -full : 0.0f;
+        if (want == 0.0f) m_TRate = 0.0f;
+        else if (m_TRate * want <= 0.0f && (m_T <= 0.0f || m_T >= 1.0f)) m_TRate = want; // from rest at an end
+        else if (m_TRate * want < 0.0f || std::fabs(m_TRate) < std::fabs(want)) {
+            const float step = 2.0f * full * dt / kDollyTurnSeconds;
+            m_TRate = want > 0.0f ? std::min(want, m_TRate + step) : std::max(want, m_TRate - step);
+        } else m_TRate = want;
+        const float before = m_T;
+        m_T = std::clamp(m_T + m_TRate * dt, 0.0f, 1.0f);
+        // Arrived (or passed it on the turn): stop there.
+        if ((before - target) * (m_T - target) <= 0.0f && m_TRate * (target - before) >= 0.0f) {
+            m_T = target;
+            m_TRate = 0.0f;
+        }
         m_SideLinear = Toward(m_SideLinear, m_SideTarget, 2.0f * dt / std::max(s.ShoulderSwapTime, 1e-3f));
         m_AimLinear = Toward(m_AimLinear, in.Aim ? 1.0f : 0.0f, dt / std::max(s.AimBlendTime, 1e-3f));
     }

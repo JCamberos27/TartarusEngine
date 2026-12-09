@@ -63,6 +63,11 @@ public:
     static constexpr float kInsertSeconds = 0.3f; // the left hand on the magazine's insert path before mag_in
     static constexpr float kLeftReachDegrees = 25.0f; // the support shoulder comes forward this far for a fore-end out of reach
     static constexpr float kSwapSeconds = 0.15f;
+    // A holster or draw clip that never takes the gun to its holster (the pistols': they lower it and raise it in front):
+    // the hand carries it. Holstered, once the clip is over the hand takes the gun down to the holster over kStowSeconds
+    // and lets go there; drawn, it reaches the holster first (kReachSeconds) and lifts the gun into the clip's hold over
+    // kLiftSeconds. Neither glides on its own.
+    static constexpr float kStowSeconds = 0.3f, kReachSeconds = 0.14f, kLiftSeconds = 0.26f;
     static constexpr float kAimCorrectSeconds = 0.25f; // the aim correction eased in / out
     static constexpr float kAimCorrectMinMetres = 3.0f; // the aim correction's target, pushed out along the crosshair's ray
     static constexpr float kAimNearMetres = 1.5f;     // aim point nearer: the aim along the crosshair's ray (then from the live muzzle by 2x)
@@ -108,9 +113,10 @@ public:
     // After: the gun's place and pose. `globals` are the body's final model matrices.
     // heldWorld (first person, one body): the gun model's world transform where the first-person rig holds it. The
     // body's hands hold that gun, so in hand this one goes there too (it is off the camera, but its shadow and its muzzle
-    // must be the hands' gun's).
+    // must be the hands' gun's). heldWeight under 1: only that share of the way from this gun's own hold (the body's arms
+    // easing out of the rig's pose as the view goes to third person: the gun goes with them).
     void Place(World& world, const glm::mat4& bodyToWorld, const std::vector<glm::mat4>& globals, bool firstPerson,
-               const glm::mat4* heldWorld = nullptr);
+               const glm::mat4* heldWorld = nullptr, float heldWeight = 1.0f);
 
     bool Drawn() const { return m_Drawn; }     // the body holds the rifle (weapon class rifle): drawn, or drawing / holstering
     bool InHand() const { return m_InHand; }
@@ -124,6 +130,7 @@ public:
     // Measures, from the last Place: the hands against where the gun wants them (mm; -1 when that hand isn't on it),
     // and the barrel against the line from the muzzle to the aim point (degrees).
     float RightGripErrorMm = -1.0f, LeftGripErrorMm = -1.0f, AimErrorDeg = 0.0f;
+    float HandToHolsterGripMm = -1.0f; // the right hand from where the gun's grip sits holstered (a draw's grab, a holster's release)
     // The animation's own grip drift, before the hands' IK: `animated` (the graph's pose this frame) against where its
     // gun wants the hands (mm; x right, y left; -1 when that hand isn't on the gun). For the proof's numbers.
     glm::vec2 GripDriftMm(const Anim::Pose& animated) const;
@@ -212,6 +219,10 @@ private:
     bool m_Auto = false;
     // The swap between hand and back: 1 at the swap, eased to 0.
     float m_Swap = 0.0f;
+    float m_StowMix = 0.0f;     // the gun in hand this much of the way to its holster (carried by the hand)
+    float m_StowTime = -1.0f;   // s into a stow by hand after a holster clip (-1 none)
+    bool m_CarryClip = false;   // the clip shown last frame was a holster that leaves the gun in hand (a stow follows)
+    bool m_LettingGo = false;   // stowed by hand: the hand easing off the gun at the holster
     bool m_Placed = false;
     bool m_HiddenFromCamera = false;
     float m_InsertWeight = 0.0f;

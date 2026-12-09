@@ -98,6 +98,7 @@ private:
     bool m_WeaponLoadTried = false;
     CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next
     CameraEffectApplied m_LocoView, m_ActionView; // the view's own motion this frame (ViewMotion), likewise
+    glm::mat4 m_BodyGunWorld{1.0f}; // FirstPersonWeapon::Frame::BodyGunWorld's storage this frame
     ViewMotion m_ViewMotion;
     bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
 };

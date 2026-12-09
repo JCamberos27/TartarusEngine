@@ -68,7 +68,15 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
                     : glm::vec3(0.0f);
     if (in.RightHandIK && RightArm.Valid() && in.RightHandTargetBone >= 0 && in.RightHandTargetBone < m_Skel->Count()) {
         const float w = std::clamp(in.RightHandWeight, 0.0f, 1.0f);
-        const glm::mat4 target = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandTargetOffset;
+        glm::mat4 target = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandTargetOffset;
+        if (in.RightHandTargetMix > 0.0f && in.RightHandTargetBone2 >= 0 && in.RightHandTargetBone2 < m_Skel->Count()) {
+            const float s = std::min(in.RightHandTargetMix, 1.0f);
+            const glm::mat4 a = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandRoot1;
+            const glm::mat4 b = m_Globals[(size_t)in.RightHandTargetBone2] * in.RightHandRoot2;
+            glm::mat4 root = glm::mat4_cast(glm::slerp(Rotation(a), Rotation(b), s));
+            root[3] = glm::vec4(glm::mix(Position(a), Position(b), s), 1.0f);
+            target = root * in.RightHandGrip;
+        }
         if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, RightArm, target, w);
     }
     if (in.LeftHandIK && LeftArm.Valid()) {
@@ -402,8 +410,11 @@ void AnimCharacter::TakeArms(const TakenArms& arms) {
         }
         const glm::vec3 goal = IK::ClampReach(shoulder, a.HandPos, reach, 0.98f, kReachMost);
         IK::SolveTwoBone(m_Pose, parents, m_Globals, a.Upper, a.Lower, a.Hand, goal, nullptr, w);
-        // And the elbow turned about the shoulder->hand line to point as the other rig's does about its own.
-        const glm::vec3 line = goal - shoulder, theirLine = a.HandPos - a.ShoulderPos;
+        // And the elbow turned about the shoulder->hand line to point as the other rig's does about its own: about where
+        // the hand now is (part of the way at a weight under 1, as the arms ease in or out: solved onto the goal itself,
+        // this pulled the hand all the way there at any weight, and the arm snapped).
+        const glm::vec3 reached = w >= 1.0f ? goal : Position(m_Globals[(size_t)a.Hand]);
+        const glm::vec3 line = reached - shoulder, theirLine = a.HandPos - a.ShoulderPos;
         if (glm::length(line) > 1e-4f && glm::length(theirLine) > 1e-4f) {
             const glm::vec3 axis = glm::normalize(line), theirAxis = glm::normalize(theirLine);
             glm::vec3 have = Position(m_Globals[(size_t)a.Lower]) - shoulder;
@@ -414,7 +425,7 @@ void AnimCharacter::TakeArms(const TakenArms& arms) {
                 have = glm::normalize(have);
                 want = glm::normalize(want);
                 const float swivel = std::atan2(glm::dot(glm::cross(have, want), axis), glm::dot(have, want));
-                IK::SolveTwoBone(m_Pose, parents, m_Globals, a.Upper, a.Lower, a.Hand, goal, nullptr, 1.0f, swivel * w);
+                IK::SolveTwoBone(m_Pose, parents, m_Globals, a.Upper, a.Lower, a.Hand, reached, nullptr, 1.0f, swivel * w);
             }
         }
         m_TakenHandError[s] = glm::length(Position(m_Globals[(size_t)a.Hand]) - a.HandPos);
@@ -437,7 +448,8 @@ void AnimCharacter::HoldShoulders(const TakenArms& arms) {
         gap[s] = toRig * m_ShoulderMiss[s];
         m_ShoulderShift[s] = 0.0f;
     }
-    // The stance's gap: learned standing still, fully at the hip or fully in the sights.
+    // The stance's gap: learned standing still, fully at the hip or fully in the sights, and with the arms fully taken
+    // (easing in, the chest only part of the way to the rig's: a gap learned then is the ease's, and was relearnt slowly).
     if (arms.ShoulderRefOwner != m_ShoulderRefOwner) {
         for (auto& c : m_ShoulderRefValid) c[0] = c[1] = false;
         m_ShoulderRefOwner = arms.ShoulderRefOwner;
@@ -445,7 +457,7 @@ void AnimCharacter::HoldShoulders(const TakenArms& arms) {
     const int c = arms.ShoulderRefCrouched ? 1 : 0;
     const float aim = std::clamp(arms.ShoulderRefAim, 0.0f, 1.0f);
     const int full = aim >= 0.99f ? 1 : aim <= 0.01f ? 0 : -1;
-    if (full >= 0 && (arms.ShoulderRefSettle || !m_ShoulderRefValid[c][full])) {
+    if (full >= 0 && arms.Weight >= 1.0f && (arms.ShoulderRefSettle || !m_ShoulderRefValid[c][full])) {
         const float keep = m_ShoulderRefValid[c][full] && m_Dt > 0.0f ? std::exp(-m_Dt / std::max(arms.ShoulderRefSettleTime, 1e-3f)) : 0.0f;
         for (int s = 0; s < 2; ++s) m_ShoulderRef[c][full][s] = gap[s] + (m_ShoulderRef[c][full][s] - gap[s]) * keep;
         m_ShoulderRefValid[c][full] = true;
