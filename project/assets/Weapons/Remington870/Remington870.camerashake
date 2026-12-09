@@ -125,5 +125,25 @@
         0.0
       ]
     ]
+  ],
+  "rotationScalarMin": [
+    2.2,
+    2.2,
+    2.2
+  ],
+  "rotationScalarMax": [
+    2.2,
+    2.2,
+    2.2
+  ],
+  "locationScalarMin": [
+    2.2,
+    2.2,
+    2.2
+  ],
+  "locationScalarMax": [
+    2.2,
+    2.2,
+    2.2
   ]
 }

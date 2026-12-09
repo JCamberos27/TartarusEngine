@@ -75,6 +75,10 @@ void WeaponZoomSpring(float& zoom, float& rate, float target, float time, float 
 // Whose kick a round is: true, the arms' Fire clip (no recoil file, or a hip round of a HipFireClip gun); false, the
 // recoil solver's alone, the arms staying in their idle, walk or sights (the old rule).
 bool WeaponFireClipShown(const WeaponDefinition& def, bool hasRecoil, bool aiming);
+// How long a semi round's view climb is held before it settles: until it has peaked, not the gun's whole fire cycle (the
+// 870 held the view up 0.75 s, then let it down: a lag, not a kick). Never longer than the cycle.
+inline constexpr float kSemiClimbHoldSeconds = 0.07f;
+float SemiClimbHold(const WeaponDefinition& def);
 glm::mat4 WeaponHandInSocket(const std::vector<LocalTRS>& pose, const std::vector<int>& parents, int socket, int hand);
 float WeaponLockHand(std::vector<LocalTRS>& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int socket,
                      int upper, int lower, int hand, const glm::mat4& handInSocket, float* after = nullptr);
@@ -236,6 +240,7 @@ public:
     float Zoom() const { return m_Zoom; } // 0 hip .. 1 the sights' full zoom (the spring)
     // The recoil's camera climb since the last call (degrees: pitch, yaw), for the player's view (Player::ViewKick).
     glm::vec2 TakeViewKick() { const glm::vec2 k = m_ViewKick; m_ViewKick = glm::vec2(0.0f); return k; }
+    const RecoilAnimData& RecoilData() const { return m_RecoilData; }
     // The playing action's own gun motion, as posed this frame (for the view to follow, ViewMotion): the gun's socket
     // against the gun at rest (the idle's first frame), in the camera's frame (x right, y up, z back), how much of the
     // action shows (0: the idle, or a fire, which has its own recoil and shake), and how much of it the view follows.

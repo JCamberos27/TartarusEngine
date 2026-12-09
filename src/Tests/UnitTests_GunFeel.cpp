@@ -116,6 +116,43 @@ void TestUnityControllerRecoil() {
     RecoilAnimation hip,aim; hip.Play(d,false,600,RecoilFireMode::Semi,rng); aim.Play(d,true,600,RecoilFireMode::Semi,rng);
     hip.Update(d,false,0.1f,rng); aim.Update(d,true,0.1f,rng); CHECK(hip.RecoilDelta==aim.RecoilDelta);
 }
+// A semi round's view climb (the shipped files): peaks, then settles at once, not after the gun's fire cycle.
+void TestSemiClimbSettles() {
+    if (GunsAbsent()) return;
+    const char* guns[3] = {"remington870", "revolver38", "makarov"};
+    for (const char* name : guns) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(std::string("weapons/") + name + ".weapon.json", why) && gun.HasRecoil());
+        const RecoilAnimData& d = gun.RecoilData();
+        // The climb over time for a hold (the controller's Stop after it), as FirstPersonWeapon steps it at 120 Hz.
+        const auto run = [&](float hold, float& peak, float& peakAt, float& settled) {
+            std::mt19937 rng(3);
+            RecoilAnimation r;
+            const float dt = 1.0f / 120.0f;
+            r.Play(d, true, gun.Definition().Fire.Rpm, RecoilFireMode::Semi, rng, -1.0, dt);
+            float climb = 0.0f, t = 0.0f, release = hold;
+            peak = peakAt = 0.0f; settled = -1.0f;
+            for (int i = 0; i < 240; ++i) {
+                t += dt;
+                if (release >= 0.0f) { release -= dt; if (release <= 0.0f) { r.Stop(); release = -1.0f; } }
+                r.Update(d, true, dt, rng);
+                climb += r.RecoilDelta.y;
+                if (climb > peak) { peak = climb; peakAt = t; }
+                if (settled < 0.0f && t > peakAt && climb < 0.2f * peak) settled = t;
+            }
+        };
+        float oldPeak, oldPeakAt, oldSettled, peak, peakAt, settled;
+        run(gun.Definition().Fire.CycleSeconds(), oldPeak, oldPeakAt, oldSettled);
+        run(SemiClimbHold(gun.Definition()), peak, peakAt, settled);
+        std::printf("[UnitTest]   climb: %s, %.2f deg at %.0f ms, back to 20%% by %.0f ms (holding the %.0f ms cycle: %.2f deg at %.0f ms, %.0f ms)\n",
+                    name, peak, peakAt * 1000.0f, settled * 1000.0f, gun.Definition().Fire.CycleSeconds() * 1000.0f, oldPeak,
+                    oldPeakAt * 1000.0f, oldSettled * 1000.0f);
+        CHECK(peak > 0.85f * oldPeak);          // the kick as big
+        CHECK(peakAt <= 0.1f);                  // up at once
+        CHECK(settled > 0.0f && settled < 0.4f); // and straight back down
+    }
+}
 // The shipped guns name their recoil files (feel.recoil); each parses and the weapon loads it.
 void TestShippedWeaponsLoadTheirRecoil() {
     if (GunsAbsent()) return;
@@ -1017,6 +1054,7 @@ void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);
     tests.emplace_back("Gun feel: the shipped guns load their recoil files", TestShippedWeaponsLoadTheirRecoil);
+    tests.emplace_back("Gun feel: a semi round's view climb peaks, then settles at once (not after the fire cycle)", TestSemiClimbSettles);
     tests.emplace_back("Gun feel: camera shake (per-axis curves, aimed and third-person scales, on the camera and off)", TestCameraShake);
     tests.emplace_back("Gun feel: muzzle flash, smoke and light (files, lifetimes, following the muzzle, the light's fade)", TestMuzzleFx);
 }
