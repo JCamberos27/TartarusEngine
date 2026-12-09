@@ -11,13 +11,22 @@ float Smooth01(float t) {
 // `x` moved toward `goal` by at most `step`.
 float Toward(float x, float goal, float step) { return x < goal ? std::min(goal, x + step) : std::max(goal, x - step); }
 
-constexpr float kSideLegEnd = 0.5f;   // the dolly's sideways leg runs over t 0 .. 0.5
-constexpr float kBackLegStart = 0.4f; // and the back leg over t 0.4 .. 1
+// The dolly's path: one eased move along the view into the eyes (or out of them). The sideways and up part leads a little
+// mid-way (by kSideLead x b (1 - b)^2 of the way, b the back part's): over the shoulder, and still a straight line in
+// from behind and beside the eyes at the end. The back part's ease is the square of a smoothstep: slow near the eyes
+// (the view model's zoom and scale fade there, with the distance), quick through the middle, settling at the shoulder.
+constexpr float kSideLead = 1.0f;
 constexpr float kEyeProbeRadius = 0.06f; // m, the sphere swept from the pivot to the body's eyes
 } // namespace
 
-float PlayerCameraRig::SideEase(float t) { return Smooth01(t / kSideLegEnd); }
-float PlayerCameraRig::BackEase(float t) { return Smooth01((t - kBackLegStart) / (1.0f - kBackLegStart)); }
+float PlayerCameraRig::SideEase(float t) {
+    const float b = BackEase(t);
+    return b + kSideLead * b * (1.0f - b) * (1.0f - b);
+}
+float PlayerCameraRig::BackEase(float t) {
+    const float s = Smooth01(t);
+    return s * s;
+}
 
 glm::vec3 PlayerCameraRig::PathOffset(float t, float side, float aim) const {
     const PlayerCameraSettings& s = Config;

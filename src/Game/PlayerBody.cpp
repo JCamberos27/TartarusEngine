@@ -25,6 +25,13 @@
 
 namespace {
 
+// Between two rigid transforms: positions mixed, rotations slerped.
+glm::mat4 MixRigid(const glm::mat4& a, const glm::mat4& b, float s) {
+    glm::mat4 m = glm::mat4_cast(glm::slerp(Anim::Rotation(a), Anim::Rotation(b), std::clamp(s, 0.0f, 1.0f)));
+    m[3] = glm::vec4(glm::mix(Anim::Position(a), Anim::Position(b), std::clamp(s, 0.0f, 1.0f)), 1.0f);
+    return m;
+}
+
 // The ground under a foot: the terrain grid where there is one (smooth heights and normals), a physics ray down where
 // there isn't or where something stands on it higher up (a rock, a log, a floor).
 class PlayerGround final : public Anim::IK::GroundQuery {
@@ -588,6 +595,34 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
             m_Taken.Weight = m_TakenWeight * m_TakenWeight * (3.0f - 2.0f * m_TakenWeight);
             in.Arms = &m_Taken;
         }
+        // Both hands on the gun as the view switches (not a draw or a holster: the gun then goes to or from the hip).
+        m_KeepGrip = false;
+        m_Taken.KeepGrip = false;
+        if (in.Arms && m_Taken.Weight < 1.0f && m_TpGripValid && armed && m_Guns[m_Hand].Spawned() && m_Guns[m_Hand].InHand()) {
+            // (Easing out with the rig gone, the controller is the body's: weapon->Controller.)
+            const WeaponController* ctl = weapon ? weapon->Controller : nullptr;
+            const WeaponAction* act = ctl ? ctl->Timeline().Action() : nullptr;
+            const bool stowing = !ctl || ctl->Holstered() || (act && (act->Id == "draw" || act->Id == "holster"));
+            glm::mat4 rigHand[2];
+            bool haveHands = true;
+            for (int s = 0; s < 2 && haveHands; ++s) {
+                const Anim::TakenArm& t = m_Taken.Side[s];
+                haveHands = false;
+                for (size_t k = 0; k < t.Nodes.size() && k < t.Rot.size(); ++k)
+                    if (t.Nodes[k] == t.Hand) {
+                        rigHand[s] = glm::mat4_cast(t.Rot[k]);
+                        rigHand[s][3] = glm::vec4(t.HandPos, 1.0f);
+                        haveHands = true;
+                    }
+            }
+            if (takeLive) m_RigGunInBody = AffineInverse(toWorld) * weapon->FirstPersonArms->WeaponWorldRig();
+            if (!stowing && haveHands) {
+                const glm::mat4 toRight = AffineInverse(rigHand[1]);
+                m_Taken.KeepGrip = m_KeepGrip = true;
+                m_Taken.LeftInRight = MixRigid(m_TpLeftInRight, toRight * rigHand[0], m_Taken.Weight);
+                m_GunInRight = MixRigid(m_TpGunInRight, toRight * m_RigGunInBody, m_Taken.Weight);
+            }
+        }
     }
     // First person, armed or not: the chest only leans with the view, and the head looks the rest of the way (the camera
     // is at its eyes). Bent to the view's pitch, as the third-person aim bends it, the body folded over at the waist
@@ -662,6 +697,28 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         const glm::vec3 eye = glm::vec3(toWorld * (head * glm::vec4(m_EyeInHead, 1.0f)));
         glm::vec3 goal = eye - player.Pivot;
         if (const float len = glm::length(goal); len > EyeMaxOffset) goal *= EyeMaxOffset / len;
+        {   // Across, held through a draw or a holster (see EyeHoldTime).
+            const float yaw = glm::radians(player.FacingYaw);
+            const glm::vec3 fwd(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
+            const glm::vec2 across(glm::dot(goal, right), glm::dot(goal, fwd));
+            if (!m_HaveEye || !(dt > 0.0f)) m_EyeHeadSlow = across;
+            else m_EyeHeadSlow += (across - m_EyeHeadSlow) * (1.0f - std::exp(-dt / std::max(EyeHoldTime, 1e-3f)));
+            const WeaponAction* act = weapon && weapon->Controller ? weapon->Controller->Timeline().Action() : nullptr;
+            const bool stowing = act && (act->Id == "draw" || act->Id == "holster");
+            if (stowing) m_EyeHoldLeft = EyeHoldAfter;
+            else if (dt > 0.0f) m_EyeHoldLeft = std::max(0.0f, m_EyeHoldLeft - dt);
+            const bool hold = stowing || m_EyeHoldLeft > 0.0f;
+            if (hold && !m_EyeHolding) m_EyeHoldRest = m_EyeHeadSlow + m_EyeHold;
+            m_EyeHolding = hold;
+            if (m_EyeHolding) {
+                m_EyeHold = m_EyeHoldRest - m_EyeHeadSlow;
+            } else if (dt > 0.0f) {
+                const float walked = glm::length(glm::vec2(player.Velocity.x, player.Velocity.z)) * dt;
+                m_EyeHold *= std::exp(-walked / std::max(EyeLetGoDistance, 1e-3f));
+            }
+            const glm::vec2 kept = across + m_EyeHold;
+            goal = right * kept.x + fwd * kept.y + glm::vec3(0.0f, goal.y, 0.0f);
+        }
         if (!m_HaveEye || !(dt > 0.0f)) {
             m_EyeOffset = goal;
         } else { // across quickly (the eyes stay in the head), up and down softer (no step or lean bounces the view)
@@ -675,13 +732,33 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     }
     // The gun in hand, and the others on their holster slots.
     // (Easing out of the rig's arms: from the rig's gun as last shown, by the arms' weight, so it stays in the hands.)
-    if (in.Arms && takeLive) m_RigGunInBody = AffineInverse(toWorld) * weapon->FirstPersonArms->WeaponWorldNow();
+    if (in.Arms && takeLive) m_RigGunInBody = AffineInverse(toWorld) * weapon->FirstPersonArms->WeaponWorldRig();
     const glm::mat4 rigGunNow = toWorld * m_RigGunInBody;
+    // Switching views with the gun in both hands: it rides the right hand as the arms ease (PlayFrame re-places the
+    // first-person gun there too: GripGunWorld).
+    m_GripGunLive = false;
+    if (m_KeepGrip && in.Arms && m_Taken.Side[1].Hand >= 0) {
+        m_GripGunWorld = toWorld * ch.Globals()[(size_t)m_Taken.Side[1].Hand] * m_GunInRight;
+        m_GripGunLive = true;
+    }
+    const glm::mat4* heldGun = m_GripGunLive ? &m_GripGunWorld : takeLive ? &weapon->FirstPersonArms->WeaponWorldNow() : &rigGunNow;
     for (int slot = 0; slot < kGunSlots; ++slot)
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera(),
-                               slot == m_Hand && in.Arms ? (takeLive ? &weapon->FirstPersonArms->WeaponWorldNow() : &rigGunNow) : nullptr,
-                               in.Arms && !takeLive ? in.Arms->Weight : 1.0f);
+                               slot == m_Hand && in.Arms ? heldGun : nullptr,
+                               in.Arms && !takeLive && !m_GripGunLive ? in.Arms->Weight : 1.0f);
+    // The body's own grip in third person (the hands on the gun, no rig's arms): kept for the next view switch.
+    if (!in.Arms && armed && m_Guns[m_Hand].Spawned() && m_Guns[m_Hand].InHand()) {
+        const int hl = BoneIndex("hand_l"), hr = BoneIndex("hand_r");
+        if (hl >= 0 && hr >= 0) {
+            const glm::mat4 toRight = AffineInverse(ch.Globals()[(size_t)hr]);
+            m_TpLeftInRight = toRight * ch.Globals()[(size_t)hl];
+            m_TpGunInRight = toRight * AffineInverse(toWorld) * m_Guns[m_Hand].GunWorld();
+            m_TpGripValid = true;
+        }
+    } else if (!armed) {
+        m_TpGripValid = false;
+    }
     // Where the body itself holds the gun in hand (not the rig's place): kept while the rig has it.
     if (armed && m_Guns[m_Hand].Spawned() && !takeLive) {
         m_HandGunHeld = m_Guns[m_Hand].InHand();

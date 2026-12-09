@@ -432,6 +432,9 @@ void AnimCharacter::TakeArms(const TakenArms& arms) {
         // The arm's shape against the other rig's, each from its own shoulder.
         m_TakenElbowError[s] = glm::length((Position(m_Globals[(size_t)a.Lower]) - shoulder) - (a.ElbowPos - a.ShoulderPos));
     }
+    const TakenArm& right = arms.Side[1];
+    if (arms.KeepGrip && w < 1.0f && LeftArm.Valid() && right.Valid && right.Hand >= 0 && right.Hand < count)
+        IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, LeftArm, m_Globals[(size_t)right.Hand] * arms.LeftInRight, 1.0f);
 }
 
 void AnimCharacter::HoldShoulders(const TakenArms& arms) {

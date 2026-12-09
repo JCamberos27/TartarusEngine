@@ -1174,6 +1174,7 @@ void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, b
     m_Weapon->NodeModelTransform(m_WeaponRootNode, root);
     m_RigWorld = rigWorld;
     m_WeaponWorld = rigWorld * socket * m_Def.FirstPerson.Mount.Matrix() * glm::inverse(root);
+    m_WeaponWorldRig = m_WeaponWorld;
     // Into first person with the gun out: from the body's hands, as the body's arms come up to the rig's (the body eases
     // its arms over by the same weight), so the gun never leaves them.
     if (fromWorld && held < 1.0f) m_WeaponWorld = BlendRigidMat(*fromWorld, m_WeaponWorld, std::clamp(held, 0.0f, 1.0f));
@@ -1586,7 +1587,8 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     if (inHands && !m_Visible) {
         m_HandoverFromBody = m_HaveHandover && f.BodyGunWorld && action != "draw";
         m_HandoverDraw = action == "draw";
-        if (m_HaveHandover || action == "draw") m_Handover = 0.0f;
+        // (A view switch turned back mid-way: on from where it had eased out to, as the body's arms do; a draw starts over.)
+        if (action == "draw") m_Handover = 0.0f;
     }
     if (!m_HaveHandover) {
         if (action != "draw") m_Handover = inHands ? 1.0f : 0.0f;

@@ -12,9 +12,10 @@
 // with its feet in frame even looking level. It trails the
 // pivot a little (FollowTime: a lag that eases out, cut short by walls, less while aiming) and, running with the mouse left
 // alone, swings round behind the way the character runs (AutoFollow*; Player applies it). Aim (held) pulls in to a close
-// over-the-shoulder view with a slight zoom. X swaps the shoulder. V dollies between first and third person in DollyTime: the path leaves the eye
-// sideways and up first (over the shoulder) and only then goes back, so it never passes back through the head; the way
-// back retraces it. The FOV eases with it.
+// over-the-shoulder view with a slight zoom. X swaps the shoulder. V dollies between first and third person in DollyTime: one
+// eased push along the view into the eyes (out of them, the way back), coming in a little over the shoulder and lining up
+// behind the eyes only at the last; the head stops drawing at the crossover, before the camera could reach it. The FOV
+// eases with it.
 //
 // Collision: two sphere casts (ProbeRadius) along the boom's two legs, pivot -> shoulder, then shoulder -> back. A leg
 // that meets something is cut to where the sphere stopped at once (the same frame); once clear it eases back out over
@@ -26,8 +27,8 @@
 //                HideThirdPersonHeadFromCamera() the third-person body's head (and neck) must not draw for this camera
 //     d >= d_x : ShowThirdPersonUpperBody()      the third-person upper body draws (the lower body always does)
 // One threshold, the same in both directions, decided from d alone: no hysteresis band, no per-frame heuristics. Exactly
-// one of ShowFirstPersonRig() / ShowThirdPersonUpperBody() is true on every frame. The dolly path reaches its full
-// sideways offset (> d_x) before it moves back at all, so the switch happens beside the head, never behind it.
+// one of ShowFirstPersonRig() / ShowThirdPersonUpperBody() is true on every frame. At d_x the dolly path is still clear of
+// the head (behind and a little beside the eyes), so the head goes before the camera could be inside it.
 // -----------------------------------------------------------------------------------------------------------------------
 
 #include <glm/glm.hpp>
@@ -142,9 +143,8 @@ public:
     static float AutoFollowYaw(const PlayerCameraSettings& s, float viewYaw, float moveYaw, float speed, float sinceLook, float dt);
     glm::vec3 FollowLag() const { return m_Lag; } // how far the trailing pivot is from the pivot (world, m)
 
-    // The dolly's path: how far along the sideways (and up) leg and the back leg the camera is at dolly t (0..1). The
-    // sideways leg runs over the first half and is done before the back leg starts (at 0.4 it is already ~90 % out);
-    // both flat at their ends.
+    // The dolly's path: how far along the sideways (and up) offset and the back one the camera is at dolly t (0..1): one
+    // ease in and out, the sideways part leading a little (over the shoulder); both flat at their ends.
     static float SideEase(float t);
     static float BackEase(float t);
     // The camera's offset from the pivot in the view's frame for dolly `t`, with no walls: x right, y up, z back.

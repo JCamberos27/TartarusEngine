@@ -69,6 +69,11 @@ struct TakenArms {
     float ShoulderRefAim = 0.0f;
     bool ShoulderRefCrouched = false;
     std::uintptr_t ShoulderRefOwner = 0;          // a change (another rig) starts the stances over
+    // Easing in or out (Weight under 1) with a gun in both hands: the left hand put back on it, at LeftInRight in the
+    // right hand's frame as it ends up (the arms ease along their own arcs, the gun rides the right hand; apart, the fore
+    // hand left the handguard by up to 25 cm).
+    bool KeepGrip = false;
+    glm::mat4 LeftInRight{1.0f};
 };
 
 struct AnimFrameInput {

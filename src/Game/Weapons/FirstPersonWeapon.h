@@ -204,6 +204,9 @@ public:
     const Model* ArmsModel() const { return m_Arms.get(); }
     const glm::mat4& RigWorldNow() const { return m_RigWorld; }
     const glm::mat4& WeaponWorldNow() const { return m_WeaponWorld; } // the gun model's world transform as placed
+    const glm::mat4& WeaponWorldRig() const { return m_WeaponWorldRig; } // ... where the rig's own hands hold it
+    // The gun placed at `gunWorld` this frame instead (the body's hands have it as the view switches), the rig as it is.
+    void PlaceGunAt(World& world, const glm::mat4& gunWorld) { PlaceEntities(world, m_RigWorld, m_Visible, &gunWorld, 0.0f); }
     // How far (m) the right hand is from where the clips hold the gun (its place in the gun socket's frame in the idle):
     // every authored clip keeps it there (0); more is the pose pipeline pulling the hand off the gun. -1: no rig.
     float RightGripError() const;
@@ -508,6 +511,6 @@ private:
     glm::vec3 m_AimPoint{0.0f}, m_AimFrom{0.0f}, m_AimDir{0.0f, 0.0f, -1.0f};
     bool m_Blocked = false;
     glm::vec3 m_BlockedPoint{0.0f}, m_BlockedMuzzle{0.0f};
-    glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f};
+    glm::mat4 m_RigWorld{1.0f}, m_WeaponWorld{1.0f}, m_MuzzleWorld{1.0f}, m_WeaponWorldRig{1.0f};
     std::vector<WeaponShot> m_Shots;
 };

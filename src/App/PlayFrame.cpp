@@ -152,6 +152,9 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             const bool loco = m_LocoView.On;
             m_LocoView.Remove(player.Cam);
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
+            // Switching views with the gun in both hands: the first-person gun where the body's right hand now has it.
+            if (glm::mat4 grip(1.0f); weapon && Weapon().RigLive() && in.body->GripGunWorld(grip))
+                Weapon().PlaceGunAt(world, grip);
             if (loco) m_LocoView = ApplyCameraEffect(player.Cam, ScaledEffect(m_ViewMotion.Locomotion(), player.View.FirstPersonWeight()));
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
         }
