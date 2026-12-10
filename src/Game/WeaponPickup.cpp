@@ -32,15 +32,15 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     return best;
 }
 
-std::string Take(World& world, entt::entity e) {
+WeaponPickupComponent Take(World& world, entt::entity e) {
     if (!world.Registry.valid(e)) return {};
     const auto* p = world.Registry.try_get<WeaponPickupComponent>(e);
     if (!p || p->Weapon.empty()) return {};
-    std::string weapon = p->Weapon;
+    WeaponPickupComponent taken = *p;
     world.Registry.emplace_or_replace<DeactivatedTag>(e);
     world.SyncActiveInHierarchy();
-    Log::Info("[WeaponPickup] picked up " + weapon);
-    return weapon;
+    Log::Info("[WeaponPickup] picked up " + taken.Weapon + (taken.Attachment.empty() ? "" : " (" + taken.Attachment + ")"));
+    return taken;
 }
 
 } // namespace WeaponPickup

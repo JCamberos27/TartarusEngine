@@ -52,7 +52,8 @@ struct OpenableComponent {
 // A gun lying in the world: Interact (E) while playing picks it up (Game/WeaponPickup.h). The player starts with none;
 // this one goes to its slot and is drawn. The entity's model is what is seen (the gun's own model, as it lies).
 struct WeaponPickupComponent {
-    std::string Weapon; // the weapon file, project-relative ("weapons/aks74u.weapon.json")
+    std::string Weapon;     // the weapon file, project-relative ("weapons/aks74u.weapon.json")
+    std::string Attachment; // set: not the gun but this attachment of it (its id: "pbs4"), which J then puts on and off
 };
 
 // An ammo box the player opens and takes with Interact (E) while playing (Game/AmmoBox.h). Its model carries the

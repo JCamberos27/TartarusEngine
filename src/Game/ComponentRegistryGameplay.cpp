@@ -123,6 +123,9 @@ void RegisterGameplayComponents() {
         m.Fields = {
             { "Weapon", T::String, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Weapon), 0.0f,
               "The weapon file, project-relative (weapons/aks74u.weapon.json)." },
+            { "Attachment", T::String, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Attachment), 0.0f,
+              "Empty: the gun. Set: one of its attachments instead (its id in the weapon file: pbs4, pbs9), which "
+              "Toggle Suppressor (J) then puts on and off; picked up with that gun in hand, it goes on at once." },
         };
         Register<WeaponPickupComponent>(std::move(m));
     }

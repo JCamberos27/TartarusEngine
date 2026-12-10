@@ -58,7 +58,11 @@ public:
             w.ThirdPersonMuzzle = nullptr;
         }
         for (bool& failed : m_BodyArmFailed) failed = false;
-        for (int slot = 0; slot < kSlots; ++slot) m_Owned[slot] = StartArmed; // the next Play starts as the game does
+        for (int slot = 0; slot < kSlots; ++slot) {
+            m_Owned[slot] = StartArmed; // the next Play starts as the game does
+            m_OwnedParts[slot].clear();
+            if (!StartArmed && m_Weapons[slot].Fitted() >= 0) m_Weapons[slot].SetFitted(-1); // no part not picked up
+        }
         m_DrawOnSpawn = -1;
         m_Shake = m_LocoView = m_ActionView = CameraEffectApplied{};
         m_ViewMotion.Reset();
@@ -93,6 +97,11 @@ public:
     bool Give(const std::string& file);
     // The slot that carries `file` (-1 none).
     static int SlotOf(const std::string& file);
+    // Picks up attachment `id` of `file`'s gun (Toggle Suppressor puts it on and off from then on); with that gun in
+    // hand it goes on at once. False when no slot carries that file, or it is had already.
+    bool GiveAttachment(const std::string& file, const std::string& id);
+    // Whether slot `slot`'s gun has attachment `id` to put on (picked up, or StartArmed).
+    bool HasAttachment(int slot, const std::string& id) const;
     // The first-person view's own motion (Game/ViewMotion.h): the locomotion's lean, stride roll and landing, and the
     // view following the gun through an action. Off: the camera only bobs with the head and kicks with the shots.
     // TARTARUS_VIEW_MOTION=0 starts it off (A/B captures, --perf-bench).
@@ -121,4 +130,5 @@ private:
     bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
     bool m_Owned[kSlots] = {};         // carried this Play (StartArmed: all of them)
     int m_DrawOnSpawn = -1;            // a gun picked up with none in hand: drawn once it is spawned
+    std::vector<std::string> m_OwnedParts[kSlots]; // attachments picked up this Play, per gun (StartArmed: all)
 };
