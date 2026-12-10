@@ -338,7 +338,7 @@ void TestPelletsAndDamage() {
     CHECK(ak.Load("weapons/aks74u.weapon.json", why) && shotgun.Load("weapons/remington870.weapon.json", why));
     const WeaponFire& a = ak.Definition().Fire;
     const WeaponFire& s = shotgun.Definition().Fire;
-    CHECK(a.Pellets == 1 && a.SpreadHip == 0.0f && Near(a.Impulse, 5.0f) && Near(a.MaxPushSpeed, 7.0f) && Near(a.HoleRadius, 0.0027f));
+    CHECK(a.Pellets == 1 && Near(a.SpreadHip, 1.5f) && a.SpreadAim == 0.0f && Near(a.Impulse, 5.0f) && Near(a.MaxPushSpeed, 7.0f) && Near(a.HoleRadius, 0.0027f));
     CHECK(s.Pellets == 8 && Near(s.SpreadHip, 3.5f) && Near(s.SpreadAim, 2.2f) && Near(s.Impulse, 14.0f) && Near(s.MaxPushSpeed, 9.0f));
     CHECK(Near(a.DamageAt(10.0f), 34.0f) && Near(a.DamageAt(60.0f), 34.0f * 0.6f) && Near(a.DamageAt(42.5f), 34.0f * 0.8f));
     CHECK(Near(s.DamageAt(8.0f), 14.0f) && Near(s.DamageAt(100.0f), 14.0f * 0.2f));
