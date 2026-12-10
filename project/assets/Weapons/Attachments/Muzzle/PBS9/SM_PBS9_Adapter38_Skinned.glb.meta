@@ -1,0 +1,9 @@
+{
+  "folder": "assets/Weapons/Attachments/Muzzle/PBS9",
+  "guid": "4492b2ecaa83f31d",
+  "materialRemap": {
+    "M_PBS9": "assets/Weapons/Attachments/Muzzle/PBS9/Materials/M_PBS9.mat"
+  },
+  "metaVersion": 1,
+  "type": "model"
+}

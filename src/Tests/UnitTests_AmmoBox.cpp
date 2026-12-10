@@ -131,9 +131,10 @@ void WeaponPickupPickAndTake() {
     CHECK(WeaponPickup::Pick(w, eye, look, &d) == e && d > 0.5f && d < 0.8f);
     CHECK(WeaponPickup::Pick(w, eye, glm::vec3(1.0f, 0.0f, 0.0f)) == entt::null); // looking away
     CHECK(WeaponPickup::Pick(w, glm::vec3(0.0f, 0.0f, 3.0f), look) == entt::null); // out of reach
-    CHECK(WeaponPickup::Take(w, e) == "weapons/makarov.weapon.json");
+    const WeaponPickupComponent got = WeaponPickup::Take(w, e);
+    CHECK(got.Weapon == "weapons/makarov.weapon.json" && got.Attachment.empty());
     CHECK(w.Registry.all_of<DeactivatedTag>(e) && WeaponPickup::Pick(w, eye, look) == entt::null);
-    CHECK(WeaponPickup::Take(w, entt::null).empty());
+    CHECK(WeaponPickup::Take(w, entt::null).Weapon.empty());
 }
 
 // A box fills the guns of its caliber only: the magazine full, the chamber as it was.
