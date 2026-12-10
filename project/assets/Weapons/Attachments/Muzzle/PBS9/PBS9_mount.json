@@ -15,7 +15,7 @@
     "frame": "engine model space of Revolver38_A_W_Idle.fbx (Blender rest pose (x, z, -y))",
     "boreAxisEngine": [
       0.0,
-      0.04642
+      0.0528
     ],
     "barrel": {
       "outerDiameter": 0.01869,
@@ -38,12 +38,12 @@
     },
     "mountPointEngine": [
       0.0,
-      0.04642,
+      0.0528,
       0.12205
     ],
     "muzzleExitEngine": [
       0.0,
-      0.04642,
+      0.0528,
       0.22615
     ],
     "addedLength": 0.1121,
