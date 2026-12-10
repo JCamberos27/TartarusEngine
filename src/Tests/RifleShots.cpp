@@ -452,6 +452,81 @@ void LocomotionShots::BuildRifle() {
     // Tracers into the sky: bursts 22 degrees up from the hip (a press every 5 frames), in first person then third. The
     // rounds strike nothing: they fly on, slowing and arcing down, until they burn out. Logs the most tracers live and
     // the most CPU their flight (rays included) took in a frame.
+    // The suppressor (Toggle Suppressor): on in third person from behind and side on, fired; first person aimed and at
+    // the hip, fired; then off again (the gun's own muzzle back).
+    seg("suppressor", 250, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            full();
+            if (m_Weapon) {
+                m_Weapon->SetFitted(-1);
+                if (!m_Weapon->ToggleSlot("muzzle")) Log::Warn("[LocoShots] suppressor: this gun has no muzzle attachment");
+                Log::Info("[LocoShots] suppressor: shot sound '" + m_Weapon->ShotSound() + "'");
+            }
+            downRunway(p, 3.0f, -8.0f);
+        }
+        if (f == 60) {
+            p.View.SetShoulder(1.0f);
+            Boom(p, 1.9f, -10.0f, 1.3f);
+            p.View.Snap();
+        }
+        if (f == 120) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Pitch = 0.0f;
+        }
+        if (WeaponInput* w = gun(); w && (f == 100 || f == 190)) {
+            w->FireHeld = true;
+            w->FirePressed = true;
+        }
+        if (f == 210 && m_Weapon) m_Weapon->SetFitted(-1);
+        Move(p, none, false, false, false, f < 160);
+    }, {{58, "supp_3p_back"}, {95, "supp_3p_side"}, {101, "supp_3p_side_fire"}, {155, "supp_fp_ads"}, {185, "supp_fp_hip"},
+        {191, "supp_fp_hip_fire"}, {240, "supp_fp_off"}});
+
+    // The kitchen's ammo boxes (the Forest's house): in front of one, first person; Interact opens it, the next takes it
+    // and the gun of its caliber is filled.
+    seg("kitchen ammo boxes", 200, [=](Player& p, PlayerBody*, int f) {
+        static entt::entity s_Box = entt::null;
+        if (f == 0) {
+            s_Box = entt::null;
+            if (m_World)
+                for (auto e : m_World->Registry.view<AmmoBoxComponent>())
+                    if (m_World->Registry.get<AmmoBoxComponent>(e).Caliber == m_Weapon->Definition().Caliber) { s_Box = e; break; }
+            if (s_Box == entt::null) {
+                Log::Warn("[LocoShots] kitchen ammo boxes: no box of " + (m_Weapon ? m_Weapon->Definition().Caliber : std::string("?")) + " in the scene");
+            } else {
+                const glm::mat4 x = m_World->GetCachedWorldTransform(s_Box);
+                const glm::vec3 box(x[3]);
+                glm::vec3 front(x[2]);
+                front.y = 0.0f;
+                front = glm::normalize(front);
+                glm::vec3 feet = box + front * 0.75f;
+                feet.y = box.y - 0.955f + 0.05f; // the island's floor
+                PhysicsWorld::SetCharacterFootPosition(&feet.x);
+                p.Feet = feet;
+                p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+                p.Velocity = glm::vec3(0.0f);
+                const glm::vec3 to = box - p.Pivot;
+                p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(to.z, to.x));
+                p.Cam.Pitch = glm::degrees(std::atan2(to.y, glm::length(glm::vec2(to.x, to.z))));
+                p.View.SetThirdPerson(false);
+                p.View.Snap();
+                Log::Info("[LocoShots] kitchen ammo boxes: box at " + std::to_string(box.x) + ", " + std::to_string(box.y) + ", " +
+                          std::to_string(box.z));
+            }
+        }
+        if (s_Box != entt::null && m_World && (f == 30 || f == 50 || f == 80 || f == 110 || f == 150)) {
+            const auto& b = m_World->Registry.get<AmmoBoxComponent>(s_Box);
+            Log::Info("[LocoShots] kitchen ammo boxes f" + std::to_string(f) + ": progress " + std::to_string(b.Progress) +
+                      (m_World->Registry.all_of<DeactivatedTag>(s_Box) ? ", taken" : ""));
+        }
+        if (f == 20 && m_Weapon) m_Weapon->Controller().SetAmmo({3, true});
+        if (f == 40) p.ScriptInteract = true; // take (a shut box goes at once; one that opens, opens)
+        if (f == 130) p.ScriptInteract = true; // take, if it opened
+        if (f == 199 && m_Weapon) Log::Info("[LocoShots] kitchen ammo boxes: the gun holds " + std::to_string(m_Weapon->Controller().Ammo().Total()));
+        Move(p, none, false, false, false, false);
+    }, {{35, "ammobox_shut"}, {60, "ammobox_after_e"}, {160, "ammobox_taken"}});
+
     seg("tracers", 330, [=](Player& p, PlayerBody*, int f) {
         static float s_Ms = 0.0f;
         static int s_Live = 0;

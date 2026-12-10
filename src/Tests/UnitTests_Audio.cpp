@@ -1521,6 +1521,12 @@ void TestProjectAudioDataParses() {
             }
         }
         CHECK(bank.Find(prefix + "shot") != nullptr);
+        // An attachment's shot (a suppressor's) stands in for "shot": it has its sound, and it is the gun's.
+        for (const WeaponAttachment& att : d.Attachments)
+            if (!att.ShotSound.empty()) {
+                names.insert(att.ShotSound);
+                CHECK(bank.Find(prefix + att.ShotSound) != nullptr);
+            }
         for (const auto& [id, e] : bank.Events()) {
             if (e.Base.rfind(prefix, 0) != 0) continue;
             const bool known = names.count(e.Base.substr(prefix.size())) != 0;

@@ -1131,6 +1131,37 @@ void TestTracers() {
     CHECK(back.Fire.Ballistics.DragCoefficient == 0.5f && Near(back.Fire.Ballistics.Velocity, 400.0f));
 }
 
+// The AK and the .38 carry their suppressors (the shipped files): the attachment parses and saves, the toggle puts it on
+// and off, and the shot's sound follows it.
+void TestSuppressors() {
+    if (GunsAbsent()) return;
+    for (const char* name : {"aks74u", "revolver38"}) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(std::string("weapons/") + name + ".weapon.json", why));
+        const WeaponDefinition& d = gun.Definition();
+        const WeaponAttachment* a = d.FindAttachmentInSlot("muzzle");
+        CHECK(a != nullptr);
+        if (!a) continue;
+        CHECK(!a->Models.empty() && !a->Bone.empty() && a->Exit.z > 0.05f && a->FlashScale < 0.5f && a->ShotSound == "shot.suppressed");
+        WeaponDefinition back;
+        CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
+        CHECK(back.Attachments.size() == d.Attachments.size() && back.Attachments[0].Mount.Position == a->Mount.Position &&
+              back.Attachments[0].Exit == a->Exit && back.Attachments[0].HideBones == a->HideBones);
+        CHECK(gun.Fitted() == -1 && gun.ShotSound().empty());
+        CHECK(gun.ToggleSlot("muzzle") && gun.Fitted() == 0 && gun.ShotSound() == "shot.suppressed");
+        CHECK(gun.ToggleSlot("muzzle") && gun.Fitted() == -1 && gun.ShotSound().empty());
+        CHECK(!gun.ToggleSlot("optic"));
+    }
+    // The 870 and the Makarov have none.
+    for (const char* name : {"remington870", "makarov"}) {
+        FirstPersonWeapon gun;
+        std::string why;
+        CHECK(gun.Load(std::string("weapons/") + name + ".weapon.json", why) && gun.Definition().Attachments.empty());
+        CHECK(!gun.ToggleSlot("muzzle") && gun.Fitted() == -1);
+    }
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: tracers fly as their rounds (drag, drop, struck, the sky, burn-out, the guns' ammunition)", TestTracers);
     tests.emplace_back("Gun feel: the hands lock to the gun (a blended pose drifts off it; the lock puts each hand back)", TestHandsLockToGun);
@@ -1144,6 +1175,7 @@ void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);
     tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);
     tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);
+    tests.emplace_back("Gun feel: the AK and .38 suppressors (parse and save, on and off, the suppressed shot)", TestSuppressors);
     tests.emplace_back("Gun feel: recoil solver (kick targets, aim scales, auto loop, smoothing, noise, progression, sway)", TestRecoilAnimationPort);
     tests.emplace_back("Gun feel: recoil camera climb (smoothing, recovery, pull-down compensation, unscaled aimed)", TestUnityControllerRecoil);
     tests.emplace_back("Gun feel: the shipped guns load their recoil files", TestShippedWeaponsLoadTheirRecoil);

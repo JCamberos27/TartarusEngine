@@ -32,6 +32,8 @@ public:
     void StepIdle(WeaponController& c, double now, const glm::vec3& source);
 
     // (Pure: tests.) The sound id for a controller event or action name ("mode_auto" / "mode_semi" are "mode").
+    // The shot's sound for gun `c` from now on: the event after "weapon.<id>." ("shot.suppressed"), empty for its own.
+    void SetShotSound(const WeaponController& c, const std::string& event) { m_Guns[&c].Shot = event; }
     static std::string EventId(const std::string& gunId, const std::string& name);
     // How long before the step's end each of `events` happened (seconds, 0..stepDt), from the playing action's time and, for
     // shots, the cadence: several shots in one step lie a cycle apart, the last at the fire action's time.
@@ -54,6 +56,7 @@ private:
         std::string Action;   // the action whose cues are scheduled
         float Through = -1.0f; // its cues are scheduled through this action time (-1: none yet)
         std::vector<Pending> Pending;
+        std::string Shot; // SetShotSound's event, empty for the gun's own
     };
     void CutPending(GunState& s, double now);
     std::unordered_map<const WeaponController*, GunState> m_Guns;

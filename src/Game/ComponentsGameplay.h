@@ -49,6 +49,18 @@ struct OpenableComponent {
     glm::vec3 PoseMin{0.0f}, PoseMax{0.0f}; // the box it turns about: its box collider, else the model's bounds
 };
 
+// An ammo box the player opens and takes with Interact (E) while playing (Game/AmmoBox.h). Its model carries the
+// opening as a clip ("Open"); the first Interact plays it, the next takes the box and fills every gun of its caliber.
+struct AmmoBoxComponent {
+    std::string Caliber;   // the cartridge, as the weapons' "caliber" names it ("5.45x39", "9x18")
+    float OpenTime = 1.0f; // seconds the opening takes
+
+    // Runtime, never serialized.
+    bool Started = false;
+    bool Opening = false;
+    float Progress = 0.0f; // 0 shut .. 1 open
+};
+
 // A light, a fitting or a lamp on a circuit (Game/LightSwitch.h): every Light on the circuit goes dark and every model
 // on it loses its glow (its materials' emission) when the circuit is off. Play only; Play -> Stop restores the scene.
 struct LightCircuitComponent {

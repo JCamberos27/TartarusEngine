@@ -100,6 +100,10 @@ public:
     glm::vec4 BindSoleHeightsMm() const { return m_BindSole; }
     const ThirdPersonWeapon& Gun() const { return m_Guns[m_Hand]; }
     const ThirdPersonWeapon& GunInSlot(int slot) const { return m_Guns[slot]; }
+    // The attachment fitted to slot `slot`'s gun (the first-person gun's, as ThirdPersonWeapon::Fitted).
+    void SetFitted(int slot, int fitted) {
+        if (slot >= 0 && slot < kGunSlots) m_Guns[slot].Fitted = fitted;
+    }
     bool AimStance() const { return m_AimStance; }
     bool RelaxedIdle() const { return m_RelaxedIdle; }
     // The body's model -> world as last posed (where its root was put this frame).

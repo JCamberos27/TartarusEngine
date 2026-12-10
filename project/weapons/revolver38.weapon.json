@@ -2,6 +2,7 @@
   "version": 1,
   "id": "revolver38",
   "displayName": "Calder .38",
+  "caliber": ".38 Special",
   "class": "pistol",
   "models": {
     "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
@@ -66,6 +67,19 @@
       ]
     }
   },
+  "attachments": [
+    {
+      "id": "pbs9",
+      "name": "PBS-9 suppressor",
+      "slot": "muzzle",
+      "models": ["assets/Weapons/Attachments/Muzzle/PBS9/SM_PBS9.fbx", "assets/Weapons/Attachments/Muzzle/PBS9/SM_PBS9_Adapter38.fbx"],
+      "bone": "Root",
+      "position": [0, 0.0528, 0.12205],
+      "exit": [0, 0, 0.1041],
+      "flashScale": 0.15,
+      "shotSound": "shot.suppressed"
+    }
+  ],
   "fire": {
     "rpm": 200,
     "modes": [

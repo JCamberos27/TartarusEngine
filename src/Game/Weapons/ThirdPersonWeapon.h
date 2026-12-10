@@ -27,6 +27,7 @@
 #include "ClipEventExtraction.h"
 #include "WeaponActionTimeline.h"
 #include "WeaponClip.h"
+#include "WeaponAttachments.h"
 #include "WeaponDefinition.h"
 #include "WeaponHandGrip.h"
 #include "WeaponTimeWarp.h"
@@ -163,7 +164,12 @@ public:
     // An action's third-person warp (standing / crouched); null when it has no third-person clip.
     const WeaponTimeWarp* Warp(const std::string& action, bool crouched) const;
 
+    // The attachment on (an index into the definition's Attachments, -1 none): the first-person gun's, copied each frame.
+    int Fitted = -1;
+
 private:
+    WeaponAttachmentRig m_Fittings;
+    int m_HiddenFitted = -1;
     struct TpAction {
         Anim::AnimAction Kind = Anim::AnimAction::None;
         const ClipData* Clip[2] = {nullptr, nullptr}; // standing, crouched

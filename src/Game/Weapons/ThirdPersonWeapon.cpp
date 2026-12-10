@@ -330,6 +330,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     world.Registry.emplace_or_replace<PlayerBodyTag>(m_Entity);
     if (auto* rc = world.Registry.try_get<RenderableComponent>(m_Entity); rc && rc->ModelRef)
         assets.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
+    m_Fittings.Spawn(world, assets, def, *m_Gun, 0.0f);
     m_SceneLoads = world.SceneLoads;
     m_Shown = nullptr;
     m_Live = false;
@@ -348,6 +349,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
 void ThirdPersonWeapon::Despawn(World* world) {
     if (world && m_Spawned && world->SceneLoads == m_SceneLoads && world->Registry.valid(m_Entity))
         world->DestroyEntityAndChildren(m_Entity);
+    if (world) m_Fittings.Despawn(*world);
     m_Entity = entt::null;
     m_Gun.reset();
     m_ClipData.clear();
@@ -702,13 +704,16 @@ void ThirdPersonWeapon::Place(World& world, const glm::mat4& bodyToWorld, const 
     m_GunWorld = bodyToWorld * gunInBody;
     glm::mat4 muzzle(1.0f);
     m_Gun->NodeModelTransform(m_MuzzleNode, muzzle);
-    m_MuzzleInBody = gunInBody * muzzle * m_Def->Muzzle.Offset.Matrix();
+    m_MuzzleInBody = gunInBody * muzzle * m_Fittings.MuzzleOffset(Fitted);
     m_MuzzleWorld = bodyToWorld * m_MuzzleInBody;
     world.SetWorldPose(m_Entity, glm::vec3(m_GunWorld[3]), RotationOf(m_GunWorld));
     // First person: off the camera (the first-person rig's gun is the one seen), still in the shadows.
-    if (firstPerson != m_HiddenFromCamera) {
-        m_Gun->SetCameraHiddenNodes(firstPerson ? m_AllNodes : std::vector<int>{}, true);
+    // A fitted part rides its bone; first person it, too, is only in the shadows.
+    m_Fittings.Place(world, m_GunWorld, *m_Gun, Fitted, true, firstPerson);
+    if (firstPerson != m_HiddenFromCamera || Fitted != m_HiddenFitted) {
+        m_Gun->SetCameraHiddenNodes(firstPerson ? m_AllNodes : m_Fittings.HiddenNodes(Fitted), true);
         m_HiddenFromCamera = firstPerson;
+        m_HiddenFitted = Fitted;
     }
     m_Placed = true;
 

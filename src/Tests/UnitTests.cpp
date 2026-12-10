@@ -96,6 +96,7 @@ int RunUnitTests(const char* filter) {
     RegisterTerrainTests(tests); // UnitTests_Terrain.cpp
     RegisterOpenableTests(tests); // UnitTests_Openable.cpp
     RegisterLightSwitchTests(tests); // UnitTests_LightSwitch.cpp
+    RegisterAmmoBoxTests(tests); // UnitTests_AmmoBox.cpp
     RegisterCharacterMoverTests(tests); // UnitTests_CharacterMover.cpp
     RegisterPlayerCameraTests(tests); // UnitTests_PlayerCamera.cpp
     RegisterEngineTests(tests);

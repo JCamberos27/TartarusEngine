@@ -418,6 +418,11 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     };
     m_ArmsEntity = make(m_Arms, "FP Arms (runtime)");
     m_WeaponEntity = make(m_Weapon, "FP Weapon (runtime)");
+    m_Attach.Spawn(world, assets, m_Def, *m_Weapon, ViewModelDepth);
+    m_Attach.SetViewModelScale(m_ViewModelScale);
+    if (m_Fitted >= (int)m_Def.Attachments.size()) m_Fitted = -1;
+    m_MuzzleFx.FlashScale = m_Attach.FlashScale(m_Fitted);
+    RefreshHiddenNodes();
     m_SceneLoads = world.SceneLoads;
     m_Visible = false;
     m_ArmsShown = false;
@@ -462,6 +467,7 @@ void FirstPersonWeapon::Despawn(World& world) {
         if (world.Registry.valid(m_WeaponEntity)) world.DestroyEntityAndChildren(m_WeaponEntity);
     }
     m_ArmsEntity = m_WeaponEntity = entt::null;
+    m_Attach.Despawn(world);
     m_MuzzleFx.Despawn(world);
     m_Arms.reset();
     m_Weapon.reset();
@@ -498,6 +504,7 @@ void FirstPersonWeapon::SetViewModelScale(float scale) {
     if (m_Arms) m_Arms->SetViewModelScale(scale);
     if (m_Weapon) m_Weapon->SetViewModelScale(scale);
     m_MuzzleFx.ViewModelScale = scale;
+    m_Attach.SetViewModelScale(scale);
 }
 
 float WeaponZoomedFov(float fov, float zoom, float t) {
@@ -1070,8 +1077,8 @@ void FirstPersonWeapon::PoseRig(const std::string& action, float time, float aim
                 far = false;
         }
         if (far != m_SpareHidden) {
-            m_Weapon->SetCameraHiddenNodes(far ? m_SpareNodes : std::vector<int>{});
             m_SpareHidden = far;
+            RefreshHiddenNodes();
         }
     }
 }
@@ -1184,11 +1191,12 @@ void FirstPersonWeapon::PlaceEntities(World& world, const glm::mat4& rigWorld, b
     if (fromWorld && held < 1.0f) m_WeaponWorld = BlendRigidMat(*fromWorld, m_WeaponWorld, std::clamp(held, 0.0f, 1.0f));
     glm::mat4 muzzleBone(1.0f);
     m_Weapon->NodeTransform(m_Def.Muzzle.Bone, muzzleBone);
-    m_MuzzleWorld = m_WeaponWorld * muzzleBone * m_Def.Muzzle.Offset.Matrix();
+    m_MuzzleWorld = m_WeaponWorld * muzzleBone * FittedMuzzleOffset();
 
     if (world.Registry.valid(m_ArmsEntity)) world.SetWorldPose(m_ArmsEntity, glm::vec3(rigWorld[3]), RotationOf(rigWorld));
     if (world.Registry.valid(m_WeaponEntity))
         world.SetWorldPose(m_WeaponEntity, glm::vec3(m_WeaponWorld[3]), RotationOf(m_WeaponWorld));
+    m_Attach.Place(world, m_WeaponWorld, *m_Weapon, m_Fitted, visible);
     m_RigLive = visible;
     if (visible != m_Visible) {
         SetShown(world, m_WeaponEntity, visible);
@@ -1711,13 +1719,13 @@ void FirstPersonWeapon::Eject(const Frame& f, bool live) {
         if (m_ViewModelScale != 1.0f)
             R = f.CameraWorld * glm::scale(glm::mat4(1.0f), glm::vec3(m_ViewModelScale, m_ViewModelScale, 1.0f)) * glm::inverse(f.CameraWorld) * R;
     } else {
-        R = ShotMuzzle() * glm::inverse(muzzleBone * m_Def.Muzzle.Offset.Matrix()) * bone;
+        R = ShotMuzzle() * glm::inverse(muzzleBone * FittedMuzzleOffset()) * bone;
     }
     const int slot = m_EjectSlot++;
     const glm::vec3 local = ej.Origins.empty() ? ej.Origin : ej.Origins[(size_t)slot % ej.Origins.size()];
     const glm::vec3 port(R * glm::vec4(local, 1.0f));
     const glm::vec3 out = glm::normalize(glm::mat3(R) * ej.Direction);
-    const glm::vec3 muzzle(R * glm::inverse(bone) * muzzleBone * m_Def.Muzzle.Offset.Matrix()[3]);
+    const glm::vec3 muzzle(R * glm::inverse(bone) * muzzleBone * FittedMuzzleOffset()[3]);
     glm::vec3 bore = muzzle - port;
     bore = glm::dot(bore, bore) > 1e-8f ? glm::normalize(bore) : -glm::normalize(glm::vec3(f.CameraWorld[2]));
     // Out along the eject direction inside a small cone; the case leaves lying down the bore, base first, tumbling end
@@ -1774,4 +1782,44 @@ void FirstPersonWeapon::GatherShotLines(std::vector<float>& out) const {
         seg(s.Impact - glm::vec3(0, r, 0), s.Impact + glm::vec3(0, r, 0), red);
         seg(s.Impact - glm::vec3(0, 0, r), s.Impact + glm::vec3(0, 0, r), red);
     }
+}
+
+bool FirstPersonWeapon::FillFromBox(const std::string& caliber) {
+    if (caliber.empty() || m_Def.Caliber != caliber) return false;
+    WeaponAmmo a = m_Controller.Ammo();
+    a.Magazine = m_Def.Fire.Magazine;
+    m_Controller.SetAmmo(a);
+    Log::Info("[Weapon] " + m_Def.DisplayName + " filled from a box of " + caliber + ": " + std::to_string(a.Total()) + " rounds");
+    return true;
+}
+
+void FirstPersonWeapon::RefreshHiddenNodes() {
+    if (!m_Weapon) return;
+    std::vector<int> nodes = m_SpareHidden ? m_SpareNodes : std::vector<int>{};
+    for (int n : m_Attach.HiddenNodes(m_Fitted)) nodes.push_back(n);
+    m_Weapon->SetCameraHiddenNodes(nodes);
+}
+
+void FirstPersonWeapon::SetFitted(int index) {
+    if (index < -1 || index >= (int)m_Def.Attachments.size()) index = -1;
+    if (index == m_Fitted) return;
+    m_Fitted = index;
+    m_MuzzleFx.FlashScale = m_Attach.FlashScale(m_Fitted);
+    RefreshHiddenNodes();
+    Log::Info("[Weapon] " + m_Def.DisplayName + ": " +
+              (m_Fitted < 0 ? std::string("nothing fitted") : m_Def.Attachments[(size_t)m_Fitted].Name + " on"));
+}
+
+bool FirstPersonWeapon::ToggleSlot(const std::string& slot) {
+    for (int i = 0; i < (int)m_Def.Attachments.size(); ++i)
+        if (m_Def.Attachments[(size_t)i].Slot == slot) {
+            const bool on = m_Fitted >= 0 && m_Def.Attachments[(size_t)m_Fitted].Slot == slot;
+            SetFitted(on ? -1 : i);
+            return true;
+        }
+    return false;
+}
+
+std::string FirstPersonWeapon::ShotSound() const {
+    return m_Fitted >= 0 ? m_Def.Attachments[(size_t)m_Fitted].ShotSound : std::string();
 }

@@ -2,6 +2,7 @@
   "version": 1,
   "id": "makarov",
   "displayName": "Volkov PM",
+  "caliber": "9x18",
   "class": "pistol",
   "models": {
     "weapon": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Idle.fbx",

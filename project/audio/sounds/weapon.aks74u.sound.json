@@ -817,6 +817,118 @@
           "noRepeat": 1
         }
       ]
+    },
+    "weapon.aks74u.shot.suppressed": {
+      "bus": "weapons",
+      "notes": "AKS-74U with the PBS-4 suppressor: the cooked suppressed takes (close crack, action, low thump). Dry: no far report, no echoes, a touch of room.",
+      "maxInstances": 6,
+      "pitchSemitones": 0.3,
+      "volumeDb": 1.0,
+      "priority": 80,
+      "stealFadeMs": 40,
+      "minDistance": 2,
+      "maxDistance": 300,
+      "rolloff": "inverse",
+      "rolloffFactor": 0.8,
+      "airAbsorption": 1.0,
+      "reverbSend": 0.25,
+      "reflections": false,
+      "layers": [
+        {
+          "name": "close",
+          "fadeOutMs": 40,
+          "gainDb": -8.0,
+          "takes": [
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_close_1.wav",
+              "start": 0.0,
+              "end": 0.4
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_close_2.wav",
+              "start": 0.0,
+              "end": 0.393
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_close_3.wav",
+              "start": 0.0,
+              "end": 0.407
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_close_4.wav",
+              "start": 0.0,
+              "end": 0.4
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_close_5.wav",
+              "start": 0.0,
+              "end": 0.391
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_close_6.wav",
+              "start": 0.0,
+              "end": 0.405
+            }
+          ],
+          "noRepeat": 2
+        },
+        {
+          "name": "mech",
+          "fadeOutMs": 40,
+          "gainDb": -3.0,
+          "takes": [
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_mech_1.wav",
+              "start": 0.0,
+              "end": 0.3
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_mech_2.wav",
+              "start": 0.0,
+              "end": 0.3
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_mech_3.wav",
+              "start": 0.0,
+              "end": 0.3
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_mech_4.wav",
+              "start": 0.0,
+              "end": 0.3
+            }
+          ],
+          "noRepeat": 1
+        },
+        {
+          "name": "sub",
+          "fadeOutMs": 40,
+          "gainDb": -10.0,
+          "takes": [
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_sub_1.wav",
+              "start": 0.0,
+              "end": 0.35
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_sub_2.wav",
+              "start": 0.0,
+              "end": 0.35
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_sub_3.wav",
+              "start": 0.0,
+              "end": 0.35
+            },
+            {
+              "file": "assets/Audio/Weapons/AKS74U_Suppressed/fire_sub_4.wav",
+              "start": 0.0,
+              "end": 0.35
+            }
+          ],
+          "noRepeat": 1
+        }
+      ]
     }
   }
 }

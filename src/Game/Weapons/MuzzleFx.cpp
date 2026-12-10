@@ -187,6 +187,7 @@ void MuzzleFx::Fire(const glm::mat4& muzzle, const glm::mat4* released) {
     m_Muzzle = muzzle;
     const glm::mat4& world = released ? *released : muzzle;
     m_LightAge = 0.0f;
+    m_LightScale = FlashScale;
     constexpr size_t kMaxParticles = 96;
     for (size_t bi = 0; bi < m_Asset.Bursts.size(); ++bi) {
         const MuzzleFxAsset::Burst& b = m_Asset.Bursts[bi];
@@ -196,7 +197,7 @@ void MuzzleFx::Fire(const glm::mat4& muzzle, const glm::mat4* released) {
             Particle p;
             p.Burst = (int)bi;
             p.Life = std::max(0.001f, b.Life * (1.0f + Range(-1.0f, 1.0f) * b.LifeRandom));
-            p.SizeScale = std::max(0.0f, 1.0f + Range(-1.0f, 1.0f) * b.SizeRandom);
+            p.SizeScale = std::max(0.0f, 1.0f + Range(-1.0f, 1.0f) * b.SizeRandom) * FlashScale;
             p.Rot = glm::radians(Range(0.0f, b.RotationMax));
             p.Spin = glm::radians(Range(-b.SpinMax, b.SpinMax));
             p.Seed = Range(0.0f, 1.0f);
@@ -238,7 +239,7 @@ void MuzzleFx::PlaceLight() {
     // The peak at the shot, out with the square of the time left.
     const MuzzleFxAsset::Light& l = m_Asset.Flash;
     const float left = 1.0f - std::min(m_LightAge / std::max(l.FlashTime, 1e-4f), 1.0f);
-    m_LightNow = l.Intensity * l.PlayerScale * left * left;
+    m_LightNow = l.Intensity * l.PlayerScale * m_LightScale * left * left;
     if (m_World && m_World->SceneLoads == m_SceneLoads && m_World->Registry.valid(m_Light)) {
         if (auto* lc = m_World->Registry.try_get<LightComponent>(m_Light)) {
             lc->Intensity = m_LightNow;

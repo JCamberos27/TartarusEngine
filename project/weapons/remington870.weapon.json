@@ -2,6 +2,7 @@
   "version": 1,
   "id": "remington870",
   "displayName": "Harlow 870",
+  "caliber": "12 Gauge",
   "class": "shotgun",
   "models": {
     "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",

@@ -8,6 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "Camera.h"
+#include "AmmoBox.h"
 #include "Components.h"
 #include "EditorSettings.h"
 #include "Env.h"
@@ -56,16 +57,23 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     // Doors, drawers and lids (Openable) and light switches / lamps (LightSwitch): Interact works whichever of them is
     // nearest under the crosshair; the openables all move.
     {
-        const bool interact = gameHasInput && playUsesPlayer && InputMap::GetButtonDown("Interact");
-        float doorAt = 1e30f, switchAt = 1e30f;
+        const bool interact = playUsesPlayer && ((gameHasInput && InputMap::GetButtonDown("Interact")) || player.ScriptInteract);
+        player.ScriptInteract = false;
+        float doorAt = 1e30f, switchAt = 1e30f, boxAt = 1e30f;
         // From the eye (the rig's pivot), along the view: the same reach in first and third person.
         const glm::vec3 eye = player.Pivot, look = player.Cam.Front();
         if (interact) {
             if (Openable::Pick(world, eye, look, &doorAt) == entt::null) doorAt = 1e30f;
             if (LightSwitch::Pick(world, eye, look, &switchAt) == entt::null) switchAt = 1e30f;
+            if (AmmoBox::Pick(world, eye, look, &boxAt) == entt::null) boxAt = 1e30f;
         }
-        Openable::Update(world, eye, look, interact && doorAt <= switchAt, gameDt);
-        LightSwitch::Update(world, eye, look, interact && switchAt < doorAt);
+        const bool toBox = interact && boxAt < doorAt && boxAt < switchAt;
+        Openable::Update(world, eye, look, interact && !toBox && doorAt <= switchAt, gameDt);
+        LightSwitch::Update(world, eye, look, interact && !toBox && switchAt < doorAt);
+        // An ammo box taken fills every gun of its caliber.
+        const std::string caliber = AmmoBox::Update(world, eye, look, toBox, gameDt);
+        if (!caliber.empty())
+            for (FirstPersonWeapon& w : m_Weapons) w.FillFromBox(caliber);
     }
     // G = explosion shockwave at the player. A physics debug/test tool, behind Gizmos > Physics debug input.
     if (gameHasInput && playUsesPlayer && EditorSettings::Get().PhysicsDebugInput) {
@@ -103,6 +111,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
                 if (!w.Loaded()) continue;
+                m_WeaponAudio.SetShotSound(w.Controller(), w.ShotSound());
                 if (weapon && slot == m_Loadout.Active()) m_WeaponAudio.Step(w.Controller(), gameDt, ga->Now(), player.Pivot, clockPerGame);
                 else m_WeaponAudio.StepIdle(w.Controller(), ga->Now(), player.Pivot);
             }
@@ -141,6 +150,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             // loaded gun on the body once.
             if (in.body->Active()) {
                 in.body->SetGunInHand(m_Loadout.Active());
+                for (int slot = 0; slot < kSlots; ++slot) in.body->SetFitted(slot, m_Weapons[slot].Fitted());
                 for (int slot = 0; weapon && slot < kSlots; ++slot) {
                     FirstPersonWeapon& w = m_Weapons[slot];
                     if (!w.Spawned() || in.body->Armed(slot) || m_BodyArmFailed[slot]) continue;
@@ -340,6 +350,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         f.Input.InspectPressed = InputMap::GetButtonDown("Inspect");
         f.Input.MeleePressed = InputMap::GetButtonDown("Melee");
         f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
+        if (InputMap::GetButtonDown("Toggle Suppressor")) gun.ToggleSlot("muzzle");
     }
     f.Input.AimHeld = player.Aiming;
     f.Input.Moving = !player.Grounded || player.WishSpeed > 0.1f;
