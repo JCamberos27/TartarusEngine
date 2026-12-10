@@ -3,7 +3,7 @@
   "events": {
     "weapon.remington870.shot#A": {
       "bus": "weapons",
-      "notes": "Remington 870. Close: Lord of War Mossberg 590, 12 gauge (7 takes). Far and echoes: Mossberg distant.",
+      "notes": "Remington 870. Close: Lord of War Mossberg 590, 12 gauge (7 takes). Far and echoes: Mossberg distant. Body: the Herrington 11-87 shots under it (their low boom), each take started at its blast.",
       "maxInstances": 3,
       "pitchSemitones": 0.3,
       "volumeDb": 1.0,
@@ -28,11 +28,11 @@
           "name": "close",
           "range": "near",
           "fadeOutMs": 60,
-          "gainDb": -4.7,
+          "gainDb": 0.3,
           "takes": [
             {
               "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-single-shot.wav",
-              "start": 0.0,
+              "start": 0.0081,
               "end": 1.884,
               "gainDb": 0.7
             },
@@ -44,34 +44,58 @@
             },
             {
               "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
-              "start": 1.87,
+              "start": 1.8936,
               "end": 3.16,
               "gainDb": 0.3
             },
             {
               "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
-              "start": 3.18,
+              "start": 3.2001,
               "end": 4.325
             },
             {
               "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
-              "start": 4.345,
+              "start": 4.3709,
               "end": 5.51,
               "gainDb": -0.4
             },
             {
               "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
-              "start": 5.53,
+              "start": 5.5607,
               "end": 6.795,
               "gainDb": -0.5
             },
             {
               "file": "assets/Sound/LordOfWar/Mossberg590/Shots/mossberg590-shotgun-12gauge-6-single-shots.wav",
-              "start": 6.815,
+              "start": 6.8372,
               "end": 7.99
             }
           ],
           "noRepeat": 3
+        },
+        {
+          "name": "body",
+          "range": "near",
+          "fadeOutMs": 200,
+          "gainDb": -2.7,
+          "takes": [
+            {
+              "file": "assets/Sound/TacticalShooterPack/Herrington_11-87/Fire/S_Herrington_11-87_Unsuppressed_1_With_Tail.wav",
+              "start": 0.0378,
+              "end": 2.5
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/Herrington_11-87/Fire/S_Herrington_11-87_Unsuppressed_2_With_Tail.wav",
+              "start": 0.0362,
+              "end": 2.5
+            },
+            {
+              "file": "assets/Sound/TacticalShooterPack/Herrington_11-87/Fire/S_Herrington_11-87_Unsuppressed_3_With_Tail.wav",
+              "start": 0.0509,
+              "end": 2.5
+            }
+          ],
+          "noRepeat": 1
         },
         {
           "name": "far",
