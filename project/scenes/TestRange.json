@@ -1195,7 +1195,7 @@
         "Field of View": 90.0,
         "Gravity": 18.0,
         "Ground Accel Time": 0.15,
-        "Ground Decel Time": 0.25,
+        "Ground Decel Time": 0.06,
         "Invert Y": false,
         "Jump Buffer Time": 0.11999999731779099,
         "Jump Speed": 5.5,

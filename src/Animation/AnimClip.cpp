@@ -126,6 +126,26 @@ float ClipMeta::SpeedMatchTime(float speed) const {
     return Length;
 }
 
+float ClipMeta::DistanceMatchTime(float distance) const {
+    if (RootMotion.size() < 2) return 0.0f;
+    auto at = [&](size_t i) { return std::hypot(RootMotion[i].Forward, RootMotion[i].Right); };
+    const float step = 1.0f / std::max(1.0f, RootMotionRate);
+    float total = 0.0f;
+    for (size_t i = 1; i < RootMotion.size(); ++i) total += 0.5f * (at(i - 1) + at(i)) * step;
+    const float want = std::max(distance, 1e-3f);
+    if (total <= want) return 0.0f;
+    float left = total;
+    for (size_t i = 1; i < RootMotion.size(); ++i) {
+        const float seg = 0.5f * (at(i - 1) + at(i)) * step;
+        if (left - seg <= want) {
+            const float f = seg > 1e-9f ? std::clamp((left - want) / seg, 0.0f, 1.0f) : 1.0f;
+            return std::min(Length, ((float)(i - 1) + f) * step);
+        }
+        left -= seg;
+    }
+    return std::min(Length, (float)(RootMotion.size() - 1) * step);
+}
+
 int ClipMeta::MarkerBefore(float t, float& secondsSince) const {
     secondsSince = 0.0f;
     if (SyncMarkers.empty()) return -1;

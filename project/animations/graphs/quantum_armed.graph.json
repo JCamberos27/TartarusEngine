@@ -2031,7 +2031,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -2093,7 +2093,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -2155,7 +2155,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -2202,7 +2202,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -3763,7 +3763,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -3825,7 +3825,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -3887,7 +3887,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -3934,7 +3934,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -4808,7 +4808,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -4870,7 +4870,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",
@@ -4927,7 +4927,7 @@
      "kind": "clip",
      "duration": 0.2,
      "blendOut": 0.3,
-     "matchSpeed": true,
+     "matchDistance": true,
      "when": [
       {
        "param": "wishSpeed",

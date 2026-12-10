@@ -188,6 +188,7 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                 t.ExitTime = tj.value("exitTime", 1.0f);
                 t.MatchFoot = tj.value("matchFoot", false);
                 t.MatchSpeed = tj.value("matchSpeed", false);
+                t.MatchDistance = tj.value("matchDistance", false);
                 t.BlendOut = tj.value("blendOut", 0.2f);
                 if (tj.contains("angleParam") && !ParseAnimParam(tj["angleParam"].get<std::string>(), t.AngleParam))
                     Fail("transition: unknown angleParam");
@@ -446,6 +447,7 @@ void AnimGraphInstance::EnterState(int li, int state, const ClipSource* fromClip
     L.StateTime = 0.0f;
     L.Override = nullptr;
     L.OverrideTime = 0.0f;
+    L.OverrideMatchDistance = false;
     L.LeadEnded = false;
     L.NormalizedTime = 0.0f;
     L.PlayCount = 0; // a new state: no play continues across (its first frame fires no events from before)
@@ -504,7 +506,14 @@ void AnimGraphInstance::BuildPlays(int li, float dt, const AnimParams& params, b
     if (L.Override) {
         const ClipMeta& m = L.Override->Meta();
         const float prev = L.OverrideTime;
-        if (advance) L.OverrideTime = std::min(L.OverrideTime + std::max(0.0f, dt), std::max(m.Length, prev));
+        if (advance) {
+            // A stop fitted to the brake: held where the clip has as far to go as the body (never back); once the
+            // body stands, on at the clock's pace through the settle.
+            const float next = L.OverrideMatchDistance && params.StopDistance > 1e-3f
+                                   ? std::max(prev, m.DistanceMatchTime(params.StopDistance))
+                                   : L.OverrideTime + std::max(0.0f, dt);
+            L.OverrideTime = std::min(next, std::max(m.Length, prev));
+        }
         L.Plays[0] = Play{L.Override, prev, L.OverrideTime, 1.0f, -1};
         L.PlayCount = 1;
         L.Lead = 0;
@@ -778,8 +787,10 @@ void AnimGraphInstance::Advance(int li, float dt, const AnimParams& params) {
                 const ClipMeta& pm = pick->Meta();
                 float start = std::min(t.Clips[(size_t)choice].Start, pm.Length);
                 if (t.MatchSpeed) start = std::max(start, pm.SpeedMatchTime(params.Speed));
+                if (t.MatchDistance) start = std::max(start, pm.DistanceMatchTime(params.StopDistance));
                 L.Override = pick;
                 L.OverrideTime = start;
+                L.OverrideMatchDistance = t.MatchDistance;
                 L.OverrideBlendOut = t.BlendOut;
                 L.OverrideMatchFoot = t.MatchFoot;
             } else {

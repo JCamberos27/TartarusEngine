@@ -77,7 +77,8 @@ public:
     // the air: the time constant (seconds) of an exponential approach, so about 2.3x this reaches 90%.
     // 0 = instantly (the move is the input).
     float GroundAccelTime = 0.15f;
-    float GroundDecelTime = 0.25f;
+    // Letting go brakes hard (a sprint stops in ~0.4 m): the input alone moves the body, and the stop clips fit to it.
+    float GroundDecelTime = 0.06f;
     float AirAccelTime = 0.0f;
     float DoorwayAssist = 0.5f;          // the custom mover's nudge past a clipped jamb (FirstPersonControllerComponent)
     float DoorwayAssistMaxAngle = 35.0f;
@@ -135,6 +136,12 @@ public:
     bool HoldAim = false;
     // Out, per Update: what the input asks (the animation reads these).
     float WishSpeed = 0.0f;     // m/s
+    // How far the body still slides braking with no move input on the ground (the decel's exponential: speed x its
+    // time constant); 0 otherwise. The stop clips are fitted to it.
+    float StopDistance() const {
+        if (!Grounded || WishSpeed >= 0.1f) return 0.0f;
+        return glm::length(glm::vec2(Velocity.x, Velocity.z)) * std::max(0.0f, GroundDecelTime);
+    }
     float WishDirection = 0.0f; // the input's heading relative to the facing, degrees (+ right)
     float FacingError = 0.0f;
     bool Strafing = false;      // the facing is held to the camera (aim, first person)
