@@ -112,9 +112,9 @@ def rifle_set(P, S, C, aim):
     def stops(stance, g, dirs, to):
         return [{'clip': rid(stance, g, d, f'{to}{foot}'), 'angle': ANG[d], 'foot': foot} for d in dirs for foot in ('LU', 'RU')]
     for g, cs in gaits:
-        T.append({'from': P + 'Move', 'to': P + 'Idle', 'kind': 'clip', 'duration': 0.2, 'blendOut': 0.3, 'matchSpeed': True,
+        T.append({'from': P + 'Move', 'to': P + 'Idle', 'kind': 'clip', 'duration': 0.2, 'blendOut': 0.3, 'matchDistance': True,
                   'when': [STILL] + cs, 'clips': stops(S, g, stop_dirs[g], stand_to)})
-    T.append({'from': P + 'CrouchMove', 'to': P + 'CrouchIdle', 'kind': 'clip', 'duration': 0.2, 'blendOut': 0.3, 'matchSpeed': True,
+    T.append({'from': P + 'CrouchMove', 'to': P + 'CrouchIdle', 'kind': 'clip', 'duration': 0.2, 'blendOut': 0.3, 'matchDistance': True,
               'when': [STILL], 'clips': stops(C, 'Walk', ['F', 'L', 'R', 'B'], crouch_to)})
     # Starts.
     def starts(stance, gw, fwd, sdirs):

@@ -205,6 +205,11 @@ void TestRootMotion() {
     CHECK(Near(m.SpeedMatchTime(1.5f), 0.5f, 2e-3f));
     CHECK(m.SpeedMatchTime(5.0f) == 0.0f);  // entered faster than the stop ever moves: from its start
     CHECK(Near(m.SpeedMatchTime(0.0f), 1.0f, 2e-3f));
+    // Distance matching: 0.375 m still to go half way (1.5 (1 - t)^2 m left at t); more than the clip goes: its start;
+    // none: where it stops moving (a millimetre short of it).
+    CHECK(Near(m.DistanceMatchTime(0.375f), 0.5f, 3e-3f));
+    CHECK(m.DistanceMatchTime(2.0f) == 0.0f);
+    CHECK(m.DistanceMatchTime(0.0f) > 0.95f && m.DistanceMatchTime(0.0f) <= 1.0f);
     ClipMeta start;
     start.Loop = false;
     start.Length = 1.0f;
@@ -304,6 +309,64 @@ void TestDistanceMatchedStop() {
     const float started = g.TransitionClipTime(0);
     for (int i = 0; i < 30; ++i) g.Update(1.0f / 60.0f, p, out);
     CHECK(g.PlayingTransitionClip(0) && Near(g.TransitionClipTime(0), started + 0.5f, 1e-3f));
+}
+
+const char* kBrakeStopGraph = R"({
+  "layers": [ { "name": "loco", "entry": "Move",
+    "states": [ { "name": "Idle", "clip": "idle" }, { "name": "Move", "clip": "jog" } ],
+    "transitions": [
+      { "from": "Move", "to": "Idle", "kind": "clip", "matchDistance": true, "when": [ { "param": "wishSpeed", "op": "<", "value": 0.1 } ],
+        "clips": [ { "clip": "stop", "angle": 0 } ] } ] } ] })";
+
+// A stop fitted to the brake: the body brakes on its own (3 m/s, a 0.06 s time constant: 0.18 m), and the clip is held
+// where it has as far to go as the body, never moving it; once the body stands the clip plays out its settle.
+void TestBrakeFittedStop() {
+    const Skeleton s = OneBone();
+    MapClipProvider clips;
+    ClipMeta loop;
+    loop.Loop = true;
+    loop.Length = 0.8f;
+    loop.Speed = 3.0f;
+    clips.Add("jog", MetaClip(s, loop));
+    clips.Add("idle", MetaClip(s, loop));
+    ClipMeta stop = StopCurve();
+    stop.Length = 1.5f; // a settle after the motion ends at 1 s
+    clips.Add("stop", MetaClip(s, stop));
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(kBrakeStopGraph, &err));
+    AnimGraphInstance g;
+    CHECK(g.Bind(def, s, clips));
+    Pose out;
+    AnimParams p;
+    const float dt = 1.0f / 60.0f, tau = 0.06f;
+    float v = 3.0f;
+    p.Speed = v;
+    p.WishSpeed = 0.0f;
+    p.StopDistance = v * tau;
+    g.Update(dt, p, out);
+    CHECK(g.CurrentStateName(0) == "Idle" && g.PlayingTransitionClip(0) && g.TransitionClipMatchesDistance(0));
+    const ClipMeta& m = g.TransitionClip(0)->Meta();
+    CHECK(Near(m.RootDelta(g.TransitionClipTime(0), m.Length).y, 0.18f, 0.01f)); // entered 0.18 m from its end
+    float last = g.TransitionClipTime(0);
+    bool fitted = true, monotonic = true;
+    int braking = 0;
+    while (v > 0.0f && braking < 120) {
+        v *= std::exp(-dt / tau);
+        if (v < 0.01f) v = 0.0f;
+        p.Speed = v;
+        p.StopDistance = v * tau;
+        g.Update(dt, p, out);
+        const float t = g.TransitionClipTime(0);
+        monotonic = monotonic && t >= last - 1e-6f;
+        if (v > 0.0f) fitted = fitted && Near(m.RootDelta(t, m.Length).y, v * tau, 0.01f);
+        last = t;
+        ++braking;
+    }
+    CHECK(fitted && monotonic && braking < 60); // the body stands within a second; the clip kept pace with it
+    CHECK(g.PlayingTransitionClip(0));          // and the clip is still settling
+    for (int i = 0; i < 120 && g.PlayingTransitionClip(0); ++i) g.Update(dt, p, out);
+    CHECK(!g.PlayingTransitionClip(0) && g.CurrentStateName(0) == "Idle");
 }
 
 const char* kSyncGraph = R"({
@@ -444,6 +507,7 @@ void RegisterLocomotionTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Locomotion: the player's speed picks from the gaits", TestPlayerGaitSpeeds);
     tests.emplace_back("Locomotion: root motion, distance and speed matching", TestRootMotion);
     tests.emplace_back("Locomotion: distance-matched stop, start offset, guarded pivot", TestDistanceMatchedStop);
+    tests.emplace_back("Locomotion: a stop fitted to the brake never moves the body", TestBrakeFittedStop);
     tests.emplace_back("Locomotion: foot-marker sync across loops starting on different feet", TestCyclicMarkerSync);
     tests.emplace_back("Locomotion: the stride's phase from the foot landings", TestStridePhase);
 }

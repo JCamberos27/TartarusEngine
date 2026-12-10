@@ -57,6 +57,7 @@ struct AnimParams {
     float GaitSpeed = 0.0f;     // Speed as a gait coordinate
     float WishGait = 0.0f;      // WishSpeed as a gait coordinate
     float FacingError = 0.0f;   // degrees the body has still to turn to face where it should (+ right)
+    float StopDistance = 0.0f;  // m the body still slides before it stands, braking with no move input (0 otherwise)
     bool Strafe = false;        // the facing is held (first person, aiming): the body moves in any direction without turning
     // The upper body aims (the aim layer) under the relaxed stance too: first person standing still stands in the relaxed
     // idle (the aimed one is a crouched combat stance) with the chest still turned to the view.

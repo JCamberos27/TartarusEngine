@@ -91,6 +91,10 @@ struct ClipMeta {
     // starts (a start), falling for one that ends slower (a stop). 0 without a curve or when the clip's first key is
     // already past `speed` that way; the end when it never gets there.
     float SpeedMatchTime(float speed) const;
+    // The first time the root has no more than `distance` (m, forward and right) still to go before the clip ends: a
+    // stop fitted to how far the body really slides. 0 without a curve or when the clip goes no farther than that;
+    // `distance` 0: where its motion ends (within a millimetre).
+    float DistanceMatchTime(float distance) const;
     // The last sync marker at or before `t` (wrapped; a loop looks back across its start): its index, -1 when none.
     int MarkerBefore(float t, float& secondsSince) const;
     // Where `t` falls in the stride, 0..1: 0 the right foot landing, 0.5 the left's, even between landings (a loop

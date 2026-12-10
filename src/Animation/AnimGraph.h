@@ -18,7 +18,10 @@
 // `matchFoot` starts the target where the foot that last planted in the old clip planted in the new one.
 // A transition clip starts at its "start" (seconds: a pivot's run-up skipped); with the transition's `matchSpeed`, no
 // earlier than where its root speed meets the current speed (ClipMeta::SpeedMatchTime: a stop entered at the speed the
-// body has, a start re-entered mid-stop).
+// body has, a start re-entered mid-stop). With `matchDistance` (stops) the clip never moves the body: its time is held
+// where its root has as far still to go as the body has left to brake (AnimParams::StopDistance, ClipMeta::
+// DistanceMatchTime), so the input alone decides where the body goes and the feet plant where it really stops; once
+// the body stands the clip plays out its settle.
 //
 // Blend-space marker sync: every sample needs the same foot sequence, up to where it starts (L R and R L both sync).
 //
@@ -112,6 +115,7 @@ struct AnimTransitionDef {
     float ExitTime = 1.0f;   // waitForEnd: 0..1 of the clip
     bool MatchFoot = false;
     bool MatchSpeed = false; // clip: start the clip where its root speed meets the current speed
+    bool MatchDistance = false; // clip: its time follows the brake's distance left; it never moves the body
     std::vector<TransitionClipDef> Clips;
     AnimParamId AngleParam = AnimParamId::Direction;
     float BlendOut = 0.2f;   // s, the dead blend from the transition clip into the target state
@@ -198,6 +202,11 @@ public:
     bool PlayingTransitionClip(int layer) const { return m_Layers[(size_t)layer].Override != nullptr; }
     const ClipSource* TransitionClip(int layer) const { return m_Layers[(size_t)layer].Override; }
     float TransitionClipTime(int layer) const { return m_Layers[(size_t)layer].OverrideTime; }
+    // A matchDistance transition clip plays (a stop fitted to the brake): its root motion is not the body's.
+    bool TransitionClipMatchesDistance(int layer) const {
+        const LayerRt& L = m_Layers[(size_t)layer];
+        return L.Override != nullptr && L.OverrideMatchDistance;
+    }
     // The clip leading the layer now (the transition clip, the state's clip, or the blend space's heaviest sample) and
     // its time (wrapped); null when nothing plays.
     const ClipSource* LeadClip(int layer) const;
@@ -259,6 +268,7 @@ private:
         float OverrideTime = 0.0f;
         float OverrideBlendOut = 0.2f;
         bool OverrideMatchFoot = false;
+        bool OverrideMatchDistance = false;
         bool LeadEnded = false; // the leading clip reached its end (a loop: a cycle's end) this frame
         float NormalizedTime = 0.0f;
         Play Plays[4];
