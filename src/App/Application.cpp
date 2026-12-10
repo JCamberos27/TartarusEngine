@@ -1210,6 +1210,10 @@ bool AppSession::Frame() {
     playIn.player = &player;
     playIn.flashlight = &flashlight;
     playIn.body = playUsesPlayer ? &playerBody : nullptr;
+    // The game starts unarmed (guns are picked up); the harnesses and a TARTARUS_WEAPON run hold every gun from the start.
+    static const bool startArmed = (opt.smokeTestMode || opt.editorTestsMode || !Env::Str(Env::Var::Weapon, "").empty()) &&
+                                   !Env::Flag(Env::Var::StartUnarmed);
+    playFrame.StartArmed = startArmed;
     if (simThisFrame) playFrame.Simulate(playIn);
     if (!play.Playing) playFrame.EndPlay(world); // the weapon's runtime rig leaves with Play
 

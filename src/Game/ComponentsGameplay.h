@@ -49,8 +49,15 @@ struct OpenableComponent {
     glm::vec3 PoseMin{0.0f}, PoseMax{0.0f}; // the box it turns about: its box collider, else the model's bounds
 };
 
+// A gun lying in the world: Interact (E) while playing picks it up (Game/WeaponPickup.h). The player starts with none;
+// this one goes to its slot and is drawn. The entity's model is what is seen (the gun's own model, as it lies).
+struct WeaponPickupComponent {
+    std::string Weapon; // the weapon file, project-relative ("weapons/aks74u.weapon.json")
+};
+
 // An ammo box the player opens and takes with Interact (E) while playing (Game/AmmoBox.h). Its model carries the
-// opening as a clip ("Open"); the first Interact plays it, the next takes the box and fills every gun of its caliber.
+// opening as a clip ("Open"): the first Interact plays it, the next takes the box. A shut box (no clip: the game's) is
+// taken with the first. Taken, it fills every gun of its caliber.
 struct AmmoBoxComponent {
     std::string Caliber;   // the cartridge, as the weapons' "caliber" names it ("5.45x39", "9x18")
     float OpenTime = 1.0f; // seconds the opening takes

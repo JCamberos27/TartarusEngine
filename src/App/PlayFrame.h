@@ -58,6 +58,8 @@ public:
             w.ThirdPersonMuzzle = nullptr;
         }
         for (bool& failed : m_BodyArmFailed) failed = false;
+        for (int slot = 0; slot < kSlots; ++slot) m_Owned[slot] = StartArmed; // the next Play starts as the game does
+        m_DrawOnSpawn = -1;
         m_Shake = m_LocoView = m_ActionView = CameraEffectApplied{};
         m_ViewMotion.Reset();
         m_Impacts.Clear(world); // the holes and what is still flying
@@ -80,6 +82,17 @@ public:
     ShellCasings& Casings() { return m_Casings; }
     // Tests and shots: ask for a slot as keys 1 / 2 do (consumed by the next step).
     int ScriptSelect = -1;
+    // The player starts unarmed and picks guns up (Weapon Pickup, E). The harnesses (smoke, perf, editor tests) and a
+    // TARTARUS_WEAPON run start with all of them, as they always have: set by the app before the first Play.
+    bool StartArmed = false;
+    // Whether slot `slot`'s gun is carried (picked up, or StartArmed).
+    bool Owned(int slot) const { return slot >= 0 && slot < kSlots && m_Owned[slot]; }
+    // A gun in hand (carried, in the active slot).
+    bool Armed() const { return Owned(m_Loadout.Active()); }
+    // Picks up `file`'s gun (its slot; false when no slot carries that file, or it is carried already): it is drawn.
+    bool Give(const std::string& file);
+    // The slot that carries `file` (-1 none).
+    static int SlotOf(const std::string& file);
     // The first-person view's own motion (Game/ViewMotion.h): the locomotion's lean, stride roll and landing, and the
     // view following the gun through an action. Off: the camera only bobs with the head and kicks with the shots.
     // TARTARUS_VIEW_MOTION=0 starts it off (A/B captures, --perf-bench).
@@ -106,4 +119,6 @@ private:
     glm::mat4 m_BodyGunWorld{1.0f}; // FirstPersonWeapon::Frame::BodyGunWorld's storage this frame
     ViewMotion m_ViewMotion;
     bool m_BodyArmFailed[kSlots] = {}; // that slot's gun could not be put on the body this Play (logged once)
+    bool m_Owned[kSlots] = {};         // carried this Play (StartArmed: all of them)
+    int m_DrawOnSpawn = -1;            // a gun picked up with none in hand: drawn once it is spawned
 };

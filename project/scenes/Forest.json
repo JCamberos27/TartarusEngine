@@ -1149231,6 +1149231,114 @@
         1.0,
         1.0
       ]
+    },
+    {
+      "Weapon Pickup": {
+        "Weapon": "weapons/aks74u.weapon.json"
+      },
+      "id": 36205,
+      "name": "Pickup Volkov-74U",
+      "order": 268799,
+      "parentId": 21080,
+      "path": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_ADS.fbx",
+      "pathGuid": "6f35fb7e3ac4ee7b",
+      "position": [
+        0.38,
+        0.969,
+        -0.1
+      ],
+      "rotation": [
+        0.50865,
+        0.50865,
+        0.491198,
+        0.491198
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Weapon Pickup": {
+        "Weapon": "weapons/makarov.weapon.json"
+      },
+      "id": 36206,
+      "name": "Pickup Makarov",
+      "order": 268800,
+      "parentId": 21080,
+      "path": "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Idle.fbx",
+      "pathGuid": "f5f11e4c43fb7254",
+      "position": [
+        -0.42,
+        0.938,
+        -0.12
+      ],
+      "rotation": [
+        0.635543,
+        0.635543,
+        0.309975,
+        0.309975
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Weapon Pickup": {
+        "Weapon": "weapons/revolver38.weapon.json"
+      },
+      "id": 36207,
+      "name": "Pickup .38",
+      "order": 268801,
+      "parentId": 21080,
+      "path": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",
+      "pathGuid": "3377680b2965aead",
+      "position": [
+        0.86,
+        0.947,
+        0.08
+      ],
+      "rotation": [
+        0.37471,
+        0.37471,
+        0.599661,
+        0.599661
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Weapon Pickup": {
+        "Weapon": "weapons/remington870.weapon.json"
+      },
+      "id": 36208,
+      "name": "Pickup 870",
+      "order": 268802,
+      "parentId": 21080,
+      "path": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Idle.fbx",
+      "pathGuid": "febb981e24b352df",
+      "position": [
+        0.72,
+        0.4129,
+        0.8726
+      ],
+      "rotation": [
+        -0.553388,
+        0.553388,
+        0.440184,
+        0.440184
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ],
   "msaaSamples": 2,

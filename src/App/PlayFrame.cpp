@@ -9,6 +9,7 @@
 
 #include "Camera.h"
 #include "AmmoBox.h"
+#include "WeaponPickup.h"
 #include "Components.h"
 #include "EditorSettings.h"
 #include "Env.h"
@@ -59,17 +60,25 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     {
         const bool interact = playUsesPlayer && ((gameHasInput && InputMap::GetButtonDown("Interact")) || player.ScriptInteract);
         player.ScriptInteract = false;
-        float doorAt = 1e30f, switchAt = 1e30f, boxAt = 1e30f;
+        float doorAt = 1e30f, switchAt = 1e30f, boxAt = 1e30f, gunAt = 1e30f;
+        entt::entity gunHit = entt::null;
         // From the eye (the rig's pivot), along the view: the same reach in first and third person.
         const glm::vec3 eye = player.Pivot, look = player.Cam.Front();
         if (interact) {
             if (Openable::Pick(world, eye, look, &doorAt) == entt::null) doorAt = 1e30f;
             if (LightSwitch::Pick(world, eye, look, &switchAt) == entt::null) switchAt = 1e30f;
             if (AmmoBox::Pick(world, eye, look, &boxAt) == entt::null) boxAt = 1e30f;
+            if ((gunHit = WeaponPickup::Pick(world, eye, look, &gunAt)) == entt::null) gunAt = 1e30f;
         }
-        const bool toBox = interact && boxAt < doorAt && boxAt < switchAt;
-        Openable::Update(world, eye, look, interact && !toBox && doorAt <= switchAt, gameDt);
-        LightSwitch::Update(world, eye, look, interact && !toBox && switchAt < doorAt);
+        // A gun lying there: picked up (its slot, drawn) when it is the nearest thing under the crosshair.
+        const bool toGun = interact && gunAt < doorAt && gunAt < switchAt && gunAt < boxAt;
+        if (toGun) {
+            const std::string file = WeaponPickup::Take(world, gunHit);
+            if (!Give(file)) Log::Warn("[WeaponPickup] no slot carries " + file);
+        }
+        const bool toBox = interact && !toGun && boxAt < doorAt && boxAt < switchAt;
+        Openable::Update(world, eye, look, interact && !toBox && !toGun && doorAt <= switchAt, gameDt);
+        LightSwitch::Update(world, eye, look, interact && !toBox && !toGun && switchAt < doorAt);
         // An ammo box taken fills every gun of its caliber.
         const std::string caliber = AmmoBox::Update(world, eye, look, toBox, gameDt);
         if (!caliber.empty())
@@ -110,7 +119,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             const float clockPerGame = gameDt > 0.0f ? in.dt / gameDt : 1.0f;
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
-                if (!w.Loaded()) continue;
+                if (!w.Loaded() || !m_Owned[slot]) continue;
                 m_WeaponAudio.SetShotSound(w.Controller(), w.ShotSound());
                 if (weapon && slot == m_Loadout.Active()) m_WeaponAudio.Step(w.Controller(), gameDt, ga->Now(), player.Pivot, clockPerGame);
                 else m_WeaponAudio.StepIdle(w.Controller(), ga->Now(), player.Pivot);
@@ -275,8 +284,28 @@ int PlayFrame::StartingSlot() {
     return 0;
 }
 
+int PlayFrame::SlotOf(const std::string& file) {
+    for (int slot = 0; slot < kSlots; ++slot)
+        if (file == kLoadout[slot]) return slot;
+    return -1;
+}
+
+bool PlayFrame::Give(const std::string& file) {
+    const int slot = SlotOf(file);
+    if (slot < 0 || m_Owned[slot]) return false;
+    const bool wasArmed = Armed();
+    m_Owned[slot] = true;
+    if (!wasArmed) { // nothing in hand: this one is, drawn once it is spawned
+        m_Loadout.Reset(kSlots, slot);
+        m_DrawOnSpawn = slot;
+    } else {
+        Select(slot); // put the one in hand away, then draw this
+    }
+    return true;
+}
+
 void PlayFrame::Select(int slot) {
-    if (slot < 0 || slot >= kSlots || !m_Weapons[slot].Loaded()) return;
+    if (slot < 0 || slot >= kSlots || !m_Owned[slot] || !m_Weapons[slot].Loaded()) return;
     // The gun in hand's key with it put away (H) draws it.
     if (slot == m_Loadout.Active() && !m_Loadout.Switching() && m_Weapons[slot].Controller().Holstered()) {
         m_Weapons[slot].Controller().TryStart("draw");
@@ -303,14 +332,23 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
                     break;
                 }
         m_Loadout.Reset(kSlots, active);
+        for (int slot = 0; slot < kSlots; ++slot) m_Owned[slot] = StartArmed;
     }
     if (!in.assets) return false;
-    // Every loaded gun spawned; those not in hand put away (hidden: only the gun in hand presents).
+    // Every carried gun spawned; those not in hand put away (hidden: only the gun in hand presents). A gun not carried
+    // is not spawned: not in the hands, not on the body.
     for (int slot = 0; slot < kSlots; ++slot) {
         FirstPersonWeapon& w = m_Weapons[slot];
-        if (!w.Loaded() || !w.Spawn(*in.world, *in.assets)) continue;
+        if (!m_Owned[slot] || !w.Loaded() || !w.Spawn(*in.world, *in.assets)) continue;
         if (slot != m_Loadout.Active() && !w.Controller().Holstered()) w.Controller().SetHolstered();
+        if (slot == m_DrawOnSpawn) { // picked up with nothing in hand: out of the holster into the hands
+            m_DrawOnSpawn = -1;
+            if (!w.Controller().Holstered()) w.Controller().SetHolstered();
+            w.Controller().TryStart("draw");
+            Log::Info("[Weapon] picked up and drawing " + w.Definition().DisplayName);
+        }
     }
+    if (!Armed()) return false; // unarmed: nothing in hand until a gun is picked up
     // A switch: keys 1 / 2 / 3 / 4 and the wheel (down: the next gun).
     if (in.gameHasInput) {
         if (InputMap::GetButtonDown("Weapon 1")) Select(0);
@@ -318,8 +356,16 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         if (InputMap::GetButtonDown("Weapon 3")) Select(2);
         if (InputMap::GetButtonDown("Weapon 4")) Select(3);
         if (const double wheel = Input::GetScrollDeltaY(); wheel != 0.0) {
-            m_Loadout.Cycle(wheel < 0.0 ? 1 : -1);
-            if (m_Loadout.Switching() && !m_Weapons[m_Loadout.Pending()].Loaded()) m_Loadout.Select(m_Loadout.Active());
+            // The next (down) or previous carried gun from where a switch is going, wrapping.
+            const int dir = wheel < 0.0 ? 1 : -1;
+            const int from = m_Loadout.Switching() ? m_Loadout.Pending() : m_Loadout.Active();
+            for (int k = 1; k < kSlots; ++k) {
+                const int slot = ((from + dir * k) % kSlots + kSlots) % kSlots;
+                if (m_Owned[slot] && m_Weapons[slot].Loaded()) {
+                    Select(slot);
+                    break;
+                }
+            }
         }
     }
     if (ScriptSelect >= 0) {

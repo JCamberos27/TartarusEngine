@@ -104,8 +104,8 @@ void RegisterGameplayComponents() {
     {
         ReflectComponent m;
         m.Name = "Ammo Box"; m.Icon = ICON_FA_BOX_OPEN; m.Category = "Gameplay";
-        m.Tooltip = "A box of cartridges the player opens with Interact (E) while playing, then takes with a second "
-                    "Interact: every gun that fires its caliber is filled. The model's \"Open\" clip is the opening.";
+        m.Tooltip = "A box of cartridges the player takes with Interact (E) while playing: every gun that fires its "
+                    "caliber is filled. A model with an \"Open\" clip opens with the first Interact and is taken with the next.";
         m.Fields = {
             { "Caliber", T::String, TARTARUS_REFLECT_FIELD(AmmoBoxComponent, Caliber), 0.0f,
               "The cartridge, as a weapon's caliber names it (5.45x39, 9x18, .38 Special, 12 Gauge)." },
@@ -113,6 +113,18 @@ void RegisterGameplayComponents() {
               "Seconds the opening takes.", 0.1f, 10.0f },
         };
         Register<AmmoBoxComponent>(std::move(m));
+    }
+
+    {
+        ReflectComponent m;
+        m.Name = "Weapon Pickup"; m.Icon = ICON_FA_GUN; m.Category = "Gameplay";
+        m.Tooltip = "A gun the player picks up with Interact (E) while playing: it goes to its slot and is drawn. The "
+                    "player starts unarmed. The entity's model is what is seen.";
+        m.Fields = {
+            { "Weapon", T::String, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Weapon), 0.0f,
+              "The weapon file, project-relative (weapons/aks74u.weapon.json)." },
+        };
+        Register<WeaponPickupComponent>(std::move(m));
     }
 
     // The player in Play: a capsule that walks and looks (Player.h). No body.
