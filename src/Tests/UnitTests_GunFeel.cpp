@@ -1041,60 +1041,98 @@ void TestHandsLockToGun() {
     CHECK(glm::length(mid[1].T - glm::mix(a[1].T, b[1].T, 0.5f)) < 1e-6f); // the gun itself not moved
 }
 
-// A tracer: the head flies at its speed, the streak trails its length behind (shorter out of the muzzle), the tail runs
-// into the end and it is gone; one is already part way out on the frame it is fired; it parses and round-trips.
+// A tracer flies as its round: the drag a 5.45 round has (k ~1.3e-3 /m), slowing it as a drag-only flight does and
+// dropping it under gravity; one that struck something ends there and is gone a trail later; one that struck nothing
+// flies until the world stops it (the ray) or it burns out; the streak is never thinner than its angle floor; the data
+// parses and round-trips, and the shipped guns carry their rounds' numbers.
 void TestTracers() {
-    Tracers::Span s = Tracers::SpanAt(0.0f, 300.0f, 3.0f, 30.0f);
-    CHECK(s.Head == 0.0f && s.Tail == 0.0f && !s.Done);
-    s = Tracers::SpanAt(0.005f, 300.0f, 3.0f, 30.0f); // 1.5 m out: the streak shorter than its length
-    CHECK(Near(s.Head, 1.5f) && s.Tail == 0.0f);
-    s = Tracers::SpanAt(0.05f, 300.0f, 3.0f, 30.0f);  // 15 m out: full length
-    CHECK(Near(s.Head, 15.0f) && Near(s.Tail, 12.0f) && !s.Done);
-    s = Tracers::SpanAt(0.105f, 300.0f, 3.0f, 30.0f); // the head at the end, the tail running in
-    CHECK(Near(s.Head, 30.0f) && Near(s.Tail, 28.5f) && !s.Done);
-    CHECK(Tracers::SpanAt(0.111f, 300.0f, 3.0f, 30.0f).Done);
-    Tracers t;
-    WeaponTracer look;
-    look.Speed = 300.0f;
-    look.Length = 3.0f;
-    t.Fire(look, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -30.0f));
-    t.Fire(look, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -0.01f)); // a muzzle against a wall: nothing to draw
-    CHECK(t.Live() == 1);
+    WeaponBallistics b;
+    b.Velocity = 735.0f;
+    b.MassGrams = 3.4f;
+    b.DiameterMm = 5.6f;
+    b.DragCoefficient = 0.29f;
+    const float k = b.DragPerMetre();
+    CHECK(k > 1.2e-3f && k < 1.4e-3f);
+    // Fired level along +X: x(t) = ln(1 + k v0 t) / k (drag alone), the drop a little under g t^2 / 2 (drag damps it).
+    glm::vec3 pos(0.0f), vel(b.Velocity, 0.0f, 0.0f);
+    Tracers::Step(pos, vel, k, 0.3f);
+    const float x = std::log(1.0f + k * b.Velocity * 0.3f) / k;
+    CHECK(std::abs(pos.x - x) < 0.01f * x);
+    const float drop = 0.5f * Tracers::kGravity * 0.09f;
+    CHECK(-pos.y > 0.75f * drop && -pos.y < drop);
+    CHECK(vel.x < b.Velocity * 0.8f && vel.x > b.Velocity * 0.7f); // ~25% of its speed gone in 200 m
+
     FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    WeaponTracer look;
+    look.Trail = 0.02f;
+    Tracers t;
+    // Struck something 30 m off: half a frame out at once, there in ~43 ms, gone a trail later.
+    const glm::vec3 end(0.0f, 0.0f, -30.0f);
+    t.Fire(look, b, glm::vec3(0.0f), end, &end, false, 0.5f / 60.0f);
+    t.Fire(look, b, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -0.01f), nullptr); // a muzzle against a wall: none
+    CHECK(t.Live() == 1);
     r.BeginFrame();
     t.Submit(r);
-    CHECK(r.Queued() == 2 && Near(glm::length(r.Queue()[0].Axis) * r.Queue()[0].Size, 1.5f, 1e-3f)); // half out at once
-    CHECK(r.Queue()[1].Axis == glm::vec3(0.0f) && Near(r.Queue()[1].Pos.z, -1.5f)); // and its head's glow
-    r.BeginFrame();
-    const glm::vec3 eye(0.0f, 0.0f, 100.0f); // ~100 m off: as wide as its angle floor, still as long
-    t.Submit(r, &eye);
-    CHECK(r.Queued() == 2 && Near(r.Queue()[0].Size, 100.75f * look.MinAngle, 1e-3f) &&
-          Near(glm::length(r.Queue()[0].Axis) * r.Queue()[0].Size, 1.5f, 1e-3f));
-    r.BeginFrame();
-    for (int i = 0; i < 6; ++i) t.Update(1.0f / 60.0f);
+    CHECK(r.Queued() == 2 && r.Queue()[1].Axis == glm::vec3(0.0f)); // the streak out of the muzzle, and the head's glow
+    CHECK(Near(glm::length(r.Queue()[0].Axis) * r.Queue()[0].Size, 735.0f * 0.5f / 60.0f, 0.2f));
+    for (int i = 0; i < 2; ++i) t.Update(1.0f / 60.0f);
     CHECK(t.Live() == 1);
-    for (int i = 0; i < 6; ++i) t.Update(1.0f / 60.0f);
+    for (int i = 0; i < 2; ++i) t.Update(1.0f / 60.0f);
     CHECK(t.Live() == 0);
+    // Into the sky at 30 degrees, nothing struck: still flying (and higher) at 2 s, out at its burn time.
+    const glm::vec3 up(0.0f, std::sin(glm::radians(30.0f)), -std::cos(glm::radians(30.0f)));
+    t.Fire(look, b, glm::vec3(0.0f), up * 100.0f, nullptr);
+    for (int i = 0; i < 120; ++i) t.Update(1.0f / 60.0f);
+    CHECK(t.Live() == 1);
+    r.BeginFrame();
+    const glm::vec3 eye(0.0f);
+    t.Submit(r, &eye);
+    CHECK(r.Queued() >= 2);
+    const FxSpriteRenderer::Sprite& head = r.Queue().back();
+    CHECK(head.Pos.y > 50.0f && glm::length(head.Pos) > 400.0f);
+    CHECK(Near(r.Queue()[0].Size, glm::length(r.Queue()[0].Pos) * look.MinAngle, 0.01f)); // as wide as its floor, far off
+    for (int i = 0; i < 61; ++i) t.Update(1.0f / 60.0f);
+    CHECK(t.Live() == 0);
+    // ... and the world stops one: a wall 50 m down the line.
+    t.Fire(look, b, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -100.0f), nullptr);
+    bool stopped = false;
+    const Tracers::Raycast wall = [&](const glm::vec3& a, const glm::vec3& c, glm::vec3& hit) {
+        if (!(a.z > -50.0f && c.z <= -50.0f)) return false;
+        hit = glm::mix(a, c, (a.z + 50.0f) / (a.z - c.z));
+        stopped = true;
+        return true;
+    };
+    for (int i = 0; i < 10; ++i) t.Update(1.0f / 60.0f, wall);
+    CHECK(stopped && t.Live() == 0);
+    // Off: nothing. Past kMax: the oldest go.
     look.Enabled = false;
-    t.Fire(look, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -30.0f));
+    t.Fire(look, b, glm::vec3(0.0f), end, &end);
     CHECK(t.Live() == 0);
-    for (int i = 0; i < Tracers::kMax + 10; ++i) t.Fire(WeaponTracer{}, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -30.0f));
+    for (int i = 0; i < Tracers::kMax + 10; ++i) t.Fire(WeaponTracer{}, b, glm::vec3(0.0f), end, &end);
     CHECK(t.Live() == Tracers::kMax);
-    // Parsed from fire.tracer and written back.
+    r.BeginFrame();
+
+    // The guns' rounds, parsed and written back.
     if (GunsAbsent()) return;
-    FirstPersonWeapon shotgun;
+    FirstPersonWeapon ak, mak, r38, shotgun;
     std::string why;
-    CHECK(shotgun.Load("weapons/remington870.weapon.json", why));
+    CHECK(ak.Load("weapons/aks74u.weapon.json", why) && mak.Load("weapons/makarov.weapon.json", why) &&
+          r38.Load("weapons/revolver38.weapon.json", why) && shotgun.Load("weapons/remington870.weapon.json", why));
+    CHECK(Near(ak.Definition().Fire.Ballistics.Velocity, 735.0f) && Near(mak.Definition().Fire.Ballistics.Velocity, 315.0f) &&
+          Near(r38.Definition().Fire.Ballistics.Velocity, 240.0f) && Near(shotgun.Definition().Fire.Ballistics.Velocity, 400.0f));
+    CHECK(shotgun.Definition().Fire.Ballistics.DragPerMetre() > ak.Definition().Fire.Ballistics.DragPerMetre()); // a ball
     WeaponDefinition d = shotgun.Definition();
-    d.Fire.Tracer.Speed = 250.0f;
+    d.Fire.Tracer.BurnTime = 2.0f;
     d.Fire.Tracer.Color = glm::vec3(1.0f, 0.5f, 0.2f);
+    d.Fire.Ballistics.DragCoefficient = 0.5f;
     WeaponDefinition back;
     CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
-    CHECK(back.Fire.Tracer.Speed == 250.0f && back.Fire.Tracer.Color == glm::vec3(1.0f, 0.5f, 0.2f) && back.Fire.Tracer.Enabled);
+    CHECK(back.Fire.Tracer.BurnTime == 2.0f && back.Fire.Tracer.Color == glm::vec3(1.0f, 0.5f, 0.2f) && back.Fire.Tracer.Enabled);
+    CHECK(back.Fire.Ballistics.DragCoefficient == 0.5f && Near(back.Fire.Ballistics.Velocity, 400.0f));
 }
 
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
-    tests.emplace_back("Gun feel: tracers (flight, the streak's length, gone at the end, parsed and written back)", TestTracers);
+    tests.emplace_back("Gun feel: tracers fly as their rounds (drag, drop, struck, the sky, burn-out, the guns' ammunition)", TestTracers);
     tests.emplace_back("Gun feel: the hands lock to the gun (a blended pose drifts off it; the lock puts each hand back)", TestHandsLockToGun);
     tests.emplace_back("Gun feel: whose kick a round is (solver-only rifle and shotgun, the pistols' hip clip), the 870's pump 0.12 s after the shot", TestWhoseKick);
     tests.emplace_back("Gun feel: the Makarov (magazine and chamber, the shot on the press, the slide's last shot, the empty reload)", TestMakarov);

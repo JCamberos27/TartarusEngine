@@ -281,6 +281,7 @@ public:
         m_Tracers.Submit(renderer, eye);
     }
     const Tracers& RoundTracers() const { return m_Tracers; }
+    float TracerMs = 0.0f; // the last Present's tracer flight and firing (its rays included), CPU ms
     const RecoilAnimation& Recoil() const { return m_Recoil; }
     float AimWeight() const { return m_Aim; }
     // The pre-overhaul framing (firstPerson.hipFraming, viewModelFov): the hip hold pinned to the camera by the arms'
