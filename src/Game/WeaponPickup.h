@@ -1,0 +1,20 @@
+#pragma once
+
+#include <glm/glm.hpp>
+#include <string>
+#include <entt/entt.hpp>
+
+class World;
+
+// Guns lying in the world (WeaponPickupComponent): Interact (E) while playing picks one up. The player starts unarmed
+// (PlayFrame); a gun picked up goes to its slot and is drawn. Play -> Stop reloads the authored scene, so every gun is
+// back where it lay.
+namespace WeaponPickup {
+
+// The nearest gun under the crosshair within Openable::kReach and not behind a wall (its distance in `outDist`), or null.
+entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, float* outDist = nullptr);
+
+// Takes gun `e` (it leaves the scene) and returns its weapon file; empty when `e` is no pickup.
+std::string Take(World& world, entt::entity e);
+
+} // namespace WeaponPickup

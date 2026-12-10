@@ -1,5 +1,6 @@
 #include "UnitTestSupport.h"
 #include "../Game/AmmoBox.h"
+#include "../Game/WeaponPickup.h"
 #include "../Game/World.h"
 #include "../Game/Components.h"
 #include "../Game/SceneSerializer.h"
@@ -98,6 +99,43 @@ void AmmoBoxShutIsTakenAtOnce() {
     }
 }
 
+// A gun lying in the world: the scene's Weapon Pickup block loads and saves; Interact's pick finds it under the
+// crosshair, and taking it hands back its weapon file and takes it out of the scene.
+void WeaponPickupPickAndTake() {
+    using Json = nlohmann::json;
+    {
+        World world;
+        AssetLibrary assets;
+        const Json gun = {{"id", 0}, {"name", "Gun"}, {"Weapon Pickup", {{"Weapon", "weapons/makarov.weapon.json"}}}};
+        CHECK(SceneSerializer::LoadFromString(world, assets, Json{{"formatVersion", 4}, {"empties", Json::array({gun})}}.dump()));
+        auto v = world.Registry.view<WeaponPickupComponent>();
+        CHECK(v.size() == 1 && v.get<WeaponPickupComponent>(v.front()).Weapon == "weapons/makarov.weapon.json");
+        CHECK(SceneSerializer::SaveToString(world).find("\"Weapon Pickup\"") != std::string::npos);
+    }
+    const char* rel = "assets/Weapons/MakarovPM/Weapon/MakarovPM_A_W_Idle.fbx";
+    const std::string path = ProjectPaths::Resolve(rel);
+    if (!std::filesystem::exists(std::filesystem::u8path(path))) {
+        UnitTestSupport::Skip(std::string("no ") + rel + " (the Drive's payload is not fetched)");
+        return;
+    }
+    const auto model = Model::ImportDeferred(path, ModelImportSettings{});
+    CHECK(model != nullptr);
+    if (!model) return;
+    World w;
+    const entt::entity e = w.CreateModelEntity(model->CreateInstance(), glm::vec3(0.0f, 0.0f, -0.8f), glm::vec3(0.0f),
+                                               glm::vec3(1.0f), "Makarov");
+    w.Registry.emplace<WeaponPickupComponent>(e).Weapon = "weapons/makarov.weapon.json";
+    w.RebuildWorldTransformCache();
+    const glm::vec3 eye(0.0f), look(0.0f, 0.0f, -1.0f);
+    float d = -1.0f;
+    CHECK(WeaponPickup::Pick(w, eye, look, &d) == e && d > 0.5f && d < 0.8f);
+    CHECK(WeaponPickup::Pick(w, eye, glm::vec3(1.0f, 0.0f, 0.0f)) == entt::null); // looking away
+    CHECK(WeaponPickup::Pick(w, glm::vec3(0.0f, 0.0f, 3.0f), look) == entt::null); // out of reach
+    CHECK(WeaponPickup::Take(w, e) == "weapons/makarov.weapon.json");
+    CHECK(w.Registry.all_of<DeactivatedTag>(e) && WeaponPickup::Pick(w, eye, look) == entt::null);
+    CHECK(WeaponPickup::Take(w, entt::null).empty());
+}
+
 // A box fills the guns of its caliber only: the magazine full, the chamber as it was.
 void AmmoBoxFillsItsCaliber() {
     for (const char* f : {"weapons/aks74u.weapon.json", "weapons/makarov.weapon.json"})
@@ -124,6 +162,7 @@ void AmmoBoxFillsItsCaliber() {
 void RegisterAmmoBoxTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"AmmoBox: the scene block loads and saves", AmmoBoxSceneBlock});
     tests.push_back({"AmmoBox: Interact opens the Volkov box (its Open clip), then takes it", AmmoBoxModelOpens});
+    tests.push_back({"AmmoBox: a Weapon Pickup loads and saves, is picked under the crosshair and taken", WeaponPickupPickAndTake});
     tests.push_back({"AmmoBox: the game's shut boxes are a carton's triangles and one Interact takes them", AmmoBoxShutIsTakenAtOnce});
     tests.push_back({"AmmoBox: a box fills the guns of its caliber only", AmmoBoxFillsItsCaliber});
 }

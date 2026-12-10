@@ -56,6 +56,7 @@
     X(EditorTestShard, "TARTARUS_EDITOR_TEST_SHARD", Str, "--editor-tests: run shard i/n")                            \
     X(EditorTestDump, "TARTARUS_EDITOR_TEST_DUMP", Str, "--editor-tests: on failure, dump this window's widgets")     \
     /* Player tuning */                                                                                                                            \
+    X(StartUnarmed, "TARTARUS_START_UNARMED", Flag, "Play starts unarmed even under a harness (guns picked up from Weapon Pickups), as the game does") \
     X(NoPlayerBody, "TARTARUS_NO_PLAYER_BODY", Flag, "Play without the player's animated body (the bodiless walker)") \
     X(Weapon, "TARTARUS_WEAPON", Str, "Play with this weapon file (project-relative, e.g. weapons/remington870.weapon.json; unset: the starting weapon)")     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     /* Traces and probes */                                                                                             \

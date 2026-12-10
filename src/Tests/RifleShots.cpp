@@ -485,6 +485,62 @@ void LocomotionShots::BuildRifle() {
 
     // The kitchen's ammo boxes (the Forest's house): in front of one, first person; Interact opens it, the next takes it
     // and the gun of its caliber is filled.
+    // The guns in the kitchen (Weapon Pickup): the island from the front and from the 870's side, then each gun picked
+    // up with Interact from where it lies (run with TARTARUS_START_UNARMED: the player starts with none, as the game does).
+    seg("kitchen guns", 420, [=](Player& p, PlayerBody*, int f) {
+        static std::vector<entt::entity> s_Guns;
+        static entt::entity s_Island = entt::null;
+        if (!m_World) return;
+        auto at = [&](const glm::vec3& local) { return glm::vec3(m_World->GetCachedWorldTransform(s_Island) * glm::vec4(local, 1.0f)); };
+        // Stand at `standLocal` (island frame, on the floor) looking at `lookWorld`, first person.
+        auto stand = [&](const glm::vec3& standLocal, const glm::vec3& lookWorld) {
+            glm::vec3 feet = at(standLocal);
+            feet.y += 0.05f;
+            PhysicsWorld::SetCharacterFootPosition(&feet.x);
+            p.Feet = feet;
+            p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+            p.Velocity = glm::vec3(0.0f);
+            const glm::vec3 to = lookWorld - p.Pivot;
+            p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(to.z, to.x));
+            p.Cam.Pitch = glm::degrees(std::atan2(to.y, glm::length(glm::vec2(to.x, to.z))));
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+        };
+        if (f == 0) {
+            s_Guns.clear();
+            s_Island = entt::null;
+            for (const char* w : {"weapons/aks74u.weapon.json", "weapons/makarov.weapon.json", "weapons/revolver38.weapon.json",
+                                  "weapons/remington870.weapon.json"})
+                for (auto e : m_World->Registry.view<WeaponPickupComponent>())
+                    if (m_World->Registry.get<WeaponPickupComponent>(e).Weapon == w) {
+                        s_Guns.push_back(e);
+                        if (const auto* h = m_World->Registry.try_get<HierarchyComponent>(e)) s_Island = h->Parent;
+                    }
+            Log::Info("[LocoShots] kitchen guns: " + std::to_string(s_Guns.size()) + " pickups");
+            if (s_Guns.size() != 4 || s_Island == entt::null) return;
+            stand({0.1f, 0.0f, 1.9f}, at({0.2f, 0.924f, 0.2f}));
+            Log::Info(std::string("[LocoShots] kitchen guns: armed at the start: ") + (m_Weapon && m_Weapon->Spawned() ? "yes" : "no"));
+        }
+        if (s_Guns.size() != 4 || s_Island == entt::null) return;
+        if (f == 40) stand({1.75f, 0.0f, 1.45f}, at({0.72f, 0.5f, 0.85f})); // the 870 against the island
+        // Pick each up: stand in front of it, look at it, Interact.
+        for (int k = 0; k < 4; ++k) {
+            const int t = 80 + k * 70;
+            const entt::entity g = s_Guns[k];
+            const glm::vec3 gw(m_World->GetCachedWorldTransform(g)[3]);
+            const glm::vec3 gl(glm::inverse(m_World->GetCachedWorldTransform(s_Island)) * glm::vec4(gw, 1.0f));
+            if (f == t) stand({gl.x, 0.0f, std::max(gl.z, 0.676f) + 0.55f}, gw);
+            if (f == t + 5) p.ScriptInteract = true;
+            if (f == t + 60)
+                Log::Info("[LocoShots] kitchen guns: after picking up #" + std::to_string(k + 1) + ": in hand " +
+                          (m_Weapon && m_Weapon->Spawned() ? m_Weapon->Definition().DisplayName : std::string("nothing")) +
+                          (m_World->Registry.all_of<DeactivatedTag>(g) ? ", gone from the island" : ", STILL ON THE ISLAND"));
+        }
+        if (f == 375) stand({0.1f, 0.0f, 1.9f}, at({0.2f, 0.924f, 0.2f}));
+        Move(p, none, false, false, false, false);
+    }, {{30, "guns_island"}, {75, "guns_870"}, {140, "guns_got_1"}, {210, "guns_got_2"}, {280, "guns_got_3"}, {350, "guns_got_4"},
+        {415, "guns_island_after"}});
+
     seg("kitchen ammo boxes", 200, [=](Player& p, PlayerBody*, int f) {
         static entt::entity s_Box = entt::null;
         if (f == 0) {
