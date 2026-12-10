@@ -453,9 +453,13 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     else if (player.Grounded) m_Jumping = false;
     // The gun: holstered, the unarmed set; drawn, relaxed or aim (Aim held, just fired, or first person unless
     // sprinting: the first-person view looks down the gun). The player moves at the set's speeds from the next frame.
+    // First person ends as V is pressed, not at the crossover: the body relaxes while the camera is still in the head
+    // (~0.23 s), so it comes into view in its relaxed stance (it used to blend out of the aim in view, the head and neck
+    // swinging back from the cheek weld).
     const bool armed = HandGun().Spawned() && weapon && weapon->Controller;
     const bool drawn = armed && !weapon->Controller->Holstered();
-    m_AimStance = drawn && (player.Aiming || HandGun().ReadyHold() || (player.ShowFirstPersonRig() && !player.Sprinting));
+    const bool firstPerson = player.ShowFirstPersonRig() && !player.View.WantsThirdPerson();
+    m_AimStance = drawn && (player.Aiming || HandGun().ReadyHold() || (firstPerson && !player.Sprinting));
     const Anim::LocomotionGaits& gaits = !drawn ? m_Gaits : m_AimStance ? m_AimGaits : m_RifleGaits;
     player.Gaits = &gaits;
     player.HoldAim = drawn && HandGun().ReadyHold();
@@ -470,7 +474,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // set (it strafes under the view) and its speeds. A shot or the sights keep it too: the camera is the body's eyes,
     // and the combat crouch sits them 13 cm back, 9 cm lower and 4.5 cm right, so each shot pushed the view back and
     // the ready hold's end (1 s later) put it back. Third person: the aimed idle while aiming or just fired, as before.
-    const bool fpOnly = m_AimStance && (player.ShowFirstPersonRig() || (!player.Aiming && !HandGun().ReadyHold()));
+    const bool fpOnly = m_AimStance && (firstPerson || (!player.Aiming && !HandGun().ReadyHold()));
     // Letting go on the ground counts as standing: the stop is then the relaxed set's and ends in the idle it stands in
     // (the aimed stop ended in the combat crouch, and the swap to the relaxed idle after it put the eyes ~15 cm forward
     // with no input).

@@ -343,7 +343,8 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, none);
         p.ScriptToggleView = f == 20 || f == 150; // into first person, and back out
-    }, {{24, "rifle_dolly_in_mid"}, {120, "rifle_fp_idle"}, {156, "rifle_dolly_out_mid"}, {250, "rifle_tp_again"}});
+    }, {{24, "rifle_dolly_in_mid"}, {120, "rifle_fp_idle"}, {156, "rifle_dolly_out_mid"}, {162, "rifle_dolly_out_2"},
+        {168, "rifle_dolly_out_3"}, {176, "rifle_dolly_out_4"}, {190, "rifle_dolly_out_5"}, {250, "rifle_tp_again"}});
     // The same walking, and V again mid-way (the camera turns round): in at 30, out at 150, in at 230 and back out at 245.
     seg("view switch walking", 360, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
