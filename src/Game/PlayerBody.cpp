@@ -471,11 +471,15 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     // and the combat crouch sits them 13 cm back, 9 cm lower and 4.5 cm right, so each shot pushed the view back and
     // the ready hold's end (1 s later) put it back. Third person: the aimed idle while aiming or just fired, as before.
     const bool fpOnly = m_AimStance && (player.ShowFirstPersonRig() || (!player.Aiming && !HandGun().ReadyHold()));
-    const bool standingStill = !crouched && player.WishSpeed < 0.1f && pa.Speed < 0.1f;
+    // Letting go on the ground counts as standing: the stop is then the relaxed set's and ends in the idle it stands in
+    // (the aimed stop ended in the combat crouch, and the swap to the relaxed idle after it put the eyes ~15 cm forward
+    // with no input).
+    const bool standingStill = !crouched && player.WishSpeed < 0.1f && (pa.Speed < 0.1f || player.Grounded);
     m_RelaxedIdle = FirstPersonRelaxedIdle && fpOnly && standingStill;
     a.Stance = m_AimStance && !m_RelaxedIdle ? Anim::AnimStance::Aim : Anim::AnimStance::Relaxed;
     a.UpperAim = m_AimStance;
     a.WishSpeed = player.WishSpeed;
+    a.StopDistance = player.StopDistance();
     a.WishDirection = player.WishDirection;
     a.Strafe = player.Strafing;
     a.FacingError = player.FacingError;
@@ -868,7 +872,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     if (const Anim::ClipSource* lead = ch.Graph.LeadClip(0)) {
         const Anim::ClipMeta& m = lead->Meta();
         const bool transition = ch.Graph.PlayingTransitionClip(0);
-        const bool use = transition ? !m.RootMotion.empty() : (m.Loop && m.RootMotion.empty() && std::fabs(m.TurnDeg) > 1.0f && m.Speed < 0.5f);
+        // A stop fitted to the brake (matchDistance) never moves the body: the input does.
+        const bool use = transition ? !m.RootMotion.empty() && !ch.Graph.TransitionClipMatchesDistance(0) : (m.Loop && m.RootMotion.empty() && std::fabs(m.TurnDeg) > 1.0f && m.Speed < 0.5f);
         if (use && player.Grounded) {
             const float rate = transition ? 1.0f : ch.Graph.PlayRate(0);
             const Anim::RootMotionKey k = m.RootMotionAt(ch.Graph.LeadClipTime(0));
