@@ -27,7 +27,7 @@
       "id": "pbs4",
       "name": "PBS-4 suppressor",
       "slot": "muzzle",
-      "models": ["assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4.fbx"],
+      "models": ["assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4_Skinned.glb"],
       "bone": "root",
       "position": [0, 0, 0.2884],
       "exit": [0, 0, 0.2166],
