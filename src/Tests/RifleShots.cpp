@@ -487,7 +487,7 @@ void LocomotionShots::BuildRifle() {
     // and the gun of its caliber is filled.
     // The guns in the kitchen (Weapon Pickup): the island from the front and from the 870's side, then each gun picked
     // up with Interact from where it lies (run with TARTARUS_START_UNARMED: the player starts with none, as the game does).
-    seg("kitchen guns", 420, [=](Player& p, PlayerBody*, int f) {
+    seg("kitchen guns", 560, [=](Player& p, PlayerBody*, int f) {
         static std::vector<entt::entity> s_Guns;
         static entt::entity s_Island = entt::null;
         if (!m_World) return;
@@ -509,22 +509,26 @@ void LocomotionShots::BuildRifle() {
         if (f == 0) {
             s_Guns.clear();
             s_Island = entt::null;
-            for (const char* w : {"weapons/aks74u.weapon.json", "weapons/makarov.weapon.json", "weapons/revolver38.weapon.json",
-                                  "weapons/remington870.weapon.json"})
+            // Each suppressor picked up with its gun in hand: it goes on at once.
+            const std::pair<const char*, const char*> order[] = {
+                {"weapons/aks74u.weapon.json", ""}, {"weapons/aks74u.weapon.json", "pbs4"}, {"weapons/makarov.weapon.json", ""},
+                {"weapons/revolver38.weapon.json", ""}, {"weapons/revolver38.weapon.json", "pbs9"},
+                {"weapons/remington870.weapon.json", ""}};
+            for (const auto& [w, part] : order)
                 for (auto e : m_World->Registry.view<WeaponPickupComponent>())
-                    if (m_World->Registry.get<WeaponPickupComponent>(e).Weapon == w) {
+                    if (const auto& c = m_World->Registry.get<WeaponPickupComponent>(e); c.Weapon == w && c.Attachment == part) {
                         s_Guns.push_back(e);
                         if (const auto* h = m_World->Registry.try_get<HierarchyComponent>(e)) s_Island = h->Parent;
                     }
             Log::Info("[LocoShots] kitchen guns: " + std::to_string(s_Guns.size()) + " pickups");
-            if (s_Guns.size() != 4 || s_Island == entt::null) return;
+            if (s_Guns.size() != 6 || s_Island == entt::null) return;
             stand({0.1f, 0.0f, 1.9f}, at({0.2f, 0.924f, 0.2f}));
             Log::Info(std::string("[LocoShots] kitchen guns: armed at the start: ") + (m_Weapon && m_Weapon->Spawned() ? "yes" : "no"));
         }
-        if (s_Guns.size() != 4 || s_Island == entt::null) return;
+        if (s_Guns.size() != 6 || s_Island == entt::null) return;
         if (f == 40) stand({1.75f, 0.0f, 1.45f}, at({0.72f, 0.5f, 0.85f})); // the 870 against the island
         // Pick each up: stand in front of it, look at it, Interact.
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k < 6; ++k) {
             const int t = 80 + k * 70;
             const entt::entity g = s_Guns[k];
             const glm::vec3 gw(m_World->GetCachedWorldTransform(g)[3]);
@@ -534,12 +538,14 @@ void LocomotionShots::BuildRifle() {
             if (f == t + 60)
                 Log::Info("[LocoShots] kitchen guns: after picking up #" + std::to_string(k + 1) + ": in hand " +
                           (m_Weapon && m_Weapon->Spawned() ? m_Weapon->Definition().DisplayName : std::string("nothing")) +
+                          (m_Weapon && m_Weapon->Spawned() && m_Weapon->Fitted() >= 0
+                               ? " with " + m_Weapon->Definition().Attachments[m_Weapon->Fitted()].Name : std::string()) +
                           (m_World->Registry.all_of<DeactivatedTag>(g) ? ", gone from the island" : ", STILL ON THE ISLAND"));
         }
-        if (f == 375) stand({0.1f, 0.0f, 1.9f}, at({0.2f, 0.924f, 0.2f}));
+        if (f == 515) stand({0.1f, 0.0f, 1.9f}, at({0.2f, 0.924f, 0.2f}));
         Move(p, none, false, false, false, false);
     }, {{30, "guns_island"}, {75, "guns_870"}, {140, "guns_got_1"}, {210, "guns_got_2"}, {280, "guns_got_3"}, {350, "guns_got_4"},
-        {415, "guns_island_after"}});
+        {420, "guns_got_5"}, {490, "guns_got_6"}, {555, "guns_island_after"}});
 
     seg("kitchen ammo boxes", 200, [=](Player& p, PlayerBody*, int f) {
         static entt::entity s_Box = entt::null;

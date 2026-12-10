@@ -4,6 +4,8 @@
 #include <string>
 #include <entt/entt.hpp>
 
+#include "ComponentsGameplay.h"
+
 class World;
 
 // Guns lying in the world (WeaponPickupComponent): Interact (E) while playing picks one up. The player starts unarmed
@@ -14,7 +16,8 @@ namespace WeaponPickup {
 // The nearest gun under the crosshair within Openable::kReach and not behind a wall (its distance in `outDist`), or null.
 entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, float* outDist = nullptr);
 
-// Takes gun `e` (it leaves the scene) and returns its weapon file; empty when `e` is no pickup.
-std::string Take(World& world, entt::entity e);
+// Takes `e` (it leaves the scene) and returns what it was: the weapon file and, for an attachment, its id. Weapon empty
+// when `e` is no pickup.
+WeaponPickupComponent Take(World& world, entt::entity e);
 
 } // namespace WeaponPickup

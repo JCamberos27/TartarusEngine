@@ -1149339,6 +1149339,62 @@
         1.0,
         1.0
       ]
+    },
+    {
+      "Weapon Pickup": {
+        "Attachment": "pbs4",
+        "Weapon": "weapons/aks74u.weapon.json"
+      },
+      "id": 36209,
+      "name": "Pickup PBS-4 suppressor",
+      "order": 268803,
+      "parentId": 21080,
+      "path": "assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4.fbx",
+      "pathGuid": "9c68132a1fd7d221",
+      "position": [
+        0.0539,
+        0.9438,
+        0.0736
+      ],
+      "rotation": [
+        0.0,
+        0.615661,
+        0.0,
+        0.788011
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Weapon Pickup": {
+        "Attachment": "pbs9",
+        "Weapon": "weapons/revolver38.weapon.json"
+      },
+      "id": 36210,
+      "name": "Pickup PBS-9 suppressor",
+      "order": 268804,
+      "parentId": 21080,
+      "path": "assets/Weapons/Attachments/Muzzle/PBS9/SM_PBS9.fbx",
+      "pathGuid": "c7449e7b7842ce5c",
+      "position": [
+        0.6559,
+        0.9415,
+        -0.1876
+      ],
+      "rotation": [
+        0.0,
+        0.48481,
+        0.0,
+        0.87462
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ],
   "msaaSamples": 2,

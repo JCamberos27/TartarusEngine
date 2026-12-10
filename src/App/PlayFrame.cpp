@@ -73,8 +73,9 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         // A gun lying there: picked up (its slot, drawn) when it is the nearest thing under the crosshair.
         const bool toGun = interact && gunAt < doorAt && gunAt < switchAt && gunAt < boxAt;
         if (toGun) {
-            const std::string file = WeaponPickup::Take(world, gunHit);
-            if (!Give(file)) Log::Warn("[WeaponPickup] no slot carries " + file);
+            const WeaponPickupComponent got = WeaponPickup::Take(world, gunHit);
+            const bool ok = got.Attachment.empty() ? Give(got.Weapon) : GiveAttachment(got.Weapon, got.Attachment);
+            if (!ok) Log::Warn("[WeaponPickup] nothing takes " + got.Weapon + (got.Attachment.empty() ? "" : " " + got.Attachment));
         }
         const bool toBox = interact && !toGun && boxAt < doorAt && boxAt < switchAt;
         Openable::Update(world, eye, look, interact && !toBox && !toGun && doorAt <= switchAt, gameDt);
@@ -307,6 +308,27 @@ bool PlayFrame::Give(const std::string& file) {
     return true;
 }
 
+bool PlayFrame::HasAttachment(int slot, const std::string& id) const {
+    if (slot < 0 || slot >= kSlots) return false;
+    if (StartArmed) return true;
+    const auto& parts = m_OwnedParts[slot];
+    return std::find(parts.begin(), parts.end(), id) != parts.end();
+}
+
+bool PlayFrame::GiveAttachment(const std::string& file, const std::string& id) {
+    const int slot = SlotOf(file);
+    if (slot < 0 || HasAttachment(slot, id)) return false;
+    m_OwnedParts[slot].push_back(id);
+    // With that gun in hand, on at once.
+    FirstPersonWeapon& w = m_Weapons[slot];
+    if (slot == m_Loadout.Active() && Armed() && w.Loaded()) {
+        const auto& parts = w.Definition().Attachments;
+        for (int i = 0; i < (int)parts.size(); ++i)
+            if (parts[i].Id == id) w.SetFitted(i);
+    }
+    return true;
+}
+
 void PlayFrame::Select(int slot) {
     if (slot < 0 || slot >= kSlots || !m_Owned[slot] || !m_Weapons[slot].Loaded()) return;
     // The gun in hand's key with it put away (H) draws it.
@@ -399,7 +421,12 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         f.Input.InspectPressed = InputMap::GetButtonDown("Inspect");
         f.Input.MeleePressed = InputMap::GetButtonDown("Melee");
         f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
-        if (InputMap::GetButtonDown("Toggle Suppressor")) gun.ToggleSlot("muzzle");
+        // The suppressor on or off: once it has been picked up (the harnesses have them all).
+        if (InputMap::GetButtonDown("Toggle Suppressor")) {
+            const WeaponAttachment* can = gun.Definition().FindAttachmentInSlot("muzzle");
+            if (can && HasAttachment(m_Loadout.Active(), can->Id)) gun.ToggleSlot("muzzle");
+            else if (can) Log::Info("[Weapon] no " + can->Name + " for the " + gun.Definition().DisplayName + " yet");
+        }
     }
     f.Input.AimHeld = player.Aiming;
     f.Input.Moving = !player.Grounded || player.WishSpeed > 0.1f;
