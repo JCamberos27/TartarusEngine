@@ -235,9 +235,9 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             for (FirstPersonWeapon& w : m_Weapons) w.OldFraming = old;
             Log::Info(std::string("[Weapon] framing: ") + (old ? "old (head bone, own FOV)" : "today's (clips' camera, world FOV)"));
         }
-        if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F9)) { // the debug shot lines, on every gun
+        if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F9)) { // the debug shot lines and blocked cue, on every gun
             const bool show = !Weapon().ShowShotLines;
-            for (FirstPersonWeapon& w : m_Weapons) w.ShowShotLines = show;
+            for (FirstPersonWeapon& w : m_Weapons) w.ShowShotLines = w.ShowBlockedCue = show;
         }
     }
     if (player.Spectate) {
