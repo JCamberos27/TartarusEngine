@@ -445,8 +445,44 @@ void LocomotionShots::BuildRifle() {
         }
         if (WeaponInput* w = gun(); w && (f == 20 || f == 100 || f == 170)) w->FirePressed = w->FireHeld = true;
         Move(p, none, false, false, false, f >= 70 && f < 140);
-    }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {32, "muzzle_hip_smoke"}, {100, "muzzle_ads_flash"},
-        {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"}, {182, "muzzle_tp_smoke"}});
+    }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {23, "muzzle_hip_tracer"}, {32, "muzzle_hip_smoke"},
+        {100, "muzzle_ads_flash"}, {102, "muzzle_ads_tracer"}, {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"},
+        {172, "muzzle_tp_tracer"}, {174, "muzzle_tp_tracer_2"}, {182, "muzzle_tp_smoke"}});
+    // Tracers into the sky: bursts 22 degrees up from the hip (a press every 5 frames), in first person then third. The
+    // rounds strike nothing: they fly on, slowing and arcing down, until they burn out. Logs the most tracers live and
+    // the most CPU their flight (rays included) took in a frame.
+    seg("tracers", 330, [=](Player& p, PlayerBody*, int f) {
+        static float s_Ms = 0.0f;
+        static int s_Live = 0;
+        if (f == 0) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Yaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 22.0f;
+            full();
+            s_Ms = 0.0f;
+            s_Live = 0;
+        }
+        if (f == 150) {
+            p.View.SetThirdPerson(true);
+            p.View.SetShoulder(1.0f);
+            p.View.Snap();
+            p.Cam.Yaw = m_Heading + 90.0f;
+            p.Cam.Pitch = 22.0f;
+            full();
+        }
+        if (WeaponInput* w = gun(); w && ((f >= 20 && f < 70) || (f >= 170 && f < 220))) {
+            w->FireHeld = true;
+            w->FirePressed = (f - 20) % 5 == 0;
+        }
+        if (m_Weapon && f > 0) {
+            s_Ms = std::max(s_Ms, m_Weapon->TracerMs);
+            s_Live = std::max(s_Live, m_Weapon->RoundTracers().Live());
+        }
+        if (f == 329) Log::Info("[LocoShots] tracers: most live " + std::to_string(s_Live) + ", most CPU " + std::to_string(s_Ms) + " ms");
+        Move(p, none, false, false, false, false);
+    }, {{40, "tracer_sky_fp_burst"}, {80, "tracer_sky_fp_after"}, {130, "tracer_sky_fp_late"},
+        {190, "tracer_sky_tp_burst"}, {240, "tracer_sky_tp_after"}, {300, "tracer_sky_tp_late"}});
     // Where rounds land: a crate made for the test (wood: holes, chips, dust; dynamic: pushed, its holes ride it), the
     // floor just ahead, a far wall. One round each, spaced for the 870's pump.
     seg("impacts", 260, [=](Player& p, PlayerBody*, int f) {

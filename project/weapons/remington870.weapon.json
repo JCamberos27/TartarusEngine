@@ -27,6 +27,7 @@
     "pellets": 8, "spreadHip": 3.5, "spreadAim": 2.2,
     "impulse": 14, "maxPushSpeed": 9,
     "holeRadius": 0.0042,
+    "ballistics": { "velocity": 400, "massGrams": 3.5, "diameterMm": 8.38, "dragCoefficient": 0.47 },
     "damage": { "base": 14, "head": 2, "limb": 0.75, "falloffStart": 8, "falloffEnd": 25, "falloffMin": 0.2 }
   },
   "eject": { "model": "assets/Weapons/Remington870/Shell_12ga.fbx", "material": "assets/Weapons/Remington870/Materials/Remington870.mat", "bone": "Main", "on": "pump_back", "origin": [0.02, 0.034, -0.062], "direction": [1.0, 0.4, 0.15], "speed": 2.5, "speedJitter": 0.15, "spread": 8, "spin": 15 },

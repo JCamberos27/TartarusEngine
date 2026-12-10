@@ -25,6 +25,7 @@
 #include "WeaponHandGrip.h"
 #include "WeaponCameraShake.h"
 #include "MuzzleFx.h"
+#include "Tracers.h"
 #include "WeaponRecoil.h"
 #include "WeaponSway.h"
 #include "ShellCasings.h"
@@ -275,7 +276,12 @@ public:
     bool HasMuzzleFx() const { return m_HasMuzzleFx; }
     const MuzzleFx& Muzzle() const { return m_MuzzleFx; }
     MuzzleFx& Muzzle() { return m_MuzzleFx; }
-    void SubmitFx(FxSpriteRenderer& renderer) const { if (m_HasMuzzleFx) m_MuzzleFx.Submit(renderer); }
+    void SubmitFx(FxSpriteRenderer& renderer, const glm::vec3* eye = nullptr) const {
+        if (m_HasMuzzleFx) m_MuzzleFx.Submit(renderer);
+        m_Tracers.Submit(renderer, eye);
+    }
+    const Tracers& RoundTracers() const { return m_Tracers; }
+    float TracerMs = 0.0f; // the last Present's tracer flight and firing (its rays included), CPU ms
     const RecoilAnimation& Recoil() const { return m_Recoil; }
     float AimWeight() const { return m_Aim; }
     // The pre-overhaul framing (firstPerson.hipFraming, viewModelFov): the hip hold pinned to the camera by the arms'
@@ -505,6 +511,7 @@ private:
     MuzzleFxAsset m_MuzzleData;
     bool m_HasMuzzleFx = false;
     MuzzleFx m_MuzzleFx;
+    Tracers m_Tracers;
     glm::mat4 RecoilKick(const glm::mat4& rigInCamera) const; // the gun-model kick, in the camera's frame
     bool m_Holding = false;
     bool m_ScriptFire = false;

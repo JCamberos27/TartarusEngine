@@ -216,7 +216,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
-                if (slot == m_Loadout.Active()) w.SubmitFx(FxSpriteRenderer::Get());
+                if (slot == m_Loadout.Active()) w.SubmitFx(FxSpriteRenderer::Get(), &player.Cam.Position);
                 else if (w.HasMuzzleFx() && (w.Muzzle().Live() > 0 || w.Muzzle().LightIntensity() > 0.0f)) {
                     w.Muzzle().Clear();
                     w.Muzzle().PlaceLight();

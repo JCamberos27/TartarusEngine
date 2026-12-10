@@ -12,6 +12,8 @@
 #include "RotationMath.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+
+#include <chrono>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
 
@@ -440,6 +442,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         m_MuzzleFx.Spawn(world);
     }
     m_Shots.clear();
+    m_Tracers.Clear();
     m_Hits.clear();
     m_Ejections.clear();
     m_Spent = m_EjectSlot = 0;
@@ -467,6 +470,7 @@ void FirstPersonWeapon::Despawn(World& world) {
     m_SpawnFailed = false;
     m_Holding = false;
     m_Shots.clear();
+    m_Tracers.Clear();
     m_Hits.clear();
     m_Ejections.clear();
     m_Spent = m_EjectSlot = 0;
@@ -1618,7 +1622,42 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
     const int rounds = m_Controller.ShotsThisStep();
     const glm::mat4 drawn = DrawnMuzzle(f);
     if (m_HasMuzzleFx) m_MuzzleFx.Update(f.dt, drawn, f.FirstPersonView ? ViewModelDepth : 0.0f);
+    // The tracers in flight: one that struck nothing flies on until it meets the world (a ray along this frame's flight).
+    const auto tracerStart = std::chrono::steady_clock::now();
+    {
+        QueryFilter filter;
+        filter.HitTriggers = 0;
+        const bool physics = PhysicsWorld::IsActive();
+        m_Tracers.Update(f.dt, [&](const glm::vec3& a, const glm::vec3& b, glm::vec3& hit) {
+            const glm::vec3 d = b - a;
+            const float len = glm::length(d);
+            if (!physics || !(len > 1e-4f)) return false;
+            const glm::vec3 dir = d / len;
+            RaycastHit h;
+            if (!PhysicsWorld::RaycastFiltered(&a.x, &dir.x, len, filter, h) || !h.Hit) return false;
+            hit = glm::vec3(h.Point[0], h.Point[1], h.Point[2]);
+            return true;
+        });
+    }
+    const size_t shotsBefore = m_Shots.size();
     FireShots(rounds, f);
+    // Every round's (pellet's) tracer: out of the barrel as seen (the view model is drawn at its own FOV), on its line to
+    // the crosshair's point (a pellet's to its own), ending where the shot struck.
+    if (m_Shots.size() > shotsBefore) {
+        glm::vec3 from(drawn[3]);
+        if (f.FirstPersonView && m_ViewModelScale != 1.0f) {
+            const glm::mat4 toView = glm::inverse(f.CameraWorld);
+            from = glm::vec3(f.CameraWorld * glm::scale(glm::mat4(1.0f), glm::vec3(m_ViewModelScale, m_ViewModelScale, 1.0f)) *
+                             toView * glm::vec4(from, 1.0f));
+        }
+        const bool pellets = m_Def.Fire.Pellets > 1;
+        for (size_t i = shotsBefore; i < m_Shots.size(); ++i) {
+            const WeaponShot& s = m_Shots[i];
+            m_Tracers.Fire(m_Def.Fire.Tracer, m_Def.Fire.Ballistics, from, s.Impact, s.Hit ? &s.Impact : nullptr, pellets,
+                           0.5f * f.dt);
+        }
+    }
+    TracerMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tracerStart).count();
     // The spent cases: one a round as it fires, or the hulls left in the gun as the action's event works them out. A
     // cylinder (a live model) dumps every chamber at once: the hulls fired since it was filled, then the live rounds.
     if (m_Def.Eject.Enabled) {

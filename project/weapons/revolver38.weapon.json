@@ -79,6 +79,7 @@
     "impulse": 7,
     "maxPushSpeed": 7,
     "holeRadius": 0.0045,
+    "ballistics": { "velocity": 240, "massGrams": 10.2, "diameterMm": 9.07, "dragCoefficient": 0.3 },
     "damage": {
       "base": 46,
       "head": 2.5,
