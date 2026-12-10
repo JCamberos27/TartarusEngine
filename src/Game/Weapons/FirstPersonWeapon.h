@@ -225,10 +225,11 @@ public:
     const glm::vec3& AimFrom() const { return m_AimFrom; } // where that ray starts (level with the eye)
     const glm::vec3& AimDir() const { return m_AimDir; }   // and its direction (unit)
     // Something is between the muzzle and the aim point (a wall the barrel is against): the shot would strike it.
-    // BlockedPoint is where. GatherShotLines marks it (a red ring where the crosshair's shot really lands).
+    // BlockedPoint is where. GatherShotLines marks it (a red ring where the crosshair's shot really lands, and a line
+    // from the muzzle): a debug cue, off; F9 in Play shows it with the shot lines.
     bool MuzzleBlocked() const { return m_Blocked; }
     const glm::vec3& BlockedPoint() const { return m_BlockedPoint; }
-    bool ShowBlockedCue = true;
+    bool ShowBlockedCue = false;
     // The check itself: a collider on the line from `muzzle` to `aimPoint` short of it (by more than 10 cm, so the
     // aim point's own surface doesn't count). False without physics.
     static bool BlockedShot(const glm::vec3& muzzle, const glm::vec3& aimPoint, glm::vec3& at);
