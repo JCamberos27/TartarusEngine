@@ -29,6 +29,7 @@
     "range": 400,
     "impulse": 5,
     "maxPushSpeed": 7,
+    "spreadHip": 1.5, "spreadAim": 0,
     "holeRadius": 0.0027,
     "damage": { "base": 34, "head": 3, "limb": 0.75, "falloffStart": 25, "falloffEnd": 60, "falloffMin": 0.6 }
   },

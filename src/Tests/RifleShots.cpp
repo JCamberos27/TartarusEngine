@@ -499,6 +499,48 @@ void LocomotionShots::BuildRifle() {
         Move(p, none, false, false, false, false);
     }, {{31, "impact_crate_burst"}, {36, "impact_crate_chips"}, {118, "impact_crate_holes"}, {141, "impact_floor_burst"},
         {150, "impact_floor_dust"}, {178, "impact_floor_holes"}, {201, "impact_wall_burst"}});
+    // Hip against the sights: eight rounds from the hip at the wall ahead, then eight down the sights 4 degrees to the
+    // right, a round every 30 frames (the kick settles). Logs each round's angle off the crosshair's line (the spread).
+    seg("hip grouping", 560, [=](Player& p, PlayerBody*, int f) {
+        static glm::vec3 s_Last(0.0f);
+        static float s_Sum[2] = {0.0f, 0.0f}, s_Max[2] = {0.0f, 0.0f};
+        static int s_N[2] = {0, 0};
+        const float yaw = m_Heading + 90.0f;
+        if (f == 0) {
+            GoHome(p);
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            full();
+            mode(WeaponFireMode::Semi);
+            s_Last = glm::vec3(0.0f);
+            s_Sum[0] = s_Sum[1] = s_Max[0] = s_Max[1] = 0.0f;
+            s_N[0] = s_N[1] = 0;
+        }
+        const bool ads = f >= 290;
+        if ((f % 30) == 0 || f == 289) full();
+        p.Cam.Yaw = p.FacingYaw = yaw + (ads ? 4.0f : 0.0f);
+        p.Cam.Pitch = 2.0f;
+        if (WeaponInput* w = gun(); w && f >= 30 && f < 550 && f != 270 && (f % 30) == 0) w->FirePressed = w->FireHeld = true;
+        if (m_Weapon && !m_Weapon->Shots().empty() && m_Weapon->Shots().back().Impact != s_Last) {
+            const WeaponShot& s = m_Weapon->Shots().back();
+            s_Last = s.Impact;
+            const float off = glm::degrees(std::acos(std::clamp(glm::dot(glm::normalize(s.Impact - s.Muzzle), glm::normalize(s.AimPoint - s.Muzzle)), -1.0f, 1.0f)));
+            const int k = ads ? 1 : 0;
+            s_Sum[k] += off;
+            s_Max[k] = std::max(s_Max[k], off);
+            ++s_N[k];
+            char m[160];
+            std::snprintf(m, sizeof(m), "[LocoShots] grouping %s round %d: %.2f deg off the crosshair%s", ads ? "sights" : "hip", s_N[k], off, s.Hit ? "" : " (struck nothing)");
+            Log::Info(m);
+        }
+        if (f == 559)
+            for (int k = 0; k < 2; ++k) {
+                char m[160];
+                std::snprintf(m, sizeof(m), "[LocoShots] grouping %s: %d rounds, mean %.2f deg, most %.2f deg off", k ? "sights" : "hip", s_N[k], s_N[k] ? s_Sum[k] / s_N[k] : 0.0f, s_Max[k]);
+                Log::Info(m);
+            }
+        Move(p, none, false, false, false, ads);
+    }, {{265, "grouping_hip"}, {545, "grouping_sights"}});
     // Spent cases: three rounds from the hip (the AK throws one a shot; the 870 one each pump), the sights, then look
     // down and right at where they lie; a third-person round last. Logs where each case is (right / ahead of the
     // player, height off the floor) and how many sleep.

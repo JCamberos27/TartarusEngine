@@ -78,6 +78,7 @@
     "range": 150,
     "impulse": 7,
     "maxPushSpeed": 7,
+    "spreadHip": 2.5, "spreadAim": 0.4,
     "holeRadius": 0.0045,
     "damage": {
       "base": 46,
