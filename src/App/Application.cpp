@@ -75,6 +75,7 @@
 #include "GLStateCache.h"
 #include "Profiler.h"
 #include "PhysicsWorld.h" // #185 — PhysX world stepped during Play
+#include "PhysicsTypes.h"
 #include "Flashlight.h" // F: the player's torch
 #include "GameViewPanel.h"
 #include "EditorPanels.h"
@@ -1266,8 +1267,21 @@ bool AppSession::Frame() {
     const EditorSettings& frameSettings = EditorSettings::Get();
 
     // The player's flashlight: in Play with a player, it's lit and takes the first spot shadow (the scene's spots share the rest).
-    const bool torchLit = playing && playUsesPlayer && flashlight.On;
-    if (playing && playUsesPlayer) flashlight.Update(player.EyeCamera(), gameDt); // the body's torch, not the camera's
+    if (playing && playUsesPlayer) { // the body's torch, not the camera's
+        const Camera eyeCam = player.EyeCamera();
+        // Aimed in at the crosshair's hit (as the gun's aim ray: from the eye, triggers ignored).
+        float hitDist = -1.0f;
+        if ((flashlight.On || flashlight.Lit()) && PhysicsWorld::IsActive()) {
+            const glm::vec3 from = eyeCam.Position, dir = eyeCam.Front();
+            QueryFilter filter;
+            filter.HitTriggers = 0;
+            RaycastHit hit;
+            if (PhysicsWorld::RaycastFiltered(&from.x, &dir.x, flashlight.ConvergeMax, filter, hit) && hit.Hit)
+                hitDist = hit.Distance;
+        }
+        flashlight.Update(eyeCam, gameDt, hitDist);
+    }
+    const bool torchLit = playing && playUsesPlayer && flashlight.Lit();
     // Physical sky: its clock places the sun and moon, and the first lit directional light takes the resolved direction
     // and the atmosphere-filtered colour (SkyAtmosphere) - warm and dim at sunset, the moon's by night.
     const glm::vec3 skyCameraPos = (playing ? *gameCam : editorCamera).Position;
@@ -1288,9 +1302,9 @@ bool AppSession::Frame() {
         TorchLight torch;
         if (torchLit) {
             torch.Position = flashlight.Position; torch.Aim = flashlight.Aim; torch.Color = flashlight.Color;
-            torch.HotIntensity = flashlight.HotIntensity; torch.HotRange = flashlight.HotRange;
+            torch.HotIntensity = flashlight.HotIntensity * flashlight.Brightness(); torch.HotRange = flashlight.HotRange;
             torch.HotOuterDeg = flashlight.HotOuterDeg; torch.HotInnerDeg = flashlight.HotInnerDeg;
-            torch.SpillIntensity = flashlight.SpillIntensity; torch.SpillRange = flashlight.SpillRange;
+            torch.SpillIntensity = flashlight.SpillIntensity * flashlight.Brightness(); torch.SpillRange = flashlight.SpillRange;
             torch.SpillOuterDeg = flashlight.SpillOuterDeg; torch.SpillInnerDeg = flashlight.SpillInnerDeg;
             torch.ShadowNear = flashlight.ShadowNear;
         }

@@ -34,7 +34,9 @@ struct WeaponTracer {
     float Intensity = 7.0f;   // x Color (HDR)
     glm::vec3 Color{1.0f, 0.74f, 0.42f};
     float Trail = 0.022f;     // s of flight the streak spans (at least one frame's)
-    float BurnTime = 3.0f;    // s: it goes out (fading over the last 0.25 s) if it has not struck anything by then
+    // s: it goes out (fading over the last 0.8 s) if it has not struck anything by then; long enough to watch a round
+    // fired into the sky arc over and fall.
+    float BurnTime = 10.0f;
     // A round of pellets: each pellet's streak this much of the width (and glow) and of the intensity.
     float PelletScale = 1.0f, PelletIntensity = 0.6f;
 };
@@ -58,7 +60,7 @@ public:
     // One flight step: gravity and drag (k 1/m) over dt, in steps of at most 1/240 s.
     static void Step(glm::vec3& pos, glm::vec3& vel, float k, float dt);
     static constexpr float kGravity = 9.81f;
-    static constexpr int kMax = 160;
+    static constexpr int kMax = 256; // (rounds into the sky live BurnTime: a mag dump and a few 870 shells in flight)
     static constexpr int kHistory = 8;
 
 private:

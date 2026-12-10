@@ -248,7 +248,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             world.SetWorldPose(playControllerEntity, player.Pivot - glm::vec3(0.0f, player.EyeHeight, 0.0f),
                                glm::angleAxis(std::atan2(-std::cos(yaw), -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f)));
         }
-        if (gameHasInput && InputMap::GetButtonDown("Flashlight")) flashlight.Toggle();
+        if (gameHasInput && InputMap::GetButtonDown("Flashlight")) {
+            flashlight.Toggle();
+            if (GameAudio* ga = GameAudio::Get()) ga->Play(flashlight.On ? "foley.flashlight.on" : "foley.flashlight.off", nullptr, ga->Now());
+        }
         if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F10)) { // the old framing against today's (A/B), every gun
             const bool old = !Weapon().OldFraming;
             for (FirstPersonWeapon& w : m_Weapons) w.OldFraming = old;

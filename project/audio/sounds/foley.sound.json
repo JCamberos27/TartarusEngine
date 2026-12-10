@@ -211,6 +211,48 @@
           "noRepeat": 1
         }
       ]
+    },
+    "foley.flashlight.on": {
+      "bus": "weapons",
+      "notes": "The torch's switch clicked on: the old flashlight click (2 takes).",
+      "pitchSemitones": 0.3,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 15.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.08,
+      "layers": [
+        {
+          "fadeOutMs": 30,
+          "gainDb": -8.0,
+          "takes": [
+            "assets/Audio/Gear/flashlight_on_1.wav",
+            "assets/Audio/Gear/flashlight_on_2.wav"
+          ],
+          "noRepeat": 1
+        }
+      ]
+    },
+    "foley.flashlight.off": {
+      "bus": "weapons",
+      "notes": "The torch's switch clicked off: the old flashlight click (2 takes).",
+      "pitchSemitones": 0.3,
+      "priority": 40,
+      "minDistance": 2.0,
+      "maxDistance": 15.0,
+      "rolloff": "inverse",
+      "reverbSend": 0.08,
+      "layers": [
+        {
+          "fadeOutMs": 30,
+          "gainDb": -8.0,
+          "takes": [
+            "assets/Audio/Gear/flashlight_off_1.wav",
+            "assets/Audio/Gear/flashlight_off_2.wav"
+          ],
+          "noRepeat": 1
+        }
+      ]
     }
   }
 }

@@ -7,7 +7,7 @@
 
 namespace {
 constexpr float kAirDensity = 1.225f; // kg/m^3
-constexpr float kBurnFade = 0.25f;    // s: a tracer burning out fades over this
+constexpr float kBurnFade = 0.8f;     // s: a tracer burning out fades over this
 } // namespace
 
 float WeaponBallistics::DragPerMetre() const {
