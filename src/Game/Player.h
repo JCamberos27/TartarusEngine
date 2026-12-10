@@ -30,8 +30,8 @@ public:
     float FacingYaw = -90.0f;          // degrees, the camera's yaw convention, wrapped
     // Relaxed: the facing's time constant toward the walk's heading (s) and its fastest turn (deg/s). Aim / first person:
     // the same toward the camera's yaw.
-    float FacingTurnTime = 0.12f;
-    float FacingTurnRate = 540.0f;
+    float FacingTurnTime = 0.08f;
+    float FacingTurnRate = 800.0f;
     float AimFacingTurnTime = 0.0f;     // 0: a constant-rate turn that lands exactly on the camera's yaw and stays locked
     float AimFacingTurnRate = 1080.0f;
     bool Aiming = false; // out, per Update: Aim held this frame
@@ -76,7 +76,7 @@ public:
     // How quickly the move reaches the input's speed on the ground (speeding up / slowing down) and in
     // the air: the time constant (seconds) of an exponential approach, so about 2.3x this reaches 90%.
     // 0 = instantly (the move is the input).
-    float GroundAccelTime = 0.15f;
+    float GroundAccelTime = 0.08f;
     // Letting go brakes hard (a sprint stops in ~0.4 m): the input alone moves the body, and the stop clips fit to it.
     float GroundDecelTime = 0.06f;
     float AirAccelTime = 0.0f;
