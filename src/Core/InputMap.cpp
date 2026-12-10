@@ -81,6 +81,7 @@ std::vector<Action> Defaults() {
         act("Inspect", GLFW_KEY_I, kNone, kNone, kNone),
         act("Melee", GLFW_KEY_Q, kNone, kNone, kNone),
         act("Fire Mode", GLFW_KEY_B, kNone, kNone, kNone),
+        act("Toggle Suppressor", GLFW_KEY_J, kNone, kNone, kNone), // the gun's muzzle attachment on / off
         // Weapon switching (the mouse wheel cycles too).
         act("Weapon 1", GLFW_KEY_1, kNone, kNone, kNone),
         act("Weapon 2", GLFW_KEY_2, kNone, kNone, kNone),

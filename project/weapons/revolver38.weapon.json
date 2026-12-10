@@ -67,6 +67,19 @@
       ]
     }
   },
+  "attachments": [
+    {
+      "id": "pbs9",
+      "name": "PBS-9 suppressor",
+      "slot": "muzzle",
+      "models": ["assets/Weapons/Attachments/Muzzle/PBS9/SM_PBS9.fbx", "assets/Weapons/Attachments/Muzzle/PBS9/SM_PBS9_Adapter38.fbx"],
+      "bone": "Root",
+      "position": [0, 0.04642, 0.12205],
+      "exit": [0, 0, 0.1041],
+      "flashScale": 0.15,
+      "shotSound": "shot.suppressed"
+    }
+  ],
   "fire": {
     "rpm": 200,
     "modes": [

@@ -26,6 +26,7 @@
 #include "WeaponCameraShake.h"
 #include "MuzzleFx.h"
 #include "Tracers.h"
+#include "WeaponAttachments.h"
 #include "WeaponRecoil.h"
 #include "WeaponSway.h"
 #include "ShellCasings.h"
@@ -301,6 +302,15 @@ public:
     float AdsWalkTime() const { return m_AdsWalkTime; }
     float AdsWalkWeight() const { return m_AdsWalk; }
     float AdsWalkGripShiftMm() const { return m_AdsWalkGripShift; }
+    // The attachment on (an index into Definition().Attachments, -1 none) and putting one on or off. ToggleSlot: the
+    // slot's first attachment on, or off if it is on; false when the gun has none for that slot.
+    int Fitted() const { return m_Fitted; }
+    void SetFitted(int index);
+    bool ToggleSlot(const std::string& slot);
+    // The shot's sound event while the attachment is on (after "weapon.<id>."; empty: the gun's own).
+    std::string ShotSound() const;
+    // The muzzle socket's offset in its bone's frame with what is fitted (the bore moved out to a suppressor's exit).
+    glm::mat4 FittedMuzzleOffset() const { return m_Attach.MuzzleOffset(m_Fitted); }
     // An ammo box of `caliber` taken: a gun that fires it gets a full magazine (the chamber as it is). False otherwise.
     bool FillFromBox(const std::string& caliber);
     WeaponController& Controller() { return m_Controller; }
@@ -415,6 +425,9 @@ private:
     bool m_DefLoaded = false;
     std::string m_File;
     WeaponController m_Controller;
+    WeaponAttachmentRig m_Attach;
+    int m_Fitted = -1;
+    void RefreshHiddenNodes();
 
     bool m_Spawned = false;
     bool m_SpawnFailed = false;

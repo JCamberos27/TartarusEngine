@@ -22,6 +22,20 @@
     "muzzle": { "bone": "root", "position": [-0.3647, 0, 0], "rotation": [0, 90, 0] },
     "magazineBone": "magazine"
   },
+  "attachments": [
+    {
+      "id": "pbs4",
+      "name": "PBS-4 suppressor",
+      "slot": "muzzle",
+      "models": ["assets/Weapons/Attachments/Muzzle/PBS4/SM_PBS4.fbx"],
+      "bone": "root",
+      "position": [0, 0, 0.2884],
+      "exit": [0, 0, 0.2166],
+      "hideBones": ["booster"],
+      "flashScale": 0.12,
+      "shotSound": "shot.suppressed"
+    }
+  ],
   "fire": {
     "rpm": 700,
     "modes": ["auto", "semi"],

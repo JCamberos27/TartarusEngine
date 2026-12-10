@@ -111,6 +111,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
                 if (!w.Loaded()) continue;
+                m_WeaponAudio.SetShotSound(w.Controller(), w.ShotSound());
                 if (weapon && slot == m_Loadout.Active()) m_WeaponAudio.Step(w.Controller(), gameDt, ga->Now(), player.Pivot, clockPerGame);
                 else m_WeaponAudio.StepIdle(w.Controller(), ga->Now(), player.Pivot);
             }
@@ -149,6 +150,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             // loaded gun on the body once.
             if (in.body->Active()) {
                 in.body->SetGunInHand(m_Loadout.Active());
+                for (int slot = 0; slot < kSlots; ++slot) in.body->SetFitted(slot, m_Weapons[slot].Fitted());
                 for (int slot = 0; weapon && slot < kSlots; ++slot) {
                     FirstPersonWeapon& w = m_Weapons[slot];
                     if (!w.Spawned() || in.body->Armed(slot) || m_BodyArmFailed[slot]) continue;
@@ -348,6 +350,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         f.Input.InspectPressed = InputMap::GetButtonDown("Inspect");
         f.Input.MeleePressed = InputMap::GetButtonDown("Melee");
         f.Input.ModePressed = InputMap::GetButtonDown("Fire Mode");
+        if (InputMap::GetButtonDown("Toggle Suppressor")) gun.ToggleSlot("muzzle");
     }
     f.Input.AimHeld = player.Aiming;
     f.Input.Moving = !player.Grounded || player.WishSpeed > 0.1f;

@@ -88,6 +88,8 @@ public:
 
     // The gun's view-model FOV stretch (Model::SetViewModelScale): the flash riding it is drawn with the same.
     float ViewModelScale = 1.0f;
+    // The rounds fired from now on: their sprites' size and the light's strength x this (a suppressor's small flash).
+    float FlashScale = 1.0f;
     int Live() const { return (int)m_Particles.size(); }
     float LightIntensity() const { return m_LightNow; }
     // Seeds the spread and the per-sprite randomness (tests and captures repeat exactly).
@@ -110,6 +112,7 @@ private:
     std::mt19937 m_Rng{0x6d757a};
     float m_LightAge = 1e9f;
     float m_LightNow = 0.0f;
+    float m_LightScale = 1.0f; // FlashScale as the last round left
     World* m_World = nullptr; // the Play world the light lives in (Spawn .. Despawn)
     std::uint64_t m_SceneLoads = 0;
     entt::entity m_Light = entt::null;

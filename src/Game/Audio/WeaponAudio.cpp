@@ -107,7 +107,8 @@ void WeaponAudio::Step(WeaponController& c, float stepDt, double stepStart, cons
     const std::vector<float> ago = Ago(events, playing, time, def->Fire.CycleSeconds(), stepDt);
     for (size_t k = 0; k < events.size(); ++k)
         if (EventSounds(*def, events[k]))
-            ga->Play(EventId(def->Id, events[k].Event), &source, stepEnd - ago[k] * scale);
+            ga->Play(EventId(def->Id, events[k].Event == "shot" && !s.Shot.empty() ? s.Shot : events[k].Event), &source,
+                     stepEnd - ago[k] * scale);
 }
 
 void WeaponAudio::StepIdle(WeaponController& c, double now, const glm::vec3& source) {

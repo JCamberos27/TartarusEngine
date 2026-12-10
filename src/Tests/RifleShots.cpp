@@ -452,6 +452,37 @@ void LocomotionShots::BuildRifle() {
     // Tracers into the sky: bursts 22 degrees up from the hip (a press every 5 frames), in first person then third. The
     // rounds strike nothing: they fly on, slowing and arcing down, until they burn out. Logs the most tracers live and
     // the most CPU their flight (rays included) took in a frame.
+    // The suppressor (Toggle Suppressor): on in third person from behind and side on, fired; first person aimed and at
+    // the hip, fired; then off again (the gun's own muzzle back).
+    seg("suppressor", 250, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            full();
+            if (m_Weapon) {
+                m_Weapon->SetFitted(-1);
+                if (!m_Weapon->ToggleSlot("muzzle")) Log::Warn("[LocoShots] suppressor: this gun has no muzzle attachment");
+                Log::Info("[LocoShots] suppressor: shot sound '" + m_Weapon->ShotSound() + "'");
+            }
+            downRunway(p, 3.0f, -8.0f);
+        }
+        if (f == 60) {
+            p.View.SetShoulder(1.0f);
+            Boom(p, 1.9f, -10.0f, 1.3f);
+            p.View.Snap();
+        }
+        if (f == 120) {
+            p.View.SetThirdPerson(false);
+            p.View.Snap();
+            p.Cam.Pitch = 0.0f;
+        }
+        if (WeaponInput* w = gun(); w && (f == 100 || f == 190)) {
+            w->FireHeld = true;
+            w->FirePressed = true;
+        }
+        if (f == 210 && m_Weapon) m_Weapon->SetFitted(-1);
+        Move(p, none, false, false, false, f < 160);
+    }, {{58, "supp_3p_back"}, {95, "supp_3p_side"}, {101, "supp_3p_side_fire"}, {155, "supp_fp_ads"}, {185, "supp_fp_hip"},
+        {191, "supp_fp_hip_fire"}, {240, "supp_fp_off"}});
+
     // The kitchen's ammo boxes (the Forest's house): in front of one, first person; Interact opens it, the next takes it
     // and the gun of its caliber is filled.
     seg("kitchen ammo boxes", 200, [=](Player& p, PlayerBody*, int f) {

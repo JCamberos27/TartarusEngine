@@ -59,6 +59,23 @@ struct WeaponSocket {
     WeaponTRS Offset;
 };
 
+// A part fitted to the gun that the player puts on and takes off (a suppressor): its own models, carried on a bone of the
+// weapon rig. Mount: where its origin sits in the weapon model's space at the rig's bind pose (the frame the part was
+// fitted in); it then follows Bone as the clips move it.
+struct WeaponAttachment {
+    std::string Id;
+    std::string Name;           // as the player sees it
+    std::string Slot = "muzzle"; // one per slot is on at a time
+    std::vector<std::string> Models;
+    std::string Bone;           // the weapon rig's bone it rides
+    WeaponTRS Mount;            // its origin in the weapon model's space (bind pose)
+    // Muzzle slot: where the bore leaves the part, in its own frame (shots, the flash and tracers start there instead).
+    glm::vec3 Exit{0.0f};
+    std::vector<std::string> HideBones; // the gun's parts it replaces (their skin is hidden while it is on)
+    float FlashScale = 1.0f;    // the muzzle flash's size while it is on
+    std::string ShotSound;      // the shot's sound event while it is on, after "weapon.<id>." (empty: the gun's own)
+};
+
 struct WeaponEvent {
     std::string Name;
     float Time = 0.0f; // seconds from the action's (or clip's) start
@@ -268,6 +285,13 @@ struct WeaponDefinition {
     std::string DisplayName;
     // The cartridge it fires ("5.45x39", "9x18", ".38 Special", "12 Gauge"): an ammo box of the same caliber fills it.
     std::string Caliber;
+    // Parts the player can fit (Toggle Suppressor): none is on when the gun is first drawn.
+    std::vector<WeaponAttachment> Attachments;
+    const WeaponAttachment* FindAttachmentInSlot(const std::string& slot) const {
+        for (const WeaponAttachment& a : Attachments)
+            if (a.Slot == slot) return &a;
+        return nullptr;
+    }
     WeaponClass Class = WeaponClass::Rifle;
     std::string WeaponModel;
     std::string ArmsModel;

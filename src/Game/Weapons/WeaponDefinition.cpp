@@ -260,6 +260,40 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Str(*s, "magazineBone", d.MagazineBone, "sockets.", false);
         r.Str(*s, "shellBone", d.ShellBone, "sockets.", false);
     }
+    if (auto at = root.find("attachments"); at != root.end()) {
+        if (!at->is_array()) r.Fail("attachments", "must be an array");
+        else
+            for (size_t i = 0; i < at->size(); ++i) {
+                const json& o = (*at)[i];
+                const std::string p = "attachments[" + std::to_string(i) + "].";
+                if (!o.is_object()) {
+                    r.Fail(p, "must be an object");
+                    break;
+                }
+                WeaponAttachment a;
+                r.Str(o, "id", a.Id, p, true);
+                r.Str(o, "name", a.Name, p, true);
+                r.Str(o, "slot", a.Slot, p, false);
+                r.Str(o, "bone", a.Bone, p, true);
+                r.Trs(o, a.Mount, p);
+                r.Vec3(o, "exit", a.Exit, p);
+                r.Num(o, "flashScale", a.FlashScale, p, false);
+                r.Str(o, "shotSound", a.ShotSound, p, false);
+                for (const char* key : {"models", "hideBones"}) {
+                    auto& list = std::string(key) == "models" ? a.Models : a.HideBones;
+                    if (auto l = o.find(key); l != o.end()) {
+                        if (!l->is_array()) r.Fail(p + key, "must be an array of strings");
+                        else
+                            for (const json& m : *l)
+                                if (m.is_string()) list.push_back(m.get<std::string>());
+                                else r.Fail(p + key, "must be an array of strings");
+                    }
+                }
+                if (r.Ok() && a.Models.empty()) r.Fail(p + "models", "empty");
+                if (r.Ok() && !(a.FlashScale >= 0.0f)) r.Fail(p + "flashScale", "must be >= 0");
+                d.Attachments.push_back(std::move(a));
+            }
+    }
     if (const json* f = r.Obj(root, "fire", "", true)) {
         r.Num(*f, "rpm", d.Fire.Rpm, "fire.", true);
         r.Int(*f, "magazine", d.Fire.Magazine, "fire.", true);
@@ -665,6 +699,26 @@ std::string WeaponDefinition::ToJsonString() const {
     if (!MagazineBone.empty()) sockets["magazineBone"] = MagazineBone;
     if (!ShellBone.empty()) sockets["shellBone"] = ShellBone;
     j["sockets"] = sockets;
+    if (!Attachments.empty()) {
+        oj list = oj::array();
+        for (const WeaponAttachment& a : Attachments) {
+            oj o;
+            o["id"] = a.Id;
+            o["name"] = a.Name;
+            o["slot"] = a.Slot;
+            o["models"] = a.Models;
+            o["bone"] = a.Bone;
+            o["position"] = {a.Mount.Position.x, a.Mount.Position.y, a.Mount.Position.z};
+            if (a.Mount.Rotation != glm::vec3(0.0f)) o["rotation"] = {a.Mount.Rotation.x, a.Mount.Rotation.y, a.Mount.Rotation.z};
+            if (a.Mount.Scale != glm::vec3(1.0f)) o["scale"] = {a.Mount.Scale.x, a.Mount.Scale.y, a.Mount.Scale.z};
+            if (a.Exit != glm::vec3(0.0f)) o["exit"] = {a.Exit.x, a.Exit.y, a.Exit.z};
+            if (!a.HideBones.empty()) o["hideBones"] = a.HideBones;
+            if (a.FlashScale != 1.0f) o["flashScale"] = a.FlashScale;
+            if (!a.ShotSound.empty()) o["shotSound"] = a.ShotSound;
+            list.push_back(o);
+        }
+        j["attachments"] = list;
+    }
     oj fire;
     fire["rpm"] = Fire.Rpm;
     oj modes = oj::array();
