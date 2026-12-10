@@ -69,9 +69,27 @@ for p in PARTS:
     b.parent = eb[parent_of[p]]; b.use_connect = False
 bpy.ops.object.mode_set(mode='OBJECT')
 
+# The website's rounds are ~3k triangles each (30 or 50 to a box, the bulk of it): collapsed to ~15%, the size the
+# engine can afford four boxes of in the Forest. Nothing else is touched.
+DECIMATE = {'rnd': 0.15, 'loose': 0.15}
+TRIS = [0, 0]
+
+
+def tris(o):
+    return sum(len(f.vertices) - 2 for f in o.data.polygons)
+
+
 # Meshes: unparent keeping world, weight wholly to their bone, join into one skinned object.
 for o in meshes:
     if o.data.users > 1: o.data = o.data.copy()
+    TRIS[0] += tris(o)
+    kind = ''.join(ch for ch in o.name if not ch.isdigit()).split('.')[0].rstrip('_')
+    if kind in DECIMATE:
+        bpy.context.view_layer.objects.active = o
+        d = o.modifiers.new('Decimate', 'DECIMATE'); d.ratio = DECIMATE[kind]
+        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+        bpy.ops.object.modifier_apply(modifier=d.name)
+    TRIS[1] += tris(o)
     o.parent = None
     o.matrix_world = world[o.name]
     vg = o.vertex_groups.new(name=owner[o.name])
@@ -83,6 +101,7 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 bpy.ops.object.join()
 body = bpy.context.view_layer.objects.active
 body.name = 'AmmoBox' + cid
+print(f'TRIS {cid}: {TRIS[0]} -> {TRIS[1]}')
 body.parent = arm
 mod = body.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
 
