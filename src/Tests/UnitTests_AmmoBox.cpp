@@ -13,6 +13,8 @@
 namespace {
 
 const char* kBox545 = "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Full.glb";
+const char* kShut[2] = {"assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Closed.glb",
+                        "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Closed.glb"};
 
 // The scene's Ammo Box block loads and saves.
 void AmmoBoxSceneBlock() {
@@ -70,6 +72,32 @@ void AmmoBoxModelOpens() {
     CHECK(AmmoBox::Pick(w, eye, look) == entt::null);
 }
 
+// The game's boxes are shut (no tray, no rounds: a carton's worth of triangles) and one Interact takes them.
+void AmmoBoxShutIsTakenAtOnce() {
+    for (const char* rel : kShut) {
+        const std::string path = ProjectPaths::Resolve(rel);
+        if (!std::filesystem::exists(std::filesystem::u8path(path))) {
+            UnitTestSupport::Skip(std::string("no ") + rel + " (the Drive's payload is not fetched)");
+            return;
+        }
+        const auto model = Model::ImportDeferred(path, ModelImportSettings{});
+        CHECK(model != nullptr);
+        if (!model) return;
+        CHECK(model->AnimationCount() == 0);
+        CHECK(model->TriangleCount() > 0 && model->TriangleCount() <= 200);
+        World w;
+        const entt::entity e = w.CreateModelEntity(model->CreateInstance(), glm::vec3(0.0f, 0.0f, -0.6f), glm::vec3(0.0f),
+                                                   glm::vec3(1.0f), "Box");
+        w.Registry.emplace<AmmoBoxComponent>(e).Caliber = "9x18";
+        w.RebuildWorldTransformCache();
+        const glm::vec3 eye(0.0f), look(0.0f, 0.0f, -1.0f);
+        CHECK(AmmoBox::Update(w, eye, look, false, 0.016f).empty());
+        CHECK(AmmoBox::Pick(w, eye, look) == e);
+        CHECK(AmmoBox::Update(w, eye, look, true, 0.016f) == "9x18"); // one press
+        CHECK(w.Registry.all_of<DeactivatedTag>(e) && AmmoBox::Pick(w, eye, look) == entt::null);
+    }
+}
+
 // A box fills the guns of its caliber only: the magazine full, the chamber as it was.
 void AmmoBoxFillsItsCaliber() {
     for (const char* f : {"weapons/aks74u.weapon.json", "weapons/makarov.weapon.json"})
@@ -96,5 +124,6 @@ void AmmoBoxFillsItsCaliber() {
 void RegisterAmmoBoxTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"AmmoBox: the scene block loads and saves", AmmoBoxSceneBlock});
     tests.push_back({"AmmoBox: Interact opens the Volkov box (its Open clip), then takes it", AmmoBoxModelOpens});
+    tests.push_back({"AmmoBox: the game's shut boxes are a carton's triangles and one Interact takes them", AmmoBoxShutIsTakenAtOnce});
     tests.push_back({"AmmoBox: a box fills the guns of its caliber only", AmmoBoxFillsItsCaliber});
 }

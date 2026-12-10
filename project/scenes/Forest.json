@@ -1149129,8 +1149129,8 @@
       "name": "Ammo Box 5.45x39 (1)",
       "order": 268795,
       "parentId": 21080,
-      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Full.glb",
-      "pathGuid": "dfc9d73616571cb5",
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Closed.glb",
+      "pathGuid": "746e5484dc5a5de0",
       "position": [
         -0.46,
         0.955,
@@ -1149157,8 +1149157,8 @@
       "name": "Ammo Box 5.45x39 (2)",
       "order": 268796,
       "parentId": 21080,
-      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Full.glb",
-      "pathGuid": "dfc9d73616571cb5",
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Closed.glb",
+      "pathGuid": "746e5484dc5a5de0",
       "position": [
         -0.18,
         0.955,
@@ -1149185,8 +1149185,8 @@
       "name": "Ammo Box 9x18 (3)",
       "order": 268797,
       "parentId": 21080,
-      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Full.glb",
-      "pathGuid": "85b97cf789675848",
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Closed.glb",
+      "pathGuid": "bfe9ee14562f48a4",
       "position": [
         0.3,
         0.955,
@@ -1149213,8 +1149213,8 @@
       "name": "Ammo Box 9x18 (4)",
       "order": 268798,
       "parentId": 21080,
-      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Full.glb",
-      "pathGuid": "85b97cf789675848",
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Closed.glb",
+      "pathGuid": "bfe9ee14562f48a4",
       "position": [
         0.62,
         0.955,

@@ -77,9 +77,12 @@ std::string Update(World& world, const glm::vec3& eye, const glm::vec3& forward,
         const entt::entity e = Pick(world, eye, forward);
         if (e != entt::null) {
             auto& b = world.Registry.get<AmmoBoxComponent>(e);
-            if (b.Progress <= 0.0f && !b.Opening) {
+            // A shut box (no "Open" clip: the game's) is taken at once; one that opens is opened first, then taken.
+            const auto* r = world.Registry.try_get<RenderableComponent>(e);
+            const bool opens = r && r->ModelRef && OpenClip(*r->ModelRef) >= 0;
+            if (opens && b.Progress <= 0.0f && !b.Opening) {
                 b.Opening = true;
-            } else if (b.Progress >= 1.0f) {
+            } else if (!opens || b.Progress >= 1.0f) {
                 taken = b.Caliber;
                 world.Registry.emplace_or_replace<DeactivatedTag>(e);
                 world.SyncActiveInHierarchy();

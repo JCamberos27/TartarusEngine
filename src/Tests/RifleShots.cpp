@@ -520,12 +520,12 @@ void LocomotionShots::BuildRifle() {
             Log::Info("[LocoShots] kitchen ammo boxes f" + std::to_string(f) + ": progress " + std::to_string(b.Progress) +
                       (m_World->Registry.all_of<DeactivatedTag>(s_Box) ? ", taken" : ""));
         }
-        if (f == 40) p.ScriptInteract = true;  // open
-        if (f == 120 && m_Weapon) m_Weapon->Controller().SetAmmo({3, true});
-        if (f == 130) p.ScriptInteract = true; // take
+        if (f == 20 && m_Weapon) m_Weapon->Controller().SetAmmo({3, true});
+        if (f == 40) p.ScriptInteract = true; // take (a shut box goes at once; one that opens, opens)
+        if (f == 130) p.ScriptInteract = true; // take, if it opened
         if (f == 199 && m_Weapon) Log::Info("[LocoShots] kitchen ammo boxes: the gun holds " + std::to_string(m_Weapon->Controller().Ammo().Total()));
         Move(p, none, false, false, false, false);
-    }, {{35, "ammobox_shut"}, {55, "ammobox_opening"}, {110, "ammobox_open"}, {160, "ammobox_taken"}});
+    }, {{35, "ammobox_shut"}, {60, "ammobox_after_e"}, {160, "ammobox_taken"}});
 
     seg("tracers", 330, [=](Player& p, PlayerBody*, int f) {
         static float s_Ms = 0.0f;
