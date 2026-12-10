@@ -445,8 +445,9 @@ void LocomotionShots::BuildRifle() {
         }
         if (WeaponInput* w = gun(); w && (f == 20 || f == 100 || f == 170)) w->FirePressed = w->FireHeld = true;
         Move(p, none, false, false, false, f >= 70 && f < 140);
-    }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {32, "muzzle_hip_smoke"}, {100, "muzzle_ads_flash"},
-        {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"}, {182, "muzzle_tp_smoke"}});
+    }, {{20, "muzzle_hip_flash"}, {21, "muzzle_hip_flash_2"}, {23, "muzzle_hip_tracer"}, {32, "muzzle_hip_smoke"},
+        {100, "muzzle_ads_flash"}, {102, "muzzle_ads_tracer"}, {112, "muzzle_ads_smoke"}, {170, "muzzle_tp_flash"},
+        {172, "muzzle_tp_tracer"}, {174, "muzzle_tp_tracer_2"}, {182, "muzzle_tp_smoke"}});
     // Where rounds land: a crate made for the test (wood: holes, chips, dust; dynamic: pushed, its holes ride it), the
     // floor just ahead, a far wall. One round each, spaced for the 870's pump.
     seg("impacts", 260, [=](Player& p, PlayerBody*, int f) {

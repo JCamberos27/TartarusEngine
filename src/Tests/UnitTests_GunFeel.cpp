@@ -6,6 +6,8 @@
 #include "Core/Paths.h"
 #include "../Game/Weapons/FirstPersonWeapon.h"
 #include "../Game/Weapons/MuzzleFx.h"
+#include "../Game/Weapons/Tracers.h"
+#include "Renderer/FxSpriteRenderer.h"
 #include "../Game/Weapons/ShotImpacts.h"
 #include "Components.h"
 #include "World.h"
@@ -1039,7 +1041,60 @@ void TestHandsLockToGun() {
     CHECK(glm::length(mid[1].T - glm::mix(a[1].T, b[1].T, 0.5f)) < 1e-6f); // the gun itself not moved
 }
 
+// A tracer: the head flies at its speed, the streak trails its length behind (shorter out of the muzzle), the tail runs
+// into the end and it is gone; one is already part way out on the frame it is fired; it parses and round-trips.
+void TestTracers() {
+    Tracers::Span s = Tracers::SpanAt(0.0f, 300.0f, 3.0f, 30.0f);
+    CHECK(s.Head == 0.0f && s.Tail == 0.0f && !s.Done);
+    s = Tracers::SpanAt(0.005f, 300.0f, 3.0f, 30.0f); // 1.5 m out: the streak shorter than its length
+    CHECK(Near(s.Head, 1.5f) && s.Tail == 0.0f);
+    s = Tracers::SpanAt(0.05f, 300.0f, 3.0f, 30.0f);  // 15 m out: full length
+    CHECK(Near(s.Head, 15.0f) && Near(s.Tail, 12.0f) && !s.Done);
+    s = Tracers::SpanAt(0.105f, 300.0f, 3.0f, 30.0f); // the head at the end, the tail running in
+    CHECK(Near(s.Head, 30.0f) && Near(s.Tail, 28.5f) && !s.Done);
+    CHECK(Tracers::SpanAt(0.111f, 300.0f, 3.0f, 30.0f).Done);
+    Tracers t;
+    WeaponTracer look;
+    look.Speed = 300.0f;
+    look.Length = 3.0f;
+    t.Fire(look, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -30.0f));
+    t.Fire(look, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -0.01f)); // a muzzle against a wall: nothing to draw
+    CHECK(t.Live() == 1);
+    FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    r.BeginFrame();
+    t.Submit(r);
+    CHECK(r.Queued() == 2 && Near(glm::length(r.Queue()[0].Axis) * r.Queue()[0].Size, 1.5f, 1e-3f)); // half out at once
+    CHECK(r.Queue()[1].Axis == glm::vec3(0.0f) && Near(r.Queue()[1].Pos.z, -1.5f)); // and its head's glow
+    r.BeginFrame();
+    const glm::vec3 eye(0.0f, 0.0f, 100.0f); // ~100 m off: as wide as its angle floor, still as long
+    t.Submit(r, &eye);
+    CHECK(r.Queued() == 2 && Near(r.Queue()[0].Size, 100.75f * look.MinAngle, 1e-3f) &&
+          Near(glm::length(r.Queue()[0].Axis) * r.Queue()[0].Size, 1.5f, 1e-3f));
+    r.BeginFrame();
+    for (int i = 0; i < 6; ++i) t.Update(1.0f / 60.0f);
+    CHECK(t.Live() == 1);
+    for (int i = 0; i < 6; ++i) t.Update(1.0f / 60.0f);
+    CHECK(t.Live() == 0);
+    look.Enabled = false;
+    t.Fire(look, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -30.0f));
+    CHECK(t.Live() == 0);
+    for (int i = 0; i < Tracers::kMax + 10; ++i) t.Fire(WeaponTracer{}, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -30.0f));
+    CHECK(t.Live() == Tracers::kMax);
+    // Parsed from fire.tracer and written back.
+    if (GunsAbsent()) return;
+    FirstPersonWeapon shotgun;
+    std::string why;
+    CHECK(shotgun.Load("weapons/remington870.weapon.json", why));
+    WeaponDefinition d = shotgun.Definition();
+    d.Fire.Tracer.Speed = 250.0f;
+    d.Fire.Tracer.Color = glm::vec3(1.0f, 0.5f, 0.2f);
+    WeaponDefinition back;
+    CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
+    CHECK(back.Fire.Tracer.Speed == 250.0f && back.Fire.Tracer.Color == glm::vec3(1.0f, 0.5f, 0.2f) && back.Fire.Tracer.Enabled);
+}
+
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: tracers (flight, the streak's length, gone at the end, parsed and written back)", TestTracers);
     tests.emplace_back("Gun feel: the hands lock to the gun (a blended pose drifts off it; the lock puts each hand back)", TestHandsLockToGun);
     tests.emplace_back("Gun feel: whose kick a round is (solver-only rifle and shotgun, the pistols' hip clip), the 870's pump 0.12 s after the shot", TestWhoseKick);
     tests.emplace_back("Gun feel: the Makarov (magazine and chamber, the shot on the press, the slide's last shot, the empty reload)", TestMakarov);

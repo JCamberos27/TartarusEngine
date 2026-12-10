@@ -284,6 +284,24 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
             r.Fail("fire.spreadHip", "spreads must be 0..45 degrees");
         if (d.Fire.Impulse < 0.0f || d.Fire.MaxPushSpeed < 0.0f) r.Fail("fire.impulse", "must not be negative");
         if (d.Fire.HoleRadius < 0.0f || d.Fire.HoleRadius > 0.05f) r.Fail("fire.holeRadius", "must be 0..0.05 m");
+        if (const json* t = r.Obj(*f, "tracer", "fire.", false)) {
+            const std::string p = "fire.tracer.";
+            WeaponTracer& tr = d.Fire.Tracer;
+            r.Bool(*t, "enabled", tr.Enabled, p);
+            r.Num(*t, "speed", tr.Speed, p, false);
+            r.Num(*t, "length", tr.Length, p, false);
+            r.Num(*t, "width", tr.Width, p, false);
+            r.Num(*t, "intensity", tr.Intensity, p, false);
+            r.Vec3(*t, "color", tr.Color, p);
+            r.Num(*t, "pelletScale", tr.PelletScale, p, false);
+            r.Num(*t, "minAngle", tr.MinAngle, p, false);
+            r.Num(*t, "headSize", tr.HeadSize, p, false);
+            if (tr.Speed < 10.0f || tr.Speed > 2000.0f) r.Fail("fire.tracer.speed", "must be 10..2000 m/s");
+            if (tr.Length < 0.0f || tr.Length > 20.0f) r.Fail("fire.tracer.length", "must be 0..20 m");
+            if (tr.Width <= 0.0f || tr.Width > 0.2f) r.Fail("fire.tracer.width", "must be 0..0.2 m");
+            if (tr.Intensity < 0.0f || tr.PelletScale <= 0.0f || tr.PelletScale > 1.0f)
+                r.Fail("fire.tracer.intensity", "intensity must not be negative, pelletScale 0..1");
+        }
         if (const json* dmg = r.Obj(*f, "damage", "fire.", false)) {
             const std::string p = "fire.damage.";
             r.Num(*dmg, "base", d.Fire.Damage, p, true);
@@ -650,6 +668,21 @@ std::string WeaponDefinition::ToJsonString() const {
         if (Fire.Impulse != def.Impulse) fire["impulse"] = Fire.Impulse;
         if (Fire.MaxPushSpeed != def.MaxPushSpeed) fire["maxPushSpeed"] = Fire.MaxPushSpeed;
         if (Fire.HoleRadius != def.HoleRadius) fire["holeRadius"] = Fire.HoleRadius;
+        {
+            const WeaponTracer& t = Fire.Tracer;
+            const WeaponTracer td;
+            oj tr;
+            if (t.Enabled != td.Enabled) tr["enabled"] = t.Enabled;
+            if (t.Speed != td.Speed) tr["speed"] = t.Speed;
+            if (t.Length != td.Length) tr["length"] = t.Length;
+            if (t.Width != td.Width) tr["width"] = t.Width;
+            if (t.Intensity != td.Intensity) tr["intensity"] = t.Intensity;
+            if (t.Color != td.Color) tr["color"] = OVec(t.Color);
+            if (t.PelletScale != td.PelletScale) tr["pelletScale"] = t.PelletScale;
+            if (t.MinAngle != td.MinAngle) tr["minAngle"] = t.MinAngle;
+            if (t.HeadSize != td.HeadSize) tr["headSize"] = t.HeadSize;
+            if (!tr.empty()) fire["tracer"] = tr;
+        }
         if (Fire.Damage != def.Damage || Fire.HeadMultiplier != def.HeadMultiplier || Fire.LimbMultiplier != def.LimbMultiplier ||
             Fire.FalloffStart != def.FalloffStart || Fire.FalloffEnd != def.FalloffEnd || Fire.FalloffMin != def.FalloffMin) {
             oj dmg;

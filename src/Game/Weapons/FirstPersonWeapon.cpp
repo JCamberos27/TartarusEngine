@@ -440,6 +440,7 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
         m_MuzzleFx.Spawn(world);
     }
     m_Shots.clear();
+    m_Tracers.Clear();
     m_Hits.clear();
     m_Ejections.clear();
     m_Spent = m_EjectSlot = 0;
@@ -467,6 +468,7 @@ void FirstPersonWeapon::Despawn(World& world) {
     m_SpawnFailed = false;
     m_Holding = false;
     m_Shots.clear();
+    m_Tracers.Clear();
     m_Hits.clear();
     m_Ejections.clear();
     m_Spent = m_EjectSlot = 0;
@@ -1618,7 +1620,20 @@ void FirstPersonWeapon::PresentShots(const Frame& f) {
     const int rounds = m_Controller.ShotsThisStep();
     const glm::mat4 drawn = DrawnMuzzle(f);
     if (m_HasMuzzleFx) m_MuzzleFx.Update(f.dt, drawn, f.FirstPersonView ? ViewModelDepth : 0.0f);
+    m_Tracers.Update(f.dt);
+    const size_t shotsBefore = m_Shots.size();
     FireShots(rounds, f);
+    // Every round's (pellet's) tracer: from the muzzle as seen (the view model is drawn at its own FOV) to where it struck.
+    if (m_Shots.size() > shotsBefore) {
+        glm::vec3 from(drawn[3]);
+        if (f.FirstPersonView && m_ViewModelScale != 1.0f) {
+            const glm::mat4 toView = glm::inverse(f.CameraWorld);
+            from = glm::vec3(f.CameraWorld * glm::scale(glm::mat4(1.0f), glm::vec3(m_ViewModelScale, m_ViewModelScale, 1.0f)) *
+                             toView * glm::vec4(from, 1.0f));
+        }
+        const float scale = m_Def.Fire.Pellets > 1 ? m_Def.Fire.Tracer.PelletScale : 1.0f;
+        for (size_t i = shotsBefore; i < m_Shots.size(); ++i) m_Tracers.Fire(m_Def.Fire.Tracer, from, m_Shots[i].Impact, scale);
+    }
     // The spent cases: one a round as it fires, or the hulls left in the gun as the action's event works them out. A
     // cylinder (a live model) dumps every chamber at once: the hulls fired since it was filled, then the live rounds.
     if (m_Def.Eject.Enabled) {

@@ -27,6 +27,7 @@
 //                    next round from the tube), and the trigger on an empty chamber pumps
 // Rotations are Euler degrees applied Y, then X, then Z (the engine's TransformComponent convention).
 #include <glm/glm.hpp>
+#include "Tracers.h"
 
 #include <string>
 #include <vector>
@@ -152,6 +153,7 @@ struct WeaponFire {
     // velocity change capped at MaxPushSpeed m/s (a light prop doesn't rocket off). A shotgun's pellets share it.
     float Impulse = 0.0f, MaxPushSpeed = 8.0f;
     float HoleRadius = 0.004f; // m: the hole a round (a pellet) leaves; game-sized, so it reads past a few metres
+    WeaponTracer Tracer;       // fire.tracer: every round's (pellet's) streak (Tracers.h)
     // What a hit on a character costs it: Damage per round (per pellet), x Head / Limb by where it lands, scaled from
     // 1 at FalloffStart metres to FalloffMin at FalloffEnd and beyond. Nothing takes damage yet: kept in the data.
     float Damage = 34.0f, HeadMultiplier = 3.0f, LimbMultiplier = 0.75f;
