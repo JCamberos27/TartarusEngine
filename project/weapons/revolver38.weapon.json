@@ -2,6 +2,7 @@
   "version": 1,
   "id": "revolver38",
   "displayName": "Calder .38",
+  "caliber": ".38 Special",
   "class": "pistol",
   "models": {
     "weapon": "assets/Weapons/Revolver38/Weapon/Revolver38_A_W_Idle.fbx",

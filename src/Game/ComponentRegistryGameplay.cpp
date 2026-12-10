@@ -101,6 +101,20 @@ void RegisterGameplayComponents() {
         Register<OpenableComponent>(std::move(m));
     }
 
+    {
+        ReflectComponent m;
+        m.Name = "Ammo Box"; m.Icon = ICON_FA_BOX_OPEN; m.Category = "Gameplay";
+        m.Tooltip = "A box of cartridges the player opens with Interact (E) while playing, then takes with a second "
+                    "Interact: every gun that fires its caliber is filled. The model's \"Open\" clip is the opening.";
+        m.Fields = {
+            { "Caliber", T::String, TARTARUS_REFLECT_FIELD(AmmoBoxComponent, Caliber), 0.0f,
+              "The cartridge, as a weapon's caliber names it (5.45x39, 9x18, .38 Special, 12 Gauge)." },
+            { "Open Time", T::Float, TARTARUS_REFLECT_FIELD(AmmoBoxComponent, OpenTime), 0.05f,
+              "Seconds the opening takes.", 0.1f, 10.0f },
+        };
+        Register<AmmoBoxComponent>(std::move(m));
+    }
+
     // The player in Play: a capsule that walks and looks (Player.h). No body.
     {
     ReflectComponent m{

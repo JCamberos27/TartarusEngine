@@ -301,6 +301,8 @@ public:
     float AdsWalkTime() const { return m_AdsWalkTime; }
     float AdsWalkWeight() const { return m_AdsWalk; }
     float AdsWalkGripShiftMm() const { return m_AdsWalkGripShift; }
+    // An ammo box of `caliber` taken: a gun that fires it gets a full magazine (the chamber as it is). False otherwise.
+    bool FillFromBox(const std::string& caliber);
     WeaponController& Controller() { return m_Controller; }
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }

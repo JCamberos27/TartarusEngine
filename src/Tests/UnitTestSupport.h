@@ -73,6 +73,7 @@ void RegisterGrassTests(UnitTestSupport::TestList& tests); // UnitTests_Grass.cp
 void RegisterTerrainTests(UnitTestSupport::TestList& tests); // UnitTests_Terrain.cpp
 void RegisterOpenableTests(UnitTestSupport::TestList& tests); // UnitTests_Openable.cpp
 void RegisterLightSwitchTests(UnitTestSupport::TestList& tests); // UnitTests_LightSwitch.cpp
+void RegisterAmmoBoxTests(UnitTestSupport::TestList& tests); // UnitTests_AmmoBox.cpp
 void RegisterGameplayTests(UnitTestSupport::TestList& tests);
 void RegisterDecalRenderTests(UnitTestSupport::TestList& tests); // UnitTests_DecalRender.cpp
 void RegisterDecalAssetTests(UnitTestSupport::TestList& tests); // UnitTests_DecalAssets.cpp

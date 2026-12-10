@@ -1149119,6 +1149119,118 @@
         1.0,
         1.0
       ]
+    },
+    {
+      "Ammo Box": {
+        "Caliber": "5.45x39",
+        "Open Time": 1.0
+      },
+      "id": 36201,
+      "name": "Ammo Box 5.45x39 (1)",
+      "order": 268795,
+      "parentId": 21080,
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Full.glb",
+      "pathGuid": "dfc9d73616571cb5",
+      "position": [
+        -0.46,
+        0.955,
+        0.5
+      ],
+      "rotation": [
+        0.0,
+        0.069756,
+        0.0,
+        0.997564
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Ammo Box": {
+        "Caliber": "5.45x39",
+        "Open Time": 1.0
+      },
+      "id": 36202,
+      "name": "Ammo Box 5.45x39 (2)",
+      "order": 268796,
+      "parentId": 21080,
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov545_Full.glb",
+      "pathGuid": "dfc9d73616571cb5",
+      "position": [
+        -0.18,
+        0.955,
+        0.53
+      ],
+      "rotation": [
+        0.0,
+        -0.121869,
+        0.0,
+        0.992546
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Ammo Box": {
+        "Caliber": "9x18",
+        "Open Time": 1.0
+      },
+      "id": 36203,
+      "name": "Ammo Box 9x18 (3)",
+      "order": 268797,
+      "parentId": 21080,
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Full.glb",
+      "pathGuid": "85b97cf789675848",
+      "position": [
+        0.3,
+        0.955,
+        0.47
+      ],
+      "rotation": [
+        0.0,
+        0.043619,
+        0.0,
+        0.999048
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Ammo Box": {
+        "Caliber": "9x18",
+        "Open Time": 1.0
+      },
+      "id": 36204,
+      "name": "Ammo Box 9x18 (4)",
+      "order": 268798,
+      "parentId": 21080,
+      "path": "assets/Props/Ammo_Volkov/Models/SM_AmmoBox_Volkov918_Full.glb",
+      "pathGuid": "85b97cf789675848",
+      "position": [
+        0.62,
+        0.955,
+        0.3
+      ],
+      "rotation": [
+        0.0,
+        -0.190809,
+        0.0,
+        0.981627
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ],
   "msaaSamples": 2,

@@ -1775,3 +1775,12 @@ void FirstPersonWeapon::GatherShotLines(std::vector<float>& out) const {
         seg(s.Impact - glm::vec3(0, 0, r), s.Impact + glm::vec3(0, 0, r), red);
     }
 }
+
+bool FirstPersonWeapon::FillFromBox(const std::string& caliber) {
+    if (caliber.empty() || m_Def.Caliber != caliber) return false;
+    WeaponAmmo a = m_Controller.Ammo();
+    a.Magazine = m_Def.Fire.Magazine;
+    m_Controller.SetAmmo(a);
+    Log::Info("[Weapon] " + m_Def.DisplayName + " filled from a box of " + caliber + ": " + std::to_string(a.Total()) + " rounds");
+    return true;
+}

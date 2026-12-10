@@ -2,6 +2,7 @@
   "version": 1,
   "id": "aks74u",
   "displayName": "Volkov-74U",
+  "caliber": "5.45x39",
   "class": "rifle",
   "models": {
     "weapon": "assets/Weapons/AKS74U/Weapon/AKS-74U_A_W_ADS.fbx",

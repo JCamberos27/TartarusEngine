@@ -229,6 +229,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
     if (r.Ok() && d.Version != 1) r.Fail("version", "unsupported (this build reads version 1)");
     r.Str(root, "id", d.Id, "", true);
     r.Str(root, "displayName", d.DisplayName, "", true);
+    r.Str(root, "caliber", d.Caliber, "", false);
     std::string cls;
     r.Str(root, "class", cls, "", true);
     if (r.Ok() && !ParseEnum(cls, kClasses, d.Class)) r.Fail("class", "'" + cls + "' is not rifle, shotgun or pistol");
@@ -642,6 +643,7 @@ std::string WeaponDefinition::ToJsonString() const {
     j["version"] = Version;
     j["id"] = Id;
     j["displayName"] = DisplayName;
+    if (!Caliber.empty()) j["caliber"] = Caliber;
     j["class"] = WeaponClassName(Class);
     j["models"] = oj{{"weapon", WeaponModel}, {"fpArms", ArmsModel}};
     oj holster;

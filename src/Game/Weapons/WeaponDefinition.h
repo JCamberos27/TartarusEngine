@@ -266,6 +266,8 @@ struct WeaponDefinition {
     int Version = 1;
     std::string Id;
     std::string DisplayName;
+    // The cartridge it fires ("5.45x39", "9x18", ".38 Special", "12 Gauge"): an ammo box of the same caliber fills it.
+    std::string Caliber;
     WeaponClass Class = WeaponClass::Rifle;
     std::string WeaponModel;
     std::string ArmsModel;

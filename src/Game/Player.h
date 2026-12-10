@@ -100,6 +100,7 @@ public:
     glm::vec2 ScriptLook{0.0f};      // a turn this frame as the mouse would make it (degrees: pitch, yaw; consumed)
     bool ScriptToggleView = false;   // a V press, this frame
     bool ScriptSwapShoulder = false; // an X press, this frame
+    bool ScriptInteract = false;     // an Interact (E) press, this frame (consumed)
     bool ScriptWalk = false;         // Walk held
     // A test films this frame from outside (Spectate: side, up, forward from the eyes, in the body's frame, looking at the
     // chest): the frame's camera is swapped after the step and put back before the next (Cam stays the look's state).
