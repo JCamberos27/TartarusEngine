@@ -49,7 +49,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${imgui_SOURCE_DI
 
 # The OpenGL backend backs up ~20 GL states with glGetIntegerv / glIsEnabled around every render;
 # on a threaded driver each read waits for the driver's worker to drain the frame (~9% of the
-# Sandbox frame). Compile a copy whose reads go to src/Editor/ImGuiGLHooks.cpp, which answers from
+# Sandbox frame). Compile a copy whose reads go to src/Renderer/ImGuiGLHooks.cpp, which answers from
 # the loader's state shadow or with the canonical values the engine doesn't depend on. Same
 # build-tree-copy rules as the GLFW patch above.
 set(IMGUI_GL3_BACKEND ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)

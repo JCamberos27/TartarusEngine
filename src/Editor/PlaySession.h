@@ -4,6 +4,7 @@
 #include <glm/glm.hpp>
 
 #include "App/PlayState.h"
+#include "App/PlayStart.h"
 
 class AssetLibrary;
 class Camera;
@@ -44,7 +45,4 @@ private:
     PlayerBody& m_Body;
 };
 
-// #165 - the scene's First Person Controller (first active one in creation order), if any.
-entt::entity FindFirstPersonController(World& world);
-// #165 - yaw/pitch (Camera's convention) of an entity's forward (-Z) axis. Roll is dropped: Camera has none.
-void YawPitchFromWorld(const glm::mat4& m, float& yawDeg, float& pitchDeg);
+// FindFirstPersonController, YawPitchFromWorld, SpawnPlayer: App/PlayStart.h.

@@ -296,7 +296,7 @@ jobs:
           Write-Host "extracted to $root"
 
           $required = @(
-            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll",
+            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll", "TartarusGame.exe",
             "PhysX.dll", "PhysXCommon.dll", "PhysXFoundation.dll", "PhysXCooking.dll",
             "LICENSE", "THIRD-PARTY-NOTICES.md", "README-FIRST-RUN.txt",
             "assets\shaders\ModelFragment.glsl", "assets\fonts\fa-solid-900.ttf",
@@ -318,7 +318,7 @@ jobs:
           # adds the next dependency finds out from a red build rather than from a user.
           $expected = @(
             "assets", "project", "LICENSE", "README-FIRST-RUN.txt", "THIRD-PARTY-NOTICES.md",
-            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll",
+            "TartarusEngine.exe", "TartarusCore.dll", "glfw3.dll", "TartarusEditor.dll", "TartarusGame.exe",
             "PhysX.dll", "PhysXCommon.dll", "PhysXCooking.dll", "PhysXFoundation.dll"
           )
           $actual = Get-ChildItem $root | ForEach-Object { $_.Name }
@@ -346,6 +346,12 @@ jobs:
           $null = $p.Handle; $p.WaitForExit()   # not -Wait: see the Unit tests step
           if ($p.ExitCode -ne 0) { throw "the packaged engine reported $($p.ExitCode) failed check(s)" }
           Write-Host "the packaged engine runs standalone"
+          # The player too: --help needs no GL context, so this checks it starts and finds its DLLs.
+          $game = Join-Path $root "TartarusGame.exe"
+          $p = Start-Process -FilePath $game -ArgumentList "--help" -WorkingDirectory $root -NoNewWindow -PassThru
+          $null = $p.Handle; $p.WaitForExit()
+          if ($p.ExitCode -ne 0) { throw "the packaged player exited with $($p.ExitCode)" }
+          Write-Host "the packaged player runs standalone"
 
       - name: Upload the package
         uses: actions/upload-artifact@v4
@@ -404,6 +410,23 @@ jobs:
           $exe = "build\Release\TartarusEngine.exe"
           $p = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -NoNewWindow -Wait -PassThru
           Write-Host "smoke test exited with $($p.ExitCode)"
+          exit $p.ExitCode
+
+      # TartarusGame.exe, the standalone player: the play-controller scene for 120 frames, then a clean exit. It shares
+      # no code path with --smoke-test's harness, so this is the player's own start-up, frame loop and shutdown.
+      - name: Player check (Mesa llvmpipe)
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          MESA_GL_VERSION_OVERRIDE: "4.6"
+          MESA_GLSL_VERSION_OVERRIDE: "460"
+        run: |
+          $scene = Resolve-Path "build\Release\assets\test-scenes\smoke_play_controller.json"
+          $p = Start-Process -FilePath "build\Release\TartarusGame.exe" -ArgumentList "$scene", "--frames", "120" -NoNewWindow -PassThru
+          $null = $p.Handle; $p.WaitForExit()
+          Write-Host "player check exited with $($p.ExitCode)"
           exit $p.ExitCode
 
       # tests/smoke-scenes-invalid holds hand-written broken scenes (a missing model, a parent cycle, wrong field types).

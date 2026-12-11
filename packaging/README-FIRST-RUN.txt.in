@@ -11,7 +11,7 @@ WHAT IS IN HERE
   TartarusCore.dll          the engine core: renderer, physics, audio, assets, UI
   glfw3.dll                 window and input (GLFW)
   TartarusEditor.dll        editor panels (hot-reloadable)
-  TartarusGame.dll          gameplay systems (hot-reloadable)
+  TartarusGame.exe          the game on its own, without the editor: TartarusGame [scene] (--help)
   PhysX*.dll                NVIDIA PhysX 5 runtime
   assets/                   engine-owned content: shaders, fonts, editor sounds, licences, smoke-test scenes
   project/                  the sample project the editor opens on first run
