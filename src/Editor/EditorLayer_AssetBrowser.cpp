@@ -1283,8 +1283,8 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
         index.valid = true; // an invalidation while this runs starts another scan after it
         index.scanStarted = std::chrono::steady_clock::now();
         index.scanLibraryGen = m_LibraryIndexGen;
-        // The task gets its own copy of the rules (std::async copies its arguments).
-        index.scan = std::async(std::launch::async, ScanProjectAssetFiles, ProjectPaths::Root(), m_LibraryIndex);
+        // The task gets its own copy of the rules.
+        index.scan = Jobs::Async([root = ProjectPaths::Root(), rules = m_LibraryIndex] { return ScanProjectAssetFiles(root, rules); });
     }
 
     // What the library lists, by PathKey - the index shows only the rest. Rebuilt when a list

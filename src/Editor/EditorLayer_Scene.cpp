@@ -346,7 +346,7 @@ bool EditorLayer::WriteRecoverySnapshot(const World& world, const AssetLibrary& 
         : SceneSerializer::PrepareSave(world, assets, path);
     if (!write) return false;
     if (background) {
-        m_RecoveryWrite = std::async(std::launch::async, std::move(write));
+        m_RecoveryWrite = Jobs::Async(std::move(write));
         return true;
     }
     if (!write()) return false;

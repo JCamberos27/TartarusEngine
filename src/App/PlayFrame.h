@@ -1,9 +1,9 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
-#include <thread>
 
 #include "Env.h"
+#include "Jobs.h"
 #include "FxSpriteRenderer.h"
 #include "Game/Weapons/ShotImpacts.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
@@ -50,7 +50,7 @@ public:
     PlayFrame() { m_Loadout.Reset(kSlots, StartingSlot()); }
     ~PlayFrame() {
         m_StopClipRead = true;
-        if (m_ClipRead.joinable()) m_ClipRead.join();
+        m_ClipRead.wait();
     }
 
     // The step itself: main calls it only when gameplay advances this frame (playing and not paused, or a Step).
@@ -146,7 +146,7 @@ private:
     bool m_WeaponLoadTried = false;
     // The guns not carried at the start: their animation files read on this thread once Play starts (~1.2 s a gun), so
     // a pickup only binds them (it read them on the spot: a 1-1.4 s hitch).
-    std::thread m_ClipRead;
+    Jobs::Task<void> m_ClipRead; // on the background lane
     std::atomic<bool> m_StopClipRead{false};
     CameraEffectApplied m_Shake; // the gun's camera shake on the player's camera this frame, taken off before the next
     CameraEffectApplied m_LocoView, m_ActionView; // the view's own motion this frame (ViewMotion), likewise

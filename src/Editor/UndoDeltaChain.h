@@ -1,4 +1,5 @@
 #pragma once
+#include "Jobs.h"
 #include <json.hpp>
 #include <cstdint>
 #include <future>
@@ -83,12 +84,9 @@ public:
     void Start(std::string fromJson, std::string toJson) {
         m_Text.clear();
         auto promise = std::make_shared<std::promise<std::string>>();
-        m_Job = promise->get_future().share();
-        // Detached, with a promise rather than std::async: dropping an entry (history trimmed,
+        // On the background lane, with a plain future rather than a Jobs::Task: dropping an entry (history trimmed,
         // redo cleared) then never blocks on a diff still running.
-        std::thread([promise, from = std::move(fromJson), to = std::move(toJson)] {
-            promise->set_value(MakePatch(from, to));
-        }).detach();
+        m_Job = Jobs::Background([from = std::move(fromJson), to = std::move(toJson)] { return MakePatch(from, to); }).share();
     }
     // The patch text (waiting for a background diff to finish).
     const std::string& Text() const {
@@ -209,13 +207,11 @@ public:
     void Defer(std::string source, std::string patch) {
         m_Text.clear();
         m_Broken = false;
-        auto promise = std::make_shared<std::promise<std::pair<bool, std::string>>>();
-        m_Job = promise->get_future();
-        std::thread([promise, source = std::move(source), patch = std::move(patch)] {
+        m_Job = Jobs::Background([source = std::move(source), patch = std::move(patch)] {
             std::string out;
             const bool ok = ApplyPatch(source, patch, out);
-            promise->set_value({ok, ok ? std::move(out) : std::string()});
-        }).detach();
+            return std::pair<bool, std::string>{ok, ok ? std::move(out) : std::string()};
+        });
     }
 
 private:

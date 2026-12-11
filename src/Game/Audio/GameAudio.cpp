@@ -145,7 +145,7 @@ void GameAudio::StartDecode() {
     if (paths.empty()) return;
     const AudioEngine::PreloadFormat fmt = AudioEngine::PreloadDecodeFormat();
     m_Decoding = true;
-    m_DecodeJob = std::async(std::launch::async, [paths, fmt, this] { return AudioEngine::DecodeForPreload(paths, fmt, &m_CancelDecode); });
+    m_DecodeJob = Jobs::Async([paths, fmt, this] { return AudioEngine::DecodeForPreload(paths, fmt, &m_CancelDecode); });
 }
 
 // The scan of project/audio's timestamps runs on a worker (a directory walk is ~0.2 ms, too much for the frame twice a second); the
@@ -165,7 +165,7 @@ void GameAudio::PollHotReload(float dt) {
     m_ReloadPoll -= dt;
     if (m_ReloadPoll > 0.0f) return;
     m_ReloadPoll = 0.5f;
-    m_StampJob = std::async(std::launch::async, [dir = AudioDir()] {
+    m_StampJob = Jobs::Async([dir = AudioDir()] {
         std::map<std::string, fs::file_time_type> stamps;
         std::error_code ec;
         for (const auto& entry : fs::recursive_directory_iterator(fs::u8path(dir), ec)) {

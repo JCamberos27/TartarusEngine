@@ -154,11 +154,7 @@ inline StepResult Judge(const std::string& fromJson, const std::string& toJson) 
 class StepPatch {
 public:
     void Start(std::string fromJson, std::string toJson) {
-        auto promise = std::make_shared<std::promise<StepResult>>();
-        m_Job = promise->get_future().share();
-        std::thread([promise, from = std::move(fromJson), to = std::move(toJson)] {
-            promise->set_value(Judge(from, to));
-        }).detach();
+        m_Job = Jobs::Background([from = std::move(fromJson), to = std::move(toJson)] { return Judge(from, to); }).share();
     }
     // The verdict when the scene being left hashes to `fromHash` and the step can be done in
     // place (waiting for the job if it's still running); null otherwise.

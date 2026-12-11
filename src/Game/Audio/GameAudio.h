@@ -1,5 +1,6 @@
 #pragma once
 #include "AudioSpace.h"
+#include "Jobs.h"
 #include "SoundBank.h"
 #include "SoundPlayer.h"
 
@@ -99,7 +100,7 @@ private:
     std::string m_ScenePath;
     bool m_WasPlaying = false;
 
-    std::future<std::shared_ptr<AudioEngine::DecodedSounds>> m_DecodeJob;
+    Jobs::Task<std::shared_ptr<AudioEngine::DecodedSounds>> m_DecodeJob;
     bool m_Decoding = false;
     std::atomic<bool> m_CancelDecode{false};
 
@@ -111,5 +112,5 @@ private:
 
     float m_ReloadPoll = 0.0f;
     std::map<std::string, std::filesystem::file_time_type> m_Stamps;
-    std::future<std::map<std::string, std::filesystem::file_time_type>> m_StampJob;
+    Jobs::Task<std::map<std::string, std::filesystem::file_time_type>> m_StampJob;
 };
