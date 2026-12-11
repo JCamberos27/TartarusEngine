@@ -2310,7 +2310,16 @@ void ViewportPanel::DrawGizmo(World& world, Camera& editorCamera) {
         // Drag just started this frame: snapshot the still-unmodified transform (pos/rot/scale
         // below haven't been written yet) so undo restores to exactly where the drag began, and
         // so the live readout below can show a delta from here (#236 E).
-        m_Ed.PushUndo(world, GizmoOpUndoLabel(m_Ed.m_GizmoOp));
+        // Phase 7b: the drag is one command step over the Transform (and a decal's Size, which the scale channel
+        // drives), committed on release; it never saves the scene.
+        static bool decalSizeFound = false;
+        static const UndoCmd::FieldId kDecalSize = UndoCmd::ReflectedField("Decal", "Size", &decalSizeFound);
+        std::vector<UndoCmd::FieldId> fields{UndoCmd::FieldId::Transform()};
+        if (decalPtr) {
+            if (decalSizeFound) fields.push_back(kDecalSize);
+            else fields.clear(); // no command for it: the snapshot step
+        }
+        m_Ed.BeginValueEdit(world, GizmoOpUndoLabel(m_Ed.m_GizmoOp), {m_Ed.m_Selected}, fields);
         m_GizmoDragStartPos = transform.Position;
         m_GizmoDragStartRot = transform.EulerDegrees();
     }
@@ -2671,7 +2680,11 @@ void ViewportPanel::DrawGroupGizmo(World& world, Camera& editorCamera) {
 
     bool isUsingNow = ImGuizmo::IsUsing();
     if (isUsingNow && !m_GizmoWasUsing) {
-        m_Ed.PushUndo(world, GizmoOpUndoLabel(m_Ed.m_GizmoOp));
+        // Phase 7b: one command step over every moved object's Transform, committed on release.
+        std::vector<entt::entity> moved;
+        moved.reserve(refs.size());
+        for (const Ref& r : refs) moved.push_back(r.entity);
+        m_Ed.BeginValueEdit(world, GizmoOpUndoLabel(m_Ed.m_GizmoOp), moved, {UndoCmd::FieldId::Transform()});
     }
     if (isUsingNow) {
         // The pivot moved by `delta` this frame — apply that same rigid transform to every

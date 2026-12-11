@@ -125,16 +125,35 @@ inline bool ApplyPatch(const std::string& sourceJson, const std::string& patchJs
     }
 }
 
+// Phase 7b: a stack may also hold entries with no scene state of their own (command steps, whose
+// `InChain()` is false). The chain skips them: an entry's patch leads from the next chain entry
+// above it, and the base is the topmost chain entry's state. An Entry without InChain() is all chain.
+namespace Detail {
+template <class Entry>
+auto InChain(const Entry& e, int) -> decltype(e.InChain()) { return e.InChain(); }
+template <class Entry>
+bool InChain(const Entry&, long) { return true; }
+} // namespace Detail
+template <class Entry>
+bool InChain(const Entry& e) { return Detail::InChain(e, 0); }
+// The topmost entry that is part of the chain (its state is the base); null when there is none.
+template <class Entry>
+Entry* ChainTop(std::vector<Entry>& stack) {
+    for (auto it = stack.rbegin(); it != stack.rend(); ++it)
+        if (InChain(*it)) return &*it;
+    return nullptr;
+}
+
 // Pushes `entry`, whose own full state is `newFullJson`. It becomes the stack's new top (held in
 // full in `baseJson`) and the outgoing top is re-encoded as a patch off it.
 template <class Entry>
 void Push(std::vector<Entry>& stack, std::string& baseJson, Entry&& entry,
           const std::string& newFullJson) {
-    if (!stack.empty()) {
+    if (Entry* top = ChainTop(stack)) {
         // The outgoing top's full state is `baseJson`; from here on it's reachable only as a
         // patch applied to the incoming top, which is the one now held in full.
-        if (newFullJson == baseJson) stack.back().Delta = Patch("[]");
-        else stack.back().Delta.Start(newFullJson, baseJson);
+        if (newFullJson == baseJson) top->Delta = Patch("[]");
+        else top->Delta.Start(newFullJson, baseJson);
     }
     entry.Delta.clear(); // the top entry is always the one held in full
     stack.push_back(std::move(entry));
@@ -158,18 +177,19 @@ PopResult Pop(std::vector<Entry>& stack, std::string& baseJson, Entry& outEntry,
     outEntry = std::move(stack.back());
     stack.pop_back();
     nlohmann::json parsed(nlohmann::json::value_t::discarded);
-    if (outParsed || !stack.empty()) {
+    if (outParsed || ChainTop(stack)) {
         try { parsed = nlohmann::json::parse(outFullJson); }
         catch (const std::exception&) { parsed = nlohmann::json(nlohmann::json::value_t::discarded); }
     }
     struct HandOver { nlohmann::json& From; nlohmann::json* To; ~HandOver() { if (To) *To = std::move(From); } } handOver{parsed, outParsed};
-    if (stack.empty()) {
+    Entry* below = ChainTop(stack);
+    if (!below) {
         baseJson.clear();
         baseJson.shrink_to_fit();
         return PopResult::Ok;
     }
     // Re-anchor on the entry that's now on top by walking its patch back one step.
-    if (parsed.is_discarded() || !ApplyPatch(parsed, stack.back().Delta.Text(), baseJson)) {
+    if (parsed.is_discarded() || !ApplyPatch(parsed, below->Delta.Text(), baseJson)) {
         // Can't happen in practice (every link is built from our own serializer's output), but
         // if the chain ever did break, drop the unreachable tail rather than hand back a wrong
         // scene: the entry just popped still restores correctly, only the history behind it
@@ -178,7 +198,7 @@ PopResult Pop(std::vector<Entry>& stack, std::string& baseJson, Entry& outEntry,
         baseJson.clear();
         return PopResult::TailDropped;
     }
-    stack.back().Delta.clear(); // it's the top now, and the top is held in full
+    below->Delta.clear(); // it's the top now, and the top is held in full
     return PopResult::Ok;
 }
 
@@ -235,12 +255,13 @@ PopResult PopDeferred(std::vector<Entry>& stack, Base& base, Entry& outEntry, st
     outFullJson = base.Text();
     outEntry = std::move(stack.back());
     stack.pop_back();
-    if (stack.empty()) {
+    Entry* below = ChainTop(stack);
+    if (!below) {
         base.clear();
         return PopResult::Ok;
     }
-    std::string patch = stack.back().Delta.Text(); // waits for its diff, normally long done
-    stack.back().Delta.clear();                    // it's the top now, and the top is held in full
+    std::string patch = below->Delta.Text(); // waits for its diff, normally long done
+    below->Delta.clear();                    // it's the top now, and the top is held in full
     base.Defer(outFullJson, std::move(patch));
     return PopResult::Ok;
 }
