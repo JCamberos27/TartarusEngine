@@ -12,20 +12,34 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # time on purpose: regenerating on every build would relink the engine after every commit, for a
 # string whose only job is to identify a release build. CI configures from a clean checkout, so a
 # packaged build always carries the right SHA.
-find_package(Git QUIET)
-set(TARTARUS_GIT_DESCRIBE "unknown")
-if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
-  execute_process(
-    COMMAND ${GIT_EXECUTABLE} describe --always --dirty
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE _git_describe
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-  )
-  if(_git_describe)
-    set(TARTARUS_GIT_DESCRIBE "${_git_describe}")
+# `git describe` is captured once per build folder, not on every reconfigure: TartarusVersion.h feeds CrashHandler.cpp
+# and the version resource, both in TartarusCore.dll, so a new describe string (any commit, or the dirty flag flipping)
+# recompiles them and relinks the core. A reconfigure is routine (a glob or a model-cook input changed), and it
+# came right before the editor-module rebuild, whose cmake --build then relinked TartarusCore.dll while the engine
+# held it open (LNK1104). A fresh folder (CI, a package) always captures it; -DTARTARUS_REFRESH_GIT_DESCRIBE=ON
+# re-reads it once.
+option(TARTARUS_REFRESH_GIT_DESCRIBE "Re-read git describe on this configure" OFF)
+set(TARTARUS_GIT_DESCRIBE "${TARTARUS_GIT_DESCRIBE_CACHED}")
+if((NOT TARTARUS_GIT_DESCRIBE OR TARTARUS_REFRESH_GIT_DESCRIBE) AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
+  find_package(Git QUIET)
+  if(GIT_FOUND)
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} describe --always --dirty
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+      OUTPUT_VARIABLE _git_describe
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET
+    )
+    if(_git_describe)
+      set(TARTARUS_GIT_DESCRIBE "${_git_describe}")
+    endif()
   endif()
 endif()
+if(NOT TARTARUS_GIT_DESCRIBE)
+  set(TARTARUS_GIT_DESCRIBE "unknown")
+endif()
+set(TARTARUS_GIT_DESCRIBE_CACHED "${TARTARUS_GIT_DESCRIBE}" CACHE INTERNAL "git describe captured at first configure")
+set(TARTARUS_REFRESH_GIT_DESCRIBE OFF CACHE BOOL "Re-read git describe on this configure" FORCE)
 configure_file(
   ${CMAKE_SOURCE_DIR}/cmake/TartarusVersion.h.in
   ${CMAKE_BINARY_DIR}/generated/TartarusVersion.h
