@@ -32,14 +32,16 @@ flat in int vMaterialIndex;
 #endif
 // The maps' handles: record i's 11 at uMaterialTex[i * 6 ..], two to a uvec4.
 layout(std140, binding = 6) uniform MaterialTexBlock { uvec4 uMaterialTex[MATERIAL_TABLE_CAPACITY * 6]; };
-int gMaterialTex; // the record's first uMaterialTex row: a handle is read where its map is sampled
+int gMaterialTex = 0; // the record's first uMaterialTex row: a handle is read where its map is sampled
 #define MATERIAL_TEX_(i) sampler2D((((i) & 1) == 0) ? uMaterialTex[gMaterialTex + ((i) >> 1)].xy : uMaterialTex[gMaterialTex + ((i) >> 1)].zw)
 #define MATERIAL_LOAD() { const int materialIndex_ = MATERIAL_INDEX_; gMaterial = uMaterials[materialIndex_]; gMaterialTex = materialIndex_ * 6; }
 #else
 #define MATERIAL_LOAD() gMaterial = uMaterials[uMaterialIndex]
 #endif
 // The record read once, at the top of main (MATERIAL_LOAD): the accessors below are read all through the shading.
-MaterialRecord gMaterial;
+// Constant-initialised: Mesa's compiler can't see that main assigns it before any function reads it, and warns at
+// every read (GL debug output, which the smoke and editor tests count as errors). The store is dead on NVIDIA.
+MaterialRecord gMaterial = MaterialRecord(vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0), uvec4(0u));
 #define MATERIAL_ gMaterial
 #define MATERIAL_FLAG_(bit) int((MATERIAL_.Flags.x >> (bit)) & 1u)
 
