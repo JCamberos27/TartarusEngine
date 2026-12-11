@@ -2,6 +2,7 @@
 #include "App/CliTools.h"
 #include "App/LaunchOptions.h"
 #include "CrashHandler.h"
+#include "Core/Profiler.h"
 
 #include <iostream>
 #include <string>
@@ -28,6 +29,7 @@ int main(int argc, char** argv) {
     // Before anything else: on a crash, write a minidump to %LOCALAPPDATA%\TartarusEngine\Crashes
     // and tell the user, instead of vanishing with a bare exit 139 (#148).
     CrashHandler::Install();
+    TARTARUS_TRACY_THREAD("Main");
 
     // What the command line asks for (App/LaunchOptions.h); --project applies when the parse succeeds.
     LaunchOptions opt;

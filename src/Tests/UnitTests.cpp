@@ -7,6 +7,7 @@
 //
 // Deliberately no test framework dependency: a CHECK macro and a list of functions is all this
 // needs, and it keeps the engine's third-party surface unchanged.
+#include "Core/Env.h"
 #include "UnitTests.h"
 #include "UnitTestSupport.h"
 
@@ -125,6 +126,7 @@ int RunUnitTests(const char* filter) {
             }
     }
     int ran = 0, skipped = 0;
+    const bool requireAssets = Env::Flag(Env::Var::RequireAssets);
     for (const auto& [name, fn] : tests) {
         if(filter && std::string(name).find(filter)==std::string::npos) continue;
         ++ran;
@@ -149,6 +151,7 @@ int RunUnitTests(const char* filter) {
         const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
         const std::string took = " (" + std::to_string(ms) + " ms)";
         if (g_Failures != before) std::cout << "[UnitTest] FAIL " << name << took << "\n";
+        else if (!skip.empty() && requireAssets) { ++g_Failures; std::cout << "[UnitTest] FAIL " << name << ": skipped with TARTARUS_REQUIRE_ASSETS set: " << skip << took << "\n"; }
         else if (!skip.empty() && g_Checks == checksBefore) { ++skipped; std::cout << "[UnitTest] SKIP " << name << ": " << skip << took << "\n"; }
         else if (!skip.empty()) std::cout << "[UnitTest] PASS " << name << " (partly skipped: " << skip << ")" << took << "\n";
         else std::cout << "[UnitTest] PASS " << name << took << "\n";

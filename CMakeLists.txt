@@ -170,7 +170,12 @@ if(WIN32)
   list(APPEND ENGINE_SOURCES ${CMAKE_SOURCE_DIR}/src/TartarusEngine.manifest)
 endif()
 
-add_executable(TartarusEngine ${ENGINE_SOURCES} ${IMGUI_SOURCES} ${MESHOPT_SOURCES}
+set(TRACY_SOURCES "")
+if(TARTARUS_PROFILE)
+  set(TRACY_SOURCES ${tracy_SOURCE_DIR}/public/TracyClient.cpp)
+endif()
+
+add_executable(TartarusEngine ${ENGINE_SOURCES} ${IMGUI_SOURCES} ${MESHOPT_SOURCES} ${TRACY_SOURCES}
   $<TARGET_OBJECTS:tartarus_imgui_core>)
 
 # Reloadable editor tools intentionally use a narrow host callback table rather than sharing
@@ -257,6 +262,19 @@ target_include_directories(TartarusEngine PRIVATE
 
 target_link_libraries(TartarusEngine PRIVATE glfw glm::glm assimp EnTT::EnTT physx)
 
+# Tracy (cmake/Dependencies.cmake). Every module that includes Profiler.h must see the same TRACY_* defines; the
+# core DLL copies these, and the DLL block below adds TRACY_EXPORTS / TRACY_IMPORTS.
+if(TARTARUS_PROFILE)
+  target_include_directories(TartarusEngine PRIVATE ${tracy_SOURCE_DIR}/public)
+  # TRACY_NO_CALLSTACK: Tracy's callstack support calls SymInitialize at startup, and DbgHelp allows one per process -
+  # the engine's own (Core/DbgSymbols.cpp, Console stack traces) then fails. Sampling needs callstacks too.
+  target_compile_definitions(TartarusEngine PRIVATE TRACY_ENABLE TRACY_ON_DEMAND TRACY_ONLY_LOCALHOST TRACY_NO_BROADCAST
+    TRACY_NO_CALLSTACK TRACY_NO_SAMPLING)
+  if(WIN32)
+    target_link_libraries(TartarusEngine PRIVATE ws2_32)
+  endif()
+endif()
+
 if(WIN32)
   target_link_libraries(TartarusEngine PRIVATE opengl32 comdlg32 dwmapi winmm Dbghelp ole32 shell32 uuid)
 endif()
@@ -293,6 +311,7 @@ tartarus_enable_release_debug_info(TartarusEngine)
 set(TARTARUS_VENDORED_SOURCES
   ${IMGUI_SOURCES}
   ${MESHOPT_SOURCES}
+  ${TRACY_SOURCES}
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/miniaudio_impl.cpp
@@ -321,7 +340,8 @@ if(TARTARUS_CORE_DLL)
        OR _s MATCHES "/src/Game/(World|WorldLod|SkySettings|TimeOfDay|PostProcessVolume|TerrainSystem)[.]cpp$"
        OR _s MATCHES "/extern/glloader/"
        OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
-       OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$") # the GL reads of the patched ImGui backend
+       OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$" # the GL reads of the patched ImGui backend
+       OR _s MATCHES "/public/TracyClient[.]cpp$")     # one Tracy instance for every module
       list(APPEND _core_sources ${_s})
     endif()
   endforeach()
@@ -363,6 +383,15 @@ if(TARTARUS_CORE_DLL)
   foreach(_t TartarusCore TartarusEngine TartarusEditor)
     target_compile_definitions(${_t} PRIVATE TARTARUS_CORE_DLL_ON)
   endforeach()
+  if(TARTARUS_PROFILE)
+    # TRACY_API: exported by the core, imported by the exe. The editor module is built without TRACY_ENABLE, so its
+    # PROFILE_SCOPEs compile to the engine's own timers only.
+    target_compile_definitions(TartarusCore PRIVATE TRACY_EXPORTS)
+    target_compile_definitions(TartarusEngine PRIVATE TRACY_IMPORTS)
+    if(WIN32)
+      target_link_libraries(TartarusCore PRIVATE ws2_32)
+    endif()
+  endif()
   target_link_libraries(TartarusEngine PRIVATE TartarusCore)
 
   # glfw3.dll next to the exe (TartarusCore.dll is already built there).
@@ -407,6 +436,9 @@ foreach(_entry IN LISTS TARTARUS_STAGED_ASSETS)
   tartarus_staged_entry("${_entry}" _src _dst _name)
   set(_dst_dir "$<TARGET_FILE_DIR:TartarusEngine>/${_dst}")
   if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${_src}")
+    # Cleared first: copy_directory only adds, so a file deleted from the source stayed staged (the 12 smoke scenes
+    # #1346 removed kept running locally while CI, from a clean tree, ran without them).
+    list(APPEND _stage_commands COMMAND ${CMAKE_COMMAND} -E rm -rf "${_dst_dir}")
     list(APPEND _stage_commands COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/${_src}" "${_dst_dir}")
   else()
     list(APPEND _stage_commands

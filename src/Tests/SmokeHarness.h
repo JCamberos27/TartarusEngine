@@ -86,6 +86,7 @@ private:
     void LoadScene();
     void PerfFrame();
     void ScoreScene();
+    void CheckGolden(); // TARTARUS_GOLDEN (Tests/GoldenImage.h)
 
     const LaunchOptions& m_Opt;
     SmokeContext m_Ctx;
@@ -124,6 +125,12 @@ private:
     bool m_LocoScene = false;
 
     // Across scenes, as the function-local statics they came from were.
+    // TARTARUS_GOLDEN: 0 off, 1 check, 2 update; the frame it captures; the scene's failure, if any.
+    int m_GoldenMode = 0;
+    static constexpr int kGoldenFrame = 95;
+    std::string m_GoldenDir;
+    float m_GoldenTolerance = 0.005f;
+    std::string m_GoldenError;
     std::string m_SetupError;     // a harness setup failure (a bad camera path), charged to the first scene
     bool m_ViewPlanted = false;   // smoke_min planted a bad view pref for the guard to undo
     std::string m_ViewNotLit;     // this scene drew a frame not Shaded and lit (HarnessView): what it was; fails the scene

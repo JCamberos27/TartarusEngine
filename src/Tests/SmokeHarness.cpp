@@ -1,4 +1,6 @@
 #include "Tests/SmokeHarness.h"
+#include "Tests/GoldenImage.h"
+#include "Tests/FrameCapture.h"
 
 #include "App/LaunchOptions.h"
 #include "AssetDatabase.h"
@@ -135,6 +137,17 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
       m_Soak(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::WeaponSoak)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
     m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;
+    if (opt.smokeTestMode && !opt.perfBenchMode) {
+        const std::string golden = Env::Str(Env::Var::Golden);
+        m_GoldenMode = golden == "check" ? 1 : golden == "update" ? 2 : 0;
+        if (!golden.empty() && m_GoldenMode == 0)
+            m_SetupError += "TARTARUS_GOLDEN must be 'check' or 'update', not '" + golden + "'; ";
+        m_GoldenDir = Env::IsSet(Env::Var::GoldenDir) ? Env::Str(Env::Var::GoldenDir) : std::string("tests/golden");
+        m_GoldenTolerance = Env::Float(Env::Var::GoldenTolerance, 0.005f);
+        if (m_GoldenMode)
+            std::cout << "[SmokeTest] Golden images: " << (m_GoldenMode == 1 ? "check against " : "update ") << m_GoldenDir
+                      << " (frame " << kGoldenFrame << ", tolerance " << m_GoldenTolerance * 100.0f << "% of pixels)" << std::endl;
+    }
 
     if (opt.smokeTestMode) {
         // G4-c's hard gate: every local light kept quiet is looked at anyway, and one whose map changed is a log error.
@@ -469,6 +482,8 @@ void SmokeHarness::ScoreScene() {
     std::string cause;
     if (!m_SceneLoadOk)      cause += "Load() failed; ";
     cause += m_SetupError;
+    cause += m_GoldenError;
+    m_GoldenError.clear();
     m_SetupError.clear(); // counted once, against the first scene
     if (!m_ViewNotLit.empty()) cause += "view not Shaded and lit (" + m_ViewNotLit + "); ";
     if (newLogErrors > 0)    cause += std::to_string(newLogErrors) + " new log error(s); ";
@@ -509,6 +524,52 @@ void SmokeHarness::ScoreScene() {
     m_SceneActive = false;
 }
 
+// TARTARUS_GOLDEN: the Scene view now (its LDR tonemap output), shrunk, against the scene's reference. `update` writes
+// the reference instead. A scene with no reference fails a check: a missing file must not read as a match.
+void SmokeHarness::CheckGolden() {
+    const std::string scene = std::filesystem::path(m_ScenePaths[m_SceneIndex]).stem().string();
+    // smoke_project_sync edits project files on frame 15 and its picture depends on when the watcher settles.
+    if (scene.find("smoke_project_sync") != std::string::npos) {
+        std::cout << "[SmokeTest]   golden " << scene << ": not compared (its picture depends on file-watcher timing)" << std::endl;
+        return;
+    }
+    const std::string refPath = (std::filesystem::path(m_GoldenDir) / (scene + ".png")).string();
+    Framebuffer& fb = m_Ctx.sceneFramebuffer;
+    if (!fb.IsValid() || fb.Width() <= 0 || fb.Height() <= 0) {
+        m_GoldenError += "golden: no Scene view to capture; ";
+        return;
+    }
+    std::vector<unsigned char> px = FrameCapture::GrabTopDown(fb.Handle(), fb.Width(), fb.Height());
+    for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
+    const GoldenImage::Image actual = GoldenImage::Shrink(px, fb.Width(), fb.Height());
+    if (m_GoldenMode == 2) {
+        if (GoldenImage::Save(refPath, actual)) std::cout << "[SmokeTest]   golden: wrote " << refPath << std::endl;
+        else m_GoldenError += "golden: could not write " + refPath + "; ";
+        return;
+    }
+    GoldenImage::Image reference;
+    if (!GoldenImage::Load(refPath, reference)) {
+        m_GoldenError += "golden: no reference " + refPath + " (record one with TARTARUS_GOLDEN=update); ";
+        return;
+    }
+    const GoldenImage::Diff d = GoldenImage::Compare(reference, actual);
+    char line[192];
+    if (!d.SizeMatches) {
+        std::snprintf(line, sizeof line, "golden: size %dx%d, reference %dx%d; ", actual.W, actual.H, reference.W, reference.H);
+        m_GoldenError += line;
+    } else {
+        std::snprintf(line, sizeof line, "%.3f%% of pixels differ (tolerance %.3f%%), mean %.2f levels, max %d",
+                      d.FractionOver * 100.0, m_GoldenTolerance * 100.0, d.MeanAbs, d.MaxChannel);
+        std::cout << "[SmokeTest]   golden " << scene << ": " << line << std::endl;
+        if (d.FractionOver > m_GoldenTolerance) {
+            m_GoldenError += std::string("golden: ") + line + "; ";
+            const std::string failDir = (std::filesystem::path(m_GoldenDir) / "failed").string();
+            if (GoldenImage::Save((std::filesystem::path(failDir) / (scene + ".png")).string(), actual))
+                std::cout << "[SmokeTest]   golden: this run's picture is in " << failDir << std::endl;
+        }
+    }
+}
+
 void SmokeHarness::EndFrame() {
     // Count this frame toward the active scene's quota; once it's rendered enough,
     // score it (new GL errors + draw count) and advance to the next scene.
@@ -528,6 +589,7 @@ void SmokeHarness::EndFrame() {
     }
     if (glfwGetWindowAttrib(m_Ctx.window.Handle(), GLFW_FOCUSED) == 0) ++m_UnfocusedFrames;
     PerfFrame();
+    if (m_GoldenMode && m_FramesRendered == kGoldenFrame) CheckGolden();
     if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
     if (m_SoakScene && m_Ctx.playing && m_FramesRendered > 21) m_Soak.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.body, m_Ctx.captureGameView);

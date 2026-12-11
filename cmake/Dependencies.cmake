@@ -117,3 +117,19 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(meshoptimizer)
 
+
+# --- Tracy (frame profiler: CPU zones on a timeline, per thread) ---
+# Source only: TracyClient.cpp is compiled into the engine core (see TARTARUS_PROFILE in CMakeLists.txt), so the
+# exe, the core DLL and the editor module share one profiler instance. On demand + localhost only: nothing is
+# collected until the Tracy viewer connects, and the client never listens beyond this machine.
+option(TARTARUS_PROFILE "Tracy profiler zones (compiled out when OFF; OFF for shipping builds)" ON)
+if(TARTARUS_PROFILE)
+  FetchContent_Declare(
+    tracy
+    GIT_REPOSITORY https://github.com/wolfpld/tracy.git
+    GIT_TAG v0.11.1
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR tartarus-no-cmake # source only: MakeAvailable fetches it without add_subdirectory
+  )
+  FetchContent_MakeAvailable(tracy)
+endif()
