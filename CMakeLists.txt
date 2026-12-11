@@ -39,6 +39,11 @@ if(WIN32)
     @ONLY
   )
 endif()
+# Visual Studio builds: MSBuild's MultiToolTask schedules single source files across every project being built, within
+# one machine-wide process count, instead of each project's `cl /MP` taking all the cores in turn. The core DLL and the
+# editor's objects then compile side by side; a clean editor build went 139 s -> about 90 s with the PCH and the
+# object library below (Phase 1d, measured on 36 threads).
+set(CMAKE_VS_GLOBALS "UseMultiToolTask=true" "EnforceProcessCountAcrossBuilds=true")
 
 # TartarusCore.dll (see the TARTARUS_CORE_DLL block below). Set before the dependencies: GLFW then
 # builds as glfw3.dll, so the exe and the core DLL share one GLFW (a static copy in each would leave
@@ -126,6 +131,9 @@ include(${CMAKE_SOURCE_DIR}/cmake/ImGuiPatches.cmake)
 # a full engine recompile went 158 s -> 154 s, inside run-to-run noise, so it wasn't adopted.)
 function(tartarus_enable_release_debug_info target)
   if(MSVC)
+    # /Zc:inline: an unreferenced inline function or variable is dropped at compile time instead of being compiled,
+    # written to the object and left for the linker to discard (the standard's rule; MSVC's IDE default).
+    target_compile_options(${target} PRIVATE /Zc:inline)
     target_compile_options(${target} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/Zi>)
     target_link_options(${target} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/DEBUG /OPT:REF /OPT:ICF>)
   endif()
@@ -136,13 +144,14 @@ endfunction()
 # objects and share the host's ImGuiContext (ImGui's multi-module setup).
 # IMGUI_ENABLE_TEST_ENGINE: the --editor-tests item hooks. ImGuiTestHooks.cpp, built with them,
 # forwards them to the harness's table in ImGuiContext::TestEngine (see EditorTestHooks.h).
-add_library(tartarus_imgui_core OBJECT
+set(IMGUI_CORE_SOURCES
   ${imgui_SOURCE_DIR}/imgui.cpp
   ${imgui_SOURCE_DIR}/imgui_draw.cpp
   ${imgui_SOURCE_DIR}/imgui_tables.cpp
   ${imgui_SOURCE_DIR}/imgui_widgets.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/ImGuiTestHooks.cpp
 )
+add_library(tartarus_imgui_core OBJECT ${IMGUI_CORE_SOURCES})
 target_include_directories(tartarus_imgui_core PRIVATE ${imgui_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/Editor)
 target_compile_definitions(tartarus_imgui_core PRIVATE IMGUI_DEFINE_MATH_OPERATORS IMGUI_ENABLE_TEST_ENGINE)
 target_compile_options(tartarus_imgui_core PRIVATE
@@ -351,7 +360,14 @@ if(TARTARUS_CORE_DLL)
   list(REMOVE_ITEM _exe_sources ${_core_sources} "$<TARGET_OBJECTS:tartarus_imgui_core>")
   set_property(TARGET TartarusEngine PROPERTY SOURCES ${_exe_sources})
 
-  add_library(TartarusCore SHARED ${_core_sources} $<TARGET_OBJECTS:tartarus_imgui_core>)
+  # ImGui's core compiles in the core DLL itself rather than through tartarus_imgui_core, whose objects the DLL had to
+  # wait for before compiling anything (2-18 s at the start of every clean build). Same defines (the core's own:
+  # IMGUI_ENABLE_TEST_ENGINE, the dllexport IMGUI_API) and warning level; nothing else uses tartarus_imgui_core here.
+  add_library(TartarusCore SHARED ${_core_sources} ${IMGUI_CORE_SOURCES})
+  set_source_files_properties(${IMGUI_CORE_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W1>$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>"
+    SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(tartarus_imgui_core PROPERTIES EXCLUDE_FROM_ALL ON)
   set_target_properties(TartarusCore PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
   # The core compiles exactly as these files did inside the exe: same include paths, defines, flags.
   foreach(_p INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
@@ -459,6 +475,68 @@ foreach(_pxdll ${_physx_runtime_dlls})
     VERBATIM
   )
 endforeach()
+
+# Precompiled header (src/Pch.h: the standard library, GLM, EnTT), one per engine target. Vendored sources and
+# ModelCache.cpp (its own TARTARUS_MODEL_COOK_CODE define) compile without it.
+option(TARTARUS_PCH "Precompile the standard library, GLM and EnTT for each engine target" ON)
+function(tartarus_use_pch target)
+  if(TARTARUS_PCH)
+    target_precompile_headers(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src/Pch.h)
+  endif()
+endfunction()
+set_source_files_properties(${TARTARUS_VENDORED_SOURCES} ${CMAKE_SOURCE_DIR}/src/Renderer/ModelCache.cpp
+  PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
+# The exe's C++ sources compile in an OBJECT library that depends on nothing of the engine's own, so they build while
+# TartarusCore.dll does and only the exe's link waits for the core. As one exe target, MSBuild compiled none of them
+# until the core had compiled and linked: a clean editor build was the core's time plus the exe's, back to back.
+if(TARTARUS_CORE_DLL)
+  get_target_property(_exe_all TartarusEngine SOURCES)
+  set(_exe_cxx "")
+  set(_exe_rest "")
+  foreach(_s IN LISTS _exe_all)
+    if(_s MATCHES "[.]cpp$")
+      list(APPEND _exe_cxx ${_s})
+    else()
+      list(APPEND _exe_rest ${_s}) # the version resource and the manifest
+    endif()
+  endforeach()
+  # The slowest sources (30-45 s each in a Release build, measured with /Bt+) go first: MSBuild compiles in list order,
+  # and one of these started last was the build's tail (EditorUiTests.cpp: 40 s alone at the end). Only an ordering
+  # hint: a file missing from here or no longer slow just compiles in its usual place.
+  set(_exe_slow_first
+    App/AnimBake.cpp Editor/EditorLayer_Inspector.cpp Tests/EditorUiTests.cpp Editor/EditorLayer_AssetBrowser.cpp
+    Editor/EditorLayer_Hierarchy.cpp Editor/EditorLayer_Scene.cpp Editor/EditorLayer.cpp Editor/EditorLayer_Gizmos.cpp
+    Host/Application.cpp Game/ComponentRegistryScene.cpp Editor/RestartState.cpp Editor/EditorLayer_AssetLibraryPanel.cpp
+    Game/SceneAssetLibraryJson.cpp Game/Audio/GameAudio.cpp Editor/EditorLayer_PrefabMode.cpp
+    Game/ComponentRegistryGameplay.cpp Game/PlayerBody.cpp)
+  set(_exe_first "")
+  foreach(_f IN LISTS _exe_slow_first)
+    set(_abs ${CMAKE_SOURCE_DIR}/src/${_f})
+    if(_abs IN_LIST _exe_cxx)
+      list(REMOVE_ITEM _exe_cxx ${_abs})
+      list(APPEND _exe_first ${_abs})
+    endif()
+  endforeach()
+  add_library(TartarusEngineObjs OBJECT ${_exe_first} ${_exe_cxx})
+  foreach(_p INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+    get_target_property(_v TartarusEngine ${_p})
+    if(_v)
+      set_property(TARGET TartarusEngineObjs PROPERTY ${_p} "${_v}")
+    endif()
+  endforeach()
+  # The usage requirements (include paths, defines) of what the exe links, minus TartarusCore: its headers are on the
+  # include path already, and depending on it would put the wait back.
+  target_link_libraries(TartarusEngineObjs PRIVATE glfw glm::glm assimp EnTT::EnTT physx)
+  add_dependencies(TartarusEngineObjs physx_external)
+  set_property(TARGET TartarusEngine PROPERTY SOURCES ${_exe_rest} $<TARGET_OBJECTS:TartarusEngineObjs>)
+  tartarus_use_pch(TartarusEngineObjs)
+else()
+  tartarus_use_pch(TartarusEngine)
+endif()
+if(TARGET TartarusCore)
+  tartarus_use_pch(TartarusCore)
+endif()
 
 include(${CMAKE_SOURCE_DIR}/cmake/PlayerTarget.cmake)
 

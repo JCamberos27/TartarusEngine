@@ -53,6 +53,10 @@ ExternalProject_Add(physx_external
   GIT_TAG         ${PHYSX_GIT_TAG}
   GIT_SHALLOW     TRUE
   GIT_PROGRESS    TRUE
+  # The tag is pinned: no update step on every build. Without this, each engine build, an incremental one too,
+  # re-ran the update, patch, configure, both builds and the install, several seconds before any engine file compiled.
+  # A changed PHYSX_GIT_TAG still downloads again (the download step's own stamp).
+  UPDATE_DISCONNECTED TRUE
   SOURCE_SUBDIR   physx/compiler/public
   # Skip PhysX's unconditional packman DLL copy so it configures without generate_projects.bat.
   PATCH_COMMAND   ${CMAKE_COMMAND} -DPHYSX_SRC=<SOURCE_DIR> -P ${CMAKE_SOURCE_DIR}/tools/physx_patch.cmake

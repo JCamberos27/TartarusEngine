@@ -25,7 +25,8 @@ set(_player_imgui
   ${IMGUI_GL3_BACKEND}
 )
 set_source_files_properties(${_player_imgui} PROPERTIES
-  COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W1>$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>")
+  COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W1>$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-w>"
+  SKIP_PRECOMPILE_HEADERS ON)
 
 add_executable(TartarusGame ${_player_sources} ${_player_own} ${_player_imgui} ${MESHOPT_SOURCES})
 
@@ -64,10 +65,19 @@ target_compile_options(TartarusGame PRIVATE
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>
 )
 tartarus_enable_release_debug_info(TartarusGame)
+tartarus_use_pch(TartarusGame)
 if(MSVC)
   # Whole-program optimisation: inlining across every module, which the editor's DLL boundary prevents.
   target_compile_options(TartarusGame PRIVATE $<$<CONFIG:Release>:/GL /Ob3>)
-  target_link_options(TartarusGame PRIVATE $<$<CONFIG:Release>:/LTCG>)
+  # The link generates all the code, on 8 threads (/CGTHREADS; 4 by default, 8 the most). A developer's build relinks
+  # incrementally (/LTCG:INCREMENTAL: after an edit only the changed functions are generated again; an edit-and-build of
+  # editor and player went to ~19 s); CI, which always builds clean, skips the bookkeeping that costs a clean link.
+  if(DEFINED ENV{CI})
+    set(_player_ltcg /LTCG)
+  else()
+    set(_player_ltcg /LTCG:INCREMENTAL)
+  endif()
+  target_link_options(TartarusGame PRIVATE $<$<CONFIG:Release>:${_player_ltcg} /CGTHREADS:8>)
 endif()
 
 # Beside the editor in the same folder, sharing its staged shaders, fonts and runtimes. They are staged again here
