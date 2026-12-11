@@ -3,7 +3,9 @@
 #include "Log.h"
 #include "MaterialAsset.h"
 #include "Model.h"
+#include "Interaction.h"
 #include "Openable.h"
+#include "SetupWatch.h"
 #include "ReflectionProbeCapture.h"
 #include "World.h"
 
@@ -95,16 +97,25 @@ void PoseRocker(World& world, LightSwitchComponent& s) {
 
 // Starts whatever hasn't started; a circuit's first-found switch decides the state it starts in. True when it started
 // something (the circuits took their start state this call).
+// What is added (a switch or a circuit piece) is started on the next StartAll; the usual frame looks at nothing.
+using StartWatch = SetupWatch<struct LightSwitchStartTag, LightSwitchComponent, LightCircuitComponent>;
+
 bool StartAll(World& world) {
-    {   // the usual frame: everything started - nothing to build
+    StartWatch& watch = StartWatch::Of(world.Registry);
+    if (!watch.Pending) return false;
+    {   // everything started - nothing to build
         bool pending = false;
         for (auto e : world.Registry.view<LightSwitchComponent>())
             if (!world.Registry.get<LightSwitchComponent>(e).Started) { pending = true; break; }
         if (!pending)
             for (auto e : world.Registry.view<LightCircuitComponent>())
                 if (!world.Registry.get<LightCircuitComponent>(e).Started) { pending = true; break; }
-        if (!pending) return false;
+        if (!pending) {
+            watch.Pending = false;
+            return false;
+        }
     }
+    watch.Pending = false;
     std::unordered_map<std::string, bool> start;
     std::unordered_map<std::string, entt::entity> decider; // each circuit's first-found switch
     std::vector<std::string> disagree;
@@ -213,14 +224,16 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
         if (!r.ModelRef || !view.get<LightSwitchComponent>(e).Started) continue;
-        const float d = Openable::RayBox(world.GetCachedWorldTransform(e), r.ModelRef->BoundsMin() - glm::vec3(kGrab),
-                                         r.ModelRef->BoundsMax() + glm::vec3(kGrab), eye, dir);
+        const glm::mat4& xform = world.GetCachedWorldTransform(e);
+        const glm::vec3 lo = r.ModelRef->BoundsMin() - glm::vec3(kGrab), hi = r.ModelRef->BoundsMax() + glm::vec3(kGrab);
+        if (!Interaction::MayReach(xform, lo, hi, eye, bestDist)) continue;
+        const float d = Openable::RayBox(xform, lo, hi, eye, dir);
         if (d >= 0.0f && d < bestDist) {
             best = e;
             bestDist = d;
         }
     }
-    if (best == entt::null || !Openable::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
+    if (best == entt::null || !Interaction::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
     if (outDist) *outDist = bestDist;
     return best;
 }
@@ -248,6 +261,7 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
 }
 
 void Stop(World& world) {
+    StartWatch::Of(world.Registry).Pending = true; // they start again on the next StartAll
     bool changed = false;
     for (auto e : world.Registry.view<LightCircuitComponent>()) {
         auto& c = world.Registry.get<LightCircuitComponent>(e);

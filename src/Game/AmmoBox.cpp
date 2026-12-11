@@ -3,7 +3,9 @@
 #include "Components.h"
 #include "Log.h"
 #include "Model.h"
+#include "Interaction.h"
 #include "Openable.h"
+#include "SetupWatch.h"
 #include "World.h"
 
 #include <algorithm>
@@ -21,7 +23,13 @@ int OpenClip(const Model& m) {
     return c >= 0 ? c : 0;
 }
 
+// What is added is started on the next Start; the usual frame looks at nothing (see SetupWatch.h).
+using StartWatch = SetupWatch<struct AmmoBoxStartTag, AmmoBoxComponent, RenderableComponent>;
+
 void Start(World& world) {
+    StartWatch& watch = StartWatch::Of(world.Registry);
+    if (!watch.Pending) return;
+    watch.Pending = false;
     auto view = world.Registry.view<AmmoBoxComponent, RenderableComponent>();
     for (auto e : view) {
         auto& b = view.get<AmmoBoxComponent>(e);
@@ -59,13 +67,15 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
         if (!r.ModelRef || !view.get<AmmoBoxComponent>(e).Started) continue;
         glm::vec3 lo, hi;
         r.ModelRef->PosedBounds(lo, hi);
-        const float d = Openable::RayBox(world.GetCachedWorldTransform(e), lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, dir);
+        const glm::mat4& xform = world.GetCachedWorldTransform(e);
+        if (!Interaction::MayReach(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, bestDist)) continue;
+        const float d = Openable::RayBox(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, dir);
         if (d >= 0.0f && d < bestDist) {
             best = e;
             bestDist = d;
         }
     }
-    if (best == entt::null || !Openable::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
+    if (best == entt::null || !Interaction::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
     if (outDist) *outDist = bestDist;
     return best;
 }
@@ -86,6 +96,7 @@ std::string Update(World& world, const glm::vec3& eye, const glm::vec3& forward,
                 taken = b.Caliber;
                 world.Registry.emplace_or_replace<DeactivatedTag>(e);
                 world.SyncActiveInHierarchy();
+                Interaction::Invalidate(world); // its collider is gone with it
                 Log::Info("[AmmoBox] took a box of " + (taken.empty() ? std::string("(no caliber)") : taken));
             }
         }
