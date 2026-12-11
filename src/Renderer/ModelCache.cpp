@@ -2,6 +2,7 @@
 #include "Model.h"
 #include "Core/Env.h"
 #include "Core/Paths.h"
+#include "AssetDatabase.h"
 #include "Log.h"
 #include "meshoptimizer.h"
 
@@ -15,8 +16,16 @@
 #include <fstream>
 #include <mutex>
 #include <type_traits>
+#include <unordered_map>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #include <process.h> // _getpid
 #define MC_GETPID _getpid
 #else
@@ -48,6 +57,7 @@ std::string s_DirOverride;
 std::atomic<bool> s_Bypass{false};
 std::mutex s_StatsMutex;
 Stats s_Stats;
+std::atomic<int> s_FilesHashed{0}, s_FilesStamped{0};
 
 std::string CacheDir() {
     std::lock_guard<std::mutex> lock(s_DirMutex);
@@ -332,6 +342,213 @@ bool ReadBody(Reader& r, Cooked& c) {
     return r.Ok && r.P == r.End;
 }
 
+// --- the source stamp index ------------------------------------------------------------------------------------------
+// Hashing every source file on every open (the Forest's ~860 FBX files are ~410 MB) is the cost of keying an entry on the file's
+// CONTENT. The index remembers, per file, the content hash together with a stamp of the file as it was when it was hashed; a file
+// whose stamp is unchanged is not read again. The stamp is the size and write time, and where the OS has them the change time (an
+// in-place write moves it even when the write time is put back) and the file's identity (a replacement by rename gets a new one),
+// plus a hash of the file's first and last 4 KB (small files are covered whole). A file that differs in none of those and still
+// differs in content would have to be rewritten in place in the middle, with its times restored by a tool that can set the change
+// time: not a case the cache guards against. Everything else re-hashes the file, as before, and the key is then the same one.
+struct FileStamp {
+    std::uint64_t Size = 0;
+    std::int64_t Time = 0;
+    std::uint64_t Change = 0; // NTFS change time (0 where unavailable)
+    std::uint64_t Id = 0;     // volume serial + file index (0 where unavailable)
+    std::uint64_t Probe = 0;  // hash of the first and last 4 KB
+    bool operator==(const FileStamp& o) const {
+        return Size == o.Size && Time == o.Time && Change == o.Change && Id == o.Id && Probe == o.Probe;
+    }
+};
+struct IndexEntry {
+    FileStamp Stamp;
+    std::uint64_t Hash = 0;
+};
+
+constexpr char kIndexMagic[4] = {'T', 'M', 'S', 'I'};
+constexpr std::uint32_t kIndexVersion = 1;
+constexpr std::size_t kProbeBytes = 4096;
+
+std::mutex s_IndexMutex;
+std::unordered_map<std::string, IndexEntry> s_Index; // AssetDatabase::PathKey -> entry
+std::string s_IndexDir;                              // the cache folder s_Index was read from
+bool s_IndexLoaded = false;
+std::size_t s_IndexDirty = 0;                        // entries added or changed since the last write
+std::chrono::steady_clock::time_point s_IndexWritten = std::chrono::steady_clock::now();
+std::mutex s_IndexWriteMutex;
+
+std::string IndexPath() { return (fs::path(CacheDir()) / "sources.idx").string(); }
+
+// The size is `size` bytes: the head and the tail (the whole file when it is small) hashed with the size.
+void ProbeHash(const unsigned char* head, std::size_t headN, const unsigned char* tail, std::size_t tailN, FileStamp& st) {
+    std::uint64_t h = HashRaw(head, headN, kP1);
+    h = HashRaw(tail, tailN, h);
+    st.Probe = Avalanche(h ^ st.Size);
+}
+
+// Fills Change, Id and Probe of `st` (whose Size and Time are set): one open of the file. False when it can't be read.
+bool ReadStampExtras(const std::string& path, FileStamp& st) {
+    unsigned char head[kProbeBytes], tail[kProbeBytes];
+    std::size_t headN = 0, tailN = 0;
+#if defined(_WIN32)
+    const fs::path p = fs::u8path(path);
+    HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (GetFileInformationByHandle(h, &info)) {
+        st.Id = ((std::uint64_t)info.dwVolumeSerialNumber << 40) ^ ((std::uint64_t)info.nFileIndexHigh << 32) ^ (std::uint64_t)info.nFileIndexLow;
+        // The file's own size, as the handle sees it now: a file that grew since SourceStamp is a different file.
+        const std::uint64_t size = ((std::uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+        if (size != st.Size) {
+            CloseHandle(h);
+            return false;
+        }
+    }
+    FILE_BASIC_INFO basic{};
+    if (GetFileInformationByHandleEx(h, FileBasicInfo, &basic, sizeof basic)) st.Change = (std::uint64_t)basic.ChangeTime.QuadPart;
+    auto readAt = [&](std::uint64_t at, unsigned char* out, std::size_t n) -> std::size_t {
+        LARGE_INTEGER pos;
+        pos.QuadPart = (LONGLONG)at;
+        if (!SetFilePointerEx(h, pos, nullptr, FILE_BEGIN)) return 0;
+        DWORD got = 0;
+        return ReadFile(h, out, (DWORD)n, &got, nullptr) ? (std::size_t)got : 0;
+    };
+    headN = readAt(0, head, (std::size_t)std::min<std::uint64_t>(st.Size, kProbeBytes));
+    if (st.Size > kProbeBytes) tailN = readAt(st.Size - std::min<std::uint64_t>(st.Size - kProbeBytes, kProbeBytes), tail, (std::size_t)std::min<std::uint64_t>(st.Size - kProbeBytes, kProbeBytes));
+    CloseHandle(h);
+#else
+    std::ifstream f(fs::u8path(path), std::ios::binary);
+    if (!f) return false;
+    f.read(reinterpret_cast<char*>(head), (std::streamsize)std::min<std::uint64_t>(st.Size, kProbeBytes));
+    headN = (std::size_t)f.gcount();
+    if (st.Size > kProbeBytes) {
+        const std::size_t n = (std::size_t)std::min<std::uint64_t>(st.Size - kProbeBytes, kProbeBytes);
+        f.clear();
+        f.seekg((std::streamoff)(st.Size - n));
+        f.read(reinterpret_cast<char*>(tail), (std::streamsize)n);
+        tailN = (std::size_t)f.gcount();
+    }
+#endif
+    ProbeHash(head, headN, tail, tailN, st);
+    return true;
+}
+
+// Reads the index file (once per cache folder). Caller holds s_IndexMutex.
+void LoadIndexLocked() {
+    const std::string dir = CacheDir();
+    if (s_IndexLoaded && dir == s_IndexDir) return;
+    s_Index.clear();
+    s_IndexDir = dir;
+    s_IndexLoaded = true;
+    s_IndexDirty = 0;
+    std::ifstream f(fs::u8path(IndexPath()), std::ios::binary | std::ios::ate);
+    if (!f) return;
+    const std::streamoff size = f.tellg();
+    if (size < 24) return;
+    std::string data((std::size_t)size, '\0');
+    f.seekg(0);
+    if (!f.read(data.data(), size)) return;
+    const char* p = data.data();
+    const char* end = p + data.size();
+    auto take = [&](void* out, std::size_t n) {
+        if ((std::size_t)(end - p) < n) return false;
+        std::memcpy(out, p, n);
+        p += n;
+        return true;
+    };
+    char magic[4];
+    std::uint32_t version = 0, count = 0;
+    std::uint64_t bodyHash = 0;
+    if (!take(magic, 4) || std::memcmp(magic, kIndexMagic, 4) != 0 || !take(&version, 4) || version != kIndexVersion || !take(&count, 4) ||
+        !take(&bodyHash, 8))
+        return;
+    if (HashBytes(p, (std::size_t)(end - p)) != bodyHash) return; // torn or damaged: every file is hashed again
+    std::unordered_map<std::string, IndexEntry> loaded;
+    loaded.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::uint32_t len = 0;
+        if (!take(&len, 4) || (std::size_t)(end - p) < len) return;
+        std::string key(p, len);
+        p += len;
+        IndexEntry e;
+        if (!take(&e.Stamp.Size, 8) || !take(&e.Stamp.Time, 8) || !take(&e.Stamp.Change, 8) || !take(&e.Stamp.Id, 8) ||
+            !take(&e.Stamp.Probe, 8) || !take(&e.Hash, 8))
+            return;
+        loaded.emplace(std::move(key), e);
+    }
+    s_Index = std::move(loaded);
+}
+
+bool IndexLookup(const std::string& key, const FileStamp& st, std::uint64_t& hash) {
+    std::lock_guard<std::mutex> lock(s_IndexMutex);
+    LoadIndexLocked();
+    const auto it = s_Index.find(key);
+    if (it == s_Index.end() || !(it->second.Stamp == st)) return false;
+    hash = it->second.Hash;
+    return true;
+}
+
+// Writes the index when it changed: at most every few seconds (it is rewritten whole), or at once with `force`.
+void FlushIndex(bool force) {
+    std::string out;
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lock(s_IndexMutex);
+        if (!s_IndexLoaded || s_IndexDirty == 0) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (!force && s_IndexDirty < 512 && now - s_IndexWritten < std::chrono::seconds(3)) return;
+        s_IndexWritten = now;
+        s_IndexDirty = 0;
+        path = IndexPath();
+        Writer body;
+        for (const auto& [key, e] : s_Index) {
+            body.Str(key);
+            body.Pod(e.Stamp.Size);
+            body.Pod(e.Stamp.Time);
+            body.Pod(e.Stamp.Change);
+            body.Pod(e.Stamp.Id);
+            body.Pod(e.Stamp.Probe);
+            body.Pod(e.Hash);
+        }
+        Writer head;
+        head.Out.append(kIndexMagic, 4);
+        head.Pod(kIndexVersion);
+        head.Pod((std::uint32_t)s_Index.size());
+        head.Pod(HashBytes(body.Out.data(), body.Out.size()));
+        out = std::move(head.Out);
+        out += body.Out;
+    }
+    std::lock_guard<std::mutex> write(s_IndexWriteMutex);
+    std::error_code ec;
+    fs::create_directories(fs::u8path(path).parent_path(), ec);
+    if (ec) return;
+    static std::atomic<std::uint32_t> s_Counter{0};
+    const std::string temp = path + "." + std::to_string(MC_GETPID()) + "-" + std::to_string(s_Counter.fetch_add(1)) + ".tmp";
+    {
+        std::ofstream f(fs::u8path(temp), std::ios::binary | std::ios::trunc);
+        if (!f) return;
+        f.write(out.data(), (std::streamsize)out.size());
+        f.close();
+        if (!f) {
+            fs::remove(fs::u8path(temp), ec);
+            return;
+        }
+    }
+    fs::rename(fs::u8path(temp), fs::u8path(path), ec);
+    if (ec) fs::remove(fs::u8path(temp), ec);
+}
+
+void IndexStore(const std::string& key, const FileStamp& st, std::uint64_t hash) {
+    {
+        std::lock_guard<std::mutex> lock(s_IndexMutex);
+        LoadIndexLocked();
+        s_Index[key] = IndexEntry{st, hash};
+        ++s_IndexDirty;
+    }
+    FlushIndex(false);
+}
+
 // The importer's identity: what a cooked entry depends on besides the file and its settings.
 std::uint64_t ImporterHash() {
     static const std::uint64_t h = [] {
@@ -399,22 +616,37 @@ Key MakeKey(const std::string& path, const ModelImportSettings& settings) {
     if (!Enabled() || s_Bypass.load() || !IsCookedFormat(path)) return key;
     if (!SourceStamp(path, key.StampSize, key.StampTime)) return key; // before the read: Store compares against it
     key.Path = path;
-    std::ifstream f(fs::u8path(path), std::ios::binary);
-    if (!f) return key;
-    std::vector<unsigned char> buf(1 << 20);
-    std::uint64_t h = kP1, total = 0;
-    // Each chunk is a whole number of 8-byte words except the last, so the result is HashRaw over the whole file.
-    while (f) {
-        f.read(reinterpret_cast<char*>(buf.data()), (std::streamsize)buf.size());
-        const std::size_t got = (std::size_t)f.gcount();
-        if (got == 0) break;
-        h = HashRaw(buf.data(), got, h);
-        total += got;
-        if (got < buf.size()) break;
+    FileStamp stamp;
+    stamp.Size = key.StampSize;
+    stamp.Time = key.StampTime;
+    if (!ReadStampExtras(path, stamp)) return key;
+    const std::string indexKey = AssetDatabase::PathKey(path);
+    std::uint64_t hash = 0;
+    if (IndexLookup(indexKey, stamp, hash)) {
+        // The file is as it was when it was hashed: its hash is not computed again.
+        key.Source = hash;
+        key.SourceBytes = stamp.Size;
+        s_FilesStamped.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        s_FilesHashed.fetch_add(1, std::memory_order_relaxed);
+        std::ifstream f(fs::u8path(path), std::ios::binary);
+        if (!f) return key;
+        std::vector<unsigned char> buf(1 << 20);
+        std::uint64_t h = kP1, total = 0;
+        // Each chunk is a whole number of 8-byte words except the last, so the result is HashRaw over the whole file.
+        while (f) {
+            f.read(reinterpret_cast<char*>(buf.data()), (std::streamsize)buf.size());
+            const std::size_t got = (std::size_t)f.gcount();
+            if (got == 0) break;
+            h = HashRaw(buf.data(), got, h);
+            total += got;
+            if (got < buf.size()) break;
+        }
+        if (f.bad()) return key;
+        key.Source = Avalanche(h ^ total);
+        key.SourceBytes = total;
+        if (total == stamp.Size) IndexStore(indexKey, stamp, key.Source); // (a file that changed under the read isn't indexed)
     }
-    if (f.bad()) return key;
-    key.Source = Avalanche(h ^ total);
-    key.SourceBytes = total;
     key.Settings = HashSettings(settings);
     key.Valid = true;
     return key;
@@ -525,7 +757,36 @@ int Clear() {
     return removed;
 }
 
+static void PruneEntries();
+
 void Prune() {
+    PruneEntries();
+    // The source index: files that are gone, then written out (a scene's worth of hashes is on it by now).
+    {
+        std::vector<std::string> keys;
+        {
+            std::lock_guard<std::mutex> lock(s_IndexMutex);
+            LoadIndexLocked();
+            keys.reserve(s_Index.size());
+            for (const auto& [key, e] : s_Index) keys.push_back(key);
+        }
+        std::vector<std::string> gone;
+        for (const std::string& key : keys) {
+            std::error_code ec;
+            if (!fs::exists(fs::u8path(key), ec) && !ec) gone.push_back(key);
+        }
+        if (!gone.empty()) {
+            std::lock_guard<std::mutex> lock(s_IndexMutex);
+            for (const std::string& key : gone) s_Index.erase(key);
+            s_IndexDirty += gone.size();
+        }
+    }
+    FlushIndex(true);
+}
+
+void FlushSourceIndex() { FlushIndex(true); }
+
+static void PruneEntries() {
     std::error_code ec;
     const fs::path dir = fs::u8path(CacheDir());
     if (!fs::is_directory(dir, ec)) return;
@@ -577,7 +838,10 @@ void SetBypass(bool bypass) { s_Bypass = bypass; }
 
 Stats GetStats() {
     std::lock_guard<std::mutex> lock(s_StatsMutex);
-    return s_Stats;
+    Stats s = s_Stats;
+    s.FilesHashed = s_FilesHashed.load(std::memory_order_relaxed);
+    s.FilesStamped = s_FilesStamped.load(std::memory_order_relaxed);
+    return s;
 }
 void RecordHit(double ms) {
     std::lock_guard<std::mutex> lock(s_StatsMutex);

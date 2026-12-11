@@ -19,10 +19,21 @@ json BuildAssetMetaJson(const AssetLibrary& assets) {
         meta.push_back(std::move(entry));
         return meta.back();
     };
-    for (const auto& [key, folder] : assets.AssetFolders()) findOrCreate(key)["folder"] = folder;
-    for (const auto& [key, name] : assets.DisplayNames()) findOrCreate(key)["displayName"] = name;
-    for (const auto& [key, labels] : assets.LabelsMap()) findOrCreate(key)["labels"] = labels;
-    for (const auto& [key, t] : assets.TextureSettingsMap()) {
+    // The library's tables are hashed; the snapshot walks them in key order so the same library writes the same text.
+    const auto sorted = [](const auto& map) {
+        using Entry = std::remove_reference_t<decltype(*map.begin())>;
+        std::vector<const Entry*> entries;
+        entries.reserve(map.size());
+        for (const auto& e : map) entries.push_back(&e);
+        std::sort(entries.begin(), entries.end(), [](const Entry* a, const Entry* b) { return a->first < b->first; });
+        return entries;
+    };
+    for (const auto* e : sorted(assets.AssetFolders())) findOrCreate(e->first)["folder"] = e->second;
+    for (const auto* e : sorted(assets.DisplayNames())) findOrCreate(e->first)["displayName"] = e->second;
+    for (const auto* e : sorted(assets.LabelsMap())) findOrCreate(e->first)["labels"] = e->second;
+    for (const auto* e : sorted(assets.TextureSettingsMap())) {
+        const auto& key = e->first;
+        const auto& t = e->second;
         findOrCreate(key)["textureImport"] = {
             {"textureType", (int)t.TextureType}, {"generateMipmaps", t.GenerateMipmaps},
             {"isSRGB", t.IsSRGB}, {"filterMode", (int)t.FilterMode},
@@ -30,7 +41,9 @@ json BuildAssetMetaJson(const AssetLibrary& assets) {
             {"anisoLevel", t.AnisoLevel}, {"compression", (int)t.CompressionMode},
         };
     }
-    for (const auto& [key, m] : assets.ModelSettingsMap()) {
+    for (const auto* e : sorted(assets.ModelSettingsMap())) {
+        const auto& key = e->first;
+        const auto& m = e->second;
         json& mi = findOrCreate(key)["modelImport"];
         mi = {
             {"globalScale", m.GlobalScale}, {"importNormals", m.ImportNormals},

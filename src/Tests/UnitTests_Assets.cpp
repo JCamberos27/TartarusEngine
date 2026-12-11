@@ -562,6 +562,84 @@ void TestAssetPackImport() {
     fs::remove_all(base, ec);
 }
 
+// --- AssetDatabase: .meta text parsed once per change, lookups beside first-sight registrations, the folder watch -------------
+void TestAssetDatabaseMetaAndThreads() {
+    namespace fs = std::filesystem;
+    const fs::path dir = TempDir() / "dbmeta";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string tex = (dir / "T.png").string();
+    CHECK(AtomicFile::WriteBytes(tex, "png", true));
+    const AssetGuid g = AssetGuid::Generate();
+    CHECK(AtomicFile::WriteBytes(tex + ".meta", json({{"guid", g.ToString()}, {"type", "texture"}, {"a", 1}}).dump(), true));
+    // A .meta edited outside the engine (git, a text editor) is read again; one the database wrote itself too.
+    CHECK(json::parse(AssetDatabase::ReadMetaFields(tex)).value("a", 0) == 1);
+    CHECK(json::parse(AssetDatabase::ReadMetaFields(tex)).value("a", 0) == 1); // cached
+    CHECK(AtomicFile::WriteBytes(tex + ".meta", json({{"guid", g.ToString()}, {"type", "texture"}, {"a", 22222}}).dump(), true));
+    CHECK(json::parse(AssetDatabase::ReadMetaFields(tex)).value("a", 0) == 22222);
+    CHECK(AssetDatabase::EnsureGuid(tex) == g);
+    CHECK(AssetDatabase::MergeMetaFields(tex, R"({"b":5})"));
+    const json merged = json::parse(AssetDatabase::ReadMetaFields(tex));
+    CHECK(merged.value("b", 0) == 5 && merged.value("a", 0) == 22222 && merged.value("guid", std::string()) == g.ToString());
+    CHECK(AssetDatabase::ReadMetaFields((dir / "missing.png").string()) == "{}");
+
+    // Threads registering new files while others look up the old ones: every file gets one GUID, every thread sees it.
+    constexpr int kFiles = 48;
+    std::vector<std::string> files;
+    for (int i = 0; i < kFiles; ++i) {
+        files.push_back((dir / ("f" + std::to_string(i) + ".png")).string());
+        CHECK(AtomicFile::WriteBytes(files.back(), "png", true));
+        CHECK(AtomicFile::WriteBytes(files.back() + ".meta", json({{"guid", AssetGuid::Generate().ToString()}, {"type", "texture"}}).dump(), true));
+    }
+    std::vector<AssetGuid> seen[4];
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 4; ++t)
+        threads.emplace_back([&, t] {
+            for (int i = 0; i < kFiles; ++i) {
+                seen[t].push_back(AssetDatabase::EnsureGuid(files[(size_t)(i + t * 7) % kFiles]));
+                (void)AssetDatabase::GuidForPath(tex);
+                (void)AssetDatabase::PathKey(files[(size_t)i]);
+            }
+        });
+    for (auto& th : threads) th.join();
+    for (int i = 0; i < kFiles; ++i) {
+        const AssetGuid want = AssetDatabase::GuidForPath(files[(size_t)i]);
+        CHECK(want.IsValid() && AssetDatabase::PathForGuid(want) == files[(size_t)i]);
+    }
+    for (int t = 0; t < 4; ++t)
+        for (int i = 0; i < kFiles; ++i) CHECK(seen[t][(size_t)i] == AssetDatabase::GuidForPath(files[(size_t)(i + t * 7) % kFiles]));
+    fs::remove_all(dir, ec);
+}
+
+void TestFolderWatch() {
+    namespace fs = std::filesystem;
+    const fs::path dir = TempDir() / "folderwatch";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "sub", ec);
+    ProjectWatcher::FolderWatch watch;
+#ifdef _WIN32
+    CHECK(watch.Start(dir.string()));
+    const fs::path f = dir / "sub" / "x.glsl";
+    CHECK(AtomicFile::WriteBytes(f, "void main(){}", true));
+    std::vector<std::string> got;
+    for (int i = 0; i < 200 && got.empty(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        watch.TakeSettled(100, got);
+    }
+    CHECK(!got.empty() && std::any_of(got.begin(), got.end(), [&](const std::string& p) { return AssetDatabase::SamePath(p, f.string()); }));
+    got.clear();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    watch.TakeSettled(100, got);
+    CHECK(got.empty()); // nothing changed since: nothing reported
+    watch.Stop();
+    CHECK(!watch.IsRunning());
+#endif
+    CHECK(!watch.Start((dir / "nope").string())); // a folder that isn't there isn't watched
+    fs::remove_all(dir, ec);
+}
+
 } // namespace
 
 void RegisterAssetsTests(UnitTestSupport::TestList& tests) {
@@ -569,6 +647,8 @@ void RegisterAssetsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"AssetMetaMigration", TestAssetMetaMigration});
     tests.push_back({"AsyncImportCpu", TestAsyncImportCpu});
     tests.push_back({"AssetIdentity", TestAssetIdentity});
+    tests.push_back({"AssetDatabaseMetaAndThreads", TestAssetDatabaseMetaAndThreads});
+    tests.push_back({"FolderWatch", TestFolderWatch});
     tests.push_back({"ProjectWatcher", TestProjectWatcher});
     tests.push_back({"AssetChangeHooks", TestAssetChangeHooks});
     tests.push_back({"AssetPackImport", TestAssetPackImport});
