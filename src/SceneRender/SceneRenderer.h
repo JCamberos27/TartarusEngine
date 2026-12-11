@@ -55,6 +55,7 @@ struct VisibilityQuery {
 struct VisibleRenderable {
     entt::entity Entity;
     RenderableComponent* Renderable;
+    Model* Mesh = nullptr;        // the renderable's model, resolved (World::ModelOf) when its bounds were read
     glm::mat4 Xform;              // the cached world transform
     glm::mat3 Normal;             // transpose(inverse(mat3(Xform))), kept with it so the instance buffer needn't invert per frame
     glm::vec3 LocalMin, LocalMax; // the model's bounds (Model::BoundsMin/BoundsMax)
@@ -108,6 +109,7 @@ struct SceneSlot {
     entt::entity Entity{}; // who holds the slot; ReadSceneSlot sets it (entt::null when nobody does now). Not entt::null
                            // here: this header only forward-declares entt::entity.
     const RenderableComponent* Renderable = nullptr;  // its renderable (null: it left)
+    const Model* Mesh = nullptr;                      // its model (null: none)
 };
 enum SceneSlotFlag : std::uint16_t {
     kSlotFlagCastOff = 1 << 8,      // Cast Shadows: Off

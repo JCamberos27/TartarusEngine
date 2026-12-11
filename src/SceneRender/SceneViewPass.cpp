@@ -287,10 +287,10 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
 
                 // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
                 // A skinned model poses per placed copy (its own palette), so it is drawn on its own like a moving one.
-                const bool dynamicItem = renderable.ModelRef->IsSkinned() || (rigidbodies && rigidbodies->contains(entity));
+                Model* m = vis.Mesh;
+                const bool dynamicItem = m->IsSkinned() || (rigidbodies && rigidbodies->contains(entity));
                 const bool staticReceiver = !dynamicItem || (staticTags && staticTags->contains(entity)); // the tag only matters on a dynamic one
-                Model* m = renderable.ModelRef.get();
-                const auto& slots = renderable.Materials;
+                const auto& slots = world.MaterialsOf(renderable);
                 // PR9 / #112: classify per submesh — a model whose slot 1 is transparent used to draw
                 // entirely opaque because only slot 0's queue was checked (and vice versa). A model
                 // with both kinds is queued in both passes, each drawing only its own submeshes.

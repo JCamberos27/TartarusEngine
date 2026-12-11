@@ -236,7 +236,7 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
     // to reload, and both skip it: it used to vanish from the save, object and children's parent with
     // it. It is written as an empty instead (the meshless renderer itself has nothing to keep).
     {
-        auto meshless = [&](entt::entity e) { return !world.Registry.get<const RenderableComponent>(e).ModelRef; };
+        auto meshless = [&](entt::entity e) { return !world.ModelOf(world.Registry.get<const RenderableComponent>(e)); };
         const size_t emptiesBefore = emptyEntities.size();
         for (auto* list : {&boxEntities, &modelEntities}) {
             for (entt::entity e : *list) if (meshless(e)) emptyEntities.push_back(e);
@@ -287,17 +287,18 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         TransformComponent transform = effectiveTransform(entity);
         const std::string name = nameOf(entity);
         const auto& renderable = boxView.get<const RenderableComponent>(entity);
-        if (!renderable.ModelRef) continue; // a box is always built with its cube; nothing to write without it
+        const Model* boxModel = world.ModelOf(renderable);
+        if (!boxModel) continue; // a box is always built with its cube; nothing to write without it
         json b = {
             {"position", Vec3ToJson(transform.Position)},
             {"scale", Vec3ToJson(transform.Scale)},
-            {"color", Vec3ToJson(renderable.ModelRef->MeshMaterial(0).BaseColor)},
+            {"color", Vec3ToJson(boxModel->MeshMaterial(0).BaseColor)},
             {"rotation", QuatToJson(transform.Rotation)},
             {"name", name},
             {"id", idOf[entity]},
             {"parentId", parentIdOf(entity)},
         };
-        if (json slots = MaterialSlotsToJson(renderable.Materials, &refs); !slots.is_null()) b["materials"] = std::move(slots); // #120
+        if (json slots = MaterialSlotsToJson(world.MaterialsOf(renderable), &refs); !slots.is_null()) b["materials"] = std::move(slots); // #120
         WriteRendererFlags(b, renderable); // #163
         WriteCommonComponents(b, world, entity);
         boxes.push_back(std::move(b));
@@ -326,10 +327,11 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         if (skipWrite(entity) || isPrefabRoot(entity)) continue; // #236 A2
         TransformComponent transform = effectiveTransform(entity);
         const auto& renderable = modelViewForIds.get<const RenderableComponent>(entity);
-        if (!renderable.ModelRef) continue; // nothing to reload it from (a load always makes a Model)
+        const Model* placed = world.ModelOf(renderable);
+        if (!placed) continue; // nothing to reload it from (a load always makes a Model)
 
         json m;
-        const AssetRefWriteCache::Ref& ref = refs.Get(renderable.ModelRef->Path());
+        const AssetRefWriteCache::Ref& ref = refs.Get(placed->Path());
         m["path"] = ref.WritePath; // audit #364
         if (!ref.Guid.empty()) m["pathGuid"] = ref.Guid;
         m["name"] = nameOf(entity);
@@ -339,7 +341,7 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         m["id"] = idOf[entity];
         m["parentId"] = parentIdOf(entity);
 
-        if (json slots = MaterialSlotsToJson(renderable.Materials, &refs); !slots.is_null()) m["materials"] = std::move(slots);
+        if (json slots = MaterialSlotsToJson(world.MaterialsOf(renderable), &refs); !slots.is_null()) m["materials"] = std::move(slots);
         WriteRendererFlags(m, renderable); // #163
         WriteCommonComponents(m, world, entity);
         models.push_back(std::move(m));

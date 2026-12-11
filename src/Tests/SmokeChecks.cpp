@@ -117,7 +117,7 @@ void MaterialPreviews(World& world) {
     // player's black clothing, near the backdrop's colour) isn't what this scene tests.
     std::vector<std::shared_ptr<MaterialAsset>> mats;
     for (auto [e, rc] : world.Registry.view<RenderableComponent>().each())
-        for (const auto& m : rc.Materials)
+        for (const auto& m : world.MaterialsOf(rc))
             if (m && std::find(mats.begin(), mats.end(), m) == mats.end()) mats.push_back(m);
     auto extra = [&](const char* name, auto setup) {
         auto m = std::make_shared<MaterialAsset>();
@@ -256,7 +256,7 @@ void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path) {
         for (auto re : world.Registry.view<RenderableComponent>()) {
             const auto& rc = world.Registry.get<RenderableComponent>(re);
             float t;
-            if (rc.ModelRef && rc.ModelRef->RaycastTriangles(world.ComposeWorldTransform(re),
+            if (world.ModelOf(rc) && world.ModelOf(rc)->RaycastTriangles(world.ComposeWorldTransform(re),
                     glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(0.0f, -1.0f, 0.0f), t))
                 bestT = std::min(bestT, t);
         }
@@ -299,17 +299,17 @@ void SceneLoaded(World& world, AssetLibrary& assets, const std::string& path) {
         std::map<std::string, const Material*> firstMat;
         for (auto re : world.Registry.view<RenderableComponent>()) {
             const auto& rc = world.Registry.get<RenderableComponent>(re);
-            if (!rc.ModelRef || rc.ModelRef->MeshCount() == 0 ||
-                rc.ModelRef->Path().rfind("primitive://", 0) == 0) continue;
-            const Material* m0 = &rc.ModelRef->MeshMaterial(0);
-            auto [it, isNew] = firstMat.emplace(rc.ModelRef->Path(), m0);
+            if (!world.ModelOf(rc) || world.ModelOf(rc)->MeshCount() == 0 ||
+                world.ModelOf(rc)->Path().rfind("primitive://", 0) == 0) continue;
+            const Material* m0 = &world.ModelOf(rc)->MeshMaterial(0);
+            auto [it, isNew] = firstMat.emplace(world.ModelOf(rc)->Path(), m0);
             if (!isNew && it->second != m0)
-                Log::Error("[SmokeTest] two instances of '" + rc.ModelRef->Path() +
+                Log::Error("[SmokeTest] two instances of '" + world.ModelOf(rc)->Path() +
                            "' do not share their imported data.");
-            const glm::vec3 bmin = rc.ModelRef->BoundsMin(), bmax = rc.ModelRef->BoundsMax();
+            const glm::vec3 bmin = world.ModelOf(rc)->BoundsMin(), bmax = world.ModelOf(rc)->BoundsMax();
             if (isNew) {
-                const Material& m = rc.ModelRef->MeshMaterial(0);
-                std::cout << "[SmokeTest]   model " << std::filesystem::path(rc.ModelRef->Path()).filename().string()
+                const Material& m = world.ModelOf(rc)->MeshMaterial(0);
+                std::cout << "[SmokeTest]   model " << std::filesystem::path(world.ModelOf(rc)->Path()).filename().string()
                           << " bounds (" << bmin.x << "," << bmin.y << "," << bmin.z << ")-("
                           << bmax.x << "," << bmax.y << "," << bmax.z << ") albedoMap="
                           << (m.AlbedoMap ? "yes" : "no")

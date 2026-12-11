@@ -113,6 +113,7 @@ ReflectValue ReadReflectValue(const ReflectField& f, void* p) {
         case ReflectFieldType::Color: return *static_cast<glm::vec3*>(p);
         case ReflectFieldType::String:
         case ReflectFieldType::AssetRef: return *static_cast<std::string*>(p);
+        case ReflectFieldType::Name: return ReflectText(f, p);
     }
     return false;
 }
@@ -247,10 +248,11 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             if (r.committed) m_Ed.EndValueEdit(world);
             break;
         }
-        case ReflectFieldType::String: {
+        case ReflectFieldType::String:
+        case ReflectFieldType::Name: {
             std::string shared; bool mixed = false, first = true;
             forEach([&](entt::entity e) {
-                const std::string& v = *reinterpret_cast<std::string*>(fieldPtr(e));
+                const std::string& v = ReflectText(f, fieldPtr(e));
                 if (first) { shared = v; first = false; } else if (v != shared) mixed = true;
             });
             PrefabOverrideLabelMulti(world, sel, rc.Meta.Name, ReflectFieldKey(f), f.Name, f.Tooltip);
@@ -264,7 +266,7 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 if (AssetPathPicker("##v", picked, opt)) {
                     beginEdit(std::string("Edit ") + rc.Meta.Name);
-                    forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = picked; });
+                    forEach([&](entt::entity e) { SetReflectText(f, fieldPtr(e), picked); });
                     m_Ed.EndValueEdit(world);
                 }
                 break;
@@ -274,7 +276,7 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             std::string text = mixed ? std::string() : shared;
             bool changed = InputTextString("##v", mixed ? "(multiple values)" : "", text);
             if (ImGui::IsItemActivated()) beginEdit(std::string("Edit ") + rc.Meta.Name);
-            if (changed) forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = text; });
+            if (changed) forEach([&](entt::entity e) { SetReflectText(f, fieldPtr(e), text); });
             if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.EndValueEdit(world);
             break;
         }

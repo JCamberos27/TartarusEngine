@@ -37,8 +37,9 @@ float ParentDepth(World& world, entt::entity e) {
     if (!h || h->Parent == entt::null || !world.Registry.valid(h->Parent)) return 0.0f;
     const auto* r = world.Registry.try_get<RenderableComponent>(h->Parent);
     const auto* t = world.Registry.try_get<TransformComponent>(h->Parent);
-    if (!r || !r->ModelRef) return 0.0f;
-    return (r->ModelRef->BoundsMax().z - r->ModelRef->BoundsMin().z) * (t ? std::abs(t->Scale.z) : 1.0f);
+    const Model* rm = r ? world.ModelOf(*r) : nullptr;
+    if (!rm) return 0.0f;
+    return (rm->BoundsMax().z - rm->BoundsMin().z) * (t ? std::abs(t->Scale.z) : 1.0f);
 }
 
 // Where Play starts it: shut, open, or (Start Ajar) part of the way, with its full swing still Amount.
@@ -206,10 +207,11 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     float bestDist = kReach;
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef || !view.get<OpenableComponent>(e).Started) continue;
+        const Model* rm = world.ModelOf(r);
+        if (!rm || !view.get<OpenableComponent>(e).Started) continue;
         const glm::mat4& xform = world.GetCachedWorldTransform(e);
-        if (!Interaction::MayReach(xform, r.ModelRef->BoundsMin(), r.ModelRef->BoundsMax(), eye, bestDist)) continue;
-        const float d = RayBox(xform, r.ModelRef->BoundsMin(), r.ModelRef->BoundsMax(), eye, dir);
+        if (!Interaction::MayReach(xform, rm->BoundsMin(), rm->BoundsMax(), eye, bestDist)) continue;
+        const float d = RayBox(xform, rm->BoundsMin(), rm->BoundsMax(), eye, dir);
         if (d >= 0.0f && d < bestDist) {
             best = e;
             bestDist = d;
@@ -229,7 +231,7 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
             auto& o = view.get<OpenableComponent>(e);
             const auto& r = view.get<RenderableComponent>(e);
             if (o.Started) continue;
-            if (r.ModelRef) Start(world, e, o, view.get<TransformComponent>(e), *r.ModelRef);
+            if (Model* rm = world.ModelOf(r)) Start(world, e, o, view.get<TransformComponent>(e), *rm);
             else watch.Pending = true;
         }
     }
@@ -245,7 +247,7 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
     for (auto e : view) {
         auto& o = view.get<OpenableComponent>(e);
         const auto& r = view.get<RenderableComponent>(e);
-        if (!o.Started || !r.ModelRef || o.Progress == o.Target) continue;
+        if (!o.Started || !r.ModelId || o.Progress == o.Target) continue;
         const float step = dt / std::max(o.OpenTime, 0.01f);
         const float next = o.Target > o.Progress ? std::min(o.Target, o.Progress + step) : std::max(o.Target, o.Progress - step);
         auto& t = view.get<TransformComponent>(e);
@@ -266,8 +268,9 @@ void SetAll(World& world, float t) {
     for (auto e : view) {
         auto& o = view.get<OpenableComponent>(e);
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef) continue;
-        if (!o.Started) Start(world, e, o, view.get<TransformComponent>(e), *r.ModelRef);
+        Model* rm = world.ModelOf(r);
+        if (!rm) continue;
+        if (!o.Started) Start(world, e, o, view.get<TransformComponent>(e), *rm);
         o.Progress = o.Target = std::clamp(t, 0.0f, 1.0f);
         Apply(world, e, o, view.get<TransformComponent>(e));
     }
@@ -310,9 +313,10 @@ Posed PoseStart(World& world) {
     for (auto e : view) {
         auto& o = view.get<OpenableComponent>(e);
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef) continue;
+        Model* rm = world.ModelOf(r);
+        if (!rm) continue;
         if (!o.Started) {
-            Start(world, e, o, view.get<TransformComponent>(e), *r.ModelRef); // poses it only when it starts open
+            Start(world, e, o, view.get<TransformComponent>(e), *rm); // poses it only when it starts open
         } else {
             // Already started (an earlier Play or SetAll): back to its start pose, as a fresh Play would begin it.
             o.Progress = o.Target = StartProgress(o);
@@ -339,13 +343,14 @@ Hidden HideDoorLeaves(World& world, const std::function<bool(const glm::vec3&)>&
         using M = OpenableComponent::MotionKind;
         const M m = (M)o.Motion;
         const bool leafMotion = m == M::HingeLeft || m == M::HingeRight || m == M::SlideLeft || m == M::SlideRight;
-        if (!leafMotion || !r || !r->ModelRef || world.Registry.any_of<InactiveTag, DeactivatedTag>(e)) {
+        const Model* rm = r ? world.ModelOf(*r) : nullptr;
+        if (!leafMotion || !rm || world.Registry.any_of<InactiveTag, DeactivatedTag>(e)) {
             ++out.Other;
             continue;
         }
         // The model's box in the world: door-sized?
         const glm::mat4 x = world.GetCachedWorldTransform(e);
-        const glm::vec3 lo = r->ModelRef->BoundsMin(), hi = r->ModelRef->BoundsMax();
+        const glm::vec3 lo = rm->BoundsMin(), hi = rm->BoundsMax();
         glm::vec3 wlo(1e30f), whi(-1e30f);
         for (int c = 0; c < 8; ++c) {
             const glm::vec3 q((c & 1) ? hi.x : lo.x, (c & 2) ? hi.y : lo.y, (c & 4) ? hi.z : lo.z);

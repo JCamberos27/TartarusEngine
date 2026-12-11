@@ -225,7 +225,7 @@ void GIBaker::PoseDoors(World& world, Options::Doors pose) {
         Openable::SetAll(world, 1.0f);
         int n = 0; // what SetAll posed: the openables with a loaded model
         for (auto e : world.Registry.view<OpenableComponent, RenderableComponent>())
-            n += world.Registry.get<RenderableComponent>(e).ModelRef ? 1 : 0;
+            n += world.ModelOf(world.Registry.get<RenderableComponent>(e)) ? 1 : 0;
         line = "all " + std::to_string(n) + " openables open (--bake-gi-doors open)";
     } else {
         const Openable::Posed posed = Openable::PoseStart(world);
@@ -243,9 +243,10 @@ void GIBaker::PlanNudges(World& world, const Options& opt) {
     world.RebuildWorldTransformCache();
     std::vector<GI::SolidBox> all; // every visible mesh's world box
     for (auto [e, tc, r] : world.Registry.view<const TransformComponent, const RenderableComponent>().each()) {
-        if (!r.ModelRef || r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) continue;
+        const Model* rm = world.ModelOf(r);
+        if (!rm || r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) continue;
         if (world.Registry.any_of<InactiveTag, DeactivatedTag>(e)) continue;
-        const glm::vec3 lo = r.ModelRef->BoundsMin(), hi = r.ModelRef->BoundsMax();
+        const glm::vec3 lo = rm->BoundsMin(), hi = rm->BoundsMax();
         if (lo.x > hi.x || lo.y > hi.y || lo.z > hi.z) continue;
         const glm::mat4 x = world.GetCachedWorldTransform(e);
         GI::SolidBox b{glm::vec3(1e30f), glm::vec3(-1e30f)};

@@ -190,15 +190,15 @@ SurfaceHit RaycastRenderables(const World& world, const glm::vec3& origin, const
     for (auto entity : view) {
         if (skip(entity)) continue;
         const auto& r = view.get<const RenderableComponent>(entity);
-        if (!r.ModelRef || r.ModelRef->MeshCount() == 0) continue;
+        if (!world.ModelOf(r) || world.ModelOf(r)->MeshCount() == 0) continue;
         const glm::mat4 model = cachedTransforms ? world.GetCachedWorldTransform(entity) : world.ComposeWorldTransform(entity);
-        const AABB wb = AABB{r.ModelRef->BoundsMin(), r.ModelRef->BoundsMax()}.Transformed(model);
+        const AABB wb = AABB{world.ModelOf(r)->BoundsMin(), world.ModelOf(r)->BoundsMax()}.Transformed(model);
         float boxT;
         if (!wb.RayIntersect(origin, dir, boxT) || boxT >= best.T) continue; // broadphase
         float t;
         glm::vec3 n;
         int mesh = -1;
-        if (r.ModelRef->RaycastTriangles(model, origin, dir, t, &n, 1e-4f, &mesh) && t < best.T) {
+        if (world.ModelOf(r)->RaycastTriangles(model, origin, dir, t, &n, 1e-4f, &mesh) && t < best.T) {
             best.Entity = entity;
             best.T = t;
             best.Normal = n;
@@ -250,9 +250,9 @@ bool ViewportPanel::ComputeSelectionBounds(World& world, glm::vec3& outMin, glm:
         glm::mat4 m = world.ComposeWorldTransform(entity);
         glm::vec3 localMin(-0.5f), localMax(0.5f);
         if (const auto* renderable = world.Registry.try_get<RenderableComponent>(entity);
-            renderable && renderable->ModelRef && renderable->ModelRef->MeshCount() > 0) {
-            localMin = renderable->ModelRef->BoundsMin();
-            localMax = renderable->ModelRef->BoundsMax();
+            renderable && world.ModelOf(*renderable) && world.ModelOf(*renderable)->MeshCount() > 0) {
+            localMin = world.ModelOf(*renderable)->BoundsMin();
+            localMax = world.ModelOf(*renderable)->BoundsMax();
         }
         AABB bounds = AABB{localMin, localMax}.Transformed(m);
         boundsMin = glm::min(boundsMin, bounds.Min);
@@ -413,14 +413,14 @@ void ViewportPanel::SnapSelectionToGround(World& world) {
         if (!world.Registry.valid(e) || !world.Registry.all_of<RenderableComponent>(e)) continue;
         if (HasSelectedAncestor(world, e, m_Ed.m_Selected, m_Ed.m_ExtraSelection) && e != m_Ed.m_Selected) continue;
         auto& renderable = world.Registry.get<RenderableComponent>(e);
-        if (!renderable.ModelRef) continue;
+        if (!world.ModelOf(renderable)) continue;
         ++snapped;
         // World matrix, not ComposeTransform(transform): the drop is computed in world space and
         // converted back to local on write (#224).
         const glm::mat4 m = world.ComposeWorldTransform(e);
-        const AABB worldBounds = AABB{renderable.ModelRef->BoundsMin(), renderable.ModelRef->BoundsMax()}.Transformed(m);
+        const AABB worldBounds = AABB{world.ModelOf(renderable)->BoundsMin(), world.ModelOf(renderable)->BoundsMax()}.Transformed(m);
         const float lowestY = world.Registry.all_of<LevelGeometryTag>(e)
-            ? worldBounds.Min.y : renderable.ModelRef->LowestVertexWorldY(m);
+            ? worldBounds.Min.y : world.ModelOf(renderable)->LowestVertexWorldY(m);
         const glm::vec3 c = (worldBounds.Min + worldBounds.Max) * 0.5f;
         // Cast from just above the object's lowest point, straight down, ignoring the selection.
         const SurfaceHit hit = RaycastRenderables(world, glm::vec3(c.x, lowestY + 0.01f, c.z),
@@ -440,9 +440,9 @@ bool ViewportPanel::ComputeSceneBounds(World& world, glm::vec3& outMin, glm::vec
         // A model that failed to import contributes no geometry and carries a degenerate
         // (inverted-sentinel) bounds — folding it in poisons the whole scene AABB with
         // ±1e30, which then overflows to inf when FrameSceneBounds takes its length. Skip it.
-        if (!renderable.ModelRef || renderable.ModelRef->MeshCount() == 0) continue;
+        if (!world.ModelOf(renderable) || world.ModelOf(renderable)->MeshCount() == 0) continue;
         glm::mat4 m = world.ComposeWorldTransform(entity);
-        AABB bounds = AABB{renderable.ModelRef->BoundsMin(), renderable.ModelRef->BoundsMax()}.Transformed(m);
+        AABB bounds = AABB{world.ModelOf(renderable)->BoundsMin(), world.ModelOf(renderable)->BoundsMax()}.Transformed(m);
         boundsMin = glm::min(boundsMin, bounds.Min);
         boundsMax = glm::max(boundsMax, bounds.Max);
         any = true;
@@ -783,7 +783,7 @@ ViewportPanel::DropPose ViewportPanel::ComputeDropPose(World& world, Camera& edi
     // the lowest point is measured unrotated whatever the surface.
     float lowest = 1e30f;
     for (const auto& part : parts)
-        if (part.ModelRef) lowest = std::min(lowest, part.ModelRef->LowestVertexWorldY(part.Local));
+        if (part.Mesh) lowest = std::min(lowest, part.Mesh->LowestVertexWorldY(part.Local));
     pose.Position = lowest < 1e29f ? hit - n * lowest : hit;
 
     const float module = m_Ed.m_LibraryIndex.KitModuleOf(ProjectRelative(path));
@@ -791,8 +791,8 @@ ViewportPanel::DropPose ViewportPanel::ComputeDropPose(World& world, Camera& edi
         const glm::mat4 at = glm::translate(glm::mat4(1.0f), pose.Position) * glm::mat4_cast(pose.Rotation);
         AABB box{glm::vec3(1e30f), glm::vec3(-1e30f)};
         for (const auto& part : parts) {
-            if (!part.ModelRef) continue;
-            const AABB b = AABB{part.ModelRef->BoundsMin(), part.ModelRef->BoundsMax()}.Transformed(at * part.Local);
+            if (!part.Mesh) continue;
+            const AABB b = AABB{part.Mesh->BoundsMin(), part.Mesh->BoundsMax()}.Transformed(at * part.Local);
             box.Min = glm::min(box.Min, b.Min);
             box.Max = glm::max(box.Max, b.Max);
         }
@@ -827,8 +827,8 @@ std::vector<AABB> ViewportPanel::NearbyBoxes(World& world, const AABB& box, floa
         };
         for (entt::entity e : view) {
             const auto& rc = view.get<RenderableComponent>(e);
-            if (!rc.ModelRef) continue;
-            float module = moduleOf(rc.ModelRef->Path());
+            if (!world.ModelOf(rc)) continue;
+            float module = moduleOf(world.ModelOf(rc)->Path());
             for (entt::entity c = e; module <= 0.0f && c != entt::null;) { // or the prefab instance it's part of
                 if (const auto* pi = world.Registry.try_get<PrefabInstanceComponent>(c)) {
                     module = moduleOf(pi->SourcePath);
@@ -845,7 +845,7 @@ std::vector<AABB> ViewportPanel::NearbyBoxes(World& world, const AABB& box, floa
                 c = hp ? hp->Parent : entt::null;
             }
             if (!inSkip)
-                kc.Boxes.push_back(AABB{rc.ModelRef->BoundsMin(), rc.ModelRef->BoundsMax()}.Transformed(world.ComposeWorldTransform(e)));
+                kc.Boxes.push_back(AABB{world.ModelOf(rc)->BoundsMin(), world.ModelOf(rc)->BoundsMax()}.Transformed(world.ComposeWorldTransform(e)));
         }
     }
     kc.Frame = frame;
@@ -857,8 +857,8 @@ std::vector<AABB> ViewportPanel::NearbyBoxes(World& world, const AABB& box, floa
 }
 
 float ViewportPanel::KitModuleOf(World& world, entt::entity e) const {
-    if (const auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && rc->ModelRef)
-        if (const float m = m_Ed.m_LibraryIndex.KitModuleOf(ProjectRelative(rc->ModelRef->Path())); m > 0.0f) return m;
+    if (const auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && world.ModelOf(*rc))
+        if (const float m = m_Ed.m_LibraryIndex.KitModuleOf(ProjectRelative(world.ModelOf(*rc)->Path())); m > 0.0f) return m;
     for (entt::entity c = e; c != entt::null;) { // or the prefab instance it's part of
         if (const auto* pi = world.Registry.try_get<PrefabInstanceComponent>(c))
             return m_Ed.m_LibraryIndex.KitModuleOf(ProjectRelative(pi->SourcePath));
@@ -875,7 +875,7 @@ void ViewportPanel::ApplyModularSnap(World& world, entt::entity sel, const glm::
     auto view = world.Registry.view<RenderableComponent>();
     for (entt::entity e : view) {
         const auto& rc = view.get<RenderableComponent>(e);
-        if (!rc.ModelRef) continue;
+        if (!world.ModelOf(rc)) continue;
         bool mine = false;
         for (entt::entity c = e; c != entt::null && !mine;) {
             mine = c == sel;
@@ -883,7 +883,7 @@ void ViewportPanel::ApplyModularSnap(World& world, entt::entity sel, const glm::
             c = hp ? hp->Parent : entt::null;
         }
         if (!mine) continue;
-        const AABB b = AABB{rc.ModelRef->BoundsMin(), rc.ModelRef->BoundsMax()}.Transformed(world.ComposeWorldTransform(e));
+        const AABB b = AABB{world.ModelOf(rc)->BoundsMin(), world.ModelOf(rc)->BoundsMax()}.Transformed(world.ComposeWorldTransform(e));
         box.Min = glm::min(box.Min, b.Min);
         box.Max = glm::max(box.Max, b.Max);
     }
@@ -933,7 +933,7 @@ const std::vector<EditorLayer::DragPreview::Part>& ViewportPanel::PrefabGhostPar
     auto view = scratch.Registry.view<RenderableComponent>();
     for (entt::entity e : view) {
         const auto& rc = view.get<RenderableComponent>(e);
-        if (rc.ModelRef) m_PrefabGhostParts.push_back({rc.ModelRef, scratch.ComposeWorldTransform(e)});
+        if (scratch.ModelOf(rc)) m_PrefabGhostParts.push_back({scratch.SharedModelOf(rc), scratch.ComposeWorldTransform(e)});
     }
     return m_PrefabGhostParts;
 }
@@ -956,9 +956,11 @@ void ViewportPanel::RestoreMaterialDropPreview(World& world) {
     p.Active = false;
     if (!world.Registry.valid(p.Entity)) return;
     auto* rc = world.Registry.try_get<RenderableComponent>(p.Entity);
-    if (!rc || p.Slot < 0 || p.Slot >= (int)rc->Materials.size()) return;
-    rc->Materials[p.Slot] = p.Original;
-    if (rc->Materials.size() > p.OriginalSlotCount) rc->Materials.resize(p.OriginalSlotCount);
+    if (!rc || p.Slot < 0 || p.Slot >= (int)world.MaterialsOf(*rc).size()) return;
+    MaterialSlots slots = world.MaterialsOf(*rc);
+    slots[p.Slot] = p.Original;
+    if (slots.size() > p.OriginalSlotCount) slots.resize(p.OriginalSlotCount);
+    world.SetMaterials(*rc, std::move(slots));
     NoteRenderSettingsChanged();
 }
 
@@ -1061,16 +1063,15 @@ void ViewportPanel::DrawViewportDropTarget(World& world, AssetLibrary& assets, C
         const bool wantPreview = !hint.empty() && std::string(applyType) == "ASSET_MATERIAL_PATH";
         int slot = applySlot;
         auto* rc = wantPreview ? world.Registry.try_get<RenderableComponent>(applyTarget) : nullptr;
-        if (rc && rc->ModelRef && (slot < 0 || slot >= rc->ModelRef->MeshCount())) slot = 0;
+        if (rc && world.ModelOf(*rc) && (slot < 0 || slot >= world.ModelOf(*rc)->MeshCount())) slot = 0;
         const bool samePreview = pv.Active && pv.Entity == applyTarget && pv.Slot == slot && pv.Path == path;
         if (!samePreview) {
             RestoreMaterialDropPreview(world);
-            if (rc && rc->ModelRef) {
+            if (rc && world.ModelOf(*rc)) {
                 if (auto mat = assets.LoadMaterial(path); mat && !mat->Missing) {
-                    pv = {applyTarget, slot, slot < (int)rc->Materials.size() ? rc->Materials[slot] : nullptr,
-                          rc->Materials.size(), path, true};
-                    if ((int)rc->Materials.size() <= slot) rc->Materials.resize(slot + 1);
-                    rc->Materials[slot] = mat;
+                    const MaterialSlots& had = world.MaterialsOf(*rc);
+                    pv = {applyTarget, slot, slot < (int)had.size() ? had[slot] : nullptr, had.size(), path, true};
+                    world.SetMaterial(*rc, (size_t)slot, mat);
                     NoteRenderSettingsChanged();
                 }
             }
@@ -1103,8 +1104,11 @@ void ViewportPanel::DrawViewportDropTarget(World& world, AssetLibrary& assets, C
                 std::string name = std::filesystem::path(path).stem().string();
                 entt::entity e = world.CreateModelEntity(model, pose.Position, glm::vec3(0.0f), glm::vec3(1.0f), UniqueNameFor(world, name));
                 if (auto* t = world.Registry.try_get<TransformComponent>(e)) t->SetRotationQuaternion(pose.Rotation);
-                if (auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && rc->ModelRef)
-                    assets.ApplyMaterialRemap(*rc->ModelRef, rc->Materials); // its extracted .mat files
+                if (auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && world.ModelOf(*rc)) {
+                    MaterialSlots slots = world.MaterialsOf(*rc);
+                    assets.ApplyMaterialRemap(*world.ModelOf(*rc), slots); // its extracted .mat files
+                    world.SetMaterials(*rc, std::move(slots));
+                }
                 m_Ed.SelectItem(e, false);
             } else {
                 // A prefab carries its own authored transform, so the instance is created first
@@ -1279,9 +1283,9 @@ void ViewportPanel::HandleViewportPicking(World& world, Camera& editorCamera) {
         if (ViewportPickLocked(world, entity)) continue;
         if (NotSceneSelectable(world, entity)) continue; // #236 B
         const auto& renderable = entityView.get<const RenderableComponent>(entity);
-        if (!renderable.ModelRef || renderable.ModelRef->MeshCount() == 0) continue; // no model: no box to select
+        if (!world.ModelOf(renderable) || world.ModelOf(renderable)->MeshCount() == 0) continue; // no model: no box to select
         glm::mat4 model = world.ComposeWorldTransform(entity);
-        AABB bounds = AABB{renderable.ModelRef->BoundsMin(), renderable.ModelRef->BoundsMax()}.Transformed(model);
+        AABB bounds = AABB{world.ModelOf(renderable)->BoundsMin(), world.ModelOf(renderable)->BoundsMax()}.Transformed(model);
         glm::vec2 pMin, pMax;
         if (projectedScreenRect(bounds, pMin, pMax) && rectsOverlap(pMin, pMax, rectMin, rectMax)) {
             m_Ed.AddToSelectionIfAbsent(entity);
@@ -1322,7 +1326,7 @@ bool ViewportPanel::FindVertexUnderCursor(World& world, Camera& editorCamera, gl
 
     ImVec2 mouse = ImGui::GetIO().MousePos;
     glm::vec2 viewportMouse(mouse.x - m_Ed.m_ViewportPos.x, mouse.y - m_Ed.m_ViewportPos.y);
-    return renderable.ModelRef->FindNearestVertexToScreenPoint(model, viewProj, {viewportMouse.x, viewportMouse.y},
+    return world.ModelOf(renderable)->FindNearestVertexToScreenPoint(model, viewProj, {viewportMouse.x, viewportMouse.y},
         m_Ed.m_ViewportSize.x, m_Ed.m_ViewportSize.y, m_Ed.m_VertexPickPixels, outLocalPos);
 }
 
@@ -1385,14 +1389,14 @@ void ViewportPanel::UpdateVertexDrag(World& world, Camera& editorCamera) {
     for (auto entity : snapView) {
         if (isExcluded(entity)) continue;
         const auto& otherRenderable = snapView.get<const RenderableComponent>(entity);
-        if (!otherRenderable.ModelRef) continue;
+        if (!world.ModelOf(otherRenderable)) continue;
         glm::mat4 otherMatrix = world.ComposeWorldTransform(entity);
         glm::vec3 candidateLocal;
         // Passing the current best-so-far as this call's own cutoff narrows every subsequent
         // candidate model to "closer than whatever's already winning," so the loop converges
         // on the single nearest-on-screen vertex across ALL candidate models, not just the
         // nearest one within each model considered in isolation.
-        if (!otherRenderable.ModelRef->FindNearestVertexToScreenPoint(otherMatrix, viewProjSnap, cursorScreen,
+        if (!world.ModelOf(otherRenderable)->FindNearestVertexToScreenPoint(otherMatrix, viewProjSnap, cursorScreen,
                 m_Ed.m_ViewportSize.x, m_Ed.m_ViewportSize.y, bestPixelDist, candidateLocal)) {
             continue;
         }
@@ -2256,9 +2260,9 @@ void ViewportPanel::DrawGizmo(World& world, Camera& editorCamera) {
     glm::mat4 parentWorld = parent != entt::null ? world.ComposeWorldTransform(parent) : glm::mat4(1.0f);
 
     // A renderable can be without a model (added from the Inspector, a failed import): the unit box too.
-    const bool hasModelBounds = registryHasRenderable && renderablePtr->ModelRef && renderablePtr->ModelRef->MeshCount() > 0;
-    glm::vec3 nativeBoundsMin = hasModelBounds ? renderablePtr->ModelRef->BoundsMin() : glm::vec3(-0.5f);
-    glm::vec3 nativeBoundsMax = hasModelBounds ? renderablePtr->ModelRef->BoundsMax() : glm::vec3(0.5f);
+    const bool hasModelBounds = registryHasRenderable && world.ModelOf(*renderablePtr) && world.ModelOf(*renderablePtr)->MeshCount() > 0;
+    glm::vec3 nativeBoundsMin = hasModelBounds ? world.ModelOf(*renderablePtr)->BoundsMin() : glm::vec3(-0.5f);
+    glm::vec3 nativeBoundsMax = hasModelBounds ? world.ModelOf(*renderablePtr)->BoundsMax() : glm::vec3(0.5f);
 
     if (!BeginGizmoOverlay(editorCamera, "##GizmoOverlay")) return;
 
@@ -2485,8 +2489,8 @@ void ViewportPanel::ApplySurfaceSnap(World& world, Camera& editorCamera, entt::e
     // Lift the object so its footprint rests on the surface rather than its origin sinking to it.
     glm::vec3 dropWorld = p;
     const glm::mat4 selWorld = world.ComposeWorldTransform(sel);
-    if (const auto* selR = world.Registry.try_get<RenderableComponent>(sel); selR && selR->ModelRef) {
-        const AABB sw = AABB{selR->ModelRef->BoundsMin(), selR->ModelRef->BoundsMax()}.Transformed(selWorld);
+    if (const auto* selR = world.Registry.try_get<RenderableComponent>(sel); selR && world.ModelOf(*selR)) {
+        const AABB sw = AABB{world.ModelOf(*selR)->BoundsMin(), world.ModelOf(*selR)->BoundsMax()}.Transformed(selWorld);
         const glm::vec3 selCtr = (sw.Min + sw.Max) * 0.5f;
         const glm::vec3 selOrigin = glm::vec3(selWorld[3]);
         const float halfAlong = 0.5f * std::abs(glm::dot(sw.Max - sw.Min, glm::abs(n)));

@@ -59,11 +59,11 @@ void LightSwitchCircuit() {
     auto glowing = std::make_shared<MaterialAsset>();
     glowing->Mat.EmissiveColor = glm::vec3(1.0f, 0.8f, 0.6f);
     glowing->Mat.EmissiveStrength = 2.0f;
-    w.Registry.get_or_emplace<RenderableComponent>(fitting).Materials = {glowing};
+    w.SetMaterials(w.Registry.get_or_emplace<RenderableComponent>(fitting), MaterialSlots{glowing});
     w.Registry.emplace<LightCircuitComponent>(fitting).Circuit = "Room";
     // A lamp that is both: a glowing shade and a light on one entity - both follow the switch.
     const entt::entity lamp = w.CreateModelEntity(model, glm::vec3(-3.0f, 2.0f, -2.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Lamp");
-    w.Registry.get_or_emplace<RenderableComponent>(lamp).Materials = {glowing};
+    w.SetMaterials(w.Registry.get_or_emplace<RenderableComponent>(lamp), MaterialSlots{glowing});
     w.Registry.emplace<LightComponent>(lamp);
     w.Registry.emplace<LightCircuitComponent>(lamp).Circuit = "Room";
     // The switch, straight ahead of the eye.
@@ -74,8 +74,8 @@ void LightSwitchCircuit() {
     s.StartOn = false;
     w.RebuildWorldTransformCache();
 
-    const auto emission = [&] { return w.Registry.get<RenderableComponent>(fitting).Materials.at(0)->Mat.EmissiveStrength; };
-    const auto lampGlow = [&] { return w.Registry.get<RenderableComponent>(lamp).Materials.at(0)->Mat.EmissiveStrength; };
+    const auto emission = [&] { return w.MaterialsOf(w.Registry.get<RenderableComponent>(fitting)).at(0)->Mat.EmissiveStrength; };
+    const auto lampGlow = [&] { return w.MaterialsOf(w.Registry.get<RenderableComponent>(lamp)).at(0)->Mat.EmissiveStrength; };
     LightSwitch::Update(w, glm::vec3(0.0f), glm::vec3(0, 0, -1), false); // starts: off
     w.RebuildWorldTransformCache();
     CHECK(w.Registry.all_of<InactiveTag>(light) && emission() == 0.0f && !LightSwitch::IsOn(w, "Room"));
@@ -119,7 +119,7 @@ void LightSwitchImportedGlow() {
     World w;
     const entt::entity fitting = w.CreateModelEntity(model, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Sconce");
     auto& r = w.Registry.get_or_emplace<RenderableComponent>(fitting);
-    r.Materials.clear(); // no overrides: the imported material draws
+    w.SetMaterials(r, MaterialSlots{}); // no overrides: the imported material draws
     auto& c = w.Registry.emplace<LightCircuitComponent>(fitting);
     c.Circuit = "Hall";
     c.Glow = 0.5f;
@@ -130,7 +130,7 @@ void LightSwitchImportedGlow() {
 
     // What the renderer draws for submesh 0: the slot if set, else the imported material.
     const auto drawn = [&]() -> float {
-        const auto& slots = w.Registry.get<RenderableComponent>(fitting).Materials;
+        const auto& slots = w.MaterialsOf(w.Registry.get<RenderableComponent>(fitting));
         const Material& m = !slots.empty() && slots[0] ? slots[0]->Mat : model->MeshMaterial(0);
         return glm::length(m.EmissiveColor * m.EmissiveStrength);
     };
@@ -144,13 +144,13 @@ void LightSwitchImportedGlow() {
 
     // A lit switch's toggle: Glow When Off glows while the circuit is off, and goes dark when it's on.
     const entt::entity toggle = w.CreateModelEntity(model, glm::vec3(1.0f, 0.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Toggle");
-    w.Registry.get_or_emplace<RenderableComponent>(toggle).Materials.clear();
+    w.SetMaterials(w.Registry.get_or_emplace<RenderableComponent>(toggle), MaterialSlots{});
     auto& tc = w.Registry.emplace<LightCircuitComponent>(toggle);
     tc.Circuit = "Hall";
     tc.GlowWhenOff = true;
     w.RebuildWorldTransformCache();
     const auto toggleGlow = [&]() -> float {
-        const auto& slots = w.Registry.get<RenderableComponent>(toggle).Materials;
+        const auto& slots = w.MaterialsOf(w.Registry.get<RenderableComponent>(toggle));
         const Material& m = !slots.empty() && slots[0] ? slots[0]->Mat : model->MeshMaterial(0);
         return glm::length(m.EmissiveColor * m.EmissiveStrength);
     };
@@ -182,7 +182,7 @@ void LightSwitchStopRestores() {
     auto glowing = std::make_shared<MaterialAsset>();
     glowing->Mat.EmissiveColor = glm::vec3(1.0f, 0.8f, 0.6f);
     glowing->Mat.EmissiveStrength = 2.0f;
-    w.Registry.get_or_emplace<RenderableComponent>(fitting).Materials = {glowing};
+    w.SetMaterials(w.Registry.get_or_emplace<RenderableComponent>(fitting), MaterialSlots{glowing});
     w.Registry.emplace<LightCircuitComponent>(fitting).Circuit = "Room";
     const entt::entity sw = w.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, -1.5f), glm::vec3(0.0f), glm::vec3(1.0f), "Switch");
     auto& s = w.Registry.emplace<LightSwitchComponent>(sw);
@@ -193,7 +193,7 @@ void LightSwitchStopRestores() {
     LightSwitch::SetAll(w, false); // the bake's passes
     LightSwitch::SetAll(w, true);
     LightSwitch::Stop(w);           // the bake is done
-    const auto& slots = w.Registry.get<RenderableComponent>(fitting).Materials;
+    const auto& slots = w.MaterialsOf(w.Registry.get<RenderableComponent>(fitting));
     CHECK(slots.size() == 1 && slots[0] == glowing);
     CHECK(!w.Registry.all_of<DeactivatedTag>(light));
     CHECK(!w.Registry.get<LightSwitchComponent>(sw).Started && !w.Registry.get<LightCircuitComponent>(light).Started);
@@ -201,7 +201,7 @@ void LightSwitchStopRestores() {
     LightSwitch::Update(w, glm::vec3(0.0f), glm::vec3(0, 0, -1), false); // Play starts: off, as Start On says
     w.RebuildWorldTransformCache();
     CHECK(w.Registry.all_of<DeactivatedTag>(light) && !LightSwitch::IsOn(w, "Room"));
-    CHECK(w.Registry.get<RenderableComponent>(fitting).Materials.at(0)->Mat.EmissiveStrength == 0.0f);
+    CHECK(w.MaterialsOf(w.Registry.get<RenderableComponent>(fitting)).at(0)->Mat.EmissiveStrength == 0.0f);
 }
 // Two switches on one circuit (a hall with a switch at each end): flipping either one flips the circuit, and both
 // switches always show the same state.

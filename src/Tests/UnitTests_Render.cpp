@@ -279,13 +279,13 @@ void GatherPatch() {
             case 2: w.DestroyEntityAndChildren(e); break;
             case 3: w.Registry.destroy(e); break; // its children orphaned
             case 4: w.SetParent(e, pick(3) == 0 ? entt::entity{entt::null} : live[pick(live.size())]); break;
-            case 5: { auto& r = w.Registry.get<RenderableComponent>(e); r.ModelRef = r.ModelRef == modelA ? modelB : modelA; break; }
+            case 5: { auto& r = w.Registry.get<RenderableComponent>(e); w.SetModel(r, w.ModelOf(r) == modelA.get() ? modelB : modelA); break; }
             case 6: if (w.Registry.all_of<DeactivatedTag>(e)) w.Registry.remove<DeactivatedTag>(e); else w.Registry.emplace<DeactivatedTag>(e); break;
             case 7: if (w.Registry.all_of<HiddenInSceneTag>(e)) w.Registry.remove<HiddenInSceneTag>(e); else w.Registry.emplace<HiddenInSceneTag>(e); break;
             case 8: w.Registry.emplace_or_replace<LayerComponent>(e).Layer = (int)pick(5); break;
             case 9: w.Registry.get<RenderableComponent>(e).CastShadows = pick(2) ? RenderableComponent::ShadowCasting::Off
                                                                                      : RenderableComponent::ShadowCasting::On; break;
-            case 10: { auto& r = w.Registry.get<RenderableComponent>(e); r.ModelRef = r.ModelRef ? nullptr : modelA; break; } // none, or one again
+            case 10: { auto& r = w.Registry.get<RenderableComponent>(e); w.SetModel(r, w.ModelOf(r) ? nullptr : modelA); break; } // none, or one again
             default: w.Registry.get<TransformComponent>(e).Position = at(); break;
             }
         }
@@ -408,8 +408,7 @@ void GpuSceneMirror() {
         scene.Sync(w, false); // transforms untouched: no rebuild, no patch
         CHECK(!scene.LastSync().Full && scene.LastSync().Slots == 1);
         CHECK(matches(-2));
-        if (r.Materials.empty()) r.Materials.resize(1);
-        r.Materials[0] = glass;
+        w.SetMaterial(r, 0, glass);
         scene.Sync(w, false);
         CHECK(!scene.LastSync().Full && scene.LastSync().Slots == 1);
         CHECK(matches(-3));
@@ -433,16 +432,15 @@ void GpuSceneMirror() {
             case 2: w.DestroyEntityAndChildren(e); break;
             case 3: w.Registry.destroy(e); break;
             case 4: w.SetParent(e, pick(3) == 0 ? entt::entity{entt::null} : live[pick(live.size())]); break;
-            case 5: { auto& r = w.Registry.get<RenderableComponent>(e); r.ModelRef = r.ModelRef == modelA ? modelB : modelA; break; }
+            case 5: { auto& r = w.Registry.get<RenderableComponent>(e); w.SetModel(r, w.ModelOf(r) == modelA.get() ? modelB : modelA); break; }
             case 6: if (w.Registry.all_of<DeactivatedTag>(e)) w.Registry.remove<DeactivatedTag>(e); else w.Registry.emplace<DeactivatedTag>(e); break;
             case 7: if (w.Registry.all_of<HiddenInSceneTag>(e)) w.Registry.remove<HiddenInSceneTag>(e); else w.Registry.emplace<HiddenInSceneTag>(e); break;
             case 8: w.Registry.emplace_or_replace<LayerComponent>(e).Layer = (int)pick(7) - 2; break; // negatives too
-            case 9: { auto& r = w.Registry.get<RenderableComponent>(e); r.ModelRef = r.ModelRef ? nullptr : modelA; break; }
+            case 9: { auto& r = w.Registry.get<RenderableComponent>(e); w.SetModel(r, w.ModelOf(r) ? nullptr : modelA); break; }
             case 10: castNext(w.Registry.get<RenderableComponent>(e)); break;
             case 11: {
                 auto& r = w.Registry.get<RenderableComponent>(e);
-                if (r.Materials.empty()) r.Materials.resize(1);
-                r.Materials[0] = r.Materials[0] ? nullptr : glass;
+                w.SetMaterial(r, 0, !w.MaterialsOf(r).empty() && w.MaterialsOf(r)[0] ? nullptr : glass);
                 break;
             }
             default: w.Registry.get<TransformComponent>(e).Position = at(); break;
@@ -518,8 +516,7 @@ void GpuSceneLiveEpoch() {
     glass->RenderQueue = MaterialAsset::Queue::Transparent;
     {
         auto& r = w.Registry.get<RenderableComponent>(all[1200]);
-        if (r.Materials.empty()) r.Materials.resize(1);
-        r.Materials[0] = glass;
+        w.SetMaterial(r, 0, glass);
         NoteRenderSettingsChanged();
         CHECK(syncsUntilSeen(1) == 1);
     }

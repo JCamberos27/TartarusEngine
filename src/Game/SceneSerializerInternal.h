@@ -126,7 +126,8 @@ json MaterialSlotsToJson(const std::vector<std::shared_ptr<MaterialAsset>>& matS
                          AssetRefWriteCache* refs = nullptr);
 void WriteRendererFlags(json& obj, const RenderableComponent& rc);
 void ReadRendererFlags(const json& obj, RenderableComponent& rc);
-void ReadMaterialSlots(AssetLibrary& assets, const json& obj, RenderableComponent& rc);
+// The material slots a scene entry names ("materials", or the legacy single "material").
+MaterialSlots ReadMaterialSlots(AssetLibrary& assets, const json& obj);
 json ReflectFieldToJson(const ReflectField& f, const void* fp);
 void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v);
 bool ReflectJsonNearlyEqual(ReflectFieldType t, const json& a, const json& b);

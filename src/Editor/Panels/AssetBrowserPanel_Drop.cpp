@@ -39,14 +39,16 @@ std::string EntityName(const World& world, entt::entity e) {
 RenderableComponent* DropRenderable(World& world, entt::entity e, int& slot) {
     if (e == entt::null || !world.Registry.valid(e)) return nullptr;
     auto* rc = world.Registry.try_get<RenderableComponent>(e);
-    if (!rc || !rc->ModelRef || rc->ModelRef->MeshCount() == 0) return nullptr;
-    if (slot < 0 || slot >= rc->ModelRef->MeshCount()) slot = 0;
+    const Model* m = rc ? world.ModelOf(*rc) : nullptr;
+    if (!m || m->MeshCount() == 0) return nullptr;
+    if (slot < 0 || slot >= m->MeshCount()) slot = 0;
     return rc;
 }
 
-std::string SlotLabel(const RenderableComponent& rc, int slot) {
-    if (rc.ModelRef->MeshCount() <= 1) return {};
-    const std::string& part = rc.ModelRef->MeshMaterial(slot).Name;
+std::string SlotLabel(const World& world, const RenderableComponent& rc, int slot) {
+    const Model& m = *world.ModelOf(rc);
+    if (m.MeshCount() <= 1) return {};
+    const std::string& part = m.MeshMaterial(slot).Name;
     return " (slot " + std::to_string(slot) + (part.empty() ? "" : ": " + part) + ")";
 }
 
@@ -64,7 +66,7 @@ std::string AssetBrowserPanel::AssetDropHint(World& world, entt::entity target, 
         const RenderableComponent* rc = DropRenderable(world, target, slot);
         if (!rc) return {};
         return (payloadType == "ASSET_MATERIAL_PATH" ? "Apply " + file + " to " : "Set " + file + " as the albedo of ") +
-               name + SlotLabel(*rc, slot);
+               name + SlotLabel(world, *rc, slot);
     }
     if (payloadType == "ASSET_DECAL_PATH")
         return onObject && world.Registry.all_of<DecalComponent>(target) ? "Swap " + name + " to " + file
@@ -86,8 +88,7 @@ bool AssetBrowserPanel::ApplyAssetDrop(World& world, AssetLibrary& assets, entt:
         auto mat = assets.LoadMaterial(path);
         if (!mat || mat->Missing) { Log::Error("Couldn't load material '" + rel + "'."); return false; }
         m_Ed.PushUndo(world, "Assign Material");
-        if ((int)rc->Materials.size() <= slot) rc->Materials.resize(slot + 1);
-        rc->Materials[slot] = mat;
+        world.SetMaterial(*rc, (size_t)slot, mat);
         NoteRenderSettingsChanged();
         return true;
     }
@@ -98,13 +99,13 @@ bool AssetBrowserPanel::ApplyAssetDrop(World& world, AssetLibrary& assets, entt:
         auto tex = assets.LoadTexture(path);
         if (!tex) return false;
         m_Ed.PushUndo(world, "Set Albedo Map");
-        if ((int)rc->Materials.size() <= slot) rc->Materials.resize(slot + 1);
-        auto& m = rc->Materials[slot];
+        const MaterialSlots& had = world.MaterialsOf(*rc);
+        std::shared_ptr<MaterialAsset> m = slot < (int)had.size() ? had[slot] : nullptr;
         NoteRenderSettingsChanged();
         if (!m) {
             // No material in this slot yet: start from the imported one's other maps.
             m = std::make_shared<MaterialAsset>();
-            const Material& imported = rc->ModelRef->MeshMaterial(slot);
+            const Material& imported = world.ModelOf(*rc)->MeshMaterial(slot);
             m->Mat.NormalMap    = imported.NormalMap;
             m->Mat.MetallicMap  = imported.MetallicMap;
             m->Mat.RoughnessMap = imported.RoughnessMap;
@@ -117,6 +118,7 @@ bool AssetBrowserPanel::ApplyAssetDrop(World& world, AssetLibrary& assets, entt:
             m->Path.clear();
         }
         m->Mat.AlbedoMap = tex;
+        world.SetMaterial(*rc, (size_t)slot, std::move(m));
         return true;
     }
 

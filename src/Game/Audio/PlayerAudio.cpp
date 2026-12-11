@@ -66,9 +66,9 @@ FootSurface FootSurfaceOf(const World& world, std::uint32_t entity) {
     if (const auto* t = world.Registry.try_get<TagComponent>(e)) name += t->Tag + " ";
     if (const auto* n = world.Registry.try_get<NameComponent>(e)) name += n->Name + " ";
     if (const auto* r = world.Registry.try_get<RenderableComponent>(e)) {
-        for (const auto& m : r->Materials)
+        for (const auto& m : world.MaterialsOf(*r))
             if (m) name += m->Name + " ";
-        if (r->ModelRef) name += fs::u8path(r->ModelRef->Path()).stem().u8string();
+        if (const Model* rm = world.ModelOf(*r)) name += fs::u8path(rm->Path()).stem().u8string();
     }
     return FootSurfaceFromName(name);
 }

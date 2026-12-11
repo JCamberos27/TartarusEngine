@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <entt/entt.hpp>
+#include "RenderAssets.h"
 
 class Model;
 struct TerrainGrid; // TerrainComponent (TerrainGrid.h)
@@ -17,10 +18,13 @@ struct MaterialAsset; // full definition in MaterialAsset.h; shared_ptr<Material
 // What to draw. Every entity — including former "boxes", which now render through the same
 // cube-primitive Model + PBR material as everything else instead of a separate flat-shaded mesh.
 // Materials: per-submesh MaterialAsset overrides. A null or missing slot falls through to the
-// submesh's imported Material. Empty vector (level-geometry boxes) → all imported materials.
+// submesh's imported Material. Empty list (level-geometry boxes) → all imported materials.
+// Plain data (refactor Phase 3e): the model and the slot list are handles into the World's RenderAssetTable
+// (RenderAssets.h), which owns them. Read them with World::ModelOf / MaterialsOf (or RenderAssetsOf(registry)), set
+// them with World::SetModel / SetMaterials / SetMaterial.
 struct RenderableComponent {
-    std::shared_ptr<Model> ModelRef;
-    std::vector<std::shared_ptr<MaterialAsset>> Materials;
+    ModelHandle ModelId;
+    MaterialSlotsHandle MaterialsId;
 
     // #163 - Unity's Mesh Renderer lighting flags. Values are serialized by index.
     // On: casts from the light-facing side. TwoSided: both sides (thin/open meshes like planes and
@@ -34,7 +38,7 @@ struct RenderableComponent {
 // the Inspector, so re-adding the component restores the same mesh instead of a default cube.
 // Editor-only and NOT serialized: saving the scene with the mesh removed makes that permanent.
 struct DetachedMeshComponent {
-    std::shared_ptr<Model> ModelRef;
+    ModelHandle ModelId;
 };
 
 // #163 - Unity's LOD Group. The entity's direct children are its levels, in order: child 0 is

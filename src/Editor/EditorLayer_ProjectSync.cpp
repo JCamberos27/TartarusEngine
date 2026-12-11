@@ -88,7 +88,7 @@ int RetargetSceneReferences(World& world, const std::string& oldPath, const std:
     }
     // Placed models are per-entity instances that each carry the file path.
     for (auto [e, rend] : reg.view<RenderableComponent>().each())
-        if (rend.ModelRef && SameFile(AbsoluteOf(rend.ModelRef->Path()), oldPath)) { rend.ModelRef->SetPath(newPath); ++n; }
+        if (Model* m = RenderAssetsOf(reg).Get(rend.ModelId); m && SameFile(AbsoluteOf(m->Path()), oldPath)) { m->SetPath(newPath); ++n; }
     for (auto [e, pi] : reg.view<PrefabInstanceComponent>().each()) n += Retarget(pi.SourcePath, oldPath, newPath) ? 1 : 0;
     return n;
 }
@@ -384,13 +384,16 @@ void EditorLayer::OnExternalRemove(World& /*world*/, AssetLibrary& assets, const
 
 bool EditorLayer::ReimportModelAndCopies(World& world, AssetLibrary& assets, const std::string& listed) {
     const std::string key = AssetDatabase::PathKey(listed);
-    auto usesIt = [&](const RenderableComponent& rc) { return rc.ModelRef && AssetDatabase::PathKey(rc.ModelRef->Path()) == key; };
+    auto usesIt = [&](const RenderableComponent& rc) {
+        const Model* m = world.ModelOf(rc);
+        return m && AssetDatabase::PathKey(m->Path()) == key;
+    };
     // Before: each mesh's material name and what the remap gave it (the placed copies share one model's meshes).
     std::vector<std::string> namesBefore;
     std::vector<std::shared_ptr<MaterialAsset>> remapBefore;
     for (auto [e, rc] : world.Registry.view<RenderableComponent>().each()) {
         if (!usesIt(rc)) continue;
-        const Model& m = *rc.ModelRef;
+        const Model& m = *world.ModelOf(rc);
         const auto& remap = assets.MaterialRemap(m.Path());
         for (int i = 0; i < m.MeshCount(); ++i) {
             namesBefore.push_back(m.MeshMaterial(i).Name);
@@ -404,12 +407,14 @@ bool EditorLayer::ReimportModelAndCopies(World& world, AssetLibrary& assets, con
     // mesh gone leaves it empty); then the remap fills the empty ones, so a submesh the file gained gets its .mat now.
     for (auto [e, rc] : world.Registry.view<RenderableComponent>().each()) {
         if (!usesIt(rc)) continue;
-        const Model& m = *rc.ModelRef;
-        for (std::size_t i = 0; i < rc.Materials.size() && i < remapBefore.size(); ++i) {
-            if (!rc.Materials[i] || rc.Materials[i] != remapBefore[i]) continue; // empty, or set by hand
-            if ((int)i >= m.MeshCount() || m.MeshMaterial((int)i).Name != namesBefore[i]) rc.Materials[i] = nullptr;
+        const Model& m = *world.ModelOf(rc);
+        MaterialSlots slots = world.MaterialsOf(rc);
+        for (std::size_t i = 0; i < slots.size() && i < remapBefore.size(); ++i) {
+            if (!slots[i] || slots[i] != remapBefore[i]) continue; // empty, or set by hand
+            if ((int)i >= m.MeshCount() || m.MeshMaterial((int)i).Name != namesBefore[i]) slots[i] = nullptr;
         }
-        assets.ApplyMaterialRemap(m, rc.Materials);
+        assets.ApplyMaterialRemap(m, slots);
+        world.SetMaterials(rc, std::move(slots));
     }
     NoteRenderSettingsChanged(); // per-mesh draw state the caches keep (mesh count, slots)
     return true;

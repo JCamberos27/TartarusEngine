@@ -255,8 +255,11 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     const glm::vec3 zero(0.0f), one(1.0f);
     m_Entity = world.CreateModelEntity(m_Body, player.Feet, zero, one, "Quantum (player body)");
     world.Registry.emplace_or_replace<PlayerBodyTag>(m_Entity);
-    if (auto* rc = world.Registry.try_get<RenderableComponent>(m_Entity); rc && rc->ModelRef)
-        assets.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
+    if (auto* rc = world.Registry.try_get<RenderableComponent>(m_Entity); rc && world.ModelOf(*rc)) {
+        MaterialSlots slots = world.MaterialsOf(*rc);
+        assets.ApplyMaterialRemap(*world.ModelOf(*rc), slots);
+        world.SetMaterials(*rc, std::move(slots));
+    }
     player.Gaits = &m_Gaits;
     player.HoldIdleFacing = true;
     m_ActionLayer = m_Graph.FindLayer("action");

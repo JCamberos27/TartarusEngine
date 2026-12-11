@@ -62,7 +62,7 @@ void AmmoBoxModelOpens() {
     w.Registry.emplace<AmmoBoxComponent>(e).Caliber = "5.45x39";
     w.RebuildWorldTransformCache();
     const glm::vec3 eye(0.0f), look(0.0f, 0.0f, -1.0f);
-    Model& m = *w.Registry.get<RenderableComponent>(e).ModelRef;
+    Model& m = *w.ModelOf(w.Registry.get<RenderableComponent>(e));
     const int tray = m.NodeIndex("tray");
     CHECK(tray >= 0);
     if (tray < 0) return;

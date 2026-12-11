@@ -128,8 +128,9 @@ std::uint64_t FlagSignature(World& world) {
     return h;
 }
 
-void FillBounds(VisibleRenderable& v, const RenderableComponent& r) {
-    r.ModelRef->PosedBounds(v.LocalMin, v.LocalMax); // a static model's: its import bounds
+void FillBounds(VisibleRenderable& v, Model& m) {
+    v.Mesh = &m;
+    m.PosedBounds(v.LocalMin, v.LocalMax); // a static model's: its import bounds
     v.Bounded = v.LocalMin.x <= v.LocalMax.x && v.LocalMin.y <= v.LocalMax.y && v.LocalMin.z <= v.LocalMax.z;
     if (v.Bounded) {
         const AABB wb = AABB{v.LocalMin, v.LocalMax}.Transformed(v.Xform);
@@ -143,11 +144,11 @@ void FillBounds(VisibleRenderable& v, const RenderableComponent& r) {
 CandidateCache& CandidateStore() { return Renderer::Get().Candidates(); }
 
 // What a candidate's Flags are read from (read only: safe across the cores).
-std::uint16_t CandidateFlagsOf(const entt::registry& reg, entt::entity entity, const RenderableComponent& r) {
+std::uint16_t CandidateFlagsOf(const entt::registry& reg, entt::entity entity, const Model* m) {
     std::uint16_t f = 0;
     if (reg.all_of<InactiveTag>(entity)) f |= kCandInactive;
     if (reg.all_of<HiddenInSceneTag>(entity)) f |= kCandHiddenInScene;
-    if (r.ModelRef && r.ModelRef->IsSkinned()) f |= kCandPosed;
+    if (m && m->IsSkinned()) f |= kCandPosed;
     return f;
 }
 int CandidateLayerOf(const entt::registry& reg, entt::entity entity) {
@@ -155,8 +156,8 @@ int CandidateLayerOf(const entt::registry& reg, entt::entity entity) {
     return lc ? lc->Layer : 0;
 }
 // A renderable with a model, as a candidate (its Cell is set by the caller).
-Candidate MakeCandidate(World& world, entt::entity entity, RenderableComponent& r) {
-    Candidate c{entity, &r, r.ModelRef.get(), CandidateFlagsOf(world.Registry, entity, r), 0, 0, {}};
+Candidate MakeCandidate(World& world, entt::entity entity, RenderableComponent& r, Model& m) {
+    Candidate c{entity, &r, r.ModelId, CandidateFlagsOf(world.Registry, entity, &m), 0, 0, {}};
     c.Layer = CandidateLayerOf(world.Registry, entity);
     c.V.Entity = entity;
     c.V.CandFlags = c.Flags;
@@ -164,7 +165,7 @@ Candidate MakeCandidate(World& world, entt::entity entity, RenderableComponent& 
     c.V.Renderable = &r;
     c.V.Xform = world.GetCachedWorldTransform(entity);
     c.V.Normal = NormalMatrix(c.V.Xform);
-    FillBounds(c.V, r);
+    FillBounds(c.V, m);
     return c;
 }
 
@@ -175,10 +176,12 @@ void PatchMovedCandidates(World& world, CandidateCache& cache) {
         if (slot >= cache.Index.size() || cache.Index[slot] == kNoCandidate) continue;
         Candidate& c = cache.List[cache.Index[slot]];
         if (c.Entity != e || !c.Renderable) continue;
+        Model* m = world.ModelOf(*c.Renderable);
+        if (!m) continue;
         const VisibleRenderable before = c.V;
         c.V.Xform = world.GetCachedWorldTransform(e);
         c.V.Normal = NormalMatrix(c.V.Xform);
-        FillBounds(c.V, *c.Renderable);
+        FillBounds(c.V, *m);
         cache.MarkSlot(cache.Index[slot]);
         CandidateCell& cell = cache.Cells[c.Cell];
         if (!cell.Always) {
@@ -204,6 +207,7 @@ void PatchMovedCandidates(World& world, CandidateCache& cache) {
 bool RefreshCandidates(World& world, CandidateCache& cache) {
     ++cache.Edits; // flags, models or the set: anything a kept static gather holds may be stale
     auto& reg = world.Registry;
+    const RenderAssetTable& assets = world.Assets();
     auto& renderPool = reg.storage<RenderableComponent>();
     const auto& transformPool = reg.storage<TransformComponent>();
     size_t counted = 0;
@@ -211,7 +215,7 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
         size_t keep = 0;
         for (entt::entity e : cache.Uncounted) {
             if (!reg.valid(e) || !renderPool.contains(e)) continue;
-            if (transformPool.contains(e) && renderPool.get(e).ModelRef) return false; // a candidate now
+            if (transformPool.contains(e) && renderPool.get(e).ModelId) return false; // a candidate now
             cache.Uncounted[keep++] = e;
         }
         cache.Uncounted.resize(keep);
@@ -242,12 +246,13 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
             if (!c.Renderable) continue; // left at an earlier patch
             const entt::entity e = c.Entity;
             RenderableComponent* r = reg.valid(e) && renderPool.contains(e) && transformPool.contains(e) ? &renderPool.get(e) : nullptr;
-            if (!r || !r->ModelRef) {
+            Model* m = r ? assets.Get(r->ModelId) : nullptr;
+            if (!m) {
                 gone.push_back((std::uint32_t)i);
                 continue;
             }
-            const std::uint16_t flags = CandidateFlagsOf(reg, e, *r);
-            const bool modelChanged = r->ModelRef.get() != c.ModelAtBuild;
+            const std::uint16_t flags = CandidateFlagsOf(reg, e, m);
+            const bool modelChanged = r->ModelId != c.ModelAtBuild;
             const bool ownCell = (flags & kOwnCell) && !(c.Flags & kOwnCell);
             const int layer = CandidateLayerOf(reg, e);
             if (modelChanged || flags != c.Flags || layer != c.Layer) changed.push_back((std::uint32_t)i);
@@ -255,8 +260,8 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
             c.Flags = c.V.CandFlags = cache.Hot[i].Flags = flags;
             c.Layer = c.V.Layer = layer;
             if (modelChanged) {
-                c.ModelAtBuild = r->ModelRef.get();
-                FillBounds(c.V, *r);
+                c.ModelAtBuild = r->ModelId;
+                FillBounds(c.V, *m);
             }
             if (modelChanged || ownCell) fix.push_back((std::uint32_t)i);
             ++live;
@@ -299,11 +304,12 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
             continue; // a candidate already
         ++counted;
         RenderableComponent& r = renderPool.get(e);
-        if (!r.ModelRef) {
+        Model* m = assets.Get(r.ModelId);
+        if (!m) {
             cache.Uncounted.push_back(e);
             continue;
         }
-        Candidate c = MakeCandidate(world, e, r);
+        Candidate c = MakeCandidate(world, e, r, *m);
         if (cache.PatchCell == ~0u) {
             cache.Cells.push_back({c.V.WorldMin, c.V.WorldMax, (std::uint32_t)cache.List.size(), 0, true});
             cache.PatchCell = (std::uint32_t)cache.Cells.size() - 1;
@@ -327,6 +333,7 @@ const CandidateCache& Candidates(World& world) {
         cache.Forget = false;
         cache.Owner = nullptr;
     }
+    cache.Assets = &world.Assets();
     // Its entities (the storage's own iterators yield components): the first and last as a cheap check that the set
     // didn't change under an unchanged size.
     const entt::sparse_set& storage = world.Registry.storage<RenderableComponent>();
@@ -351,7 +358,7 @@ const CandidateCache& Candidates(World& world) {
         const auto first = pool.cbegin();
         const auto scan = [&](size_t c) {
             for (size_t k = c * kChunk, end = std::min(n, k + kChunk); k < end; ++k)
-                if (cache.PoolModels[k] != first[(std::ptrdiff_t)k].ModelRef.get()) { chunkSame[c] = 0; return; }
+                if (cache.PoolModels[k] != first[(std::ptrdiff_t)k].ModelId.Value) { chunkSame[c] = 0; return; }
         };
         Jobs::ParallelFor(chunks, scan); // Core/Jobs
         return std::all_of(chunkSame.begin(), chunkSame.end(), [](std::uint8_t v) { return v != 0; });
@@ -375,7 +382,7 @@ const CandidateCache& Candidates(World& world) {
         cache.Last = last;
         cache.Flags = flags;
         cache.PoolModels.clear();
-        for (auto it = pool.cbegin(), end = pool.cend(); it != end; ++it) cache.PoolModels.push_back(it->ModelRef.get());
+        for (auto it = pool.cbegin(), end = pool.cend(); it != end; ++it) cache.PoolModels.push_back(it->ModelId.Value);
         return cache;
     }
     ++cache.FullBuilds;
@@ -397,17 +404,18 @@ const CandidateCache& Candidates(World& world) {
     cache.Dead = 0;
     std::fill(cache.Index.begin(), cache.Index.end(), kNoCandidate);
     cache.PoolModels.clear();
-    for (auto it = pool.cbegin(), end = pool.cend(); it != end; ++it) cache.PoolModels.push_back(it->ModelRef.get());
+    for (auto it = pool.cbegin(), end = pool.cend(); it != end; ++it) cache.PoolModels.push_back(it->ModelId.Value);
     static std::vector<Candidate> built;
     built.clear();
     for (entt::entity entity : storage) {
         auto& r = reg.get<RenderableComponent>(entity);
         // Its model failed to load (or isn't assigned yet), or it has no transform: nothing to draw.
-        if (!r.ModelRef || !reg.all_of<TransformComponent>(entity)) {
+        Model* m = world.ModelOf(r);
+        if (!m || !reg.all_of<TransformComponent>(entity)) {
             cache.Uncounted.push_back(entity);
             continue;
         }
-        built.push_back(MakeCandidate(world, entity, r));
+        built.push_back(MakeCandidate(world, entity, r, *m));
     }
     // Bucket by ground-plan square: key = cell (0 = Always) above the candidate's index, sorted.
     constexpr float kCellSize = 32.0f;
@@ -461,18 +469,21 @@ std::uint32_t RenderSettingsEpoch() { return g_RenderSettingsEpoch.load(std::mem
 
 namespace {
 // A renderable's settings GatherVisible reads live, as SceneSlot flag bits.
-std::uint16_t LiveSlotBits(const RenderableComponent& r) {
+std::uint16_t LiveSlotBits(const RenderAssetTable& assets, const RenderableComponent& r) {
     std::uint16_t bits = 0;
     if (r.CastShadows == RenderableComponent::ShadowCasting::Off) bits |= kSlotFlagCastOff;
     if (r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) bits |= kSlotFlagShadowsOnly;
     if (r.CastShadows == RenderableComponent::ShadowCasting::TwoSided) bits |= kSlotFlagTwoSided;
-    if (!r.Materials.empty() && r.Materials[0] && r.Materials[0]->RenderQueue == MaterialAsset::Queue::Transparent)
-        bits |= kSlotFlagTransparent;
+    if (r.MaterialsId) {
+        const MaterialSlots& slots = assets.Get(r.MaterialsId);
+        if (!slots.empty() && slots[0] && slots[0]->RenderQueue == MaterialAsset::Queue::Transparent)
+            bits |= kSlotFlagTransparent;
+    }
     return bits;
 }
-CandidateCache::LiveKey LiveKeyOf(const Candidate& c) {
+CandidateCache::LiveKey LiveKeyOf(const RenderAssetTable& assets, const Candidate& c) {
     if (!c.Renderable) return {};
-    return {c.Renderable->ModelRef.get(), LiveSlotBits(*c.Renderable)};
+    return {c.Renderable->ModelId.Value, LiveSlotBits(assets, *c.Renderable)};
 }
 // Re-reads the LiveKeys of slots [begin, end) and marks the ones that changed. With `full` it only refills them (every
 // slot goes out anyway). Across the cores when the range is big: a forest's 150k candidates are one pointer read
@@ -487,7 +498,7 @@ void ScanLiveKeys(CandidateCache& cache, size_t begin, size_t end, bool full) {
         std::vector<std::uint32_t>& out = changed[c];
         out.clear();
         for (size_t i = begin + c * kChunk, e = std::min(end, i + kChunk); i < e; ++i) {
-            const CandidateCache::LiveKey k = LiveKeyOf(cache.List[i]);
+            const CandidateCache::LiveKey k = LiveKeyOf(*cache.Assets, cache.List[i]);
             if (k != cache.Live[i]) {
                 cache.Live[i] = k;
                 if (!full) out.push_back((std::uint32_t)i);
@@ -553,15 +564,18 @@ bool ReadSceneSlot(std::uint32_t slot, SceneSlot& out) {
     const CandidateCache& cache = CandidateStore();
     if (slot >= cache.List.size()) return false;
     const Candidate& c = cache.List[slot];
-    out.Alive = c.Renderable && c.Renderable->ModelRef && !(c.Flags & kCandInactive);
+    const RenderAssetTable& assets = *cache.Assets;
+    Model* m = c.Renderable ? assets.Get(c.Renderable->ModelId) : nullptr;
+    out.Alive = m && !(c.Flags & kCandInactive);
     out.Flags = c.Flags;
     out.Layer = c.Layer;
     out.Entity = c.Renderable ? c.Entity : entt::null;
     out.Renderable = c.Renderable;
-    if (c.Renderable) out.Flags |= LiveSlotBits(*c.Renderable); // read live, as GatherVisible's consider() does
+    out.Mesh = m;
+    if (c.Renderable) out.Flags |= LiveSlotBits(assets, *c.Renderable); // read live, as GatherVisible's consider() does
     VisibleRenderable v = c.V;
-    if (c.Renderable && c.Renderable->ModelRef && ((c.Flags & kCandPosed) || c.Renderable->ModelRef.get() != c.ModelAtBuild))
-        FillBounds(v, *c.Renderable); // as GatherVisible reads it
+    if (m && ((c.Flags & kCandPosed) || c.Renderable->ModelId != c.ModelAtBuild))
+        FillBounds(v, *m); // as GatherVisible reads it
     out.Xform = v.Xform;
     out.Normal = v.Normal;
     out.Bounded = v.Bounded;
@@ -592,8 +606,9 @@ bool RenderableBounds(World& world, glm::vec3& outMin, glm::vec3& outMax) {
         }
         for (std::uint32_t i = cell.First, end = cell.First + cell.Count; i < end; ++i) { // as they stand now
             VisibleRenderable v = cache.List[i].V;
-            if (!cache.List[i].Renderable || !cache.List[i].Renderable->ModelRef) continue; // left since the build
-            FillBounds(v, *cache.List[i].Renderable);
+            Model* m = cache.List[i].Renderable ? world.ModelOf(*cache.List[i].Renderable) : nullptr;
+            if (!m) continue; // left since the build
+            FillBounds(v, *m);
             if (!v.Bounded) continue;
             lo = glm::min(lo, v.WorldMin);
             hi = glm::max(hi, v.WorldMax);
@@ -630,15 +645,22 @@ inline const VisibleRenderable* ConsiderCandidate(World& world, const CandidateC
     if (q.EditorView && ((c.Flags & kCandHiddenInScene) ||
                          (c.Layer >= 0 && c.Layer < 32 && !((q.LayerVisibleMask >> c.Layer) & 1u)))) return nullptr;
     const RenderableComponent& r = *c.Renderable;
-    if (!r.ModelRef) return nullptr;
+    if (!r.ModelId) return nullptr;
     // #163 - Cast Shadows: Off never casts; Shadows Only is drawn by the shadow passes, never in a camera view.
     if (q.ShadowCasters ? r.CastShadows == RenderableComponent::ShadowCasting::Off
                         : r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) return nullptr;
-    if (q.SkipTransparent && !r.Materials.empty() && r.Materials[0] &&
-        r.Materials[0]->RenderQueue == MaterialAsset::Queue::Transparent) return nullptr;
+    if (q.SkipTransparent && r.MaterialsId) {
+        const MaterialSlots& slots = world.MaterialsOf(r);
+        if (!slots.empty() && slots[0] && slots[0]->RenderQueue == MaterialAsset::Queue::Transparent) return nullptr;
+    }
     // A skinned model's bounds move with its pose, and a swapped model brings its own: read those live.
-    const bool live = (c.Flags & kCandPosed) || r.ModelRef.get() != c.ModelAtBuild;
-    if (live) { liveV = c.V; FillBounds(liveV, r); }
+    const bool live = (c.Flags & kCandPosed) || r.ModelId != c.ModelAtBuild;
+    if (live) {
+        Model* m = world.ModelOf(r);
+        if (!m) return nullptr;
+        liveV = c.V;
+        FillBounds(liveV, *m);
+    }
     const VisibleRenderable& v = live ? liveV : c.V; // tested in place; copied out only when it passes
     if (v.Bounded) {
         if (q.Cull && !q.Cull->Intersects(AABB{v.WorldMin, v.WorldMax})) return nullptr;
@@ -1032,9 +1054,9 @@ void SceneRenderer::WarmEffects(const World&) {
 
 namespace {
 using WarmedVariants = std::unordered_map<ShaderAsset*, std::vector<ShaderVariantKey>>;
-int WarmMaterials(const RenderableComponent& rc, WarmedVariants& done) {
+int WarmMaterials(const MaterialSlots& slots, WarmedVariants& done) {
     int built = 0;
-    for (const auto& ma : rc.Materials) {
+    for (const auto& ma : slots) {
         if (!ma || !ma->Shader) continue;
         // The scene draw adds the engine bits (ShaderVariant.h): a game view (no debug mode) with and without point or
         // spot lights and decals - a flashlight or the first decal in view must not compile a program mid-Play.
@@ -1062,7 +1084,7 @@ int SceneRenderer::WarmShaderVariants(World& world) {
     WarmedVariants done;
     int built = 0;
     for (auto entity : world.Registry.view<RenderableComponent>())
-        built += WarmMaterials(world.Registry.get<RenderableComponent>(entity), done);
+        built += WarmMaterials(world.MaterialsOf(world.Registry.get<RenderableComponent>(entity)), done);
     return built;
 }
 
@@ -1074,7 +1096,7 @@ int SceneRenderer::WarmShaderVariants(World& world, entt::entity root) {
         const entt::entity e = stack.back();
         stack.pop_back();
         if (!world.Registry.valid(e)) continue;
-        if (const auto* rc = world.Registry.try_get<RenderableComponent>(e)) built += WarmMaterials(*rc, done);
+        if (const auto* rc = world.Registry.try_get<RenderableComponent>(e)) built += WarmMaterials(world.MaterialsOf(*rc), done);
         if (const auto* h = world.Registry.try_get<HierarchyComponent>(e))
             stack.insert(stack.end(), h->Children.begin(), h->Children.end());
     }

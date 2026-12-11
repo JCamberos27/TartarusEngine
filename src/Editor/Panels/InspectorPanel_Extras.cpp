@@ -522,13 +522,14 @@ void InspectorPanel::DrawAddComponentMenu(World& world, AssetLibrary& assets, en
     // from the Asset Browser onto it) then repoints it.
     entry(ICON_FA_DRAW_POLYGON, "Mesh Renderer", registry.all_of<RenderableComponent>(entity),
         [&] {
-            std::shared_ptr<Model> mesh;
+            RenderAssetTable& table = RenderAssetsOf(registry);
+            RenderableComponent rc;
             if (auto* detached = registry.try_get<DetachedMeshComponent>(entity)) {
-                mesh = std::move(detached->ModelRef);
+                rc.ModelId = detached->ModelId; // read before the remove: the table keeps it while the renderer names it
                 registry.remove<DetachedMeshComponent>(entity);
             }
-            if (!mesh) mesh = assets.CreatePrimitive("cube");
-            registry.emplace<RenderableComponent>(entity, std::move(mesh));
+            if (!table.Get(rc.ModelId)) rc.ModelId = table.AddModel(assets.CreatePrimitive("cube"));
+            registry.emplace<RenderableComponent>(entity, rc);
         });
     reflectedFor("Rendering"); // Light (#302 Wave 2b)
 

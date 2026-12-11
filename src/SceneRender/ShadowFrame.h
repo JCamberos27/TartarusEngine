@@ -20,6 +20,7 @@ class World;
 class Shader;
 class Model;
 struct MaterialAsset;
+struct RenderableComponent;
 struct FrameLights;
 
 // A local (spot / point) caster's change signature: its id, model, every material slot and what each mesh's depth draw
@@ -182,7 +183,7 @@ private:
     bool m_CountingStatic = false; // DrawLocalCasters is filling a static cache (LocalStats::StaticCasterDraws)
     struct SunCaster {
         Model* model;
-        const std::vector<std::shared_ptr<MaterialAsset>>* materials;
+        const RenderableComponent* renderable; // its material slots: World::MaterialsOf when drawn
         glm::mat4 xform;
         AABB bounds;
         bool bounded, twoSided;

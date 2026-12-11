@@ -3,7 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string>
+#include <utility>
 #include <vector>
+
+#include "Core/HashedName.h"
 
 #include <entt/entity/fwd.hpp> // entt::entity (OnChanged / button callbacks)
 
@@ -39,6 +43,9 @@ enum class ReflectFieldType {
     // The Inspector shows a Combo of the AssetLibrary's assets of the field's AssetKind; on
     // load the path is registered with the library so it lists even if nothing else imported it.
     AssetRef,
+    // HashedName storage: a String to the Inspector and the files, compared at run time by its StringId (a light
+    // circuit, a caliber). Read and written as text through ReflectText / SetReflectText, which keep the id in step.
+    Name,
 };
 
 // Which AssetLibrary list an AssetRef field draws from / registers into.
@@ -164,6 +171,16 @@ struct ReflectStatic {
     const char* Tooltip = nullptr;
     void (*Value)(const World& world, entt::entity entity, const void* component, char* out, std::size_t cap) = nullptr;
 };
+
+// The text of a String, AssetRef or Name field (`p` is Address()'s result).
+inline const std::string& ReflectText(const ReflectField& f, const void* p) {
+    return f.Type == ReflectFieldType::Name ? static_cast<const HashedName*>(p)->Text() : *static_cast<const std::string*>(p);
+}
+// Writes a String, AssetRef or Name field's text (a Name's id follows).
+inline void SetReflectText(const ReflectField& f, void* p, std::string text) {
+    if (f.Type == ReflectFieldType::Name) *static_cast<HashedName*>(p) = std::move(text);
+    else *static_cast<std::string*>(p) = std::move(text);
+}
 
 // The field's stable JSON key — Key when set, else Name (see ReflectField::Key). Every
 // serializer/prefab-override site should key off this, never off Name directly, so an

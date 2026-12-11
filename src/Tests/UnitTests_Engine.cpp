@@ -115,8 +115,7 @@ static void Test_SceneRenderer_WarmShaderVariantsSkipsShaderless() {
     CHECK(SceneRenderer::WarmShaderVariants(world) == 0);
     const entt::entity e = world.Registry.create();
     RenderableComponent& rc = world.Registry.emplace<RenderableComponent>(e);
-    rc.Materials.push_back(nullptr);
-    rc.Materials.push_back(std::make_shared<MaterialAsset>());
+    world.SetMaterials(rc, MaterialSlots{nullptr, std::make_shared<MaterialAsset>()});
     CHECK(SceneRenderer::WarmShaderVariants(world) == 0);
 }
 
@@ -1018,7 +1017,7 @@ static void Test_SceneSnapshot_BytesPinned() {
                                                  {i * 0.5f, 0.25f * (i % 7), -i * 0.125f}, {0, (float)(i % 360), 0},
                                                  {1, 1 + (i % 3) * 0.5f, 1}, "Prop " + std::to_string(i));
             auto& rc = w.Registry.get<RenderableComponent>(e);
-            rc.Materials = {mats[i % 3], (i % 4 == 0) ? embedded : nullptr};
+            w.SetMaterials(rc, MaterialSlots{mats[i % 3], (i % 4 == 0) ? embedded : nullptr});
             if (i % 10 == 0) w.Registry.emplace<LightComponent>(e);
             if (i % 6 == 0) w.Registry.emplace<ColliderComponent>(e);
             if (i % 5 == 0) w.Registry.emplace<TagComponent>(e).Tag = "Fixture";
@@ -1164,16 +1163,78 @@ static void Test_SceneReload_SameResult() {
     const std::string movedMat = (dir / "Sub" / "Moved.mat").string();
     fs::rename(mat.Path, movedMat, ec);
     AssetDatabase::NotifyMoved(mat.Path, movedMat);
-    RenderableComponent rc;
-    SceneDetail::ReadMaterialSlots(assets, json{{"materials", json::array({json{{"guid", g.ToString()}, {"path", mat.Path}}, nullptr})}}, rc);
-    CHECK(rc.Materials.size() == 2 && rc.Materials[0] && !rc.Materials[1]);
-    CHECK(!rc.Materials.empty() && rc.Materials[0] &&
-          AssetDatabase::PathKey(rc.Materials[0]->Path) == AssetDatabase::PathKey(movedMat));
-    CHECK(!rc.Materials.empty() && rc.Materials[0] && rc.Materials[0]->Mat.Roughness == 0.42f);
+    const MaterialSlots slots =
+        SceneDetail::ReadMaterialSlots(assets, json{{"materials", json::array({json{{"guid", g.ToString()}, {"path", mat.Path}}, nullptr})}});
+    CHECK(slots.size() == 2 && slots[0] && !slots[1]);
+    CHECK(!slots.empty() && slots[0] &&
+          AssetDatabase::PathKey(slots[0]->Path) == AssetDatabase::PathKey(movedMat));
+    CHECK(!slots.empty() && slots[0] && slots[0]->Mat.Roughness == 0.42f);
     fs::remove_all(dir, ec);
 }
 
+// Renderers name their model and material list by handle into the World's RenderAssetTable: a model keeps one handle,
+// equal lists share one, a collect frees what no renderer names, and a freed handle never reads a later occupant.
+static void Test_RenderAssets_InternCollectStale() {
+    World w;
+    RenderAssetTable& t = w.Assets();
+    const auto boxModel = Model::CreatePrimitive("terrain", "a.fbx"); // CPU-only stand-ins: no GL in unit tests
+    const auto otherModel = Model::CreatePrimitive("terrain", "b.fbx");
+    const auto mat = std::make_shared<MaterialAsset>();
+    const ModelHandle a = t.AddModel(boxModel);
+    CHECK(a && t.AddModel(boxModel).Value == a.Value && t.AddModel(otherModel).Value != a.Value);
+    CHECK(!t.AddModel(nullptr) && !t.AddSlots(MaterialSlots{}));
+    const MaterialSlotsHandle s = t.AddSlots(MaterialSlots{mat, nullptr});
+    CHECK(s && t.AddSlots(MaterialSlots{mat, nullptr}).Value == s.Value && t.AddSlots(MaterialSlots{nullptr, mat}).Value != s.Value);
+    CHECK(t.Get(a) == boxModel.get() && t.Get(s).size() == 2 && t.Get(s)[0] == mat);
+
+    const entt::entity e = w.Registry.create();
+    w.Registry.emplace<RenderableComponent>(e, w.MakeRenderable(boxModel, MaterialSlots{mat, nullptr}));
+    const RenderableComponent copy = w.Registry.get<RenderableComponent>(e); // plain data: a copy owns nothing
+    CHECK(copy.ModelId.Value == a.Value && copy.MaterialsId.Value == s.Value);
+    t.Collect(w.Registry); // the other model and the other list go; the renderer's stay
+    CHECK(t.ModelCount() == 1 && t.SlotListCount() == 1 && w.ModelOf(copy) == boxModel.get());
+
+    w.SetMaterial(w.Registry.get<RenderableComponent>(e), 1, mat); // an edit makes a new list; the old one is unnamed
+    CHECK(w.MaterialsOf(w.Registry.get<RenderableComponent>(e)).size() == 2 && w.MaterialsOf(w.Registry.get<RenderableComponent>(e))[1] == mat);
+    w.Registry.destroy(e);
+    CHECK(t.CollectDue());
+    t.Collect(w.Registry);
+    CHECK(t.ModelCount() == 0 && t.SlotListCount() == 0);
+    CHECK(!t.Get(a) && t.Get(s).empty()); // stale handles read nothing...
+    const ModelHandle b = t.AddModel(otherModel);
+    CHECK(b.Value != a.Value && !t.Get(a) && t.Get(b) == otherModel.get()); // ...even once the slot is reused
+}
+
+// A circuit, caliber or weapon name is text to the Inspector and the files but compared by its StringId at run time:
+// every generic write (JSON load, reset to default) keeps the id in step with the text.
+static void Test_HashedName_ReflectedWritesKeepId() {
+    HashedName n = "Hall";
+    CHECK(n.Id() == StringId("Hall") && n == "Hall" && n.Text() == "Hall" && n != HashedName("Den"));
+    n = std::string("Den");
+    CHECK(n.Id() == StringId("Den") && n == std::string("Den"));
+    if (ComponentRegistry::All().empty()) ComponentRegistry::RegisterEngineComponents();
+    const RegisteredComponent* sw = nullptr;
+    for (const RegisteredComponent& rc : ComponentRegistry::All())
+        if (std::string(rc.Meta.Name) == "Light Switch") sw = &rc;
+    CHECK(sw != nullptr);
+    if (!sw) return;
+    const ReflectField* field = nullptr;
+    for (const ReflectField& f : sw->Meta.Fields)
+        if (std::string(f.Name) == "Circuit") field = &f;
+    CHECK(field && field->Type == ReflectFieldType::Name);
+    if (!field) return;
+    LightSwitchComponent c;
+    SceneDetail::ReflectFieldFromJson(*field, field->Address(&c), json("Stairs"));
+    CHECK(c.Circuit.Id() == StringId("Stairs") && ReflectText(*field, field->Address(&c)) == "Stairs");
+    CHECK(SceneDetail::ReflectFieldToJson(*field, field->Address(&c)) == json("Stairs"));
+    CHECK(!ReflectFieldIsDefault(*sw, *field, &c));
+    ResetReflectFieldToDefault(*sw, *field, &c);
+    CHECK(c.Circuit.empty() && c.Circuit.Id().Empty());
+}
+
 void RegisterEngineTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"HashedName: reflected writes keep the id", Test_HashedName_ReflectedWritesKeepId});
+    tests.push_back({"RenderAssets::InternCollectStale", Test_RenderAssets_InternCollectStale});
     tests.push_back({"HarnessView: any debug view pref is forced back to Shaded and lit", Test_HarnessView_ForcesLit});
     tests.push_back({"SceneSerializer::ReloadSameResult", Test_SceneReload_SameResult});
     tests.push_back({"SceneSerializer::SnapshotBytesPinned", Test_SceneSnapshot_BytesPinned});

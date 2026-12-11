@@ -71,7 +71,7 @@ inline bool IsVertexDraggable(World& world, entt::entity entity) {
     // doesn't have one.
     // A renderable without a model (added from the Inspector, a failed import) has none either.
     const auto* rc = world.Registry.try_get<RenderableComponent>(entity);
-    if (!rc || !rc->ModelRef) return false;
+    if (!rc || !world.ModelOf(*rc)) return false;
     // Parented objects are fine (#184): the grab, drag plane and snap targets are all world
     // space, and UpdateVertexDrag converts the result into the parent's frame (#224).
     return true;

@@ -35,34 +35,36 @@ void StartCircuitPiece(World& world, entt::entity e, LightCircuitComponent& c) {
     c.Started = true;
     c.AuthoredOff = world.Registry.all_of<DeactivatedTag>(e);
     auto* r = world.Registry.try_get<RenderableComponent>(e);
-    c.AuthoredMaterials = r ? r->Materials : std::vector<std::shared_ptr<MaterialAsset>>{};
+    c.AuthoredMaterials = r ? r->MaterialsId : MaterialSlotsHandle{};
+    c.OnMaterials = c.OffMaterials = {};
     if (!r || c.Glow <= 0.0f) return;
-    c.OnMaterials.clear();
-    c.OffMaterials.clear();
     // Every submesh, not only the overridden ones: a fitting placed straight from its model has no override slots at
     // all (it draws the model's imported materials), so a glowing submesh gets one here, made from what it imported.
-    const int slots = std::max((int)r->Materials.size(), r->ModelRef ? r->ModelRef->MeshCount() : 0);
+    const MaterialSlots& authored = world.MaterialsOf(*r);
+    Model* model = world.ModelOf(*r);
+    const int slots = std::max((int)authored.size(), model ? model->MeshCount() : 0);
+    MaterialSlots onSlots, offSlots;
     bool any = false;
     for (int i = 0; i < slots; ++i) {
-        std::shared_ptr<MaterialAsset> m = i < (int)r->Materials.size() ? r->Materials[i] : nullptr;
-        if (!m && r->ModelRef && i < r->ModelRef->MeshCount()) {
+        std::shared_ptr<MaterialAsset> m = i < (int)authored.size() ? authored[i] : nullptr;
+        if (!m && model && i < model->MeshCount()) {
             auto imported = std::make_shared<MaterialAsset>();
-            imported->Mat = r->ModelRef->MeshMaterial(i);
+            imported->Mat = model->MeshMaterial(i);
             if (Glows(imported)) m = imported;
         }
         any = any || Glows(m);
-        c.OnMaterials.push_back(WithGlow(m, c.Glow));
+        onSlots.push_back(WithGlow(m, c.Glow));
         if (Glows(m)) {
             auto off = std::make_shared<MaterialAsset>(*m);
             off->Mat.EmissiveStrength = 0.0f;
-            c.OffMaterials.push_back(off);
+            offSlots.push_back(off);
         } else {
-            c.OffMaterials.push_back(m);
+            offSlots.push_back(m);
         }
     }
-    if (!any) { // nothing on it glows: leave its materials alone
-        c.OnMaterials.clear();
-        c.OffMaterials.clear();
+    if (any) { // else nothing on it glows: leave its materials alone
+        c.OnMaterials = world.Assets().AddSlots(std::move(onSlots));
+        c.OffMaterials = world.Assets().AddSlots(std::move(offSlots));
     }
 }
 
@@ -117,9 +119,9 @@ bool StartAll(World& world) {
         }
     }
     watch.Pending = false;
-    std::unordered_map<std::string, bool> start;
-    std::unordered_map<std::string, entt::entity> decider; // each circuit's first-found switch
-    std::vector<std::string> disagree;
+    std::unordered_map<StringId, bool> start;
+    std::unordered_map<StringId, entt::entity> decider; // each circuit's first-found switch
+    std::vector<StringId> disagree;
     bool any = false;
     {
         auto v = world.Registry.view<LightSwitchComponent>();
@@ -127,21 +129,23 @@ bool StartAll(World& world) {
             auto& s = v.get<LightSwitchComponent>(e);
             if (s.Started) continue;
             StartSwitch(world, e, s);
-            const auto [it, fresh] = start.emplace(s.Circuit, s.StartOn);
-            if (fresh) decider.emplace(s.Circuit, e);
-            else if (it->second != s.StartOn && std::find(disagree.begin(), disagree.end(), s.Circuit) == disagree.end())
-                disagree.push_back(s.Circuit);
+            const StringId id = s.Circuit.Id();
+            const auto [it, fresh] = start.emplace(id, s.StartOn);
+            if (fresh) decider.emplace(id, e);
+            else if (it->second != s.StartOn && std::find(disagree.begin(), disagree.end(), id) == disagree.end())
+                disagree.push_back(id);
             any = true;
         }
     }
     // Two switches on one circuit that disagree on Start On: only the first found counts, so the scene doesn't start
     // the way one of them says. Say so once per Play start (multi-way switches must agree).
-    for (const std::string& circuit : disagree) {
-        const entt::entity first = decider.at(circuit);
+    for (const StringId id : disagree) {
+        const entt::entity first = decider.at(id);
+        const std::string& circuit = world.Registry.get<LightSwitchComponent>(first).Circuit.Text();
         const auto* n = world.Registry.try_get<NameComponent>(first);
         const auto* order = world.Registry.try_get<OrderComponent>(first);
         Log::Warn("Light Switch: the switches on circuit '" + circuit + "' disagree on Start On; it starts " +
-                      (start.at(circuit) ? "on" : "off") + ", as '" + (n ? n->Name : std::string("?")) +
+                      (start.at(id) ? "on" : "off") + ", as '" + (n ? n->Name : std::string("?")) +
                       "' says. Give every switch on it the same Start On.",
                   order ? LogContext::Entity(order->Value) : LogContext{});
     }
@@ -155,19 +159,19 @@ bool StartAll(World& world) {
             bool running = false;
             for (auto se : world.Registry.view<LightSwitchComponent>()) {
                 const auto& s = world.Registry.get<LightSwitchComponent>(se);
-                if (s.Started && s.Circuit == c.Circuit) { running = true; break; }
+                if (s.Started && s.Circuit.Id() == c.Circuit.Id()) { running = true; break; }
             }
-            start.emplace(c.Circuit, running ? IsOn(world, c.Circuit) : true);
+            start.emplace(c.Circuit.Id(), running ? IsOn(world, c.Circuit.Id()) : true);
             any = true;
         }
     }
     if (!any) return false;
-    for (const auto& [name, on] : start) Set(world, name, on);
+    for (const auto& [id, on] : start) Set(world, id, on);
     // Every switch takes its circuit's state (several switches on one circuit flip together).
     auto v = world.Registry.view<LightSwitchComponent>();
     for (auto e : v) {
         auto& s = v.get<LightSwitchComponent>(e);
-        s.On = IsOn(world, s.Circuit);
+        s.On = IsOn(world, s.Circuit.Id());
         PoseRocker(world, s);
     }
     return true;
@@ -175,15 +179,15 @@ bool StartAll(World& world) {
 
 } // namespace
 
-bool Set(World& world, const std::string& circuit, bool on) {
+bool Set(World& world, StringId circuit, bool on) {
     bool found = false, changed = false;
     auto cv = world.Registry.view<LightCircuitComponent>();
     for (auto e : cv) {
         auto& c = cv.get<LightCircuitComponent>(e);
-        if (!c.Started || c.Circuit != circuit) continue;
+        if (!c.Started || c.Circuit.Id() != circuit) continue;
         found = true;
-        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && !c.OnMaterials.empty())
-            r->Materials = on != c.GlowWhenOff ? c.OnMaterials : c.OffMaterials; // a lit toggle glows while it's off
+        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && c.OnMaterials)
+            r->MaterialsId = on != c.GlowWhenOff ? c.OnMaterials : c.OffMaterials; // a lit toggle glows while it's off
         if (world.Registry.all_of<LightComponent>(e)) {
             const bool off = world.Registry.all_of<DeactivatedTag>(e);
             if (on && off) { world.Registry.remove<DeactivatedTag>(e); changed = true; }
@@ -193,7 +197,7 @@ bool Set(World& world, const std::string& circuit, bool on) {
     auto sv = world.Registry.view<LightSwitchComponent>();
     for (auto e : sv) {
         auto& s = sv.get<LightSwitchComponent>(e);
-        if (!s.Started || s.Circuit != circuit) continue;
+        if (!s.Started || s.Circuit.Id() != circuit) continue;
         found = true;
         s.On = on;
         PoseRocker(world, s);
@@ -202,16 +206,16 @@ bool Set(World& world, const std::string& circuit, bool on) {
     return found;
 }
 
-bool IsOn(World& world, const std::string& circuit) {
+bool IsOn(World& world, StringId circuit) {
     auto sv = world.Registry.view<LightSwitchComponent>();
     for (auto e : sv) {
         const auto& s = sv.get<LightSwitchComponent>(e);
-        if (s.Started && s.Circuit == circuit) return s.On;
+        if (s.Started && s.Circuit.Id() == circuit) return s.On;
     }
     auto cv = world.Registry.view<LightCircuitComponent>();
     for (auto e : cv) {
         const auto& c = cv.get<LightCircuitComponent>(e);
-        if (!c.Started || c.Circuit != circuit) continue;
+        if (!c.Started || c.Circuit.Id() != circuit) continue;
         if (world.Registry.all_of<LightComponent>(e)) return !world.Registry.all_of<DeactivatedTag>(e);
     }
     return false;
@@ -224,9 +228,10 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     float bestDist = Openable::kReach;
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef || !view.get<LightSwitchComponent>(e).Started) continue;
+        const Model* rm = world.ModelOf(r);
+        if (!rm || !view.get<LightSwitchComponent>(e).Started) continue;
         const glm::mat4& xform = world.GetCachedWorldTransform(e);
-        const glm::vec3 lo = r.ModelRef->BoundsMin() - glm::vec3(kGrab), hi = r.ModelRef->BoundsMax() + glm::vec3(kGrab);
+        const glm::vec3 lo = rm->BoundsMin() - glm::vec3(kGrab), hi = rm->BoundsMax() + glm::vec3(kGrab);
         if (!Interaction::MayReach(xform, lo, hi, eye, bestDist)) continue;
         const float d = Openable::RayBox(xform, lo, hi, eye, dir);
         if (d >= 0.0f && d < bestDist) {
@@ -248,13 +253,13 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
     if (e == entt::null) return;
     const auto& s = world.Registry.get<LightSwitchComponent>(e);
     const bool on = !s.On;
-    const std::string circuit = s.Circuit;
+    const StringId circuit = s.Circuit.Id();
     Set(world, circuit, on);
     // The room's reflections were captured with the old lighting: retake the probes round the circuit's lights (spread
     // over a few frames, ~6 a probe), not every probe in the scene.
     bool any = false;
     for (auto le : world.Registry.view<LightCircuitComponent, LightComponent>()) {
-        if (world.Registry.get<LightCircuitComponent>(le).Circuit != circuit) continue;
+        if (world.Registry.get<LightCircuitComponent>(le).Circuit.Id() != circuit) continue;
         ReflectionProbeCapture::RequestRecaptureAt(glm::vec3(world.GetCachedWorldTransform(le)[3]));
         any = true;
     }
@@ -267,16 +272,17 @@ void Stop(World& world) {
     for (auto e : world.Registry.view<LightCircuitComponent>()) {
         auto& c = world.Registry.get<LightCircuitComponent>(e);
         if (!c.Started) continue;
-        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && !c.OnMaterials.empty()) r->Materials = c.AuthoredMaterials;
+        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && c.OnMaterials) r->MaterialsId = c.AuthoredMaterials;
         if (world.Registry.all_of<LightComponent>(e) && world.Registry.all_of<DeactivatedTag>(e) != c.AuthoredOff) {
             if (c.AuthoredOff) world.Registry.emplace<DeactivatedTag>(e);
             else world.Registry.remove<DeactivatedTag>(e);
             changed = true;
         }
         c.Started = false;
-        c.OnMaterials.clear();
-        c.OffMaterials.clear();
-        c.AuthoredMaterials.clear();
+        c.OnMaterials = {};
+        c.OffMaterials = {};
+        c.AuthoredMaterials = {};
+        world.Assets().MarkCollectDue(); // the circuit's on/off lists are garbage now
     }
     for (auto e : world.Registry.view<LightSwitchComponent>()) {
         auto& s = world.Registry.get<LightSwitchComponent>(e);
@@ -295,9 +301,9 @@ void Stop(World& world) {
 
 void SetAll(World& world, bool on) {
     StartAll(world);
-    std::unordered_map<std::string, bool> names;
-    for (auto e : world.Registry.view<LightCircuitComponent>()) names[world.Registry.get<LightCircuitComponent>(e).Circuit] = true;
-    for (auto e : world.Registry.view<LightSwitchComponent>()) names[world.Registry.get<LightSwitchComponent>(e).Circuit] = true;
+    std::unordered_map<StringId, bool> names;
+    for (auto e : world.Registry.view<LightCircuitComponent>()) names[world.Registry.get<LightCircuitComponent>(e).Circuit.Id()] = true;
+    for (auto e : world.Registry.view<LightSwitchComponent>()) names[world.Registry.get<LightSwitchComponent>(e).Circuit.Id()] = true;
     for (const auto& kv : names) Set(world, kv.first, on);
 }
 

@@ -170,7 +170,8 @@ void ShellCasings::Place(World& world, Kind& kind, const CasingSpawn& spawn) {
     auto& renderable = world.Registry.get<RenderableComponent>(c.Entity);
     // A few centimetres of brass: its shadow is a speck that would cost a shadow draw per cascade.
     renderable.CastShadows = RenderableComponent::ShadowCasting::Off;
-    if (kind.Material) renderable.Materials.assign((std::size_t)std::max(1, renderable.ModelRef->MeshCount()), kind.Material);
+    if (kind.Material)
+        world.SetMaterials(renderable, MaterialSlots((std::size_t)std::max(1, world.ModelOf(renderable)->MeshCount()), kind.Material));
     world.SetWorldPose(c.Entity, c.Position, c.Rotation);
     m_Cases.push_back(c);
 }

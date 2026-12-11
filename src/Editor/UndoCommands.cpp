@@ -152,6 +152,7 @@ bool ReadField(const World& world, entt::entity e, const FieldId& field, Value& 
                 case ReflectFieldType::Color: out = *static_cast<const glm::vec3*>(p); return true;
                 case ReflectFieldType::String:
                 case ReflectFieldType::AssetRef: out = *static_cast<const std::string*>(p); return true;
+                case ReflectFieldType::Name: out = ReflectText(f, p); return true;
             }
             return false;
         }
@@ -211,6 +212,13 @@ bool WriteField(World& world, entt::entity e, const FieldId& field, const Value&
                 case ReflectFieldType::Color: ok = put(static_cast<glm::vec3*>(p), std::get_if<glm::vec3>(&v)); break;
                 case ReflectFieldType::String:
                 case ReflectFieldType::AssetRef: ok = put(static_cast<std::string*>(p), std::get_if<std::string>(&v)); break;
+                case ReflectFieldType::Name:
+                    if (const auto* s = std::get_if<std::string>(&v)) {
+                        changed = ReflectText(f, p) != *s;
+                        SetReflectText(f, p, *s);
+                        ok = true;
+                    }
+                    break;
             }
             if (ok && changed && f.OnChanged) f.OnChanged(world, e, comp);
             return ok;
