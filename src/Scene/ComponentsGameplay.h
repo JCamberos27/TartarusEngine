@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
+#include "RenderAssets.h"
 
 struct MaterialAsset; // full definition in MaterialAsset.h; shared_ptr<MaterialAsset> is valid here
 
@@ -81,8 +82,9 @@ struct LightCircuitComponent {
 
     // Runtime, never serialized.
     bool Started = false;
-    std::vector<std::shared_ptr<MaterialAsset>> OnMaterials, OffMaterials;
-    std::vector<std::shared_ptr<MaterialAsset>> AuthoredMaterials; // the slots as they were at start (LightSwitch::Stop)
+    // Material slot lists in the World's RenderAssetTable (RenderAssets.h), which keeps them while a circuit names them.
+    MaterialSlotsHandle OnMaterials, OffMaterials; // OnMaterials null: nothing on it glows (its materials are left alone)
+    MaterialSlotsHandle AuthoredMaterials;         // the slots as they were at start (LightSwitch::Stop)
     bool AuthoredOff = false;                                     // its light was deactivated at start
 };
 

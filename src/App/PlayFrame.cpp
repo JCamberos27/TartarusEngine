@@ -143,7 +143,8 @@ void PlayFrame::Interact() {
             } else if (boxFirst) {
                 const auto& b = world.Registry.get<AmmoBoxComponent>(boxHit);
                 const auto* r = world.Registry.try_get<RenderableComponent>(boxHit);
-                const bool opens = r && r->ModelRef && r->ModelRef->AnimationCount() > 0 && b.Progress <= 0.0f && !b.Opening;
+                const Model* rm = r ? world.ModelOf(*r) : nullptr;
+                const bool opens = rm && rm->AnimationCount() > 0 && b.Progress <= 0.0f && !b.Opening;
                 what = opens ? "Open" : "Take " + b.Caliber + " ammo";
             } else if (doorFirst) {
                 what = world.Registry.get<OpenableComponent>(doorHit).Target > 0.5f ? "Close" : "Open";

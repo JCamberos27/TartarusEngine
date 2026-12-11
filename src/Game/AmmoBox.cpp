@@ -46,8 +46,9 @@ void Start(World& world) {
 bool Pose(World& world, entt::entity e, float t) {
     if (!world.Registry.all_of<AmmoBoxComponent>(e)) return false;
     auto* r = world.Registry.try_get<RenderableComponent>(e);
-    if (!r || !r->ModelRef) return false;
-    Model& m = *r->ModelRef;
+    Model* rm = r ? world.ModelOf(*r) : nullptr;
+    if (!rm) return false;
+    Model& m = *rm;
     const int clip = OpenClip(m);
     if (clip < 0) return false;
     static thread_local std::vector<LocalTRS> pose;
@@ -64,9 +65,10 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     float bestDist = Openable::kReach;
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef || !view.get<AmmoBoxComponent>(e).Started) continue;
+        Model* rm = world.ModelOf(r);
+        if (!rm || !view.get<AmmoBoxComponent>(e).Started) continue;
         glm::vec3 lo, hi;
-        r.ModelRef->PosedBounds(lo, hi);
+        rm->PosedBounds(lo, hi);
         const glm::mat4& xform = world.GetCachedWorldTransform(e);
         if (!Interaction::MayReach(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, bestDist)) continue;
         const float d = Openable::RayBox(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, dir);
@@ -89,7 +91,8 @@ std::string Update(World& world, const glm::vec3& eye, const glm::vec3& forward,
             auto& b = world.Registry.get<AmmoBoxComponent>(e);
             // A shut box (no "Open" clip: the game's) is taken at once; one that opens is opened first, then taken.
             const auto* r = world.Registry.try_get<RenderableComponent>(e);
-            const bool opens = r && r->ModelRef && OpenClip(*r->ModelRef) >= 0;
+            Model* rm = r ? world.ModelOf(*r) : nullptr;
+            const bool opens = rm && OpenClip(*rm) >= 0;
             if (opens && b.Progress <= 0.0f && !b.Opening) {
                 b.Opening = true;
             } else if (!opens || b.Progress >= 1.0f) {

@@ -82,7 +82,7 @@ std::vector<std::string> FindModelUsages(const World& world, const Model* model)
     auto view = world.Registry.view<const NameComponent, const RenderableComponent>(entt::exclude<LevelGeometryTag>);
     for (auto entity : view) {
         const auto& [name, renderable] = view.get<const NameComponent, const RenderableComponent>(entity);
-        if (renderable.ModelRef.get() == model) names.push_back(name.Name.empty() ? "(unnamed)" : name.Name);
+        if (world.ModelOf(renderable) == model) names.push_back(name.Name.empty() ? "(unnamed)" : name.Name);
     }
     return names;
 }
@@ -100,13 +100,15 @@ std::vector<std::string> FindTextureUsages(const World& world, const Texture* te
         const auto& [name, renderable] = view.get<const NameComponent, const RenderableComponent>(entity);
         // Every slot: its override material when it has one, else the model's imported one.
         bool used = false;
-        const int meshes = renderable.ModelRef ? renderable.ModelRef->MeshCount() : 0;
-        const int slots = std::max(meshes, (int)renderable.Materials.size());
+        const Model* rm = world.ModelOf(renderable);
+        const MaterialSlots& mats = world.MaterialsOf(renderable);
+        const int meshes = rm ? rm->MeshCount() : 0;
+        const int slots = std::max(meshes, (int)mats.size());
         for (int i = 0; i < slots && !used; ++i) {
-            if (i < (int)renderable.Materials.size() && renderable.Materials[i])
-                used = MaterialUsesTexture(renderable.Materials[i]->Mat, tex);
+            if (i < (int)mats.size() && mats[i])
+                used = MaterialUsesTexture(mats[i]->Mat, tex);
             else if (i < meshes)
-                used = MaterialUsesTexture(renderable.ModelRef->MeshMaterial(i), tex);
+                used = MaterialUsesTexture(rm->MeshMaterial(i), tex);
         }
         if (used) names.push_back(name.Name.empty() ? "(unnamed)" : name.Name);
     }
@@ -2312,12 +2314,14 @@ void AssetBrowserPanel::SelectSceneReferences(World& world, const AssetGridCell&
     for (auto [e, name] : world.Registry.view<const NameComponent>().each()) {
         (void)name;
         bool uses = false;
-        if (const auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && rc->ModelRef) {
-            uses = same(rc->ModelRef->Path(), cell.key);
-            for (int i = 0; !uses && i < rc->ModelRef->MeshCount(); ++i) {
-                const bool hasSlot = i < (int)rc->Materials.size() && rc->Materials[i];
-                if (hasSlot && same(rc->Materials[i]->Path, cell.key)) uses = true;
-                else uses = usesTexture(hasSlot ? rc->Materials[i]->Mat : rc->ModelRef->MeshMaterial(i));
+        const auto* rc = world.Registry.try_get<RenderableComponent>(e);
+        if (const Model* rm = rc ? world.ModelOf(*rc) : nullptr) {
+            const MaterialSlots& mats = world.MaterialsOf(*rc);
+            uses = same(rm->Path(), cell.key);
+            for (int i = 0; !uses && i < rm->MeshCount(); ++i) {
+                const bool hasSlot = i < (int)mats.size() && mats[i];
+                if (hasSlot && same(mats[i]->Path, cell.key)) uses = true;
+                else uses = usesTexture(hasSlot ? mats[i]->Mat : rm->MeshMaterial(i));
             }
         }
         if (!uses) if (const auto* p = world.Registry.try_get<PrefabInstanceComponent>(e)) uses = same(p->SourcePath, cell.key);

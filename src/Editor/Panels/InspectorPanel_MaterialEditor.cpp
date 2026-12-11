@@ -85,8 +85,8 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
     for (entt::entity e : sel) {
         if (!world.Registry.valid(e)) continue;
         auto* rc = world.Registry.try_get<RenderableComponent>(e);
-        if (!rc || !rc->ModelRef) { ImGui::TextDisabled("A selected object has no mesh."); return; }
-        if (rc->ModelRef->MeshCount() == 0) { ImGui::TextDisabled("A selected mesh failed to load."); return; }
+        if (!rc || !world.ModelOf(*rc)) { ImGui::TextDisabled("A selected object has no mesh."); return; }
+        if (world.ModelOf(*rc)->MeshCount() == 0) { ImGui::TextDisabled("A selected mesh failed to load."); return; }
         rcs.push_back(rc);
     }
     if (rcs.empty()) return;
@@ -100,11 +100,13 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
     // imported material: every scalar, flag and map, so turning the override on doesn't change
     // how the object looks (only the texture maps used to be copied, so a grey primitive turned
     // white and imported roughness/metallic/emissive were lost).
-    auto MakeEmbeddedFromImported = [](RenderableComponent* rc, int i) {
+    auto MakeEmbeddedFromImported = [&world](RenderableComponent* rc, int i) {
         auto ma = std::make_shared<MaterialAsset>();
-        if (i < rc->ModelRef->MeshCount()) ma->Mat = rc->ModelRef->MeshMaterial(i);
+        if (const Model* m = world.ModelOf(*rc); m && i < m->MeshCount()) ma->Mat = m->MeshMaterial(i);
         return ma;
     };
+    // A selected renderer's slots, as they stand now (an assignment below makes a new list; this one stays valid).
+    auto slotsOf = [&world](const RenderableComponent* rc) -> const MaterialSlots& { return world.MaterialsOf(*rc); };
 
     const MaterialEdits sceneEdits{m_Ed, world, nullptr};
 
@@ -113,14 +115,13 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
     // -------------------------------------------------------------------------
     if (rcs.size() == 1) {
         RenderableComponent* rc = rcs[0];
-        const int meshCount = rc->ModelRef->MeshCount();
+        const int meshCount = world.ModelOf(*rc)->MeshCount();
 
         // Helper: assign a .mat path to slot i, resizing the vector as needed.
         auto AssignSlot = [&](int i, const std::string& matPath) {
             m_Ed.PushUndo(world, "Set Material Slot");
             auto ma = assets.LoadMaterial(matPath);
-            if (i >= (int)rc->Materials.size()) rc->Materials.resize(i + 1);
-            rc->Materials[i] = ma;
+            world.SetMaterial(*rc, (size_t)i, ma);
             NoteRenderSettingsChanged();
         };
 
@@ -128,7 +129,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
             ImGui::PushID(i);
 
             std::shared_ptr<MaterialAsset> slot =
-                (i < (int)rc->Materials.size()) ? rc->Materials[i] : nullptr;
+                (i < (int)slotsOf(rc).size()) ? slotsOf(rc)[i] : nullptr;
 
             bool isFileBacked = slot && !slot->Path.empty();
             bool isEmbedded   = slot && slot->Path.empty();
@@ -188,8 +189,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 if (ActionButton(ICON_FA_PEN, "Customize - make an editable copy of the imported material", false,
                                  ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
                     m_Ed.PushUndo(world, "Edit Material");
-                    if (i >= (int)rc->Materials.size()) rc->Materials.resize(i + 1);
-                    rc->Materials[i] = MakeEmbeddedFromImported(rc, i);
+                    world.SetMaterial(*rc, (size_t)i, MakeEmbeddedFromImported(rc, i));
                     NoteRenderSettingsChanged();
                 }
             }
@@ -226,7 +226,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 if (ActionButton(ICON_FA_XMARK, "Remove override — restore imported material", false,
                                  ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
                     m_Ed.PushUndo(world, "Clear Material Slot");
-                    if (i < (int)rc->Materials.size()) rc->Materials[i] = nullptr;
+                    world.SetMaterial(*rc, (size_t)i, nullptr);
                     NoteRenderSettingsChanged();
                 }
             }
@@ -236,8 +236,9 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
 
         // PBR property editor for every embedded slot (#107 - was slot 0 only, so a multi-mesh
         // model's other submeshes could be overridden but never edited).
-        for (int i = 0; i < (int)rc->Materials.size() && i < meshCount; ++i) {
-            auto& slot = rc->Materials[i];
+        const MaterialSlots& editSlots = slotsOf(rc);
+        for (int i = 0; i < (int)editSlots.size() && i < meshCount; ++i) {
+            const auto& slot = editSlots[i];
             if (!slot || !slot->Path.empty()) continue;
             ImGui::Spacing();
             if (meshCount > 1) {
@@ -261,10 +262,10 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
         if (meshCount > 0) {
             m_MaterialPreviewSlot = std::clamp(m_MaterialPreviewSlot, 0, meshCount - 1);
             const int s = m_MaterialPreviewSlot;
-            std::shared_ptr<MaterialAsset> pm = s < (int)rc->Materials.size() ? rc->Materials[s] : nullptr;
+            std::shared_ptr<MaterialAsset> pm = s < (int)slotsOf(rc).size() ? slotsOf(rc)[s] : nullptr;
             if (!pm || pm->Missing) {
                 if (!m_ImportedPreviewMat) m_ImportedPreviewMat = std::make_shared<MaterialAsset>();
-                m_ImportedPreviewMat->Mat = rc->ModelRef->MeshMaterial(s);
+                m_ImportedPreviewMat->Mat = world.ModelOf(*rc)->MeshMaterial(s);
                 pm = m_ImportedPreviewMat;
             }
             DrawMaterialPreview(pm, meshCount);
@@ -277,7 +278,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
     // -------------------------------------------------------------------------
     const int total = (int)rcs.size();
     int nCustom = 0;
-    for (RenderableComponent* rc : rcs) if (!rc->Materials.empty() && rc->Materials[0]) nCustom++;
+    for (RenderableComponent* rc : rcs) if (!slotsOf(rc).empty() && slotsOf(rc)[0]) nCustom++;
 
     // Slot 0 row — shows "(mixed)" when the selection has different assets.
     {
@@ -285,8 +286,8 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
         std::string firstPath;
         bool mixedSlots = false;
         for (int i = 0; i < total; ++i) {
-            const std::string& p = (!rcs[i]->Materials.empty() && rcs[i]->Materials[0])
-                ? rcs[i]->Materials[0]->Path : std::string();
+            const std::string& p = (!slotsOf(rcs[i]).empty() && slotsOf(rcs[i])[0])
+                ? slotsOf(rcs[i])[0]->Path : std::string();
             if (i == 0) firstPath = p;
             else if (p != firstPath) mixedSlots = true;
         }
@@ -294,7 +295,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
         // file-backed slot (mixedSlots false, firstPath non-empty); see the single-select branch
         // above for why Missing exists on MaterialAsset at all.
         const bool missing = !mixedSlots && !firstPath.empty()
-            && !rcs[0]->Materials.empty() && rcs[0]->Materials[0] && rcs[0]->Materials[0]->Missing;
+            && !slotsOf(rcs[0]).empty() && slotsOf(rcs[0])[0] && slotsOf(rcs[0])[0]->Missing;
         std::string btnLabel = mixedSlots ? "\xE2\x80\x94  (mixed)"
             : firstPath.empty() ? (nCustom > 0 ? "Embedded" : "(imported)")
             : (missing ? ICON_FA_TRIANGLE_EXCLAMATION "  " : std::string())
@@ -315,8 +316,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 m_Ed.PushUndo(world, "Set Material Slot");
                 auto ma = assets.LoadMaterial(path);
                 for (RenderableComponent* rc : rcs) {
-                    if (rc->Materials.empty()) rc->Materials.push_back(ma);
-                    else rc->Materials[0] = ma;
+                    world.SetMaterial(*rc, 0, ma);
                     NoteRenderSettingsChanged();
                 }
                 slotAssigned = true; // the PBR editor below isn't drawn this frame
@@ -331,8 +331,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 m_Ed.PushUndo(world, "Set Material Slot");
                 auto ma = assets.LoadMaterial(path);
                 for (RenderableComponent* rc : rcs) {
-                    if (rc->Materials.empty()) rc->Materials.push_back(ma);
-                    else rc->Materials[0] = ma;
+                    world.SetMaterial(*rc, 0, ma);
                     NoteRenderSettingsChanged();
                 }
                 slotAssigned = true;
@@ -346,7 +345,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
                              ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
                 m_Ed.PushUndo(world, "Clear Material Slot");
                 for (RenderableComponent* rc : rcs)
-                    if (!rc->Materials.empty()) rc->Materials[0] = nullptr;
+                    world.SetMaterial(*rc, 0, nullptr);
                 NoteRenderSettingsChanged();
                 nCustom = 0;
             }
@@ -364,14 +363,12 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
             bool enable = customMixed ? true : value;
             m_Ed.PushUndo(world, "Edit Material");
             for (RenderableComponent* rc : rcs) {
-                bool hasCustom = !rc->Materials.empty() && rc->Materials[0];
+                bool hasCustom = !slotsOf(rc).empty() && slotsOf(rc)[0];
                 if (enable && !hasCustom) {
-                    auto ma = MakeEmbeddedFromImported(rc, 0);
-                    if (rc->Materials.empty()) rc->Materials.push_back(ma);
-                    else rc->Materials[0] = ma;
+                    world.SetMaterial(*rc, 0, MakeEmbeddedFromImported(rc, 0));
                     NoteRenderSettingsChanged();
                 } else if (!enable) {
-                    if (!rc->Materials.empty()) rc->Materials[0] = nullptr;
+                    world.SetMaterial(*rc, 0, nullptr);
                     NoteRenderSettingsChanged();
                 }
             }
@@ -385,7 +382,7 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
     // Only show PBR fields when all selected objects have an embedded slot-0 material.
     bool allEmbedded = (nCustom == total);
     for (RenderableComponent* rc : rcs)
-        if (!rc->Materials.empty() && rc->Materials[0] && !rc->Materials[0]->Path.empty())
+        if (!slotsOf(rc).empty() && slotsOf(rc)[0] && !slotsOf(rc)[0]->Path.empty())
             allEmbedded = false;
 
     if (!allEmbedded) {
@@ -396,8 +393,8 @@ void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
     }
 
     for (RenderableComponent* rc : rcs) {
-        mats.push_back(&rc->Materials[0]->Mat);
-        matAssets.push_back(rc->Materials[0].get());
+        mats.push_back(&slotsOf(rc)[0]->Mat);
+        matAssets.push_back(slotsOf(rc)[0].get());
     }
     bool mixedShaders = false;
     for (const auto* material : matAssets)

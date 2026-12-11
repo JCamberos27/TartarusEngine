@@ -29,6 +29,17 @@ World::World() : m_WriteLog(std::make_unique<TransformWriteLog>()) {
     Registry.on_construct<TransformComponent>().connect<&TransformWriteLog::Construct>(*m_WriteLog);
     Registry.on_update<TransformComponent>().connect<&TransformWriteLog::Touch>(*m_WriteLog);
     Registry.on_destroy<TransformComponent>().connect<&TransformWriteLog::Destroy>(*m_WriteLog);
+    m_Assets = &RenderAssetsOf(Registry);
+}
+
+void World::SetMaterial(RenderableComponent& r, size_t slot, std::shared_ptr<MaterialAsset> material) {
+    MaterialSlots slots = m_Assets->Get(r.MaterialsId);
+    if (slots.size() <= slot) {
+        if (!material) return; // clearing a slot past the list: nothing to do
+        slots.resize(slot + 1);
+    }
+    slots[slot] = std::move(material);
+    r.MaterialsId = m_Assets->AddSlots(std::move(slots));
 }
 
 namespace {
@@ -65,7 +76,7 @@ entt::entity World::CreateBox(const glm::vec3& center, const glm::vec3& size, co
 
     auto model = Model::CreatePrimitive("cube", NextPrimitivePath());
     model->MeshMaterial(0).BaseColor = color;
-    Registry.emplace<RenderableComponent>(e, std::move(model));
+    Registry.emplace<RenderableComponent>(e, MakeRenderable(std::move(model)));
 
     Registry.emplace<ColliderComponent>(e);
     Registry.emplace<LevelGeometryTag>(e);
@@ -78,7 +89,7 @@ entt::entity World::CreateModelEntity(std::shared_ptr<Model> modelRef, const glm
     Registry.emplace<TransformComponent>(e, position, rotationEuler, scale);
     Registry.emplace<NameComponent>(e, name);
     Registry.emplace<OrderComponent>(e, AllocateOrder());
-    Registry.emplace<RenderableComponent>(e, std::move(modelRef));
+    Registry.emplace<RenderableComponent>(e, MakeRenderable(std::move(modelRef)));
     return e;
 }
 
@@ -212,6 +223,8 @@ void World::RebuildWorldTransformCache() {
     static uint64_t s_Stamps = 0; // shared by every World, so two worlds never hand out the same stamp
     m_PrevTransformCacheStamp = m_TransformCacheStamp;
     m_TransformCacheStamp = ++s_Stamps;
+    // Models and material lists no renderer names any more go here, between frames, not in the middle of a view.
+    if (m_Assets->CollectDue()) m_Assets->Collect(Registry);
     RebuildTransformsOnly();
     m_WriteLog->Clear(); // what it logged is in the cache now, whichever way the rebuild found it
     m_VerifyArmed = false;

@@ -606,11 +606,12 @@ void RegisterAssetsTests() {
             const auto* rc = c.W.Registry.try_get<RenderableComponent>(e);
             if (!rc) return std::string("the copy is gone");
             std::string got;
-            for (size_t i = 0; i < rc->Materials.size(); ++i)
-                got += std::string(i ? ", " : "") + (rc->Materials[i] ? fs::u8path(rc->Materials[i]->Path).stem().u8string() : "-");
-            for (size_t i = 0; i < std::max(want.size(), rc->Materials.size()); ++i) {
+            const MaterialSlots& slots = c.W.MaterialsOf(*rc);
+            for (size_t i = 0; i < slots.size(); ++i)
+                got += std::string(i ? ", " : "") + (slots[i] ? fs::u8path(slots[i]->Path).stem().u8string() : "-");
+            for (size_t i = 0; i < std::max(want.size(), slots.size()); ++i) {
                 const std::shared_ptr<MaterialAsset> w = i < want.size() && want[i] ? mat(c, want[i]) : nullptr;
-                const std::shared_ptr<MaterialAsset> h = i < rc->Materials.size() ? rc->Materials[i] : nullptr;
+                const std::shared_ptr<MaterialAsset> h = i < slots.size() ? slots[i] : nullptr;
                 if (w != h) return "slots: " + got;
             }
             return std::string();
@@ -633,11 +634,12 @@ void RegisterAssetsTests() {
                  st->Clone = c.W.CreateModelEntity(c.A.InstantiateModel(st->Key), glm::vec3(0, 2, -6), glm::vec3(0), glm::vec3(1), "Slot Clone");
                  for (entt::entity e : {st->Lib, st->Clone}) {
                      auto& rc = c.W.Registry.get<RenderableComponent>(e);
-                     c.A.ApplyMaterialRemap(*rc.ModelRef, rc.Materials);
+                     MaterialSlots slots = c.W.MaterialsOf(rc);
+                     c.A.ApplyMaterialRemap(*c.W.ModelOf(rc), slots);
+                     c.W.SetMaterials(rc, std::move(slots));
                  }
                  auto& rc = c.W.Registry.get<RenderableComponent>(st->Clone);
-                 if (rc.Materials.size() < 2) rc.Materials.resize(2);
-                 rc.Materials[1] = mat(c, "X");
+                 c.W.SetMaterial(rc, 1, mat(c, "X"));
                  c.W.RebuildWorldTransformCache();
              }),
              Wait(5),
@@ -683,8 +685,9 @@ void RegisterAssetsTests() {
             auto view = c.W.Registry.view<PrefabInstanceComponent, RenderableComponent>();
             for (entt::entity e : view) {
                 const auto& rc = view.get<RenderableComponent>(e);
-                if (!Contains(view.get<PrefabInstanceComponent>(e).SourcePath, "Smoke Kit") || !rc.ModelRef) continue;
-                out.push_back(AABB{rc.ModelRef->BoundsMin(), rc.ModelRef->BoundsMax()}.Transformed(c.W.ComposeWorldTransform(e)));
+                const Model* rm = c.W.ModelOf(rc);
+                if (!Contains(view.get<PrefabInstanceComponent>(e).SourcePath, "Smoke Kit") || !rm) continue;
+                out.push_back(AABB{rm->BoundsMin(), rm->BoundsMax()}.Transformed(c.W.ComposeWorldTransform(e)));
             }
             return out;
         };

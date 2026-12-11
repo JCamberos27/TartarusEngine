@@ -190,12 +190,12 @@ int BakeImpostors(const std::vector<std::string>& scenes, const std::string& out
                 const entt::entity e = stack.back();
                 stack.pop_back();
                 if (!w.Registry.valid(e) || w.Registry.all_of<InactiveTag>(e)) continue;
-                if (const auto* r = w.Registry.try_get<RenderableComponent>(e); r && r->ModelRef &&
+                if (const auto* r = w.Registry.try_get<RenderableComponent>(e); r && w.ModelOf(*r) &&
                     r->CastShadows != RenderableComponent::ShadowCasting::ShadowsOnly) {
-                    const std::string p = ProjectPaths::Relativize(r->ModelRef->Path());
+                    const std::string p = ProjectPaths::Relativize(w.ModelOf(*r)->Path());
                     matched |= p.find(match) != std::string::npos;
                     paths.push_back(p);
-                    parts.push_back({r->ModelRef, r->Materials, toGroup * w.ComposeWorldTransform(e)});
+                    parts.push_back({w.SharedModelOf(*r), w.MaterialsOf(*r), toGroup * w.ComposeWorldTransform(e)});
                 }
                 if (const auto* h = w.Registry.try_get<HierarchyComponent>(e))
                     stack.insert(stack.end(), h->Children.begin(), h->Children.end());

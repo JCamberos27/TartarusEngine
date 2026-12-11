@@ -531,7 +531,7 @@ public:
         // One per renderable: a dragged model is a single part at identity; a dragged prefab
         // is every renderable in it, relative to its root (authored rotation/scale included).
         struct Part {
-            std::shared_ptr<Model> ModelRef;
+            std::shared_ptr<Model> Mesh;
             glm::mat4 Local{1.0f};
         };
         bool Active = false;

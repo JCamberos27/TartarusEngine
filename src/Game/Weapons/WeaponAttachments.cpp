@@ -62,7 +62,9 @@ void WeaponAttachmentRig::Spawn(World& world, AssetLibrary& assets, const Weapon
                 const entt::entity e = world.CreateModelEntity(m, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f),
                                                                (a.Name + " (runtime)").c_str());
                 auto& rc = world.Registry.get<RenderableComponent>(e);
-                assets.ApplyMaterialRemap(*m, rc.Materials);
+                MaterialSlots slots = world.MaterialsOf(rc);
+                assets.ApplyMaterialRemap(*m, slots);
+                world.SetMaterials(rc, std::move(slots));
                 if (viewModelDepth > 0.0f) rc.CastShadows = RenderableComponent::ShadowCasting::Off; // as the rig's gun
                 world.Registry.emplace<HiddenInSceneTag>(e);
                 world.Registry.emplace<SceneLockedTag>(e);

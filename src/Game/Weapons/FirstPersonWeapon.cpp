@@ -308,7 +308,9 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     auto make = [&](const std::shared_ptr<Model>& model, const char* name) {
         const entt::entity e = world.CreateModelEntity(model, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), name);
         auto& rc = world.Registry.get<RenderableComponent>(e);
-        assets.ApplyMaterialRemap(*model, rc.Materials);
+        MaterialSlots slots = world.MaterialsOf(rc);
+        assets.ApplyMaterialRemap(*model, slots);
+        world.SetMaterials(rc, std::move(slots));
         rc.CastShadows = RenderableComponent::ShadowCasting::Off; // shadows come from the third-person body only
         world.Registry.emplace<HiddenInSceneTag>(e);  // the Scene view shows the world, not the player's hands
         world.Registry.emplace<SceneLockedTag>(e);

@@ -124,15 +124,18 @@ int ExtractMaterials(World& world, AssetLibrary& assets, const std::string& mode
     const std::string key = AssetDatabase::PathKey(modelKey);
     std::vector<entt::entity> targets;
     for (auto [e, rc] : world.Registry.view<RenderableComponent>().each()) {
-        if (!rc.ModelRef || AssetDatabase::PathKey(rc.ModelRef->Path()) != key) continue;
-        std::vector<std::shared_ptr<MaterialAsset>> probe = rc.Materials;
-        if (assets.ApplyMaterialRemap(*rc.ModelRef, probe) > 0) targets.push_back(e);
+        const Model* rm = world.ModelOf(rc);
+        if (!rm || AssetDatabase::PathKey(rm->Path()) != key) continue;
+        MaterialSlots probe = world.MaterialsOf(rc);
+        if (assets.ApplyMaterialRemap(*rm, probe) > 0) targets.push_back(e);
     }
     if (!targets.empty()) {
         if (beforeEdit) beforeEdit();
         for (entt::entity e : targets) {
             auto& rc = world.Registry.get<RenderableComponent>(e);
-            assets.ApplyMaterialRemap(*rc.ModelRef, rc.Materials);
+            MaterialSlots slots = world.MaterialsOf(rc);
+            assets.ApplyMaterialRemap(*world.ModelOf(rc), slots);
+            world.SetMaterials(rc, std::move(slots));
         }
     }
     Log::Info("Extracted materials for '" + file + "': " + std::to_string(ex.Created) + " created, " +

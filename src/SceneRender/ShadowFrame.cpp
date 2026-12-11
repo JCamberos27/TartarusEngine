@@ -434,8 +434,8 @@ ShadowFrame::SunListTotals ShadowFrame::SunListTotalsSoFar() { return g_SunListT
 // One caster's fields: the full loop and the delta path both fill a caster only through here.
 void ShadowFrame::FillSunCaster(World&, const VisibleRenderable& v, SunCaster& sc) {
     const auto& r = *v.Renderable;
-    sc.model = r.ModelRef.get();
-    sc.materials = &r.Materials;
+    sc.model = v.Mesh;
+    sc.renderable = &r; // its material slots are read when drawn (a list kept across frames sees a swap)
     sc.xform = v.Xform;
     sc.slot = v.Slot;
     // #163 - Cast Shadows: Two Sided draws without back-face culling.
@@ -601,7 +601,7 @@ bool ShadowFrame::SameSunListAs(const ShadowFrame& o) const {
     for (std::size_t i = 0; i < m_SunCasters.size(); ++i) {
         const SunCaster& a = m_SunCasters[i];
         const SunCaster& b = o.m_SunCasters[i];
-        if (a.model != b.model || a.materials != b.materials || a.xform != b.xform ||
+        if (a.model != b.model || a.renderable != b.renderable || a.xform != b.xform ||
             a.bounds.Min != b.bounds.Min || a.bounds.Max != b.bounds.Max || a.bounded != b.bounded || a.twoSided != b.twoSided ||
             a.slot != b.slot)
             return false;
@@ -673,7 +673,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
                 if (!(mask & (1u << c))) { ++c; continue; }
                 int end = c;
                 while (end + 1 < cascadeCount && (mask & (1u << (end + 1)))) ++end;
-                m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, c, end - c + 1, sc.slot});
+                m_Draws.push_back({sc.model, &m_SceneWorld->MaterialsOf(*sc.renderable), &sc.xform, sc.twoSided, c, end - c + 1, sc.slot});
                 c = end + 1;
             }
         }
@@ -713,7 +713,7 @@ void ShadowFrame::DrawSunCasters(SunPass& p) {
             m_Draws.clear();
             for (const SunCaster& sc : m_SunCasters)
                 if (castsInto(sc, c, cascadeFrustum))
-                    m_Draws.push_back({sc.model, sc.materials, &sc.xform, sc.twoSided, 0, 1, sc.slot});
+                    m_Draws.push_back({sc.model, &m_SceneWorld->MaterialsOf(*sc.renderable), &sc.xform, sc.twoSided, 0, 1, sc.slot});
             DrawDepthCasters(shadowShader, m_Draws, -1, m_SceneWorld);
         }
     }
@@ -897,11 +897,12 @@ void LodToggleWake::Append(World& world, GpuScene::ChangeLog& log) {
         Seen[s] = now ? e : entt::null;
         if (log.All) continue;
         const auto* r = world.Registry.valid(e) ? world.Registry.try_get<RenderableComponent>(e) : nullptr;
-        if (!r || !r->ModelRef || r->CastShadows == RenderableComponent::ShadowCasting::Off) continue; // casts nothing
+        Model* rm = r ? world.ModelOf(*r) : nullptr;
+        if (!rm || r->CastShadows == RenderableComponent::ShadowCasting::Off) continue; // casts nothing
         GpuScene::SlotChange c;
         c.Slot = ~0u; // no slot moved: the renderer itself
         glm::vec3 lo, hi;
-        r->ModelRef->PosedBounds(lo, hi);
+        rm->PosedBounds(lo, hi);
         c.Bounded = lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z;
         if (c.Bounded) {
             const AABB wb = AABB{lo, hi}.Transformed(world.GetCachedWorldTransform(e));
@@ -1033,8 +1034,8 @@ void ShadowFrame::GatherLocalCasters(const ShadowFrameInputs& in) {
         const entt::entity entity = v.Entity;
         const auto& r = *v.Renderable;
         LocalCaster& lc = m_LocalCasters.emplace_back();
-        lc.model = r.ModelRef.get();
-        lc.materials = &r.Materials;
+        lc.model = v.Mesh;
+        lc.materials = &world.MaterialsOf(r);
         lc.xform = v.Xform;
         lc.slot = v.Slot;
         lc.id = static_cast<std::uint32_t>(entity);

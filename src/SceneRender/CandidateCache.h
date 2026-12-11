@@ -2,6 +2,7 @@
 
 #include "SceneRenderer.h"
 #include "Frustum.h"
+#include "RenderAssets.h"
 #include <cstdint>
 #include <entt/entity/entity.hpp>
 #include <glm/glm.hpp>
@@ -10,6 +11,7 @@
 class Model;
 struct RenderableComponent;
 class World;
+class RenderAssetTable;
 
 // The candidate list GatherVisible, GpuScene and the shadow passes read. The renderer context owns the one instance
 // (Renderer.h); SceneRenderer.cpp is its only writer.
@@ -22,7 +24,7 @@ class World;
 struct Candidate {
     entt::entity Entity;
     RenderableComponent* Renderable;
-    const Model* ModelAtBuild; // a renderable whose model changes since gets its bounds read live
+    ModelHandle ModelAtBuild;  // a renderable whose model changes since gets its bounds read live
     std::uint16_t Flags;
     int Layer;
     std::uint32_t Cell;        // CandidateCache::Cells index
@@ -38,6 +40,7 @@ struct CandidateCell {
 };
 struct CandidateCache {
     const World* Owner = nullptr;
+    const RenderAssetTable* Assets = nullptr; // the world's, as of the last Candidates() call
     std::uint64_t Stamp = 0;
     size_t Renderables = 0;
     entt::entity First = entt::null, Last = entt::null;
@@ -49,7 +52,7 @@ struct CandidateCache {
     std::vector<HotCandidate> Hot;
     std::vector<CandidateCell> Cells;
     std::vector<std::uint32_t> Index; // entity slot -> List index (kNoCandidate when none)
-    std::vector<const Model*> PoolModels; // each renderable's model, in pool order: a swapped model rebuilds
+    std::vector<std::uint32_t> PoolModels; // each renderable's model handle, in pool order: a swapped model rebuilds
     // Patched since the build (RefreshCandidates): the renderables that were no candidate (no model, or no transform),
     // the trailing Always cell new renderables join, and how many candidates left (kept, flagged inactive, Renderable
     // null) - too many of either and the next change rebuilds in full.
@@ -83,7 +86,7 @@ struct CandidateCache {
     // loads. TakeSceneSlotChanges compares them all when RenderSettingsEpoch moved, else a
     // slice per call (SweepAt) for writers that didn't report.
     struct LiveKey {
-        const Model* Mesh = nullptr;
+        std::uint32_t Mesh = 0; // the model handle
         std::uint16_t Bits = 0; // the kSlotFlag* bits
         bool operator!=(const LiveKey& o) const { return Mesh != o.Mesh || Bits != o.Bits; }
     };

@@ -162,8 +162,9 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
             const entt::entity e = stack.back();
             stack.pop_back();
             if (!Registry.valid(e)) continue;
-            if (const auto* r = Registry.try_get<RenderableComponent>(e); r && r->ModelRef) {
-                const glm::vec3 bmin = r->ModelRef->BoundsMin(), bmax = r->ModelRef->BoundsMax();
+            const auto* r = Registry.try_get<RenderableComponent>(e);
+            if (const Model* rm = r ? ModelOf(*r) : nullptr) {
+                const glm::vec3 bmin = rm->BoundsMin(), bmax = rm->BoundsMax();
                 if (bmin.x <= bmax.x && bmin.y <= bmax.y && bmin.z <= bmax.z) {
                     const glm::mat4 m = toGroup * GetCachedWorldTransform(e);
                     for (int c = 0; c < 8; ++c) {
@@ -206,8 +207,8 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
             stack.pop_back();
             if (!Registry.valid(e) || Registry.all_of<InactiveTag>(e)) continue;
             if (const auto* r = Registry.try_get<RenderableComponent>(e);
-                r && r->ModelRef && r->CastShadows != RenderableComponent::ShadowCasting::ShadowsOnly)
-                lod0Models.push_back(r->ModelRef.get());
+                r && r->ModelId && r->CastShadows != RenderableComponent::ShadowCasting::ShadowsOnly)
+                if (const Model* rm = ModelOf(*r)) lod0Models.push_back(rm);
             if (const auto* h = Registry.try_get<HierarchyComponent>(e))
                 stack.insert(stack.end(), h->Children.begin(), h->Children.end());
         }

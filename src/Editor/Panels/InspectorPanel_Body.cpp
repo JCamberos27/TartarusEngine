@@ -794,15 +794,17 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
     if (tfPaste) PasteComponentFromClip(world, entity);
 
     // --- Mesh Renderer ---------------------------------------------------------------------
-    if (auto* renderable = registry.try_get<RenderableComponent>(entity); renderable && !renderable->ModelRef) {
-        ImGui::TextDisabled(ICON_FA_TRIANGLE_EXCLAMATION "  Mesh Renderer has no mesh."); // guarded like every other ModelRef read
+    auto* renderable = registry.try_get<RenderableComponent>(entity);
+    Model* const shownModel = renderable ? world.ModelOf(*renderable) : nullptr; // (a change below lands next frame)
+    if (renderable && !shownModel) {
+        ImGui::TextDisabled(ICON_FA_TRIANGLE_EXCLAMATION "  Mesh Renderer has no mesh."); // guarded like every other model read
     } else if (renderable) {
         // Not removable on level geometry: a box IS its cube mesh, and removing it would leave
         // an invisible collider that the Hierarchy still lists under "Level Geometry".
         if (BeginComponentSection(ICON_FA_DRAW_POLYGON, "Mesh Renderer", !isLevelGeometry, removed,
                 "The mesh this object draws, and its material color/texture options.",
                 nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, entity)) {
-            const std::string& modelPath = renderable->ModelRef->Path();
+            const std::string& modelPath = shownModel->Path();
             std::string meshName;
             // Defect #5 — a procedural primitive's Path() is "primitive://<kind>#<counter>": the
             // counter only keeps AssetLibrary's model cache keys unique per instance (CloneModel
@@ -839,12 +841,12 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
             // meshes on what should be a real asset. A primitive is legitimately meshless before
             // CreatePrimitive builds its geometry only in the sense that it never IS meshless once
             // constructed, so this can't misfire on one.
-            const bool missingMesh = !isPrimitive && renderable->ModelRef->MeshCount() == 0;
+            const bool missingMesh = !isPrimitive && shownModel->MeshCount() == 0;
             if (missingMesh) meshName = ICON_FA_TRIANGLE_EXCLAMATION "  " + meshName;
 
             if (isLevelGeometry) {
                 PropertyLabel("Color", "Solid tint for this box's surface. Click the swatch\nfor the full color picker, or type a hex value.");
-                EditorUI::ColorEditLinear("##Color", &renderable->ModelRef->MeshMaterial(0).BaseColor.x, ImGuiColorEditFlags_DisplayHex);
+                EditorUI::ColorEditLinear("##Color", &shownModel->MeshMaterial(0).BaseColor.x, ImGuiColorEditFlags_DisplayHex);
                 if (ImGui::IsItemActivated()) m_Ed.PushUndo(world, "Edit Color");
             }
 
@@ -879,14 +881,14 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
                     // button's own label) is all there is to say about it.
                     EditorUI::SetTooltip("%s\n%u tris, %u verts\n\nClick to pick a primitive, or drag a Model here from the Asset Browser.",
                         isPrimitive ? meshName.c_str() : modelPath.c_str(),
-                        renderable->ModelRef->TriangleCount(), renderable->ModelRef->VertexCount());
+                        shownModel->TriangleCount(), shownModel->VertexCount());
                 }
             }
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_MODEL_PATH")) {
                     std::string path((const char*)payload->Data);
                     m_Ed.PushUndo(world, "Change Mesh");
-                    renderable->ModelRef = assets.InstantiateModel(path);
+                    world.SetModel(*renderable, assets.InstantiateModel(path));
                     NoteRenderSettingsChanged();
                 }
                 ImGui::EndDragDropTarget();
@@ -904,7 +906,7 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
             if (ImGui::BeginPopup("##ChangeMesh")) {
                 auto pick = [&](const char* kind) {
                     m_Ed.PushUndo(world, "Change Mesh");
-                    renderable->ModelRef = assets.CreatePrimitive(kind);
+                    world.SetModel(*renderable, assets.CreatePrimitive(kind));
                     NoteRenderSettingsChanged();
                 };
                 if (ImGui::Selectable(ICON_FA_CUBE "  Cube")) pick("cube");
@@ -946,8 +948,8 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
             }
 
             // A skinned model's rig: what was imported, and its skeleton drawn over the views (a debug view, not saved).
-            if (renderable->ModelRef->IsSkinned()) {
-                Model& model = *renderable->ModelRef;
+            if (shownModel->IsSkinned()) {
+                Model& model = *shownModel;
                 EditorUIPrimitives::SectionHeader("Skeleton");
                 PropertyLabel("Rig", "The imported skeleton: bones that skin vertices, the whole node tree, and the file's clips.");
                 ImGui::TextDisabled("%d bones, %d nodes, %d clips", model.BoneCount(), model.NodeCount(), model.AnimationCount());
@@ -962,7 +964,7 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
             m_Ed.PushUndo(world, "Remove Renderer");
             // Keep the mesh on the entity (detached) so Add Component > Mesh Renderer can put
             // it back — otherwise re-adding gives a fresh cube and the original model is lost.
-            registry.emplace_or_replace<DetachedMeshComponent>(entity, std::move(renderable->ModelRef));
+            registry.emplace_or_replace<DetachedMeshComponent>(entity, DetachedMeshComponent{renderable->ModelId});
             registry.remove<RenderableComponent>(entity);
         }
     }

@@ -100,8 +100,8 @@ void RenderSceneView(ViewPipeline& pipe, const ViewPipelineInputs& in, EditorLay
             if (world.Registry.any_of<InactiveTag, LodCulledTag, HiddenInSceneTag>(e)) continue;
             if (editor.MatchesSceneSearch(world, e)) continue;
             const auto& r = world.Registry.get<const RenderableComponent>(e);
-            if (!r.ModelRef || r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) continue;
-            in.tintOverlay->Render(*r.ModelRef, world.GetCachedWorldTransform(e), sceneViewMat, sceneProjMat,
+            if (!world.ModelOf(r) || r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) continue;
+            in.tintOverlay->Render(*world.ModelOf(r), world.GetCachedWorldTransform(e), sceneViewMat, sceneProjMat,
                                    glm::vec3(0.18f), 0.85f);
         }
         if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -150,8 +150,8 @@ void RenderSceneView(ViewPipeline& pipe, const ViewPipelineInputs& in, EditorLay
         const glm::mat4 pose = glm::translate(glm::mat4(1.0f), dragPreview.Position) *
                                glm::mat4_cast(dragPreview.Rotation);
         for (const auto& part : dragPreview.Parts)
-            if (part.ModelRef)
-                in.tintOverlay->Render(*part.ModelRef, pose * part.Local, sceneViewMat, sceneProjMat,
+            if (part.Mesh)
+                in.tintOverlay->Render(*part.Mesh, pose * part.Local, sceneViewMat, sceneProjMat,
                     glm::vec3(0.3f, 0.85f, 1.0f), dragPreview.Alpha);
     }
 

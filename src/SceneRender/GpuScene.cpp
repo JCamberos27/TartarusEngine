@@ -29,7 +29,7 @@ float AsFloat(std::uint32_t u) {
 }
 // A skinned slot's pose (Model::PoseVersion; 0: static). Posed slots come with every Sync: a new pose is logged.
 std::uint64_t PoseOf(const SceneSlot& s) {
-    const Model* m = s.Renderable && s.Renderable->ModelRef ? s.Renderable->ModelRef.get() : nullptr;
+    const Model* m = s.Mesh;
     return m && m->IsSkinned() ? m->PoseVersion() : 0;
 }
 } // namespace

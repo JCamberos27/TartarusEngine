@@ -886,8 +886,11 @@ entt::entity HierarchyPanel::InstantiateAssetDropInHierarchy(World& world, Asset
         const glm::vec3 pos = (toRoot && m_Ed.m_EditorCameraPtr) ? SafeSpawnInFrontOf(*m_Ed.m_EditorCameraPtr) : glm::vec3(0.0f);
         e = world.CreateModelEntity(model, pos, glm::vec3(0.0f), glm::vec3(1.0f),
                                     UniqueNameFor(world, name));
-        if (auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && rc->ModelRef)
-            assets.ApplyMaterialRemap(*rc->ModelRef, rc->Materials); // its extracted .mat files
+        if (auto* rc = world.Registry.try_get<RenderableComponent>(e); rc && world.ModelOf(*rc)) {
+            MaterialSlots slots = world.MaterialsOf(*rc);
+            assets.ApplyMaterialRemap(*world.ModelOf(*rc), slots); // its extracted .mat files
+            world.SetMaterials(*rc, std::move(slots));
+        }
             NoteRenderSettingsChanged();
     } else if (prefabPath && *prefabPath) {
         m_Ed.PushUndo(world, "Place Prefab Instance");

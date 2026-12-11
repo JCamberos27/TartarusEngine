@@ -25,9 +25,10 @@ const glm::vec3 kOccupiedColor(1.00f, 0.55f, 0.15f); // orange — trigger with 
 // bounds scaled by the transform, or a unit box for a mesh-less entity.
 void AutoBoxWorld(const entt::registry& reg, entt::entity e, const TransformComponent& t,
                   glm::vec3& outCenter, glm::vec3& outHalf) {
-    if (const auto* r = reg.try_get<RenderableComponent>(e); r && r->ModelRef) {
-        glm::vec3 a = t.Position + r->ModelRef->BoundsMin() * t.Scale;
-        glm::vec3 b = t.Position + r->ModelRef->BoundsMax() * t.Scale;
+    const auto* r = reg.try_get<RenderableComponent>(e);
+    if (const Model* m = r ? RenderAssetsOf(reg).Get(r->ModelId) : nullptr) {
+        glm::vec3 a = t.Position + m->BoundsMin() * t.Scale;
+        glm::vec3 b = t.Position + m->BoundsMax() * t.Scale;
         outCenter = 0.5f * (a + b);
         outHalf   = 0.5f * glm::abs(b - a);
     } else {
@@ -134,13 +135,13 @@ void DebugLineGather::Gather(const World& world, bool drawShapes, const std::fun
             // built once per Model and cached; each frame just transforms it. A too-dense mesh
             // caches an empty list and falls back to a bounds box.
             const auto* rc = world.Registry.try_get<const RenderableComponent>(e);
-            const Model* mkey = (rc && rc->ModelRef) ? rc->ModelRef.get() : nullptr;
+            Model* const mkey = rc ? world.ModelOf(*rc) : nullptr;
             if (!mkey) continue;
 
             MeshEdges& cached = m_MeshEdgeCache[mkey->ImportId()];
             if (cached.Stamp != mkey->ImportStamp()) {
                 std::vector<glm::vec3> mv; std::vector<unsigned int> mi;
-                rc->ModelRef->CollisionGeometry(mv, mi);
+                mkey->CollisionGeometry(mv, mi);
                 std::vector<glm::vec3> edges;
                 const size_t tris = mi.size() / 3;
                 if (tris > 0 && tris <= 20000) {
@@ -182,9 +183,10 @@ void DebugLineGather::Gather(const World& world, bool drawShapes, const std::fun
             // Auto-fit box: an ORIENTED box that rotates with the entity, for simulated bodies and
             // (#115) statics alike — matches BuildActors.
             glm::vec3 halfL, offL(0.0f);
-            if (const auto* rr = world.Registry.try_get<const RenderableComponent>(e); rr && rr->ModelRef) {
-                const glm::vec3 lo = rr->ModelRef->BoundsMin() * t.Scale;
-                const glm::vec3 hi = rr->ModelRef->BoundsMax() * t.Scale;
+            const auto* rr = world.Registry.try_get<const RenderableComponent>(e);
+            if (const Model* rm = rr ? world.ModelOf(*rr) : nullptr) {
+                const glm::vec3 lo = rm->BoundsMin() * t.Scale;
+                const glm::vec3 hi = rm->BoundsMax() * t.Scale;
                 halfL = 0.5f * glm::abs(hi - lo);
                 offL  = 0.5f * (lo + hi);
             } else {

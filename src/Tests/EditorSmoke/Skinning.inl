@@ -52,8 +52,11 @@ Step Scene() {
         if (!g_S->Body) { Fail(std::string("could not load ") + kBody); return; }
         const entt::entity body = c.W.CreateModelEntity(g_S->Body, zero, zero, one, "Quantum");
         // The body's .meta maps its Unreal material slots to the Quantum .mat files, as a drag-drop does.
-        if (auto* rc = c.W.Registry.try_get<RenderableComponent>(body); rc && rc->ModelRef)
-            c.A.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
+        if (auto* rc = c.W.Registry.try_get<RenderableComponent>(body); rc && c.W.ModelOf(*rc)) {
+            MaterialSlots slots = c.W.MaterialsOf(*rc);
+            c.A.ApplyMaterialRemap(*c.W.ModelOf(*rc), slots);
+            c.W.SetMaterials(*rc, std::move(slots));
+        }
         g_S->Body->PosedBounds(g_S->BoundsMin, g_S->BoundsMax);
         c.W.CreateModelEntity(c.A.CreatePrimitive("plane"), glm::vec3(0, g_S->BoundsMin.y, 0), zero, glm::vec3(8, 1, 8), "Floor");
         c.E.SetShadingModeIndex(0); // Shaded

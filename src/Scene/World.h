@@ -42,6 +42,30 @@ public:
     // SceneRenderSettings.h.
     SceneRenderSettings Render;
 
+    // --- What renderers draw (refactor Phase 3e, RenderAssets.h) ------------------------------------------------
+    // The table owning every RenderableComponent's model and material slot list; the components hold handles. It
+    // lives in the registry's context, so RenderAssetsOf(Registry) is the same table and it moves with the registry.
+    RenderAssetTable& Assets() { return *m_Assets; }
+    const RenderAssetTable& Assets() const { return *m_Assets; }
+    Model* ModelOf(const RenderableComponent& r) const { return m_Assets->Get(r.ModelId); }
+    const std::shared_ptr<Model>& SharedModelOf(const RenderableComponent& r) const { return m_Assets->Shared(r.ModelId); }
+    const MaterialSlots& MaterialsOf(const RenderableComponent& r) const { return m_Assets->Get(r.MaterialsId); }
+    void SetModel(RenderableComponent& r, std::shared_ptr<Model> model) { r.ModelId = m_Assets->AddModel(std::move(model)); }
+    void SetMaterials(RenderableComponent& r, const MaterialSlots& slots) { r.MaterialsId = m_Assets->AddSlots(slots); }
+    void SetMaterials(RenderableComponent& r, MaterialSlots&& slots) { r.MaterialsId = m_Assets->AddSlots(std::move(slots)); }
+    // One slot's override (null clears it), growing the list to reach it.
+    void SetMaterial(RenderableComponent& r, size_t slot, std::shared_ptr<MaterialAsset> material);
+    // A RenderableComponent drawing `model` with `slots`.
+    RenderableComponent MakeRenderable(std::shared_ptr<Model> model, const MaterialSlots& slots = {}) {
+        RenderableComponent r;
+        SetModel(r, std::move(model));
+        SetMaterials(r, slots);
+        return r;
+    }
+    // Frees what no renderer names any more (RebuildWorldTransformCache does it when due; a scene load does it before
+    // releasing the asset library's cache). Returns how many models and lists it freed.
+    int CollectRenderAssets() { return m_Assets->Collect(Registry); }
+
     // Creates a level-geometry entity: a fresh (unshared) cube-primitive Model tinted `color`,
     // a Collider, and LevelGeometryTag. `size` becomes the entity's Transform Scale, matching
     // the old WorldBox::Size (the native cube primitive is -0.5..0.5, so scale == world-space
@@ -310,6 +334,7 @@ private:
         void Clear();
     };
     std::unique_ptr<TransformWriteLog> m_WriteLog;
+    RenderAssetTable* m_Assets = nullptr; // owned by Registry's context (RenderAssetsOf), so it moves with it
     std::uint64_t m_TransformWritesMissed = 0;
     bool m_VerifyArmed = false; // BeginTrackedTransformWrites ran since the last rebuild
     // Verify: each entity in `found` (the scan's finds) that the cache holds, whose local values moved, and that the

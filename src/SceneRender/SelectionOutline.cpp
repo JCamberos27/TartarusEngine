@@ -54,9 +54,10 @@ void SelectionOutline::Render(const SelectionOutlineInputs& in) {
         // Lights and empties have nothing to outline - they get a screen-space
         // selection ring from EditorLayer::DrawEntityIcons instead.
         auto* renderablePtr = world.Registry.try_get<RenderableComponent>(entity);
-        if (!renderablePtr || !renderablePtr->ModelRef) continue;
+        Model* selModel = renderablePtr ? world.ModelOf(*renderablePtr) : nullptr;
+        if (!selModel) continue;
         xforms.push_back(world.GetCachedWorldTransform(entity));
-        models.push_back(renderablePtr->ModelRef.get());
+        models.push_back(selModel);
     }
     const std::size_t selected = models.size();
     // Hover pre-highlight: the mesh under the cursor, unless it is already selected.
@@ -64,9 +65,9 @@ void SelectionOutline::Render(const SelectionOutlineInputs& in) {
     if (hovered != entt::null && world.Registry.valid(hovered) &&
         std::find(selection.begin(), selection.end(), hovered) == selection.end()) {
         auto* hoverRend = world.Registry.try_get<RenderableComponent>(hovered);
-        if (hoverRend && hoverRend->ModelRef) {
+        if (Model* hoverModel = hoverRend ? world.ModelOf(*hoverRend) : nullptr) {
             xforms.push_back(world.GetCachedWorldTransform(hovered));
-            models.push_back(hoverRend->ModelRef.get());
+            models.push_back(hoverModel);
         }
     }
     if (models.empty() || in.width <= 0 || in.height <= 0) return;

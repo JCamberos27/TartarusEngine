@@ -149,25 +149,27 @@ void ReadRendererFlags(const json& obj, RenderableComponent& rc) {
     rc.ReceiveShadows = obj.value("receiveShadows", true);
 }
 
-void ReadMaterialSlots(AssetLibrary& assets, const json& obj, RenderableComponent& rc) {
+MaterialSlots ReadMaterialSlots(AssetLibrary& assets, const json& obj) {
+    MaterialSlots slots;
     if (obj.contains("materials") && obj["materials"].is_array()) {
         for (const auto& slot_j : obj["materials"]) {
-            if (slot_j.is_null()) { rc.Materials.push_back(nullptr); continue; }
+            if (slot_j.is_null()) { slots.push_back(nullptr); continue; }
             if (slot_j.contains("embedded")) {
-                rc.Materials.push_back(ReadEmbeddedMat(assets, slot_j["embedded"]));
+                slots.push_back(ReadEmbeddedMat(assets, slot_j["embedded"]));
             } else {
                 // MaterialSlotsToJson writes a slot as {"guid","path"} (not the {"path","pathGuid"} of PathRef): read
                 // that GUID too, so a slot follows its .mat through a move/rename instead of keeping the stale path.
                 std::string path = slot_j.is_object()
                     ? ResolveAssetRef(slot_j, "path", slot_j.contains("pathGuid") ? "pathGuid" : "guid")
                     : ResolveAssetRef(slot_j);
-                rc.Materials.push_back(path.empty() ? nullptr : assets.LoadMaterial(path));
+                slots.push_back(path.empty() ? nullptr : assets.LoadMaterial(path));
             }
         }
     } else if (obj.contains("material")) {
         // Legacy pre-PR5 format: single embedded Material -> slot 0
-        rc.Materials.assign(1, ReadEmbeddedMat(assets, obj["material"]));
+        slots.assign(1, ReadEmbeddedMat(assets, obj["material"]));
     }
+    return slots;
 }
 
 } // namespace SceneDetail

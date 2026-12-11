@@ -35,34 +35,36 @@ void StartCircuitPiece(World& world, entt::entity e, LightCircuitComponent& c) {
     c.Started = true;
     c.AuthoredOff = world.Registry.all_of<DeactivatedTag>(e);
     auto* r = world.Registry.try_get<RenderableComponent>(e);
-    c.AuthoredMaterials = r ? r->Materials : std::vector<std::shared_ptr<MaterialAsset>>{};
+    c.AuthoredMaterials = r ? r->MaterialsId : MaterialSlotsHandle{};
+    c.OnMaterials = c.OffMaterials = {};
     if (!r || c.Glow <= 0.0f) return;
-    c.OnMaterials.clear();
-    c.OffMaterials.clear();
     // Every submesh, not only the overridden ones: a fitting placed straight from its model has no override slots at
     // all (it draws the model's imported materials), so a glowing submesh gets one here, made from what it imported.
-    const int slots = std::max((int)r->Materials.size(), r->ModelRef ? r->ModelRef->MeshCount() : 0);
+    const MaterialSlots& authored = world.MaterialsOf(*r);
+    Model* model = world.ModelOf(*r);
+    const int slots = std::max((int)authored.size(), model ? model->MeshCount() : 0);
+    MaterialSlots onSlots, offSlots;
     bool any = false;
     for (int i = 0; i < slots; ++i) {
-        std::shared_ptr<MaterialAsset> m = i < (int)r->Materials.size() ? r->Materials[i] : nullptr;
-        if (!m && r->ModelRef && i < r->ModelRef->MeshCount()) {
+        std::shared_ptr<MaterialAsset> m = i < (int)authored.size() ? authored[i] : nullptr;
+        if (!m && model && i < model->MeshCount()) {
             auto imported = std::make_shared<MaterialAsset>();
-            imported->Mat = r->ModelRef->MeshMaterial(i);
+            imported->Mat = model->MeshMaterial(i);
             if (Glows(imported)) m = imported;
         }
         any = any || Glows(m);
-        c.OnMaterials.push_back(WithGlow(m, c.Glow));
+        onSlots.push_back(WithGlow(m, c.Glow));
         if (Glows(m)) {
             auto off = std::make_shared<MaterialAsset>(*m);
             off->Mat.EmissiveStrength = 0.0f;
-            c.OffMaterials.push_back(off);
+            offSlots.push_back(off);
         } else {
-            c.OffMaterials.push_back(m);
+            offSlots.push_back(m);
         }
     }
-    if (!any) { // nothing on it glows: leave its materials alone
-        c.OnMaterials.clear();
-        c.OffMaterials.clear();
+    if (any) { // else nothing on it glows: leave its materials alone
+        c.OnMaterials = world.Assets().AddSlots(std::move(onSlots));
+        c.OffMaterials = world.Assets().AddSlots(std::move(offSlots));
     }
 }
 
@@ -182,8 +184,8 @@ bool Set(World& world, const std::string& circuit, bool on) {
         auto& c = cv.get<LightCircuitComponent>(e);
         if (!c.Started || c.Circuit != circuit) continue;
         found = true;
-        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && !c.OnMaterials.empty())
-            r->Materials = on != c.GlowWhenOff ? c.OnMaterials : c.OffMaterials; // a lit toggle glows while it's off
+        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && c.OnMaterials)
+            r->MaterialsId = on != c.GlowWhenOff ? c.OnMaterials : c.OffMaterials; // a lit toggle glows while it's off
         if (world.Registry.all_of<LightComponent>(e)) {
             const bool off = world.Registry.all_of<DeactivatedTag>(e);
             if (on && off) { world.Registry.remove<DeactivatedTag>(e); changed = true; }
@@ -224,9 +226,10 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     float bestDist = Openable::kReach;
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef || !view.get<LightSwitchComponent>(e).Started) continue;
+        const Model* rm = world.ModelOf(r);
+        if (!rm || !view.get<LightSwitchComponent>(e).Started) continue;
         const glm::mat4& xform = world.GetCachedWorldTransform(e);
-        const glm::vec3 lo = r.ModelRef->BoundsMin() - glm::vec3(kGrab), hi = r.ModelRef->BoundsMax() + glm::vec3(kGrab);
+        const glm::vec3 lo = rm->BoundsMin() - glm::vec3(kGrab), hi = rm->BoundsMax() + glm::vec3(kGrab);
         if (!Interaction::MayReach(xform, lo, hi, eye, bestDist)) continue;
         const float d = Openable::RayBox(xform, lo, hi, eye, dir);
         if (d >= 0.0f && d < bestDist) {
@@ -267,16 +270,17 @@ void Stop(World& world) {
     for (auto e : world.Registry.view<LightCircuitComponent>()) {
         auto& c = world.Registry.get<LightCircuitComponent>(e);
         if (!c.Started) continue;
-        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && !c.OnMaterials.empty()) r->Materials = c.AuthoredMaterials;
+        if (auto* r = world.Registry.try_get<RenderableComponent>(e); r && c.OnMaterials) r->MaterialsId = c.AuthoredMaterials;
         if (world.Registry.all_of<LightComponent>(e) && world.Registry.all_of<DeactivatedTag>(e) != c.AuthoredOff) {
             if (c.AuthoredOff) world.Registry.emplace<DeactivatedTag>(e);
             else world.Registry.remove<DeactivatedTag>(e);
             changed = true;
         }
         c.Started = false;
-        c.OnMaterials.clear();
-        c.OffMaterials.clear();
-        c.AuthoredMaterials.clear();
+        c.OnMaterials = {};
+        c.OffMaterials = {};
+        c.AuthoredMaterials = {};
+        world.Assets().MarkCollectDue(); // the circuit's on/off lists are garbage now
     }
     for (auto e : world.Registry.view<LightSwitchComponent>()) {
         auto& s = world.Registry.get<LightSwitchComponent>(e);

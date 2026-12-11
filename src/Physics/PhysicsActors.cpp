@@ -9,9 +9,10 @@ namespace {
 // as centre + half-extents in world space, axis-aligned.
 void AutoBoxWorld(const entt::registry& reg, entt::entity e, const TransformComponent& t,
                   glm::vec3& outCenter, glm::vec3& outHalf) {
-    if (const auto* r = reg.try_get<RenderableComponent>(e); r && r->ModelRef) {
-        glm::vec3 a = t.Position + r->ModelRef->BoundsMin() * t.Scale;
-        glm::vec3 b = t.Position + r->ModelRef->BoundsMax() * t.Scale;
+    const auto* r = reg.try_get<RenderableComponent>(e);
+    if (const Model* m = r ? RenderAssetsOf(reg).Get(r->ModelId) : nullptr) {
+        glm::vec3 a = t.Position + m->BoundsMin() * t.Scale;
+        glm::vec3 b = t.Position + m->BoundsMax() * t.Scale;
         outCenter = 0.5f * (a + b);
         outHalf   = 0.5f * glm::abs(b - a); // abs guards a negative Scale flipping the corners
     } else {
@@ -106,7 +107,8 @@ void BuildOne(PhysicsState& s, const World& world, entt::entity e, PhysicMateria
         const auto* rc = world.Registry.try_get<const RenderableComponent>(e);
         std::vector<glm::vec3> verts;
         std::vector<unsigned int> idx;
-        if (rc && rc->ModelRef) rc->ModelRef->CollisionGeometry(verts, idx);
+        const Model* rcModel = rc ? world.ModelOf(*rc) : nullptr;
+        if (rcModel) rcModel->CollisionGeometry(verts, idx);
         if (verts.size() < 4) {
             Log::Warn("PhysX: " + EntityLogRef(world.Registry, e) +
                       " has a mesh collider but no usable mesh — skipped.", EntityLogContext(world.Registry, e));
@@ -129,7 +131,7 @@ void BuildOne(PhysicsState& s, const World& world, entt::entity e, PhysicMateria
         // scale-independent (scale rides on the geometry's PxMeshScale), so the key is the
         // model's identity: path, file timestamp and geometry size, which all change when
         // the model is reimported.
-        std::string key = (rc && rc->ModelRef) ? rc->ModelRef->Path() : std::string();
+        std::string key = rcModel ? rcModel->Path() : std::string();
         {
             std::error_code ec;
             const auto stamp = std::filesystem::last_write_time(key, ec);

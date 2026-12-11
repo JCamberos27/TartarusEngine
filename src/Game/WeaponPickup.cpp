@@ -23,9 +23,10 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     float bestDist = Openable::kReach;
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef || view.get<WeaponPickupComponent>(e).Weapon.empty()) continue;
+        Model* rm = world.ModelOf(r);
+        if (!rm || view.get<WeaponPickupComponent>(e).Weapon.empty()) continue;
         glm::vec3 lo, hi;
-        r.ModelRef->PosedBounds(lo, hi);
+        rm->PosedBounds(lo, hi);
         const glm::mat4& xform = world.GetCachedWorldTransform(e);
         if (!Interaction::MayReach(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, bestDist)) continue;
         const float d = Openable::RayBox(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, dir);
@@ -45,8 +46,9 @@ void HideSpares(World& world) {
     for (auto e : view) {
         auto& p = view.get<WeaponPickupComponent>(e);
         const auto& r = view.get<RenderableComponent>(e);
-        if (!r.ModelRef || p.SparesHiddenOn == r.ModelRef.get() || !p.Attachment.empty() || p.Weapon.empty()) continue;
-        p.SparesHiddenOn = r.ModelRef.get();
+        Model* rm = world.ModelOf(r);
+        if (!rm || p.SparesHiddenOn == rm || !p.Attachment.empty() || p.Weapon.empty()) continue;
+        p.SparesHiddenOn = rm;
         auto it = s_Bones.find(p.Weapon);
         if (it == s_Bones.end()) {
             WeaponDefinition def;
@@ -55,7 +57,7 @@ void HideSpares(World& world) {
             if (WeaponDefinition::LoadFile(ProjectPaths::Resolve(p.Weapon), def, error)) bones = def.FirstPerson.SpareMagazineBones;
             it = s_Bones.emplace(p.Weapon, std::move(bones)).first;
         }
-        Model& m = *r.ModelRef;
+        Model& m = *rm;
         if (it->second.empty() || !m.IsSkinned()) continue;
         std::vector<LocalTRS> pose;
         m.BindLocalPose(pose);

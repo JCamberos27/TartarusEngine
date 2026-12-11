@@ -501,12 +501,12 @@ void RegisterSceneComponents() {
 
     // #315 — Mesh Renderer. Registered so the component-registration guard rail counts it and
     // its Icon/Category live here, but BOTH generic paths are opted out: RenderableComponent
-    // holds a shared_ptr<Model> (no reflectable fields), its scene form is the box "color/size"
+    // holds model and material-list handles into the World's RenderAssetTable (no reflectable fields), its scene form is the box "color/size"
     // or model "path" + "material" written by dedicated code in SceneSerializer, and its add
     // stashes/restores the mesh via DetachedMeshComponent using the editor-only AssetLibrary.
     // The Inspector section (mesh picker, primitive popup, drag-drop, ping, animation controls,
     // the level-geometry Color row) stays hand-coded in EditorLayer_Inspector.cpp, permanently —
-    // settled #6 item 3, not a deferred follow-up: ModelRef is a live shared_ptr<Model>, not an
+    // settled #6 item 3, not a deferred follow-up: ModelId names a live per-entity Model, not an
     // AssetRef-shaped path, so genericising it would mean rewriting RenderableComponent's storage,
     // not just its Inspector widget. (ComponentRegistry can't depend on src/Editor's AssetLibrary
     // either, so a new reflected field type for it would carry no drawable metadata anyway.)

@@ -84,8 +84,11 @@ Step Scene() {
         g_S->Body = c.A.InstantiateModel(ProjectPaths::Resolve(kBody));
         if (!g_S->Body) { Fail(std::string("could not load ") + kBody); return; }
         const entt::entity body = c.W.CreateModelEntity(g_S->Body, zero, zero, one, "Quantum");
-        if (auto* rc = c.W.Registry.try_get<RenderableComponent>(body); rc && rc->ModelRef)
-            c.A.ApplyMaterialRemap(*rc->ModelRef, rc->Materials);
+        if (auto* rc = c.W.Registry.try_get<RenderableComponent>(body); rc && c.W.ModelOf(*rc)) {
+            MaterialSlots slots = c.W.MaterialsOf(*rc);
+            c.A.ApplyMaterialRemap(*c.W.ModelOf(*rc), slots);
+            c.W.SetMaterials(*rc, std::move(slots));
+        }
         g_S->Body->BindLocalPose(g_S->BindPose);
         glm::vec3 lo, hi;
         g_S->Body->PosedBounds(lo, hi);

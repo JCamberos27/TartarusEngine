@@ -180,7 +180,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
             std::string name = b.value("name", std::string());
             entt::entity e = world.CreateBox(center, size, color, glm::vec3(0.0f), name);
             applyRotation(world.Registry.get<TransformComponent>(e), b);
-            ReadMaterialSlots(assets, b, world.Registry.get<RenderableComponent>(e)); // #120
+            world.SetMaterials(world.Registry.get<RenderableComponent>(e), ReadMaterialSlots(assets, b)); // #120
             ReadRendererFlags(b, world.Registry.get<RenderableComponent>(e)); // #163
             ReadCommonComponents(b, world, e);
             applyOrder(e, b);
@@ -208,11 +208,12 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
             applyRotation(world.Registry.get<TransformComponent>(e), m);
             auto& rc = world.Registry.get<RenderableComponent>(e);
 
-            ReadMaterialSlots(assets, m, rc);
+            MaterialSlots slots = ReadMaterialSlots(assets, m);
             // A slot the scene leaves empty uses the model's material remap (its .mat per imported
             // material, Unity's importer remap), as a newly placed copy does - so remap edits reach
             // objects placed before them. Slots the scene sets are kept.
-            if (rc.ModelRef) assets.ApplyMaterialRemap(*rc.ModelRef, rc.Materials);
+            if (const Model* rm = world.ModelOf(rc)) assets.ApplyMaterialRemap(*rm, slots);
+            world.SetMaterials(rc, std::move(slots));
             NoteRenderSettingsChanged(); // existing entities too (undo, reload)
             ReadRendererFlags(m, rc); // #163
             ReadCommonComponents(m, world, e);

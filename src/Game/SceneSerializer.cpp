@@ -156,9 +156,10 @@ bool SceneSerializer::Load(World& world, AssetLibrary& assets, const std::string
     }
 
     {
+        world.CollectRenderAssets(); // what the previous scene's renderers held goes first, so the library can drop it
         std::set<std::string> keepModels;
         for (auto [e, rc] : world.Registry.view<RenderableComponent>().each())
-            if (rc.ModelRef) keepModels.insert(rc.ModelRef->Path());
+            if (const Model* m = world.ModelOf(rc)) keepModels.insert(m->Path());
         const int dropped = assets.ReleaseUnreferenced(cacheBefore, keepModels);
         if (dropped) Log::Info("Scene: released " + std::to_string(dropped) + " cached asset(s) the new scene doesn't use.");
     }

@@ -51,7 +51,7 @@ void Sync(World& world) {
                               std::to_string(t.ResZ) + ") - drawn flat.");
             }
         }
-        if (t.Built && rc.ModelRef != t.Built) { rc.ModelRef = t.Built; NoteRenderSettingsChanged(); }
+        if (t.Built && world.ModelOf(rc) != t.Built.get()) { world.SetModel(rc, t.Built); NoteRenderSettingsChanged(); }
     }
 }
 

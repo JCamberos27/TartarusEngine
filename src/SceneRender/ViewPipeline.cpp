@@ -58,7 +58,7 @@ void ViewPipeline::DrawSkeletonLines(const ViewPipelineInputs& in, const World& 
     segments.clear();
     verts.clear();
     for (auto [e, r] : world.Registry.view<const RenderableComponent>(entt::exclude<InactiveTag>).each())
-        if (r.ModelRef && r.ModelRef->ShowSkeleton()) r.ModelRef->SkeletonLines(world.GetCachedWorldTransform(e), segments);
+        if (Model* m = world.ModelOf(r); m && m->ShowSkeleton()) m->SkeletonLines(world.GetCachedWorldTransform(e), segments);
     const glm::vec3 c(1.0f, 0.85f, 0.2f);
     for (const auto& [a, b] : segments)
         verts.insert(verts.end(), {a.x, a.y, a.z, c.r, c.g, c.b, 1.0f, b.x, b.y, b.z, c.r, c.g, c.b, 1.0f});
@@ -144,7 +144,7 @@ void ViewPipeline::SsaoDepthPrepass(const ViewPipelineInputs& in, Ssao& target, 
     m_PrepassDraws.clear();
     for (const VisibleRenderable& v : m_PrepassVisible) {
         auto& rc = *v.Renderable;
-        m_PrepassDraws.push_back({rc.ModelRef.get(), &rc.Materials, &v.Xform, false, 0, 1, v.Slot});
+        m_PrepassDraws.push_back({v.Mesh, &world.MaterialsOf(rc), &v.Xform, false, 0, 1, v.Slot});
     }
     DrawDepthCasters(shadowShader, m_PrepassDraws, -1, &world);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
