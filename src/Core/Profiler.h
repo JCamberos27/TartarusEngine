@@ -96,5 +96,27 @@ public:
 // site already satisfies - two on the same line would need PROFILE_SCOPE_NAMED below instead.
 #define PROFILE_SCOPE_CONCAT_INNER(a, b) a##b
 #define PROFILE_SCOPE_CONCAT(a, b) PROFILE_SCOPE_CONCAT_INNER(a, b)
-#define PROFILE_SCOPE(name) Profiler::ScopeTimer PROFILE_SCOPE_CONCAT(profileScope_, __LINE__)(name)
+// Tracy (TARTARUS_PROFILE, cmake/Dependencies.cmake): every PROFILE_SCOPE is also a Tracy zone, so a capture shows
+// the same scopes on a timeline, per thread. On demand: with no Tracy viewer connected a zone is one atomic load.
+// Transient zones copy the name, because a few call sites pass a runtime string rather than a literal.
+#if defined(TRACY_ENABLE)
+#if defined(_MSC_VER)
+#pragma warning(push, 0) // third-party header; the engine builds at /W4 /WX
+#endif
+#include <tracy/Tracy.hpp>
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+#define TARTARUS_TRACY_ZONE(name) ZoneTransientN(PROFILE_SCOPE_CONCAT(tracyZone_, __LINE__), name, true)
+#define TARTARUS_TRACY_FRAME() FrameMark
+#define TARTARUS_TRACY_THREAD(name) tracy::SetThreadName(name)
+#else
+#define TARTARUS_TRACY_ZONE(name) ((void)0)
+#define TARTARUS_TRACY_FRAME() ((void)0)
+#define TARTARUS_TRACY_THREAD(name) ((void)0)
+#endif
+
+#define PROFILE_SCOPE(name)                                                                                            \
+    TARTARUS_TRACY_ZONE(name);                                                                                         \
+    Profiler::ScopeTimer PROFILE_SCOPE_CONCAT(profileScope_, __LINE__)(name)
 #define PROFILE_GPU_SCOPE(name) Profiler::GpuScopeTimer PROFILE_SCOPE_CONCAT(profileGpuScope_, __LINE__)(name)

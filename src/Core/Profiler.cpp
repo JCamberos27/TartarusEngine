@@ -95,6 +95,7 @@ bool TryReadBack(GpuFrame& f) {
 }
 
 void Profiler::BeginFrame() {
+    TARTARUS_TRACY_FRAME();
     // Swapped, not moved: the moved-from list lost its capacity and regrew from empty every frame.
     g_CurrentFrame.resize(g_CurrentCount); // (exactly this frame's entries go out)
     std::swap(g_LastFrame, g_CurrentFrame);

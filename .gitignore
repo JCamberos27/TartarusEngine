@@ -102,3 +102,6 @@ project/scripts/*.log
 __pycache__/
 *.py[cod]
 
+
+# Golden-image check: the pictures of a failed run (tools/perf/local-gate.ps1)
+tests/golden/failed/

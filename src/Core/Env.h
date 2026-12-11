@@ -22,6 +22,10 @@
     X(PerfPaced, "TARTARUS_PERF_PACED", Str, "--perf-bench: paced frames, 'vsync' or an FPS cap (with TARTARUS_SHOW=1)") \
     X(PerfCsv, "TARTARUS_PERF_CSV", Str, "--perf-bench: append each phase's hitch report to this CSV file")           \
     X(PerfMachine, "TARTARUS_PERF_MACHINE", Str, "--perf-bench: the machine label printed with every phase")          \
+    X(Golden, "TARTARUS_GOLDEN", Str, "--smoke-test: 'check' each scene's Scene view against tests/golden, or 'update' the references") \
+    X(GoldenDir, "TARTARUS_GOLDEN_DIR", Str, "--smoke-test with TARTARUS_GOLDEN: the reference folder (default tests/golden)") \
+    X(RequireAssets, "TARTARUS_REQUIRE_ASSETS", Flag, "--unit-tests: a test skipped for missing project content fails (a full checkout's gate run)") \
+    X(GoldenTolerance, "TARTARUS_GOLDEN_TOLERANCE", Float, "--smoke-test with TARTARUS_GOLDEN: fraction of pixels allowed to differ (default 0.005)") \
     X(TexturePruneAfterOpenMb, "TARTARUS_TEXTURE_PRUNE_AFTER_OPEN_MB", Int,                                           \
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
