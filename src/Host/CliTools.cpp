@@ -9,6 +9,9 @@
 #include "CrashHandler.h"
 #include "Core/Paths.h"
 #include "Tests/UnitTests.h"
+#include "SceneMigration.h"
+
+#include <iostream>
 
 int RunEarlyCliTool(const LaunchOptions& opt, const char* argv0) {
     switch (opt.mode) {
@@ -38,6 +41,16 @@ int RunEarlyCliTool(const LaunchOptions& opt, const char* argv0) {
                 Jobs::Guard jobs; // the bake's imports run on the workers
                 return AnimBake::Run(opt.bakeAnimsConfig, opt.outPath, opt.bakeMatch, opt.spotCheck, argv0);
             }
+        case LaunchMode::UpgradeAssets: {
+            // No window or GL: the files are read and rewritten as JSON.
+            CrashHandler::SetInteractive(false);
+            EnginePaths::Init(argv0);
+            const SceneMigration::UpgradeReport r = SceneMigration::UpgradeProject(ProjectPaths::Root(), opt.dryRun);
+            std::cout << "upgrade-assets" << (opt.dryRun ? " (dry run)" : "") << ": " << r.Scanned << " scenes and prefabs scanned, "
+                      << r.Upgraded << (opt.dryRun ? " would be upgraded, " : " upgraded, ") << r.AlreadyCurrent
+                      << " already current, " << r.TooNew << " newer than this build, " << r.Failed << " failed\n" << std::flush;
+            return r.Failed == 0 && r.TooNew == 0 ? 0 : 1;
+        }
         default: return -1;
     }
 }

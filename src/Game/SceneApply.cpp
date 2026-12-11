@@ -28,6 +28,20 @@ bool ApplySceneJson(World& world, AssetLibrary& assets, const json& root,
     bool clearFirst, std::vector<entt::entity>* outCreated,
     std::unordered_map<int, entt::entity>* outSourceOrder) {
     try {
+        // The format version gate (SceneMigration.h): a file newer than this build is refused, an older one is
+        // upgraded on a copy (the caller's tree may be a cached parse) and a current one, the usual case, is read as
+        // it is. A nested prefab expansion is checked too: its own version is its file's.
+        if (g_ApplyDepth == 0) g_LastLoadWarning.clear();
+        const int version = SceneMigration::VersionOf(root);
+        if (version > kSceneFormatVersion) {
+            SceneMigration::ReportTooNew(version, "This file");
+            return false;
+        }
+        if (version < kSceneFormatVersion) {
+            json migrated = root;
+            SceneMigration::Migrate(migrated, &g_MigrationLog);
+            return ApplySceneJsonImpl(world, assets, migrated, clearFirst, outCreated, outSourceOrder);
+        }
         return ApplySceneJsonImpl(world, assets, root, clearFirst, outCreated, outSourceOrder);
     } catch (const std::exception& e) {
         Log::Error(std::string("Scene: the scene data is malformed and could not be loaded: ") + e.what());
@@ -49,26 +63,8 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     }
     auto created = [&](entt::entity e) { if (outCreated) outCreated->push_back(e); };
 
-    // #195: 0 (the default when the key is absent) means a legacy pre-#195 file or an entity-subset
-    // fragment (BuildSceneJson never writes the field for those) — both fall straight through to
-    // the existing presence-check reads below exactly as before this field existed. A recognized
-    // version in between would take its own migration branch here as new incompatible versions are
-    // added; there's only ever been version 1 so far, so there's nothing to branch on yet. A
-    // version newer than this build knows about is still loaded best-effort (every read below
-    // already tolerates an unrecognized/missing key), but is very likely missing data this build
-    // can't interpret, so it's called out loudly rather than silently: Console now, and stashed for
-    // the caller (e.g. the editor) to also raise as a dialog via SceneSerializer::TakeLoadWarning().
-    if (g_ApplyDepth == 1) g_LastLoadWarning.clear(); // not a nested prefab expansion / paste: it would drop the file's warning
-    int formatVersion = root.value("formatVersion", 0);
-    if (formatVersion > kSceneFormatVersion) {
-        std::string msg = "Scene: this file's format version (" + std::to_string(formatVersion) +
-            ") is newer than this build supports (" + std::to_string(kSceneFormatVersion) +
-            "). It was saved by a newer version of the engine — some data may be missing or "
-            "misinterpreted after loading.";
-        Log::Error(msg);
-        g_LastLoadWarning = msg;
-    }
-
+    // The file's format version was checked, and an older file upgraded, by ApplySceneJson before this (SceneMigration.h):
+    // everything below reads the current shape.
     if (clearFirst) { world.Registry.clear(); g_prefabPristineCache.clear(); ++world.SceneLoads; } // #302 Part B
     // #196: scenes saved before IBL existed carry no ambient intensity — 1.0 (the physically
     // consistent value) is the right default for them, same as a brand-new scene.
@@ -159,10 +155,10 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
         world.Registry.emplace_or_replace<OrderComponent>(e, order);
     };
 
-    bool migratedEulerRotations = false;
+    // Rotations are quaternions by now (the v3 -> v4 migration step); SetTransformRotationFromJson still reads an Euler triple.
     auto applyRotation = [&](TransformComponent& transform, const json& object) {
         if (auto it = object.find("rotation"); it != object.end())
-            SetTransformRotationFromJson(transform, *it, &migratedEulerRotations);
+            SetTransformRotationFromJson(transform, *it);
         else
             transform.SetRotationQuaternion(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
     };
@@ -353,12 +349,6 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     TerrainSystem::Sync(world);
 
     if (!clearFirst && outSourceOrder) *outSourceOrder = std::move(sourceOrder);
-
-    // Even an empty v3 scene must advance to v4 on disk; otherwise it would be treated as a
-    // migration candidate on every open forever. A scene with rotations sets the same message
-    // through migratedEulerRotations; the format check covers the empty-scene case.
-    if (migratedEulerRotations || (clearFirst && formatVersion < 4))
-        g_MigrationLog.push_back("transform rotation storage migrated from YXZ Euler degrees to quaternions");
 
     return true;
 }
