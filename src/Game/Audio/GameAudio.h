@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class Camera;
@@ -33,7 +34,7 @@ public:
         const Camera* Listener = nullptr;
         bool Playing = false;
         float Dt = 0.0f;
-        std::string ScenePath;
+        std::string_view ScenePath; // the scene file (its name picks the ambience); not copied unless it changes
     };
 
     GameAudio();
@@ -66,7 +67,7 @@ public:
         float NightFrom = 18.5f, NightUntil = 6.0f;
         std::map<std::string, std::string> Scenes;
     };
-    static std::string AmbienceFor(const AmbienceConfig& c, const std::string& sceneStem, float hours);
+    static const std::string& AmbienceFor(const AmbienceConfig& c, const std::string& sceneStem, float hours);
     const AmbienceConfig& Ambience() const { return m_AmbienceConfig; }
     const std::string& AmbienceEvent() const { return m_AmbienceEvent; }
 
@@ -98,6 +99,7 @@ private:
 
     std::uint64_t m_SceneLoads = ~0ull;
     std::string m_ScenePath;
+    std::string m_SceneStem; // m_ScenePath's file name without the extension, made when the scene changes
     bool m_WasPlaying = false;
 
     Jobs::Task<std::shared_ptr<AudioEngine::DecodedSounds>> m_DecodeJob;
