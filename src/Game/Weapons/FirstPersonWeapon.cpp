@@ -1628,6 +1628,10 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     if (!m_HaveHandover) {
         if (action != "draw") m_Handover = inHands ? 1.0f : 0.0f;
         m_HaveHandover = true;
+    } else if (f.ViewCut && action != "draw") {
+        // A cut (the blink): the gun lands where this view has it while the eyes are shut, not flown there from the body's
+        // hands after they open (the hand-over eases a dolly through the head).
+        m_Handover = inHands ? 1.0f : 0.0f;
     } else if (dt > 0.0f) {
         m_Handover = inHands ? std::min(1.0f, m_Handover + dt / HandoverInSeconds()) : std::max(0.0f, m_Handover - dt / kHandoverOutSeconds);
     }

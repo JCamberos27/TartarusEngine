@@ -140,6 +140,7 @@ public:
         // with it instead of dropping at the crossover.
         float FirstPersonWeight = 1.0f;
         bool LeavingFirstPerson = false;   // the view is on its way out to third person: the sights come down now
+        bool ViewCut = false;              // the view cut to the other this frame (the blink, the eyes shut): no hand-over
         // The third-person gun in the body's hands as the body last held it (world, this frame): a gun coming into view
         // from third person starts there and moves to the rig's hold over the hand-over. Null when it isn't in hand.
         const glm::mat4* BodyGunWorld = nullptr;

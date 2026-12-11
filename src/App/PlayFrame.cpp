@@ -510,6 +510,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     // V pressed for third person: the sights come down and a look at the gun ends now, on the way out, not at the
     // crossover.
     f.LeavingFirstPerson = f.FirstPersonView && player.View.WantsThirdPerson();
+    f.ViewCut = player.View.BlinkCut();
     f.Input.FirstPerson = f.FirstPersonView && !f.LeavingFirstPerson;
     f.BodyGunWorld = in.body && in.body->HandGunWorldNow(player, m_BodyGunWorld) ? &m_BodyGunWorld : nullptr;
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
