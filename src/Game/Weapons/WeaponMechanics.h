@@ -13,7 +13,7 @@
 // The empty gun's lock (a pistol's slide held back): the weapon nodes the last-shot clip's end leaves away from the
 // fire's end (the slide home), each with how far back (along Dir) and how far turned it sits. An action that doesn't
 // work the action keeps them there; its clip can take them further (a slide pulled past the stop), never closer.
-#include "Renderer/Animation.h"
+#include "Animation/Animation.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
