@@ -53,7 +53,6 @@ void Simulate(PlayFrame& frame, const PlayFrameInputs& in, GameHud& hud) {
     if (hud.OnSomething) hud.Prompt = frame.Hud().Prompt;
     else hud.Prompt.clear();
     hud.Blink = asPlayer ? in.player->View.Blink() : 0.0f;
-    frame.Advance(in); // the light flickers
 }
 
 void UpdateAudio(GameAudio& audio, World& world, const Camera& listener, bool playing, float dt,

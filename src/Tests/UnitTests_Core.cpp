@@ -1,6 +1,9 @@
 // Core, physics and player-config unit tests (moved from UnitTests.cpp): input map, atomic files, UTF-8, log stack traces, frame pacing, player.json, physic materials, the PhysX world sync.
 // Pure C++ like the rest of --unit-tests (no window, GL or audio device).
 #include "Jobs.h"
+#include "SystemScheduler.h"
+#include <thread>
+#include <utility>
 #include <stdexcept>
 #include <future>
 #include "TimeService.h"
@@ -729,6 +732,73 @@ void TestJobs() {
 
 // Phase 2e: names as hashes. A literal and the same text read at run time agree; InputMap's name index follows a
 // rename made through Actions() (the Project Settings panel edits names in place).
+// Scene/SystemScheduler: a system waits for every earlier system it conflicts with (writes what the other reads or
+// writes; Exclusive conflicts with all), and only for those; writers of one type run in declaration order; a parallel
+// wave's pools exist before it runs; Serial runs declaration order. Run many times on the workers to shake out races.
+namespace SchedulerTest {
+struct A { int V = 0; };
+struct B { int V = 0; };
+struct Shared {};
+struct Trace {
+    std::atomic<int> Clock{0};
+    std::atomic<int> At[8];
+    std::atomic<int> Runs[8];
+};
+template <int I> void Mark(void* p) {
+    Trace& log = *static_cast<Trace*>(p);
+    log.At[I] = log.Clock.fetch_add(1);
+    log.Runs[I].fetch_add(1);
+    if constexpr (I == 1 || I == 2) std::this_thread::sleep_for(std::chrono::microseconds(50)); // a chance to overlap
+}
+} // namespace SchedulerTest
+
+void TestSystemScheduler() {
+    using namespace SchedulerTest;
+    Trace log;
+    SystemScheduler s;
+    s.Add("0 writes A", Mark<0>, &log).Writes<A>();
+    s.Add("1 reads A", Mark<1>, &log).Reads<A>().AnyThread();
+    s.Add("2 reads A", Mark<2>, &log).Reads<A>(); // beside 1: readers share a wave
+    s.Add("3 writes B", Mark<3>, &log).Writes<B>().AnyThread(); // conflicts with nothing before it
+    s.Add("4 writes A", Mark<4>, &log).Writes<A>(); // after both readers and the first writer
+    s.Add("5 exclusive", Mark<5>, &log).ReadsState<Shared>().Exclusive();
+    s.Add("6 reads B", Mark<6>, &log).Reads<B>().AnyThread(); // after the exclusive one, though B's writer is earlier
+    s.Add("7 writes Shared", Mark<7>, &log).WritesState<Shared>().AnyThread();
+    s.Build();
+    CHECK(s.Count() == 8);
+    CHECK(s.Wave(0) == 0 && s.Wave(3) == 0);
+    CHECK(s.Wave(1) == 1 && s.Wave(2) == 1);
+    CHECK(s.Wave(4) == 2);
+    CHECK(s.Wave(5) == 3);
+    CHECK(s.Wave(6) == 4 && s.Wave(7) == 4);
+    CHECK(s.WaveCount() == 5);
+    CHECK(s.DependsOn(1, 0) && s.DependsOn(4, 0) && s.DependsOn(4, 1) && s.DependsOn(4, 2));
+    CHECK(!s.DependsOn(2, 1) && !s.DependsOn(3, 0) && !s.DependsOn(4, 3) && !s.DependsOn(7, 6));
+    CHECK(s.DependsOn(5, 3) && s.DependsOn(6, 5) && s.DependsOn(7, 5));
+    CHECK(!s.DependsOn(0, 4)); // only on what came before
+
+    entt::registry reg;
+    CHECK(std::as_const(reg).storage<A>() == nullptr);
+    bool ordered = true, once = true;
+    for (int run = 0; run < 100; ++run) {
+        for (int i = 0; i < 8; ++i) log.Runs[i] = 0;
+        s.Run(reg);
+        for (int i = 0; i < 8; ++i) once = once && log.Runs[i] == 1;
+        ordered = ordered && log.At[0] < log.At[1] && log.At[0] < log.At[2] && log.At[1] < log.At[4] &&
+                  log.At[2] < log.At[4] && log.At[3] < log.At[5] && log.At[4] < log.At[5] && log.At[5] < log.At[6] &&
+                  log.At[5] < log.At[7];
+    }
+    CHECK(once);
+    CHECK(ordered);
+    CHECK(std::as_const(reg).storage<A>() != nullptr); // made to exist before wave 1 ran in parallel
+
+    s.Serial = true;
+    s.Run(reg);
+    bool declared = true;
+    for (int i = 1; i < 8; ++i) declared = declared && log.At[i - 1] < log.At[i];
+    CHECK(declared);
+}
+
 void TestStringId() {
     constexpr StringId jump = "Jump";
     static_assert(jump.Value == StringId::Hash("Jump", 4));
@@ -750,6 +820,7 @@ void TestStringId() {
 void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"StringId", TestStringId});
     tests.push_back({"Jobs", TestJobs});
+    tests.push_back({"SystemScheduler", TestSystemScheduler});
     tests.push_back({"ActiveInHierarchyPatch", TestActiveInHierarchyPatch});
     tests.push_back({"TransformCacheStructureChanges", TestTransformCacheStructureChanges});
     tests.push_back({"InputMap", TestInputMap});

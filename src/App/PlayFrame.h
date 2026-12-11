@@ -4,6 +4,7 @@
 
 #include "Env.h"
 #include "Jobs.h"
+#include "SystemScheduler.h"
 #include "FxSpriteRenderer.h"
 #include "Game/Weapons/ShotImpacts.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
@@ -42,22 +43,24 @@ struct PlayFrameInputs {
     PlayerBody* body = nullptr; // the player's animated body (inactive: the bodiless walker)
 };
 
-// Play's per-frame simulation: interact (doors, light switches), the physics step, the player's move and look, the
-// flashlight. Then, every frame, the light flickers.
+// Play's per-frame simulation: interact (doors, light switches), the physics step, the light flickers, the player's move
+// and look, the flashlight.
 class PlayFrame {
 public:
     // The gun in hand at the start is known before anything loads (the smoke harness holds it from the start).
-    PlayFrame() { m_Loadout.Reset(kSlots, StartingSlot()); }
+    PlayFrame() {
+        m_Loadout.Reset(kSlots, StartingSlot());
+        BuildSystems();
+    }
     ~PlayFrame() {
         m_StopClipRead = true;
         m_ClipRead.wait();
     }
 
-    // The step itself: main calls it only when gameplay advances this frame (playing and not paused, or a Step).
+    // The step itself: main calls it only when gameplay advances this frame (playing and not paused, or a Step). Its
+    // systems (BuildSystems) run on the scheduler (Scene/SystemScheduler).
     void Simulate(const PlayFrameInputs& in);
-
-    // The light flickers: every frame (they run only on frames the game advances).
-    void Advance(const PlayFrameInputs& in);
+    const SystemScheduler& Systems() const { return m_Systems; }
 
     // Play is over (called every frame while not playing): the weapons' rig entities go.
     void EndPlay(World& world) {
@@ -128,6 +131,17 @@ public:
     ViewMotion& Motion() { return m_ViewMotion; }
 
 private:
+    // The step's systems, declared once (PlayFrame.cpp), and each one's body. m_In: this step's inputs, while it runs.
+    void BuildSystems();
+    void SpectateRestore();
+    void Interact();
+    void Physics();
+    void LightFlickers();
+    void PlayerStep();
+    void Spectate();
+    SystemScheduler m_Systems;
+    const PlayFrameInputs* m_In = nullptr;
+
     // Loads the weapons (once), spawns them, runs a switch and the gun in hand's gameplay step; false when there is no
     // weapon in hand.
     bool StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f);

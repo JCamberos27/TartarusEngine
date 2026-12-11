@@ -20,14 +20,14 @@ struct PlayFrameInputs;
 //
 //   1. Begin          the frame clock, the profiler's frame, the per-frame resets               FrameLoop::Begin
 //   2. Input          window events and Input; the host's keys, cursor and UI state             (host)
-//   3. Simulate       the game step (interaction, physics, the player and its weapon, their
-//                     animation), the HUD it shows, the light flickers; then audio               Simulate, UpdateAudio
+//   3. Simulate       the game step's systems (interaction, physics, the light flickers, the
+//                     player, its weapon and their animation), the HUD it shows; then audio      Simulate, UpdateAudio
 //   4. PostSimulate   the background loads' GPU uploads, the terrain, the world-transform cache  PostSimulate
 //   5. PrepareRender  the flashlight; the lights and shadow slots, LOD, the sky, the probes      PrepareRender
 //   6. Render, UI     the views, the HUD, the editor                                            (host)
 //   7. Present        the swap, frames-ahead pacing, the upload rings, the log, the frame cap    Present
 //
-// Phase 3's scheduler splits 3-5 into systems over the job system; these functions are where it plugs in.
+// The game step's systems run on Scene/SystemScheduler (PlayFrame::BuildSystems declares them).
 namespace FrameLoop {
 
 struct Clock {

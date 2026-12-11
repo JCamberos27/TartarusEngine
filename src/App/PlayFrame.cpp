@@ -30,6 +30,7 @@
 #include "Player.h"
 #include "PlayerBody.h"
 #include "Profiler.h"
+#include "SystemScheduler.h"
 #include "World.h"
 
 namespace {
@@ -43,21 +44,57 @@ CameraEffectPose ScaledEffect(const CameraEffectPose& e, float share) {
 }
 } // namespace
 
+namespace {
+// Shared state the gameplay systems declare that isn't a component (Scene/SystemScheduler).
+struct PhysicsScene {};  // PhysX's scene, its actors and the character capsule
+struct EffectSprites {}; // FxSpriteRenderer's frame of sprites
+} // namespace
+
+// The step's systems, in the order the step ran them as one function (a writer of anything another reads or writes runs
+// in this order; the rest share a wave). The player's step (its move, its guns, its body, their effects and sounds)
+// and the interaction spawn and remove entities: Exclusive. The light flickers touch only the lamps: beside the physics
+// step, on a worker.
+void PlayFrame::BuildSystems() {
+    m_Systems.Add("Spectate Restore", [](void* f) { static_cast<PlayFrame*>(f)->SpectateRestore(); }, this)
+        .WritesState<Player>();
+    m_Systems.Add("Interact", [](void* f) { static_cast<PlayFrame*>(f)->Interact(); }, this).Exclusive();
+    m_Systems.Add("Physics", [](void* f) { static_cast<PlayFrame*>(f)->Physics(); }, this)
+        .ReadsState<Player>()
+        .WritesState<PhysicsScene>()
+        .Writes<TransformComponent>() // the dynamic bodies' poses
+        .Reads<HierarchyComponent, ColliderComponent, RigidbodyComponent, LayerComponent, RenderableComponent,
+               OrderComponent, NameComponent, InactiveTag>();
+    // (Ran after the player's step, as Advance; it touches nothing the player's step does, so before it is the same.)
+    m_Systems.Add("Light Flickers", [](void* f) { static_cast<PlayFrame*>(f)->LightFlickers(); }, this)
+        .Reads<InactiveTag>()
+        .Writes<LightFlickerComponent, LightComponent>()
+        .AnyThread();
+    m_Systems.Add("Effects Begin", [](void*) { FxSpriteRenderer::Get().BeginFrame(); }, nullptr).WritesState<EffectSprites>();
+    m_Systems.Add("Player", [](void* f) { static_cast<PlayFrame*>(f)->PlayerStep(); }, this).Exclusive();
+    m_Systems.Add("Spectate", [](void* f) { static_cast<PlayFrame*>(f)->Spectate(); }, this).WritesState<Player>();
+    m_Systems.Build();
+}
+
 void PlayFrame::Simulate(const PlayFrameInputs& in) {
-    // main's names for what the step reads, so the step reads as it did there.
-    World& world = *in.world;
-    Player& player = *in.player;
-    Flashlight& flashlight = *in.flashlight;
-    const float gameDt = in.gameDt;
-    const bool gameHasInput = in.gameHasInput;
-    PlayState& play = *in.play;
-    const bool playUsesPlayer = play.UsesPlayer;
-    const entt::entity playControllerEntity = play.ControllerEntity;
+    m_In = &in;
+    m_Systems.Run(in.world->Registry);
+    m_In = nullptr;
+}
+
+void PlayFrame::SpectateRestore() {
+    Player& player = *m_In->player;
     if (player.SpectateSwapped) { // a test filmed the last frame from outside: the look's own camera back
         player.Cam = player.SpectateSaved;
         player.SpectateSwapped = false;
     }
+}
 
+void PlayFrame::Interact() {
+    World& world = *m_In->world;
+    Player& player = *m_In->player;
+    const float gameDt = m_In->gameDt;
+    const bool gameHasInput = m_In->gameHasInput;
+    const bool playUsesPlayer = m_In->play->UsesPlayer;
     // Doors, drawers and lids (Openable) and light switches / lamps (LightSwitch): Interact works whichever of them is
     // nearest under the crosshair; the openables all move.
     {
@@ -117,8 +154,16 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         if (!caliber.empty())
             for (FirstPersonWeapon& w : m_Weapons) w.FillFromBox(caliber);
     }
+}
+
+void PlayFrame::Physics() {
+    World& world = *m_In->world;
+    Player& player = *m_In->player;
+    const float gameDt = m_In->gameDt;
+    const bool gameHasInput = m_In->gameHasInput;
+    const bool playUsesPlayer = m_In->play->UsesPlayer;
     // G = explosion shockwave at the player. A physics debug/test tool, behind Gizmos > Physics debug input.
-    if (gameHasInput && playUsesPlayer && in.physicsDebugInput) {
+    if (gameHasInput && playUsesPlayer && m_In->physicsDebugInput) {
         if (Input::IsKeyPressed(GLFW_KEY_G)) {
             const float c[3] = {player.Feet.x, player.Feet.y, player.Feet.z};
             PhysicsWorld::AddExplosionForce(c, 7.0f, 22.0f, 0.4f);
@@ -132,7 +177,22 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
     PROFILE_SCOPE("Physics Step");
     PhysicsWorld::Step(gameDt, world);
     }
-    FxSpriteRenderer::Get().BeginFrame(); // this frame's effect sprites (queued below)
+}
+
+void PlayFrame::LightFlickers() {
+    // Forest's flickering lamps: only while the game advances (Play, not paused). On a worker: the scheduler times it.
+    UpdateLightFlickers(*m_In->world, m_In->gameDt);
+}
+
+void PlayFrame::PlayerStep() {
+    const PlayFrameInputs& in = *m_In;
+    World& world = *m_In->world;
+    Player& player = *m_In->player;
+    const float gameDt = m_In->gameDt;
+    const bool gameHasInput = m_In->gameHasInput;
+    const bool playUsesPlayer = m_In->play->UsesPlayer;
+    Flashlight& flashlight = *in.flashlight;
+    const entt::entity playControllerEntity = in.play->ControllerEntity;
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
         // Last frame's shake and view motion (taken off as they went on, last first): the view is the player's own again.
@@ -304,6 +364,10 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             for (FirstPersonWeapon& w : m_Weapons) w.ShowShotLines = w.ShowBlockedCue = show;
         }
     }
+}
+
+void PlayFrame::Spectate() {
+    Player& player = *m_In->player;
     if (player.Spectate) {
         const float yaw = glm::radians(player.FacingYaw);
         const glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw)), up(0.0f, 1.0f, 0.0f);
@@ -531,14 +595,6 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     gun.Step(*in.world, f);
     player.ViewKick += gun.TakeViewKick(); // the recoil's climb, on the view at the next update
     return gun.Spawned();
-}
-
-void PlayFrame::Advance(const PlayFrameInputs& in) {
-    // Forest's flickering lamps: only while the game advances (Play, not paused).
-    if (in.simThisFrame) {
-        PROFILE_SCOPE("Light Flickers");
-        UpdateLightFlickers(*in.world, in.gameDt);
-    }
 }
 
 void AimFlashlight(const Player& player, Flashlight& flashlight, float gameDt) {
