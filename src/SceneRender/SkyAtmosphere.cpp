@@ -1,4 +1,5 @@
 #include "SkyAtmosphere.h"
+#include "TextureUnits.h"
 #include "GLStateScope.h"
 #include "TimeOfDay.h"
 #include "Shader.h"
@@ -8,6 +9,9 @@
 #include "Core/Profiler.h"
 #include "Core/Env.h"
 #include "gl.h"
+
+static_assert(SkyAtmosphere::kAerialUnit == TextureUnits::Aerial && SkyAtmosphere::kCloudShadowUnit == TextureUnits::CloudShadow,
+              "TextureUnits.h is out of step with SkyAtmosphere.h");
 
 #include <cstring>
 #include <algorithm>

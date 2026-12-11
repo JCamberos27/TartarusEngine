@@ -9,8 +9,8 @@
 #include "gl.h"
 #include "Log.h"
 #include "Core/Paths.h"
-#include "../Game/World.h"
-#include "../Game/Components.h"
+#include "World.h"
+#include "Components.h"
 #include "../Game/LightSwitch.h"
 
 #include <algorithm>

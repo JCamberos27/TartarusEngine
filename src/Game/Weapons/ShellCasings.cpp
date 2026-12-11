@@ -1,6 +1,6 @@
 #include "ShellCasings.h"
 
-#include "Assets/AssetLibrary.h"
+#include "Renderer/Resources/AssetLibrary.h"
 #include "Camera.h"
 #include "Components.h"
 #include "Core/Paths.h"

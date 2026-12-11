@@ -354,7 +354,10 @@ bool DecalSystem::DrawOrderLess(std::uint64_t ak, std::uint32_t as, std::uint32_
     return aq < bq;
 }
 
-DecalSystem::DecalSystem() : m_Textures(std::make_unique<DecalTextureArrays>()) { s_Active = this; }
+DecalSystem::DecalSystem() : m_Textures(std::make_unique<DecalTextureArrays>()) {
+    s_Active = this;
+    SubstrateResolver::Set(&DecalSystem::MaterialSubstrate);
+}
 
 DecalSystem* DecalSystem::Current() { return s_Active; }
 

@@ -245,7 +245,11 @@ target_include_directories(TartarusEngine PRIVATE
   ${CMAKE_BINARY_DIR}/generated   # TartarusVersion.h
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/src/Core
+  ${CMAKE_SOURCE_DIR}/src/Core/Math
   ${CMAKE_SOURCE_DIR}/src/Renderer
+  ${CMAKE_SOURCE_DIR}/src/Renderer/Resources
+  ${CMAKE_SOURCE_DIR}/src/Scene
+  ${CMAKE_SOURCE_DIR}/src/SceneRender
   ${CMAKE_SOURCE_DIR}/src/Game
   ${CMAKE_SOURCE_DIR}/src/Physics
   ${CMAKE_SOURCE_DIR}/src/Audio
@@ -336,8 +340,7 @@ if(TARTARUS_CORE_DLL)
   get_target_property(_exe_sources TartarusEngine SOURCES)
   set(_core_sources "")
   foreach(_s IN LISTS _exe_sources)
-    if(_s MATCHES "/src/(Core|Renderer|Physics|Audio|Assets)/"
-       OR _s MATCHES "/src/Game/(World|WorldLod|SkySettings|TimeOfDay|PostProcessVolume|TerrainSystem)[.]cpp$"
+    if(_s MATCHES "/src/(Core|Assets|Renderer|Scene|SceneRender|Physics|Audio)/"
        OR _s MATCHES "/extern/glloader/"
        OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
        OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$" # the GL reads of the patched ImGui backend
@@ -347,7 +350,7 @@ if(TARTARUS_CORE_DLL)
   endforeach()
   # Renderer files that call into the editor/gameplay layer (outline/hover filters, the GI light
   # switches). Nothing in the core calls them, so they stay in the exe.
-  list(FILTER _core_sources EXCLUDE REGEX "/src/Renderer/(ViewPipeline|GIBaker)[.]cpp$")
+  list(FILTER _core_sources EXCLUDE REGEX "/src/SceneRender/ViewPipeline[.]cpp$")
   list(APPEND _core_sources ${IMGUI_SOURCES} ${MESHOPT_SOURCES})
   list(REMOVE_ITEM _exe_sources ${_core_sources} "$<TARGET_OBJECTS:tartarus_imgui_core>")
   set_property(TARGET TartarusEngine PROPERTY SOURCES ${_exe_sources})

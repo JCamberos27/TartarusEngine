@@ -2,7 +2,7 @@
 
 #include "Animation/AnimPose.h"
 #include "Animation/LibraryClips.h"
-#include "Assets/AssetLibrary.h"
+#include "Renderer/Resources/AssetLibrary.h"
 #include "Components.h"
 #include "Core/Paths.h"
 #include "Log.h"

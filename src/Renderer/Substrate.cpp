@@ -52,3 +52,11 @@ void ClearCache() {
 }
 
 } // namespace SubstratePresets
+
+namespace SubstrateResolver {
+namespace {
+Fn s_Fn = nullptr;
+}
+void Set(Fn fn) { s_Fn = fn; }
+int MaterialSubstrate(const SubstrateDesc& desc) { return s_Fn && desc.Enabled() ? s_Fn(desc) : 0; }
+} // namespace SubstrateResolver

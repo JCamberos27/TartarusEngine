@@ -5,7 +5,7 @@
 #include "Tests/MachineLoad.h"
 #include "Tests/PerfG0.h"
 #include "Renderer/CascadedShadowMap.h"
-#include "Renderer/InstanceBatch.h"
+#include "InstanceBatch.h"
 
 #include <chrono>
 #include <cstdint>

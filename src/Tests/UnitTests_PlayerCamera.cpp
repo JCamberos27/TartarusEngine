@@ -2,11 +2,11 @@
 // person dolly's timing and path, the crossover rule, and the boom's collision (against a fake world, and once against
 // a real PhysX wall), plus the animation parameters Player::Update hands out.
 #include "UnitTestSupport.h"
-#include "../Game/Components.h"
+#include "Components.h"
 #include "../Game/Player.h"
 #include "../Game/PlayerAnimParams.h"
-#include "../Game/PlayerCamera.h"
-#include "../Game/World.h"
+#include "PlayerCamera.h"
+#include "World.h"
 #include "../Physics/PhysicsTypes.h"
 #include "../Physics/PhysicsWorld.h"
 #include <algorithm>

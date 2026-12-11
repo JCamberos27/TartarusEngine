@@ -11,12 +11,12 @@
 #include "Core/Env.h"
 #include "Core/Profiler.h"
 #include "Core/TimeService.h"
-#include "Game/Components.h"
-#include "Game/World.h"
-#include "Game/TerrainSystem.h"
+#include "Components.h"
+#include "World.h"
+#include "TerrainSystem.h"
 #include "TerrainGrid.h"
 #include "GrassDensityMap.h"
-#include "Physics/Frustum.h"
+#include "Core/Math/Frustum.h"
 
 #include <algorithm>
 #include <cmath>

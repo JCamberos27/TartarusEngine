@@ -1,7 +1,5 @@
 #include "AnimParams.h"
 
-#include "PlayerAnimParams.h"
-
 namespace Anim {
 
 namespace {
@@ -17,22 +15,6 @@ AnimAction AnimActionForWeaponAction(const std::string& id) {
     for (int i = 2; i < kActionCount; ++i)
         if (id == kActions[i]) return (AnimAction)i;
     return AnimAction::Reload;
-}
-
-AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponClass) {
-    AnimParams a;
-    a.Speed = p.Speed;
-    a.Direction = p.MoveDirection;
-    a.Stance = p.Stance == PlayerStance::Aim ? AnimStance::Aim : AnimStance::Relaxed;
-    a.Posture = p.Posture == PlayerPosture::Crouch ? AnimPosture::Crouch : AnimPosture::Stand;
-    a.AimYaw = p.AimYaw;
-    a.AimPitch = p.AimPitch;
-    a.FacingYaw = p.FacingYaw;
-    a.Grounded = p.Grounded;
-    a.WeaponClass = weaponClass;
-    if (p.Jumped) a.Raise(AnimEvent_Jump);
-    if (p.Landed) a.Raise(AnimEvent_Land);
-    return a;
 }
 
 bool ParseAnimParam(const std::string& name, AnimParamId& out) {

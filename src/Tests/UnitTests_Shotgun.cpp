@@ -15,7 +15,7 @@
 #include "../Game/Weapons/WeaponClip.h"
 #include "../Game/Weapons/WeaponDefinition.h"
 #include "../Game/Weapons/WeaponTimeWarp.h"
-#include "../Game/RotationMath.h"
+#include "RotationMath.h"
 
 #include <glm/gtc/quaternion.hpp>
 
