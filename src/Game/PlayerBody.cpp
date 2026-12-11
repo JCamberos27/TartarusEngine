@@ -869,15 +869,16 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         }
     }
 
-    // An authored clip with root motion moves the capsule next frame: a transition clip's curve, or a turning loop's
-    // even turn (turn in place: a loop that turns without going anywhere; the Rifle pack's walk and jog loops drift a
-    // few degrees a cycle and are not turns).
+    // A turning loop's even turn moves the facing next frame (turn in place: a loop that turns without going anywhere;
+    // the Rifle pack's walk and jog loops drift a few degrees a cycle and are not turns). Nothing else does: the input
+    // alone moves the body and steers it, as it stops it. A start or a turn clip that carried the capsule along its
+    // authored curve kept the keys waiting a second or more (a sideways walk start 2.3 s, a reversal its whole 180),
+    // so they play on the spot and the input takes the body where it asks at once.
     m_RootMotion = false;
     if (const Anim::ClipSource* lead = ch.Graph.LeadClip(0)) {
         const Anim::ClipMeta& m = lead->Meta();
         const bool transition = ch.Graph.PlayingTransitionClip(0);
-        // A stop fitted to the brake (matchDistance) never moves the body: the input does.
-        const bool use = transition ? !m.RootMotion.empty() && !ch.Graph.TransitionClipMatchesDistance(0) : (m.Loop && m.RootMotion.empty() && std::fabs(m.TurnDeg) > 1.0f && m.Speed < 0.5f);
+        const bool use = !transition && m.Loop && m.RootMotion.empty() && std::fabs(m.TurnDeg) > 1.0f && m.Speed < 0.5f;
         if (use && player.Grounded) {
             const float rate = transition ? 1.0f : ch.Graph.PlayRate(0);
             const Anim::RootMotionKey k = m.RootMotionAt(ch.Graph.LeadClipTime(0));

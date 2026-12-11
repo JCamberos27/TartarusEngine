@@ -38,7 +38,7 @@ void Player::Update(float dt, bool readInput) {
     const bool aimKey = ScriptedMove ? ScriptAim : (readInput && InputMap::GetButton("Aim"));
     const bool walkKey = ScriptedMove ? ScriptWalk : WalkByDefault ? !shiftKey : (readInput && InputMap::GetButton("Walk"));
     if (View.Config.ThirdPersonAllowed && (ScriptedMove ? ScriptToggleView : (readInput && InputMap::GetButtonDown("Toggle View"))))
-        View.ToggleView();
+        View.Config.BlinkSwitch ? View.BlinkToggle() : View.ToggleView();
     else if (!View.Config.ThirdPersonAllowed)
         View.SetThirdPerson(false);
     if (ScriptedMove ? ScriptSwapShoulder : (readInput && InputMap::GetButtonDown("Swap Shoulder"))) View.SwapShoulder();

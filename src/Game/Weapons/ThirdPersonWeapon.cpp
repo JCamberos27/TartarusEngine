@@ -38,6 +38,9 @@ glm::mat4 BlendRigid(const glm::mat4& a, const glm::mat4& b, float s) {
     return Rigid(glm::mix(glm::vec3(a[3]), glm::vec3(b[3]), s), glm::slerp(RotationOf(a), RotationOf(b), s));
 }
 
+// The action the body leaves out: shown by the first-person rig only.
+constexpr const char* kFirstPersonOnly = "regrip";
+
 bool FileOnDisk(const std::string& rel) {
     std::error_code ec;
     return std::filesystem::is_regular_file(ProjectPaths::Resolve(rel), ec);
@@ -258,6 +261,8 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     for (const WeaponAction& a : def.Actions) {
         const WeaponThirdPersonClips& tp = a.ThirdPerson;
         if (tp.Body.empty() || a.Id == "fire") continue; // fire is the recoil layer, at the round's cadence
+        // The regrip is first person only: the body's clip twitched the whole upper body for a hand's shift on the grip.
+        if (a.Id == kFirstPersonOnly) continue;
         if (tp.OnHand && m_ActionBone < 0) return fail("actions." + a.Id + ".thirdPerson.onHand: no thirdPerson.actionAttach");
         TpAction& t = m_Tp[a.Id];
         t.Kind = Anim::AnimActionForWeaponAction(a.Id);
@@ -290,7 +295,7 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     // The weapon rig's own clips (the bolt, the magazine), on the first-person timing.
     m_Rig.clear();
     for (const WeaponAction& a : def.Actions) {
-        if (a.FirstPerson.Weapon.empty() || !FileOnDisk(a.FirstPerson.Weapon)) continue;
+        if (a.FirstPerson.Weapon.empty() || !FileOnDisk(a.FirstPerson.Weapon) || a.Id == kFirstPersonOnly) continue;
         std::string err;
         auto clip = WeaponClip::Load(ProjectPaths::Resolve(a.FirstPerson.Weapon), err);
         if (!clip) return fail(a.FirstPerson.Weapon + ": " + err);

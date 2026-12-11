@@ -1,6 +1,7 @@
 #pragma once
 #include "../Renderer/Framebuffer.h"
 #include <imgui.h>
+#include <string>
 #include <vector>
 
 // What the stats overlay shows — filled in by whoever actually rendered the frame (main.cpp),
@@ -17,6 +18,15 @@ struct GameViewStats {
     float CamPos[3] = {0.0f, 0.0f, 0.0f};
     float CamYaw = 0.0f;
     float CamPitch = 0.0f;
+};
+
+// The player's crosshair over the running game (Play, the player's own view): a small dot; when it is on something
+// Interact works on, ringed, with the key and what it does under it ("E  Pick up Volkov-74U").
+struct GameHud {
+    bool Crosshair = false;
+    bool OnSomething = false;
+    std::string Prompt;
+    float Blink = 0.0f; // the view switch's blink: 0 the eyes open .. 1 shut (PlayerCameraRig::Blink)
 };
 
 // Unity-style Game View: a dockable panel showing the scene rendered to fill the panel, with a
@@ -49,6 +59,10 @@ public:
     void SetFrameState(const GameViewStats& stats, bool playing, bool inputEngaged, bool noSceneCamera) {
         m_FrameStats = stats; m_FramePlaying = playing; m_FrameInputEngaged = inputEngaged; m_FrameNoSceneCamera = noSceneCamera;
     }
+    // main.cpp, each frame: the crosshair the view draws over the running game (RenderUI and RenderEmbedded).
+    void SetHud(const GameHud& hud) { m_Hud = hud; }
+    // The crosshair and prompt centred on [pos, pos + size] (the game's image; the whole window in maximized play).
+    static void DrawHud(ImDrawList* dl, ImVec2 pos, ImVec2 size, const GameHud& hud);
     // The Game view's controls (the Game panel's toolbar; the viewport header in Game mode): the stats toggle.
     void DrawAspectControl();
 
@@ -111,6 +125,7 @@ private:
     // The play state RenderEmbedded draws with (SetFrameState).
     GameViewStats m_FrameStats{};
     bool m_FramePlaying = false, m_FrameInputEngaged = false, m_FrameNoSceneCamera = false;
+    GameHud m_Hud;
     // The image, letterbox, engage click and stats overlay, laid out in
     // [containerStart, containerStart + avail] of the current window (RenderUI and RenderEmbedded).
     void DrawView(ImVec2 containerStart, ImVec2 avail, float alpha, const GameViewStats* stats, bool playing,

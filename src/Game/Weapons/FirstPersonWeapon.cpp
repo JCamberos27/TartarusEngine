@@ -194,6 +194,24 @@ bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) 
     return true;
 }
 
+std::vector<std::string> FirstPersonWeapon::ClipFiles() const {
+    std::vector<std::string> out;
+    if (!m_DefLoaded) return out;
+    const WeaponFirstPersonView& v = m_Def.FirstPerson;
+    auto add = [&](const std::string& rel) {
+        if (!rel.empty() && FileOnDisk(rel)) out.push_back(ProjectPaths::Resolve(rel));
+    };
+    for (const std::string* rel : {&v.IdleClip, &v.AimClip, &v.Move.WalkClip, &v.Move.SprintInClip, &v.Move.SprintClip,
+                                   &v.Move.SprintOutClip})
+        add(*rel);
+    for (const WeaponAction& a : m_Def.Actions) {
+        add(a.FirstPerson.Arms);
+        add(a.FirstPerson.Weapon);
+        add(a.FirstPerson.LastShotWeapon);
+    }
+    return out;
+}
+
 bool FirstPersonWeapon::BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out,
                                  std::string& error) const {
     if (rel.empty()) return true;
@@ -1610,6 +1628,10 @@ void FirstPersonWeapon::PresentPose(World& world, const Frame& f) {
     if (!m_HaveHandover) {
         if (action != "draw") m_Handover = inHands ? 1.0f : 0.0f;
         m_HaveHandover = true;
+    } else if (f.ViewCut && action != "draw") {
+        // A cut (the blink): the gun lands where this view has it while the eyes are shut, not flown there from the body's
+        // hands after they open (the hand-over eases a dolly through the head).
+        m_Handover = inHands ? 1.0f : 0.0f;
     } else if (dt > 0.0f) {
         m_Handover = inHands ? std::min(1.0f, m_Handover + dt / HandoverInSeconds()) : std::max(0.0f, m_Handover - dt / kHandoverOutSeconds);
     }

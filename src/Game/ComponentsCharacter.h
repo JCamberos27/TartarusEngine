@@ -19,7 +19,7 @@ struct FirstPersonControllerComponent {
     float CoyoteTime = 0.10f;     // a jump pressed this long after stepping off an edge still counts
     // Seconds (time constants) the move takes to reach the input's speed on the ground, to slow down,
     // and to steer in the air. 0 = instant.
-    float GroundAccelTime = 0.15f;
+    float GroundAccelTime = 0.08f; // 90% of the asked speed in ~0.18 s (0.15: 0.35 s, the keys felt late)
     float GroundDecelTime = 0.06f;
     float AirAccelTime = 0.0f;
     // Clipping a doorway's jamb while walking mostly into it eases the capsule sideways past it (0..1 of its radius;
@@ -46,8 +46,8 @@ struct FirstPersonControllerComponent {
     float CrouchSpeed = 0.45f;
     // The body's facing (Player.h): relaxed, its time constant (s) toward the way the player walks and its fastest turn
     // (degrees a second).
-    float FacingTurnTime = 0.12f;
-    float FacingTurnRate = 540.0f;
+    float FacingTurnTime = 0.08f;
+    float FacingTurnRate = 800.0f;
     // The camera rig: first / third person, the shoulder boom, its collision and the crossover (PlayerCamera.h).
     PlayerCameraSettings Camera;
 };

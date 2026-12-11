@@ -1,6 +1,7 @@
 #include "Tests/LocomotionShots.h"
 
 #include "Env.h"
+#include "Game/Weapons/FirstPersonWeapon.h"
 #include "Game/Weapons/ThirdPersonWeapon.h"
 
 #include "ComponentsRender.h"
@@ -171,6 +172,74 @@ void LocomotionShots::Build() {
         if (f == 149) ShortGrass(false);
         Input(p, f < 70 ? none : glm::vec2(0.0f, 1.0f), true);
     }, {{60, "fp_legs"}, {130, "fp_legs_walk"}});
+    // Responsiveness: from each change of the keys, how long until the player actually goes that way (90% of the
+    // asked speed along it) and, third person relaxed, until the body faces it (within 20 degrees). Logged as
+    // "[LocoShots] response ..." lines; no stills. Holstered (the unarmed set), the gun drawn (relaxed), first person.
+    auto response = [this, &seg](const char* name, int mode) { // 0 holstered, 1 drawn, 2 first person (drawn)
+        struct Step { int At; glm::vec2 Dir; bool Walk, Sprint; const char* What; };
+        static const Step kSteps[] = {
+            {40, {1.0f, 0.0f}, true, false, "walk: start to the side"},
+            {130, {-1.0f, 0.0f}, true, false, "walk: reverse (D -> A)"},
+            {220, {0.0f, 0.0f}, true, false, nullptr},
+            {270, {1.0f, 0.0f}, false, true, "sprint: start to the side"},
+            {360, {-1.0f, 0.0f}, false, true, "sprint: reverse (D -> A)"},
+            {450, {0.0f, 0.0f}, false, false, nullptr},
+            {500, {0.0f, 1.0f}, true, false, "walk: start forward"},
+            {580, {1.0f, 0.0f}, true, false, "walk: forward -> right"},
+            {660, {0.0f, 1.0f}, false, true, "sprint: right -> forward"},
+            {740, {1.0f, 0.0f}, false, true, "sprint: forward -> right"},
+            {820, {0.0f, 0.0f}, false, false, nullptr},
+        };
+        seg(name, 870, false, [this, name, mode](Player& p, PlayerBody* b, int f) {
+            static int step = -1, since = 0, moved = -1, faced = -1;
+            if (f == 0) {
+                GoHome(p);
+                p.View.SetThirdPerson(mode != 2);
+                p.Cam.Pitch = mode == 2 ? -10.0f : p.Cam.Pitch;
+                p.View.Snap();
+                step = -1;
+                if (m_Weapon) {
+                    WeaponController& c = m_Weapon->Controller();
+                    if (mode == 0 && !c.Holstered()) c.SetHolstered();
+                    if (mode != 0 && c.Holstered()) c.TryStart("draw");
+                }
+            }
+            const auto report = [&] {
+                if (step < 0 || !kSteps[step].What) return;
+                std::printf("[LocoShots] response %s, %s: moving %s, facing %s\n", name, kSteps[step].What,
+                            moved >= 0 ? (std::to_string(moved * 1000 / 60) + " ms").c_str() : "NOT in time",
+                            mode == 2 ? "-" : faced >= 0 ? (std::to_string(faced * 1000 / 60) + " ms").c_str() : "NOT in time");
+            };
+            for (int k = 0; k < (int)(sizeof(kSteps) / sizeof(kSteps[0])); ++k)
+                if (kSteps[k].At == f) {
+                    report();
+                    step = k;
+                    since = 0;
+                    moved = faced = -1;
+                }
+            if (f == 869) report();
+            const Step* cur = step >= 0 ? &kSteps[step] : nullptr;
+            Input(p, cur ? cur->Dir : glm::vec2(0.0f), cur && cur->Walk, cur && cur->Sprint);
+            if (cur && cur->What) {
+                const float yaw = glm::radians(p.Cam.Yaw);
+                const glm::vec3 fwd(std::cos(yaw), 0.0f, std::sin(yaw)), right(-std::sin(yaw), 0.0f, std::cos(yaw));
+                const glm::vec3 want = glm::normalize(right * cur->Dir.x + fwd * cur->Dir.y);
+                const float along = glm::dot(glm::vec3(p.Velocity.x, 0.0f, p.Velocity.z), want);
+                if (moved < 0 && since > 0 && p.WishSpeed > 0.1f && along >= 0.9f * p.WishSpeed) moved = since;
+                const float face = glm::degrees(std::atan2(want.z, want.x));
+                float err = face - p.FacingYaw;
+                err -= 360.0f * std::floor((err + 180.0f) / 360.0f);
+                if (faced < 0 && since > 0 && std::fabs(err) < 20.0f) faced = since;
+                (void)b;
+            }
+            ++since;
+        }, mode == 0 ? std::vector<Shot>{{46, "resp_start_a"}, {52, "resp_start_b"}, {58, "resp_start_c"}, {64, "resp_start_d"},
+                                        {136, "resp_rev_a"}, {142, "resp_rev_b"}, {148, "resp_rev_c"}, {154, "resp_rev_d"}}
+                     : std::vector<Shot>{});
+    };
+    response("response holstered", 0);
+    response("response drawn", 1);
+    response("response first person", 2);
 }
 
 namespace {

@@ -66,6 +66,7 @@ void WeaponAttachmentRig::Spawn(World& world, AssetLibrary& assets, const Weapon
                 if (viewModelDepth > 0.0f) rc.CastShadows = RenderableComponent::ShadowCasting::Off; // as the rig's gun
                 world.Registry.emplace<HiddenInSceneTag>(e);
                 world.Registry.emplace<SceneLockedTag>(e);
+                world.Registry.emplace<PlayerBodyTag>(e); // the player's own: no shadow in their flashlight, as the gun
                 world.Registry.emplace<DeactivatedTag>(e);
                 p.Entities.push_back(e);
                 p.Models.push_back(std::move(m));

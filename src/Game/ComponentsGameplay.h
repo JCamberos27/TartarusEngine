@@ -54,6 +54,9 @@ struct OpenableComponent {
 struct WeaponPickupComponent {
     std::string Weapon;     // the weapon file, project-relative ("weapons/aks74u.weapon.json")
     std::string Attachment; // set: not the gun but this attachment of it (its id: "pbs4"), which J then puts on and off
+
+    // Runtime, never serialized: the model instance whose spare magazine is hidden (WeaponPickup::HideSpares).
+    const void* SparesHiddenOn = nullptr;
 };
 
 // An ammo box the player opens and takes with Interact (E) while playing (Game/AmmoBox.h). Its model carries the

@@ -140,6 +140,7 @@ public:
         // with it instead of dropping at the crossover.
         float FirstPersonWeight = 1.0f;
         bool LeavingFirstPerson = false;   // the view is on its way out to third person: the sights come down now
+        bool ViewCut = false;              // the view cut to the other this frame (the blink, the eyes shut): no hand-over
         // The third-person gun in the body's hands as the body last held it (world, this frame): a gun coming into view
         // from third person starts there and moves to the rig's hold over the hand-over. Null when it isn't in hand.
         const glm::mat4* BodyGunWorld = nullptr;
@@ -149,6 +150,8 @@ public:
     bool Load(const std::string& weaponFile, std::string& error);
     bool Loaded() const { return m_DefLoaded; }
     const WeaponDefinition& Definition() const { return m_Def; }
+    // Every animation file Spawn reads (absolute paths, those on disk): read ahead on a thread, Spawn finds them cached.
+    std::vector<std::string> ClipFiles() const;
 
     // Play started: makes the rig entities and binds the clips. False (logged once) when the models or clips are not
     // on disk (they are not in git): the weapon stays off, everything else plays on.

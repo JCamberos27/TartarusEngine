@@ -1,6 +1,7 @@
 #include "PlayFrame.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include <GLFW/glfw3.h>
@@ -16,11 +17,13 @@
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
 #include "Game/Audio/GameAudio.h"
+#include "Game/Weapons/WeaponClip.h"
 #include "Input.h"
 #include "InputMap.h"
 #include "Log.h"
 #include "LightFlickerSystem.h"
 #include "LightSwitch.h"
+#include "Model.h"
 #include "Openable.h"
 #include "PhysicsWorld.h"
 #include "PlaySession.h"
@@ -61,23 +64,52 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         const bool interact = playUsesPlayer && ((gameHasInput && InputMap::GetButtonDown("Interact")) || player.ScriptInteract);
         player.ScriptInteract = false;
         float doorAt = 1e30f, switchAt = 1e30f, boxAt = 1e30f, gunAt = 1e30f;
-        entt::entity gunHit = entt::null;
-        // From the eye (the rig's pivot), along the view: the same reach in first and third person.
-        const glm::vec3 eye = player.Pivot, look = player.Cam.Front();
-        if (interact) {
-            if (Openable::Pick(world, eye, look, &doorAt) == entt::null) doorAt = 1e30f;
+        entt::entity doorHit = entt::null, boxHit = entt::null, gunHit = entt::null;
+        // Along the crosshair's own ray (the camera's), from level with the eye, as the gun aims: in third person the
+        // camera is over the shoulder, and a ray from the head along the view passed a shoulder's width beside what the
+        // crosshair was on. The reach counts from there in both views.
+        const glm::vec3 look = player.Cam.Front();
+        const glm::vec3 eye = player.Cam.Position + look * std::max(0.0f, glm::dot(player.Pivot - player.Cam.Position, look));
+        // Every frame, not only on Interact: the crosshair shows what Interact would do.
+        if (playUsesPlayer) {
+            PROFILE_SCOPE("Interact Pick");
+            if ((doorHit = Openable::Pick(world, eye, look, &doorAt)) == entt::null) doorAt = 1e30f;
             if (LightSwitch::Pick(world, eye, look, &switchAt) == entt::null) switchAt = 1e30f;
-            if (AmmoBox::Pick(world, eye, look, &boxAt) == entt::null) boxAt = 1e30f;
+            if ((boxHit = AmmoBox::Pick(world, eye, look, &boxAt)) == entt::null) boxAt = 1e30f;
             if ((gunHit = WeaponPickup::Pick(world, eye, look, &gunAt)) == entt::null) gunAt = 1e30f;
         }
+        const bool gunFirst = gunAt < doorAt && gunAt < switchAt && gunAt < boxAt;
+        const bool boxFirst = !gunFirst && boxAt < doorAt && boxAt < switchAt;
+        const bool doorFirst = !gunFirst && !boxFirst && doorAt < 1e30f && doorAt <= switchAt;
+        const bool switchFirst = !gunFirst && !boxFirst && switchAt < doorAt;
+        m_Hud = InteractHud{};
+        if (gunFirst || boxFirst || doorFirst || switchFirst) {
+            std::string what;
+            if (gunFirst) {
+                what = "Pick up " + PickupName(world.Registry.get<WeaponPickupComponent>(gunHit));
+            } else if (boxFirst) {
+                const auto& b = world.Registry.get<AmmoBoxComponent>(boxHit);
+                const auto* r = world.Registry.try_get<RenderableComponent>(boxHit);
+                const bool opens = r && r->ModelRef && r->ModelRef->AnimationCount() > 0 && b.Progress <= 0.0f && !b.Opening;
+                what = opens ? "Open" : "Take " + b.Caliber + " ammo";
+            } else if (doorFirst) {
+                what = world.Registry.get<OpenableComponent>(doorHit).Target > 0.5f ? "Close" : "Open";
+            } else {
+                what = "Light switch";
+            }
+            const InputMap::Action* a = InputMap::Find("Interact");
+            const std::string key = a && a->Positive != InputMap::kNone ? InputMap::BindingName(a->Positive) : std::string("E");
+            m_Hud.OnSomething = true;
+            m_Hud.Prompt = key + "  " + what;
+        }
         // A gun lying there: picked up (its slot, drawn) when it is the nearest thing under the crosshair.
-        const bool toGun = interact && gunAt < doorAt && gunAt < switchAt && gunAt < boxAt;
+        const bool toGun = interact && gunFirst;
         if (toGun) {
             const WeaponPickupComponent got = WeaponPickup::Take(world, gunHit);
             const bool ok = got.Attachment.empty() ? Give(got.Weapon) : GiveAttachment(got.Weapon, got.Attachment);
             if (!ok) Log::Warn("[WeaponPickup] nothing takes " + got.Weapon + (got.Attachment.empty() ? "" : " " + got.Attachment));
         }
-        const bool toBox = interact && !toGun && boxAt < doorAt && boxAt < switchAt;
+        const bool toBox = interact && boxFirst;
         Openable::Update(world, eye, look, interact && !toBox && !toGun && doorAt <= switchAt, gameDt);
         LightSwitch::Update(world, eye, look, interact && !toBox && !toGun && switchAt < doorAt);
         // An ammo box taken fills every gun of its caliber.
@@ -185,6 +217,15 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             const bool loco = m_LocoView.On;
             m_LocoView.Remove(player.Cam);
             // Its footsteps (the graph's foot plants, during its update): the player's sound of them.
+            // The blink's cut (the eyes shut): the body run on half a second, silently, so its blends between the views' poses
+            // (the aimed stance first person keeps, the relaxed one over the shoulder; the cheek weld, the arms) are over
+            // before the eyes open on it. Each view keeps its own pose; nothing is seen changing.
+            if (player.View.BlinkCut() && gameDt > 0.0f) {
+                PROFILE_SCOPE("Player Body Blink Settle");
+                for (int k = 0; k < kBlinkSettleSteps; ++k)
+                    in.body->Update(world, player, kBlinkSettleSeconds / kBlinkSettleSteps,
+                                    weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
+            }
             in.body->OnFootstep = [this, &world, &player, armed](int, const glm::vec3& at) { m_PlayerAudio.OnFootstep(world, player, at, armed); };
             in.body->Update(world, player, gameDt, weapon && in.body->Armed(m_Loadout.Active()) ? &bw : nullptr);
             in.body->OnFootstep = nullptr;
@@ -294,6 +335,16 @@ int PlayFrame::SlotOf(const std::string& file) {
     return -1;
 }
 
+std::string PlayFrame::PickupName(const WeaponPickupComponent& p) const {
+    const int slot = SlotOf(p.Weapon);
+    if (slot < 0 || !m_Weapons[slot].Loaded()) return p.Attachment.empty() ? "gun" : "attachment";
+    const WeaponDefinition& def = m_Weapons[slot].Definition();
+    if (p.Attachment.empty()) return def.DisplayName;
+    for (const WeaponAttachment& a : def.Attachments)
+        if (a.Id == p.Attachment) return a.Name;
+    return p.Attachment;
+}
+
 bool PlayFrame::Give(const std::string& file) {
     const int slot = SlotOf(file);
     if (slot < 0 || m_Owned[slot]) return false;
@@ -358,6 +409,22 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
                 }
         m_Loadout.Reset(kSlots, active);
         for (int slot = 0; slot < kSlots; ++slot) m_Owned[slot] = StartArmed;
+        // The guns not in hand at the start: their clips read ahead (one thread; a pickup mid-read waits for that file).
+        std::vector<std::string> files;
+        for (int slot = 0; slot < kSlots; ++slot)
+            if (!m_Owned[slot] && m_Weapons[slot].Loaded())
+                for (std::string& file : m_Weapons[slot].ClipFiles()) files.push_back(std::move(file));
+        if (!files.empty() && !m_ClipRead.joinable())
+            m_ClipRead = std::thread([this, files = std::move(files)] {
+                const auto start = std::chrono::steady_clock::now();
+                std::string error;
+                for (const std::string& file : files) {
+                    if (m_StopClipRead) return;
+                    WeaponClip::Load(file, error);
+                }
+                Log::Info("[Weapon] read the guns' " + std::to_string(files.size()) + " clips ahead in " +
+                          std::to_string((int)std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count()) + " s");
+            });
     }
     if (!in.assets) return false;
     // Every carried gun spawned; those not in hand put away (hidden: only the gun in hand presents). A gun not carried
@@ -443,6 +510,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     // V pressed for third person: the sights come down and a look at the gun ends now, on the way out, not at the
     // crossover.
     f.LeavingFirstPerson = f.FirstPersonView && player.View.WantsThirdPerson();
+    f.ViewCut = player.View.BlinkCut();
     f.Input.FirstPerson = f.FirstPersonView && !f.LeavingFirstPerson;
     f.BodyGunWorld = in.body && in.body->HandGunWorldNow(player, m_BodyGunWorld) ? &m_BodyGunWorld : nullptr;
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());

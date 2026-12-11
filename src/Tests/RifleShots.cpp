@@ -492,8 +492,9 @@ void LocomotionShots::BuildRifle() {
         static entt::entity s_Island = entt::null;
         if (!m_World) return;
         auto at = [&](const glm::vec3& local) { return glm::vec3(m_World->GetCachedWorldTransform(s_Island) * glm::vec4(local, 1.0f)); };
-        // Stand at `standLocal` (island frame, on the floor) looking at `lookWorld`, first person.
-        auto stand = [&](const glm::vec3& standLocal, const glm::vec3& lookWorld) {
+        // Stand at `standLocal` (island frame, on the floor) looking at `lookWorld`: first person, or over the shoulder with
+        // the crosshair (the camera's ray) on it.
+        auto stand = [&](const glm::vec3& standLocal, const glm::vec3& lookWorld, bool third = false) {
             glm::vec3 feet = at(standLocal);
             feet.y += 0.05f;
             PhysicsWorld::SetCharacterFootPosition(&feet.x);
@@ -503,7 +504,16 @@ void LocomotionShots::BuildRifle() {
             const glm::vec3 to = lookWorld - p.Pivot;
             p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(to.z, to.x));
             p.Cam.Pitch = glm::degrees(std::atan2(to.y, glm::length(glm::vec2(to.x, to.z))));
-            p.View.SetThirdPerson(false);
+            p.View.SetThirdPerson(third);
+            p.View.Snap();
+        };
+        // The crosshair (the camera's ray) on `lookWorld`, from where the camera is now: over the shoulder it moves with
+        // the turn, and in first person it is the body's head, forward of the pivot looking down at the counter (a few
+        // frames running, each from where the last left it).
+        auto aimCamera = [&](const glm::vec3& lookWorld) {
+            const glm::vec3 c = lookWorld - p.Cam.Position;
+            p.Cam.Yaw = glm::degrees(std::atan2(c.z, c.x));
+            p.Cam.Pitch = glm::degrees(std::atan2(c.y, glm::length(glm::vec2(c.x, c.z))));
             p.View.Snap();
         };
         if (f == 0) {
@@ -533,7 +543,10 @@ void LocomotionShots::BuildRifle() {
             const entt::entity g = s_Guns[k];
             const glm::vec3 gw(m_World->GetCachedWorldTransform(g)[3]);
             const glm::vec3 gl(glm::inverse(m_World->GetCachedWorldTransform(s_Island)) * glm::vec4(gw, 1.0f));
-            if (f == t) stand({gl.x, 0.0f, std::max(gl.z, 0.676f) + 0.55f}, gw);
+            // The Makarov and the .38 over the shoulder, the rest first person.
+            const bool third = k == 2 || k == 3;
+            if (f == t) stand({gl.x, 0.0f, std::max(gl.z, 0.676f) + 0.55f}, gw, third);
+            if (f > t && f < t + 5) aimCamera(gw);
             if (f == t + 5) p.ScriptInteract = true;
             if (f == t + 60)
                 Log::Info("[LocoShots] kitchen guns: after picking up #" + std::to_string(k + 1) + ": in hand " +

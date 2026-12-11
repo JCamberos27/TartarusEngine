@@ -22,6 +22,8 @@ class WeaponClip {
 public:
     // Reads `absolutePath`'s first animation (and its node tree). Cached per path while the file's size and write time
     // are unchanged. Null (and `error` set) when the file can't be read or has no animation.
+    // Thread-safe: a file another thread is reading now is waited for, not read twice (PlayFrame reads every gun's clips
+    // on a thread when Play starts, so a pickup finds them read).
     static std::shared_ptr<const WeaponClip> Load(const std::string& absolutePath, std::string& error);
     static void ClearCache();
 
@@ -41,6 +43,7 @@ public:
     static std::shared_ptr<WeaponClip> FromParts(std::vector<AnimNode> nodes, AnimationClip clip);
 
 private:
+    static std::shared_ptr<const WeaponClip> Read(const std::string& absolutePath, std::string& error); // uncached
     void Index();
     std::string m_Path;
     std::vector<AnimNode> m_Nodes;
