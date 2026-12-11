@@ -101,7 +101,17 @@ void EditorLayer::EnterPrefabMode(World& world, AssetLibrary& assets, const std:
     SelectItem(root, false);
     m_EditPushedThisFrame = true; // selecting the root is part of opening, not a "Select" undo step
     EnsureUndoScene(world);
-    if (m_EditorCameraPtr) FrameSceneBounds(world, *m_EditorCameraPtr);
+    if (m_EditorCameraPtr) {
+        // The pose to come back to: where a running view transition is heading, else where the camera is.
+        const Camera& cam = *m_EditorCameraPtr;
+        if (m_ViewTransition.Active)
+            m_PrefabModeCamera = {m_ViewTransition.ToPos, m_ViewTransition.ToYaw, m_ViewTransition.ToPitch,
+                                  m_ViewTransition.ToFov, m_ViewTransition.ToOrthoHalfHeight, cam.Orthographic};
+        else
+            m_PrefabModeCamera = {cam.Position, cam.Yaw, cam.Pitch, cam.Fov, cam.OrthoHalfHeight, cam.Orthographic};
+        m_HasPrefabModeCamera = true;
+        FrameSceneBounds(world, *m_EditorCameraPtr);
+    }
     Log::Info("Opened prefab " + ProjectPaths::Relativize(path) + " - Back to Scene saves it.");
 }
 
@@ -168,6 +178,19 @@ void EditorLayer::ExitPrefabMode(World& world, AssetLibrary& assets, bool save) 
     m_PrefabModeSceneSnapshot.clear();
     m_EditPushedThisFrame = true; // the cleared selection is part of leaving, not a "Deselect" undo step
     EnsureUndoScene(world);
+    if (m_HasPrefabModeCamera && m_EditorCameraPtr) {
+        // The view transition that framed the prefab runs in real time: left alone it would carry on
+        // in the scene. Stop it and put the camera back where the scene had it.
+        Camera& cam = *m_EditorCameraPtr;
+        m_ViewTransition.Active = false;
+        cam.Position = m_PrefabModeCamera.Pos;
+        cam.Yaw = m_PrefabModeCamera.Yaw;
+        cam.Pitch = m_PrefabModeCamera.Pitch;
+        cam.Fov = m_PrefabModeCamera.Fov;
+        cam.OrthoHalfHeight = m_PrefabModeCamera.OrthoHalfHeight;
+        cam.Orthographic = m_PrefabModeCamera.Ortho;
+    }
+    m_HasPrefabModeCamera = false;
     const std::string was = m_PrefabModePath;
     m_PrefabModePath.clear();
     Log::Info("Back to the scene from prefab " + ProjectPaths::Relativize(was) + ".");
