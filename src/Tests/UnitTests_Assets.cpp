@@ -612,6 +612,71 @@ void TestAssetDatabaseMetaAndThreads() {
     fs::remove_all(dir, ec);
 }
 
+// The smoke_project_sync sequence on the database alone: a file renamed in place (its .meta left behind, carried over by
+// NotifyMoved), then moved with its .meta (the new path is read from it), keeps its GUID and leaves no sidecar behind. With loader
+// threads merging import settings into the .meta of the file the whole time (what a texture load does), as they do under load.
+void TestAssetMoveKeepsGuidUnderMerges() {
+    namespace fs = std::filesystem;
+    const fs::path dir = TempDir() / "movemeta";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "sub", ec);
+    const std::string a = (dir / "a.png").string(), c = (dir / "c.png").string(), b = (dir / "sub" / "c.png").string();
+    CHECK(AtomicFile::WriteBytes(a, "png", true));
+    // (outside the project root a file only has a GUID if its .meta says so)
+    const AssetGuid g = AssetGuid::Generate();
+    CHECK(AtomicFile::WriteBytes(a + ".meta", json({{"guid", g.ToString()}, {"type", "texture"}}).dump(), true));
+    CHECK(AssetDatabase::EnsureGuid(a) == g);
+    CHECK(AssetDatabase::MergeMetaFields(a, R"({"x":1})"));
+    // In place: the asset renamed alone.
+    fs::rename(a, c, ec);
+    AssetDatabase::NotifyMoved(a, c);
+    CHECK(AssetDatabase::GuidForPath(c) == g && AssetDatabase::PathForGuid(g) == c);
+    CHECK(fs::exists(c + ".meta", ec) && !fs::exists(a + ".meta", ec));
+    CHECK(json::parse(AssetDatabase::ReadMetaFields(c)).value("x", 0) == 1);
+    CHECK(!AssetDatabase::MergeMetaFields(a, R"({"x":2})")); // the old path isn't registered any more: nothing written for it
+    CHECK(!fs::exists(a + ".meta", ec));
+    // Then with its .meta, the way Explorer and git move it.
+    fs::rename(c + ".meta", b + ".meta", ec);
+    fs::rename(c, b, ec);
+    AssetDatabase::ForgetPath(c);
+    CHECK(AssetDatabase::EnsureGuid(b) == g && AssetDatabase::PathForGuid(g) == b);
+    CHECK(!AssetDatabase::GuidForPath(c).IsValid() && !fs::exists(c + ".meta", ec));
+
+    // A chain of moves while another thread keeps merging into whatever it last saw the file called: a merge that lost the
+    // race to a move must find the path unregistered and write nothing (a .meta at the old name would carry the GUID of a file
+    // that isn't there).
+    constexpr int kMoves = 300;
+    std::vector<std::string> names;
+    for (int i = 0; i <= kMoves; ++i) names.push_back((dir / ("m" + std::to_string(i) + ".png")).string());
+    CHECK(AtomicFile::WriteBytes(names[0], "png", true));
+    const AssetGuid g2 = AssetGuid::Generate();
+    CHECK(AtomicFile::WriteBytes(names[0] + ".meta", json({{"guid", g2.ToString()}, {"type", "texture"}}).dump(), true));
+    CHECK(AssetDatabase::EnsureGuid(names[0]) == g2);
+    std::atomic<int> at{0};
+    std::atomic<bool> stop{false};
+    std::thread merger([&] {
+        int n = 0;
+        while (!stop.load()) {
+            const int cur = at.load();
+            AssetDatabase::MergeMetaFields(names[(size_t)std::max(cur - 1, 0)], "{\"y\":" + std::to_string(++n) + "}");
+            AssetDatabase::MergeMetaFields(names[(size_t)cur], "{\"y\":" + std::to_string(++n) + "}");
+        }
+    });
+    for (int i = 0; i < kMoves; ++i) {
+        fs::rename(names[(size_t)i], names[(size_t)i + 1], ec);
+        AssetDatabase::NotifyMoved(names[(size_t)i], names[(size_t)i + 1]);
+        at.store(i + 1);
+    }
+    stop.store(true);
+    merger.join();
+    CHECK(AssetDatabase::GuidForPath(names[(size_t)kMoves]) == g2);
+    int orphans = 0;
+    for (int i = 0; i < kMoves; ++i) orphans += fs::exists(names[(size_t)i] + ".meta", ec) ? 1 : 0;
+    CHECK(orphans == 0);
+    fs::remove_all(dir, ec);
+}
+
 void TestFolderWatch() {
     namespace fs = std::filesystem;
     const fs::path dir = TempDir() / "folderwatch";
@@ -648,6 +713,7 @@ void RegisterAssetsTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"AsyncImportCpu", TestAsyncImportCpu});
     tests.push_back({"AssetIdentity", TestAssetIdentity});
     tests.push_back({"AssetDatabaseMetaAndThreads", TestAssetDatabaseMetaAndThreads});
+    tests.push_back({"AssetMoveKeepsGuidUnderMerges", TestAssetMoveKeepsGuidUnderMerges});
     tests.push_back({"FolderWatch", TestFolderWatch});
     tests.push_back({"ProjectWatcher", TestProjectWatcher});
     tests.push_back({"AssetChangeHooks", TestAssetChangeHooks});

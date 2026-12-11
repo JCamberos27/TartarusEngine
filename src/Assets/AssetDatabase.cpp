@@ -561,10 +561,9 @@ void NotifyMoved(const std::string& oldPath, const std::string& newPath) {
     WaitIfScanning();
 
     const std::string oldKey = Key(oldPath);
-    const AssetGuid guid = LookupKey(oldKey);
-    if (!guid.IsValid()) return;
-
     std::lock_guard<std::mutex> reg(g_RegMutex); // the .meta move below is disk I/O: not under g_Mutex
+    const AssetGuid guid = LookupKey(oldKey);    // under the lock: a path forgotten or moved while this waited is not moved twice
+    if (!guid.IsValid()) return;
 
     // #132 — move the .meta sidecar FIRST and only re-key the maps if that worked (or there was
     // no sidecar to move). Updating the maps regardless left the in-memory GUID at the new path
@@ -799,11 +798,12 @@ bool MergeMetaFields(const std::string& path, const std::string& fieldsJson) {
     if (!incoming.is_object()) return false;
 
     WaitIfScanning();
+    // The read-merge-write of the sidecar is one step per file: g_RegMutex orders writers, g_Mutex is not held across the disk.
+    // The GUID is looked up under it too: looked up before, a NotifyMoved that moved this .meta in between left the merge reading
+    // a sidecar that was no longer there and writing a fresh one at the old path (an orphan carrying the moved asset's GUID).
+    std::lock_guard<std::mutex> reg(g_RegMutex);
     const AssetGuid guid = LookupKey(Key(path));
     if (!guid.IsValid()) return false;
-
-    // The read-merge-write of the sidecar is one step per file: g_RegMutex orders writers, g_Mutex is not held across the disk.
-    std::lock_guard<std::mutex> reg(g_RegMutex);
 
     std::string meta = MetaPath(path);
     json j = ReadMetaFull(meta);
