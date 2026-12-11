@@ -183,6 +183,7 @@ bool EnsureCore() {
 
 namespace PhysicsWorld {
 void Create(const World& world) {
+    detail::AbandonStep(); // a step in flight ends with the world
     if (g_State) return; // idempotent — a stray second OnEnterPlayMode must not leak a scene
     if (!EnsureCore()) return;
 
@@ -224,6 +225,7 @@ void Create(const World& world) {
 }
 
 void Destroy() {
+    detail::AbandonStep(); // a step in flight ends with the world
     if (!g_State) return;
     PhysicsState* s = g_State;
     g_State = nullptr; // clear first so a re-entrant Step() during teardown is a no-op
@@ -248,6 +250,7 @@ bool IsActive() {
 }
 
 bool ApplySettings() {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     PhysicsState* s = g_State;
     if (!s || !s->scene) return false;
     const ProjectSettings::PhysicsSettings& p = ProjectSettings::Physics();

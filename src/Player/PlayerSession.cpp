@@ -12,6 +12,7 @@
 #include "AudioEngine.h"
 #include "Camera.h"
 #include "Components.h"
+#include "Core/Env.h"
 #include "Core/Paths.h"
 #include "CrashHandler.h"
 #include "Flashlight.h"
@@ -116,6 +117,9 @@ private:
 };
 
 bool Session::Start() {
+    // Every transform the game writes is logged (World::TransformChanged): the cache recomposes those, no scan.
+    World::SetTransformWriteMode(Env::Flag(Env::Var::VerifyTransformWrites) ? World::TransformWrites::Verify
+                                                                          : World::TransformWrites::Trust);
     // The HUD (crosshair, prompts, the view switch's blink) draws with ImGui over the game.
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr; // nothing to remember between runs

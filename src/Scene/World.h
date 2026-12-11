@@ -81,6 +81,27 @@ public:
     // time, under an unchanged parent, keeps its matrix instead of recomposing it (a forest of
     // 200k entities that never move was 25 ms a frame).
     void RebuildWorldTransformCache();
+
+    // --- Changed-transform tracking (refactor Phase 3d) -----------------------------------------------------------
+    // Every write to a TransformComponent through the registry's own calls (emplace, replace, patch) is logged by
+    // EnTT's signals; a write through a reference says so with TransformChanged (Registry.patch with no function).
+    // Game, Scene, Physics and App do; the editor (gizmo, Inspector, undo) does not. The log isn't locked: transforms
+    // are written on the main thread only (SystemScheduler's AnyThread systems don't touch them). So the rebuild finds
+    // what moved one of three ways, one for the whole process:
+    //   Scan    every transform hashed against its last snapshot (the default: the editor, the tests)
+    //   Trust   only what the log holds (the standalone game, whose every writer is in those modules). A frame that
+    //           created, destroyed or re-parented anything still scans: those aren't transform writes.
+    //   Verify  the scan, plus an error naming each moved entity the log missed between BeginTrackedTransformWrites
+    //           and the rebuild after it (the harness runs: a write site that doesn't log fails the run, not the game)
+    enum class TransformWrites { Scan, Trust, Verify };
+    static void SetTransformWriteMode(TransformWrites mode);
+    static TransformWrites TransformWriteMode();
+    void TransformChanged(entt::entity entity) { Registry.patch<TransformComponent>(entity); }
+    // Where the tracked writes begin (FrameLoop::Simulate, before the game step): in Verify, what moved since the last
+    // rebuild (the editor's own edits) is taken as logged, and the next rebuild checks the log. Otherwise nothing.
+    void BeginTrackedTransformWrites();
+    // Verify-mode misses so far (tests).
+    std::uint64_t TransformWritesMissed() const { return m_TransformWritesMissed; }
     // Changes every time RebuildWorldTransformCache runs, never repeating across worlds: what is derived from the
     // cached transforms (GatherVisible's per-frame candidates) is good for as long as this stays the same.
     uint64_t TransformCacheStamp() const { return m_TransformCacheStamp; }
@@ -273,6 +294,28 @@ private:
     // RebuildWorldTransformCache's two halves: the transforms (and their structure delta), then active-in-hierarchy,
     // patched from that delta when it can (false: the full SyncActiveInHierarchy instead).
     void RebuildTransformsOnly();
+    // What the registry's signals saw written since the last rebuild (Phase 3d). On the heap, and the signals bound to
+    // it, so a World moved into another (world = World()) keeps the log its registry's signals point at.
+    struct TransformWriteLog {
+        std::vector<entt::entity> Marked; // entity index -> the entity logged at it this frame (null: none)
+        std::vector<entt::entity> List;
+        bool Destroyed = false; // a transform removed, or an entity with one destroyed
+        void Touch(entt::registry&, entt::entity e);
+        void Construct(entt::registry& r, entt::entity e) { Touch(r, e); }
+        void Destroy(entt::registry&, entt::entity) { Destroyed = true; }
+        bool Has(entt::entity e) const {
+            const size_t i = (size_t)entt::to_entity(e);
+            return i < Marked.size() && Marked[i] == e;
+        }
+        void Clear();
+    };
+    std::unique_ptr<TransformWriteLog> m_WriteLog;
+    std::uint64_t m_TransformWritesMissed = 0;
+    bool m_VerifyArmed = false; // BeginTrackedTransformWrites ran since the last rebuild
+    // Verify: each entity in `found` (the scan's finds) that the cache holds, whose local values moved, and that the
+    // log doesn't hold, is logged as an error and counted.
+    void CheckTransformWriteLog(const std::vector<entt::entity>& found);
+    bool RecomposeDirtyTransforms(const std::vector<entt::entity>& dirty);
     bool PatchActiveInHierarchy(const std::uint64_t sig[6]);
     std::vector<entt::entity> m_ActiveRoots;
     std::vector<std::pair<entt::entity, bool>> m_ActiveWalk;

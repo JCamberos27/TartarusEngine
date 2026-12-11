@@ -365,6 +365,7 @@ bool SceneSerializer::ApplyEntityTransformAndName(World& world, entt::entity ent
     t.Scale = JsonToVec3(entityJson.value("scale", json::array({1, 1, 1})), glm::vec3(1.0f));
     if (const auto it = entityJson.find("rotation"); it != entityJson.end()) SetTransformRotationFromJson(t, *it);
     else t.SetRotationQuaternion(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+    world.TransformChanged(entity);
     if (const auto it = entityJson.find("name"); it != entityJson.end() && it->is_string())
         world.Registry.emplace_or_replace<NameComponent>(entity, NameComponent{it->get<std::string>()});
     return true;

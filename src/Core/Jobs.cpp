@@ -159,6 +159,22 @@ void ParallelForRange(std::size_t count, std::size_t grain, FunctionRef<void(std
     s->WaitforTask(&task); // the calling thread runs ranges too while it waits
 }
 
+void ParallelForAlongside(std::size_t count, FunctionRef<void(std::size_t)> fn, FunctionRef<void()> alongside) {
+    enki::TaskScheduler* s = count ? SchedulerForThisThread() : nullptr;
+    if (!s || count > UINT32_MAX) {
+        for (std::size_t i = 0; i < count; ++i) fn(i);
+        alongside();
+        return;
+    }
+    auto each = [&](std::size_t begin, std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) fn(i);
+    };
+    RangeTask task((std::uint32_t)count, 1, each);
+    s->AddTaskSetToPipe(&task);
+    alongside();
+    s->WaitforTask(&task); // the calling thread takes what the workers haven't
+}
+
 void RunInBackground(std::function<void()> fn) {
     if (!fn) return;
     if (!g_Background.Push(fn)) fn();

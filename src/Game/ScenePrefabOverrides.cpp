@@ -144,6 +144,7 @@ void ApplyPrefabOverride(World& world, entt::entity e,
         if      (field == "position") t.Position = JsonToVec3(v);
         else if (field == "rotation") SetTransformRotationFromJson(t, v);
         else if (field == "scale")    t.Scale = JsonToVec3(v);
+        world.TransformChanged(e);
         return;
     }
     if (comp == "Name") {
