@@ -19,7 +19,7 @@ struct EditorSmokeAccess_Hierarchy {
     static void SetFilter(EditorLayer& e, const std::string& f) { e.m_HierarchyFilter = f; }
     // Set-up edits made in code skip PushUndo; drop the cached undo baseline so the next real
     // edit snapshots the scene as it is now, not as it was before the set-up.
-    static void RebaseUndo(EditorLayer& e) { e.m_CurrentUndoScene.clear(); }
+    static void RebaseUndo(EditorLayer& e) { e.SetUndoBaseline({}); }
 };
 namespace {
 using HX = EditorSmokeAccess_Hierarchy;

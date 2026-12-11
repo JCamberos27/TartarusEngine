@@ -146,7 +146,7 @@ bool EditorLayer::SavePrefabMode(World& world) {
 }
 
 void EditorLayer::RestorePrePrefabHistory() {
-    m_CurrentUndoScene.clear();
+    SetUndoBaseline({});
     if (!m_PrePrefabHistory.Valid) return;
     m_UndoStack = std::move(m_PrePrefabHistory.Undo);
     m_RedoStack = std::move(m_PrePrefabHistory.Redo);

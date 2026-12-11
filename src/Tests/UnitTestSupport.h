@@ -65,6 +65,7 @@ void EnsureEngineComponents(); // UnitTests.cpp
 
 // Each area appends its tests to the list; RunUnitTests runs them after the core table.
 void RegisterEditorTests(UnitTestSupport::TestList& tests);    // UnitTests_Editor.cpp
+void RegisterUndoCommandTests(UnitTestSupport::TestList& tests); // UnitTests_UndoCommands.cpp
 void RegisterEngineTests(UnitTestSupport::TestList& tests);    // UnitTests_Engine.cpp
 void RegisterCharacterMoverTests(UnitTestSupport::TestList& tests); // UnitTests_CharacterMover.cpp
 void RegisterLaunchOptionsTests(UnitTestSupport::TestList& tests); // UnitTests_LaunchOptions.cpp

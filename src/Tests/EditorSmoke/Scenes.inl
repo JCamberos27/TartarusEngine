@@ -76,11 +76,58 @@ struct EditorSmokeAccess_Scenes {
         redo ? e.Redo(w, a) : e.Undo(w, a);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         e.m_VerifyInPlaceUndo = verify;
-        if (mismatch && SceneSerializer::SaveToString(w, a) != e.m_CurrentUndoScene)
+        // (A command step leaves the baseline text behind the World on purpose, Phase 7b: not checked then.)
+        if (mismatch && e.m_BaselineReplay.empty() && SceneSerializer::SaveToString(w, a) != e.m_CurrentUndoScene)
             *mismatch += std::string(redo ? " redo" : " undo") + " left a scene that doesn't save as its baseline;";
         return ms;
     }
     static void SetInPlaceUndo(EditorLayer& e, bool on) { e.m_InPlaceUndo = on; }
+    // Phase 7b: the same 1 m move as a command step (what the gizmo and the Inspector make now): the step, its
+    // undo and redo, timed, and the bytes it keeps. Returns why it went wrong, or "".
+    static std::string TimedCommandMove(EditorLayer& e, World& w, AssetLibrary& a, entt::entity ent, const std::string& label) {
+        using Clock = std::chrono::steady_clock;
+        auto ms = [](Clock::time_point t0) { return std::chrono::duration<double, std::milli>(Clock::now() - t0).count(); };
+        const int order = w.Registry.get<OrderComponent>(ent).Value;
+        auto x = [&]() -> float {
+            for (auto [en, o, t] : w.Registry.view<OrderComponent, TransformComponent>().each())
+                if (o.Value == order) return t.Position.x;
+            return -1e9f;
+        };
+        const float x0 = x();
+        // The same move as the snapshot step it was before Phase 7b, for the comparison: the step's own cost.
+        auto t0 = Clock::now();
+        e.PushUndo(w, "Move");
+        w.Registry.get<TransformComponent>(ent).Position.x += 1.0f;
+        e.FinishGlobalUndo(w, /*force=*/true);
+        const double snapshotStep = ms(t0);
+        const size_t sceneBytes = e.m_CurrentUndoScene.size();
+        e.Undo(w, a);
+        for (auto [en, o] : w.Registry.view<OrderComponent>().each())
+            if (o.Value == order) ent = en; // a snapshot undo may reload the scene
+        // Untimed first: the snapshot steps before this one leave background work (a re-anchor) that the next
+        // history step waits for, whatever kind it is.
+        e.BeginValueEdit(w, "Move", {ent}, {UndoCmd::FieldId::Transform()});
+        w.Registry.get<TransformComponent>(ent).Position.x += 1.0f;
+        e.FinishGlobalUndo(w, /*force=*/true);
+        e.Undo(w, a);
+        t0 = Clock::now();
+        e.BeginValueEdit(w, "Move", {ent}, {UndoCmd::FieldId::Transform()});
+        w.Registry.get<TransformComponent>(ent).Position.x += 1.0f;
+        e.FinishGlobalUndo(w, /*force=*/true);
+        const double step = ms(t0);
+        if (e.m_UndoStack.empty() || !e.m_UndoStack.back().IsCommand()) return "the move wasn't a command step";
+        const size_t bytes = e.m_UndoStack.back().Command->Bytes();
+        t0 = Clock::now(); e.Undo(w, a); const double undo = ms(t0);
+        const float afterUndo = x();
+        t0 = Clock::now(); e.Redo(w, a); const double redo = ms(t0);
+        const float afterRedo = x();
+        e.Undo(w, a);
+        Log::Info("UNDO_TIMING_COMMAND " + label + " step=" + std::to_string(step) + "ms undo=" + std::to_string(undo) +
+                  "ms redo=" + std::to_string(redo) + "ms kept=" + std::to_string(bytes) + "B (snapshot step=" +
+                  std::to_string(snapshotStep) + "ms over a " + std::to_string(sceneBytes) + "B scene text)");
+        if (afterUndo != x0 || afterRedo != x0 + 1.0f || x() != x0) return std::string("the command move didn't undo / redo");
+        return std::string();
+    }
     static int InPlaceSteps(const EditorLayer& e) { return e.m_InPlaceHistorySteps; }
     // Moves `ent` 1 m along x as one committed undo step.
     static void MoveOneMetre(EditorLayer& e, World& w, entt::entity ent) {
@@ -284,6 +331,9 @@ void RegisterScenesTests() {
                 if (afterUndo != x0 || afterRedo != x0 + 1.0f || afterUndo2 != x0)
                     return "x went " + std::to_string(x0) + " -> undo " + std::to_string(afterUndo) + " -> redo " +
                            std::to_string(afterRedo) + " -> undo " + std::to_string(afterUndo2);
+                for (auto [e, o] : c.W.Registry.view<OrderComponent>().each())
+                    if (o.Value == order) live = e;
+                if (std::string why = SA::TimedCommandMove(c.E, c.W, c.A, live, label); !why.empty()) return why;
                 const std::string steps = SA::EditSteps(c.E);
                 return steps.empty() ? std::string() : "undo steps left: " + steps; // no "Unrecorded Change"
             }),

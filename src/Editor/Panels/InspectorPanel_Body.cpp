@@ -160,7 +160,8 @@ void InspectorPanel::DrawGroupSelectionBody(World& world, AssetLibrary& assets) 
         // entities, so a plain multi-select shows nothing.
         MultiEditResult res = MultiEditVec3Row(label, edit, mixed, touched, speed, minV, maxV, tip,
             {this, &world, &sel, "Transform", pfField});
-        if (res.activated) m_Ed.StageUndo(world);
+        // Phase 7b: one command step over every selected object's Transform (the row writes after this).
+        if (res.activated) m_Ed.BeginValueEdit(world, undoLabel, sel, {UndoCmd::FieldId::Transform()});
         if (res.changed) {
             forEach([&](entt::entity e) {
                 auto& transform = world.Registry.get<TransformComponent>(e);
@@ -169,7 +170,7 @@ void InspectorPanel::DrawGroupSelectionBody(World& world, AssetLibrary& assets) 
                 set(transform, target);
             });
         }
-        if (res.committed) m_Ed.CommitStagedUndo(world, undoLabel);
+        if (res.committed) m_Ed.EndValueEdit(world);
     };
 
     // #218 — label the Position row "Local Position" only when every selected object is
@@ -743,6 +744,13 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
         // Stage on first touch, commit on release — one History entry per edit, and a
         // rejected (non-finite) or no-op edit records nothing (its snapshot dedupes away).
         bool rowActive = false, rowCommitted = false;
+        // Phase 7b: each row is a command step on the Transform. A row writes as it activates (an axis letter
+        // zeroes that axis in one click), so its "before" is the Transform as this frame began.
+        const TransformComponent transformBefore = transform;
+        auto beginTransformEdit = [&](const char* label) {
+            if (!m_Ed.ValueEditOpen())
+                m_Ed.BeginValueEdit(world, label, {entity}, {UndoCmd::FieldId::Transform()}, {UndoCmd::Value(transformBefore)});
+        };
         // #218 — TransformComponent.Position is parent-relative once this entity has a parent
         // (World::SetParent re-expresses it into the new parent's local space), so the row's
         // label/tooltip need to say "Local" rather than claim world-space for those objects.
@@ -753,22 +761,22 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 ? "Position in units, relative to this object's parent. Drag a number to\nchange it, or click a colored letter to zero that axis."
                 : "World-space position in units. Drag a number to change it, or\nclick a colored letter to zero that axis.",
             {this, &world, entity, "Transform", "position"});
-        if (rowActive) m_Ed.StageUndo(world);
-        if (rowCommitted) m_Ed.CommitStagedUndo(world, "Move");
+        if (rowActive) beginTransformEdit("Move");
+        if (rowCommitted) m_Ed.EndValueEdit(world);
         glm::vec3 rotationEuler = transform.EulerDegrees();
         const glm::vec3 rotationBefore = rotationEuler;
         DrawVec3Row("Rotation", rotationEuler, 1.0f, 0.0f, 0.0f, rowActive, rowCommitted,
             "Rotation in degrees around each axis.", {this, &world, entity, "Transform", "rotation"});
         if (rotationEuler != rotationBefore) transform.SetRotationEuler(rotationEuler);
-        if (rowActive) m_Ed.StageUndo(world);
-        if (rowCommitted) m_Ed.CommitStagedUndo(world, "Rotate");
+        if (rowActive) beginTransformEdit("Rotate");
+        if (rowCommitted) m_Ed.EndValueEdit(world);
         // #128 — unclamped (was [0.01, 100]): negative mirrors, and large values match what the
         // Rect / Scale tools can already produce.
         DrawVec3Row("Scale", transform.Scale, isLevelGeometry ? 0.1f : 0.05f, 0.0f, 0.0f, rowActive, rowCommitted,
             "Size multiplier per axis - 1 is the original imported/created size.\nNegative mirrors the object.",
             {this, &world, entity, "Transform", "scale"});
-        if (rowActive) m_Ed.StageUndo(world);
-        if (rowCommitted) m_Ed.CommitStagedUndo(world, "Scale");
+        if (rowActive) beginTransformEdit("Scale");
+        if (rowCommitted) m_Ed.EndValueEdit(world);
 
         // Reset / Copy / Paste are in the title bar's ... menu, like every other component.
 

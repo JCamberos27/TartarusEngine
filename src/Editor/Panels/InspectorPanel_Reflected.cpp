@@ -129,6 +129,17 @@ bool VariantMatches(const ReflectField& f, void* p, float v) {
 }
 } // namespace
 
+namespace {
+// The command field for `f` of `rc`, both elements of ComponentRegistry::All() (empty when they aren't: then the
+// edit takes the snapshot step).
+std::vector<UndoCmd::FieldId> ReflectedUndoField(const RegisteredComponent& rc, const ReflectField& f) {
+    const auto& all = ComponentRegistry::All();
+    const std::ptrdiff_t c = &rc - all.data(), i = &f - rc.Meta.Fields.data();
+    if (c < 0 || c >= (std::ptrdiff_t)all.size() || i < 0 || i >= (std::ptrdiff_t)rc.Meta.Fields.size()) return {};
+    return {UndoCmd::FieldId::Reflected((int)c, (int)i)};
+}
+} // namespace
+
 void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, const RegisteredComponent& rc,
                                       const ReflectField& f, const std::vector<entt::entity>& sel) {
     auto fieldPtr = [&](entt::entity e) -> void* { return f.Address(rc.Get(world.Registry, e)); };
@@ -142,6 +153,8 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
         enabled = enabled && st.Enabled;
     }
     if (!visible) return;
+    // Phase 7b: an edit of this field over the selection is one command step (made when it begins).
+    auto beginEdit = [&](const std::string& label) { m_Ed.BeginValueEdit(world, label, sel, ReflectedUndoField(rc, f)); };
     // OnChanged: snapshot the value per object only when someone listens.
     std::vector<ReflectValue> before;
     if (f.OnChanged) { before.reserve(sel.size()); for (entt::entity e : sel) before.push_back(ReadReflectValue(f, fieldPtr(e))); }
@@ -160,9 +173,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             });
             bool out = firstVal;
             if (MultiEditCheckbox(f.Name, anyOn, mixed, out, pf)) {
-                m_Ed.StageUndo(world);
+                beginEdit(std::string("Edit ") + rc.Meta.Name);
                 forEach([&](entt::entity e) { *reinterpret_cast<bool*>(fieldPtr(e)) = out; });
-                m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                m_Ed.EndValueEdit(world);
             }
             break;
         }
@@ -194,9 +207,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             // Glows and rolls like every number field; an integer never coasts.
             const NumberDragResult nd = NumberDrag("##v", true, &edit, f.DragSpeed, f.Min, f.Max, fmt, /*inertia=*/false,
                                                    mixed && !editing);
-            if (nd.activated) m_Ed.StageUndo(world);
+            if (nd.activated) beginEdit(std::string("Edit ") + rc.Meta.Name);
             if (nd.changed) forEach([&](entt::entity e) { *reinterpret_cast<int*>(fieldPtr(e)) = edit; });
-            if (nd.committed) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (nd.committed) m_Ed.EndValueEdit(world);
             break;
         }
         case ReflectFieldType::Float: {
@@ -211,9 +224,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             // single-select-only switch this replaced (Defect #44).
             MultiEditResult r = MultiEditFloatRow(f.Name, edit, mixed, f.DragSpeed, f.Min, f.Max, f.Tooltip, pf,
                 f.Slider, f.Logarithmic, f.Format);
-            if (r.activated) m_Ed.StageUndo(world);
+            if (r.activated) beginEdit(std::string("Edit ") + rc.Meta.Name);
             if (r.changed) forEach([&](entt::entity e) { *reinterpret_cast<float*>(fieldPtr(e)) = edit; });
-            if (r.committed) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (r.committed) m_Ed.EndValueEdit(world);
             break;
         }
         case ReflectFieldType::Vec3: {
@@ -226,12 +239,12 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             glm::vec3 edit = shared;
             bool touched[3];
             MultiEditResult r = MultiEditVec3Row(f.Name, edit, mixedAxis, touched, f.DragSpeed, f.Min, f.Max, f.Tooltip, pf);
-            if (r.activated) m_Ed.StageUndo(world);
+            if (r.activated) beginEdit(std::string("Edit ") + rc.Meta.Name);
             if (r.changed) forEach([&](entt::entity e) {
                 glm::vec3& v = *reinterpret_cast<glm::vec3*>(fieldPtr(e));
                 for (int a = 0; a < 3; ++a) if (touched[a]) v[a] = edit[a];
             });
-            if (r.committed) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (r.committed) m_Ed.EndValueEdit(world);
             break;
         }
         case ReflectFieldType::String: {
@@ -250,9 +263,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
                 std::string picked = mixed ? std::string() : shared;
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 if (AssetPathPicker("##v", picked, opt)) {
-                    m_Ed.StageUndo(world);
+                    beginEdit(std::string("Edit ") + rc.Meta.Name);
                     forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = picked; });
-                    m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                    m_Ed.EndValueEdit(world);
                 }
                 break;
             }
@@ -260,9 +273,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             // mid UTF-8 sequence).
             std::string text = mixed ? std::string() : shared;
             bool changed = InputTextString("##v", mixed ? "(multiple values)" : "", text);
-            if (ImGui::IsItemActivated()) m_Ed.StageUndo(world);
+            if (ImGui::IsItemActivated()) beginEdit(std::string("Edit ") + rc.Meta.Name);
             if (changed) forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = text; });
-            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.EndValueEdit(world);
             break;
         }
         case ReflectFieldType::AssetRef: {
@@ -304,17 +317,17 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             if (payloadType && ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(payloadType)) {
                     std::string path((const char*)p->Data);
-                    m_Ed.StageUndo(world);
+                    beginEdit(std::string("Edit ") + rc.Meta.Name);
                     forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = path; });
-                    m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                    m_Ed.EndValueEdit(world);
                 }
                 ImGui::EndDragDropTarget();
             }
             if (comboOpen) {
                 if (ImGui::Selectable("(none)", !mixed && shared.empty())) {
-                    m_Ed.StageUndo(world);
+                    beginEdit(std::string("Edit ") + rc.Meta.Name);
                     forEach([&](entt::entity e) { reinterpret_cast<std::string*>(fieldPtr(e))->clear(); });
-                    m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                    m_Ed.EndValueEdit(world);
                 }
                 // Built once when the combo opens (only one combo is open at a time), not every frame,
                 // and only the visible rows are submitted: Forest lists thousands of textures.
@@ -326,9 +339,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
                     for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                         const EditorLayer::AssetRefChoice& a = choices[(size_t)i];
                         if (ImGui::Selectable(a.Label.c_str(), !mixed && a.Path == shared)) {
-                            m_Ed.StageUndo(world);
+                            beginEdit(std::string("Edit ") + rc.Meta.Name);
                             forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = a.Path; });
-                            m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                            m_Ed.EndValueEdit(world);
                         }
                     }
                 ImGui::EndCombo();
@@ -355,9 +368,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             PrefabOverrideLabelMulti(world, sel, rc.Meta.Name, ReflectFieldKey(f), f.Name, f.Tooltip);
             glm::vec3 edit = shared;
             bool changed = EditorUI::ColorEditLinear("##v", &edit.x, ImGuiColorEditFlags_DisplayHex);
-            if (ImGui::IsItemActivated()) m_Ed.StageUndo(world);
+            if (ImGui::IsItemActivated()) beginEdit(std::string("Edit ") + rc.Meta.Name);
             if (changed) forEach([&](entt::entity e) { *reinterpret_cast<glm::vec3*>(fieldPtr(e)) = edit; });
-            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.EndValueEdit(world);
             if (mixed) { ImGui::SameLine(); ImGui::TextDisabled("(mixed)"); }
             break;
         }
@@ -373,9 +386,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             if (ImGui::BeginCombo("##v", preview)) {
                 for (int k = 0; k < f.EnumCount; ++k)
                     if (ImGui::Selectable(ReflectEnumLabel(f, k), !mixed && k == shared)) {
-                        m_Ed.StageUndo(world);
+                        beginEdit(std::string("Edit ") + rc.Meta.Name);
                         forEach([&](entt::entity e) { *reinterpret_cast<int*>(fieldPtr(e)) = k; });
-                        m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                        m_Ed.EndValueEdit(world);
                     }
                 ImGui::EndCombo();
             }
@@ -409,9 +422,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
         }
         if (EditorUIPrimitives::Segmented("##variants", &current, ptrs, count) && current >= 0) {
             const float v = f.Variants[current];
-            m_Ed.StageUndo(world);
+            beginEdit(std::string("Edit ") + rc.Meta.Name);
             forEach([&](entt::entity e) { WriteVariant(f, fieldPtr(e), v); });
-            m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            m_Ed.EndValueEdit(world);
         }
         EditorTheme::PopFont();
     }
@@ -428,9 +441,9 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
         for (entt::entity e : sel) allDefault = allDefault && ReflectFieldIsDefault(rc, f, rc.GetConst(world.Registry, e));
         ImGui::TextDisabled("%s", f.Name);
         if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Reset to Default", nullptr, false, !allDefault)) {
-            m_Ed.StageUndo(world);
+            beginEdit(std::string("Reset ") + f.Name);
             forEach([&](entt::entity e) { ResetReflectFieldToDefault(rc, f, rc.Get(world.Registry, e)); });
-            m_Ed.CommitStagedUndo(world, std::string("Reset ") + f.Name);
+            m_Ed.EndValueEdit(world);
         }
         ImGui::EndPopup();
     }

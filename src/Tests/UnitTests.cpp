@@ -92,6 +92,7 @@ int RunUnitTests(const char* filter) {
     UnitTestSupport::TestList tests;
     RegisterLaunchOptionsTests(tests);
     RegisterEditorTests(tests);
+    RegisterUndoCommandTests(tests);
     RegisterRenderTests(tests); // UnitTests_Render.cpp
     RegisterGrassTests(tests); // UnitTests_Grass.cpp
     RegisterTerrainTests(tests); // UnitTests_Terrain.cpp

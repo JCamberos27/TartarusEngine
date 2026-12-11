@@ -344,7 +344,17 @@ void EditorLayer::InvertSelection(World& world) {
 void EditorLayer::DeleteSelection(World& world) {
     // Nothing selected: no empty undo entry, no "Deleted 0 objects" log.
     if (!HasAnySelection()) return;
-    PushUndo(world, "Delete");
+    // Phase 7b: a command step holding the deleted subtrees (only they are saved); the snapshot step when they
+    // can't be one (a prefab instance's member, a step already open).
+    std::shared_ptr<UndoCmd::EntitiesCommand> removal;
+    std::vector<int> selectionBefore;
+    if (CommandsRecordable()) {
+        if (m_OpenValueEdit) CommitValueEdit(world);
+        PROFILE_SCOPE("Undo Command Capture");
+        removal = UndoCmd::EntitiesCommand::Capture(world, GetSelectedItems(), /*presentAfter=*/false);
+        selectionBefore = CaptureSelectedOrders(world);
+    }
+    if (!removal) PushUndo(world, "Delete");
 
     // entt::entity handles don't shift when another entity is destroyed (unlike the vector
     // indices this replaced), so unlike before there's no careful ordering needed here at all —
@@ -357,6 +367,7 @@ void EditorLayer::DeleteSelection(World& world) {
         if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);
     }
 
+    if (removal) RecordCommand(std::move(removal), "Delete", std::move(selectionBefore));
     ClearSelection();
     Log::Info("Deleted " + std::to_string(count) + (count == 1 ? " object." : " objects."));
 }
