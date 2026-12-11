@@ -83,6 +83,9 @@ public:
     // The guns the player carries (Game/Weapons), one slot each: the AK, the 870, the .38, the Makarov. TARTARUS_WEAPON
     // picks the one in hand at the start (a file not in the loadout takes the first slot).
     static constexpr int kSlots = 4;
+    // The view switch's blink: how far the body is run on while the eyes are shut (s), in this many steps.
+    static constexpr float kBlinkSettleSeconds = 0.5f;
+    static constexpr int kBlinkSettleSteps = 10;
     static constexpr const char* kLoadout[kSlots] = {"weapons/aks74u.weapon.json", "weapons/remington870.weapon.json",
                                                      "weapons/revolver38.weapon.json", "weapons/makarov.weapon.json"};
     // The gun in hand (or being put away / drawn): its first-person arms and weapon, ammo and actions.
