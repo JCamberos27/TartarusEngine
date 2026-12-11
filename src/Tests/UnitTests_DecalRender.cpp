@@ -1,5 +1,5 @@
 #include "UnitTestSupport.h"
-#include "../Renderer/DecalSystem.h"
+#include "DecalSystem.h"
 #include "../Renderer/DecalTextureArrays.h"
 
 #include <glm/gtc/matrix_transform.hpp>

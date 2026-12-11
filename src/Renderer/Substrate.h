@@ -62,3 +62,12 @@ namespace SubstratePresets {
 SubstrateDesc Get(const std::string& path);
 void ClearCache();
 } // namespace SubstratePresets
+
+// The decal texture-array layer a material's substrate draws from (uMaterialSubstrate), resolved by the scene's
+// DecalSystem, which registers itself here: model drawing sits below the decal system and can't call it directly.
+namespace SubstrateResolver {
+using Fn = int (*)(const SubstrateDesc& desc);
+void Set(Fn fn);
+// 0 (no substrate) when nothing is registered or the material has none.
+int MaterialSubstrate(const SubstrateDesc& desc);
+} // namespace SubstrateResolver

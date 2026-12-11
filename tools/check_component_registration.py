@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Guard rail for #302 / #184: every ECS component must be a conscious editor decision.
 
-Every struct in the component headers (src/Game/Components*.h: Components.h is an include-only umbrella over
+Every struct in the component headers (src/Scene/Components*.h: Components.h is an include-only umbrella over
 ComponentsCore.h, ComponentsRender.h, ...) whose name ends in "Component" or "Tag", and every such struct defined in
 another src/ header that the code uses as an ECS type (view<>/get<>/emplace<>/...), must be either:
   * registered with ComponentRegistry (a `Register<Name>` call or a `TARTARUS_REFLECT_FIELD(Name, ...)`
@@ -63,16 +63,17 @@ def registered_names(text: str) -> set[str]:
 
 def check(root: Path, quiet: bool = False) -> int:
     game = root / "src" / "Game"
+    scene = root / "src" / "Scene"  # the component headers (refactor Phase 1: the scene data model's own module)
     allowlist = root / "tools" / "component_registration_allowlist.txt"
-    headers = sorted(game.glob("Components*.h"))  # Components.h (the umbrella) and its per-domain parts
+    headers = sorted(scene.glob("Components*.h"))  # Components.h (the umbrella) and its per-domain parts
     registry = sorted(game.glob("ComponentRegistry*.cpp"))  # the registry and its per-area registration files
     if not headers:
-        sys.exit(f"missing: {game / 'Components*.h'}")
+        sys.exit(f"missing: {scene / 'Components*.h'}")
     if not registry:
         sys.exit(f"missing: {game / 'ComponentRegistry*.cpp'}")
     if not allowlist.is_file():
         sys.exit(f"missing: {allowlist}")
-    headers_label = f"{game.relative_to(root).as_posix()}/Components*.h"
+    headers_label = f"{scene.relative_to(root).as_posix()}/Components*.h"
     registry_label = f"{game.relative_to(root).as_posix()}/ComponentRegistry*.cpp"
     allow_label = allowlist.relative_to(root).as_posix()
 
@@ -131,11 +132,13 @@ def self_test() -> int:
     uses through get<>/view<> yet (what the old Components.h-only scan let through)."""
     def tree(base: Path, registry: str, allow: str) -> Path:
         game = base / "src" / "Game"
+        scene = base / "src" / "Scene"
         game.mkdir(parents=True)
+        scene.mkdir(parents=True)
         (base / "tools").mkdir()
-        (game / "Components.h").write_text('#pragma once\n#include "ComponentsCore.h"\n#include "ComponentsRender.h"\n')
-        (game / "ComponentsCore.h").write_text("#pragma once\nstruct NameComponent { int Id = 0; };\n")
-        (game / "ComponentsRender.h").write_text("#pragma once\nstruct GlowComponent { float Strength = 1.0f; };\n")
+        (scene / "Components.h").write_text('#pragma once\n#include "ComponentsCore.h"\n#include "ComponentsRender.h"\n')
+        (scene / "ComponentsCore.h").write_text("#pragma once\nstruct NameComponent { int Id = 0; };\n")
+        (scene / "ComponentsRender.h").write_text("#pragma once\nstruct GlowComponent { float Strength = 1.0f; };\n")
         (game / "ComponentRegistry.cpp").write_text("void RegisterAll() {\n" + registry + "}\n")
         (base / "tools" / "component_registration_allowlist.txt").write_text("NameComponent = identity\n" + allow)
         return base

@@ -97,6 +97,13 @@ jobs:
       - name: Button styling check
         run: python tools/check_button_styling.py
 
+      # Module layering (refactor Phase 1): a module includes only the modules below it. The build's flat include
+      # paths can't enforce that; this can. tools/layering_allowlist.txt only shrinks.
+      - name: Layering check
+        run: |
+          python tools/check_layering.py --self-test
+          python tools/check_layering.py
+
       # CMake's FetchContent re-clones + rebuilds glfw/glm/assimp/entt/imgui/imguizmo from
       # source every configure otherwise (assimp alone is the bulk of the build time). Keyed on
       # cmake/Dependencies.cmake, where every FetchContent pin lives, so a dependency version bump

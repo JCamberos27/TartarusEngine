@@ -1,7 +1,7 @@
 #include "UnitTestSupport.h"
-#include "../Renderer/GrassRenderer.h"
-#include "../Game/Components.h"
-#include "../Physics/Frustum.h"
+#include "GrassRenderer.h"
+#include "Components.h"
+#include "Core/Math/Frustum.h"
 #include "../Renderer/TerrainGrid.h"
 #include "../Renderer/GrassDensityMap.h"
 #include <memory>

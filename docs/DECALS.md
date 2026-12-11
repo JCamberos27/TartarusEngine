@@ -8,7 +8,7 @@ into the light clusters and applies them in the model fragment shader before lig
 
 ### Per frame
 
-`DecalSystem` (`src/Renderer/DecalSystem.*`), owned by `main.cpp` and handed to `SceneRenderer`
+`DecalSystem` (`src/SceneRender/DecalSystem.*`), owned by `main.cpp` and handed to `SceneRenderer`
 through `SceneRenderInputs::decals`. For each view that runs the cluster cull (the Scene and Game
 views; previews have no froxels and get no decals), `RenderScene`:
 

@@ -66,7 +66,7 @@
 #include "ReflectionProbeArray.h"  // PR14: placed reflection probes
 #include "ReflectionProbeCapture.h" // probes that capture the room around them
 #include "GIVolumes.h"              // baked GI volumes
-#include "GIBaker.h"                // --bake-gi
+#include "App/GIBaker.h"                // --bake-gi
 #include "Ssao.h"                  // PR15: depth pre-pass + screen-space ambient occlusion
 #include "RenderFrameContext.h"    // audit #359 — per-viewport scene-draw inputs
 #include "SceneRenderer.h"         // audit #359 pass 2 — host-owned scene-draw pass

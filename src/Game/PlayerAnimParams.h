@@ -50,3 +50,10 @@ inline float StepFacingYaw(float facing, float target, float dt, float turnTime,
     if (std::abs(delta - step) < 0.01f) step = delta;
     return WrapDegrees(facing + step);
 }
+
+namespace Anim {
+struct AnimParams;
+// The player's parameters as AnimParams (Jumped / Landed become the Jump / Land events). Weapon class and the other
+// events are the caller's to add. (Game/PlayerAnimParams.cpp: Animation must not include Game.)
+AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponClass = 0);
+} // namespace Anim

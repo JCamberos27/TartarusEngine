@@ -1,6 +1,6 @@
 #include "WeaponDefinition.h"
 
-#include "Game/RotationMath.h"
+#include "RotationMath.h"
 #include "WeaponTimeWarp.h"
 
 #include <json.hpp>

@@ -10,7 +10,6 @@
 #include "MaterialAsset.h"
 #include "DecalTypes.h"
 #include "TextureUnits.h"
-#include "SkyAtmosphere.h"
 
 #include <fstream>
 #include <sstream>
@@ -372,8 +371,6 @@ bool ShaderAsset::ReloadFromDisk() {
 
 static_assert(Decals::UNIT_GRUNGE == TextureUnits::Grunge && Decals::UNIT_ALBEDO == TextureUnits::DecalAlbedo &&
               Decals::UNIT_AUX == TextureUnits::ProbeCubes - 1, "TextureUnits.h is out of step with DecalTypes.h");
-static_assert(SkyAtmosphere::kAerialUnit == TextureUnits::Aerial && SkyAtmosphere::kCloudShadowUnit == TextureUnits::CloudShadow,
-              "TextureUnits.h is out of step with SkyAtmosphere.h");
 
 void ShaderAsset::BuildBindings() {
     m_Bindings.clear();

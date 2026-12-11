@@ -1,10 +1,10 @@
 #include "UnitTestSupport.h"
 #include "../Game/Openable.h"
-#include "../Game/World.h"
-#include "../Game/Components.h"
+#include "World.h"
+#include "Components.h"
 #include "../Game/SceneSerializer.h"
 #include "../Renderer/Model.h"
-#include "../Renderer/GIBaker.h"
+#include "App/GIBaker.h"
 #include <cstring>
 #include "../Core/Paths.h"
 #include "../Core/Log.h"

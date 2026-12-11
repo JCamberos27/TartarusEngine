@@ -5,9 +5,8 @@
 #include "gl.h"
 #include "Log.h"
 #include "Core/Paths.h"
-#include "../Game/World.h"
-#include "../Game/Components.h"
-#include "../Game/LightSwitch.h"
+#include "World.h"
+#include "Components.h"
 
 #include <glm/gtc/packing.hpp>
 #include <algorithm>

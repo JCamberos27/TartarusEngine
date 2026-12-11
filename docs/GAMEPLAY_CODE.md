@@ -15,7 +15,7 @@ All gameplay is native C++ and builds into the engine executable.
 
 ## Components
 
-Components are plain structs in the per-area headers `src/Game/Components*.h` (Core, Render, Physics,
+Components are plain structs in the per-area headers `src/Scene/Components*.h` (Core, Render, Physics,
 Character, Gameplay; `Components.h` includes them all), registered once in the matching
 `src/Game/ComponentRegistry*.cpp` file with `ReflectComponent`. Registration gives the component its
 scene/prefab JSON, its Inspector (groups, bounds, tooltips, enums, asset pickers), Add Component

@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <string>
 
-struct PlayerAnimParams;
 
 namespace Anim {
 
@@ -72,10 +71,6 @@ struct AnimParams {
     bool Has(AnimEventFlag e) const { return (Events & (std::uint32_t)e) != 0; }
     void ClearEvents() { Events = 0; }
 };
-
-// The player's parameters as AnimParams (Jumped / Landed become the Jump / Land events). Weapon class and the other
-// events are the caller's to add.
-AnimParams FromPlayerAnimParams(const PlayerAnimParams& p, std::uint32_t weaponClass = 0);
 
 // The parameters a transition condition can read, by name in the graph JSON.
 enum class AnimParamId : std::uint8_t {

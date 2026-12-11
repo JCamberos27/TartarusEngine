@@ -6,11 +6,11 @@
 #include "../Renderer/SubstrateJson.h"
 #include "../Renderer/MaterialAsset.h"
 #include "../Renderer/Texture.h"
-#include "../Game/World.h"
-#include "../Game/Components.h"
+#include "World.h"
+#include "Components.h"
 #include "../Game/ComponentRegistry.h"
 #include "../Game/SceneSerializer.h"
-#include "../Assets/AssetLibrary.h"
+#include "Renderer/Resources/AssetLibrary.h"
 #include <json.hpp>
 #include <cctype>
 #include <cmath>

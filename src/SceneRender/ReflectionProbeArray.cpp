@@ -1,7 +1,7 @@
 #include "ReflectionProbeArray.h"
 #include "Shader.h"
-#include "../Game/World.h"
-#include "../Game/Components.h"
+#include "World.h"
+#include "Components.h"
 #include <glm/gtx/norm.hpp>
 #include <algorithm>
 #include <array>

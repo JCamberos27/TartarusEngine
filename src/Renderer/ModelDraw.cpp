@@ -1,7 +1,7 @@
 // Model drawing: material binds (fixed and data-driven), per-mesh render state, the draw and depth-only passes.
 
 #include "Model.h"
-#include "DecalSystem.h"
+#include "Substrate.h"
 #include "MaterialAsset.h"
 #include "ShaderAsset.h"
 #include "Texture.h"
@@ -152,7 +152,7 @@ void SetSurfaceOptions(Shader& shader, const Material& mat, const MaterialLocs& 
     shader.SetInt(L.foliageSurface, mat.Foliage ? 1 : 0);
     SetFoliageUniforms(shader, mat, L);
     // Its substrate's row in the decal system's table (index + 1, 0 = none / still decoding).
-    shader.SetInt(L.materialSubstrate, mat.Substrate.Enabled() ? DecalSystem::MaterialSubstrate(mat.Substrate) : 0);
+    shader.SetInt(L.materialSubstrate, SubstrateResolver::MaterialSubstrate(mat.Substrate));
 }
 
 void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs) {
