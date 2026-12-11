@@ -8,6 +8,7 @@
 #include "InputMap.h"
 #include "TimeService.h"
 #include "App/Engine.h"
+#include "App/FrameLoop.h"
 #include "FramePacing.h"
 #include "LiveReload.h"
 #include "CrashHandler.h"
@@ -217,6 +218,26 @@ public:
     }
 
 private:
+    // Frame()'s phases (App/FrameLoop.h), in order.
+    enum class Begun { Ran, Skip, Stop };
+    Begun BeginFrame();
+    bool HandleInput();
+    void UpdateEditorCamera();
+    void Simulate();
+    void PrepareRender();
+    void DrawEditor();
+    void RenderGameView();
+    bool EndFrame();
+    // What one phase hands the next, this frame.
+    struct FrameState {
+        FrameLoop::Clock Clock;
+        bool StepThisFrame = false; // a single Step while paused
+        bool GameHasInput = false;  // the running game owns the mouse and keyboard
+        Camera* GameCam = nullptr;  // the player's camera while playing, else the editor's
+        PlayFrameInputs Play;       // the game step's inputs (the flashlight and the renderer read them after)
+    } m_Frame;
+    static constexpr bool devKeys = true; // the stats overlay, the physics debug and the dev keys
+
     // Runs a statement at its place in the member order.
     struct Step {
         template <typename F> explicit Step(F&& f) { f(); }
@@ -769,8 +790,26 @@ private:
     }};
 };
 
-// One iteration of the frame loop. False when the session ends (the window closed, every smoke scene done).
+// One iteration of the frame loop, in the phases of App/FrameLoop.h. False when the session ends (the window closed,
+// every smoke scene done).
 bool AppSession::Frame() {
+    switch (BeginFrame()) {
+        case Begun::Skip: return true; // minimized
+        case Begun::Stop: return false;
+        case Begun::Ran: break;
+    }
+    if (!HandleInput()) return false;
+    UpdateEditorCamera();
+    Simulate();
+    FrameLoop::PostSimulate(world, assets, playing, lastFrameWorkMs); // 4. the loads' uploads, the transform cache
+    PrepareRender();
+    DrawEditor();
+    RenderGameView();
+    return EndFrame();
+}
+
+// 1. Begin (App/FrameLoop.h): the project's outside changes, the harness's scene, the frame clock, events and input.
+AppSession::Begun AppSession::BeginFrame() {
     // #143: a minimized editor has nothing to show, and a 0x0 framebuffer only risks a
     // NaN aspect ratio. Sleep on the event queue instead of rendering; a close request
     // still falls through to the normal exit handling below. Time's max-dt clamp
@@ -778,7 +817,7 @@ bool AppSession::Frame() {
     // simulation.
     if (!headless && !window.ShouldClose() && glfwGetWindowAttrib(window.Handle(), GLFW_ICONIFIED)) {
         glfwWaitEventsTimeout(0.1);
-        return true;
+        return Begun::Skip;
     }
     ++frameIndex;
     // The work before Profiler::BeginFrame below is billed to the frame before: its scopes land in that frame's list,
@@ -799,25 +838,10 @@ bool AppSession::Frame() {
     // Advance the smoke test: load the next scene (or, once every scene's frame quota is
     // met, fall through and stop the whole loop below).
     if (opt.smokeTestMode) {
-        if (smoke.AllDone()) return false;
+        if (smoke.AllDone()) return Begun::Stop;
         PROFILE_SCOPE("Harness Begin"); // a scene switch loads the next scene here
         smoke.BeginFrame();
     }
-    // #144: `dt` is unscaled (editor camera, UI, capture polling - never slowed or frozen
-    // by the game's time scale); `gameDt` is the scaled step every Play system uses.
-    Time::SetMaximumDeltaTime(ProjectSettings::Time().MaximumDeltaTime);
-    Time::SetDebugTimeScale(EditorSettings::Get().PhysicsSimTimeScale);
-    // VSync on: the frames are shown on the monitor's refresh, so the game steps in whole refreshes
-    // (see Time::SetRefreshPeriod). Adaptive VSync tears late frames, so it is left as measured.
-    {
-        const int refreshHz = window.RefreshRate(); // cached in Window: re-read only when the window moves or monitors change
-        Time::SetRefreshPeriod(FramePacing::RefreshPeriod(appliedVSyncMode, refreshHz, !headless));
-    }
-    Time::BeginFrame();
-    const auto frameWorkStart = std::chrono::steady_clock::now(); // to SwapBuffers: this frame's own work
-    const float dt = Time::UnscaledDeltaTime();
-    const float gameDt = Time::DeltaTime();
-
     // #158 — shader hot reload (editor and development builds; the scan itself runs at 1 Hz). Engine
     // programs and material shaders recompile when any file they were built from changes;
     // a failed compile keeps the previous program and logs the error. Not while the Scene
@@ -833,10 +857,16 @@ bool AppSession::Frame() {
             if (n > 0) GLStateCache::Invalidate(); // program names may be recycled
         }
     }
-    Profiler::BeginFrame();
-    Material::NextHashFrame(); // materials may have been edited since the last frame's hashes
-    GLStateCache::ResetFrameStats();
-    Model::BeginRenderFrame(); // next slice of the bone-palette ring
+    // #144: `dt` is unscaled (editor camera, UI, capture polling - never slowed or frozen
+    // by the game's time scale); `gameDt` is the scaled step every Play system uses.
+    // VSync on: the frames are shown on the monitor's refresh, so the game steps in whole refreshes
+    // (see Time::SetRefreshPeriod). Adaptive VSync tears late frames, so it is left as measured.
+    // The refresh rate is cached in Window: re-read only when the window moves or monitors change.
+    Time::SetDebugTimeScale(EditorSettings::Get().PhysicsSimTimeScale);
+    m_Frame.StepThisFrame = false;
+    m_Frame.GameHasInput = false;
+    m_Frame.GameCam = nullptr;
+    m_Frame.Clock = FrameLoop::Begin(FramePacing::RefreshPeriod(appliedVSyncMode, window.RefreshRate(), !headless));
 
     // Frame-pacing preferences are live: changing VSync / FPS Limit in Preferences takes
     // effect on the very next frame. SetVSync only touches the driver on an actual change.
@@ -858,7 +888,12 @@ bool AppSession::Frame() {
         window.PollEvents();
         Input::Update();
     }
+    return Begun::Ran;
+}
 
+// 2. Input: the close request, the title, the app's shortcuts (Play, Pause, Step, fullscreen), the cursor, Rebuild &
+// Restart, the editor's ImGui frame. False when the session ends.
+bool AppSession::HandleInput() {
     if (window.ShouldClose()) {
         if (editor.InPrefabMode()) editor.ExitPrefabMode(world, assets); // #176 - saves the prefab, back to the scene
         // #88 — prompt for ANY unsaved scene, titled or not (Save on an untitled one
@@ -890,7 +925,6 @@ bool AppSession::Frame() {
     // Play / pause / step / maximize + window fullscreen are Ctx_App shortcuts now
     // (#236 F) — rebindable in Preferences ▸ Shortcuts, evaluated here via the GLFW
     // path since this runs before the ImGui frame.
-    const bool devKeys = true; // the stats overlay, the physics debug and the dev keys
     if (Shortcuts::TriggeredGlfw("play.toggle")) togglePlay();
     // Pause (F2 / toolbar) and single-frame Step (F3 / toolbar). The toolbar requests are
     // raised during the previous frame's editor draw; consuming them here folds them into
@@ -906,7 +940,7 @@ bool AppSession::Frame() {
         }
     }
     errPauseSeen = Log::CountOf(LogLevel::Error);
-    bool stepThisFrame = playing && paused &&
+    m_Frame.StepThisFrame = playing && paused &&
         (Shortcuts::TriggeredGlfw("play.step") || editor.ConsumeStepRequest());
     // Mirrors the toolbar's Fullscreen/Restore button — maximize the Game view over
     // the editor panels (only meaningful while playing; setMaximized no-ops otherwise).
@@ -1019,12 +1053,18 @@ bool AppSession::Frame() {
 
     // The camera the Game view (and maximized play) renders from: the player while playing (with no First Person
     // Controller, the editor camera's pose when Play started), otherwise the editor's own free camera.
-    Camera* gameCam = playing ? &player.Cam : &editorCamera;
+    m_Frame.GameCam = playing ? &player.Cam : &editorCamera;
     // "Does the running game own the mouse/keyboard this frame?" — the cursor-lock state
     // while maximized, the click-to-focus latch while in a panel.
-    bool gameHasInput = playing && (playMaximized ? window.IsCursorLocked() : gameInputEngaged);
-    InputMap::SetEnabled(gameHasInput); // #145 - actions read nothing unless the game has input
+    m_Frame.GameHasInput = playing && (playMaximized ? window.IsCursorLocked() : gameInputEngaged);
+    InputMap::SetEnabled(m_Frame.GameHasInput); // #145 - actions read nothing unless the game has input
+    return true;
+}
 
+// The editor's free camera (the Scene view's fly / orbit / pan).
+void AppSession::UpdateEditorCamera() {
+    const float dt = m_Frame.Clock.Dt;
+    const bool gameHasInput = m_Frame.GameHasInput;
     // The editor camera keeps updating even during in-panel play (the Scene tab stays
     // usable) — but not while the game has grabbed the mouse, or that drag would move
     // both cameras at once.
@@ -1071,14 +1111,17 @@ bool AppSession::Frame() {
     } else if (camDragActive) {
         camDragActive = false; // dropped into maximized play mid-drag; it owns the cursor now
     }
+}
 
+// 3. Simulate (App/FrameLoop.h): the game's step while playing (and not paused, or a single Step), its HUD, audio.
+void AppSession::Simulate() {
     // P-56: the first Play's effect-file reads, on a worker once a playable scene is open.
 
     // Whether gameplay actually advances this frame: playing and not paused, or a
     // single-frame Step was requested while paused (#236). Everything else about play mode
     // — the Game panel, the player camera, input routing — stays live while paused, so a
     // frozen frame is still fully inspectable.
-    const bool simThisFrame = (playing && !paused) || stepThisFrame;
+    const bool simThisFrame = (playing && !paused) || m_Frame.StepThisFrame;
 
     // Push the editor's physics-debug choices into the sim (#185): draw channels + event logging. Done every
     // frame, not only while simulating, so the Scene overlay tracks them after Stop / Pause.
@@ -1090,13 +1133,13 @@ bool AppSession::Frame() {
         PhysicsWorld::SetQueryRecording((es.PhysicsDebugDrawFlags & PhysicsWorld::PDD_Raycasts) != 0u);
     }
 
-    // Play's simulation step (App/PlayFrame.h): interact, physics, the player and the flashlight; then the light
-    // flickers.
-    PlayFrameInputs playIn;
-    playIn.dt = dt;
-    playIn.gameDt = gameDt;
+    // Play's simulation step (App/FrameLoop.h): interact, physics, the player and the flashlight; the HUD; the light
+    // flickers; then audio.
+    PlayFrameInputs& playIn = m_Frame.Play;
+    playIn.dt = m_Frame.Clock.Dt;
+    playIn.gameDt = m_Frame.Clock.GameDt;
     playIn.simThisFrame = simThisFrame;
-    playIn.gameHasInput = gameHasInput;
+    playIn.gameHasInput = m_Frame.GameHasInput;
     playIn.frameIndex = frameIndex;
     playIn.physicsDebugInput = EditorSettings::Get().PhysicsDebugInput;
     playIn.play = &play;
@@ -1109,34 +1152,9 @@ bool AppSession::Frame() {
     static const bool startArmed = (opt.smokeTestMode || opt.editorTestsMode || !Env::Str(Env::Var::Weapon, "").empty()) &&
                                    !Env::Flag(Env::Var::StartUnarmed);
     playFrame.StartArmed = startArmed;
-    WeaponPickup::HideSpares(world); // the guns lying in the scene: no spare magazine floating beside them
-    if (simThisFrame) playFrame.Simulate(playIn);
-    if (!play.Playing) playFrame.EndPlay(world); // the weapon's runtime rig leaves with Play
-    {
-        // The crosshair: playing as the player, not looking down the sights in first person (the sights are the
-        // crosshair there).
-        GameHud hud;
-        const bool sights = playFrame.Armed() && !player.View.WantsThirdPerson() && playFrame.Weapon().AimWeight() > 0.5f;
-        hud.Crosshair = play.Playing && playUsesPlayer && !sights;
-        hud.OnSomething = hud.Crosshair && playFrame.Hud().OnSomething;
-        if (hud.OnSomething) hud.Prompt = playFrame.Hud().Prompt;
-        hud.Blink = play.Playing && playUsesPlayer ? player.View.Blink() : 0.0f;
-        gameView.SetHud(hud);
-        gameHud = hud;
-    }
-
-    playFrame.Advance(playIn);
-    {
-        PROFILE_SCOPE("Audio Update");
-        GameAudio::FrameIn audioIn;
-        audioIn.World = &world;
-        audioIn.Listener = gameCam;
-        audioIn.Playing = play.Playing;
-        audioIn.Dt = dt;
-        audioIn.ScenePath = editor.CurrentScenePath();
-        gameAudio.Update(audioIn);
-        AudioEngine::Update();
-    }
+    FrameLoop::Simulate(playFrame, playIn, gameHud); // gameHud: maximized play draws it over the window
+    gameView.SetHud(gameHud);
+    FrameLoop::UpdateAudio(gameAudio, world, *m_Frame.GameCam, play.Playing, m_Frame.Clock.Dt, editor.CurrentScenePath());
 
     if (!editorUIVisible) {
         // Maximized play: editor.Draw() (and the real DockSpace() call inside it) doesn't
@@ -1145,47 +1163,15 @@ bool AppSession::Frame() {
         // KeepDockspaceAlive's own comment for the full story.
         editor.KeepDockspaceAlive();
     }
+}
 
-    // Background asset loads: a few ms of GL uploads per frame. Before the Transform Cache below, so what lands is
-    // in this frame's rebuild.
-    {
-    PROFILE_SCOPE("Asset Pump");
-    assets.PumpAsync(AssetLibrary::PumpBudgetMs(playing, lastFrameWorkMs));
-    }
-
-    // Every world matrix this frame's render passes need, computed once, top-down
-    // (#173). Placed here deliberately: the player update above has
-    // finished writing transforms, and the shadow + scene passes below (which each used
-    // to re-derive the same entity's parent chain per cascade, per spot, per cube face
-    // and per viewport) now just read it back. Editor edits — gizmo drags, Inspector
-    // fields — land in editor.Draw() further down and so take effect on the NEXT frame's
-    // rebuild. That is a small behavior change for the Game-view passes, which run after
-    // editor.Draw() and so used to see a mid-frame edit that the Scene pass above them
-    // did not: both views now agree on one snapshot instead of tearing between them.
-    // Entities SPAWNED after this point still resolve correctly — GetCachedWorldTransform
-    // falls back to composing on demand for anything the cache doesn't hold.
-    {
-    PROFILE_SCOPE("Terrain + Transform Cache");
-    { PROFILE_SCOPE("Terrain Sync"); TerrainSystem::Sync(world); } // a Terrain edited in the Inspector, duplicated or reloaded
-    { PROFILE_SCOPE("Transform Cache"); world.RebuildWorldTransformCache(); }
-    }
-
-    // The player's flashlight: in Play with a player, it's lit and takes the first spot shadow (the scene's spots share the rest).
-    if (playing && playUsesPlayer) AimFlashlight(player, flashlight, gameDt); // the body's torch, not the camera's
-    const bool torchLit = playing && playUsesPlayer && flashlight.Lit();
-    const TorchLight torch = torchLit ? GameRenderer::TorchFor(flashlight) : TorchLight{};
-
-    // The frame's shared render work before any view draws (App/GameRenderer): lights and shadow slots, the spot and
-    // point maps, LOD, the sky and its IBL, the probes and GI volumes.
+// 5. PrepareRender (App/FrameLoop.h), then a --bake-gi run's step and the reflection probes' share of captures.
+void AppSession::PrepareRender() {
+    // The frame's shared render work before any view draws (App/GameRenderer): the flashlight, lights and shadow
+    // slots, the spot and point maps, LOD, the sky and its IBL, the probes and GI volumes.
     {
         GameRenderer::FrameIn frameIn;
-        frameIn.world = &world;
-        frameIn.frame = frameIndex;
-        frameIn.dt = dt;
-        frameIn.gameDt = gameDt;
-        frameIn.playing = playing;
-        frameIn.viewCam = playing ? gameCam : &editorCamera; // the view the lights fade by, the LOD and the sky's
-        frameIn.torch = torchLit ? &torch : nullptr;
+        frameIn.viewCam = m_Frame.GameCam; // the view the lights fade by, the LOD and the sky's
         frameIn.prefabMode = editor.InPrefabMode();
         frameIn.snapShadowFades = giBakeMode; // the bake's probes see every shadow at full strength
         // Lights panel solo/mute is an editing aid only - Play renders every light (#140).
@@ -1194,14 +1180,13 @@ bool AppSession::Frame() {
         frameIn.layerVisibleMask = EditorSettings::Get().LayerVisibleMask;
         frameIn.windowW = window.GetWidth();
         frameIn.windowH = window.GetHeight();
-        renderer.PrepareFrame(frameIn);
+        FrameLoop::PrepareRender(renderer, frameIn, m_Frame.Play);
         FrameLights& frameLights = renderer.Lights();
         editor.SetShadowOverBudget(frameLights.OverBudget, frameLights.SpotBudget, frameLights.PointBudget);
         editor.SetSkyClock(frameLights.Sky.ClockHours, false);
     }
     ViewPipeline& viewPipeline = renderer.Pipeline();
     ViewPipelineInputs& viewIn = renderer.View();
-    const Camera* gameViewCam = gameCam;
     // Reflection probe room captures (ReflectionProbeCapture): this frame's share - at most one cube face
     // rendered and one prefiltered - before any view draws, so the views see the frame's finished layers.
     if (giBakeMode && !giBakeDone) {
@@ -1257,7 +1242,14 @@ bool AppSession::Frame() {
         GLStateCache::Invalidate();
     }
     renderer.StepProbeCaptures(window.GetWidth(), window.GetHeight());
+}
 
+// 6a. The Scene view and the editor's UI (panels, toolbar, the viewport's action bar).
+void AppSession::DrawEditor() {
+    const float dt = m_Frame.Clock.Dt;
+    const bool gameHasInput = m_Frame.GameHasInput;
+    ViewPipeline& viewPipeline = renderer.Pipeline();
+    ViewPipelineInputs& viewIn = renderer.View();
     // --- Scene tab (editor viewport) offscreen pass -----------------------------------
     // Rendered into its own framebuffer rather than straight into the backbuffer, then
     // displayed via ImGui::Image inside the "Scene" window (see
@@ -1326,7 +1318,13 @@ bool AppSession::Frame() {
         if (req >= 0) gameView.SetWindowOpen(req != 0);
         editor.SetGameViewOpenState(gameView.IsWindowOpen());
     }
+}
 
+// 6b. The Game view: its offscreen render and panel, or maximized play's output.
+void AppSession::RenderGameView() {
+    const Camera* gameViewCam = m_Frame.GameCam;
+    ViewPipeline& viewPipeline = renderer.Pipeline();
+    ViewPipelineInputs& viewIn = renderer.View();
     // --- Game View offscreen pass -----------------------------------------------------
     // Rendered whenever the Game panel is actually the visible tab (Scene and Game share
     // one dock node, so only one of them is ever showing - #172) or maximized play has a
@@ -1480,7 +1478,10 @@ bool AppSession::Frame() {
         viewPipeline.RenderGameFrame(viewIn, view, proj, gameViewCam->Position, mRw, mRh, 0, mw, mh, /*overlayInPlayOnly=*/false, stats);
         editor.SetRenderStats(stats);
     }
+}
 
+// 6c-7. The ImGui frame drawn, the exit prompt's outcome, screenshots and test captures; then Present.
+bool AppSession::EndFrame() {
     {
         PROFILE_SCOPE("ImGui Render");
         PROFILE_GPU_SCOPE("ImGui Render");
@@ -1549,32 +1550,6 @@ bool AppSession::Frame() {
         EditorUiTests::AfterFrame(fbW, fbH);
     }
 
-    lastFrameWorkMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameWorkStart).count();
-    Profiler::EndGpuFrame(); // the frame's last GPU command before the present: the GPU half's end (G-0)
-    {
-        PROFILE_SCOPE("Swap Buffers");
-        // A smoke-harness run (smoke, perf-bench) in a window that never shows (KeepsWindowHidden):
-        // presenting a hidden window took NVIDIA's slow path, ~2.7 ms a frame with the GPU idle and the CPU blocked
-        // (the Forest's play-max read 14.2 ms hidden, 11.6 ms on screen; a 21600-frame harness run ran about a minute
-        // longer). Nothing is on screen to present, so pace like a swap chain instead: a fence a frame, and wait for
-        // the one kHiddenFramesAhead frames back. Not for --editor-tests: its steps count frames while camera glides
-        // run on real time, and unthrottled frames timed 7 of them out; it keeps presenting, as it always has.
-        if (hiddenRun && opt.smokeTestMode) {
-            FramePacing::LimitFramesAhead(FramePacing::kDefaultFramesAhead);
-            PROFILE_SCOPE("Pace Flush"); // hands the frame to the driver; it can block when the driver's queue is full
-            glFlush();
-        } else {
-            window.SwapBuffers();
-            FramePacing::LimitFramesAhead(FramePacing::kDefaultFramesAhead); // a frame of latency less than the driver's 3
-        }
-    }
-    {
-        // The upload rings recycle by frame age (no fences: each one waited for NVIDIA's driver thread).
-        PROFILE_SCOPE("Upload Fences");
-        UploadStaging::EndFrame();
-        InstanceBuffer::EndFrame();
-    }
-    Log::Flush(); // the frame's log lines to the file, in one write
     // Software frame cap. Runs whatever the VSync mode is, but it's really for VSync Off
     // (with VSync On the driver already blocks in SwapBuffers). 0 = uncapped.
     // #143: in the background and not playing, hold to the (lower) Background FPS too.
@@ -1586,7 +1561,15 @@ bool AppSession::Frame() {
     const int bgCap = uncapped ? 0 : EditorSettings::Get().UnfocusedFpsLimit;
     if (bgCap > 0 && !playing && !headless && !glfwGetWindowAttrib(window.Handle(), GLFW_FOCUSED))
         fpsCap = fpsCap > 0 ? std::min(fpsCap, bgCap) : bgCap;
-    { PROFILE_SCOPE("Frame Cap"); Time::LimitFps(fpsCap); }
+    // 7. Present (App/FrameLoop.h). A smoke-harness run (smoke, perf-bench) in a window that never shows
+    // (KeepsWindowHidden) doesn't present: NVIDIA's slow path for a hidden window cost ~2.7 ms a frame (the Forest's
+    // play-max read 14.2 ms hidden, 11.6 ms on screen). Not for --editor-tests: its steps count frames while camera
+    // glides run on real time, and unthrottled frames timed 7 of them out; it keeps presenting, as it always has.
+    FrameLoop::PresentIn present;
+    present.Win = &window;
+    present.Swap = !(hiddenRun && opt.smokeTestMode);
+    present.FpsCap = fpsCap;
+    lastFrameWorkMs = FrameLoop::Present(m_Frame.Clock, present);
 
     // The editor has now actually presented a frame, so revealing the window shows
     // finished content rather than an unpainted framebuffer.

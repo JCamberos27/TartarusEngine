@@ -244,8 +244,9 @@ void GameAudio::Update(const FrameIn& in) {
     }
     if (in.World && (in.World->SceneLoads != m_SceneLoads || in.ScenePath != m_ScenePath)) {
         m_SceneLoads = in.World->SceneLoads;
-        m_ScenePath = in.ScenePath;
-        m_Space.OnScene(*in.World, fs::u8path(in.ScenePath).stem().u8string());
+        m_ScenePath.assign(in.ScenePath.data(), in.ScenePath.size());
+        m_SceneStem = fs::u8path(m_ScenePath).stem().u8string();
+        m_Space.OnScene(*in.World, m_SceneStem);
     }
     if (m_WasPlaying && !in.Playing) {
         m_Player.StopAll(30.0f); // Stop: the game's sounds end with it
@@ -254,7 +255,7 @@ void GameAudio::Update(const FrameIn& in) {
     m_WasPlaying = in.Playing;
     // The outdoor bed, while the game plays: the scene's, by its time of day; a change crossfades.
     if (in.Playing && in.World) {
-        const std::string want = AmbienceFor(m_AmbienceConfig, fs::u8path(in.ScenePath).stem().u8string(), in.World->Render.Sky.TimeOfDayHours);
+        const std::string& want = AmbienceFor(m_AmbienceConfig, m_SceneStem, in.World->Render.Sky.TimeOfDayHours);
         if (want != m_AmbienceEvent) {
             if (m_Ambience != SoundPlayer::kNone) m_Player.Stop(m_Ambience, 1500.0f);
             m_Ambience = want.empty() ? SoundPlayer::kNone : Play(want);
@@ -270,7 +271,7 @@ void GameAudio::Update(const FrameIn& in) {
     m_Player.Update(m_ListenerPos, &m_Space, in.Dt, 8);
 }
 
-std::string GameAudio::AmbienceFor(const AmbienceConfig& c, const std::string& sceneStem, float hours) {
+const std::string& GameAudio::AmbienceFor(const AmbienceConfig& c, const std::string& sceneStem, float hours) {
     const auto it = c.Scenes.find(sceneStem);
     if (it != c.Scenes.end()) return it->second;
     // The night wraps midnight when it starts later than it ends (18.5 .. 6).

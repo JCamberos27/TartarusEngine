@@ -1,5 +1,6 @@
 #include "Player/PlayerSession.h"
 
+#include "App/FrameLoop.h"
 #include "App/GameHud.h"
 #include "App/GameRenderer.h"
 #include "App/PlayFrame.h"
@@ -109,6 +110,7 @@ private:
     std::uint64_t frameIndex = 0;
     std::vector<double> frameMs; // a check run's (--frames) frame times, after the first 60
     double lastFrameWorkMs = 0.0;
+    GameHud hud; // the frame's crosshair and prompt (its string kept frame to frame)
     int vsyncMode = 1;
     bool firstFramePresented = false;
 };
@@ -171,19 +173,12 @@ bool Session::Frame() {
         return true;
     }
     ++frameIndex;
-    Time::SetMaximumDeltaTime(ProjectSettings::Time().MaximumDeltaTime);
-    // VSync on: the game steps in whole refreshes, as in the editor (the measured time between frames jitters by
-    // milliseconds around the refresh, and stepping by it moved the game unevenly on screen).
-    Time::SetRefreshPeriod(FramePacing::RefreshPeriod(vsyncMode, window.RefreshRate(), true));
-    Time::BeginFrame();
-    const auto frameWorkStart = std::chrono::steady_clock::now();
-    const float dt = Time::UnscaledDeltaTime();
-    const float gameDt = Time::DeltaTime();
-    Profiler::BeginFrame();
-    Material::NextHashFrame();
-    GLStateCache::ResetFrameStats();
-    Model::BeginRenderFrame();
+    // The frame's phases (App/FrameLoop.h), as in the editor. 1. Begin: VSync on, the game steps in whole refreshes
+    // (the measured time between frames jitters by milliseconds around the refresh, and stepping by it moved the game
+    // unevenly on screen).
+    const FrameLoop::Clock clock = FrameLoop::Begin(FramePacing::RefreshPeriod(vsyncMode, window.RefreshRate(), true));
 
+    // 2. Input.
     {
         PROFILE_SCOPE("Events + Input");
         window.PollEvents();
@@ -198,10 +193,10 @@ bool Session::Frame() {
     const bool gameHasInput = window.IsCursorLocked();
     InputMap::SetEnabled(gameHasInput);
 
-    // The game's step: interact, physics, the player and the flashlight; then the light flickers.
+    // 3. Simulate: interact, physics, the player and the flashlight; the light flickers; audio.
     PlayFrameInputs playIn;
-    playIn.dt = dt;
-    playIn.gameDt = gameDt;
+    playIn.dt = clock.Dt;
+    playIn.gameDt = clock.GameDt;
     playIn.simThisFrame = true;
     playIn.gameHasInput = gameHasInput;
     playIn.frameIndex = frameIndex;
@@ -211,56 +206,22 @@ bool Session::Frame() {
     playIn.player = &player;
     playIn.flashlight = &flashlight;
     playIn.body = play.UsesPlayer ? &playerBody : nullptr;
-    WeaponPickup::HideSpares(world);
-    playFrame.Simulate(playIn);
-    GameHud hud;
-    {
-        const bool sights = playFrame.Armed() && !player.View.WantsThirdPerson() && playFrame.Weapon().AimWeight() > 0.5f;
-        hud.Crosshair = play.UsesPlayer && !sights;
-        hud.OnSomething = hud.Crosshair && playFrame.Hud().OnSomething;
-        if (hud.OnSomething) hud.Prompt = playFrame.Hud().Prompt;
-        hud.Blink = play.UsesPlayer ? player.View.Blink() : 0.0f;
-    }
-    playFrame.Advance(playIn);
-    {
-        PROFILE_SCOPE("Audio Update");
-        GameAudio::FrameIn audioIn;
-        audioIn.World = &world;
-        audioIn.Listener = &player.Cam;
-        audioIn.Playing = true;
-        audioIn.Dt = dt;
-        audioIn.ScenePath = scenePath;
-        gameAudio.Update(audioIn);
-        AudioEngine::Update();
-    }
-    {
-        PROFILE_SCOPE("Asset Pump");
-        assets.PumpAsync(AssetLibrary::PumpBudgetMs(true, lastFrameWorkMs));
-    }
-    {
-        PROFILE_SCOPE("Terrain + Transform Cache");
-        TerrainSystem::Sync(world);
-        world.RebuildWorldTransformCache();
-    }
-
-    if (play.UsesPlayer) AimFlashlight(player, flashlight, gameDt);
-    const bool torchLit = play.UsesPlayer && flashlight.Lit();
-    const TorchLight torch = torchLit ? GameRenderer::TorchFor(flashlight) : TorchLight{};
+    FrameLoop::Simulate(playFrame, playIn, hud);
+    FrameLoop::UpdateAudio(gameAudio, world, player.Cam, true, clock.Dt, scenePath);
+    // 4. PostSimulate: the loads' uploads, the terrain, the transform cache.
+    FrameLoop::PostSimulate(world, assets, true, lastFrameWorkMs);
+    // 5. PrepareRender: the flashlight, the lights and shadows, LOD, the sky, the probes.
     const int w = window.GetWidth(), h = window.GetHeight();
     {
         GameRenderer::FrameIn frameIn;
-        frameIn.world = &world;
-        frameIn.frame = frameIndex;
-        frameIn.dt = dt;
-        frameIn.gameDt = gameDt;
-        frameIn.playing = true;
         frameIn.viewCam = &player.Cam;
-        frameIn.torch = torchLit ? &torch : nullptr;
         frameIn.windowW = w;
         frameIn.windowH = h;
-        renderer.PrepareFrame(frameIn);
+        FrameLoop::PrepareRender(renderer, frameIn, playIn);
     }
     renderer.StepProbeCaptures(w, h);
+
+    // 6. Render and the HUD.
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w, h);
@@ -296,14 +257,12 @@ bool Session::Frame() {
         if (!PngWrite::ToFile(opt.shot, w, h, 3, top.data(), (int)row))
             std::cerr << "player: couldn't write " << opt.shot << std::endl;
     }
-    lastFrameWorkMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameWorkStart).count();
-    Profiler::EndGpuFrame();
-    { PROFILE_SCOPE("Swap Buffers"); window.SwapBuffers(); }
-    FramePacing::LimitFramesAhead(opt.framesAhead >= 0 ? opt.framesAhead : FramePacing::kDefaultFramesAhead);
-    UploadStaging::EndFrame();
-    InstanceBuffer::EndFrame();
-    Log::Flush(); // the frame's log lines to the file, in one write
-    Time::LimitFps(opt.fpsLimit);
+    // 7. Present.
+    FrameLoop::PresentIn present;
+    present.Win = &window;
+    present.FramesAhead = opt.framesAhead >= 0 ? opt.framesAhead : FramePacing::kDefaultFramesAhead;
+    present.FpsCap = opt.fpsLimit;
+    lastFrameWorkMs = FrameLoop::Present(clock, present);
     if (opt.frames > 0) {
         if (frameIndex > 60) frameMs.push_back(Time::UnscaledDeltaTime() * 1000.0);
         if ((int)frameIndex >= opt.frames) {
