@@ -63,8 +63,10 @@ struct alignas(16) SetGpu { // Impostor.vert.glsl's ImpostorSetGpu
 } // namespace
 
 ImpostorRenderer& ImpostorRenderer::Get() {
-    static ImpostorRenderer r;
-    return r;
+    // Never destroyed (as GrassRenderer): its programs, arrays and ring are GL objects. The atlas decode on the
+    // background lane finishes or is dropped when the lane stops (Jobs::Shutdown), before main returns.
+    static ImpostorRenderer* r = new ImpostorRenderer();
+    return *r;
 }
 
 ImpostorRenderer::~ImpostorRenderer() {

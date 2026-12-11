@@ -12,20 +12,25 @@
 namespace InputMap {
 
 namespace {
-std::vector<Action> g_Actions = Defaults();
+// Made on first use, not at static initialisation (which ran Defaults() before main, in whatever order the linker
+// put the module's initialisers).
+std::vector<Action>& ActionList() {
+    static std::vector<Action> actions = Defaults();
+    return actions;
+}
 bool g_Enabled = false;
-// StringId of each g_Actions[i].Name, rebuilt on the first lookup after Actions() handed out a mutable reference.
+// StringId of each ActionList()[i].Name, rebuilt on the first lookup after Actions() handed out a mutable reference.
 std::vector<std::uint32_t> g_Ids;
 bool g_IdsStale = true;
 
 void RebuildIds() {
-    g_Ids.resize(g_Actions.size());
+    g_Ids.resize(ActionList().size());
     std::unordered_map<std::uint32_t, const std::string*> seen;
-    for (size_t i = 0; i < g_Actions.size(); ++i) {
-        g_Ids[i] = StringId(g_Actions[i].Name).Value;
-        auto [it, fresh] = seen.emplace(g_Ids[i], &g_Actions[i].Name);
-        if (!fresh && *it->second != g_Actions[i].Name)
-            Log::Warn("Input: actions '" + *it->second + "' and '" + g_Actions[i].Name +
+    for (size_t i = 0; i < ActionList().size(); ++i) {
+        g_Ids[i] = StringId(ActionList()[i].Name).Value;
+        auto [it, fresh] = seen.emplace(g_Ids[i], &ActionList()[i].Name);
+        if (!fresh && *it->second != ActionList()[i].Name)
+            Log::Warn("Input: actions '" + *it->second + "' and '" + ActionList()[i].Name +
                       "' have the same name hash; rename one (lookups find the first).");
     }
     g_IdsStale = false;
@@ -109,13 +114,13 @@ std::vector<Action> Defaults() {
 
 std::vector<Action>& Actions() {
     g_IdsStale = true;
-    return g_Actions;
+    return ActionList();
 }
 
 const Action* Find(StringId name) {
-    if (g_IdsStale || g_Ids.size() != g_Actions.size()) RebuildIds();
+    if (g_IdsStale || g_Ids.size() != ActionList().size()) RebuildIds();
     for (size_t i = 0; i < g_Ids.size(); ++i)
-        if (g_Ids[i] == name.Value) return &g_Actions[i];
+        if (g_Ids[i] == name.Value) return &ActionList()[i];
     return nullptr;
 }
 

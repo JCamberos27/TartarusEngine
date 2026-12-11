@@ -46,6 +46,9 @@ int MissingExternalCount();
 // start-up instead of blocking it. Every lookup below (from another thread) waits for the scan
 // to finish, so callers never see a half-registered project..
 void BeginScanProject();
+// Waits for a background scan still running and joins its thread. ProcessGuard (App/Engine) calls it before main
+// returns; it used to be joined only by a static destructor, after the log and paths it uses may have gone.
+void ShutdownScan();
 
 // The asset type a path would be registered as ("texture", "model", "scene", ...), or "" when
 // it isn't an asset (unknown extension, or a .json outside project/scenes).
