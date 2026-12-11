@@ -75,6 +75,293 @@ using namespace EditorInternal;
 using namespace InspectorWidgets;
 
 
+// The multi-selection Inspector: what the selected objects share, edited across all of them at once.
+void InspectorPanel::DrawGroupSelectionBody(World& world, AssetLibrary& assets) {
+    std::vector<entt::entity> sel;
+    sel.push_back(m_Ed.m_Selected);
+    for (entt::entity e : m_Ed.m_ExtraSelection) sel.push_back(e);
+    const int count = (int)sel.size();
+    auto forEach = [&](const std::function<void(entt::entity)>& fn) { for (entt::entity e : sel) fn(e); };
+
+    EditorUIPrimitives::SectionHeader((std::to_string(count) + " objects selected").c_str());
+    // Explanation moved onto the heading's own tooltip (#156) — no persistent "(?)" glyph.
+    if (ImGui::IsItemHovered()) EditorUI::SetTooltip(
+        "Editing a field here writes it to EVERY selected object.\n"
+        "A field showing \xE2\x80\x94 (an em dash) means the selected objects currently\n"
+        "hold different values; set it to give them all the same value.\n\n"
+        "Build the selection with Shift+Click (a range) or Ctrl+A (all) in the\n"
+        "Hierarchy; Ctrl+Click adds or removes a single object.");
+
+    if (ImGui::TreeNodeEx("Selected objects", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+        for (entt::entity e : sel) {
+            // #128 — not every entity carries a NameComponent (a scene saved by hand, an
+            // entity another system created); list those instead of asserting in get<>.
+            const auto* nm = world.Registry.try_get<NameComponent>(e);
+            ImGui::BulletText("%s", (!nm || nm->Name.empty()) ? "(unnamed)" : nm->Name.c_str());
+        }
+        ImGui::TreePop();
+    }
+
+    // ---- Common components: those present on the WHOLE selection ----
+    bool allMesh = true, allCollider = true;
+    // #184: same "present on every selected object" test, generalized over every
+    // reflection-registered component instead of one bool per hand-coded component.
+    const auto& registeredComponents = ComponentRegistry::All();
+    std::vector<bool> allReflected(registeredComponents.size(), true);
+    forEach([&](entt::entity e) {
+        allMesh     &= world.Registry.all_of<RenderableComponent>(e);
+        allCollider &= world.Registry.all_of<ColliderComponent>(e);
+        for (std::size_t i = 0; i < registeredComponents.size(); ++i)
+            if (!registeredComponents[i].Has(world.Registry, e)) allReflected[i] = false;
+    });
+    {
+        std::string common = "Transform";
+        if (allMesh)     common += ", Mesh Renderer";
+        if (allCollider) common += ", Box Collider";
+        for (std::size_t i = 0; i < registeredComponents.size(); ++i)
+            if (allReflected[i] && registeredComponents[i].Meta.GenericInspector) // Mesh Renderer listed above
+                common += std::string(", ") + registeredComponents[i].Meta.Name;
+        ImGui::TextDisabled("Common: %s", common.c_str());
+    }
+
+    // #155 — the multi-select sections go through the same flat collapsible
+    // BeginComponentSection as the single-select Inspector, so the two read identically.
+    // Nothing here is per-entity removable, so `mrm` is an ignored sink.
+    bool mrm = false;
+
+    // ===== Transform (absolute, mixed-value) =====
+    // Edits the raw TransformComponent, exactly what the single-object Inspector shows for
+    // each entity — i.e. local space for a parented object, world space otherwise.
+    ImGui::Spacing();
+    if (BeginComponentSection(ICON_FA_UP_DOWN_LEFT_RIGHT, "Transform", false, mrm)) {
+
+    auto reduceVec3 = [&](const std::function<glm::vec3(const TransformComponent&)>& get,
+                          glm::vec3& shared, bool mixed[3]) {
+        mixed[0] = mixed[1] = mixed[2] = false;
+        bool first = true;
+        forEach([&](entt::entity e) {
+            glm::vec3 v = get(world.Registry.get<TransformComponent>(e));
+            if (first) { shared = v; first = false; return; }
+            for (int a = 0; a < 3; ++a)
+                if (std::fabs(v[a] - shared[a]) > 1.0e-4f) mixed[a] = true;
+        });
+    };
+
+    auto transformRow = [&](const char* label, float speed, float minV, float maxV,
+                            const std::function<glm::vec3(const TransformComponent&)>& get,
+                            const std::function<void(TransformComponent&, const glm::vec3&)>& set,
+                            const char* tip, const char* undoLabel, const char* pfField) {
+        glm::vec3 shared(0.0f); bool mixed[3];
+        reduceVec3(get, shared, mixed);
+        glm::vec3 edit = shared; bool touched[3];
+        // #315 — prefab-override marker: tints the label + right-click Revert/Apply when any
+        // selected entity's Transform.<pfField> diverges from its prefab. Always inert for a
+        // prefab-instance ROOT (its transform is per-instance by design) and for non-instance
+        // entities, so a plain multi-select shows nothing.
+        MultiEditResult res = MultiEditVec3Row(label, edit, mixed, touched, speed, minV, maxV, tip,
+            {this, &world, &sel, "Transform", pfField});
+        if (res.activated) m_Ed.StageUndo(world);
+        if (res.changed) {
+            forEach([&](entt::entity e) {
+                auto& transform = world.Registry.get<TransformComponent>(e);
+                glm::vec3 target = get(transform);
+                for (int a = 0; a < 3; ++a) if (touched[a]) target[a] = edit[a];
+                set(transform, target);
+            });
+        }
+        if (res.committed) m_Ed.CommitStagedUndo(world, undoLabel);
+    };
+
+    // #218 — label the Position row "Local Position" only when every selected object is
+    // parented (each one's own TransformComponent.Position is then parent-relative); a
+    // mixed selection of parented/unparented objects falls back to the neutral "Position"
+    // since neither "World" nor "Local" would be true for the whole group.
+    {
+        bool allParented = true;
+        forEach([&](entt::entity e) {
+            const auto* h = world.Registry.try_get<HierarchyComponent>(e);
+            allParented &= (h && h->Parent != entt::null);
+        });
+        const char* posLabel = allParented ? "Local Position" : "Position";
+        const char* posTip = allParented
+            ? "Sets X / Y / Z (relative to each object's parent) on every selected object."
+            : "Sets X / Y / Z on every selected object.";
+        transformRow(posLabel, 0.05f, 0.0f, 0.0f,
+            [](const TransformComponent& t) { return t.Position; },
+            [](TransformComponent& t, const glm::vec3& value) { t.Position = value; },
+            posTip, "Set Position", "position");
+    }
+    transformRow("Rotation", 0.5f, 0.0f, 0.0f,
+        [](const TransformComponent& t) { return t.EulerDegrees(); },
+        [](TransformComponent& t, const glm::vec3& value) { t.SetRotationEuler(value); },
+        "Sets Euler rotation (degrees) on every selected object.", "Set Rotation", "rotation");
+    transformRow("Scale", 0.01f, 0.0f, 0.0f,
+        [](const TransformComponent& t) { return t.Scale; },
+        [](TransformComponent& t, const glm::vec3& value) { t.Scale = value; },
+        "Sets scale on every selected object.", "Set Scale", "scale");
+
+    EndComponentSection();
+    }
+
+    // ===== Object: Active / Static / Tag, tri-state =====
+    ImGui::Spacing();
+    if (BeginComponentSection(ICON_FA_TAG, "Object", false, mrm)) {
+
+    int nActive = 0, nStatic = 0;
+    forEach([&](entt::entity e) {
+        if (!world.Registry.all_of<DeactivatedTag>(e)) nActive++;
+        if (world.Registry.all_of<StaticTag>(e)) nStatic++;
+    });
+    bool setVal = false;
+    if (ActiveToggleRow("Active", nActive > 0, nActive != 0 && nActive != count, setVal,
+                        "Active - inactive objects are not drawn and don't collide")) {
+        m_Ed.PushUndo(world, "Toggle Active");
+        forEach([&](entt::entity e) {
+            if (setVal) world.Registry.remove<DeactivatedTag>(e);
+            else        world.Registry.emplace_or_replace<DeactivatedTag>(e);
+        });
+    }
+    if (MultiEditCheckbox("Static", nStatic > 0, nStatic != 0 && nStatic != count, setVal)) {
+        m_Ed.PushUndo(world, "Set Static");
+        forEach([&](entt::entity e) {
+            if (setVal) world.Registry.emplace_or_replace<StaticTag>(e);
+            else        world.Registry.remove<StaticTag>(e);
+        });
+    }
+    if (ImGui::IsItemHovered()) EditorUI::SetTooltip(kStaticTooltip);
+    {
+        int nMovingStatic = 0;
+        forEach([&](entt::entity e) { if (IsStaticButSimulated(world.Registry, e)) nMovingStatic++; });
+        if (nMovingStatic > 0) DrawStaticRigidbodyWarning(nMovingStatic);
+    }
+
+    {
+        std::string sharedTag; bool tagMixed = false, first = true;
+        forEach([&](entt::entity e) {
+            const auto* tc = world.Registry.try_get<TagComponent>(e);
+            std::string t = tc ? tc->Tag : std::string("Untagged");
+            if (first) { sharedTag = t; first = false; }
+            else if (t != sharedTag) tagMixed = true;
+        });
+        PropertyLabel("Tag", "Sets the Tag on every selected object.");
+        if (ImGui::BeginCombo("##mtag", tagMixed ? "\xE2\x80\x94" : sharedTag.c_str())) {
+            // Every tag in use plus the project's, gathered only while the list is open (a walk of every entity).
+            std::set<std::string> tagChoices{"Untagged"};
+            for (auto e : world.Registry.view<const TagComponent>())
+                tagChoices.insert(world.Registry.get<TagComponent>(e).Tag);
+            for (const std::string& t : ProjectSettings::Tags()) tagChoices.insert(t); // #236 A4
+            for (const std::string& t : tagChoices) {
+                if (ImGui::Selectable(t.c_str(), !tagMixed && t == sharedTag)) {
+                    m_Ed.PushUndo(world, "Set Tag");
+                    forEach([&](entt::entity e) {
+                        if (t == "Untagged") world.Registry.remove<TagComponent>(e);
+                        else {
+                            TagComponent tc; tc.Tag = t;
+                            world.Registry.emplace_or_replace<TagComponent>(e, tc);
+                        }
+                    });
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+
+    // Layer (#236 A1) — shared slot across the selection, em-dash when mixed.
+    {
+        int sharedLayer = -1; bool layerMixed = false, firstL = true;
+        forEach([&](entt::entity e) {
+            const auto* lc = world.Registry.try_get<LayerComponent>(e);
+            int l = lc ? lc->Layer : 0;
+            if (firstL) { sharedLayer = l; firstL = false; }
+            else if (l != sharedLayer) layerMixed = true;
+        });
+        PropertyLabel("Layer", "Sets the Layer on every selected object.");
+        const std::string preview = layerMixed ? std::string("\xE2\x80\x94") : LayerRegistry::DisplayName(sharedLayer);
+        if (ImGui::BeginCombo("##mlayer", preview.c_str())) {
+            for (int i = 0; i < LayerRegistry::kCount; ++i) {
+                if (!LayerRegistry::IsListed(i) && i != sharedLayer) continue; // #150: named layers only
+                if (ImGui::Selectable(LayerRegistry::DisplayName(i).c_str(), !layerMixed && i == sharedLayer)) {
+                    m_Ed.PushUndo(world, "Set Layer");
+                    forEach([&](entt::entity e) {
+                        if (i == 0) world.Registry.remove<LayerComponent>(e);
+                        else world.Registry.emplace_or_replace<LayerComponent>(e, LayerComponent{i});
+                    });
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+
+    EndComponentSection();
+    }
+
+    // ===== Reflection-registered components (#184) — the multi-select counterpart of the
+    // single-select generic loop: one section per component present on the WHOLE selection,
+    // one row per reflected field, using the same MultiEdit* mixed-value widgets as every
+    // hand-coded section above. No per-component code here, same as the single-select pass.
+    for (std::size_t ci = 0; ci < registeredComponents.size(); ++ci) {
+        if (!allReflected[ci]) continue;
+        const RegisteredComponent& rc = registeredComponents[ci];
+        if (!rc.Meta.GenericInspector) continue; // Mesh Renderer: hand-coded, no multi-select section
+
+        ImGui::Spacing();
+        if (BeginComponentSection(rc.Meta.Icon, rc.Meta.Name, false, mrm, rc.Meta.Tooltip)) {
+            auto fieldPtr = [&](entt::entity e, const ReflectField& f) -> void* {
+                return f.Address(rc.Get(world.Registry, e));
+            };
+            // #302 Wave 2a: VisibleIf against the sibling's shared value; a mixed sibling
+            // shows the field. Groups render flat here (single-select gets the TreeNode).
+            auto fieldVisibleMulti = [&](const ReflectField& f) -> bool {
+                if (!f.VisibleIfField) return true;
+                const ReflectField* sib = nullptr;
+                for (const ReflectField& s : rc.Meta.Fields)
+                    if (std::strcmp(s.Name, f.VisibleIfField) == 0) { sib = &s; break; }
+                if (!sib) return true;
+                int shared = 0; bool mixed = false, first = true;
+                forEach([&](entt::entity e) {
+                    int v = *reinterpret_cast<int*>(fieldPtr(e, *sib));
+                    if (first) { shared = v; first = false; } else if (v != shared) mixed = true;
+                });
+                if (mixed) return true;
+                return f.VisibleIfNot ? (shared != f.VisibleIfValue) : (shared == f.VisibleIfValue);
+            };
+            DrawReflectedComponentExtraMulti(rc.Meta.Name, world, sel, ReflectExtraPhase::Top);
+            for (const ReflectField& f : rc.Meta.Fields) {
+                if (f.EditorHidden || !fieldVisibleMulti(f)) continue;
+                DrawReflectedField(world, assets, rc, f, sel); // #6 Defect #44 — shared with single-select
+            }
+            DrawReflectedComponentExtraMulti(rc.Meta.Name, world, sel, ReflectExtraPhase::Bottom);
+            EndComponentSection();
+        }
+    }
+
+    // ===== Material / PBR (only when every selected object has a mesh) =====
+    if (allMesh) {
+        ImGui::Spacing();
+        bool matOpen = BeginComponentSection(ICON_FA_PALETTE, "Material", false, mrm,
+            "Shared PBR material and texture maps for every selected mesh.\n"
+            "A field showing \xE2\x80\x94 differs across the selection.");
+        if (matOpen) {
+            DrawMaterialEditor(world, assets, sel);
+            EndComponentSection();
+        }
+    }
+
+    ImGui::Spacing();
+    // Compact, right-aligned, icon-only (#156) — names + shortcuts live in the tooltips.
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_Ed.m_UIScale, 2.0f * m_Ed.m_UIScale)); // #37
+    {
+        const float bw = ImGui::GetFrameHeight() + 8.0f;
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - bw * 2.0f - ImGui::GetStyle().ItemSpacing.x);
+        if (ActionButton(ICON_FA_CLONE, "Duplicate every selected object (Ctrl+D)", false, ImVec2(bw, 0.0f)))
+            m_Ed.DuplicateSelection(world, assets);
+        ImGui::SameLine();
+        if (DangerIconButton(ICON_FA_TRASH, "Delete every selected object (Del)", ImVec2(bw, 0.0f)))
+            m_Ed.DeleteSelection(world);
+    }
+    ImGui::PopStyleVar();
+}
+
 void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
     // Flat button language for the whole panel (#155/#156): no raised body at rest, a faint wash
     // on hover. Every ImGui::Button below inherits it; ActionButton / DangerIconButton push their
@@ -152,289 +439,7 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
     }
 
     if (m_Ed.HasGroupSelection()) {
-        std::vector<entt::entity> sel;
-        sel.push_back(m_Ed.m_Selected);
-        for (entt::entity e : m_Ed.m_ExtraSelection) sel.push_back(e);
-        const int count = (int)sel.size();
-        auto forEach = [&](const std::function<void(entt::entity)>& fn) { for (entt::entity e : sel) fn(e); };
-
-        EditorUIPrimitives::SectionHeader((std::to_string(count) + " objects selected").c_str());
-        // Explanation moved onto the heading's own tooltip (#156) — no persistent "(?)" glyph.
-        if (ImGui::IsItemHovered()) EditorUI::SetTooltip(
-            "Editing a field here writes it to EVERY selected object.\n"
-            "A field showing \xE2\x80\x94 (an em dash) means the selected objects currently\n"
-            "hold different values; set it to give them all the same value.\n\n"
-            "Build the selection with Shift+Click (a range) or Ctrl+A (all) in the\n"
-            "Hierarchy; Ctrl+Click adds or removes a single object.");
-
-        if (ImGui::TreeNodeEx("Selected objects", ImGuiTreeNodeFlags_SpanAvailWidth)) {
-            for (entt::entity e : sel) {
-                // #128 — not every entity carries a NameComponent (a scene saved by hand, an
-                // entity another system created); list those instead of asserting in get<>.
-                const auto* nm = world.Registry.try_get<NameComponent>(e);
-                ImGui::BulletText("%s", (!nm || nm->Name.empty()) ? "(unnamed)" : nm->Name.c_str());
-            }
-            ImGui::TreePop();
-        }
-
-        // ---- Common components: those present on the WHOLE selection ----
-        bool allMesh = true, allCollider = true;
-        // #184: same "present on every selected object" test, generalized over every
-        // reflection-registered component instead of one bool per hand-coded component.
-        const auto& registeredComponents = ComponentRegistry::All();
-        std::vector<bool> allReflected(registeredComponents.size(), true);
-        forEach([&](entt::entity e) {
-            allMesh     &= world.Registry.all_of<RenderableComponent>(e);
-            allCollider &= world.Registry.all_of<ColliderComponent>(e);
-            for (std::size_t i = 0; i < registeredComponents.size(); ++i)
-                if (!registeredComponents[i].Has(world.Registry, e)) allReflected[i] = false;
-        });
-        {
-            std::string common = "Transform";
-            if (allMesh)     common += ", Mesh Renderer";
-            if (allCollider) common += ", Box Collider";
-            for (std::size_t i = 0; i < registeredComponents.size(); ++i)
-                if (allReflected[i] && registeredComponents[i].Meta.GenericInspector) // Mesh Renderer listed above
-                    common += std::string(", ") + registeredComponents[i].Meta.Name;
-            ImGui::TextDisabled("Common: %s", common.c_str());
-        }
-
-        // #155 — the multi-select sections go through the same flat collapsible
-        // BeginComponentSection as the single-select Inspector, so the two read identically.
-        // Nothing here is per-entity removable, so `mrm` is an ignored sink.
-        bool mrm = false;
-
-        // ===== Transform (absolute, mixed-value) =====
-        // Edits the raw TransformComponent, exactly what the single-object Inspector shows for
-        // each entity — i.e. local space for a parented object, world space otherwise.
-        ImGui::Spacing();
-        if (BeginComponentSection(ICON_FA_UP_DOWN_LEFT_RIGHT, "Transform", false, mrm)) {
-
-        auto reduceVec3 = [&](const std::function<glm::vec3(const TransformComponent&)>& get,
-                              glm::vec3& shared, bool mixed[3]) {
-            mixed[0] = mixed[1] = mixed[2] = false;
-            bool first = true;
-            forEach([&](entt::entity e) {
-                glm::vec3 v = get(world.Registry.get<TransformComponent>(e));
-                if (first) { shared = v; first = false; return; }
-                for (int a = 0; a < 3; ++a)
-                    if (std::fabs(v[a] - shared[a]) > 1.0e-4f) mixed[a] = true;
-            });
-        };
-
-        auto transformRow = [&](const char* label, float speed, float minV, float maxV,
-                                const std::function<glm::vec3(const TransformComponent&)>& get,
-                                const std::function<void(TransformComponent&, const glm::vec3&)>& set,
-                                const char* tip, const char* undoLabel, const char* pfField) {
-            glm::vec3 shared(0.0f); bool mixed[3];
-            reduceVec3(get, shared, mixed);
-            glm::vec3 edit = shared; bool touched[3];
-            // #315 — prefab-override marker: tints the label + right-click Revert/Apply when any
-            // selected entity's Transform.<pfField> diverges from its prefab. Always inert for a
-            // prefab-instance ROOT (its transform is per-instance by design) and for non-instance
-            // entities, so a plain multi-select shows nothing.
-            MultiEditResult res = MultiEditVec3Row(label, edit, mixed, touched, speed, minV, maxV, tip,
-                {this, &world, &sel, "Transform", pfField});
-            if (res.activated) m_Ed.StageUndo(world);
-            if (res.changed) {
-                forEach([&](entt::entity e) {
-                    auto& transform = world.Registry.get<TransformComponent>(e);
-                    glm::vec3 target = get(transform);
-                    for (int a = 0; a < 3; ++a) if (touched[a]) target[a] = edit[a];
-                    set(transform, target);
-                });
-            }
-            if (res.committed) m_Ed.CommitStagedUndo(world, undoLabel);
-        };
-
-        // #218 — label the Position row "Local Position" only when every selected object is
-        // parented (each one's own TransformComponent.Position is then parent-relative); a
-        // mixed selection of parented/unparented objects falls back to the neutral "Position"
-        // since neither "World" nor "Local" would be true for the whole group.
-        {
-            bool allParented = true;
-            forEach([&](entt::entity e) {
-                const auto* h = world.Registry.try_get<HierarchyComponent>(e);
-                allParented &= (h && h->Parent != entt::null);
-            });
-            const char* posLabel = allParented ? "Local Position" : "Position";
-            const char* posTip = allParented
-                ? "Sets X / Y / Z (relative to each object's parent) on every selected object."
-                : "Sets X / Y / Z on every selected object.";
-            transformRow(posLabel, 0.05f, 0.0f, 0.0f,
-                [](const TransformComponent& t) { return t.Position; },
-                [](TransformComponent& t, const glm::vec3& value) { t.Position = value; },
-                posTip, "Set Position", "position");
-        }
-        transformRow("Rotation", 0.5f, 0.0f, 0.0f,
-            [](const TransformComponent& t) { return t.EulerDegrees(); },
-            [](TransformComponent& t, const glm::vec3& value) { t.SetRotationEuler(value); },
-            "Sets Euler rotation (degrees) on every selected object.", "Set Rotation", "rotation");
-        transformRow("Scale", 0.01f, 0.0f, 0.0f,
-            [](const TransformComponent& t) { return t.Scale; },
-            [](TransformComponent& t, const glm::vec3& value) { t.Scale = value; },
-            "Sets scale on every selected object.", "Set Scale", "scale");
-
-        EndComponentSection();
-        }
-
-        // ===== Object: Active / Static / Tag, tri-state =====
-        ImGui::Spacing();
-        if (BeginComponentSection(ICON_FA_TAG, "Object", false, mrm)) {
-
-        int nActive = 0, nStatic = 0;
-        forEach([&](entt::entity e) {
-            if (!world.Registry.all_of<DeactivatedTag>(e)) nActive++;
-            if (world.Registry.all_of<StaticTag>(e)) nStatic++;
-        });
-        bool setVal = false;
-        if (ActiveToggleRow("Active", nActive > 0, nActive != 0 && nActive != count, setVal,
-                            "Active - inactive objects are not drawn and don't collide")) {
-            m_Ed.PushUndo(world, "Toggle Active");
-            forEach([&](entt::entity e) {
-                if (setVal) world.Registry.remove<DeactivatedTag>(e);
-                else        world.Registry.emplace_or_replace<DeactivatedTag>(e);
-            });
-        }
-        if (MultiEditCheckbox("Static", nStatic > 0, nStatic != 0 && nStatic != count, setVal)) {
-            m_Ed.PushUndo(world, "Set Static");
-            forEach([&](entt::entity e) {
-                if (setVal) world.Registry.emplace_or_replace<StaticTag>(e);
-                else        world.Registry.remove<StaticTag>(e);
-            });
-        }
-        if (ImGui::IsItemHovered()) EditorUI::SetTooltip(kStaticTooltip);
-        {
-            int nMovingStatic = 0;
-            forEach([&](entt::entity e) { if (IsStaticButSimulated(world.Registry, e)) nMovingStatic++; });
-            if (nMovingStatic > 0) DrawStaticRigidbodyWarning(nMovingStatic);
-        }
-
-        {
-            std::string sharedTag; bool tagMixed = false, first = true;
-            forEach([&](entt::entity e) {
-                const auto* tc = world.Registry.try_get<TagComponent>(e);
-                std::string t = tc ? tc->Tag : std::string("Untagged");
-                if (first) { sharedTag = t; first = false; }
-                else if (t != sharedTag) tagMixed = true;
-            });
-            PropertyLabel("Tag", "Sets the Tag on every selected object.");
-            if (ImGui::BeginCombo("##mtag", tagMixed ? "\xE2\x80\x94" : sharedTag.c_str())) {
-                // Every tag in use plus the project's, gathered only while the list is open (a walk of every entity).
-                std::set<std::string> tagChoices{"Untagged"};
-                for (auto e : world.Registry.view<const TagComponent>())
-                    tagChoices.insert(world.Registry.get<TagComponent>(e).Tag);
-                for (const std::string& t : ProjectSettings::Tags()) tagChoices.insert(t); // #236 A4
-                for (const std::string& t : tagChoices) {
-                    if (ImGui::Selectable(t.c_str(), !tagMixed && t == sharedTag)) {
-                        m_Ed.PushUndo(world, "Set Tag");
-                        forEach([&](entt::entity e) {
-                            if (t == "Untagged") world.Registry.remove<TagComponent>(e);
-                            else {
-                                TagComponent tc; tc.Tag = t;
-                                world.Registry.emplace_or_replace<TagComponent>(e, tc);
-                            }
-                        });
-                    }
-                }
-                ImGui::EndCombo();
-            }
-        }
-
-        // Layer (#236 A1) — shared slot across the selection, em-dash when mixed.
-        {
-            int sharedLayer = -1; bool layerMixed = false, firstL = true;
-            forEach([&](entt::entity e) {
-                const auto* lc = world.Registry.try_get<LayerComponent>(e);
-                int l = lc ? lc->Layer : 0;
-                if (firstL) { sharedLayer = l; firstL = false; }
-                else if (l != sharedLayer) layerMixed = true;
-            });
-            PropertyLabel("Layer", "Sets the Layer on every selected object.");
-            const std::string preview = layerMixed ? std::string("\xE2\x80\x94") : LayerRegistry::DisplayName(sharedLayer);
-            if (ImGui::BeginCombo("##mlayer", preview.c_str())) {
-                for (int i = 0; i < LayerRegistry::kCount; ++i) {
-                    if (!LayerRegistry::IsListed(i) && i != sharedLayer) continue; // #150: named layers only
-                    if (ImGui::Selectable(LayerRegistry::DisplayName(i).c_str(), !layerMixed && i == sharedLayer)) {
-                        m_Ed.PushUndo(world, "Set Layer");
-                        forEach([&](entt::entity e) {
-                            if (i == 0) world.Registry.remove<LayerComponent>(e);
-                            else world.Registry.emplace_or_replace<LayerComponent>(e, LayerComponent{i});
-                        });
-                    }
-                }
-                ImGui::EndCombo();
-            }
-        }
-
-        EndComponentSection();
-        }
-
-        // ===== Reflection-registered components (#184) — the multi-select counterpart of the
-        // single-select generic loop: one section per component present on the WHOLE selection,
-        // one row per reflected field, using the same MultiEdit* mixed-value widgets as every
-        // hand-coded section above. No per-component code here, same as the single-select pass.
-        for (std::size_t ci = 0; ci < registeredComponents.size(); ++ci) {
-            if (!allReflected[ci]) continue;
-            const RegisteredComponent& rc = registeredComponents[ci];
-            if (!rc.Meta.GenericInspector) continue; // Mesh Renderer: hand-coded, no multi-select section
-
-            ImGui::Spacing();
-            if (BeginComponentSection(rc.Meta.Icon, rc.Meta.Name, false, mrm, rc.Meta.Tooltip)) {
-                auto fieldPtr = [&](entt::entity e, const ReflectField& f) -> void* {
-                    return f.Address(rc.Get(world.Registry, e));
-                };
-                // #302 Wave 2a: VisibleIf against the sibling's shared value; a mixed sibling
-                // shows the field. Groups render flat here (single-select gets the TreeNode).
-                auto fieldVisibleMulti = [&](const ReflectField& f) -> bool {
-                    if (!f.VisibleIfField) return true;
-                    const ReflectField* sib = nullptr;
-                    for (const ReflectField& s : rc.Meta.Fields)
-                        if (std::strcmp(s.Name, f.VisibleIfField) == 0) { sib = &s; break; }
-                    if (!sib) return true;
-                    int shared = 0; bool mixed = false, first = true;
-                    forEach([&](entt::entity e) {
-                        int v = *reinterpret_cast<int*>(fieldPtr(e, *sib));
-                        if (first) { shared = v; first = false; } else if (v != shared) mixed = true;
-                    });
-                    if (mixed) return true;
-                    return f.VisibleIfNot ? (shared != f.VisibleIfValue) : (shared == f.VisibleIfValue);
-                };
-                DrawReflectedComponentExtraMulti(rc.Meta.Name, world, sel, ReflectExtraPhase::Top);
-                for (const ReflectField& f : rc.Meta.Fields) {
-                    if (f.EditorHidden || !fieldVisibleMulti(f)) continue;
-                    DrawReflectedField(world, assets, rc, f, sel); // #6 Defect #44 — shared with single-select
-                }
-                DrawReflectedComponentExtraMulti(rc.Meta.Name, world, sel, ReflectExtraPhase::Bottom);
-                EndComponentSection();
-            }
-        }
-
-        // ===== Material / PBR (only when every selected object has a mesh) =====
-        if (allMesh) {
-            ImGui::Spacing();
-            bool matOpen = BeginComponentSection(ICON_FA_PALETTE, "Material", false, mrm,
-                "Shared PBR material and texture maps for every selected mesh.\n"
-                "A field showing \xE2\x80\x94 differs across the selection.");
-            if (matOpen) {
-                DrawMaterialEditor(world, assets, sel);
-                EndComponentSection();
-            }
-        }
-
-        ImGui::Spacing();
-        // Compact, right-aligned, icon-only (#156) — names + shortcuts live in the tooltips.
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_Ed.m_UIScale, 2.0f * m_Ed.m_UIScale)); // #37
-        {
-            const float bw = ImGui::GetFrameHeight() + 8.0f;
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - bw * 2.0f - ImGui::GetStyle().ItemSpacing.x);
-            if (ActionButton(ICON_FA_CLONE, "Duplicate every selected object (Ctrl+D)", false, ImVec2(bw, 0.0f)))
-                m_Ed.DuplicateSelection(world, assets);
-            ImGui::SameLine();
-            if (DangerIconButton(ICON_FA_TRASH, "Delete every selected object (Del)", ImVec2(bw, 0.0f)))
-                m_Ed.DeleteSelection(world);
-        }
-        ImGui::PopStyleVar();
+        DrawGroupSelectionBody(world, assets);
         InspectorEnd();
         return;
     }

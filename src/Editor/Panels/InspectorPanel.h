@@ -43,6 +43,7 @@ public:
     static void RefreshPickerRows(PickerRowCache& cache, const std::vector<std::string>& source, const std::string& needle,
                                   const std::function<std::string(const std::string&)>& nameOf);
     void DrawInspectorBody(World& world, AssetLibrary& assets);                  // EditorLayer_Inspector.cpp
+    void DrawGroupSelectionBody(World& world, AssetLibrary& assets); // DrawInspectorBody's multi-selection branch
     // #302 Part B — body of the prefab-override right-click menu (caller Begins the popup).
     // Public because file-local Inspector helpers (DrawVec3Row) invoke it. Revert is undoable;
     // Apply mutates the .prefab on disk.

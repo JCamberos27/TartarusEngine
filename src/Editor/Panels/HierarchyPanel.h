@@ -101,6 +101,9 @@ public:
     // pushed its full ancestor-to-self ID chain, matching what the old recursive DrawHierarchyNode
     // left on the ID stack at the equivalent point.
     void DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt::entity entity, bool isFirstRow);
+    void DrawEntityRenameField(World& world, NameComponent& name); // DrawHierarchyRowBody's inline rename
+    void DrawRowToggles(World& world, entt::entity entity, bool selected, bool inactive, bool selfDeactivated,
+                        bool rowHovered, ImVec2 rowMin, ImVec2 rowMax); // its right-hand eye / lock / active column
     // Alt-clicking a parent's foldout arrow expands/collapses every descendant, not just its
     // immediate children (Unity's Hierarchy gesture) — ImGui tracks each TreeNodeEx's open state
     // itself, keyed by ID, so this walks the same PushID(entity)/"##node" nesting DrawHierarchyRowBody

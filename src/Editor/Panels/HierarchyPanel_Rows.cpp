@@ -64,6 +64,134 @@ using namespace EditorInternal;
 using namespace HierarchyHelpers;
 
 
+// Inline rename (F2 / context menu): the edit field that replaces the row, committing on Enter and cancelling on blur / Escape.
+void HierarchyPanel::DrawEntityRenameField(World& world, NameComponent& name) {
+    ImGui::SetNextItemWidth(-1.0f);
+    if (m_EntityRenameJustStarted) {
+        ImGui::SetKeyboardFocusHere();
+        snprintf(m_EntityRenameBuffer, sizeof(m_EntityRenameBuffer), "%s", name.Name.c_str());
+        m_EntityRenameJustStarted = false;
+    } else if (m_EntityRenameRefocus) {
+        ImGui::SetKeyboardFocusHere();
+        m_EntityRenameRefocus = false;
+    }
+    bool submitted = ImGui::InputText("##Rename", m_EntityRenameBuffer, sizeof(m_EntityRenameBuffer),
+            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+    // Captured now, while the InputText is still the last item — used below to anchor the
+    // rejected-flash tooltip near the field itself rather than wherever the mouse happens to
+    // be (the user just pressed Enter; the cursor is often nowhere near this row).
+    const ImVec2 renameFieldMin = ImGui::GetItemRectMin();
+    const ImVec2 renameFieldMax = ImGui::GetItemRectMax();
+    bool rejected = false;
+    if (submitted) {
+        std::string sanitized = SanitizeEntityName(m_EntityRenameBuffer);
+        if (sanitized.empty()) {
+            // Blank (or whitespace-only) name — reject rather than silently leaving the
+            // entity with an empty label (#38 B12). Keep the field open with the raw text
+            // still in it and flash an inline error instead of committing or closing.
+            rejected = true;
+            m_EntityRenameRejectedFlash = 1.6f;
+            m_EntityRenameRefocus = true; // Enter took focus off the field; give it back
+
+        } else {
+            m_Ed.PushUndo(world, "Rename");
+            name.Name = sanitized;
+            m_Ed.m_RenamingEntity = entt::null;
+            m_EntityRenameRejectedFlash = 0.0f;
+        }
+    }
+    // Deactivated without the Enter branch above committing (blur / Escape) - cancel. Not
+    // when this Enter press was the one that just got rejected, or the field would close
+    // the same frame the error fires, undoing the "keep it open to fix" behaviour above.
+    if (!rejected && ImGui::IsItemDeactivated() && m_Ed.m_RenamingEntity != entt::null) {
+        m_Ed.m_RenamingEntity = entt::null;
+        m_EntityRenameRejectedFlash = 0.0f;
+    }
+    if (m_EntityRenameRejectedFlash > 0.0f) {
+        m_EntityRenameRejectedFlash -= ImGui::GetIO().DeltaTime;
+        // Anchored to the rename field (just below it), not the mouse cursor: this fires
+        // right after an Enter-key submit, when the mouse is frequently nowhere near the
+        // row, unlike a normal hover tooltip. EditorUI::SetTooltip() isn't usable here either
+        // way — it's gated on ImGui::IsItemHovered(), which this isn't.
+        ImGui::SetNextWindowPos(ImVec2(renameFieldMin.x, renameFieldMax.y + 4.0f));
+        ImGui::BeginTooltip();
+        ImGui::TextColored(EditorTheme::Danger, "Name can't be blank.");
+        ImGui::EndTooltip();
+    }
+}
+
+// The right-hand column of a row: Scene-view visibility eye, pick-lock padlock and the Active checkbox.
+void HierarchyPanel::DrawRowToggles(World& world, entt::entity entity, bool selected, bool inactive, bool selfDeactivated,
+                                    bool rowHovered, ImVec2 rowMin, ImVec2 rowMax) {
+    // Phase 1 item 6 (hit-target-min 24x24): these must match the same floor ActiveToggle/
+    // SceneVisToggle apply to their own invisible hit box (ImGui::GetFrameHeight(), already
+    // >=24px at every scale/theme this editor ships), or this outer layout math reserves a
+    // narrower slot than the widget actually occupies and the three toggles overlap.
+    const float minHit = ImGui::GetFrameHeight();
+    const float eyeW = ImMax(ImMax(ImGui::CalcTextSize(ICON_FA_EYE).x, ImGui::CalcTextSize(ICON_FA_EYE_SLASH).x) + 2.0f, minHit);
+    const float gap  = 4.0f * m_Ed.m_UIScale;
+    const float lockW = ImMax(ImMax(ImGui::CalcTextSize(ICON_FA_LOCK).x, ImGui::CalcTextSize(ICON_FA_LOCK_OPEN).x) + 2.0f, minHit);
+    const float hideW = eyeW;
+
+    // #236 B — SceneVis-lite: an eye (viewport visibility) + a padlock (viewport pickability),
+    // always drawn just left of the Active checkbox. These never touch the object itself —
+    // Game view, physics and saves are unaffected.
+    const bool sceneHidden = world.Registry.all_of<HiddenInSceneTag>(entity);
+    const bool sceneLocked = world.Registry.all_of<SceneLockedTag>(entity);
+    // Like Unity's Scene visibility/pickability: a click applies to the object and everything
+    // under it; Alt+click to change only this one.
+    auto setOnSubtree = [&](auto* tagPtr, bool on) {
+        using Tag = std::remove_pointer_t<decltype(tagPtr)>;
+        std::vector<entt::entity> stack{entity};
+        while (!stack.empty()) {
+            const entt::entity e = stack.back();
+            stack.pop_back();
+            if (!world.Registry.valid(e)) continue;
+            if (on) world.Registry.emplace_or_replace<Tag>(e);
+            else    world.Registry.remove<Tag>(e);
+            if (ImGui::GetIO().KeyAlt) break;
+            if (const auto* h = world.Registry.try_get<HierarchyComponent>(e))
+                stack.insert(stack.end(), h->Children.begin(), h->Children.end());
+        }
+    };
+
+    // Unity-style: the toggles only show while the row is hovered or selected, or when one is
+    // away from its default (hidden / locked / inactive). Their columns stay reserved.
+    const bool rowActive = selected ||
+        (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(rowMin, rowMax));
+    ImGui::SameLine();
+    ImGui::SetCursorScreenPos(ImVec2(rowMax.x - eyeW - gap - lockW - hideW - 2.0f * gap, rowMin.y));
+    if (SceneVisToggle("##svhide", ICON_FA_EYE_SLASH, ICON_FA_EYE, sceneHidden, rowHovered,
+                       sceneHidden ? "Hidden in the Scene view - click to show (Alt+click: this object only)"
+                                   : "Hide in the Scene view with its children (still in the game, still collides,\n"
+                                     "still saved). Alt+click: this object only.",
+                       rowActive || sceneHidden)) {
+        // Played from the click, not from the tag (tags also change on load and undo).
+        m_Ed.PushUndo(world, "Toggle Scene Visibility");
+        setOnSubtree((HiddenInSceneTag*)nullptr, !sceneHidden);
+    }
+    ImGui::SameLine(0.0f, gap);
+    if (SceneVisToggle("##svlock", ICON_FA_LOCK, ICON_FA_LOCK_OPEN, sceneLocked, rowHovered,
+                       sceneLocked ? "Locked out of Scene-view clicks - click to unlock (Alt+click: this object only)"
+                                   : "Lock with its children: can't be clicked in the Scene view (Hierarchy select\n"
+                                     "still works). Alt+click: this object only.",
+                       rowActive || sceneLocked)) {
+        m_Ed.PushUndo(world, "Toggle Scene Lock");
+        setOnSubtree((SceneLockedTag*)nullptr, !sceneLocked);
+    }
+
+    ImGui::SetCursorScreenPos(ImVec2(rowMax.x - eyeW - 4.0f * m_Ed.m_UIScale, rowMin.y));
+    if (ActiveToggle("##rowactive", !selfDeactivated, rowHovered,
+                     selfDeactivated ? "Inactive - click to enable"
+                     : inactive      ? "Hidden because a parent is inactive - click to disable this one too"
+                                     : "Active - click to disable",
+                     /*alignTop=*/true, rowActive || selfDeactivated)) {
+        m_Ed.PushUndo(world, "Toggle Active");
+        if (selfDeactivated) world.Registry.remove<DeactivatedTag>(entity);
+        else world.Registry.emplace<DeactivatedTag>(entity);
+    }
+}
+
 void HierarchyPanel::DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt::entity entity,
                                         bool isFirstRow) {
     if (!world.Registry.valid(entity)) return;
@@ -90,58 +218,7 @@ void HierarchyPanel::DrawHierarchyRowBody(World& world, AssetLibrary& assets, en
 
     // Inline rename (F2 / context menu) replaces the row with an edit field in place.
     if (m_Ed.m_RenamingEntity == entity) {
-        ImGui::SetNextItemWidth(-1.0f);
-        if (m_EntityRenameJustStarted) {
-            ImGui::SetKeyboardFocusHere();
-            snprintf(m_EntityRenameBuffer, sizeof(m_EntityRenameBuffer), "%s", name.Name.c_str());
-            m_EntityRenameJustStarted = false;
-        } else if (m_EntityRenameRefocus) {
-            ImGui::SetKeyboardFocusHere();
-            m_EntityRenameRefocus = false;
-        }
-        bool submitted = ImGui::InputText("##Rename", m_EntityRenameBuffer, sizeof(m_EntityRenameBuffer),
-                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-        // Captured now, while the InputText is still the last item — used below to anchor the
-        // rejected-flash tooltip near the field itself rather than wherever the mouse happens to
-        // be (the user just pressed Enter; the cursor is often nowhere near this row).
-        const ImVec2 renameFieldMin = ImGui::GetItemRectMin();
-        const ImVec2 renameFieldMax = ImGui::GetItemRectMax();
-        bool rejected = false;
-        if (submitted) {
-            std::string sanitized = SanitizeEntityName(m_EntityRenameBuffer);
-            if (sanitized.empty()) {
-                // Blank (or whitespace-only) name — reject rather than silently leaving the
-                // entity with an empty label (#38 B12). Keep the field open with the raw text
-                // still in it and flash an inline error instead of committing or closing.
-                rejected = true;
-                m_EntityRenameRejectedFlash = 1.6f;
-                m_EntityRenameRefocus = true; // Enter took focus off the field; give it back
-
-            } else {
-                m_Ed.PushUndo(world, "Rename");
-                name.Name = sanitized;
-                m_Ed.m_RenamingEntity = entt::null;
-                m_EntityRenameRejectedFlash = 0.0f;
-            }
-        }
-        // Deactivated without the Enter branch above committing (blur / Escape) - cancel. Not
-        // when this Enter press was the one that just got rejected, or the field would close
-        // the same frame the error fires, undoing the "keep it open to fix" behaviour above.
-        if (!rejected && ImGui::IsItemDeactivated() && m_Ed.m_RenamingEntity != entt::null) {
-            m_Ed.m_RenamingEntity = entt::null;
-            m_EntityRenameRejectedFlash = 0.0f;
-        }
-        if (m_EntityRenameRejectedFlash > 0.0f) {
-            m_EntityRenameRejectedFlash -= ImGui::GetIO().DeltaTime;
-            // Anchored to the rename field (just below it), not the mouse cursor: this fires
-            // right after an Enter-key submit, when the mouse is frequently nowhere near the
-            // row, unlike a normal hover tooltip. EditorUI::SetTooltip() isn't usable here either
-            // way — it's gated on ImGui::IsItemHovered(), which this isn't.
-            ImGui::SetNextWindowPos(ImVec2(renameFieldMin.x, renameFieldMax.y + 4.0f));
-            ImGui::BeginTooltip();
-            ImGui::TextColored(EditorTheme::Danger, "Name can't be blank.");
-            ImGui::EndTooltip();
-        }
+        DrawEntityRenameField(world, name);
         return; // children stay collapsed for the one frame a rename is open — deliberate, keeps the field stable
     }
 
@@ -440,75 +517,7 @@ void HierarchyPanel::DrawHierarchyRowBody(World& world, AssetLibrary& assets, en
 
     // Active-state eye, pinned to a fixed right-hand column so every row's eye lines up no matter
     // how deep it sits. Drawn after the row so a click on it never also selects the row.
-    {
-        // Phase 1 item 6 (hit-target-min 24x24): these must match the same floor ActiveToggle/
-        // SceneVisToggle apply to their own invisible hit box (ImGui::GetFrameHeight(), already
-        // >=24px at every scale/theme this editor ships), or this outer layout math reserves a
-        // narrower slot than the widget actually occupies and the three toggles overlap.
-        const float minHit = ImGui::GetFrameHeight();
-        const float eyeW = ImMax(ImMax(ImGui::CalcTextSize(ICON_FA_EYE).x, ImGui::CalcTextSize(ICON_FA_EYE_SLASH).x) + 2.0f, minHit);
-        const float gap  = 4.0f * m_Ed.m_UIScale;
-        const float lockW = ImMax(ImMax(ImGui::CalcTextSize(ICON_FA_LOCK).x, ImGui::CalcTextSize(ICON_FA_LOCK_OPEN).x) + 2.0f, minHit);
-        const float hideW = eyeW;
-
-        // #236 B — SceneVis-lite: an eye (viewport visibility) + a padlock (viewport pickability),
-        // always drawn just left of the Active checkbox. These never touch the object itself —
-        // Game view, physics and saves are unaffected.
-        const bool sceneHidden = world.Registry.all_of<HiddenInSceneTag>(entity);
-        const bool sceneLocked = world.Registry.all_of<SceneLockedTag>(entity);
-        // Like Unity's Scene visibility/pickability: a click applies to the object and everything
-        // under it; Alt+click to change only this one.
-        auto setOnSubtree = [&](auto* tagPtr, bool on) {
-            using Tag = std::remove_pointer_t<decltype(tagPtr)>;
-            std::vector<entt::entity> stack{entity};
-            while (!stack.empty()) {
-                const entt::entity e = stack.back();
-                stack.pop_back();
-                if (!world.Registry.valid(e)) continue;
-                if (on) world.Registry.emplace_or_replace<Tag>(e);
-                else    world.Registry.remove<Tag>(e);
-                if (ImGui::GetIO().KeyAlt) break;
-                if (const auto* h = world.Registry.try_get<HierarchyComponent>(e))
-                    stack.insert(stack.end(), h->Children.begin(), h->Children.end());
-            }
-        };
-
-        // Unity-style: the toggles only show while the row is hovered or selected, or when one is
-        // away from its default (hidden / locked / inactive). Their columns stay reserved.
-        const bool rowActive = selected ||
-            (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(rowMin, rowMax));
-        ImGui::SameLine();
-        ImGui::SetCursorScreenPos(ImVec2(rowMax.x - eyeW - gap - lockW - hideW - 2.0f * gap, rowMin.y));
-        if (SceneVisToggle("##svhide", ICON_FA_EYE_SLASH, ICON_FA_EYE, sceneHidden, rowHovered,
-                           sceneHidden ? "Hidden in the Scene view - click to show (Alt+click: this object only)"
-                                       : "Hide in the Scene view with its children (still in the game, still collides,\n"
-                                         "still saved). Alt+click: this object only.",
-                           rowActive || sceneHidden)) {
-            // Played from the click, not from the tag (tags also change on load and undo).
-            m_Ed.PushUndo(world, "Toggle Scene Visibility");
-            setOnSubtree((HiddenInSceneTag*)nullptr, !sceneHidden);
-        }
-        ImGui::SameLine(0.0f, gap);
-        if (SceneVisToggle("##svlock", ICON_FA_LOCK, ICON_FA_LOCK_OPEN, sceneLocked, rowHovered,
-                           sceneLocked ? "Locked out of Scene-view clicks - click to unlock (Alt+click: this object only)"
-                                       : "Lock with its children: can't be clicked in the Scene view (Hierarchy select\n"
-                                         "still works). Alt+click: this object only.",
-                           rowActive || sceneLocked)) {
-            m_Ed.PushUndo(world, "Toggle Scene Lock");
-            setOnSubtree((SceneLockedTag*)nullptr, !sceneLocked);
-        }
-
-        ImGui::SetCursorScreenPos(ImVec2(rowMax.x - eyeW - 4.0f * m_Ed.m_UIScale, rowMin.y));
-        if (ActiveToggle("##rowactive", !selfDeactivated, rowHovered,
-                         selfDeactivated ? "Inactive - click to enable"
-                         : inactive      ? "Hidden because a parent is inactive - click to disable this one too"
-                                         : "Active - click to disable",
-                         /*alignTop=*/true, rowActive || selfDeactivated)) {
-            m_Ed.PushUndo(world, "Toggle Active");
-            if (selfDeactivated) world.Registry.remove<DeactivatedTag>(entity);
-            else world.Registry.emplace<DeactivatedTag>(entity);
-        }
-    }
+    DrawRowToggles(world, entity, selected, inactive, selfDeactivated, rowHovered, rowMin, rowMax);
 
     // Defect #45 — children no longer recurse from here: FlattenHierarchyRows already expanded
     // this row's children (if any, and if open) into their own entries in the flat list that
