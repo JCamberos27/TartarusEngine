@@ -49,7 +49,9 @@ struct GpuSubstrate {
 };
 layout(std430, binding = 16) readonly buffer SubstrateBuffer { GpuSubstrate uSubstrates[]; };
 uniform int uSubstrateOn;       // the table and the arrays are bound (views that prepared decals)
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform int uMaterialSubstrate; // this material's substrate: index + 1, 0 = none
+#endif
 
 struct SubstrateSample {
     vec3 albedo;
@@ -309,8 +311,10 @@ void ApplyDecals(inout vec3 albedo, inout vec3 N, inout float roughness, inout f
 
 // The material's Grunge map: triplanar grime over the whole surface, multiplied into the albedo
 // (white leaves it as it is) and roughening where it's dark. Applied before the decals.
+#ifndef _MATERIAL_BINDLESS // else the material's handles (MaterialTable.glsl)
 uniform int uHasGrungeMap;
 layout(binding = 21) uniform sampler2D uGrungeMap;
+#endif
 #ifndef _MATERIAL_TABLE
 uniform float uGrungeStrength;
 uniform float uGrungeScale; // tiles per metre

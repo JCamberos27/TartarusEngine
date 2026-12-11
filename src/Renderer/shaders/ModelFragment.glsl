@@ -1,6 +1,10 @@
 #version 460 core
 #ifdef _MATERIAL_TABLE_AVAILABLE
 #define _MATERIAL_TABLE 1 // the material's parameters from its record (MaterialTable.glsl)
+#ifdef _MATERIAL_BINDLESS_AVAILABLE
+#extension GL_ARB_bindless_texture : require
+#define _MATERIAL_BINDLESS 1 // ...and its maps through bindless handles; a multi-draw mixes materials
+#endif
 #endif
 in vec3 vWorldPos;
 in vec3 vNormal;

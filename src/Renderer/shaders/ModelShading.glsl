@@ -243,6 +243,7 @@ uniform float uCoverHeight;       // how much the cover height breaks the edge u
 uniform int   uAlphaBlend;  // 0 = opaque pass, 1 = transparent pass
 uniform float uOpacity;     // material surface alpha (only used when uAlphaBlend != 0)
 
+#ifndef _MATERIAL_BINDLESS // else the material's handles (MaterialTable.glsl)
 uniform int uHasAlbedoMap;             uniform sampler2D uAlbedoMap;
 uniform int uHasNormalMap;             uniform sampler2D uNormalMap;
 uniform int uHasMetallicRoughnessMap;  uniform sampler2D uMetallicRoughnessMap;
@@ -250,6 +251,7 @@ uniform int uHasMetallicMap;           uniform sampler2D uMetallicMap;
 uniform int uHasRoughnessMap;          uniform sampler2D uRoughnessMap;
 uniform int uHasAOMap;                 uniform sampler2D uAOMap;
 uniform int uHasEmissiveMap;           uniform sampler2D uEmissiveMap;
+#endif
 
 // #102 / #113 — surface options shared by the built-in and Standard.shader paths. A program
 // that never gets them set reads 0s, which every use below treats as "off / identity".
@@ -270,12 +272,16 @@ uniform int   uNoSpecularHighlights;
 uniform int   uNoGlossyReflections;
 uniform int   uUseVertexColor; // 1: albedo (and alpha) x the mesh's vertex colour
 #endif
+#ifndef _MATERIAL_BINDLESS // else the material's handles (MaterialTable.glsl)
 uniform int uHasHeightMap;             uniform sampler2D uHeightMap;        // parallax
+#endif
 #ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform float uParallaxScale;
 #endif
+#ifndef _MATERIAL_BINDLESS // else the material's handles (MaterialTable.glsl)
 uniform int uHasDetailAlbedoMap;       uniform sampler2D uDetailAlbedoMap;  // x2 detail (neutral at 50% grey)
 uniform int uHasDetailNormalMap;       uniform sampler2D uDetailNormalMap;
+#endif
 #ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform vec2  uDetailTiling;   // (0,0) = unset -> (1,1)
 #endif

@@ -18,6 +18,7 @@
 #include "HdrTarget.h"
 #include "Ssao.h"
 #include "MaterialAsset.h"
+#include "MaterialTable.h"
 #include "ShaderVariant.h"
 #include "ProjectSettings.h"
 #include "GrassRenderer.h"
@@ -45,6 +46,17 @@ std::unordered_map<std::uint32_t, std::uint64_t> g_variantDrawCounts;
 bool g_countVariants = false; // set by ResetVariantDrawCounts: only a run that reads the tally pays for it
 
 bool Perspective(const glm::mat4& proj) { return std::abs(proj[3][3]) < 0.5f; }
+
+// Each opaque command's material record as MaterialTable.glsl's uDrawMaterial (binding 40): through the instance ring
+// like the commands, or (the ring can't take it) a buffer of its own, re-specified.
+void UploadDrawMaterials(const std::vector<std::uint32_t>& records) {
+    const std::size_t bytes = records.size() * sizeof(std::uint32_t);
+    if (InstanceBuffer::UploadRange(40, records.data(), bytes)) return;
+    static GLuint s_Buffer = 0;
+    if (!s_Buffer) glCreateBuffers(1, &s_Buffer);
+    glNamedBufferData(s_Buffer, (GLsizeiptr)bytes, records.data(), GL_STREAM_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 40, s_Buffer);
+}
 } // namespace
 
 namespace SceneRendererDebug {
@@ -615,6 +627,8 @@ void SceneRenderer::ViewPass::BuildBatches() {
     // bind alike: the same program, material, render state and per-object state (probes, shadows, layer, SSAO). A
     // batch draws where its first group stood in the sorted list, so the static world still goes out first.
     const bool multiDraw = m_Instancing && MultiDrawEnabled();
+    const bool bindlessMaps = multiDraw && MaterialTable::MapsBindless();
+    m_BindlessMaps = bindlessMaps;
     m_S.GroupIndirect.assign(groups.Groups.size(), 0);
     m_S.OpaqueTags.clear();
     m_S.OpaqueItems.clear();
@@ -710,20 +724,33 @@ void SceneRenderer::ViewPass::BuildBatches() {
             const std::uint64_t state = lead.Ref->MeshStateKey(m, *lead.Slots, lead.DoubleSided);
             const bool alphaTest = mat.AlphaClip || (ma && ma->RenderQueue == MaterialAsset::Queue::AlphaTest);
             const std::uint64_t shaderId = ma ? (std::uint64_t)(std::uintptr_t)ma->Shader.get() : 1ull;
-            std::uint64_t matKey = mat.HashWithExtraProps();
+            // Bindless maps: each command reads its own material's record (uDrawBase + gl_DrawID), so a batch keys
+            // on what stays a per-draw uniform - the switches (MaterialTable::DrawsMerge) - instead of the material. The lobes with uniforms of their own (anisotropy, subsurface, cover) still key
+            // on it (MaterialTable::DrawsMerge).
+            std::uint32_t record = 0;
+            bool merges = false;
+            std::uint64_t switches = 0;
+            if (bindlessMaps) {
+                record = (std::uint32_t)MaterialTable::IndexFor(mat, ma && ma->Shader ? alphaTest : mat.AlphaClip);
+                merges = MaterialTable::DrawsMerge(ma, mat, switches);
+            }
+            const std::uint64_t materialKey = merges ? (0xB1D1E55ull ^ switches) * 0x9E3779B97F4A7C15ull
+                                                     : mat.HashWithExtraProps();
+            std::uint64_t matKey = materialKey;
             matKey ^= shaderId * 0x9E3779B97F4A7C15ull;
             matKey ^= alphaTest ? 0x5bd1e995ull : 0ull;
-            mix(mat.HashWithExtraProps());
+            mix(materialKey);
             mix(shaderId);
             mix(state);
             mix(r.Page);
             mix(alphaTest ? 1ull : 0ull);
             m_S.OpaqueTags.push_back({(std::uint32_t)g, (std::uint16_t)m, Prepassed(lead), prog, state, matKey, objectKey});
             m_S.OpaqueItems.push_back({key, (std::uint32_t)m_S.OpaqueTags.size() - 1,
-                                       {r.IndexCount, grp.Count, r.FirstIndex, (std::int32_t)r.BaseVertex, base}});
+                                       {r.IndexCount, grp.Count, r.FirstIndex, (std::int32_t)r.BaseVertex, base}, record});
         }
     }
-    if (!m_S.OpaqueItems.empty()) BuildIndirectBatches(m_S.OpaqueItems, m_S.OpaqueCommands, m_S.OpaqueBatches);
+    if (!m_S.OpaqueItems.empty())
+        BuildIndirectBatches(m_S.OpaqueItems, m_S.OpaqueCommands, m_S.OpaqueBatches, bindlessMaps ? &m_S.OpaqueMaterials : nullptr);
     for (std::size_t g = 0; g < groups.Groups.size(); ++g) {
         const auto& grp = groups.Groups[g];
         if (m_S.GroupIndirect[g] || grp.Count < 2) continue;
@@ -738,6 +765,7 @@ void SceneRenderer::ViewPass::BuildBatches() {
     InstanceBuffer::Upload();
     m_XformsOnScene = false; // the upload bound the ring at 27
     if (!m_S.OpaqueItems.empty()) IndirectBuffer::Upload(m_S.OpaqueCommands);
+    if (bindlessMaps && !m_S.OpaqueItems.empty()) UploadDrawMaterials(m_S.OpaqueMaterials); // 40, beside the commands
     // The slots as the multi-draw reads them (28) - unless the occlusion cull below writes 28 from them (its input, 25).
     const bool cullSlots = hiz && !m_S.OpaqueItems.empty() && !hizGroups.empty();
     if (m_SceneSlots && !m_S.OpaqueItems.empty()) GpuScene::Get().BindSlotList(cullSlots ? 25u : 28u, slotStaging);
@@ -818,7 +846,8 @@ void SceneRenderer::ViewPass::DrawOpaque() {
         m_PerDrawKey = t.Object ^ ((std::uint64_t)m_InstanceMode << 32) ^ ((std::uint64_t)m_SlotState << 40) ^ (m_SlotState ? 0ull : (std::uint64_t)lead.GIMask * 0x9E3779B97F4A7C15ull);
         m_PerDrawKeyed = true;
         if (lead.Ref->DrawMeshIndirect(m_ModelShader, t.Mesh, *lead.Slots, m_Select, m_PerDraw, lead.DoubleSided,
-                                       IndirectBuffer::Offset(b.First), (int)b.Count, &passState))
+                                       IndirectBuffer::Offset(b.First), (int)b.Count, &passState,
+                                       m_BindlessMaps ? (int)b.First : -1))
             ++m_Stats.DrawCalls;
         m_PerDrawKeyed = false;
     };

@@ -96,6 +96,7 @@ struct SceneViewScratch {
     std::vector<IndirectItem> OpaqueItems;
     std::vector<IndirectCommand> OpaqueCommands;
     std::vector<IndirectBatch> OpaqueBatches;
+    std::vector<std::uint32_t> OpaqueMaterials; // each command's material record (MaterialTable), when the maps are bindless
     std::vector<HiZCuller::Group> HizGroups;
     std::vector<std::uint32_t> HizCmdList, HizSlotGroup;
     std::vector<std::uint32_t> PrepassedBatches;
@@ -174,6 +175,8 @@ private:
     unsigned m_HizDepth = 0; // the view's depth after the pre-pass, single sample: HiZCuller's occluders
     bool m_Instancing = false;
     bool m_HizCulled = false;
+    // The opaque multi-draws mix materials: each command's record from OpaqueMaterials at binding 40 (MaterialTable).
+    bool m_BindlessMaps = false;
     // The multi-draw batches read their transforms from the GPU scene (GpuScene.h): binding 27 holds its Xforms while
     // they draw and 28 each copy's slot (HiZCuller's remap, or SlotStaging as it is); the instance ring otherwise.
     bool m_SceneSlots = false;

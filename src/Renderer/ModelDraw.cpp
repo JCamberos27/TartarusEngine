@@ -96,11 +96,13 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.viewModelBones = shader.Loc("uViewModelBones");
     L.viewModelBoneMask = shader.Loc("uViewModelBoneMask");
     if (L.viewModelBoneMask < 0) L.viewModelBoneMask = shader.Loc("uViewModelBoneMask[0]");
-    const int scalars[] = {L.baseColor, L.metallic, L.roughness, L.emissiveColor, L.triplanar, L.alphaClip,
-                           L.alphaCutoff, L.uvTiling, L.uvOffset, L.normalStrength, L.normalFlipY, L.useVertexColor,
-                           L.parallaxScale, L.detailTiling, L.grungeStrength, L.receiveDecals, L.foliageSurface,
-                           L.foliage, L.windStrength, L.translucency};
+    // The values (the switches stay uniforms beside a bindless table: SetSwitches).
+    const int scalars[] = {L.baseColor, L.metallic, L.roughness, L.emissiveColor, L.alphaCutoff, L.uvTiling,
+                           L.uvOffset, L.normalStrength, L.parallaxScale, L.detailTiling, L.grungeStrength,
+                           L.windStrength, L.translucency};
     L.scalarUniforms = std::any_of(std::begin(scalars), std::end(scalars), [](int loc) { return loc >= 0; });
+    L.bindlessMaps = MaterialTable::MapsBindless() && L.materialIndex >= 0 && !L.scalarUniforms;
+    L.drawBase = shader.Loc("uDrawBase");
     return L;
 }
 
@@ -162,11 +164,38 @@ void SetSurfaceOptions(Shader& shader, const Material& mat, const MaterialLocs& 
     shader.SetInt(L.materialSubstrate, SubstrateResolver::MaterialSubstrate(mat.Substrate));
 }
 
-// With the material table: what the record doesn't hold. Double Sided (DrawSelected sets it per draw too) and the
-// substrate's row (it changes while the substrate decodes, the material's hash doesn't).
+// With the material table: what the record doesn't hold, Double Sided (DrawSelected sets it per draw too).
 void SetTableSurfaceOptions(Shader& shader, const Material& mat, const MaterialLocs& L) {
     shader.SetInt(L.doubleSided, mat.DoubleSided ? 1 : 0);
+}
+
+// Beside a bindless table: the switches, which stay per-draw uniforms (MaterialTable.glsl says why). A batch that
+// mixes materials mixes only those that set them alike (MaterialTable::DrawsMerge).
+void SetSwitches(Shader& shader, const Material& mat, const MaterialLocs& L, bool alphaClip) {
+    SetTableSurfaceOptions(shader, mat, L);
+    shader.SetInt(L.triplanar, mat.Triplanar ? 1 : 0);
+    shader.SetInt(L.alphaClip, alphaClip ? 1 : 0);
+    shader.SetInt(L.normalFlipY, mat.NormalFlipY ? 1 : 0);
+    shader.SetInt(L.useVertexColor, mat.UseVertexColor ? 1 : 0);
+    shader.SetInt(L.windVertexMask, mat.UseVertexColor ? 1 : 0);
+    shader.SetInt(L.noSpecularHighlights, mat.SpecularHighlights ? 0 : 1);
+    shader.SetInt(L.noGlossyReflections, mat.GlossyReflections ? 0 : 1);
+    shader.SetInt(L.receiveDecals, mat.ReceiveDecals ? 1 : 0);
+    shader.SetInt(L.foliage, mat.Foliage ? 1 : 0);
+    shader.SetInt(L.foliageSurface, mat.Foliage ? 1 : 0);
     shader.SetInt(L.materialSubstrate, SubstrateResolver::MaterialSubstrate(mat.Substrate));
+    const auto has = [&](int loc, const std::shared_ptr<Texture>& t) { shader.SetInt(loc, t && t->IsValid() ? 1 : 0); };
+    has(L.hasAlbedo, mat.AlbedoMap);
+    has(L.hasNormal, mat.NormalMap);
+    has(L.hasMetallicRoughness, mat.MetallicRoughnessMap);
+    has(L.hasMetallic, mat.MetallicMap);
+    has(L.hasRoughness, mat.RoughnessMap);
+    has(L.hasAO, mat.AOMap);
+    has(L.hasEmissive, mat.EmissiveMap);
+    has(L.hasHeight, mat.HeightMap);
+    has(L.hasDetailAlbedo, mat.DetailAlbedoMap);
+    has(L.hasDetailNormal, mat.DetailNormalMap);
+    has(L.hasGrunge, mat.GrungeMap);
 }
 
 void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs) {
@@ -179,6 +208,10 @@ void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs)
     // The program reads the scalars from the material table (every stage of it: else the uniforms too).
     if (locs.materialIndex >= 0) shader.SetInt(locs.materialIndex, MaterialTable::IndexFor(mat, mat.AlphaClip));
     const bool table = locs.materialIndex >= 0 && !locs.scalarUniforms;
+    if (locs.bindlessMaps) { // the maps are the record's handles; the switches stay uniforms
+        SetSwitches(shader, mat, locs, mat.AlphaClip);
+        return;
+    }
     if (!table) {
     shader.SetVec3(locs.baseColor, mat.BaseColor);
     shader.SetFloat(locs.metallic, mat.Metallic);
@@ -240,7 +273,9 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
     // #101 — cutout for the AlphaTest queue (Standard.shader includes ModelFragment's uAlphaClip).
     const bool alphaClip = mat.AlphaClip || ma.RenderQueue == MaterialAsset::Queue::AlphaTest;
     if (locs.materialIndex >= 0) shader.SetInt(locs.materialIndex, MaterialTable::IndexFor(mat, alphaClip));
-    if (locs.materialIndex >= 0 && !locs.scalarUniforms) { // the scalars from the material table
+    if (locs.bindlessMaps) { // the values and maps from the table, the switches as uniforms
+        SetSwitches(shader, mat, locs, alphaClip);
+    } else if (locs.materialIndex >= 0 && !locs.scalarUniforms) { // the scalars from the material table
         SetTableSurfaceOptions(shader, mat, locs);
     } else {
         shader.SetInt(locs.alphaClip, alphaClip ? 1 : 0);
@@ -259,7 +294,7 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
         if (!hasCover && pname.size() > 6 && pname.compare(0, 6, "_Cover") == 0) continue;
         int slot = 0;
         while (slot < PropertyBinding::kLocSlots && b.LocProgram[slot] != shader.Serial()) ++slot;
-        if (slot == PropertyBinding::kLocSlots) { // "_AlbedoMap" → "uAlbedoMap", "uHasAlbedoMap"
+        if (slot == PropertyBinding::kLocSlots) { // "_AlbedoMap" -> "uAlbedoMap", "uHasAlbedoMap"
             slot = b.LocNext;
             b.LocNext = (std::uint8_t)((b.LocNext + 1) % PropertyBinding::kLocSlots);
             b.LocProgram[slot] = shader.Serial();
@@ -277,9 +312,14 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
         switch (prop.Type) {
         case ShaderPropType::Texture2D: {
             const int hasName = b.HasUniformLoc[slot];
+            if (uname < 0 && hasName < 0) break; // the program doesn't read it
             const std::shared_ptr<Texture>& tex =
                 builtin ? (b.GetTex ? b.GetTex(mat) : MaterialAsset::GetTexture(mat, pname))
                         : (extra ? extra->Tex : MaterialAsset::GetTexture(mat, pname) /*null*/);
+            if (uname < 0) { // a bindless map: the record holds its handle, only the has-flag is set here
+                shader.SetInt(hasName, tex && tex->IsValid() ? 1 : 0);
+                break;
+            }
             if (tex && tex->IsValid()) {
                 tex->Bind(b.TextureUnit);
                 shader.SetInt(hasName, 1);
@@ -332,6 +372,7 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
 void Model::Draw(Shader& shader, const std::vector<std::shared_ptr<MaterialAsset>>& slots) {
     SetWindFrame(shader);
     const MaterialLocs& locs = CachedMaterialLocs(shader);
+    shader.SetInt(locs.drawBase, -1); // single draws: uMaterialIndex
     BindSkinning(shader);
     for (int i = 0; i < (int)m_D->Meshes.size(); ++i) {
         bool hasSlot = i < (int)slots.size() && slots[i];
@@ -462,6 +503,7 @@ void Model::DrawSelected(Shader& fallback, const glm::mat4& xform,
             locs = &CachedMaterialLocs(*prog);
             prog->SetMat4(locs->model, xform);
             prog->SetMat4(locs->normalMatrix, nrm);
+            prog->SetInt(locs->drawBase, -1); // single draws: uMaterialIndex
             BindSkinning(*prog);
             if (onProgramBound) onProgramBound(*prog); // per-draw uniforms, e.g. probes (#108)
             lastProg = prog;
@@ -586,7 +628,8 @@ std::uint64_t Model::MeshStateKey(int i, const std::vector<std::shared_ptr<Mater
 
 bool Model::DrawMeshIndirect(Shader& fallback, int i, const std::vector<std::shared_ptr<MaterialAsset>>& slots,
                              const ProgramSelector& selectProgram, const std::function<void(Shader&)>& onProgramBound,
-                             bool forceDoubleSided, const void* indirect, int drawCount, DrawPassState* passState) {
+                             bool forceDoubleSided, const void* indirect, int drawCount, DrawPassState* passState,
+                             int drawBase) {
     const bool hasSlot = i < (int)slots.size() && slots[i];
     if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) return false;
     const ModelMesh& mesh = *m_D->Meshes[i];
@@ -601,6 +644,7 @@ bool Model::DrawMeshIndirect(Shader& fallback, int i, const std::vector<std::sha
     BindSkinning(*prog); // arena meshes are static: uUseSkinning 0
     if (onProgramBound) onProgramBound(*prog);
     prog->SetFloat(locs.opacity, 1.0f);
+    prog->SetInt(locs.drawBase, drawBase);
     if (mat.Foliage) SetWindFrame(*prog);
     if (hasSlot && slots[i]->Shader)
         BindMaterialDataDriven(*prog, *slots[i], *slots[i]->Shader);

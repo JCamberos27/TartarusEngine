@@ -1,6 +1,10 @@
 #version 460 core
 #ifdef _MATERIAL_TABLE_AVAILABLE
 #define _MATERIAL_TABLE 1 // the material's wind from its record (MaterialTable.glsl, via FoliageWind.glsl)
+#ifdef _MATERIAL_BINDLESS_AVAILABLE
+#define _MATERIAL_BINDLESS 1 // a multi-draw mixes materials: this stage picks each command's (vMaterialIndex)
+#endif
+#define _MATERIAL_VERTEX_STAGE 1
 #endif
 invariant gl_Position; // the depth pre-pass and the model program must land on bit-identical depth (GL_EQUAL)
 layout (location = 0) in vec3 aPos;
