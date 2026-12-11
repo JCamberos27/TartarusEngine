@@ -32,11 +32,29 @@ glm::mat4 MixRigid(const glm::mat4& a, const glm::mat4& b, float s) {
     return m;
 }
 
+// A TerrainGrid placed in the world by `TerrainToWorld` (translation, yaw and uniform scale). Outside the grid: no hit.
+class TerrainGround final : public Anim::IK::GroundQuery {
+public:
+    const TerrainGrid* Grid = nullptr;
+    glm::mat4 TerrainToWorld{1.0f};
+    bool Probe(float x, float z, float /*fromY*/, Anim::IK::GroundHit& out) const override {
+        if (!Grid || !Grid->Valid()) return false;
+        const glm::vec4 local = glm::inverse(TerrainToWorld) * glm::vec4(x, 0.0f, z, 1.0f);
+        if (std::fabs(local.x) > 0.5f * Grid->SizeX || std::fabs(local.z) > 0.5f * Grid->SizeZ) return false;
+        const float h = Grid->Height(local.x, local.z);
+        const glm::vec3 world = glm::vec3(TerrainToWorld * glm::vec4(local.x, h, local.z, 1.0f));
+        out.Height = world.y;
+        const glm::mat3 normalMat = glm::transpose(glm::inverse(glm::mat3(TerrainToWorld)));
+        out.Normal = glm::normalize(normalMat * Grid->Normal(local.x, local.z));
+        return true;
+    }
+};
+
 // The ground under a foot: the terrain grid where there is one (smooth heights and normals), a physics ray down where
 // there isn't or where something stands on it higher up (a rock, a log, a floor).
 class PlayerGround final : public Anim::IK::GroundQuery {
 public:
-    Anim::IK::TerrainGround Terrain;
+    TerrainGround Terrain;
     bool HaveTerrain = false;
     bool Probe(float x, float z, float fromY, Anim::IK::GroundHit& out) const override {
         Anim::IK::GroundHit t;
@@ -107,7 +125,7 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
         if (!std::filesystem::exists(std::filesystem::u8path(p))) return fail("no " + p);
     m_Body = assets.InstantiateModel(body);
     if (!m_Body || !m_Body->IsSkinned()) return fail("the body didn't load as a skinned model");
-    m_Skel = Anim::Skeleton::FromModel(*m_Body);
+    m_Skel = m_Body->MakeSkeleton();
     std::string err;
     if (!m_Graph.LoadFile(graph, &err)) return fail("graph: " + err);
     // The library's clip files sit under the manifest's output folder (project-relative).
@@ -418,8 +436,7 @@ glm::vec4 PlayerBody::SoleHeights(const std::vector<glm::mat4>& globals, const g
 
 glm::vec4 PlayerBody::SoleHeightsMm() const {
     if (!m_Character) return glm::vec4(0.0f);
-    std::vector<glm::mat4> g;
-    Anim::LocalToModel(m_Skel, m_Character->Output(), g);
+    const std::vector<glm::mat4>& g = m_Character->OutputGlobals();
     PlayerGround ground;
     if (m_SoleGrid) {
         ground.Terrain.Grid = m_SoleGrid.get();
@@ -431,8 +448,7 @@ glm::vec4 PlayerBody::SoleHeightsMm() const {
 
 glm::vec2 PlayerBody::HeelLiftMm(bool asAnimated) const {
     if (!m_Character || m_FootBone[0] < 0 || m_BallBone[0] < 0 || m_FootBone[1] < 0 || m_BallBone[1] < 0) return glm::vec2(0.0f);
-    std::vector<glm::mat4> g;
-    Anim::LocalToModel(m_Skel, asAnimated ? m_Character->GraphPose() : m_Character->Output(), g);
+    const std::vector<glm::mat4>& g = asAnimated ? m_Character->GraphGlobals() : m_Character->OutputGlobals();
     glm::vec2 out(0.0f);
     for (int f = 0; f < 2; ++f)
         out[f] = 1000.0f * ((Anim::Position(g[(size_t)m_FootBone[f]]).y - m_AnkleRest[f]) -
@@ -674,7 +690,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     m_HaveCapsule = true;
     m_Steps.clear();
     ch.Update(in);
-    m_Body->SetLocalPose(ch.Output());
+    m_Body->SetLocalPose(ch.Output(), &ch.OutputGlobals()); // the character's FK, run once, feeds the palette too
     // The reach's lean, for the next frame's upright: followed over ~0.1 s (a step in it is the rig moving, not noise).
     {
         const float target = in.Arms ? ch.ReachLeanDegrees() : 0.0f;
@@ -781,11 +797,10 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
 
     // Where the feet bear weight (the lower of ankle and ball: the heel, then the toes as it rolls), drawn and as
     // animated; and the ankle and ball themselves.
-    auto solePoints = [&](const Anim::Pose& pose, glm::vec3 out[2], glm::vec3* ankle, glm::vec3* ball) {
-        Anim::LocalToModel(m_Skel, pose, m_Scratch);
+    auto solePoints = [&](const std::vector<glm::mat4>& globals, glm::vec3 out[2], glm::vec3* ankle, glm::vec3* ball) {
         for (int f = 0; f < 2; ++f) {
-            const glm::vec3 a = glm::vec3(toWorld * glm::vec4(Anim::Position(m_Scratch[(size_t)m_FootBone[f]]), 1.0f));
-            const glm::vec3 b = glm::vec3(toWorld * glm::vec4(Anim::Position(m_Scratch[(size_t)m_BallBone[f]]), 1.0f));
+            const glm::vec3 a = glm::vec3(toWorld * glm::vec4(Anim::Position(globals[(size_t)m_FootBone[f]]), 1.0f));
+            const glm::vec3 b = glm::vec3(toWorld * glm::vec4(Anim::Position(globals[(size_t)m_BallBone[f]]), 1.0f));
             // The ankle sits above the heel by the rest height; the ball is near the ground: compare heights over rest.
             if (ankle) { // the drawn pose decides which point bears the weight (5 mm either way, like the foot lock)
                 const float heelLift = a.y - m_AnkleRest[f], ballLift = b.y - m_BallRest[f];
@@ -798,8 +813,8 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         }
     };
     glm::vec3 feet[2], raw[2], ankle[2], ball[2];
-    solePoints(ch.Output(), feet, ankle, ball);
-    solePoints(ch.GraphPose(), raw, nullptr, nullptr);
+    solePoints(ch.OutputGlobals(), feet, ankle, ball);
+    solePoints(ch.GraphGlobals(), raw, nullptr, nullptr);
 
     // Footsteps.
     for (const PendingStep& s : m_Steps) {

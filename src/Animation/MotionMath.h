@@ -1,6 +1,6 @@
 #pragma once
 
-// Small numeric helpers the animation bake (App/AnimBake) and the baked clip files (AnimClipPack) share: Gaussian
+// Small numeric helpers the animation bake (Tools/AnimBake) and the baked clip files (AnimClipPack) share: Gaussian
 // smoothing with mirrored edges, yaw unwrapping, and the smallest-three quaternion packing the baked clips store.
 // Header-only and free of engine dependencies, so the unit tests exercise them on synthetic data.
 

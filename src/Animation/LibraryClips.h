@@ -1,6 +1,6 @@
 #pragma once
 // The baked animation library as a ClipProvider: the manifest (project/animations/library.manifest.json, written by
-// --bake-anims) read into ClipMeta per clip, and each clip's .tanim (Renderer/AnimClipPack.h) loaded the first time a
+// --bake-anims) read into ClipMeta per clip, and each clip's .tanim (Animation/AnimClipPack.h) loaded the first time a
 // graph asks for it.
 //
 // From the manifest, per clip:

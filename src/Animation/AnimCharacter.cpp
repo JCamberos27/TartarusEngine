@@ -1,5 +1,7 @@
 #include "AnimCharacter.h"
 
+#include "Jobs.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -15,6 +17,7 @@ bool AnimCharacter::Init(const Skeleton& skel, const AnimGraphDef& graph, const 
     m_Pose = skel.Bind;
     m_Globals.resize((size_t)skel.Count());
     LocalToModel(skel, m_Pose, m_Globals);
+    m_GraphGlobals = m_OutGlobals = m_Globals; // the bind pose, until the first Update
     m_HaveFeet = Feet.Setup(skel);
     LeftArm = IK::LimbChain::Find(skel, "upperarm_l", "lowerarm_l", "hand_l");
     RightArm = IK::LimbChain::Find(skel, "upperarm_r", "lowerarm_r", "hand_r");
@@ -40,6 +43,7 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     Graph.Update(in.Dt, in.Params, m_Pose);
     m_GraphPose = m_Pose;
     LocalToModel(*m_Skel, m_Pose, m_Globals);
+    m_GraphGlobals = m_Globals; // (assigned into the buffer Init sized: no allocation)
     // Foot IK eases out as the feet leave the ground and back in on landing: the pelvis drop held on a rock's rim or a
     // slope would otherwise vanish in one frame (the whole body and the gun jumping with it).
     constexpr float kFootFadeSeconds = 0.15f;
@@ -108,6 +112,29 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
         m_ReachLean = glm::degrees(SpineLean() - before);
     }
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
+    // The final pose's forward kinematics, once: the skinning palette, the foot meters and the bone queries all read it.
+    LocalToModel(*m_Skel, m_Pose, m_OutGlobals);
+}
+
+namespace {
+bool OwnStateOnly(const CharacterUpdate& u) { return !u.Input->Ground || u.Input->Ground->ThreadSafe(); }
+} // namespace
+
+void UpdateCharacters(const CharacterUpdate* items, size_t count) {
+    // Under this many, the jobs cost more than they save (a character is ~50 us; handing out work is a few).
+    constexpr size_t kMinParallel = 4;
+    size_t parallel = 0;
+    for (size_t i = 0; i < count; ++i) parallel += OwnStateOnly(items[i]) ? 1 : 0;
+    if (parallel < kMinParallel || Jobs::ThreadCount() <= 1) {
+        for (size_t i = 0; i < count; ++i) items[i].Character->Update(*items[i].Input);
+        return;
+    }
+    Jobs::ParallelForRange(count, 2, [&](size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i)
+            if (OwnStateOnly(items[i])) items[i].Character->Update(*items[i].Input);
+    });
+    for (size_t i = 0; i < count; ++i)
+        if (!OwnStateOnly(items[i])) items[i].Character->Update(*items[i].Input);
 }
 
 float AnimCharacter::SpineLean() const {

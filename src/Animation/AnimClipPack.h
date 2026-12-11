@@ -1,6 +1,6 @@
 #pragma once
 
-// Baked animation clips (.tanim): one clip per file, written by the bake tool (App/AnimBake, --bake-anims) and read
+// Baked animation clips (.tanim): one clip per file, written by the bake tool (Tools/AnimBake, --bake-anims) and read
 // by whatever plays them. A clip is a fixed-rate frame list over a named bone set (the target skeleton's core bones):
 // every bone has a rotation per frame (smallest-three, 48 bits: about 1e-4 rad worst case), and the bones that move
 // (root, pelvis, ik_hand_gun) also a float translation per frame. Bones the file doesn't name keep their bind pose.

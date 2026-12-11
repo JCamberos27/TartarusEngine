@@ -104,7 +104,7 @@ const ShotgunRig* Rig() {
     }
     if (!exists(r.Def.WeaponModel.c_str())) return nullptr;
     r.Gun = Model::ImportDeferred(ProjectPaths::Resolve(r.Def.WeaponModel), ModelImportSettings{});
-    r.Skel = Skeleton::FromModel(*r.Body);
+    r.Skel = r.Body->MakeSkeleton();
     if (!r.Gun || !r.Lib.Load(ProjectPaths::Resolve("animations/library.manifest.json"),
                               ProjectPaths::Resolve("assets/Animations/Library"), r.Skel, &err)) {
         std::printf("[UnitTest]   870 gun / library: %s\n", err.c_str());

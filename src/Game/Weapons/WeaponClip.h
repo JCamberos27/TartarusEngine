@@ -10,7 +10,7 @@
 // (a node whose parent the clip doesn't drive) may sit in another rest frame than the target's (an export with its own
 // axis convention): there the clip's rotation and translation are turned by the difference between the two rest
 // rotations, so a clip authored on the same skeleton in another frame still lands right. Same-export rigs get none.
-#include "Renderer/Animation.h"
+#include "Animation/Animation.h"
 
 #include <memory>
 #include <string>

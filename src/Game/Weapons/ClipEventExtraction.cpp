@@ -1,6 +1,6 @@
 #include "ClipEventExtraction.h"
 
-#include "Renderer/Animation.h"
+#include "Animation/Animation.h"
 #include "WeaponClip.h"
 
 #include <algorithm>
