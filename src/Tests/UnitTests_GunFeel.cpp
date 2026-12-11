@@ -21,6 +21,8 @@
 #include <glm/gtx/euler_angles.hpp>
 
 #include <cmath>
+
+#include "Flashlight.h"
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -1045,6 +1047,47 @@ void TestHandsLockToGun() {
 // dropping it under gravity; one that struck something ends there and is gone a trail later; one that struck nothing
 // flies until the world stops it (the ray) or it burns out; the streak is never thinner than its angle floor; the data
 // parses and round-trips, and the shipped guns carry their rounds' numbers.
+// The flashlight rides low and right of the eyes but aims in at what the crosshair is on: its beam's centre crosses the
+// view's line at the hit, near or far (eased there, not snapped); nothing in range -> its far distance. It comes up over a
+// few frames rather than popping, and dies the same way.
+void TestFlashlightAim() {
+    Camera cam;
+    cam.Position = glm::vec3(0.0f, 1.7f, 0.0f);
+    cam.Yaw = -90.0f; // -Z
+    cam.Pitch = 0.0f;
+    const auto missAt = [&](const Flashlight& f, float d) { // how far the beam's centre passes from the view's line at d
+        const glm::vec3 onView = cam.Position + cam.Front() * d;
+        const glm::vec3 to = onView - f.Position;
+        const float along = glm::dot(to, f.Aim);
+        return glm::length(f.Position + f.Aim * along - onView);
+    };
+    Flashlight f;
+    f.On = true;
+    f.Update(cam, 0.0f, 1.5f); // placed: straight onto a wall 1.5 m off
+    CHECK(missAt(f, 1.5f) < 0.002f);
+    CHECK(glm::length(f.Position - cam.Position) > 0.15f); // still held off the eyes
+    CHECK(f.Brightness() == 1.0f);
+    // The crosshair runs off the wall onto nothing: the beam eases out to the far distance, not in one frame.
+    f.Update(cam, 1.0f / 60.0f, -1.0f);
+    CHECK(f.Converge > 1.5f && f.Converge < f.ConvergeMax);
+    for (int i = 0; i < 120; ++i) f.Update(cam, 1.0f / 60.0f, -1.0f);
+    CHECK(Near(f.Converge, f.ConvergeMax, 0.05f) && missAt(f, f.ConvergeMax) < 0.01f);
+    // Something right in the face: no nearer than ConvergeMin (it would swing across the face).
+    for (int i = 0; i < 120; ++i) f.Update(cam, 1.0f / 60.0f, 0.1f);
+    CHECK(Near(f.Converge, f.ConvergeMin, 0.01f));
+    // Off: it dies over a few frames; on again: it comes up over a few.
+    f.Toggle();
+    f.Update(cam, 1.0f / 60.0f, 2.0f);
+    CHECK(f.Lit() && f.Brightness() < 1.0f);
+    for (int i = 0; i < 6; ++i) f.Update(cam, 1.0f / 60.0f, 2.0f);
+    CHECK(!f.Lit());
+    f.Toggle();
+    f.Update(cam, 1.0f / 60.0f, 2.0f);
+    CHECK(f.Lit() && f.Brightness() < 0.5f);
+    for (int i = 0; i < 6; ++i) f.Update(cam, 1.0f / 60.0f, 2.0f);
+    CHECK(f.Brightness() == 1.0f);
+}
+
 void TestTracers() {
     WeaponBallistics b;
     b.Velocity = 735.0f;
@@ -1091,7 +1134,11 @@ void TestTracers() {
     const FxSpriteRenderer::Sprite& head = r.Queue().back();
     CHECK(head.Pos.y > 50.0f && glm::length(head.Pos) > 400.0f);
     CHECK(Near(r.Queue()[0].Size, glm::length(r.Queue()[0].Pos) * look.MinAngle, 0.01f)); // as wide as its floor, far off
-    for (int i = 0; i < 61; ++i) t.Update(1.0f / 60.0f);
+    // Still up there just before its burn time (long enough to watch it fall), out just after.
+    const int burnFrames = (int)std::ceil(look.BurnTime * 60.0f);
+    for (int i = 120; i < burnFrames - 2; ++i) t.Update(1.0f / 60.0f);
+    CHECK(t.Live() == 1);
+    for (int i = 0; i < 3; ++i) t.Update(1.0f / 60.0f);
     CHECK(t.Live() == 0);
     // ... and the world stops one: a wall 50 m down the line.
     t.Fire(look, b, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -100.0f), nullptr);
@@ -1163,6 +1210,7 @@ void TestSuppressors() {
 }
 
 void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Gun feel: the flashlight's beam lands on the crosshair, near or far, and ramps on and off", TestFlashlightAim);
     tests.emplace_back("Gun feel: tracers fly as their rounds (drag, drop, struck, the sky, burn-out, the guns' ammunition)", TestTracers);
     tests.emplace_back("Gun feel: the hands lock to the gun (a blended pose drifts off it; the lock puts each hand back)", TestHandsLockToGun);
     tests.emplace_back("Gun feel: whose kick a round is (solver-only rifle and shotgun, the pistols' hip clip), the 870's pump 0.12 s after the shot", TestWhoseKick);
