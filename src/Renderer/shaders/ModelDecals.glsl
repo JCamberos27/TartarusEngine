@@ -24,7 +24,9 @@ layout(binding = 25) uniform sampler2DArray uDecalAux;     // BC4: emissive mask
 
 uniform int uDecalCount;        // visible decals this view; 0 skips everything below in one uniform branch
 uniform int uDecalStatic;       // this draw: 1 the static world, 0 rigidbody
+#ifndef _MATERIAL_TABLE
 uniform int uReceiveDecals;     // the material's Receive Decals
+#endif
 uniform float uDecalBlacklight; // how much UV-paint glows (no UV light exists yet: 0)
 
 // Decals::Channel / Decals::Flag (DecalTypes.h).
@@ -309,8 +311,10 @@ void ApplyDecals(inout vec3 albedo, inout vec3 N, inout float roughness, inout f
 // (white leaves it as it is) and roughening where it's dark. Applied before the decals.
 uniform int uHasGrungeMap;
 layout(binding = 21) uniform sampler2D uGrungeMap;
+#ifndef _MATERIAL_TABLE
 uniform float uGrungeStrength;
 uniform float uGrungeScale; // tiles per metre
+#endif
 
 //
 // With a material Substrate the map's alpha - a peel mask: the cooked T_Grunge_* maps carry the

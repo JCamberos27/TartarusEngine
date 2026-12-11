@@ -35,8 +35,9 @@ public:
     Window& GetWindow() { return m_Window; }
 
 private:
-    struct GraphicsInit {
+    struct GraphicsInit { // GL debug output, the bindless probe, Input; the bindless retire queue drained at the end
         explicit GraphicsInit(Window& window);
+        ~GraphicsInit();
     };
     struct PhysicsCore {
         PhysicsCore() = default;
@@ -46,8 +47,9 @@ private:
         Audio();
         ~Audio();
     };
-    struct Shaders {
+    struct Shaders { // the shader library, the slot-state and material-table probes; the table's buffer at the end
         Shaders();
+        ~Shaders();
     };
 
     Jobs::Guard m_Jobs;

@@ -85,6 +85,7 @@
     X(NoGpuScene, "TARTARUS_NO_GPU_SCENE", Flag, "disable the persistent GPU scene buffers")                          \
     X(NoSlotState, "TARTARUS_NO_SLOT_STATE", Flag, "multi-draw batches bind probes + GI mask per batch (no per-slot state)") \
     X(SlotStateLead, "TARTARUS_SLOT_STATE_LEAD", Flag, "A/B: every copy of an instance group takes its lead's slot state") \
+    X(MaterialTableLimit, "TARTARUS_MATERIAL_TABLE_LIMIT", Int, "test: hold at most this many material records (reclaim and overflow)") \
     X(FragmentSsboLimit, "TARTARUS_FRAGMENT_SSBO_LIMIT", Int, "test: treat GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS as this (8 = the GL 4.3 minimum)") \
     X(NoShadowSlotDirty, "TARTARUS_NO_SHADOW_SLOT_DIRTY", Flag, "still local lights re-check every caster every frame (no slot-change skip)") \
     X(ShadowCacheVerify, "TARTARUS_SHADOW_CACHE_VERIFY", Flag, "debug: check every local-shadow skip against the full signature")     \
@@ -94,6 +95,8 @@
     X(TextureDigest, "TARTARUS_TEXTURE_DIGEST", Flag, "log a pixel hash for every texture file decoded")             \
     X(NoProgramCache, "TARTARUS_NO_PROGRAM_CACHE", Flag, "compile every shader program (skip Library/ShaderCache)")    \
     X(NoAsyncUpload, "TARTARUS_NO_ASYNC_UPLOAD", Flag, "disable async texture/mesh uploads")                          \
+    X(NoMaterialTable, "TARTARUS_NO_MATERIAL_TABLE", Flag, "A/B: material parameters as per-draw uniforms (no table)") \
+    X(NoBindless, "TARTARUS_NO_BINDLESS", Flag, "A/B: no bindless textures (materials bind their maps per draw)")     \
     X(NoCascadeAlternate, "TARTARUS_NO_CASCADE_ALTERNATE", Flag, "render every sun cascade every frame")              \
     X(NoSunCasterCache, "TARTARUS_NO_SUN_CASTER_CACHE", Flag, "A/B: group + build the sun casters' multi-draws every frame (no reuse)") \
     X(NoSunCasterDelta, "TARTARUS_NO_SUN_CASTER_DELTA", Flag, "A/B: refill every sun caster every frame (no change-log delta)") \

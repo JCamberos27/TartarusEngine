@@ -1,4 +1,7 @@
 #version 460 core
+#ifdef _MATERIAL_TABLE_AVAILABLE
+#define _MATERIAL_TABLE 1 // the material's wind from its record (MaterialTable.glsl, via FoliageWind.glsl)
+#endif
 invariant gl_Position; // the depth pre-pass and the model program must land on bit-identical depth (GL_EQUAL)
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aNormal;
@@ -33,6 +36,7 @@ out mat3 vTBN;
 out vec4 vColor;
 out float vHidden; // the share of the vertex on camera-hidden bones (Skin.glsl); ModelFragment discards past half
 void main() {
+    MATERIAL_LOAD();
     vec4 localPos = vec4(aPos, 1.0);
     vec3 localNormal = aNormal;
     vec3 localTangent = aTangent;

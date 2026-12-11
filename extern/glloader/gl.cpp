@@ -30,6 +30,10 @@ PFNGLGETPROGRAMINFOLOGPROC glGetProgramInfoLog = nullptr;
 PFNGLGETPROGRAMBINARYPROC glGetProgramBinary = nullptr;
 PFNGLPROGRAMBINARYPROC glProgramBinary = nullptr;
 PFNGLPROGRAMPARAMETERIPROC glProgramParameteri = nullptr;
+PFNGLGETTEXTUREHANDLEARBPROC glGetTextureHandleARB = nullptr;
+PFNGLMAKETEXTUREHANDLERESIDENTARBPROC glMakeTextureHandleResidentARB = nullptr;
+PFNGLMAKETEXTUREHANDLENONRESIDENTARBPROC glMakeTextureHandleNonResidentARB = nullptr;
+PFNGLISTEXTUREHANDLERESIDENTARBPROC glIsTextureHandleResidentARB = nullptr;
 PFNGLUSEPROGRAMPROC glUseProgram = nullptr;
 PFNGLDELETEPROGRAMPROC glDeleteProgram = nullptr;
 PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation = nullptr;
@@ -320,6 +324,12 @@ bool GLLoader_Init() {
     glGetProgramBinary = (PFNGLGETPROGRAMBINARYPROC)LoadGLFunc("glGetProgramBinary");
     glProgramBinary = (PFNGLPROGRAMBINARYPROC)LoadGLFunc("glProgramBinary");
     glProgramParameteri = (PFNGLPROGRAMPARAMETERIPROC)LoadGLFunc("glProgramParameteri");
+    // Optional: GL_ARB_bindless_texture (Renderer/Bindless uses it only when the extension is listed too).
+    glGetTextureHandleARB = (PFNGLGETTEXTUREHANDLEARBPROC)LoadGLFunc("glGetTextureHandleARB");
+    glMakeTextureHandleResidentARB = (PFNGLMAKETEXTUREHANDLERESIDENTARBPROC)LoadGLFunc("glMakeTextureHandleResidentARB");
+    glMakeTextureHandleNonResidentARB =
+        (PFNGLMAKETEXTUREHANDLENONRESIDENTARBPROC)LoadGLFunc("glMakeTextureHandleNonResidentARB");
+    glIsTextureHandleResidentARB = (PFNGLISTEXTUREHANDLERESIDENTARBPROC)LoadGLFunc("glIsTextureHandleResidentARB");
     return ok;
 }
 

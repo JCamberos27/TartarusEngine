@@ -200,23 +200,30 @@ uniform int uDebugView;
 // tonemap pass): keep the old baked Reinhard + gamma so those thumbnails look unchanged.
 uniform int uApplyTonemap;
 
+#include "MaterialTable.glsl"
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform vec3 uBaseColor;
 uniform int uAlphaClip;      // #101 — alpha cutout (AlphaTest queue / glTF MASK)
 uniform float uAlphaCutoff;
 uniform float uMetallic;
 uniform float uRoughness;
 uniform vec3 uEmissiveColor;
+#endif
 
 // World-space triplanar projection (#checker-materials): projects each of the 3 axis-aligned
 // planes' UVs from world position and blends by how much the surface normal faces that axis,
 // instead of using the mesh's own (possibly badly-tiling) UVs. Used for level geometry like a
 // non-uniformly-scaled cube where 0..1 mesh UVs stretch a texture unrecognisably on long faces.
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform int uTriplanar;
 uniform float uTriplanarScale;
+#endif
 // Triplanar Breakup (0..1): the top (XZ) projection stops repeating - a low-frequency noise picks one of eight
 // offsets of the texture per region and cross-fades between neighbouring ones (Quilez, "texture repetition", the
 // noise-index technique) - and a broad brightness/tone variation is laid over the albedo. 0 = plain tiling.
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform float uTriplanarBreakup;
+#endif
 
 // Cover layer (Standard.shader _Cover*): a second material laid over up-facing surfaces, projected from above in world space.
 // Compiled only into the _COVER variant, so materials without it pay nothing. Units 34/35/36 are its own (TextureUnits.h,
@@ -246,24 +253,32 @@ uniform int uHasEmissiveMap;           uniform sampler2D uEmissiveMap;
 
 // #102 / #113 — surface options shared by the built-in and Standard.shader paths. A program
 // that never gets them set reads 0s, which every use below treats as "off / identity".
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform vec2  uUVTiling;       // (0,0) = unset -> (1,1)
 uniform vec2  uUVOffset;
 uniform float uNormalStrength; // 0 = unset -> 1
 uniform int   uNormalFlipY;    // 1: DirectX-style normal map (green down)
 uniform float uTranslucency;  // foliage: sun light through a thin leaf from behind, tinted by albedo; 0 = off
+#endif
 uniform int   uDoubleSided;    // 1: back faces are lit as front faces (culling is off for them)
 uniform int   uClothInterior;  // 1: clothing drawn double-sided - its back faces are the garment's inside, in its shadow
 // Unity Standard's Forward Rendering Options, as "off" flags so a caller that never sets them (a
 // preview renderer) keeps both: 1 drops the lights' specular highlight / the sky and probe
 // reflection, for a fully matte surface.
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform int   uNoSpecularHighlights;
 uniform int   uNoGlossyReflections;
 uniform int   uUseVertexColor; // 1: albedo (and alpha) x the mesh's vertex colour
+#endif
 uniform int uHasHeightMap;             uniform sampler2D uHeightMap;        // parallax
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform float uParallaxScale;
+#endif
 uniform int uHasDetailAlbedoMap;       uniform sampler2D uDetailAlbedoMap;  // x2 detail (neutral at 50% grey)
 uniform int uHasDetailNormalMap;       uniform sampler2D uDetailNormalMap;
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform vec2  uDetailTiling;   // (0,0) = unset -> (1,1)
+#endif
 
 // PR10 — Anisotropy (#ifdef _ANISO; zero-keyword variant: dead code, bit-identical to PR9)
 #ifdef _ANISO

@@ -9,6 +9,7 @@
 #include "WindUniforms.h"
 #include "ShaderLibrary.h"
 #include "GLStateCache.h"
+#include "MaterialTable.h"
 #include "DefaultTextures.h"
 #include "gl.h"
 
@@ -71,6 +72,7 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.receiveDecals = shader.Loc("uReceiveDecals");
     L.foliageSurface = shader.Loc("uFoliageSurface");
     L.materialSubstrate = shader.Loc("uMaterialSubstrate");
+    L.materialIndex = shader.Loc("uMaterialIndex");
     L.foliage = shader.Loc("uFoliage");
     L.windVertexMask = shader.Loc("uWindVertexMask");
     L.translucency = shader.Loc("uTranslucency");
@@ -94,6 +96,11 @@ MaterialLocs ResolveMaterialLocs(Shader& shader) {
     L.viewModelBones = shader.Loc("uViewModelBones");
     L.viewModelBoneMask = shader.Loc("uViewModelBoneMask");
     if (L.viewModelBoneMask < 0) L.viewModelBoneMask = shader.Loc("uViewModelBoneMask[0]");
+    const int scalars[] = {L.baseColor, L.metallic, L.roughness, L.emissiveColor, L.triplanar, L.alphaClip,
+                           L.alphaCutoff, L.uvTiling, L.uvOffset, L.normalStrength, L.normalFlipY, L.useVertexColor,
+                           L.parallaxScale, L.detailTiling, L.grungeStrength, L.receiveDecals, L.foliageSurface,
+                           L.foliage, L.windStrength, L.translucency};
+    L.scalarUniforms = std::any_of(std::begin(scalars), std::end(scalars), [](int loc) { return loc >= 0; });
     return L;
 }
 
@@ -155,6 +162,13 @@ void SetSurfaceOptions(Shader& shader, const Material& mat, const MaterialLocs& 
     shader.SetInt(L.materialSubstrate, SubstrateResolver::MaterialSubstrate(mat.Substrate));
 }
 
+// With the material table: what the record doesn't hold. Double Sided (DrawSelected sets it per draw too) and the
+// substrate's row (it changes while the substrate decodes, the material's hash doesn't).
+void SetTableSurfaceOptions(Shader& shader, const Material& mat, const MaterialLocs& L) {
+    shader.SetInt(L.doubleSided, mat.DoubleSided ? 1 : 0);
+    shader.SetInt(L.materialSubstrate, SubstrateResolver::MaterialSubstrate(mat.Substrate));
+}
+
 void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs) {
     // #192: ~12 uniform uploads + up to 7 texture binds below, almost all redundant when the
     // previous mesh drew with this same material under this same program. The draw loop sorts
@@ -162,6 +176,10 @@ void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs)
     // (end of frame + after every raw-GL pass), so an edited material can't be wrongly skipped.
     if (GLStateCache::MaterialAlreadyBound(mat.Hash(), shader.Program())) return;
 
+    // The program reads the scalars from the material table (every stage of it: else the uniforms too).
+    if (locs.materialIndex >= 0) shader.SetInt(locs.materialIndex, MaterialTable::IndexFor(mat, mat.AlphaClip));
+    const bool table = locs.materialIndex >= 0 && !locs.scalarUniforms;
+    if (!table) {
     shader.SetVec3(locs.baseColor, mat.BaseColor);
     shader.SetFloat(locs.metallic, mat.Metallic);
     shader.SetFloat(locs.roughness, mat.Roughness);
@@ -171,6 +189,7 @@ void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs)
     shader.SetFloat(locs.triplanarBreakup, mat.TriplanarBreakup);
     shader.SetInt(locs.alphaClip, mat.AlphaClip ? 1 : 0);       // #101
     shader.SetFloat(locs.alphaCutoff, mat.AlphaCutoff);
+    }
 
     // Each map gets a FIXED unit (1..7). An absent map still binds a 1x1 default there, so the
     // driver never sees texture 0 on a sampler unit the program declares (audit GL-101 / #366:
@@ -202,7 +221,8 @@ void BindMaterial(Shader& shader, const Material& mat, const MaterialLocs& locs)
     bindSlot(17, mat.DetailAlbedoMap, locs.hasDetailAlbedo, locs.detailAlbedoMap, DefaultTextures::White());
     bindSlot(18, mat.DetailNormalMap, locs.hasDetailNormal, locs.detailNormalMap, DefaultTextures::FlatNormal());
     bindSlot(21, mat.GrungeMap, locs.hasGrunge, locs.grungeMap, DefaultTextures::White()); // Decals::UNIT_GRUNGE
-    SetSurfaceOptions(shader, mat, locs);
+    if (table) SetTableSurfaceOptions(shader, mat, locs);
+    else SetSurfaceOptions(shader, mat, locs);
 }
 // Data-driven BindMaterial using ShaderAsset::Bindings() + MaterialAsset property accessors.
 // Activates when the MaterialAsset has a linked ShaderAsset (v2 .mat files referencing a .shader).
@@ -218,9 +238,15 @@ void BindMaterialDataDriven(Shader& shader, const MaterialAsset& ma, const Shade
     if (GLStateCache::MaterialAlreadyBound(hash, shader.Program())) return;
     const MaterialLocs& locs = CachedMaterialLocs(shader);
     // #101 — cutout for the AlphaTest queue (Standard.shader includes ModelFragment's uAlphaClip).
-    shader.SetInt(locs.alphaClip, (mat.AlphaClip || ma.RenderQueue == MaterialAsset::Queue::AlphaTest) ? 1 : 0);
-    SetSurfaceOptions(shader, mat, locs); // #102
-    shader.SetFloat(locs.alphaCutoff, mat.AlphaCutoff);
+    const bool alphaClip = mat.AlphaClip || ma.RenderQueue == MaterialAsset::Queue::AlphaTest;
+    if (locs.materialIndex >= 0) shader.SetInt(locs.materialIndex, MaterialTable::IndexFor(mat, alphaClip));
+    if (locs.materialIndex >= 0 && !locs.scalarUniforms) { // the scalars from the material table
+        SetTableSurfaceOptions(shader, mat, locs);
+    } else {
+        shader.SetInt(locs.alphaClip, alphaClip ? 1 : 0);
+        SetSurfaceOptions(shader, mat, locs); // #102
+        shader.SetFloat(locs.alphaCutoff, mat.AlphaCutoff);
+    }
 
     const auto& props    = sa.Properties();
     const auto& bindings = sa.Bindings();
