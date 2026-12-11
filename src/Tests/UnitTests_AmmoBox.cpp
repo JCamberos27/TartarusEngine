@@ -1,6 +1,11 @@
 #include "UnitTestSupport.h"
 #include "../Game/AmmoBox.h"
 #include "../Game/WeaponPickup.h"
+#include "../Game/Interaction.h"
+#include "../Game/LightSwitch.h"
+#include "../Game/Openable.h"
+#include "../Game/SetupWatch.h"
+#include "PhysicsWorld.h"
 #include "World.h"
 #include "Components.h"
 #include "../Game/SceneSerializer.h"
@@ -8,7 +13,10 @@
 #include "../Renderer/Model.h"
 #include "../Core/Paths.h"
 #include "AssetLibrary.h"
+#include <glm/gtc/matrix_transform.hpp>
+#include <cmath>
 #include <filesystem>
+#include <random>
 #include <json.hpp>
 
 namespace {
@@ -158,6 +166,156 @@ void AmmoBoxFillsItsCaliber() {
     CHECK(!ak.FillFromBox(""));
 }
 
+
+// Interact's reach test never throws away a box the ray-box would have hit.
+void InteractionMayReachIsConservative() {
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+    int far = 0;
+    for (int i = 0; i < 4000; ++i) {
+        const glm::vec3 lo(-0.05f - 0.3f * std::fabs(u(rng)), -0.05f - 0.3f * std::fabs(u(rng)), -0.05f - 0.3f * std::fabs(u(rng)));
+        const glm::vec3 hi(0.05f + 0.3f * std::fabs(u(rng)), 0.05f + 0.3f * std::fabs(u(rng)), 0.05f + 0.3f * std::fabs(u(rng)));
+        glm::mat4 x = glm::translate(glm::mat4(1.0f), glm::vec3(u(rng), u(rng), u(rng)) * 4.0f);
+        x = glm::rotate(x, u(rng) * 3.0f, glm::normalize(glm::vec3(u(rng), u(rng) + 2.0f, u(rng))));
+        x = glm::scale(x, glm::vec3(0.4f + std::fabs(u(rng)) * 2.0f, 0.4f + std::fabs(u(rng)) * 2.0f, 0.4f + std::fabs(u(rng)) * 2.0f));
+        const glm::vec3 eye = glm::vec3(u(rng), u(rng), u(rng)) * 1.5f;
+        const glm::vec3 dir = glm::normalize(glm::vec3(u(rng), u(rng), u(rng)) + glm::vec3(0.01f));
+        const float reach = Openable::kReach;
+        const float d = Openable::RayBox(x, lo, hi, eye, dir);
+        if (!Interaction::MayReach(x, lo, hi, eye, reach)) {
+            ++far;
+            CHECK(d < 0.0f || d >= reach); // rejected: the ray-box finds nothing inside reach either
+        }
+    }
+    CHECK(far > 500); // and it does reject
+}
+
+// Every kind that Interact reaches asks the world "is a wall in front?" along the one crosshair ray: it is cast once a
+// frame (per eye and direction), not once per kind and per press; a wall in front still blocks what is behind it.
+// A small flat model the tests can place (the same one Openable's and LightSwitch's tests use).
+std::shared_ptr<Model> InteractTestModel() {
+    const std::string path = ProjectPaths::Resolve("assets/Test/UVTransform/uv_transform_quad.gltf");
+    if (!std::filesystem::exists(std::filesystem::u8path(path))) {
+        UnitTestSupport::Skip("no test model (assets/Test/UVTransform)");
+        return nullptr;
+    }
+    return Model::ImportDeferred(path, ModelImportSettings{});
+}
+
+void InteractionCastsOneRay() {
+    const auto model = InteractTestModel();
+    if (!model) return;
+    World w;
+    // Each model placed so the ray along -Z from the origin enters its bounds `front` metres out.
+    const glm::vec3 lo = model->BoundsMin(), hi = model->BoundsMax();
+    auto place = [&](float front, const char* name) {
+        return w.CreateModelEntity(model, glm::vec3(-(lo.x + hi.x) * 0.5f, -(lo.y + hi.y) * 0.5f, -front - hi.z), glm::vec3(0.0f),
+                                   glm::vec3(1.0f), name);
+    };
+    const entt::entity door = place(0.4f, "door"), sw = place(1.0f, "switch"), box = place(1.2f, "box"), gun = place(1.4f, "gun");
+    w.Registry.emplace<OpenableComponent>(door);
+    w.Registry.emplace<LightSwitchComponent>(sw).Circuit = "Test";
+    w.Registry.emplace<AmmoBoxComponent>(box).Caliber = "9x18";
+    w.Registry.emplace<WeaponPickupComponent>(gun).Weapon = "weapons/makarov.weapon.json";
+    w.RebuildWorldTransformCache();
+    PhysicsWorld::Create(w);
+    CHECK(PhysicsWorld::IsActive());
+    if (!PhysicsWorld::IsActive()) return;
+    const glm::vec3 eye(0.0f), look(0.0f, 0.0f, -1.0f);
+    // The first Update of each starts what was added.
+    Openable::Update(w, eye, look, false, 0.0f);
+    LightSwitch::Update(w, eye, look, false);
+    AmmoBox::Update(w, eye, look, false, 0.0f);
+    Interaction::Invalidate(w);
+
+    const unsigned long long before = Interaction::RaysCast();
+    CHECK(Openable::Pick(w, eye, look) == door);
+    CHECK(LightSwitch::Pick(w, eye, look) == sw);
+    CHECK(AmmoBox::Pick(w, eye, look) == box);
+    CHECK(WeaponPickup::Pick(w, eye, look) == gun);
+    CHECK(Interaction::RaysCast() == before + 1); // four kinds, one ray
+    CHECK(AmmoBox::Pick(w, glm::vec3(0.0f, 0.001f, 0.0f), look) == box);
+    CHECK(Interaction::RaysCast() == before + 2); // another eye, another ray
+    CHECK(AmmoBox::Pick(w, glm::vec3(0.0f, 0.001f, 0.0f), look) == box);
+    CHECK(Interaction::RaysCast() == before + 2);
+
+    // A wall between the eye and the far things: the near door is still reached, what is behind the wall is not.
+    const entt::entity wall = w.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, -0.6f), glm::vec3(0.0f), glm::vec3(1.0f), "Wall");
+    ColliderComponent col;
+    col.Kind = ColliderComponent::Shape::Box;
+    col.HalfExtents = glm::vec3(2.0f, 2.0f, 0.02f);
+    w.Registry.emplace<ColliderComponent>(wall, col);
+    w.SyncActiveInHierarchy();
+    w.RebuildWorldTransformCache();
+    PhysicsWorld::Destroy();
+    PhysicsWorld::Create(w);
+    Interaction::Invalidate(w);
+    CHECK(Openable::Pick(w, eye, look) == door);
+    CHECK(LightSwitch::Pick(w, eye, look) == entt::null);
+    CHECK(AmmoBox::Pick(w, eye, look) == entt::null);
+    CHECK(WeaponPickup::Pick(w, eye, look) == entt::null);
+    // Interact on the near door: its Pick is the frame's (no second ray), and it opens.
+    const unsigned long long rays = Interaction::RaysCast();
+    Openable::Update(w, eye, look, true, 0.0f);
+    CHECK(Interaction::RaysCast() == rays && w.Registry.get<OpenableComponent>(door).Target == 1.0f);
+    PhysicsWorld::Destroy();
+}
+
+// One-time setup is raised by what is added, not found by looking every frame.
+void SetupWatchRaisesOnAdd() {
+    using Watch = SetupWatch<struct TestSetupTag, OpenableComponent>;
+    World w;
+    Watch& watch = Watch::Of(w.Registry);
+    CHECK(watch.Pending); // a new registry has things to look at
+    watch.Pending = false;
+    (void)w.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Other"); // a name and a transform: nothing watched
+    CHECK(!watch.Pending); // not a watched component
+    const entt::entity e = w.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Door");
+    w.Registry.emplace<OpenableComponent>(e);
+    CHECK(watch.Pending); // added
+    watch.Pending = false;
+    w.Registry.patch<OpenableComponent>(e, [](OpenableComponent& o) { o.Started = false; });
+    CHECK(watch.Pending); // changed through the registry
+    watch.Pending = false;
+    w.Registry.emplace<InactiveTag>(e);
+    CHECK(!watch.Pending); // going inactive needs no setup ...
+    w.Registry.remove<InactiveTag>(e);
+    CHECK(watch.Pending);  // ... coming back does
+    CHECK(&Watch::Of(w.Registry) == &watch);
+}
+
+// Play-start setup (Openable's Start) runs for what is added, once, and not by looking every frame.
+void OpenableStartsWhatIsAdded() {
+    const auto model = InteractTestModel();
+    if (!model) return;
+    World w;
+    const entt::entity a = w.CreateModelEntity(model, glm::vec3(0.0f, 0.0f, -2.0f), glm::vec3(0.0f), glm::vec3(1.0f), "A");
+    w.Registry.emplace<OpenableComponent>(a);
+    w.RebuildWorldTransformCache();
+    const glm::vec3 eye(0.0f), look(0.0f, 0.0f, -1.0f);
+    CHECK(!w.Registry.get<OpenableComponent>(a).Started);
+    Openable::Update(w, eye, look, false, 0.016f);
+    CHECK(w.Registry.get<OpenableComponent>(a).Started);
+    // Added later (a prefab spawned in Play): started on the next Update.
+    const entt::entity b = w.CreateModelEntity(model, glm::vec3(1.0f, 0.0f, -2.0f), glm::vec3(0.0f), glm::vec3(1.0f), "B");
+    w.Registry.emplace<OpenableComponent>(b);
+    w.RebuildWorldTransformCache();
+    Openable::Update(w, eye, look, false, 0.016f);
+    CHECK(w.Registry.get<OpenableComponent>(b).Started);
+    // Inactive when added, active later: started when it comes back.
+    const entt::entity c = w.CreateModelEntity(model, glm::vec3(2.0f, 0.0f, -2.0f), glm::vec3(0.0f), glm::vec3(1.0f), "C");
+    w.Registry.emplace<OpenableComponent>(c);
+    w.Registry.emplace<DeactivatedTag>(c);
+    w.SyncActiveInHierarchy();
+    w.RebuildWorldTransformCache();
+    Openable::Update(w, eye, look, false, 0.016f);
+    CHECK(!w.Registry.get<OpenableComponent>(c).Started);
+    w.Registry.remove<DeactivatedTag>(c);
+    w.SyncActiveInHierarchy();
+    Openable::Update(w, eye, look, false, 0.016f);
+    CHECK(w.Registry.get<OpenableComponent>(c).Started);
+}
+
 } // namespace
 
 void RegisterAmmoBoxTests(UnitTestSupport::TestList& tests) {
@@ -166,4 +324,8 @@ void RegisterAmmoBoxTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"AmmoBox: a Weapon Pickup loads and saves, is picked under the crosshair and taken", WeaponPickupPickAndTake});
     tests.push_back({"AmmoBox: the game's shut boxes are a carton's triangles and one Interact takes them", AmmoBoxShutIsTakenAtOnce});
     tests.push_back({"AmmoBox: a box fills the guns of its caliber only", AmmoBoxFillsItsCaliber});
+    tests.push_back({"Interact: the reach test never drops a box the ray would hit", InteractionMayReachIsConservative});
+    tests.push_back({"Interact: the four kinds share one wall ray a frame; a wall still blocks what is behind it", InteractionCastsOneRay});
+    tests.push_back({"Interact: one-time setup is raised by what is added (SetupWatch), not found by polling", SetupWatchRaisesOnAdd});
+    tests.push_back({"Interact: openables start when added, or when their entity comes back from inactive", OpenableStartsWhatIsAdded});
 }

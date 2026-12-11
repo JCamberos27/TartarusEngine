@@ -103,6 +103,7 @@ private:
         float Rot = 0.0f, Spin = 0.0f, SizeScale = 1.0f, Seed = 0.0f;
     };
     float Range(float lo, float hi);
+    static constexpr size_t kMaxParticles = 96; // sprites alive at once; the oldest is dropped past it (storage made once, in Load)
 
     MuzzleFxAsset m_Asset;
     std::vector<std::shared_ptr<Texture>> m_Textures; // per burst (null: none)

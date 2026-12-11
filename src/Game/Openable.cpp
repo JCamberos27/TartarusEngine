@@ -1,4 +1,6 @@
 #include "Openable.h"
+#include "Interaction.h"
+#include "SetupWatch.h"
 #include "World.h"
 #include "Components.h"
 #include "Model.h"
@@ -115,14 +117,8 @@ bool SwingsIntoSomebody(World& world, entt::entity e, const OpenableComponent& o
     return false;
 }
 
-bool IsSelfOrAncestor(World& world, entt::entity of, entt::entity candidate) {
-    for (entt::entity e = of; e != entt::null && world.Registry.valid(e);) {
-        if (e == candidate) return true;
-        const auto* h = world.Registry.try_get<HierarchyComponent>(e);
-        e = h ? h->Parent : entt::null;
-    }
-    return false;
-}
+// The doors' Play-start setup (Start) is run by Update for whatever hasn't started; see SetupWatch.h.
+using StartWatch = SetupWatch<struct OpenableStartTag, OpenableComponent, RenderableComponent>;
 } // namespace
 
 float DefaultAmount(int motion, const glm::vec3& lo, const glm::vec3& hi, float parentDepth) {
@@ -199,11 +195,8 @@ float RayBox(const glm::mat4& xform, const glm::vec3& lo, const glm::vec3& hi, c
 
 bool Unblocked(World& world, const glm::vec3& eye, const glm::vec3& dir, entt::entity target, float dist) {
     // Whatever solid the ray meets first is the part, its body, or no nearer than it (a cabinet's collider is a box
-    // around its doors).
-    const float o3[3] = {eye.x, eye.y, eye.z}, d3[3] = {dir.x, dir.y, dir.z};
-    RaycastHit hit;
-    return !(PhysicsWorld::Raycast(o3, d3, dist, hit) && hit.Distance + 0.15f < dist &&
-             !IsSelfOrAncestor(world, target, static_cast<entt::entity>(hit.Entity)));
+    // around its doors). The ray is cast once a frame for every kind that asks (Interaction).
+    return Interaction::Unblocked(world, eye, dir, target, dist);
 }
 
 entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, float* outDist) {
@@ -214,7 +207,9 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     for (auto e : view) {
         const auto& r = view.get<RenderableComponent>(e);
         if (!r.ModelRef || !view.get<OpenableComponent>(e).Started) continue;
-        const float d = RayBox(world.GetCachedWorldTransform(e), r.ModelRef->BoundsMin(), r.ModelRef->BoundsMax(), eye, dir);
+        const glm::mat4& xform = world.GetCachedWorldTransform(e);
+        if (!Interaction::MayReach(xform, r.ModelRef->BoundsMin(), r.ModelRef->BoundsMax(), eye, bestDist)) continue;
+        const float d = RayBox(xform, r.ModelRef->BoundsMin(), r.ModelRef->BoundsMax(), eye, dir);
         if (d >= 0.0f && d < bestDist) {
             best = e;
             bestDist = d;
@@ -227,10 +222,16 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
 
 void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool interact, float dt) {
     auto view = world.Registry.view<OpenableComponent, TransformComponent, RenderableComponent>(entt::exclude<InactiveTag>);
-    for (auto e : view) {
-        auto& o = view.get<OpenableComponent>(e);
-        const auto& r = view.get<RenderableComponent>(e);
-        if (!o.Started && r.ModelRef) Start(world, e, o, view.get<TransformComponent>(e), *r.ModelRef);
+    // Start what was added since (a model still loading is looked at again next frame).
+    if (StartWatch& watch = StartWatch::Of(world.Registry); watch.Pending) {
+        watch.Pending = false;
+        for (auto e : view) {
+            auto& o = view.get<OpenableComponent>(e);
+            const auto& r = view.get<RenderableComponent>(e);
+            if (o.Started) continue;
+            if (r.ModelRef) Start(world, e, o, view.get<TransformComponent>(e), *r.ModelRef);
+            else watch.Pending = true;
+        }
     }
     if (interact) {
         float dist = 0.0f;
@@ -293,6 +294,7 @@ void Restore(World& world, const std::vector<Saved>& saved) {
         t->Rotation = s.Rotation;
         world.TransformChanged(s.Entity);
         o->Started = s.Started;
+        if (!s.Started) StartWatch::Of(world.Registry).Pending = true;
         o->Progress = s.Progress;
         o->Target = s.Target;
         const bool tagged = world.Registry.all_of<DeactivatedTag>(s.Entity);
