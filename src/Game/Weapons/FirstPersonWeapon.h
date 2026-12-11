@@ -67,6 +67,24 @@ struct WeaponHit {
     int Pellets = 1;                  // of its round (a shotgun's: fewer effects each)
 };
 
+// A weapon's pending list handed out for one pass: iterate it (a range-for over the call), and it is emptied when the
+// pass ends. The list keeps its storage, so a shot allocates nothing for it (it used to be swapped out into a new vector).
+template <typename T>
+class Drained {
+public:
+    explicit Drained(std::vector<T>& list) : m_List(list) {}
+    Drained(const Drained&) = delete;
+    Drained& operator=(const Drained&) = delete;
+    ~Drained() { m_List.clear(); }
+    typename std::vector<T>::iterator begin() { return m_List.begin(); }
+    typename std::vector<T>::iterator end() { return m_List.end(); }
+    std::size_t size() const { return m_List.size(); }
+    bool empty() const { return m_List.empty(); }
+
+private:
+    std::vector<T>& m_List;
+};
+
 // A direction inside the cone of `halfAngleDegrees` about `dir` (unit), uniform over the cone's solid angle; u1, u2
 // uniform in 0..1.
 glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2);
@@ -299,9 +317,9 @@ public:
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
     // The rounds that struck something since the last call (the impacts' input; at most 256 kept).
-    std::vector<WeaponHit> TakeHits() { std::vector<WeaponHit> h; h.swap(m_Hits); return h; }
+    Drained<WeaponHit> TakeHits() { return Drained<WeaponHit>(m_Hits); }
     // The spent cases thrown out since the last call (the weapon's eject block; velocity without the player's own).
-    std::vector<CasingSpawn> TakeEjections() { std::vector<CasingSpawn> c; c.swap(m_Ejections); return c; }
+    Drained<CasingSpawn> TakeEjections() { return Drained<CasingSpawn>(m_Ejections); }
     // Seeds the pellets' spread and the cases' throw (tests and captures repeat exactly).
     void SeedShots(unsigned seed) { m_ShotRng.seed(seed); m_EjectRng.seed(seed ^ 0xca5eu); }
     bool SwayOn = true;          // the sway and breathing on the gun (captures: A/B)

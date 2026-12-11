@@ -105,6 +105,8 @@ bool FirstPersonWeapon::BindClip(const std::string& rel, const Model& target, We
 bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     if (m_Spawned) return true;
     if (!m_DefLoaded || m_SpawnFailed) return false;
+    m_Hits.reserve(256); // the most a step keeps (FirstPersonWeaponFire): a shot allocates nothing for its hits and cases
+    m_Ejections.reserve(64);
     auto fail = [&](const std::string& why) {
         Log::Info("[Weapon] " + m_Def.Id + ": first-person weapon off (" + why + ")");
         m_SpawnFailed = true;

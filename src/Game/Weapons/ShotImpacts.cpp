@@ -153,14 +153,28 @@ glm::vec3 ShotImpacts::Scatter(const glm::vec3& axis, float halfAngleDegrees) {
 void ShotImpacts::Hit(World& world, const WeaponHit& hit) {
     if (m_World != &world || world.SceneLoads != m_SceneLoads) { // another Play, or the world reloaded: the old holes are gone
         m_Holes.clear();
+        m_HoleHead = 0;
+        m_Memo = {};
+        m_MemoNext = 0;
         m_Particles.clear();
         m_World = &world;
         m_SceneLoads = world.SceneLoads;
     }
     if (!(glm::length(hit.Normal) > 0.5f)) return;
-    m_LastSurface = ImpactSurfaceOf(world, hit.Entity);
+    if (m_Particles.capacity() < (std::size_t)kMaxParticles) m_Particles.reserve((std::size_t)kMaxParticles);
+    m_LastSurface = SurfaceOf(world, hit.Entity);
     if (MakeHoles) AddHole(world, hit);
     Burst(hit, m_LastSurface);
+}
+
+ImpactSurface ShotImpacts::SurfaceOf(const World& world, std::uint32_t entity) {
+    if (entity == 0xFFFFFFFFu) return ImpactSurface::Concrete;
+    for (const SurfaceMemo& m : m_Memo)
+        if (m.Entity == entity) return m.Surface;
+    const ImpactSurface s = ImpactSurfaceOf(world, entity);
+    m_Memo[m_MemoNext] = {entity, s};
+    m_MemoNext = (m_MemoNext + 1) % m_Memo.size();
+    return s;
 }
 
 void ShotImpacts::AddHole(World& world, const WeaponHit& hit) {
@@ -171,11 +185,11 @@ void ShotImpacts::AddHole(World& world, const WeaponHit& hit) {
         if (!m_MapsOk) Log::Warn("[Impacts] no bullet holes: " + why);
     }
     if (!m_MapsOk || !(hit.HoleRadius > 0.0f)) return;
-    while ((int)m_Holes.size() >= kMaxHoles) {
-        const entt::entity old = m_Holes.front();
-        m_Holes.pop_front();
-        if (world.Registry.valid(old)) world.DestroyEntityAndChildren(old);
-    }
+    if (m_Holes.capacity() < (std::size_t)kMaxHoles) m_Holes.reserve((std::size_t)kMaxHoles);
+    // Full: the oldest hole is the one to move (unless a scene change took it, then it is made again).
+    const bool full = (int)m_Holes.size() >= kMaxHoles;
+    entt::entity e = full ? m_Holes[m_HoleHead] : entt::null;
+    const bool reuse = full && world.Registry.valid(e) && world.Registry.all_of<DecalComponent>(e);
     // The box: +Z out of the surface (the decal projects along it), a random turn about it.
     const glm::vec3 n = glm::normalize(hit.Normal);
     const glm::vec3 a = std::abs(n.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
@@ -183,23 +197,41 @@ void ShotImpacts::AddHole(World& world, const WeaponHit& hit) {
     const float turn = Range(0.0f, 6.2831853f);
     const glm::vec3 t = t0 * std::cos(turn) + b0 * std::sin(turn), b = glm::cross(n, t);
     const glm::quat q = glm::quat_cast(glm::mat3(t, b, n));
-    const entt::entity e = world.CreateEmptyEntity(hit.Point, glm::vec3(0.0f), glm::vec3(1.0f), "Bullet Hole (runtime)");
-    world.SetWorldPose(e, hit.Point, q);
-    DecalComponent d;
-    d.AssetPath = kHoleDecal;
     const float span = hit.HoleRadius * kHoleSpan;
-    d.Size = glm::vec3(span, span, kHoleDepth);
-    d.Seed = (int)(m_Rng() & 0x7fffffff);
-    d.Frame = -1; // one of the four from the seed
-    d.SortOrder = 50;
-    world.Registry.emplace<DecalComponent>(e, d);
-    world.Registry.emplace<HiddenInSceneTag>(e);
-    world.Registry.emplace<SceneLockedTag>(e);
+    const glm::vec3 size(span, span, kHoleDepth);
+    const int seed = (int)(m_Rng() & 0x7fffffff);
+    if (reuse) {
+        // Off the body it rode (if any), then onto the new spot: the same entity, the same decal component.
+        const auto* h = world.Registry.try_get<HierarchyComponent>(e);
+        if (h && h->Parent != entt::null) world.SetParent(e, entt::null);
+        world.SetWorldPose(e, hit.Point, q);
+        world.Registry.patch<DecalComponent>(e, [&](DecalComponent& d) {
+            d.Size = size;
+            d.Seed = seed;
+        });
+    } else {
+        e = world.CreateEmptyEntity(hit.Point, glm::vec3(0.0f), glm::vec3(1.0f), "Bullet Hole (runtime)");
+        world.SetWorldPose(e, hit.Point, q);
+        DecalComponent d;
+        d.AssetPath = kHoleDecal;
+        d.Size = size;
+        d.Seed = seed;
+        d.Frame = -1; // one of the four from the seed
+        d.SortOrder = 50;
+        world.Registry.emplace<DecalComponent>(e, d);
+        world.Registry.emplace<HiddenInSceneTag>(e);
+        world.Registry.emplace<SceneLockedTag>(e);
+    }
     // On a body that moves, it rides it.
     const auto struck = static_cast<entt::entity>(hit.Entity);
     if (hit.Entity != 0xFFFFFFFFu && world.Registry.valid(struck))
         if (const auto* rb = world.Registry.try_get<RigidbodyComponent>(struck); rb && !rb->IsKinematic) world.SetParent(e, struck);
-    m_Holes.push_back(e);
+    if (full) {
+        m_Holes[m_HoleHead] = e;
+        m_HoleHead = (m_HoleHead + 1) % m_Holes.size();
+    } else {
+        m_Holes.push_back(e);
+    }
 }
 
 void ShotImpacts::Burst(const WeaponHit& hit, ImpactSurface s) {
@@ -341,6 +373,9 @@ void ShotImpacts::Clear(World& world) {
         for (entt::entity e : m_Holes)
             if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);
     m_Holes.clear();
+    m_HoleHead = 0;
+    m_Memo = {};
+    m_MemoNext = 0;
     m_Particles.clear();
     m_World = nullptr;
 }
