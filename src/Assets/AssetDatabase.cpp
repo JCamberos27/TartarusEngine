@@ -740,6 +740,8 @@ void ShutdownScan() {
     if (g_ScanWorker.Thread.joinable()) g_ScanWorker.Thread.join();
 }
 
+void WaitForScan() { WaitIfScanning(); }
+
 void BeginScanProject() {
     if (g_Scanning.exchange(true)) return; // already running
     if (g_ScanWorker.Thread.joinable()) g_ScanWorker.Thread.join(); // a previous, finished scan

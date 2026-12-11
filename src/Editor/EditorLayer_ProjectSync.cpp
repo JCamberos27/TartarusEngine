@@ -172,7 +172,7 @@ void EditorLayer::SyncProjectChanges(World& world, AssetLibrary& assets) {
     ++m_ExternalSyncs;
     // Refresh after external library/reference mutations - now, not at the next EnsureUndoScene:
     // anything changing the scene in between (later this frame) would be folded into it (#15).
-    m_CurrentUndoScene.clear();
+    SetUndoBaseline({});
     m_AssetsPtr = &assets;
     EnsureUndoScene(world);
 }
@@ -238,7 +238,7 @@ int EditorLayer::RefreshPrefabInstances(World& world, AssetLibrary& assets) {
     // now equals the file is gone (Apply to Prefab's own value). Left as the old snapshot, the next
     // Undo journaled that difference as an unrecorded change and took back only that.
     // While --bake-gi has the doors posed, no baseline at all: EnsureUndoScene takes the real one once they're back.
-    m_CurrentUndoScene = Openable::BakePosed() ? std::string() : SceneSerializer::SaveToString(world, assets);
+    SetUndoBaseline(Openable::BakePosed() ? std::string() : SceneSerializer::SaveToString(world, assets));
     m_ChangesOutsideUndo = 0;
     Log::Info("Updated " + std::to_string(instances) + " prefab instance" + (instances == 1 ? "" : "s") + " from " + names +
               " (their overrides kept).");

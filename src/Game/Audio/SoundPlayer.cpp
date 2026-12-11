@@ -243,14 +243,28 @@ void SoundPlayer::Update(const glm::vec3& listener, AudioSpace* space, float dt,
         if (in.Voices.empty()) m_Instances.erase(m_Instances.begin() + (std::ptrdiff_t)i);
         else ++i;
     }
-    // Occlusion: a few rays a frame, round robin over the positioned instances that ask for it.
+    // Occlusion: a few rays a frame, round robin over the positioned instances that ask for it. A ray is queued for the
+    // physics step's pass and its answer read the frame after; the ones queued last frame are read first (an answer is
+    // good for that one frame). One whose pass hasn't run (the game is paused) waits for it.
+    for (Instance& in : m_Instances) {
+        if (in.WallsTicket == AudioSpace::kNoTicket) continue;
+        const int walls = AudioSpace::TakeWalls(in.WallsTicket);
+        if (walls == AudioSpace::kWaiting) continue;
+        if (walls >= 0) in.Walls = walls;
+        in.WallsTicket = AudioSpace::kNoTicket;
+    }
     if (space && occlusionRays > 0 && !m_Instances.empty()) {
         int cast = 0;
         for (size_t step = 0; step < m_Instances.size() && cast < occlusionRays; ++step) {
             m_OcclusionCursor = (m_OcclusionCursor + 1) % m_Instances.size();
             Instance& in = m_Instances[m_OcclusionCursor];
             if (!in.Occlusion) continue;
-            in.Walls = ForcedWalls >= 0 ? ForcedWalls : AudioSpace::WallsBetween(listener, in.Position);
+            if (ForcedWalls >= 0) {
+                in.Walls = ForcedWalls;
+            } else if (in.WallsTicket == AudioSpace::kNoTicket) {
+                in.WallsTicket = AudioSpace::QueueWalls(listener, in.Position);
+                if (in.WallsTicket == AudioSpace::kNoTicket) in.Walls = AudioSpace::WallsBetween(listener, in.Position); // at once
+            }
             ++cast;
         }
     }

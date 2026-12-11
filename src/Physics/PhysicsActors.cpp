@@ -71,197 +71,207 @@ PxMaterial* GetMaterial(PhysicsState& s, const ColliderComponent& c) {
 }
 } // namespace
 
-namespace PhysicsWorld::detail {
-// `only` (#166 / #201): build just these entities - ones spawned, re-activated or given a
-// Collider while playing (see SyncEntities). Null = every active collider (Play-enter).
-void BuildActors(PhysicsState& s, const World& world, const std::unordered_set<std::uint32_t>* only) {
-    int statics = 0, dynamic = 0, kinematic = 0, skipped = 0;
-    PhysicMaterialReads materialReads; // each Physic Material file read once, not once per collider using it
-    s.orderByEntity.clear();
-    for (auto [e, order] : world.Registry.view<const OrderComponent>().each())
-        s.orderByEntity[entt::to_integral(e)] = order.Value;
-    auto view = world.Registry.view<const TransformComponent, const ColliderComponent>(entt::exclude<InactiveTag>);
-    for (entt::entity e : view) {
-        if (only && !only->count(entt::to_integral(e))) continue;
-        s.attempted.insert(entt::to_integral(e)); // built or skipped: either way, not retried every frame
-        // #114 — world space: a collider on a child entity used to be built at its LOCAL
-        // offset from the world origin.
-        const TransformComponent t = world.WorldSpaceTransform(e);
-        const auto& c  = view.get<const ColliderComponent>(e);
-        const auto* rb = world.Registry.try_get<const RigidbodyComponent>(e); // null => static (PR 2)
+namespace {
+struct BuildCounts { int statics = 0, dynamic = 0, kinematic = 0, skipped = 0; };
 
-        const PxShapeFlags flags = c.IsTrigger
-            ? (PxShapeFlag::eTRIGGER_SHAPE | PxShapeFlag::eSCENE_QUERY_SHAPE)
-            : (PxShapeFlag::eSIMULATION_SHAPE | PxShapeFlag::eSCENE_QUERY_SHAPE);
+// One entity's actor: built (or skipped, with a count) and recorded as handled either way, so it isn't retried every frame.
+void BuildOne(PhysicsState& s, const World& world, entt::entity e, PhysicMaterialReads& materialReads, BuildCounts& n) {
+    s.handled.Insert(e);
+    if (const auto* order = world.Registry.try_get<const OrderComponent>(e)) s.orderByEntity[entt::to_integral(e)] = order->Value;
+    // #114 — world space: a collider on a child entity used to be built at its LOCAL
+    // offset from the world origin.
+    const TransformComponent t = world.WorldSpaceTransform(e);
+    const auto& c  = world.Registry.get<const ColliderComponent>(e);
+    const auto* rb = world.Registry.try_get<const RigidbodyComponent>(e); // null => static (PR 2)
 
-        PxTransform actorPose(PxIdentity);
-        PxTransform shapeLocal(PxIdentity);
-        PxShape* shape = nullptr;
-        PxMaterial* mat = GetMaterial(s, ResolvePhysicMaterial(c, &materialReads)); // #185 PR 7, #170 combine modes + Physic Material asset
-        if (!mat) { ++skipped; continue; }
-        auto make = [&](const PxGeometry& g) {
-            shape = s.physics->createShape(g, *mat, /*isExclusive=*/true, flags);
-        };
+    const PxShapeFlags flags = c.IsTrigger
+        ? (PxShapeFlag::eTRIGGER_SHAPE | PxShapeFlag::eSCENE_QUERY_SHAPE)
+        : (PxShapeFlag::eSIMULATION_SHAPE | PxShapeFlag::eSCENE_QUERY_SHAPE);
 
-        const float sx = std::abs(t.Scale.x), sy = std::abs(t.Scale.y), sz = std::abs(t.Scale.z);
-        const bool meshKind = (c.Kind == ColliderComponent::Shape::ConvexHull ||
-                               c.Kind == ColliderComponent::Shape::Mesh);
+    PxTransform actorPose(PxIdentity);
+    PxTransform shapeLocal(PxIdentity);
+    PxShape* shape = nullptr;
+    PxMaterial* mat = GetMaterial(s, ResolvePhysicMaterial(c, &materialReads)); // #185 PR 7, #170 combine modes + Physic Material asset
+    if (!mat) { ++n.skipped; return; }
+    auto make = [&](const PxGeometry& g) {
+        shape = s.physics->createShape(g, *mat, /*isExclusive=*/true, flags);
+    };
 
-        if (meshKind) {
-            // Cook a hull / triangle mesh from the entity's render geometry (#185 PR 6).
-            const auto* rc = world.Registry.try_get<const RenderableComponent>(e);
-            std::vector<glm::vec3> verts;
-            std::vector<unsigned int> idx;
-            if (rc && rc->ModelRef) rc->ModelRef->CollisionGeometry(verts, idx);
-            if (verts.size() < 4) {
+    const float sx = std::abs(t.Scale.x), sy = std::abs(t.Scale.y), sz = std::abs(t.Scale.z);
+    const bool meshKind = (c.Kind == ColliderComponent::Shape::ConvexHull ||
+                           c.Kind == ColliderComponent::Shape::Mesh);
+
+    if (meshKind) {
+        // Cook a hull / triangle mesh from the entity's render geometry (#185 PR 6).
+        const auto* rc = world.Registry.try_get<const RenderableComponent>(e);
+        std::vector<glm::vec3> verts;
+        std::vector<unsigned int> idx;
+        if (rc && rc->ModelRef) rc->ModelRef->CollisionGeometry(verts, idx);
+        if (verts.size() < 4) {
+            Log::Warn("PhysX: " + EntityLogRef(world.Registry, e) +
+                      " has a mesh collider but no usable mesh — skipped.", EntityLogContext(world.Registry, e));
+            ++n.skipped;
+            return;
+        }
+        actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
+        shapeLocal = PxTransform(ToPx(c.Center));
+        const PxMeshScale meshScale(ToPx(glm::abs(t.Scale)));
+
+        // A triangle mesh can't be on a non-kinematic dynamic body (PhysX restriction) —
+        // fall back to a convex hull for that case.
+        const bool dynamicNonKin = rb && !rb->IsKinematic;
+        const bool useTriangle = (c.Kind == ColliderComponent::Shape::Mesh) && !dynamicNonKin;
+        if (c.Kind == ColliderComponent::Shape::Mesh && dynamicNonKin)
+            Log::Warn("PhysX: " + EntityLogRef(world.Registry, e) +
+                      " — a triangle-mesh collider can't be dynamic; using a convex hull.", EntityLogContext(world.Registry, e));
+
+        // Cook once per model for the editor session (#185 PR 12, #167). A cooked mesh is
+        // scale-independent (scale rides on the geometry's PxMeshScale), so the key is the
+        // model's identity: path, file timestamp and geometry size, which all change when
+        // the model is reimported.
+        std::string key = (rc && rc->ModelRef) ? rc->ModelRef->Path() : std::string();
+        {
+            std::error_code ec;
+            const auto stamp = std::filesystem::last_write_time(key, ec);
+            key += "|" + std::to_string(ec ? 0 : (long long)stamp.time_since_epoch().count()) +
+                   "|" + std::to_string(verts.size()) + "|" + std::to_string(idx.size());
+        }
+        if (useTriangle) {
+            PxTriangleMesh*& tm = s.triangleCache[key];
+            if (!tm) tm = CookTriangle(*s.physics, verts, idx);
+            if (!tm) { s.triangleCache.erase(key); ++n.skipped; return; }
+            make(PxTriangleMeshGeometry(tm, meshScale));
+        } else {
+            PxConvexMesh*& cm = s.convexCache[key];
+            if (!cm) cm = CookConvex(*s.physics, verts);
+            if (!cm) {
+                s.convexCache.erase(key);
+                // Better a rough box than no collider at all (#185 hardening).
+                glm::vec3 center, half;
+                AutoBoxWorld(world.Registry, e, t, center, half);
+                if (half.x <= 0.0f || half.y <= 0.0f || half.z <= 0.0f) { ++n.skipped; return; }
                 Log::Warn("PhysX: " + EntityLogRef(world.Registry, e) +
-                          " has a mesh collider but no usable mesh — skipped.", EntityLogContext(world.Registry, e));
-                ++skipped;
-                continue;
-            }
-            actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
-            shapeLocal = PxTransform(ToPx(c.Center));
-            const PxMeshScale meshScale(ToPx(glm::abs(t.Scale)));
-
-            // A triangle mesh can't be on a non-kinematic dynamic body (PhysX restriction) —
-            // fall back to a convex hull for that case.
-            const bool dynamicNonKin = rb && !rb->IsKinematic;
-            const bool useTriangle = (c.Kind == ColliderComponent::Shape::Mesh) && !dynamicNonKin;
-            if (c.Kind == ColliderComponent::Shape::Mesh && dynamicNonKin)
-                Log::Warn("PhysX: " + EntityLogRef(world.Registry, e) +
-                          " — a triangle-mesh collider can't be dynamic; using a convex hull.", EntityLogContext(world.Registry, e));
-
-            // Cook once per model for the editor session (#185 PR 12, #167). A cooked mesh is
-            // scale-independent (scale rides on the geometry's PxMeshScale), so the key is the
-            // model's identity: path, file timestamp and geometry size, which all change when
-            // the model is reimported.
-            std::string key = (rc && rc->ModelRef) ? rc->ModelRef->Path() : std::string();
-            {
-                std::error_code ec;
-                const auto stamp = std::filesystem::last_write_time(key, ec);
-                key += "|" + std::to_string(ec ? 0 : (long long)stamp.time_since_epoch().count()) +
-                       "|" + std::to_string(verts.size()) + "|" + std::to_string(idx.size());
-            }
-            if (useTriangle) {
-                PxTriangleMesh*& tm = s.triangleCache[key];
-                if (!tm) tm = CookTriangle(*s.physics, verts, idx);
-                if (!tm) { s.triangleCache.erase(key); ++skipped; continue; }
-                make(PxTriangleMeshGeometry(tm, meshScale));
+                          " — convex cook failed (mesh too dense) — using a bounds box.", EntityLogContext(world.Registry, e));
+                actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
+                shapeLocal = PxTransform(ToPx(center - t.Position));
+                make(PxBoxGeometry(ToPx(half)));
             } else {
-                PxConvexMesh*& cm = s.convexCache[key];
-                if (!cm) cm = CookConvex(*s.physics, verts);
-                if (!cm) {
-                    s.convexCache.erase(key);
-                    // Better a rough box than no collider at all (#185 hardening).
-                    glm::vec3 center, half;
-                    AutoBoxWorld(world.Registry, e, t, center, half);
-                    if (half.x <= 0.0f || half.y <= 0.0f || half.z <= 0.0f) { ++skipped; continue; }
-                    Log::Warn("PhysX: " + EntityLogRef(world.Registry, e) +
-                              " — convex cook failed (mesh too dense) — using a bounds box.", EntityLogContext(world.Registry, e));
-                    actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
-                    shapeLocal = PxTransform(ToPx(center - t.Position));
-                    make(PxBoxGeometry(ToPx(half)));
-                } else {
-                    make(PxConvexMeshGeometry(cm, meshScale));
-                }
-            }
-        } else if (c.HalfExtents == glm::vec3(0.0f)) {
-            // Auto: an axis-aligned box the size of the render bounds.
-            glm::vec3 center, half;
-            AutoBoxWorld(world.Registry, e, t, center, half);
-            if (half.x <= 0.0f || half.y <= 0.0f || half.z <= 0.0f) { ++skipped; continue; }
-            make(PxBoxGeometry(ToPx(half)));
-            // Pose at the entity origin (with its rotation) and the box's local offset as the
-            // shape pose — for dynamic bodies so the simulated pose writes straight back to
-            // TransformComponent, and (#115) for statics too: they used an unrotated box at the
-            // AABB centre, so a box rotated into a ramp/wall collided as an axis-aligned block
-            // that didn't match what was drawn.
-            actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
-            shapeLocal = PxTransform(ToPx(center - t.Position));
-        } else {
-            actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
-            shapeLocal = PxTransform(ToPx(c.Center));
-            switch (c.Kind) {
-                case ColliderComponent::Shape::Box: {
-                    glm::vec3 h = c.HalfExtents * glm::abs(t.Scale);
-                    if (h.x <= 0.0f || h.y <= 0.0f || h.z <= 0.0f) { ++skipped; continue; }
-                    make(PxBoxGeometry(ToPx(h)));
-                    break;
-                }
-                case ColliderComponent::Shape::Sphere: {
-                    float r = c.HalfExtents.x * std::max({sx, sy, sz});
-                    if (r <= 0.0f) { ++skipped; continue; }
-                    make(PxSphereGeometry(r));
-                    break;
-                }
-                case ColliderComponent::Shape::Capsule: {
-                    // PhysX capsules run along local X; author them along Y by rotating the shape
-                    // 90 deg about Z. Radius = max horizontal scale, half-height = vertical.
-                    float r  = c.HalfExtents.x * std::max(sx, sz);
-                    float hh = c.HalfExtents.y * sy;
-                    if (r <= 0.0f || hh <= 0.0f) { ++skipped; continue; }
-                    shapeLocal = shapeLocal * PxTransform(PxQuat(PxHalfPi, PxVec3(0, 0, 1)));
-                    make(PxCapsuleGeometry(r, hh));
-                    break;
-                }
-                default: break; // ConvexHull / Mesh handled above (meshKind)
+                make(PxConvexMeshGeometry(cm, meshScale));
             }
         }
-        if (!shape) { ++skipped; continue; }
-        shape->setLocalPose(shapeLocal);
-
-        // #185 PR 8 — stamp the layer (word1) so EngineFilterShader can apply the matrix.
-        const auto* lc = world.Registry.try_get<const LayerComponent>(e);
-        const PxU32 layer = (lc && lc->Layer >= 0 && lc->Layer < 32) ? (PxU32)lc->Layer : 0u;
-        shape->setSimulationFilterData(PxFilterData(1u << layer, layer, 0u, 0u));
-
-        if (!rb) {
-            PxRigidStatic* a = s.physics->createRigidStatic(actorPose);
-            if (!a) { shape->release(); ++skipped; continue; }
-            a->attachShape(*shape);
-            a->userData = EntityToUserData(e);
-            shape->release();
-            s.scene->addActor(*a);
-            s.staticByEntity[entt::to_integral(e)] = a; // #185 hardening — ActorFor finds statics
-            ++statics;
-            continue;
+    } else if (c.HalfExtents == glm::vec3(0.0f)) {
+        // Auto: an axis-aligned box the size of the render bounds.
+        glm::vec3 center, half;
+        AutoBoxWorld(world.Registry, e, t, center, half);
+        if (half.x <= 0.0f || half.y <= 0.0f || half.z <= 0.0f) { ++n.skipped; return; }
+        make(PxBoxGeometry(ToPx(half)));
+        // Pose at the entity origin (with its rotation) and the box's local offset as the
+        // shape pose — for dynamic bodies so the simulated pose writes straight back to
+        // TransformComponent, and (#115) for statics too: they used an unrotated box at the
+        // AABB centre, so a box rotated into a ramp/wall collided as an axis-aligned block
+        // that didn't match what was drawn.
+        actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
+        shapeLocal = PxTransform(ToPx(center - t.Position));
+    } else {
+        actorPose  = PxTransform(ToPx(t.Position), QuatToPx(t.Rotation));
+        shapeLocal = PxTransform(ToPx(c.Center));
+        switch (c.Kind) {
+            case ColliderComponent::Shape::Box: {
+                glm::vec3 h = c.HalfExtents * glm::abs(t.Scale);
+                if (h.x <= 0.0f || h.y <= 0.0f || h.z <= 0.0f) { ++n.skipped; return; }
+                make(PxBoxGeometry(ToPx(h)));
+                break;
+            }
+            case ColliderComponent::Shape::Sphere: {
+                float r = c.HalfExtents.x * std::max({sx, sy, sz});
+                if (r <= 0.0f) { ++n.skipped; return; }
+                make(PxSphereGeometry(r));
+                break;
+            }
+            case ColliderComponent::Shape::Capsule: {
+                // PhysX capsules run along local X; author them along Y by rotating the shape
+                // 90 deg about Z. Radius = max horizontal scale, half-height = vertical.
+                float r  = c.HalfExtents.x * std::max(sx, sz);
+                float hh = c.HalfExtents.y * sy;
+                if (r <= 0.0f || hh <= 0.0f) { ++n.skipped; return; }
+                shapeLocal = shapeLocal * PxTransform(PxQuat(PxHalfPi, PxVec3(0, 0, 1)));
+                make(PxCapsuleGeometry(r, hh));
+                break;
+            }
+            default: break; // ConvexHull / Mesh handled above (meshKind)
         }
-
-        PxRigidDynamic* b = s.physics->createRigidDynamic(actorPose);
-        if (!b) { shape->release(); ++skipped; continue; }
-        b->attachShape(*shape);
-        // #169 - ProjectSettings' Solver Iterations was stored and shown but never applied.
-        b->setSolverIterationCounts((PxU32)std::clamp(ProjectSettings::Physics().SolverIterations, 1, 255));
-        b->userData = EntityToUserData(e);
-        shape->release();
-        if (!c.IsTrigger) // setMassAndUpdateInertia needs a simulation shape
-            PxRigidBodyExt::setMassAndUpdateInertia(*b, rb->Mass > 0.0f ? rb->Mass : 1.0f);
-        b->setLinearDamping(std::max(0.0f, rb->LinearDamping));
-        b->setAngularDamping(std::max(0.0f, rb->AngularDamping));
-        b->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, !rb->UseGravity);
-        if (rb->ContinuousCollision && !rb->IsKinematic)
-            b->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, true); // #185 PR 9
-        if (rb->IsKinematic) {
-            b->setRigidBodyFlag(PxRigidBodyFlag::eKINEMATIC, true);
-            s.kinematics.push_back({b, e});
-            ++kinematic;
-        } else {
-            b->setLinearVelocity(ToPx(rb->InitialVelocity));
-            // #185 hardening — per-axis constraints.
-            PxRigidDynamicLockFlags lock = PxRigidDynamicLockFlags(0);
-            if (rb->FreezePositionX) lock |= PxRigidDynamicLockFlag::eLOCK_LINEAR_X;
-            if (rb->FreezePositionY) lock |= PxRigidDynamicLockFlag::eLOCK_LINEAR_Y;
-            if (rb->FreezePositionZ) lock |= PxRigidDynamicLockFlag::eLOCK_LINEAR_Z;
-            if (rb->FreezeRotationX) lock |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_X;
-            if (rb->FreezeRotationY) lock |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_Y;
-            if (rb->FreezeRotationZ) lock |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_Z;
-            if (lock) b->setRigidDynamicLockFlags(lock);
-            s.dynamics.push_back({b, e});
-            ++dynamic;
-        }
-        s.bodyByEntity[entt::to_integral(e)] = b; // #185 PR 7 — force API + read-back lookup
-        s.scene->addActor(*b);
     }
+    if (!shape) { ++n.skipped; return; }
+    shape->setLocalPose(shapeLocal);
+
+    // #185 PR 8 — stamp the layer (word1) so EngineFilterShader can apply the matrix.
+    const auto* lc = world.Registry.try_get<const LayerComponent>(e);
+    const PxU32 layer = (lc && lc->Layer >= 0 && lc->Layer < 32) ? (PxU32)lc->Layer : 0u;
+    shape->setSimulationFilterData(PxFilterData(1u << layer, layer, 0u, 0u));
+
+    if (!rb) {
+        PxRigidStatic* a = s.physics->createRigidStatic(actorPose);
+        if (!a) { shape->release(); ++n.skipped; return; }
+        a->attachShape(*shape);
+        a->userData = EntityToUserData(e);
+        shape->release();
+        s.scene->addActor(*a);
+        s.staticByEntity[entt::to_integral(e)] = a; // #185 hardening — ActorFor finds statics
+        ++n.statics;
+        return;
+    }
+
+    PxRigidDynamic* b = s.physics->createRigidDynamic(actorPose);
+    if (!b) { shape->release(); ++n.skipped; return; }
+    b->attachShape(*shape);
+    // #169 - ProjectSettings' Solver Iterations was stored and shown but never applied.
+    b->setSolverIterationCounts((PxU32)std::clamp(ProjectSettings::Physics().SolverIterations, 1, 255));
+    b->userData = EntityToUserData(e);
+    shape->release();
+    if (!c.IsTrigger) // setMassAndUpdateInertia needs a simulation shape
+        PxRigidBodyExt::setMassAndUpdateInertia(*b, rb->Mass > 0.0f ? rb->Mass : 1.0f);
+    b->setLinearDamping(std::max(0.0f, rb->LinearDamping));
+    b->setAngularDamping(std::max(0.0f, rb->AngularDamping));
+    b->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, !rb->UseGravity);
+    if (rb->ContinuousCollision && !rb->IsKinematic)
+        b->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, true); // #185 PR 9
+    if (rb->IsKinematic) {
+        b->setRigidBodyFlag(PxRigidBodyFlag::eKINEMATIC, true);
+        s.kinematics.push_back({b, e});
+        s.moved.Add(e); // its first target, at the next kinematic update
+        ++n.kinematic;
+    } else {
+        b->setLinearVelocity(ToPx(rb->InitialVelocity));
+        // #185 hardening — per-axis constraints.
+        PxRigidDynamicLockFlags lock = PxRigidDynamicLockFlags(0);
+        if (rb->FreezePositionX) lock |= PxRigidDynamicLockFlag::eLOCK_LINEAR_X;
+        if (rb->FreezePositionY) lock |= PxRigidDynamicLockFlag::eLOCK_LINEAR_Y;
+        if (rb->FreezePositionZ) lock |= PxRigidDynamicLockFlag::eLOCK_LINEAR_Z;
+        if (rb->FreezeRotationX) lock |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_X;
+        if (rb->FreezeRotationY) lock |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_Y;
+        if (rb->FreezeRotationZ) lock |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_Z;
+        if (lock) b->setRigidDynamicLockFlags(lock);
+        s.dynamics.push_back({b, e});
+        ++n.dynamic;
+    }
+    s.bodyByEntity[entt::to_integral(e)] = b; // #185 PR 7 — force API + read-back lookup
+    s.scene->addActor(*b);
+}
+} // namespace
+
+namespace PhysicsWorld::detail {
+// `only` / `count` (#166 / #201): build just these entities - ones spawned, re-activated or given a Collider while
+// playing (see SyncEntities). Null = every active collider (Play-enter).
+void BuildActors(PhysicsState& s, const World& world, const entt::entity* only, std::size_t count) {
+    BuildCounts n;
+    PhysicMaterialReads materialReads; // each Physic Material file read once, not once per collider using it
+    if (only) {
+        for (std::size_t i = 0; i < count; ++i) BuildOne(s, world, only[i], materialReads, n);
+    } else {
+        for (entt::entity e : world.Registry.view<const TransformComponent, const ColliderComponent>(entt::exclude<InactiveTag>))
+            BuildOne(s, world, e, materialReads, n);
+    }
+    int statics = n.statics, dynamic = n.dynamic, kinematic = n.kinematic, skipped = n.skipped;
 
     std::string msg = "PhysX: " + std::string(only ? "added " : "") + std::to_string(statics) + " static, " +
                       std::to_string(dynamic) + " dynamic, " + std::to_string(kinematic) + " kinematic collider(s)";
@@ -274,6 +284,7 @@ namespace {
 // #166 / #201 - drops one entity's actor from the scene, with
 // all the per-body bookkeeping that points at it.
 void RemoveActor(PhysicsState& s, std::uint32_t id) {
+    s.handled.Erase(static_cast<entt::entity>(id));
     PxRigidActor* actor = nullptr;
     if (auto it = s.bodyByEntity.find(id); it != s.bodyByEntity.end()) {
         PxRigidDynamic* b = it->second;
@@ -303,9 +314,67 @@ void RemoveActor(PhysicsState& s, std::uint32_t id) {
             ++it;
         }
     }
-    if (s.playerTriggers.erase(id)) PushTriggerEvent(s, TriggerEvent::Exit, id, kPlayerEntity);
+    if (const auto pt = std::find(s.playerTriggers.begin(), s.playerTriggers.end(), id); pt != s.playerTriggers.end()) {
+        s.playerTriggers.erase(pt);
+        PushTriggerEvent(s, TriggerEvent::Exit, id, kPlayerEntity);
+    }
     s.scene->removeActor(*actor);
     actor->release();
+}
+} // namespace
+
+namespace {
+// Phase 5j: the registry's signals tell the sync which entities to look at. A handler only marks (the component is
+// whatever it is by the time the sync runs), and ignores a registry that isn't the one the physics world was synced to.
+// Connected once per registry (SyncMarker in its context says so: it goes when the registry is replaced, as the
+// connections do); left connected after Destroy, where the handlers do nothing for want of a physics world.
+struct SyncMarker {};
+
+PhysicsState* SyncTarget(entt::registry& r) {
+    PhysicsState* s = g_State;
+    return s && s->registry == &r ? s : nullptr;
+}
+bool WantsActor(const entt::registry& r, entt::entity e) {
+    return r.valid(e) && r.all_of<TransformComponent, ColliderComponent>(e) && !r.all_of<InactiveTag>(e);
+}
+void OnColliderAdded(entt::registry& r, entt::entity e) { if (PhysicsState* s = SyncTarget(r)) s->dirty.Add(e); }
+// A collider, rigidbody or layer changed (or went): the actor, if there is one, is stale and is built again.
+void OnActorInputChanged(entt::registry& r, entt::entity e) {
+    PhysicsState* s = SyncTarget(r);
+    if (s && s->handled.Has(e)) { s->dirty.Add(e); s->rebuild.Add(e); }
+}
+void OnColliderRemoved(entt::registry& r, entt::entity e) {
+    PhysicsState* s = SyncTarget(r);
+    if (s && s->handled.Has(e)) s->dirty.Add(e);
+}
+void OnInactiveAdded(entt::registry& r, entt::entity e) { OnColliderRemoved(r, e); }
+void OnInactiveRemoved(entt::registry& r, entt::entity e) {
+    PhysicsState* s = SyncTarget(r);
+    if (s && r.all_of<ColliderComponent>(e)) s->dirty.Add(e); // active again: built if it was not
+}
+void OnTransformAdded(entt::registry& r, entt::entity e) { OnInactiveRemoved(r, e); }
+void OnTransformRemoved(entt::registry& r, entt::entity e) { OnColliderRemoved(r, e); }
+void OnTransformWritten(entt::registry& r, entt::entity e) {
+    PhysicsState* s = SyncTarget(r);
+    if (s && !s->kinematics.empty()) s->moved.Add(e);
+}
+
+void ConnectSignals(entt::registry& r) {
+    r.on_construct<ColliderComponent>().connect<&OnColliderAdded>();
+    r.on_update<ColliderComponent>().connect<&OnActorInputChanged>();
+    r.on_destroy<ColliderComponent>().connect<&OnColliderRemoved>();
+    r.on_construct<RigidbodyComponent>().connect<&OnActorInputChanged>();
+    r.on_update<RigidbodyComponent>().connect<&OnActorInputChanged>();
+    r.on_destroy<RigidbodyComponent>().connect<&OnActorInputChanged>();
+    r.on_construct<LayerComponent>().connect<&OnActorInputChanged>();
+    r.on_update<LayerComponent>().connect<&OnActorInputChanged>();
+    r.on_destroy<LayerComponent>().connect<&OnActorInputChanged>();
+    r.on_construct<InactiveTag>().connect<&OnInactiveAdded>();
+    r.on_destroy<InactiveTag>().connect<&OnInactiveRemoved>();
+    r.on_construct<TransformComponent>().connect<&OnTransformAdded>();
+    r.on_destroy<TransformComponent>().connect<&OnTransformRemoved>();
+    r.on_update<TransformComponent>().connect<&OnTransformWritten>();
+    r.ctx().emplace<SyncMarker>();
 }
 } // namespace
 
@@ -315,22 +384,46 @@ namespace PhysicsWorld::detail {
 // were spawned, re-activated or given a Collider. (Before, Play-enter was the only sync, so a
 // deleted or deactivated object left an invisible collider behind and a duplicated one fell
 // through nothing.)
-void SyncEntities(PhysicsState& s, const World& world) {
-    std::vector<std::uint32_t> gone;
-    for (std::uint32_t id : s.attempted) {
-        const entt::entity e = static_cast<entt::entity>(id);
-        if (!world.Registry.valid(e) || !world.Registry.all_of<TransformComponent, ColliderComponent>(e) ||
-            world.Registry.all_of<InactiveTag>(e))
-            gone.push_back(id);
+//
+// Phase 5j: event-driven. The registry's signals (above) mark the entities that changed; this looks at those only,
+// removals first (an entity index recycled in the same frame must lose its old actor before the new one is built),
+// then builds. The full pass, which walks every handled entity and every collider, runs on the first frame, after a scene
+// load (World::SceneLoads) and when the registry has been replaced.
+void SyncEntities(PhysicsState& s, World& world) {
+    entt::registry& reg = world.Registry;
+    bool full = s.fullSync;
+    if (s.registry != &reg || !reg.ctx().contains<SyncMarker>()) {
+        if (!reg.ctx().contains<SyncMarker>()) ConnectSignals(reg);
+        s.registry = &reg;
+        full = true;
     }
-    for (std::uint32_t id : gone) {
-        RemoveActor(s, id);
-        s.attempted.erase(id);
+    if (world.SceneLoads != s.sceneLoads) {
+        s.sceneLoads = world.SceneLoads;
+        full = true;
     }
-    std::unordered_set<std::uint32_t> added;
-    for (entt::entity e : world.Registry.view<const TransformComponent, const ColliderComponent>(entt::exclude<InactiveTag>))
-        if (!s.attempted.count(entt::to_integral(e))) added.insert(entt::to_integral(e));
-    if (!added.empty()) BuildActors(s, world, &added);
+    if (full) {
+        s.dirty.Clear();
+        s.rebuild.Clear();
+        for (entt::entity e : s.handled.Slots) // (RemoveActor clears the slot it is walking from: the entity is copied out)
+            if (e != entt::null && !WantsActor(reg, e)) RemoveActor(s, entt::to_integral(e));
+        s.syncScratch.clear();
+        for (entt::entity e : reg.view<const TransformComponent, const ColliderComponent>(entt::exclude<InactiveTag>))
+            if (!s.handled.Has(e)) s.syncScratch.push_back(e);
+        if (!s.syncScratch.empty()) BuildActors(s, world, s.syncScratch.data(), s.syncScratch.size());
+        s.fullSync = false;
+        return;
+    }
+    std::vector<entt::entity>& dirty = s.dirty.List;
+    if (dirty.empty()) return;
+    std::sort(dirty.begin(), dirty.end()); // a batch builds in entity order, whatever order the events came in
+    for (entt::entity e : dirty)
+        if (s.handled.Has(e) && (s.rebuild.Has(e) || !WantsActor(reg, e))) RemoveActor(s, entt::to_integral(e));
+    s.syncScratch.clear();
+    for (entt::entity e : dirty)
+        if (!s.handled.Has(e) && WantsActor(reg, e)) s.syncScratch.push_back(e);
+    s.dirty.Clear();
+    s.rebuild.Clear();
+    if (!s.syncScratch.empty()) BuildActors(s, world, s.syncScratch.data(), s.syncScratch.size());
 }
 } // namespace PhysicsWorld::detail
 
