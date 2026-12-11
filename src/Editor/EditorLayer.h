@@ -44,6 +44,13 @@ class AssetLibrary;
 class ScreenBlur;
 class Framebuffer;
 class GameViewPanel;
+class ViewportPanel;
+class ToolbarPanel;
+class PhysicsDebugPanel;
+class SettingsPanel;
+class AssetBrowserPanel;
+class HierarchyPanel;
+class InspectorPanel;
 
 // Rect = Unity's "Rect Tool" adapted to 3D: translate handles plus bounding-box corner/edge
 // handles for non-uniform scaling, in one combined gizmo (ImGuizmo's TRANSLATE | BOUNDS).
@@ -104,6 +111,13 @@ class EditorLayer {
     friend struct EditorSmokeAccess_HotReload;
     friend struct EditorSmokeAccess_Settings;
     friend struct EditorSmokeAccess_Scenes;
+    friend class ViewportPanel; // a panel reaches the editor state it shares through its EditorLayer&
+    friend class ToolbarPanel; // a panel reaches the editor state it shares through its EditorLayer&
+    friend class PhysicsDebugPanel; // a panel reaches the editor state it shares through its EditorLayer&
+    friend class SettingsPanel; // a panel reaches the editor state it shares through its EditorLayer&
+    friend class AssetBrowserPanel; // a panel reaches the editor state it shares through its EditorLayer&
+    friend class HierarchyPanel; // a panel reaches the editor state it shares through its EditorLayer&
+    friend class InspectorPanel; // a panel reaches the editor state it shares through its EditorLayer&
 public:
     // Declared (rather than left implicit) and defined in the .cpp — a stylistic match for the
     // other Init/Shutdown-style lifecycle methods below, not a forward-declaration requirement
@@ -176,7 +190,6 @@ public:
 private:
     bool m_DeterministicSceneCamera = false;
     entt::entity m_HoverEntity = entt::null;
-    glm::vec2 m_HoverMouse{-1.0f};
 public:
 
     // The floating action bar centered over the Scene/Game viewport — Undo/Redo/Save, the
@@ -185,12 +198,6 @@ public:
     // EditorModuleToolbar.cpp's file comment). main.cpp calls this every frame, unconditionally.
     // Clicks only raise request flags — main.cpp owns the play/maximize/cursor state itself.
     void DrawViewportActionBar(World& world, AssetLibrary& assets, bool playing, bool maximized, bool paused);
-    // The main toolbar row under the menus (EditorLayer_ToolPalette.cpp), Unreal-style: Save,
-    // the transform tools, space / pivot, snap and the Tools menu on the left; Play / Pause /
-    // Step centred; Stats / Console / History / Preferences on the right. `transport` false hides
-    // the Play cluster (prefab mode has its own bar).
-    void DrawMainToolbar(World& world, AssetLibrary& assets, bool playing, bool paused, bool transport);
-    float MainToolbarHeightPx() const; // the row's height; the dock space starts below it
 
     // True when the cursor is over the toolbar's empty (draggable) area this frame; main.cpp
     // forwards it to Window so its WM_NCHITTEST can treat that region as the window's caption.
@@ -204,7 +211,6 @@ public:
     // XP chrome and the icon-row layout; it reaches everything below through EditorModuleHostAPI
     // (bodies in HotReloadEditorModule.cpp). These are public purely for that host-side glue.
     float ToolbarHeightPx() const; // kToolbarHeight * m_UIScale; defined in EditorLayer_Toolbar.cpp
-    float StatusBarHeightPx() const; // kStatusBarHeight * m_UIScale (the window-wide status bar)
     void SetTitleBarDragHovered(bool hovered) { m_TitleBarDragHovered = hovered; }
 
     int  GizmoOpIndex() const { return (int)m_GizmoOp; }
@@ -214,9 +220,6 @@ public:
     // main.cpp pokes this whenever the fly speed changes via scroll (RMB-drag or Ctrl+scroll);
     // Draw() fades out the transient "Fly speed: N" viewport readout (#236 R2).
     void FlashFlySpeedHud() { m_FlySpeedHudTimer = 1.4f; }
-    // Inspector padlock, driven from the panel's title bar (#236 R2). Toggle captures the live
-    // selection snapshot; call it before DrawInspectorBody() runs this frame.
-    void ToggleInspectorLock();
 
     void SetLockViewToSelection(bool on) { m_LockViewToSelection = on; m_LockViewHasCentroid = false; }
     int  ShadingModeIndex() const { return (int)m_ShadingMode; }
@@ -266,8 +269,6 @@ public:
     }
     void DrawViewMenuBody(World& world, Camera& editorCamera);
     void DrawWindowMenuBody();
-    void DrawGridSnapPopupBody(); // #236 — grid spacing + per-op snap increments, opened from the toolbar magnet's caret
-    void DrawGizmosPopupBody();   // #236 — master gizmo switch + per-type visibility, opened from the toolbar Gizmos caret
     // Also the module's Add menu (via the host glue); still used by Shift+A quick-add and the
     // Hierarchy context menu, which are host-side.
     void DrawAddEntityItems(World& world, AssetLibrary& assets, Camera& editorCamera);
@@ -331,34 +332,13 @@ public:
     void  SetAssetBrowserFocused(bool f) { m_AssetBrowserFocused = f; }
     bool  IsAssetFolderExpanded(const std::string& p) const { return m_ExpandedAssetFolders.count(p) > 0; }
     // Thin forwarders for the non-member glue (real methods stay private).
-    void  AssetBrowserBeginRenameFolder(const std::string& path) { BeginRenameAsset(path, true, path.substr(path.find_last_of('/') + 1)); }
-    void  AssetBrowserSetFolderExpanded(AssetLibrary& a, const std::string& p, bool e, bool r) { SetFolderExpandedRecursive(a, p, e, r); }
+    void  AssetBrowserBeginRenameFolder(const std::string& path) ;
+    void  AssetBrowserSetFolderExpanded(AssetLibrary& a, const std::string& p, bool e, bool r) ;
     // Undoable AssetLibrary folder commands (PushUndo + the mutation) — EditorLayer_AssetBrowser.cpp.
     void  AssetBrowserCreateFolder(World& world, AssetLibrary& assets, const std::string& path);
     void  AssetBrowserRenameFolder(World& world, AssetLibrary& assets, const std::string& oldPath, const std::string& newPath);
     void  AssetBrowserMoveAssetToFolder(World& world, AssetLibrary& assets, const std::string& assetKey, const std::string& folder);
     void  AssetBrowserImportViaDialog(World& world, AssetLibrary& assets, int kind, const std::string& intoFolder); // EditorLayer_AssetBrowser.cpp
-
-    // #8 item 8 — in-editor asset picker for *assignment* operations (texture/material slots),
-    // replacing the raw OS file dialog there. Call ImGui::OpenPopup(popupId) on the assigning
-    // button's click, then call this every frame right after — it owns BeginPopup/EndPopup and
-    // returns true (with outPath set) on the frame something is picked, either from the project's
-    // already-imported assets or via the "Import from disk..." escape hatch (still the OS dialog,
-    // since that's a genuine import from outside the project, not an assignment). EditorLayer_Inspector.cpp.
-    bool TexturePickerPopup(const char* popupId, AssetLibrary& assets, std::string& outPath);
-    bool MaterialPickerPopup(const char* popupId, AssetLibrary& assets, std::string& outPath);
-private:
-    // The pickers' filtered rows, rebuilt only when the popup opens, the search text changes or the
-    // library's list changes size (they were re-filtered, and every row's texture looked up, each frame).
-    struct PickerRow { std::string Path, Name; };
-    struct PickerRowCache {
-        std::vector<PickerRow> Rows;
-        std::string Needle;
-        size_t SourceCount = (size_t)-1;
-    };
-    PickerRowCache m_TexturePickerRows, m_MaterialPickerRows;
-    static void RefreshPickerRows(PickerRowCache& cache, const std::vector<std::string>& source, const std::string& needle,
-                                  const std::function<std::string(const std::string&)>& nameOf);
 public:
     // Per-frame tree prep: virtual folders, listing-cache refresh, ancestor-expand on folder
     // change; returns the folder to scroll into view this frame ("" = none).
@@ -380,7 +360,7 @@ public:
     void  SetAssetIconSize(float px, bool commit);                              // clamps; persists on commit
     void  ToggleAssetViewMode();                                                // cycles Grid -> List -> Details (Phase 5 item 3/4)
     int   GetAssetViewMode() const;                                             // 0 Grid, 1 List, 2 Details (Phase 5 item 4)
-    void  AssetGridFrameEnd(World& world, AssetLibrary& assets) { DrawDeleteConfirmPopup(world, assets); }
+    void  AssetGridFrameEnd(World& world, AssetLibrary& assets) ;
 
     // --- Reloadable Scene Hierarchy module bridge (issue #229, thin slice) ------------------
     // The module owns the panel frame (Begin, search box, Expand/Collapse-all). The entity tree
@@ -392,7 +372,7 @@ public:
     // #178 - Search in Scene: while the Hierarchy search (text or type chips) is active, the Scene
     // view greys out every object that doesn't match it.
     bool SceneSearchActive() const;
-    bool MatchesSceneSearch(const World& world, entt::entity entity) const { return MatchesHierarchyFilter(world, entity); }
+    bool MatchesSceneSearch(const World& world, entt::entity entity) const ;
     void HierarchyExpandAll(World& world, bool open);                            // EditorLayer_Hierarchy.cpp
     void DrawHierarchyTreeBody(World& world, AssetLibrary& assets);              // EditorLayer_Hierarchy.cpp
     // --- Reloadable Inspector module bridge (issue #229, frame only) ----------------------
@@ -400,20 +380,6 @@ public:
     bool GetShowInspector() const { return m_ShowInspector; }
     void SetShowInspector(bool on) { m_ShowInspector = on; }
     void DrawInspectorBody(World& world, AssetLibrary& assets);                  // EditorLayer_Inspector.cpp
-    // #302 Part B — body of the prefab-override right-click menu (caller Begins the popup).
-    // Public because file-local Inspector helpers (DrawVec3Row) invoke it. Revert is undoable;
-    // Apply mutates the .prefab on disk.
-    void PrefabFieldMenu(World& world, entt::entity entity, const char* component, const char* field);
-    // #315 — multi-select counterpart. Marker shows when ANY selected entity has (component,
-    // field) overridden; Revert reverts it on every overridden entity in one undo step, Apply
-    // writes each overridden instance's own value into its .prefab. Public for the same reason.
-    bool AnyPrefabFieldOverridden(World& world, const std::vector<entt::entity>& sel,
-                                  const char* component, const char* field);
-    void PrefabFieldMenuMulti(World& world, const std::vector<entt::entity>& sel,
-                              const char* component, const char* field);
-    void PrefabOverrideLabelMulti(World& world, const std::vector<entt::entity>& sel,
-                                  const char* component, const char* field,
-                                  const char* label, const char* tooltip);
 
     // --- Reloadable History panel bridge (issue #229) ----------------------------------------
     // DrawHistoryListBody renders the click-to-jump rows into the module's History panel.
@@ -698,14 +664,6 @@ public:
         for (entt::entity e : m_ExtraSelection) result.push_back(e);
         return result;
     }
-
-    // Lights panel solo/mute (#140 phase 4). main.cpp's per-frame light gather skips a light
-    // this returns true for, but only while editing (Play mode always renders every light).
-    // Muted lights are always suppressed; if ANY light is soloed, every non-soloed one is too.
-    // #182 — keyed by the light's OrderComponent value (stable across undo / Play-Stop / reload,
-    // unique since #118), not its entt::entity id, which is recycled whenever the registry is
-    // rebuilt and used to move Mute / Solo onto other entities.
-    static int LightKey(const World& world, entt::entity e);
     bool IsLightSuppressed(const World& world, entt::entity e) const;
 
     // #110 — shadowed spot/point lights that lost the per-frame shadow-slot competition (4 spot,
@@ -777,11 +735,6 @@ private:
     // Queues files for import into `targetFolder` (progress window, summary when done) instead
     // of importing them all in one frame. File > Import and the Asset Browser's Import use it.
     void EnqueueImports(const std::vector<std::string>& paths, const std::string& targetFolder);
-    // Phase 5 item 11 — physically copies an imported model/texture/sound into
-    // project/assets/{models,textures,audio}/ so it stops referencing an arbitrary external path
-    // forever. Returns `sourcePath` unchanged (no copy) when it's already inside the project, or
-    // if the copy itself fails. `subfolder` is "models"/"textures"/"audio".
-    std::string CopyAssetIntoProject(const std::string& sourcePath, const std::string& subfolder);
 
     GLFWwindow* m_Window = nullptr;
 
@@ -857,10 +810,6 @@ private:
     // moving other objects in the viewport. Snapshotted from the live selection when the lock is
     // engaged; auto-cleared once every locked entity is gone.
     bool m_InspectorLocked = false;
-    entt::entity m_InspLockSelected = entt::null;
-    std::vector<entt::entity> m_InspLockExtra;
-
-    glm::mat4 m_GroupGizmoMatrix{1.0f}; // pivot frame for the multi-select gizmo, updated across a drag
 
     // The Hierarchy's flattened top-to-bottom order of currently-visible rows (respects group
     // headers, expand/collapse state, and the search filter). Ctrl+A selects all of it;
@@ -891,6 +840,7 @@ private:
     void RecordSelectionHistory(const World& world);
     void SelectionHistoryBack(World& world);
     void SelectionHistoryForward(World& world);
+public:
     // Entries are named by scene key + OrderComponent values (or an asset key), not by entt
     // handle, so they survive undo, Play/Stop and scene loads; Back/Forward skip entries from
     // another scene (StepSelectionHistory). Cheap enough to poll every frame.
@@ -903,6 +853,7 @@ private:
         }
         bool operator!=(const SelectionHistoryEntry& o) const { return !(*this == o); }
     };
+private:
     // Index of the nearest reachable entry from m_SelHistoryPos in direction `dir` (-1 / +1),
     // skipping entries in another scene, entries none of whose objects exist any more (when
     // `world` is given) and ones equal to the current entry; -1 when there is none.
@@ -930,39 +881,12 @@ private:
     // selection as its own side effect (Duplicate, Paste, Add Cube, ...) doesn't ALSO get a
     // separate, redundant "Select" entry for the selection its own edit already caused.
     bool m_EditPushedThisFrame = false;
-    // Arrow / Home / End / type-to-select keyboard navigation of the tree (#236), gated the same
-    // way Ctrl+A is (panel focused, no text field capturing keys). Runs once per frame after the
-    // rows are drawn, off the published m_HierarchyVisibleOrder.
-    void HandleHierarchyKeyboardNav(World& world);
     // Set by the keyboard nav when it moves the selection: the next frame's row draw scrolls this
     // entity into view, then clears it.
     entt::entity m_HierarchyScrollToEntity = entt::null;
     // A row that was just created, duplicated or moved: optionally scrolled into view.
     void FlashHierarchyRow(entt::entity e, bool reveal = true);
-    // The selection the Hierarchy last opened the parents of (DrawHierarchyTreeBody): rows start
-    // collapsed, so a new selection made elsewhere gets its ancestors opened once.
-    entt::entity m_HierarchyRevealed = entt::null;
-    // Type-to-select: accumulated prefix and the time of the last keystroke (buffer resets after
-    // a short idle gap, matching every OS file list).
-    std::string m_HierarchyTypeAhead;
-    double m_HierarchyTypeAheadAt = 0.0;
-    // #236 B — spring-loaded folders: the collapsed row the drag cursor is dwelling on, and when
-    // that dwell began. Reset when the cursor leaves it or a drag ends.
-    entt::entity m_HierarchySpringRow = entt::null;
-    double m_HierarchySpringSince = 0.0;
-    // The reorder / reparent marker of a row drag: the hovered row records it, the tree draws it
-    // once after the rows.
-    struct HierarchyDropMarker {
-        int   Frame = -1;
-        float X0 = 0, X1 = 0, Y0 = 0, Y1 = 0; // content space (screen y + scroll - window y)
-        bool  Parent = false;                 // a parent box, or an insert line at Edge
-        float Edge = 0;
-    } m_HierarchyDropMarker;
-    // Shift+Click on `target`: select every row between m_SelectionAnchor and `target`
-    // inclusive along m_HierarchyVisibleOrder. `additive` (Ctrl+Shift) keeps the existing
-    // selection and adds the range; otherwise the range replaces it. `target` becomes primary.
-    void SelectHierarchyRange(World& world, entt::entity target, bool additive);
-
+private:
     bool HasGroupSelection() const { return !m_ExtraSelection.empty(); }
     bool HasAnySelection() const { return m_Selected != entt::null; }
     bool IsSelected(entt::entity entity) const {
@@ -981,27 +905,6 @@ private:
     // inPlace = true (the Ctrl+D shortcut, #236 F) skips the (1,0,1) nudge given to duplicated
     // roots, so the copy lands exactly on the original; the menu items keep the nudge.
     void DuplicateSelection(World& world, AssetLibrary& assets, bool inPlace = true); // #119: Unity duplicates in place
-
-    // The ray under a Scene-view pixel (EditorLayer_Gizmos.cpp).
-    bool ViewportRay(Camera& cam, const glm::vec2& screenPx, glm::vec3& origin, glm::vec3& dir) const;
-    // A world point in screen pixels over the Scene viewport through `viewProj`; false at/behind the eye.
-    bool WorldToViewport(const glm::mat4& viewProj, const glm::vec3& p, ImVec2& out) const;
-    void DrawGroupGizmo(World& world, Camera& editorCamera);
-    // Shared setup/teardown behind DrawGizmo() (single-object) and DrawGroupGizmo() (multi-select):
-    // opens the fullscreen transparent overlay window ImGuizmo's hit-testing needs and configures
-    // its per-frame global state (ortho, drawlist, rect, gizmo size). `overlayName` is the one
-    // difference between the two call sites (distinct ImGui window IDs). Returns false — with no
-    // overlay left open — if the current window size is degenerate and the caller should bail out;
-    // EndGizmoOverlay() must only be called after a true return.
-    bool BeginGizmoOverlay(Camera& editorCamera, const char* overlayName);
-    void EndGizmoOverlay();
-    // Shared bounds computation behind FocusOnSelection() and GetSelectionCenter() — world-space
-    // AABB of the current selection (single object or group). False if nothing is selected.
-    bool ComputeSelectionBounds(World& world, glm::vec3& outMin, glm::vec3& outMax) const;
-    // World-space AABB over every renderable/placed entity in the scene. False if the scene has
-    // nothing to frame. Used as the last resort for view snapping when there's no selection and
-    // the camera isn't pointed at anything.
-    bool ComputeSceneBounds(World& world, glm::vec3& outMin, glm::vec3& outMax) const;
     // Repositions the camera along its current view direction so the whole selection (single
     // or group) fits in frame, without changing where it's looking (matches most editors'
     // basic "frame selection" behavior — it centers distance, not aim).
@@ -1086,28 +989,7 @@ private:
     void CheckSceneVersionWarning();
     void DrawSceneVersionWarningPopup();
     std::string m_SceneVersionWarning;
-
-    // Lighting panel (#236 R2) — one place for the environment / post-process / shadow controls
-    // that were split between Preferences ▸ Environment and Preferences ▸ Performance. The three
-    // section helpers are shared, so Preferences renders the same widgets.
-    void DrawLightingPanel(World& world);
-    void DrawAssetLibraryPanel(World& world, AssetLibrary& assets); // EditorLayer_AssetLibraryPanel.cpp
-    void ReleaseAssetLibraryPanelPreviews(); // its preview textures, while the GL context lives
-    void DrawEnvironmentSettings(World& world, float itemWidth);
-    void DrawPhysicalSkySettings(World& world, float itemWidth); // EditorLayer_Sky.cpp
-    void DrawPostProcessSettings(World& world, float itemWidth);
-    void DrawShadowSettings(World& world, float itemWidth);
-    // Phase 6 item 9 — the Solo/Mute mixer row list. m_SoloLights/m_MutedLights and
-    // IsLightSuppressed() (above) predate this UI and were already wired into main.cpp's per-frame
-    // light gather; this is the first and only place anything writes to either set.
-    void DrawLightsSection(World& world, float itemWidth);
     bool m_ShowLighting = false;
-    // Settings window (Ctrl+,) — #4 item 3 merged the old separate Preferences (per-user,
-    // editor_prefs.json) and Project Settings (#236 A4; project-scoped, project/settings.json +
-    // layers.json) windows into one searchable, dockable window with two category groups. Both
-    // groups' bodies are unchanged from their old separate windows — only the shell (Begin/sidebar/
-    // End) and the entry points (OpenPreferences/OpenProjectSettings above) are unified.
-    void DrawSettingsWindow(World& world);
     bool m_ShowPreferences = false;      // the whole Settings window's visibility, despite the name
     bool m_SettingsGroupIsProject = false; // which category group is showing: Editor or Project
     char m_SettingsSearch[64] = {};        // filters both groups' category list by substring
@@ -1117,24 +999,13 @@ private:
     // Stage 0 waits for the first key; stage 1 holds that combo (in m_PrefsCapturePrefix) while
     // waiting for an Enter/click to confirm it or a second key to make it a G-then-S sequence.
     std::string m_PrefsCapturingId;
-    int m_PrefsCaptureStage = 0;
-    Shortcuts::Chord m_PrefsCapturePrefix;
-
-    void DrawProjectSettingsBody(World& world); // "THIS PROJECT" group's body, called from DrawSettingsWindow
     int m_ProjSettingsCategory = 0;
-    char m_NewTagBuf[48] = {};
-
-    // Physics debug panel + Play HUD overlay (#185). Host-side (EditorLayer is in the exe), so
-    // both call PhysicsWorld:: directly. Visibility persists in EditorSettings.
-    void DrawPhysicsDebugWindow(World& world);
     void DrawSoundTestWindow(World& world); // EditorLayer_SoundTest.cpp
-    void DrawPhysicsHud(bool maximized = false);
 public:
     // Called from main.cpp during MAXIMIZED play (editor.Draw() is skipped then): the physics
     // debug window + HUD still render as floating windows over the game so the sim stays
     // inspectable and the draw channels stay adjustable. #185.
     void DrawPlayModeOverlays(World& world);
-private:
 public:
     // The launch-time system report (OS/CPU/RAM/GPU/GL/display/build), built by main.cpp.
     // Shown in Preferences > About.
@@ -1162,25 +1033,11 @@ private:
     float m_GizmoSize = 0.10f;
     bool m_GizmoEngaged = false;
     bool m_GizmoUsing = false; // see GizmoUsing() above — narrower than m_GizmoEngaged
-    bool m_GizmoWasUsing = false;
 
     // Viewport tools (#236 E). Transient session state — not persisted.
     bool m_HandTool = false;               // Q: LMB-drag pans the editor camera; no picking / gizmo.
     bool m_LockViewToSelection = false;    // Shift+F: camera position tracks the selection centroid (no reframing).
-    glm::vec3 m_LockViewCentroid{0.0f};
     bool m_LockViewHasCentroid = false;
-    std::vector<entt::entity> m_LockViewSelection; // what the centroid was measured on: another selection re-arms it
-    bool m_HandPanActive = false;         // a Hand-tool left-drag is in progress (started over the viewport)
-    // Live gizmo drag readout: the transform at the instant a drag began, for the delta text.
-    glm::vec3 m_GizmoDragStartPos{0.0f};
-    glm::vec3 m_GizmoDragStartRot{0.0f};
-    bool m_PrevLeftMouseDown = false;
-
-    // Box/marquee select: press-drag-release in empty viewport space. Whether it turns out to
-    // be a plain click (single-object pick, existing behavior) or a real drag (select every
-    // object whose screen-space bounds fall in the rectangle) is only decided on release.
-    bool m_BoxSelectActive = false;
-    glm::vec2 m_BoxSelectStart{0.0f, 0.0f};
     void AddToSelectionIfAbsent(entt::entity entity); // additive-only: never toggles an already-selected item off
     void SetSelectionToDistinct(const std::vector<entt::entity>& entities); // replace, first = primary (EditorLayer_Hierarchy.cpp)
 
@@ -1191,25 +1048,7 @@ private:
     bool m_ShowGizmos = true; // View menu toggle for the viewport transform gizmo (audit #60)
     bool m_GizmosMasterVisible = true; // #236 "Gizmos" dropdown master switch — hides every viewport gizmo/icon at once
     bool m_ShowEntityIcons = true;     // #236 — scripted override (smoke tests / clean shots) ANDed with EditorSettings::EntityIconsMode
-    // Entity-icon occlusion cache: one camera-to-icon ray per entity, refreshed round-robin (the
-    // stalest first, a few dozen per frame) once the camera, the icon or any renderable moved;
-    // an entity never checked counts as visible.
-    struct IconOcclusion {
-        bool Occluded = false;
-        std::uint32_t FrameChecked = 0;        // last frame it was checked or found still current
-        glm::vec3 CamPos{0.0f}, IconPos{0.0f}; // the camera and the icon at its last ray
-        std::uint64_t GeometrySerial = 0;      // m_IconGeometrySerial at its last ray
-    };
-    std::unordered_map<entt::entity, IconOcclusion> m_IconOcclusion;
-    // Bumped whenever a world-transform rebuild moved, added or removed a renderable.
-    std::uint64_t m_IconGeometrySerial = 0;
-    std::uint64_t m_IconGeometryStamp = 0;                              // the World::TransformCacheStamp it last looked at
-    std::vector<std::pair<std::uint32_t, size_t>> m_IconOcclusionStale; // DrawEntityIcons scratch
-    std::vector<entt::entity> m_IconOcclusionSkipChain;                 // DrawEntityIcons scratch
-    std::uint32_t m_IconOcclusionFrame = 0;
-    // True when `entity` is selected or sits under a selected entity (the Volume / Collider "selected only" rule).
-    bool IsSelectedOrUnderSelected(const World& world, entt::entity entity) const;
-    bool m_FrameOnSelect = false;   // auto-frame the editor camera when the selection changes (#69)
+private:    bool m_FrameOnSelect = false;   // auto-frame the editor camera when the selection changes (#69)
     bool m_PendingFrameSelect = false; // set by SelectItem, consumed in Draw() where the camera is in scope
     bool m_GridSnapEnabled = true;    // hold Ctrl to invert momentarily, Blender-style
     float m_SnapTranslation = 1.0f;
@@ -1222,9 +1061,6 @@ private:
     // Modular kit snap (ModularSnap.h): kit pieces (asset_library.json "kits") sit flush
     // against their neighbours and on the kit grid while moved or dropped; Shift inverts.
     bool m_ModularSnap = true;
-    bool m_ModularSnapFaceActive = false; // the face it is flush against, highlighted this frame
-    bool m_ModularSnapWasActive = false;  // ...and last frame
-    AABB m_ModularSnapFace{glm::vec3(0.0f), glm::vec3(0.0f)};
     AssetLibraryIndex m_LibraryIndex;
     // How close (screen pixels) the cursor must be to a vertex to grab/preview/snap onto it —
     // one setting governs the hover circle, the initial grab, AND the drag-time snap search,
@@ -1244,6 +1080,7 @@ private:
     // a drag. Returns false if no model is selected or nothing is within range.
     bool FindVertexUnderCursor(World& world, Camera& editorCamera, glm::vec3& outLocalPos) const;
     void UpdateVertexDrag(World& world, Camera& editorCamera);
+public:
 
     // Undo/redo: whole-scene JSON snapshots (via SceneSerializer, entities AND AssetLibrary
     // state both), pushed at the start of a discrete edit (gizmo drag, field drag, import,
@@ -1295,6 +1132,7 @@ private:
         UndoInPlace::StepPatch Step;
         bool CountsAsSceneEdit() const { return !SelectionOnly && !AssetOnly && AssetPath.empty(); }
     };
+private:
     std::vector<UndoEntry> m_UndoStack;
     std::vector<UndoEntry> m_RedoStack;
     // Full scene JSON of each stack's TOP entry; empty exactly when that stack is empty.
@@ -1447,10 +1285,6 @@ private:
     bool m_ShowInspector = true;
     bool m_ShowAssetBrowser = true;
 
-    // The Hierarchy row usage hint is helpful once and noise forever — show it only until the
-    // user has actually clicked a row, then never again this session (audit #70).
-    bool m_HierarchyRowHintDone = false;
-
     // Phase 1 item 5 — the JetBrains Mono face, baked once in Init(). Owned by ImGui's font
     // atlas (freed with the ImGuiContext), so this is a non-owning pointer; null only if the
     // bundled TTF couldn't be read off disk. GetMonoFont() (host API) exposes it to modules.
@@ -1467,12 +1301,6 @@ private:
     // / DrawAddEntityItems, all declared in the public bridge block
     // above).
     bool m_OpenQuickAdd = false; // set by the Shift+A shortcut, consumed next frame in Draw()
-    std::string m_LastSelectedName; // last valid scene selection, shown in the Inspector empty state
-
-    // Inspector Tag field: dropdown of known tags with an inline "New tag..." entry mode.
-    bool m_TagAdding = false;
-    bool m_TagAddingJustOpened = false;
-    char m_TagAddBuf[64] = "";
     // DrawHierarchy's panel frame moved into EditorModuleHierarchy.cpp (#229); the entity tree is
     // DrawHierarchyTreeBody (declared in the public bridge block above).
     // DrawInspector's panel frame moved into EditorModuleInspector.cpp (#229); the body is
@@ -1481,7 +1309,6 @@ private:
     // host-side as DrawAssetGridBody (declared in the public bridge block above).
     std::string m_AssetSearchFilter;
     std::string m_AssetLabelMenuFilter; // the Label filter popup's own mini search box
-    char m_LabelsEditBuffer[256] = {};  // the per-asset "Edit Labels..." popup's comma-separated text
 
     // Loads `path` as the active scene, resetting selection/undo state the same way the
     // File > Open... dialog does — shared so the Asset Browser's Scenes folder can open a
@@ -1494,7 +1321,9 @@ private:
     void BeginOpenScene(World& world, AssetLibrary& assets, const std::string& path, bool frame);
     void PumpScenePreload(World& world, AssetLibrary& assets); // once a frame, from Draw
     void DrawScenePreloadOverlay();
+public:
     struct ScenePreloadState;
+private:
     std::shared_ptr<ScenePreloadState> m_ScenePreload; // null when no open is pending
     size_t m_ScenePreloadReady = 0, m_ScenePreloadTotal = 0;
 public:
@@ -1502,6 +1331,7 @@ public:
     bool ScenePreloadProgress(std::string& sceneName, size_t& ready, size_t& total) const;
 private:
     void NewScene(World& world, AssetLibrary& assets); // fresh scene, written to disk immediately; File > New Scene / Ctrl+N
+public:
 
     // Guards New Scene / Open Scene against silently discarding unsaved work (#216). Every call
     // site that wants to switch scenes — Ctrl+N/Ctrl+O, the File menu, a dropped .json, and both
@@ -1510,6 +1340,7 @@ private:
     // (Save / Don't Save / Cancel, same as the on-exit prompt); Cancel aborts the switch entirely.
     // If the scene isn't dirty, the switch happens immediately.
     enum class PendingSceneSwitch { None, New, Open };
+private:
     void RequestNewScene(World& world, AssetLibrary& assets);
     void RequestOpenScene(World& world, AssetLibrary& assets, const std::string& path);
     void DrawSceneSwitchPrompt(World& world, AssetLibrary& assets);
@@ -1539,135 +1370,21 @@ private:
     // multi-select (m_AssetSelectionAnchorIndex indexes into this). Never mutated between
     // FrameBegin and the last DrawAssetCell of a frame.
     std::vector<AssetGridCell> m_AssetGridCells;
-    // AssetGridFrameBegin's parts and DrawAssetCell's / HandleAssetGridBackground's, all in EditorLayer_AssetBrowser.cpp.
-    struct AssetCellLook; // what one tile shows (thumbnail, glyph, selected / renaming)
-    void CollectAssetGridCells(AssetLibrary& assets, const EditorSearch::ParsedAssetSearch& search);
-    void AssetGridFrameEdges(); // Ctrl+A select-all
-    void BuildAssetCellLook(const AssetGridCell& cell, AssetCellLook& look);
-    bool DrawAssetTile(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look, float cellW, float cellH);
-    bool DrawAssetRow(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look);
-    void DrawAssetRenameField(World& world, AssetLibrary& assets, float width);
-    void ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bool isFolder);
-    void HandleAssetCellOpen(World& world, AssetLibrary& assets, const AssetGridCell& cell);
-    void HandleAssetCellDragDrop(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder);
-    void DrawAssetCellContextMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder);
-    void DrawSceneCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell);
-    void DrawShaderCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell);
-    void DrawAssetItemMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder);
-    void SelectForAssetContextMenu(const std::string& key, bool isFolder);
-    void CopyAssetPathMenuItem(const std::string& key);
-    void EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, const std::string& key);
-    void SelectSceneReferences(World& world, const AssetGridCell& cell);
-    void DrawAssetGridCreateMenu(World& world, AssetLibrary& assets);
-    // Whether the Asset Browser's list and folder summaries are reused between frames during Play (above, and
-    // RebuildFolderSummariesIfNeeded). TARTARUS_NO_UI_THROTTLE=1 turns it off for A/B benches.
-    static bool PlayUiThrottle();
-    // AssetGridFrameBegin's Play-mode reuse of the list: what it was built for, and on which frame.
-    bool m_AssetGridCellsValid = false;
-    std::uint64_t m_AssetGridCellsKey = 0, m_AssetGridCellsUserKey = 0;
-    int m_AssetGridCellsFrame = 0;
-    std::uint64_t m_AssetGridCellsContentKey = 0; // Play: what the cells were listed from (0 = not tracked)
-
+private:
     // Unity Project-window-style left folder tree, shown alongside the icon grid rather than
     // breadcrumb-only navigation. Which folders are expanded is tracked here (not left to
     // ImGui's own per-ID tree state) so Alt+click can recursively force every descendant open
     // or closed in one pass - something ImGui's own TreeNode open-state has no hook for.
     std::set<std::string> m_ExpandedAssetFolders;
-    // #157 — the folder tree is the only navigator now (breadcrumb is plain text, no ".." row),
-    // so when the current folder changes from anywhere its ancestors are force-opened in the
-    // tree and it's scrolled into view. Tracks the folder we last did that for + a one-shot
-    // scroll request the tree node consumes.
-    std::string m_AssetFolderTreeRevealed;
     bool m_RevealAssetFolderInTree = false;
     float m_AssetTreeWidth = 180.0f; // drag-resizable via the splitter between tree and grid
-    // The folder tree moved into EditorModuleAssetBrowser.cpp (#229). Expansion state stays here
-    // (host-side) so the Left/Right-arrow tree shortcuts keep working and it survives a reload;
-    // the module reaches it through EditorModuleHostAPI::{Is,Set}AssetFolderExpanded.
-    void SetFolderExpandedRecursive(AssetLibrary& assets, const std::string& folderPath, bool expand, bool recursive);
 
     // Icon size for the grid on the right - dragging the slider at its bottom below
     // kListViewIconSize switches to a compact list (icon + name per row) instead of tiles,
     // matching Unity's "slide to the extreme left for list view" behavior.
     float m_AssetIconSize = 64.0f;
     static constexpr float kListViewIconSize = 24.0f;
-    // Phase 5 item 3 (remainder): remembers the icon size we were at before an explicit
-    // Grid/List toggle collapsed it to kListViewIconSize, so toggling back to Grid restores that
-    // zoom instead of resetting to the 64px default. Only written when leaving grid mode.
-    float m_AssetGridIconSizeMemory = 64.0f;
-
-    // Import Settings panel state (see DrawAssetImportInspector): a local, edited-but-not-yet-
-    // applied copy of whichever texture/model's settings are currently shown, plus which asset
-    // key it belongs to — so switching the Asset Browser selection reloads a fresh copy from
-    // AssetLibrary instead of carrying over a stale edit onto the next asset.
-    std::string m_ImportInspectorKey;
-    TextureImportSettings m_PendingTextureSettings;
-    ModelImportSettings m_PendingModelSettings;
-    bool m_ImportSettingsDirty = false;
-    void DrawAssetImportInspector(World& world, AssetLibrary& assets, const std::string& key);
-
-    // Phase 6 item 15 — the .shader preview shown by DrawAssetImportInspector: raw file text plus
-    // a one-shot compile attempt (parse + link the key-0 variant) so a broken shader shows its
-    // real GL error instead of only surfacing as a Console line the next time something actually
-    // renders with it. Re-run only when the selection changes (m_ShaderPreviewKey), not per frame —
-    // compiling has real GL cost and side effects.
-    std::string m_ShaderPreviewKey;
-    std::string m_ShaderPreviewSource;
-    bool m_ShaderPreviewOk = false;
-    std::string m_ShaderPreviewError;
-    void DrawShaderPreviewInspector(AssetLibrary& assets, const std::string& key);
-
-    // Standalone material-asset editor: shown instead of DrawAssetImportInspector when a .mat
-    // file is selected directly in the Asset Browser (no scene entity involved). Lets a material
-    // be authored before it's ever assigned to an object. Edits save straight to the .mat file —
-    // asset edits aren't part of scene Undo/Redo, same as a rename or a texture re-import.
-    void DrawMaterialAssetEditor(World& world, AssetLibrary& assets, const std::string& matPath);
-    void DrawMaterialAssetFields(World& world, AssetLibrary& assets, const std::shared_ptr<MaterialAsset>& ma,
-                                 const std::string& matPath);
-    struct MaterialEdits; // how a material edit is recorded: scene undo, or saving the .mat
-    void DrawMaterialProperties(AssetLibrary& assets, const std::vector<Material*>& mats,
-                                const std::vector<MaterialAsset*>& matAssets, const ShaderAsset* shader,
-                                const MaterialEdits& edits);
-    void DrawShaderPropertyRows(AssetLibrary& assets, const std::vector<Material*>& mats, const ShaderAsset& sa,
-                                const MaterialEdits& edits);
-
-    // #107 - Unity's material preview: the material on a sphere (or cube / cylinder / torus /
-    // plane) at the bottom of the Inspector, drag to orbit. Re-rendered only when the material,
-    // shape, view or size changes. Shared by the .mat asset editor and the object's material slots.
-    // slotCount > 1 adds a slot picker (m_MaterialPreviewSlot) for a multi-material object.
-    void DrawMaterialPreview(const std::shared_ptr<MaterialAsset>& ma, int slotCount = 0);
-    int m_MaterialPreviewSlot = 0;
-    std::shared_ptr<MaterialAsset> m_ImportedPreviewMat; // stand-in asset for a slot showing its imported material
-    MaterialPreviewRenderer m_MaterialPreview;
-    MaterialPreviewRenderer::Shape m_MaterialPreviewShape = MaterialPreviewRenderer::Shape::Sphere;
-    float m_MaterialPreviewYaw = 0.5f;
-    float m_MaterialPreviewPitch = 0.3f;
-    bool m_MaterialPreviewDragging = false;
-    bool m_MaterialPreviewOpen = true;
-    std::uint64_t m_MaterialPreviewRenderedKey = 0; // content key + view of what's in the texture
-    unsigned int m_MaterialPreviewTex = 0;
-
-    // R/G/B/A channel-isolation toggle on the texture preview above — -1 shows the texture
-    // combined/normal. Rendered lazily: m_ChannelPreviewRenderedKey/Channel track what's
-    // CURRENTLY in the offscreen texture, so switching tabs and back without changing anything
-    // doesn't re-render every frame for no reason.
-    int m_ChannelPreviewChannel = -1;
-    std::string m_ChannelPreviewRenderedKey;
-    int m_ChannelPreviewRenderedChannel = -2; // never equals a real channel value on frame 1
-    ChannelPreviewRenderer m_ChannelPreview;
-
-    // Orbit-camera state for the model preview - reset (angle to a pleasant default, distance
-    // auto-framed to the model's own bounds) whenever the inspected model changes, then driven
-    // by drag-to-orbit/scroll-to-zoom on the preview image itself.
-    float m_ModelPreviewYaw = 0.6f;
-    float m_ModelPreviewPitch = 0.35f;
-    float m_ModelPreviewDistance = 3.0f;
-    bool m_ModelPreviewDragging = false; // press started while hovering the preview image
-    ModelPreviewRenderer m_ModelPreview;
-    // The import preview re-renders when what it shows changes (model, orbit, size, materials), while a
-    // clip plays, and every kModelPreviewRefresh seconds for what the key can't see (textures streaming in).
-    std::uint64_t m_ModelPreviewKey = 0;
-    unsigned int m_ModelPreviewHandle = 0;
-    float m_ModelPreviewAge = 0.0f;
+public:
 
     // Asset Browser model thumbnails (#18 P18): each Model rendered once into its own small GL
     // texture and cached, so a folder of FBXs shows real previews instead of a generic cube
@@ -1690,47 +1407,14 @@ private:
         std::uint64_t Key = 0; // ThumbnailCache key (set once the probe is back)
         Stage St = Stage::Probing;
     };
-    ModelPreviewRenderer m_ThumbnailPreview;
-    static constexpr int kModelThumbSize = 128;
-    static constexpr size_t kMaxModelThumbnails = 256;
-    static constexpr size_t kMaxMaterialThumbnails = 128;
-    static constexpr double kThumbnailFrameBudgetMs = 2.0; // model renders stop for the frame past this
-    LruMap<ModelThumb> m_ModelThumbnails; // path -> thumbnail
-    ThumbnailCache::AsyncProbe m_ModelThumbProbe;
-    unsigned m_NextModelThumbTicket = 1;
-    struct ThumbReadback { unsigned int Pbo = 0; void* Fence = nullptr; std::string Path; std::uint64_t Key = 0; };
-    std::vector<ThumbReadback> m_ThumbReadbacks; // renders whose pixels are on their way to the cache
-    std::vector<unsigned int> m_FreeThumbPbos;
-    unsigned int m_ThumbnailBlitFbo = 0;
+private:    LruMap<ModelThumb> m_ModelThumbnails; // path -> thumbnail
+private:    unsigned int m_ThumbnailBlitFbo = 0;
     int m_ThumbnailBudgetThisFrame = 0;
     double m_ThumbnailMsThisFrame = 0.0;
-    void PumpModelThumbnails(); // once a frame: probe results uploaded, finished readbacks saved
-    void FreeModelThumbnailReadbacks();
-    // Thumbnails dropped mid-frame (a Reimport from a tile's menu, an LRU eviction) may already be
-    // in this frame's draw lists, so their textures are deleted at the start of the next frame.
-    std::vector<unsigned int> m_RetiredThumbnailTextures;
-    void FreeRetiredThumbnailTextures();
     unsigned int ModelThumbnail(Model& model); // cached GL texture, or 0 while over this frame's budget
-
-    // #107 - Asset Browser material thumbnails: the material on a sphere, from the same
-    // MaterialPreviewRenderer as the Inspector. Each entry remembers the ContentKey it was
-    // rendered from, so any change (Inspector edit, undo, a texture reimport, a .mat edited
-    // outside the editor) re-renders it on the next frame with budget. Persisted through
-    // ThumbnailCache like model thumbnails. Same LRU bound.
-    struct MaterialThumb {
-        unsigned int Tex = 0;
-        std::uint64_t ContentKey = 0;
-        std::uint64_t DiskKey = 0; // ThumbnailCache key the persisted PNG was saved with
-    };
-    MaterialPreviewRenderer m_MaterialThumbPreview;
-    LruMap<MaterialThumb> m_MaterialThumbs;
-    unsigned int MaterialThumbnail(const std::shared_ptr<MaterialAsset>& ma); // 0 = none yet (use the glyph)
-    void ClearMaterialThumbnails();
-    // Copies a `size`-square preview render into `dst` (allocated here when 0) through the
-    // thumbnail blit FBO, optionally reading the pixels back for the persistent cache.
-    // pixelsOut: read back now (stalls). packPbo: read into that pixel-pack buffer instead, collected later.
-    void CopyPreviewTexture(unsigned int src, unsigned int& dst, int size, std::vector<unsigned char>* pixelsOut, unsigned int packPbo = 0);
+private:    unsigned int MaterialThumbnail(const std::shared_ptr<MaterialAsset>& ma); // 0 = none yet (use the glyph)
     void InvalidateModelThumbnail(const std::string& path = ""); // empty = clear all (e.g. a freed Model could be reallocated at the same address)
+public:
 
     // Cached directory listings backing the filesystem-based "Scenes" folder
     // (#175) — std::filesystem::directory_iterator used to run every single frame while either
@@ -1742,21 +1426,16 @@ private:
         std::vector<std::string> paths; // generic_string() full paths of the matching files
         bool valid = false;
     };
+private:
     AssetDirListingCache m_ScenesListingCache;
     // Same idea for project/shaders/ — Phase 6 item 15's "browsable" Shaders folder.
     AssetDirListingCache m_ShadersListingCache;
-    float m_AssetListingRefreshTimer = 0.0f;   // ticks up in DrawAssetBrowser; see kAssetListingRefreshInterval
-    bool m_AssetBrowserFocusedLastFrame = false; // edge-detects m_AssetBrowserFocused for "just gained focus"
     void RefreshScenesListingIfNeeded();
-    // The "Asset Library" root (AssetLibraryView): files every placeable in m_ProjectAssetIndex into
-    // "Asset Library/<Category>[/<Sub>]/<Pack>" by asset_library.json. Rebuilt when the index changes.
-    void RefreshLibraryView();
-    std::unordered_map<std::string, std::vector<size_t>> m_LibraryItems; // folder -> m_ProjectAssetIndex.files
     unsigned m_LibraryIndexGen = 0; // bumped on each m_LibraryIndex.Load: a scan grouped by older rules is regrouped
     size_t m_LibraryViewKey = (size_t)-1;
-    void RefreshShadersListingIfNeeded();
     void InvalidateScenesListing() { m_ScenesListingCache.valid = false; }
     void InvalidateShadersListing() { m_ShadersListingCache.valid = false; }
+public:
     // Every model / texture / material / sound / prefab file under the project, so the grid lists
     // the ones nothing has loaded yet (like Unity's Project window) - without loading them - plus
     // the files that are never library entries (HDRIs,
@@ -1777,12 +1456,15 @@ private:
         std::string LibraryCategory, LibraryPack;
         AssetGridCell::Kind Kind = AssetGridCell::Kind::Model;
     };
+public:
+
     // What a scan hands back. The maps view the files' own Key / Path strings (first file wins) and are built on the
     // scan's thread; moving the vector keeps those strings where they are.
     struct ProjectAssetScan {
         std::vector<ProjectAssetFile> files;
         std::unordered_map<std::string_view, std::uint32_t> byKey, byPath;
     };
+private:
     struct {
         std::vector<ProjectAssetFile> files;
         std::unordered_map<std::string_view, std::uint32_t> byKey, byPath; // into `files`, from the same scan
@@ -1791,42 +1473,22 @@ private:
         std::chrono::steady_clock::time_point scanStarted;
         unsigned scanLibraryGen = 0, filesLibraryGen = 0; // m_LibraryIndexGen the scan in flight / `files` grouped by
     } m_ProjectAssetIndex;
-    // PathKeys of everything the library lists, rebuilt when its list sizes change.
-    std::unordered_set<std::string> m_ListedAssetKeys;
-    size_t m_ListedAssetSignature = (size_t)-1;
-    // Per list (models, textures, materials, prefabs): how many entries m_ListedAssetKeys holds and the key of the
-    // last one, so a list that only grew adds just its new tail (RefreshProjectAssetIndexIfNeeded).
-    size_t m_ListedAssetCounts[4] = {};
-    unsigned m_ListedAssetsGen = 0; // bumped whenever the listed set changes (the grid's content key)
-    unsigned m_ListedMoveGen = 0; // AssetLibrary::FolderMoveGeneration the keys were taken at (a rename re-keys)
-    std::string m_ListedAssetTails[4];
     AssetThumbnailLoader m_AssetThumbs; // tiles of unloaded assets
     void RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets);
+public:
     // What an Inspector asset field of `kind` offers: every such file in the project (loaded or
     // not) plus anything loaded from outside it, sorted by file name (then path).
     struct AssetRefChoice {
         std::string Path;
         std::string Label; // file name + "##" + path: same-named files in different folders stay distinct ImGui items
     };
+private:
     std::vector<AssetRefChoice> AssetRefChoices(AssetLibrary& assets, ReflectAssetKind kind);
     // The material Shader dropdown's list: engine://Standard.shader, the engine's own shaders, then the
     // project's under shaders/ and assets/ from the Asset Browser index (a disk walk only before the
     // first scan lands; the walk over assets/ took ~80 ms on every open).
     std::vector<std::string> ShaderChoices(AssetLibrary& assets);
-    // The open Inspector asset combo's list: built when the combo opens, reused while it stays open.
-    std::vector<AssetRefChoice> m_AssetRefChoiceCache;
-    // Project-relative folder a newly created asset goes in: the Asset Browser folder being viewed
-    // when it's a real folder under the project (like Unity), else `fallback`.
-    std::string NewAssetFolder(const std::string& fallback) const;
-    static ProjectAssetScan ScanProjectAssetFiles(const std::string& root, const AssetLibraryIndex& library); // worker thread
-    static bool IsLibraryKind(const ProjectAssetFile& f); // placeable: listed under the Library view
-    static void LibraryGroupOf(const AssetLibraryIndex& library, ProjectAssetFile& f); // fills LibraryCategory/Pack
-    static bool ProjectAssetKindOf(ProjectAssetFile& f); // sets f.Kind from its extension; false = not an asset
-    bool m_UnfetchedDragNoted = false; // the "not fetched" note already given for this drag
     void InvalidateProjectAssetIndex() { m_ProjectAssetIndex.valid = false; }
-    // An unloaded tile the user is acting on (click, drag, right-click): load it into the library
-    // so the rest of the cell code sees a normal asset. False if it failed to load.
-    bool LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell);
 public:
     // #236 G — Refresh / Reimport All (Ctrl+R): bust every Asset Browser cache so the next frame
     // re-scans the scenes/ and screenshots/ folders and re-renders thumbnails from disk.
@@ -1845,19 +1507,7 @@ private:
     ImportQueueManager m_ImportQueue;
     std::map<std::string, std::string> m_ImportTargetFolder;
     std::string m_RenamingAssetKey; // empty = not renaming anything right now
-    bool m_RenamingIsFolder = false;
-    bool m_RenamingJustStarted = false; // one-shot: focus + select-all the rename field on the frame it opens
-    char m_RenameBuffer[128] = {};
-    // Seconds left to show the "invalid name" inline flash after CommitRename rejects an edit
-    // that has nothing usable left once illegal characters/reserved names are stripped (#38 B12).
-    // The field stays open (not cleared) so the user can fix it instead of losing the edit.
-    float m_RenameRejectedFlash = 0.0f;
-    void BeginRenameAsset(const std::string& key, bool isFolder, const std::string& currentName);
-    // Inline error for the flash above (#38 B12) - both rename layouts call it right after their
-    // InputText, passing that field's screen rect (ImGui::GetItemRectMin/Max) so the tooltip is
-    // anchored just below the field itself, not wherever the mouse happens to be (this can fire
-    // right after an Enter-key submit, with the cursor nowhere near the field).
-    void DrawRenameRejectedTooltip(ImVec2 fieldMin, ImVec2 fieldMax);
+public:
 
     // One entry in the Asset Browser's multi-selection — a key plus whether it's a folder,
     // since folder paths and asset paths are separate namespaces that could theoretically
@@ -1867,48 +1517,14 @@ private:
         bool IsFolder = false;
         bool operator==(const AssetKeyRef& o) const { return Key == o.Key && IsFolder == o.IsFolder; }
     };
-    std::vector<AssetKeyRef> AssetSelectionForAction() const; // everything selected, primary first (EditorLayer_AssetBrowser.cpp)
-    // m_SelectedAssetKey/m_SelectedAssetIsFolder is the "primary"/anchor selection (same role as
+private:    // m_SelectedAssetKey/m_SelectedAssetIsFolder is the "primary"/anchor selection (same role as
     // m_Selected for scene entities); m_ExtraAssetSelection holds everything else co-selected via
     // Ctrl/Shift-click — mirroring the m_Selected + m_ExtraSelection split already used for scene
     // entities, just for library assets instead. Actions that only make sense for exactly one
     // asset (Rename) act on the primary alone; actions that generalize (Delete, Duplicate) act on
     // the whole selection.
     std::vector<AssetKeyRef> m_ExtraAssetSelection; // change it through Add/ClearExtraAssetSelection (they keep the index)
-    void AddExtraAssetSelection(const std::string& key, bool isFolder);
-    void ClearExtraAssetSelection();
-    // IsAssetSelected's lookup for a big selection: key + a folder/asset tag, rebuilt after a change.
-    mutable std::unordered_set<std::string> m_ExtraAssetSelIndex;
-    mutable bool m_ExtraAssetSelIndexValid = false;
-    // Anchor index (into DrawAssetBrowser's locally-built, currently-visible `cells` list) that a
-    // Shift-click range-select extends from. Only meaningful within the same frame/folder view it
-    // was set in; a stale value after navigating just produces a harmless one-off range on the
-    // next Shift-click, never a crash (always bounds-checked against the live cell count).
-    size_t m_AssetSelectionAnchorIndex = 0;
-    bool IsAssetSelected(const std::string& key, bool isFolder) const;
     void ClearAssetSelection(); // clears BOTH the primary and every extra selection
-    // Ctrl-click toggle: adds the item if it's not part of the selection, removes it if it is
-    // (promoting an extra to primary if the primary itself gets removed) — same shape as the
-    // scene-entity toggle-select this mirrors.
-    void ToggleAssetSelection(const std::string& key, bool isFolder);
-
-    // Every Asset Browser delete path (Delete key, right-click Delete Folder/Remove from
-    // Library) funnels through these, matching Unity's own "Delete" (with a confirmation dialog)
-    // vs. Shift+"Delete" (skip it) split. Folders now delete recursively — everything nested
-    // under one goes with it — which is exactly why the dialog exists; a single asset is arguably
-    // safe enough not to need it, but confirming both keeps the behavior predictable rather than
-    // "sometimes asks, sometimes doesn't." Deleting with multiple assets selected deletes all of
-    // them behind one confirmation, listing the count.
-    void RequestDeleteAssets(World& world, AssetLibrary& assets, const std::vector<AssetKeyRef>& items, bool skipDialog);
-    // The actual removal of one item, called either directly (skipDialog) or from the
-    // confirmation popup's Delete button, once per pending item. No-op for a key that isn't a
-    // recognized AssetLibrary entry (e.g. a Scene).
-    // Returns false and fills m_DeleteError with a human-readable reason when the item can't be
-    // removed (e.g. a scene file that's write-protected or currently open).
-    bool PerformAssetDelete(World& world, AssetLibrary& assets, const std::string& key, bool isFolder);
-    // Drawn once at the Asset Browser's top level (not nested under any per-cell PushID) so it's
-    // reachable by name regardless of which cell's context menu requested it.
-    void DrawDeleteConfirmPopup(World& world, AssetLibrary& assets);
     std::vector<AssetKeyRef> m_PendingDelete;
     bool m_OpenDeleteConfirmRequested = false;
     // #129 - Delete from Disk: library assets whose file (and .meta) go to the Recycle Bin, plus the
@@ -1919,13 +1535,6 @@ private:
     std::string m_DeleteError;                  // non-empty -> the "Can't Delete" modal shows it
     bool m_OpenDeleteErrorRequested = false;
 
-    // Copies every selected asset's file on disk (Model/Texture/Sound/Prefab only - not a Scene
-    // or a folder; non-duplicable entries in the selection are silently skipped) to a numbered
-    // sibling each and registers it in the library the same way importing it fresh would -
-    // Ctrl+D's Asset Browser meaning, distinct from DuplicateSelection (which duplicates a placed
-    // scene entity instead).
-    void DuplicateSelectedAsset(World& world, AssetLibrary& assets);
-
     // True for the frame(s) the Asset Browser (or a child region inside it) has keyboard focus -
     // several shortcuts below (F to frame-in-browser, Ctrl+D to duplicate the asset rather than
     // the scene selection, Enter/Backspace/arrow-key navigation) only make sense while it does,
@@ -1934,8 +1543,6 @@ private:
     // One-shot: Ctrl+F sets this, DrawAssetBrowser's search box calls SetKeyboardFocusHere and
     // clears it on the next frame it draws.
     bool m_AssetSearchFocusRequested = false;
-
-    void CommitRename(World& world, AssetLibrary& assets);
 
     // --- Play mode (see OnEnterPlayMode/OnExitPlayMode) -------------------------------------
     // The scene as it was the instant Play was pressed, as a SceneSerializer JSON string — the
@@ -1946,6 +1553,7 @@ private:
     // #91 - set while a Play session runs: Stop drops the staged undo and refreshes the dirty
     // state from the history. (It used to copy the whole undo/redo stacks at Play, never read back.)
     bool m_PrePlayHistoryValid = false;
+public:
     // A whole undo/redo history, put aside while Prefab Mode edits the prefab (m_PrePrefabHistory).
     struct SavedHistory {
         std::vector<UndoEntry> Undo, Redo;
@@ -1953,6 +1561,7 @@ private:
         int ContentDepth = 0, SavedDepth = 0;
         bool Valid = false;
     };
+private:
     // #176 - Prefab Mode state: the scene to return to, its history and dirty flag.
     std::string m_PrefabModePath;
     std::string m_InspectorRequestedPrefab;
@@ -1979,38 +1588,6 @@ private:
     // Selection captured by stable OrderComponent value on Play, re-resolved to fresh entity
     // ids on Stop — the registry is rebuilt in between and entt recycles ids (#110).
     std::vector<int> m_PlaySelectionOrders;
-    // --- Console ------------------------------------------------------------------------
-    // The panel itself now lives in TartarusEditor.dll (src/Editor/EditorModuleConsole.cpp) so
-    // editing it hot-reloads instead of needing an editor restart; main.cpp draws it through
-    // editorModule.Draw(). Its visibility, level toggles and filter text moved to the host-owned
-    // EditorModuleHost::ConsoleState() (HotReloadEditorModule.h) — host-side so they survive a
-    // module reload, and so this class's toolbar button can still toggle the panel. Nothing about
-    // the Console needs EditorLayer member state any more.
-
-
-    // (PushAdaptiveHudText, AsyncLuminanceReadback, SampleTextureLuminance and
-    // ContrastForLuminance were here — the async GPU luminance sampling every viewport HUD used
-    // to steer its text between white-on-dark and black-on-light. Removed by Defect #54 (Phase
-    // 1): every HUD now draws a fixed opaque plate behind fixed light text instead, legible over
-    // anything with no runtime GPU readback. See EditorUIPrimitives.h's "Viewport HUD
-    // legibility" section.)
-
-    // --- Statistics --------------------------------------------------------------------
-    // The compact transparent HUD pinned to the Scene viewport's top-left corner (#149) moved
-    // into the reloadable editor module (src/Editor/EditorModuleStats.cpp) so its code
-    // hot-reloads while the editor stays open; the host still owns every number it shows and
-    // exposes them through EditorModuleHostAPI (see UIScale()/SmoothedFrameMs()/GetRenderStats
-    // etc.). main.cpp draws it via editorModule.Draw(), right after this class's Draw().
-    // Thin always-on strip along the bottom of the Scene viewport: FPS / ms / draws / tris /
-    // scene name / selection count / lock-to-selection / active tool — the at-a-glance surface
-    // (#92). The Statistics panel above is the deeper readout. Phase 3 item 5 — genuinely
-    // interactive now (used to be ImGuiWindowFlags_NoInputs, pure decoration): the perf cluster
-    // opens Statistics, the scene name reveals the file, selection count frames it, and the lock
-    // indicator toggles itself off, all in place instead of requiring the Stats panel/menu/
-    // shortcut. World&/Camera& are for Frame Selected.
-    void DrawStatusBar(World& world, Camera& editorCamera);
-    // The actual Play/Stop/Pause/Step/Restore buttons, drawn by DrawViewportActionBar.
-    void DrawPlayTransportButtons(bool playing, bool maximized, bool paused);
     // Panel visibility lives in EditorSettings::SceneShowStats (persisted), not a plain member.
     RenderStats m_RenderStats;
     float m_SkyClockHours = 0.0f;
@@ -2035,102 +1612,11 @@ private:
     // --- Hierarchy ------------------------------------------------------------------------
     std::string m_HierarchyFilter;   // plain substring, or "t:SomeTag" to filter by TagComponent
     entt::entity m_RenamingEntity = entt::null;
-    bool m_EntityRenameJustStarted = false;
-    // Set when a blank name was refused: Enter already deactivated the field, so the next frame
-    // gives it keyboard focus back (keeping the typed text) instead of leaving it dead.
-    bool m_EntityRenameRefocus = false;
-    char m_EntityRenameBuffer[128] = {};
-    // Mirrors m_RenameRejectedFlash for the Asset Browser (#38 B12): seconds left to show the
-    // "name can't be blank" inline error when a Hierarchy rename sanitizes down to nothing.
-    float m_EntityRenameRejectedFlash = 0.0f;
-    // Right-click context menu shared by the Hierarchy's rows and its empty space; `entity` is
-    // entt::null for the empty-space case (only the create/paste items apply then).
-    void DrawHierarchyContextMenu(World& world, AssetLibrary& assets, entt::entity entity);
-    // Defect #45 — one row, flattened out of the tree structure (Depth replaces the old nested
-    // Indent()/recursion) so ImGuiListClipper can skip drawing rows scrolled off-screen. Populated
-    // by FlattenHierarchyRows before the clipped draw loop runs.
-    struct HierarchyFlatRow { entt::entity Entity; int Depth; };
-    // Depth-first walk of the currently-expanded, currently-filtered tree — no drawing, just the
-    // row list. Reads each node's open/closed flag via the same PushID(entity)/"##node" nesting
-    // DrawHierarchyRowBody uses when it actually draws that row, so both sides agree on IDs.
-    void FlattenHierarchyRows(World& world, entt::entity entity, int depth, std::vector<HierarchyFlatRow>& out);
-    // The flattened rows and the per-row ancestor chain used to be fresh vectors every frame
-    // (one heap allocation per visible row for the chain); both are reused now.
-    std::vector<HierarchyFlatRow> m_HierFlatRows;
-    // What m_HierFlatRows was flattened from (DrawHierarchyTreeBody keeps it while this matches).
-    struct HierarchyFlatKey {
-        const World* Owner = nullptr;
-        ImGuiID Window = 0;
-        std::uint64_t Order = 0, Hierarchy = 0, Open = 0;
-        // Filtered / sorted views: the view settings and a fingerprint of what they read
-        // (HierarchyContentFingerprint); 0 / empty in the default view.
-        std::uint64_t Content = 0;
-        int Sort = 0, TypeMask = 0;
-        bool Desc = false;
-        std::string Filter; // compared with m_HierarchyFilter directly (no per-frame copy)
-        entt::entity Renaming = entt::null;
-        bool Valid = false;
-        bool operator==(const HierarchyFlatKey& o) const {
-            return Owner == o.Owner && Window == o.Window && Order == o.Order && Hierarchy == o.Hierarchy &&
-                   Open == o.Open && Content == o.Content && Sort == o.Sort && TypeMask == o.TypeMask &&
-                   Desc == o.Desc && Renaming == o.Renaming && Valid == o.Valid; // Filter: checked apart
-        }
-    };
-    // Hash of the names / tags / kinds the current filter and sort read, over every entity in
-    // `order` (names and components have no change counter, so a filtered or sorted view checks
-    // them this way: one pass of hashing instead of the filter match, sorts and flatten).
-    std::uint64_t HierarchyContentFingerprint(const World& world, const std::vector<entt::entity>& order) const;
-    HierarchyFlatKey m_HierFlatKey;
-    std::uint64_t m_HierOpenGen = 0; // bumped by every write of a Hierarchy row's open/closed flag
-    std::vector<entt::entity> m_HierRootScratch; // DrawHierarchyTreeBody's top-level rows, reused
-    std::vector<entt::entity> m_HierChainScratch;
-    // Every named entity in creation order (OrderComponent, entity handle as the tiebreak) - the
-    // Hierarchy's root list, the "Object 7" ordinals and the scene-root siblings all read it.
-    // Each call re-reads the (order, entity) pairs (one linear pass) and re-sorts only when they
-    // changed, so it is always current; the sorted list and the ordinal index are kept between
-    // frames instead of being rebuilt (the Forest's 37k entities: a sort plus a 37k-entry hash map
-    // a frame). The reference stays valid until the next call.
-    struct HierarchyOrderCache {
-        std::vector<std::pair<int, entt::entity>> Keyed, Scratch; // last input / this call's input
-        std::vector<entt::entity> Sorted;
-        std::vector<int> Ordinal; // by entt::to_entity(e): 1-based position in Sorted, 0 = none
-        int CheckedFrame = -1;    // HierarchyCreationOrdinal re-checks the pairs once per ImGui frame
-        std::uint64_t Generation = 0; // changes whenever Sorted is rebuilt
-    };
-    mutable HierarchyOrderCache m_HierOrder;
-    const std::vector<entt::entity>& HierarchyCreationOrder(const World& world) const;
-    // HierarchyOrderCache::Generation, the pairs re-checked at most once per ImGui frame (as HierarchyCreationOrdinal):
-    // with World::HierarchyVersion, what a cached tree of the scene is keyed on.
-    std::uint64_t HierarchyOrderGeneration(const World& world) const;
+private:    const std::vector<entt::entity>& HierarchyCreationOrder(const World& world) const;
     // "Object 7" for an unnamed entity: its 1-based place in HierarchyCreationOrder (0 = not named).
     int HierarchyCreationOrdinal(const World& world, entt::entity e) const;
     // Per-scene user-state key: the scene's GUID, else its path ("" for an untitled scene).
     const std::string& CurrentSceneKey() const; // worked out once per frame
-    // The generic reflected-component field body (groups, VisibleIf, managed inspector, extras).
-    void DrawReflectedComponentFields(World& world, AssetLibrary& assets, const RegisteredComponent& rc, entt::entity entity);
-    // One Hierarchy row's body — selection, rename, drag/drop, context menu. No recursion; the
-    // caller (DrawHierarchyTreeBody) has already expanded this row's place in the flat list and
-    // pushed its full ancestor-to-self ID chain, matching what the old recursive DrawHierarchyNode
-    // left on the ID stack at the equivalent point.
-    void DrawHierarchyRowBody(World& world, AssetLibrary& assets, entt::entity entity, bool isFirstRow);
-    // Alt-clicking a parent's foldout arrow expands/collapses every descendant, not just its
-    // immediate children (Unity's Hierarchy gesture) — ImGui tracks each TreeNodeEx's open state
-    // itself, keyed by ID, so this walks the same PushID(entity)/"##node" nesting DrawHierarchyRowBody
-    // uses and pokes that stored state directly rather than keeping a second, parallel expanded-set
-    // the way the Asset Browser's folder tree does. Must be called from inside the same ID stack
-    // position the target entity's own row would be drawn at (i.e. from within its parent's
-    // PushID scope), so the computed IDs line up with the ones TreeNodeEx will look up next frame.
-    void SetHierarchyExpandedRecursive(World& world, entt::entity entity, bool open);
-    bool MatchesHierarchyFilter(const World& world, entt::entity entity) const;
-    void BeginRenameEntity(entt::entity entity);
-    // Spawns a Transform+Name entity at the given spot and selects it (Unity's Create Empty),
-    // optionally with a LightComponent already attached.
-    entt::entity CreateEmptyAt(World& world, Camera* editorCamera, const char* name, bool asLight);
-    void CreateEmptyParentForSelection(World& world); // Hierarchy right-click "Group into Empty Parent" (#71)
-    // Hierarchy right-click "Unparent" (#220) — moves the whole selection to the scene root, the
-    // same operation the drag-to-empty-space gesture performs, but always reachable even once the
-    // tree fills the panel and that drop zone collapses to nothing.
-    void UnparentSelection(World& world);
     // Sibling reordering (#236) — moves `moving` to sit immediately before/after `anchor` within
     // `anchor`'s parent (the scene-root list when `anchor` has no parent), reparenting first if
     // they weren't already siblings. Rewrites the affected group's OrderComponent values to a
@@ -2145,101 +1631,8 @@ private:
     // Children of `parent` (or the scene roots when `parent == entt::null`) in Hierarchy display
     // order: OrderComponent ascending, entity handle as the stable tiebreak.
     std::vector<entt::entity> HierarchySiblingsInOrder(const World& world, entt::entity parent) const;
-    // Phase 5 item 6 — re-sorts `rows` in place for display only (Name / Type), per the toolbar's
-    // sort control. A no-op for mode 0 (Creation order), since callers already pass rows in that
-    // order. Never touches OrderComponent, so drag-drop / ReorderHierarchySiblings are unaffected.
-    void ApplyHierarchyDisplaySort(const World& world, std::vector<entt::entity>& rows) const;
-    // Instantiate a model/prefab dragged from the Asset Browser onto the Hierarchy (#236). Pass
-    // exactly one of the two payload strings; `parent` nests it under a row, or entt::null drops
-    // it at the scene root. Models land at the origin, prefabs keep their authored transform.
-    // Returns the new, already-selected entity (entt::null on failure).
-    entt::entity InstantiateAssetDropInHierarchy(World& world, AssetLibrary& assets,
-                                                 const char* modelPath, const char* prefabPath,
-                                                 entt::entity parent);
-
-    // --- GameObject-menu parity (#236) ---------------------------------------------------
-    // A fresh Empty parented under `parent`, placed at the parent's origin and selected.
-    entt::entity CreateEmptyChild(World& world, entt::entity parent);
-    // Move `entity` to the front or back of its sibling list (Unity's Set as First/Last Sibling).
-    void SetHierarchySiblingExtreme(World& world, entt::entity entity, bool first);
-    // Move the selection ~5 units in front of the editor camera (Unity's Move To View). Keeps
-    // each object's rotation; re-expresses into parent space so parented objects land right.
-    void MoveSelectionToView(World& world);
-    // Toggle InactiveTag across the whole selection (Unity's Alt+Shift+A). If the selection is
-    // mixed, everything goes active.
-    void ToggleSelectionActive(World& world);
-
-    // --- Inspector: Add / Remove Component -------------------------------------------------
-    void DrawAddComponentMenu(World& world, AssetLibrary& assets, entt::entity entity);
-    // #302: editor-only custom controls a reflection-registered component wants inside its
-    // otherwise auto-generated Inspector section — e.g. Camera's "Align to View" or Light's
-    // colour / Kelvin control, which need editor state the module-drawn Inspector can't see. Called once
-    // per reflected section at each phase: Top (before the generic field widgets) and Bottom
-    // (after them). A no-op for components with nothing extra.
-    enum class ReflectExtraPhase { Top, Bottom };
-private:
-    void DrawReflectedComponentExtra(const char* componentName, World& world, entt::entity entity,
-                                     ReflectExtraPhase phase);
-    // Its handlers, one per component (EditorLayer_Inspector.cpp's name -> handler table).
-    void DrawRigidbodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawReflectionProbeExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawLightExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    void DrawColliderExtra(World& world, entt::entity entity, ReflectExtraPhase phase);
-    // Multi-select counterpart: `sel` is every selected entity that has this component.
-    void DrawReflectedComponentExtraMulti(const char* componentName, World& world,
-                                          const std::vector<entt::entity>& sel, ReflectExtraPhase phase);
-    void DrawRigidbodyExtraMulti(World& world, const std::vector<entt::entity>& sel, ReflectExtraPhase phase);
-    void DrawLightExtraMulti(World& world, const std::vector<entt::entity>& sel, ReflectExtraPhase phase);
-    // #6 Defect #44/#54 — the ReflectFieldType switch, shared by the single-select (`sel` of size
-    // 1, no mixed-value branch ever taken) and multi-select Inspector loops so a new field type or
-    // widget improvement is written once instead of drifting between two independent copies. Draws
-    // one field's row: label (with prefab-override tint/menu), widget, undo staging. `sel` must be
-    // non-empty and every entity in it must have `rc`'s component.
-    void DrawReflectedField(World& world, AssetLibrary& assets, const RegisteredComponent& rc,
-                            const ReflectField& f, const std::vector<entt::entity>& sel);
-    char m_AddComponentFilter[64] = {};      // type-to-filter text in the Add Component popup (#236)
-    bool m_AddComponentFilterFocus = false;  // grab the keyboard for it the frame the popup opens
-    // Draws one removable component section with a header and a trailing "x" — returns true if
-    // the body should be drawn (i.e. the header is expanded and the component wasn't removed),
-    // in which case the caller MUST call EndComponentSection() after drawing the body (it
-    // indents on open; Begin/End keeps that indent balanced). `defaultOpen` lets a
-    // frequently-tweaked component (Transform) start expanded while a set-and-forget one
-    // (Audio Source) starts collapsed, so a component-heavy Inspector doesn't open as one long
-    // wall of fields.
-    // Used by both the single-select and multi-select Inspector paths (#155) so they share one
-    // heading language — hence no entity argument. Collapse state is keyed by `label`.
-    bool BeginComponentSection(const char* icon, const char* label,
-        bool removable, bool& removedOut, const char* tooltip = nullptr,
-        bool* resetOut = nullptr, bool* copyOut = nullptr, bool* pasteOut = nullptr,
-        // #315 B4b — when non-null, the header's right-click menu gains "Revert to Prefab" /
-        // "Apply to Prefab" for a component this instance added on top of its .prefab.
-        bool* prefabRevertOut = nullptr, bool* prefabApplyOut = nullptr,
-        // #178 Preset assets. savePresetOut: "Save Preset" was chosen. applyPresetOut: receives
-        // the chosen .preset file's path. Both only appear when the caller passes them, i.e. for
-        // generically-serialised components - a preset of a hand-coded component can't round-trip.
-        bool* savePresetOut = nullptr, std::string* applyPresetOut = nullptr,
-        // vInspector: the inspected object, on the single-select path only. With it, a section
-        // naming a ComponentRegistry component gains Open in Window / Alt+drag out, Ctrl+click
-        // picking for the multi-component clipboard, Keep Changes After Play, and the A / X
-        // hover keys.
-        entt::entity entity = entt::null);
-
-    // #178 - every .preset under the project whose "component" matches `component`, as
-    // {display name, path}. Rescanned when the menu opens; presets are few and this is not a
-    // per-frame path.
-    std::vector<std::pair<std::string, std::string>> PresetsForComponent(const std::string& component) const;
-    // #178 - writes `entity`'s `component` to project/presets as a new .preset file. Returns the
-    // path written, or "" on failure (reported to the Console).
-    std::string SaveComponentPreset(const World& world, entt::entity entity, const char* component);
-    void EndComponentSection();
-
-    // --- Inspector section state (EditorLayer_Inspector.cpp) ---------------------------------
-    World* m_InspectorWorld = nullptr; // set at the top of DrawInspectorBody for BeginComponentSection
-    // Keep Changes After Play (KeepAfterPlay.h): captured off the Play world just before Stop reloads the snapshot.
+private:    // Keep Changes After Play (KeepAfterPlay.h): captured off the Play world just before Stop reloads the snapshot.
     std::vector<KeepAfterPlay::Request> m_PlayKeep;
-    bool IsKeptAfterPlay(int order, const char* component) const;
-    void ToggleKeepAfterPlay(int order, const char* component);
-    bool m_CurSectionAlpha = false;    // a dim alpha was pushed for the body (Enabled off)
 
     // Single-slot component clipboard (#236): "Copy Component" on a header header snapshots the
     // component; "Paste Component Values" on a matching header (or the same kind on another
@@ -2257,27 +1650,12 @@ private:
             w.Registry.emplace_or_replace<T>(e, snapshot);
         };
     }
-    void PasteComponentFromClip(World& world, entt::entity entity); // EditorLayer_Inspector.cpp
-    // True while BeginComponentSection opened a bordered card (Bento layout) rather than a plain
-    // indent — so EndComponentSection closes the matching child/style stack.
-    bool m_ComponentSectionIsCard = false;
 
     ShadingMode m_ShadingMode = ShadingMode::Shaded;
     // Unity's Pivot/Center toggle: false = gizmo sits on the object's own origin, true = on the
     // center of its bounding box (or of the whole group, for a multi-selection).
     bool m_GizmoPivotCenter = false;
-
-    // PBR + texture-map editing for one or more selected entities, with a mixed-value dash for
-    // fields the selected materials disagree on (single selection never shows one — `sel` of
-    // size 1 can't disagree with itself). Only meaningful when every entity in `sel` has a mesh;
-    // the caller checks that (single-select callers pass a one-element `sel`).
-    void DrawMaterialEditor(World& world, AssetLibrary& assets,
-                            const std::vector<entt::entity>& sel);
     void DrawGizmo(World& world, Camera& editorCamera);
-    // #185 — while playing, mirror a transform-gizmo edit into the live PhysX actor so the drag
-    // sticks instead of being overwritten by the next simulation step. `worldMatrix` is the
-    // entity's final world transform this frame. No-op outside Play / for a non-physics entity.
-    void PushGizmoEditToPhysics(entt::entity e, const glm::mat4& worldMatrix);
     // Small screen-space markers for entities with no mesh (lights, empties) — without these
     // they'd be invisible and unclickable in the viewport, since there's nothing to rasterize.
     void DrawEntityIcons(World& world, Camera& editorCamera);
@@ -2287,68 +1665,27 @@ private:
     void DrawLightGizmos(World& world, Camera& editorCamera);
     // PR14: wireframe box overlay for placed ReflectionProbeComponents.
     void DrawReflectionProbeGizmos(World& world, Camera& editorCamera);
-
-    // Unity-style grab dots on the selected light's gizmo: drag to scale Range, open/close the
-    // spot cone, or re-aim a spot/directional light — no trip to the Inspector. Draws the dots
-    // and runs their hover/drag; called from Draw() just before HandleViewportPicking so a
-    // handle grab suppresses the box-select/deselect click.
-    enum class LightHandle { None, Range, SpotAngle, Aim };
+private:
     void UpdateLightHandles(World& world, Camera& editorCamera);
     // The grab dots only appear once you've clicked the light in the VIEWPORT (its icon) — not
     // when it's selected from the Hierarchy / Lights panel / a box-select. Holds that light;
     // cleared by any other selection change. (#140 follow-up.)
     entt::entity m_LightHandleArmedFor = entt::null;
-    LightHandle m_HotLightHandle = LightHandle::None; // hovered, or (while dragging) the grabbed one
-    int   m_HotLightHandleIndex  = -1;   // which dot of that kind, for the hover highlight
-    bool  m_LightHandleDragging  = false;
-    bool  m_LightHandleEngaged   = false; // this frame a handle owns the cursor -> no viewport pick
-    glm::vec3 m_LightHandleGrabAxis{0.0f}; // world direction the grabbed dot slides along
-    float m_LightHandleGrabParam = 0.0f;  // aim-handle distance captured at grab time
     void HandleViewportPicking(World& world, Camera& editorCamera);
     void HandleHandToolPan(Camera& editorCamera);              // #236 E — Hand tool (Q)
     void UpdateLockViewToSelection(World& world, Camera& editorCamera); // #236 E — Lock View (Shift+F)
-    void DrawGizmoDragReadout(const glm::vec3& pos, const glm::vec3& rot, const glm::vec3& scale); // #236 E
-    // #236 E — during a translate drag with surface-snap on: move `sel` to where the cursor ray
-    // hits another entity's surface (optionally aligning its local +Y to that normal).
-    void ApplySurfaceSnap(World& world, Camera& editorCamera, entt::entity sel, const glm::mat4& parentWorld);
     // Blender/Godot-style navigation gizmo (ImViewGuizmo) pinned to the viewport's top-right
     // corner: a rotate ring plus small dolly/pan buttons underneath. Camera is yaw/pitch, not
     // quaternion, so this converts to/from a quaternion around the call into the library.
     void DrawViewGizmo(World& world, Camera& editorCamera);
 
-    // The Scene panel's header strip (EditorLayer_ToolPalette.cpp): the transform tools, space,
-    // snap and the Tools dropdown on the left, draw mode / projection / gizmos / grid / camera
-    // speed on the right. Drawn at the top of Scene's content, above the image, so nothing
-    // floats over the scene; the image fills what's left (and the scene render is sized to it).
-    void DrawViewportHeader(World& world, Camera& editorCamera);
-    float ViewportHeaderHeight() const;
-
-    bool   m_TransportPlaying = false;         // last DrawViewportActionBar's play state (starts the play clock)
-    double m_PlayStartedAt = -1.0;             // ImGui time Play began (the title bar's play clock)
-    float  m_TitleTransportW = 0.0f;           // last frame's transport width, to centre it
-    // True for the frame(s) the mouse is hovering or dragging the nav gizmo above — set inside
-    // DrawViewGizmo() (called before HandleViewportPicking() in Draw()) so picking can skip
-    // starting a box-select/pick from a click that's actually meant for the nav gizmo. The nav
-    // gizmo's own overlay window is NoInputs (so it doesn't steal WantCaptureMouse from the
-    // rest of the viewport), so without this its clicks fell straight through to picking.
-    bool m_ViewGizmoBlocking = false;
-
     // Lets a Model entry from the Asset Browser be dropped into the 3D view to place a new
     // instance, active only while a drag from the Asset Browser is in progress so it never
     // otherwise sits on top of the viewport intercepting camera input.
     void DrawViewportDropTarget(World& world, AssetLibrary& assets, Camera& editorCamera);
-    // The object (and its material slot) under the mouse in the viewport; null if none.
-    entt::entity ObjectUnderMouse(World& world, Camera& editorCamera, int& outSlot) const;
-
-    // Dropping an Asset Browser item onto an object (EditorLayer_AssetDrop.cpp): a material onto
-    // the slot under the cursor, a texture as its albedo, a sound as its Audio Source (or a new
-    // one at `dropPosition` when `target` is null), a
-    // script onto its component, an .hdr as the sky. `payloadType` is the ImGui drag type.
-    // AssetDropHint is what it would do (""= nothing), for the hover text.
-    std::string AssetDropHint(World& world, entt::entity target, const std::string& payloadType,
-                              const std::string& path, int slot) const;
     bool ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entity target, const std::string& payloadType,
                         const std::string& path, int slot, const glm::vec3& dropPosition);
+public:
     // Live preview while a material is dragged over an object: the hovered slot shows it until the
     // cursor moves off (Restore puts the original back; it runs before the real, undoable apply).
     struct MaterialDropPreview {
@@ -2359,48 +1696,10 @@ private:
         std::string Path;
         bool Active = false;
     } m_MaterialDropPreview;
-    void RestoreMaterialDropPreview(World& world);
-
-    // Raycasts from the mouse through the viewport (existing box colliders first, then the
-    // Y=0 ground plane, then a fixed fallback distance if neither hits) and applies grid
-    // snapping (XZ only — Y comes from the hit itself) — the "where does the cursor point"
-    // half of a viewport drop, shared by the model and prefab placement paths below.
-    glm::vec3 ComputeDropRayPosition(World& world, Camera& editorCamera, glm::vec3* outNormal = nullptr) const;
-    // The pose a dragged model/prefab would land in right now: rests the lowest point of
-    // `parts` on the surface under the cursor and, with m_SurfaceSnapAlign, turns local +Y to
-    // that surface's normal. Shared by the ghost and the on-release commit.
-    // A kit piece (`path` in an asset_library.json kit) also gets ModularSnap against the scene.
-    struct DropPose {
-        glm::vec3 Position{0.0f};
-        glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-        bool Snapped = false;
-        AABB Face{glm::vec3(0.0f), glm::vec3(0.0f)};
-    };
-    DropPose ComputeDropPose(World& world, Camera& editorCamera, const std::vector<DragPreview::Part>& parts,
-                             const std::string& path) const;
-    // Modular snap for the Move gizmo: nudges `sel` by ModularSnap::Solve against nearby pieces.
-    void ApplyModularSnap(World& world, entt::entity sel, const glm::mat4& parentWorld);
-    // The kit module (metres) of an entity's prefab/model, 0 when it isn't a kit piece.
+private:    // The kit module (metres) of an entity's prefab/model, 0 when it isn't a kit piece.
     float KitModuleOf(World& world, entt::entity e) const;
-    // World boxes of every renderable within `reach` of `box`, skipping `skip`'s own subtree.
-    std::vector<AABB> NearbyBoxes(World& world, const AABB& box, float reach, entt::entity skip) const;
-    // NearbyBoxes' kit-piece world boxes, gathered once per drag (see NearbyBoxes).
-    struct KitBoxCache {
-        const World* Owner = nullptr;
-        entt::entity Skip = entt::null;
-        int Frame = -2;
-        size_t Renderables = 0;
-        std::vector<AABB> Boxes;
-    };
-    mutable KitBoxCache m_KitBoxCache;
-    // Thin white outline of m_ModularSnapFace on the Scene view (drawn and cleared once a frame).
-    void DrawModularSnapFace(Camera& editorCamera);
-    // A prefab's renderables, stamped once into a scratch World per dragged path (so the ghost
-    // never touches the scene, its undo or its serializer).
-    const std::vector<DragPreview::Part>& PrefabGhostParts(AssetLibrary& assets, const std::string& path);
-    std::string m_PrefabGhostPath;
-    std::vector<DragPreview::Part> m_PrefabGhostParts;
-    DragPreview m_DragPreview;
+private:    DragPreview m_DragPreview;
+public:
 
     // Axis-aligned/isometric view presets (Front/Back/Left/Right/Top/Bottom/Iso) and the
     // orthographic projection they use — the "look at things in iso mode" feature. Numpad
@@ -2413,20 +1712,21 @@ private:
         float FromOrthoHalfHeight = 0.0f, ToOrthoHalfHeight = 0.0f;
         float FromFov = 60.0f, ToFov = 60.0f; // eased too, for "look through light" (#140 phase 4)
     };
+private:
     ViewTransition m_ViewTransition;
-    void BeginViewTransition(const Camera& cam); // from the camera's pose; callers set the To fields they change
 
     // Look through a light (#140 phase 4): move the editor camera to the light's POV — spot uses
     // 2x its cone angle for FOV, point ~90, directional goes orthographic. Esc restores the
     // camera that was stashed on entry. State is transient, never serialized.
     bool m_LookThroughActive = false;
     entt::entity m_LookThroughLight = entt::null;
+public:
     struct CameraPose {
         glm::vec3 Pos{0.0f};
         float Yaw = 0.0f, Pitch = 0.0f, Fov = 60.0f, OrthoHalfHeight = 0.0f;
         bool Ortho = false;
     };
-    CameraPose m_LookThroughRestore;
+private:
     // While looking through a light, flying the editor camera drives the light with it (fly it
     // into place / re-aim it from its own POV). One undo point is captured the first frame it
     // actually moves.
@@ -2435,21 +1735,11 @@ private:
     // here; Draw() acts on it once, with editorCamera available.
     entt::entity m_PendingLookThrough = entt::null;
     void LookThroughLight(World& world, Camera& editorCamera, entt::entity light);
-    void ExitLookThrough(Camera& editorCamera);
     // Per-frame: consume Esc, drop out if the light is gone, draw the "Looking through…" banner.
     void UpdateLookThrough(World& world, Camera& editorCamera);
     // Drop `light` straight down onto the nearest mesh AABB below it (+ a small lift). Returns
     // false (and does nothing) if there's no geometry under it. One PushUndo.
     bool DropLightToSurface(World& world, entt::entity light);
-
-    // What to orbit/frame around for a view snap: the current selection's bounds center if
-    // there is one, else whatever the camera is currently looking straight at (a raycast into
-    // the world), else the whole scene's bounds centre, else a fixed distance in front of the
-    // camera. `outFrameRadius` is >0 only for the whole-scene fallback — SnapToView uses it to
-    // pull the camera to a distance that actually fits the scene in view (rather than keeping
-    // whatever distance it had, which is how a preset used to leave you staring at black).
-    void ComputeViewPivot(World& world, Camera& editorCamera, glm::vec3& outPivot,
-                          float& outFrameRadius) const;
     // Smoothly (see UpdateViewTransition) reorients the camera to `yaw`/`pitch`, switches
     // projection mode, and repositions it to keep the same pivot centered and the same apparent
     // scale (the ortho<->perspective size conversion uses Fov, so switching mid-view doesn't jump).
@@ -2461,4 +1751,25 @@ private:
     // of fighting it to completion — the same feel as interrupting the nav gizmo's axis-snap
     // animation by moving the mouse.
     void UpdateViewTransition(Camera& editorCamera, float dt);
+
+private:
+    std::unique_ptr<InspectorPanel> m_Inspector; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<HierarchyPanel> m_Hierarchy; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<AssetBrowserPanel> m_AssetBrowser; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<SettingsPanel> m_Settings; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<PhysicsDebugPanel> m_PhysicsDebug; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<ToolbarPanel> m_Toolbar; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<ViewportPanel> m_Viewport; // a panel: owns its state and draws itself
 };

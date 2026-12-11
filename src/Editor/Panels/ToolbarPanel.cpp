@@ -3,6 +3,7 @@
 // History panels. Split out of EditorLayer.cpp for build time (#179).
 
 #include "EditorLayer.h"
+#include "Panels/ToolbarPanel.h"
 #include "Shortcuts.h"
 #include "EditorModuleBuild.h"
 #include "EditorPanels.h"
@@ -78,7 +79,7 @@ std::string KeyHint(const char* id) {
 
 // Called from DrawViewportActionBar, which pushes a fixed light ImGuiCol_Text for its dark HUD
 // plate before calling this — so this deliberately doesn't touch ImGuiCol_Text itself.
-void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool paused) {
+void ToolbarPanel::DrawPlayTransportButtons(bool playing, bool maximized, bool paused) {
     // Flat "vector" buttons: no body at rest, just the glyph + label; a faint wash of the ambient
     // foreground on hover/press so they still read as pressable without fighting whatever plate
     // (or lack of one) the caller drew behind them.
@@ -101,7 +102,7 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
         ImGui::PushStyleColor(ImGuiCol_Text, col);
         // One ###transport ID for Play and Stop (tooltips, tests and screen readers find it either way).
         if (ImGui::Button(playing ? ICON_FA_STOP "  Stop###transport" : ICON_FA_PLAY "  Play###transport"))
-            m_PlayStopRequested = true;
+            m_Ed.m_PlayStopRequested = true;
         ImGui::PopStyleColor(3);
         if (ImGui::IsItemHovered())
             EditorUI::SetTooltip(playing ? "Stop and revert the scene (F1)" : "Play the scene in the Game panel (F1)");
@@ -115,12 +116,12 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
         { // Pause / Resume / Step sound when the state changes (main.cpp), not as clicks
         if (ActionButton(paused ? ICON_FA_PLAY "  Resume" : ICON_FA_PAUSE "  Pause",
                          paused ? "Resume simulation (F2)" : "Freeze simulation, keep rendering (F2)", paused)) {
-            m_PauseToggleRequested = true;
+            m_Ed.m_PauseToggleRequested = true;
         }
 
         ImGui::SameLine();
         ImGui::BeginDisabled(!paused);
-        if (ActionButton(ICON_FA_FORWARD_STEP "  Step", "Advance exactly one frame (F3)")) m_StepRequested = true;
+        if (ActionButton(ICON_FA_FORWARD_STEP "  Step", "Advance exactly one frame (F3)")) m_Ed.m_StepRequested = true;
         ImGui::EndDisabled();
         }
 
@@ -128,7 +129,7 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
         const char* fsLabel = maximized ? ICON_FA_COMPRESS "  Restore" : ICON_FA_EXPAND "  Fullscreen";
         if (ActionButton(fsLabel, maximized ? "Back to windowed play (editor panels return) (F4)"
                                             : "Maximize the Game view over the editor panels (F4)")) {
-            m_MaximizeToggleRequested = true;
+            m_Ed.m_MaximizeToggleRequested = true;
         }
     }
 
@@ -140,25 +141,25 @@ void EditorLayer::DrawPlayTransportButtons(bool playing, bool maximized, bool pa
 // EditorLayer_ToolPalette.cpp), under the menus: nothing floats over the scene. This draws that
 // row, the prefab-mode bar, and - only while play is maximized and the editor chrome is hidden -
 // a slim transport over the game.
-void EditorLayer::DrawViewportActionBar(World& world, AssetLibrary& assets,
+void ToolbarPanel::DrawViewportActionBar(World& world, AssetLibrary& assets,
                                          bool playing, bool maximized, bool paused) {
     if (playing && !m_TransportPlaying) m_PlayStartedAt = ImGui::GetTime();
     m_TransportPlaying = playing;
-    const bool prefab = InPrefabMode() || !m_InspectorRequestedPrefab.empty();
+    const bool prefab = m_Ed.InPrefabMode() || !m_Ed.m_InspectorRequestedPrefab.empty();
     if (!maximized) DrawMainToolbar(world, assets, playing, paused, /*transport=*/!prefab);
     if (prefab) {
-        DrawPrefabModeBar(world, assets);
+        m_Ed.DrawPrefabModeBar(world, assets);
         return; // also on the frame Back to Scene is clicked
     }
     if (!maximized) return;
 
     int ww = 0, wh = 0;
-    glfwGetWindowSize(m_Window, &ww, &wh);
+    glfwGetWindowSize(m_Ed.m_Window, &ww, &wh);
     // NoDocking: a dockable floating window can drop out of the window list on a dock rebuild.
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
         ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize;
-    ImGui::SetNextWindowPos(ImVec2((float)ww * 0.5f, 8.0f * m_UIScale), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowPos(ImVec2((float)ww * 0.5f, 8.0f * m_Ed.m_UIScale), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, EditorUIPrimitives::kHudPlateColor);
     ImGui::PushStyleColor(ImGuiCol_Text,     EditorUIPrimitives::kHudTextColor);
     ImGui::Begin("##ViewportActionBar", nullptr, flags);
@@ -179,20 +180,20 @@ void EditorLayer::DrawViewportActionBar(World& world, AssetLibrary& assets,
 // scene, the frame readout and the build config. Each segment that does something is clickable.
 // Used to be a strip over the bottom of the Scene viewport, which vanished whenever the Game tab
 // was up and covered the bottom of the 3D view.
-void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
+void ToolbarPanel::DrawStatusBar(World& world, Camera& editorCamera) {
     int ww = 0, wh = 0;
-    glfwGetWindowSize(m_Window, &ww, &wh);
+    glfwGetWindowSize(m_Ed.m_Window, &ww, &wh);
     const float barH = StatusBarHeightPx();
     if (ww <= 0 || wh <= 0) return;
 
     const char* toolName =
-        m_HandTool                       ? "Hand"      :
-        m_GizmoOp == GizmoOp::Translate  ? "Move"      :
-        m_GizmoOp == GizmoOp::Rotate     ? "Rotate"    :
-        m_GizmoOp == GizmoOp::Scale      ? "Scale"     :
-        m_GizmoOp == GizmoOp::Universal  ? "Transform" : "Rect";
-    const int selCount = (int)GetSelectedItems().size();
-    const float fps = m_SmoothedFrameMs > 0.0001f ? 1000.0f / m_SmoothedFrameMs : 0.0f;
+        m_Ed.m_HandTool                       ? "Hand"      :
+        m_Ed.m_GizmoOp == GizmoOp::Translate  ? "Move"      :
+        m_Ed.m_GizmoOp == GizmoOp::Rotate     ? "Rotate"    :
+        m_Ed.m_GizmoOp == GizmoOp::Scale      ? "Scale"     :
+        m_Ed.m_GizmoOp == GizmoOp::Universal  ? "Transform" : "Rect";
+    const int selCount = (int)m_Ed.GetSelectedItems().size();
+    const float fps = m_Ed.m_SmoothedFrameMs > 0.0001f ? 1000.0f / m_Ed.m_SmoothedFrameMs : 0.0f;
     auto compact = [](int n) -> std::string {
         char b[32];
         if (n >= 1000000) { snprintf(b, sizeof(b), "%.1fM", n / 1e6); return b; }
@@ -257,38 +258,38 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
 #endif
     {
         char b[96];
-        snprintf(b, sizeof(b), "%s draws  %s tris", compact(m_RenderStats.DrawCalls).c_str(),
-                 compact(m_RenderStats.Triangles).c_str());
+        snprintf(b, sizeof(b), "%s draws  %s tris", compact(m_Ed.m_RenderStats.DrawCalls).c_str(),
+                 compact(m_Ed.m_RenderStats.Triangles).c_str());
         segs.push_back({b, EditorTheme::Dim, "Open the Statistics panel", 1});
         float worst = 0.0f;
-        for (int i = 0; i < m_FrameTimeHistoryFilled; ++i) worst = std::max(worst, m_FrameTimeHistory[i]);
-        snprintf(b, sizeof(b), "%.0f fps  %.1f ms", fps, m_SmoothedFrameMs);
+        for (int i = 0; i < m_Ed.m_FrameTimeHistoryFilled; ++i) worst = std::max(worst, m_Ed.m_FrameTimeHistory[i]);
+        snprintf(b, sizeof(b), "%.0f fps  %.1f ms", fps, m_Ed.m_SmoothedFrameMs);
         segs.push_back({b, EditorTheme::Secondary, "Open the Statistics panel", 1});
         // Launching and opening a scene compile shaders and stream assets: those first seconds
         // always hitch, so the warning waits until the scene has settled.
-        static std::string s_HitchScene = m_CurrentScenePath;
+        static std::string s_HitchScene = m_Ed.m_CurrentScenePath;
         static double s_SettledAt = 5.0;
-        if (s_HitchScene != m_CurrentScenePath) { s_HitchScene = m_CurrentScenePath; s_SettledAt = ImGui::GetTime() + 5.0; }
+        if (s_HitchScene != m_Ed.m_CurrentScenePath) { s_HitchScene = m_Ed.m_CurrentScenePath; s_SettledAt = ImGui::GetTime() + 5.0; }
         if (worst > 33.0f && ImGui::GetTime() >= s_SettledAt) {
             // A hitch (one frame over 33 ms) stays visible while it's in the recent history; the
             // smoothed figure hides it.
             snprintf(b, sizeof(b), "hitch %.0f ms", worst);
             static std::string s_HitchTip;
             s_HitchTip = "The slowest recent frame";
-            s_HitchTip += m_HitchBreakdown.empty() ? "." : ", its slowest parts:" + m_HitchBreakdown;
+            s_HitchTip += m_Ed.m_HitchBreakdown.empty() ? "." : ", its slowest parts:" + m_Ed.m_HitchBreakdown;
             s_HitchTip += "\n\nClick to open the Statistics panel.";
             segs.push_back({b, EditorTheme::Warning, s_HitchTip.c_str(), 1});
         }
     }
     {
-        std::string sceneName = std::filesystem::path(m_CurrentScenePath).filename().string();
+        std::string sceneName = std::filesystem::path(m_Ed.m_CurrentScenePath).filename().string();
         if (sceneName.empty()) sceneName = "Untitled";
-        if (m_Dirty) sceneName += " \xe2\x80\xa2"; // a dot: unsaved changes
-        segs.push_back({sceneName, m_Dirty ? EditorTheme::Accent : EditorTheme::Secondary,
-                        m_CurrentScenePath.empty() ? "Untitled scene: save it to give it a file"
+        if (m_Ed.m_Dirty) sceneName += " \xe2\x80\xa2"; // a dot: unsaved changes
+        segs.push_back({sceneName, m_Ed.m_Dirty ? EditorTheme::Accent : EditorTheme::Secondary,
+                        m_Ed.m_CurrentScenePath.empty() ? "Untitled scene: save it to give it a file"
                                                    : "Show the scene file in its folder", 2});
     }
-    if (m_LockViewToSelection) segs.push_back({ICON_FA_LOCK " following", EditorTheme::Accent, "Stop following the selection (Shift+F)", 3});
+    if (m_Ed.m_LockViewToSelection) segs.push_back({ICON_FA_LOCK " following", EditorTheme::Accent, "Stop following the selection (Shift+F)", 3});
     {
         char b[48];
         if (selCount == 0) snprintf(b, sizeof(b), "nothing selected");
@@ -297,9 +298,9 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
     }
     {
         char b[48];
-        snprintf(b, sizeof(b), "%s %s", m_HandTool ? ICON_FA_HAND : ICON_FA_UP_DOWN_LEFT_RIGHT, toolName);
+        snprintf(b, sizeof(b), "%s %s", m_Ed.m_HandTool ? ICON_FA_HAND : ICON_FA_UP_DOWN_LEFT_RIGHT, toolName);
         segs.push_back({b, EditorTheme::Secondary,
-                        m_HandTool ? "Back to the last transform tool (Q)" : "Hand tool: drag to pan the view (Q)", 5});
+                        m_Ed.m_HandTool ? "Back to the last transform tool (Q)" : "Hand tool: drag to pan the view (Q)", 5});
     }
 
     float x = (float)ww - padX;
@@ -311,10 +312,10 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
         if (segment(x, segs[i].Text.c_str(), segs[i].Color, segs[i].Tip, id)) {
             switch (segs[i].Action) {
                 case 1: EditorSettings::Get().SceneShowStats = true; EditorSettings::Save(); break;
-                case 2: if (!m_CurrentScenePath.empty()) OsShell::ShowInFolder(m_CurrentScenePath); break;
-                case 3: SetLockViewToSelection(false); break;
-                case 4: FocusOnSelection(world, editorCamera); break;
-                case 5: SetHandToolActive(!m_HandTool); break;
+                case 2: if (!m_Ed.m_CurrentScenePath.empty()) OsShell::ShowInFolder(m_Ed.m_CurrentScenePath); break;
+                case 3: m_Ed.SetLockViewToSelection(false); break;
+                case 4: m_Ed.FocusOnSelection(world, editorCamera); break;
+                case 5: m_Ed.SetHandToolActive(!m_Ed.m_HandTool); break;
                 default: break;
             }
         }
@@ -333,9 +334,9 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
     // just left of the right cluster; hidden when idle. A module rebuild wins over an import; an
     // indeterminate bar runs a segment across the track.
     const bool rebuilding = EditorModuleBuild::Running();
-    if (rebuilding || m_ImportQueue.IsActive()) {
-        int total = m_ImportQueue.BatchTotal();
-        int done = std::max(0, total - m_ImportQueue.PendingCount());
+    if (rebuilding || m_Ed.m_ImportQueue.IsActive()) {
+        int total = m_Ed.m_ImportQueue.BatchTotal();
+        int done = std::max(0, total - m_Ed.m_ImportQueue.PendingCount());
         char label[64];
         if (rebuilding) { snprintf(label, sizeof(label), "Rebuilding modules..."); total = 0; }
         else if (total > 0) snprintf(label, sizeof(label), "Importing %d/%d", std::min(done + 1, total), total);
@@ -434,23 +435,23 @@ void EditorLayer::DrawStatusBar(World& world, Camera& editorCamera) {
 
 // The click-to-jump rows, drawn host-side into the module's window between its heading Separator
 // and its End. The undo/redo stacks, World& and AssetLibrary& never cross the DLL boundary.
-void EditorLayer::DrawHistoryListBody(World& world, AssetLibrary& assets) {
-    if (m_UndoStack.empty() && m_RedoStack.empty()) {
+void ToolbarPanel::DrawHistoryListBody(World& world, AssetLibrary& assets) {
+    if (m_Ed.m_UndoStack.empty() && m_Ed.m_RedoStack.empty()) {
         ImGui::TextDisabled("No changes yet.");
         return;
     }
 
-    for (size_t k = 0; k < m_UndoStack.size(); ++k) {
+    for (size_t k = 0; k < m_Ed.m_UndoStack.size(); ++k) {
         ImGui::PushID((int)k);
         // Q6/Phase 6 item 6 — a selection-change row reads as secondary (dimmed, cursor glyph)
         // next to a real edit, without hiding it: the panel must list every step, selection
         // included, so Ctrl+Z's press count always matches what's shown here.
-        const bool selOnly = m_UndoStack[k].SelectionOnly;
+        const bool selOnly = m_Ed.m_UndoStack[k].SelectionOnly;
         if (selOnly) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        const std::string label = (selOnly ? std::string(ICON_FA_ARROW_POINTER "  ") : std::string()) + m_UndoStack[k].Label;
+        const std::string label = (selOnly ? std::string(ICON_FA_ARROW_POINTER "  ") : std::string()) + m_Ed.m_UndoStack[k].Label;
         bool clicked = ImGui::Selectable(label.c_str());
         if (selOnly) ImGui::PopStyleColor();
-        if (clicked) JumpToUndoEntry(world, assets, k);
+        if (clicked) m_Ed.JumpToUndoEntry(world, assets, k);
         ImGui::PopID();
     }
 
@@ -461,19 +462,19 @@ void EditorLayer::DrawHistoryListBody(World& world, AssetLibrary& assets) {
 
     // Newest-future-first won't read naturally, so this walks the redo stack back-to-front
     // (Redo() always consumes from .back()) to show it oldest-to-newest like everything above.
-    for (size_t idx = m_RedoStack.size(); idx-- > 0;) {
+    for (size_t idx = m_Ed.m_RedoStack.size(); idx-- > 0;) {
         ImGui::PushID((int)(100000 + idx)); // distinct ID range from the undo rows above
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        bool clicked = ImGui::Selectable(m_RedoStack[idx].Label.c_str());
+        bool clicked = ImGui::Selectable(m_Ed.m_RedoStack[idx].Label.c_str());
         ImGui::PopStyleColor();
-        if (clicked) JumpToRedoEntry(world, assets, idx);
+        if (clicked) m_Ed.JumpToRedoEntry(world, assets, idx);
         ImGui::PopID();
     }
 }
 
-float EditorLayer::ToolbarHeightPx() const { return kToolbarHeight * m_UIScale; }
-float EditorLayer::MainToolbarHeightPx() const { return std::floor(kMainToolbarHeight * m_UIScale); }
-float EditorLayer::StatusBarHeightPx() const { return kStatusBarHeight * m_UIScale; }
+float ToolbarPanel::ToolbarHeightPx() const { return kToolbarHeight * m_Ed.m_UIScale; }
+float ToolbarPanel::MainToolbarHeightPx() const { return std::floor(kMainToolbarHeight * m_Ed.m_UIScale); }
+float ToolbarPanel::StatusBarHeightPx() const { return kStatusBarHeight * m_Ed.m_UIScale; }
 
 // The toolbar strip + its menu bar + the window min/max/close controls moved into
 // TartarusEditor.dll (EditorModuleToolbar.cpp, issue #229). What stays here is the deep host
@@ -484,30 +485,30 @@ float EditorLayer::StatusBarHeightPx() const { return kStatusBarHeight * m_UISca
 // History HUD further down this file are still host-drawn (a later #229 pass).
 
 // The Edit menu: the commands every editor puts there, each one already a shortcut elsewhere.
-void EditorLayer::DrawEditMenuBody(World& world, AssetLibrary& assets) {
-    const bool sel = HasAnySelection();
-    if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo", KEY_HINT("editor.undo"), false, !m_UndoStack.empty())) Undo(world, assets);
-    if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo", KEY_HINT("editor.redo"), false, !m_RedoStack.empty())) Redo(world, assets);
+void ToolbarPanel::DrawEditMenuBody(World& world, AssetLibrary& assets) {
+    const bool sel = m_Ed.HasAnySelection();
+    if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo", KEY_HINT("editor.undo"), false, !m_Ed.m_UndoStack.empty())) m_Ed.Undo(world, assets);
+    if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo", KEY_HINT("editor.redo"), false, !m_Ed.m_RedoStack.empty())) m_Ed.Redo(world, assets);
     ImGui::Separator();
-    if (ImGui::MenuItem(ICON_FA_COPY "  Copy", KEY_HINT("edit.copy"), false, sel)) CopySelection(world);
-    if (ImGui::MenuItem(ICON_FA_PASTE "  Paste", KEY_HINT("edit.paste"))) PasteClipboard(world, assets);
-    if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate", KEY_HINT("edit.duplicate"), false, sel)) DuplicateSelection(world, assets);
-    if (ImGui::MenuItem(ICON_FA_TRASH "  Delete", KEY_HINT("edit.delete"), false, sel)) DeleteSelection(world);
+    if (ImGui::MenuItem(ICON_FA_COPY "  Copy", KEY_HINT("edit.copy"), false, sel)) m_Ed.CopySelection(world);
+    if (ImGui::MenuItem(ICON_FA_PASTE "  Paste", KEY_HINT("edit.paste"))) m_Ed.PasteClipboard(world, assets);
+    if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate", KEY_HINT("edit.duplicate"), false, sel)) m_Ed.DuplicateSelection(world, assets);
+    if (ImGui::MenuItem(ICON_FA_TRASH "  Delete", KEY_HINT("edit.delete"), false, sel)) m_Ed.DeleteSelection(world);
     ImGui::Separator();
-    if (ImGui::MenuItem(ICON_FA_OBJECT_GROUP "  Select All", KEY_HINT("edit.selectAll"))) SelectAllEntities(world);
+    if (ImGui::MenuItem(ICON_FA_OBJECT_GROUP "  Select All", KEY_HINT("edit.selectAll"))) m_Ed.SelectAllEntities(world);
     ImGui::Separator();
-    if (ImGui::MenuItem(ICON_FA_SLIDERS "  Preferences...", KEY_HINT("editor.preferences"))) OpenPreferences();
-    if (ImGui::MenuItem(ICON_FA_GEAR "  Project Settings...", KEY_HINT("project.settings"))) OpenProjectSettings();
+    if (ImGui::MenuItem(ICON_FA_SLIDERS "  Preferences...", KEY_HINT("editor.preferences"))) m_Ed.OpenPreferences();
+    if (ImGui::MenuItem(ICON_FA_GEAR "  Project Settings...", KEY_HINT("project.settings"))) m_Ed.OpenProjectSettings();
 }
 
-void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
+void ToolbarPanel::DrawFileMenuBody(World& world, AssetLibrary& assets) {
             if (ImGui::MenuItem(ICON_FA_FILE "  New Scene", KEY_HINT("editor.newScene"))) {
-                RequestNewScene(world, assets);
+                m_Ed.RequestNewScene(world, assets);
             }
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open...", KEY_HINT("editor.openScene"))) {
-                RequestOpenScene(world, assets, FileDialog::OpenFile(
-                    "Scene Files\0*.json\0All Files\0*.*\0", m_Window));
+                m_Ed.RequestOpenScene(world, assets, FileDialog::OpenFile(
+                    "Scene Files\0*.json\0All Files\0*.*\0", m_Ed.m_Window));
             }
             {
                 // Scenes that no longer exist are hidden rather than offered and then refused. Worked out when
@@ -518,20 +519,20 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
                 static std::vector<std::string> s_RecentFrom;
                 static std::string s_RecentCurrent;
                 const std::vector<std::string>& recentSrc = EditorSettings::Get().RecentScenes;
-                if (ImGui::IsWindowAppearing() || recentSrc != s_RecentFrom || m_CurrentScenePath != s_RecentCurrent) {
+                if (ImGui::IsWindowAppearing() || recentSrc != s_RecentFrom || m_Ed.m_CurrentScenePath != s_RecentCurrent) {
                     s_RecentFrom = recentSrc;
-                    s_RecentCurrent = m_CurrentScenePath;
+                    s_RecentCurrent = m_Ed.m_CurrentScenePath;
                     s_Recent.clear();
                     std::error_code ec;
                     for (const std::string& p : recentSrc) {
                         if (!std::filesystem::exists(p, ec)) continue;
                         s_Recent.push_back({p, std::filesystem::path(p).filename().string(),
-                                            std::filesystem::equivalent(p, m_CurrentScenePath, ec)});
+                                            std::filesystem::equivalent(p, m_Ed.m_CurrentScenePath, ec)});
                     }
                 }
                 // The click is acted on after the loop: opening a scene changes RecentScenes (and so s_Recent).
                 std::string toOpen;
-                if (ImGui::BeginMenu(ICON_FA_CLOCK_ROTATE_LEFT "  Open Recent", !s_Recent.empty() && !m_InPlayMode)) {
+                if (ImGui::BeginMenu(ICON_FA_CLOCK_ROTATE_LEFT "  Open Recent", !s_Recent.empty() && !m_Ed.m_InPlayMode)) {
                     for (size_t i = 0; i < s_Recent.size(); ++i) {
                         const RecentRow& row = s_Recent[i];
                         ImGui::PushID((int)i);
@@ -541,8 +542,8 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
                     }
                     ImGui::EndMenu();
                 }
-                if (!toOpen.empty()) RequestOpenScene(world, assets, toOpen);
-                if (m_InPlayMode && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                if (!toOpen.empty()) m_Ed.RequestOpenScene(world, assets, toOpen);
+                if (m_Ed.m_InPlayMode && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                     EditorUI::SetTooltip("Stop Play mode to open another scene.");
             }
             // Q12 (Phase 4 / #6) — disabled while Playing rather than left live: a Play-mode edit
@@ -551,27 +552,27 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
             // meant to keep. Editing itself stays fully live — this only gates the two ways to
             // write it to disk. AllowWhenDisabled so the "why" tooltip still shows on the greyed
             // item, not just when it's enabled.
-            if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save", KEY_HINT("editor.save"), false, !m_InPlayMode)) {
-                DoSave(world, assets);
+            if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save", KEY_HINT("editor.save"), false, !m_Ed.m_InPlayMode)) {
+                m_Ed.DoSave(world, assets);
             }
-            if (m_InPlayMode && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            if (m_Ed.m_InPlayMode && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 EditorUI::SetTooltip("Disabled while Playing \xE2\x80\x94 changes here revert on Stop anyway.");
-            if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save As...", KEY_HINT("editor.saveAs"), false, !m_InPlayMode)) {
-                DoSaveAs(world, assets);
+            if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK "  Save As...", KEY_HINT("editor.saveAs"), false, !m_Ed.m_InPlayMode)) {
+                m_Ed.DoSaveAs(world, assets);
             }
-            if (m_InPlayMode && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            if (m_Ed.m_InPlayMode && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 EditorUI::SetTooltip("Disabled while Playing \xE2\x80\x94 changes here revert on Stop anyway.");
             if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Revert Scene", nullptr, false,
-                                !m_CurrentScenePath.empty())) {
-                RequestRevertScene(world, assets); // #236 R2 — reload from disk, discard edits
+                                !m_Ed.m_CurrentScenePath.empty())) {
+                m_Ed.RequestRevertScene(world, assets); // #236 R2 — reload from disk, discard edits
             }
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Reload the scene file from disk, discarding unsaved (and in-play) changes.");
             {
-                const std::string restartBlocked = RestartBlockedReason();
+                const std::string restartBlocked = m_Ed.RestartBlockedReason();
                 if (ImGui::MenuItem(ICON_FA_ROTATE "  Rebuild && Restart", KEY_HINT("editor.rebuildRestart"), false,
                                     restartBlocked.empty()))
-                    RequestRebuildRestart();
+                    m_Ed.RequestRebuildRestart();
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                     EditorUI::SetTooltip("%s", restartBlocked.empty()
                         ? "Build the engine, game and editor, then restart on this scene: unsaved edits, selection and Play come back."
@@ -579,37 +580,37 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
             }
             ImGui::Separator();
             {
-                std::string cur = std::filesystem::path(m_CurrentScenePath).filename().string();
+                std::string cur = std::filesystem::path(m_Ed.m_CurrentScenePath).filename().string();
                 if (cur.empty()) cur = "Untitled";
-                ImGui::TextDisabled("Current: %s%s", cur.c_str(), m_Dirty ? " (unsaved)" : "");
+                ImGui::TextDisabled("Current: %s%s", cur.c_str(), m_Ed.m_Dirty ? " (unsaved)" : "");
             }
             if (EditorSettings::Get().AutoSaveEnabled) {
-                float remaining = std::max(0.0f, EditorSettings::Get().AutoSaveIntervalMinutes * 60.0f - m_AutoSaveTimer);
-                ImGui::TextDisabled("Next auto-save in %.0fs%s", remaining, m_Dirty ? "" : " (nothing to save)");
+                float remaining = std::max(0.0f, EditorSettings::Get().AutoSaveIntervalMinutes * 60.0f - m_Ed.m_AutoSaveTimer);
+                ImGui::TextDisabled("Next auto-save in %.0fs%s", remaining, m_Ed.m_Dirty ? "" : " (nothing to save)");
             }
 
             ImGui::Separator();
             if (ImGui::BeginMenu(ICON_FA_FILE_IMPORT "  Import")) {
                 if (ImGui::MenuItem(ICON_FA_CUBE "  Model...")) {
                     const std::vector<std::string> paths = FileDialog::OpenFiles( // #139 multi-select
-                        "3D Models\0*.fbx;*.obj;*.gltf;*.glb\0All Files\0*.*\0", m_Window);
+                        "3D Models\0*.fbx;*.obj;*.gltf;*.glb\0All Files\0*.*\0", m_Ed.m_Window);
                     // Imports into the library only — doesn't place an instance in the scene.
                     // Drag it from the Asset Browser into the Viewport to place one. #125 — same
                     // pipeline as drag-drop: copied into the project (with its companion files)
                     // and filed into the open Asset Browser folder.
-                    EnqueueImports(paths, m_CurrentAssetFolder);
+                    m_Ed.EnqueueImports(paths, m_Ed.m_CurrentAssetFolder);
                 }
                 if (ImGui::IsItemHovered()) EditorUI::SetTooltip("FBX / OBJ / glTF - added to the asset library");
                 if (ImGui::MenuItem(ICON_FA_IMAGE "  Texture...")) {
                     const std::vector<std::string> paths = FileDialog::OpenFiles( // #139 multi-select
-                        "Images\0*.png;*.jpg;*.jpeg;*.tga;*.bmp\0All Files\0*.*\0", m_Window);
-                    EnqueueImports(paths, m_CurrentAssetFolder); // #125
+                        "Images\0*.png;*.jpg;*.jpeg;*.tga;*.bmp\0All Files\0*.*\0", m_Ed.m_Window);
+                    m_Ed.EnqueueImports(paths, m_Ed.m_CurrentAssetFolder); // #125
                 }
                 if (ImGui::IsItemHovered()) EditorUI::SetTooltip("PNG / JPG / TGA / BMP");
                 if (ImGui::MenuItem(ICON_FA_MUSIC "  Sound...")) {
                     const std::vector<std::string> paths = FileDialog::OpenFiles( // #139 multi-select
-                        "Audio\0*.wav;*.mp3;*.ogg;*.flac\0All Files\0*.*\0", m_Window);
-                    EnqueueImports(paths, m_CurrentAssetFolder); // #125
+                        "Audio\0*.wav;*.mp3;*.ogg;*.flac\0All Files\0*.*\0", m_Ed.m_Window);
+                    m_Ed.EnqueueImports(paths, m_Ed.m_CurrentAssetFolder); // #125
                 }
                 if (ImGui::IsItemHovered()) EditorUI::SetTooltip("WAV / MP3 / OGG / FLAC");
                 ImGui::EndMenu();
@@ -619,7 +620,7 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
             // --upgrade-assets). Not while there are unsaved edits or Play is running: the open scene's file may be
             // among the ones rewritten.
             if (ImGui::MenuItem(ICON_FA_FILE_CIRCLE_CHECK "  Upgrade Scenes && Prefabs", nullptr, false,
-                                !m_InPlayMode && !m_Dirty)) {
+                                !m_Ed.m_InPlayMode && !m_Ed.m_Dirty)) {
                 const SceneMigration::UpgradeReport r = SceneMigration::UpgradeProject(ProjectPaths::Root());
                 SceneSerializer::ClearPrefabPristineCache();
                 const std::string summary = std::to_string(r.Upgraded) + " upgraded, " + std::to_string(r.AlreadyCurrent) +
@@ -638,35 +639,35 @@ void EditorLayer::DrawFileMenuBody(World& world, AssetLibrary& assets) {
                     ? "Compiles TartarusEditor; the running editor hot reloads it."
                     : EditorModuleBuild::RebuildUnavailableReason().c_str());
             // Same path as the window's close button, so unsaved changes still prompt first.
-            if (ImGui::MenuItem(ICON_FA_RIGHT_FROM_BRACKET "  Exit", "Alt+F4") && m_Window)
-                glfwSetWindowShouldClose(m_Window, GLFW_TRUE);
+            if (ImGui::MenuItem(ICON_FA_RIGHT_FROM_BRACKET "  Exit", "Alt+F4") && m_Ed.m_Window)
+                glfwSetWindowShouldClose(m_Ed.m_Window, GLFW_TRUE);
 }
 
-void EditorLayer::DrawViewMenuBody(World& world, Camera& editorCamera) {
-            if (ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS_PLUS "  Frame Selected", "F", false, HasAnySelection())) {
-                FocusOnSelection(world, editorCamera);
+void ToolbarPanel::DrawViewMenuBody(World& world, Camera& editorCamera) {
+            if (ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS_PLUS "  Frame Selected", "F", false, m_Ed.HasAnySelection())) {
+                m_Ed.FocusOnSelection(world, editorCamera);
             }
             if (ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Frame All")) {
-                FrameSceneBounds(world, editorCamera);
+                m_Ed.FrameSceneBounds(world, editorCamera);
             }
 
             EditorUIPrimitives::SectionHeader("Selection");
-            if (ImGui::MenuItem(ICON_FA_ARROW_LEFT "  Selection Back", KEY_HINT("select.historyBack"), false, CanSelectionHistoryBack()))
-                SelectionHistoryBack(world);
-            if (ImGui::MenuItem(ICON_FA_ARROW_RIGHT "  Selection Forward", KEY_HINT("select.historyForward"), false, CanSelectionHistoryForward()))
-                SelectionHistoryForward(world);
+            if (ImGui::MenuItem(ICON_FA_ARROW_LEFT "  Selection Back", KEY_HINT("select.historyBack"), false, m_Ed.CanSelectionHistoryBack()))
+                m_Ed.SelectionHistoryBack(world);
+            if (ImGui::MenuItem(ICON_FA_ARROW_RIGHT "  Selection Forward", KEY_HINT("select.historyForward"), false, m_Ed.CanSelectionHistoryForward()))
+                m_Ed.SelectionHistoryForward(world);
 
             // #4 item 7 — Draw mode moved out: it has its own viewport control (the left tool
             // palette's draw-mode icon, DrawToolPalette in EditorLayer_ToolPalette.cpp), so this
             // menu copy was a live duplicate. Grid lives only there too (#148) — the menu keeps
             // just the toggles that have no viewport-control home.
             EditorUIPrimitives::SectionHeader("Options");
-            ImGui::MenuItem(EDITOR_ICON_TOGGLE_GIZMOS "  Transform Gizmo", nullptr, &m_ShowGizmos);
-            ImGui::MenuItem(ICON_FA_CROSSHAIRS "  Frame on Select", nullptr, &m_FrameOnSelect);
+            ImGui::MenuItem(EDITOR_ICON_TOGGLE_GIZMOS "  Transform Gizmo", nullptr, &m_Ed.m_ShowGizmos);
+            ImGui::MenuItem(ICON_FA_CROSSHAIRS "  Frame on Select", nullptr, &m_Ed.m_FrameOnSelect);
             if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Move the camera to frame each object as you select it.");
 
             if (ImGui::MenuItem(EDITOR_ICON_ORTHOGRAPHIC "  Orthographic", "5", editorCamera.Orthographic)) {
-                ToggleOrthographic(world, editorCamera);
+                m_Ed.ToggleOrthographic(world, editorCamera);
             }
 
             // #4 item 7 — Camera sliders (FOV/Fly speed/Near/Far) moved to Preferences > Viewport
@@ -675,17 +676,17 @@ void EditorLayer::DrawViewMenuBody(World& world, Camera& editorCamera) {
 
             EditorUIPrimitives::SectionHeader("Snap to view");
             if (ImGui::MenuItem("  Iso", "0")) {
-                SnapToView(world, editorCamera, -45.0f, -35.264f, true);
+                m_Ed.SnapToView(world, editorCamera, -45.0f, -35.264f, true);
             }
-            if (ImGui::MenuItem("  Front", "1")) SnapToView(world, editorCamera, -90.0f, 0.0f, true);
-            if (ImGui::MenuItem("  Back", "Ctrl+1")) SnapToView(world, editorCamera, 90.0f, 0.0f, true);
-            if (ImGui::MenuItem("  Right", "3")) SnapToView(world, editorCamera, 180.0f, 0.0f, true);
-            if (ImGui::MenuItem("  Left", "Ctrl+3")) SnapToView(world, editorCamera, 0.0f, 0.0f, true);
-            if (ImGui::MenuItem("  Top", "7")) SnapToView(world, editorCamera, -90.0f, -89.9f, true);
-            if (ImGui::MenuItem("  Bottom", "Ctrl+7")) SnapToView(world, editorCamera, -90.0f, 89.9f, true);
+            if (ImGui::MenuItem("  Front", "1")) m_Ed.SnapToView(world, editorCamera, -90.0f, 0.0f, true);
+            if (ImGui::MenuItem("  Back", "Ctrl+1")) m_Ed.SnapToView(world, editorCamera, 90.0f, 0.0f, true);
+            if (ImGui::MenuItem("  Right", "3")) m_Ed.SnapToView(world, editorCamera, 180.0f, 0.0f, true);
+            if (ImGui::MenuItem("  Left", "Ctrl+3")) m_Ed.SnapToView(world, editorCamera, 0.0f, 0.0f, true);
+            if (ImGui::MenuItem("  Top", "7")) m_Ed.SnapToView(world, editorCamera, -90.0f, -89.9f, true);
+            if (ImGui::MenuItem("  Bottom", "Ctrl+7")) m_Ed.SnapToView(world, editorCamera, -90.0f, 89.9f, true);
 }
 
-void EditorLayer::DrawWindowMenuBody() {
+void ToolbarPanel::DrawWindowMenuBody() {
             // #4 item 5 — every dockable surface listed here, not just the ones without their own
             // toolbar toggle. Scene and Game get entries too (audit's explicit ask), even though
             // Scene can never be closed and Game's toggle round-trips through main.cpp (it owns
@@ -697,18 +698,18 @@ void EditorLayer::DrawWindowMenuBody() {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 EditorUI::SetTooltip("Always open — the core viewport can't be closed.");
             {
-                bool gameOpen = m_GameViewOpenCached;
+                bool gameOpen = m_Ed.m_GameViewOpenCached;
                 if (ImGui::MenuItem(ICON_FA_GAMEPAD "  Game", nullptr, &gameOpen))
-                    m_GameViewOpenRequest = gameOpen ? 1 : 0;
+                    m_Ed.m_GameViewOpenRequest = gameOpen ? 1 : 0;
             }
-            ImGui::MenuItem(ICON_FA_LIST "  Hierarchy", nullptr, &m_ShowHierarchy);
-            ImGui::MenuItem(ICON_FA_SLIDERS "  Inspector", nullptr, &m_ShowInspector);
-            ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Assets", nullptr, &m_ShowAssetBrowser);
+            ImGui::MenuItem(ICON_FA_LIST "  Hierarchy", nullptr, &m_Ed.m_ShowHierarchy);
+            ImGui::MenuItem(ICON_FA_SLIDERS "  Inspector", nullptr, &m_Ed.m_ShowInspector);
+            ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Assets", nullptr, &m_Ed.m_ShowAssetBrowser);
             if (ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Asset Library", nullptr, &EditorSettings::Get().ShowAssetLibrary))
                 EditorSettings::Save();
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Browse an asset collection outside the project and import packs from it.");
-            ImGui::MenuItem(ICON_FA_LIGHTBULB "  Lighting", nullptr, &m_ShowLighting);
+            ImGui::MenuItem(ICON_FA_LIGHTBULB "  Lighting", nullptr, &m_Ed.m_ShowLighting);
             if (ImGui::IsItemHovered())
                 EditorUI::SetTooltip("Environment (sky / ambient), post-processing (exposure / tone map) and shadow settings in one place.");
             {
@@ -718,7 +719,7 @@ void EditorLayer::DrawWindowMenuBody() {
             }
             if (ImGui::MenuItem(ICON_FA_CHART_SIMPLE "  Statistics", nullptr, &EditorSettings::Get().SceneShowStats))
                 EditorSettings::Save();
-            ImGui::MenuItem(ICON_FA_CLOCK_ROTATE_LEFT "  History", nullptr, &m_ShowHistory);
+            ImGui::MenuItem(ICON_FA_CLOCK_ROTATE_LEFT "  History", nullptr, &m_Ed.m_ShowHistory);
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_HEADPHONES "  Sound Test", nullptr, &EditorSettings::Get().ShowSoundTestPanel))
                 EditorSettings::Save();
@@ -739,19 +740,19 @@ void EditorLayer::DrawWindowMenuBody() {
             // moved to its own menu-bar item beside Preferences (it's a settings window, not a
             // dock panel).
             if (ImGui::MenuItem(ICON_FA_WINDOW_RESTORE "  Reset Layout")) {
-                m_ResetLayoutRequested = true;
+                m_Ed.m_ResetLayoutRequested = true;
             }
 }
 
-void EditorLayer::DrawGridSnapPopupBody() {
+void ToolbarPanel::DrawGridSnapPopupBody() {
     auto& gs = EditorSettings::Get();
-    ImGui::PushItemWidth(120.0f * m_UIScale);
+    ImGui::PushItemWidth(120.0f * m_Ed.m_UIScale);
 
     ImGui::TextDisabled("GRID");
     // #4 item 4 — "Show grid" everywhere this toggle appears (Preferences > Viewport, the Gizmos
     // popover below, and here) instead of three different labels for the same m_ShowGrid bool.
-    bool showGrid = m_ShowGrid;
-    if (EditorUIPrimitives::Checkbox("Show grid", &showGrid)) m_ShowGrid = showGrid;
+    bool showGrid = m_Ed.m_ShowGrid;
+    if (EditorUIPrimitives::Checkbox("Show grid", &showGrid)) m_Ed.m_ShowGrid = showGrid;
     // EditorUI::SliderFloat's out-param is needed — a bare IsItemDeactivatedAfterEdit() after the
     // call only ever sees the trailing number box, so releasing a track drag wouldn't save.
     {
@@ -771,33 +772,33 @@ void EditorLayer::DrawGridSnapPopupBody() {
 
     ImGui::Separator();
     ImGui::TextDisabled("SNAP  (hold Ctrl while dragging to invert)");
-    bool snap = m_GridSnapEnabled;
-    if (EditorUIPrimitives::Checkbox("Snap enabled", &snap)) m_GridSnapEnabled = snap;
-    ImGui::BeginDisabled(!m_GridSnapEnabled);
+    bool snap = m_Ed.m_GridSnapEnabled;
+    if (EditorUIPrimitives::Checkbox("Snap enabled", &snap)) m_Ed.m_GridSnapEnabled = snap;
+    ImGui::BeginDisabled(!m_Ed.m_GridSnapEnabled);
     // #4 item 4 — same vocabulary as Preferences > Grid & Snapping's sliders (same three fields).
-    EditorUI::SliderFloat("Move snap",   &m_SnapTranslation, 0.001f, 100.0f, "%.3f m", ImGuiSliderFlags_Logarithmic);
-    EditorUI::SliderFloat("Rotate snap", &m_SnapRotationDeg, 0.1f,   180.0f, "%.1f deg");
-    EditorUI::SliderFloat("Scale snap",  &m_SnapScale,       0.001f, 10.0f,  "%.3f",   ImGuiSliderFlags_Logarithmic);
+    EditorUI::SliderFloat("Move snap",   &m_Ed.m_SnapTranslation, 0.001f, 100.0f, "%.3f m", ImGuiSliderFlags_Logarithmic);
+    EditorUI::SliderFloat("Rotate snap", &m_Ed.m_SnapRotationDeg, 0.1f,   180.0f, "%.1f deg");
+    EditorUI::SliderFloat("Scale snap",  &m_Ed.m_SnapScale,       0.001f, 10.0f,  "%.3f",   ImGuiSliderFlags_Logarithmic);
     ImGui::EndDisabled();
 
-    if (EditorUIPrimitives::SecondaryButton("Match Move snap to grid")) m_SnapTranslation = gs.GridMinorSpacing;
+    if (EditorUIPrimitives::SecondaryButton("Match Move snap to grid")) m_Ed.m_SnapTranslation = gs.GridMinorSpacing;
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Set the gizmo Move increment equal to the grid cell size.");
 
     ImGui::Separator();
     ImGui::TextDisabled("SURFACE  (hold Shift while dragging to invert)");
-    EditorUIPrimitives::Checkbox("Snap to surface under cursor", &m_SurfaceSnap);
+    EditorUIPrimitives::Checkbox("Snap to surface under cursor", &m_Ed.m_SurfaceSnap);
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("While dragging the Move gizmo, drop the object where the cursor\nray meets another object's surface instead of following the axis.");
-    ImGui::BeginDisabled(!m_SurfaceSnap);
-    EditorUIPrimitives::Checkbox("Align to surface normal", &m_SurfaceSnapAlign);
+    ImGui::BeginDisabled(!m_Ed.m_SurfaceSnap);
+    EditorUIPrimitives::Checkbox("Align to surface normal", &m_Ed.m_SurfaceSnapAlign);
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Also orient the object's up axis to the face it lands on.");
     ImGui::EndDisabled();
 
     ImGui::Separator();
     ImGui::TextDisabled("MODULAR KITS  (hold Shift while dragging to invert)");
-    EditorUIPrimitives::Checkbox("Snap kit pieces together", &m_ModularSnap);
+    EditorUIPrimitives::Checkbox("Snap kit pieces together", &m_Ed.m_ModularSnap);
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Walls, floors and other pieces of a modular pack (asset_library.json \"kits\")\n"
                              "sit flush against their neighbours and on the kit grid when moved or dropped,\n"
@@ -806,18 +807,18 @@ void EditorLayer::DrawGridSnapPopupBody() {
     ImGui::PopItemWidth();
 }
 
-void EditorLayer::DrawGizmosPopupBody() {
-    EditorUIPrimitives::Checkbox("Gizmos", &m_GizmosMasterVisible);
+void ToolbarPanel::DrawGizmosPopupBody() {
+    EditorUIPrimitives::Checkbox("Gizmos", &m_Ed.m_GizmosMasterVisible);
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Master switch for every viewport gizmo and icon below.\nThe nav cube and selection outline are unaffected.");
     ImGui::Separator();
 
-    ImGui::BeginDisabled(!m_GizmosMasterVisible);
+    ImGui::BeginDisabled(!m_Ed.m_GizmosMasterVisible);
     // #4 item 4 — "Show transform gizmo" everywhere this checkbox appears, matching Preferences >
     // Viewport (the View menu's "Transform Gizmo" MenuItem keeps menu-style title case — a MenuItem
     // reads as a noun, a Checkbox as a sentence, so that's a genuine format difference, not the
     // same three-different-labels problem this pass is fixing).
-    EditorUIPrimitives::Checkbox("Show transform gizmo", &m_ShowGizmos);
+    EditorUIPrimitives::Checkbox("Show transform gizmo", &m_Ed.m_ShowGizmos);
     EditorSettings& gp = EditorSettings::Get();
     // One saved toggle row: the checkbox, its tooltip, and the Save on change.
     auto pref = [&](const char* label, bool& value, const char* tip) {
@@ -833,7 +834,7 @@ void EditorLayer::DrawGizmosPopupBody() {
     {
         static const char* kIconModes[] = {"All", "Lights", "None"};
         int mode = std::clamp(gp.EntityIconsMode, 0, 2);
-        ImGui::SetNextItemWidth(160.0f * m_UIScale);
+        ImGui::SetNextItemWidth(160.0f * m_Ed.m_UIScale);
         if (ImGui::Combo("##EntityIconsMode", &mode, kIconModes, IM_ARRAYSIZE(kIconModes))) {
             gp.EntityIconsMode = mode;
             EditorSettings::Save();
@@ -884,14 +885,14 @@ void EditorLayer::DrawGizmosPopupBody() {
     }
 
     ImGui::Separator();
-    EditorUIPrimitives::Checkbox("Show grid", &m_ShowGrid); // independent of the master switch, like Unity's grid
+    EditorUIPrimitives::Checkbox("Show grid", &m_Ed.m_ShowGrid); // independent of the master switch, like Unity's grid
     ImGui::Spacing();
     if (EditorUIPrimitives::SecondaryButton("Restore clean view")) {
         // Back to the clean defaults; the live copies of the grid / gizmo toggles follow the prefs.
         gp.ResetViewDefaults();
-        m_ShowGrid = gp.ViewShowGrid;
-        m_ShowGizmos = gp.ViewShowGizmo;
-        m_GizmosMasterVisible = true;
+        m_Ed.m_ShowGrid = gp.ViewShowGrid;
+        m_Ed.m_ShowGizmos = gp.ViewShowGizmo;
+        m_Ed.m_GizmosMasterVisible = true;
         EditorSettings::Save();
     }
     if (ImGui::IsItemHovered())

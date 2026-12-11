@@ -4,6 +4,7 @@
 // the whole asset folder in through the same path as dropping it on the window (copied into
 // project/assets/ with its layout, textures matched, materials extracted).
 #include "EditorLayer.h"
+#include "Panels/AssetBrowserPanel.h"
 #include "EditorUIPrimitives.h"
 #include "EditorPanels.h"
 #include "EditorLayerInternal.h"
@@ -198,12 +199,12 @@ std::string FormatBytes(uintmax_t b) {
 
 // The panel's state is a function-local static, destroyed at exit after the GL context: its
 // preview textures go here, from FreeGpuResources, instead.
-void EditorLayer::ReleaseAssetLibraryPanelPreviews() { State().Previews.clear(); }
+void AssetBrowserPanel::ReleaseAssetLibraryPanelPreviews() { State().Previews.clear(); }
 
-void EditorLayer::DrawAssetLibraryPanel(World& world, AssetLibrary& assets) {
+void AssetBrowserPanel::DrawAssetLibraryPanel(World& world, AssetLibrary& assets) {
     EditorSettings& prefs = EditorSettings::Get();
     if (!prefs.ShowAssetLibrary) return;
-    ImGui::SetNextWindowSize(ImVec2(620.0f * m_UIScale, 420.0f * m_UIScale), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(620.0f * m_Ed.m_UIScale, 420.0f * m_Ed.m_UIScale), ImGuiCond_FirstUseEver);
     bool open = true;
     const bool visible = ImGui::Begin(EditorPanels::AssetLibrary, &open);
     if (!open) { prefs.ShowAssetLibrary = false; EditorSettings::Save(); }
@@ -211,7 +212,7 @@ void EditorLayer::DrawAssetLibraryPanel(World& world, AssetLibrary& assets) {
 
     LibraryState& st = State();
     auto chooseFolder = [&]() {
-        const std::string picked = FileDialog::PickFolder(m_Window);
+        const std::string picked = FileDialog::PickFolder(m_Ed.m_Window);
         if (picked.empty()) return;
         prefs.AssetLibraryPath = picked;
         EditorSettings::Save();
@@ -313,7 +314,7 @@ void EditorLayer::DrawAssetLibraryPanel(World& world, AssetLibrary& assets) {
 
             if (!s.PreviewImage.empty()) {
                 if (auto tex = PreviewTexture(s.PreviewImage)) {
-                    const float maxW = std::min(ImGui::GetContentRegionAvail().x, 260.0f * m_UIScale);
+                    const float maxW = std::min(ImGui::GetContentRegionAvail().x, 260.0f * m_Ed.m_UIScale);
                     const float aspect = tex->Height() > 0 ? (float)tex->Width() / (float)tex->Height() : 1.0f;
                     const ImVec2 size = aspect >= 1.0f ? ImVec2(maxW, maxW / aspect) : ImVec2(maxW * aspect, maxW);
                     ImGui::Image((ImTextureID)(intptr_t)tex->GLHandle(), size);
@@ -342,10 +343,10 @@ void EditorLayer::DrawAssetLibraryPanel(World& world, AssetLibrary& assets) {
 
             ImGui::Spacing();
             const bool importable = s.Models + s.Textures + s.Sounds > 0;
-            ImGui::BeginDisabled(!importable || !m_EditorCameraPtr);
+            ImGui::BeginDisabled(!importable || !m_Ed.m_EditorCameraPtr);
             const std::string label = std::string(ICON_FA_FILE_IMPORT "  ") + (alreadyIn ? "Import Again" : "Import") + " '" + name + "'";
-            if (EditorUIPrimitives::SecondaryButton(label.c_str(), ImVec2(-1.0f, 0.0f)) && m_EditorCameraPtr)
-                HandleDroppedFiles(world, assets, *m_EditorCameraPtr, true, {s.Path});
+            if (EditorUIPrimitives::SecondaryButton(label.c_str(), ImVec2(-1.0f, 0.0f)) && m_Ed.m_EditorCameraPtr)
+                m_Ed.HandleDroppedFiles(world, assets, *m_Ed.m_EditorCameraPtr, true, {s.Path});
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 EditorUI::SetTooltip(importable
@@ -363,8 +364,8 @@ void EditorLayer::DrawAssetLibraryPanel(World& world, AssetLibrary& assets) {
                 for (const std::string& rel : s.ModelFiles) {
                     const std::string full = (fs::path(s.Path) / rel).string();
                     ImGui::Selectable((ICON_FA_CUBE "  " + rel).c_str(), false, ImGuiSelectableFlags_AllowDoubleClick);
-                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && m_EditorCameraPtr)
-                        HandleDroppedFiles(world, assets, *m_EditorCameraPtr, true, {full});
+                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && m_Ed.m_EditorCameraPtr)
+                        m_Ed.HandleDroppedFiles(world, assets, *m_Ed.m_EditorCameraPtr, true, {full});
                 }
             }
         }
