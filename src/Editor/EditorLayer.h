@@ -1804,6 +1804,10 @@ public:
         bool Ortho = false;
     };
 private:
+    // The editor camera as it was when Prefab Mode opened (it frames the prefab with a view transition);
+    // Back to Scene cancels any transition still running and puts it back.
+    CameraPose m_PrefabModeCamera;
+    bool m_HasPrefabModeCamera = false;
     // While looking through a light, flying the editor camera drives the light with it (fly it
     // into place / re-aim it from its own POV). One undo point is captured the first frame it
     // actually moves.
