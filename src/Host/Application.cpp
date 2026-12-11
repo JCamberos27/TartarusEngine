@@ -1610,6 +1610,7 @@ bool AppSession::Frame() {
         UploadStaging::EndFrame();
         InstanceBuffer::EndFrame();
     }
+    Log::Flush(); // the frame's log lines to the file, in one write
     // Software frame cap. Runs whatever the VSync mode is, but it's really for VSync Off
     // (with VSync On the driver already blocks in SwapBuffers). 0 = uncapped.
     // #143: in the background and not playing, hold to the (lower) Background FPS too.
