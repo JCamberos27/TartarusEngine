@@ -5,6 +5,7 @@
 // machine never sees the bake format: the baked library, a Model's own imported clips (ModelClip) and synthetic test
 // clips (KeyedPoseClip) all plug in the same way.
 #include "AnimPose.h"
+#include "StringId.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,8 +20,9 @@ class Model;
 
 namespace Anim {
 
-// FNV-1a of a name: event names, weapon classes. 0 is never returned for a non-empty name.
-std::uint32_t AnimHash(std::string_view name);
+// FNV-1a of a name: event names, weapon classes. 0 is never returned for a non-empty name. StringId's hash: a literal
+// hashes at compile time (`StringId("footstep_l").Value` or a constexpr StringId), so prefer that on a per-frame path.
+constexpr std::uint32_t AnimHash(std::string_view name) { return StringId(name).Value; }
 
 // A timed clip event ("footstep_l", "footstep_r", "mag_out", ...), at `Time` seconds into the clip.
 struct ClipEvent {

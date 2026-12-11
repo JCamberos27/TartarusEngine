@@ -6,10 +6,13 @@
 
 #include <json.hpp>
 
+#include "StringId.h"
+
 // #145 - Unity's Input Manager: named actions ("Horizontal", "Jump", ...) bound to keys, mouse
 // buttons, edited in Project Settings > Input and saved with the project.
 // Gameplay reads actions by name (GetAxis / GetButton*), so rebinding never touches code. The
-// built-in Player goes through it.
+// built-in Player goes through it. Names are StringIds: GetButton("Jump") hashes "Jump" at compile time and the lookup
+// compares integers (it used to build a std::string per call and string-compare down the list, ~24 calls a frame).
 //
 // Every action is an axis: the positive side (Positive / Alt Positive) pushes toward +1, the
 // negative side toward -1. A "button"
@@ -35,18 +38,29 @@ float Evaluate(const Action& a, const Source& src);       // -1..1
 bool  EvaluateButton(const Action& a, const Source& src); // positive side held
 
 std::vector<Action> Defaults();
-std::vector<Action>& Actions(); // the project's map (starts as Defaults())
-const Action* Find(const std::string& name);
+// The project's map (starts as Defaults()). Taking it mutably marks the name index stale, so an edit made through the
+// reference (Project Settings > Input) is seen by the next lookup.
+std::vector<Action>& Actions();
+const Action* Find(StringId name);
 
 // Gameplay queries against the live map. An unknown name reads 0 / false (and warns once).
 // All read 0 / false while disabled - the host disables input whenever the Game view doesn't
 // have it (not playing, or the cursor is released).
 void  SetEnabled(bool enabled);
 bool  Enabled();
-float GetAxis(const std::string& name);
-bool  GetButton(const std::string& name);
-bool  GetButtonDown(const std::string& name); // the frame the positive side went down
-bool  GetButtonUp(const std::string& name);   // the frame it was released
+// An action name as gameplay passes it: the hash (a literal's at compile time) and the text, for the warning about an
+// unknown name. The text is only read during the call.
+struct ActionName {
+    StringId Id;
+    const char* Text = "";
+    template <std::size_t N>
+    constexpr ActionName(const char (&literal)[N]) : Id(literal), Text(literal) {}
+    explicit ActionName(const std::string& name) : Id(std::string_view(name)), Text(name.c_str()) {}
+};
+float GetAxis(ActionName name);
+bool  GetButton(ActionName name);
+bool  GetButtonDown(ActionName name); // the frame the positive side went down
+bool  GetButtonUp(ActionName name);   // the frame it was released
 // Raw binding codes (a GLFW key or kMouseBase + button), same gating.
 bool  GetBinding(int code);
 bool  GetBindingDown(int code);

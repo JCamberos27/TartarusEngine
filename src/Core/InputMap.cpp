@@ -6,6 +6,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace InputMap {
@@ -13,6 +14,22 @@ namespace InputMap {
 namespace {
 std::vector<Action> g_Actions = Defaults();
 bool g_Enabled = false;
+// StringId of each g_Actions[i].Name, rebuilt on the first lookup after Actions() handed out a mutable reference.
+std::vector<std::uint32_t> g_Ids;
+bool g_IdsStale = true;
+
+void RebuildIds() {
+    g_Ids.resize(g_Actions.size());
+    std::unordered_map<std::uint32_t, const std::string*> seen;
+    for (size_t i = 0; i < g_Actions.size(); ++i) {
+        g_Ids[i] = StringId(g_Actions[i].Name).Value;
+        auto [it, fresh] = seen.emplace(g_Ids[i], &g_Actions[i].Name);
+        if (!fresh && *it->second != g_Actions[i].Name)
+            Log::Warn("Input: actions '" + *it->second + "' and '" + g_Actions[i].Name +
+                      "' have the same name hash; rename one (lookups find the first).");
+    }
+    g_IdsStale = false;
+}
 
 bool LiveBindingDown(int code) {
     if (code >= kMouseBase) return Input::IsMouseButtonDown(code - kMouseBase);
@@ -32,11 +49,11 @@ const Source& LiveSource() {
     return s;
 }
 
-const Action* Lookup(const std::string& name) {
-    if (const Action* a = Find(name)) return a;
-    static std::unordered_set<std::string> warned;
-    if (warned.insert(name).second)
-        Log::Warn("Input: no action named '" + name + "' (Project Settings > Input).");
+const Action* Lookup(ActionName name) {
+    if (const Action* a = Find(name.Id)) return a;
+    static std::unordered_set<std::uint32_t> warned;
+    if (warned.insert(name.Id.Value).second)
+        Log::Warn(std::string("Input: no action named '") + name.Text + "' (Project Settings > Input).");
     return nullptr;
 }
 
@@ -90,30 +107,34 @@ std::vector<Action> Defaults() {
     };
 }
 
-std::vector<Action>& Actions() { return g_Actions; }
+std::vector<Action>& Actions() {
+    g_IdsStale = true;
+    return g_Actions;
+}
 
-const Action* Find(const std::string& name) {
-    for (const Action& a : g_Actions)
-        if (a.Name == name) return &a;
+const Action* Find(StringId name) {
+    if (g_IdsStale || g_Ids.size() != g_Actions.size()) RebuildIds();
+    for (size_t i = 0; i < g_Ids.size(); ++i)
+        if (g_Ids[i] == name.Value) return &g_Actions[i];
     return nullptr;
 }
 
 void SetEnabled(bool enabled) { g_Enabled = enabled; }
 bool Enabled() { return g_Enabled; }
 
-float GetAxis(const std::string& name) {
+float GetAxis(ActionName name) {
     if (!g_Enabled) return 0.0f;
     const Action* a = Lookup(name);
     return a ? Evaluate(*a, LiveSource()) : 0.0f;
 }
 
-bool GetButton(const std::string& name) {
+bool GetButton(ActionName name) {
     if (!g_Enabled) return false;
     const Action* a = Lookup(name);
     return a && EvaluateButton(*a, LiveSource());
 }
 
-bool GetButtonDown(const std::string& name) {
+bool GetButtonDown(ActionName name) {
     if (!g_Enabled) return false;
     const Action* a = Lookup(name);
     if (!a) return false;
@@ -121,7 +142,7 @@ bool GetButtonDown(const std::string& name) {
            (a->AltPositive != kNone && LiveBindingPressed(a->AltPositive));
 }
 
-bool GetButtonUp(const std::string& name) {
+bool GetButtonUp(ActionName name) {
     if (!g_Enabled) return false;
     const Action* a = Lookup(name);
     if (!a) return false;

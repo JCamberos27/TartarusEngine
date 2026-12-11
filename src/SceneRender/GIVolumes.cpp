@@ -54,12 +54,12 @@ void GIVolumes::Release() {
     m_LastUbo.clear();
 }
 
-std::unordered_map<std::string, float> GIVolumes::CircuitWeights(const World& world) {
-    std::unordered_map<std::string, float> w;
-    std::unordered_set<std::string> hasLight;
+void GIVolumes::CircuitWeights(const World& world, CircuitWeightMap& w, std::unordered_set<StringId>& hasLight) {
+    w.clear();
+    hasLight.clear();
     auto lights = world.Registry.view<const LightCircuitComponent, const LightComponent>();
     for (auto e : lights) {
-        const std::string& c = lights.get<const LightCircuitComponent>(e).Circuit;
+        const StringId c{lights.get<const LightCircuitComponent>(e).Circuit};
         hasLight.insert(c);
         const bool on = !world.Registry.any_of<DeactivatedTag, InactiveTag>(e);
         float& v = w[c];
@@ -69,10 +69,18 @@ std::unordered_map<std::string, float> GIVolumes::CircuitWeights(const World& wo
     auto switches = world.Registry.view<const LightSwitchComponent>();
     for (auto e : switches) {
         const auto& s = switches.get<const LightSwitchComponent>(e);
-        if (hasLight.count(s.Circuit)) continue;
-        if (!w.count(s.Circuit)) w[s.Circuit] = s.Started ? (s.On ? 1.0f : 0.0f) : 1.0f;
-        else if (s.Started) w[s.Circuit] = s.On ? 1.0f : 0.0f;
+        const StringId c{s.Circuit};
+        if (hasLight.count(c)) continue;
+        auto [it, fresh] = w.try_emplace(c, 0.0f);
+        if (fresh) it->second = s.Started ? (s.On ? 1.0f : 0.0f) : 1.0f;
+        else if (s.Started) it->second = s.On ? 1.0f : 0.0f;
     }
+}
+
+GIVolumes::CircuitWeightMap GIVolumes::CircuitWeights(const World& world) {
+    CircuitWeightMap w;
+    std::unordered_set<StringId> lit;
+    CircuitWeights(world, w, lit);
     return w;
 }
 
@@ -167,7 +175,7 @@ void GIVolumes::Gather(const World& world) {
     }
 
     // Layer weights.
-    const auto weights = CircuitWeights(world);
+    CircuitWeights(world, m_Weights, m_Lit);
     for (auto& v : vols) {
         v.Weights.clear();
         for (int l : v.Layers) {
@@ -175,7 +183,7 @@ void GIVolumes::Gather(const World& world) {
             float w;
             if (m_SoloOn) w = c == m_Solo ? 1.0f : 0.0f;
             else if (c.empty()) w = 1.0f;
-            else { auto it = weights.find(c); w = it != weights.end() ? it->second : 1.0f; }
+            else { auto it = m_Weights.find(StringId(c)); w = it != m_Weights.end() ? it->second : 1.0f; }
             v.Weights.push_back(w);
         }
     }

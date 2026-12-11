@@ -1,11 +1,13 @@
 #pragma once
 
 #include "GIData.h"
+#include "StringId.h"
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class Shader;
@@ -65,7 +67,11 @@ public:
     // --- Pure helpers (unit tested) ---
     // Each circuit's weight from its lights: 1 if any of its Lights is active (not Deactivated or Inactive), 0 if it has
     // lights and none is; a circuit with no Light at all follows its switch (LightSwitch), else counts as on.
-    static std::unordered_map<std::string, float> CircuitWeights(const World& world);
+    // Keyed by the circuit name's StringId. The filling form reuses `out` and `lit` (cleared, buckets kept), so Update
+    // allocates nothing for it once warm; it used to build a string map and a string set every frame.
+    using CircuitWeightMap = std::unordered_map<StringId, float>;
+    static void CircuitWeights(const World& world, CircuitWeightMap& out, std::unordered_set<StringId>& lit);
+    static CircuitWeightMap CircuitWeights(const World& world);
     // Shelf-packs bricks of the given texel sizes into one 3D atlas: rows along x up to `maxWidth`, rows stacked along
     // z. Returns each brick's origin; `atlas` = the atlas size.
     static std::vector<glm::ivec3> Pack(const std::vector<glm::ivec3>& sizes, int maxWidth, glm::ivec3& atlas);
@@ -118,4 +124,6 @@ private:
     bool m_Enabled = true;
     bool m_SoloOn = false;
     std::string m_Solo;
+    CircuitWeightMap m_Weights;            // Gather's scratch: this frame's circuit weights
+    std::unordered_set<StringId> m_Lit;    // Gather's scratch: circuits that have a Light
 };

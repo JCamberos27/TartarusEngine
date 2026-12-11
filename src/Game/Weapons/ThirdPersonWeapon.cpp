@@ -135,6 +135,8 @@ bool ThirdPersonWeapon::Spawn(World& world, AssetLibrary& assets, const WeaponDe
     m_Gun = assets.InstantiateModel(ProjectPaths::Resolve(def.WeaponModel));
     if (!m_Gun || !m_Gun->IsSkinned()) return fail("the weapon model did not import as a skinned rig");
     m_Def = &def;
+    m_ClassHash = Anim::AnimHash(WeaponClassName(def.Class));
+    m_IdHash = Anim::AnimHash(def.Id);
     m_IkHandGun = skel.Find(def.ThirdPersonAttach.Bone);
     m_HolsterBone = skel.Find(def.Holster.Bone);
     m_HandL = skel.Find("hand_l");
@@ -381,8 +383,8 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     const WeaponActionTimeline& tl = c.Timeline();
     const WeaponAction* action = tl.Playing() ? tl.Action() : nullptr;
     m_Drawn = !c.Holstered();
-    p.WeaponClass = m_Drawn ? Anim::AnimHash(WeaponClassName(m_Def->Class)) : 0u;
-    p.Weapon = m_Drawn ? Anim::AnimHash(m_Def->Id) : 0u;
+    p.WeaponClass = m_Drawn ? m_ClassHash : 0u;
+    p.Weapon = m_Drawn ? m_IdHash : 0u;
 
     // The action shown: the playing one's clip at its warped time; once it is over, the rest of its clip at 1x until
     // anything else starts (or the posture changes).
