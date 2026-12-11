@@ -14,7 +14,11 @@ class HdrTarget;
 // view pass after its transparent list.
 class FxSpriteRenderer {
 public:
-    static FxSpriteRenderer& Get(); // deliberately leaked (GL objects outlive static destruction otherwise)
+    // The renderer context owns the one (Renderer.h: Renderer::Get().Fx()); it frees its GL objects with it.
+    FxSpriteRenderer();
+    ~FxSpriteRenderer();
+    FxSpriteRenderer(const FxSpriteRenderer&) = delete;
+    FxSpriteRenderer& operator=(const FxSpriteRenderer&) = delete;
 
     enum class Mode { LitSmoke = 1, Additive = 2, Chip = 3 }; // Chip: a lit solid speck (an impact's debris)
     struct Sprite {
@@ -49,7 +53,6 @@ public:
     void WarmUp();
 
 private:
-    FxSpriteRenderer() = default;
     std::vector<Sprite> m_Sprites;
     std::unique_ptr<Shader> m_Program;
     unsigned m_Buffer = 0, m_Vao = 0;

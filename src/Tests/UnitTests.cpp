@@ -13,6 +13,7 @@
 
 #include "Components.h"
 #include "ComponentRegistry.h"
+#include "Renderer.h"
 #include "World.h"
 
 
@@ -89,6 +90,7 @@ void UnitTestSupport::EnsureEngineComponents() {
 
 int RunUnitTests(const char* filter) {
     const PrivateTempDir privateTemp;
+    Renderer renderer; // the context the gathers, the GPU scene mirror and the effect queue run on: no GL until a pass draws
     UnitTestSupport::TestList tests;
     RegisterLaunchOptionsTests(tests);
     RegisterEditorTests(tests);

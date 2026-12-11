@@ -72,10 +72,7 @@ int GpuScene::FragmentBlocks(unsigned program) {
     return fragment;
 }
 
-GpuScene& GpuScene::Get() {
-    static GpuScene* s = new GpuScene(); // never destroyed: the GL context is gone by the time statics are
-    return *s;
-}
+GpuScene::~GpuScene() { Release(); }
 
 void GpuScene::Pack(const SceneSlot& s, glm::mat4 xf[2], glm::vec4 bounds[2]) {
     xf[0] = s.Xform;

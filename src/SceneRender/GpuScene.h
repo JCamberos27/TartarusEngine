@@ -21,7 +21,7 @@ struct SceneSlot; // SceneRenderer.h
 // Sync once a frame, after World::RebuildWorldTransformCache and before the first pass. A frame that moved a few objects
 // writes just their slots (merged into runs); a full candidate rebuild, or a patch past half the list, writes them all.
 // The CPU keeps a mirror of both buffers: the runs are uploaded from it, and the unit tests read it without GL.
-// One consumer only: TakeSceneSlotChanges hands each change out once (the engine's is Get()).
+// One consumer only: TakeSceneSlotChanges hands each change out once (the engine's is Renderer::Scene()).
 // TARTARUS_NO_GPU_SCENE=1 turns it off (nothing is synced or allocated; the passes keep the per-pass instance copies).
 class GpuScene {
 public:
@@ -34,7 +34,10 @@ public:
     static void BuildRuns(const std::vector<std::uint32_t>& sortedSlots, std::vector<Run>& runs);
 
     static bool Enabled();
-    static GpuScene& Get();
+    GpuScene() = default;
+    ~GpuScene(); // the GL buffers freed: the owner (Renderer) goes before the GL context
+    GpuScene(const GpuScene&) = delete;
+    GpuScene& operator=(const GpuScene&) = delete;
 
     // Brings the mirror and (with `upload`) the GPU buffers up to the world's renderables. Unit tests pass false: no GL.
     void Sync(World& world, bool upload = true);

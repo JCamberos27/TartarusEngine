@@ -62,15 +62,16 @@ struct alignas(16) SetGpu { // Impostor.vert.glsl's ImpostorSetGpu
 };
 } // namespace
 
-ImpostorRenderer& ImpostorRenderer::Get() {
-    // Never destroyed (as GrassRenderer): its programs, arrays and ring are GL objects. The atlas decode on the
-    // background lane finishes or is dropped when the lane stops (Jobs::Shutdown), before main returns.
-    static ImpostorRenderer* r = new ImpostorRenderer();
-    return *r;
-}
+ImpostorRenderer::ImpostorRenderer() = default;
 
 ImpostorRenderer::~ImpostorRenderer() {
-    m_Loader.wait();
+    m_Loader.wait(); // the atlas decode on the background lane, which writes m_Decoded
+    for (const unsigned a : m_Arrays)
+        if (a) glDeleteTextures(1, &a);
+    const unsigned buffers[] = {m_SetBuf, m_ExtentBuf};
+    for (const unsigned b : buffers)
+        if (b) glDeleteBuffers(1, &b);
+    if (m_Vao) glDeleteVertexArrays(1, &m_Vao);
 }
 
 void ImpostorRenderer::WarmUp() {

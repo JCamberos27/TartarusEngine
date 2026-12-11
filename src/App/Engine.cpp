@@ -11,6 +11,7 @@
 #include "MaterialTable.h"
 #include "Core/Paths.h"
 #include "PhysicsWorld.h"
+#include "Renderer.h"
 #include "ShaderLibrary.h"
 #include "ThumbnailCache.h"
 
@@ -41,7 +42,7 @@ Engine::Shaders::~Shaders() {
 }
 
 Engine::Engine(const EngineOptions& options)
-    : m_Window(options.Width, options.Height, options.Title), m_Graphics(m_Window) {}
+    : m_Window(options.Width, options.Height, options.Title), m_Graphics(m_Window), m_Renderer(std::make_unique<Renderer>()) {}
 
 Engine::~Engine() = default;
 

@@ -24,8 +24,11 @@ struct TextureCpuData;
 // that depth GL_EQUAL, and the sun's cascades.
 class ImpostorRenderer {
 public:
-    static ImpostorRenderer& Get();
+    // The renderer context owns the one (Renderer.h: Renderer::Get().Impostors()); its GL objects go with it.
+    ImpostorRenderer();
     ~ImpostorRenderer();
+    ImpostorRenderer(const ImpostorRenderer&) = delete;
+    ImpostorRenderer& operator=(const ImpostorRenderer&) = delete;
 
     // A view's impostors: those ApplyLod picked for this view, inside `frustum`, sorted from `eye` and uploaded. False when
     // there are none (nothing to draw this view). Call after the view's ApplyLod; the draws below use this list. Also

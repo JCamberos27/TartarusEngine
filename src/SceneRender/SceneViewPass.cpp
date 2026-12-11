@@ -24,6 +24,7 @@
 #include "GrassRenderer.h"
 #include "GpuScene.h"
 #include "ImpostorRenderer.h"
+#include "Renderer.h"
 #include "GLStateCache.h"
 #include "gl.h"
 #include "Core/Profiler.h"
@@ -53,10 +54,10 @@ bool Perspective(const glm::mat4& proj) { return std::abs(proj[3][3]) < 0.5f; }
 void UploadDrawMaterials(const std::vector<std::uint32_t>& records) {
     const std::size_t bytes = records.size() * sizeof(std::uint32_t);
     if (InstanceBuffer::UploadRange(40, records.data(), bytes)) return;
-    static GLuint s_Buffer = 0;
-    if (!s_Buffer) glCreateBuffers(1, &s_Buffer);
-    glNamedBufferData(s_Buffer, (GLsizeiptr)bytes, records.data(), GL_STREAM_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 40, s_Buffer);
+    GLuint& buffer = Renderer::Get().Rings().DrawMaterials;
+    if (!buffer) glCreateBuffers(1, &buffer);
+    glNamedBufferData(buffer, (GLsizeiptr)bytes, records.data(), GL_STREAM_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 40, buffer);
 }
 } // namespace
 
@@ -102,8 +103,8 @@ void SceneRenderer::ViewPass::Run() {
     }
     // Effect sprites last (muzzle flash and smoke): depth-tested against everything above, blended, no depth write.
     // A probe's room capture keeps only the room.
-    if (!m_Ctx.ProbeCapture && m_Ctx.DebugView == 0 && Perspective(m_Ctx.Proj) && FxSpriteRenderer::Get().Queued() > 0) {
-        m_Stats.DrawCalls += FxSpriteRenderer::Get().Draw(m_Ctx.View, m_Ctx.Proj, m_Ctx.TxHdr,
+    if (!m_Ctx.ProbeCapture && m_Ctx.DebugView == 0 && Perspective(m_Ctx.Proj) && Renderer::Get().Fx().Queued() > 0) {
+        m_Stats.DrawCalls += Renderer::Get().Fx().Draw(m_Ctx.View, m_Ctx.Proj, m_Ctx.TxHdr,
                                                           [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });
         m_R.BindFrameResources(m_Fs);
     }
@@ -123,7 +124,7 @@ void SceneRenderer::ViewPass::PrepareView() {
     FrameState gathered = m_R.GatherFrameState(m_World, ctx, in);
     // Grass Areas (GrassRenderer): gathered once a frame; scattered and drawn per view, never in a probe's room
     // capture, a debug view or an orthographic one.
-    GrassRenderer& grass = GrassRenderer::Get();
+    GrassRenderer& grass = Renderer::Get().Grass();
     grass.Gather(m_World);
     m_GrassOn = grass.HasAreas() && !ctx.ProbeCapture && ctx.DebugView == 0 && Perspective(ctx.Proj);
     // Clustered decals (docs/DECALS.md): this view's visible set, uploaded before the cluster cull
@@ -501,7 +502,7 @@ void SceneRenderer::ViewPass::DepthPrepass() {
     m_DepthPrepass = in.depthShader && ProjectSettings::Quality().DepthPrepass;
     // Octahedral impostors (ImpostorRenderer): the trees this view's ApplyLod put on theirs, in its frustum. Into the
     // pre-pass with the static world, then lit over it with the opaque pass.
-    m_ImpostorsOn = !ctx.GIBake && ImpostorRenderer::Get().Gather(m_World, m_CamFrustum, ctx.ViewPos);
+    m_ImpostorsOn = !ctx.GIBake && Renderer::Get().Impostors().Gather(m_World, m_CamFrustum, ctx.ViewPos);
     if (!m_DepthPrepass) return;
 
     constexpr float kPrepassSlopeOffset = 0.02f;
@@ -519,8 +520,8 @@ void SceneRenderer::ViewPass::DepthPrepass() {
         if (Prepassed(it)) prepass.push_back({it.Ref, it.Slots, &it.Xform, false, 0, 1, it.Slot});
     DrawDepthCasters(depth, prepass, -1, &m_World);
     if (m_ImpostorsOn) {
-        ImpostorRenderer::Get().DrawDepth(ctx.View, ctx.Proj, ctx.ViewPos);
-        m_Stats.DrawCalls += ImpostorRenderer::Get().DrawCalls();
+        Renderer::Get().Impostors().DrawDepth(ctx.View, ctx.Proj, ctx.ViewPos);
+        m_Stats.DrawCalls += Renderer::Get().Impostors().DrawCalls();
         depth.Bind();
     }
 
@@ -564,7 +565,7 @@ void SceneRenderer::ViewPass::DepthPrepass() {
     // once, but SSAO and Hi-Z never see the blades - thin, swaying, half-transparent to the eye, they only left
     // dark noisy halos in the occlusion and hid nothing worth culling.
     if (m_GrassOn) {
-        GrassRenderer& grass = GrassRenderer::Get();
+        GrassRenderer& grass = Renderer::Get().Grass();
         m_GrassCulled = grass.Cull(ctx.View, ctx.Proj, ctx.ViewPos);
         if (m_GrassCulled) {
             glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -696,14 +697,14 @@ void SceneRenderer::ViewPass::BuildBatches() {
     // since). Every opaque item carries its slot; one that doesn't (none should) keeps the view on the ring.
     m_SceneSlots = false;
     if (multiDraw && GpuScene::Enabled()) {
-        GpuScene& scene = GpuScene::Get();
+        GpuScene& scene = Renderer::Get().Scene();
         scene.Sync(m_World);
         m_SceneSlots = scene.Ready();
         for (std::size_t i = 0; m_SceneSlots && i < drawList.size(); ++i)
             m_SceneSlots = drawList[i].Slot < scene.Count();
     }
     // The slot state needs the slots (the vertex program hands the fragment its copy's slot) and its buffer.
-    m_SlotState = m_SceneSlots && slotStateWanted && GpuScene::Get().UploadObjectState();
+    m_SlotState = m_SceneSlots && slotStateWanted && Renderer::Get().Scene().UploadObjectState();
     static const bool slotStateLead = Env::Flag(Env::Var::SlotStateLead);
     std::vector<std::uint32_t>& slotStaging = m_S.SlotStaging;
     slotStaging.clear();
@@ -726,7 +727,7 @@ void SceneRenderer::ViewPass::BuildBatches() {
         for (std::uint32_t k = 0; k < grp.Count; ++k) {
             const std::uint32_t memberIndex = groups.Order[grp.First + k];
             const DrawItem& member = drawList[memberIndex];
-            if (m_SlotState) GpuScene::Get().SetObjectState(member.Slot, slotStateLead ? leadState : stateOf(memberIndex));
+            if (m_SlotState) Renderer::Get().Scene().SetObjectState(member.Slot, slotStateLead ? leadState : stateOf(memberIndex));
             if (m_SceneSlots) {
                 slotStaging.push_back(member.Slot);
             } else {
@@ -812,14 +813,14 @@ void SceneRenderer::ViewPass::BuildBatches() {
             staging.push_back(glm::mat4(member.Normal));
         }
     }
-    if (m_SlotState) GpuScene::Get().UploadObjectState(); // this view's copies' states (only what changed)
+    if (m_SlotState) Renderer::Get().Scene().UploadObjectState(); // this view's copies' states (only what changed)
     InstanceBuffer::Upload();
     m_XformsOnScene = false; // the upload bound the ring at 27
     if (!m_S.OpaqueItems.empty()) IndirectBuffer::Upload(m_S.OpaqueCommands);
     if (bindlessMaps && !m_S.OpaqueItems.empty()) UploadDrawMaterials(m_S.OpaqueMaterials); // 40, beside the commands
     // The slots as the multi-draw reads them (28) - unless the occlusion cull below writes 28 from them (its input, 25).
     const bool cullSlots = hiz && !m_S.OpaqueItems.empty() && !hizGroups.empty();
-    if (m_SceneSlots && !m_S.OpaqueItems.empty()) GpuScene::Get().BindSlotList(cullSlots ? 25u : 28u, slotStaging);
+    if (m_SceneSlots && !m_S.OpaqueItems.empty()) Renderer::Get().Scene().BindSlotList(cullSlots ? 25u : 28u, slotStaging);
     if (hiz && !m_S.OpaqueItems.empty() && !hizGroups.empty()) {
         PROFILE_GPU_SCOPE("Occlusion Cull");
         const std::vector<IndirectCommand>& commands = m_S.OpaqueCommands;
@@ -843,7 +844,7 @@ void SceneRenderer::ViewPass::BuildBatches() {
                                       glm::vec4(fs.vp[0], fs.vp[1], fs.vp[2], fs.vp[3]), ctx.Proj * ctx.View, ctx.ViewPos,
                                       hizGroups, m_S.HizCmdList, IndirectBuffer::Handle(), mdiSlots, m_SceneSlots);
         // It did not run: the draws read the slots unculled.
-        if (!m_HizCulled && m_SceneSlots) GpuScene::Get().BindSlotList(28u, slotStaging);
+        if (!m_HizCulled && m_SceneSlots) Renderer::Get().Scene().BindSlotList(28u, slotStaging);
         m_ModelShader.Bind();
     }
 }
@@ -852,7 +853,7 @@ void SceneRenderer::ViewPass::BuildBatches() {
 // view's span of the instance ring (the one-by-one instanced groups).
 void SceneRenderer::ViewPass::BindInstanceXforms(bool scene) {
     if (scene == m_XformsOnScene) return;
-    if (scene) glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBuffer::kXformBinding, GpuScene::Get().XformBuffer());
+    if (scene) glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBuffer::kXformBinding, Renderer::Get().Scene().XformBuffer());
     else InstanceBuffer::Rebind();
     m_XformsOnScene = scene;
 }
@@ -971,10 +972,10 @@ void SceneRenderer::ViewPass::DrawOpaque() {
     }
     if (m_ImpostorsOn) {
         const bool viewDepth = ctx.TxHdr && ctx.TxHdr->IsValid();
-        ImpostorRenderer::Get().DrawLit(ctx.View, ctx.Proj, ctx.ViewPos, m_DepthPrepass,
+        Renderer::Get().Impostors().DrawLit(ctx.View, ctx.Proj, ctx.ViewPos, m_DepthPrepass,
                                         viewDepth ? ctx.TxHdr->MultisampleDepthTexture() : 0u,
                                         viewDepth ? ctx.TxHdr->Samples() : 0, [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });
-        m_Stats.DrawCalls += ImpostorRenderer::Get().DrawCalls();
+        m_Stats.DrawCalls += Renderer::Get().Impostors().DrawCalls();
         m_ModelShader.Bind();
     }
     }
@@ -982,7 +983,7 @@ void SceneRenderer::ViewPass::DrawOpaque() {
     BindInstanceXforms(false); // what was bound at 27 before this pass, for whatever reads it next
     // Grass, lit (GrassRenderer): with the opaque pass.
     if (m_GrassOn) {
-        GrassRenderer& grass = GrassRenderer::Get();
+        GrassRenderer& grass = Renderer::Get().Grass();
         if (!m_GrassCulled) m_GrassCulled = grass.Cull(ctx.View, ctx.Proj, ctx.ViewPos);
         if (m_GrassCulled) {
             grass.DrawLit(ctx.View, ctx.Proj, !m_GrassInPrepass, [&](Shader& p) { m_R.ApplyFrameState(p, m_Fs); });

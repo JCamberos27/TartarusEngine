@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <memory>
 #include <vector>
 #include <glm/glm.hpp>
 
@@ -18,6 +19,32 @@
 //
 // Off without a depth pre-pass, on llvmpipe (CI's software GL: the compute passes cost more than they save there), in
 // probe captures, debug views and orthographic cameras.
+class Shader;
+
+// The cull's programs, buffers and pyramids, and the boxes it is fed. The renderer context owns the one
+// (Renderer.h: HiZ()), so it is freed with the context, before the GL context goes.
+struct HiZResources {
+    HiZResources();
+    ~HiZResources();
+    HiZResources(const HiZResources&) = delete;
+    HiZResources& operator=(const HiZResources&) = delete;
+
+    std::unique_ptr<Shader> Copy, Down, Cull;
+    unsigned Boxes = 0, Groups = 0, CmdList = 0, Remap = 0;
+    std::uint32_t RemapCapacity = 0; // ints in Remap (grow-only: the cull writes it, nothing on the CPU reads it)
+    // One pyramid per view size: the editor's Scene and Game views (and Play's) cull every frame, and a single shared
+    // pyramid was reallocated for each of them in turn whenever their sizes differed.
+    struct Pyramid {
+        unsigned Tex = 0;
+        int W = 0, H = 0, Levels = 0;
+        std::uint64_t Used = 0;
+    };
+    std::vector<Pyramid> Pyramids;
+    std::uint64_t Clock = 0;
+    bool Failed = false;
+    std::vector<glm::vec4> BoxList; // HiZCuller::Boxes: this view's boxes, two per slot
+};
+
 class HiZCuller {
 public:
     struct Group {

@@ -72,6 +72,7 @@ std::size_t RingFit(std::size_t capacity, std::size_t head, std::size_t tail, bo
 class MappedRing {
 public:
     MappedRing(std::size_t bytes, std::uint64_t safeFrames = 16) : m_Bytes(bytes), m_SafeFrames(safeFrames) {}
+    ~MappedRing(); // the buffer deleted (and so unmapped), if a Take made it: the owner goes before the GL context
     MappedRing(const MappedRing&) = delete;
     MappedRing& operator=(const MappedRing&) = delete;
     // The offset of a `size`-byte span (256-aligned, so it binds as an SSBO range), or ~0 when the ring can't take it
