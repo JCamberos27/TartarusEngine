@@ -221,8 +221,9 @@ public:
 
     // For SceneSerializer: every asset key currently known to have a folder and/or display
     // name override, so the file format only needs to store what's actually customized.
-    const std::map<std::string, std::string>& AssetFolders() const { return m_AssetFolder; }
-    const std::map<std::string, std::string>& DisplayNames() const { return m_DisplayNames; }
+    // Hashed (the browser asks per cell per frame); a writer that needs a stable order sorts the keys.
+    const std::unordered_map<std::string, std::string>& AssetFolders() const { return m_AssetFolder; }
+    const std::unordered_map<std::string, std::string>& DisplayNames() const { return m_DisplayNames; }
 
     // Import settings, keyed by asset path. Reading returns a default-constructed settings
     // struct for a path that's never been customized, so callers never need an existence check.
@@ -260,9 +261,9 @@ public:
     bool ReloadMaterial(const std::string& path);
 
     // For SceneSerializer, same pattern as AssetFolders()/DisplayNames() above.
-    const std::map<std::string, TextureImportSettings>& TextureSettingsMap() const { return m_TextureSettings; }
-    const std::map<std::string, ModelImportSettings>& ModelSettingsMap() const { return m_ModelSettings; }
-    const std::map<std::string, std::set<std::string>>& LabelsMap() const { return m_Labels; }
+    const std::unordered_map<std::string, TextureImportSettings>& TextureSettingsMap() const { return m_TextureSettings; }
+    const std::unordered_map<std::string, ModelImportSettings>& ModelSettingsMap() const { return m_ModelSettings; }
+    const std::unordered_map<std::string, std::set<std::string>>& LabelsMap() const { return m_Labels; }
 
     // --- Async loading -------------------------------------------------------------------------
     // Starts loading an asset on worker threads (Assimp import, texture decode and TextureCache
@@ -340,22 +341,23 @@ private:
     PlayMark m_PlayMark;
     std::uint32_t m_LoadGen = 0;
 
-    std::map<std::string, std::shared_ptr<Model>> m_ModelCache;
-    std::map<std::string, std::shared_ptr<Texture>> m_TextureCache;
-    std::map<std::string, TextureCpuData> m_PrefetchedTextures; // PrefetchMaterialTextures, until LoadTexture takes it
-    std::map<std::string, std::shared_ptr<MaterialAsset>> m_MaterialCache;
-    std::map<std::string, std::shared_ptr<ShaderAsset>> m_ShaderCache;
+    // The path-keyed tables are hashed: every load, every placed model and every browser cell looks one up.
+    std::unordered_map<std::string, std::shared_ptr<Model>> m_ModelCache;
+    std::unordered_map<std::string, std::shared_ptr<Texture>> m_TextureCache;
+    std::unordered_map<std::string, TextureCpuData> m_PrefetchedTextures; // PrefetchMaterialTextures, until LoadTexture takes it
+    std::unordered_map<std::string, std::shared_ptr<MaterialAsset>> m_MaterialCache;
+    std::unordered_map<std::string, std::shared_ptr<ShaderAsset>> m_ShaderCache;
     std::vector<std::shared_ptr<Model>> m_ModelList;
     CacheKeys m_SceneKeys; // what scene loads have brought in (ReleaseUnreferenced's eligible set)
     std::vector<std::shared_ptr<Texture>> m_TextureList;
     std::vector<std::string> m_TexturePaths;    // parallel to m_TextureList, kept in sync
-    std::map<std::string, std::filesystem::file_time_type> m_TextureWriteTime; // #132 - at load/reimport
+    std::unordered_map<std::string, std::filesystem::file_time_type> m_TextureWriteTime; // #132 - at load/reimport
     std::vector<std::shared_ptr<MaterialAsset>> m_MaterialList;
     std::vector<std::string> m_MaterialPaths;   // parallel to m_MaterialList, kept in sync
     std::vector<std::string> m_Prefabs;
 
-    std::map<std::string, std::string> m_AssetFolder;  // asset key -> folder path ("" = root)
-    std::map<std::string, std::string> m_DisplayNames; // asset key -> user-given display name
+    std::unordered_map<std::string, std::string> m_AssetFolder;  // asset key -> folder path ("" = root)
+    std::unordered_map<std::string, std::string> m_DisplayNames; // asset key -> user-given display name
     std::vector<std::string> m_Folders;                // every known folder path, so empty ones persist too
     // The folders project/settings.json keeps: the ones it listed plus the ones made in the browser.
     // Folders found from where files sit on disk (AddFolderPath) are in m_Folders only (#14).
@@ -375,11 +377,11 @@ private:
     bool HasFolder(const std::string& path);
     void AppendFolder(const std::string& path);
 
-    std::map<std::string, TextureImportSettings> m_TextureSettings;
-    std::map<std::string, ModelImportSettings> m_ModelSettings;
+    std::unordered_map<std::string, TextureImportSettings> m_TextureSettings;
+    std::unordered_map<std::string, ModelImportSettings> m_ModelSettings;
     // Material remaps read from model .meta files, keyed by AssetDatabase::PathKey.
-    mutable std::map<std::string, std::map<std::string, std::string>> m_MaterialRemap;
-    std::map<std::string, std::set<std::string>> m_Labels;
+    mutable std::unordered_map<std::string, std::map<std::string, std::string>> m_MaterialRemap;
+    std::unordered_map<std::string, std::set<std::string>> m_Labels;
 
     // Cache for AllKnownLabels() (#177) — rebuilt lazily on next read after any mutation that
     // could change the set of distinct labels in use (SetLabels, and every Remove*/Clear* that

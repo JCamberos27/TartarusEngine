@@ -1,11 +1,14 @@
 #pragma once
 #include "AudioEngine.h"
 
+#include "Core/StringId.h"
+
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <random>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // The game's sound events, loaded from project/audio/sounds/*.sound.json. An event is what game code asks for ("aks74u.shot",
@@ -121,6 +124,6 @@ public:
 private:
     std::map<std::string, SoundEvent> m_Events;
     std::map<std::string, std::string> m_Selected;
-    std::map<std::string, std::deque<int>> m_History; // "id/layer" -> last picks
+    std::unordered_map<std::uint64_t, std::deque<int>> m_History; // (id hash, layer) -> last picks: no key string per play
     std::mt19937 m_Rng{0x5EED1234u};
 };

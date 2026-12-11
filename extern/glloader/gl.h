@@ -221,6 +221,7 @@
 // Program interface queries (GL 4.3): GpuScene::FragmentBlocks counts the model fragment's SSBO blocks.
 #define GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS 0x90DA
 #define GL_MAX_UNIFORM_BLOCK_SIZE 0x8A30
+#define GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT 0x8A34
 #define GL_SHADER_STORAGE_BLOCK 0x92E6
 #define GL_ACTIVE_RESOURCES 0x92F5
 #define GL_REFERENCED_BY_FRAGMENT_SHADER 0x930A

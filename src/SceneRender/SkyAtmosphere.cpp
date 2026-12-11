@@ -602,17 +602,27 @@ void SkyAtmosphere::BindDisabledTextures() {
     glBindTextureUnit(SkyAtmosphere::kCloudShadowUnit, DefaultTextures::White());
 }
 
-void SkyAtmosphere::SetProgramUniforms(Shader& program, const void* viewKey, const int viewport[4]) const {
-    const bool aerial = AerialTexture(viewKey) != 0u;
-    const bool cloudShadows = CloudShadowTexture() != 0u;
+SkyAtmosphere::ModelState SkyAtmosphere::StateForModels(const void* viewKey, const int viewport[4]) const {
+    ModelState st;
+    st.AerialOn = AerialTexture(viewKey) != 0u;
+    st.CloudShadowOn = CloudShadowTexture() != 0u;
     const glm::vec4 shadow = m_Clouds.ShadowParams();
-    program.SetInt("uAerialOn", aerial ? 1 : 0);
-    program.SetVec4("uAerialViewport", glm::vec4((float)viewport[0], (float)viewport[1],
-                                                 (float)std::max(viewport[2], 1), (float)std::max(viewport[3], 1)));
-    program.SetFloat("uAerialInvRange", kKmPerWorldUnit / kAerialRangeKm);
-    program.SetInt("uCloudShadowOn", cloudShadows ? 1 : 0);
-    program.SetVec4("uCloudShadowParams", glm::vec4(shadow.x, shadow.y, shadow.z, m_Settings.SeaLevel));
-    program.SetVec3("uCloudShadowLightDir", m_Lighting.CloudLightDir);
+    st.AerialViewport = glm::vec4((float)viewport[0], (float)viewport[1], (float)std::max(viewport[2], 1),
+                                  (float)std::max(viewport[3], 1));
+    st.AerialInvRange = kKmPerWorldUnit / kAerialRangeKm;
+    st.CloudShadowParams = glm::vec4(shadow.x, shadow.y, shadow.z, m_Settings.SeaLevel);
+    st.CloudShadowLightDir = m_Lighting.CloudLightDir;
+    return st;
+}
+
+void SkyAtmosphere::SetProgramUniforms(Shader& program, const void* viewKey, const int viewport[4]) const {
+    const ModelState st = StateForModels(viewKey, viewport);
+    program.SetInt("uAerialOn", st.AerialOn ? 1 : 0);
+    program.SetVec4("uAerialViewport", st.AerialViewport);
+    program.SetFloat("uAerialInvRange", st.AerialInvRange);
+    program.SetInt("uCloudShadowOn", st.CloudShadowOn ? 1 : 0);
+    program.SetVec4("uCloudShadowParams", st.CloudShadowParams);
+    program.SetVec3("uCloudShadowLightDir", st.CloudShadowLightDir);
 }
 
 void SkyAtmosphere::SetDisabledUniforms(Shader& program) {

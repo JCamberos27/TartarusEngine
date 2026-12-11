@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -28,5 +29,29 @@ bool IsRunning();
 // Every change whose path has been quiet for at least `settleMs`. When the OS journal
 // overflowed (thousands of changes at once) `overflowed` is set: callers should rescan instead.
 std::vector<Change> Drain(int settleMs, bool& overflowed);
+
+// A watch of one folder tree outside the project's own (the engine's shader folder), for a cache that wants "this file changed"
+// without walking the folder every second. The same OS journal (ReadDirectoryChangesW) feeds it; it reports the absolute path of every
+// file written, added or renamed into place, once the path has been quiet for the settle time. Nothing else is filtered: the caller
+// picks the extensions it cares about. Where the folder can't be watched (it doesn't exist, another OS) Start returns false and the
+// caller keeps whatever polling it had.
+class FolderWatch {
+public:
+    FolderWatch();
+    ~FolderWatch();
+    FolderWatch(const FolderWatch&) = delete;
+    FolderWatch& operator=(const FolderWatch&) = delete;
+
+    bool Start(const std::string& root);
+    void Stop();
+    bool IsRunning() const;
+    const std::string& Root() const;
+    // Appends the settled paths to `out` and forgets them.
+    void TakeSettled(int settleMs, std::vector<std::string>& out);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_Impl;
+};
 
 } // namespace ProjectWatcher

@@ -59,7 +59,8 @@ bool ShellCasings::InView(const glm::vec3& camPos, const glm::vec3& front, const
 std::vector<int> ShellCasings::PickRemovals(const std::vector<LifeInput>& cases, const glm::vec3& player,
                                             const Settings& s) {
     std::vector<int> out;
-    std::vector<char> gone(cases.size(), 0);
+    thread_local std::vector<char> gone; // (scratch kept between frames)
+    gone.assign(cases.size(), 0);
     // Left behind and out of sight.
     const float far2 = s.DespawnDistance * s.DespawnDistance;
     for (int i = 0; i < (int)cases.size(); ++i) {
@@ -86,22 +87,44 @@ std::vector<int> ShellCasings::PickRemovals(const std::vector<LifeInput>& cases,
     return out;
 }
 
-void ShellCasings::Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn) {
-    if (spawn.Model.empty()) return;
-    Kind& kind = m_Kinds[spawn.Model + "|" + spawn.Material];
+ShellCasings::Kind* ShellCasings::FindKind(AssetLibrary& assets, const CasingSpawn& spawn) {
+    if (m_LastKind && spawn.Model == m_LastModel && spawn.Material == m_LastMaterial) return m_LastKind;
+    const std::string key = std::string(spawn.Model) + "|" + std::string(spawn.Material);
+    Kind& kind = m_Kinds[key];
     if (!kind.Mesh) {
-        kind.Mesh = assets.LoadModel(ProjectPaths::Resolve(spawn.Model));
+        kind.Mesh = assets.LoadModel(ProjectPaths::Resolve(std::string(spawn.Model)));
         if (!kind.Mesh) {
-            Log::Warn("Shell casings: could not load '" + spawn.Model + "'.");
-            m_Kinds.erase(spawn.Model + "|" + spawn.Material);
-            return;
+            Log::Warn("Shell casings: could not load '" + std::string(spawn.Model) + "'.");
+            m_Kinds.erase(key);
+            return nullptr;
         }
         if (!spawn.Material.empty()) {
-            kind.Material = assets.LoadMaterial(ProjectPaths::Resolve(spawn.Material));
+            kind.Material = assets.LoadMaterial(ProjectPaths::Resolve(std::string(spawn.Material)));
             if (kind.Material && kind.Material->Missing) kind.Material = nullptr;
-            if (!kind.Material) Log::Warn("Shell casings: could not load the material '" + spawn.Material + "'.");
+            if (!kind.Material) Log::Warn("Shell casings: could not load the material '" + std::string(spawn.Material) + "'.");
         }
     }
+    m_LastKind = &kind;
+    m_LastModel = spawn.Model;
+    m_LastMaterial = spawn.Material;
+    return &kind;
+}
+
+void ShellCasings::Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn) {
+    if (spawn.Model.empty()) return;
+    if (Kind* kind = FindKind(assets, spawn)) Place(world, *kind, spawn);
+}
+
+void ShellCasings::Spawn(World& world, const std::shared_ptr<Model>& mesh, const std::shared_ptr<MaterialAsset>& material,
+                         const CasingSpawn& spawn) {
+    if (!mesh) return;
+    Kind& kind = m_Direct[mesh.get()];
+    kind.Mesh = mesh;
+    kind.Material = material;
+    Place(world, kind, spawn);
+}
+
+void ShellCasings::Place(World& world, Kind& kind, const CasingSpawn& spawn) {
     Case c;
     // Its long axis is the mesh's longest extent; the sweep is a sphere as wide as the case.
     const glm::vec3 size = glm::max(kind.Mesh->BoundsMax() - kind.Mesh->BoundsMin(), glm::vec3(1e-4f));
@@ -115,6 +138,31 @@ void ShellCasings::Spawn(World& world, AssetLibrary& assets, const CasingSpawn& 
     c.Rotation = glm::normalize(spawn.Rotation);
     c.AngularVelocity = spawn.AngularVelocity;
     c.Order = m_Order++;
+    c.From = &kind;
+    if (m_Cases.capacity() < (std::size_t)m_Settings.SoftCap + 1) m_Cases.reserve((std::size_t)m_Settings.SoftCap + 1);
+
+    // A pile past the soft cap: the oldest case of this kind the camera can't see is the one thrown again (a pile all in
+    // view grows, as it always did, until the hard cap: then the oldest of the kind goes, seen or not).
+    const bool pileFull = (int)m_Cases.size() >= m_Settings.SoftCap;
+    const bool pileOver = (int)m_Cases.size() >= m_Settings.HardCap;
+    std::size_t victim = m_Cases.size();
+    if (pileFull) {
+        for (std::size_t i = 0; i < m_Cases.size(); ++i) {
+            const Case& o = m_Cases[i];
+            if (o.From != &kind || !world.Registry.valid(o.Entity)) continue;
+            if (!o.Seen || pileOver) {
+                victim = i;
+                break;
+            }
+        }
+    }
+    if (victim < m_Cases.size()) {
+        c.Entity = m_Cases[victim].Entity;
+        world.SetWorldPose(c.Entity, c.Position, c.Rotation);
+        m_Cases[victim] = c;
+        std::rotate(m_Cases.begin() + (std::ptrdiff_t)victim, m_Cases.begin() + (std::ptrdiff_t)victim + 1, m_Cases.end()); // newest last
+        return;
+    }
     c.Entity = world.CreateModelEntity(kind.Mesh->CreateInstance(), c.Position, glm::vec3(0.0f), glm::vec3(1.0f),
                                        "[Runtime] Casing");
     world.Registry.emplace_or_replace<HiddenInSceneTag>(c.Entity);
@@ -248,6 +296,7 @@ void ShellCasings::Update(World& world, float dt, const Camera& camera, const gl
             in.Seen = false;
     }
 
+    for (std::size_t i = 0; i < m_Cases.size(); ++i) m_Cases[i].Seen = life[i].Seen; // what Spawn may move on
     const std::vector<int> removals = PickRemovals(life, player, m_Settings);
     if (removals.empty()) return;
     std::vector<char> gone(m_Cases.size(), 0);
@@ -266,6 +315,8 @@ void ShellCasings::Clear(World& world) {
         if (world.Registry.valid(c.Entity)) world.DestroyEntityAndChildren(c.Entity);
     m_Cases.clear();
     m_Kinds.clear();
+    m_Direct.clear();
+    m_LastKind = nullptr;
 }
 
 int ShellCasings::SleepingCount() const {

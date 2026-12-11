@@ -15,7 +15,7 @@ struct ModelImportSettings;
 // with the same settings skips Assimp and meshoptimizer entirely. A forest scene imports ~860 FBX files (~410 MB) on
 // every open; from the cache that is a read of the cooked data.
 //
-// An entry is keyed on the file's CONTENT (a hash of every byte), the import settings and the importer: Assimp's
+// An entry is keyed on the file's CONTENT (a hash of every byte; see below for when it is read), the import settings and the importer: Assimp's
 // version and local patches, meshoptimizer's version, the vertex layout and a hash of the import code itself (CMake
 // fills TARTARUS_MODEL_COOK_CODE from the source files that decide what an import produces). Any change to one of them
 // is a different entry, so a stale one is never read; old entries age out (Prune). Textures are not cooked here: a
@@ -103,8 +103,10 @@ struct Key {
 
 // Whether imports go through the cache: off with TARTARUS_NO_MODEL_CACHE=1 (A/B runs, the same-output check).
 bool Enabled();
-// The key of importing `path` with `settings`: reads and hashes the whole file. Invalid when the cache is off, the
-// file isn't an FBX / GLB or can't be read.
+// The key of importing `path` with `settings`. The file's content hash is remembered together with a stamp of the file (its size,
+// write and change times, identity and a hash of its first and last 4 KB; project/Library/Models/sources.idx): a file whose stamp
+// is unchanged is not read again, any other is read and hashed whole. Opening the Forest, whose ~860 FBX files are ~410 MB, thus
+// reads a few KB of each instead of all of it. Invalid when the cache is off, the file isn't an FBX / GLB or can't be read.
 Key MakeKey(const std::string& path, const ModelImportSettings& settings);
 // Hashes of the settings and the importer that a key mixes in (exposed for the unit tests).
 std::uint64_t HashSettings(const ModelImportSettings& settings);
@@ -122,6 +124,8 @@ struct Usage {
 };
 Usage DiskUsage();
 int Clear();
+// Writes the source index now (it is also written every few seconds while it changes, and by Prune).
+void FlushSourceIndex();
 // Removes entries unused for 30 days, abandoned temp files, and the least recently used entries past the size cap.
 void Prune();
 // The folder (tests point it at a scratch folder; "" = project/Library/Models).
@@ -133,6 +137,8 @@ void SetBypass(bool bypass);
 struct Stats {
     int Hits = 0, Cooked = 0;
     double HitMs = 0.0, CookMs = 0.0;
+    // Keys made: source files read and hashed whole, and files whose remembered hash was reused (their stamp was unchanged).
+    int FilesHashed = 0, FilesStamped = 0;
 };
 Stats GetStats();
 void RecordHit(double ms);

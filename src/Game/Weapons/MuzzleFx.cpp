@@ -136,6 +136,7 @@ bool MuzzleFxAsset::LoadFile(const std::string& path, MuzzleFxAsset& out, std::s
 
 void MuzzleFx::Load(const MuzzleFxAsset& asset, AssetLibrary* assets) {
     m_Asset = asset;
+    m_Particles.reserve(kMaxParticles); // the sprites never outgrow it: a shot allocates nothing
     m_Textures.assign(m_Asset.Bursts.size(), nullptr);
     if (!assets) return;
     for (size_t i = 0; i < m_Asset.Bursts.size(); ++i) {
@@ -188,7 +189,6 @@ void MuzzleFx::Fire(const glm::mat4& muzzle, const glm::mat4* released) {
     const glm::mat4& world = released ? *released : muzzle;
     m_LightAge = 0.0f;
     m_LightScale = FlashScale;
-    constexpr size_t kMaxParticles = 96;
     for (size_t bi = 0; bi < m_Asset.Bursts.size(); ++bi) {
         const MuzzleFxAsset::Burst& b = m_Asset.Bursts[bi];
         if (!b.Texture.empty() && (!m_Textures[bi] || !m_Textures[bi]->GLHandle())) continue;

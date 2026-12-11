@@ -179,8 +179,11 @@ const SoundEvent* SoundBank::Find(const std::string& id) const {
     if (sel != m_Selected.end())
         if (const SoundEvent* e = FindExact(sel->second.empty() ? id : id + "#" + sel->second)) return e;
     if (const SoundEvent* e = FindExact(id)) return e;
-    const auto it = m_Events.lower_bound(id + "#"); // the first variant in name order
-    return it != m_Events.end() && it->second.Base == id ? &it->second : nullptr;
+    // The first variant in name order: "<id>#..." keys follow `id` itself, among the keys that start with it (no "id#" string
+    // is built: this runs per play for an event that only exists as variants).
+    for (auto it = m_Events.lower_bound(id); it != m_Events.end() && it->first.compare(0, id.size(), id) == 0; ++it)
+        if (it->second.Base == id) return &it->second;
+    return nullptr;
 }
 
 std::vector<std::string> SoundBank::Variants(const std::string& base) const {
@@ -194,7 +197,7 @@ int SoundBank::PickTake(const SoundEvent& e, int layer) {
     if (layer < 0 || layer >= (int)e.Layers.size()) return -1;
     const int n = (int)e.Layers[(size_t)layer].Takes.size();
     if (n <= 1) return n == 1 ? 0 : -1;
-    std::deque<int>& hist = m_History[e.Id + "/" + std::to_string(layer)];
+    std::deque<int>& hist = m_History[((std::uint64_t)StringId(e.Id).Value << 32) | (std::uint32_t)layer];
     const int keep = std::clamp(e.Layers[(size_t)layer].NoRepeat, 0, n - 1);
     while ((int)hist.size() > keep) hist.pop_front();
     int candidates[256];

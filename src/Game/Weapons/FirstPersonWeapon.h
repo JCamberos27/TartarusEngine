@@ -31,6 +31,9 @@
 #include "WeaponSway.h"
 #include "ShellCasings.h"
 #include "WeaponTimeWarp.h"
+#include "WeaponMechanics.h"
+#include "WeaponMovementLayer.h"
+#include "Core/StringId.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
@@ -64,6 +67,24 @@ struct WeaponHit {
     int Pellets = 1;                  // of its round (a shotgun's: fewer effects each)
 };
 
+// A weapon's pending list handed out for one pass: iterate it (a range-for over the call), and it is emptied when the
+// pass ends. The list keeps its storage, so a shot allocates nothing for it (it used to be swapped out into a new vector).
+template <typename T>
+class Drained {
+public:
+    explicit Drained(std::vector<T>& list) : m_List(list) {}
+    Drained(const Drained&) = delete;
+    Drained& operator=(const Drained&) = delete;
+    ~Drained() { m_List.clear(); }
+    typename std::vector<T>::iterator begin() { return m_List.begin(); }
+    typename std::vector<T>::iterator end() { return m_List.end(); }
+    std::size_t size() const { return m_List.size(); }
+    bool empty() const { return m_List.empty(); }
+
+private:
+    std::vector<T>& m_List;
+};
+
 // A direction inside the cone of `halfAngleDegrees` about `dir` (unit), uniform over the cone's solid angle; u1, u2
 // uniform in 0..1.
 glm::vec3 PelletDirection(const glm::vec3& dir, float halfAngleDegrees, float u1, float u2);
@@ -91,34 +112,10 @@ float RevolverCylinderIndex(float t, float seconds, float overtravel);
 
 class FirstPersonWeapon {
 public:
-    // What the player's legs are doing, for the arms (PlayFrame: walking = Walk held or crouched; Sprint = the faster
-    // gaits, jog and run).
-    enum class Movement { None, Walk, Sprint };
-
-    // The arms' movement layer (WeaponFirstPersonView::Movement) as a state machine, apart from the rig so it can be
-    // tested alone. Each Step: Walk loops while walking; on Sprint, SprintIn plays once and then Sprint loops; leaving
-    // Sprint (or SprintIn) plays SprintOut once, then whatever is wanted. Clips play at their own pace. When the arms
-    // aren't `free` (an action is playing, the sights are up, the gun is away) Weight eases to 0 over BlendTime with
-    // the clip still running, and back up once they are; standing still eases it out the same way after a walk
-    // (after SprintOut, which ends on the idle).
-    struct MovementLayer {
-        enum class Clip { None, Walk, SprintIn, Sprint, SprintOut };
-        Clip Current = Clip::None;
-        float Time = 0.0f;    // s into Current
-        float Weight = 0.0f;  // 0 the idle (or action) .. 1 the movement clip
-        float Fade = 1.0f;    // 0..1: from the pose shown at the last switch to Current's own
-        bool Switched = false;// out, per Step: Current changed (the caller keeps the pose it was showing, to fade from)
-        float Length[5] = {}; // s, per Clip: 0 = not bound (that clip is skipped, or the movement shows the idle)
-        float BlendTime = 0.2f;
-        // In step with the legs: Walk and Sprint follow the body's stride (Frame::StridePhase) when there is one, each
-        // loop's step dip (Dip: its share of the loop where the gun is lowest, 0..0.5; found at spawn) on a footfall,
-        // PhaseOffset (of a stride) later. Without a stride they play on their own clock, as authored.
-        bool StrideLock = true;
-        float Dip[5] = {};
-        float PhaseOffset = 0.0f;
-        bool Has(Clip c) const { return Length[(int)c] > 0.0f; }
-        void Step(Movement want, bool free, float dt, float stridePhase = -1.0f, float strideRate = 0.0f);
-    };
+    // What the player's legs are doing, for the arms, and the arms' movement layer as a state machine (both in
+    // WeaponMovementLayer.h, apart from the rig so it can be tested alone).
+    using Movement = WeaponMovement;
+    using MovementLayer = WeaponMovementLayer;
 
     // The camera and the player's state this frame.
     struct Frame {
@@ -254,15 +251,15 @@ public:
     const glm::vec3& ActionGunMove() const { return m_ActionGunMove; }
     float ActionGunWeight() const { return m_ActionGunWeight; }
     // How far open the empty gun's lock shows this frame: 1 held back, 0 home; -1 a gun without one (tests).
-    float SlideOpen() const { return m_SlideOpen; }
+    float SlideOpen() const { return m_Mech.SlideOpen; }
     // The working parts as shown (tools and tests): the trigger's pull (0 forward .. 1 back), the right index finger's
     // curl from its pose (degrees, summed over its joints) and how far its pad sits off the trigger it rides (mm), a
     // revolver's hammer (degrees back from down) and cylinder (degrees turned, shot by shot; -1 for a gun without).
-    float TriggerPull() const { return m_TriggerPull; }
-    float FingerCurlDegrees() const { return m_FingerCurl; }
-    float FingerOffTriggerMm() const { return m_FingerOff; }
-    float HammerDegrees() const { return m_HammerShown; }
-    float CylinderDegrees() const { return m_CylinderShown; }
+    float TriggerPull() const { return m_Mech.TriggerPull; }
+    float FingerCurlDegrees() const { return m_Mech.FingerCurl; }
+    float FingerOffTriggerMm() const { return m_Mech.FingerOff; }
+    float HammerDegrees() const { return m_Mech.HammerShown; }
+    float CylinderDegrees() const { return m_Mech.CylinderShown; }
     // A survey of the rigs for tools and tests: the weapon's nodes, the arms' finger nodes, and per action clip the nodes
     // it moves (largest offset from its first frame: mm and degrees), one line each.
     std::string DescribeRig() const;
@@ -320,9 +317,9 @@ public:
     const WeaponController& Controller() const { return m_Controller; }
     const std::vector<WeaponShot>& Shots() const { return m_Shots; }
     // The rounds that struck something since the last call (the impacts' input; at most 256 kept).
-    std::vector<WeaponHit> TakeHits() { std::vector<WeaponHit> h; h.swap(m_Hits); return h; }
+    Drained<WeaponHit> TakeHits() { return Drained<WeaponHit>(m_Hits); }
     // The spent cases thrown out since the last call (the weapon's eject block; velocity without the player's own).
-    std::vector<CasingSpawn> TakeEjections() { std::vector<CasingSpawn> c; c.swap(m_Ejections); return c; }
+    Drained<CasingSpawn> TakeEjections() { return Drained<CasingSpawn>(m_Ejections); }
     // Seeds the pellets' spread and the cases' throw (tests and captures repeat exactly).
     void SeedShots(unsigned seed) { m_ShotRng.seed(seed); m_EjectRng.seed(seed ^ 0xca5eu); }
     bool SwayOn = true;          // the sway and breathing on the gun (captures: A/B)
@@ -347,6 +344,8 @@ public:
 
 private:
     struct ActionClips {
+        std::string Id;
+        const WeaponAction* Def = nullptr; // in m_Def.Actions
         WeaponClipBinding Arms, Weapon;
         WeaponClipBinding LastShot; // the fire's, for the round that empties the gun
         WeaponTimeWarp Warp;
@@ -355,60 +354,23 @@ private:
         bool KeepGrip = false; // the action's keepGrip (WeaponAction): the right hand held on the idle's grip
         bool Racks = false;    // it works the action (a chamber, bolt_release or round_in event): the empty gun's lock ends
     };
-    // The empty gun's lock (a pistol's slide held back): the weapon nodes the last-shot clip's end leaves away from the
-    // fire's end (the slide home), each with how far back (along Dir) and how far turned it sits. An action that doesn't
-    // work the action keeps them there; its clip can take them further (a slide pulled past the stop), never closer.
-    struct LockedNode {
-        int Node = -1;
-        LocalTRS Rest, Open;
-        glm::vec3 Dir{0.0f}; // unit, rest -> open
-        float Travel = 0.0f; // m along Dir
-        float Turn = 0.0f;   // rad, rest -> open
-    };
-    std::vector<LockedNode> m_Locked;
-    float m_SlideOpen = -1.0f;
+    // The working parts (trigger, hammer, cylinder, the index finger) and the empty gun's lock: WeaponMechanics.h.
+    WeaponMechanics m_Mech;
     void FindLockedNodes();
     void HoldOpen();
-    // The gun's working parts worked in code over the clips. The trigger follows the trigger finger (held back as long
-    // as the fire is held: a held semi stays back, a burst doesn't flutter), the right index finger rides it (its pad
-    // carried as the trigger turns about its pivot, solved down the finger's three joints). A double-action revolver,
-    // whose round leaves on the press: its hammer falls on the shot (from full cock) and its cylinder turns a chamber
-    // as the trigger comes forward, and stays turned (each clip's own cylinder kept on top of it). Measured from the
-    // fire clips at spawn: the trigger's full pull, the hammer's full cock, the cylinder's chamber (its turn over the
-    // fire clip); a trigger the fire clip doesn't move pulls kTriggerFallbackDegrees about the gun's own side axis.
     void FindMechanics();
     void StepMechanics(const WeaponInput& input, float dt);
-    void WorkMechanics(const std::string& action, const ActionClips* armsAc, float clipTime);
-    static constexpr float kTriggerFallbackDegrees = 12.0f;
-    static constexpr float kTriggerPressSeconds = 0.05f, kTriggerReleaseSeconds = 0.09f, kHammerFallSeconds = 0.035f;
-    // The cylinder's index: it starts once the trigger is a fifth of the way back out, takes 65 ms to the stop and runs
-    // 2 deg past it.
-    static constexpr float kCylinderIndexPull = 0.8f, kCylinderIndexSeconds = 0.065f, kCylinderOvertravelDegrees = 2.0f;
-    // A double action's cylinder is turned and locked in this share of the pull (before the hammer lets off).
-    static constexpr float kCylinderLockShare = 0.7f;
+    void WorkMechanics(StringId action, const ActionClips* armsAc, float clipTime);
     float CylinderIndexSeconds() const {
-        return m_Def.Fire.DoubleActionPull > 0.0f ? kCylinderLockShare * m_Def.Fire.DoubleActionPull : kCylinderIndexSeconds;
+        return m_Def.Fire.DoubleActionPull > 0.0f ? WeaponMechanics::kCylinderLockShare * m_Def.Fire.DoubleActionPull
+                                                  : WeaponMechanics::kCylinderIndexSeconds;
     }
-    std::vector<int> m_WeaponParents;
-    int m_TriggerNode = -1, m_HammerNode = -1, m_CylinderNode = -1;
-    int m_IndexNodes[3] = {-1, -1, -1}; // index_01_r .. index_03_r
-    glm::vec3 m_IndexPad{0.0f};         // the pad in index_03_r's frame
-    glm::quat m_TriggerFull{1.0f, 0.0f, 0.0f, 0.0f}, m_HammerCock{1.0f, 0.0f, 0.0f, 0.0f}; // local, right of the bind
-    glm::vec3 m_CylinderAxis{0.0f};     // local; the chamber step about it
-    float m_CylinderStep = 0.0f;        // rad
-    float m_TriggerPull = 0.0f, m_HammerFall = 1.0f;
-    float m_CylinderIndex = 1.0f; // s since the last chamber's index began; < 0 while it waits for the trigger to come out
-    int m_CylinderTurns = 0;
-    const WeaponAction* m_MechanicsAction = nullptr; // the action StepMechanics last saw (a reload's start)
-    float m_HammerBack = 0.0f; // a double action's hammer drawn back by the pull (the controller's)
-    bool m_WasPulling = false;
     float m_Handover = 0.0f;         // HandoverWeight's linear progress
     bool m_HaveHandover = false;     // false: the first frame shown lands on it (a new Play)
     bool m_HandoverFromBody = false; // this hand-over brings the gun from the body's hands (the view coming in)
     bool m_HandoverDraw = false;     // this hand-over is a draw's (HandoverInSeconds)
-    float m_FingerCurl = 0.0f, m_FingerOff = 0.0f, m_HammerShown = -1.0f, m_CylinderShown = -1.0f;
     bool BindClip(const std::string& rel, const Model& target, WeaponClipBinding& out, std::string& error) const;
-    void PoseRig(const std::string& action, float time, float aimWeight, float dt);
+    void PoseRig(StringId action, float time, float aimWeight, float dt);
     void PoseMovement(); // m_MovePose from m_Move (after its Step)
     // hipFrom: where the hip hold hangs (the camera, or with one body the body's eyes: where the camera is unless a tree
     // keeps it back or the view is mid-swap); the sights are always the camera's.
@@ -437,7 +399,7 @@ private:
     std::uint64_t m_SceneLoads = 0; // the world's SceneLoads the entities were made in
     entt::entity m_ArmsEntity = entt::null, m_WeaponEntity = entt::null;
     std::shared_ptr<Model> m_Arms, m_Weapon;
-    std::map<std::string, ActionClips> m_Actions;
+    std::map<StringId, ActionClips> m_Actions; // by StringId of the action's id
     WeaponClipBinding m_IdleClip, m_AimClip;
     WeaponClipBinding m_MoveClips[5]; // per MovementLayer::Clip (None stays empty)
     MovementLayer m_Move;
@@ -492,7 +454,7 @@ private:
     static constexpr float kBaseBlendSeconds = 0.12f;
     static constexpr float kLookBackSeconds = 0.2f; // WeaponController::kRaiseAfterCut waits for it
     float m_BaseBlend = kBaseBlendSeconds;
-    std::string m_BaseAction;
+    StringId m_BaseAction;
     float m_BaseFade = 1.0f;
     std::vector<LocalTRS> m_BaseShownArms, m_BaseShownWeapon, m_BaseFromArms, m_BaseFromWeapon;
     float m_Aim = 0.0f;   // 0 hip .. 1 sights
@@ -534,7 +496,7 @@ private:
     glm::mat4 RecoilKick(const glm::mat4& rigInCamera) const; // the gun-model kick, in the camera's frame
     bool m_Holding = false;
     bool m_ScriptFire = false;
-    std::string m_HoldAction;
+    StringId m_HoldAction;
     float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
 
     bool m_Stepped = false; // Step ran and Present has not yet

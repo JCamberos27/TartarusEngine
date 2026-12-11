@@ -117,6 +117,15 @@ public:
     // perspective and the cloud shadows, and (BindTextures) their volume and map on kAerialUnit / kCloudShadowUnit.
     // The uniforms stay with the program; the textures are rebound after any pass that reused those units.
     void SetProgramUniforms(Shader& program, const void* viewKey, const int viewport[4]) const;
+    // The same values for the view block (FrameUniforms.h); a default-constructed one is both effects off.
+    struct ModelState {
+        bool AerialOn = false, CloudShadowOn = false;
+        glm::vec4 AerialViewport{0.0f};
+        float AerialInvRange = 0.0f;
+        glm::vec4 CloudShadowParams{0.0f};
+        glm::vec3 CloudShadowLightDir{0.0f};
+    };
+    ModelState StateForModels(const void* viewKey, const int viewport[4]) const;
     void BindTextures(const void* viewKey) const;
     // Both effects switched off, with neutral textures on the units (other sky modes).
     static void SetDisabledUniforms(Shader& program);

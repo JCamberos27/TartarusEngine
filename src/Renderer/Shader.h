@@ -38,6 +38,11 @@ public:
     // (uInstanced, InstanceBatch.h) and nothing else reads uModel. Set by whoever builds it; off by default.
     bool Instancing() const { return m_Instancing; }
     void SetInstancing(bool on) { m_Instancing = on; }
+    // Whether the stages declare the per-frame / per-view uniform blocks (FrameBlock.glsl: the model programs, when
+    // FrameUniforms is on). A program with both gets the whole frame state from them; its uniforms of those names do not
+    // exist. One with a single stage (an engine vertex stage under a project fragment stage) still needs the uniforms.
+    bool HasFrameBlock() const { return m_FrameBlockStages != 0; }
+    bool FrameBlockOnly() const { return m_FrameBlockStages == 3; }
 
     // Dispatches this (compute) program over an x*y*z grid of work groups.
     void DispatchCompute(unsigned int groupsX, unsigned int groupsY, unsigned int groupsZ) const;
@@ -85,6 +90,8 @@ private:
     std::uint64_t m_Serial = 0;
     static std::uint64_t NextSerial() { static std::uint64_t n = 0; return ++n; }
     bool m_Instancing = false;
+    unsigned char m_FrameBlockStages = 0; // bit 0: vertex stage declares ViewBlock, bit 1: fragment stage
+    void NoteFrameBlock(const std::string& vertexSrc, const std::string& fragmentSrc);
     unsigned int Compile(unsigned int type, const std::string& src);
     // glGetUniformLocation hashes the name string in the driver on every call — cheap in
     // isolation, but adds up when called every frame for every uniform of every draw. Cached here
