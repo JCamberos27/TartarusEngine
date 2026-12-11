@@ -175,253 +175,57 @@ void ToolbarPanel::DrawViewportActionBar(World& world, AssetLibrary& assets,
 
 // The Statistics HUD itself lives in the reloadable editor module (src/Editor/EditorModuleStats.cpp).
 
-// The window-wide status bar under the dock space (Unity / Unreal / VS Code): the latest log
-// message on the left (click: the Console), and on the right the active tool, the selection, the
-// scene, the frame readout and the build config. Each segment that does something is clickable.
-// Used to be a strip over the bottom of the Scene viewport, which vanished whenever the Game tab
-// was up and covered the bottom of the 3D view.
-void ToolbarPanel::DrawStatusBar(World& world, Camera& editorCamera) {
+// The window-wide status bar draws from TartarusEditor.dll (EditorModuleStatusBar.cpp); this is the
+// host half: the state it shows and the actions its segments raise.
+#ifndef TARTARUS_BUILD_CONFIG
+#define TARTARUS_BUILD_CONFIG "Build?"
+#endif
+void ToolbarPanel::FillStatusBarState(EditorModuleStatusBarState& out) const {
     int ww = 0, wh = 0;
-    glfwGetWindowSize(m_Ed.m_Window, &ww, &wh);
-    const float barH = StatusBarHeightPx();
-    if (ww <= 0 || wh <= 0) return;
-
+    if (m_Ed.m_Window) glfwGetWindowSize(m_Ed.m_Window, &ww, &wh);
+    out.WindowW = (float)ww;
+    out.WindowH = (float)wh;
+    out.BarH = StatusBarHeightPx();
+    out.HandTool = m_Ed.m_HandTool;
+    out.Dirty = m_Ed.m_Dirty;
+    out.LockView = m_Ed.m_LockViewToSelection;
+    out.Rebuilding = EditorModuleBuild::Running();
+    out.ImportActive = m_Ed.m_ImportQueue.IsActive();
+    out.ImportTotal = m_Ed.m_ImportQueue.BatchTotal();
+    out.ImportPending = m_Ed.m_ImportQueue.PendingCount();
+    out.SelectedCount = (int)m_Ed.GetSelectedItems().size();
+    out.DrawCalls = m_Ed.m_RenderStats.DrawCalls;
+    out.Triangles = m_Ed.m_RenderStats.Triangles;
+    out.SmoothedMs = m_Ed.m_SmoothedFrameMs;
+    float worst = 0.0f;
+    for (int i = 0; i < m_Ed.m_FrameTimeHistoryFilled; ++i) worst = std::max(worst, m_Ed.m_FrameTimeHistory[i]);
+    out.WorstFrameMs = worst;
     const char* toolName =
         m_Ed.m_HandTool                       ? "Hand"      :
         m_Ed.m_GizmoOp == GizmoOp::Translate  ? "Move"      :
         m_Ed.m_GizmoOp == GizmoOp::Rotate     ? "Rotate"    :
         m_Ed.m_GizmoOp == GizmoOp::Scale      ? "Scale"     :
         m_Ed.m_GizmoOp == GizmoOp::Universal  ? "Transform" : "Rect";
-    const int selCount = (int)m_Ed.GetSelectedItems().size();
-    const float fps = m_Ed.m_SmoothedFrameMs > 0.0001f ? 1000.0f / m_Ed.m_SmoothedFrameMs : 0.0f;
-    auto compact = [](int n) -> std::string {
-        char b[32];
-        if (n >= 1000000) { snprintf(b, sizeof(b), "%.1fM", n / 1e6); return b; }
-        if (n >= 1000)    { snprintf(b, sizeof(b), "%.1fk", n / 1e3); return b; }
-        return std::to_string(n);
-    };
-
-    ImGui::SetNextWindowPos(ImVec2(0.0f, (float)wh - barH), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)ww, barH), ImGuiCond_Always);
-    ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, EditorTheme::Base);
-    const bool open = ImGui::Begin("##StatusBar", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(3);
-    if (!open) { ImGui::End(); return; }
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 wpos = ImGui::GetWindowPos();
-    dl->AddLine(ImVec2(wpos.x, wpos.y + 0.5f), ImVec2(wpos.x + (float)ww, wpos.y + 0.5f),
-                EditorTheme::U32(EditorTheme::Hairline));
-
-    EditorTheme::PushMono();
-    const float textH = ImGui::GetFontSize();
-    const float textY = wpos.y + std::floor((barH - textH) * 0.5f);
-    const float padX = EditorTheme::Px(10.0f);
-    const float gap = EditorTheme::Px(14.0f);
-
-    // One clickable run of text. Returns true when clicked.
-    auto segment = [&](float x, const char* text, ImVec4 col, const char* tip, const char* id) -> bool {
-        const ImVec2 sz = ImGui::CalcTextSize(text);
-        ImGui::SetCursorScreenPos(ImVec2(x - EditorTheme::Px(4.0f), wpos.y));
-        ImGui::PushID(id);
-        const bool clicked = ImGui::InvisibleButton("##seg", ImVec2(sz.x + EditorTheme::Px(8.0f), barH));
-        const bool hovered = ImGui::IsItemHovered();
-        ImGui::PopID();
-        if (hovered && tip) {
-            dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                              EditorTheme::U32(EditorUIPrimitives::FlatHover()));
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            EditorUI::SetTooltip("%s", tip);
-        }
-        dl->AddText(ImVec2(x, textY), EditorTheme::U32(hovered && tip ? EditorTheme::Text : col), text);
-        return clicked && tip;
-    };
-
-    // --- right cluster, laid out right to left --------------------------------------------------
-    struct Seg { std::string Text; ImVec4 Color; const char* Tip; int Action; };
-    std::vector<Seg> segs;
-#ifndef TARTARUS_BUILD_CONFIG
-#define TARTARUS_BUILD_CONFIG "Build?"
+    snprintf(out.ToolName, sizeof(out.ToolName), "%s", toolName);
+    snprintf(out.ScenePath, sizeof(out.ScenePath), "%s", m_Ed.m_CurrentScenePath.c_str());
+    out.BuildWarning[0] = '\0';
+#if !defined(NDEBUG)
+    snprintf(out.BuildWarning, sizeof(out.BuildWarning), "%s", TARTARUS_BUILD_CONFIG);
 #endif
-#if defined(NDEBUG)
-    // Release says nothing: the build label is only news when it isn't the normal one.
-#else
-    segs.push_back({TARTARUS_BUILD_CONFIG, EditorTheme::Warning, "A Debug build: expect low frame rates", 0});
-#endif
-    {
-        char b[96];
-        snprintf(b, sizeof(b), "%s draws  %s tris", compact(m_Ed.m_RenderStats.DrawCalls).c_str(),
-                 compact(m_Ed.m_RenderStats.Triangles).c_str());
-        segs.push_back({b, EditorTheme::Dim, "Open the Statistics panel", 1});
-        float worst = 0.0f;
-        for (int i = 0; i < m_Ed.m_FrameTimeHistoryFilled; ++i) worst = std::max(worst, m_Ed.m_FrameTimeHistory[i]);
-        snprintf(b, sizeof(b), "%.0f fps  %.1f ms", fps, m_Ed.m_SmoothedFrameMs);
-        segs.push_back({b, EditorTheme::Secondary, "Open the Statistics panel", 1});
-        // Launching and opening a scene compile shaders and stream assets: those first seconds
-        // always hitch, so the warning waits until the scene has settled.
-        static std::string s_HitchScene = m_Ed.m_CurrentScenePath;
-        static double s_SettledAt = 5.0;
-        if (s_HitchScene != m_Ed.m_CurrentScenePath) { s_HitchScene = m_Ed.m_CurrentScenePath; s_SettledAt = ImGui::GetTime() + 5.0; }
-        if (worst > 33.0f && ImGui::GetTime() >= s_SettledAt) {
-            // A hitch (one frame over 33 ms) stays visible while it's in the recent history; the
-            // smoothed figure hides it.
-            snprintf(b, sizeof(b), "hitch %.0f ms", worst);
-            static std::string s_HitchTip;
-            s_HitchTip = "The slowest recent frame";
-            s_HitchTip += m_Ed.m_HitchBreakdown.empty() ? "." : ", its slowest parts:" + m_Ed.m_HitchBreakdown;
-            s_HitchTip += "\n\nClick to open the Statistics panel.";
-            segs.push_back({b, EditorTheme::Warning, s_HitchTip.c_str(), 1});
-        }
-    }
-    {
-        std::string sceneName = std::filesystem::path(m_Ed.m_CurrentScenePath).filename().string();
-        if (sceneName.empty()) sceneName = "Untitled";
-        if (m_Ed.m_Dirty) sceneName += " \xe2\x80\xa2"; // a dot: unsaved changes
-        segs.push_back({sceneName, m_Ed.m_Dirty ? EditorTheme::Accent : EditorTheme::Secondary,
-                        m_Ed.m_CurrentScenePath.empty() ? "Untitled scene: save it to give it a file"
-                                                   : "Show the scene file in its folder", 2});
-    }
-    if (m_Ed.m_LockViewToSelection) segs.push_back({ICON_FA_LOCK " following", EditorTheme::Accent, "Stop following the selection (Shift+F)", 3});
-    {
-        char b[48];
-        if (selCount == 0) snprintf(b, sizeof(b), "nothing selected");
-        else snprintf(b, sizeof(b), "%d selected", selCount);
-        segs.push_back({b, selCount ? EditorTheme::Secondary : EditorTheme::Dim, selCount ? "Frame the selection (F)" : nullptr, 4});
-    }
-    {
-        char b[48];
-        snprintf(b, sizeof(b), "%s %s", m_Ed.m_HandTool ? ICON_FA_HAND : ICON_FA_UP_DOWN_LEFT_RIGHT, toolName);
-        segs.push_back({b, EditorTheme::Secondary,
-                        m_Ed.m_HandTool ? "Back to the last transform tool (Q)" : "Hand tool: drag to pan the view (Q)", 5});
-    }
+    snprintf(out.HitchBreakdown, sizeof(out.HitchBreakdown), "%s", m_Ed.m_HitchBreakdown.c_str());
+}
 
-    float x = (float)ww - padX;
-    float leftLimit = x;
-    for (size_t i = 0; i < segs.size(); ++i) {
-        const float w = ImGui::CalcTextSize(segs[i].Text.c_str()).x;
-        x -= w;
-        char id[16]; snprintf(id, sizeof(id), "s%zu", i);
-        if (segment(x, segs[i].Text.c_str(), segs[i].Color, segs[i].Tip, id)) {
-            switch (segs[i].Action) {
-                case 1: EditorSettings::Get().SceneShowStats = true; EditorSettings::Save(); break;
-                case 2: if (!m_Ed.m_CurrentScenePath.empty()) OsShell::ShowInFolder(m_Ed.m_CurrentScenePath); break;
-                case 3: m_Ed.SetLockViewToSelection(false); break;
-                case 4: m_Ed.FocusOnSelection(world, editorCamera); break;
-                case 5: m_Ed.SetHandToolActive(!m_Ed.m_HandTool); break;
-                default: break;
-            }
-        }
-        leftLimit = x;
-        x -= gap;
-        if (i + 1 < segs.size()) {
-            // A short tick between segments.
-            const float tx = std::floor(x + gap * 0.5f) + 0.5f;
-            dl->AddLine(ImVec2(tx, wpos.y + barH * 0.3f), ImVec2(tx, wpos.y + barH * 0.7f),
-                        EditorTheme::U32(EditorTheme::Strong));
-        }
+void ToolbarPanel::StatusBarAction(World& world, Camera& editorCamera, int action) {
+    switch (action) {
+        case EditorModuleStatusBarAction_OpenStats: EditorSettings::Get().SceneShowStats = true; EditorSettings::Save(); break;
+        case EditorModuleStatusBarAction_ShowSceneInFolder:
+            if (!m_Ed.m_CurrentScenePath.empty()) OsShell::ShowInFolder(m_Ed.m_CurrentScenePath);
+            break;
+        case EditorModuleStatusBarAction_UnlockView: m_Ed.SetLockViewToSelection(false); break;
+        case EditorModuleStatusBarAction_FrameSelection: m_Ed.FocusOnSelection(world, editorCamera); break;
+        case EditorModuleStatusBarAction_ToggleHandTool: m_Ed.SetHandToolActive(!m_Ed.m_HandTool); break;
+        default: break;
     }
-
-    // --- progress: a module rebuild or an asset import in flight ---------------------------------
-    // A mono label plus a thin bar (track Hairline, fill Accent, like the launcher's loading bar),
-    // just left of the right cluster; hidden when idle. A module rebuild wins over an import; an
-    // indeterminate bar runs a segment across the track.
-    const bool rebuilding = EditorModuleBuild::Running();
-    if (rebuilding || m_Ed.m_ImportQueue.IsActive()) {
-        int total = m_Ed.m_ImportQueue.BatchTotal();
-        int done = std::max(0, total - m_Ed.m_ImportQueue.PendingCount());
-        char label[64];
-        if (rebuilding) { snprintf(label, sizeof(label), "Rebuilding modules..."); total = 0; }
-        else if (total > 0) snprintf(label, sizeof(label), "Importing %d/%d", std::min(done + 1, total), total);
-        else snprintf(label, sizeof(label), "Importing...");
-        const float labelW = ImGui::CalcTextSize(label).x;
-        const float barW = EditorTheme::Px(90.0f);
-        const float barH2 = EditorTheme::Px(3.0f);
-        const float inner = EditorTheme::Px(8.0f);
-        // A determinate bar reads its percentage beside it.
-        const float pctW = total > 0 ? inner + ImGui::CalcTextSize("100%").x : 0.0f;
-        const float x0 = leftLimit - gap * 1.5f - (labelW + inner + barW + pctW);
-        dl->AddText(ImVec2(x0, textY), EditorTheme::U32(EditorTheme::Secondary), label);
-        const float bx = x0 + labelW + inner;
-        const float by = wpos.y + std::floor((barH - barH2) * 0.5f);
-        dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW, by + barH2), EditorTheme::U32(EditorTheme::Hairline));
-        if (total > 0) {
-            const float f = std::clamp((float)done / (float)total, 0.0f, 1.0f);
-            dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + barW * f, by + barH2), EditorTheme::U32(EditorTheme::Accent));
-            char pct[8];
-            snprintf(pct, sizeof(pct), "%d%%", (int)(f * 100.0f + 0.5f));
-            dl->AddText(ImVec2(bx + barW + inner, textY), EditorTheme::U32(EditorTheme::Secondary), pct);
-        } else {
-            // Indeterminate: an accent segment running across the track.
-            const float t = (float)std::fmod(ImGui::GetTime() * 0.8, 1.0);
-            const float segW = barW * 0.3f;
-            const float sx = bx - segW + (barW + segW) * t;
-            dl->PushClipRect(ImVec2(bx, by), ImVec2(bx + barW, by + barH2), true);
-            dl->AddRectFilled(ImVec2(sx, by), ImVec2(sx + segW, by + barH2),
-                              EditorTheme::U32(EditorTheme::Accent), barH2 * 0.5f);
-            dl->PopClipRect();
-        }
-        leftLimit = x0;
-    }
-
-    // --- left: the latest log message -----------------------------------------------------------
-    // An Info line shows for a few seconds and fades; a warning or error stays for half a minute.
-    // Either way the bar goes quiet once the news is old - the Console keeps the full history.
-    const std::vector<LogEntry>& entries = Log::Entries();
-    static unsigned long long s_LogSeq = 0;
-    static int s_LogRepeat = 0;
-    static double s_LogAt = -1000.0;
-    if (!entries.empty() && (entries.back().Seq != s_LogSeq || entries.back().Count != s_LogRepeat)) {
-        s_LogSeq = entries.back().Seq; // a new entry, or the same message collapsing again
-        s_LogRepeat = entries.back().Count;
-        s_LogAt = ImGui::GetTime();
-    }
-    float logAlpha = 0.0f;
-    if (!entries.empty()) {
-        const bool loud = entries.back().Level != LogLevel::Info;
-        const double hold = loud ? 30.0 : 5.0, fade = 1.0;
-        const double age = ImGui::GetTime() - s_LogAt;
-        logAlpha = age < hold ? 1.0f : (float)std::clamp(1.0 - (age - hold) / fade, 0.0, 1.0);
-    }
-    if (!entries.empty() && logAlpha > 0.0f) {
-        const LogEntry& e = entries.back();
-        const ImVec4 col = EditorTheme::WithAlpha(e.Level == LogLevel::Error ? EditorTheme::Danger
-                         : e.Level == LogLevel::Warning ? EditorTheme::Warning : EditorTheme::Secondary, logAlpha);
-        const char* icon = e.Level == LogLevel::Error ? ICON_FA_CIRCLE_XMARK
-                         : e.Level == LogLevel::Warning ? ICON_FA_TRIANGLE_EXCLAMATION : ICON_FA_CIRCLE_INFO;
-        std::string line = e.Message;
-        if (const size_t nl = line.find('\n'); nl != std::string::npos) line.resize(nl);
-        const float maxW = leftLimit - gap * 2.0f - padX;
-        if (maxW > EditorTheme::Px(60.0f)) {
-            const ImVec2 mn(wpos.x, wpos.y), mx(wpos.x + padX + maxW, wpos.y + barH);
-            ImGui::SetCursorScreenPos(mn);
-            const bool clicked = ImGui::InvisibleButton("##lastlog", ImVec2(mx.x - mn.x, barH));
-            const bool hovered = ImGui::IsItemHovered();
-            if (hovered) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                EditorUI::SetTooltip("%s\n\nClick to open the Console.", e.Message.c_str());
-            }
-            if (clicked) {
-                EditorModuleHost::ConsoleState().Visible = true;
-                if (ImGuiWindow* w = ImGui::FindWindowByName(ICON_FA_TERMINAL "  Console###Console")) ImGui::FocusWindow(w);
-            }
-            dl->PushClipRect(mn, mx, true);
-            dl->AddText(ImVec2(wpos.x + padX, textY), EditorTheme::U32(col), icon);
-            const float ix = wpos.x + padX + ImGui::CalcTextSize(icon).x + EditorTheme::Px(7.0f);
-            dl->AddText(ImVec2(ix, textY), EditorTheme::U32(hovered ? EditorTheme::Text : col), line.c_str());
-            if (hovered) s_LogAt = std::max(s_LogAt, ImGui::GetTime() - 1.0); // hold it while it's being read
-            dl->PopClipRect();
-        }
-    }
-    EditorTheme::PopFont();
-    ImGui::End();
 }
 
 // Unity-style Undo History: every recorded change, oldest to newest, with the current position

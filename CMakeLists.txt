@@ -102,6 +102,8 @@ set(TARTARUS_EDITOR_MODULE_SOURCES
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleConsole.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleStats.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleHistory.cpp
+  ${CMAKE_SOURCE_DIR}/src/Editor/EditorModulePhysicsDebug.cpp
+  ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleStatusBar.cpp
 )
 list(APPEND ENGINE_SOURCES ${ENKITS_SOURCES}) # the job system's scheduler (Core/Jobs); in the core DLL
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/Player/") # TartarusGame.exe's own (cmake/PlayerTarget.cmake)
