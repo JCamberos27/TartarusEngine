@@ -110,6 +110,7 @@ int RunUnitTests(const char* filter) {
     RegisterSkinningTests(tests); // UnitTests_Skinning.cpp
     RegisterAnimRuntimeTests(tests); // UnitTests_AnimRuntime.cpp
     RegisterAssetsTests(tests); // UnitTests_Assets.cpp
+    RegisterSceneMigrationTests(tests); // UnitTests_SceneMigration.cpp
     RegisterAnimBakeTests(tests); // UnitTests_AnimBake.cpp
     RegisterLocomotionTests(tests); // UnitTests_Locomotion.cpp
     RegisterAudioTests(tests); // UnitTests_Audio.cpp

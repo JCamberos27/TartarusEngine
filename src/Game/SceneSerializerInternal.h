@@ -4,6 +4,7 @@
 #pragma once
 
 #include "LayerRegistry.h"
+#include "SceneMigration.h"
 #include "SceneSerializer.h"
 #include "TerrainSystem.h"
 #include "ComponentJson.h"
@@ -61,10 +62,10 @@ namespace SceneDetail {
 // editor prefs. A pre-v3 file loads with the default values.
 // v4 (#123): every entity "rotation" changes from YXZ Euler degrees [x,y,z] to a normalized
 // quaternion [x,y,z,w]. Older scenes are converted on load and immediately re-saved.
-constexpr int kSceneFormatVersion = 4;
+constexpr int kSceneFormatVersion = SceneMigration::kCurrentVersion; // and the steps that reach it: SceneMigration.cpp
 
-// Set by ApplySceneJson when the file being loaded declares a formatVersion newer than this build
-// understands; read (and cleared) via SceneSerializer::TakeLoadWarning() so a caller like the
+// Set when the file being loaded declares a formatVersion newer than this build
+// understands (the load is refused); read (and cleared) via SceneSerializer::TakeLoadWarning() so a caller like the
 // editor can pop a dialog in addition to the Console line ApplySceneJson already logs. Plain
 // (non-thread-local) static: scene loads happen on the main thread only.
 extern std::string g_LastLoadWarning;

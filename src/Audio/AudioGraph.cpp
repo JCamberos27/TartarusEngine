@@ -179,8 +179,8 @@ ma_node_vtable LimiterVtable = {LimiterProcess, nullptr, 1, 1, MA_NODE_FLAG_CONT
 ma_node_vtable ReverbVtable = {ReverbProcess, nullptr, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT};
 
 void OcclusionUninit(OcclusionNode& n) {
-    ma_node_uninit(&n.Base, nullptr);
-    ma_lpf_uninit(&n.Lpf, nullptr);
+    ma_node_uninit(&n.Base, AudioAlloc::Callbacks());
+    ma_lpf_uninit(&n.Lpf, AudioAlloc::Callbacks());
 }
 
 // The game's mix ends in the limiter, so master and Mute go on its output: the editor's sounds beside it on the endpoint keep
@@ -201,13 +201,13 @@ void UpdateReturnGains() {
         if (r) r->Return.store(g_Audio.ReverbReturn, std::memory_order_relaxed);
 }
 
-bool InitNode(ma_node_vtable* vt, ma_node_base* node) {
+bool InitNode(ma_node_vtable* vt, ma_node_base* node, const ma_allocation_callbacks* alloc) {
     ma_node_config nc = ma_node_config_init();
     ma_uint32 ch = 2;
     nc.vtable = vt;
     nc.pInputChannels = &ch;
     nc.pOutputChannels = &ch;
-    return ma_node_init(ma_engine_get_node_graph(&g_Audio.Engine), &nc, nullptr, node) == MA_SUCCESS;
+    return ma_node_init(ma_engine_get_node_graph(&g_Audio.Engine), &nc, alloc, node) == MA_SUCCESS;
 }
 
 } // namespace AudioInternal

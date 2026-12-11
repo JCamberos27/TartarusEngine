@@ -55,11 +55,14 @@ namespace ShaderLibrary {
     std::string AnnotateLog(const std::string& log);
 
     // #158 — shader hot reload, editor only (main.cpp never calls it for headless runs).
-    // Call once per frame; at most ~4 times a second it scans the engine shader directory and
-    // `extraRoots` (project/shaders) RECURSIVELY for .glsl/.vert/.frag/.comp/.shader files and
-    // returns the DependencyKey()s of the ones whose modification time changed since the last
-    // scan (a file's first sighting is not a change). Usually empty.
+    // Call once per frame. The engine shader directory and `extraRoots` (project/shaders) are watched through the OS change journal
+    // (ProjectWatcher::FolderWatch), so a frame costs a lock and an empty-map check; it returns the DependencyKey()s of the
+    // .glsl/.vert/.frag/.comp/.shader files written since the last call, once they have been quiet for 100 ms. A folder that can't be
+    // watched (it doesn't exist yet, or not Windows) is scanned RECURSIVELY once a second instead and its files' modification
+    // times compared (a file's first sighting is not a change); the folder is watched as soon as it can be. Usually empty.
     std::vector<std::string> PollChangedFiles(const std::vector<std::string>& extraRoots);
+    // Stops the folder watches (ClearHotReload does too; they start again on the next PollChangedFiles).
+    void StopWatching();
 
     // Engine programs built from ReadFile names (main.cpp's modelShader etc.) register here;
     // ReloadChanged recompiles every registered program that read any of `changed` (directly or

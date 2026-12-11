@@ -8,10 +8,14 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <array>
 #include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
 #include <random>
 #include <cctype>
@@ -71,7 +75,7 @@ const bool s_SceneRefsRegistered = [] {
 } // namespace
 
 AssetGuid AssetGuid::Generate() {
-    // One engine per thread: the scan and loader workers generate under g_Mutex, the editor on the main thread without it.
+    // One engine per thread: the scan and loader workers generate under g_RegMutex, the editor on the main thread without it.
     thread_local std::mt19937_64 rng(std::random_device{}());
     AssetGuid g;
     do { g.Value = rng(); } while (g.Value == 0);
@@ -85,7 +89,14 @@ AssetGuid AssetGuid::Generate() {
 namespace AssetDatabase {
 namespace {
 
-std::mutex g_Mutex;
+// The two identity maps. g_Mutex guards the maps and nothing else: it is held for a hash lookup or an insert, never across disk
+// I/O (it used to be held across the existence check, the .meta read, parse and write, so every GUID lookup on the main thread
+// queued behind the asset loaders' first sight of a file). Lookups take it shared.
+std::shared_mutex g_Mutex;
+// Serialises the paths that register, move or rewrite things on disk (EnsureGuid's first sight of a file, NotifyMoved,
+// MergeMetaFields). The I/O of those happens under this one, not under g_Mutex, so lookups never wait for it. Every writer of
+// the maps holds it, which lets the slow path read the maps, do I/O, then write them without anyone slipping in between.
+std::mutex g_RegMutex;
 std::atomic<std::uint64_t> g_Revision{0};
 std::unordered_map<std::string, AssetGuid> g_PathToGuid;
 std::unordered_map<AssetGuid, std::string> g_GuidToPath;
@@ -175,6 +186,64 @@ AssetGuid SalvageMetaGuid(const std::string& metaPath) {
     return guid.empty() ? AssetGuid{} : AssetGuid::FromString(guid);
 }
 
+// The .meta text ReadMetaFields hands out, parsed once per change of the file. Callers ask for a sidecar's fields on every model and
+// texture load, and the answer used to be a fresh open, parse and dump each time. An entry is valid while the file's size and write
+// time are what they were when it was read (a git checkout or an edit outside the editor changes them; the project watcher does not
+// report .meta files, so the stat is the check), and the database's own writes drop their entry. Sharded: loaders on several threads
+// ask at once.
+struct MetaEntry {
+    std::uintmax_t Size = 0;
+    std::int64_t Time = 0;
+    std::string Text; // the object, dumped; "{}" when the file holds no object
+};
+constexpr size_t kMetaShards = 16;
+struct MetaShard {
+    std::shared_mutex Lock;
+    std::unordered_map<std::string, MetaEntry> Map; // by the .meta path as the caller spelled it
+};
+MetaShard& MetaShardFor(const std::string& metaPath) {
+    static std::array<MetaShard, kMetaShards> s_Shards;
+    return s_Shards[std::hash<std::string>{}(metaPath) & (kMetaShards - 1)];
+}
+
+bool StatMeta(const std::string& metaPath, std::uintmax_t& size, std::int64_t& time) {
+    std::error_code ec;
+    const std::filesystem::path p(metaPath);
+    size = std::filesystem::file_size(p, ec);
+    if (ec) return false;
+    const auto written = std::filesystem::last_write_time(p, ec);
+    if (ec) return false;
+    time = (std::int64_t)written.time_since_epoch().count();
+    return true;
+}
+
+void DropMetaCache(const std::string& metaPath) {
+    MetaShard& shard = MetaShardFor(metaPath);
+    std::unique_lock<std::shared_mutex> lk(shard.Lock);
+    shard.Map.erase(metaPath);
+}
+
+// The .meta's object dumped as text ("{}" for a missing file or anything that isn't an object), from the cache while the file is as
+// it was when it was read.
+std::string ReadMetaText(const std::string& metaPath) {
+    std::uintmax_t size = 0;
+    std::int64_t time = 0;
+    if (!StatMeta(metaPath, size, time)) return "{}";
+    MetaShard& shard = MetaShardFor(metaPath);
+    {
+        std::shared_lock<std::shared_mutex> lk(shard.Lock);
+        if (auto it = shard.Map.find(metaPath); it != shard.Map.end() && it->second.Size == size && it->second.Time == time)
+            return it->second.Text;
+    }
+    const json j = ReadMetaFull(metaPath); // no lock held: the disk and the parse
+    MetaEntry e{size, time, j.empty() ? std::string("{}") : j.dump()};
+    std::string text = e.Text;
+    std::unique_lock<std::shared_mutex> lk(shard.Lock);
+    if (shard.Map.size() > 50000 / kMetaShards) shard.Map.clear(); // bounded; a real project is far below this
+    shard.Map[metaPath] = std::move(e);
+    return text;
+}
+
 // Writes a new .meta sidecar. Returns false on I/O error.
 bool WriteMetaFile(const std::string& metaPath, AssetGuid guid, const std::string& type) {
     json j;
@@ -183,6 +252,7 @@ bool WriteMetaFile(const std::string& metaPath, AssetGuid guid, const std::strin
     j["type"] = type;
     // Atomic: a crash mid-write must not truncate a .meta — the asset would lose its GUID and
     // every scene reference to it would break (audit CPP-206).
+    DropMetaCache(metaPath);
     return AtomicFile::WriteJson(metaPath, j);
 }
 
@@ -196,14 +266,36 @@ bool WriteMetaFile(const std::string& metaPath, AssetGuid guid, const std::strin
 // and AssetLibrary's any-spelling cache lookups key every entry on a miss - with a few hundred
 // assets loaded, one model swap made tens of thousands of these calls (a ~100 ms hitch). An
 // absolute path's key never changes; a relative one depends on the working directory, so it isn't
-// memoised.
+// memoised. The memo is sharded by the path's hash, each shard under its own shared mutex: the asset loaders, the
+// project scan and the main thread key paths all the time, and one lock for all of them was the hottest in the database.
+constexpr size_t kMemoShards = 32;
+struct MemoShard {
+    std::shared_mutex Lock;
+    std::unordered_map<std::string, std::string> Map;
+};
+MemoShard& MemoShardFor(const std::string& path) {
+    static std::array<MemoShard, kMemoShards> s_Shards;
+    return s_Shards[std::hash<std::string>{}(path) & (kMemoShards - 1)];
+}
+
+// std::filesystem::path(p).is_absolute() without building a path: a drive and a separator, or a UNC / extended prefix (Windows),
+// a leading '/' elsewhere.
+bool LooksAbsolute(const std::string& p) {
+#ifdef _WIN32
+    const auto sep = [](char c) { return c == '/' || c == '\\'; };
+    if (p.size() >= 3 && std::isalpha((unsigned char)p[0]) && p[1] == ':' && sep(p[2])) return true;
+    return p.size() >= 2 && sep(p[0]) && sep(p[1]);
+#else
+    return !p.empty() && p[0] == '/';
+#endif
+}
+
 std::string Key(const std::string& path) {
-    static std::mutex s_MemoMutex;
-    static std::unordered_map<std::string, std::string> s_Memo;
-    const bool memo = std::filesystem::path(path).is_absolute();
+    const bool memo = LooksAbsolute(path);
+    MemoShard* shard = memo ? &MemoShardFor(path) : nullptr;
     if (memo) {
-        std::lock_guard<std::mutex> lk(s_MemoMutex);
-        if (auto it = s_Memo.find(path); it != s_Memo.end()) return it->second;
+        std::shared_lock<std::shared_mutex> lk(shard->Lock);
+        if (auto it = shard->Map.find(path); it != shard->Map.end()) return it->second;
     }
     std::error_code ec;
     std::string k = std::filesystem::absolute(path, ec).lexically_normal().generic_string();
@@ -214,18 +306,34 @@ std::string Key(const std::string& path) {
     for (char& c : k) c = (char)std::tolower((unsigned char)c);
 #endif
     if (memo) {
-        std::lock_guard<std::mutex> lk(s_MemoMutex);
-        if (s_Memo.size() > 200000) s_Memo.clear(); // bounded; a real project is far below this
-        s_Memo.emplace(path, k);
+        std::unique_lock<std::shared_mutex> lk(shard->Lock);
+        if (shard->Map.size() > 200000 / kMemoShards) shard->Map.clear(); // bounded; a real project is far below this
+        shard->Map.emplace(path, k);
     }
     return k;
 }
 
-// Registers guid ↔ path in both maps (caller holds g_Mutex).
+// The map operations. Each takes g_Mutex for its own few instructions; none of them touches the disk.
+AssetGuid LookupKey(const std::string& key) {
+    std::shared_lock<std::shared_mutex> lk(g_Mutex);
+    auto it = g_PathToGuid.find(key);
+    return it != g_PathToGuid.end() ? it->second : AssetGuid{};
+}
+
+// Registers guid ↔ path in both maps (the caller holds g_RegMutex).
 void Register(const std::string& path, AssetGuid guid) {
-    g_PathToGuid[Key(path)] = guid;
+    const std::string key = Key(path);
+    std::unique_lock<std::shared_mutex> lk(g_Mutex);
+    g_PathToGuid[key] = guid;
     g_GuidToPath[guid] = path;
     ++g_Revision;
+}
+
+// The path registered under `guid`, or "".
+std::string OwnerOf(AssetGuid guid) {
+    std::shared_lock<std::shared_mutex> lk(g_Mutex);
+    auto it = g_GuidToPath.find(guid);
+    return it != g_GuidToPath.end() ? it->second : std::string{};
 }
 
 // File creation time as a comparable tick count, or 0 if unknown. A copy made in Explorer
@@ -249,9 +357,10 @@ AssetGuid RegenerateGuid(const std::string& path) {
     const std::string meta = MetaPath(path);
     json j = ReadMetaFull(meta);
     AssetGuid guid;
-    do { guid = AssetGuid::Generate(); } while (g_GuidToPath.count(guid));
+    do { guid = AssetGuid::Generate(); } while (!OwnerOf(guid).empty());
     j["guid"] = guid.ToString();
     if (!j.contains("metaVersion")) j["metaVersion"] = 1;
+    DropMetaCache(meta);
     if (!AtomicFile::WriteJson(meta, j)) return {};
     return guid;
 }
@@ -259,23 +368,25 @@ AssetGuid RegenerateGuid(const std::string& path) {
 // #130 — `path`'s .meta holds `guid`, which may already belong to another registered file
 // (an asset copied together with its .meta). Resolves the clash the way Unity does: the
 // original keeps the GUID and the copy is re-issued a new one, with a warning. Returns the
-// GUID `path` should be registered under (caller holds g_Mutex).
+// GUID `path` should be registered under (the caller holds g_RegMutex, not g_Mutex: this reads the disk).
 AssetGuid ResolveDuplicateGuid(const std::string& path, AssetGuid guid) {
     namespace fs = std::filesystem;
-    auto it = g_GuidToPath.find(guid);
-    if (it == g_GuidToPath.end() || Key(it->second) == Key(path)) return guid;
-    const std::string other = it->second;
+    const std::string other = OwnerOf(guid);
+    if (other.empty() || Key(other) == Key(path)) return guid;
 
     std::error_code ec;
     if (!fs::exists(other, ec) || ec || ReadMetaGuid(MetaPath(other)) != guid) {
         // The previous owner is gone or no longer claims this GUID: the file was moved or
         // renamed outside the editor. Follow it rather than treating it as a copy.
+        std::unique_lock<std::shared_mutex> lk(g_Mutex);
         g_PathToGuid.erase(Key(other));
         return guid;
     }
     if (fs::equivalent(other, path, ec) && !ec) {
         // Same file under a different spelling of its path — an alias, not a copy.
-        g_PathToGuid[Key(path)] = guid;
+        const std::string key = Key(path);
+        std::unique_lock<std::shared_mutex> lk(g_Mutex);
+        g_PathToGuid[key] = guid;
         return guid;
     }
 
@@ -369,10 +480,12 @@ AssetGuid EnsureGuid(const std::string& path) {
     if (IsSynthetic(path) || path.empty()) return {};
     WaitIfScanning();
 
-    std::lock_guard<std::mutex> lk(g_Mutex);
+    const std::string key = Key(path);
+    if (const AssetGuid known = LookupKey(key); known.IsValid()) return known; // the usual case: a shared lock, no I/O
 
-    auto it = g_PathToGuid.find(Key(path));
-    if (it != g_PathToGuid.end()) return it->second;
+    // First sight of the file. Everything below reads or writes the disk, under g_RegMutex only: lookups never wait for it.
+    std::lock_guard<std::mutex> reg(g_RegMutex);
+    if (const AssetGuid known = LookupKey(key); known.IsValid()) return known; // registered while this waited
 
     // Asset type from the extension (fall back to "asset").
     std::string type = AssetType(path);
@@ -427,16 +540,12 @@ AssetGuid EnsureGuid(const std::string& path) {
 
 AssetGuid GuidForPath(const std::string& path) {
     WaitIfScanning();
-    std::lock_guard<std::mutex> lk(g_Mutex);
-    auto it = g_PathToGuid.find(Key(path));
-    return it != g_PathToGuid.end() ? it->second : AssetGuid{};
+    return LookupKey(Key(path));
 }
 
 std::string PathForGuid(AssetGuid guid) {
     WaitIfScanning();
-    std::lock_guard<std::mutex> lk(g_Mutex);
-    auto it = g_GuidToPath.find(guid);
-    return it != g_GuidToPath.end() ? it->second : std::string{};
+    return OwnerOf(guid);
 }
 
 std::string Resolve(AssetGuid guid, const std::string& fallbackPath) {
@@ -451,11 +560,10 @@ void NotifyMoved(const std::string& oldPath, const std::string& newPath) {
     if (oldPath == newPath) return;
     WaitIfScanning();
 
-    std::lock_guard<std::mutex> lk(g_Mutex);
-
-    auto it = g_PathToGuid.find(Key(oldPath));
-    if (it == g_PathToGuid.end()) return;
-    const AssetGuid guid = it->second;
+    const std::string oldKey = Key(oldPath);
+    std::lock_guard<std::mutex> reg(g_RegMutex); // the .meta move below is disk I/O: not under g_Mutex
+    const AssetGuid guid = LookupKey(oldKey);    // under the lock: a path forgotten or moved while this waited is not moved twice
+    if (!guid.IsValid()) return;
 
     // #132 — move the .meta sidecar FIRST and only re-key the maps if that worked (or there was
     // no sidecar to move). Updating the maps regardless left the in-memory GUID at the new path
@@ -469,9 +577,14 @@ void NotifyMoved(const std::string& oldPath, const std::string& newPath) {
                        "' (" + ec.message() + ") - the asset keeps its GUID only until the editor restarts.");
             return;
         }
+        DropMetaCache(oldMeta);
+        DropMetaCache(MetaPath(newPath));
     }
-    g_PathToGuid.erase(it);
-    g_GuidToPath.erase(guid);
+    {
+        std::unique_lock<std::shared_mutex> lk(g_Mutex);
+        g_PathToGuid.erase(oldKey);
+        g_GuidToPath.erase(guid);
+    }
     Register(newPath, guid);
 }
 
@@ -655,11 +768,13 @@ std::string FollowRef(const std::string& ref, const std::string& guid) {
 
 void ForgetPath(const std::string& path) {
     WaitIfScanning();
-    std::lock_guard<std::mutex> lk(g_Mutex);
-    auto it = g_PathToGuid.find(Key(path));
+    const std::string key = Key(path);
+    std::lock_guard<std::mutex> reg(g_RegMutex);
+    std::unique_lock<std::shared_mutex> lk(g_Mutex);
+    auto it = g_PathToGuid.find(key);
     if (it == g_PathToGuid.end()) return;
     auto back = g_GuidToPath.find(it->second);
-    if (back != g_GuidToPath.end() && Key(back->second) == Key(path)) g_GuidToPath.erase(back);
+    if (back != g_GuidToPath.end() && Key(back->second) == key) g_GuidToPath.erase(back);
     g_PathToGuid.erase(it);
     ++g_Revision;
 }
@@ -671,9 +786,8 @@ std::string ReadMetaFields(const std::string& path) {
     WaitIfScanning();
     // No g_Mutex: this touches no map, and .meta writes are atomic renames, so a read sees the
     // old file or the new one. (Held across the read and parse, it stalled every GUID lookup on
-    // the main thread behind the asset-loader workers.)
-    json j = ReadMetaFull(MetaPath(path));
-    return j.empty() ? "{}" : j.dump();
+    // the main thread behind the asset-loader workers.) The parse itself is cached per file change (ReadMetaText).
+    return ReadMetaText(MetaPath(path));
 }
 
 bool MergeMetaFields(const std::string& path, const std::string& fieldsJson) {
@@ -684,11 +798,12 @@ bool MergeMetaFields(const std::string& path, const std::string& fieldsJson) {
     if (!incoming.is_object()) return false;
 
     WaitIfScanning();
-    std::lock_guard<std::mutex> lk(g_Mutex);
-
-    auto it = g_PathToGuid.find(Key(path));
-    if (it == g_PathToGuid.end()) return false;
-    AssetGuid guid = it->second;
+    // The read-merge-write of the sidecar is one step per file: g_RegMutex orders writers, g_Mutex is not held across the disk.
+    // The GUID is looked up under it too: looked up before, a NotifyMoved that moved this .meta in between left the merge reading
+    // a sidecar that was no longer there and writing a fresh one at the old path (an orphan carrying the moved asset's GUID).
+    std::lock_guard<std::mutex> reg(g_RegMutex);
+    const AssetGuid guid = LookupKey(Key(path));
+    if (!guid.IsValid()) return false;
 
     std::string meta = MetaPath(path);
     json j = ReadMetaFull(meta);
@@ -706,6 +821,7 @@ bool MergeMetaFields(const std::string& path, const std::string& fieldsJson) {
     // rewrite that changes nothing still dirties tracked .meta files.
     if (j == before) return true;
 
+    DropMetaCache(meta);
     return AtomicFile::WriteJson(meta, j); // atomic — see WriteMetaFile (audit CPP-206)
 }
 
