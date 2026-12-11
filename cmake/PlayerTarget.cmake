@@ -49,6 +49,7 @@ target_include_directories(TartarusGame PRIVATE
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
   ${meshoptimizer_SOURCE_DIR}/src
+  ${enkits_SOURCE_DIR}/src
 )
 target_compile_definitions(TartarusGame PRIVATE GLM_ENABLE_EXPERIMENTAL GLFW_INCLUDE_NONE IMGUI_DEFINE_MATH_OPERATORS
   TARTARUS_PLAYER_BUILD $<$<CONFIG:Debug>:TARTARUS_PHYSX_PVD>)

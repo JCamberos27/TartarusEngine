@@ -1,7 +1,8 @@
 #include "World.h"
+#include "Jobs.h"
 #include <cstring>
 #include <atomic>
-#include <execution>
+#include <atomic>
 #include <numeric>
 #include "Model.h"
 #include "ImpostorLibrary.h"
@@ -303,13 +304,18 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
         // Every record still a group with the level children the full pass would read now (so, with the counts equal,
         // the same set of groups); read only, across the cores.
         const auto& hierarchyPool = Registry.storage<HierarchyComponent>();
-        const bool same = std::all_of(std::execution::par, m_LodState.begin(), m_LodState.end(), [&](const LodGroupState& st) {
+        auto stillSame = [&](const LodGroupState& st) {
             if (!Registry.valid(st.Group) || !groupPool.contains(st.Group) || !hierarchyPool.contains(st.Group)) return false;
             const auto& children = hierarchyPool.get(st.Group).Children;
             if (std::min<size_t>(children.size(), 4) != st.Levels) return false;
             for (int i = 0; i < st.Levels; ++i)
                 if (st.Kids[i] != children[i]) return false;
             return true;
+        };
+        std::atomic<bool> same{true};
+        Jobs::ParallelForRange(m_LodState.size(), 4096, [&](size_t begin, size_t end) {
+            for (size_t i = begin; i < end && same.load(std::memory_order_relaxed); ++i)
+                if (!stillSame(m_LodState[i])) same.store(false, std::memory_order_relaxed);
         });
         if (!same) return false;
         // The renderers: what the last pass counted, plus the new ones, less the dropped ones that had one.
@@ -472,8 +478,6 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
             const size_t chunks = (count + kChunk - 1) / kChunk;
             m_LodNext.resize(count);
             m_LodChunkEvaluated.assign(chunks, 0);
-            m_LodChunkIds.resize(chunks);
-            std::iota(m_LodChunkIds.begin(), m_LodChunkIds.end(), size_t(0));
             auto pick = [&](size_t c) {
                 int counted = 0;
                 const size_t end = std::min(count, (c + 1) * kChunk);
@@ -485,8 +489,7 @@ int World::ApplyLod(const glm::vec3& viewPos, const glm::mat4& proj) {
                 }
                 m_LodChunkEvaluated[c] = counted;
             };
-            if (chunks > 1) std::for_each(std::execution::par, m_LodChunkIds.begin(), m_LodChunkIds.end(), pick);
-            else if (chunks == 1) pick(0);
+            Jobs::ParallelFor(chunks, pick); // Core/Jobs
             for (int n : m_LodChunkEvaluated) evaluated += n;
             // Steady state: apply only the records whose level changed, read straight from the dense records. Walking
             // the groups view to reach them (and its per-group component reads) cost more than the picks. The records

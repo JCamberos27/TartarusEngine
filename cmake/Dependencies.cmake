@@ -117,6 +117,17 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(meshoptimizer)
 
+# --- enkiTS (the job system's scheduler: Core/Jobs) ---
+# Source only: TaskScheduler.cpp is compiled into the engine core, so every module schedules on one set of workers.
+FetchContent_Declare(
+  enkits
+  GIT_REPOSITORY https://github.com/dougbinks/enkiTS.git
+  GIT_TAG v1.12
+  SOURCE_SUBDIR tartarus-no-cmake # source only: MakeAvailable fetches it without add_subdirectory
+)
+FetchContent_MakeAvailable(enkits)
+set(ENKITS_SOURCES ${enkits_SOURCE_DIR}/src/TaskScheduler.cpp)
+
 
 # --- Tracy (frame profiler: CPU zones on a timeline, per thread) ---
 # Source only: TracyClient.cpp is compiled into the engine core (see TARTARUS_PROFILE in CMakeLists.txt), so the

@@ -1,4 +1,5 @@
 #include "PhysicsInternal.h"
+#include "Jobs.h"
 
 namespace {
 PxFilterFlags EngineFilterShader(
@@ -30,6 +31,25 @@ namespace PhysicsWorld::detail {
 // (not a pile of file-scope globals) keeps the lifetime obvious and the teardown ordered.
 PhysicsState* g_State = nullptr;
 
+// PhysX's CPU dispatcher on the engine's job system: each task PhysX submits (a step's islands, its broad phase, the
+// continuations they release) is one job. PhysX submits from the thread that called simulate() and from inside its
+// tasks, so always from the main thread or a worker.
+class JobDispatcher final : public PxCpuDispatcher {
+public:
+    explicit JobDispatcher(PxU32 workers) : m_Workers(workers) {}
+    void submitTask(PxBaseTask& task) override {
+        Jobs::Submit([](void* t) {
+            PxBaseTask& task = *static_cast<PxBaseTask*>(t);
+            task.run();
+            task.release(); // may submit the tasks waiting on this one
+        }, &task);
+    }
+    PxU32 getWorkerCount() const override { return m_Workers; }
+
+private:
+    PxU32 m_Workers;
+};
+
 // Releases in the order Shutdown() used to by hand: cooked meshes and materials first, then the defaults, the dispatcher
 // and PxPhysics, the PVD pieces after physics, and the foundation last.
 PhysicsCore::~PhysicsCore() {
@@ -37,7 +57,8 @@ PhysicsCore::~PhysicsCore() {
     for (auto& kv : convexCache)            if (kv.second) kv.second->release(); // #185 PR 6/12
     for (auto& kv : triangleCache)          if (kv.second) kv.second->release();
     if (defaultMaterial) defaultMaterial->release();
-    if (dispatcher)      dispatcher->release();
+    if (jobDispatcher)   delete dispatcher; // ours (new); PhysX's own comes from its allocator and goes back through release()
+    else if (dispatcher) static_cast<PxDefaultCpuDispatcher*>(dispatcher)->release();
     if (physics)         physics->release();
 #ifdef TARTARUS_PHYSX_PVD
     if (pvd) {
@@ -135,11 +156,18 @@ bool EnsureCore() {
     }
 #endif
 
-    // Keep the worker pool modest: the engine is otherwise single-threaded, and PR 2 only has
-    // static actors. hardware_concurrency() can report 0 — clamp to at least 1.
-    unsigned hw = std::thread::hardware_concurrency();
-    c->workers = std::max<PxU32>(1, std::min<PxU32>(hw ? hw - 1 : 1, 4));
-    c->dispatcher = PxDefaultCpuDispatcherCreate(c->workers);
+    // PhysX's tasks run on the engine's job system (Core/Jobs), not on threads of its own competing for the same cores.
+    // The worker count only says how many tasks PhysX splits a step into: kept at the old pool's modest 4. A tool that
+    // never starts the job system (and anything before Jobs::Init) keeps PhysX's own dispatcher.
+    if (Jobs::Running()) {
+        c->workers = std::max<PxU32>(1, std::min<PxU32>(Jobs::ThreadCount() - 1, 4));
+        c->dispatcher = new JobDispatcher(c->workers);
+        c->jobDispatcher = true;
+    } else {
+        unsigned hw = std::thread::hardware_concurrency(); // can report 0: clamp to at least 1
+        c->workers = std::max<PxU32>(1, std::min<PxU32>(hw ? hw - 1 : 1, 4));
+        c->dispatcher = PxDefaultCpuDispatcherCreate(c->workers);
+    }
     c->defaultMaterial = c->physics->createMaterial(0.6f, 0.6f, 0.0f);
     if (!c->dispatcher || !c->defaultMaterial) {
         Log::Error("PhysX: couldn't create the CPU dispatcher or the default material - physics disabled for this Play session.");

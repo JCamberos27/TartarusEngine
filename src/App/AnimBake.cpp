@@ -1,4 +1,5 @@
 #include "App/AnimBake.h"
+#include "Jobs.h"
 
 #include "AnimClipPack.h"
 #include "AnimRetarget.h"
@@ -1783,23 +1784,21 @@ int Run(const std::string& configArg, const std::string& outDir, const std::stri
     std::vector<Result> results(jobs.size());
     std::atomic<size_t> next{0};
     std::atomic<int> done{0};
-    const unsigned threads = std::max(1u, std::min(std::thread::hardware_concurrency(), 16u));
+    // At most 16 imports at once (each holds a whole FBX), on the job system's workers: one lane each.
+    const unsigned threads = std::max(1u, std::min(Jobs::ThreadCount(), 16u));
     const auto started = std::chrono::steady_clock::now();
-    std::vector<std::thread> pool;
-    for (unsigned i = 0; i < threads; ++i)
-        pool.emplace_back([&]() {
-            for (size_t k; (k = next++) < jobs.size();) {
-                try {
-                    results[k] = BakeOne(jobs[k], cfg, target);
-                } catch (const std::exception& e) {
-                    results[k].Error = std::string("threw ") + e.what();
-                }
-                const int d = ++done;
-                if (!results[k].Ok) Say("bake-anims: FAIL " + jobs[k].PS->P->Name + ":" + jobs[k].Rel + ": " + results[k].Error);
-                if (d % 100 == 0) Say("bake-anims: " + std::to_string(d) + " / " + std::to_string(jobs.size()));
+    Jobs::ParallelFor(threads, [&](size_t) { // Core/Jobs
+        for (size_t k; (k = next++) < jobs.size();) {
+            try {
+                results[k] = BakeOne(jobs[k], cfg, target);
+            } catch (const std::exception& e) {
+                results[k].Error = std::string("threw ") + e.what();
             }
-        });
-    for (std::thread& t : pool) t.join();
+            const int d = ++done;
+            if (!results[k].Ok) Say("bake-anims: FAIL " + jobs[k].PS->P->Name + ":" + jobs[k].Rel + ": " + results[k].Error);
+            if (d % 100 == 0) Say("bake-anims: " + std::to_string(d) + " / " + std::to_string(jobs.size()));
+        }
+    });
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
 
     std::map<std::string, int> perPackOk, perPackFail;

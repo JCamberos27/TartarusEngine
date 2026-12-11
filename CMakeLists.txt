@@ -103,6 +103,7 @@ set(TARTARUS_EDITOR_MODULE_SOURCES
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleStats.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleHistory.cpp
 )
+list(APPEND ENGINE_SOURCES ${ENKITS_SOURCES}) # the job system's scheduler (Core/Jobs); in the core DLL
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/Player/") # TartarusGame.exe's own (cmake/PlayerTarget.cmake)
 list(REMOVE_ITEM ENGINE_SOURCES ${TARTARUS_EDITOR_MODULE_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/Editor/ImGuiTestHooks.cpp) # built with ImGui itself (tartarus_imgui_core)
@@ -272,6 +273,7 @@ target_include_directories(TartarusEngine PRIVATE
   ${imgui_SOURCE_DIR}/backends
   ${imguizmo_SOURCE_DIR}/src
   ${meshoptimizer_SOURCE_DIR}/src
+  ${enkits_SOURCE_DIR}/src
 )
 
 target_link_libraries(TartarusEngine PRIVATE glfw glm::glm assimp EnTT::EnTT physx)
@@ -325,6 +327,7 @@ tartarus_enable_release_debug_info(TartarusEngine)
 set(TARTARUS_VENDORED_SOURCES
   ${IMGUI_SOURCES}
   ${MESHOPT_SOURCES}
+  ${ENKITS_SOURCES}
   ${TRACY_SOURCES}
   ${CMAKE_SOURCE_DIR}/extern/stb_image_impl.cpp
   ${CMAKE_SOURCE_DIR}/extern/stb_dxt_impl.cpp
@@ -352,6 +355,7 @@ if(TARTARUS_CORE_DLL)
     if(_s MATCHES "/src/(Core|Assets|Renderer|Scene|SceneRender|Physics|Audio)/"
        OR _s MATCHES "/extern/glloader/"
        OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
+       OR _s MATCHES "/enkits-src/"                     # one job system for every module
        OR _s MATCHES "/public/TracyClient[.]cpp$")     # one Tracy instance for every module
       list(APPEND _core_sources ${_s})
     endif()
