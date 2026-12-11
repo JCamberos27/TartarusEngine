@@ -620,7 +620,7 @@ void ToolbarPanel::DrawFileMenuBody(World& world, AssetLibrary& assets) {
             // --upgrade-assets). Not while there are unsaved edits or Play is running: the open scene's file may be
             // among the ones rewritten.
             if (ImGui::MenuItem(ICON_FA_FILE_CIRCLE_CHECK "  Upgrade Scenes && Prefabs", nullptr, false,
-                                !m_InPlayMode && !m_Dirty)) {
+                                !m_Ed.m_InPlayMode && !m_Ed.m_Dirty)) {
                 const SceneMigration::UpgradeReport r = SceneMigration::UpgradeProject(ProjectPaths::Root());
                 SceneSerializer::ClearPrefabPristineCache();
                 const std::string summary = std::to_string(r.Upgraded) + " upgraded, " + std::to_string(r.AlreadyCurrent) +
