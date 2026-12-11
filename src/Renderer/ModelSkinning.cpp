@@ -74,20 +74,8 @@ bool Model::DrawingViewModels() { return g_ViewModelScope; }
 Model::ViewModelDepthScope::ViewModelDepthScope() : Prev(g_ViewModelScope) { g_ViewModelScope = true; }
 Model::ViewModelDepthScope::~ViewModelDepthScope() { g_ViewModelScope = Prev; }
 
-void Model::EvaluatePose(const SharedData& d, const LocalTRS* local, std::vector<glm::mat4>& globals,
-                         std::vector<glm::mat4>& palette) {
-    const size_t n = d.Nodes.size();
-    globals.resize(n);
-    for (size_t i = 0; i < n; ++i) {
-        const AnimNode& node = d.Nodes[i];
-        const glm::mat4 l = local ? local[i].ToMatrix() : node.BindLocal;
-        globals[i] = node.Parent >= 0 ? AffineMul(globals[(size_t)node.Parent], l) : AffineMul(d.GlobalInverseTransform, l);
-    }
-    palette.assign((size_t)std::max(d.BoneCount, 0), glm::mat4(1.0f));
-    for (size_t i = 0; i < n; ++i) {
-        const AnimNode& node = d.Nodes[i];
-        if (node.BoneId >= 0 && node.BoneId < d.BoneCount) palette[(size_t)node.BoneId] = AffineMul(globals[i], node.BoneOffset);
-    }
+Anim::SkinRig Model::Rig() const {
+    return Anim::SkinRig{m_D->Nodes.data(), (int)m_D->Nodes.size(), m_D->BoneCount, &m_D->GlobalInverseTransform};
 }
 
 Model::PoseState& Model::Pose() const {
@@ -98,19 +86,13 @@ Model::PoseState& Model::Pose() const {
     p.Skeleton = m_D.get();
     p.Stamp = m_D->ImportStamp;
     p.Version = version;
-    p.Local.resize(m_D->Nodes.size());
-    for (size_t i = 0; i < m_D->Nodes.size(); ++i) p.Local[i] = m_D->Nodes[i].BindTRS;
-    std::vector<glm::mat4> unused;
-    EvaluatePose(*m_D, nullptr, p.Globals, unused); // the bind pose's globals, from the nodes' own matrices
+    p.Skin.Reset(Rig()); // the bind pose's globals, from the nodes' own matrices
     return p;
 }
 
-void Model::ResolvePose() const {
-    PoseState& p = Pose();
-    if (!p.Dirty) return;
-    EvaluatePose(*m_D, p.Local.data(), p.Globals, p.Palette);
-    p.Dirty = false;
-}
+void Model::ResolveGlobals() const { Pose().Skin.ResolveGlobals(Rig()); }
+
+void Model::ResolvePalette() const { Pose().Skin.ResolvePalette(Rig()); }
 
 int Model::NodeIndex(const std::string& name) const {
     const auto it = m_D->NodeLookup.find(name);
@@ -169,19 +151,19 @@ bool Model::SampleLocalPose(int clip, float seconds, AnimationWrapMode wrap, std
     return true;
 }
 
-void Model::SetLocalPose(const std::vector<LocalTRS>& pose) {
+void Model::SetLocalPose(const std::vector<LocalTRS>& pose, const std::vector<glm::mat4>* modelGlobals) {
     if (!IsSkinned() || pose.size() != m_D->Nodes.size()) return;
     PoseState& p = Pose();
-    p.Local = pose;
-    p.Dirty = p.Posed = true;
+    const Anim::SkinRig rig = Rig();
+    p.Skin.SetLocal(rig, pose);
+    if (modelGlobals && modelGlobals->size() == pose.size() && rig.IdentityRoot()) p.Skin.SetGlobals(rig, *modelGlobals);
     ++p.Version;
 }
 
 bool Model::SetNodeLocal(int node, const LocalTRS& local) {
     if (!IsSkinned() || node < 0 || node >= NodeCount()) return false;
     PoseState& p = Pose();
-    p.Local[(size_t)node] = local;
-    p.Dirty = p.Posed = true;
+    p.Skin.SetNode(Rig(), node, local);
     ++p.Version;
     return true;
 }
@@ -189,23 +171,19 @@ bool Model::SetNodeLocal(int node, const LocalTRS& local) {
 void Model::ResetPose() {
     if (!IsSkinned()) return;
     PoseState& p = Pose();
-    BindLocalPose(p.Local);
-    std::vector<glm::mat4> unused;
-    EvaluatePose(*m_D, nullptr, p.Globals, unused);
-    p.Palette.clear();
-    p.Dirty = p.Posed = false;
+    p.Skin.Reset(Rig());
     ++p.Version;
 }
 
 const std::vector<LocalTRS>& Model::LocalPose() const {
     static const std::vector<LocalTRS> none;
-    return IsSkinned() ? Pose().Local : none;
+    return IsSkinned() ? Pose().Skin.Local : none;
 }
 
 bool Model::NodeModelTransform(int node, glm::mat4& out) const {
     if (!IsSkinned() || node < 0 || node >= NodeCount()) return false;
-    ResolvePose();
-    out = m_Pose->Globals[(size_t)node];
+    ResolveGlobals();
+    out = m_Pose->Skin.Globals[(size_t)node];
     return true;
 }
 
@@ -215,8 +193,8 @@ bool Model::NodeTransform(const std::string& name, glm::mat4& out) const {
 
 const std::vector<glm::mat4>& Model::SkinPalette() const {
     if (!IsSkinned()) return EmptyPalette();
-    ResolvePose();
-    return m_Pose->Posed ? m_Pose->Palette : m_D->BindPalette;
+    ResolvePalette();
+    return m_Pose->Skin.Posed ? m_Pose->Skin.Palette : m_D->BindPalette;
 }
 
 std::uint64_t Model::PoseVersion() const { return IsSkinned() ? Pose().Version : 0; }
@@ -226,7 +204,7 @@ void Model::PosedBounds(glm::vec3& outMin, glm::vec3& outMax) const {
     outMax = m_D->BoundsMax;
     if (!IsSkinned()) return;
     PoseState& p = Pose();
-    if (!p.Posed) return; // the bind pose's bounds are the import's
+    if (!p.Skin.Posed) return; // the bind pose's bounds are the import's
     if (p.BoundsVersion == p.Version) { outMin = p.BoundsMin; outMax = p.BoundsMax; return; }
     const std::vector<glm::mat4>& palette = SkinPalette();
     glm::vec3 mn(1e30f), mx(-1e30f);
@@ -329,8 +307,8 @@ void Model::SetViewModelBones(const std::vector<std::string>& names) {
 
 void Model::SkeletonLines(const glm::mat4& world, std::vector<std::pair<glm::vec3, glm::vec3>>& out) const {
     if (!IsSkinned()) return;
-    ResolvePose();
-    const auto& g = m_Pose->Globals;
+    ResolveGlobals();
+    const auto& g = m_Pose->Skin.Globals;
     for (size_t i = 0; i < m_D->Nodes.size(); ++i) {
         const int parent = m_D->Nodes[i].Parent;
         // The root and its direct children are the file's frame nodes (RootNode, the armature), not limbs.
@@ -384,7 +362,7 @@ void Model::BindSkinning(Shader& shader) const {
         glm::vec4 at[PoseState::kHideCollapseSlots] = {};
         for (int s = 0; s < PoseState::kHideCollapseSlots; ++s) {
             const int n = p.HideCollapseNodes[s];
-            if (n >= 0 && n < (int)p.Globals.size()) at[s] = glm::vec4(glm::vec3(p.Globals[(size_t)n][3]), 1.0f);
+            if (n >= 0 && n < (int)p.Skin.Globals.size()) at[s] = glm::vec4(glm::vec3(p.Skin.Globals[(size_t)n][3]), 1.0f);
         }
         for (int s = 0; s < PoseState::kHideCollapseSlots; ++s) // an array's elements sit at consecutive locations; [0].w = 1: collapse on
             glUniform4f(L.hideCollapse + s, at[s].x, at[s].y, at[s].z, at[s].w);

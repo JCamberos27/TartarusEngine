@@ -193,7 +193,8 @@ bool Model::ImportFromFile(const ModelImportSettings& settings) {
         IndexSkeleton();
         // The bind palette, from the node tree's own transforms (what the pose loop computes for the bind pose).
         std::vector<glm::mat4> globals;
-        EvaluatePose(*m_D, nullptr, globals, m_D->BindPalette);
+        Anim::EvaluateGlobals(Rig(), nullptr, globals);
+        Anim::EvaluatePalette(Rig(), globals, m_D->BindPalette);
         FinishSkinnedMeshes();
         if (settings.ImportAnimations) ReadAnimations(scene);
     } else {

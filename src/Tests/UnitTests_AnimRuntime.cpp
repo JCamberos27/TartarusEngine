@@ -1356,6 +1356,13 @@ void TestPipelineBenchmark() {
     std::printf("[UnitTest]   allocations in %d frames x %d characters: %ld\n", kFrames, kChars, g_AllocCount);
     CHECK(g_AllocCount == 0);
 #endif
+    {   // the character's one FK of the final pose (and of the graph's) is what FK of those poses gives
+        std::vector<glm::mat4> fk;
+        LocalToModel(s, chars[0]->Output(), fk);
+        CHECK(fk == chars[0]->OutputGlobals());
+        LocalToModel(s, chars[0]->GraphPose(), fk);
+        CHECK(fk == chars[0]->GraphGlobals());
+    }
     const Pose& out = chars[0]->Output();
     bool finite = true;
     for (const LocalTRS& l : out) finite = finite && std::isfinite(l.R.w) && std::isfinite(l.T.x) && std::isfinite(l.T.y);
