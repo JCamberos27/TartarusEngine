@@ -26,7 +26,11 @@ struct GrassDensityMap;
 // cascade), within kShadowDistance of the eye. TARTARUS_NO_GRASS=1 turns it off for a run (A/B measurements).
 class GrassRenderer {
 public:
-    static GrassRenderer& Get();
+    // The renderer context owns the one (Renderer.h: Renderer::Get().Grass()); its GL objects go with it.
+    GrassRenderer();
+    ~GrassRenderer();
+    GrassRenderer(const GrassRenderer&) = delete;
+    GrassRenderer& operator=(const GrassRenderer&) = delete;
     static bool Disabled(); // TARTARUS_NO_GRASS
 
     static constexpr float kChunkSize = 4.0f;       // metres, before rounding to whole cells

@@ -51,11 +51,13 @@ float DistanceToBox(const glm::vec3& p, const glm::vec3& mn, const glm::vec3& mx
 }
 } // namespace
 
-GrassRenderer& GrassRenderer::Get() {
-    // Never destroyed, like GpuScene and the upload rings: its programs and buffers are GL objects, and a static
-    // destructor runs after the context is gone (glDeleteProgram with no context). The process exit frees them.
-    static GrassRenderer* s_Instance = new GrassRenderer();
-    return *s_Instance;
+GrassRenderer::GrassRenderer() = default;
+
+GrassRenderer::~GrassRenderer() {
+    const unsigned buffers[] = {m_AreaBuf, m_ChunkBuf, m_BladeBuf, m_CmdBuf, m_TerrainBuf, m_MapBuf};
+    for (const unsigned b : buffers)
+        if (b) glDeleteBuffers(1, &b);
+    if (m_Vao) glDeleteVertexArrays(1, &m_Vao);
 }
 
 bool GrassRenderer::Disabled() {

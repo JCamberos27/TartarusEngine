@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <vector>
 #include <glm/glm.hpp>
@@ -90,6 +91,45 @@ void GroupInstances(std::size_t count, Hash hash, Same same, InstanceGroups& out
 bool SameSlots(const std::vector<std::shared_ptr<MaterialAsset>>& a, const std::vector<std::shared_ptr<MaterialAsset>>& b);
 // A hash of the slot list's assets, for GroupInstances.
 std::uint64_t HashSlots(const std::vector<std::shared_ptr<MaterialAsset>>& slots, std::uint64_t seed);
+
+// The GL state behind InstanceBuffer and IndirectBuffer below: the persistently mapped ring both upload into, their
+// fallback stores for what it can't take, the staging and the last uploads. The renderer context owns the one
+// (Renderer.h: Rings()), so it is freed with the context, before the GL context goes.
+struct InstanceRings {
+    struct FrameSpan {
+        std::size_t Start;
+        std::uint64_t Frame;
+    };
+    struct Ring {
+        unsigned Buffer = 0;
+        unsigned char* Base = nullptr;
+        bool Failed = false;
+        std::size_t Head = 0;
+        std::size_t FrameStart = 0;
+        bool FrameUsed = false;
+        std::uint64_t Frame = 0;    // frames ended (InstanceBuffer::EndFrame)
+        std::deque<FrameSpan> Done; // past frames' spans, oldest first
+    };
+    InstanceRings() = default;
+    ~InstanceRings();
+    InstanceRings(const InstanceRings&) = delete;
+    InstanceRings& operator=(const InstanceRings&) = delete;
+
+    Ring Instances;
+    // InstanceBuffer
+    unsigned Fallback = 0; // an upload the ring can't take (or no ring)
+    std::vector<glm::mat4> Staging;
+    unsigned LastBuffer = 0; // what the last Upload bound at the instance binding (Rebind)
+    std::size_t LastAt = 0, LastBytes = 0;
+    // IndirectBuffer
+    unsigned Indirect = 0; // the fallback store
+    unsigned Current = 0;  // what the last Upload filled: the ring's buffer or the fallback
+    std::size_t Base = 0, Bytes = 0;
+    // The opaque pass's per-command material records (SceneViewPass), when the ring can't take them.
+    unsigned DrawMaterials = 0;
+    // DepthCasterCache::AllTotals: every cache's calls since startup.
+    std::uint64_t DepthReused = 0, DepthRebuilt = 0;
+};
 
 namespace InstanceBuffer {
 constexpr unsigned kXformBinding = 27; // ModelVertex.glsl / ShadowDepth.vert.glsl InstanceBlock

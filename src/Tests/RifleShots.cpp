@@ -6,6 +6,7 @@
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Game/ViewMotion.h"
 #include "Renderer/FxSpriteRenderer.h"
+#include "SceneRender/Renderer.h"
 #include "Core/Env.h"
 #include "Core/Profiler.h"
 #include "Components.h"
@@ -677,7 +678,7 @@ void LocomotionShots::BuildRifle() {
             int holes = 0;
             for (auto e : m_World->Registry.view<DecalComponent, HiddenInSceneTag>()) (void)e, ++holes;
             std::cout << "[RifleShots] impacts f" << f << " crate moved " << glm::length(cratePos - crateStart) * 100.0f << " cm from where made, " << glm::length(cratePos - crateRest) * 100.0f << " cm since settling, holes " << holes
-                      << ", fx sprites " << FxSpriteRenderer::Get().Queued() << std::endl;
+                      << ", fx sprites " << Renderer::Get().Fx().Queued() << std::endl;
         }
         if (f == 259 && m_World && m_World->Registry.valid(crate)) {
             m_World->DestroyEntityAndChildren(crate);
@@ -1363,7 +1364,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     });
     char fb[200];
     std::snprintf(fb, sizeof(fb), ",%d,%d,%.3f,%.1f,%.1f,%.1f,%.3f,%.3f,%.2f", m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().Live() : 0,
-                  FxSpriteRenderer::Get().Queued(), m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().LightIntensity() : 0.0f,
+                  Renderer::Get().Fx().Queued(), m_Weapon && m_Weapon->HasMuzzleFx() ? m_Weapon->Muzzle().LightIntensity() : 0.0f,
                   mz.x, mz.y, mz.z, fxGpu, fxResolve, frameGpu);
     // The first-person hands on the gun: how far each (left, right) had drifted in the blends, and is off after the lock.
     const glm::vec2 slip = m_Weapon ? m_Weapon->HandSlipMm() : glm::vec2(-1.0f), left = m_Weapon ? m_Weapon->HandResidualMm() : glm::vec2(-1.0f);

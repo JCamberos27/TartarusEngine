@@ -3,6 +3,7 @@
 #include "Shader.h"
 #include "GLStateCache.h"
 #include "InstanceBatch.h"
+#include "Renderer.h"
 #include "ProjectSettings.h"
 #include "Core/Env.h"
 #include <algorithm>
@@ -129,27 +130,8 @@ void main() {
 }
 )";
 
-struct Resources {
-    std::unique_ptr<Shader> Copy, Down, Cull;
-    GLuint Boxes = 0, Groups = 0, CmdList = 0, Remap = 0;
-    std::uint32_t RemapCapacity = 0; // ints in Remap (grow-only: the cull writes it, nothing on the CPU reads it)
-    // One pyramid per view size: the editor's Scene and Game views (and Play's) cull every frame, and a single shared
-    // pyramid was reallocated for each of them in turn whenever their sizes differed.
-    struct Pyramid {
-        GLuint Tex = 0;
-        int W = 0, H = 0, Levels = 0;
-        std::uint64_t Used = 0;
-    };
-    std::vector<Pyramid> Pyramids;
-    std::uint64_t Clock = 0;
-    bool Failed = false;
-};
-// Never destroyed: the GL context is gone by the time statics are.
-Resources& Res() {
-    static Resources* r = new Resources();
-    return *r;
-}
-std::vector<glm::vec4> g_Boxes;
+using Resources = HiZResources;
+Resources& Res() { return Renderer::Get().HiZ(); }
 
 bool EnsurePrograms() {
     Resources& r = Res();
@@ -209,6 +191,15 @@ Resources::Pyramid& EnsurePyramid(int w, int h) {
 }
 } // namespace
 
+HiZResources::HiZResources() = default;
+HiZResources::~HiZResources() {
+    const unsigned buffers[] = {Boxes, Groups, CmdList, Remap};
+    for (const unsigned b : buffers)
+        if (b) glDeleteBuffers(1, &b);
+    for (const Pyramid& p : Pyramids)
+        if (p.Tex) glDeleteTextures(1, &p.Tex);
+}
+
 bool HiZCuller::Enabled() {
     static const int gate = [] {
         if (Env::Flag(Env::Var::NoHiz)) return 0;
@@ -220,7 +211,7 @@ bool HiZCuller::Enabled() {
     return gate && q.GpuOcclusionCulling && MultiDrawEnabled() && !Res().Failed;
 }
 
-std::vector<glm::vec4>& HiZCuller::Boxes() { return g_Boxes; }
+std::vector<glm::vec4>& HiZCuller::Boxes() { return Res().BoxList; }
 
 void HiZCuller::AddBox(const glm::vec3& wmin, const glm::vec3& wmax, bool bounded, float pad) {
     glm::vec3 lo = wmin, hi = wmax;
@@ -229,8 +220,9 @@ void HiZCuller::AddBox(const glm::vec3& wmin, const glm::vec3& wmax, bool bounde
         lo -= glm::vec3(pad);
         hi += glm::vec3(pad);
     }
-    g_Boxes.emplace_back(lo, bounded ? 1.0f : 0.0f);
-    g_Boxes.emplace_back(hi, 0.0f);
+    std::vector<glm::vec4>& boxes = Res().BoxList;
+    boxes.emplace_back(lo, bounded ? 1.0f : 0.0f);
+    boxes.emplace_back(hi, 0.0f);
 }
 
 void HiZCuller::PadBounds(glm::vec3& wmin, glm::vec3& wmax) {
@@ -277,7 +269,7 @@ bool HiZCuller::Cull(unsigned depthTex, int w, int h, const glm::vec4& viewport,
         glNamedBufferData(fallback, (GLsizeiptr)bytes, data, GL_STREAM_DRAW);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, fallback);
     };
-    upload(r.Boxes, 22, g_Boxes.data(), g_Boxes.size() * sizeof(glm::vec4));
+    upload(r.Boxes, 22, r.BoxList.data(), r.BoxList.size() * sizeof(glm::vec4));
     upload(r.Groups, 23, groups.data(), groups.size() * sizeof(Group));
     const std::uint32_t noCmd = 0;
     upload(r.CmdList, 24, cmdList.empty() ? &noCmd : cmdList.data(), std::max<std::size_t>(cmdList.size(), 1) * sizeof(std::uint32_t));

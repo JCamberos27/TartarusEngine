@@ -8,6 +8,7 @@
 #include "../Game/Weapons/MuzzleFx.h"
 #include "../Game/Weapons/Tracers.h"
 #include "Renderer/FxSpriteRenderer.h"
+#include "SceneRender/Renderer.h"
 #include "../Game/Weapons/ShotImpacts.h"
 #include "../Game/Weapons/ShellCasings.h"
 #include "../Renderer/Model.h"
@@ -284,7 +285,7 @@ void TestMuzzleFx() {
     fx.PlaceLight();
     CHECK(fx.Live() == 3);
     CHECK(Near(fx.LightIntensity(), 10.0f));
-    FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    FxSpriteRenderer& r = Renderer::Get().Fx();
     r.BeginFrame();
     fx.Submit(r);
     CHECK(r.Queued() == 1); // the smoke fades in from 0 (its alpha at t 0); the flash is up at once
@@ -429,7 +430,7 @@ void TestShotImpacts() {
     hit.Pellets = 8;
     fx.Hit(world, hit);
     CHECK(fx.Live() == 1 + 2); // a pellet: about 1/sqrt(8) of the chips
-    FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    FxSpriteRenderer& r = Renderer::Get().Fx();
     fx.Update(0.02f); // the dust fades in from nothing: at age 0 it is skipped
     r.BeginFrame();
     fx.Submit(r);
@@ -1230,7 +1231,7 @@ void TestTracers() {
     CHECK(-pos.y > 0.75f * drop && -pos.y < drop);
     CHECK(vel.x < b.Velocity * 0.8f && vel.x > b.Velocity * 0.7f); // ~25% of its speed gone in 200 m
 
-    FxSpriteRenderer& r = FxSpriteRenderer::Get();
+    FxSpriteRenderer& r = Renderer::Get().Fx();
     WeaponTracer look;
     look.Trail = 0.02f;
     Tracers t;

@@ -6,6 +6,7 @@
 #include "Jobs.h"
 #include "SystemScheduler.h"
 #include "FxSpriteRenderer.h"
+#include "Renderer.h"
 #include "Game/Weapons/ShotImpacts.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Game/Weapons/WeaponLoadout.h"
@@ -81,7 +82,7 @@ public:
         m_Impacts.Clear(world); // the holes and what is still flying
         m_PlayerAudio.Reset();
         m_Casings.Clear(world);
-        FxSpriteRenderer::Get().BeginFrame(); // no muzzle smoke left hanging in the editor
+        Renderer::Get().Fx().BeginFrame(); // no muzzle smoke left hanging in the editor
     }
 
     // The guns the player carries (Game/Weapons), one slot each: the AK, the 870, the .38, the Makarov. TARTARUS_WEAPON

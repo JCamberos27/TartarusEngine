@@ -199,6 +199,10 @@ void UploadStaging::Abandon(Region& reg) {
     Retire(reg);
 }
 
+MappedRing::~MappedRing() {
+    if (m_Buffer) glDeleteBuffers(1, &m_Buffer);
+}
+
 std::size_t MappedRing::Take(std::size_t size) {
     constexpr std::size_t kNone = ~std::size_t(0);
     if (size == 0 || size > m_Bytes / 4 || m_Failed) return kNone;

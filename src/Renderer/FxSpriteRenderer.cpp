@@ -27,9 +27,11 @@ constexpr unsigned kSpriteBinding = 10, kDepthUnit = 17;
 constexpr std::array<unsigned, 4> kTexUnits{18, 19, 20, 29};
 } // namespace
 
-FxSpriteRenderer& FxSpriteRenderer::Get() {
-    static FxSpriteRenderer* r = new FxSpriteRenderer();
-    return *r;
+FxSpriteRenderer::FxSpriteRenderer() = default;
+
+FxSpriteRenderer::~FxSpriteRenderer() {
+    if (m_Buffer) glDeleteBuffers(1, &m_Buffer);
+    if (m_Vao) glDeleteVertexArrays(1, &m_Vao);
 }
 
 int FxSpriteRenderer::Draw(const glm::mat4& view, const glm::mat4& proj, const HdrTarget* target,

@@ -15,6 +15,7 @@
 #include "Env.h"
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
+#include "Renderer.h"
 #include "Game/Audio/GameAudio.h"
 #include "Game/Weapons/WeaponClip.h"
 #include "Input.h"
@@ -77,7 +78,7 @@ void PlayFrame::BuildSystems() {
         .Reads<InactiveTag>()
         .Writes<LightFlickerComponent, LightComponent>()
         .AnyThread();
-    m_Systems.Add("Effects Begin", [](void*) { FxSpriteRenderer::Get().BeginFrame(); }, nullptr).WritesState<EffectSprites>();
+    m_Systems.Add("Effects Begin", [](void*) { Renderer::Get().Fx().BeginFrame(); }, nullptr).WritesState<EffectSprites>();
     m_Systems.Add("Player", [](void* f) { static_cast<PlayFrame*>(f)->PlayerStep(); }, this).Exclusive();
     m_Systems.Add("Physics Results", [](void* f) { static_cast<PlayFrame*>(f)->PhysicsResults(); }, this)
         .WritesState<PhysicsScene>()
@@ -347,7 +348,7 @@ void PlayFrame::PlayerStep() {
             for (FirstPersonWeapon& w : m_Weapons)
                 for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);
             m_Impacts.Update(gameDt);
-            m_Impacts.Submit(FxSpriteRenderer::Get());
+            m_Impacts.Submit(Renderer::Get().Fx());
             // The spent cases: out of the port at the player's own speed plus the throw; they lie where they land.
             for (FirstPersonWeapon& w : m_Weapons)
                 for (CasingSpawn c : w.TakeEjections()) {
@@ -358,7 +359,7 @@ void PlayFrame::PlayerStep() {
             // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
-                if (slot == m_Loadout.Active()) w.SubmitFx(FxSpriteRenderer::Get(), &player.Cam.Position);
+                if (slot == m_Loadout.Active()) w.SubmitFx(Renderer::Get().Fx(), &player.Cam.Position);
                 else if (w.HasMuzzleFx() && (w.Muzzle().Live() > 0 || w.Muzzle().LightIntensity() > 0.0f)) {
                     w.Muzzle().Clear();
                     w.Muzzle().PlaceLight();

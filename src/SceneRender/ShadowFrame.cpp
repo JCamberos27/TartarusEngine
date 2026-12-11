@@ -21,6 +21,7 @@
 #include "GLStateScope.h"
 #include "GrassRenderer.h"
 #include "ImpostorRenderer.h"
+#include "Renderer.h"
 #include "TimeService.h"
 #include "gl.h"
 #include "LightGather.h"
@@ -731,7 +732,7 @@ void ShadowFrame::DrawSunImpostors(SunPass& p) {
     {
         glm::mat4 cascadeVP[CascadedShadowMap::kMaxCascades];
         for (int c = 0; c < cascadeCount; ++c) cascadeVP[c] = shadowMap.LightViewProj(c);
-        ImpostorRenderer::Get().DrawSun(
+        Renderer::Get().Impostors().DrawSun(
             world, cascadeVP, casterCells, cascadeCount, renderMask, -fl.SunDir,
             [&](int c, const glm::vec3& lo, const glm::vec3& hi) {
                 return shadowMap.CasterReachesSlice(c, lo, hi, sunKernelTexels, fl.SunShadowNormalBias);
@@ -761,7 +762,7 @@ void ShadowFrame::DrawSunGrass(SunPass& p, const glm::mat4& fitView) {
     stage.reset();
     {
         PROFILE_SCOPE("Sun: Grass");
-        GrassRenderer& grass = GrassRenderer::Get();
+        GrassRenderer& grass = Renderer::Get().Grass();
         grass.Gather(world);
         if (grass.HasAreas()) {
             PROFILE_GPU_SCOPE("Grass Shadow");
@@ -955,7 +956,7 @@ void ShadowFrame::RenderLocal(const ShadowFrameInputs& in) {
     m_SlotDirty = SlotDirtyEnabled();
     if (m_SlotDirty) {
         PROFILE_SCOPE("Local Shadow Wake");
-        GpuScene& scene = GpuScene::Get();
+        GpuScene& scene = Renderer::Get().Scene();
         {
             // Its own scope: most of Wake's cost is this Sync, which moved here from the draw's SyncOnce (that one now
             // finds the scene up to date), so it isn't new work.

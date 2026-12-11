@@ -1,5 +1,6 @@
 #include "InstanceBatch.h"
 #include "GpuScene.h"
+#include "Renderer.h"
 #include "gl.h"
 #include "Model.h"
 #include "Shader.h"
@@ -44,13 +45,15 @@ std::uint64_t HashSlots(const std::vector<std::shared_ptr<MaterialAsset>>& slots
     return h == kNoBatch ? h - 1 : h;
 }
 
+InstanceRings::~InstanceRings() {
+    const unsigned buffers[] = {Instances.Buffer, Fallback, Indirect, DrawMaterials}; // the ring's mapping goes with its buffer
+    for (const unsigned b : buffers)
+        if (b) glDeleteBuffers(1, &b);
+}
+
 namespace InstanceBuffer {
 namespace {
 constexpr GLuint kBinding = kXformBinding;
-GLuint g_Buffer = 0; // the fallback: an upload the ring can't take (or no ring)
-std::vector<glm::mat4> g_Staging;
-GLuint g_LastBuffer = 0; // what the last Upload bound at kBinding (Rebind)
-std::size_t g_LastAt = 0, g_LastBytes = 0;
 
 // Each Upload used to re-specify one buffer (glNamedBufferData). On NVIDIA's threaded driver that waits for the driver
 // thread to drain, and so does every fence query: either way the CPU stopped until the GPU had caught up, and the two
@@ -61,24 +64,9 @@ std::size_t g_LastAt = 0, g_LastBytes = 0;
 // ring); an upload that doesn't fit takes the old path.
 constexpr std::size_t kRingBytes = 64ull << 20;
 constexpr std::uint64_t kSafeFrames = 16;
-struct FrameSpan {
-    std::size_t Start;
-    std::uint64_t Frame;
-};
-struct Ring {
-    GLuint Buffer = 0;
-    unsigned char* Base = nullptr;
-    bool Failed = false;
-    std::size_t Head = 0;
-    std::size_t FrameStart = 0;
-    bool FrameUsed = false;
-    std::uint64_t Frame = 0;    // frames ended (EndFrame)
-    std::deque<FrameSpan> Done; // past frames' spans, oldest first
-};
-Ring& R() {
-    static Ring* r = new Ring(); // never destroyed: the GL context is gone by the time statics are
-    return *r;
-}
+using Ring = InstanceRings::Ring;
+InstanceRings& Rings() { return Renderer::Get().Rings(); }
+Ring& R() { return Rings().Instances; }
 
 bool EnsureRing() {
     Ring& r = R();
@@ -123,37 +111,39 @@ void EndFrame() {
     ++r.Frame;
 }
 
-std::vector<glm::mat4>& Staging() { return g_Staging; }
+std::vector<glm::mat4>& Staging() { return Rings().Staging; }
 void Append(std::vector<glm::mat4>& staging, const glm::mat4& xform) {
     staging.push_back(xform);
     staging.push_back(glm::mat4(1.0f));
 }
 
 void Upload() {
-    if (g_Staging.empty()) return;
-    const std::size_t bytes = g_Staging.size() * sizeof(glm::mat4);
+    InstanceRings& rg = Rings();
+    if (rg.Staging.empty()) return;
+    const std::size_t bytes = rg.Staging.size() * sizeof(glm::mat4);
     const std::size_t at = Take(bytes);
     if (at != ~std::size_t(0)) {
-        std::memcpy(R().Base + at, g_Staging.data(), bytes);
-        glBindBufferRange(GL_SHADER_STORAGE_BUFFER, kBinding, R().Buffer, (GLintptr)at, (GLsizeiptr)bytes);
-        g_LastBuffer = R().Buffer;
-        g_LastAt = at;
-        g_LastBytes = bytes;
+        std::memcpy(rg.Instances.Base + at, rg.Staging.data(), bytes);
+        glBindBufferRange(GL_SHADER_STORAGE_BUFFER, kBinding, rg.Instances.Buffer, (GLintptr)at, (GLsizeiptr)bytes);
+        rg.LastBuffer = rg.Instances.Buffer;
+        rg.LastAt = at;
+        rg.LastBytes = bytes;
         return;
     }
-    if (!g_Buffer) glCreateBuffers(1, &g_Buffer);
+    if (!rg.Fallback) glCreateBuffers(1, &rg.Fallback);
     // A new data store each time: the draws already issued against the old one still read their own transforms.
-    glNamedBufferData(g_Buffer, (GLsizeiptr)(g_Staging.size() * sizeof(glm::mat4)), g_Staging.data(), GL_DYNAMIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBinding, g_Buffer);
-    g_LastBuffer = g_Buffer;
-    g_LastAt = 0;
-    g_LastBytes = 0;
+    glNamedBufferData(rg.Fallback, (GLsizeiptr)(rg.Staging.size() * sizeof(glm::mat4)), rg.Staging.data(), GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBinding, rg.Fallback);
+    rg.LastBuffer = rg.Fallback;
+    rg.LastAt = 0;
+    rg.LastBytes = 0;
 }
 
 void Rebind() {
-    if (!g_LastBuffer) return;
-    if (g_LastBytes) glBindBufferRange(GL_SHADER_STORAGE_BUFFER, kBinding, g_LastBuffer, (GLintptr)g_LastAt, (GLsizeiptr)g_LastBytes);
-    else glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBinding, g_LastBuffer);
+    const InstanceRings& rg = Rings();
+    if (!rg.LastBuffer) return;
+    if (rg.LastBytes) glBindBufferRange(GL_SHADER_STORAGE_BUFFER, kBinding, rg.LastBuffer, (GLintptr)rg.LastAt, (GLsizeiptr)rg.LastBytes);
+    else glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBinding, rg.LastBuffer);
 }
 
 bool UploadRange(unsigned binding, const void* data, std::size_t bytes) {
@@ -216,33 +206,30 @@ void BuildIndirectBatches(const std::vector<IndirectItem>& items, std::vector<In
 }
 
 namespace IndirectBuffer {
-namespace {
-GLuint g_Indirect = 0; // the fallback store
-GLuint g_Current = 0;  // what the last Upload filled: the ring's buffer or the fallback
-std::size_t g_Base = 0, g_Bytes = 0;
-}
 // A depth pass and the opaque pass each upload their commands: re-specifying one buffer each time (glNamedBufferData)
 // waited on NVIDIA's threaded driver like the instance uploads did, so the commands share the instance ring.
 void Upload(const std::vector<IndirectCommand>& commands) {
+    InstanceRings& rg = InstanceBuffer::Rings();
     const std::size_t bytes = std::max<std::size_t>(commands.size(), 1) * sizeof(IndirectCommand);
     const std::size_t at = commands.empty() ? ~std::size_t(0) : InstanceBuffer::Take(bytes);
     if (at != ~std::size_t(0)) {
-        std::memcpy(InstanceBuffer::R().Base + at, commands.data(), bytes);
-        g_Current = InstanceBuffer::R().Buffer;
-        g_Base = at;
+        std::memcpy(rg.Instances.Base + at, commands.data(), bytes);
+        rg.Current = rg.Instances.Buffer;
+        rg.Base = at;
     } else {
-        if (!g_Indirect) glCreateBuffers(1, &g_Indirect);
-        glNamedBufferData(g_Indirect, (GLsizeiptr)bytes, commands.empty() ? nullptr : commands.data(), GL_STREAM_DRAW);
-        g_Current = g_Indirect;
-        g_Base = 0;
+        if (!rg.Indirect) glCreateBuffers(1, &rg.Indirect);
+        glNamedBufferData(rg.Indirect, (GLsizeiptr)bytes, commands.empty() ? nullptr : commands.data(), GL_STREAM_DRAW);
+        rg.Current = rg.Indirect;
+        rg.Base = 0;
     }
-    g_Bytes = bytes;
-    glBindBuffer(GL_DRAW_INDIRECT_BUFFER, g_Current);
+    rg.Bytes = bytes;
+    glBindBuffer(GL_DRAW_INDIRECT_BUFFER, rg.Current);
 }
-unsigned Handle() { return g_Current; }
-std::size_t Base() { return g_Base; }
+unsigned Handle() { return InstanceBuffer::Rings().Current; }
+std::size_t Base() { return InstanceBuffer::Rings().Base; }
 void BindStorage(unsigned binding) {
-    if (g_Current) glBindBufferRange(GL_SHADER_STORAGE_BUFFER, binding, g_Current, (GLintptr)g_Base, (GLsizeiptr)g_Bytes);
+    const InstanceRings& rg = InstanceBuffer::Rings();
+    if (rg.Current) glBindBufferRange(GL_SHADER_STORAGE_BUFFER, binding, rg.Current, (GLintptr)rg.Base, (GLsizeiptr)rg.Bytes);
 }
 } // namespace IndirectBuffer
 
@@ -268,7 +255,7 @@ void BuildDepthIndirect(const std::vector<DepthCaster>& casters, const InstanceG
     rest.clear();
     out.Commands.clear();
     out.Batches.clear();
-    const std::uint32_t sceneCount = sceneSlots ? GpuScene::Get().Count() : 0;
+    const std::uint32_t sceneCount = sceneSlots ? Renderer::Get().Scene().Count() : 0;
     std::vector<glm::mat4>& staging = InstanceBuffer::Staging();
     staging.clear();
     for (std::uint32_t g = 0; g < (std::uint32_t)groups.Groups.size(); ++g) {
@@ -312,8 +299,9 @@ int SubmitDepthIndirect(Shader& shader, const std::vector<DepthCaster>& casters,
     const std::vector<IndirectBatch>& batches = build.Batches;
     if (batches.empty()) return 0;
     if (sceneSlots) {
-        GpuScene::Get().BindSlotList(28, build.Slots);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBuffer::kXformBinding, GpuScene::Get().XformBuffer());
+        GpuScene& scene = Renderer::Get().Scene();
+        scene.BindSlotList(28, build.Slots);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBuffer::kXformBinding, scene.XformBuffer());
     } else {
         InstanceBuffer::Upload();
     }
@@ -430,10 +418,10 @@ int DrawDepthCastersDirect(Shader& shader, const std::vector<DepthCaster>& caste
 }
 } // namespace
 
-namespace {
-DepthCasterCache::Totals g_DepthCacheTotals;
+DepthCasterCache::Totals DepthCasterCache::AllTotals() {
+    const InstanceRings& rg = Renderer::Get().Rings();
+    return {rg.DepthReused, rg.DepthRebuilt};
 }
-DepthCasterCache::Totals DepthCasterCache::AllTotals() { return g_DepthCacheTotals; }
 
 bool DepthCasterCache::Reuse(const std::vector<DepthCaster>& casters, const Epochs& epochs, std::uint64_t frame) {
     m_Next.resize(casters.size());
@@ -456,14 +444,14 @@ bool DepthCasterCache::Reuse(const std::vector<DepthCaster>& casters, const Epoc
                       (m_Key.empty() || std::memcmp(m_Next.data(), m_Key.data(), m_Key.size() * sizeof(Entry)) == 0);
     if (same) {
         ++m_Reused;
-        ++g_DepthCacheTotals.Reused;
+        ++Renderer::Get().Rings().DepthReused;
         return true;
     }
     m_Key.swap(m_Next);
     m_Epochs = epochs;
     m_Valid = false;
     ++m_Rebuilt;
-    ++g_DepthCacheTotals.Rebuilt;
+    ++Renderer::Get().Rings().DepthRebuilt;
     return false;
 }
 
@@ -472,7 +460,7 @@ int DrawDepthCasters(Shader& shader, const std::vector<DepthCaster>& casters, in
     if (casters.empty()) return 0;
     const bool instancing = ProjectSettings::Quality().GpuInstancing;
     if (!instancing || !MultiDrawEnabled()) return DrawDepthCastersDirect(shader, casters, firstLoc);
-    const bool sceneSlots = sceneWorld && GpuScene::Get().SyncOnce(*sceneWorld);
+    const bool sceneSlots = sceneWorld && Renderer::Get().Scene().SyncOnce(*sceneWorld);
 
     // GPU-driven: the arena models go out as multi-draws; what's left draws directly.
     // A cache only keeps a slot build: a transform build stages this frame's matrices.
@@ -481,7 +469,7 @@ int DrawDepthCasters(Shader& shader, const std::vector<DepthCaster>& casters, in
     const DepthIndirectBuild* build = &scratch;
     if (cache && sceneSlots) {
         const std::uint64_t frame = Time::FrameCount();
-        if (!cache->Reuse(casters, {RenderSettingsEpoch(), GpuScene::Get().Count()}, frame)) {
+        if (!cache->Reuse(casters, {RenderSettingsEpoch(), Renderer::Get().Scene().Count()}, frame)) {
             cache->Groups = GroupCasters(casters, instancing);
             BuildDepthIndirect(casters, cache->Groups, sceneSlots, cache->Build);
             cache->Built(frame);

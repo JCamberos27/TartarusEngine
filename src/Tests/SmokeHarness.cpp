@@ -10,6 +10,7 @@
 #include "Components.h"
 #include "Core/Env.h"
 #include "GpuScene.h"
+#include "Renderer.h"
 #include "Core/FrameLoads.h"
 #include "Core/Paths.h"
 #include "Core/Profiler.h"
@@ -309,7 +310,7 @@ void SmokeHarness::BeginFrame() {
     if (m_SceneActive && m_FramesRendered == 15 &&
         path.find("smoke_min") != std::string::npos) {
         std::string why;
-        if (GpuScene::Get().SelfTest(world, why)) std::cout << "[SmokeTest]   GPU scene matches the candidate list" << std::endl;
+        if (Renderer::Get().Scene().SelfTest(world, why)) std::cout << "[SmokeTest]   GPU scene matches the candidate list" << std::endl;
         else Log::Error("[SmokeTest] GPU scene: " + why);
     }
 

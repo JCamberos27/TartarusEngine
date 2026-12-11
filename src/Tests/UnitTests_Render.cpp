@@ -12,6 +12,7 @@
 #include "HiZCuller.h"
 #include "Core/Math/Frustum.h"
 #include "GpuScene.h"
+#include "Renderer.h"
 #include "../Renderer/ShaderLibrary.h"
 #include "SceneViewPass.h"
 #include "../Renderer/MaterialAsset.h"
@@ -535,6 +536,44 @@ void GpuSceneLiveEpoch() {
 
 // Every Sync keys SyncOnce: SyncOnce(A), a Sync for another world (a bake, a preview), then SyncOnce(A) must sync A
 // again, or A's depth casters read B's transforms until something in A moves.
+// The renderer context (Renderer.h) owns the state the file-level singletons held: Get() is the newest one alive and
+// goes back to the one before when it is destroyed, and each context has its own effect queue, candidate list, GPU scene
+// and instance-ring tallies (no GL: a context makes none until a pass draws, and frees nothing it never made).
+void RendererContextOwnsItsState() {
+    Renderer& outer = Renderer::Get(); // the runner's
+    CHECK(Renderer::Exists());
+    CHECK(&outer.Fx() != nullptr && &outer.Scene() != nullptr && &outer.Grass() != nullptr && &outer.Impostors() != nullptr);
+    FxSpriteRenderer::Sprite sprite;
+    outer.Fx().BeginFrame();
+    outer.Fx().Add(sprite);
+    outer.Rings().DepthReused = 7;
+    const std::uint64_t outerBuilds = GatherCandidateFullBuilds();
+    {
+        Renderer inner;
+        CHECK(&Renderer::Get() == &inner && &Renderer::Get() != &outer);
+        CHECK(inner.Fx().Queued() == 0 && outer.Fx().Queued() == 1);
+        CHECK(DepthCasterCache::AllTotals().Reused == 0);
+        CHECK(GatherCandidateFullBuilds() == 0);
+        World w;
+        w.RebuildWorldTransformCache();
+        std::vector<VisibleRenderable> out;
+        GatherVisible(w, VisibilityQuery{}, out); // reads inner's candidate list
+        CHECK(out.empty());
+        GpuScene& scene = inner.Scene();
+        scene.Sync(w, false);
+        CHECK(scene.Count() == 0 && outer.Scene().Count() == 0);
+        inner.Fx().Add(sprite);
+        inner.Fx().Add(sprite);
+        CHECK(Renderer::Get().Fx().Queued() == 2 && outer.Fx().Queued() == 1);
+    }
+    CHECK(&Renderer::Get() == &outer);
+    CHECK(DepthCasterCache::AllTotals().Reused == 7);
+    CHECK(GatherCandidateFullBuilds() == outerBuilds); // the inner one's builds were its own
+    CHECK(Renderer::Get().Fx().Queued() == 1);
+    outer.Fx().BeginFrame();
+    outer.Rings().DepthReused = 0;
+}
+
 void GpuSceneSyncOnceKey() {
     const std::string path = ProjectPaths::Resolve("assets/Test/UVTransform/uv_transform_quad.gltf");
     if (!std::filesystem::exists(path)) {
@@ -3765,6 +3804,7 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"GatherVisible: per-frame candidates, per-query filters, invalidation", GatherCache});
     tests.push_back({"GpuScene: the mirror matches the candidate list slot by slot, frame after frame", GpuSceneMirror});
     tests.push_back({"GpuScene: in-place render settings reach the slots (reported: next sync; unreported: within a sweep lap)", GpuSceneLiveEpoch});
+    tests.push_back({"Renderer context: Get() is the newest alive; each owns its effect queue, candidate list, GPU scene and ring tallies", RendererContextOwnsItsState});
     tests.push_back({"GpuScene: SyncOnce's key follows every Sync (another world in between syncs again)", GpuSceneSyncOnceKey});
     tests.push_back({"GpuScene: slot object state = what the per-draw hook binds (probes, blends, GI mask)", GpuSceneObjectState});
     tests.push_back({"Depth casters: the sun's cached grouping is reused only for the same casters + epochs (and rebuilt every 16 frames)", DepthCasterCacheInvalidation});

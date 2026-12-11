@@ -3,6 +3,7 @@
 #include "Jobs.h"
 #include "Window.h"
 
+#include <memory>
 #include <string>
 
 // The engine's services for a session with a window, in the one order every host brings them up: the editor's
@@ -17,9 +18,14 @@
 //      session-level owner of PhysX objects (the world, the player) has released them
 //   5. the audio device (AudioEngine): after the PhysX core, down before it, after every voice's owner
 //   6. the shader library (ShaderLibrary::Init, GpuScene's slot-state support): before any program compiles
+//   7. the renderer context (SceneRender/Renderer.h): the GPU scene, the grass, impostor and effect renderers, the
+//      candidate list and the instance rings. No GL of its own until a pass draws, and it frees what it made while the
+//      context is still current, first of the services above
 //
 // What a host needs before the window (EditorSettings, GLDebug::ForceEnable) it does before declaring its Engine.
 // The process-wide workers that outlive a session are ProcessGuard's.
+class Renderer;
+
 struct EngineOptions {
     int Width = 1280, Height = 720;
     std::string Title = "Tartarus";
@@ -33,6 +39,7 @@ public:
     Engine& operator=(const Engine&) = delete;
 
     Window& GetWindow() { return m_Window; }
+    Renderer& GetRenderer() { return *m_Renderer; } // also Renderer::Get(), for code with no Engine in reach
 
 private:
     struct GraphicsInit { // GL debug output, the bindless probe, Input; the bindless retire queue drained at the end
@@ -58,6 +65,7 @@ private:
     PhysicsCore m_Physics;
     Audio m_Audio;
     Shaders m_Shaders;
+    std::unique_ptr<Renderer> m_Renderer;
 };
 
 // The process's own teardown, for each host's entry point: declared before anything starts a process-wide worker,
