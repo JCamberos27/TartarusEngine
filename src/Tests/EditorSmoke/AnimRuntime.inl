@@ -111,7 +111,7 @@ Step Scene() {
 
         // The runtime: the body's skeleton, a one-state graph, a one-key clip, the Quantum helper rules.
         State& s = *g_S;
-        s.Skel = Anim::Skeleton::FromModel(*s.Body);
+        s.Skel = s.Body->MakeSkeleton();
         std::string err;
         if (!s.Graph.FromJson(kGraph, &err)) { Fail("graph: " + err); return; }
         auto clip = std::make_unique<Anim::KeyedPoseClip>();

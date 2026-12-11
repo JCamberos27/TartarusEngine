@@ -16,6 +16,9 @@ struct TerrainGrid; // Model::CreateTerrain
 #include "ModelCache.h"
 #include "Material.h"
 #include "Animation.h"
+#include "SkinPose.h"
+
+namespace Anim { struct Skeleton; }
 
 // The matrix that carries normals for the model matrix m: the inverse-transpose of its 3x3 part.
 inline glm::mat3 NormalMatrix(const glm::mat4& m) { return glm::transpose(glm::inverse(glm::mat3(m))); }
@@ -310,6 +313,8 @@ public:
     glm::mat4 InverseBindMatrix(int boneId) const;
     // The authored (bind) pose.
     void BindLocalPose(std::vector<LocalTRS>& out) const;
+    // The animation runtime's view of the node tree: names, parents first, the authored pose (anim::Skeleton).
+    Anim::Skeleton MakeSkeleton() const;
     // The file's clips (ImportSettings().ImportAnimations).
     int AnimationCount() const { return (int)m_D->Animations.size(); }
     const std::string& AnimationName(int clip) const { return m_D->Animations[clip].Name; }
@@ -319,7 +324,11 @@ public:
     // `out` the bind pose) for a bad clip index.
     bool SampleLocalPose(int clip, float seconds, AnimationWrapMode wrap, std::vector<LocalTRS>& out) const;
     // Sets this instance's pose (NodeCount() entries, else ignored); the palette and bounds follow on first use.
-    void SetLocalPose(const std::vector<LocalTRS>& pose);
+    // `modelGlobals`: the caller's own forward kinematics of `pose` (every node's model-space matrix, as
+    // Anim::LocalToModel makes them): taken instead of running FK again here, when this model's root transform is the
+    // identity (else ignored and computed as usual). The animation runtime's character does its FK once per frame and
+    // hands it over, so the palette is read straight off it.
+    void SetLocalPose(const std::vector<LocalTRS>& pose, const std::vector<glm::mat4>* modelGlobals = nullptr);
     // One node's local transform, the rest of the pose kept.
     bool SetNodeLocal(int node, const LocalTRS& local);
     void ResetPose(); // back to the bind pose
@@ -421,11 +430,7 @@ private:
     struct PoseState {
         const void* Skeleton = nullptr;       // the SharedData it was made for (a reimport makes a new skeleton)
         std::uint64_t Stamp = 0;              // ... and its ImportStamp
-        std::vector<LocalTRS> Local;          // per node
-        std::vector<glm::mat4> Globals;       // per node, model space (GlobalInverseTransform applied)
-        std::vector<glm::mat4> Palette;       // per bone id
-        bool Dirty = false;                   // Globals / Palette are behind Local
-        bool Posed = false;                   // Local differs from the bind pose (else the bind palette is used)
+        Anim::SkinPose Skin;                  // the pose, node globals (GlobalInverseTransform applied) and palette
         std::uint64_t Version = 1;
         std::uint64_t BoundsVersion = 0;      // the box below is for this Version (0 = none yet)
         glm::vec3 BoundsMin{0.0f}, BoundsMax{0.0f};
@@ -446,11 +451,9 @@ private:
     };
     mutable std::unique_ptr<PoseState> m_Pose;
     PoseState& Pose() const; // made (or rebuilt after a reimport changed the skeleton) as needed
-    void ResolvePose() const; // the node globals, palette for the current local pose
-    // Node globals (model space) and the palette for a pose: `local` one LocalTRS per node, or null for the nodes'
-    // own bind transforms.
-    static void EvaluatePose(const SharedData& d, const LocalTRS* local, std::vector<glm::mat4>& globals,
-                             std::vector<glm::mat4>& palette);
+    Anim::SkinRig Rig() const; // the shared skeleton the pose is evaluated against
+    void ResolveGlobals() const; // the node globals for the current local pose (a socket or bone query)
+    void ResolvePalette() const; // ... and the palette (a skinned draw)
     // Binds this instance's palette (bone ring) and its skinning uniforms on `shader` (uUseSkinning 0 for a static
     // model: the programs are shared).
     void BindSkinning(Shader& shader) const;

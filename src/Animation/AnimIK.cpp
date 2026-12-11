@@ -1,7 +1,5 @@
 #include "AnimIK.h"
 
-#include "TerrainGrid.h"
-
 #include <glm/gtx/quaternion.hpp>
 
 #include <algorithm>
@@ -284,18 +282,6 @@ bool PlaneGround::Probe(float x, float z, float /*fromY*/, GroundHit& out) const
     if (n.y < 1e-4f) return false;
     out.Height = Point.y - (n.x * (x - Point.x) + n.z * (z - Point.z)) / n.y;
     out.Normal = n;
-    return true;
-}
-
-bool TerrainGround::Probe(float x, float z, float /*fromY*/, GroundHit& out) const {
-    if (!Grid || !Grid->Valid()) return false;
-    const glm::vec4 local = glm::inverse(TerrainToWorld) * glm::vec4(x, 0.0f, z, 1.0f);
-    if (std::fabs(local.x) > 0.5f * Grid->SizeX || std::fabs(local.z) > 0.5f * Grid->SizeZ) return false;
-    const float h = Grid->Height(local.x, local.z);
-    const glm::vec3 world = glm::vec3(TerrainToWorld * glm::vec4(local.x, h, local.z, 1.0f));
-    out.Height = world.y;
-    const glm::mat3 normalMat = glm::transpose(glm::inverse(glm::mat3(TerrainToWorld)));
-    out.Normal = glm::normalize(normalMat * Grid->Normal(local.x, local.z));
     return true;
 }
 

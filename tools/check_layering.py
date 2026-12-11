@@ -3,9 +3,10 @@
 below it. The engine still builds with flat include paths (every src/ folder is on the path), so the compiler can't
 enforce this; this script does.
 
-    Core < Assets < Renderer (GPU resources) < Scene (World, components) < Animation, Physics, Audio
-         < SceneRender (frame passes over a World) < Game < App (runtime) < Editor < Tests < Host
+    Core < Assets < Animation (poses, clips, FK, IK) < Renderer (GPU resources) < Scene (World, components)
+         < Physics, Audio < SceneRender (frame passes over a World) < Game < App (runtime) < Editor < Tests < Host
     App < Player (TartarusGame.exe: the runtime alone)
+    App < Tools (the offline bake tools: never linked into the player) < Tests, Host
 
 Each module's allowed dependencies are in ALLOWED below. An #include that crosses a boundary the wrong way fails,
 unless tools/layering_allowlist.txt lists it (`src/A/x.cpp -> src/B/y.h = reason`). The allowlist is a ratchet:
@@ -30,22 +31,26 @@ ALLOWLIST = ROOT / "tools" / "layering_allowlist.txt"
 ALLOWED = {
     "Core": set(),
     "Assets": {"Core"},
-    "Renderer": {"Core", "Assets"},
+    # Animation owns the clip, pose and skeleton types and the sampler, FK and IK; Renderer's skinning reads them.
+    "Animation": {"Core", "Assets"},
+    "Renderer": {"Core", "Assets", "Animation"},
     "Scene": {"Core", "Assets", "Renderer"},
-    "Animation": {"Core", "Assets", "Renderer", "Scene"},
     "Physics": {"Core", "Assets", "Renderer", "Scene"},
     "Audio": {"Core", "Assets"},
     "SceneRender": {"Core", "Assets", "Renderer", "Scene", "Physics"},
     "Game": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender"},
     "App": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game"},
     "Editor": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App"},
-    "Tests": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor"},
+    # The offline bake tools (animation bake, retarget): built into the editor executable, never into the player.
+    "Tools": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App"},
+    "Tests": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor",
+              "Tools"},
     # The standalone player (TartarusGame.exe): the runtime only, never the editor or the test harnesses.
     "Player": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App"},
     # The composition root: the editor session that wires App, Editor and the test harnesses together, and the
     # command-line dispatch. Nothing includes it but main.cpp.
     "Host": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor",
-             "Tests"},
+             "Tools", "Tests"},
 }
 SOURCE_EXT = (".h", ".hpp", ".inl", ".cpp")
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)

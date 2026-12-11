@@ -10,7 +10,7 @@
 //              -> right-hand IK (a held gun's grip), left-hand IK (target x the clips' IK weight curve)
 //              -> taken arms (one body in first person: the arms posed onto another rig's, the hands IK'd onto its hands)
 //              -> helper bones (twist, correctives)
-//              -> the pose, ready for Model::SetLocalPose
+//              -> the pose, ready for Model::SetLocalPose, and its forward kinematics (OutputGlobals), run once here
 //
 // Shared data (skeleton, graph, clips, helper rules) is borrowed and must outlive the character. Nothing allocates per
 // frame once Init has run.
@@ -182,6 +182,12 @@ public:
     const Pose& GraphPose() const { return m_GraphPose; }
     // Model-space matrices of the output before the helper bones were driven (what IK saw last).
     const std::vector<glm::mat4>& Globals() const { return m_Globals; }
+    // Forward kinematics of Output(), run once at the end of Update (after the helper bones): every model-space matrix a
+    // consumer wants of the final pose. Model::SetLocalPose takes it for the skinning palette; the foot meters and bone
+    // queries read it instead of running FK on the pose again.
+    const std::vector<glm::mat4>& OutputGlobals() const { return m_OutGlobals; }
+    // ... and of GraphPose() (the same FK Update ran before the IK), kept for the meters that compare against the animation.
+    const std::vector<glm::mat4>& GraphGlobals() const { return m_GraphGlobals; }
     // The aim correction's turn this frame (degrees; 0 when off).
     float AimCorrectionDegrees() const { return m_AimDegrees; }
     // The cheek weld this frame: the eye's distance (m) from the sights' line before it and after it; -1 when off.
@@ -258,7 +264,22 @@ private:
     float m_FootWeight = -1.0f; // foot IK eased in and out (off the ground and back), never switched; < 0: not yet
     Pose m_Pose;
     Pose m_GraphPose;
-    std::vector<glm::mat4> m_Globals;
+    std::vector<glm::mat4> m_Globals;      // the IK's working matrices (kept in step as the solvers move bones)
+    std::vector<glm::mat4> m_GraphGlobals; // FK of m_GraphPose
+    std::vector<glm::mat4> m_OutGlobals;   // FK of m_Pose as Update ends
 };
+
+// One character's update for a frame: the character and the input to give it.
+struct CharacterUpdate {
+    AnimCharacter* Character = nullptr;
+    const AnimFrameInput* Input = nullptr;
+};
+// Calls Update on every character. A character's update reads its own state, its input and the shared (immutable)
+// skeleton, graph and clips, so those that touch nothing else run as parallel jobs (Core/Jobs, the calling thread
+// among the workers); a character grounded on a query that isn't ThreadSafe (a physics ray) runs on the calling thread
+// afterwards, in the order given. Every character ends exactly as a serial loop of Update would leave it. Returns once
+// all are done. A graph's OnEvent callback runs on whichever thread updates its character: it must touch only that
+// character's own state (or be absent). Nothing allocates per call.
+void UpdateCharacters(const CharacterUpdate* items, size_t count);
 
 } // namespace Anim

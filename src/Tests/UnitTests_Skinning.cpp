@@ -5,6 +5,7 @@
 #include "UnitTestSupport.h"
 
 #include "Animation.h"
+#include "AnimPose.h"
 #include "Model.h"
 #include "ModelCache.h"
 
@@ -322,6 +323,62 @@ void TestPosedPalette() {
     CHECK(Near(Posed(*model)[(size_t)tip], glm::vec3(-1.0f, 1.0f, 0.0f)));
 }
 
+// The pose the animation runtime hands over with its own forward kinematics (SetLocalPose's second argument) gives the
+// palette and sockets a model computing them itself would; a later edit to one node re-evaluates only from that node on
+// and still matches a full evaluation of the same pose.
+void TestPoseFromRuntimeFk() {
+    CacheBypass bypass;
+    const auto model = Model::ImportDeferred(SkinnedFile().string(), ModelImportSettings{});
+    if (!model || !model->IsSkinned()) { CHECK(false); return; }
+    const auto computed = model->CreateInstance(), edited = model->CreateInstance(), full = model->CreateInstance();
+    const int armNode = model->NodeIndex("upperarm_l"), rootNode = model->NodeIndex("root");
+    const Anim::Skeleton skel = model->MakeSkeleton();
+    CHECK(skel.Count() == model->NodeCount() && skel.Find("upperarm_l") == armNode);
+    std::vector<LocalTRS> pose = model->LocalPose();
+    pose[(size_t)armNode].R = glm::angleAxis(glm::radians(50.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    pose[(size_t)armNode].T += glm::vec3(0.1f, 0.0f, 0.0f);
+    std::vector<glm::mat4> fk;
+    Anim::LocalToModel(skel, pose, fk);
+    model->SetLocalPose(pose, &fk); // the runtime's FK, taken as is
+    computed->SetLocalPose(pose);   // its own
+    CHECK(model->SkinPalette() == computed->SkinPalette());
+    for (int n = 0; n < model->NodeCount(); ++n) {
+        glm::mat4 a, b;
+        CHECK(model->NodeModelTransform(n, a) && computed->NodeModelTransform(n, b) && a == b);
+    }
+    // A wrong-sized FK is ignored (the model computes its own).
+    std::vector<glm::mat4> shortFk(fk.begin(), fk.end() - 1);
+    edited->SetLocalPose(pose, &shortFk);
+    CHECK(edited->SkinPalette() == computed->SkinPalette());
+    // One node edited after the palette was read: partial re-evaluation = a full one.
+    LocalTRS turned = pose[(size_t)armNode];
+    turned.R = glm::angleAxis(glm::radians(-70.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    CHECK(edited->SetNodeLocal(armNode, turned));
+    std::vector<LocalTRS> pose2 = pose;
+    pose2[(size_t)armNode] = turned;
+    full->SetLocalPose(pose2);
+    CHECK(edited->SkinPalette() == full->SkinPalette());
+    // ... and an edit to the root (every node after it) read as a socket first, then as a palette.
+    LocalTRS moved = pose2[(size_t)rootNode];
+    moved.T += glm::vec3(0.0f, 0.5f, 0.0f);
+    CHECK(edited->SetNodeLocal(rootNode, moved));
+    glm::mat4 socket;
+    CHECK(edited->NodeModelTransform(armNode, socket));
+    pose2[(size_t)rootNode] = moved;
+    full->SetLocalPose(pose2);
+    CHECK(edited->SkinPalette() == full->SkinPalette());
+    glm::mat4 fullSocket;
+    CHECK(full->NodeModelTransform(armNode, fullSocket) && socket == fullSocket);
+    // Back to the bind pose, then one node: the palette (cleared by the reset) is built whole.
+    edited->ResetPose();
+    CHECK(edited->SetNodeLocal(armNode, turned));
+    full->ResetPose();
+    pose2 = full->LocalPose();
+    pose2[(size_t)armNode] = turned;
+    full->SetLocalPose(pose2);
+    CHECK(edited->SkinPalette() == full->SkinPalette());
+}
+
 // RootNodeInModelSpace: a model whose root carries a frame (here the Z-up correction) poses in the frame its vertices
 // were baked in - the posed shape is the root-less one's, turned by that frame.
 void TestRootNodeInModelSpace() {
@@ -457,6 +514,7 @@ void RegisterSkinningTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Skinning: a static vertex stays 64 bytes, the skin its own stream", TestStaticVertexUnchanged);
     tests.emplace_back("Skinning: skinned glTF import (bones, weights, bone map, identity bind palette)", TestSkinnedImport);
     tests.emplace_back("Skinning: a posed bone's palette, vertices, socket and bounds", TestPosedPalette);
+    tests.emplace_back("Skinning: a pose from the runtime's FK, and a one-node edit, match a full evaluation", TestPoseFromRuntimeFk);
     tests.emplace_back("Skinning: Root Node In Model Space poses in the vertices' frame", TestRootNodeInModelSpace);
     tests.emplace_back("Skinning: Import Skeleton off imports the bind pose static", TestSkeletonImportOff);
     tests.emplace_back("Skinning: camera hide mask, shadow scope, skeleton overlay", TestCameraHideMask);

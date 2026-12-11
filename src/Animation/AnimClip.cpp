@@ -1,7 +1,5 @@
 #include "AnimClip.h"
 
-#include "Model.h"
-
 #include <algorithm>
 #include <cmath>
 
@@ -239,15 +237,6 @@ void KeyedPoseClip::SampleBones(float seconds, Pose& out, const std::vector<int>
     if (out.size() != a.size()) out.resize(a.size());
     for (int k : bones)
         if ((size_t)k < a.size() && (size_t)k < b.size()) out[(size_t)k] = KeyLerp(a[(size_t)k], b[(size_t)k], f);
-}
-
-ModelClip::ModelClip(const Model& model, int clip, bool loop) : m_Model(&model), m_Clip(clip) {
-    M.Length = model.AnimationLength(clip);
-    M.Loop = loop;
-}
-
-void ModelClip::Sample(float seconds, Pose& out) const {
-    m_Model->SampleLocalPose(m_Clip, M.Wrap(seconds), M.Loop ? AnimationWrapMode::Loop : AnimationWrapMode::ClampForever, out);
 }
 
 } // namespace Anim

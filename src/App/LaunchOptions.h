@@ -44,7 +44,7 @@ struct LaunchOptions {
     std::string unitTestsFilter;    // --unit-tests [filter]
     std::string bakeGiScene;        // --bake-gi <scene.json>: bake its GI Volumes (GIBaker), write their .gi, exit
     std::vector<std::string> inputs; // --bake-impostors inputs
-    std::string bakeAnimsConfig;    // --bake-anims <config.json|file.fbx>: bake animation packs (App/AnimBake.h)
+    std::string bakeAnimsConfig;    // --bake-anims <config.json|file.fbx>: bake animation packs (Tools/AnimBake.h)
 
     // Modifiers.
     // --perf-res WxH (perf-bench, editor-shot, editor-tests): the window size, for repeatable runs.

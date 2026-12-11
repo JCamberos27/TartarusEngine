@@ -1,7 +1,7 @@
 #pragma once
 // The animation runtime's skeleton and pose: a Skeleton describes the bones (names, parents first, bind local
 // transforms), a Pose is one LocalTRS per bone in the same order. Everything in src/Animation works on these two, so the
-// runtime runs the same on a Model's skeleton (Skeleton::FromModel) and on a synthetic one built in code (tests, tools).
+// runtime runs the same on a Model's skeleton (Model::MakeSkeleton) and on a synthetic one built in code (tests, tools).
 //
 // Spaces: "local" is a bone relative to its parent (what a Pose holds); "model" is the skeleton's own space, the product
 // down the parent chain (Model::NodeModelTransform's frame). Model-space rotations here assume a parent scale that is
@@ -15,8 +15,6 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-class Model;
 
 namespace Anim {
 
@@ -34,9 +32,6 @@ struct Skeleton {
     int AddBone(const std::string& name, int parent, const LocalTRS& bind);
     // True when `node` is `ancestor` or sits anywhere below it.
     bool IsInSubtree(int node, int ancestor) const;
-    // The skeleton of a skinned (or any) model: its node tree, parents first, at the authored pose.
-    static Skeleton FromModel(const Model& model);
-
 private:
     std::unordered_map<std::string, int> m_Lookup;
 };
