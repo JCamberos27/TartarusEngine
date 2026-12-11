@@ -7,16 +7,6 @@
 
 namespace Anim {
 
-std::uint32_t AnimHash(std::string_view name) {
-    if (name.empty()) return 0;
-    std::uint32_t h = 2166136261u;
-    for (char c : name) {
-        h ^= (std::uint8_t)c;
-        h *= 16777619u;
-    }
-    return h ? h : 1u;
-}
-
 void ClipMeta::Finalize() {
     for (ClipEvent& e : Events) e.Hash = AnimHash(e.Name);
     std::stable_sort(Events.begin(), Events.end(), [](const ClipEvent& a, const ClipEvent& b) { return a.Time < b.Time; });

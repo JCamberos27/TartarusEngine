@@ -13,6 +13,7 @@
 #include "FrameLoads.h"
 #include "Tests/PerfG0.h"
 #include "InputMap.h"
+#include "StringId.h"
 #include "AssetDatabase.h"
 #include "AssetGuid.h"
 #include "Components.h"
@@ -726,7 +727,28 @@ void TestJobs() {
     CHECK(finished.load() && ranOn != self);
 }
 
+// Phase 2e: names as hashes. A literal and the same text read at run time agree; InputMap's name index follows a
+// rename made through Actions() (the Project Settings panel edits names in place).
+void TestStringId() {
+    constexpr StringId jump = "Jump";
+    static_assert(jump.Value == StringId::Hash("Jump", 4));
+    CHECK(StringId(std::string("Jump")) == jump && StringId(std::string("jump")) != jump);
+    CHECK(!StringId() && !StringId("") && StringId("x"));
+
+    const std::vector<InputMap::Action> saved = InputMap::Actions();
+    if (!saved.empty()) {
+        const std::string first = saved[0].Name;
+        CHECK(InputMap::Find(StringId(first)) != nullptr);
+        InputMap::Actions()[0].Name = "Renamed For Test";
+        CHECK(InputMap::Find("Renamed For Test") == &InputMap::Actions()[0]);
+        CHECK(InputMap::Find(StringId(first)) == nullptr);
+        InputMap::Actions() = saved;
+        CHECK(InputMap::Find(StringId(first)) != nullptr && InputMap::Find("Renamed For Test") == nullptr);
+    }
+}
+
 void RegisterCoreTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"StringId", TestStringId});
     tests.push_back({"Jobs", TestJobs});
     tests.push_back({"ActiveInHierarchyPatch", TestActiveInHierarchyPatch});
     tests.push_back({"TransformCacheStructureChanges", TestTransformCacheStructureChanges});

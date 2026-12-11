@@ -186,6 +186,7 @@ private:
 
     bool m_Spawned = false;
     const WeaponDefinition* m_Def = nullptr;
+    std::uint32_t m_ClassHash = 0, m_IdHash = 0; // AnimHash of m_Def's class and id, for AnimParams (hashed at spawn)
     const Anim::Skeleton* m_Skel = nullptr;
     std::shared_ptr<Model> m_Gun;
     entt::entity m_Entity = entt::null;
