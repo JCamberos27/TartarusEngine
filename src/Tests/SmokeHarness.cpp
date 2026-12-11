@@ -79,6 +79,7 @@ void Start() {
                     std::printf("[SmokeTest] WATCHDOG: the process hasn't exited %llds after the summary - ending it "
                                 "with the run's exit code %d\n", kShutdownSeconds, code);
                     std::fflush(stdout);
+                    Log::FlushForCrash(); // no lock: the teardown may be stuck holding one
                     TerminateProcess(GetCurrentProcess(), (unsigned)code);
                 }
                 continue;

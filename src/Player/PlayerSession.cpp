@@ -16,6 +16,7 @@
 #include "Flashlight.h"
 #include "Game/Audio/GameAudio.h"
 #include "GLRetire.h"
+#include "GLDebug.h"
 #include "GLStateCache.h"
 #include "GpuScene.h"
 #include "Input.h"
@@ -87,6 +88,10 @@ private:
     const PlayerOptions& opt;
     Jobs::Guard jobs; // the job system's workers (Core/Jobs), for the whole run
     Window window{1280, 720, std::string("Tartarus")};
+    // GL debug output, as in the editor: a Debug build, or TARTARUS_GL_DEBUG=1.
+    Step stepGlDebug{[&] {
+        GLDebug::Init();
+    }};
     Step stepInput{[&] {
         Input::Init(window.Handle());
     }};
@@ -308,6 +313,7 @@ bool Session::Frame() {
     { PROFILE_SCOPE("Swap Buffers"); window.SwapBuffers(); }
     UploadStaging::EndFrame();
     InstanceBuffer::EndFrame();
+    Log::Flush(); // the frame's log lines to the file, in one write
     Time::LimitFps(opt.fpsLimit);
     if (opt.frames > 0) {
         if (frameIndex > 60) frameMs.push_back(Time::UnscaledDeltaTime() * 1000.0);

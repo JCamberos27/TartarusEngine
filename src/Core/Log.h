@@ -57,9 +57,14 @@ public:
 
     // Starts mirroring every message into %LOCALAPPDATA%\TartarusEngine\Logs\<fileName> (#146),
     // moving the previous run's file to "<stem>-prev.log" first, and writes out whatever was
-    // logged before this call. Written unbuffered so it survives a crash. Returns the full path,
-    // or "" if the file couldn't be opened (logging carries on without it).
+    // logged before this call. Buffered: Info lines reach the OS at the next Flush (once a frame), a warning or
+    // error at once (with everything before it), and the crash handler flushes whatever is left. Returns the full
+    // path, or "" if the file couldn't be opened (logging carries on without it).
     static std::string OpenFile(const std::string& fileName);
+    // Hands the file's buffered lines to the OS: the main loop calls it once a frame.
+    static void Flush();
+    // The same from a crashing thread: takes no lock (a thread that crashed holding one must not hang the report).
+    static void FlushForCrash();
 
     // #178 - frames as "module!symbol  file:line" lines, newline-separated, nearest frame
     // first; "" when `frames` is empty or symbols are unavailable. Main thread only: the

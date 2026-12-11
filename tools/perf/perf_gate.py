@@ -3,8 +3,10 @@
     python tools/perf/perf_gate.py --baseline tests/perf/baseline.csv --run build/perf/run1/bench.csv
     python tools/perf/perf_gate.py --make-baseline tests/perf/baseline.csv build/perf/b1/bench.csv build/perf/b2/bench.csv ...
 
-Both files are TARTARUS_PERF_CSV output (tools/perf/run-bench.ps1 writes one). The baseline may hold several runs
-concatenated (header lines repeat); each stat then takes the median across them, which damps one noisy run.
+Both files are TARTARUS_PERF_CSV output (tools/perf/run-bench.ps1 writes one). Either may hold several runs
+concatenated (header lines repeat); each stat then takes the median across them, which drops one noisy run. One run
+per scene was not enough: a ~1 ms scene read 10-16 % slow in one run out of a few, with nothing changed.
+--flagged-out writes the scene files that failed, one per line, for local-gate.ps1 to bench again.
 
 A (scene, phase) regresses when a stat is worse than the baseline by BOTH the relative and the absolute margin:
 the relative margin alone would flag 0.05 ms of noise on a 1 ms scene, the absolute one alone a real 20 % loss on
@@ -52,7 +54,7 @@ def make_baseline(out_path, run_paths):
         w = csv.writer(f, lineterminator="\n")
         w.writerow(header)
         w.writerows(rows)
-    print(f"wrote {out_path}: {len(run_paths)} run(s), {len(rows)} rows")
+    print(f"wrote {out_path}: {len(run_paths)} file(s), {len(rows)} rows")
     return 0
 
 
@@ -62,6 +64,7 @@ def main():
     ap.add_argument("--run")
     ap.add_argument("--make-baseline", nargs="+", metavar=("OUT", "RUN"))
     ap.add_argument("--budget-ms", type=float, default=BUDGET_MS)
+    ap.add_argument("--flagged-out", help="write the scene files that failed here, one per line")
     args = ap.parse_args()
     if args.make_baseline:
         if len(args.make_baseline) < 2:
@@ -76,7 +79,8 @@ def main():
         return 2
 
     failures = 0
-    print(f"{'scene':<30} {'phase':<10} " + " ".join(f"{s:>21}" for s in STATS))
+    flagged = set()
+    print(f"{'scene':<30} {'phase':<10} {'runs':>4} " + " ".join(f"{s:>21}" for s in STATS))
     for key in sorted(run):
         cells = []
         for s in STATS:
@@ -87,20 +91,26 @@ def main():
                 if now - was > ABS_MS[s] and now > was * (1 + REL[s]):
                     mark = "!"
                     failures += 1
+                    flagged.add(key[0])
             if now is not None and s == "p99" and now > args.budget_ms:
                 mark = "B"
                 failures += 1
+                flagged.add(key[0])
             if now is None:
                 cells.append(f"{'-':>21}")
             elif was is None:
                 cells.append(f"{now:8.3f} (new){'':>8}{mark}")
             else:
                 cells.append(f"{was:7.3f} -> {now:7.3f}{(now / was - 1) * 100 if was else 0:+5.0f}%{mark}")
-        print(f"{key[0]:<30} {key[1]:<10} " + " ".join(cells))
+        runs = max(len(v) for v in run[key].values())
+        print(f"{key[0]:<30} {key[1]:<10} {runs:>4} " + " ".join(cells))
     missing = sorted(set(base) - set(run))
     for key in missing:
         print(f"{key[0]:<30} {key[1]:<10} missing from the run")
     failures += len(missing)
+    if args.flagged_out:
+        with open(args.flagged_out, "w", encoding="utf-8") as f:
+            f.writelines(f"{scene}\n" for scene in sorted(flagged))
 
     print()
     print("! = regressed past the margin, B = p99 over the frame budget")

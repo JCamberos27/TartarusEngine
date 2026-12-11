@@ -65,17 +65,22 @@ std::atomic<bool> g_HasPending{false};
 std::mutex g_SinkMutex;
 std::FILE* g_File = nullptr;
 
+// HH:MM:SS, formatted once a second per thread (localtime takes the CRT's time-zone lock; a line costs only the
+// time() call now).
 std::string NowHMS() {
-    std::time_t t = std::time(nullptr);
+    const std::time_t t = std::time(nullptr);
+    thread_local std::time_t cachedAt = -1;
+    thread_local char cached[16];
+    if (t == cachedAt) return cached;
     std::tm tmv{};
 #if defined(_WIN32)
     localtime_s(&tmv, &t);
 #else
     localtime_r(&t, &tmv);
 #endif
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-    return buf;
+    std::snprintf(cached, sizeof(cached), "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    cachedAt = t;
+    return cached;
 }
 
 // Normalizes any embedded Windows path separators to '/'. Call sites pass a mix — some route
@@ -94,7 +99,8 @@ const char* Prefix(LogLevel level) {
 void WriteFileLine(const std::string& time, LogLevel level, const std::string& message) {
     if (!g_File) return;
     const std::string line = time + " " + Prefix(level) + message + "\n";
-    std::fwrite(line.data(), 1, line.size(), g_File); // unbuffered: one OS write per line
+    std::fwrite(line.data(), 1, line.size(), g_File); // into the file's buffer (see OpenFile)
+    if (level != LogLevel::Info) std::fflush(g_File); // a warning or error reaches the OS at once
 }
 
 // Mirrored so a terminal-attached run (or a crash before the editor draws) still shows it.
@@ -305,9 +311,9 @@ std::string Log::OpenFile(const std::string& fileName) {
         g_File = openAt(openedPath);
     }
     if (!g_File) return {};
-    // Unbuffered: every line reaches the OS as it's logged, so the file survives a crash with
-    // no flush from the crash handler (which must not take our locks).
-    std::setvbuf(g_File, nullptr, _IONBF, 0);
+    // Buffered (it was one OS write per line): Info lines wait for Log::Flush (once a frame), warnings and errors
+    // flush at once, and the crash handler flushes the rest (Log::FlushForCrash).
+    std::setvbuf(g_File, nullptr, _IOFBF, 64 * 1024);
 
     std::time_t t = std::time(nullptr);
     char stamp[64];
@@ -324,4 +330,19 @@ std::string Log::OpenFile(const std::string& fileName) {
     for (const LogEntry& e : Storage())
         for (int i = 0; i < e.Count; ++i) WriteFileLine(e.Time, e.Level, e.Message);
     return openedPath.string();
+}
+
+void Log::Flush() {
+    std::lock_guard<std::mutex> lock(g_SinkMutex);
+    if (g_File) std::fflush(g_File);
+}
+
+void Log::FlushForCrash() {
+    std::FILE* f = g_File;
+    if (!f) return;
+#if defined(_MSC_VER)
+    _fflush_nolock(f); // no lock: a line half-written by another thread is the worst case
+#else
+    std::fflush(f);
+#endif
 }

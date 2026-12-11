@@ -360,6 +360,7 @@ void Start() {
                     std::printf("[EditorTest] WATCHDOG: the editor hasn't exited a minute after the summary - ending it\n");
                     std::fflush(stdout);
                     RunEndHook();
+                    Log::FlushForCrash(); // no lock: the teardown may be stuck holding one
                     TerminateProcess(GetCurrentProcess(), g_Failed == 0 && g_Passed > 0 ? 0u : 1u);
                 }
                 continue;
