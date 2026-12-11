@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "Panels/ViewportPanel.h"
 #include "Panels/ToolbarPanel.h"
 #include "Panels/PhysicsDebugPanel.h"
 #include "Panels/SettingsPanel.h"
@@ -109,6 +110,7 @@
 using namespace EditorInternal;
 
 EditorLayer::EditorLayer() {
+    m_Viewport = std::make_unique<ViewportPanel>(*this);
     m_Toolbar = std::make_unique<ToolbarPanel>(*this);
     m_PhysicsDebug = std::make_unique<PhysicsDebugPanel>(*this);
     m_Settings = std::make_unique<SettingsPanel>(*this);

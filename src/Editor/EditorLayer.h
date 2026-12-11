@@ -44,6 +44,7 @@ class AssetLibrary;
 class ScreenBlur;
 class Framebuffer;
 class GameViewPanel;
+class ViewportPanel;
 class ToolbarPanel;
 class PhysicsDebugPanel;
 class SettingsPanel;
@@ -110,6 +111,7 @@ class EditorLayer {
     friend struct EditorSmokeAccess_HotReload;
     friend struct EditorSmokeAccess_Settings;
     friend struct EditorSmokeAccess_Scenes;
+    friend class ViewportPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class ToolbarPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class PhysicsDebugPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class SettingsPanel; // a panel reaches the editor state it shares through its EditorLayer&
@@ -188,7 +190,6 @@ public:
 private:
     bool m_DeterministicSceneCamera = false;
     entt::entity m_HoverEntity = entt::null;
-    glm::vec2 m_HoverMouse{-1.0f};
 public:
 
     // The floating action bar centered over the Scene/Game viewport — Undo/Redo/Save, the
@@ -810,8 +811,6 @@ private:
     // engaged; auto-cleared once every locked entity is gone.
     bool m_InspectorLocked = false;
 
-    glm::mat4 m_GroupGizmoMatrix{1.0f}; // pivot frame for the multi-select gizmo, updated across a drag
-
     // The Hierarchy's flattened top-to-bottom order of currently-visible rows (respects group
     // headers, expand/collapse state, and the search filter). Ctrl+A selects all of it;
     // Shift+Click selects the contiguous run between the anchor and the clicked row along it.
@@ -906,27 +905,6 @@ private:
     // inPlace = true (the Ctrl+D shortcut, #236 F) skips the (1,0,1) nudge given to duplicated
     // roots, so the copy lands exactly on the original; the menu items keep the nudge.
     void DuplicateSelection(World& world, AssetLibrary& assets, bool inPlace = true); // #119: Unity duplicates in place
-
-    // The ray under a Scene-view pixel (EditorLayer_Gizmos.cpp).
-    bool ViewportRay(Camera& cam, const glm::vec2& screenPx, glm::vec3& origin, glm::vec3& dir) const;
-    // A world point in screen pixels over the Scene viewport through `viewProj`; false at/behind the eye.
-    bool WorldToViewport(const glm::mat4& viewProj, const glm::vec3& p, ImVec2& out) const;
-    void DrawGroupGizmo(World& world, Camera& editorCamera);
-    // Shared setup/teardown behind DrawGizmo() (single-object) and DrawGroupGizmo() (multi-select):
-    // opens the fullscreen transparent overlay window ImGuizmo's hit-testing needs and configures
-    // its per-frame global state (ortho, drawlist, rect, gizmo size). `overlayName` is the one
-    // difference between the two call sites (distinct ImGui window IDs). Returns false — with no
-    // overlay left open — if the current window size is degenerate and the caller should bail out;
-    // EndGizmoOverlay() must only be called after a true return.
-    bool BeginGizmoOverlay(Camera& editorCamera, const char* overlayName);
-    void EndGizmoOverlay();
-    // Shared bounds computation behind FocusOnSelection() and GetSelectionCenter() — world-space
-    // AABB of the current selection (single object or group). False if nothing is selected.
-    bool ComputeSelectionBounds(World& world, glm::vec3& outMin, glm::vec3& outMax) const;
-    // World-space AABB over every renderable/placed entity in the scene. False if the scene has
-    // nothing to frame. Used as the last resort for view snapping when there's no selection and
-    // the camera isn't pointed at anything.
-    bool ComputeSceneBounds(World& world, glm::vec3& outMin, glm::vec3& outMax) const;
     // Repositions the camera along its current view direction so the whole selection (single
     // or group) fits in frame, without changing where it's looking (matches most editors'
     // basic "frame selection" behavior — it centers distance, not aim).
@@ -1055,25 +1033,11 @@ private:
     float m_GizmoSize = 0.10f;
     bool m_GizmoEngaged = false;
     bool m_GizmoUsing = false; // see GizmoUsing() above — narrower than m_GizmoEngaged
-    bool m_GizmoWasUsing = false;
 
     // Viewport tools (#236 E). Transient session state — not persisted.
     bool m_HandTool = false;               // Q: LMB-drag pans the editor camera; no picking / gizmo.
     bool m_LockViewToSelection = false;    // Shift+F: camera position tracks the selection centroid (no reframing).
-    glm::vec3 m_LockViewCentroid{0.0f};
     bool m_LockViewHasCentroid = false;
-    std::vector<entt::entity> m_LockViewSelection; // what the centroid was measured on: another selection re-arms it
-    bool m_HandPanActive = false;         // a Hand-tool left-drag is in progress (started over the viewport)
-    // Live gizmo drag readout: the transform at the instant a drag began, for the delta text.
-    glm::vec3 m_GizmoDragStartPos{0.0f};
-    glm::vec3 m_GizmoDragStartRot{0.0f};
-    bool m_PrevLeftMouseDown = false;
-
-    // Box/marquee select: press-drag-release in empty viewport space. Whether it turns out to
-    // be a plain click (single-object pick, existing behavior) or a real drag (select every
-    // object whose screen-space bounds fall in the rectangle) is only decided on release.
-    bool m_BoxSelectActive = false;
-    glm::vec2 m_BoxSelectStart{0.0f, 0.0f};
     void AddToSelectionIfAbsent(entt::entity entity); // additive-only: never toggles an already-selected item off
     void SetSelectionToDistinct(const std::vector<entt::entity>& entities); // replace, first = primary (EditorLayer_Hierarchy.cpp)
 
@@ -1084,27 +1048,7 @@ private:
     bool m_ShowGizmos = true; // View menu toggle for the viewport transform gizmo (audit #60)
     bool m_GizmosMasterVisible = true; // #236 "Gizmos" dropdown master switch — hides every viewport gizmo/icon at once
     bool m_ShowEntityIcons = true;     // #236 — scripted override (smoke tests / clean shots) ANDed with EditorSettings::EntityIconsMode
-public:
-    // Entity-icon occlusion cache: one camera-to-icon ray per entity, refreshed round-robin (the
-    // stalest first, a few dozen per frame) once the camera, the icon or any renderable moved;
-    // an entity never checked counts as visible.
-    struct IconOcclusion {
-        bool Occluded = false;
-        std::uint32_t FrameChecked = 0;        // last frame it was checked or found still current
-        glm::vec3 CamPos{0.0f}, IconPos{0.0f}; // the camera and the icon at its last ray
-        std::uint64_t GeometrySerial = 0;      // m_IconGeometrySerial at its last ray
-    };
-private:
-    std::unordered_map<entt::entity, IconOcclusion> m_IconOcclusion;
-    // Bumped whenever a world-transform rebuild moved, added or removed a renderable.
-    std::uint64_t m_IconGeometrySerial = 0;
-    std::uint64_t m_IconGeometryStamp = 0;                              // the World::TransformCacheStamp it last looked at
-    std::vector<std::pair<std::uint32_t, size_t>> m_IconOcclusionStale; // DrawEntityIcons scratch
-    std::vector<entt::entity> m_IconOcclusionSkipChain;                 // DrawEntityIcons scratch
-    std::uint32_t m_IconOcclusionFrame = 0;
-    // True when `entity` is selected or sits under a selected entity (the Volume / Collider "selected only" rule).
-    bool IsSelectedOrUnderSelected(const World& world, entt::entity entity) const;
-    bool m_FrameOnSelect = false;   // auto-frame the editor camera when the selection changes (#69)
+private:    bool m_FrameOnSelect = false;   // auto-frame the editor camera when the selection changes (#69)
     bool m_PendingFrameSelect = false; // set by SelectItem, consumed in Draw() where the camera is in scope
     bool m_GridSnapEnabled = true;    // hold Ctrl to invert momentarily, Blender-style
     float m_SnapTranslation = 1.0f;
@@ -1117,9 +1061,6 @@ private:
     // Modular kit snap (ModularSnap.h): kit pieces (asset_library.json "kits") sit flush
     // against their neighbours and on the kit grid while moved or dropped; Shift inverts.
     bool m_ModularSnap = true;
-    bool m_ModularSnapFaceActive = false; // the face it is flush against, highlighted this frame
-    bool m_ModularSnapWasActive = false;  // ...and last frame
-    AABB m_ModularSnapFace{glm::vec3(0.0f), glm::vec3(0.0f)};
     AssetLibraryIndex m_LibraryIndex;
     // How close (screen pixels) the cursor must be to a vertex to grab/preview/snap onto it —
     // one setting governs the hover circle, the initial grab, AND the drag-time snap search,
@@ -1715,10 +1656,6 @@ private:    // Keep Changes After Play (KeepAfterPlay.h): captured off the Play 
     // center of its bounding box (or of the whole group, for a multi-selection).
     bool m_GizmoPivotCenter = false;
     void DrawGizmo(World& world, Camera& editorCamera);
-    // #185 — while playing, mirror a transform-gizmo edit into the live PhysX actor so the drag
-    // sticks instead of being overwritten by the next simulation step. `worldMatrix` is the
-    // entity's final world transform this frame. No-op outside Play / for a non-physics entity.
-    void PushGizmoEditToPhysics(entt::entity e, const glm::mat4& worldMatrix);
     // Small screen-space markers for entities with no mesh (lights, empties) — without these
     // they'd be invisible and unclickable in the viewport, since there's nothing to rasterize.
     void DrawEntityIcons(World& world, Camera& editorCamera);
@@ -1728,49 +1665,24 @@ private:    // Keep Changes After Play (KeepAfterPlay.h): captured off the Play 
     void DrawLightGizmos(World& world, Camera& editorCamera);
     // PR14: wireframe box overlay for placed ReflectionProbeComponents.
     void DrawReflectionProbeGizmos(World& world, Camera& editorCamera);
-public:
-
-    // Unity-style grab dots on the selected light's gizmo: drag to scale Range, open/close the
-    // spot cone, or re-aim a spot/directional light — no trip to the Inspector. Draws the dots
-    // and runs their hover/drag; called from Draw() just before HandleViewportPicking so a
-    // handle grab suppresses the box-select/deselect click.
-    enum class LightHandle { None, Range, SpotAngle, Aim };
 private:
     void UpdateLightHandles(World& world, Camera& editorCamera);
     // The grab dots only appear once you've clicked the light in the VIEWPORT (its icon) — not
     // when it's selected from the Hierarchy / Lights panel / a box-select. Holds that light;
     // cleared by any other selection change. (#140 follow-up.)
     entt::entity m_LightHandleArmedFor = entt::null;
-    LightHandle m_HotLightHandle = LightHandle::None; // hovered, or (while dragging) the grabbed one
-    int   m_HotLightHandleIndex  = -1;   // which dot of that kind, for the hover highlight
-    bool  m_LightHandleDragging  = false;
-    bool  m_LightHandleEngaged   = false; // this frame a handle owns the cursor -> no viewport pick
-    glm::vec3 m_LightHandleGrabAxis{0.0f}; // world direction the grabbed dot slides along
-    float m_LightHandleGrabParam = 0.0f;  // aim-handle distance captured at grab time
     void HandleViewportPicking(World& world, Camera& editorCamera);
     void HandleHandToolPan(Camera& editorCamera);              // #236 E — Hand tool (Q)
     void UpdateLockViewToSelection(World& world, Camera& editorCamera); // #236 E — Lock View (Shift+F)
-    void DrawGizmoDragReadout(const glm::vec3& pos, const glm::vec3& rot, const glm::vec3& scale); // #236 E
-    // #236 E — during a translate drag with surface-snap on: move `sel` to where the cursor ray
-    // hits another entity's surface (optionally aligning its local +Y to that normal).
-    void ApplySurfaceSnap(World& world, Camera& editorCamera, entt::entity sel, const glm::mat4& parentWorld);
     // Blender/Godot-style navigation gizmo (ImViewGuizmo) pinned to the viewport's top-right
     // corner: a rotate ring plus small dolly/pan buttons underneath. Camera is yaw/pitch, not
     // quaternion, so this converts to/from a quaternion around the call into the library.
     void DrawViewGizmo(World& world, Camera& editorCamera);
-    // True for the frame(s) the mouse is hovering or dragging the nav gizmo above — set inside
-    // DrawViewGizmo() (called before HandleViewportPicking() in Draw()) so picking can skip
-    // starting a box-select/pick from a click that's actually meant for the nav gizmo. The nav
-    // gizmo's own overlay window is NoInputs (so it doesn't steal WantCaptureMouse from the
-    // rest of the viewport), so without this its clicks fell straight through to picking.
-    bool m_ViewGizmoBlocking = false;
 
     // Lets a Model entry from the Asset Browser be dropped into the 3D view to place a new
     // instance, active only while a drag from the Asset Browser is in progress so it never
     // otherwise sits on top of the viewport intercepting camera input.
     void DrawViewportDropTarget(World& world, AssetLibrary& assets, Camera& editorCamera);
-    // The object (and its material slot) under the mouse in the viewport; null if none.
-    entt::entity ObjectUnderMouse(World& world, Camera& editorCamera, int& outSlot) const;
     bool ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entity target, const std::string& payloadType,
                         const std::string& path, int slot, const glm::vec3& dropPosition);
 public:
@@ -1784,53 +1696,9 @@ public:
         std::string Path;
         bool Active = false;
     } m_MaterialDropPreview;
-private:
-    void RestoreMaterialDropPreview(World& world);
-
-    // Raycasts from the mouse through the viewport (existing box colliders first, then the
-    // Y=0 ground plane, then a fixed fallback distance if neither hits) and applies grid
-    // snapping (XZ only — Y comes from the hit itself) — the "where does the cursor point"
-    // half of a viewport drop, shared by the model and prefab placement paths below.
-    glm::vec3 ComputeDropRayPosition(World& world, Camera& editorCamera, glm::vec3* outNormal = nullptr) const;
-public:
-    // The pose a dragged model/prefab would land in right now: rests the lowest point of
-    // `parts` on the surface under the cursor and, with m_SurfaceSnapAlign, turns local +Y to
-    // that surface's normal. Shared by the ghost and the on-release commit.
-    // A kit piece (`path` in an asset_library.json kit) also gets ModularSnap against the scene.
-    struct DropPose {
-        glm::vec3 Position{0.0f};
-        glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-        bool Snapped = false;
-        AABB Face{glm::vec3(0.0f), glm::vec3(0.0f)};
-    };
-private:
-    DropPose ComputeDropPose(World& world, Camera& editorCamera, const std::vector<DragPreview::Part>& parts,
-                             const std::string& path) const;
-    // Modular snap for the Move gizmo: nudges `sel` by ModularSnap::Solve against nearby pieces.
-    void ApplyModularSnap(World& world, entt::entity sel, const glm::mat4& parentWorld);
-    // The kit module (metres) of an entity's prefab/model, 0 when it isn't a kit piece.
+private:    // The kit module (metres) of an entity's prefab/model, 0 when it isn't a kit piece.
     float KitModuleOf(World& world, entt::entity e) const;
-    // World boxes of every renderable within `reach` of `box`, skipping `skip`'s own subtree.
-    std::vector<AABB> NearbyBoxes(World& world, const AABB& box, float reach, entt::entity skip) const;
-public:
-    // NearbyBoxes' kit-piece world boxes, gathered once per drag (see NearbyBoxes).
-    struct KitBoxCache {
-        const World* Owner = nullptr;
-        entt::entity Skip = entt::null;
-        int Frame = -2;
-        size_t Renderables = 0;
-        std::vector<AABB> Boxes;
-    };
-private:
-    mutable KitBoxCache m_KitBoxCache;
-    // Thin white outline of m_ModularSnapFace on the Scene view (drawn and cleared once a frame).
-    void DrawModularSnapFace(Camera& editorCamera);
-    // A prefab's renderables, stamped once into a scratch World per dragged path (so the ghost
-    // never touches the scene, its undo or its serializer).
-    const std::vector<DragPreview::Part>& PrefabGhostParts(AssetLibrary& assets, const std::string& path);
-    std::string m_PrefabGhostPath;
-    std::vector<DragPreview::Part> m_PrefabGhostParts;
-    DragPreview m_DragPreview;
+private:    DragPreview m_DragPreview;
 public:
 
     // Axis-aligned/isometric view presets (Front/Back/Left/Right/Top/Bottom/Iso) and the
@@ -1846,7 +1714,6 @@ public:
     };
 private:
     ViewTransition m_ViewTransition;
-    void BeginViewTransition(const Camera& cam); // from the camera's pose; callers set the To fields they change
 
     // Look through a light (#140 phase 4): move the editor camera to the light's POV — spot uses
     // 2x its cone angle for FOV, point ~90, directional goes orthographic. Esc restores the
@@ -1859,9 +1726,7 @@ public:
         float Yaw = 0.0f, Pitch = 0.0f, Fov = 60.0f, OrthoHalfHeight = 0.0f;
         bool Ortho = false;
     };
-private:
-    CameraPose m_LookThroughRestore;
-    // The editor camera as it was when Prefab Mode opened (it frames the prefab with a view transition);
+private:    // The editor camera as it was when Prefab Mode opened (it frames the prefab with a view transition);
     // Back to Scene cancels any transition still running and puts it back.
     CameraPose m_PrefabModeCamera;
     bool m_HasPrefabModeCamera = false;
@@ -1873,21 +1738,11 @@ private:
     // here; Draw() acts on it once, with editorCamera available.
     entt::entity m_PendingLookThrough = entt::null;
     void LookThroughLight(World& world, Camera& editorCamera, entt::entity light);
-    void ExitLookThrough(Camera& editorCamera);
     // Per-frame: consume Esc, drop out if the light is gone, draw the "Looking through…" banner.
     void UpdateLookThrough(World& world, Camera& editorCamera);
     // Drop `light` straight down onto the nearest mesh AABB below it (+ a small lift). Returns
     // false (and does nothing) if there's no geometry under it. One PushUndo.
     bool DropLightToSurface(World& world, entt::entity light);
-
-    // What to orbit/frame around for a view snap: the current selection's bounds center if
-    // there is one, else whatever the camera is currently looking straight at (a raycast into
-    // the world), else the whole scene's bounds centre, else a fixed distance in front of the
-    // camera. `outFrameRadius` is >0 only for the whole-scene fallback — SnapToView uses it to
-    // pull the camera to a distance that actually fits the scene in view (rather than keeping
-    // whatever distance it had, which is how a preset used to leave you staring at black).
-    void ComputeViewPivot(World& world, Camera& editorCamera, glm::vec3& outPivot,
-                          float& outFrameRadius) const;
     // Smoothly (see UpdateViewTransition) reorients the camera to `yaw`/`pitch`, switches
     // projection mode, and repositions it to keep the same pivot centered and the same apparent
     // scale (the ortho<->perspective size conversion uses Fov, so switching mid-view doesn't jump).
@@ -1917,4 +1772,7 @@ private:
 
 private:
     std::unique_ptr<ToolbarPanel> m_Toolbar; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<ViewportPanel> m_Viewport; // a panel: owns its state and draws itself
 };
