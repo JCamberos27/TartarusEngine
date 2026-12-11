@@ -2,11 +2,13 @@
 #include "Shader.h"
 #include "Log.h"
 #include "Core/Paths.h"
+#include "ProjectWatcher.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
 #include <chrono>
+#include <memory>
 #include <regex>
 #include <set>
 #include <stdexcept>
@@ -219,13 +221,41 @@ std::string ResolveRef(const std::string& ref, const std::string& baseDir) {
     return baseDir.empty() ? engine.string() : (std::filesystem::path(baseDir) / p).string();
 }
 
+namespace {
+bool IsShaderFile(const std::string& ext) {
+    return ext == ".glsl" || ext == ".vert" || ext == ".frag" || ext == ".comp" || ext == ".shader";
+}
+
+// One OS watch per shader folder (the engine's, the project's). A folder that can't be watched (missing, or not Windows) is
+// polled instead, as it always was.
+std::vector<std::unique_ptr<ProjectWatcher::FolderWatch>>& Watches() {
+    static std::vector<std::unique_ptr<ProjectWatcher::FolderWatch>> s_Watches;
+    return s_Watches;
+}
+} // namespace
+
+void StopWatching() { Watches().clear(); }
+
 std::vector<std::string> PollChangedFiles(const std::vector<std::string>& extraRoots) {
     using Clock = std::chrono::steady_clock;
     static Clock::time_point s_LastPoll;
     static std::unordered_map<std::string, std::filesystem::file_time_type> s_MTimes;
     std::vector<std::string> changed;
 
-    constexpr auto kInterval = std::chrono::milliseconds(1000); // 1 Hz: a directory walk, kept off most frames
+    // Folders with a live watch: the OS says what changed, nothing is walked. (A saved file arrives as a few events; the path
+    // is handed out once it has been quiet for 100 ms, so a half-written shader isn't compiled.)
+    auto& watches = Watches();
+    for (const auto& w : watches) {
+        std::vector<std::string> paths;
+        w->TakeSettled(100, paths);
+        for (const std::string& p : paths) {
+            if (!IsShaderFile(std::filesystem::path(p).extension().string())) continue;
+            const std::string key = DependencyKey(p);
+            if (std::find(changed.begin(), changed.end(), key) == changed.end()) changed.push_back(key);
+        }
+    }
+
+    constexpr auto kInterval = std::chrono::milliseconds(1000); // 1 Hz: for folders without a watch, a directory walk kept off most frames
     const auto now = Clock::now();
     if (now - s_LastPoll < kInterval) return changed;
     s_LastPoll = now;
@@ -233,15 +263,31 @@ std::vector<std::string> PollChangedFiles(const std::vector<std::string>& extraR
     std::vector<std::filesystem::path> roots;
     if (!s_Dir.empty()) roots.push_back(s_Dir);
     for (const auto& r : extraRoots) if (!r.empty()) roots.emplace_back(r);
+    // Try to watch each folder not watched yet; the ones that stay unwatched are walked below.
+    std::vector<std::filesystem::path> unwatched;
     for (const auto& root : roots) {
+        const std::string want = DependencyKey(root.string());
+        bool watched = false;
+        for (const auto& w : watches)
+            if (w->IsRunning() && DependencyKey(w->Root()) == want) watched = true;
+        if (!watched) {
+            auto watch = std::make_unique<ProjectWatcher::FolderWatch>();
+            if (watch->Start(root.string())) {
+                watches.push_back(std::move(watch));
+                watched = true;
+            }
+        }
+        if (!watched) unwatched.push_back(root);
+    }
+    watches.erase(std::remove_if(watches.begin(), watches.end(), [](const auto& w) { return !w->IsRunning(); }), watches.end());
+    for (const auto& root : unwatched) {
         std::error_code ec;
         for (auto it = std::filesystem::recursive_directory_iterator(
                  root, std::filesystem::directory_options::skip_permission_denied, ec);
              !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
             std::error_code fileEc;
             if (!it->is_regular_file(fileEc)) continue;
-            const std::string ext = it->path().extension().string();
-            if (ext != ".glsl" && ext != ".vert" && ext != ".frag" && ext != ".comp" && ext != ".shader") continue;
+            if (!IsShaderFile(it->path().extension().string())) continue;
             const auto mtime = it->last_write_time(fileEc);
             if (fileEc) continue;
             const std::string key = DependencyKey(it->path().string());
@@ -286,7 +332,10 @@ void UnregisterForHotReload(Shader& shader) {
     e.erase(std::remove_if(e.begin(), e.end(), [&](const HotReloadEntry& h) { return h.Program == &shader; }), e.end());
 }
 
-void ClearHotReload() { HotReloadEntries().clear(); }
+void ClearHotReload() {
+    HotReloadEntries().clear();
+    StopWatching();
+}
 
 int ReloadChanged(const std::vector<std::string>& changed) {
     int reloaded = 0;

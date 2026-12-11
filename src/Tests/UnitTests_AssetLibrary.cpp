@@ -256,6 +256,30 @@ void TestModelCacheCooksAndReadsBack() {
     ModelCache::Cooked kept;
     CHECK(ModelCache::Load(stale, kept) && std::abs(kept.BoundsMax.x - 3.0f) < 1e-5f);
 
+    // The source index: a file whose stamp is unchanged isn't read and hashed again (its remembered hash is the same key); a
+    // rewrite that keeps the size, and even one that puts the write time back, is hashed and gets its own key.
+    {
+        WriteTriangleGlb(file, 5.0f);
+        const ModelCache::Stats i0 = ModelCache::GetStats();
+        const ModelCache::Key first = ModelCache::MakeKey(file.string(), settings);
+        const ModelCache::Key second = ModelCache::MakeKey(file.string(), settings);
+        const ModelCache::Stats i1 = ModelCache::GetStats();
+        CHECK(first.Valid && second.Valid && first.Source == second.Source && first.SourceBytes == second.SourceBytes);
+        CHECK(i1.FilesHashed == i0.FilesHashed + 1 && i1.FilesStamped == i0.FilesStamped + 1);
+        std::error_code tec2;
+        const auto written = std::filesystem::last_write_time(file, tec2);
+        WriteTriangleGlb(file, 6.0f); // the same size
+        std::filesystem::last_write_time(file, written, tec2); // ... and the same write time
+        const ModelCache::Key replaced = ModelCache::MakeKey(file.string(), settings);
+        CHECK(replaced.Valid && replaced.Source != first.Source);
+        CHECK(ModelCache::GetStats().FilesHashed == i1.FilesHashed + 1);
+        // Written out and read back by a later run: the same hashes are reused.
+        ModelCache::FlushSourceIndex();
+        const ModelCache::Stats i2 = ModelCache::GetStats();
+        const ModelCache::Key again2 = ModelCache::MakeKey(file.string(), settings);
+        CHECK(again2.Source == replaced.Source && ModelCache::GetStats().FilesStamped == i2.FilesStamped + 1);
+    }
+
     CHECK(ModelCache::Clear() >= 3);
     CHECK(ModelCache::DiskUsage().Entries == 0);
 }

@@ -4,10 +4,13 @@
 // Not part of the public API: callers use AudioEngine.h.
 
 #include "AudioEngine.h"
+#include "AudioStream.h"
+#include "AudioVoicePool.h"
 #include "ConvolutionReverb.h"
 #include "LoudnessMeter.h"
 #include "MasterLimiter.h"
 #include "miniaudio.h"
+#include "AudioAlloc.h"
 #include <atomic>
 #include <map>
 #include <memory>
@@ -42,21 +45,30 @@ struct OcclusionNode {
     double Applied = 20000.0; // audio thread
 };
 
-// One voice slot per live (or recently live) sound. Slots are recycled rather than erased so a
-// handle's index stays meaningful; Generation is bumped on every reuse so handles into a
-// previous occupant of the slot no longer resolve.
+// One slot of the voice pool (AudioVoicePool: the caps, priorities and stealing; its generation tags the handles). The pool is a
+// fixed array, and every miniaudio object a voice needs (the sound, the occlusion node, the splitter, the clip's buffer) is a member
+// of its slot: starting a voice is an init in place, not an allocation. The pointers are null while the part is not in use.
 struct Voice {
-    std::unique_ptr<ma_sound> Sound;         // null when the slot is free
-    std::unique_ptr<OcclusionNode> Lpf;      // occlusion low-pass, between the sound and its splitter / bus
-    double LpfHz = 0.0;                      // its cutoff target (SetOcclusion skips an update that changes nothing)
-    std::unique_ptr<ma_splitter_node> Split; // output 0: the bus, output 1: the reverb send (its volume is the send level)
-    std::unique_ptr<ma_audio_buffer> Buffer; // non-null only for a voice playing preloaded data (#202)
+    ma_sound SoundStorage;
+    ma_sound* Sound = nullptr;                 // non-null while the slot holds a voice
+    OcclusionNode LpfStorage;
+    OcclusionNode* Lpf = nullptr;              // occlusion low-pass, between the sound and its splitter / bus
+    double LpfHz = 0.0;                        // its cutoff target (SetOcclusion skips an update that changes nothing)
+    ma_splitter_node SplitStorage;
+    ma_splitter_node* Split = nullptr;         // output 0: the bus, output 1: the reverb send (its volume is the send level)
+    ma_audio_buffer BufferStorage;
+    ma_audio_buffer* Buffer = nullptr;         // non-null only for a voice playing preloaded data (#202)
     std::shared_ptr<const PreloadedClip> Clip; // keeps Buffer's PCM alive past Unload() (#171)
-    uint16_t Generation = 1;                 // never 0, so a live handle is never InvalidHandle
+    StreamVoice* Stream = nullptr;             // non-null for a voice playing a file that is opened and decoded on the job system
     bool Looping = false;
-    bool Paused = false;                     // stopped by SetPaused(true); resumed, not reaped (#171)
-    bool Fading = false;
-    ma_uint64 StartAt = 0;                   // a scheduled voice: the engine frame it starts on (miniaudio reports it stopped until then)                     // Stop(fade): fading out; its handle no longer resolves, the reap frees it once silent
+    bool Paused = false;                       // stopped by SetPaused(true); resumed, not reaped (#171)
+    bool Fading = false;                       // Stop(fade): fading out; its handle no longer resolves, the reap frees it once silent
+    ma_uint64 StartAt = 0;                     // a scheduled voice: the engine frame it starts on (miniaudio reports it stopped until then)
+    // What the stealing rule hears: the pieces of the voice's gain (the pool's Info.Gain is their product).
+    float Volume = 1.0f, Duck = 1.0f, OcclusionGain = 1.0f;
+    // A streamed voice's fade over its last milliseconds, applied once its file has been measured (Update).
+    float PendingFadeOutMs = 0.0f, Pitch = 1.0f;
+    ma_uint64 EffectiveStart = 0;
 };
 
 // --- the output graph ----------------------------------------------------------------------------------------------
@@ -125,7 +137,9 @@ struct AudioState {
     // (A Drive file that is not fetched yet is never remembered: it may arrive.)
     std::set<std::string> LoadFailed;
 
-    std::vector<Voice> Voices;
+    Voice Voices[AudioVoicePool::kMaxVoices];
+    AudioVoicePool::Pool Pool;
+    float ListenerPos[3] = {0.0f, 0.0f, 0.0f};
 
     std::atomic<TapRing*> Taps{nullptr};
     std::unique_ptr<TapRing> TapStorage;
@@ -156,7 +170,6 @@ struct AudioState {
     float MasterVolume = 1.0f;
     bool MutedFlag = false;
     bool EnvMuted = false; // TARTARUS_MUTE=1: a test run on a desktop someone is using - everything mixes as ever, silently
-    std::vector<uint32_t> FreeSlots;
     bool Paused = false;
 
 };
@@ -170,9 +183,11 @@ extern ma_node_vtable OcclusionVtable, MeterVtable, LimiterVtable, ReverbVtable;
 void OcclusionUninit(OcclusionNode& n);
 void ApplyMasterVolume(ma_engine& engine);
 void UpdateReturnGains();
-bool InitNode(ma_node_vtable* vt, ma_node_base* node);
+bool InitNode(ma_node_vtable* vt, ma_node_base* node, const ma_allocation_callbacks* alloc = nullptr);
 
 // AudioVoices.cpp: uninits the voice in a slot and recycles the slot.
 void FreeSlot(uint32_t index);
+// AudioVoices.cpp: builds and tears down a full pool once, so Play finds every block it needs in the allocator's free lists.
+void PrewarmVoices();
 
 } // namespace AudioInternal

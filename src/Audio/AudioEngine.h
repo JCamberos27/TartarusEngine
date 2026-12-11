@@ -116,7 +116,14 @@ public:
         float RegionStart = 0.0f, RegionEnd = 0.0f;
         float FadeInMs = 0.0f;      // a fade at the start (a region that begins mid-sound starts without a click)
         float FadeOutMs = 0.0f;     // a fade over the region's last milliseconds
+        // The voice pool's rank for this voice (0..255, higher = more important). When every slot is taken, or the voice's bus is at its
+        // cap, a new voice takes the place of the lowest-priority one (the quietest, then the oldest, among equals), or is itself
+        // dropped when it ranks below all of them. -1: the bus's default (gunfire above ambience above footsteps).
+        int Priority = -1;
     };
+    // A sound that is not preloaded (Load) streams: its file is opened and decoded on the job system (Core/Jobs), never on the calling
+    // thread, so the voice is silent for the few milliseconds that takes (Update() submits the work) and ends at once if the file
+    // can't be opened. Play does no heap allocation.
     static SoundHandle Play(const std::string& path, float volume = 1.0f, bool loop = false, Bus bus = Bus::Weapons,
                             float startOffsetSeconds = 0.0f, const VoiceFx* fx = nullptr);
     // Occlusion low-pass of a voice that was started with VoiceFx::Occlusion: cutoff in Hz (>= 20000 or <= 0 = open).
@@ -179,6 +186,14 @@ public:
     struct MeterReading { float PeakDb = -120.0f, MomentaryLufs = -120.0f, ShortTermLufs = -120.0f; };
     static MeterReading GetMeter(int id);
     static int VoiceCount(); // voices that have been started and not yet reaped
+    // The voice pool: a fixed number of slots (128), capped in total and per bus, so Play never allocates. A Play with no free slot
+    // evicts a voice by VoiceFx::Priority (see there) or returns InvalidHandle. Limits can be lowered (never raised above 128).
+    static void SetVoiceLimits(int total, int weapons, int footsteps, int ambience);
+    struct VoiceStats {
+        int Active = 0, ActiveOnBus[kBusCount] = {}, Streams = 0, MaxVoices = 0;
+        std::uint64_t Stolen = 0, Rejected = 0; // voices evicted for a new one / new voices dropped, since start
+    };
+    static VoiceStats GetVoiceStats();
 
     // Capture. AUDIO_CAPTURE=<wav path> in the environment records the master output (after the limiter) as a float WAV for the whole
     // session. EnableTaps keeps the last seconds of three streams for DrainTaps (the --audio-test): the master output, the signal
