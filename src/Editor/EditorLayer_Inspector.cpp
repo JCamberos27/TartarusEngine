@@ -3843,7 +3843,7 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
 
     // #110 — say so when this light's shadow isn't drawn because more important shadowed
     // lights took every slot (it used to silently lose its shadow).
-    if (phase == ReflectExtraPhase::Bottom && light->Shadow.Enabled && m_ShadowOverBudget.count(entity)) {
+    if (phase == ReflectExtraPhase::Bottom && light->Shadow.Enabled && std::binary_search(m_ShadowOverBudget.begin(), m_ShadowOverBudget.end(), entity)) {
         const bool spot = light->Kind == LightComponent::Type::Spot;
         ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::WarningColor());
         ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  Shadow not rendered: over budget");

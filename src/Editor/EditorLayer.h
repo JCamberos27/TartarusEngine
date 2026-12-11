@@ -710,8 +710,8 @@ public:
 
     // #110 — shadowed spot/point lights that lost the per-frame shadow-slot competition (4 spot,
     // 2 point). main.cpp publishes the set every frame; the Light inspector warns on them.
-    void SetShadowOverBudget(std::set<entt::entity> lights, int spotBudget, int pointBudget) {
-        m_ShadowOverBudget = std::move(lights);
+    void SetShadowOverBudget(const std::vector<entt::entity>& lights, int spotBudget, int pointBudget) {
+        m_ShadowOverBudget = lights; // sorted; assigned (not moved) so both keep their storage
         m_SpotShadowBudget = spotBudget;
         m_PointShadowBudget = pointBudget;
     }
@@ -804,7 +804,7 @@ private:
     bool m_PauseToggleRequested = false;
     bool m_StepRequested = false;
     bool m_Headless = false;
-    std::set<entt::entity> m_ShadowOverBudget; // #110, see SetShadowOverBudget
+    std::vector<entt::entity> m_ShadowOverBudget; // #110, see SetShadowOverBudget (sorted)
     int m_SpotShadowBudget = 4, m_PointShadowBudget = 2; // #110 - this frame's caps, for the warning tooltip
     bool m_GameInputActive = false; // see SetGameInputActive
     // Set by Settings > Reset Layout; consumed at the top of Draw()'s dockspace setup to

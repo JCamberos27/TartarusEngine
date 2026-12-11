@@ -15,7 +15,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
-#include <unordered_map>
 
 namespace {
 // Two slots draw alike when they are the same asset, or assets with the same shader, queue and values: a scene gives
@@ -175,16 +174,31 @@ bool MultiDrawEnabled() {
 
 void BuildIndirectBatches(const std::vector<IndirectItem>& items, std::vector<IndirectCommand>& commands,
                           std::vector<IndirectBatch>& batches) {
-    static thread_local std::unordered_map<std::uint64_t, std::uint32_t> batchOf;
+    // Key -> batch, open addressing in a flat table kept between calls: an unordered_map here allocated a node per
+    // distinct key every call, ~225 allocations a frame on the Forest (its clear() frees them all).
+    struct Slot {
+        std::uint64_t Key;
+        std::uint32_t BatchPlus1; // 0 = empty
+    };
+    static thread_local std::vector<Slot> table;
     static thread_local std::vector<std::uint32_t> itemBatch;
-    batchOf.clear();
+    std::size_t cap = 16;
+    while (cap < items.size() * 2) cap <<= 1;
+    table.assign(cap, Slot{0, 0});
+    const std::size_t mask = cap - 1;
     batches.clear();
     itemBatch.resize(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
-        auto [it, fresh] = batchOf.try_emplace(items[i].Key, (std::uint32_t)batches.size());
-        if (fresh) batches.push_back({items[i].Key, items[i].Tag, 0, 0});
-        itemBatch[i] = it->second;
-        ++batches[it->second].Count;
+        const std::uint64_t key = items[i].Key;
+        std::size_t h = (std::size_t)((key * 0x9E3779B97F4A7C15ull) >> 17) & mask;
+        while (table[h].BatchPlus1 != 0 && table[h].Key != key) h = (h + 1) & mask;
+        if (table[h].BatchPlus1 == 0) {
+            table[h] = {key, (std::uint32_t)batches.size() + 1};
+            batches.push_back({key, items[i].Tag, 0, 0});
+        }
+        const std::uint32_t b = table[h].BatchPlus1 - 1;
+        itemBatch[i] = b;
+        ++batches[b].Count;
     }
     std::uint32_t at = 0;
     for (IndirectBatch& b : batches) {

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -35,7 +36,10 @@ struct RoomBox {
 
 struct Rooms {
     std::vector<RoomBox> Boxes;
-    std::vector<std::string> Names;  // one per room
+    // One per room: the first NameCount entries. Clear() keeps the strings (and their storage) for the next frame's
+    // rooms, so a frame's room list allocates nothing once warm.
+    std::vector<std::string> Names;
+    int NameCount = 0;
     int ViewRoom = -1;               // the room holding the view, or -1 (outside every volume)
     std::vector<Tier> RoomTier;      // per room, relative to ViewRoom
     // The last room the view was in, kept across Clear(): a doorway is often in no volume (P0: the GI gaps), and
@@ -43,7 +47,7 @@ struct Rooms {
     // another room or goes kStickyPad past it.
     std::string StickyRoom;
 
-    void Clear() { Boxes.clear(); Names.clear(); RoomTier.clear(); ViewRoom = -1; }
+    void Clear() { Boxes.clear(); NameCount = 0; RoomTier.clear(); ViewRoom = -1; }
     // Forget the sticky room as well (a scene load, a camera cut).
     void Reset() { Clear(); StickyRoom.clear(); }
     // Adds a volume's box under its room (by RoomKey of its name).
@@ -56,7 +60,8 @@ struct Rooms {
 };
 
 // "GI living room 2" -> "GI living room": the name less a trailing run of digits and the spaces/underscores before it.
-std::string RoomKey(const std::string& volumeName);
+// A view into `volumeName`.
+std::string_view RoomKey(std::string_view volumeName);
 
 // True when `p` is inside `b`, grown by `pad` metres on every face.
 bool Inside(const GI::Box& b, const glm::vec3& p, float pad = 0.0f);

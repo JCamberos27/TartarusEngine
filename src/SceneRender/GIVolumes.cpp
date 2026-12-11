@@ -35,11 +35,6 @@ struct GpuBlock {
 static_assert(sizeof(GpuVolume) == 144, "std140 layout");
 static_assert(sizeof(GpuBlock) == 32 + sizeof(GpuVolume) * GIVolumes::kMaxVolumes, "std140 layout");
 
-std::string NameOf(const World& world, entt::entity e) {
-    const auto* n = world.Registry.try_get<NameComponent>(e);
-    return n ? n->Name : std::string();
-}
-
 } // namespace
 
 GIVolumes::GIVolumes() = default;
@@ -54,15 +49,28 @@ void GIVolumes::Release() {
     m_LastUbo.clear();
 }
 
-void GIVolumes::CircuitWeights(const World& world, CircuitWeightMap& w, std::unordered_set<StringId>& hasLight) {
+namespace {
+// The entry for `c` in `w`, added at `init` when missing.
+float& WeightOf(GIVolumes::CircuitWeightMap& w, StringId c, float init, bool* fresh = nullptr) {
+    for (auto& [id, v] : w)
+        if (id == c) {
+            if (fresh) *fresh = false;
+            return v;
+        }
+    if (fresh) *fresh = true;
+    return w.emplace_back(c, init).second;
+}
+} // namespace
+
+void GIVolumes::CircuitWeights(const World& world, CircuitWeightMap& w, std::vector<StringId>& hasLight) {
     w.clear();
     hasLight.clear();
     auto lights = world.Registry.view<const LightCircuitComponent, const LightComponent>();
     for (auto e : lights) {
         const StringId c{lights.get<const LightCircuitComponent>(e).Circuit};
-        hasLight.insert(c);
+        if (std::find(hasLight.begin(), hasLight.end(), c) == hasLight.end()) hasLight.push_back(c);
         const bool on = !world.Registry.any_of<DeactivatedTag, InactiveTag>(e);
-        float& v = w[c];
+        float& v = WeightOf(w, c, 0.0f);
         v = std::max(v, on ? 1.0f : 0.0f);
     }
     // Circuits with no Light: their switch's state, once started (LightSwitch::IsOn); before Play, on.
@@ -70,18 +78,25 @@ void GIVolumes::CircuitWeights(const World& world, CircuitWeightMap& w, std::uno
     for (auto e : switches) {
         const auto& s = switches.get<const LightSwitchComponent>(e);
         const StringId c{s.Circuit};
-        if (hasLight.count(c)) continue;
-        auto [it, fresh] = w.try_emplace(c, 0.0f);
-        if (fresh) it->second = s.Started ? (s.On ? 1.0f : 0.0f) : 1.0f;
-        else if (s.Started) it->second = s.On ? 1.0f : 0.0f;
+        if (std::find(hasLight.begin(), hasLight.end(), c) != hasLight.end()) continue;
+        bool fresh = false;
+        float& v = WeightOf(w, c, 0.0f, &fresh);
+        if (fresh) v = s.Started ? (s.On ? 1.0f : 0.0f) : 1.0f;
+        else if (s.Started) v = s.On ? 1.0f : 0.0f;
     }
 }
 
 GIVolumes::CircuitWeightMap GIVolumes::CircuitWeights(const World& world) {
     CircuitWeightMap w;
-    std::unordered_set<StringId> lit;
+    std::vector<StringId> lit;
     CircuitWeights(world, w, lit);
     return w;
+}
+
+float GIVolumes::CircuitWeight(const CircuitWeightMap& weights, StringId circuit, float fallback) {
+    for (const auto& [id, v] : weights)
+        if (id == circuit) return v;
+    return fallback;
 }
 
 std::vector<glm::ivec3> GIVolumes::Pack(const std::vector<glm::ivec3>& sizes, int maxWidth, glm::ivec3& atlas) {
@@ -132,18 +147,23 @@ void GIVolumes::Gather(const World& world) {
         if (it == m_BakePaths.end()) it = m_BakePaths.emplace(rel, ProjectPaths::Resolve(rel)).first;
         return it->second;
     };
-    std::vector<Volume> vols;
+    // Built into the volumes of the frame before last (swapped with m_Volumes below), so each one's name, layer and
+    // weight lists reuse their storage: rebuilt from empty, they cost ~400 allocations a frame on the Forest.
+    std::vector<Volume>& vols = m_GatherScratch;
+    std::size_t count = 0;
     auto view = world.Registry.view<const TransformComponent, const GIVolumeComponent>();
     for (auto [e, tc, gv] : view.each()) {
         if (world.Registry.any_of<InactiveTag, DeactivatedTag>(e)) continue;
-        if ((int)vols.size() >= kMaxVolumes) {
+        if ((int)count >= kMaxVolumes) {
             static bool warned = false;
             if (!warned) Log::Warn("[GI] more than " + std::to_string(kMaxVolumes) + " GI Volumes: the rest get no GI");
             warned = true;
             break;
         }
-        Volume v;
-        v.Name = NameOf(world, e);
+        if (count == vols.size()) vols.emplace_back();
+        Volume& v = vols[count]; // every field is set below: the slot may hold another volume from two frames ago
+        if (const auto* n = world.Registry.try_get<NameComponent>(e)) v.Name.assign(n->Name);
+        else v.Name.clear();
         v.Bounds = GI::Box::FromTransform(world.GetCachedWorldTransform(e), gv.Size);
         v.Spacing = gv.Spacing;
         v.Dims = GI::GridDims(v.Bounds.Half, gv.Spacing);
@@ -157,6 +177,9 @@ void GIVolumes::Gather(const World& world) {
                             : (gv.BakeFile.empty() ? nullptr : GI::Cached(ResolvedBake(gv.BakeFile)));
         v.Bake = v.File ? v.File->Find(v.Name) : nullptr;
         if (!v.Bake || v.Bake->Dims != v.Dims) continue; // not baked, or baked for another grid: re-bake
+        v.Layers.clear();
+        v.Weights.clear();
+        v.ReplacesSky = false;
         for (int l = 0; l < (int)v.Bake->Layers.size() && (int)v.Layers.size() < kMaxLayers; ++l) {
             v.Layers.push_back(l);
             if (v.Bake->Layers[l].Circuit.empty()) v.ReplacesSky = true;
@@ -171,23 +194,24 @@ void GIVolumes::Gather(const World& world) {
         }
         v.WorldMin -= glm::vec3(0.25f * v.Spacing);
         v.WorldMax += glm::vec3(0.25f * v.Spacing);
-        vols.push_back(std::move(v));
+        ++count;
     }
 
     // Layer weights.
     CircuitWeights(world, m_Weights, m_Lit);
-    for (auto& v : vols) {
-        v.Weights.clear();
+    for (std::size_t i = 0; i < count; ++i) {
+        Volume& v = vols[i];
         for (int l : v.Layers) {
             const std::string& c = v.Bake->Layers[l].Circuit;
             float w;
             if (m_SoloOn) w = c == m_Solo ? 1.0f : 0.0f;
             else if (c.empty()) w = 1.0f;
-            else { auto it = m_Weights.find(StringId(c)); w = it != m_Weights.end() ? it->second : 1.0f; }
+            else w = CircuitWeight(m_Weights, StringId(c), 1.0f);
             v.Weights.push_back(w);
         }
     }
-    m_Volumes = std::move(vols);
+    m_Volumes.swap(vols);
+    m_Volumes.erase(m_Volumes.begin() + (std::ptrdiff_t)count, m_Volumes.end());
     m_AllMin = glm::vec3(1e30f);
     m_AllMax = glm::vec3(-1e30f);
     for (const auto& v : m_Volumes) {

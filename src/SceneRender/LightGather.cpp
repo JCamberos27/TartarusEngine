@@ -35,13 +35,20 @@ void BoundLight(LightBuffer& buffer, World& world, entt::entity e, const LightCo
 }
 }
 
+namespace {
+LightGather::SlotHolders::const_iterator FindSlot(const LightGather::SlotHolders& holders, entt::entity e) {
+    return std::find_if(holders.begin(), holders.end(), [e](const auto& h) { return h.first == e; });
+}
+} // namespace
+
 // The scene's GI Volumes as rooms (ShadowSlotScoring::Rooms), ranked against the view's position.
 void LightGather::GatherRooms(World& world, const glm::vec3& viewPos) {
     m_Rooms.Clear();
     for (auto [e, tc, gv] : world.Registry.view<const TransformComponent, const GIVolumeComponent>().each()) {
         if (world.Registry.any_of<InactiveTag, DeactivatedTag>(e)) continue;
+        static const std::string kUnnamed;
         const auto* name = world.Registry.try_get<NameComponent>(e);
-        m_Rooms.Add(name ? name->Name : std::string(), GI::Box::FromTransform(world.GetCachedWorldTransform(e), gv.Size));
+        m_Rooms.Add(name ? name->Name : kUnnamed, GI::Box::FromTransform(world.GetCachedWorldTransform(e), gv.Size));
     }
     m_Rooms.Classify(viewPos);
 }
@@ -148,7 +155,7 @@ void LightGather::AssignShadowSlots(const LightGatherInputs& in, FrameLights& ou
         out.SpotWeight[i] = 0.0f;
         if (m_SpotSlots.Owner[i] == S::FadingSlots<1>::kNone) continue;
         const entt::entity e = static_cast<entt::entity>(m_SpotSlots.Owner[i]);
-        m_SpotSlotOf[e] = i;
+        m_SpotSlotOf.emplace_back(e, i);
         out.SpotWeight[i] = m_SpotSlots.Weight[i];
         if (e != kTorchSlotKey) m_PrevShadowed.push_back(e);
     }
@@ -156,7 +163,7 @@ void LightGather::AssignShadowSlots(const LightGatherInputs& in, FrameLights& ou
         out.PointWeight[i] = 0.0f;
         if (m_PointSlots.Owner[i] == S::FadingSlots<1>::kNone) continue;
         const entt::entity e = static_cast<entt::entity>(m_PointSlots.Owner[i]);
-        m_PointSlotOf[e] = i;
+        m_PointSlotOf.emplace_back(e, i);
         out.PointWeight[i] = m_PointSlots.Weight[i];
         m_PrevShadowed.push_back(e);
     }
@@ -165,7 +172,9 @@ void LightGather::AssignShadowSlots(const LightGatherInputs& in, FrameLights& ou
     out.OverBudget.clear();
     for (const auto* v : {&spots, &points})
         for (const auto& [score, e] : *v)
-            if (!std::binary_search(m_PrevShadowed.begin(), m_PrevShadowed.end(), e)) out.OverBudget.insert(e);
+            if (!std::binary_search(m_PrevShadowed.begin(), m_PrevShadowed.end(), e)) out.OverBudget.push_back(e);
+    std::sort(out.OverBudget.begin(), out.OverBudget.end());
+    out.OverBudget.erase(std::unique(out.OverBudget.begin(), out.OverBudget.end()), out.OverBudget.end());
 }
 
 void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
@@ -186,7 +195,7 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
     if (const TorchLight* torch = in.torch) { // first in after Clear(): its two spots always fit
         const glm::vec3 pos = torch->Position, aim = torch->Aim;
         int slot = -1;
-        if (const auto it = m_SpotSlotOf.find(kTorchSlotKey); it != m_SpotSlotOf.end()) {
+        if (const auto it = FindSlot(m_SpotSlotOf, kTorchSlotKey); it != m_SpotSlotOf.end()) {
             slot = out.TorchShadowSlot = it->second;
             out.SpotLive[slot] = true;
             out.SpotCount = std::max(out.SpotCount, slot + 1);
@@ -263,7 +272,7 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             float cosOuter = cosf(glm::radians(lc.SpotAngleDegrees));
             float cosInner = cosf(glm::radians(lc.SpotAngleDegrees * 0.9f));
             int slot = -1;
-            if (const auto it = m_SpotSlotOf.find(e); it != m_SpotSlotOf.end()) {
+            if (const auto it = FindSlot(m_SpotSlotOf, e); it != m_SpotSlotOf.end()) {
                 slot = it->second;
                 out.SpotLive[slot] = true;
                 out.SpotCount = std::max(out.SpotCount, slot + 1);
@@ -285,7 +294,7 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             if (lc.BoundsEnabled) BoundLight(lightBuffer, world, e, lc);
         } else {
             int slot = -1;
-            if (const auto it = m_PointSlotOf.find(e); it != m_PointSlotOf.end()) {
+            if (const auto it = FindSlot(m_PointSlotOf, e); it != m_PointSlotOf.end()) {
                 slot = it->second;
                 out.PointLive[slot] = true;
                 out.PointCount = std::max(out.PointCount, slot + 1);

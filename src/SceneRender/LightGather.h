@@ -2,7 +2,6 @@
 #include <cstdint>
 #include <functional>
 #include <utility>
-#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -68,7 +67,7 @@ struct FrameLights {
     int ShadowRoom = -1; // the room (GI Volume group) the slots were scored for, -1 outside them all (traces)
     int SlotChanges = 0; // slots that changed hands this frame (traces)
 
-    std::set<entt::entity> OverBudget; // shadow candidates that got no slot (the Inspector's warning)
+    std::vector<entt::entity> OverBudget; // shadow candidates that got no slot, sorted (the Inspector's warning)
 };
 
 struct LightGatherInputs {
@@ -93,8 +92,11 @@ public:
     void Gather(const LightGatherInputs& in, FrameLights& out);
     // The last Gather's shadow-slot holders (light -> slot; the flashlight's key is not an entity in the registry).
     // For traces (--bake-gi TARTARUS_GI_BAKE_TRACE).
-    const std::unordered_map<entt::entity, int>& SpotSlotHolders() const { return m_SpotSlotOf; }
-    const std::unordered_map<entt::entity, int>& PointSlotHolders() const { return m_PointSlotOf; }
+    // A handful of entries (at most the slot count), so a flat list: an unordered_map here allocated a node per holder
+    // per frame.
+    using SlotHolders = std::vector<std::pair<entt::entity, int>>;
+    const SlotHolders& SpotSlotHolders() const { return m_SpotSlotOf; }
+    const SlotHolders& PointSlotHolders() const { return m_PointSlotOf; }
 
 
 private:
@@ -112,7 +114,7 @@ private:
     // shadow; a light taking a shadow gets the free slot unused longest, and fades in; one losing it fades out first.
     ShadowSlotScoring::FadingSlots<ShadowLimits::kMaxSpots> m_SpotSlots;
     ShadowSlotScoring::FadingSlots<ShadowLimits::kMaxPoints> m_PointSlots;
-    std::unordered_map<entt::entity, int> m_SpotSlotOf, m_PointSlotOf;
+    SlotHolders m_SpotSlotOf, m_PointSlotOf;
     ShadowSlotScoring::Rooms m_Rooms;
     bool m_Gathered = false; // the first Gather snaps its fades
     // Snaps: a new scene (World::SceneLoads; the slots are reset, entity ids are reused) or a camera cut (another

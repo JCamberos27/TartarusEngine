@@ -7,7 +7,6 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 class Shader;
@@ -67,11 +66,14 @@ public:
     // --- Pure helpers (unit tested) ---
     // Each circuit's weight from its lights: 1 if any of its Lights is active (not Deactivated or Inactive), 0 if it has
     // lights and none is; a circuit with no Light at all follows its switch (LightSwitch), else counts as on.
-    // Keyed by the circuit name's StringId. The filling form reuses `out` and `lit` (cleared, buckets kept), so Update
-    // allocates nothing for it once warm; it used to build a string map and a string set every frame.
-    using CircuitWeightMap = std::unordered_map<StringId, float>;
-    static void CircuitWeights(const World& world, CircuitWeightMap& out, std::unordered_set<StringId>& lit);
+    // Keyed by the circuit name's StringId, as a flat list (a scene has a handful of circuits). The filling form reuses
+    // `out` and `lit`, so Update allocates nothing for it once warm: it used to build a string map and a string set
+    // every frame, and even an unordered_map kept between frames frees its nodes on clear().
+    using CircuitWeightMap = std::vector<std::pair<StringId, float>>;
+    static void CircuitWeights(const World& world, CircuitWeightMap& out, std::vector<StringId>& lit);
     static CircuitWeightMap CircuitWeights(const World& world);
+    // `circuit`'s weight in `weights`, or `fallback` when it isn't there.
+    static float CircuitWeight(const CircuitWeightMap& weights, StringId circuit, float fallback);
     // Shelf-packs bricks of the given texel sizes into one 3D atlas: rows along x up to `maxWidth`, rows stacked along
     // z. Returns each brick's origin; `atlas` = the atlas size.
     static std::vector<glm::ivec3> Pack(const std::vector<glm::ivec3>& sizes, int maxWidth, glm::ivec3& atlas);
@@ -100,6 +102,7 @@ private:
     void Remix();   // each volume's brick = its layers x this frame's weights, re-uploaded when its weights change
 
     std::vector<Volume> m_Volumes;
+    std::vector<Volume> m_GatherScratch; // Gather builds here, then swaps with m_Volumes
     std::vector<glm::ivec3> m_BrickOrigin; // per volume
     std::vector<std::vector<float>> m_Mixed; // the weights each volume's brick was last mixed with
     // What the atlas was built from (each volume's name, bake, grid and layer count): compared field by field each
@@ -125,5 +128,5 @@ private:
     bool m_SoloOn = false;
     std::string m_Solo;
     CircuitWeightMap m_Weights;            // Gather's scratch: this frame's circuit weights
-    std::unordered_set<StringId> m_Lit;    // Gather's scratch: circuits that have a Light
+    std::vector<StringId> m_Lit;           // Gather's scratch: circuits that have a Light
 };
