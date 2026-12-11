@@ -268,7 +268,7 @@ void SetupWatchRaisesOnAdd() {
     Watch& watch = Watch::Of(w.Registry);
     CHECK(watch.Pending); // a new registry has things to look at
     watch.Pending = false;
-    w.Registry.emplace<NameComponent>(w.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Other"));
+    (void)w.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Other"); // a name and a transform: nothing watched
     CHECK(!watch.Pending); // not a watched component
     const entt::entity e = w.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Door");
     w.Registry.emplace<OpenableComponent>(e);
