@@ -2,6 +2,7 @@
 // The editor's toolbars: the main tool palette, play transport, viewport header and action bar, the status bar and the menu
 // bodies (File / Edit / View / Window, grid-snap and gizmo popups, the history list).
 #include "EditorLayer.h"
+#include "EditorModuleAPI.h"
 
 class ToolbarPanel {
 public:
@@ -76,7 +77,9 @@ public:
     // opens Statistics, the scene name reveals the file, selection count frames it, and the lock
     // indicator toggles itself off, all in place instead of requiring the Stats panel/menu/
     // shortcut. World&/Camera& are for Frame Selected.
-    void DrawStatusBar(World& world, Camera& editorCamera);
+    // The bar itself draws from the editor module (EditorModuleStatusBar.cpp); these are its host half.
+    void FillStatusBarState(EditorModuleStatusBarState& out) const;
+    void StatusBarAction(World& world, Camera& editorCamera, int action);
     // The actual Play/Stop/Pause/Step/Restore buttons, drawn by DrawViewportActionBar.
     void DrawPlayTransportButtons(bool playing, bool maximized, bool paused);
 

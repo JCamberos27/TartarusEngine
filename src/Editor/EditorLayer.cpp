@@ -1,7 +1,6 @@
 #include "EditorLayer.h"
 #include "Panels/ViewportPanel.h"
 #include "Panels/ToolbarPanel.h"
-#include "Panels/PhysicsDebugPanel.h"
 #include "Panels/SettingsPanel.h"
 #include "Panels/AssetBrowserPanel.h"
 #include "Panels/HierarchyPanel.h"
@@ -112,7 +111,6 @@ using namespace EditorInternal;
 EditorLayer::EditorLayer() {
     m_Viewport = std::make_unique<ViewportPanel>(*this);
     m_Toolbar = std::make_unique<ToolbarPanel>(*this);
-    m_PhysicsDebug = std::make_unique<PhysicsDebugPanel>(*this);
     m_Settings = std::make_unique<SettingsPanel>(*this);
     m_AssetBrowser = std::make_unique<AssetBrowserPanel>(*this);
     m_Hierarchy = std::make_unique<HierarchyPanel>(*this);
@@ -592,12 +590,10 @@ void EditorLayer::EndFrame() {
     GLStateCache::Invalidate();
 }
 
-// Maximized play skips editor.Draw() entirely; still surface the physics tooling so the sim
-// stays inspectable and the draw channels adjustable without dropping back to the panels (#185).
+// Maximized play skips editor.Draw() entirely; still surface the sound test over it. The physics tooling
+// (#185) draws from the editor module's DrawPlayOverlays.
 void EditorLayer::DrawPlayModeOverlays(World& world) {
-    m_PhysicsDebug->DrawPhysicsDebugWindow(world);
     DrawSoundTestWindow(world);
-    m_PhysicsDebug->DrawPhysicsHud(/*maximized=*/true);
 }
 
 std::string EditorLayer::SceneTitle() const {
@@ -804,9 +800,8 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     m_Settings->DrawSettingsWindow(world); // #4 item 3 — merged Preferences + Project Settings
     m_Settings->DrawLightingPanel(world); // #236 R2
     m_AssetBrowser->DrawAssetLibraryPanel(world, assets);
-    m_PhysicsDebug->DrawPhysicsDebugWindow(world); // #185 debug tooling
     DrawSoundTestWindow(world);
-    m_PhysicsDebug->DrawPhysicsHud();             // #185 D
+    // The Physics Debug window and HUD (#185) draw from the editor module (EditorModulePhysicsDebug.cpp).
 
     // Auto-save: skipped while Playing (Draw() DOES run during in-panel Play — #90) - the same reason OnExitPlayMode's revert-to-snapshot exists, autosaving
     // transient gameplay state would be wrong. Skipped entirely when nothing's actually unsaved,
@@ -1080,7 +1075,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
         // the module gates its own draw through EditorModuleHostAPI::GetHistoryHudFrame, which
         // re-checks m_HideOverlaysThisFrame so a clean capture still suppresses it.
     }
-    m_Toolbar->DrawStatusBar(world, editorCamera);
+    // The status bar draws from the editor module (EditorModuleStatusBar.cpp).
 
     // "Look through light" (#140 phase 4): the Inspector/Lights-panel buttons can't see the
     // camera, so they queue a light here; act on it once, then run the per-frame Esc/banner.

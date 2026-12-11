@@ -151,7 +151,12 @@
 //        error flash on it, since the log trims old entries and shifts every index.
 //   47 - Purge: the Enhancer (v39, v40), Glass motion (v41) and UI sound (v42, v43) callbacks and
 //        EditorFolderVisual removed with the features.
-constexpr std::uint32_t kEditorModuleAPIVersion = 47;
+//   48 - Phase 7c: the Physics Debug window and the in-viewport physics HUD move into the module.
+//        Get/SetPhysicsDebugState (one POD: the persisted toggles, the live sim stats, the viewport
+//        rect), PhysicsStepOneSubstep and RequestPlayStop, plus EditorModuleAPI::DrawPlayOverlays
+//        (drawn while the editor UI is hidden, i.e. maximized play). Also the window-wide status bar:
+//        GetStatusBarState (one POD of what the bar shows) and StatusBarAction (its clicks).
+constexpr std::uint32_t kEditorModuleAPIVersion = 48;
 
 // Asset Browser Details-view column widths (API v26), in unscaled px (the caller applies UI
 // scale). Name gets whatever's left of the row after these three.
@@ -232,6 +237,60 @@ struct EditorModuleGLFrameStats {
     int ProgramBinds = 0, ProgramBindsSkipped = 0;
     int TextureBinds = 0, TextureBindsSkipped = 0;
     int VaoBinds = 0, VaoBindsSkipped = 0;
+};
+
+// --- Physics Debug panel (API v48) -------------------------------------------------------------
+// Draw-channel bits in DrawFlags; HotReloadEditorModule.cpp static_asserts they equal PhysicsWorld's.
+constexpr unsigned kPhysicsDrawContacts  = 1u << 0;
+constexpr unsigned kPhysicsDrawRaycasts  = 1u << 1;
+constexpr unsigned kPhysicsDrawVelocity  = 1u << 2;
+constexpr unsigned kPhysicsDrawSleep     = 1u << 3;
+constexpr unsigned kPhysicsDrawMovers    = 1u << 4;
+
+// Everything the Physics Debug window and HUD read or write, in one POD so the module never sees
+// PhysicsWorld or EditorSettings. The host fills it every call; SetPhysicsDebugState writes back
+// only the first block (the host persists whichever of those changed).
+struct EditorModulePhysicsDebugState {
+    // Settings the panel edits.
+    bool ShowPanel = false;
+    bool ShowColliders = false;
+    bool LogEvents = false;
+    bool HudOverlay = false;   // read-only for the module (the Window menu owns it)
+    unsigned DrawFlags = 0;    // kPhysicsDraw* bits
+    float SimTimeScale = 1.0f; // session-only, never persisted
+    // Live readouts.
+    bool InPlay = false;
+    float UIScale = 1.0f;
+    float FixedTimestep = 1.0f / 60.0f;
+    float ViewportX = 0.0f, ViewportY = 0.0f, ViewportW = 0.0f, ViewportH = 0.0f; // the Scene viewport
+    // PhysicsWorld::PhysicsDebugStats, trimmed to what is shown.
+    bool SimActive = false;
+    int DynamicBodies = 0, AwakeBodies = 0, ContactsThisFrame = 0, TriggerOverlaps = 0, Substeps = 0;
+    float StepMillis = 0.0f, TimeScale = 1.0f, GravityY = 0.0f;
+};
+
+// --- Status bar (API v48) -----------------------------------------------------------------------
+// What the window-wide status bar shows, filled by the host each frame it draws. The latest log line
+// is read through the Log callbacks and the Console's visibility through ConsoleState().
+struct EditorModuleStatusBarState {
+    float WindowW = 0.0f, WindowH = 0.0f, BarH = 0.0f; // main window pixels; the bar's height (scaled)
+    bool HandTool = false, Dirty = false, LockView = false;
+    bool Rebuilding = false;                           // a module rebuild is running
+    bool ImportActive = false;
+    int ImportTotal = 0, ImportPending = 0;
+    int SelectedCount = 0, DrawCalls = 0, Triangles = 0;
+    float SmoothedMs = 0.0f, WorstFrameMs = 0.0f;      // the smoothed frame time; the slowest of the recent history
+    char ToolName[16] = {};
+    char ScenePath[520] = {};                          // empty = Untitled
+    char BuildWarning[24] = {};                        // the config name of a non-Release build, else empty
+    char HitchBreakdown[512] = {};                     // the slowest recent frame's top profiler scopes
+};
+enum EditorModuleStatusBarAction : int {
+    EditorModuleStatusBarAction_OpenStats = 1,
+    EditorModuleStatusBarAction_ShowSceneInFolder = 2,
+    EditorModuleStatusBarAction_UnlockView = 3,
+    EditorModuleStatusBarAction_FrameSelection = 4,
+    EditorModuleStatusBarAction_ToggleHandTool = 5,
 };
 
 struct EditorModuleHostAPI {
@@ -519,6 +578,16 @@ struct EditorModuleHostAPI {
     // The entry's sequence number: unique and rising, unlike its index, which the log's trim shifts.
     // 0 for an out-of-range index.
     unsigned long long (*LogGetEntrySeq)(int index) = nullptr;
+
+    // --- Physics Debug panel (API v48) ---
+    void (*GetPhysicsDebugState)(EditorModulePhysicsDebugState* out) = nullptr;
+    void (*SetPhysicsDebugState)(const EditorModulePhysicsDebugState* in) = nullptr;
+    void (*PhysicsStepOneSubstep)() = nullptr; // advance one fixed substep (Play only)
+    void (*RequestPlayStop)() = nullptr;       // the same request the toolbar's Play button raises
+
+    // --- Status bar (API v48) ---
+    void (*GetStatusBarState)(EditorModuleStatusBarState* out) = nullptr;
+    void (*StatusBarAction)(int action) = nullptr; // an EditorModuleStatusBarAction
 };
 
 struct EditorModuleAPI {
@@ -538,6 +607,9 @@ struct EditorModuleAPI {
     void (*OnUnload)() = nullptr;
     void (*Draw)(const EditorModuleHostAPI& host) = nullptr;
     std::size_t (*SaveState)(void* buffer, std::size_t capacity) = nullptr;
+    // Optional (v48). Called instead of Draw while the editor UI is hidden (maximized play), for the
+    // few panels that stay available over the game: the Physics Debug window and its HUD.
+    void (*DrawPlayOverlays)(const EditorModuleHostAPI& host) = nullptr;
 };
 
 using GetEditorModuleAPIFn = const EditorModuleAPI* (*)();

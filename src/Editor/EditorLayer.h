@@ -46,7 +46,6 @@ class Framebuffer;
 class GameViewPanel;
 class ViewportPanel;
 class ToolbarPanel;
-class PhysicsDebugPanel;
 class SettingsPanel;
 class AssetBrowserPanel;
 class HierarchyPanel;
@@ -113,7 +112,6 @@ class EditorLayer {
     friend struct EditorSmokeAccess_Scenes;
     friend class ViewportPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class ToolbarPanel; // a panel reaches the editor state it shares through its EditorLayer&
-    friend class PhysicsDebugPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class SettingsPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class AssetBrowserPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class HierarchyPanel; // a panel reaches the editor state it shares through its EditorLayer&
@@ -210,6 +208,9 @@ public:
     // TartarusEditor.dll now (EditorModuleToolbar.cpp). The module owns the pinned window, the
     // XP chrome and the icon-row layout; it reaches everything below through EditorModuleHostAPI
     // (bodies in HotReloadEditorModule.cpp). These are public purely for that host-side glue.
+    // The status bar's host half (the bar draws from the editor module); defined in Panels/ToolbarPanel_Glue.cpp.
+    void FillStatusBarState(struct EditorModuleStatusBarState& out) const;
+    void StatusBarAction(World& world, Camera& editorCamera, int action);
     float ToolbarHeightPx() const; // kToolbarHeight * m_UIScale; defined in EditorLayer_Toolbar.cpp
     void SetTitleBarDragHovered(bool hovered) { m_TitleBarDragHovered = hovered; }
 
@@ -395,6 +396,9 @@ public:
         m_GameViewOpenRequest = -1;
         return r;
     }
+    // The same request the toolbar's Play button raises (Physics Debug's "Enter Play", in the editor module).
+    void RequestPlayStop() { m_PlayStopRequested = true; }
+    bool InPlayMode() const { return m_InPlayMode; }
     bool ConsumePlayStopRequest() {
         bool requested = m_PlayStopRequested;
         m_PlayStopRequested = false;
@@ -1763,9 +1767,6 @@ private:
 
 private:
     std::unique_ptr<SettingsPanel> m_Settings; // a panel: owns its state and draws itself
-
-private:
-    std::unique_ptr<PhysicsDebugPanel> m_PhysicsDebug; // a panel: owns its state and draws itself
 
 private:
     std::unique_ptr<ToolbarPanel> m_Toolbar; // a panel: owns its state and draws itself
