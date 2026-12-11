@@ -44,6 +44,7 @@ class AssetLibrary;
 class ScreenBlur;
 class Framebuffer;
 class GameViewPanel;
+class ToolbarPanel;
 class PhysicsDebugPanel;
 class SettingsPanel;
 class AssetBrowserPanel;
@@ -109,6 +110,7 @@ class EditorLayer {
     friend struct EditorSmokeAccess_HotReload;
     friend struct EditorSmokeAccess_Settings;
     friend struct EditorSmokeAccess_Scenes;
+    friend class ToolbarPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class PhysicsDebugPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class SettingsPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class AssetBrowserPanel; // a panel reaches the editor state it shares through its EditorLayer&
@@ -195,12 +197,6 @@ public:
     // EditorModuleToolbar.cpp's file comment). main.cpp calls this every frame, unconditionally.
     // Clicks only raise request flags — main.cpp owns the play/maximize/cursor state itself.
     void DrawViewportActionBar(World& world, AssetLibrary& assets, bool playing, bool maximized, bool paused);
-    // The main toolbar row under the menus (EditorLayer_ToolPalette.cpp), Unreal-style: Save,
-    // the transform tools, space / pivot, snap and the Tools menu on the left; Play / Pause /
-    // Step centred; Stats / Console / History / Preferences on the right. `transport` false hides
-    // the Play cluster (prefab mode has its own bar).
-    void DrawMainToolbar(World& world, AssetLibrary& assets, bool playing, bool paused, bool transport);
-    float MainToolbarHeightPx() const; // the row's height; the dock space starts below it
 
     // True when the cursor is over the toolbar's empty (draggable) area this frame; main.cpp
     // forwards it to Window so its WM_NCHITTEST can treat that region as the window's caption.
@@ -214,7 +210,6 @@ public:
     // XP chrome and the icon-row layout; it reaches everything below through EditorModuleHostAPI
     // (bodies in HotReloadEditorModule.cpp). These are public purely for that host-side glue.
     float ToolbarHeightPx() const; // kToolbarHeight * m_UIScale; defined in EditorLayer_Toolbar.cpp
-    float StatusBarHeightPx() const; // kStatusBarHeight * m_UIScale (the window-wide status bar)
     void SetTitleBarDragHovered(bool hovered) { m_TitleBarDragHovered = hovered; }
 
     int  GizmoOpIndex() const { return (int)m_GizmoOp; }
@@ -273,8 +268,6 @@ public:
     }
     void DrawViewMenuBody(World& world, Camera& editorCamera);
     void DrawWindowMenuBody();
-    void DrawGridSnapPopupBody(); // #236 — grid spacing + per-op snap increments, opened from the toolbar magnet's caret
-    void DrawGizmosPopupBody();   // #236 — master gizmo switch + per-type visibility, opened from the toolbar Gizmos caret
     // Also the module's Add menu (via the host glue); still used by Shift+A quick-add and the
     // Hierarchy context menu, which are host-side.
     void DrawAddEntityItems(World& world, AssetLibrary& assets, Camera& editorCamera);
@@ -1654,38 +1647,6 @@ private:
     // Selection captured by stable OrderComponent value on Play, re-resolved to fresh entity
     // ids on Stop — the registry is rebuilt in between and entt recycles ids (#110).
     std::vector<int> m_PlaySelectionOrders;
-    // --- Console ------------------------------------------------------------------------
-    // The panel itself now lives in TartarusEditor.dll (src/Editor/EditorModuleConsole.cpp) so
-    // editing it hot-reloads instead of needing an editor restart; main.cpp draws it through
-    // editorModule.Draw(). Its visibility, level toggles and filter text moved to the host-owned
-    // EditorModuleHost::ConsoleState() (HotReloadEditorModule.h) — host-side so they survive a
-    // module reload, and so this class's toolbar button can still toggle the panel. Nothing about
-    // the Console needs EditorLayer member state any more.
-
-
-    // (PushAdaptiveHudText, AsyncLuminanceReadback, SampleTextureLuminance and
-    // ContrastForLuminance were here — the async GPU luminance sampling every viewport HUD used
-    // to steer its text between white-on-dark and black-on-light. Removed by Defect #54 (Phase
-    // 1): every HUD now draws a fixed opaque plate behind fixed light text instead, legible over
-    // anything with no runtime GPU readback. See EditorUIPrimitives.h's "Viewport HUD
-    // legibility" section.)
-
-    // --- Statistics --------------------------------------------------------------------
-    // The compact transparent HUD pinned to the Scene viewport's top-left corner (#149) moved
-    // into the reloadable editor module (src/Editor/EditorModuleStats.cpp) so its code
-    // hot-reloads while the editor stays open; the host still owns every number it shows and
-    // exposes them through EditorModuleHostAPI (see UIScale()/SmoothedFrameMs()/GetRenderStats
-    // etc.). main.cpp draws it via editorModule.Draw(), right after this class's Draw().
-    // Thin always-on strip along the bottom of the Scene viewport: FPS / ms / draws / tris /
-    // scene name / selection count / lock-to-selection / active tool — the at-a-glance surface
-    // (#92). The Statistics panel above is the deeper readout. Phase 3 item 5 — genuinely
-    // interactive now (used to be ImGuiWindowFlags_NoInputs, pure decoration): the perf cluster
-    // opens Statistics, the scene name reveals the file, selection count frames it, and the lock
-    // indicator toggles itself off, all in place instead of requiring the Stats panel/menu/
-    // shortcut. World&/Camera& are for Frame Selected.
-    void DrawStatusBar(World& world, Camera& editorCamera);
-    // The actual Play/Stop/Pause/Step/Restore buttons, drawn by DrawViewportActionBar.
-    void DrawPlayTransportButtons(bool playing, bool maximized, bool paused);
     // Panel visibility lives in EditorSettings::SceneShowStats (persisted), not a plain member.
     RenderStats m_RenderStats;
     float m_SkyClockHours = 0.0f;
@@ -1797,17 +1758,6 @@ private:
     // corner: a rotate ring plus small dolly/pan buttons underneath. Camera is yaw/pitch, not
     // quaternion, so this converts to/from a quaternion around the call into the library.
     void DrawViewGizmo(World& world, Camera& editorCamera);
-
-    // The Scene panel's header strip (EditorLayer_ToolPalette.cpp): the transform tools, space,
-    // snap and the Tools dropdown on the left, draw mode / projection / gizmos / grid / camera
-    // speed on the right. Drawn at the top of Scene's content, above the image, so nothing
-    // floats over the scene; the image fills what's left (and the scene render is sized to it).
-    void DrawViewportHeader(World& world, Camera& editorCamera);
-    float ViewportHeaderHeight() const;
-
-    bool   m_TransportPlaying = false;         // last DrawViewportActionBar's play state (starts the play clock)
-    double m_PlayStartedAt = -1.0;             // ImGui time Play began (the title bar's play clock)
-    float  m_TitleTransportW = 0.0f;           // last frame's transport width, to centre it
     // True for the frame(s) the mouse is hovering or dragging the nav gizmo above — set inside
     // DrawViewGizmo() (called before HandleViewportPicking() in Draw()) so picking can skip
     // starting a box-select/pick from a click that's actually meant for the nav gizmo. The nav
@@ -1964,4 +1914,7 @@ private:
 
 private:
     std::unique_ptr<PhysicsDebugPanel> m_PhysicsDebug; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<ToolbarPanel> m_Toolbar; // a panel: owns its state and draws itself
 };

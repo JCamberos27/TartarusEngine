@@ -11,6 +11,7 @@
 // active tool filled. The main row holds what you do; the viewport header only how you look.
 
 #include "EditorLayer.h"
+#include "Panels/ToolbarPanel.h"
 #include "EditorLayerInternal.h"
 #include "EditorIcons.h"
 #include "World.h"
@@ -72,9 +73,9 @@ std::string SnapLabel(float v, const char* unit) {
 
 // --- Main toolbar row -------------------------------------------------------------------------------
 
-void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playing, bool paused, bool transport) {
+void ToolbarPanel::DrawMainToolbar(World& world, AssetLibrary& assets, bool playing, bool paused, bool transport) {
     int ww = 0, wh = 0;
-    if (m_Window) glfwGetWindowSize(m_Window, &ww, &wh);
+    if (m_Ed.m_Window) glfwGetWindowSize(m_Ed.m_Window, &ww, &wh);
     else ww = (int)ImGui::GetIO().DisplaySize.x; // headless (unit tests): no OS window
     const float rowH = MainToolbarHeightPx();
     if (ww <= 0 || rowH <= 0.0f) return;
@@ -111,15 +112,15 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
     ImGui::SetCursorScreenPos(ImVec2(wpos.x + padX, rowY));
     {
         ToolGroup g(dl);
-        if (ActionButton(EDITOR_ICON_SAVE "##save", "Save the scene (Ctrl+S)", false, ImVec2(btn, btn))) SaveScene(world, assets);
+        if (ActionButton(EDITOR_ICON_SAVE "##save", "Save the scene (Ctrl+S)", false, ImVec2(btn, btn))) m_Ed.SaveScene(world, assets);
     }
     GroupGap();
     {
         ToolGroup g(dl);
-        const bool handTool = m_HandTool;
-        const int gizmoOp = GizmoOpIndex(); // 0 Translate 1 Rotate 2 Scale 3 Rect 4 Universal
+        const bool handTool = m_Ed.m_HandTool;
+        const int gizmoOp = m_Ed.GizmoOpIndex(); // 0 Translate 1 Rotate 2 Scale 3 Rect 4 Universal
         if (ActionButton(EDITOR_ICON_HAND_TOOL, "Hand - drag to pan the view (Q)", handTool, ImVec2(btn, btn)))
-            SetHandToolActive(!handTool);
+            m_Ed.SetHandToolActive(!handTool);
         struct Tool { const char* Icon; const char* Tip; };
         static const Tool kTools[] = {
             {EDITOR_ICON_TRANSLATE, "Move (W)"},
@@ -130,39 +131,39 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
         };
         for (int i = 0; i < IM_ARRAYSIZE(kTools); ++i) {
             ImGui::SameLine();
-            if (ActionButton(kTools[i].Icon, kTools[i].Tip, !handTool && gizmoOp == i, ImVec2(btn, btn))) SetGizmoOpIndex(i);
+            if (ActionButton(kTools[i].Icon, kTools[i].Tip, !handTool && gizmoOp == i, ImVec2(btn, btn))) m_Ed.SetGizmoOpIndex(i);
         }
     }
     GroupGap();
     {
         ToolGroup g(dl);
-        const bool localSpace = GizmoLocalSpace();
+        const bool localSpace = m_Ed.GizmoLocalSpace();
         const std::string space = std::string(localSpace ? EDITOR_ICON_LOCAL_SPACE : EDITOR_ICON_WORLD_SPACE) +
                                   (compact ? "" : (localSpace ? "  Local" : "  World")) + "##space";
         if (ActionButton(space.c_str(), localSpace ? "Local space (click for World) - Alt+X" : "World space (click for Local) - Alt+X",
                          false, ImVec2(compact ? btn : 0.0f, btn)))
-            SetGizmoLocalSpace(!localSpace);
+            m_Ed.SetGizmoLocalSpace(!localSpace);
         ImGui::SameLine();
-        const bool pivotCenter = GizmoPivotCenter();
+        const bool pivotCenter = m_Ed.GizmoPivotCenter();
         const std::string pivot = std::string(pivotCenter ? EDITOR_ICON_PIVOT_CENTER : EDITOR_ICON_PIVOT_ORIGIN) +
                                   (compact ? "" : (pivotCenter ? "  Center" : "  Pivot")) + "##pivot";
         if (ActionButton(pivot.c_str(),
                 pivotCenter ? "Center - gizmo on the bounding-box center (click for Pivot) - Alt+Shift+X"
                             : "Pivot - gizmo on the object's own origin (click for Center) - Alt+Shift+X",
                 false, ImVec2(compact ? btn : 0.0f, btn)))
-            SetGizmoPivotCenter(!pivotCenter);
+            m_Ed.SetGizmoPivotCenter(!pivotCenter);
     }
     GroupGap();
     {
         // Snap: one split control. The face toggles snapping and names the step; the caret opens
         // the grid and snap increments. Ground snap sits beside it.
         ToolGroup g(dl);
-        const bool gridSnap = m_GridSnapEnabled;
+        const bool gridSnap = m_Ed.m_GridSnapEnabled;
         const std::string label = std::string(EDITOR_ICON_SNAP_TO_GRID "  ") +
-                                  (m_GizmoOp == GizmoOp::Rotate ? SnapLabel(m_SnapRotationDeg, "deg") : SnapLabel(m_SnapTranslation, "m")) +
+                                  (m_Ed.m_GizmoOp == GizmoOp::Rotate ? SnapLabel(m_Ed.m_SnapRotationDeg, "deg") : SnapLabel(m_Ed.m_SnapTranslation, "m")) +
                                   "##snap";
         if (ActionButton(label.c_str(), "Snap to grid (Alt+Shift+G; hold Ctrl to invert while dragging)", gridSnap, ImVec2(0.0f, btn)))
-            m_GridSnapEnabled = !gridSnap;
+            m_Ed.m_GridSnapEnabled = !gridSnap;
         ImGui::SameLine(0.0f, 0.0f);
         if (ActionButton(ICON_FA_CARET_DOWN "##snapcaret", "Grid and snap increments", false, ImVec2(std::floor(btn * 0.7f), btn)))
             ImGui::OpenPopup("##ToolbarGridSnapPopup");
@@ -172,10 +173,10 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
             ImGui::EndPopup();
         }
         ImGui::SameLine();
-        const bool canSnap = CanSnapSelectionToGround(world);
+        const bool canSnap = m_Ed.CanSnapSelectionToGround(world);
         ImGui::BeginDisabled(!canSnap);
         if (ActionButton(EDITOR_ICON_SNAP_TO_GROUND, "Snap the selection to the ground (Alt+H)", false, ImVec2(btn, btn)))
-            SnapSelectionToGround(world);
+            m_Ed.SnapSelectionToGround(world);
         ImGui::EndDisabled();
     }
     const float leftEnd = ImGui::GetItemRectMax().x + EditorTheme::Px(2.0f);
@@ -207,12 +208,12 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
             }
         }
         ImGui::SameLine();
-        if (ActionButton(EDITOR_ICON_HISTORY, "Toggle History", m_ShowHistory, ImVec2(btn, btn))) m_ShowHistory = !m_ShowHistory;
+        if (ActionButton(EDITOR_ICON_HISTORY, "Toggle History", m_Ed.m_ShowHistory, ImVec2(btn, btn))) m_Ed.m_ShowHistory = !m_Ed.m_ShowHistory;
     }
     GroupGap();
     {
         ToolGroup g(dl);
-        if (ActionButton(ICON_FA_GEAR "##prefs", "Preferences", m_ShowPreferences, ImVec2(btn, btn))) OpenPreferences();
+        if (ActionButton(ICON_FA_GEAR "##prefs", "Preferences", m_Ed.m_ShowPreferences, ImVec2(btn, btn))) m_Ed.OpenPreferences();
     }
 
     // --- Centre: Play / Pause / Step, on the window's centre line when there's room ---------------
@@ -248,11 +249,11 @@ void EditorLayer::DrawMainToolbar(World& world, AssetLibrary& assets, bool playi
 
 // --- Viewport header ----------------------------------------------------------------------------------
 
-float EditorLayer::ViewportHeaderHeight() const {
-    return std::floor(28.0f * m_UIScale);
+float ToolbarPanel::ViewportHeaderHeight() const {
+    return std::floor(28.0f * m_Ed.m_UIScale);
 }
 
-void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
+void ToolbarPanel::DrawViewportHeader(World& world, Camera& editorCamera) {
     auto& settings = EditorSettings::Get();
     const float stripH = ViewportHeaderHeight();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -268,7 +269,7 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
     const float btn = ImGui::GetFrameHeight();
     const float rowY = origin.y + std::floor((stripH - btn) * 0.5f);
     const float padX = EditorTheme::Px(6.0f);
-    const bool gameShowing = m_ViewportMode == ViewportMode::Game && !GameViewPoppedOut() && m_GameView;
+    const bool gameShowing = m_Ed.m_ViewportMode == EditorLayer::ViewportMode::Game && !m_Ed.GameViewPoppedOut() && m_Ed.m_GameView;
     auto textW = [&](const char* s) {
         return std::max(btn, ImGui::CalcTextSize(s, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
     };
@@ -282,14 +283,14 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
     ImGui::SetCursorScreenPos(ImVec2(rightX, rowY));
     {
         ToolGroup g(dl);
-        DrawViewportModeSwitch(btn);
+        m_Ed.DrawViewportModeSwitch(btn);
     }
     GroupGap();
     if (gameShowing) {
         if (ActionButton(ICON_FA_UP_RIGHT_FROM_SQUARE "##popout", "Pop the Game view out into its own window (Window > Game)",
                          false, ImVec2(btn, btn))) {
-            m_GameView->SetWindowOpen(true);
-            SetViewportMode(ViewportMode::Scene);
+            m_Ed.m_GameView->SetWindowOpen(true);
+            m_Ed.SetViewportMode(EditorLayer::ViewportMode::Scene);
         }
     } else {
         if (ActionButton(speed, "Camera fly speed - click to set, scroll over it to change", false, ImVec2(0.0f, btn)))
@@ -314,7 +315,7 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
     // --- Left: how the view looks (Game: its aspect / resolution) ----------------------------------
     ImGui::SetCursorScreenPos(ImVec2(origin.x + padX, rowY));
     if (gameShowing) {
-        m_GameView->DrawAspectControl();
+        m_Ed.m_GameView->DrawAspectControl();
     } else {
         // Perspective: projection and the view presets.
         const bool ortho = editorCamera.Orthographic;
@@ -323,16 +324,16 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
         if (ActionButton(proj.c_str(), "Projection and view presets", ortho, ImVec2(0.0f, btn)))
             ImGui::OpenPopup("##HeaderProjPopup");
         if (ImGui::BeginPopup("##HeaderProjPopup")) {
-            if (ImGui::MenuItem("Perspective", "5", !ortho) && ortho) ToolbarToggleOrthographic(world, editorCamera);
-            if (ImGui::MenuItem("Orthographic", "5", ortho) && !ortho) ToolbarToggleOrthographic(world, editorCamera);
+            if (ImGui::MenuItem("Perspective", "5", !ortho) && ortho) m_Ed.ToolbarToggleOrthographic(world, editorCamera);
+            if (ImGui::MenuItem("Orthographic", "5", ortho) && !ortho) m_Ed.ToolbarToggleOrthographic(world, editorCamera);
             ImGui::Separator();
-            if (ImGui::MenuItem("Front", "1"))       SnapToView(world, editorCamera, -90.0f, 0.0f, true);
-            if (ImGui::MenuItem("Back", "Ctrl+1"))   SnapToView(world, editorCamera, 90.0f, 0.0f, true);
-            if (ImGui::MenuItem("Right", "3"))       SnapToView(world, editorCamera, 180.0f, 0.0f, true);
-            if (ImGui::MenuItem("Left", "Ctrl+3"))   SnapToView(world, editorCamera, 0.0f, 0.0f, true);
-            if (ImGui::MenuItem("Top", "7"))         SnapToView(world, editorCamera, -90.0f, -89.9f, true);
-            if (ImGui::MenuItem("Bottom", "Ctrl+7")) SnapToView(world, editorCamera, -90.0f, 89.9f, true);
-            if (ImGui::MenuItem("Three-quarter", "0")) SnapToView(world, editorCamera, -45.0f, -35.264f, true);
+            if (ImGui::MenuItem("Front", "1"))       m_Ed.SnapToView(world, editorCamera, -90.0f, 0.0f, true);
+            if (ImGui::MenuItem("Back", "Ctrl+1"))   m_Ed.SnapToView(world, editorCamera, 90.0f, 0.0f, true);
+            if (ImGui::MenuItem("Right", "3"))       m_Ed.SnapToView(world, editorCamera, 180.0f, 0.0f, true);
+            if (ImGui::MenuItem("Left", "Ctrl+3"))   m_Ed.SnapToView(world, editorCamera, 0.0f, 0.0f, true);
+            if (ImGui::MenuItem("Top", "7"))         m_Ed.SnapToView(world, editorCamera, -90.0f, -89.9f, true);
+            if (ImGui::MenuItem("Bottom", "Ctrl+7")) m_Ed.SnapToView(world, editorCamera, -90.0f, 89.9f, true);
+            if (ImGui::MenuItem("Three-quarter", "0")) m_Ed.SnapToView(world, editorCamera, -45.0f, -35.264f, true);
             ImGui::EndPopup();
         }
         ImGui::SameLine();
@@ -341,7 +342,7 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
         static const char* kDrawModes[] = {"Shaded", "Wireframe", "Unlit", "Normals"};
         static const char* kDrawModeIcons[] = {EDITOR_ICON_SHADED_MODE, EDITOR_ICON_WIREFRAME_MODE, EDITOR_ICON_UNLIT_MODE,
                                                EDITOR_ICON_NORMALS_MODE};
-        int shading = ShadingModeIndex();
+        int shading = m_Ed.ShadingModeIndex();
         if (shading < 0 || shading >= IM_ARRAYSIZE(kDrawModes)) shading = 0;
         const std::string draw = std::string(kDrawModeIcons[shading]) + "  " + kDrawModes[shading] + "  " ICON_FA_CARET_DOWN "##draw";
         if (ActionButton(draw.c_str(), "Draw mode (Alt+D cycles)", shading != 0, ImVec2(0.0f, btn)))
@@ -350,7 +351,7 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
             if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
             for (int i = 0; i < IM_ARRAYSIZE(kDrawModes); ++i) {
                 const std::string item = std::string(kDrawModeIcons[i]) + "  " + kDrawModes[i];
-                if (ImGui::MenuItem(item.c_str(), nullptr, shading == i)) SetShadingModeIndex(i);
+                if (ImGui::MenuItem(item.c_str(), nullptr, shading == i)) m_Ed.SetShadingModeIndex(i);
             }
             ImGui::EndPopup();
         }
@@ -358,11 +359,11 @@ void EditorLayer::DrawViewportHeader(World& world, Camera& editorCamera) {
 
         // Show: grid and everything the gizmos draw.
         const std::string show = std::string(EDITOR_ICON_TOGGLE_GIZMOS "  Show  ") + ICON_FA_CARET_DOWN "##show";
-        if (ActionButton(show.c_str(), "Grid, gizmos and what they show (Shift+G: all gizmos)", !m_GizmosMasterVisible, ImVec2(0.0f, btn)))
+        if (ActionButton(show.c_str(), "Grid, gizmos and what they show (Shift+G: all gizmos)", !m_Ed.m_GizmosMasterVisible, ImVec2(0.0f, btn)))
             ImGui::OpenPopup("##HeaderShowPopup");
         if (ImGui::BeginPopup("##HeaderShowPopup")) {
             if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
-            if (ImGui::MenuItem("Grid", "Alt+G", m_ShowGrid)) m_ShowGrid = !m_ShowGrid;
+            if (ImGui::MenuItem("Grid", "Alt+G", m_Ed.m_ShowGrid)) m_Ed.m_ShowGrid = !m_Ed.m_ShowGrid;
             ImGui::Separator();
             DrawGizmosPopupBody();
             ImGui::EndPopup();

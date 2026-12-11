@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "Panels/ToolbarPanel.h"
 #include "Panels/PhysicsDebugPanel.h"
 #include "Panels/SettingsPanel.h"
 #include "Panels/AssetBrowserPanel.h"
@@ -108,6 +109,7 @@
 using namespace EditorInternal;
 
 EditorLayer::EditorLayer() {
+    m_Toolbar = std::make_unique<ToolbarPanel>(*this);
     m_PhysicsDebug = std::make_unique<PhysicsDebugPanel>(*this);
     m_Settings = std::make_unique<SettingsPanel>(*this);
     m_AssetBrowser = std::make_unique<AssetBrowserPanel>(*this);
@@ -845,7 +847,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     // to imgui.ini across launches — DockBuilder below only runs once, to seed that arrangement
     // the very first time there's no saved layout yet.
     // The menu strip, then (whenever the editor chrome shows) the main toolbar row under it.
-    const float toolbarH = kToolbarHeight * m_UIScale + MainToolbarHeightPx();
+    const float toolbarH = kToolbarHeight * m_UIScale + m_Toolbar->MainToolbarHeightPx();
 
     // The full-width toolbar strip is drawn by the reloadable editor module now (issue #229):
     // EditorModuleToolbar::Draw(), invoked from main.cpp's editorModule.Draw() immediately after
@@ -854,7 +856,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     // EditorModuleHostAPI. The dock host below still starts at y = toolbarH.
 
 
-    const float statusH = StatusBarHeightPx(); // the status bar sits under the dock space
+    const float statusH = m_Toolbar->StatusBarHeightPx(); // the status bar sits under the dock space
     ImGui::SetNextWindowPos(ImVec2(0, toolbarH));
     ImGui::SetNextWindowSize(ImVec2(w, h - toolbarH - statusH));
     ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
@@ -996,7 +998,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     if (m_SceneViewportVisible) {
         // The header strip first (skipped for a clean capture, which wants the image alone);
         // the viewport is whatever is left below it.
-        if (!m_HideOverlaysThisFrame) DrawViewportHeader(world, editorCamera);
+        if (!m_HideOverlaysThisFrame) m_Toolbar->DrawViewportHeader(world, editorCamera);
         const ImVec2 imageMin = ImGui::GetCursorScreenPos();
         ImVec2 contentSize = ImGui::GetContentRegionAvail();
         if (Shortcuts::Triggered("view.sceneGame") && !GameViewPoppedOut())
@@ -1076,7 +1078,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
         // the module gates its own draw through EditorModuleHostAPI::GetHistoryHudFrame, which
         // re-checks m_HideOverlaysThisFrame so a clean capture still suppresses it.
     }
-    DrawStatusBar(world, editorCamera);
+    m_Toolbar->DrawStatusBar(world, editorCamera);
 
     // "Look through light" (#140 phase 4): the Inspector/Lights-panel buttons can't see the
     // camera, so they queue a light here; act on it once, then run the per-frame Esc/banner.
