@@ -8,6 +8,7 @@
 #include "CharacterMover.h"
 
 #include "Log.h"
+#include "Profiler.h"
 #include "ProjectSettings.h"
 #include "TimeService.h"
 #include "World.h"
@@ -93,6 +94,42 @@ struct RefilledMap {
 
 // PhysX calls this back during fetchResults. onTrigger feeds trigger enter/exit; onContact
 // feeds solid-contact enter/stay/exit (#185 PR 7). The other four events are unused (no joints).
+// Phase 5j: a set of entities held as an array by entity index (the same trick as World's transform write log): Has,
+// Insert and Erase are one load or store, with no hashing, and nothing allocates once it has grown to the registry's size.
+// Holds one entity per index; Erase of a stale entity at that index is a no-op.
+struct EntityIndexSet {
+    std::vector<entt::entity> Slots; // entity index -> the entity held there (null: none)
+    bool Has(entt::entity e) const {
+        const std::size_t i = (std::size_t)entt::to_entity(e);
+        return i < Slots.size() && Slots[i] == e;
+    }
+    bool Insert(entt::entity e) { // false when it was already held
+        const std::size_t i = (std::size_t)entt::to_entity(e);
+        if (i >= Slots.size()) Slots.resize(std::max(i + 1, Slots.size() * 2), entt::entity{entt::null});
+        if (Slots[i] == e) return false;
+        Slots[i] = e;
+        return true;
+    }
+    void Erase(entt::entity e) {
+        if (Has(e)) Slots[(std::size_t)entt::to_entity(e)] = entt::null;
+    }
+};
+// An EntityIndexSet that also lists its members in the order they arrived: a pass over just them, then Clear().
+struct EntityMarkList {
+    EntityIndexSet Set;
+    std::vector<entt::entity> List;
+    bool Add(entt::entity e) {
+        if (!Set.Insert(e)) return false;
+        List.push_back(e);
+        return true;
+    }
+    bool Has(entt::entity e) const { return Set.Has(e); }
+    void Clear() { // (the slot is freed whichever entity holds it now: a recycled index must not stay marked)
+        for (entt::entity e : List) Set.Slots[(std::size_t)entt::to_entity(e)] = entt::null;
+        List.clear();
+    }
+};
+
 struct SimEventCallback : PxSimulationEventCallback {
     PhysicsState* owner = nullptr;
     void onTrigger(PxTriggerPair* pairs, PxU32 count) override;
@@ -181,7 +218,8 @@ struct PhysicsState {
     // (maintained by a per-frame overlap query). enteredThisFrame: dedup so a pair that
     // fired Enter this frame doesn't also get a synthetic Stay.
     std::set<TriggerPair>       triggerOverlaps;
-    std::set<std::uint32_t>     playerTriggers;
+    std::vector<std::uint32_t>  playerTriggers;     // sorted
+    std::vector<std::uint32_t>  playerTriggersNow;  // UpdateTriggerEvents' scratch: this frame's, swapped in (no per-frame allocation)
     std::set<TriggerPair>       enteredThisFrame;
     // #185 PR 7 — one PxMaterial per distinct (friction, bounciness) rounded to 1/100; the
     // per-entity dynamic-body lookup for the force API; this frame's solid-contact events.
@@ -194,9 +232,20 @@ struct PhysicsState {
     // contact log lines (written from PhysX callbacks, no registry at hand) can name
     // entities by the stable id the Console links to.
     std::unordered_map<std::uint32_t, int> orderByEntity;
-    // #166 / #201 - every entity BuildActors has handled (built or skipped), so SyncEntities
-    // can spot ones that appeared or disappeared since.
-    std::unordered_set<std::uint32_t> attempted;
+    // #166 / #201 - every entity BuildActors has handled (built or skipped): not retried every frame, and the ones a
+    // sync has to take the actor away from. (Phase 5j: an array by entity index, was an unordered_set.)
+    EntityIndexSet handled;
+    // Phase 5j: SyncEntities is event-driven. The registry's signals (PhysicsActors.cpp) mark the entities whose
+    // collider, rigidbody, layer, active state or transform changed; the sync looks at just those. A full pass
+    // (fullSync) runs on the first frame, after a scene load and when the registry has been replaced.
+    entt::registry*  registry = nullptr;  // the registry the signals are connected to (null until the first sync)
+    EntityMarkList   dirty;               // entities to look at in the next sync
+    EntityMarkList   rebuild;             // of those, the ones whose actor is stale (a component changed): rebuilt
+    EntityMarkList   moved;               // transform writes since the last kinematic update
+    std::vector<entt::entity> syncScratch; // the entities a sync builds (kept between frames)
+    bool             fullSync = true;
+    std::uint64_t    sceneLoads = 0;
+    std::uint64_t    hierarchyVersion = ~std::uint64_t(0);
     // #185 PR 12 / #167 — cooked meshes, cached in PhysicsCore for the whole session.
     std::unordered_map<std::string, PxConvexMesh*>&   convexCache;
     std::unordered_map<std::string, PxTriangleMesh*>& triangleCache;
@@ -207,10 +256,11 @@ struct PhysicsState {
     bool            playerGroundHitThisMove = false;
     float           playerMoveDt = 0.0f;  // the step of the move in progress (MoveCharacter), for the push
     float           platformYawDeltaDeg = 0.0f; // this frame's platform spin, for Player yaw
-    // #168 - each kinematic's pose as authored THIS frame (its kinematic target). The simulated
+    // #168 - each kinematic's pose as authored (its kinematic target). The simulated
     // pose only advances on frames where a substep runs, so carrying the Player by it moved the
     // capsule 0 or 2 steps' worth per frame at high refresh rates (judder); the target moves
-    // every frame, in step with what the renderer draws.
+    // every frame, in step with what the renderer draws. Phase 5j: written when the kinematic moves and kept
+    // (not refilled every frame): an entry is the pose it was last given.
     RefilledMap<const PxRigidDynamic*, PxTransform> kinematicFramePose;
     // #185 hardening — every dynamic body's linear velocity captured just before simulate(),
     // so onContact (post-solve) can report the real closing speed of an impact.
@@ -291,16 +341,16 @@ inline std::uint32_t UserDataToEntity(void* p) {
     return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(p));
 }
 
-// `only` (#166 / #201): build just these entities - ones spawned, re-activated or given a
+// `only` / `count` (#166 / #201): build just these entities - ones spawned, re-activated or given a
 // Collider while playing (see SyncEntities). Null = every active collider (Play-enter).
-void BuildActors(PhysicsState& s, const World& world, const std::unordered_set<std::uint32_t>* only = nullptr);
+void BuildActors(PhysicsState& s, const World& world, const entt::entity* only = nullptr, std::size_t count = 0);
 
 // #166 / #201 - keeps the PhysX scene in step with the World while playing: actors go away for
 // entities that were destroyed, deactivated or lost their Collider, and are built for ones that
 // were spawned, re-activated or given a Collider. (Before, Play-enter was the only sync, so a
 // deleted or deactivated object left an invisible collider behind and a duplicated one fell
 // through nothing.)
-void SyncEntities(PhysicsState& s, const World& world);
+void SyncEntities(PhysicsState& s, World& world);
 
 // The static or dynamic/kinematic actor built for `entity` (dynamic first), or null.
 PxRigidActor* ActorFor(const PhysicsState& s, std::uint32_t entity);
@@ -328,7 +378,7 @@ inline PxTransform PlatformPose(const PhysicsState& s, const PxRigidDynamic* bod
     return p ? *p : body->getGlobalPose();
 }
 
-void CollectPlayerTriggers(std::set<std::uint32_t>& out);
+void CollectPlayerTriggers(std::vector<std::uint32_t>& out); // sorted, each once
 
 // #185 debug — reject a NaN/inf simulated pose instead of poisoning the TransformComponent
 // (which then spreads through the world-transform cache and the renderer). Freezes the body.

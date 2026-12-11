@@ -162,7 +162,8 @@ int OverlapFiltered(const PxGeometry& geom, const PxTransform& pose, const Query
         break;
     }
     int count = 0;
-    std::vector<unsigned> seen;
+    static thread_local std::vector<unsigned> seen; // (scratch kept between calls: no allocation per query)
+    seen.clear();
     for (PxU32 i = 0; i < buf.getNbTouches(); ++i) {
         const PxOverlapHit& h = buf.getTouch(i);
         if (!h.actor) continue;
@@ -214,7 +215,8 @@ int RaycastAll(const float origin[3], const float dir[3], float maxDistance, con
         break;
     }
     const PxU32 n = buf.getNbTouches();
-    std::vector<const PxRaycastHit*> sorted;
+    static thread_local std::vector<const PxRaycastHit*> sorted; // (scratch kept between calls)
+    sorted.clear();
     sorted.reserve(n);
     for (PxU32 i = 0; i < n; ++i) sorted.push_back(&buf.getTouch(i));
     std::sort(sorted.begin(), sorted.end(), [](const PxRaycastHit* a, const PxRaycastHit* b) { return a->distance < b->distance; });

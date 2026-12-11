@@ -65,20 +65,38 @@ namespace {
 bool BeginFrame(World& world, float dt) {
     g_State->enteredThisFrame.clear();
     g_State->contactEvents.clear(); // #185 PR 7 — onContact refills it during the sim
-    SyncEntities(*g_State, world); // #166 / #201 - even while frozen, so a deleted object stops blocking
+    { PROFILE_SCOPE("Physics Sync"); SyncEntities(*g_State, world); } // #166 / #201 - even while frozen, so a deleted object stops blocking
     if (dt <= 0.0f) { g_State->lastSubsteps = 0; g_State->lastStepMillis = 0.0f; return false; }
 
     // Kinematic bodies are driven by their TransformComponent (e.g. an Animator-moved platform):
     // push this frame's authored pose into the actor before stepping so it sweeps other bodies.
-    g_State->kinematicFramePose.BeginRefill();
-    for (auto& [body, e] : g_State->kinematics) {
+    //
+    // Phase 5j: only the ones that moved. A transform write is logged by the registry's signals (World.h), so an
+    // entity whose own transform and ancestors' were not written keeps the target (and the framePose entry, which now
+    // persists) it has. Everything is looked at when the log can't be trusted (Scan: the editor's own writes through
+    // references aren't logged) or the hierarchy changed (a parent link moves a world pose without a write).
+    PROFILE_SCOPE("Physics Kinematics");
+    PhysicsState& s = *g_State;
+    const bool all = World::TransformWriteMode() == World::TransformWrites::Scan || s.hierarchyVersion != world.HierarchyVersion();
+    s.hierarchyVersion = world.HierarchyVersion();
+    const auto movedOrParentMoved = [&](entt::entity e) {
+        for (int depth = 0; e != entt::null && depth < 64; ++depth) {
+            if (s.moved.Has(e)) return true;
+            const auto* h = world.Registry.try_get<HierarchyComponent>(e);
+            e = h && world.Registry.valid(h->Parent) ? h->Parent : entt::entity{entt::null};
+        }
+        return false;
+    };
+    for (auto& [body, e] : s.kinematics) {
         if (!world.Registry.valid(e)) continue;
         if (!world.Registry.all_of<TransformComponent>(e)) continue;
+        if (!all && !movedOrParentMoved(e)) continue;
         const TransformComponent w = world.WorldSpaceTransform(e); // #114
         const PxTransform target(ToPx(w.Position), QuatToPx(w.Rotation));
         body->setKinematicTarget(target);
-        g_State->kinematicFramePose.Set(body, target); // #168
+        s.kinematicFramePose.Set(body, target); // #168
     }
+    s.moved.Clear();
     return true;
 }
 
@@ -146,15 +164,18 @@ void WriteBackDynamics(World& world, float fixedStep, float alpha, bool exactPos
 // report through onTrigger, so diff a fresh overlap set against last frame, then synthesise Stay
 // for every overlap still active that didn't just fire Enter.
 void UpdateTriggerEvents() {
-    std::set<std::uint32_t> nowPlayer;
+    std::vector<std::uint32_t>& nowPlayer = g_State->playerTriggersNow; // (kept between frames)
     CollectPlayerTriggers(nowPlayer);
+    const auto in = [](const std::vector<std::uint32_t>& sorted, std::uint32_t t) {
+        return std::binary_search(sorted.begin(), sorted.end(), t);
+    };
     for (std::uint32_t t : nowPlayer)
-        if (!g_State->playerTriggers.count(t)) {
+        if (!in(g_State->playerTriggers, t)) {
             g_State->enteredThisFrame.insert({t, kPlayerEntity});
             PushTriggerEvent(*g_State, TriggerEvent::Enter, t, kPlayerEntity);
         }
     for (std::uint32_t t : g_State->playerTriggers)
-        if (!nowPlayer.count(t))
+        if (!in(nowPlayer, t))
             PushTriggerEvent(*g_State, TriggerEvent::Exit, t, kPlayerEntity);
     g_State->playerTriggers.swap(nowPlayer);
 
@@ -193,6 +214,7 @@ void BeginStep(float dt, World& world) {
     if (g_State->stepAccumulator > fixedStep * kMaxSubSteps)
         g_State->stepAccumulator = fixedStep * kMaxSubSteps;
 
+    PROFILE_SCOPE("Physics Substeps");
     const auto t0 = std::chrono::steady_clock::now();
     // (A few microseconds of slack: float rounding must not leave the last of a whole number of steps owed.)
     int steps = 0;
