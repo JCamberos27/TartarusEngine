@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "Panels/PhysicsDebugPanel.h"
 #include "Panels/SettingsPanel.h"
 #include "Panels/AssetBrowserPanel.h"
 #include "Panels/HierarchyPanel.h"
@@ -107,6 +108,7 @@
 using namespace EditorInternal;
 
 EditorLayer::EditorLayer() {
+    m_PhysicsDebug = std::make_unique<PhysicsDebugPanel>(*this);
     m_Settings = std::make_unique<SettingsPanel>(*this);
     m_AssetBrowser = std::make_unique<AssetBrowserPanel>(*this);
     m_Hierarchy = std::make_unique<HierarchyPanel>(*this);
@@ -586,149 +588,12 @@ void EditorLayer::EndFrame() {
     GLStateCache::Invalidate();
 }
 
-// #185 / Phase 6 item 13 — a small physics visual debugger: sim stats, four viewport draw
-// channels, a slow-mo slider and a single-substep button. That's the general-use set; nothing
-// else. Rebuilt per the review's live-verification findings (Appendix B #32/35/36/38/39/40/41):
-// title now matches its own Window-menu entry, the Step button no longer clips off the window,
-// its tooltip fires even while disabled (that's exactly when it's most useful), a real empty
-// state offers to enter Play instead of a bare "Not playing.", Slow-mo is session-only so a
-// saved 0x can't silently freeze physics on a later launch, and the HUD anchors to the opposite
-// corner from the Statistics panel's own default dock.
-void EditorLayer::DrawPhysicsDebugWindow(World& world) {
-    if (!EditorSettings::Get().ShowPhysicsPanel) return;
-    // Wide enough that Slow-mo + 1x + Step never wrap/clip regardless of UI scale (#32).
-    ImGui::SetNextWindowSize(ImVec2(360.0f * m_UIScale, 320.0f * m_UIScale), ImGuiCond_FirstUseEver);
-    bool open = EditorSettings::Get().ShowPhysicsPanel;
-    // #40 — the title now reads exactly like its Window-menu entry ("Physics Debug"), not the
-    // shorter "Physics" the menu item disagreed with.
-    const bool visible = ImGui::Begin(EditorPanels::PhysicsDebug, &open);
-    EditorSettings& es = EditorSettings::Get();
-
-    if (visible) {
-        const PhysicsWorld::PhysicsDebugStats st = PhysicsWorld::GetDebugStats();
-        if (!st.Active) {
-            // #41-adjacent — a real empty state instead of a bare, dead-end "Not playing.": the
-            // whole panel is otherwise inert outside Play, so offer the one action that changes
-            // that right here instead of sending the user hunting for the toolbar's Play button.
-            ImGui::Spacing();
-            ImGui::TextDisabled("Physics runs in Play mode.");
-            ImGui::Spacing();
-            if (EditorUIPrimitives::PrimaryButton(ICON_FA_PLAY "  Enter Play", ImVec2(-FLT_MIN, 0.0f)))
-                m_PlayStopRequested = true;
-        } else {
-            ImGui::Text("%d bodies  (%d awake)   %d contacts", st.DynamicBodies, st.AwakeBodies,
-                        st.ContactsThisFrame);
-            ImGui::TextDisabled("substep %.2f ms  x%d   gravity %.0f", st.StepMillis, st.Substeps,
-                                st.Gravity[1]);
-        }
-
-        ImGui::Spacing();
-        EditorUIPrimitives::SectionHeader("Draw channels");
-        auto chan = [&](const char* label, unsigned bit, const char* tip) {
-            unsigned f = es.PhysicsDebugDrawFlags;
-            if (ImGui::CheckboxFlags(label, &f, bit)) { es.PhysicsDebugDrawFlags = f; EditorSettings::Save(); }
-            if (tip && ImGui::IsItemHovered()) EditorUI::SetTooltip(tip);
-        };
-        bool cg = EditorSettings::Get().ShowColliders;
-        if (EditorUIPrimitives::Checkbox("Collider shapes", &cg)) { EditorSettings::Get().ShowColliders = cg; EditorSettings::Save(); }
-        if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Wireframe of every collider (also on the Gizmos toolbar).");
-        chan("Contacts & impacts", PhysicsWorld::PDD_Contacts,
-             "Every touch leaves a fading spark; a firm hit (bounce / drop) flashes brighter,\n"
-             "with a normal arrow scaled by the impact impulse.");
-        chan("Raycasts", PhysicsWorld::PDD_Raycasts,
-             "Draws the last ~64 raycasts / sweeps: bright travelled segment, hit burst + hit\n"
-             "normal, faint continuation on a miss. Fades over ~half a second.");
-        chan("Velocities", PhysicsWorld::PDD_Velocity,
-             "An arrow from each awake body's center of mass, length and color by speed."); // #19
-        chan("Sleeping bodies", PhysicsWorld::PDD_Sleep, "A dim marker over bodies the solver has put to sleep.");
-        chan("Character mover", PhysicsWorld::PDD_Movers,
-             "The custom character mover's last move (Project Settings > Physics > Custom character mover):\n"
-             "walls hit (blue; characters red), slopes (green), the corner slid along (yellow), the floor\n"
-             "(green held, orange only the rim on an edge) and each step tried (green climbed, red not, its headroom).");
-        bool logEvents = es.LogPhysicsEvents;
-        if (EditorUIPrimitives::Checkbox("Log physics events", &logEvents)) { es.LogPhysicsEvents = logEvents; EditorSettings::Save(); }
-        if (ImGui::IsItemHovered())
-            EditorUI::SetTooltip("Write trigger enter/exit, firm hits and joint breaks to the Console.\n"
-                                 "Off by default: busy scenes produce a line per event.");
-
-        ImGui::Spacing();
-        EditorUIPrimitives::SectionHeader("Simulation");
-        // #39 — PhysicsSimTimeScale is intentionally NOT written to editor_prefs.json (see
-        // EditorSettings::Save/Load) so a session left at 0x can't silently freeze physics on
-        // every future launch; EditorSettings::Save() below still persists the OTHER prefs this
-        // frame touched (draw flags, panel visibility), same as any other call site.
-        float ts = es.PhysicsSimTimeScale;
-        ImGui::SetNextItemWidth(150.0f * m_UIScale);
-        if (ImGui::SliderFloat("Slow-mo", &ts, 0.0f, 2.0f, "%.2fx")) es.PhysicsSimTimeScale = ts;
-        if (ts != 1.0f) {
-            ImGui::SameLine();
-            ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION);
-            if (ImGui::IsItemHovered())
-                EditorUI::SetTooltip("Not 1x - the game (physics, Player) runs\n"
-                                     "faster/slower than real time this session.");
-        }
-        ImGui::SameLine();
-        bool timeResetClicked = false;
-        {
-            timeResetClicked = EditorUIPrimitives::SecondaryButton("1x");
-        }
-        if (timeResetClicked) {
-            es.PhysicsSimTimeScale = 1.0f;
-        }
-        // #38 — AllowWhenDisabled: without it, IsItemHovered() reports false for a disabled
-        // item, so this tooltip (explaining WHY Step is greyed out) never fired outside Play,
-        // exactly when a user hovering a disabled button most wants to know why.
-        ImGui::BeginDisabled(!m_InPlayMode);
-        if (EditorUIPrimitives::SecondaryButton("Step", ImVec2(-FLT_MIN, 0.0f))) PhysicsWorld::StepOneSubstep(world);
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            // #184 — the substep is Project Settings' Fixed Timestep, not always 1/60 s.
-            const float step = ProjectSettings::Physics().FixedTimestep > 0.0f ? ProjectSettings::Physics().FixedTimestep : 1.0f / 60.0f;
-            EditorUI::SetTooltip(m_InPlayMode
-                ? "Advance one fixed %.4g s substep (Project Settings > Physics > Fixed Timestep). Works while paused."
-                : "Advance one fixed %.4g s substep (Project Settings > Physics > Fixed Timestep). Only while Playing.",
-                step);
-        }
-    }
-
-    ImGui::End();
-    if (open != EditorSettings::Get().ShowPhysicsPanel) { EditorSettings::Get().ShowPhysicsPanel = open; EditorSettings::Save(); }
-}
-
-// Corner text overlay while playing (#185 D) — anchored to the Scene viewport, or the main
-// window when maximized (no Scene rect then). Phase 6 item 13 / Appendix B #41 — anchors to the
-// top-RIGHT now (pivot (1,0): the given point is the window's top-right corner, so it grows
-// leftward and needs no width estimate), not the top-left the Statistics panel's own default
-// dock position already claims.
-void EditorLayer::DrawPhysicsHud(bool maximized) {
-    if (!EditorSettings::Get().PhysicsHudOverlay || !m_InPlayMode) return;
-    const PhysicsWorld::PhysicsDebugStats st = PhysicsWorld::GetDebugStats();
-    if (!st.Active) return;
-    ImVec2 anchor(m_ViewportPos.x + m_ViewportSize.x - 12.0f, m_ViewportPos.y + 12.0f);
-    if (maximized || m_ViewportSize.x < 2.0f) {
-        const ImGuiViewport* vp = ImGui::GetMainViewport();
-        anchor = ImVec2(vp->WorkPos.x + vp->WorkSize.x - 12.0f * m_UIScale, vp->WorkPos.y + 40.0f * m_UIScale);
-    }
-    ImGui::SetNextWindowPos(anchor, ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.55f);
-    const ImGuiWindowFlags f = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav |
-        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
-    if (ImGui::Begin("##physhud", nullptr, f)) {
-        ImGui::Text("PHYSICS  x%.2f", st.TimeScale);
-        ImGui::Text("substeps %d   %.2f ms", st.Substeps, st.StepMillis);
-        ImGui::Text("bodies %d  (%d awake)", st.DynamicBodies, st.AwakeBodies);
-        ImGui::Text("contacts %d   triggers %d", st.ContactsThisFrame, st.TriggerOverlaps);
-    }
-    ImGui::End();
-}
-
 // Maximized play skips editor.Draw() entirely; still surface the physics tooling so the sim
 // stays inspectable and the draw channels adjustable without dropping back to the panels (#185).
 void EditorLayer::DrawPlayModeOverlays(World& world) {
-    DrawPhysicsDebugWindow(world);
+    m_PhysicsDebug->DrawPhysicsDebugWindow(world);
     DrawSoundTestWindow(world);
-    DrawPhysicsHud(/*maximized=*/true);
+    m_PhysicsDebug->DrawPhysicsHud(/*maximized=*/true);
 }
 
 std::string EditorLayer::SceneTitle() const {
@@ -935,9 +800,9 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     m_Settings->DrawSettingsWindow(world); // #4 item 3 — merged Preferences + Project Settings
     m_Settings->DrawLightingPanel(world); // #236 R2
     m_AssetBrowser->DrawAssetLibraryPanel(world, assets);
-    DrawPhysicsDebugWindow(world); // #185 debug tooling
+    m_PhysicsDebug->DrawPhysicsDebugWindow(world); // #185 debug tooling
     DrawSoundTestWindow(world);
-    DrawPhysicsHud();             // #185 D
+    m_PhysicsDebug->DrawPhysicsHud();             // #185 D
 
     // Auto-save: skipped while Playing (Draw() DOES run during in-panel Play — #90) - the same reason OnExitPlayMode's revert-to-snapshot exists, autosaving
     // transient gameplay state would be wrong. Skipped entirely when nothing's actually unsaved,

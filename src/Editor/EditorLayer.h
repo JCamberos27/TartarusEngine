@@ -44,6 +44,7 @@ class AssetLibrary;
 class ScreenBlur;
 class Framebuffer;
 class GameViewPanel;
+class PhysicsDebugPanel;
 class SettingsPanel;
 class AssetBrowserPanel;
 class HierarchyPanel;
@@ -108,6 +109,7 @@ class EditorLayer {
     friend struct EditorSmokeAccess_HotReload;
     friend struct EditorSmokeAccess_Settings;
     friend struct EditorSmokeAccess_Scenes;
+    friend class PhysicsDebugPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class SettingsPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class AssetBrowserPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class HierarchyPanel; // a panel reaches the editor state it shares through its EditorLayer&
@@ -1027,12 +1029,7 @@ private:
     // waiting for an Enter/click to confirm it or a second key to make it a G-then-S sequence.
     std::string m_PrefsCapturingId;
     int m_ProjSettingsCategory = 0;
-
-    // Physics debug panel + Play HUD overlay (#185). Host-side (EditorLayer is in the exe), so
-    // both call PhysicsWorld:: directly. Visibility persists in EditorSettings.
-    void DrawPhysicsDebugWindow(World& world);
     void DrawSoundTestWindow(World& world); // EditorLayer_SoundTest.cpp
-    void DrawPhysicsHud(bool maximized = false);
 public:
     // Called from main.cpp during MAXIMIZED play (editor.Draw() is skipped then): the physics
     // debug window + HUD still render as floating windows over the game so the sim stays
@@ -1964,4 +1961,7 @@ private:
 
 private:
     std::unique_ptr<SettingsPanel> m_Settings; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<PhysicsDebugPanel> m_PhysicsDebug; // a panel: owns its state and draws itself
 };
