@@ -77,6 +77,7 @@
 #include "PhysicsWorld.h" // #185 — PhysX world stepped during Play
 #include "PhysicsTypes.h"
 #include "Flashlight.h" // F: the player's torch
+#include "WeaponPickup.h"
 #include "GameViewPanel.h"
 #include "EditorPanels.h"
 #include "Core/Paths.h"
@@ -1216,6 +1217,7 @@ bool AppSession::Frame() {
     static const bool startArmed = (opt.smokeTestMode || opt.editorTestsMode || !Env::Str(Env::Var::Weapon, "").empty()) &&
                                    !Env::Flag(Env::Var::StartUnarmed);
     playFrame.StartArmed = startArmed;
+    WeaponPickup::HideSpares(world); // the guns lying in the scene: no spare magazine floating beside them
     if (simThisFrame) playFrame.Simulate(playIn);
     if (!play.Playing) playFrame.EndPlay(world); // the weapon's runtime rig leaves with Play
     {

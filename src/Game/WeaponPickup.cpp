@@ -3,7 +3,11 @@
 #include "Log.h"
 #include "Model.h"
 #include "Openable.h"
+#include "Paths.h"
+#include "Weapons/WeaponDefinition.h"
 #include "World.h"
+
+#include <map>
 
 namespace WeaponPickup {
 namespace {
@@ -30,6 +34,36 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
     if (best == entt::null || !Openable::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
     if (outDist) *outDist = bestDist;
     return best;
+}
+
+void HideSpares(World& world) {
+    static std::map<std::string, std::vector<std::string>> s_Bones; // per weapon file (read once)
+    auto view = world.Registry.view<WeaponPickupComponent, RenderableComponent>();
+    for (auto e : view) {
+        auto& p = view.get<WeaponPickupComponent>(e);
+        const auto& r = view.get<RenderableComponent>(e);
+        if (!r.ModelRef || p.SparesHiddenOn == r.ModelRef.get() || !p.Attachment.empty() || p.Weapon.empty()) continue;
+        p.SparesHiddenOn = r.ModelRef.get();
+        auto it = s_Bones.find(p.Weapon);
+        if (it == s_Bones.end()) {
+            WeaponDefinition def;
+            std::string error;
+            std::vector<std::string> bones;
+            if (WeaponDefinition::LoadFile(ProjectPaths::Resolve(p.Weapon), def, error)) bones = def.FirstPerson.SpareMagazineBones;
+            it = s_Bones.emplace(p.Weapon, std::move(bones)).first;
+        }
+        Model& m = *r.ModelRef;
+        if (it->second.empty() || !m.IsSkinned()) continue;
+        std::vector<LocalTRS> pose;
+        m.BindLocalPose(pose);
+        bool any = false;
+        for (const std::string& b : it->second)
+            if (const int n = m.NodeIndex(b); n >= 0 && n < (int)pose.size()) {
+                pose[(size_t)n].S = glm::vec3(0.0f);
+                any = true;
+            }
+        if (any) m.SetLocalPose(pose);
+    }
 }
 
 WeaponPickupComponent Take(World& world, entt::entity e) {
