@@ -24,6 +24,13 @@ namespace EditorModuleStats {
 namespace EditorModuleHistory {
     void Draw(const EditorModuleHostAPI& host);
 }
+namespace EditorModuleStatusBar {
+    void Draw(const EditorModuleHostAPI& host);
+}
+namespace EditorModulePhysicsDebug {
+    void Draw(const EditorModuleHostAPI& host);
+    void DrawPlayOverlays(const EditorModuleHostAPI& host);
+}
 
 namespace {
 
@@ -63,6 +70,14 @@ void Draw(const EditorModuleHostAPI& host) {
     EditorModuleConsole::Draw(host);
     EditorModuleStats::Draw(host);
     EditorModuleHistory::Draw(host);
+    EditorModulePhysicsDebug::Draw(host);
+    EditorModuleStatusBar::Draw(host);
+}
+
+// Maximized play: the editor UI is hidden, only the panels that stay over the game draw.
+void DrawPlayOverlays(const EditorModuleHostAPI& host) {
+    if (!BindImGuiToHost(host)) return;
+    EditorModulePhysicsDebug::DrawPlayOverlays(host);
 }
 
 const EditorModuleAPI kAPI{
@@ -71,6 +86,7 @@ const EditorModuleAPI kAPI{
     &OnUnload,
     &Draw,
     /*SaveState=*/nullptr,
+    &DrawPlayOverlays,
 };
 
 } // namespace

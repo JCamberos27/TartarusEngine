@@ -16,6 +16,8 @@
 #include "GLStateCache.h"
 #include "AssetLibrary.h"
 #include "Camera.h"
+#include "PhysicsWorld.h"
+#include "ProjectSettings.h"
 
 #include <cstddef>
 #include <cstdio>
@@ -481,6 +483,62 @@ int  AbGetViewMode()                { return g_Editor ? g_Editor->GetAssetViewMo
 // out-of-order or misnamed entry impossible; a field nobody assigns stays nullptr, which
 // every module call site already treats as "not provided", and CountUnassignedHostSlots
 // reports it at startup.
+// --- Physics Debug panel (API v48) -------------------------------------------------------------
+static_assert(kPhysicsDrawContacts == PhysicsWorld::PDD_Contacts && kPhysicsDrawRaycasts == PhysicsWorld::PDD_Raycasts &&
+              kPhysicsDrawVelocity == PhysicsWorld::PDD_Velocity && kPhysicsDrawSleep == PhysicsWorld::PDD_Sleep &&
+              kPhysicsDrawMovers == PhysicsWorld::PDD_Movers, "the module's draw-channel bits must match PhysicsWorld's");
+
+void PhysGetStateFn(EditorModulePhysicsDebugState* out) {
+    if (!out) return;
+    const EditorSettings& es = EditorSettings::Get();
+    out->ShowPanel = es.ShowPhysicsPanel;
+    out->ShowColliders = es.ShowColliders;
+    out->LogEvents = es.LogPhysicsEvents;
+    out->HudOverlay = es.PhysicsHudOverlay;
+    out->DrawFlags = es.PhysicsDebugDrawFlags;
+    out->SimTimeScale = es.PhysicsSimTimeScale;
+    out->InPlay = g_Editor && g_Editor->InPlayMode();
+    out->UIScale = g_Editor ? g_Editor->UIScale() : 1.0f;
+    const float step = ProjectSettings::Physics().FixedTimestep;
+    out->FixedTimestep = step > 0.0f ? step : 1.0f / 60.0f;
+    if (g_Editor) {
+        const glm::vec2 pos = g_Editor->ViewportPos(), size = g_Editor->ViewportSize();
+        out->ViewportX = pos.x; out->ViewportY = pos.y; out->ViewportW = size.x; out->ViewportH = size.y;
+    }
+    // Only meaningful (and only worth the call) while the panel or the HUD is up.
+    if (es.ShowPhysicsPanel || es.PhysicsHudOverlay) {
+        const PhysicsWorld::PhysicsDebugStats st = PhysicsWorld::GetDebugStats();
+        out->SimActive = st.Active;
+        out->DynamicBodies = st.DynamicBodies; out->AwakeBodies = st.AwakeBodies;
+        out->ContactsThisFrame = st.ContactsThisFrame; out->TriggerOverlaps = st.TriggerOverlaps;
+        out->Substeps = st.Substeps; out->StepMillis = st.StepMillis; out->TimeScale = st.TimeScale;
+        out->GravityY = st.Gravity[1];
+    }
+}
+
+void PhysSetStateFn(const EditorModulePhysicsDebugState* in) {
+    if (!in) return;
+    EditorSettings& es = EditorSettings::Get();
+    const bool persisted = es.ShowPhysicsPanel != in->ShowPanel || es.ShowColliders != in->ShowColliders ||
+                           es.LogPhysicsEvents != in->LogEvents || es.PhysicsDebugDrawFlags != in->DrawFlags;
+    es.ShowPhysicsPanel = in->ShowPanel;
+    es.ShowColliders = in->ShowColliders;
+    es.LogPhysicsEvents = in->LogEvents;
+    es.PhysicsDebugDrawFlags = in->DrawFlags;
+    es.PhysicsSimTimeScale = in->SimTimeScale; // session-only (#39): not part of what Save() persists
+    if (persisted) EditorSettings::Save();
+}
+
+void PhysStepOneSubstepFn() { if (g_World) PhysicsWorld::StepOneSubstep(*g_World); }
+void PhysRequestPlayStopFn() { if (g_Editor) g_Editor->RequestPlayStop(); }
+
+void SbGetStateFn(EditorModuleStatusBarState* out) {
+    if (out && g_Editor) g_Editor->FillStatusBarState(*out);
+}
+void SbActionFn(int action) {
+    if (g_Editor && g_World && g_Camera) g_Editor->StatusBarAction(*g_World, *g_Camera, action);
+}
+
 EditorModuleHostAPI MakeHostAPI() {
     EditorModuleHostAPI api;
     api.Version = kEditorModuleAPIVersion;
@@ -586,6 +644,12 @@ EditorModuleHostAPI MakeHostAPI() {
     api.SetHierarchySort = &HierSetSort;
     api.GetAssetViewMode = &AbGetViewMode;
     api.LogGetEntrySeq = &LogGetEntrySeqFn;
+    api.GetPhysicsDebugState = &PhysGetStateFn;
+    api.SetPhysicsDebugState = &PhysSetStateFn;
+    api.PhysicsStepOneSubstep = &PhysStepOneSubstepFn;
+    api.RequestPlayStop = &PhysRequestPlayStopFn;
+    api.GetStatusBarState = &SbGetStateFn;
+    api.StatusBarAction = &SbActionFn;
     return api;
 }
 
@@ -668,7 +732,9 @@ void HotReloadEditorModule::Draw(bool editorUIVisible, float deltaTime) {
     }
 
     PROFILE_SCOPE("UI Module Draw");
-    if (editorUIVisible && m_API && m_API->Draw) m_API->Draw(kHostAPI);
+    if (!m_API) return;
+    if (editorUIVisible) { if (m_API->Draw) m_API->Draw(kHostAPI); }
+    else if (m_API->DrawPlayOverlays) m_API->DrawPlayOverlays(kHostAPI); // maximized play
 }
 
 bool HotReloadEditorModule::Reload(bool initialLoad) {

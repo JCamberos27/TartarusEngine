@@ -97,6 +97,11 @@ void RegisterHotReloadTests() {
             X::PushUndo(c.E, c.W, "Rename");
             c.W.Registry.get<NameComponent>(ByName(c.W, "Gamma")).Name = "Gamma2";
         }), Wait(3),
+        Do("open the Physics Debug window (a module panel whose state the host owns)", [](Ctx&) {
+            EditorSettings::Get().ShowPhysicsPanel = true;
+            EditorSettings::Get().PhysicsDebugDrawFlags = 0x5u;
+        }), Wait(3),
+        Expect("it is drawn before the swap", [](Ctx&) { return ChromeUi::Shown(EditorPanels::PhysicsDebug) ? std::string() : std::string("not shown"); }),
         Do("note undo depth and reload count, then touch the editor DLL", [](Ctx& c) {
             g_Number = (double)X::UndoDepth(c.E);
             g_Vec.x = (float)LogCount(kEditorReloaded);
@@ -114,6 +119,15 @@ void RegisterHotReloadTests() {
         HoverPanel(kHierarchy), Wait(2),
         Key(ImGuiKey_Z, ImGuiMod_Ctrl), Wait(3),
         ExpectTrue("undo after the swap restores Gamma", [](Ctx& c) { return ByName(c.W, "Gamma") != entt::null; }),
+        UntilSeconds("the status bar and the Physics Debug window are back, with their host-owned state", [](Ctx&) {
+            return FindAll(ByExact("##seg", "##StatusBar")).size() >= 5 && ChromeUi::Shown(EditorPanels::PhysicsDebug) &&
+                   EditorSettings::Get().PhysicsDebugDrawFlags == 0x5u;
+        }, 5),
+        Do("close the Physics Debug window again", [](Ctx&) {
+            EditorSettings::Get().ShowPhysicsPanel = false;
+            EditorSettings::Get().PhysicsDebugDrawFlags = 0u;
+            EditorSettings::Save();
+        }), Wait(2),
     });
 
     // ------------------------------------------------------------------ project watcher (ProjectSync)

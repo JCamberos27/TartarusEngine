@@ -27,6 +27,14 @@ void EditorLayer::DrawWindowMenuBody() {
     m_Toolbar->DrawWindowMenuBody();
 }
 
+void EditorLayer::FillStatusBarState(EditorModuleStatusBarState& out) const {
+    m_Toolbar->FillStatusBarState(out);
+}
+
+void EditorLayer::StatusBarAction(World& world, Camera& editorCamera, int action) {
+    m_Toolbar->StatusBarAction(world, editorCamera, action);
+}
+
 void EditorLayer::DrawHistoryListBody(World& world, AssetLibrary& assets) {
     m_Toolbar->DrawHistoryListBody(world, assets);
 }
