@@ -1,4 +1,7 @@
 #version 460 core
+#ifdef _FRAME_UBO_AVAILABLE
+#define _FRAME_UBO 1 // the per-frame and per-view state from uniform buffers (FrameBlock.glsl)
+#endif
 #ifdef _MATERIAL_TABLE_AVAILABLE
 #define _MATERIAL_TABLE 1 // the material's wind from its record (MaterialTable.glsl, via FoliageWind.glsl)
 #ifdef _MATERIAL_BINDLESS_AVAILABLE
@@ -25,8 +28,11 @@ layout(std430, binding = 27) readonly buffer InstanceBlock { mat4 uInstances[]; 
 // after occlusion culling (HiZCuller.h: the visible copies of its group packed at the group's own range), and/or reading
 // the persistent GPU scene (GpuScene.h: binding 27 then holds the scene's transforms, and the remap their slots).
 layout(std430, binding = 28) readonly buffer InstanceRemapBlock { int uInstanceRemap[]; };
+#include "FrameBlock.glsl"
+#ifndef _FRAME_UBO
 uniform mat4 uView;
 uniform mat4 uProj;
+#endif
 #include "FoliageWind.glsl"
 #include "Skin.glsl"
 

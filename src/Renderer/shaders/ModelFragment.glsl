@@ -1,4 +1,7 @@
 #version 460 core
+#ifdef _FRAME_UBO_AVAILABLE
+#define _FRAME_UBO 1 // the per-frame and per-view state from uniform buffers (FrameBlock.glsl)
+#endif
 #ifdef _MATERIAL_TABLE_AVAILABLE
 #define _MATERIAL_TABLE 1 // the material's parameters from its record (MaterialTable.glsl)
 #ifdef _MATERIAL_BINDLESS_AVAILABLE

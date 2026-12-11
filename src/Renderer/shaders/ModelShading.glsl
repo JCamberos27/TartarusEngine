@@ -3,7 +3,12 @@
 // input, or a global the includer fills before calling anything that reads it.
 #pragma once
 
+// The per-frame and per-view state: the model programs read it from two uniform buffers (FrameBlock.glsl); every other
+// program that lights through this file (grass, impostors, effect sprites) keeps the uniforms declared below.
+#include "FrameBlock.glsl"
+#ifndef _FRAME_UBO
 uniform vec3 uViewPos;
+#endif
 // LOD cross-fade (World::LodFadeOf): 0 none; t > 0 this level fading in, drawn where the screen dither is under t;
 // -t fading out, drawn where it is t or over - complementary, so the two levels never overlap or leave holes.
 uniform float uLodFade;
@@ -11,13 +16,17 @@ uniform float uLodFade;
 // Physical sky (SkyAtmosphere): aerial perspective and cloud shadows. Both default to off
 // (uniform 0) and their units always hold a valid neutral texture, so other sky modes and the
 // preview renderers pay nothing. Units 30/31 sit above everything material maps can use.
+#ifndef _FRAME_UBO
 uniform int  uAerialOn;
 uniform vec4 uAerialViewport;   // x, y, width, height of this view in the framebuffer
 uniform float uAerialInvRange;  // 1 / world distance covered by the volume's last slice
+#endif
 layout(binding = 30) uniform sampler3D uAerialVolume; // rgb in-scattered light, a transmittance
+#ifndef _FRAME_UBO
 uniform int  uCloudShadowOn;
 uniform vec4 uCloudShadowParams; // xy = world XZ at the map's centre, z = 1 / world extent, w = sea level Y
 uniform vec3 uCloudShadowLightDir;
+#endif
 layout(binding = 31) uniform sampler2D uCloudShadowMap;
 
 // The atmosphere between the camera and this surface: the same haze and colour shift the sky
@@ -40,9 +49,11 @@ vec3 ApplyAerialPerspective(vec3 c) {
 // slices spaced exponentially in view depth. Projected with the view the volume was built for
 // (uVolViewProj), not uProj, so the view-model sub-pass's own FOV still finds the right froxel.
 // Off (uVolOn 0, a neutral texture on unit 27) for every renderer that doesn't build one.
+#ifndef _FRAME_UBO
 uniform int  uVolOn;
 uniform mat4 uVolViewProj;
 uniform vec4 uVolParams; // x = near, y = 1 / ln(far / near), z = slices, w = pixels per froxel column
+#endif
 layout(binding = 27) uniform sampler3D uVolumeFog;
 
 // (in-scatter, transmittance) between the eye and `worldPos`.
@@ -97,13 +108,16 @@ bool LightAffects(uint i) {
 // gl_FragCoord + view depth and loops only that froxel's [offset, offset+count) slice of the
 // global list. uClusterEnabled == 0 (the offscreen model preview, which runs no compute pass)
 // falls back to looping every light. The lists themselves are declared in LightBuffer.glsl.
+#ifndef _FRAME_UBO
 uniform int  uClusterEnabled;
 uniform vec2 uClusterScreenSize;
 uniform vec4 uClusterZParams; // (near, far, GZ/ln(far/near), -GZ*ln(near)/ln(far/near))
+#endif
 #include "ClusterGrid.glsl"
 
 // Cascaded shadow maps for the directional sun (see CascadedShadowMap). uView is also used to
 // pick the cascade by view-space depth.
+#ifndef _FRAME_UBO
 uniform mat4 uView;
 uniform int  uShadowEnabled;
 uniform int  uShadowCascadeCount;
@@ -114,6 +128,7 @@ uniform float uShadowSoftness;        // PCF kernel radius in shadow-map texels 
 // Per-light shadow multipliers (#140 phase 2). All default 1.0 -> identical to pre-phase-2.
 uniform float uSunShadowBias;        // x the sun's texel-proportional depth bias
 uniform float uSunShadowNormalBias;  // x the sun's normal-offset term
+#endif
 // The three shadow samplers carry their units (8, 9, 10) in the shader, like the IBL ones below:
 // left at the default unit 0 they would share it with the sampler2D material maps, and Mesa
 // rejects any draw whose program has two sampler types on one unit (GL_INVALID_OPERATION) - so
@@ -121,12 +136,15 @@ uniform float uSunShadowNormalBias;  // x the sun's normal-offset term
 layout(binding = 8) uniform sampler2DArrayShadow uShadowMap;
 // Resolution is already known CPU-side (CascadedShadowMap::Configure) — a uniform instead of a
 // per-fragment textureSize() call (#190).
+#ifndef _FRAME_UBO
 uniform float uShadowMapResolution;
+#endif
 
 // Spot-light shadow maps (#119): one perspective depth layer per casting spot, indexed by the
 // light's Params.y. The map stores LINEAR distance-to-light / far, so the compare below is
 // against distance(fragment, uSpotShadowPos) / uSpotShadowFar — bias uniform in world space,
 // shadow reaches the full light Range. Unit 9 (the sun CSM is unit 8, material maps 1..7).
+#ifndef _FRAME_UBO
 uniform int  uSpotShadowCount; // arrays below are sized to SpotShadowMap::kMaxSpots (#110)
 uniform mat4 uSpotShadowVP[16];
 uniform vec3 uSpotShadowPos[16];
@@ -138,20 +156,27 @@ uniform float uSpotShadowBias[16];       // per-light x depth bias   (#140 phase
 uniform float uSpotShadowNormalBias[16]; // per-light x normal offset
 uniform float uSpotShadowSoftness[16];   // PCF radius in spot-map texels (SpotShadowMap::KernelTexels), 0 = hard
 uniform float uSpotShadowWeight[16];     // 0..1: the slot's shadow fading in or out (LightGather, GI Phase 1)
+#endif
 layout(binding = 9) uniform sampler2DArrayShadow uSpotShadowMap;
+#ifndef _FRAME_UBO
 uniform float uSpotShadowMapResolution; // known CPU-side (SpotShadowMap::Configure) (#190)
+#endif
 
 // Point-light cube shadow maps (#119): one depth cube per casting point light, indexed by the
 // light's Params.y. Also stores linear distance / uPointShadowFar[slot] (the light's Range).
 // Unit 10.
+#ifndef _FRAME_UBO
 uniform int   uPointShadowCount; // arrays below are sized to PointShadowMap::kMaxPoints (#110)
 uniform float uPointShadowFar[12];
 uniform float uPointShadowBias[12];       // per-light x depth bias   (#140 phase 2, default 1.0)
 uniform float uPointShadowNormalBias[12]; // per-light x normal offset
 uniform float uPointShadowSoftness[12];   // PCF radius in cube texels (PointShadowMap::KernelTexels), 0 = hard (S2)
 uniform float uPointShadowWeight[12];     // 0..1: the slot's shadow fading in or out (GI Phase 1)
+#endif
 layout(binding = 10) uniform samplerCubeArrayShadow uPointShadowMap;
+#ifndef _FRAME_UBO
 uniform float uPointShadowMapResolution; // known CPU-side (PointShadowMap::Configure) (#190)
+#endif
 
 // Image-based lighting probes baked from the procedural sky (#196, see IblProbe.h). Explicit
 // binding qualifiers rather than SetInt(): every path that uses this shader (the real scene,
@@ -159,9 +184,11 @@ uniform float uPointShadowMapResolution; // known CPU-side (PointShadowMap::Conf
 // without each having to remember to assign them, and units 11-13 can never collide with the
 // sampler2D on unit 0. uIBLEnabled == 0 (the GLSL default for a never-set uniform int) falls
 // back to the old constant ambient, which is exactly what the preview renderers want.
+#ifndef _FRAME_UBO
 uniform int uIBLEnabled;
 uniform float uIBLIntensity;             // scene's Ambient intensity control (World::SkyAmbientIntensity)
 uniform float uIBLSpecularMaxLod;        // kSpecularMips - 1
+#endif
 layout(binding = 11) uniform samplerCube uIrradianceMap;
 layout(binding = 12) uniform samplerCube uPrefilteredMap;
 layout(binding = 13) uniform sampler2D uBrdfLut;
@@ -188,17 +215,23 @@ vec3 FresnelSchlickRoughness(float cosTheta, vec3 F0, float roughness) {
 
 // Set for the editor's Unlit shading mode: skips all lighting and shows flat albedo, so
 // geometry/UV problems read clearly without shading hiding them.
+#ifndef _FRAME_UBO
 uniform int uUnlit;
+#endif
 
 // Scene-view debug draw modes (#236 R2). 0 = off (normal path).
 //   1 Normals   — world-space normal as RGB.
 //   4-8         — the light views (lighting only, albedo, roughness/metallic, light complexity, GI only).
+#ifndef _FRAME_UBO
 uniform int uDebugView;
+#endif
 
 // 0 (the real scene path): output LINEAR HDR — the shared Tonemapper pass does exposure +
 // curve + gamma once, after MSAA resolve. 1 (offscreen model preview / any target without a
 // tonemap pass): keep the old baked Reinhard + gamma so those thumbnails look unchanged.
+#ifndef _FRAME_UBO
 uniform int uApplyTonemap;
+#endif
 
 #include "MaterialTable.glsl"
 #ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
@@ -301,14 +334,18 @@ uniform sampler2D uThicknessMap;    // per-texel thickness (.r channel)
 #endif
 
 // Viewport size in pixels — used by SSAO (PR15) for screenUV.
+#ifndef _FRAME_UBO
 uniform vec2 uScreenSize;
+#endif
 
 // PR15 — Screen-space ambient occlusion. uSSAOEnabled == 0 (the GL default) = no occlusion.
 // Fixed on unit 15 like the other frame maps: left at the GL default (unit 0) with SSAO off, it shared unit 0 with the
 // impostors' sampler2DArray atlas (ImpostorSurface.glsl), and every ImpostorLit draw failed GL_INVALID_OPERATION.
 layout(binding = 15) uniform sampler2D uSSAOMap;   // blurred R8 occlusion; only read when uSSAOEnabled == 1
 uniform int       uSSAOEnabled;
+#ifndef _FRAME_UBO
 uniform float     uSSAOIntensity; // #160 — exponent on the occlusion; <= 0 (unset) means 1
+#endif
 
 const float PI = 3.14159265359;
 

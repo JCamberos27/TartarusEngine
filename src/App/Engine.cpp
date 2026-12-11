@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "Bindless.h"
 #include "GLDebug.h"
+#include "FrameUniforms.h"
 #include "GpuScene.h"
 #include "Input.h"
 #include "Log.h"
@@ -31,9 +32,13 @@ Engine::Shaders::Shaders() {
     ShaderLibrary::Init(EnginePaths::Resolve("assets/shaders"));
     GpuScene::InitSlotStateSupport(); // before any model program compiles: may add _NO_SLOT_STATE
     MaterialTable::Init(); // likewise: may add _MATERIAL_TABLE_AVAILABLE
+    FrameUniforms::Init(); // likewise: may add _FRAME_UBO_AVAILABLE
 }
 
-Engine::Shaders::~Shaders() { MaterialTable::Shutdown(); }
+Engine::Shaders::~Shaders() {
+    FrameUniforms::Shutdown();
+    MaterialTable::Shutdown();
+}
 
 Engine::Engine(const EngineOptions& options)
     : m_Window(options.Width, options.Height, options.Title), m_Graphics(m_Window) {}

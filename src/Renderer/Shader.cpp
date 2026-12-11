@@ -56,6 +56,7 @@ std::string ShaderLog(unsigned int shader) {
 
 Shader::Shader(const std::string& vertexSrc, const std::string& fragmentSrc, const char* debugName) {
     const auto start = std::chrono::steady_clock::now();
+    NoteFrameBlock(vertexSrc, fragmentSrc);
     // A-2: a program linked on an earlier run comes back from Library/ShaderCache without compiling.
     const ProgramBinaryCache::Key cacheKey = ProgramBinaryCache::MakeKey({vertexSrc, fragmentSrc});
     if (const unsigned int cached = ProgramBinaryCache::TryLoad(cacheKey)) {
@@ -130,6 +131,12 @@ Shader::Shader(const std::string& computeSrc, const char* debugName) {
     NoteBuilt(debugName, start);
 }
 
+void Shader::NoteFrameBlock(const std::string& vertexSrc, const std::string& fragmentSrc) {
+    constexpr const char* kBlock = "uniform ViewBlock"; // FrameBlock.glsl, only present when _FRAME_UBO is defined
+    m_FrameBlockStages = (unsigned char)((vertexSrc.find(kBlock) != std::string::npos ? 1 : 0) |
+                                         (fragmentSrc.find(kBlock) != std::string::npos ? 2 : 0));
+}
+
 Shader::~Shader() {
     glDeleteProgram(m_Program);
 }
@@ -147,6 +154,7 @@ void Shader::Reload(const std::string& vertFile, const std::string& fragFile) {
         throw;
     }
 
+    NoteFrameBlock(vertSrc, fragSrc);
     unsigned int newProg = glCreateProgram();
     glAttachShader(newProg, vs);
     glAttachShader(newProg, fs);
