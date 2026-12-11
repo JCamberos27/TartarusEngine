@@ -158,3 +158,7 @@ private:
     InteractHud m_Hud;
     std::vector<std::string> m_OwnedParts[kSlots]; // attachments picked up this Play, per gun (StartArmed: all)
 };
+
+// The player's flashlight follows the eye and is aimed in at the crosshair's hit (as the gun's aim ray: from the
+// eye, triggers ignored). Every frame while playing as the player, before the lights are gathered.
+void AimFlashlight(const Player& player, Flashlight& flashlight, float gameDt);

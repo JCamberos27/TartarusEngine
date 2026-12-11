@@ -25,6 +25,7 @@
 #include "Model.h"
 #include "Openable.h"
 #include "PhysicsWorld.h"
+#include "PhysicsTypes.h"
 #include "App/PlayState.h"
 #include "Player.h"
 #include "PlayerBody.h"
@@ -538,4 +539,18 @@ void PlayFrame::Advance(const PlayFrameInputs& in) {
         PROFILE_SCOPE("Light Flickers");
         UpdateLightFlickers(*in.world, in.gameDt);
     }
+}
+
+void AimFlashlight(const Player& player, Flashlight& flashlight, float gameDt) {
+    const Camera eyeCam = player.EyeCamera();
+    float hitDist = -1.0f;
+    if ((flashlight.On || flashlight.Lit()) && PhysicsWorld::IsActive()) {
+        const glm::vec3 from = eyeCam.Position, dir = eyeCam.Front();
+        QueryFilter filter;
+        filter.HitTriggers = 0;
+        RaycastHit hit;
+        if (PhysicsWorld::RaycastFiltered(&from.x, &dir.x, flashlight.ConvergeMax, filter, hit) && hit.Hit)
+            hitDist = hit.Distance;
+    }
+    flashlight.Update(eyeCam, gameDt, hitDist);
 }

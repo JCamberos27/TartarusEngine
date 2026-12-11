@@ -60,6 +60,7 @@
 #include "SelectionOutline.h"
 #include "ViewPipeline.h"
 #include "SceneViewRender.h"
+#include "App/GameRenderer.h"
 #include "App/PlayFrame.h"
 #include "AudioEngine.h"
 #include "Game/Audio/GameAudio.h"
@@ -295,125 +296,40 @@ private:
         GpuScene::InitSlotStateSupport(); // before any model program compiles: may add _NO_SLOT_STATE
     }};
 
-    // ReadFileRequired (not ReadFile) for the core programs: a missing shader directory
-    // (wrong CWD, incomplete install) throws "Required engine shader not found: <path>" at
-    // startup instead of letting an empty source reach the driver as a misleading link
-    // error (audit #355 / BUG-102).
-    // The `debugName` third arg labels the GL program (KHR_debug) and logs its id at link
-    // time — see Shader.h (audit GL-102 / #367).
-    Shader modelShader{ShaderLibrary::ReadFileRequired("ModelVertex.glsl"),
-                       ShaderLibrary::ReadFileRequired("ModelFragment.glsl"), "modelShader"};
-    Step step17{[&] {
-        modelShader.SetInstancing(true); // per-instance transforms (InstanceBatch.h); its fragment stage never reads uModel
-        // G-MB: the full model fragment's SSBO blocks against the GPU's limit (GpuScene::kSlotStateFragmentBlocks).
-        const int blocks = GpuScene::FragmentBlocks(modelShader.Program());
-        const std::string line = "modelShader: " + std::to_string(blocks) + " fragment SSBO blocks, limit " +
-                                 std::to_string(GpuScene::MaxFragmentBlocks()) + ", slot state " +
-                                 (GpuScene::SlotStateSupported() ? "on" : "off");
-        if (blocks > GpuScene::MaxFragmentBlocks()) Log::Error(line + " (over the limit)");
-        else Log::Info(line);
-    }};
+    // The game's renderer (App/GameRenderer): the model and shadow programs, the sky and IBL, the light and decal
+    // clusters, the shadow maps, the probes and GI volumes, the game view's targets, and the once-a-frame work
+    // before the views draw. The editor's Scene tab keeps its own targets and overlays below.
+    GameRenderer renderer;
+    // The editor's selection outline programs.
     Shader outlineModelShader{ShaderLibrary::ReadFileRequired("OutlineModel.vert.glsl"),
                               ShaderLibrary::ReadFileRequired("Outline.frag.glsl"), "outlineModelShader"};
     Shader outlineDilateShader{ShaderLibrary::ReadFileRequired("Fullscreen.vert.glsl"),
                                ShaderLibrary::ReadFileRequired("OutlineDilate.frag.glsl"), "outlineDilateShader"};
-    Shader shadowShader{ShaderLibrary::ReadFileRequired("ShadowDepth.vert.glsl"),
-                        ShaderLibrary::ReadFileRequired("ShadowDepth.frag.glsl"), "shadowShader"};
-    Shader localShadowShader{ShaderLibrary::ReadFileRequired("ShadowDepth.vert.glsl"),
-                             ShaderLibrary::ReadFileRequired("ShadowDepthLocal.frag.glsl"), "localShadowShader"}; // spot/point: linear depth
-    Shader clusterBuildShader{ShaderLibrary::ReadFileRequired("ClusterBuild.comp.glsl"), "clusterBuildShader"}; // #120: per-view froxel AABBs
-    Shader clusterCullShader{ShaderLibrary::ReadFileRequired("ClusterCull.comp.glsl"), "clusterCullShader"};   // #120: point/spot lights -> froxel lists
-    Shader clusterDecalCullShader{ShaderLibrary::ReadFileRequired("ClusterDecalCull.comp.glsl"), "clusterDecalCullShader"}; // decals -> froxel lists (docs/DECALS.md)
-    unsigned int fsQuadVao = 0;
-    Step step18{[&] {
-        glGenVertexArrays(1, &fsQuadVao); // attribute-less: positions come from gl_VertexID
+    // Drops the hot-reload registrations before the outline programs above go (the renderer clears its own).
+    struct ShaderHotReloadGuard { ~ShaderHotReloadGuard() { ShaderLibrary::ClearHotReload(); } } shaderHotReloadGuard;
+    Step step20{[&] {
+        ShaderLibrary::RegisterForHotReload(outlineModelShader, "OutlineModel.vert.glsl", "Outline.frag.glsl");
+        ShaderLibrary::RegisterForHotReload(outlineDilateShader, "Fullscreen.vert.glsl", "OutlineDilate.frag.glsl");
     }};
-    // Frees the VAO above while the GL context (window) is still alive.
-    struct GlObjectGuard {
-        unsigned int& vao;
-        ~GlObjectGuard() { if (vao) glDeleteVertexArrays(1, &vao); }
-    } glObjectGuard{fsQuadVao};
     TintOverlayRenderer tintOverlay;
     Grid grid;
-    DebugLineRenderer debugLineRenderer; // #185 PR 2: collider overlay
-    DebugLineGather debugLineGather;
-    SkyAtmosphere skyAtmosphere; // the physical sky
     // --bake-gi: pin every clock a capture can see, so two bakes of one scene match (GIBaker::Options::PinClocks).
     const bool giPinClocks = giBakeMode && !Env::Flag(Env::Var::GiBakeLiveClocks);
     Step stepPinBakeClocks{[&] {
-        skyAtmosphere.SetBakeClock(giPinClocks);
+        renderer.Sky().SetBakeClock(giPinClocks);
         Material::PinWindTime(giPinClocks);
         if (giBakeMode) std::cout << "--bake-gi: clocks " << (giPinClocks ? "pinned" : "live (TARTARUS_GI_BAKE_LIVE_CLOCKS)") << std::endl;
     }};
-    IblProbe iblProbe; // #196: sky-baked irradiance / prefiltered specular / BRDF LUT
-    bool skyCaptured = false; // the sky's first environment capture forced
-    // PR14: reflection probe array — rebuilt from scene each frame, bound per scene draw
-    ReflectionProbeArray probeArray;
-    // Room captures for the probes with Capture Scene on: rendered + prefiltered a face per frame, never per frame.
-    ReflectionProbeCapture probeCapture;
-    // Baked GI (GI Volumes): the atlas + UBO of every baked volume, the layer weights from the circuits' state.
-    GIVolumes giVolumes;
     // --bake-gi: made once the scene has settled (the sky's IBL baked, the probes captured), stepped every frame.
     std::unique_ptr<GIBaker> giBaker;
     int giBakeWait = 0, giBakeExit = 0;
     int giBakeSettled = 0;          // pinned bakes: consecutive frames with no async load in flight before the start
     int giBakeLateLoadFrames = 0;   // pinned bakes: frames during the bake with a load still in flight (not repeatable)
     bool giBakeDone = false;
-    // PR15: SSAO — depth pre-pass FBO + compute + blur shaders (all scene-view only)
+    // The Scene tab's own SSAO and bloom: both views can render in the same frame at different sizes, so sharing
+    // the game view's would thrash Resize() every frame. The shaders are the renderer's (stateless, shared).
     Ssao ssao;
-    // #158: every vertex+fragment program above and below re-compiles itself when one of its
-    // source files (or an #include) changes on disk - editor only, see the main loop. The
-    // guard drops the raw pointers before these locals are destroyed (it is declared after the last shader
-    // it covers, so it is destroyed first).
-    Shader ssaoComputeShader{ShaderLibrary::ReadFile("Fullscreen.vert.glsl"),
-                             ShaderLibrary::ReadFile("Ssao.frag.glsl")};
-    Shader ssaoBlurShader{ShaderLibrary::ReadFile("Fullscreen.vert.glsl"),
-                          ShaderLibrary::ReadFile("SsaoBlur.frag.glsl")};
-    // PR16: Bloom — soft-knee threshold + 5-level downsample/upsample mip pyramid.
-    // Separate Scene/Game instances: both viewports can render in the same frame (Scene tab
-    // + docked Game tab both visible) at different resolutions, so sharing one would thrash
-    // Resize() every frame. The three shaders are stateless GLSL programs, safely shared.
     Bloom bloom;
-    Bloom gameBloom;
-    Shader bloomThreshShader{ShaderLibrary::ReadFile("Fullscreen.vert.glsl"),
-                             ShaderLibrary::ReadFile("BloomThreshold.frag.glsl")};
-    Shader bloomDownsampleShader{ShaderLibrary::ReadFile("Fullscreen.vert.glsl"),
-                                 ShaderLibrary::ReadFile("BloomDownsample.frag.glsl")};
-    Shader bloomUpsampleShader{ShaderLibrary::ReadFile("Fullscreen.vert.glsl"),
-                               ShaderLibrary::ReadFile("BloomUpsample.frag.glsl")};
-    struct ShaderHotReloadGuard { ~ShaderHotReloadGuard() { ShaderLibrary::ClearHotReload(); } } shaderHotReloadGuard;
-    Step step19{[&] {
-        ShaderLibrary::RegisterForHotReload(modelShader, "ModelVertex.glsl", "ModelFragment.glsl");
-    }};
-    Step step20{[&] {
-        ShaderLibrary::RegisterForHotReload(outlineModelShader, "OutlineModel.vert.glsl", "Outline.frag.glsl");
-    }};
-    Step step21{[&] {
-        ShaderLibrary::RegisterForHotReload(outlineDilateShader, "Fullscreen.vert.glsl", "OutlineDilate.frag.glsl");
-    }};
-    Step step22{[&] {
-        ShaderLibrary::RegisterForHotReload(shadowShader, "ShadowDepth.vert.glsl", "ShadowDepth.frag.glsl");
-    }};
-    Step step23{[&] {
-        ShaderLibrary::RegisterForHotReload(localShadowShader, "ShadowDepth.vert.glsl", "ShadowDepthLocal.frag.glsl");
-    }};
-    Step step24{[&] {
-        ShaderLibrary::RegisterForHotReload(ssaoComputeShader, "Fullscreen.vert.glsl", "Ssao.frag.glsl");
-    }};
-    Step step25{[&] {
-        ShaderLibrary::RegisterForHotReload(ssaoBlurShader, "Fullscreen.vert.glsl", "SsaoBlur.frag.glsl");
-    }};
-    Step step26{[&] {
-        ShaderLibrary::RegisterForHotReload(bloomThreshShader, "Fullscreen.vert.glsl", "BloomThreshold.frag.glsl");
-    }};
-    Step step27{[&] {
-        ShaderLibrary::RegisterForHotReload(bloomDownsampleShader, "Fullscreen.vert.glsl", "BloomDownsample.frag.glsl");
-    }};
-    Step step28{[&] {
-        ShaderLibrary::RegisterForHotReload(bloomUpsampleShader, "Fullscreen.vert.glsl", "BloomUpsample.frag.glsl");
-    }};
-    // Same reasoning as gameBloom above — SSAO needs its own depth pre-pass FBO per viewport.
-    Ssao gameSsao;
 
     // Declaration order is load-bearing for shutdown: the editor module is a hot-reload DLL,
     // and EnTT lazily instantiates a component's registry storage in whichever translation
@@ -703,26 +619,8 @@ private:
     Framebuffer sceneFramebuffer;   // LDR: tonemap output the Scene tab shows via ImGui::Image
     SelectionOutline selectionOutline; // the Scene view's selection outline and its mask targets (Renderer/SelectionOutline)
 
-    // The lighting overhaul renders the scene + editor overlays into these linear RGBA16F
-    // MSAA targets, then a shared Tonemapper pass resolves + maps them into the LDR
-    // framebuffers above (and into FBO 0 for free-aspect maximized play).
+    // The Scene tab's linear RGBA16F MSAA target; the shared Tonemapper resolves it into sceneFramebuffer.
     HdrTarget sceneHdr;
-    HdrTarget gameHdr;
-    Tonemapper tonemapper;
-    // Render resolution (EditorSettings::RenderHeight): the game paths tonemap into gameLdr at
-    // the internal size and the upscaler scales it to the display.
-    Upscaler upscaler;
-    Framebuffer gameLdr;
-    LightBuffer lightBuffer; // scene lights -> std430 SSBO the model shader reads at binding 0
-    ClusterGrid clusterGrid; // #120: froxel light lists, rebuilt per rendered view each frame
-    DecalSystem decalSystem; // clustered decals: gathered per view, binned by clusterGrid (docs/DECALS.md)
-    CascadedShadowMap shadowMap; // directional-sun CSM; depth array sampled by the model shader
-    SpotShadowMap spotShadowMap; // perspective depth per shadow-casting spot light (#119)
-    PointShadowMap pointShadowMap; // depth cube per shadow-casting point light (#119)
-    LightGather lightGather; // the frame's light SSBO + shadow slots (Renderer/LightGather)
-    ShadowFrame shadowFrame; // the sun cascades and the cached spot/point maps (Renderer/ShadowFrame)
-    SceneRenderer sceneRenderer;  // audit #359 pass 2 — the scene-draw pass, formerly a lambda here
-    ViewPipeline viewPipeline;    // the Scene and Game view render paths (SceneRender/ViewPipeline; the Scene tab: Editor/SceneViewRender)
 
     Camera editorCamera;
     EditorCamera editorCam; // its fly/orbit input (Editor/EditorCamera.h)
@@ -733,6 +631,29 @@ private:
     bool& paused = play.Paused;
     bool& playMaximized = play.Maximized;
     bool& gameInputEngaged = play.GameInputEngaged;
+    // The view inputs the host owns (the renderer fills the game's half each frame).
+    Step stepViewInputs{[&] {
+        ViewPipelineInputs& v = renderer.View();
+        v.window = &window;
+        v.playing = &playing;
+        v.outlineModelShader = &outlineModelShader;
+        v.outlineDilateShader = &outlineDilateShader;
+        v.scene = {&sceneHdr, &ssao, &bloom};
+        v.sceneLdr = &sceneFramebuffer;
+        v.tintOverlay = &tintOverlay;
+        v.grid = &grid;
+        v.selectionOutline = &selectionOutline;
+        // The player's stand-in body and the recent shots, over the game view while playing.
+        v.gatherPlayerStandIn = [this](std::vector<float>& out) {
+            out.clear();
+            if (!play.UsesPlayer) return;
+            float foot[3], r = 0.0f, hh = 0.0f;
+            // The bodiless walker's stand-in: not when the animated body is there.
+            if (!playerBody.Active() && player.ShowThirdPersonUpperBody() && PhysicsWorld::GetCharacterCapsule(foot, &r, &hh))
+                DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
+            playFrame.Weapon().GatherShotLines(out); // the recent shots: muzzle -> impact
+        };
+    }};
     Step step71{[&] {
         editorCamera.Position = player.Cam.Position;
     }};
@@ -784,21 +705,7 @@ private:
 
     // First-use stalls moved behind the load: the programs/volumes a scene is about to need are
     // built now instead of on its first frames (sky ~270 ms, SSAO ~100 ms, shadow array alloc).
-    void warmRenderResources() {
-        skyAtmosphere.WarmUp(world.Render.Sky.CloudsEnabled);
-        if (world.Render.SsaoEnabled) Ssao::WarmUp(ssaoComputeShader, ssaoBlurShader);
-        if (world.Render.ShadowsEnabled) shadowMap.Configure(world.Render.ShadowResolution, world.Render.ShadowCascades);
-        iblProbe.WarmUp();
-        tonemapper.WarmUp();
-        lightBuffer.WarmUp();
-        clusterGrid.WarmUp();
-        decalSystem.BindForShading(); // valid (placeholder) arrays on units 22-25 before any preview draws
-        if (world.Render.VolumetricEnabled) sceneRenderer.WarmUpVolumetrics();
-        SceneRenderer::WarmShaderVariants(world);
-        SceneRenderer::WarmEffects(world);
-        glUseProgram(0);
-        GLStateCache::Invalidate();
-    }
+    void warmRenderResources() { renderer.WarmUp(world); }
     Step step81{[&] {
         warmRenderResources();
     }};
@@ -851,7 +758,7 @@ private:
     // --smoke-test state (audit #187) and --perf-bench measuring (Tests/SmokeHarness.cpp). Driven from
     // inside the normal render loop below rather than a separate loop of its own, so it exercises the exact same
     // per-frame path as an interactive session.
-    SmokeContext smokeContext{world, assets, editor, editorCamera, sceneFramebuffer, clusterGrid, decalSystem, window,
+    SmokeContext smokeContext{world, assets, editor, editorCamera, sceneFramebuffer, renderer.Clusters(), renderer.Decals(), window,
                               playing, playMaximized, playUsesPlayer, player.Cam,
                               [&]() { togglePlay(); }, [&](bool maximize) { setMaximized(maximize); },
                               [&]() { warmRenderResources(); }, &player,
@@ -1280,223 +1187,38 @@ bool AppSession::Frame() {
     { PROFILE_SCOPE("Transform Cache"); world.RebuildWorldTransformCache(); }
     }
 
-    glm::vec3 lightDir(-0.4f, -1.0f, -0.3f);
-    const EditorSettings& frameSettings = EditorSettings::Get();
-
     // The player's flashlight: in Play with a player, it's lit and takes the first spot shadow (the scene's spots share the rest).
-    if (playing && playUsesPlayer) { // the body's torch, not the camera's
-        const Camera eyeCam = player.EyeCamera();
-        // Aimed in at the crosshair's hit (as the gun's aim ray: from the eye, triggers ignored).
-        float hitDist = -1.0f;
-        if ((flashlight.On || flashlight.Lit()) && PhysicsWorld::IsActive()) {
-            const glm::vec3 from = eyeCam.Position, dir = eyeCam.Front();
-            QueryFilter filter;
-            filter.HitTriggers = 0;
-            RaycastHit hit;
-            if (PhysicsWorld::RaycastFiltered(&from.x, &dir.x, flashlight.ConvergeMax, filter, hit) && hit.Hit)
-                hitDist = hit.Distance;
-        }
-        flashlight.Update(eyeCam, gameDt, hitDist);
-    }
+    if (playing && playUsesPlayer) AimFlashlight(player, flashlight, gameDt); // the body's torch, not the camera's
     const bool torchLit = playing && playUsesPlayer && flashlight.Lit();
-    // Physical sky: its clock places the sun and moon, and the first lit directional light takes the resolved direction
-    // and the atmosphere-filtered colour (SkyAtmosphere) - warm and dim at sunset, the moon's by night.
-    const glm::vec3 skyCameraPos = (playing ? *gameCam : editorCamera).Position;
-    // The scene's one wind (SkySettings): grass, plants, trees and impostors all read it, toward the clouds' bearing.
-    {
-        Material::WindField wind;
-        wind.Strength = world.Render.Sky.WindStrength;
-        wind.Gustiness = world.Render.Sky.WindGustiness;
-        wind.GustSpeed = world.Render.Sky.WindGustSpeed;
-        wind.CameraPos = skyCameraPos;
-        Material::SetWind(TimeOfDay::BearingToXZ(world.Render.Sky.CloudWindDirectionDegrees, world.Render.Sky.NorthOffsetDegrees), wind);
-    }
-    skyAtmosphere.Tick(world.Render.Sky, playing ? gameDt : dt);
+    const TorchLight torch = torchLit ? GameRenderer::TorchFor(flashlight) : TorchLight{};
 
-    // The frame's lights and shadow slots, built ONCE per frame and shared by the Scene and Game views (#122).
-    FrameLights frameLights;
+    // The frame's shared render work before any view draws (App/GameRenderer): lights and shadow slots, the spot and
+    // point maps, LOD, the sky and its IBL, the probes and GI volumes.
     {
-        TorchLight torch;
-        if (torchLit) {
-            torch.Position = flashlight.Position; torch.Aim = flashlight.Aim; torch.Color = flashlight.Color;
-            torch.HotIntensity = flashlight.HotIntensity * flashlight.Brightness(); torch.HotRange = flashlight.HotRange;
-            torch.HotOuterDeg = flashlight.HotOuterDeg; torch.HotInnerDeg = flashlight.HotInnerDeg;
-            torch.SpillIntensity = flashlight.SpillIntensity * flashlight.Brightness(); torch.SpillRange = flashlight.SpillRange;
-            torch.SpillOuterDeg = flashlight.SpillOuterDeg; torch.SpillInnerDeg = flashlight.SpillInnerDeg;
-            torch.ShadowNear = flashlight.ShadowNear;
-        }
-        LightGatherInputs lightIn;
-        lightIn.world = &world;
-        lightIn.lights = &lightBuffer;
-        lightIn.atmosphere = &skyAtmosphere;
-        lightIn.viewCam = playing ? gameCam : &editorCamera; // the view the point/spot lights fade by
-        lightIn.skyCameraPos = skyCameraPos;
-        lightIn.defaultSunDir = lightDir;
-        lightIn.physicalSky = true;
-        lightIn.prefabMode = editor.InPrefabMode();
-        lightIn.frame = frameIndex;
-        lightIn.dt = dt; // real time: the shadow fades run while paused too, like the editor camera
-        // The bake's probes see every shadow at full strength. (Scene loads and camera cuts LightGather sees itself.)
-        lightIn.snapShadowFades = giBakeMode;
-        lightIn.torch = torchLit ? &torch : nullptr;
+        GameRenderer::FrameIn frameIn;
+        frameIn.world = &world;
+        frameIn.frame = frameIndex;
+        frameIn.dt = dt;
+        frameIn.gameDt = gameDt;
+        frameIn.playing = playing;
+        frameIn.viewCam = playing ? gameCam : &editorCamera; // the view the lights fade by, the LOD and the sky's
+        frameIn.torch = torchLit ? &torch : nullptr;
+        frameIn.prefabMode = editor.InPrefabMode();
+        frameIn.snapShadowFades = giBakeMode; // the bake's probes see every shadow at full strength
         // Lights panel solo/mute is an editing aid only - Play renders every light (#140).
-        if (!playing) lightIn.suppressed = [&](entt::entity e) { return editor.IsLightSuppressed(world, e); };
-        lightGather.Gather(lightIn, frameLights);
+        if (!playing) frameIn.lightSuppressed = [&](entt::entity e) { return editor.IsLightSuppressed(world, e); };
+        frameIn.postFxOff = EditorSettings::Get().PostFxOff;
+        frameIn.layerVisibleMask = EditorSettings::Get().LayerVisibleMask;
+        frameIn.windowW = window.GetWidth();
+        frameIn.windowH = window.GetHeight();
+        renderer.PrepareFrame(frameIn);
+        FrameLights& frameLights = renderer.Lights();
         editor.SetShadowOverBudget(std::move(frameLights.OverBudget), frameLights.SpotBudget, frameLights.PointBudget);
-    }
-    ShadowFrameInputs shadowIn;
-    shadowIn.world = &world;
-    shadowIn.lights = &frameLights;
-    shadowIn.sunShader = &shadowShader;
-    shadowIn.localShader = &localShadowShader;
-    shadowIn.sunMap = &shadowMap;
-    shadowIn.spotMap = &spotShadowMap;
-    shadowIn.pointMap = &pointShadowMap;
-    shadowIn.frame = frameIndex;
-
-    // #163 - spot/point shadows render once per frame, so they use the LOD levels of the
-    // camera the user is mainly looking through (each view's draw re-applies its own).
-    {
-        const Camera& lodCam = playing ? *gameCam : editorCamera;
-        PROFILE_SCOPE("LOD Select");
-        world.ApplyLod(lodCam.Position, lodCam.ProjectionMatrix(1.0f));
-    }
-    shadowFrame.RenderLocal(shadowIn); // spot and point maps (#119), once per frame
-
-    // Physical sky: the frame's LUTs, cloud shadows and (when the sky has changed) the
-    // environment capture the IBL bake below convolves. A scene without a lit directional
-    // light still gets a sun in its sky, just no light from it.
-    {
-        if (!frameLights.SkyResolved)
-            frameLights.Sky = skyAtmosphere.ResolveLighting(world.Render.Sky, glm::normalize(lightDir),
-                                                     glm::vec3(1.0f, 0.95f, 0.85f) * 5.0f, 0.53f, skyCameraPos);
-        if (!skyCaptured) skyAtmosphere.ForceEnvironmentCapture();
-        skyCaptured = true;
-        skyAtmosphere.PrepareFrame(world.Render.Sky, frameLights.Sky, skyCameraPos);
         editor.SetSkyClock(frameLights.Sky.ClockHours, false);
     }
-
-    // --- IBL probes (#196) — baked from the sky, NOT per frame ------------------------
-    // A forced capture (scene load) convolves at once; the periodic re-captures (drifting clouds every 4 s, the sun
-    // moving, edits) are small changes, so their convolution is spread over the next 12 frames instead of spiking one.
-    {
-        const bool urgent = skyAtmosphere.EnvironmentDirty() &&
-                            (skyAtmosphere.EnvironmentUrgent() || !iblProbe.IsValid());
-        if (skyAtmosphere.EnvironmentDirty() && !urgent) {
-            iblProbe.RequestAmortizedBake();
-            skyAtmosphere.MarkEnvironmentBaked();
-        }
-        if (urgent || iblProbe.AmortizedBakeRunning()) {
-            PROFILE_SCOPE("IBL Bake (Sky)");
-            PROFILE_GPU_SCOPE("IBL Bake (Sky)");
-            if (urgent) {
-                iblProbe.BakeFromCubemap(skyAtmosphere.EnvironmentCube(), SkyAtmosphere::kEnvSize, 0.0f, 0.0f);
-                skyAtmosphere.MarkEnvironmentBaked();
-            } else {
-                iblProbe.StepAmortizedBake(skyAtmosphere.EnvironmentCube(), SkyAtmosphere::kEnvSize, 0.0f, 0.0f);
-            }
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(0, 0, window.GetWidth(), window.GetHeight());
-            GLStateCache::Invalidate();
-        }
-    }
-
-    // PR14: rebuild probe list from scene (cheap CPU gather, once per frame)
-    {
-        PROFILE_SCOPE("Probe Gather");
-        probeArray.Update(world);
-        probeCapture.Sync(probeArray, iblProbe.IsValid(), glfwGetTime());
-        giVolumes.Update(world);
-    }
-
-    // audit #359 pass 2: the ~330-line drawScene lambda that used to live here is now
-    // SceneRenderer::RenderScene. Its ~25 `[&]`-captures are gathered into this explicit
-    // value once per frame (after the shadow / IBL / cluster prerequisite passes above
-    // have populated the frame* state), then handed to every viewport's draw call below.
-    SceneRenderInputs sceneInputs;
-    sceneInputs.skyAtmosphere      = &skyAtmosphere;
-    sceneInputs.modelShader        = &modelShader;
-    sceneInputs.depthShader        = &shadowShader;
-    sceneInputs.clusterBuildShader = &clusterBuildShader;
-    sceneInputs.clusterCullShader  = &clusterCullShader;
-    sceneInputs.sunShadow          = &shadowMap;
-    sceneInputs.spotShadow         = &spotShadowMap;
-    sceneInputs.pointShadow        = &pointShadowMap;
-    sceneInputs.iblProbe           = &iblProbe;
-    sceneInputs.probeArray         = &probeArray;
-    sceneInputs.giVolumes          = &giVolumes;
-    sceneInputs.lightBuffer        = &lightBuffer;
-    sceneInputs.clusterGrid        = &clusterGrid;
-    sceneInputs.decals             = &decalSystem;
-    sceneInputs.decalCullShader    = &clusterDecalCullShader;
-    sceneInputs.sunShadowsReady    = false; // set per view in ViewPipeline::DrawScene (#109)
-    sceneInputs.frameLightCount    = frameLights.LightCount;
-    sceneInputs.sunAngularDeg       = frameLights.SunAngularDeg;
-    sceneInputs.sunShadowSoftness   = frameLights.SunShadowSoftness;
-    sceneInputs.sunShadowBias       = frameLights.SunShadowBias;
-    sceneInputs.sunShadowNormalBias = frameLights.SunShadowNormalBias;
-    sceneInputs.spotShadowCount      = frameLights.SpotCount;
-    sceneInputs.spotShadowVP         = frameLights.SpotVP;
-    sceneInputs.spotShadowPos        = frameLights.SpotPos;
-    sceneInputs.spotShadowFar        = frameLights.SpotFar;
-    sceneInputs.spotShadowHalfTan    = frameLights.SpotHalfTan;
-    sceneInputs.spotShadowBias       = frameLights.SpotBias;
-    sceneInputs.spotShadowNormalBias = frameLights.SpotNormalBias;
-    sceneInputs.spotShadowSoftness   = frameLights.SpotSoftness;
-    sceneInputs.spotShadowWeight     = frameLights.SpotWeight;
-    sceneInputs.pointShadowCount      = frameLights.PointCount;
-    sceneInputs.pointShadowFar        = frameLights.PointFar;
-    sceneInputs.pointShadowBias       = frameLights.PointBias;
-    sceneInputs.pointShadowNormalBias = frameLights.PointNormalBias;
-    sceneInputs.pointShadowSoftness   = frameLights.PointSoftness;
-    sceneInputs.pointShadowWeight     = frameLights.PointWeight;
-    sceneInputs.shadowsEnabled   = world.Render.ShadowsEnabled;
-    sceneInputs.ssaoEnabled      = world.Render.SsaoEnabled;
-    sceneInputs.postFxOff        = EditorSettings::Get().PostFxOff;
-    sceneInputs.ssaoIntensity    = world.Render.SsaoIntensity;
-    sceneInputs.layerVisibleMask = frameSettings.LayerVisibleMask;
-    // The Scene and Game view render paths (SceneRender/ViewPipeline; the Scene tab: Editor/SceneViewRender) and what they read this frame.
-    ViewPipelineInputs viewIn;
-    viewIn.world = &world;
-    viewIn.window = &window;
-    viewIn.settings = EditorViewSettings(editor);
-    viewIn.playing = &playing;
+    ViewPipeline& viewPipeline = renderer.Pipeline();
+    ViewPipelineInputs& viewIn = renderer.View();
     const Camera* gameViewCam = gameCam;
-    viewIn.sceneRenderer = &sceneRenderer;
-    viewIn.sceneInputs = &sceneInputs;
-    viewIn.shadowFrame = &shadowFrame;
-    viewIn.shadowIn = &shadowIn;
-    viewIn.depthShader = &shadowShader;
-    viewIn.ssaoComputeShader = &ssaoComputeShader;
-    viewIn.ssaoBlurShader = &ssaoBlurShader;
-    viewIn.bloomThreshShader = &bloomThreshShader;
-    viewIn.bloomDownsampleShader = &bloomDownsampleShader;
-    viewIn.bloomUpsampleShader = &bloomUpsampleShader;
-    viewIn.outlineModelShader = &outlineModelShader;
-    viewIn.outlineDilateShader = &outlineDilateShader;
-    viewIn.fsQuadVao = fsQuadVao;
-    viewIn.tonemapper = &tonemapper;
-    viewIn.debugLines = &debugLineRenderer;
-    viewIn.gatherDebugLines = [gather = &debugLineGather](const World& w, bool shapes,
-                                                 const std::function<bool(entt::entity)>* only,
-                                                 std::vector<float>& out) { gather->Gather(w, shapes, only, out); };
-    viewIn.gatherPlayerStandIn = [this](std::vector<float>& out) {
-        out.clear();
-        if (!play.UsesPlayer) return;
-        float foot[3], r = 0.0f, hh = 0.0f;
-        // The bodiless walker's stand-in: not when the animated body is there.
-        if (!playerBody.Active() && player.ShowThirdPersonUpperBody() && PhysicsWorld::GetCharacterCapsule(foot, &r, &hh))
-            DebugLineGather::GatherPlayerStandIn(glm::vec3(foot[0], foot[1], foot[2]), r, hh, player.FacingYaw, out);
-        playFrame.Weapon().GatherShotLines(out); // the recent shots: muzzle -> impact
-    };
-    viewIn.scene = {&sceneHdr, &ssao, &bloom};
-    viewIn.sceneLdr = &sceneFramebuffer;
-    viewIn.tintOverlay = &tintOverlay;
-    viewIn.grid = &grid;
-    viewIn.selectionOutline = &selectionOutline;
-    viewIn.game = {&gameHdr, &gameSsao, &gameBloom};
-    viewIn.gameLdr = &gameLdr;
-    viewIn.upscaler = &upscaler;
     // Reflection probe room captures (ReflectionProbeCapture): this frame's share - at most one cube face
     // rendered and one prefiltered - before any view draws, so the views see the frame's finished layers.
     if (giBakeMode && !giBakeDone) {
@@ -1508,7 +1230,7 @@ bool AppSession::Frame() {
             // phase, so frame-counted schedules (shadow refresh turns, slot settling) line up with the passes alike.
             giBakeSettled = assets.AsyncInFlight() == 0 ? giBakeSettled + 1 : 0;
             const bool loadsSettled = !giPinClocks || (giBakeSettled >= 30 && Time::FrameCount() % 64 == 0);
-            if (++giBakeWait >= 30 && iblProbe.IsValid() && !probeCapture.Busy() && loadsSettled) {
+            if (++giBakeWait >= 30 && renderer.Ibl().IsValid() && !renderer.ProbeCapture().Busy() && loadsSettled) {
                 std::cout << "--bake-gi: starting after " << giBakeWait << " frames" << std::endl;
                 giBaker = std::make_unique<GIBaker>();
                 GIBaker::Options bo;
@@ -1522,7 +1244,7 @@ bool AppSession::Frame() {
                 bo.Bounces = Env::Int(Env::Var::GiBakeBounces, bo.Bounces);
                 bo.FaceNudge = std::max(Env::Float(Env::Var::GiBakeFaceNudge, bo.FaceNudge), 0.0f); // 0 = captured on the face, as before f8c288f1
                 if (Env::Flag(Env::Var::GiBakeTrace))
-                    bo.TraceShadowSet = [&] { return DescribeShadowHolders(world, lightGather); };
+                    bo.TraceShadowSet = [&] { return DescribeShadowHolders(world, renderer.LightGatherer()); };
                 if (!giBaker->Begin(world, bo)) {
                     std::cerr << "--bake-gi: " << giBaker->Error() << std::endl;
                     giBakeExit = 1;
@@ -1534,7 +1256,7 @@ bool AppSession::Frame() {
                 giBakeDone = true;
             }
         } else if ((giPinClocks && assets.AsyncInFlight() > 0 ? ++giBakeLateLoadFrames : 0),
-                   giBaker->Step(world, giVolumes, [&](const RenderFrameContext& c) { viewPipeline.DrawScene(viewIn, c, nullptr); },
+                   giBaker->Step(world, renderer.GiVolumes(), [&](const RenderFrameContext& c) { viewPipeline.DrawScene(viewIn, c, nullptr); },
                                  [&](const glm::vec3& p) { editorCamera.Position = p; })) {
             if (giBaker->Failed()) std::cerr << "--bake-gi: " << giBaker->Error() << std::endl;
             if (giBakeLateLoadFrames > 0)
@@ -1551,14 +1273,7 @@ bool AppSession::Frame() {
         glViewport(0, 0, window.GetWidth(), window.GetHeight());
         GLStateCache::Invalidate();
     }
-    if (probeCapture.Busy()) {
-        PROFILE_SCOPE("Probe Capture");
-        PROFILE_GPU_SCOPE("Probe Capture");
-        probeCapture.Step(iblProbe, probeArray, [&](const RenderFrameContext& c) { viewPipeline.DrawScene(viewIn, c, nullptr); });
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, window.GetWidth(), window.GetHeight());
-        GLStateCache::Invalidate();
-    }
+    renderer.StepProbeCaptures(window.GetWidth(), window.GetHeight());
 
     // --- Scene tab (editor viewport) offscreen pass -----------------------------------
     // Rendered into its own framebuffer rather than straight into the backbuffer, then

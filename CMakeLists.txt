@@ -98,6 +98,7 @@ set(TARTARUS_EDITOR_MODULE_SOURCES
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleStats.cpp
   ${CMAKE_SOURCE_DIR}/src/Editor/EditorModuleHistory.cpp
 )
+list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/Player/") # TartarusGame.exe's own (cmake/PlayerTarget.cmake)
 list(REMOVE_ITEM ENGINE_SOURCES ${TARTARUS_EDITOR_MODULE_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/Editor/ImGuiTestHooks.cpp) # built with ImGui itself (tartarus_imgui_core)
 
@@ -342,7 +343,6 @@ if(TARTARUS_CORE_DLL)
     if(_s MATCHES "/src/(Core|Assets|Renderer|Scene|SceneRender|Physics|Audio)/"
        OR _s MATCHES "/extern/glloader/"
        OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
-       OR _s MATCHES "/src/Editor/ImGuiGLHooks[.]cpp$" # the GL reads of the patched ImGui backend
        OR _s MATCHES "/public/TracyClient[.]cpp$")     # one Tracy instance for every module
       list(APPEND _core_sources ${_s})
     endif()
@@ -460,6 +460,8 @@ foreach(_pxdll ${_physx_runtime_dlls})
   )
 endforeach()
 
+include(${CMAKE_SOURCE_DIR}/cmake/PlayerTarget.cmake)
+
 # --- Install + package (#173 suggestion 4) -----------------------------------------------
 # Produces a self-contained ZIP: unzip anywhere, run TartarusEngine.exe. The layout matches
 # what the POST_BUILD steps above stage next to the exe, because that is the layout the engine
@@ -478,6 +480,9 @@ endforeach()
 # Executable and the hot-reloadable editor module. $<TARGET_FILE:...> is the .dll for a SHARED
 # library on Windows, which skips the .lib/.exp import pair an end user has no use for.
 install(TARGETS TartarusEngine RUNTIME DESTINATION ".")
+if(TARGET TartarusGame)
+  install(TARGETS TartarusGame RUNTIME DESTINATION ".") # the standalone player (cmake/PlayerTarget.cmake)
+endif()
 install(FILES
   $<TARGET_FILE:TartarusEditor>
   DESTINATION "."

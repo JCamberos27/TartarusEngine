@@ -1,4 +1,6 @@
 #pragma once
+
+#include "App/GameHud.h" // GameHud, DrawGameHud
 #include "../Renderer/Framebuffer.h"
 #include <imgui.h>
 #include <string>
@@ -22,12 +24,6 @@ struct GameViewStats {
 
 // The player's crosshair over the running game (Play, the player's own view): a small dot; when it is on something
 // Interact works on, ringed, with the key and what it does under it ("E  Pick up Volkov-74U").
-struct GameHud {
-    bool Crosshair = false;
-    bool OnSomething = false;
-    std::string Prompt;
-    float Blink = 0.0f; // the view switch's blink: 0 the eyes open .. 1 shut (PlayerCameraRig::Blink)
-};
 
 // Unity-style Game View: a dockable panel showing the scene rendered to fill the panel, with a
 // stats overlay. Deliberately knows nothing about World/Camera/Player/Window/GLFW — main.cpp owns

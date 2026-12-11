@@ -5,6 +5,7 @@ enforce this; this script does.
 
     Core < Assets < Renderer (GPU resources) < Scene (World, components) < Animation, Physics, Audio
          < SceneRender (frame passes over a World) < Game < App (runtime) < Editor < Tests < Host
+    App < Player (TartarusGame.exe: the runtime alone)
 
 Each module's allowed dependencies are in ALLOWED below. An #include that crosses a boundary the wrong way fails,
 unless tools/layering_allowlist.txt lists it (`src/A/x.cpp -> src/B/y.h = reason`). The allowlist is a ratchet:
@@ -39,6 +40,8 @@ ALLOWED = {
     "App": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game"},
     "Editor": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App"},
     "Tests": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor"},
+    # The standalone player (TartarusGame.exe): the runtime only, never the editor or the test harnesses.
+    "Player": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App"},
     # The composition root: the editor session that wires App, Editor and the test harnesses together, and the
     # command-line dispatch. Nothing includes it but main.cpp.
     "Host": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor",
