@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "Panels/HierarchyPanel.h"
 #include "Panels/InspectorPanel.h"
 #include "ThumbnailCache.h"
 #include "AssetChangeHooks.h"
@@ -104,6 +105,7 @@
 using namespace EditorInternal;
 
 EditorLayer::EditorLayer() {
+    m_Hierarchy = std::make_unique<HierarchyPanel>(*this);
     m_Inspector = std::make_unique<InspectorPanel>(*this);
 }
 EditorLayer::~EditorLayer() {
@@ -2888,11 +2890,11 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
         // GameObject-menu parity (#236): Ctrl+Shift+N = Create Empty Child (of the active
         // selection, or a root Empty if nothing's selected); Alt+Shift+A = Toggle Active State.
         if (Shortcuts::Triggered("gameobject.createEmptyChild")) {
-            CreateEmptyChild(world,
+            m_Hierarchy->CreateEmptyChild(world,
                 (m_Selected != entt::null && world.Registry.valid(m_Selected)) ? m_Selected : entt::null);
         }
         if (Shortcuts::Triggered("gameobject.toggleActive") && HasAnySelection()) {
-            ToggleSelectionActive(world);
+            m_Hierarchy->ToggleSelectionActive(world);
         }
         if (Shortcuts::Triggered("editor.preferences")) m_ShowPreferences = true;
         if (Shortcuts::Triggered("editor.openScene")) {
@@ -3036,7 +3038,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
         // F2 is Pause instead (#236) — rename is still one double-click away in the Hierarchy.
         if (!m_InPlayMode && Shortcuts::Triggered("edit.rename")) {
             if (HasAnySelection()) {
-                BeginRenameEntity(m_Selected);
+                m_Hierarchy->BeginRenameEntity(m_Selected);
             } else if (!m_SelectedAssetKey.empty() && m_RenamingAssetKey.empty() && m_ExtraAssetSelection.empty()) {
                 std::string currentName = m_SelectedAssetIsFolder ? LeafNameOf(m_SelectedAssetKey) : assets.DisplayName(m_SelectedAssetKey);
                 BeginRenameAsset(m_SelectedAssetKey, m_SelectedAssetIsFolder, currentName);
