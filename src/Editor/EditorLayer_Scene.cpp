@@ -116,16 +116,40 @@ void EditorLayer::EnsureUndoScene(const World& world) {
     // Not a baseline of --bake-gi's posed doors: after they're put back, it would read as an edit.
     if (!m_CurrentUndoScene.empty() || m_InPlayMode || !m_AssetsPtr || Openable::BakePosed()) return;
     PROFILE_SCOPE("Undo Scene Snapshot");
-    m_CurrentUndoScene=SceneSerializer::SaveToString(world,*m_AssetsPtr);
+    SetUndoBaseline(SceneSerializer::SaveToString(world,*m_AssetsPtr));
     m_ChangesOutsideUndo=0; // the baseline is the World again
 }
 
 void EditorLayer::BeginSceneUndo(const World& world, const std::string& label) {
     if (m_GlobalUndoApplying || m_InPlayMode) return;
+    if (m_OpenValueEdit) CommitValueEdit(world); // its own step first: this one starts where it ended
     EnsureUndoScene(world);
     if (!m_GlobalUndoActive) m_GlobalUndoSelection=CaptureSelectedOrders(world);
     if (!m_GlobalUndoHasScene) {
-        m_GlobalUndoScene=m_CurrentUndoScene;
+        m_GlobalUndoReplay.clear();
+        m_GlobalUndoForceChanged=false;
+        if (!m_BaselineReplay.empty() && m_AssetsPtr) {
+            // Phase 7b: command steps moved the World past the baseline text. The snapshot step needs the scene as
+            // it is: saved now (the snapshot path's own cost; a command step never pays it). A control may already
+            // have written its value (one that reports a change after making it), and anything else changed
+            // without a step would hide in this save too: when the World differs from the baseline outside the
+            // commands' entities, the step's state is the old text with the commands re-applied instead (exact),
+            // and it is a step even if nothing changes from here.
+            const std::string current=SceneSerializer::SaveToString(world,*m_AssetsPtr);
+            if (StaleBaselineDiffers(current)) {
+                m_GlobalUndoScene=SceneSerializer::WithLibraryState(m_CurrentUndoScene,current);
+                m_GlobalUndoReplay=m_BaselineReplay;
+                m_GlobalUndoForceChanged=!m_GlobalUndoScene.empty();
+            }
+            if (!m_GlobalUndoForceChanged) {
+                m_GlobalUndoScene=current;
+                m_GlobalUndoReplay.clear();
+            }
+            SetUndoBaseline(current);
+            m_ChangesOutsideUndo=0;
+        } else {
+            m_GlobalUndoScene=m_CurrentUndoScene;
+        }
         m_GlobalUndoHasScene=true;
     }
     m_GlobalUndoLabel=label;
@@ -162,6 +186,9 @@ void EditorLayer::BeginGlobalUndoFrame(const World& world) {
     });
 }
 void EditorLayer::FinishGlobalUndo(const World& world,bool force) {
+    // Phase 7b: an open value edit commits with the same timing as a snapshot step (a drag ends on release).
+    if(m_OpenValueEdit && (force || (!ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))))
+        CommitValueEdit(world);
     if(!m_GlobalUndoActive || (!force && (ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left)))) return;
     if(!force && m_PrefabRefreshJoinsUndo) return; // Apply to Prefab: its instance rebuild (next sync) is part of the step
     PROFILE_SCOPE("Undo Commit");
@@ -173,7 +200,7 @@ void EditorLayer::FinishGlobalUndo(const World& world,bool force) {
     }
     auto files=m_FileJournal.Changes();
     const auto selection=CaptureSelectedOrders(world);
-    const bool sceneChanged=m_GlobalUndoHasScene && !m_InPlayMode && current!=m_GlobalUndoScene;
+    const bool sceneChanged=m_GlobalUndoHasScene && !m_InPlayMode && (current!=m_GlobalUndoScene || m_GlobalUndoForceChanged);
     if(sceneChanged || !files.empty() || selection!=m_GlobalUndoSelection) {
         // File/selection-only entries never restore scene content. Reuse the chain's anchor
         // (or valid empty JSON for the first entry), avoiding a whole-scene save and diff.
@@ -185,17 +212,20 @@ void EditorLayer::FinishGlobalUndo(const World& world,bool force) {
         entry.AssetOnly=!sceneChanged && !entry.Files.empty();entry.SelectionOnly=!sceneChanged && entry.Files.empty();
         if(entry.CountsAsSceneEdit() && m_SavedUndoDepth>=0 && !m_RedoStack.empty()) m_SavedUndoDepth=-1;
         if(entry.CountsAsSceneEdit()) ++m_ContentDepth;
+        if(sceneChanged) entry.Replay=std::move(m_GlobalUndoReplay); // Phase 7b: `before` plus these is the state
         // X-33 C - Ctrl+Z will leave `current` for `before`: can that be done in place?
-        if(sceneChanged && entry.Files.empty()) entry.Step.Start(current,before);
+        if(sceneChanged && entry.Files.empty() && entry.Replay.empty()) entry.Step.Start(current,before);
         PushHistoryEntry(m_UndoStack,m_UndoBaseJson,std::move(entry),before);
+        m_CommandMergeOpen=false;
         TrimUndoHistory();
         ClearRedoHistory();RefreshDirtyFromHistory();m_EditPushedThisFrame=true;
     }
     if (m_GlobalUndoHasScene && !m_InPlayMode) {
-        m_CurrentUndoScene=std::move(current);
+        SetUndoBaseline(std::move(current));
         m_ChangesOutsideUndo=0;
     }
     m_FileJournal.Clear();m_GlobalUndoActive=false;m_GlobalUndoHasScene=false;m_GlobalUndoScene.clear();m_GlobalUndoSelection.clear();
+    m_GlobalUndoReplay.clear();m_GlobalUndoForceChanged=false;
 }
 // #15 - Undo restores whole-scene snapshots, and the top entry's "after" is m_CurrentUndoScene.
 // Anything that changed the scene since without an undo step would be reverted, unseen, by the
@@ -208,7 +238,10 @@ bool EditorLayer::JournalUnrecordedChange(const World& world, const std::string&
     // --bake-gi has the doors posed for its captures: that is no edit, and no baseline either (nothing taken in, so
     // once RestoreDoors puts them back the scene matches the baseline again). Every caller passes through here.
     if (Openable::BakePosed()) return false;
-    if (m_InPlayMode || m_CurrentUndoScene.empty() || SceneSerializer::SameSceneContent(currentJson, m_CurrentUndoScene)) return false;
+    if (m_InPlayMode || m_CurrentUndoScene.empty()) return false;
+    // Phase 7b: commands moved the World past the baseline text: compared outside their entities instead.
+    if (!m_BaselineReplay.empty()) return RebaseStaleBaseline(world, currentJson, /*pushUnrecorded=*/true);
+    if (SceneSerializer::SameSceneContent(currentJson, m_CurrentUndoScene)) return false;
     return PushUnrecordedChange(world, currentJson);
 }
 
@@ -228,8 +261,9 @@ bool EditorLayer::PushUnrecordedChange(const World& world, const std::string& cu
     TrimUndoHistory();
     ClearRedoHistory();
     RefreshDirtyFromHistory();
-    m_CurrentUndoScene = currentJson;
+    SetUndoBaseline(currentJson);
     m_ChangesOutsideUndo = 0;
+    m_CommandMergeOpen = false;
     return true;
 }
 
@@ -320,7 +354,8 @@ void EditorLayer::RememberLastScene(const std::string& path) {
 void EditorLayer::ClearUndoHistory() {
     m_BaselineFromStop = false; // P-55c
     m_GlobalUndoActive=false;m_FileJournal.Clear();m_GlobalUndoScene.clear();m_GlobalUndoSelection.clear();
-    m_GlobalUndoHasScene=false;m_CurrentUndoScene.clear();
+    m_GlobalUndoHasScene=false;SetUndoBaseline({});
+    m_OpenValueEdit.reset();m_GlobalUndoReplay.clear();m_GlobalUndoForceChanged=false;m_CommandMergeOpen=false;
     m_UndoStack.clear();
     m_UndoBaseJson.clear();
     m_ContentDepth = 0; // Q6 — the live stack is empty, so is its count of real (non-selection) edits
@@ -356,8 +391,8 @@ bool EditorLayer::WriteRecoverySnapshot(const World& world, const AssetLibrary& 
 }
 
 bool EditorLayer::UndoBaselineIsCurrent() const {
-    return !m_CurrentUndoScene.empty() && !m_InPlayMode && !InPrefabMode() && !m_GlobalUndoActive && !m_GlobalUndoApplying &&
-           m_ChangesOutsideUndo == 0;
+    return !m_CurrentUndoScene.empty() && m_BaselineReplay.empty() && !m_InPlayMode && !InPrefabMode() && !m_GlobalUndoActive &&
+           !m_GlobalUndoApplying && m_ChangesOutsideUndo == 0;
 }
 
 void EditorLayer::WaitRecoveryWrite() {
@@ -1021,7 +1056,8 @@ void EditorLayer::RefreshAfterHistoryFiles(const std::vector<EditorFileHistory::
 bool EditorLayer::InPlaceHistoryStep(const UndoEntry& top, uint64_t currentHash) const {
     const bool reloads = !top.SelectionOnly && !top.AssetOnly && (top.AssetPath.empty() || currentHash != top.Hash);
     // Files and .mat restores can change the asset library under the scene: those reload.
-    return reloads && m_InPlaceUndo && top.Files.empty() && top.AssetPath.empty() && top.Step.ResultFrom(currentHash);
+    return reloads && m_InPlaceUndo && top.Files.empty() && top.AssetPath.empty() && top.Replay.empty() &&
+           top.Step.ResultFrom(currentHash);
 }
 
 bool EditorLayer::ApplyHistoryStepInPlace(World& world, AssetLibrary& assets, const UndoEntry& entry, uint64_t currentHash,
@@ -1062,6 +1098,7 @@ void EditorLayer::Undo(World& world, AssetLibrary& assets) {
     FinishGlobalUndo(world,true);
     DropBrokenHistory(m_UndoStack, m_UndoBaseJson);
     if (m_UndoStack.empty()) return;
+    if (m_UndoStack.back().IsCommand()) { StepCommand(world, assets, /*redo=*/false); return; } // Phase 7b
     struct Applying {bool& Flag;Applying(bool& flag):Flag(flag){Flag=true;}~Applying(){Flag=false;}} applying(m_GlobalUndoApplying);
     // #91 — Undo reloads the whole registry from a snapshot, which under a live PhysicsWorld
     // (actors keyed by entity id) scrambles the simulation; and anything done in Play reverts on
@@ -1109,6 +1146,7 @@ void EditorLayer::Undo(World& world, AssetLibrary& assets) {
     if (sceneReloaded && !inPlace) {
         if (tryInPlace) targetRoot = ParseHistoryScene(targetJson); // in place failed: the full reload
         targetLoaded = LoadHistoryScene(world, assets, targetJson, targetRoot, entry.Files);
+        if (targetLoaded && !entry.Replay.empty()) UndoCmd::ApplyReplay(world, &assets, entry.Replay); // Phase 7b
         if (!targetLoaded) {
             // #83 — a snapshot that can't be applied must not leave a half-loaded world.
             Log::Error("Undo failed - the scene was left as it was.");
@@ -1123,13 +1161,17 @@ void EditorLayer::Undo(World& world, AssetLibrary& assets) {
     // scene alone - not a second whole-scene save (X-33).
     const bool sceneUntouched = !sceneReloaded && entry.Files.empty() && entry.AssetPath.empty();
     // In place, the scene now saves as the target snapshot itself (only entity fields changed).
-    m_CurrentUndoScene = m_InPlayMode ? std::string()
+    SetUndoBaseline(m_InPlayMode ? std::string()
         : inPlace ? std::move(targetJson)
-        : BaselineAfterHistoryStep(targetLoaded, targetRoot, targetJson, sceneUntouched, currentJson, assets);
+        : BaselineAfterHistoryStep(targetLoaded, targetRoot, targetJson, sceneUntouched, currentJson, assets));
+    // Phase 7b: the loaded state had commands re-applied over it; the baseline is that text with them.
+    if (targetLoaded && !entry.Replay.empty() && !m_CurrentUndoScene.empty()) m_BaselineReplay = entry.Replay;
     if (!m_CurrentUndoScene.empty()) m_ChangesOutsideUndo = 0; // taken from the World (loaded, or saved above)
     EnsureUndoScene(world);
+    m_CommandMergeOpen = false;
     // X-33 C - Ctrl+Y will leave this baseline for `currentJson`.
-    if (sceneReloaded && !m_CurrentUndoScene.empty() && !m_RedoStack.empty() && m_RedoStack.back().Files.empty())
+    if (sceneReloaded && !m_CurrentUndoScene.empty() && m_BaselineReplay.empty() && !m_RedoStack.empty() &&
+        m_RedoStack.back().Files.empty())
         m_RedoStack.back().Step.Start(m_CurrentUndoScene, currentJson);
 }
 
@@ -1137,6 +1179,7 @@ void EditorLayer::Redo(World& world, AssetLibrary& assets) {
     FinishGlobalUndo(world,true);
     DropBrokenHistory(m_RedoStack, m_RedoBaseJson);
     if (m_RedoStack.empty()) return;
+    if (m_RedoStack.back().IsCommand()) { StepCommand(world, assets, /*redo=*/true); return; } // Phase 7b
     struct Applying {bool& Flag;Applying(bool& flag):Flag(flag){Flag=true;}~Applying(){Flag=false;}} applying(m_GlobalUndoApplying);
     if (m_InPlayMode && !m_RedoStack.back().AssetOnly && !m_RedoStack.back().SelectionOnly) { Log::Info("Scene redo requires stopping Play; asset redo remains available."); return; }
 
@@ -1189,11 +1232,12 @@ void EditorLayer::Redo(World& world, AssetLibrary& assets) {
     // The new baseline is the snapshot just loaded, or the save made above when the step left the
     // scene alone - not a second whole-scene save (X-33).
     const bool sceneUntouched = !sceneReloaded && entry.Files.empty() && entry.AssetPath.empty();
-    m_CurrentUndoScene = m_InPlayMode ? std::string()
+    SetUndoBaseline(m_InPlayMode ? std::string()
         : inPlace ? std::move(targetJson)
-        : BaselineAfterHistoryStep(targetLoaded, targetRoot, targetJson, sceneUntouched, currentJson, assets);
+        : BaselineAfterHistoryStep(targetLoaded, targetRoot, targetJson, sceneUntouched, currentJson, assets));
     if (!m_CurrentUndoScene.empty()) m_ChangesOutsideUndo = 0; // taken from the World (loaded, or saved above)
     EnsureUndoScene(world);
+    m_CommandMergeOpen = false;
     // X-33 C - Ctrl+Z will leave this baseline for `currentJson`.
     if (sceneReloaded && !m_CurrentUndoScene.empty() && !m_UndoStack.empty() && m_UndoStack.back().Files.empty())
         m_UndoStack.back().Step.Start(m_CurrentUndoScene, currentJson);
@@ -1204,7 +1248,10 @@ void EditorLayer::JumpToUndoEntry(World& world, AssetLibrary& assets, size_t und
     // #15 - journal an unrecorded change up front, so the first Undo below isn't the one that
     // pushes it (it would leave the depth as it was and end the loop); the jump takes it back too.
     FinishGlobalUndo(world,true);
-    JournalUnrecordedChange(world);
+    // Phase 7b: only a snapshot step restores a whole scene; a jump over command steps needs no save.
+    if (std::any_of(m_UndoStack.begin() + (std::ptrdiff_t)undoStackIndex, m_UndoStack.end(),
+                    [](const UndoEntry& u) { return !u.IsCommand(); }))
+        JournalUnrecordedChange(world);
     while (m_UndoStack.size() > undoStackIndex) {
         const auto before=m_UndoStack.size();
         Undo(world, assets);
@@ -1283,7 +1330,7 @@ void EditorLayer::OnExitPlayMode(World& world, AssetLibrary& assets) {
     FinishGlobalUndo(world,true);
     struct Applying {bool& Flag;Applying(bool& flag):Flag(flag){Flag=true;}~Applying(){Flag=false;}} applying(m_GlobalUndoApplying);
     m_InPlayMode = false;
-    m_CurrentUndoScene.clear();
+    SetUndoBaseline({});
     std::string prePlayBaseline = std::move(m_PrePlayBaseline);
     m_PrePlayBaseline.clear();
 
@@ -1311,7 +1358,7 @@ void EditorLayer::OnExitPlayMode(World& world, AssetLibrary& assets) {
         // dropped what Play loaded; loads still pending at Play entry may be gone too), is the baseline. Else the next
         // frame's EnsureUndoScene saves the whole scene again (~0.5 s in the Forest). Empty if the text won't split: then it does.
         PROFILE_SCOPE("Undo Baseline From Play Entry");
-        m_CurrentUndoScene = SceneSerializer::WithLiveLibrary(prePlayBaseline, assets);
+        SetUndoBaseline(SceneSerializer::WithLiveLibrary(prePlayBaseline, assets));
         if (!m_CurrentUndoScene.empty()) m_ChangesOutsideUndo = 0;
         m_BaselineFromStop = !m_CurrentUndoScene.empty();
     }
@@ -1406,16 +1453,16 @@ void EditorLayer::NewScene(World& world, AssetLibrary& assets) {
     EnsureUndoScene(world);
 }
 
-void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::string& path,
+bool EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::string& path,
                             const SceneSerializer::ParsedSceneFile* parsed) {
     // #85 — no scene switching while Playing: Stop would restore the pre-Play snapshot of the
     // OLD scene under the NEW scene's path (and PhysicsWorld still holds actors keyed by the old
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before opening another scene.");
-        return;
+        return false;
     }
-    if (path.empty() || !SceneSerializer::Load(world, assets, path, /*persistMigration=*/true, parsed)) return;
+    if (path.empty() || !SceneSerializer::Load(world, assets, path, /*persistMigration=*/true, parsed)) return false;
     m_LoadFailedScenePath.clear(); // #84 — a real scene is loaded now
     InvalidateModelThumbnail();
     ClearRecoverySnapshot(); // drop the outgoing scene's snapshot before switching away from it
@@ -1435,6 +1482,7 @@ void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::strin
     m_AutoSaveTimer = 0.0f;
     Log::Info("Opened scene '" + path + "'.");
     EnsureUndoScene(world);
+    return true;
 }
 
 // Extract Materials for one model (Asset Browser context menu / Inspector). Undoable.

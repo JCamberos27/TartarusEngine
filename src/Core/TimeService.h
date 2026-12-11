@@ -23,6 +23,10 @@ namespace Time {
 // Advances the frame. Call exactly once at the top of every frame.
 void BeginFrame();
 
+// Starts the clocks over, as at the first frame: the next BeginFrame sees no time passed, and the totals and the frame
+// count are 0. For a game that ran a loading screen first (the player), so its first frame is the first frame of its time.
+void Restart();
+
 // Captures and recordings: > 0 makes every frame advance exactly this many seconds (unscaled), however long it took to
 // render, so a run captured at a few frames a second plays back at its real speed. 0 (the default) = measured.
 void  SetFixedFrameDelta(float seconds);

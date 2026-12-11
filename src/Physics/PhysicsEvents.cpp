@@ -129,7 +129,7 @@ struct PlayerTriggerFilter : PxQueryFilterCallback {
 } // namespace PhysicsWorld
 
 namespace PhysicsWorld::detail {
-void CollectPlayerTriggers(std::set<std::uint32_t>& out) {
+void CollectPlayerTriggers(std::vector<std::uint32_t>& out) {
     out.clear();
     if (!g_State->playerBody) return;
     const auto* b = g_State->playerBody.get();
@@ -153,8 +153,10 @@ void CollectPlayerTriggers(std::set<std::uint32_t>& out) {
         for (PxU32 i = 0; i < buf.getNbTouches(); ++i) {
             const PxShape* sh = buf.getTouch(i).shape;
             if (sh && (sh->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) && buf.getTouch(i).actor)
-                out.insert(UserDataToEntity(buf.getTouch(i).actor->userData));
+                out.push_back(UserDataToEntity(buf.getTouch(i).actor->userData));
         }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
         return;
     }
 }
@@ -163,7 +165,7 @@ void CollectPlayerTriggers(std::set<std::uint32_t>& out) {
 namespace PhysicsWorld {
 bool IsTriggerOccupied(unsigned triggerEntity) {
     if (!g_State) return false;
-    if (g_State->playerTriggers.count(triggerEntity)) return true;
+    if (std::binary_search(g_State->playerTriggers.begin(), g_State->playerTriggers.end(), triggerEntity)) return true;
     for (const auto& pr : g_State->triggerOverlaps)
         if (pr.first == triggerEntity) return true;
     return false;

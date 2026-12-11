@@ -62,6 +62,9 @@ struct EffectSprites {}; // FxSpriteRenderer's frame of sprites
 // footsteps' surface), which read the scene as the step found it. A shot's shove (an impulse on a body) finishes the step
 // first (PhysicsWorld::BeginStep). The dynamic bodies' poses land in their transforms after the player's step, not
 // before it: the player's step sees last frame's (as the physics step has its own last substep's in the scene queries).
+// The rays the player's step and the audio can wait a frame for (the casings' line of sight, the sounds' occlusion and
+// reflection probes) are queued (PhysicsWorld::QueueRaycast) and answered in one pass at the start of Physics Results,
+// while the last substep still simulates.
 void PlayFrame::BuildSystems() {
     m_Systems.Add("Spectate Restore", [](void* f) { static_cast<PlayFrame*>(f)->SpectateRestore(); }, this)
         .WritesState<Player>();
@@ -208,7 +211,7 @@ void PlayFrame::PlayerMove() {
 
 void PlayFrame::PhysicsResults() {
     PROFILE_SCOPE("Physics Results");
-    PhysicsWorld::EndStep(); // the last substep's results, the bodies' poses written back, the trigger events
+    PhysicsWorld::EndStep(); // the queued rays run, then the last substep's results, the bodies' poses written back, the trigger events
 }
 
 void PlayFrame::PlayerStep() {

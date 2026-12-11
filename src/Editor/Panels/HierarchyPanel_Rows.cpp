@@ -407,7 +407,7 @@ void HierarchyPanel::DrawHierarchyRowBody(World& world, AssetLibrary& assets, en
                     std::vector<entt::entity> moving = m_Ed.IsSelected(dragged) ? TopmostOnly(world, m_Ed.GetSelectedItems())
                                                                            : std::vector<entt::entity>{dragged};
                     if (zone == 0) {
-                        m_Ed.StageUndo(world);
+                        m_Ed.BeginValueEdit(world, "Reparent", moving, {UndoCmd::FieldId::Parent()}); // Phase 7b
                         // SetParent refuses cycles and Collider-bearing children on its own; report the
                         // refusal rather than silently doing nothing, so the gesture never looks broken.
                         bool anyFailed = false;
@@ -415,7 +415,7 @@ void HierarchyPanel::DrawHierarchyRowBody(World& world, AssetLibrary& assets, en
                             if (!world.Registry.valid(e) || e == entity) continue;
                             if (!world.SetParent(e, entity)) anyFailed = true;
                         }
-                        m_Ed.CommitStagedUndo(world, "Reparent");
+                        m_Ed.EndValueEdit(world);
                         if (anyFailed) {
                             Log::Warn("Can't parent that: level geometry has a collider that needs world-space "
                                       "coordinates, or the target is already a child of the dragged object.");
@@ -731,11 +731,11 @@ void HierarchyPanel::CreateEmptyParentForSelection(World& world) {
 
 void HierarchyPanel::UnparentSelection(World& world) {
     std::vector<entt::entity> sel = m_Ed.GetSelectedItems();
-    m_Ed.StageUndo(world);
+    m_Ed.BeginValueEdit(world, "Reparent", sel, {UndoCmd::FieldId::Parent()}); // Phase 7b: a command step
     for (entt::entity e : sel) {
         if (world.Registry.valid(e)) world.SetParent(e, entt::null);
     }
-    m_Ed.CommitStagedUndo(world, "Reparent");
+    m_Ed.EndValueEdit(world);
 }
 
 std::vector<entt::entity> HierarchyPanel::HierarchySiblingsInOrder(const World& world, entt::entity parent) const {
@@ -904,10 +904,11 @@ entt::entity HierarchyPanel::InstantiateAssetDropInHierarchy(World& world, Asset
 }
 
 entt::entity HierarchyPanel::CreateEmptyChild(World& world, entt::entity parent) {
-    m_Ed.PushUndo(world, "Create Empty Child");
+    std::vector<int> selectionBefore = m_Ed.CaptureSelectedOrders(world); // Phase 7b: a command step
     entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f),
                                              UniqueNameFor(world, "Empty"));
     if (parent != entt::null && world.Registry.valid(parent)) world.SetParent(e, parent);
+    m_Ed.RecordCreated(world, {e}, "Create Empty Child", std::move(selectionBefore));
     m_Ed.SelectItem(e, false);
     return e;
 }
@@ -959,12 +960,13 @@ void HierarchyPanel::ToggleSelectionActive(World& world) {
 }
 
 entt::entity HierarchyPanel::CreateEmptyAt(World& world, Camera* editorCamera, const char* name, bool asLight) {
-    m_Ed.PushUndo(world, std::string("Create ") + name);
+    std::vector<int> selectionBefore = m_Ed.CaptureSelectedOrders(world); // Phase 7b: a command step
     // Spawned in front of the camera when there is one (menu invoked from the viewport/toolbar),
     // else at the origin — the Hierarchy's own context menu has no camera to reference.
     glm::vec3 position = editorCamera ? SafeSpawnInFrontOf(*editorCamera) : glm::vec3(0.0f);
     entt::entity e = world.CreateEmptyEntity(position, glm::vec3(0.0f), glm::vec3(1.0f), UniqueNameFor(world, name));
     if (asLight) world.Registry.emplace<LightComponent>(e);
+    m_Ed.RecordCreated(world, {e}, std::string("Create ") + name, std::move(selectionBefore));
     m_Ed.SelectItem(e, false);
     Log::Info(std::string("Added ") + name + ".");
     return e;

@@ -10,7 +10,7 @@
 
 } // namespace
 struct EditorSmokeAccess_PlayMode {
-    static void ClearUndo(EditorLayer& e) { e.m_UndoStack.clear(); e.m_CurrentUndoScene.clear(); }
+    static void ClearUndo(EditorLayer& e) { e.m_UndoStack.clear(); e.SetUndoBaseline({}); }
     static std::string UndoLabels(EditorLayer& e) {
         std::string s;
         for (const auto& u : e.m_UndoStack) {
