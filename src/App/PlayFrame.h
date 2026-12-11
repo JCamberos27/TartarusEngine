@@ -135,7 +135,9 @@ private:
     void BuildSystems();
     void SpectateRestore();
     void Interact();
+    void PlayerMove();
     void Physics();
+    void PhysicsResults();
     void LightFlickers();
     void PlayerStep();
     void Spectate();

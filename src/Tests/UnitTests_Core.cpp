@@ -262,6 +262,60 @@ void TestPhysicsHitchCatchUp() {
     PhysicsWorld::Destroy();
 }
 
+// PhysicsWorld::BeginStep / EndStep (Phase 3c) end where Step does: a box dropped onto a floor and shoved, stepped
+// with Step in one run and in halves in the other, with a scene query while the last substep simulates and the shove
+// given then (which finishes the step first), lands in the same place.
+void TestPhysicsStepHalves() {
+    auto run = [](bool halves) {
+        World world;
+        const glm::vec3 zero(0.0f), one(1.0f);
+        const entt::entity floorE = world.CreateEmptyEntity(glm::vec3(0.0f, -1.0f, 0.0f), zero, one, "Floor");
+        ColliderComponent floor;
+        floor.Kind = ColliderComponent::Shape::Box;
+        floor.HalfExtents = glm::vec3(10.0f, 0.5f, 10.0f);
+        world.Registry.emplace<ColliderComponent>(floorE, floor);
+        const entt::entity boxE = world.CreateEmptyEntity(glm::vec3(0.3f, 3.0f, 0.0f), glm::vec3(10.0f, 20.0f, 0.0f), one, "Box");
+        ColliderComponent box;
+        box.Kind = ColliderComponent::Shape::Box;
+        box.HalfExtents = glm::vec3(0.25f);
+        world.Registry.emplace<ColliderComponent>(boxE, box);
+        world.Registry.emplace<RigidbodyComponent>(boxE);
+        world.SyncActiveInHierarchy();
+        world.RebuildWorldTransformCache();
+        PhysicsWorld::Create(world);
+        glm::vec3 at(0.0f);
+        if (!PhysicsWorld::IsActive()) return at;
+        const float fixed = PhysicsWorld::GetDebugStats().FixedStep;
+        int hits = 0;
+        for (int frame = 0; frame < 90; ++frame) {
+            const float dt = fixed * (frame % 3 == 0 ? 0.4f : 1.3f); // frames of 0, 1 and 2 substeps
+            const float down[3] = {0.0f, -1.0f, 0.0f}, from[3] = {0.3f, 5.0f, 0.0f}, j[3] = {1.5f, 0.0f, 0.0f};
+            const glm::vec3 p = world.Registry.get<TransformComponent>(boxE).Position;
+            const float point[3] = {p.x, p.y + 0.2f, p.z};
+            RaycastHit hit;
+            if (halves) {
+                PhysicsWorld::BeginStep(dt, world);
+                hits += PhysicsWorld::Raycast(from, down, 10.0f, hit) && hit.Hit ? 1 : 0; // while it simulates
+                if (frame == 50) PhysicsWorld::AddImpulseAtPoint((unsigned)entt::to_integral(boxE), j, point, 0.0f);
+                PhysicsWorld::EndStep();
+            } else {
+                PhysicsWorld::Step(dt, world);
+                hits += PhysicsWorld::Raycast(from, down, 10.0f, hit) && hit.Hit ? 1 : 0;
+                if (frame == 50) PhysicsWorld::AddImpulseAtPoint((unsigned)entt::to_integral(boxE), j, point, 0.0f);
+            }
+        }
+        CHECK(hits == 90);
+        at = world.Registry.get<TransformComponent>(boxE).Position;
+        PhysicsWorld::Destroy();
+        return at;
+    };
+    const glm::vec3 whole = run(false), halves = run(true);
+    std::printf("[PhysicsStepHalves] Step (%.5f %.5f %.5f), halves (%.5f %.5f %.5f)\n", whole.x, whole.y, whole.z, halves.x,
+                halves.y, halves.z);
+    CHECK(whole.y < 0.0f && whole.y > -0.6f); // fallen onto the floor
+    CHECK(glm::length(whole - halves) < 1e-4f);
+}
+
 // Gravity and the layer collision matrix, snapshotted at Create, follow a settings change during Play.
 void TestPhysicsApplySettings() {
     ProjectSettings::PhysicsSettings& p = ProjectSettings::MutablePhysics();
@@ -834,6 +888,7 @@ void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PerfBenchHalves", TestPerfBenchHalves});
     tests.push_back({"PhysicMaterial", TestPhysicMaterial});
     tests.push_back({"PhysicsHitchCatchUp", TestPhysicsHitchCatchUp});
+    tests.push_back({"PhysicsStepHalves", TestPhysicsStepHalves});
     tests.push_back({"PhysicsApplySettings", TestPhysicsApplySettings});
     tests.push_back({"PhysicsRefreshPhysicMaterial", TestPhysicsRefreshPhysicMaterial});
     tests.push_back({"PhysicsWorldSync", TestPhysicsWorldSync});

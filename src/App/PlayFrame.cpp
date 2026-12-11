@@ -50,20 +50,28 @@ struct PhysicsScene {};  // PhysX's scene, its actors and the character capsule
 struct EffectSprites {}; // FxSpriteRenderer's frame of sprites
 } // namespace
 
-// The step's systems, in the order the step ran them as one function (a writer of anything another reads or writes runs
-// in this order; the rest share a wave). The player's step (its move, its guns, its body, their effects and sounds)
-// and the interaction spawn and remove entities: Exclusive. The light flickers touch only the lamps: beside the physics
-// step, on a worker.
+// The step's systems, in the order they run (a writer of anything another reads or writes runs in this order; the rest
+// share a wave). The player's step (its guns, its body, their effects and sounds) and the interaction spawn and remove
+// entities: Exclusive. The light flickers touch only the lamps: beside the player's move, on a worker.
+//
+// The physics step is in two halves (Phase 3c): Physics starts the last substep simulating on the job system's workers,
+// Physics Results collects it after the player's step, so the two overlap. Between them nothing touches a PhysX actor:
+// the player's capsule moves before the step (Player Move; it moved after it, which alternates with the steps the same
+// way), and what the player's step asks of PhysX is scene queries (its aim and shots, the casings, the feet, the
+// footsteps' surface), which read the scene as the step found it. A shot's shove (an impulse on a body) finishes the step
+// first (PhysicsWorld::BeginStep). The dynamic bodies' poses land in their transforms after the player's step, not
+// before it: the player's step sees last frame's (as the physics step has its own last substep's in the scene queries).
 void PlayFrame::BuildSystems() {
     m_Systems.Add("Spectate Restore", [](void* f) { static_cast<PlayFrame*>(f)->SpectateRestore(); }, this)
         .WritesState<Player>();
     m_Systems.Add("Interact", [](void* f) { static_cast<PlayFrame*>(f)->Interact(); }, this).Exclusive();
+    m_Systems.Add("Player Move", [](void* f) { static_cast<PlayFrame*>(f)->PlayerMove(); }, this)
+        .WritesState<Player, PlayFrame, PhysicsScene>();
     m_Systems.Add("Physics", [](void* f) { static_cast<PlayFrame*>(f)->Physics(); }, this)
         .ReadsState<Player>()
         .WritesState<PhysicsScene>()
-        .Writes<TransformComponent>() // the dynamic bodies' poses
-        .Reads<HierarchyComponent, ColliderComponent, RigidbodyComponent, LayerComponent, RenderableComponent,
-               OrderComponent, NameComponent, InactiveTag>();
+        .Reads<TransformComponent, HierarchyComponent, ColliderComponent, RigidbodyComponent, LayerComponent,
+               RenderableComponent, OrderComponent, NameComponent, InactiveTag>();
     // (Ran after the player's step, as Advance; it touches nothing the player's step does, so before it is the same.)
     m_Systems.Add("Light Flickers", [](void* f) { static_cast<PlayFrame*>(f)->LightFlickers(); }, this)
         .Reads<InactiveTag>()
@@ -71,6 +79,10 @@ void PlayFrame::BuildSystems() {
         .AnyThread();
     m_Systems.Add("Effects Begin", [](void*) { FxSpriteRenderer::Get().BeginFrame(); }, nullptr).WritesState<EffectSprites>();
     m_Systems.Add("Player", [](void* f) { static_cast<PlayFrame*>(f)->PlayerStep(); }, this).Exclusive();
+    m_Systems.Add("Physics Results", [](void* f) { static_cast<PlayFrame*>(f)->PhysicsResults(); }, this)
+        .WritesState<PhysicsScene>()
+        .Writes<TransformComponent>() // the dynamic bodies' poses
+        .Reads<HierarchyComponent, RigidbodyComponent, NameComponent, OrderComponent>();
     m_Systems.Add("Spectate", [](void* f) { static_cast<PlayFrame*>(f)->Spectate(); }, this).WritesState<Player>();
     m_Systems.Build();
 }
@@ -169,19 +181,33 @@ void PlayFrame::Physics() {
             PhysicsWorld::AddExplosionForce(c, 7.0f, 22.0f, 0.4f);
         }
     }
-    // Step the PhysX world (#185): kinematic bodies pushed from their Transforms,
-    // then the sim, then dynamic bodies' poses written back into theirs.
-    // Everything in this block runs on the time-scaled step (#169: slow-mo used to
-    // reach physics only).
-    {
+    // Step the PhysX world (#185): kinematic bodies pushed from their Transforms, then the sim, left running on the
+    // job system's workers (Phase 3c) while the player's guns, body, effects and sounds run; PhysicsResults collects it
+    // and writes the dynamic bodies' poses back into theirs. All on the time-scaled step (#169: slow-mo used to reach
+    // physics only).
     PROFILE_SCOPE("Physics Step");
-    PhysicsWorld::Step(gameDt, world);
-    }
+    PhysicsWorld::BeginStep(gameDt, world);
 }
 
 void PlayFrame::LightFlickers() {
     // Forest's flickering lamps: only while the game advances (Play, not paused). On a worker: the scheduler times it.
     UpdateLightFlickers(*m_In->world, m_In->gameDt);
+}
+
+void PlayFrame::PlayerMove() {
+    if (!m_In->play->UsesPlayer) return;
+    PROFILE_SCOPE("Player Move");
+    Player& player = *m_In->player;
+    // Last frame's shake and view motion (taken off as they went on, last first): the view is the player's own again.
+    m_ActionView.Remove(player.Cam);
+    m_Shake.Remove(player.Cam);
+    m_LocoView.Remove(player.Cam);
+    player.Update(m_In->gameDt, m_In->gameHasInput); // the capsule's move: before the physics step simulates
+}
+
+void PlayFrame::PhysicsResults() {
+    PROFILE_SCOPE("Physics Results");
+    PhysicsWorld::EndStep(); // the last substep's results, the bodies' poses written back, the trigger events
 }
 
 void PlayFrame::PlayerStep() {
@@ -195,11 +221,6 @@ void PlayFrame::PlayerStep() {
     const entt::entity playControllerEntity = in.play->ControllerEntity;
     if (playUsesPlayer) {
         PROFILE_SCOPE("Player Update");
-        // Last frame's shake and view motion (taken off as they went on, last first): the view is the player's own again.
-        m_ActionView.Remove(player.Cam);
-        m_Shake.Remove(player.Cam);
-        m_LocoView.Remove(player.Cam);
-        player.Update(gameDt, gameHasInput);
         // The weapon's gameplay and the first-person rig's pose, then the body (its gun posed from that step; in first
         // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
         FirstPersonWeapon::Frame wf;
