@@ -82,9 +82,13 @@ struct MaterialAsset {
     // non-null (they remain null otherwise). Returns nullptr on I/O or parse error.
     static std::shared_ptr<MaterialAsset> Load(const std::string& path,
                                                AssetLibrary* lib = nullptr);
-    // The built-in maps this material names (absolute paths) and how each is used, as Load(path, lib) would ask
-    // the library for them. For loading them ahead of time (AssetLibrary::PrefetchMaterialTextures).
+    // The maps this material names (absolute paths) and how each is used, as Load(path, lib) would ask the library for
+    // them: the built-in ones and the images its custom shader properties hold (found by their file type, so the shader
+    // needn't be loaded). For loading them ahead of time (AssetLibrary::PrefetchMaterialTextures, the async material load).
     std::vector<std::pair<std::string, int /*AssetLibrary::TextureUse*/>> TextureRefs() const;
+    // The image files the "properties" object holds beyond the built-in maps, set by every Load (with or without a
+    // library); TextureRefs lists them.
+    std::vector<std::pair<std::string, int /*AssetLibrary::TextureUse*/>> ShaderTextureRefs;
 
     // Creates a new MaterialAsset at `path` with default (white, 0.5 roughness) settings and
     // writes the .mat file. Returns nullptr on I/O failure. Does NOT register with AssetLibrary.

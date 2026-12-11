@@ -124,21 +124,11 @@ void KeepPastPlay(Mark& mark, std::uint32_t gen, std::set<std::string>& into, co
 void ReadMaterialMaps(AsyncJob& job) {
     auto ma = MaterialAsset::Load(job.Path, nullptr);
     if (!ma) return;
-    using Use = AssetLibrary::TextureUse;
-    const std::pair<const std::string*, Use> maps[] = {
-        {&ma->AlbedoMapPath, Use::Color},           {&ma->NormalMapPath, Use::Normal},
-        {&ma->MetallicRoughnessMapPath, Use::Data}, {&ma->MetallicMapPath, Use::Data},
-        {&ma->RoughnessMapPath, Use::Data},         {&ma->AOMapPath, Use::Data},
-        {&ma->EmissiveMapPath, Use::Color},
-        {&ma->ThicknessMapPath, Use::Data},         {&ma->HeightMapPath, Use::Data},
-        {&ma->DetailAlbedoMapPath, Use::Color},     {&ma->DetailNormalMapPath, Use::Normal},
-        {&ma->GrungeMapPath, Use::Color},
-    };
-    for (const auto& [p, use] : maps) {
-        if (p->empty()) continue;
+    // Every map LoadMaterial would load for it: the built-in ones and the custom shader properties' images.
+    for (const auto& [path, use] : ma->TextureRefs()) {
         AsyncJob::MaterialMap m;
-        m.Path = AbsoluteAssetPath(*p);
-        m.Use = use;
+        m.Path = path;
+        m.Use = (AssetLibrary::TextureUse)use;
         m.Meta = AssetDatabase::ReadMetaFields(m.Path);
         job.Maps.push_back(std::move(m));
     }

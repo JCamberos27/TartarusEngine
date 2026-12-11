@@ -221,6 +221,8 @@ private:
     // Frame()'s phases (App/FrameLoop.h), in order.
     enum class Begun { Ran, Skip, Stop };
     Begun BeginFrame();
+    // The cache housekeeping a launch does once its scene is open: stale texture, model and program-binary entries.
+    void StartupSweep();
     bool HandleInput();
     void UpdateEditorCamera();
     void Simulate();
@@ -493,10 +495,16 @@ private:
     // scenes in the loop below, so the startup scene would be loaded only to be thrown away - for
     // the Sandbox, 666 objects and every model it uses, before the first test scene.
     const bool loadStartupScene = !opt.smokeTestMode && !opt.editorTestsMode;
+    // An ordinary interactive launch opens its scene in stages behind the editor's progress bar (ScenePreload): the window
+    // is up at once, where a one-go load kept it hidden until the scene was built. The harness runs, the shot and bake
+    // modes and a restart (which puts the old editor's unsaved edits onto the finished scene) open it in one go.
+    std::error_code stagedEc;
+    const bool stagedStartup = loadStartupScene && opt.mode == LaunchMode::Editor && !headless && opt.restoreStateFile.empty() &&
+                               opt.restoreCheckReport.empty() && !scenePath.empty() && std::filesystem::exists(scenePath, stagedEc);
     // persistMigration is false for every headless mode: the harness must never rewrite a scene
     // just from opening it for a read-only check (audit #77). Ordinary interactive startup keeps
     // the existing "upgrade once" behavior.
-    bool sceneLoaded = loadStartupScene && !scenePath.empty() &&
+    bool sceneLoaded = loadStartupScene && !stagedStartup && !scenePath.empty() &&
                        SceneSerializer::Load(world, assets, scenePath, /*persistMigration=*/!headless && !giBakeMode);
     Step step51{[&] {
         if (sceneLoaded) {
@@ -511,22 +519,11 @@ private:
     // the scene above has loaded its textures and their customized import settings, so the
     // sweep knows the *current* settings for anything actually customized. An entry for a
     // texture this scene didn't touch is left alone rather than judged by stale information.
+    // Staged: it waits for the scene's open to finish (Frame), since it judges the cache by the scene's own settings.
+    bool startupSweepPending = false;
     Step step52{[&] {
-        {
-            const auto& textureSettings = assets.TextureSettingsMap();
-            TextureCache::Prune([&textureSettings](const std::string& sourcePath) -> std::optional<uint64_t> {
-                auto it = textureSettings.find(sourcePath);
-                if (it == textureSettings.end()) return std::nullopt;
-                return TextureCache::HashSettings(it->second);
-            });
-        }
-        // The cooked model cache: entries unused for a month, crash leftovers, the size cap (Library/Models).
-        ModelCache::Prune();
-        ProgramBinaryCache::Prune(); // the linked-program cache (Library/ShaderCache): same rules
-        const ModelCache::Stats models = ModelCache::GetStats();
-        if (models.Hits + models.Cooked > 0)
-            Log::Info("Model cache: " + std::to_string(models.Hits) + " models read (" + std::to_string((int)models.HitMs) +
-                      " ms), " + std::to_string(models.Cooked) + " imported and cooked (" + std::to_string((int)models.CookMs) + " ms).");
+        if (stagedStartup) startupSweepPending = true;
+        else StartupSweep();
     }};
 
     EditorLayer editor;
@@ -537,6 +534,9 @@ private:
     }};
     Step step55{[&] {
         editor.SetHeadless(headless);
+    }};
+    Step step56{[&] {
+        if (stagedStartup) editor.BeginStartupOpen(world, assets, scenePath);
     }};
     Step step57{[&] {
         s_CrashEditor = &editor;
@@ -560,7 +560,7 @@ private:
     Step step61{[&] {
         {
             std::error_code existsEc;
-            if (loadStartupScene && !sceneLoaded && std::filesystem::exists(scenePath, existsEc))
+            if (loadStartupScene && !stagedStartup && !sceneLoaded && std::filesystem::exists(scenePath, existsEc))
                 editor.OnStartupSceneLoadFailed(scenePath); // #84
         }
     }};
@@ -593,7 +593,9 @@ private:
         {
             std::size_t objs = 0;
             world.Registry.view<TransformComponent>().each([&](auto...) { ++objs; });
-            if (sceneLoaded)
+            if (stagedStartup)
+                Log::Info("Opening " + ProjectPaths::Relativize(scenePath) + " in stages.");
+            else if (sceneLoaded)
                 Log::Info("Scene loaded from " + ProjectPaths::Relativize(scenePath) + " - " +
                           std::to_string(objs) + (objs == 1 ? " object." : " objects."));
             else
@@ -800,7 +802,29 @@ private:
 
 // One iteration of the frame loop, in the phases of App/FrameLoop.h. False when the session ends (the window closed,
 // every smoke scene done).
+void AppSession::StartupSweep() {
+    {
+        const auto& textureSettings = assets.TextureSettingsMap();
+        TextureCache::Prune([&textureSettings](const std::string& sourcePath) -> std::optional<uint64_t> {
+            auto it = textureSettings.find(sourcePath);
+            if (it == textureSettings.end()) return std::nullopt;
+            return TextureCache::HashSettings(it->second);
+        });
+    }
+    // The cooked model cache: entries unused for a month, crash leftovers, the size cap (Library/Models).
+    ModelCache::Prune();
+    ProgramBinaryCache::Prune(); // the linked-program cache (Library/ShaderCache): same rules
+    const ModelCache::Stats models = ModelCache::GetStats();
+    if (models.Hits + models.Cooked > 0)
+        Log::Info("Model cache: " + std::to_string(models.Hits) + " models read (" + std::to_string((int)models.HitMs) +
+                  " ms), " + std::to_string(models.Cooked) + " imported and cooked (" + std::to_string((int)models.CookMs) + " ms).");
+}
+
 bool AppSession::Frame() {
+    if (startupSweepPending && !editor.ScenePreloadPending()) {
+        startupSweepPending = false;
+        StartupSweep();
+    }
     switch (BeginFrame()) {
         case Begun::Skip: return true; // minimized
         case Begun::Stop: return false;

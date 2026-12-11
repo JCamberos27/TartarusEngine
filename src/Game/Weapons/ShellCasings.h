@@ -97,6 +97,10 @@ private:
         bool Sleeping = false;
         bool Seen = true; // as of the last Update (a new or moved case is shown)
         std::uint64_t Order = 0;
+        // Its line-of-sight ray, queued for the physics step's pass (PhysicsWorld::QueueRaycast; answered a frame later):
+        // the ticket and what the answer is read against. ~0: none waiting.
+        std::uint64_t OccTicket = ~std::uint64_t(0);
+        float OccDist = 0.0f, OccReach = 0.0f;
         const Kind* From = nullptr;
     };
     void Step(Case& c, float dt);

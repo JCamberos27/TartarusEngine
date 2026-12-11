@@ -144,6 +144,29 @@ bool SphereCast(const float center[3], float radius, const float dir[3], float m
 int  OverlapBox(const float center[3], const float halfExtents[3], const float rotation[4], const QueryFilter& f,
                 unsigned* out, int maxEntities);
 
+// --- Queued queries (Phase 5k) ---------------------------------------------------------
+// For a system that can take the answer a frame later (the audio's probes and occlusion rays, the casings' line of
+// sight): it queues the ray and reads the answer next frame, instead of casting it at the call. The queued rays run as
+// one pass at the end of the physics step (EndStep, with the last substep still simulating: scene queries may run then),
+// in parallel when there are enough of them.
+//   ticket = QueueRaycast(...);                        // frame N
+//   ... EndStep runs the pass ...
+//   if (QueuedRaycast(ticket, hit) == Done) use(hit);  // frame N+1 (Waiting: ask again next frame, Lost: queue anew)
+// An answer stays readable until the pass after the one that ran it, so read it before queueing the next ray. A full
+// queue (or no world) hands back kNoQuery: the caller then casts the ray itself, as before.
+using QueryTicket = std::uint64_t;
+constexpr QueryTicket kNoQuery = ~QueryTicket(0);
+enum class QueryStatus { Waiting, Done, Lost };
+// The same ray as RaycastFiltered: the closest solid within maxDistance.
+QueryTicket QueueRaycast(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f);
+// How many solids the ray crosses within maxDistance (RaycastAll's return).
+QueryTicket QueueRaycastCount(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f);
+// Waiting: no pass has run it yet. Lost: a later pass has overwritten it (or the ticket is kNoQuery, or from another world).
+QueryStatus QueuedRaycast(QueryTicket ticket, RaycastHit& outHit);
+QueryStatus QueuedRaycastCount(QueryTicket ticket, int& outCount);
+// Runs what is queued (a pass that finds nothing queued changes nothing). EndStep does it once a step; callable alone.
+void RunQueuedQueries();
+
 // (#185 PR 10: pushing dynamic bodies and riding moving platforms is handled inside
 // MoveCharacter via the mover's hit handling.) Yaw the ground platform turned through this frame,
 // in degrees — Player::Update adds it to the camera so a spinning platform carries the view.

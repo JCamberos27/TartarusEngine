@@ -46,6 +46,9 @@ int MissingExternalCount();
 // start-up instead of blocking it. Every lookup below (from another thread) waits for the scan
 // to finish, so callers never see a half-registered project..
 void BeginScanProject();
+// Returns once a running background scan has finished (at once when none is). For a worker that is about to look many
+// paths up and would rather spend its own wait than have the main thread spend it on the first lookup.
+void WaitForScan();
 // Waits for a background scan still running and joins its thread. ProcessGuard (App/Engine) calls it before main
 // returns; it used to be joined only by a static destructor, after the log and paths it uses may have gone.
 void ShutdownScan();

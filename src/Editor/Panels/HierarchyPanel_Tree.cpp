@@ -253,7 +253,7 @@ void HierarchyPanel::SelectHierarchyRange(World& world, entt::entity target, boo
 // popup (ImGui::MenuItem works inside BeginMenu and BeginPopup alike).
 void HierarchyPanel::DrawAddEntityItems(World& world, AssetLibrary& assets, Camera& editorCamera) {
     auto spawnPrimitive = [&](const char* kind, const char* displayName) {
-        m_Ed.PushUndo(world, std::string("Create ") + displayName);
+        std::vector<int> selectionBefore = m_Ed.CaptureSelectedOrders(world); // Phase 7b: a command step, below
         auto model = assets.CreatePrimitive(kind);
         glm::vec3 position = SafeSpawnInFrontOf(editorCamera);
         entt::entity e = world.CreateModelEntity(model, position, glm::vec3(0.0f), glm::vec3(1.0f), UniqueNameFor(world, displayName));
@@ -281,6 +281,7 @@ void HierarchyPanel::DrawAddEntityItems(World& world, AssetLibrary& assets, Came
             col.Kind == ColliderComponent::Shape::Mesh)
             col.Center = glm::vec3(0.0f); // auto-fit / mesh shapes place themselves
         world.Registry.emplace<ColliderComponent>(e, col);
+        m_Ed.RecordCreated(world, {e}, std::string("Create ") + displayName, std::move(selectionBefore));
         m_Ed.SelectItem(e, false);
         Log::Info(std::string("Added ") + displayName + ".");
     };
@@ -574,11 +575,11 @@ void HierarchyPanel::DrawHierarchyTreeBody(World& world, AssetLibrary& assets) {
                 // selection, not just the one row the mouse happened to grab (#220).
                 std::vector<entt::entity> toUnparent = m_Ed.IsSelected(dragged) ? TopmostOnly(world, m_Ed.GetSelectedItems())
                                                                             : std::vector<entt::entity>{dragged};
-                m_Ed.StageUndo(world);
+                m_Ed.BeginValueEdit(world, "Reparent", toUnparent, {UndoCmd::FieldId::Parent()}); // Phase 7b
                 for (entt::entity e : toUnparent) {
                     if (world.Registry.valid(e)) world.SetParent(e, entt::null);
                 }
-                m_Ed.CommitStagedUndo(world, "Reparent");
+                m_Ed.EndValueEdit(world);
             }
         }
         // Model / prefab from the Asset Browser dropped below the tree -> instantiate at the root.

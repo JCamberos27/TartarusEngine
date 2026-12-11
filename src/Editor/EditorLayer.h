@@ -2,6 +2,7 @@
 #include "UndoDeltaChain.h" // UndoEntry::Delta
 #include "Jobs.h"
 #include "UndoInPlace.h" // UndoEntry::Step
+#include "UndoCommands.h" // UndoEntry::Command, the command-based undo (Phase 7b)
 #include "EditorFileHistory.h"
 #include "KeepAfterPlay.h" // m_PlayKeep
 #include <filesystem>
@@ -98,6 +99,7 @@ struct AssetGridCell {
 
 class EditorLayer {
     friend struct EditorHistoryTestAccess;
+    friend struct UndoCommandTestAccess; // Phase 7b (src/Tests/UnitTests_UndoCommands.cpp)
     friend struct EditorUiTestAccess; // --editor-tests (src/Tests/EditorUiTests.cpp)
     // --editor-tests smoke suites (src/Tests/EditorSmoke/*.inl), one accessor struct each.
     friend struct EditorSmokeAccess_Menus;
@@ -131,6 +133,12 @@ public:
     // error, merge-conflict markers, wrong shape). The editor is then showing an EMPTY world under
     // that path; a plain Save must not overwrite the broken-but-recoverable file with it.
     void OnStartupSceneLoadFailed(const std::string& path);
+    // The startup scene, opened in stages behind the progress bar (an ordinary launch: the window is up at once instead of
+    // hidden until the scene is built). As a user's open, except that nothing is open yet to lose and the camera Init
+    // restored stays; a scene that can't be read or loaded is reported as OnStartupSceneLoadFailed does.
+    void BeginStartupOpen(World& world, AssetLibrary& assets, const std::string& path);
+    // True while a scene open waits on its assets (the startup's housekeeping runs once it is done).
+    bool ScenePreloadPending() const { return m_ScenePreload != nullptr; }
     // #89 — last-chance save when an exception is about to take the editor down: leaves Play
     // mode (restoring the edit-mode scene) and writes the crash-recovery snapshot if the scene
     // has unsaved changes. Never throws.
@@ -1130,6 +1138,15 @@ public:
         // place of a full reload, worked out on a background thread from the scene it will be
         // popped FROM (UndoInPlace.h). Not started: the full reload.
         UndoInPlace::StepPatch Step;
+        // Phase 7b - a command step (UndoCommands.h): undone / redone by applying the command to the live World,
+        // with no scene state of its own. It holds no Delta and is no link of the chain above (InChain false).
+        std::shared_ptr<UndoCmd::Command> Command;
+        // A snapshot step whose state is an older baseline text with commands done since: they are re-applied
+        // after its state is loaded (an "Unrecorded Change" found while commands had moved the World past the
+        // baseline, or an edit that began there; see RebaseStaleBaseline).
+        std::vector<UndoCmd::ReplayOp> Replay;
+        bool IsCommand() const { return Command != nullptr; }
+        bool InChain() const { return Command == nullptr; } // UndoDelta: only snapshot steps carry scene state
         bool CountsAsSceneEdit() const { return !SelectionOnly && !AssetOnly && AssetPath.empty(); }
     };
 private:
@@ -1161,6 +1178,61 @@ private:
     void EnsureUndoScene(const World& world);
     void BeginSceneUndo(const World& world, const std::string& label);
     void FinishGlobalUndo(const World& world, bool force = false);
+    // --- Phase 7b: command-based undo (UndoCommands.h, EditorLayer_Commands.cpp) ---------------------------
+    // Commands done or undone since m_CurrentUndoScene was taken from the World: the World is that text with
+    // these re-applied in order. Empty: the text is the World itself. Only the snapshot path needs the text
+    // current; it brings it up to date (RebaseStaleBaseline) when it does, so a command step never saves the scene.
+    std::vector<UndoCmd::ReplayOp> m_BaselineReplay;
+    // The value edit open in this interaction (BeginValueEdit): the "before" of its fields, committed as one step
+    // with the global step's timing (FinishGlobalUndo: no item active and the mouse up) or by EndValueEdit.
+    std::shared_ptr<UndoCmd::ValueCommand> m_OpenValueEdit;
+    std::string m_OpenValueEditLabel;
+    std::vector<int> m_OpenValueEditSelection;
+    // A snapshot step that began on a stale baseline with a difference outside the commands: its state is the old
+    // text with m_GlobalUndoReplay re-applied (exact), and it is a step even when the edit itself changed nothing.
+    std::vector<UndoCmd::ReplayOp> m_GlobalUndoReplay;
+    bool m_GlobalUndoForceChanged = false;
+    // RecordCommand's merge window: the step on top may take in the next one with the same key until anything
+    // else touches the history.
+    bool m_CommandMergeOpen = false;
+    std::uint64_t m_CommandMergeKey = 0;
+    int m_CommandHistorySteps = 0; // command steps undone / redone (tests)
+    void SetUndoBaseline(std::string text); // the World's own text: no replay
+    // The World saves as `currentJson`. If it differs from the stale baseline outside the entities the commands
+    // touched, that difference is pushed as an "Unrecorded Change" step (pushUnrecorded). Then the baseline is
+    // `currentJson`. True when it found a difference.
+    bool RebaseStaleBaseline(const World& world, const std::string& currentJson, bool pushUnrecorded);
+    bool StaleBaselineDiffers(const std::string& currentJson) const;
+    void StepCommand(World& world, AssetLibrary& assets, bool redo); // the top command step of either stack
+    void CommitValueEdit(const World& world);
+public:
+    // Opens a value edit on `fields` of `entities`, their values now its "before" (nothing when one is open).
+    // When the edit can't be a command (an entity with no order, a field it lacks) it opens the snapshot step
+    // instead, so the caller goes on the same way. `label` names the step.
+    void BeginValueEdit(const World& world, const std::string& label, const std::vector<entt::entity>& entities,
+                        const std::vector<UndoCmd::FieldId>& fields);
+    // The same with "before" values the caller kept from before its widget wrote (a row that writes as it
+    // activates), one per (entity, field) pair, entity-major.
+    void BeginValueEdit(const World& world, const std::string& label, const std::vector<entt::entity>& entities,
+                        const std::vector<UndoCmd::FieldId>& fields, const std::vector<UndoCmd::Value>& before);
+    bool ValueEditOpen() const { return m_OpenValueEdit != nullptr; }
+    // Whether an edit made now can be a command step (else PushUndo, the snapshot step, as before Phase 7b).
+    bool CommandsRecordable() const {
+        return m_AssetsPtr && !m_InPlayMode && !m_GlobalUndoApplying && !(m_GlobalUndoActive && m_GlobalUndoHasScene);
+    }
+    // Records the entities just created (with their subtrees) as one step. `selection`: the selection before.
+    // Falls back to PushUndo(label) after the fact when they can't be a command: the snapshot step's state is the
+    // baseline, taken before them.
+    void RecordCreated(const World& world, const std::vector<entt::entity>& created, const std::string& label,
+                       std::vector<int> selection);
+    // Commits the open value edit now (a one-shot edit: a checkbox, a pick, a reparent).
+    void EndValueEdit(const World& world) { if (m_OpenValueEdit) CommitValueEdit(world); }
+    // Pushes `cmd`, already done to the World, as an undo step (nothing when it changes nothing). With a non-zero
+    // `mergeKey` it folds into the step on top when that one was the last recorded, with the same key and label.
+    // `selection`: the selection (by order) to restore when it is undone.
+    void RecordCommand(std::shared_ptr<UndoCmd::Command> cmd, const std::string& label, std::vector<int> selection,
+                       std::uint64_t mergeKey = 0);
+private:
     // #15 - before Undo / Redo restore a snapshot: a scene change made with no undo step (the
     // world no longer matches m_CurrentUndoScene) is pushed as a step of its own, so restoring
     // never throws it away along with the step being undone. True when it pushed one.
@@ -1314,7 +1386,8 @@ private:
     // File > Open... dialog does — shared so the Asset Browser's Scenes folder can open a
     // scene with one double-click instead of going through the OS file dialog.
     // `parsed`: the file already parsed by BeginOpenScene (SceneSerializer::Load's own argument).
-    void OpenScene(World& world, AssetLibrary& assets, const std::string& path,
+    // False when it did not open (Play mode, an empty path, a file that fails to load).
+    bool OpenScene(World& world, AssetLibrary& assets, const std::string& path,
                    const SceneSerializer::ParsedSceneFile* parsed = nullptr);
     // A user's scene open (EditorLayer_ScenePreload.cpp): the scene's models and materials load on the
     // asset workers first, then OpenScene runs from warm caches. `frame` frames the camera after.
