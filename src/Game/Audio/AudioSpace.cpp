@@ -137,16 +137,36 @@ void AudioSpace::Update(const glm::vec3& listener, int probeRays) {
     m_CurrentRoom = RoomAt(listener);
     m_CurrentPreset = ForcedPreset.empty() ? PresetFor(m_CurrentRoom) : ForcedPreset;
     ApplyPreset(m_CurrentPreset);
-    // The probe ring: kProbeDirs directions at ear height, fixed in the world, a few refreshed per frame.
+    // The probe ring: kProbeDirs directions at ear height, fixed in the world, a few refreshed per frame. A probe is
+    // queued for the physics step's pass and answered the frame after (the ring is a few frames old whichever way): the
+    // ones queued last frame are read first. One whose pass hasn't run (the game is paused) keeps its slot and waits.
+    for (int i = 0; i < kQueuedProbes; ++i) {
+        if (m_ProbeTicket[i] == kNoTicket) continue;
+        RaycastHit hit;
+        const PhysicsWorld::QueryStatus st = PhysicsWorld::QueuedRaycast(m_ProbeTicket[i], hit);
+        if (st == PhysicsWorld::QueryStatus::Waiting) continue;
+        if (st == PhysicsWorld::QueryStatus::Done)
+            SetProbeHit(m_ProbeDir[i], hit.Hit, hit.Hit ? glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]) : glm::vec3(0.0f));
+        m_ProbeTicket[i] = kNoTicket;
+    }
     for (int i = 0; i < probeRays; ++i) {
+        if (i < kQueuedProbes && m_ProbeTicket[i] != kNoTicket) continue; // still waiting on its answer
         const int d = m_NextProbe;
         m_NextProbe = (m_NextProbe + 1) % kProbeDirs;
         const float a = 6.28318530718f * (float)d / kProbeDirs;
         const float origin[3] = {listener.x, listener.y, listener.z};
         const float dir[3] = {std::cos(a), 0.0f, std::sin(a)};
-        RaycastHit hit;
         QueryFilter f;
         f.HitTriggers = 0;
+        if (i < kQueuedProbes) {
+            const PhysicsWorld::QueryTicket t = PhysicsWorld::QueueRaycast(origin, dir, kProbeRange, f);
+            if (t != PhysicsWorld::kNoQuery) {
+                m_ProbeTicket[i] = t;
+                m_ProbeDir[i] = d;
+                continue;
+            }
+        }
+        RaycastHit hit; // (no physics, a full queue, or more probes than slots: cast at once)
         const bool ok = PhysicsWorld::RaycastFiltered(origin, dir, kProbeRange, f, hit) && hit.Hit;
         SetProbeHit(d, ok, ok ? glm::vec3(hit.Point[0], hit.Point[1], hit.Point[2]) : glm::vec3(0.0f));
     }
@@ -173,6 +193,29 @@ int AudioSpace::Reflections(const glm::vec3& source, const glm::vec3& listener, 
     n = std::min(n, maxTaps);
     for (int i = 0; i < n; ++i) out[i] = taps[i];
     return n;
+}
+
+std::uint64_t AudioSpace::QueueWalls(const glm::vec3& from, const glm::vec3& to) {
+    glm::vec3 d = to - from;
+    const float len = glm::length(d);
+    if (len < 0.5f) return kNoTicket;
+    d /= len;
+    const float origin[3] = {from.x, from.y, from.z};
+    const float dir[3] = {d.x, d.y, d.z};
+    QueryFilter f;
+    f.HitTriggers = 0;
+    const PhysicsWorld::QueryTicket t = PhysicsWorld::QueueRaycastCount(origin, dir, len - 0.4f, f); // (as WallsBetween's)
+    return t == PhysicsWorld::kNoQuery ? kNoTicket : t;
+}
+
+int AudioSpace::TakeWalls(std::uint64_t ticket, int maxWalls) {
+    int n = 0;
+    switch (PhysicsWorld::QueuedRaycastCount(ticket, n)) {
+    case PhysicsWorld::QueryStatus::Waiting: return kWaiting;
+    case PhysicsWorld::QueryStatus::Lost: return kLost;
+    case PhysicsWorld::QueryStatus::Done: break;
+    }
+    return std::clamp(n, 0, maxWalls);
 }
 
 int AudioSpace::WallsBetween(const glm::vec3& from, const glm::vec3& to, int maxWalls) {

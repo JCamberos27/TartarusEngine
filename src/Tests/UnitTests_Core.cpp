@@ -429,6 +429,153 @@ void TestPhysicsWorldSync() {
     PhysicsWorld::Shutdown(); // release the session-lifetime core too (#167)
 }
 
+// The physics sync is event-driven (Phase 5j): what the registry's signals report is all it looks at. A collider or
+// rigidbody that changes is built again; an entity index recycled within a frame doesn't keep its old actor; a kinematic
+// body follows its own transform and its parent's (the standalone game's Trust mode, where only logged writes count); a
+// registry replaced under the physics world is synced in full.
+void TestPhysicsEventSync() {
+    World world;
+    const glm::vec3 zero(0.0f), one(1.0f);
+    ColliderComponent slab;
+    slab.Kind = ColliderComponent::Shape::Box;
+    slab.HalfExtents = glm::vec3(1.0f, 0.5f, 1.0f);
+    const entt::entity first = world.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, 0.0f), zero, one, "Slab");
+    world.Registry.emplace<ColliderComponent>(first, slab);
+    world.SyncActiveInHierarchy();
+    world.RebuildWorldTransformCache();
+    PhysicsWorld::Create(world);
+    CHECK(PhysicsWorld::IsActive());
+    if (!PhysicsWorld::IsActive()) return;
+    const float down[3] = {0.0f, -1.0f, 0.0f};
+    QueryFilter all;
+    RaycastHit hit;
+    const auto hitAt = [&](float x, float z) {
+        const float from[3] = {x, 10.0f, z};
+        return PhysicsWorld::RaycastFiltered(from, down, 50.0f, all, hit) && hit.Hit;
+    };
+    const auto frozen = [&] { PhysicsWorld::Step(0.0f, world); }; // sync only
+    frozen();
+    CHECK(hitAt(0.0f, 0.0f) && !hitAt(5.0f, 0.0f));
+
+    // A collider that changes: the actor is built again at the new size.
+    world.Registry.patch<ColliderComponent>(first, [](ColliderComponent& c) { c.HalfExtents = glm::vec3(8.0f, 0.5f, 1.0f); });
+    frozen();
+    CHECK(hitAt(5.0f, 0.0f));
+
+    // A rigidbody that arrives makes the body a kinematic one (the collider's own actor is replaced).
+    RigidbodyComponent kin;
+    kin.IsKinematic = true;
+    world.Registry.emplace<RigidbodyComponent>(first, kin);
+    frozen();
+    CHECK(PhysicsWorld::GetDebugStats().KinematicBodies == 1 && PhysicsWorld::GetDebugStats().StaticActors == 0);
+    CHECK(hitAt(5.0f, 0.0f));
+    world.Registry.remove<RigidbodyComponent>(first);
+    frozen();
+    CHECK(PhysicsWorld::GetDebugStats().KinematicBodies == 0 && PhysicsWorld::GetDebugStats().StaticActors == 1);
+
+    // An entity destroyed and its index taken by a new one in the same frame: the old actor goes, the new one is built.
+    world.DestroyEntityAndChildren(first);
+    const entt::entity second = world.CreateEmptyEntity(glm::vec3(20.0f, 0.0f, 0.0f), zero, one, "Slab 2");
+    world.Registry.emplace<ColliderComponent>(second, slab);
+    CHECK(entt::to_entity(second) == entt::to_entity(first)); // (the registry recycles the index)
+    frozen();
+    CHECK(!hitAt(0.0f, 0.0f) && hitAt(20.0f, 0.0f));
+    CHECK(PhysicsWorld::GetDebugStats().StaticActors == 1);
+
+    // A kinematic body follows what the log reports: its own writes, and its parent's.
+    const World::TransformWrites mode = World::TransformWriteMode();
+    World::SetTransformWriteMode(World::TransformWrites::Trust);
+    const entt::entity parent = world.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, 30.0f), zero, one, "Parent");
+    const entt::entity child = world.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, 30.0f), zero, one, "Child");
+    world.SetParent(child, parent);
+    world.Registry.emplace<ColliderComponent>(child, slab);
+    world.Registry.emplace<RigidbodyComponent>(child, kin);
+    world.SyncActiveInHierarchy();
+    world.RebuildWorldTransformCache();
+    const float fixed = PhysicsWorld::GetDebugStats().FixedStep;
+    PhysicsWorld::Step(fixed, world);
+    CHECK(hitAt(0.0f, 30.0f));
+    world.SetWorldPose(parent, glm::vec3(0.0f, 0.0f, 40.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f)); // the parent moves, the child's own transform doesn't
+    world.RebuildWorldTransformCache();
+    PhysicsWorld::Step(fixed, world);
+    CHECK(!hitAt(0.0f, 30.0f) && hitAt(0.0f, 40.0f));
+    world.SetWorldPose(child, glm::vec3(0.0f, 0.0f, 50.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+    world.RebuildWorldTransformCache();
+    PhysicsWorld::Step(fixed, world);
+    CHECK(!hitAt(0.0f, 40.0f) && hitAt(0.0f, 50.0f));
+    World::SetTransformWriteMode(mode);
+
+    // The registry replaced under a running physics world: the old entities' actors go, the new ones are built.
+    world = World();
+    const entt::entity fresh = world.CreateEmptyEntity(glm::vec3(60.0f, 0.0f, 0.0f), zero, one, "Fresh");
+    world.Registry.emplace<ColliderComponent>(fresh, slab);
+    frozen();
+    CHECK(!hitAt(20.0f, 0.0f) && !hitAt(0.0f, 50.0f) && hitAt(60.0f, 0.0f));
+    CHECK(PhysicsWorld::GetDebugStats().StaticActors == 1 && PhysicsWorld::GetDebugStats().KinematicBodies == 0);
+
+    PhysicsWorld::Destroy();
+    PhysicsWorld::Shutdown();
+}
+
+// Queued rays (Phase 5k) answer as the same query cast at once would, a pass later, and a ticket from an older pass is lost.
+void TestPhysicsQueuedQueries() {
+    World world;
+    const glm::vec3 zero(0.0f), one(1.0f);
+    ColliderComponent slab;
+    slab.Kind = ColliderComponent::Shape::Box;
+    slab.HalfExtents = glm::vec3(1.0f, 0.5f, 1.0f);
+    for (int i = 0; i < 3; ++i) { // three slabs one above the other
+        const entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f, 2.0f * (float)i, 0.0f), zero, one, "Slab");
+        world.Registry.emplace<ColliderComponent>(e, slab);
+    }
+    world.SyncActiveInHierarchy();
+    world.RebuildWorldTransformCache();
+    PhysicsWorld::Create(world);
+    CHECK(PhysicsWorld::IsActive());
+    if (!PhysicsWorld::IsActive()) return;
+    QueryFilter all;
+    const float down[3] = {0.0f, -1.0f, 0.0f}, from[3] = {0.0f, 10.0f, 0.0f}, aside[3] = {5.0f, 10.0f, 0.0f};
+    RaycastHit direct;
+    CHECK(PhysicsWorld::RaycastFiltered(from, down, 50.0f, all, direct) && direct.Hit);
+    const int walls = PhysicsWorld::RaycastAll(from, down, 50.0f, all, nullptr, 0);
+    CHECK(walls == 3);
+
+    const PhysicsWorld::QueryTicket hitT = PhysicsWorld::QueueRaycast(from, down, 50.0f, all);
+    const PhysicsWorld::QueryTicket missT = PhysicsWorld::QueueRaycast(aside, down, 50.0f, all);
+    const PhysicsWorld::QueryTicket countT = PhysicsWorld::QueueRaycastCount(from, down, 50.0f, all);
+    CHECK(hitT != PhysicsWorld::kNoQuery && missT != PhysicsWorld::kNoQuery && countT != PhysicsWorld::kNoQuery);
+    RaycastHit h;
+    int n = -1;
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Waiting); // no pass yet
+    PhysicsWorld::RunQueuedQueries();
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Done);
+    CHECK(h.Hit && std::abs(h.Distance - direct.Distance) < 1e-5f && h.Entity == direct.Entity);
+    CHECK(PhysicsWorld::QueuedRaycast(missT, h) == PhysicsWorld::QueryStatus::Done && !h.Hit);
+    CHECK(PhysicsWorld::QueuedRaycastCount(countT, n) == PhysicsWorld::QueryStatus::Done && n == walls);
+    CHECK(PhysicsWorld::QueuedRaycastCount(hitT, n) == PhysicsWorld::QueryStatus::Lost); // not a count ray
+    CHECK(PhysicsWorld::QueuedRaycast(PhysicsWorld::kNoQuery, h) == PhysicsWorld::QueryStatus::Lost);
+
+    // Past the queue's size the caller gets kNoQuery and casts the ray itself; a big batch runs in parallel and still agrees.
+    std::vector<PhysicsWorld::QueryTicket> tickets;
+    for (int i = 0; i < 200; ++i) {
+        const float o[3] = {0.0f, 10.0f, 0.0f};
+        const PhysicsWorld::QueryTicket t = PhysicsWorld::QueueRaycast(o, down, 50.0f, all);
+        if (t == PhysicsWorld::kNoQuery) break;
+        tickets.push_back(t);
+    }
+    CHECK(tickets.size() >= 32 && tickets.size() < 200);
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Done); // (this pass has not run yet: the old answers stand)
+    PhysicsWorld::RunQueuedQueries();
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Lost); // overwritten by the pass after it
+    bool allAgree = !tickets.empty();
+    for (PhysicsWorld::QueryTicket t : tickets)
+        allAgree = allAgree && PhysicsWorld::QueuedRaycast(t, h) == PhysicsWorld::QueryStatus::Done && h.Hit &&
+                   std::abs(h.Distance - direct.Distance) < 1e-5f;
+    CHECK(allAgree);
+    PhysicsWorld::Destroy();
+    PhysicsWorld::Shutdown();
+}
+
 // --- AtomicFile ----------------------------------------------------------------------------
 void TestAtomicFile() {
     const auto path = TempDir() / "atomic.txt";
@@ -974,4 +1121,6 @@ void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PhysicsApplySettings", TestPhysicsApplySettings});
     tests.push_back({"PhysicsRefreshPhysicMaterial", TestPhysicsRefreshPhysicMaterial});
     tests.push_back({"PhysicsWorldSync", TestPhysicsWorldSync});
+    tests.push_back({"PhysicsEventSync", TestPhysicsEventSync});
+    tests.push_back({"PhysicsQueuedQueries", TestPhysicsQueuedQueries});
 }
