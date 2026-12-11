@@ -257,6 +257,7 @@ struct PhysxMoverWorld : IMoverWorld {
 
 namespace PhysicsWorld {
 void CreateCharacter(float radius, float cylinderHalfHeight, const float footPos[3]) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State || HasCharacter()) return;
     if (radius <= 0.0f || cylinderHalfHeight <= 0.0f) return;
     const PxU32 pl = (PxU32)std::clamp(ProjectSettings::Physics().PlayerLayer, 0, 31);
@@ -266,6 +267,7 @@ void CreateCharacter(float radius, float cylinderHalfHeight, const float footPos
 }
 
 void SetCharacterFootPosition(const float footPos[3]) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!HasCharacter() || !FiniteVec3(footPos)) return;
     if (CharacterBody* b = g_State->playerBody.get()) {
         b->Feet = glm::vec3(footPos[0], footPos[1], footPos[2]);
@@ -307,6 +309,7 @@ void SetCharacterDoorwayAssist(float strength, float maxAngleDeg) {
 }
 
 unsigned MoveCharacter(const float disp[3], float dt, bool snapToGround) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!HasCharacter() || dt <= 0.0f) return 0;
 
     PxVec3 d(disp[0], disp[1], disp[2]);
@@ -365,6 +368,7 @@ float PlatformYawDelta() {
 }
 
 bool ResizeCharacter(float cylinderHalfHeight) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!HasCharacter() || cylinderHalfHeight <= 0.0f) return false;
     if (CharacterBody* b = g_State->playerBody.get()) {
         ResizeBody(*g_State, *b, cylinderHalfHeight);
@@ -375,6 +379,7 @@ bool ResizeCharacter(float cylinderHalfHeight) {
 }
 
 bool CharacterFitsAt(float cylinderHalfHeight) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!HasCharacter() || cylinderHalfHeight <= 0.0f) return false;
     const CharacterBody* b = g_State->playerBody.get();
     return CapsuleFitsAt(b->Feet, b->Cap.Radius, cylinderHalfHeight);
@@ -383,6 +388,7 @@ bool CharacterFitsAt(float cylinderHalfHeight) {
 
 namespace PhysicsWorld {
 int BoxOverlapsCharacters(const float centre[3], const float halfExtents[3], const float rotation[4]) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State || !g_State->scene) return 0;
     struct CharactersOnly : PxQueryFilterCallback {
         const PxRigidActor* Player = nullptr;

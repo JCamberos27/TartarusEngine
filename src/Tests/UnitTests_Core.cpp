@@ -1,6 +1,9 @@
 // Core, physics and player-config unit tests (moved from UnitTests.cpp): input map, atomic files, UTF-8, log stack traces, frame pacing, player.json, physic materials, the PhysX world sync.
 // Pure C++ like the rest of --unit-tests (no window, GL or audio device).
 #include "Jobs.h"
+#include "SystemScheduler.h"
+#include <thread>
+#include <utility>
 #include <stdexcept>
 #include <future>
 #include "TimeService.h"
@@ -264,6 +267,60 @@ void TestPhysicsHitchCatchUp() {
     PhysicsWorld::Destroy();
 }
 
+// PhysicsWorld::BeginStep / EndStep (Phase 3c) end where Step does: a box dropped onto a floor and shoved, stepped
+// with Step in one run and in halves in the other, with a scene query while the last substep simulates and the shove
+// given then (which finishes the step first), lands in the same place.
+void TestPhysicsStepHalves() {
+    auto run = [](bool halves) {
+        World world;
+        const glm::vec3 zero(0.0f), one(1.0f);
+        const entt::entity floorE = world.CreateEmptyEntity(glm::vec3(0.0f, -1.0f, 0.0f), zero, one, "Floor");
+        ColliderComponent floor;
+        floor.Kind = ColliderComponent::Shape::Box;
+        floor.HalfExtents = glm::vec3(10.0f, 0.5f, 10.0f);
+        world.Registry.emplace<ColliderComponent>(floorE, floor);
+        const entt::entity boxE = world.CreateEmptyEntity(glm::vec3(0.3f, 3.0f, 0.0f), glm::vec3(10.0f, 20.0f, 0.0f), one, "Box");
+        ColliderComponent box;
+        box.Kind = ColliderComponent::Shape::Box;
+        box.HalfExtents = glm::vec3(0.25f);
+        world.Registry.emplace<ColliderComponent>(boxE, box);
+        world.Registry.emplace<RigidbodyComponent>(boxE);
+        world.SyncActiveInHierarchy();
+        world.RebuildWorldTransformCache();
+        PhysicsWorld::Create(world);
+        glm::vec3 at(0.0f);
+        if (!PhysicsWorld::IsActive()) return at;
+        const float fixed = PhysicsWorld::GetDebugStats().FixedStep;
+        int hits = 0;
+        for (int frame = 0; frame < 90; ++frame) {
+            const float dt = fixed * (frame % 3 == 0 ? 0.4f : 1.3f); // frames of 0, 1 and 2 substeps
+            const float down[3] = {0.0f, -1.0f, 0.0f}, from[3] = {0.3f, 5.0f, 0.0f}, j[3] = {1.5f, 0.0f, 0.0f};
+            const glm::vec3 p = world.Registry.get<TransformComponent>(boxE).Position;
+            const float point[3] = {p.x, p.y + 0.2f, p.z};
+            RaycastHit hit;
+            if (halves) {
+                PhysicsWorld::BeginStep(dt, world);
+                hits += PhysicsWorld::Raycast(from, down, 10.0f, hit) && hit.Hit ? 1 : 0; // while it simulates
+                if (frame == 50) PhysicsWorld::AddImpulseAtPoint((unsigned)entt::to_integral(boxE), j, point, 0.0f);
+                PhysicsWorld::EndStep();
+            } else {
+                PhysicsWorld::Step(dt, world);
+                hits += PhysicsWorld::Raycast(from, down, 10.0f, hit) && hit.Hit ? 1 : 0;
+                if (frame == 50) PhysicsWorld::AddImpulseAtPoint((unsigned)entt::to_integral(boxE), j, point, 0.0f);
+            }
+        }
+        CHECK(hits == 90);
+        at = world.Registry.get<TransformComponent>(boxE).Position;
+        PhysicsWorld::Destroy();
+        return at;
+    };
+    const glm::vec3 whole = run(false), halves = run(true);
+    std::printf("[PhysicsStepHalves] Step (%.5f %.5f %.5f), halves (%.5f %.5f %.5f)\n", whole.x, whole.y, whole.z, halves.x,
+                halves.y, halves.z);
+    CHECK(whole.y < 0.0f && whole.y > -0.6f); // fallen onto the floor
+    CHECK(glm::length(whole - halves) < 1e-4f);
+}
+
 // Gravity and the layer collision matrix, snapshotted at Create, follow a settings change during Play.
 void TestPhysicsApplySettings() {
     ProjectSettings::PhysicsSettings& p = ProjectSettings::MutablePhysics();
@@ -494,8 +551,11 @@ void TestFrameLoads() {
 // re-parent, destroy a subtree, a destroy straight through the registry (also with a create the same frame), a
 // transform removed and added back): every
 // frame's cached matrices match a fresh compose, each moved or new one is reported changed, membership changes are
-// flagged, and none of these frames takes the full walk.
-void TestTransformCacheStructureChanges() {
+// flagged, and none of these frames takes the full walk. Under both ways of finding what moved: the scan, and the
+// standalone game's trust in the write log (each of these frames still scans there: they change the structure).
+void TransformCacheStructureChangesIn(World::TransformWrites mode) {
+    const World::TransformWrites before = World::TransformWriteMode();
+    World::SetTransformWriteMode(mode);
     World world;
     std::uint32_t rng = 12345;
     auto rand = [&](std::uint32_t n) { rng = rng * 1664525u + 1013904223u; return (rng >> 8) % n; };
@@ -573,10 +633,88 @@ void TestTransformCacheStructureChanges() {
             break;
         }
         }
-        world.Registry.get_or_emplace<TransformComponent>(pick()).Position += glm::vec3(0.5f, 0.0f, 0.0f); // and one moves
+        const entt::entity mover = pick();
+        world.Registry.get_or_emplace<TransformComponent>(mover).Position += glm::vec3(0.5f, 0.0f, 0.0f); // and one moves
+        world.TransformChanged(mover);
         check(membership);
     }
     CHECK(world.TransformCacheFullWalks() == fullAfterLoad);
+    World::SetTransformWriteMode(before);
+}
+
+void TestTransformCacheStructureChanges() {
+    TransformCacheStructureChangesIn(World::TransformWrites::Scan);
+    TransformCacheStructureChangesIn(World::TransformWrites::Trust);
+}
+
+// The transform write log (refactor Phase 3d). Trust recomposes what was logged and only that (a patch that changes
+// nothing recomposes nothing; an unlogged write stays put until logged), and a frame that creates and destroys scans.
+// Verify counts an unlogged write made after BeginTrackedTransformWrites, not one before it (the editor's) or one
+// outside the window. A World moved into another keeps a working log.
+void TestTransformWriteLog() {
+    const World::TransformWrites before = World::TransformWriteMode();
+    auto near = [](const glm::mat4& a, const glm::mat4& b) {
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r)
+                if (std::abs(a[c][r] - b[c][r]) > 1e-4f) return false;
+        return true;
+    };
+    const glm::vec3 zero(0.0f), one(1.0f);
+    const glm::quat none(1.0f, 0.0f, 0.0f, 0.0f);
+    World world;
+    auto cached = [&](entt::entity e) { return near(world.GetCachedWorldTransform(e), world.ComposeWorldTransform(e)); };
+    const entt::entity a = world.CreateEmptyEntity(glm::vec3(1.0f, 0.0f, 0.0f), zero, one, "A");
+    const entt::entity b = world.CreateEmptyEntity(glm::vec3(0.0f, 2.0f, 0.0f), zero, one, "B");
+    const entt::entity c = world.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, 3.0f), zero, one, "C");
+    world.AttachChildRaw(b, a);
+    world.RebuildWorldTransformCache();
+    const std::uint64_t walks = world.TransformCacheFullWalks();
+
+    World::SetTransformWriteMode(World::TransformWrites::Trust);
+    world.SetWorldPose(a, glm::vec3(5.0f, 0.0f, 0.0f), none); // logged; its child follows
+    world.TransformChanged(c);                                 // logged, unchanged
+    world.RebuildWorldTransformCache();
+    CHECK(cached(a) && cached(b));
+    CHECK(world.ChangedWorldTransforms().size() == 2);
+    world.Registry.get<TransformComponent>(c).Position.x += 1.0f; // not logged: Trust doesn't see it
+    world.RebuildWorldTransformCache();
+    CHECK(world.ChangedWorldTransforms().empty());
+    CHECK(!cached(c));
+    world.TransformChanged(c);
+    world.RebuildWorldTransformCache();
+    CHECK(cached(c));
+    world.Registry.destroy(c); // a destroy and a create in one frame (the counts balance): the scan takes it
+    const entt::entity d = world.CreateEmptyEntity(glm::vec3(7.0f, 0.0f, 0.0f), zero, one, "D");
+    world.Registry.get<TransformComponent>(a).Position.y = 1.0f; // unlogged, but the scan finds it
+    world.RebuildWorldTransformCache();
+    CHECK(cached(a) && cached(b) && cached(d));
+    CHECK(world.TransformCacheFullWalks() == walks);
+
+    World::SetTransformWriteMode(World::TransformWrites::Verify);
+    world.Registry.get<TransformComponent>(d).Position.z = 2.0f; // before the window: the editor's, taken as logged
+    world.BeginTrackedTransformWrites();
+    world.SetWorldPose(a, glm::vec3(6.0f, 0.0f, 0.0f), none);
+    world.RebuildWorldTransformCache();
+    CHECK(world.TransformWritesMissed() == 0);
+    CHECK(cached(a) && cached(b) && cached(d));
+    Log::Info("TransformWriteLog: the next error is expected (an unlogged write, counted by Verify)");
+    world.BeginTrackedTransformWrites();
+    world.Registry.get<TransformComponent>(d).Position.z = 3.0f; // in the window, unlogged: a miss
+    world.RebuildWorldTransformCache();
+    CHECK(world.TransformWritesMissed() == 1);
+    CHECK(cached(d)); // the scan still has it
+    world.Registry.get<TransformComponent>(d).Position.z = 4.0f; // outside the window: not checked
+    world.RebuildWorldTransformCache();
+    CHECK(world.TransformWritesMissed() == 1);
+
+    world = World(); // the registry and its log move together
+    const entt::entity e = world.CreateEmptyEntity(glm::vec3(1.0f), zero, one, "E");
+    world.RebuildWorldTransformCache();
+    World::SetTransformWriteMode(World::TransformWrites::Trust);
+    world.SetWorldPose(e, glm::vec3(9.0f, 0.0f, 0.0f), none);
+    world.RebuildWorldTransformCache();
+    CHECK(cached(e));
+    World::SetTransformWriteMode(before);
 }
 
 // Active-in-hierarchy patched from the transform cache's structure delta (pieces created under deactivated and active
@@ -734,6 +872,73 @@ void TestJobs() {
 
 // Phase 2e: names as hashes. A literal and the same text read at run time agree; InputMap's name index follows a
 // rename made through Actions() (the Project Settings panel edits names in place).
+// Scene/SystemScheduler: a system waits for every earlier system it conflicts with (writes what the other reads or
+// writes; Exclusive conflicts with all), and only for those; writers of one type run in declaration order; a parallel
+// wave's pools exist before it runs; Serial runs declaration order. Run many times on the workers to shake out races.
+namespace SchedulerTest {
+struct A { int V = 0; };
+struct B { int V = 0; };
+struct Shared {};
+struct Trace {
+    std::atomic<int> Clock{0};
+    std::atomic<int> At[8];
+    std::atomic<int> Runs[8];
+};
+template <int I> void Mark(void* p) {
+    Trace& log = *static_cast<Trace*>(p);
+    log.At[I] = log.Clock.fetch_add(1);
+    log.Runs[I].fetch_add(1);
+    if constexpr (I == 1 || I == 2) std::this_thread::sleep_for(std::chrono::microseconds(50)); // a chance to overlap
+}
+} // namespace SchedulerTest
+
+void TestSystemScheduler() {
+    using namespace SchedulerTest;
+    Trace log;
+    SystemScheduler s;
+    s.Add("0 writes A", Mark<0>, &log).Writes<A>();
+    s.Add("1 reads A", Mark<1>, &log).Reads<A>().AnyThread();
+    s.Add("2 reads A", Mark<2>, &log).Reads<A>(); // beside 1: readers share a wave
+    s.Add("3 writes B", Mark<3>, &log).Writes<B>().AnyThread(); // conflicts with nothing before it
+    s.Add("4 writes A", Mark<4>, &log).Writes<A>(); // after both readers and the first writer
+    s.Add("5 exclusive", Mark<5>, &log).ReadsState<Shared>().Exclusive();
+    s.Add("6 reads B", Mark<6>, &log).Reads<B>().AnyThread(); // after the exclusive one, though B's writer is earlier
+    s.Add("7 writes Shared", Mark<7>, &log).WritesState<Shared>().AnyThread();
+    s.Build();
+    CHECK(s.Count() == 8);
+    CHECK(s.Wave(0) == 0 && s.Wave(3) == 0);
+    CHECK(s.Wave(1) == 1 && s.Wave(2) == 1);
+    CHECK(s.Wave(4) == 2);
+    CHECK(s.Wave(5) == 3);
+    CHECK(s.Wave(6) == 4 && s.Wave(7) == 4);
+    CHECK(s.WaveCount() == 5);
+    CHECK(s.DependsOn(1, 0) && s.DependsOn(4, 0) && s.DependsOn(4, 1) && s.DependsOn(4, 2));
+    CHECK(!s.DependsOn(2, 1) && !s.DependsOn(3, 0) && !s.DependsOn(4, 3) && !s.DependsOn(7, 6));
+    CHECK(s.DependsOn(5, 3) && s.DependsOn(6, 5) && s.DependsOn(7, 5));
+    CHECK(!s.DependsOn(0, 4)); // only on what came before
+
+    entt::registry reg;
+    CHECK(std::as_const(reg).storage<A>() == nullptr);
+    bool ordered = true, once = true;
+    for (int run = 0; run < 100; ++run) {
+        for (int i = 0; i < 8; ++i) log.Runs[i] = 0;
+        s.Run(reg);
+        for (int i = 0; i < 8; ++i) once = once && log.Runs[i] == 1;
+        ordered = ordered && log.At[0] < log.At[1] && log.At[0] < log.At[2] && log.At[1] < log.At[4] &&
+                  log.At[2] < log.At[4] && log.At[3] < log.At[5] && log.At[4] < log.At[5] && log.At[5] < log.At[6] &&
+                  log.At[5] < log.At[7];
+    }
+    CHECK(once);
+    CHECK(ordered);
+    CHECK(std::as_const(reg).storage<A>() != nullptr); // made to exist before wave 1 ran in parallel
+
+    s.Serial = true;
+    s.Run(reg);
+    bool declared = true;
+    for (int i = 1; i < 8; ++i) declared = declared && log.At[i - 1] < log.At[i];
+    CHECK(declared);
+}
+
 void TestStringId() {
     constexpr StringId jump = "Jump";
     static_assert(jump.Value == StringId::Hash("Jump", 4));
@@ -755,8 +960,10 @@ void TestStringId() {
 void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"StringId", TestStringId});
     tests.push_back({"Jobs", TestJobs});
+    tests.push_back({"SystemScheduler", TestSystemScheduler});
     tests.push_back({"ActiveInHierarchyPatch", TestActiveInHierarchyPatch});
     tests.push_back({"TransformCacheStructureChanges", TestTransformCacheStructureChanges});
+    tests.push_back({"TransformWriteLog", TestTransformWriteLog});
     tests.push_back({"InputMap", TestInputMap});
     tests.push_back({"LogStackTrace", TestLogStackTrace});
     tests.push_back({"FramePacing", TestFramePacing});
@@ -768,6 +975,7 @@ void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PerfBenchHalves", TestPerfBenchHalves});
     tests.push_back({"PhysicMaterial", TestPhysicMaterial});
     tests.push_back({"PhysicsHitchCatchUp", TestPhysicsHitchCatchUp});
+    tests.push_back({"PhysicsStepHalves", TestPhysicsStepHalves});
     tests.push_back({"PhysicsApplySettings", TestPhysicsApplySettings});
     tests.push_back({"PhysicsRefreshPhysicMaterial", TestPhysicsRefreshPhysicMaterial});
     tests.push_back({"PhysicsWorldSync", TestPhysicsWorldSync});

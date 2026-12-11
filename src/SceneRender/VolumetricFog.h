@@ -67,6 +67,13 @@ public:
     // after any pass that reused the unit. `enabled` false (or no volume for this view) switches the shader's apply
     // off and keeps a valid 3D texture on the unit.
     void SetProgramUniforms(Shader& program, const void* viewKey, bool enabled) const;
+    // The same values for the view block (FrameUniforms.h); On false: the apply is off.
+    struct ModelState {
+        bool On = false;
+        glm::mat4 ViewProj{1.0f};
+        glm::vec4 Params{0.0f};
+    };
+    ModelState StateForModels(const void* viewKey, bool enabled) const;
     void BindTexture(const void* viewKey, bool enabled) const;
 
     // The fog over the sky: a far-plane triangle blended over whatever the sky drew. Call right

@@ -9,6 +9,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class AssetLibrary;
@@ -19,8 +20,9 @@ struct MaterialAsset;
 
 // One spent case thrown out of an ejection port (FirstPersonWeapon::TakeEjections).
 struct CasingSpawn {
-    std::string Model;    // the casing mesh
-    std::string Material; // .mat for every submesh; empty keeps the import
+    // Views into the weapon's definition (alive while it is loaded; the cases are spawned the step they are thrown).
+    std::string_view Model;    // the casing mesh
+    std::string_view Material; // .mat for every submesh; empty keeps the import
     glm::vec3 Position{0.0f};
     glm::vec3 Velocity{0.0f};
     glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -31,6 +33,10 @@ struct CasingSpawn {
 // small integrator - gravity, tumble, a sphere sweep against the solid world, a few bounces - until it
 // lies down on its side and sleeps, after which it costs nothing but its draw. (No sound: the old casing
 // sounds are not part of this engine yet.)
+//
+// The cases are a pool: each is made when needed, up to SoftCap, and past it a new one is the oldest unseen case of its
+// kind moved to the muzzle (no entity is created or destroyed per shot once the pile is full; the same lifetime rules
+// pick who may go, so what the player can see never pops).
 //
 // Cases stay where they land. One is only ever removed while the camera can't see it (outside the
 // view, or hidden behind something): once the player is DespawnDistance away from it, or - when more
@@ -63,6 +69,8 @@ public:
                        float fovDegrees, float aspect, const glm::vec3& point, float radius);
 
     void Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn);
+    // The same for a mesh already loaded (spawn.Model is not read).
+    void Spawn(World& world, const std::shared_ptr<Model>& mesh, const std::shared_ptr<MaterialAsset>& material, const CasingSpawn& spawn);
     // Moves the cases, then removes the ones the rules let go of.
     void Update(World& world, float dt, const Camera& camera, const glm::vec3& player);
     void Clear(World& world);
@@ -73,6 +81,10 @@ public:
     std::uint64_t SpawnedTotal() const { return m_Order; }
 
 private:
+    struct Kind {
+        std::shared_ptr<Model> Mesh;
+        std::shared_ptr<MaterialAsset> Material;
+    };
     struct Case {
         entt::entity Entity = entt::null;
         glm::vec3 Position{0.0f}, Velocity{0.0f}, AngularVelocity{0.0f};
@@ -83,17 +95,21 @@ private:
         float GroundTime = 0.0f;              // time spent slow on the ground
         float Age = 0.0f;
         bool Sleeping = false;
+        bool Seen = true; // as of the last Update (a new or moved case is shown)
         std::uint64_t Order = 0;
-    };
-    struct Kind {
-        std::shared_ptr<Model> Mesh;
-        std::shared_ptr<MaterialAsset> Material;
+        const Kind* From = nullptr;
     };
     void Step(Case& c, float dt);
+    void Place(World& world, Kind& kind, const CasingSpawn& spawn);
+    Kind* FindKind(AssetLibrary& assets, const CasingSpawn& spawn);
 
     Settings m_Settings;
     std::vector<Case> m_Cases;
     std::map<std::string, Kind> m_Kinds; // by model + material
+    std::map<const Model*, Kind> m_Direct; // meshes handed in already loaded
+    // The kind of the last case: a gun throws the same one every shot, so it is found without building its key.
+    Kind* m_LastKind = nullptr;
+    std::string m_LastModel, m_LastMaterial;
     std::uint64_t m_Order = 0;
     std::mt19937 m_Rng{0x5eed};
 };

@@ -272,6 +272,14 @@ private:
     Step step4{[&] {
         if (opt.perfBenchMode) EditorSettings::Get().RenderHeight = 0;
     }};
+    // The editor's own transform writes (gizmo, Inspector, undo) aren't logged: the cache scans for what moved. The
+    // harness runs (not a benchmark: the check scans twice) also check that every write the game step makes is
+    // logged, as the standalone game trusts it.
+    Step step5{[&] {
+        const bool verify = (opt.smokeTestMode && !opt.perfBenchMode) || opt.editorTestsMode ||
+                            Env::Flag(Env::Var::VerifyTransformWrites);
+        World::SetTransformWriteMode(verify ? World::TransformWrites::Verify : World::TransformWrites::Scan);
+    }};
 
     // The smoke test's whole job is catching GL-level regressions, so force debug output on
     // for it regardless of build config / env (audit #356) — otherwise newGlErrors is

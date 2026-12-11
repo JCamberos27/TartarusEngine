@@ -9,6 +9,8 @@
 #include "../Game/Weapons/Tracers.h"
 #include "Renderer/FxSpriteRenderer.h"
 #include "../Game/Weapons/ShotImpacts.h"
+#include "../Game/Weapons/ShellCasings.h"
+#include "../Renderer/Model.h"
 #include "Components.h"
 #include "World.h"
 #include "../Game/Weapons/WeaponCameraShake.h"
@@ -20,6 +22,7 @@
 
 #include <glm/gtx/euler_angles.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 #include "Flashlight.h"
@@ -460,6 +463,128 @@ void TestShotImpacts() {
         CHECK(alive == 0 && fx.Holes() == 0);
     }
     r.BeginFrame();
+}
+
+// The pooled effects: a shot creates and destroys no entities once the pools are full (the holes and the cases are
+// moved, the oldest first), the muzzle's sprites stay in their fixed storage, and a weapon's pending lists are
+// handed out without being copied out.
+void TestPooledEffects() {
+    // Holes: the 128 entities made as they fill are the same 128 after a few hundred more shots, each new hole the oldest moved.
+    {
+        World world;
+        ShotImpacts fx;
+        fx.Seed(5);
+        fx.MapsReady();
+        const entt::entity plate = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Steel Plate");
+        const entt::entity body = world.CreateEmptyEntity(glm::vec3(10.0f, 0.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Crate");
+        world.Registry.emplace<RigidbodyComponent>(body); // a body that moves: the first hole rides it
+        WeaponHit hit;
+        hit.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+        hit.Dir = glm::vec3(0.0f, -1.0f, 0.0f);
+        hit.Entity = (std::uint32_t)body;
+        hit.Point = glm::vec3(10.0f, 1.0f, 0.0f);
+        fx.Hit(world, hit);
+        CHECK(fx.Holes() == 1);
+        hit.Entity = (std::uint32_t)plate;
+        auto holeEntities = [&] {
+            std::vector<entt::entity> v;
+            for (auto e : world.Registry.view<DecalComponent>()) v.push_back(e);
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        const entt::entity first = holeEntities().front();
+        CHECK(world.Registry.get<HierarchyComponent>(first).Parent == body);
+        for (int i = 1; i < ShotImpacts::kMaxHoles; ++i) {
+            hit.Point = glm::vec3((float)i * 0.1f, 0.0f, 0.0f);
+            fx.Hit(world, hit);
+        }
+        CHECK(fx.Holes() == ShotImpacts::kMaxHoles);
+        const std::vector<entt::entity> pool = holeEntities();
+        CHECK((int)pool.size() == ShotImpacts::kMaxHoles);
+        const std::size_t entities = world.Registry.storage<entt::entity>().size();
+        hit.Point = glm::vec3(-3.0f, 0.5f, 2.0f);
+        fx.Hit(world, hit); // the oldest (the one on the body) is the one moved
+        CHECK(world.Registry.get<HierarchyComponent>(first).Parent == entt::null);
+        const glm::mat4 m = world.ComposeWorldTransform(first);
+        CHECK(glm::length(glm::vec3(m[3]) - hit.Point) < 1e-4f);
+        for (int i = 0; i < 400; ++i) {
+            hit.Point = glm::vec3((float)(i % 50) * 0.1f, 0.0f, (float)(i % 9) * 0.1f);
+            fx.Hit(world, hit);
+            fx.Update(0.016f);
+        }
+        CHECK(fx.Holes() == ShotImpacts::kMaxHoles);
+        CHECK(holeEntities() == pool);                                      // the same entities
+        CHECK(world.Registry.storage<entt::entity>().size() == entities);   // none made or freed on the way
+        fx.Clear(world);
+        CHECK(holeEntities().empty());
+    }
+    // Cases: past the soft cap the oldest unseen case of the kind is thrown again; one in view is never taken.
+    {
+        const std::string rel = ProjectPaths::Resolve("assets/Test/UVTransform/uv_transform_quad.gltf");
+        if (!std::filesystem::exists(std::filesystem::u8path(rel))) {
+            UnitTestSupport::Skip("no test model (assets/Test/UVTransform)");
+        } else {
+            const auto mesh = Model::ImportDeferred(rel, ModelImportSettings{});
+            World world;
+            ShellCasings cs;
+            cs.Config().Gravity = 0.0f; // they stay where they are thrown
+            Camera cam;
+            cam.Position = glm::vec3(0.0f, 1.7f, 0.0f);
+            cam.Yaw = 90.0f; // looking away from them (+Z)
+            const glm::vec3 player(0.0f, 1.7f, 0.0f);
+            CasingSpawn s;
+            s.Position = glm::vec3(0.0f, 1.7f, -3.0f);
+            auto shot = [&] {
+                cs.Spawn(world, mesh, nullptr, s);
+                cs.Update(world, 0.016f, cam, player);
+            };
+            auto casings = [&] {
+                std::vector<entt::entity> v;
+                for (auto e : world.Registry.view<RenderableComponent>()) v.push_back(e);
+                std::sort(v.begin(), v.end());
+                return v;
+            };
+            const int cap = cs.Config().SoftCap;
+            for (int i = 0; i < cap + 10; ++i) shot();
+            CHECK(cs.Count() == cap);
+            const std::vector<entt::entity> pool = casings();
+            CHECK((int)pool.size() == cap);
+            for (int i = 0; i < 300; ++i) shot();
+            CHECK(cs.Count() == cap && cs.SpawnedTotal() == (std::uint64_t)(cap + 310));
+            CHECK(casings() == pool); // 300 more shots, no entity made or destroyed
+            // Now in view: the pile grows past the soft cap, nothing the player can see is taken.
+            cam.Yaw = -90.0f;
+            cs.Update(world, 0.016f, cam, player);
+            for (int i = 0; i < 12; ++i) shot();
+            CHECK(cs.Count() == cap + 12 && (int)casings().size() == cap + 12);
+            cs.Clear(world);
+            CHECK(casings().empty());
+        }
+    }
+    // Muzzle sprites: never more than the storage made at Load.
+    {
+        MuzzleFxAsset a;
+        MuzzleFxAsset::Burst smoke;
+        smoke.Shade = MuzzleFxAsset::Burst::Look::Smoke;
+        smoke.Local = false;
+        smoke.Count = 4;
+        smoke.Life = 100.0f;
+        a.Bursts = {smoke};
+        MuzzleFx fx;
+        fx.Load(a, nullptr);
+        for (int i = 0; i < 100; ++i) fx.Fire(glm::mat4(1.0f));
+        CHECK(fx.Live() == 96);
+    }
+    // The pending lists a weapon hands out keep their storage.
+    {
+        std::vector<int> list;
+        list.reserve(8);
+        const int* data = list.data();
+        for (int i = 0; i < 5; ++i) list.push_back(i);
+        int sum = 0;
+        for (int v : Drained<int>(list)) sum += v;
+        CHECK(sum == 10 && list.empty() && list.capacity() == 8 && list.data() == data);
+    }
 }
 
 // Casings: both guns' eject blocks load (the AK's one a shot, the 870's on pump_back, their old values) and survive a
@@ -1220,6 +1345,7 @@ void RegisterGunFeelTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Gun feel: sway and breathing (files, the breath curve, turn and settle, sights calmer, winded)", TestSwayAndBreath);
     tests.emplace_back("View motion: an action's gun followed, strafe lean, start / stop nod, stride roll, landing dip", TestViewMotion);
     tests.emplace_back("Gun feel: casings (eject blocks, lifetime rules, the view test)", TestShellCasings);
+    tests.emplace_back("Gun feel: pooled effects (the holes and the cases are moved, not made, once the pools are full)", TestPooledEffects);
     tests.emplace_back("Gun feel: impacts (surfaces, the procedural hole, bursts by surface and pellet, hole decals and their cap)", TestShotImpacts);
     tests.emplace_back("Gun feel: the old framing (hip hold off the head bone, the gun's own 50-degree FOV, its stretch)", TestOldFraming);
     tests.emplace_back("Gun feel: pellets (inside the cone, spread over it), the shipped push and damage numbers", TestPelletsAndDamage);

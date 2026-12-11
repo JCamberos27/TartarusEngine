@@ -54,6 +54,7 @@ PxVec3 WorldCOM(const PxRigidDynamic* d) {
 
 namespace PhysicsWorld {
 PhysicsDebugStats GetDebugStats() {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     PhysicsDebugStats s;
     if (!g_State || !g_State->scene) return s;
     s.Active = true;
@@ -79,6 +80,7 @@ unsigned GetDebugDrawFlags()               { return g_DebugDrawFlags; }
 // Build this frame's debug geometry as pre-coloured, pre-faded RGBA line segments. The renderer
 // draws them additively, so alpha is the glow/fade. 7 floats/vertex, 2 verts/line.
 int CopyDebugLines(float* out, int maxLines) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State || !g_State->scene) return 0;
     int n = 0;
     auto L = [&](const PxVec3& a, const PxVec3& b, float r, float g, float bl, float al) {

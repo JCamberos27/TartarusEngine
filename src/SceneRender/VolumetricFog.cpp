@@ -315,12 +315,22 @@ void VolumetricFog::BindTexture(const void* viewKey, bool enabled) const {
     glBindTextureUnit(kVolumeUnit, vs ? vs->Integrated : DefaultTextures::Volume());
 }
 
-void VolumetricFog::SetProgramUniforms(Shader& program, const void* viewKey, bool enabled) const {
+VolumetricFog::ModelState VolumetricFog::StateForModels(const void* viewKey, bool enabled) const {
+    ModelState st;
     const ViewState* vs = RenderedView(viewKey, enabled);
-    if (!vs) { program.SetInt("uVolOn", 0); return; }
+    if (!vs) return st;
+    st.On = true;
+    st.ViewProj = vs->ViewProj;
+    st.Params = ApplyParams(vs->D, vs->Far, vs->PixelsPerFroxel);
+    return st;
+}
+
+void VolumetricFog::SetProgramUniforms(Shader& program, const void* viewKey, bool enabled) const {
+    const ModelState st = StateForModels(viewKey, enabled);
+    if (!st.On) { program.SetInt("uVolOn", 0); return; }
     program.SetInt("uVolOn", 1);
-    program.SetMat4("uVolViewProj", vs->ViewProj);
-    program.SetVec4("uVolParams", ApplyParams(vs->D, vs->Far, vs->PixelsPerFroxel));
+    program.SetMat4("uVolViewProj", st.ViewProj);
+    program.SetVec4("uVolParams", st.Params);
 }
 
 void VolumetricFog::DrawSky(const void* viewKey, const int viewport[4]) {

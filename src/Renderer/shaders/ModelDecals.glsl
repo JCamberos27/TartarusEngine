@@ -22,7 +22,9 @@ layout(binding = 23) uniform sampler2DArray uDecalNormal;  // BC5 tangent xy
 layout(binding = 24) uniform sampler2DArray uDecalSurface; // BC3: r rough, g metal, b AO, a height
 layout(binding = 25) uniform sampler2DArray uDecalAux;     // BC4: emissive mask, or the peel mask
 
+#ifndef _FRAME_UBO
 uniform int uDecalCount;        // visible decals this view; 0 skips everything below in one uniform branch
+#endif
 uniform int uDecalStatic;       // this draw: 1 the static world, 0 rigidbody
 #ifndef _MATERIAL_TABLE
 uniform int uReceiveDecals;     // the material's Receive Decals
@@ -48,7 +50,9 @@ struct GpuSubstrate {
     uvec4 Ids;         // x layer, y maxLod, z has-normal / has-surface flags
 };
 layout(std430, binding = 16) readonly buffer SubstrateBuffer { GpuSubstrate uSubstrates[]; };
+#ifndef _FRAME_UBO
 uniform int uSubstrateOn;       // the table and the arrays are bound (views that prepared decals)
+#endif
 #ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform int uMaterialSubstrate; // this material's substrate: index + 1, 0 = none
 #endif

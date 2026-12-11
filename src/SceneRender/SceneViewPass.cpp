@@ -166,6 +166,7 @@ void SceneRenderer::ViewPass::PrepareView() {
 
     // Bind the default program and push the common per-frame state onto it. Meshes with a linked
     // ShaderAsset select a variant program in the draw loop and get this same state via ApplyFrameState.
+    m_R.UploadFrameUniforms(m_Fs);
     m_R.ApplyFrameState(m_ModelShader, fs);
 
     m_Stats.PointLights = std::max(0, in.frameLightCount - 1); // minus the directional sun

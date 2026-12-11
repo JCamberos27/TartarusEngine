@@ -4,7 +4,8 @@ namespace PhysicsWorld {
 namespace {
 // #185 debug — one fixed substep: velocity snapshot (for impact speed), simulate, fetch.
 // Shared by Step() and StepOneSubstep().
-void RunOneSubstep(PhysicsState& s, float fixedStep) {
+// The snapshot before a substep, then simulate(): what RunOneSubstep does up to the wait for the results.
+void StartSubstep(PhysicsState& s, float fixedStep) {
     s.preStepVel.BeginRefill();
     s.prevPose.BeginRefill();
     for (auto& [body, e] : s.dynamics) {
@@ -15,9 +16,17 @@ void RunOneSubstep(PhysicsState& s, float fixedStep) {
         s.prevPose.Set(body, body->getGlobalPose()); // #168
     }
     s.scene->simulate(fixedStep);
+    s.simulating = true;
+}
+void FinishSubstep(PhysicsState& s, float fixedStep) {
     s.scene->fetchResults(/*block=*/true);
+    s.simulating = false;
     ++s.frameIndex;
     s.simClock += fixedStep;
+}
+void RunOneSubstep(PhysicsState& s, float fixedStep) {
+    StartSubstep(s, fixedStep);
+    FinishSubstep(s, fixedStep);
 }
 } // namespace
 } // namespace PhysicsWorld
@@ -29,6 +38,19 @@ bool PoseIsFinite(const PxTransform& p) {
     auto ok = [](float f) { return std::isfinite(f); };
     return ok(p.p.x) && ok(p.p.y) && ok(p.p.z) &&
            ok(p.q.x) && ok(p.q.y) && ok(p.q.z) && ok(p.q.w);
+}
+
+void FinishStep() {
+    if (g_State && g_State->stepPending) EndStep();
+}
+
+void AbandonStep() {
+    if (!g_State) return;
+    if (g_State->simulating) {
+        g_State->scene->fetchResults(/*block=*/true);
+        g_State->simulating = false;
+    }
+    g_State->stepPending = false;
 }
 } // namespace PhysicsWorld::detail
 
@@ -150,7 +172,8 @@ void EndFrame(World& world, float fixedStep, float alpha, bool exactPose) {
 }
 } // namespace
 
-void Step(float dt, World& world) {
+void BeginStep(float dt, World& world) {
+    detail::FinishStep(); // one step at a time
     if (!g_State || !g_State->scene) return;
     // dt arrives time-scaled (Time::DeltaTime); the debug-draw history fades in real time.
     const float rawDt = Time::UnscaledDeltaTime();
@@ -171,22 +194,45 @@ void Step(float dt, World& world) {
         g_State->stepAccumulator = fixedStep * kMaxSubSteps;
 
     const auto t0 = std::chrono::steady_clock::now();
-    int steps = 0;
     // (A few microseconds of slack: float rounding must not leave the last of a whole number of steps owed.)
-    while (g_State->stepAccumulator >= fixedStep - 1e-6f && steps < kMaxSubSteps) {
-        RunOneSubstep(*g_State, fixedStep);
-        g_State->stepAccumulator -= fixedStep;
-        ++steps;
+    int steps = 0;
+    for (float owed = g_State->stepAccumulator; owed >= fixedStep - 1e-6f && steps < kMaxSubSteps; owed -= fixedStep) ++steps;
+    // Every substep but the last runs here; the last one is left simulating (on PhysX's workers, the job system) for
+    // EndStep to collect, so the frame's other systems run meanwhile.
+    PhysicsState& s = *g_State;
+    for (int i = 0; i < steps; ++i) {
+        if (i + 1 < steps) RunOneSubstep(s, fixedStep);
+        else StartSubstep(s, fixedStep);
+        s.stepAccumulator -= fixedStep;
     }
-    if (!g_State || !g_State->scene) return;
-    g_State->lastSubsteps = steps;
-    g_State->lastStepMillis = steps ? std::chrono::duration<float, std::milli>(
-        std::chrono::steady_clock::now() - t0).count() : 0.0f;
-    const float alpha = std::clamp(g_State->stepAccumulator / fixedStep, 0.0f, 1.0f);
-    EndFrame(world, fixedStep, alpha, /*exactPose=*/false);
+    s.stepPending = true;
+    s.stepWorld = &world;
+    s.stepSubsteps = steps;
+    s.stepFixed = fixedStep;
+    s.stepMillis = steps ? std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count() : 0.0f;
+}
+
+void EndStep() {
+    if (!g_State || !g_State->stepPending) return;
+    PhysicsState& s = *g_State;
+    s.stepPending = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    if (s.simulating) FinishSubstep(s, s.stepFixed);
+    const int steps = s.stepSubsteps;
+    s.lastSubsteps = steps;
+    s.lastStepMillis =
+        steps ? s.stepMillis + std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count() : 0.0f;
+    const float alpha = std::clamp(s.stepAccumulator / s.stepFixed, 0.0f, 1.0f);
+    EndFrame(*s.stepWorld, s.stepFixed, alpha, /*exactPose=*/false);
+}
+
+void Step(float dt, World& world) {
+    BeginStep(dt, world);
+    EndStep();
 }
 
 void StepOneSubstep(World& world) {
+    detail::FinishStep();
     if (!g_State || !g_State->scene) return;
     const float fixedStep = FixedStep();
     if (!BeginFrame(world, fixedStep)) return;

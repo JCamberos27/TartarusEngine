@@ -344,6 +344,7 @@ PxRigidActor* ActorFor(const PhysicsState& s, std::uint32_t entity) {
 
 namespace PhysicsWorld {
 void AddExplosionForce(const float center[3], float radius, float strength, float upwardBias) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State || radius <= 0.0f) return;
     const PxVec3 c(center[0], center[1], center[2]);
     for (auto& kv : g_State->bodyByEntity) {
@@ -360,6 +361,7 @@ void AddExplosionForce(const float center[3], float radius, float strength, floa
     }
 }
 float AddImpulseAtPoint(unsigned entity, const float impulse[3], const float worldPos[3], float maxSpeed) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State) return 0.0f;
     auto it = g_State->bodyByEntity.find(entity);
     if (it == g_State->bodyByEntity.end()) return 0.0f;
@@ -376,6 +378,7 @@ float AddImpulseAtPoint(unsigned entity, const float impulse[3], const float wor
     return len;
 }
 void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXYZW[4], bool zeroVelocity) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State) return;
     const glm::quat rotation(rotationXYZW[3], rotationXYZW[0], rotationXYZW[1], rotationXYZW[2]);
     const PxTransform pose(PxVec3(posXYZ[0], posXYZ[1], posXYZ[2]),
@@ -395,6 +398,7 @@ void SetActorPose(unsigned entity, const float posXYZ[3], const float rotationXY
 }
 
 int RefreshPhysicMaterial(const World& world, const std::string& absPath) {
+    detail::FinishStep(); // not while a step simulates (BeginStep)
     if (!g_State || absPath.empty()) return 0;
     PhysicsState& s = *g_State;
     auto key = [](const std::string& p) {

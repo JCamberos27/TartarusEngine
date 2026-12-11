@@ -1,6 +1,7 @@
 #pragma once
 #include "AudioEngine.h"
 #include "SoundBank.h"
+#include "Core/StringId.h"
 
 #include <glm/glm.hpp>
 
@@ -67,7 +68,8 @@ private:
     };
     struct Instance {
         InstanceId Id = kNone;
-        std::string EventId, CapKey; // CapKey: the event's id, or "<id>#echo" for its echoes
+        std::string EventId;
+        std::uint64_t CapKey = 0; // CapKey(): the event's id hash, and a bit for its echoes (compared per play, no string)
         int Priority = 50;
         float StealFadeMs = 30.0f;
         bool Spatial = false, Occlusion = false, Loop = false, Outdoor = false;
@@ -82,7 +84,8 @@ private:
     // Makes room for `voices` more: false when even stealing cannot (everything playing outranks `priority`).
     bool MakeRoom(int voices, int priority);
     void StopInstance(size_t index, float fadeMs);
-    void CapInstances(const std::string& capKey, int maxInstances);
+    static std::uint64_t CapKey(const std::string& eventId, bool echo) { return ((std::uint64_t)StringId(eventId).Value << 1) | (echo ? 1u : 0u); }
+    void CapInstances(std::uint64_t capKey, int maxInstances);
     void StartEchoes(const SoundEvent& e, const glm::vec3& source, std::uint64_t startFrame, float gain, float pitch, AudioSpace* space);
     void ApplyFilter(Instance& in);
 
