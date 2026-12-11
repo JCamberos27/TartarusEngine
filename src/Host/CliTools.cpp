@@ -1,4 +1,5 @@
 #include "Host/CliTools.h"
+#include "Jobs.h"
 
 #include "App/AnimBake.h"
 #include "App/ImpostorBake.h"
@@ -15,15 +16,24 @@ int RunEarlyCliTool(const LaunchOptions& opt, const char* argv0) {
         case LaunchMode::UnitTests:
             CrashHandler::SetInteractive(false);
             EnginePaths::Init(argv0); // shipped assets (fonts, shaders) resolve next to the exe, not the cwd
-            return RunUnitTests(opt.unitTestsFilter.empty() ? nullptr : opt.unitTestsFilter.c_str()) == 0 ? 0 : 1;
+            {
+                Jobs::Guard jobs; // the parallel loops under test run on the workers, as in the engine
+                return RunUnitTests(opt.unitTestsFilter.empty() ? nullptr : opt.unitTestsFilter.c_str()) == 0 ? 0 : 1;
+            }
         case LaunchMode::BakeImpostors:
             CrashHandler::SetInteractive(false);
-            return BakeImpostors(opt.inputs, opt.outPath, opt.bakeMatch, argv0);
+            {
+                Jobs::Guard jobs;
+                return BakeImpostors(opt.inputs, opt.outPath, opt.bakeMatch, argv0);
+            }
         case LaunchMode::BakeAnims:
             // No window or GL: Assimp imports, the retarget and the analysis run on the CPU.
             CrashHandler::SetInteractive(false);
             EnginePaths::Init(argv0);
-            return AnimBake::Run(opt.bakeAnimsConfig, opt.outPath, opt.bakeMatch, opt.spotCheck, argv0);
+            {
+                Jobs::Guard jobs; // the bake's imports run on the workers
+                return AnimBake::Run(opt.bakeAnimsConfig, opt.outPath, opt.bakeMatch, opt.spotCheck, argv0);
+            }
         default: return -1;
     }
 }

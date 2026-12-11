@@ -1,5 +1,6 @@
 // Core, physics and player-config unit tests (moved from UnitTests.cpp): input map, atomic files, UTF-8, log stack traces, frame pacing, player.json, physic materials, the PhysX world sync.
 // Pure C++ like the rest of --unit-tests (no window, GL or audio device).
+#include "Jobs.h"
 #include "TimeService.h"
 #include "UnitTestSupport.h"
 
@@ -662,7 +663,39 @@ void TestActiveInHierarchyPatch() {
     CHECK(patched * 3 > structureFrames * 2);
 }
 
+// Core/Jobs: every index runs exactly once, across the workers, from the main thread and from inside a job (nested);
+// a thread the system doesn't know runs the loop itself, serially.
+void TestJobs() {
+    CHECK(Jobs::Running()); // --unit-tests starts the system (Host/CliTools.cpp)
+    constexpr std::size_t kCount = 100000;
+    std::vector<std::atomic<int>> hits(kCount);
+    for (auto& h : hits) h.store(0);
+    Jobs::ParallelForRange(kCount, 1000, [&](std::size_t b, std::size_t e) {
+        for (std::size_t i = b; i < e; ++i) hits[i].fetch_add(1);
+    });
+    bool once = true;
+    for (auto& h : hits) once = once && h.load() == 1;
+    CHECK(once);
+
+    std::atomic<long long> sum{0};
+    Jobs::ParallelFor(64, [&](std::size_t outer) {
+        Jobs::ParallelFor(64, [&](std::size_t inner) { sum.fetch_add((long long)(outer * 64 + inner)); });
+    });
+    CHECK(sum.load() == (long long)(64 * 64) * (64 * 64 - 1) / 2);
+
+    std::atomic<int> foreign{0};
+    std::thread t([&] { Jobs::ParallelFor(1000, [&](std::size_t) { foreign.fetch_add(1); }); });
+    t.join();
+    CHECK(foreign.load() == 1000);
+
+    int calls = 0;
+    Jobs::ParallelForRange(0, 1, [&](std::size_t, std::size_t) { ++calls; });
+    CHECK(calls == 0);
+    CHECK(Jobs::ThreadCount() >= 1);
+}
+
 void RegisterCoreTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"Jobs", TestJobs});
     tests.push_back({"ActiveInHierarchyPatch", TestActiveInHierarchyPatch});
     tests.push_back({"TransformCacheStructureChanges", TestTransformCacheStructureChanges});
     tests.push_back({"InputMap", TestInputMap});

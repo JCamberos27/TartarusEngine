@@ -1,7 +1,7 @@
 #include "World.h"
+#include "Jobs.h"
 #include <cstring>
 #include <atomic>
-#include <execution>
 #include <numeric>
 #include "Model.h"
 #include "ImpostorLibrary.h"
@@ -505,10 +505,7 @@ bool World::RebuildChangedTransformsOnly() {
     constexpr size_t kChunk = 8192;
     const size_t chunks = (count + kChunk - 1) / kChunk;
     static std::vector<std::vector<entt::entity>> s_ChunkDirty;
-    static std::vector<size_t> s_ChunkIds;
     if (s_ChunkDirty.size() < chunks) s_ChunkDirty.resize(chunks);
-    s_ChunkIds.resize(chunks);
-    std::iota(s_ChunkIds.begin(), s_ChunkIds.end(), size_t(0));
     static std::vector<size_t> s_ChunkKept; // per chunk: cached entities that still hold their transform
     s_ChunkKept.assign(chunks, 0);
     std::atomic<bool> newToCache{false};
@@ -531,8 +528,7 @@ bool World::RebuildChangedTransformsOnly() {
         }
         s_ChunkKept[c] = kept;
     };
-    if (chunks > 1) std::for_each(std::execution::par, s_ChunkIds.begin(), s_ChunkIds.end(), scan);
-    else if (chunks == 1) scan(0);
+    Jobs::ParallelFor(chunks, scan); // Core/Jobs
     // Something entered or left the cache, even under unchanged counts (one transform removed and another added).
     const bool structural = reparents || newToCache ||
                             std::accumulate(s_ChunkKept.begin(), s_ChunkKept.end(), size_t(0)) != m_KeyedWithTransform;

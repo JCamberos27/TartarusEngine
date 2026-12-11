@@ -1,4 +1,5 @@
 #include "Host/Application.h"
+#include "Jobs.h"
 #include "TerrainSystem.h"
 
 #include "Window.h"
@@ -257,6 +258,9 @@ private:
     Step step7{[&] {
         if (opt.editorTestsMode) GLDebug::ForceEnable();
     }};
+    // The job system's workers (Core/Jobs), for the whole session: up before anything that runs a parallel loop, down
+    // after everything below.
+    Jobs::Guard jobs;
     Window window{1280, 720, std::string("Tartarus Engine")};
     // GL context + loader are live now. No-op unless a Debug build or TARTARUS_GL_DEBUG=1.
     Step step11{[&] {

@@ -9,6 +9,7 @@
 #include "RenderFrameContext.h"
 
 #include "World.h"
+#include "Jobs.h"
 #include "Components.h"
 #include "SkyAtmosphere.h"
 #include "VolumetricFog.h"
@@ -43,7 +44,6 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
-#include <execution>
 #include <numeric>
 #include <cstdint>
 #include <cmath>
@@ -307,10 +307,8 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
     const size_t n = cache.List.size();
     constexpr size_t kChunk = 8192;
     const size_t chunks = (n + kChunk - 1) / kChunk;
-    static std::vector<size_t> chunkIds, chunkLive;
+    static std::vector<size_t> chunkLive;
     static std::vector<std::vector<std::uint32_t>> chunkGone, chunkFix, chunkChanged;
-    chunkIds.resize(chunks);
-    std::iota(chunkIds.begin(), chunkIds.end(), size_t(0));
     chunkLive.assign(chunks, 0);
     if (chunkGone.size() < chunks) {
         chunkGone.resize(chunks);
@@ -352,8 +350,7 @@ bool RefreshCandidates(World& world, CandidateCache& cache) {
         }
         chunkLive[ch] = live;
     };
-    if (chunks > 1) std::for_each(std::execution::par, chunkIds.begin(), chunkIds.end(), scan);
-    else if (chunks == 1) scan(0);
+    Jobs::ParallelFor(chunks, scan); // Core/Jobs
     for (size_t ch = 0; ch < chunks; ++ch) {
         counted += chunkLive[ch];
         for (std::uint32_t i : chunkGone[ch]) {
@@ -436,18 +433,14 @@ const CandidateCache& Candidates(World& world) {
         if (n != cache.PoolModels.size()) return false;
         constexpr size_t kChunk = 8192;
         const size_t chunks = (n + kChunk - 1) / kChunk;
-        static std::vector<size_t> chunkIds;
         static std::vector<std::uint8_t> chunkSame;
-        chunkIds.resize(chunks);
         chunkSame.assign(chunks, 1);
-        for (size_t c = 0; c < chunks; ++c) chunkIds[c] = c;
         const auto first = pool.cbegin();
         const auto scan = [&](size_t c) {
             for (size_t k = c * kChunk, end = std::min(n, k + kChunk); k < end; ++k)
                 if (cache.PoolModels[k] != first[(std::ptrdiff_t)k].ModelRef.get()) { chunkSame[c] = 0; return; }
         };
-        if (chunks > 1) std::for_each(std::execution::par, chunkIds.begin(), chunkIds.end(), scan);
-        else if (chunks == 1) scan(0);
+        Jobs::ParallelFor(chunks, scan); // Core/Jobs
         return std::all_of(chunkSame.begin(), chunkSame.end(), [](std::uint8_t v) { return v != 0; });
     };
     // One rebuild on from the last build, nothing entered or left the transform cache and no flag or model changed:
@@ -575,11 +568,8 @@ void ScanLiveKeys(CandidateCache& cache, size_t begin, size_t end, bool full) {
     if (begin >= end) return;
     constexpr size_t kChunk = 8192;
     const size_t chunks = (end - begin + kChunk - 1) / kChunk;
-    static std::vector<size_t> chunkIds;
     static std::vector<std::vector<std::uint32_t>> changed; // per chunk, in order
-    chunkIds.resize(chunks);
     if (changed.size() < chunks) changed.resize(chunks);
-    for (size_t c = 0; c < chunks; ++c) chunkIds[c] = c;
     const auto scan = [&](size_t c) {
         std::vector<std::uint32_t>& out = changed[c];
         out.clear();
@@ -591,8 +581,7 @@ void ScanLiveKeys(CandidateCache& cache, size_t begin, size_t end, bool full) {
             }
         }
     };
-    if (chunks > 1) std::for_each(std::execution::par, chunkIds.begin(), chunkIds.end(), scan);
-    else scan(0);
+    Jobs::ParallelFor(chunks, scan); // Core/Jobs
     if (full) return;
     for (size_t c = 0; c < chunks; ++c)
         for (std::uint32_t i : changed[c]) cache.MarkSlot(i);
@@ -806,8 +795,9 @@ void GatherVisible(World& world, const VisibilityQuery& q, std::vector<VisibleRe
         }
     }
     if (parts.size() < chunks.size()) parts.resize(chunks.size());
-    std::for_each(std::execution::par, chunks.begin(), chunks.end(), [&](const Chunk& ch) {
-        std::vector<VisibleRenderable>& to = parts[(std::size_t)(&ch - chunks.data())];
+    Jobs::ParallelFor(chunks.size(), [&](std::size_t chunk) { // Core/Jobs
+        const Chunk& ch = chunks[chunk];
+        std::vector<VisibleRenderable>& to = parts[chunk];
         to.clear();
         for (std::size_t k = ch.FirstCell; k < ch.EndCell; ++k) {
             const CandidateCell& cell = cache.Cells[cells[k]];

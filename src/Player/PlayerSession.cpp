@@ -19,6 +19,7 @@
 #include "GLStateCache.h"
 #include "GpuScene.h"
 #include "Input.h"
+#include "Jobs.h"
 #include "InputMap.h"
 #include "InstanceBatch.h"
 #include "LayerRegistry.h"
@@ -84,6 +85,7 @@ private:
     };
 
     const PlayerOptions& opt;
+    Jobs::Guard jobs; // the job system's workers (Core/Jobs), for the whole run
     Window window{1280, 720, std::string("Tartarus")};
     Step stepInput{[&] {
         Input::Init(window.Handle());

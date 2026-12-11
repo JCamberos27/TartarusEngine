@@ -118,9 +118,10 @@ struct PhysicsCore {
     EngineErrorCallback     errorCallback;
     PxFoundation*           foundation      = nullptr;
     PxPhysics*              physics         = nullptr;
-    PxDefaultCpuDispatcher* dispatcher      = nullptr;
+    PxCpuDispatcher*        dispatcher      = nullptr; // JobDispatcher on the engine's job system, else PhysX's own
     PxMaterial*             defaultMaterial = nullptr;
     PxU32                   workers         = 1;
+    bool                    jobDispatcher   = false; // dispatcher is a JobDispatcher (see ~PhysicsCore)
     std::map<long long, PxMaterial*>                 materialCache; // key: GetMaterial()
     // Keyed by CookKey (model path + file timestamp + geometry size), so a model reimported
     // mid-session gets a fresh collider instead of the stale cooked one.
@@ -147,7 +148,7 @@ struct PhysicsState {
     // Borrowed from PhysicsCore (#167) - never released here.
     PxFoundation*          foundation   = nullptr;
     PxPhysics*             physics      = nullptr;
-    PxDefaultCpuDispatcher* dispatcher  = nullptr;
+    PxCpuDispatcher*        dispatcher  = nullptr;
     PxScene*              scene         = nullptr;
     PxMaterial*           defaultMaterial = nullptr;
     // The Play-mode Player's capsule (lazy): a kinematic capsule of our own, moved by CharacterMover's collide-and-slide.

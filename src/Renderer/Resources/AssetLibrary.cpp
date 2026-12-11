@@ -1,4 +1,5 @@
 #include "AssetLibrary.h"
+#include "Jobs.h"
 
 #include <atomic>
 #include <fstream>
@@ -361,9 +362,9 @@ int AssetLibrary::PrefetchMaterialTextures(const std::vector<std::string>& mater
     // The BCn formats the decode encodes to depend on the driver: known before any worker asks (main thread). On a cold
     // cache the scene's first batch ran before any texture upload had asked, so its maps were stored uncompressed.
     Texture::InitGpuCaps();
-    // Workers: decode only (disk cache read, or PNG decode + BCn encode + cache store). No GL.
-    const unsigned hw = std::max(2u, std::thread::hardware_concurrency());
-    const unsigned workers = std::min<unsigned>((unsigned)jobs.size(), std::min(hw - 1, 16u));
+    // Job workers: decode only (disk cache read, or PNG decode + BCn encode + cache store). No GL. At most 16 at once,
+    // each lane taking the next texture, the main thread one of them.
+    const unsigned workers = std::min<unsigned>((unsigned)jobs.size(), std::min(Jobs::ThreadCount(), 16u));
     std::atomic<size_t> next{0};
     auto work = [&jobs, &next] {
         for (size_t i = next++; i < jobs.size(); i = next++) {
@@ -375,11 +376,7 @@ int AssetLibrary::PrefetchMaterialTextures(const std::vector<std::string>& mater
             }
         }
     };
-    std::vector<std::thread> pool;
-    pool.reserve(workers);
-    for (unsigned w = 1; w < workers; ++w) pool.emplace_back(work);
-    work(); // the main thread decodes too
-    for (std::thread& t : pool) t.join();
+    Jobs::ParallelFor(workers, [&](size_t) { work(); }); // Core/Jobs
     int decoded = 0;
     for (Job& j : jobs)
         if (j.Out.Ok) {
