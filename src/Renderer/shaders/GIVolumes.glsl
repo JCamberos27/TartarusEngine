@@ -32,8 +32,10 @@ const float GI_FLAT_L1_SCALE = 0.3;
 uniform vec3 uGIBoundsMin;  // every volume's AABB together: pixels outside it skip GI at once
 uniform vec3 uGIBoundsMax;
 // --bake-gi's captures (GIBaker): emission scaled by uGIBakeEmissive, one-sided back faces marked (alpha 0).
+#ifndef _FRAME_UBO
 uniform int uGIBake;
 uniform float uGIBakeEmissive;
+#endif
 
 // The baked irradiance at p for world normal n (E / pi, like the sky's irradiance cube: x albedo), summed over the
 // volumes holding p, each faded at its faces like a light's Bounds. `fade` = how much of p is inside volumes (0-1);

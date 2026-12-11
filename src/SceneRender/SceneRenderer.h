@@ -7,6 +7,7 @@
 #include <vector>
 #include <entt/entity/fwd.hpp>
 #include "RenderStats.h"
+#include "FrameUniforms.h"
 
 struct SceneViewScratch; // SceneViewPass.h
 
@@ -233,6 +234,8 @@ struct FrameState {
     float clusterNearZ = 0.0f, clusterFarZ = 0.0f;
     int  vp[4] = {0, 0, 0, 0};
     int  decalCount = 0; // decals visible in this view (uDecalCount); 0 without clustering
+    bool frameUbo = false;               // UploadFrameUniforms put this view's state in the uniform buffers (FrameUniforms.h)
+    FrameUniforms::Slots uboSlots;       // ... at these
 };
 
 // The scene-draw pass. The host (App/Application, through ViewPipeline) owns lifecycle, the
@@ -273,6 +276,10 @@ private:
     // (camera, cascaded/spot/point shadows, IBL, reflection probes, SSAO, clustered lighting,
     // unlit/tonemap flags). Safe to call once per distinct program used in a frame.
     void ApplyFrameState(Shader& program, const FrameState& fs) const;
+    // Fills and binds the frame and view uniform buffers for this view (FrameUniforms.h), once its volumetric fog is built
+    // and its decals are prepared: a program with both blocks (the model programs) then needs no uniforms from
+    // ApplyFrameState. No-op when the buffers are off.
+    void UploadFrameUniforms(FrameState& fs) const;
     // Only the texture units, SSBOs and the GI UBO of ApplyFrameState, no uniforms: after a pass that reused those
     // bindings, for programs whose uniforms (kept per program by GL) are still this frame's.
     void BindFrameResources(const FrameState& fs) const;

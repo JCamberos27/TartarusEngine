@@ -835,6 +835,99 @@ int GatherStaticCandidate(World& world, const VisibilityQuery& q, entt::entity e
     return 1;
 }
 
+void SceneRenderer::UploadFrameUniforms(FrameState& fs) const {
+    fs.frameUbo = false;
+    if (!FrameUniforms::Enabled()) return;
+    const RenderFrameContext& ctx = *fs.ctx;
+    const SceneRenderInputs&  in  = *fs.in;
+    FrameUniforms::FrameBlock frame;
+    FrameUniforms::ViewBlock  view;
+    using FrameUniforms::Std140Float;
+    const auto setAll = [](Std140Float* to, int count, const float* from) {
+        for (int i = 0; i < count; ++i) to[i].V = from[i];
+    };
+
+    // The shadows: the same for every view of the frame (a view's own counts and switches are in the view block).
+    const CascadedShadowMap& shadowMap = *in.sunShadow;
+    frame.ShadowCascadeCount = shadowMap.Count();
+    for (int i = 0; i < shadowMap.Count(); ++i) frame.ShadowMatrices[i] = shadowMap.SampleViewProj(i);
+    frame.CascadeSplits = shadowMap.SplitDepthsVec4();
+    frame.ShadowTexelWorld = shadowMap.SampleTexelWorldSizesVec4();
+    frame.ShadowSoftness = CascadedShadowMap::SunKernelTexels(in.sunAngularDeg, in.sunShadowSoftness);
+    frame.SunShadowBias = in.sunShadowBias;
+    frame.SunShadowNormalBias = in.sunShadowNormalBias;
+    frame.ShadowMapResolution = (float)shadowMap.Resolution();
+    frame.SpotShadowMapResolution = (float)in.spotShadow->Resolution();
+    frame.PointShadowMapResolution = (float)in.pointShadow->Resolution();
+    const int spots = std::clamp(in.spotShadowCount, 0, FrameUniforms::kMaxSpots);
+    if (spots > 0) {
+        for (int i = 0; i < spots; ++i) {
+            frame.SpotShadowVP[i] = in.spotShadowVP[i];
+            frame.SpotShadowPos[i] = glm::vec4(in.spotShadowPos[i], 0.0f);
+        }
+        setAll(frame.SpotShadowFar, spots, in.spotShadowFar);
+        setAll(frame.SpotShadowHalfTan, spots, in.spotShadowHalfTan);
+        setAll(frame.SpotShadowBias, spots, in.spotShadowBias);
+        setAll(frame.SpotShadowNormalBias, spots, in.spotShadowNormalBias);
+        // fix-3 spot PCF: the radius in spot-map texels per slot (SpotShadowMap::KernelTexels), 0 = one hard compare.
+        for (int i = 0; i < spots; ++i)
+            frame.SpotShadowSoftness[i].V = in.spotShadowSoftness ? SpotShadowMap::KernelTexels(in.spotShadowSoftness[i]) : 0.0f;
+        setAll(frame.SpotShadowWeight, spots, ShadowWeightsOrFull(in.spotShadowWeight));
+    }
+    const int points = std::clamp(in.pointShadowCount, 0, FrameUniforms::kMaxPoints);
+    if (points > 0) {
+        setAll(frame.PointShadowFar, points, in.pointShadowFar);
+        setAll(frame.PointShadowBias, points, in.pointShadowBias);
+        setAll(frame.PointShadowNormalBias, points, in.pointShadowNormalBias);
+        for (int i = 0; i < points; ++i)
+            frame.PointShadowSoftness[i].V = in.pointShadowSoftness ? PointShadowMap::KernelTexels(in.pointShadowSoftness[i]) : 0.0f;
+        setAll(frame.PointShadowWeight, points, ShadowWeightsOrFull(in.pointShadowWeight));
+    }
+
+    // This view.
+    view.View = ctx.View;
+    view.Proj = ctx.Proj;
+    view.ViewPos = ctx.ViewPos;
+    view.DebugView = ctx.DebugView;
+    view.ShadowEnabled = fs.sunShadowsOn ? 1 : 0;
+    view.SpotShadowCount = fs.spotCountForView;
+    view.PointShadowCount = fs.pointCountForView;
+    view.IBLEnabled = fs.iblOn ? 1 : 0;
+    if (fs.iblOn) {
+        view.IBLIntensity = ctx.GIBake ? 0.0f : std::max(fs.world->Render.SkyAmbientIntensity, 0.0f);
+        view.IBLSpecularMaxLod = (float)(IblProbe::kSpecularMips - 1);
+    }
+    view.GIBake = ctx.GIBake ? 1 : 0;
+    view.GIBakeEmissive = ctx.GIBakeEmissive;
+    if (in.skyAtmosphere && !ctx.Unlit) {
+        const SkyAtmosphere::ModelState sky = in.skyAtmosphere->StateForModels(ctx.TxHdr, fs.vp);
+        view.AerialOn = sky.AerialOn ? 1 : 0;
+        view.AerialViewport = sky.AerialViewport;
+        view.AerialInvRange = sky.AerialInvRange;
+        view.CloudShadowOn = sky.CloudShadowOn ? 1 : 0;
+        view.CloudShadowParams = sky.CloudShadowParams;
+        view.CloudShadowLightDir = sky.CloudShadowLightDir;
+    }
+    const VolumetricFog::ModelState fog = m_Volumetrics->StateForModels(ctx.TxHdr, fs.volOn);
+    view.VolOn = fog.On ? 1 : 0;
+    view.VolViewProj = fog.ViewProj;
+    view.VolParams = fog.Params;
+    view.ScreenSize = glm::vec2((float)fs.vp[2], (float)fs.vp[3]);
+    view.SSAOIntensity = fs.ssaoIntensity;
+    view.ClusterEnabled = fs.clusterOn ? 1 : 0;
+    if (fs.clusterOn) {
+        view.ClusterScreenSize = view.ScreenSize;
+        view.ClusterZParams = ClusterGrid::ZParams(fs.clusterNearZ, fs.clusterFarZ);
+    }
+    view.DecalCount = fs.decalCount;
+    view.SubstrateOn = in.decals && in.decals->SubstrateCount() > 0 && fs.clusterOn ? 1 : 0;
+    view.Unlit = ctx.Unlit ? 1 : 0;
+    view.ApplyTonemap = 0; // real scene path: linear HDR; the shared Tonemapper pass maps it after the MSAA resolve
+
+    fs.uboSlots = FrameUniforms::Upload(frame, view);
+    fs.frameUbo = true;
+}
+
 void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const {
     const RenderFrameContext& ctx = *fs.ctx;
     const SceneRenderInputs&  in  = *fs.in;
@@ -844,6 +937,16 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
     ReflectionProbeArray& probeArray    = *in.probeArray;
 
     program.Bind();
+    if (fs.frameUbo && program.FrameBlockOnly()) {
+        // The frame and view blocks hold everything but what a draw overrides: the SSAO switch (a draw can opt out), the
+        // GI volumes' mask and bounds and the nearest probes (per draw, from the object's own place).
+        program.SetInt("uSSAOEnabled", fs.ssaoOn ? 1 : 0);
+        probeArray.Bind(program, ctx.ViewPos);
+        if (in.giVolumes && !ctx.Unlit) in.giVolumes->SetProgramUniforms(program);
+        else program.SetInt("uGIEnabled", 0);
+        BindFrameResources(fs);
+        return;
+    }
     program.SetMat4("uView", ctx.View);
     program.SetMat4("uProj", ctx.Proj);
     program.SetVec3("uViewPos", ctx.ViewPos);
@@ -970,6 +1073,7 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
 void SceneRenderer::BindFrameResources(const FrameState& fs) const {
     const RenderFrameContext& ctx = *fs.ctx;
     const SceneRenderInputs&  in  = *fs.in;
+    if (fs.frameUbo) FrameUniforms::Bind(fs.uboSlots); // 7 and 8, in case a preview or a capture bound its own
 
     // The shadow maps on units 8 (sun cascades), 9 (spots) and 10 (points); material maps use 1..7. A valid
     // depth-compare texture even when a map isn't allocated, so a shadow sampler is never backed by texture 0
