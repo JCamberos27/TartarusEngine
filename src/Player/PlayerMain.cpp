@@ -2,6 +2,7 @@
 // folder alone; tools/check_layering.py keeps the editor, the test harnesses and Host out of it.
 #include "Player/PlayerSession.h"
 
+#include "App/Engine.h"
 #include "AssetDatabase.h"
 #include "Core/Paths.h"
 #include "Core/Profiler.h"
@@ -75,6 +76,7 @@ int main(int argc, char** argv) {
     }
 
     EnginePaths::Init(argv[0]); // shaders and fonts beside the exe, whatever the working directory
+    ProcessGuard process; // joins the process-wide workers (the scan below) as main returns
     AssetDatabase::BeginScanProject(); // the project's GUIDs, on a worker while the window comes up
     const std::string logPath = Log::OpenFile("Player.log");
     CrashHandler::SetReportLocation(UserPaths::Root(), logPath.empty() ? std::string("Player.log") : logPath);

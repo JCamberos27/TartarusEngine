@@ -7,6 +7,7 @@
 #include "Input.h"
 #include "InputMap.h"
 #include "TimeService.h"
+#include "App/Engine.h"
 #include "FramePacing.h"
 #include "LiveReload.h"
 #include "CrashHandler.h"
@@ -172,7 +173,8 @@ int Application::Run() {
     if (opt.editorTestsMode || !opt.restoreCheckReport.empty()) projectFiles.emplace();
 
     // #132 - register the project's assets on a worker thread while the window, GL context and
-    // shaders come up. Any GUID lookup made before it finishes waits for it.
+    // shaders come up. Any GUID lookup made before it finishes waits for it. `process` joins it when Run returns.
+    ProcessGuard process;
     AssetDatabase::BeginScanProject();
 
     // #146: a persistent log for bug reports (Unity's Editor.log). Headless runs get their own
@@ -259,17 +261,10 @@ private:
     Step step7{[&] {
         if (opt.editorTestsMode) GLDebug::ForceEnable();
     }};
-    // The job system's workers (Core/Jobs), for the whole session: up before anything that runs a parallel loop, down
-    // after everything below.
-    Jobs::Guard jobs;
-    Window window{1280, 720, std::string("Tartarus Engine")};
-    // GL context + loader are live now. No-op unless a Debug build or TARTARUS_GL_DEBUG=1.
-    Step step11{[&] {
-        GLDebug::Init();
-    }};
-    Step step12{[&] {
-        Input::Init(window.Handle());
-    }};
+    // The engine's services (App/Engine): the job system, the window and GL, GL debug output and Input, the PhysX
+    // core's teardown, the audio device and the shader library, in that order; down in reverse after everything below.
+    Engine engine{EngineOptions{1280, 720, "Tartarus Engine"}};
+    Window& window = engine.GetWindow();
     Step step13{[&] {
         Input::SetIgnoreDevices(opt.smokeTestMode); // smoke / perf: focus coming and going changes nothing
     }};
@@ -282,24 +277,7 @@ private:
     // Placement (last session's rect, or maximized) is applied once EditorSettings has
     // loaded, below - the window stays hidden until the first frame either way (#143).
 
-    // The session-lifetime PhysX core (#167) goes down last, on every exit path (including exceptions):
-    // declared before every local below, so it is destroyed after all of them (the player and the world
-    // may still release PhysX objects in their own destructors).
-    struct CoreShutdownGuard {
-        ~CoreShutdownGuard() { PhysicsWorld::Shutdown(); }
-    } coreShutdownGuard;
-    // The audio device comes up after the PhysX core and goes down before it (and after every voice's owner below).
-    Step step15{[&] {
-        AudioEngine::Init();
-    }};
-    struct AudioShutdownGuard {
-        ~AudioShutdownGuard() { AudioEngine::Shutdown(); }
-    } audioShutdownGuard;
     GameAudio gameAudio;
-    Step step16{[&] {
-        ShaderLibrary::Init(EnginePaths::Resolve("assets/shaders"));
-        GpuScene::InitSlotStateSupport(); // before any model program compiles: may add _NO_SLOT_STATE
-    }};
 
     // The game's renderer (App/GameRenderer): the model and shadow programs, the sky and IBL, the light and decal
     // clusters, the shadow maps, the probes and GI volumes, the game view's targets, and the once-a-frame work

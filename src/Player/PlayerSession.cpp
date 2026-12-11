@@ -38,6 +38,7 @@
 #include "TerrainSystem.h"
 #include "TimeService.h"
 #include "FramePacing.h"
+#include "App/Engine.h"
 #include "UploadStaging.h"
 #include "WeaponPickup.h"
 #include "Window.h"
@@ -87,30 +88,11 @@ private:
     };
 
     const PlayerOptions& opt;
-    Jobs::Guard jobs; // the job system's workers (Core/Jobs), for the whole run
-    Window window{1280, 720, std::string("Tartarus")};
-    // GL debug output, as in the editor: a Debug build, or TARTARUS_GL_DEBUG=1.
-    Step stepGlDebug{[&] {
-        GLDebug::Init();
-    }};
-    Step stepInput{[&] {
-        Input::Init(window.Handle());
-    }};
-    // PhysX's core goes down last, after everything below that may still release PhysX objects.
-    struct CoreShutdownGuard {
-        ~CoreShutdownGuard() { PhysicsWorld::Shutdown(); }
-    } coreShutdownGuard;
-    Step stepAudio{[&] {
-        AudioEngine::Init();
-    }};
-    struct AudioShutdownGuard {
-        ~AudioShutdownGuard() { AudioEngine::Shutdown(); }
-    } audioShutdownGuard;
+    // The engine's services, in the editor's order (App/Engine): jobs, the window and GL, GL debug output and Input,
+    // the PhysX core's teardown, audio, shaders. Down in reverse after everything below.
+    Engine engine{EngineOptions{1280, 720, "Tartarus"}};
+    Window& window = engine.GetWindow();
     GameAudio gameAudio;
-    Step stepShaders{[&] {
-        ShaderLibrary::Init(EnginePaths::Resolve("assets/shaders"));
-        GpuScene::InitSlotStateSupport(); // before any model program compiles: may add _NO_SLOT_STATE
-    }};
     GameRenderer renderer;
     World world;
     Step stepProject{[&] {

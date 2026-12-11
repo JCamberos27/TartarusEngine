@@ -52,8 +52,10 @@ float DistanceToBox(const glm::vec3& p, const glm::vec3& mn, const glm::vec3& mx
 } // namespace
 
 GrassRenderer& GrassRenderer::Get() {
-    static GrassRenderer s_Instance;
-    return s_Instance;
+    // Never destroyed, like GpuScene and the upload rings: its programs and buffers are GL objects, and a static
+    // destructor runs after the context is gone (glDeleteProgram with no context). The process exit frees them.
+    static GrassRenderer* s_Instance = new GrassRenderer();
+    return *s_Instance;
 }
 
 bool GrassRenderer::Disabled() {

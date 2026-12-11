@@ -49,6 +49,9 @@ void Save(const std::string& path, int size, std::uint64_t key, const unsigned c
 void SaveAsync(const std::string& path, int size, std::uint64_t key, std::vector<unsigned char> pixels);
 // Blocks until every SaveAsync queued so far is written (tests; shutdown drains on its own).
 void FlushAsync();
+// Writes what SaveAsync still holds and stops its thread (ProcessGuard, before main returns; it used to run in a static
+// destructor). A later SaveAsync starts it again.
+void Shutdown();
 
 // Deletes cached thumbnails whose GUID no longer belongs to any asset (no .meta under the
 // project or the engine's shipped assets carries it) and any stray non-thumbnail files in the

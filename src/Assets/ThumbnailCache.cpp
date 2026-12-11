@@ -176,14 +176,18 @@ public:
         std::unique_lock<std::mutex> lk(m_Mutex);
         m_Idle.wait(lk, [this] { return m_Jobs.empty() && !m_Busy; });
     }
-    ~SaveWorker() {
+    // Drains the queue and joins the thread; Push starts a new one after.
+    void Stop() {
         {
             std::lock_guard<std::mutex> lk(m_Mutex);
             m_Stop = true;
         }
         m_Wake.notify_one();
         if (m_Thread.joinable()) m_Thread.join();
+        std::lock_guard<std::mutex> lk(m_Mutex);
+        m_Stop = false;
     }
+    ~SaveWorker() { Stop(); }
 private:
     void Run() {
         std::unique_lock<std::mutex> lk(m_Mutex);
@@ -223,6 +227,7 @@ void SaveAsync(const std::string& path, int size, std::uint64_t key, std::vector
 }
 
 void FlushAsync() { Worker().Flush(); }
+void Shutdown() { Worker().Stop(); }
 
 struct AsyncProbe::Impl {
     struct Job { std::string Path; unsigned Ticket = 0; int Size = 0; std::vector<std::string> Deps; };
