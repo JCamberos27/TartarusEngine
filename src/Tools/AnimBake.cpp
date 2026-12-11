@@ -1,4 +1,4 @@
-#include "App/AnimBake.h"
+#include "Tools/AnimBake.h"
 #include "Jobs.h"
 
 #include "AnimClipPack.h"

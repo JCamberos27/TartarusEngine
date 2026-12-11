@@ -11,7 +11,7 @@ if(NOT TARTARUS_PLAYER)
 endif()
 
 set(_player_sources ${ENGINE_SOURCES})
-list(FILTER _player_sources EXCLUDE REGEX "/src/(Editor|Tests|Host)/")
+list(FILTER _player_sources EXCLUDE REGEX "/src/(Editor|Tests|Host|Tools)/")
 list(FILTER _player_sources EXCLUDE REGEX "/src/main[.]cpp$")
 list(FILTER _player_sources EXCLUDE REGEX "/extern/ImViewGuizmo_impl[.]cpp$")
 file(GLOB _player_own CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/Player/*.cpp)

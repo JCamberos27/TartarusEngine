@@ -4,11 +4,11 @@
 
 #include "UnitTestSupport.h"
 
-#include "../App/AnimBake.h"
+#include "../Tools/AnimBake.h"
 #include "../Game/ClipAnalysis.h"
-#include "../Renderer/AnimClipPack.h"
-#include "../Renderer/AnimRetarget.h"
-#include "../Renderer/MotionMath.h"
+#include "../Animation/AnimClipPack.h"
+#include "../Tools/AnimRetarget.h"
+#include "../Animation/MotionMath.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
