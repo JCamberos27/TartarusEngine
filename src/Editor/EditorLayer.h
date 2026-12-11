@@ -131,6 +131,12 @@ public:
     // error, merge-conflict markers, wrong shape). The editor is then showing an EMPTY world under
     // that path; a plain Save must not overwrite the broken-but-recoverable file with it.
     void OnStartupSceneLoadFailed(const std::string& path);
+    // The startup scene, opened in stages behind the progress bar (an ordinary launch: the window is up at once instead of
+    // hidden until the scene is built). As a user's open, except that nothing is open yet to lose and the camera Init
+    // restored stays; a scene that can't be read or loaded is reported as OnStartupSceneLoadFailed does.
+    void BeginStartupOpen(World& world, AssetLibrary& assets, const std::string& path);
+    // True while a scene open waits on its assets (the startup's housekeeping runs once it is done).
+    bool ScenePreloadPending() const { return m_ScenePreload != nullptr; }
     // #89 — last-chance save when an exception is about to take the editor down: leaves Play
     // mode (restoring the edit-mode scene) and writes the crash-recovery snapshot if the scene
     // has unsaved changes. Never throws.
@@ -1314,7 +1320,8 @@ private:
     // File > Open... dialog does — shared so the Asset Browser's Scenes folder can open a
     // scene with one double-click instead of going through the OS file dialog.
     // `parsed`: the file already parsed by BeginOpenScene (SceneSerializer::Load's own argument).
-    void OpenScene(World& world, AssetLibrary& assets, const std::string& path,
+    // False when it did not open (Play mode, an empty path, a file that fails to load).
+    bool OpenScene(World& world, AssetLibrary& assets, const std::string& path,
                    const SceneSerializer::ParsedSceneFile* parsed = nullptr);
     // A user's scene open (EditorLayer_ScenePreload.cpp): the scene's models and materials load on the
     // asset workers first, then OpenScene runs from warm caches. `frame` frames the camera after.

@@ -240,6 +240,11 @@ void TestFramePacing() {
     CHECK(FramePacing::RefreshPeriod(-1, 144, true) == 0.0); // adaptive: late frames tear, so as measured
     CHECK(FramePacing::RefreshPeriod(1, 144, false) == 0.0); // hidden
     CHECK(FramePacing::RefreshPeriod(1, 0, true) == 0.0);    // no reported rate
+    // A loading screen's frames don't count toward the game's time: Restart starts the clocks over.
+    Time::Restart();
+    CHECK(Time::FrameCount() == 0);
+    CHECK(Time::DeltaTime() == 0.0f && Time::UnscaledDeltaTime() == 0.0f && Time::RealDeltaTime() == 0.0f);
+    CHECK(Time::TimeSinceStartup() == 0.0 && Time::UnscaledTimeSinceStartup() == 0.0);
 }
 
 // A hitch past the fixed step's catch-up cap is dropped, not carried: the hitch frame runs the cap's steps and the

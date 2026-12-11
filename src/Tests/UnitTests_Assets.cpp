@@ -32,6 +32,9 @@
 #include "AssetImport.h" // folder import
 #include "ImportQueueManager.h"
 #include "SceneSerializer.h" // #121
+#include "ScenePreload.h"
+#include "Weapons/WeaponAssets.h"
+#include "Weapons/WeaponDefinition.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -75,6 +78,7 @@ using json = nlohmann::json;
 namespace {
 using UnitTestSupport::TempDir;
 using UnitTestSupport::ReadAll;
+namespace fs = std::filesystem;
 
 // --- #121: asset data migrates out of scene files into .meta, and never clobbers it ---------
 void TestAssetMetaMigration() {
@@ -562,9 +566,128 @@ void TestAssetPackImport() {
     fs::remove_all(base, ec);
 }
 
+// --- Scene preload: what a scene names that has to load ahead of its open, and the open's stages ---
+void TestScenePreloadRefs() {
+    const std::string base = (TempDir() / "preload").generic_string(); // absolute, so no project root is involved
+    const json scene = {
+        {"libraryModels", json::array({{{"path", base + "/lib.fbx"}}})}, // an older scene's list: the loader ignores it
+        {"libraryMaterials", json::array({{{"path", base + "/lib.mat"}}})},
+        {"models", json::array({
+            {{"path", base + "/tree.fbx"}, {"materials", json::array({base + "/bark.mat", {{"path", base + "/leaf.mat"}}, nullptr})}},
+            {{"path", base + "/tree.fbx"}}})},
+        {"empties", json::array({{{"weapon", base + "/guns/ak.weapon.json"}, {"albedoMap", base + "/a.PNG"},
+                                  {"normalMap", {{"path", base + "/n.tga"}}}, {"note", "see x.fbx online"}}})},
+        {"prefabInstances", json::array({{{"source", base + "/p.prefab"}}})},
+        {"clip", base + "/walk.fbx#Run"},
+        {"remote", "http://host/y.fbx"},
+        {"sky", {{"hdri", base + "/sky.hdr"}}}};
+    ScenePreload::Refs refs;
+    ScenePreload::CollectRefs(scene, refs, /*sceneRoot=*/true);
+    CHECK((refs.Models == std::set<std::string>{base + "/tree.fbx", base + "/walk.fbx"})); // repeats collapse; no lib.fbx
+    CHECK((refs.Materials == std::set<std::string>{base + "/lib.mat", base + "/bark.mat", base + "/leaf.mat"}));
+    CHECK((refs.Prefabs == std::set<std::string>{base + "/p.prefab"}));
+    CHECK((refs.Textures == std::set<std::string>{base + "/a.PNG", base + "/n.tga"})); // an embedded material's maps
+    CHECK((refs.Weapons == std::set<std::string>{base + "/guns/ak.weapon.json"}));
+    // Not the scene root (a prefab): the library lists are read like any other member.
+    ScenePreload::Refs prefab;
+    ScenePreload::CollectRefs(json{{"libraryModels", json::array({base + "/lib.fbx"})}}, prefab);
+    CHECK(prefab.Models.count(base + "/lib.fbx") == 1);
+}
+
+// The stages with nothing to load: read in the background, nothing to request, ready with the parse handed over.
+void TestScenePreloadStages() {
+    const fs::path dir = TempDir() / "preload_stages";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    const std::string scene = (dir / "s.json").string();
+    // A model that isn't on disk is not asked for (the load reports it as it always did).
+    CHECK(AtomicFile::WriteBytes(scene, json({{"formatVersion", 4}, {"models", json::array({{{"path", (dir / "gone.fbx").generic_string()}}})}}).dump(), false));
+    AssetLibrary assets;
+    const auto waitReady = [&](ScenePreload& load) {
+        const auto t0 = std::chrono::steady_clock::now();
+        while (!load.Poll(assets)) {
+            if (std::chrono::steady_clock::now() - t0 > std::chrono::seconds(30)) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return true;
+    };
+    ScenePreload load;
+    CHECK(!load.Active() && !load.Poll(assets));
+    load.Begin(scene);
+    CHECK(load.Active() && load.Path() == scene);
+    CHECK(waitReady(load));
+    CHECK(load.CurrentStage() == ScenePreload::Stage::Ready && load.Total() == 0 && load.Progress() == 1.0f);
+    CHECK(load.Poll(assets)); // stays ready
+    CHECK(load.GetTimings().ReadMs >= 0.0 && !load.Summary().empty());
+    const auto parsed = load.TakeParsed();
+    CHECK(parsed && parsed->Root.value("formatVersion", 0) == 4);
+    CHECK(!load.TakeParsed()); // one-shot
+    load.Reset();
+    CHECK(!load.Active() && load.Progress() == 0.0f);
+
+    // A file that can't be read: ready all the same (the load then reports the failure), with no parse to hand over.
+    load.Begin((dir / "missing.json").string());
+    CHECK(waitReady(load));
+    CHECK(!load.TakeParsed());
+    // Reset while the read may still be running neither waits nor crashes.
+    load.Begin(scene);
+    load.Reset();
+    CHECK(!load.Active());
+    fs::remove_all(dir, ec);
+}
+
+// A material names its custom shader properties' images too, so its async load asks for them with the built-in maps.
+void TestMaterialTextureRefsIncludeShaderProperties() {
+    const fs::path dir = TempDir() / "mat_refs";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    const std::string base = dir.generic_string();
+    const std::string mat = (dir / "m.mat").string();
+    CHECK(AtomicFile::WriteBytes(mat, json({{"matVersion", 2},
+        {"properties", {{"_AlbedoMap", base + "/albedo.png"}, {"_CoverMask", base + "/cover_mask.png"},
+                        {"_CoverNormal", base + "/cover_n.png"}, {"_CoverAlbedo", base + "/cover_a.png"},
+                        {"_Overlay", base + "/overlay.tga"}, {"_Tint", "not an image"}}}}).dump(), false));
+    const auto ma = MaterialAsset::Load(mat, nullptr); // parse only: no library
+    CHECK(ma != nullptr);
+    std::map<std::string, int> uses;
+    for (const auto& [path, use] : ma->TextureRefs()) uses[path] = use;
+    using U = AssetLibrary::TextureUse;
+    CHECK(uses.size() == 5);
+    CHECK(uses[base + "/albedo.png"] == (int)U::Color);       // built in
+    CHECK(uses[base + "/cover_mask.png"] == (int)U::Data);    // the cover layer's naming rule: a mask is data
+    CHECK(uses[base + "/cover_n.png"] == (int)U::Normal);
+    CHECK(uses[base + "/cover_a.png"] == (int)U::Color);
+    CHECK(uses[base + "/overlay.tga"] == (int)U::Color);      // any other custom map keeps the default
+    fs::remove_all(dir, ec);
+}
+
+// A weapon file's loads, as the spawn code asks for them (the project's own AKS-74U when the checkout has it).
+void TestWeaponAssetsMatchTheDefinition() {
+    const std::string file = ProjectPaths::Resolve("weapons/aks74u.weapon.json");
+    std::error_code ec;
+    if (!fs::exists(fs::u8path(file), ec)) return; // a checkout without the project's weapons
+    WeaponDefinition def;
+    std::string error;
+    CHECK(WeaponDefinition::LoadFile(file, def, error));
+    WeaponAssets::List list;
+    CHECK(WeaponAssets::Collect(file, list));
+    const auto has = [](const std::vector<std::string>& v, const std::string& rel) {
+        return std::find(v.begin(), v.end(), ProjectPaths::Resolve(rel)) != v.end();
+    };
+    CHECK(has(list.Models, def.WeaponModel) && has(list.Models, def.ArmsModel));
+    if (def.Eject.Enabled && !def.Eject.Model.empty()) CHECK(has(list.Models, def.Eject.Model));
+    for (const WeaponAttachment& a : def.Attachments)
+        for (const std::string& m : a.Models) CHECK(has(list.Models, m));
+    CHECK(!WeaponAssets::Collect((TempDir() / "nope.weapon.json").string(), list)); // no file: nothing found, no throw
+}
+
 } // namespace
 
 void RegisterAssetsTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"ScenePreloadRefs", TestScenePreloadRefs});
+    tests.push_back({"ScenePreloadStages", TestScenePreloadStages});
+    tests.push_back({"MaterialTextureRefsIncludeShaderProperties", TestMaterialTextureRefsIncludeShaderProperties});
+    tests.push_back({"WeaponAssetsMatchTheDefinition", TestWeaponAssetsMatchTheDefinition});
     tests.push_back({"AssetGuid", TestAssetGuid});
     tests.push_back({"AssetMetaMigration", TestAssetMetaMigration});
     tests.push_back({"AsyncImportCpu", TestAsyncImportCpu});
