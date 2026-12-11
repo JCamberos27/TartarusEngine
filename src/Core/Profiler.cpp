@@ -69,17 +69,28 @@ bool TryReadBack(GpuFrame& f) {
     GLint available = 0;
     glGetQueryObjectiv(f.Pool[last], GL_QUERY_RESULT_AVAILABLE, &available);
     if (!available) return false;
-    std::vector<Profiler::Entry> out;
+    // Written into the oldest history slot in place: its entries' names keep their storage (a fresh list every frame
+    // was ~15 allocations).
+    const int slot = (g_GpuNewest + 1) % kGpuHistory;
+    std::vector<Profiler::Entry>& out = g_GpuHistory[slot].Entries;
+    std::size_t n = 0;
     for (const GpuScopeRecord& r : f.Scopes) {
         if (r.End < 0) continue; // never closed (shouldn't happen)
         GLuint64 t0 = 0, t1 = 0;
         glGetQueryObjectui64v(f.Pool[r.Begin], GL_QUERY_RESULT, &t0);
         glGetQueryObjectui64v(f.Pool[r.End], GL_QUERY_RESULT, &t1);
         const float ms = t1 > t0 ? (float)((double)(t1 - t0) / 1000000.0) : 0.0f;
-        auto it = std::find_if(out.begin(), out.end(), [&](const Profiler::Entry& e) { return e.Name == r.Name; });
-        if (it != out.end()) it->Milliseconds += ms;
-        else out.push_back({r.Name, ms});
+        auto it = std::find_if(out.begin(), out.begin() + (std::ptrdiff_t)n, [&](const Profiler::Entry& e) { return e.Name == r.Name; });
+        if (it != out.begin() + (std::ptrdiff_t)n) { it->Milliseconds += ms; continue; }
+        if (n == out.size()) out.push_back({r.Name, ms});
+        else {
+            out[n].Name.assign(r.Name);
+            out[n].Milliseconds = ms;
+            out[n].Nested = false;
+        }
+        ++n;
     }
+    out.resize(n);
     float frameMs = -1.0f;
     if (f.FrameBegin >= 0 && f.FrameEnd >= 0) {
         GLuint64 t0 = 0, t1 = 0;
@@ -87,8 +98,9 @@ bool TryReadBack(GpuFrame& f) {
         glGetQueryObjectui64v(f.Pool[f.FrameEnd], GL_QUERY_RESULT, &t1);
         frameMs = t1 > t0 ? (float)((double)(t1 - t0) / 1000000.0) : 0.0f;
     }
-    g_GpuNewest = (g_GpuNewest + 1) % kGpuHistory;
-    g_GpuHistory[g_GpuNewest] = {f.Serial, std::move(out), frameMs};
+    g_GpuNewest = slot;
+    g_GpuHistory[slot].Serial = f.Serial;
+    g_GpuHistory[slot].FrameMs = frameMs;
     f.Pending = false;
     return true;
 }

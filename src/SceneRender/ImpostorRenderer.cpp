@@ -192,8 +192,11 @@ bool ImpostorRenderer::Build(const World& world, int buckets,
     m_HaveList = false;
     if (!ImpostorLibrary::Wanted() || !EnsurePrograms() || !EnsureAtlases() || !ImpostorLibrary::Enabled()) return false;
     const auto& sets = ImpostorLibrary::Sets();
-    m_Lists.resize((std::size_t)buckets);
-    for (auto& l : m_Lists) l.clear();
+    // Grown, never shrunk: the view builds one bucket and the sun one per cascade, every frame, and resizing between
+    // the two threw the extra lists (and their storage) away each time: ~14 allocations, ~30 KB a frame on the Forest.
+    const std::size_t lists = (std::size_t)std::max(buckets, 0);
+    if (m_Lists.size() < lists) m_Lists.resize(lists);
+    for (std::size_t i = 0; i < lists; ++i) m_Lists[i].clear();
     std::size_t total = 0;
     const float gust = Material::Wind().Strength;
     world.ForEachImpostor([&](entt::entity g, int set, float fade) {
@@ -228,8 +231,8 @@ bool ImpostorRenderer::Build(const World& world, int buckets,
         const glm::vec3 d = glm::vec3(i.CentreScale) - sortFrom;
         return sortDir ? glm::dot(d, *sortDir) : glm::dot(d, d);
     };
-    for (auto& l : m_Lists)
-        if (l.size() > 1) std::sort(l.begin(), l.end(), [&](const Instance& a, const Instance& b) { return key(a) < key(b); });
+    for (std::size_t i = 0; i < lists; ++i)
+        if (auto& l = m_Lists[i]; l.size() > 1) std::sort(l.begin(), l.end(), [&](const Instance& a, const Instance& b) { return key(a) < key(b); });
     const std::size_t at = TakeUpload(total * sizeof(Instance));
     if (at == ~std::size_t(0)) { // too many instances for the upload ring this frame: none draw
         static bool warned = false;
@@ -240,9 +243,9 @@ bool ImpostorRenderer::Build(const World& world, int buckets,
         }
         return false;
     }
-    m_Draws.assign(m_Lists.size(), {});
+    m_Draws.assign(lists, {});
     std::uint32_t first = 0;
-    for (std::size_t i = 0; i < m_Lists.size(); ++i) {
+    for (std::size_t i = 0; i < lists; ++i) {
         if (m_Lists[i].empty()) continue;
         std::memcpy(m_Ring.Base() + at + (std::size_t)first * sizeof(Instance), m_Lists[i].data(),
                     m_Lists[i].size() * sizeof(Instance));

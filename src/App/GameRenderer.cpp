@@ -139,7 +139,9 @@ void GameRenderer::PrepareFrame(const FrameIn& in) {
     m_Sky.Tick(world.Render.Sky, in.playing ? in.gameDt : in.dt);
 
     // The frame's lights and shadow slots, built ONCE per frame and shared by every view (#122).
+    std::vector<entt::entity> overBudget = std::move(m_Lights.OverBudget); // kept for its storage (Gather clears it)
     m_Lights = FrameLights{};
+    m_Lights.OverBudget = std::move(overBudget);
     {
         LightGatherInputs lightIn;
         lightIn.world = &world;

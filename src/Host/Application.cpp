@@ -124,7 +124,7 @@
 // --bake-gi TARTARUS_GI_BAKE_TRACE: the last light gather's shadow-slot holders as one stable line, names sorted
 // ("spots[2]: A, B | points[1]: C"), so the baker can tell when a pass's shadowed set changes between probe batches.
 static std::string DescribeShadowHolders(const World& world, const LightGather& gather) {
-    auto names = [&](const std::unordered_map<entt::entity, int>& slots) {
+    auto names = [&](const LightGather::SlotHolders& slots) {
         std::vector<std::string> v;
         for (const auto& [e, slot] : slots) {
             if (!world.Registry.valid(e)) { v.push_back("<flashlight>"); continue; } // the torch's key, not an entity
@@ -1218,7 +1218,7 @@ bool AppSession::Frame() {
         frameIn.windowH = window.GetHeight();
         renderer.PrepareFrame(frameIn);
         FrameLights& frameLights = renderer.Lights();
-        editor.SetShadowOverBudget(std::move(frameLights.OverBudget), frameLights.SpotBudget, frameLights.PointBudget);
+        editor.SetShadowOverBudget(frameLights.OverBudget, frameLights.SpotBudget, frameLights.PointBudget);
         editor.SetSkyClock(frameLights.Sky.ClockHours, false);
     }
     ViewPipeline& viewPipeline = renderer.Pipeline();

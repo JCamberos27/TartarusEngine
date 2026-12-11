@@ -6,7 +6,7 @@
 
 namespace ShadowSlotScoring {
 
-std::string RoomKey(const std::string& volumeName) {
+std::string_view RoomKey(std::string_view volumeName) {
     std::size_t end = volumeName.size();
     while (end > 0 && std::isdigit((unsigned char)volumeName[end - 1])) --end;
     if (end == volumeName.size()) return volumeName; // no trailing number
@@ -43,11 +43,15 @@ bool Touch(const GI::Box& a, const GI::Box& b, float gap) {
 }
 
 void Rooms::Add(const std::string& volumeName, const GI::Box& box) {
-    const std::string key = RoomKey(volumeName);
+    const std::string_view key = RoomKey(volumeName);
     int room = -1;
-    for (int i = 0; i < (int)Names.size(); ++i)
+    for (int i = 0; i < NameCount; ++i)
         if (Names[i] == key) { room = i; break; }
-    if (room < 0) { room = (int)Names.size(); Names.push_back(key); }
+    if (room < 0) {
+        room = NameCount++;
+        if (room == (int)Names.size()) Names.emplace_back(key);
+        else Names[room].assign(key);
+    }
     Boxes.push_back({box, room});
 }
 
@@ -61,7 +65,7 @@ float StoreyOverlap(const GI::Box& a, const GI::Box& b) {
 
 void Rooms::Classify(const glm::vec3& viewPos) {
     ViewRoom = -1;
-    RoomTier.assign(Names.size(), Tier::Other);
+    RoomTier.assign((std::size_t)NameCount, Tier::Other);
     float best = 0.0f;
     for (const auto& rb : Boxes) {
         if (!Inside(rb.Box, viewPos)) continue;
@@ -72,7 +76,7 @@ void Rooms::Classify(const glm::vec3& viewPos) {
         for (const auto& rb : Boxes)
             if (Names[rb.Room] == StickyRoom && Inside(rb.Box, viewPos, kStickyPad)) { ViewRoom = rb.Room; break; }
     if (ViewRoom < 0) { StickyRoom.clear(); return; }
-    StickyRoom = Names[ViewRoom];
+    StickyRoom.assign(Names[ViewRoom]);
     RoomTier[ViewRoom] = Tier::Room;
     for (const auto& mine : Boxes) {
         if (mine.Room != ViewRoom) continue;

@@ -2307,7 +2307,7 @@ void GIVolumeLookup() {
     world.Registry.emplace<LightCircuitComponent>(lampE).Circuit = "Living Lamp";
     world.Registry.emplace<LightSwitchComponent>(world.Registry.create()).Circuit = "Living Lamp";
     world.RebuildWorldTransformCache();
-    CHECK(GIVolumes::CircuitWeights(world).at(StringId("Living Lamp")) == 1.0f);
+    CHECK(GIVolumes::CircuitWeight(GIVolumes::CircuitWeights(world), "Living Lamp", -1.0f) == 1.0f);
 
     GI::BakeFile synth;
     GI::VolumeBake sv = vb;
@@ -2330,7 +2330,7 @@ void GIVolumeLookup() {
     CHECK(fade == 1.0f && lit.x > 0.1f);
     // Switched off (Play's switch, LightSwitch::Set): only the Outside layer is left.
     LightSwitch::SetAll(world, false);
-    CHECK(GIVolumes::CircuitWeights(world).at(StringId("Living Lamp")) == 0.0f);
+    CHECK(GIVolumes::CircuitWeight(GIVolumes::CircuitWeights(world), "Living Lamp", -1.0f) == 0.0f);
     gi.Gather(world);
     CHECK(gi.Volumes()[0].Weights == (std::vector<float>{0.0f, 1.0f}));
     const glm::vec3 dark = gi.SampleCPU({1.5f, 0, 0}, {0, 1, 0});
