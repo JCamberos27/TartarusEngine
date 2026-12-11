@@ -455,8 +455,8 @@ private:
     // (#333 PR 1) .meta sidecars for existing assets: scanned in the background since start-up
     // (#132, BeginScanProject above); the scene load below waits for it on its first lookup.
     // #133 — drop cached thumbnails of deleted assets. On a worker: it waits for the asset scan above and asks the
-    // AssetDatabase which GUIDs are live. The future joins when the session ends.
-    std::future<void> thumbnailPrune = std::async(std::launch::async, ThumbnailCache::PruneOrphans);
+    // AssetDatabase which GUIDs are live. The task joins when the session ends.
+    Jobs::Task<void> thumbnailPrune = Jobs::Async(ThumbnailCache::PruneOrphans);
     const std::string startup = ProjectSettings::StartupScene();
     std::string scenePath = startup.empty() ? std::string{} : ProjectPaths::Resolve(startup);
     // Rebuild & Restart: the scene that was open, which LastScenePath may not be (a scene outside the project, prefs

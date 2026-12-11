@@ -1,6 +1,8 @@
 // Core, physics and player-config unit tests (moved from UnitTests.cpp): input map, atomic files, UTF-8, log stack traces, frame pacing, player.json, physic materials, the PhysX world sync.
 // Pure C++ like the rest of --unit-tests (no window, GL or audio device).
 #include "Jobs.h"
+#include <stdexcept>
+#include <future>
 #include "TimeService.h"
 #include "UnitTestSupport.h"
 
@@ -692,6 +694,29 @@ void TestJobs() {
     Jobs::ParallelForRange(0, 1, [&](std::size_t, std::size_t) { ++calls; });
     CHECK(calls == 0);
     CHECK(Jobs::ThreadCount() >= 1);
+
+    // The background lane: a value back, an exception back, a Task waited for when dropped, and work off this thread.
+    const std::thread::id self = std::this_thread::get_id();
+    Jobs::Task<int> answer = Jobs::Async([] { return 42; });
+    CHECK(answer.get() == 42 && !answer.valid());
+    std::future<int> thrown = Jobs::Background([]() -> int { throw std::runtime_error("background"); });
+    bool caught = false;
+    try {
+        thrown.get();
+    } catch (const std::runtime_error&) {
+        caught = true;
+    }
+    CHECK(caught);
+    std::atomic<bool> finished{false};
+    std::thread::id ranOn;
+    {
+        Jobs::Task<void> slow = Jobs::Async([&] {
+            ranOn = std::this_thread::get_id();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            finished = true;
+        });
+    } // ~Task waits
+    CHECK(finished.load() && ranOn != self);
 }
 
 void RegisterCoreTests(UnitTestSupport::TestList& tests) {

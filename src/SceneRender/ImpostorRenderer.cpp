@@ -68,7 +68,7 @@ ImpostorRenderer& ImpostorRenderer::Get() {
 }
 
 ImpostorRenderer::~ImpostorRenderer() {
-    if (m_Loader.joinable()) m_Loader.join();
+    m_Loader.wait();
 }
 
 void ImpostorRenderer::WarmUp() {
@@ -119,14 +119,14 @@ bool ImpostorRenderer::EnsureAtlases() {
             paths[s * 3 + 1] = ProjectPaths::Resolve(sets[s].NormalDepth);
             paths[s * 3 + 2] = ProjectPaths::Resolve(sets[s].Mask);
         }
-        m_Loader = std::thread([this, paths]() {
+        m_Loader = Jobs::Async([this, paths]() {
             for (std::size_t i = 0; i < paths.size(); ++i) m_Decoded[i] = Texture::DecodeFile(paths[i], AtlasSettings(i % 3 == 0));
             m_LoaderDone.store(true, std::memory_order_release);
         });
         return false;
     }
     if (!m_LoaderDone.load(std::memory_order_acquire)) return false;
-    if (m_Loader.joinable()) m_Loader.join();
+    m_Loader.wait();
     if (!m_Arrays[0]) {
         // Every layer of a kind must match the first: one format, size and mip count.
         for (std::size_t i = 0; i < count; ++i) {

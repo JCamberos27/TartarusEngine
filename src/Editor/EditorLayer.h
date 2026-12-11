@@ -1,5 +1,6 @@
 #pragma once
 #include "UndoDeltaChain.h" // UndoEntry::Delta
+#include "Jobs.h"
 #include "UndoInPlace.h" // UndoEntry::Step
 #include "EditorFileHistory.h"
 #include "KeepAfterPlay.h" // m_PlayKeep
@@ -1052,7 +1053,7 @@ private:
     // (a Forest-size scene's text + write was a ~5-minutely hitch). Anything else that touches the
     // recovery file waits for it first (WaitRecoveryWrite), so a late write can't revive a snapshot
     // that a Save just cleared.
-    std::future<bool> m_RecoveryWrite;
+    Jobs::Task<bool> m_RecoveryWrite;
     // Scene changes no undo step recorded since m_CurrentUndoScene was last taken from the World
     // (an external rename rewriting references, a failed restore, ...). While non-zero the auto-save
     // reads the World itself; otherwise
@@ -1786,7 +1787,7 @@ private:
         std::vector<ProjectAssetFile> files;
         std::unordered_map<std::string_view, std::uint32_t> byKey, byPath; // into `files`, from the same scan
         bool valid = false; // false = scan again (when the one in flight, if any, finishes)
-        std::future<ProjectAssetScan> scan;
+        Jobs::Task<ProjectAssetScan> scan;
         std::chrono::steady_clock::time_point scanStarted;
         unsigned scanLibraryGen = 0, filesLibraryGen = 0; // m_LibraryIndexGen the scan in flight / `files` grouped by
     } m_ProjectAssetIndex;

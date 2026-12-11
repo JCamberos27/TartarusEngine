@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Jobs.h"
 #include "UploadStaging.h"
 #include <atomic>
 #include <cstddef>
@@ -83,7 +84,7 @@ private:
     unsigned m_Arrays[3] = {};
     unsigned m_SetBuf = 0, m_ExtentBuf = 0;
     std::vector<TextureCpuData> m_Decoded;
-    std::thread m_Loader;
+    Jobs::Task<void> m_Loader; // the atlases' decode, on the background lane
     std::atomic<bool> m_LoaderDone{false};
     bool m_LoadStarted = false, m_AtlasesReady = false, m_AtlasesFailed = false;
     std::size_t m_Uploaded = 0;

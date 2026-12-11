@@ -5,14 +5,80 @@
 #include <TaskScheduler.h>
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
 std::unique_ptr<enki::TaskScheduler> g_Scheduler;
+
+// The background lane (Jobs::RunInBackground).
+struct BackgroundLane {
+    std::mutex M;
+    std::condition_variable Cv;
+    std::deque<std::function<void()>> Queue;
+    std::vector<std::thread> Threads;
+    bool Stopping = false;
+
+    void Start(unsigned count) {
+        {
+            std::lock_guard<std::mutex> lock(M);
+            Stopping = false;
+        }
+        for (unsigned i = 0; i < count; ++i)
+            Threads.emplace_back([this, i] {
+#if defined(TRACY_ENABLE)
+                const std::string name = "Background " + std::to_string(i);
+                TARTARUS_TRACY_THREAD(name.c_str());
+#else
+                (void)i;
+#endif
+                for (;;) {
+                    std::function<void()> fn;
+                    {
+                        std::unique_lock<std::mutex> lock(M);
+                        Cv.wait(lock, [this] { return Stopping || !Queue.empty(); });
+                        if (Stopping) return;
+                        fn = std::move(Queue.front());
+                        Queue.pop_front();
+                    }
+                    fn(); // a packaged_task: an exception lands in its future
+                }
+            });
+    }
+    // Running tasks finish; queued ones are dropped (outside the lock: a task's destructor may free a lot).
+    void Stop() {
+        std::deque<std::function<void()>> dropped;
+        {
+            std::lock_guard<std::mutex> lock(M);
+            Stopping = true;
+            dropped.swap(Queue);
+        }
+        Cv.notify_all();
+        for (std::thread& t : Threads) t.join();
+        std::lock_guard<std::mutex> lock(M);
+        Threads.clear();
+    }
+    // false: not running (the caller runs fn itself).
+    bool Push(std::function<void()>& fn) {
+        {
+            std::lock_guard<std::mutex> lock(M);
+            if (Threads.empty() || Stopping) return false;
+            Queue.push_back(std::move(fn));
+        }
+        Cv.notify_one();
+        return true;
+    }
+};
+// An object, not a pointer: a late RunInBackground (after Shutdown) finds it stopped and runs inline, never freed memory.
+// Its threads are joined in Shutdown, so its static destructor has none left to join.
+BackgroundLane g_Background;
 
 void OnWorkerStart(std::uint32_t threadNum) {
 #if defined(TRACY_ENABLE)
@@ -65,10 +131,13 @@ void Init(unsigned workerThreads) {
     config.profilerCallbacks.threadStart = OnWorkerStart;
     g_Scheduler = std::make_unique<enki::TaskScheduler>();
     g_Scheduler->Initialize(config);
+    g_Background.Start(kBackgroundThreads);
 }
 
 void Shutdown() {
     if (!g_Scheduler) return;
+    // The lane first: a background task may still run a parallel loop (serially, off the workers, but still).
+    g_Background.Stop();
     g_Scheduler->WaitforAllAndShutdown();
     g_Scheduler.reset();
 }
@@ -88,6 +157,11 @@ void ParallelForRange(std::size_t count, std::size_t grain, FunctionRef<void(std
     RangeTask task((std::uint32_t)count, (std::uint32_t)grain, fn);
     s->AddTaskSetToPipe(&task);
     s->WaitforTask(&task); // the calling thread runs ranges too while it waits
+}
+
+void RunInBackground(std::function<void()> fn) {
+    if (!fn) return;
+    if (!g_Background.Push(fn)) fn();
 }
 
 void Submit(void (*fn)(void*), void* ctx) {

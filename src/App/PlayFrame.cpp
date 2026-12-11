@@ -414,8 +414,8 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
         for (int slot = 0; slot < kSlots; ++slot)
             if (!m_Owned[slot] && m_Weapons[slot].Loaded())
                 for (std::string& file : m_Weapons[slot].ClipFiles()) files.push_back(std::move(file));
-        if (!files.empty() && !m_ClipRead.joinable())
-            m_ClipRead = std::thread([this, files = std::move(files)] {
+        if (!files.empty() && !m_ClipRead.valid())
+            m_ClipRead = Jobs::Async([this, files = std::move(files)] {
                 const auto start = std::chrono::steady_clock::now();
                 std::string error;
                 for (const std::string& file : files) {
