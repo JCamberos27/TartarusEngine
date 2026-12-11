@@ -10,8 +10,6 @@
 #include <string>
 #include <vector>
 
-struct TerrainGrid;
-
 namespace Anim {
 namespace IK {
 
@@ -93,19 +91,16 @@ class GroundQuery {
 public:
     virtual ~GroundQuery() = default;
     virtual bool Probe(float x, float z, float fromY, GroundHit& out) const = 0;
+    // True when Probe may run on several threads at once: it reads fixed data only (a plane, a heightfield), never a
+    // physics scene. A character grounded on one can be updated as a parallel job (UpdateCharacters).
+    virtual bool ThreadSafe() const { return false; }
 };
 // An infinite plane through `Point` with normal `Normal` (world).
 class PlaneGround : public GroundQuery {
 public:
     glm::vec3 Point{0.0f}, Normal{0.0f, 1.0f, 0.0f};
     bool Probe(float x, float z, float fromY, GroundHit& out) const override;
-};
-// A TerrainGrid placed in the world by `TerrainToWorld` (translation, yaw and uniform scale). Outside the grid: no hit.
-class TerrainGround : public GroundQuery {
-public:
-    const TerrainGrid* Grid = nullptr;
-    glm::mat4 TerrainToWorld{1.0f};
-    bool Probe(float x, float z, float fromY, GroundHit& out) const override;
+    bool ThreadSafe() const override { return true; }
 };
 
 // ---- foot / pelvis grounding ----

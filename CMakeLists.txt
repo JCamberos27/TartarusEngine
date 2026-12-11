@@ -75,8 +75,8 @@ set(TARTARUS_MODEL_COOK_INPUTS
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelCache.h
   ${CMAKE_SOURCE_DIR}/src/Renderer/Model.h
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelVertex.h
-  ${CMAKE_SOURCE_DIR}/src/Renderer/Animation.h
-  ${CMAKE_SOURCE_DIR}/src/Renderer/Animation.cpp
+  ${CMAKE_SOURCE_DIR}/src/Animation/Animation.h
+  ${CMAKE_SOURCE_DIR}/src/Animation/Animation.cpp
   ${CMAKE_SOURCE_DIR}/src/Renderer/ModelSkinning.cpp
   ${ASSIMP_LOCAL_PATCHES}
 )
@@ -340,7 +340,7 @@ set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
 
 # --- TartarusCore.dll (the engine core as its own module, a step toward hot reload) ---------
 # The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: the modules below
-# Game in tools/check_layering.py but Animation (Core, Assets, Renderer, Scene, Physics, Audio, SceneRender), and the vendored code (glloader, stb,
+# Game in tools/check_layering.py (Core, Assets, Animation, Renderer, Scene, Physics, Audio, SceneRender), and the vendored code (glloader, stb,
 # miniaudio, meshoptimizer, ImGui with its backends, ImGuizmo). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
 # (GetContext), so the exe's inline calls and a core copy of the rest would each see their own. That leaves one copy of every global those layers share (ImGui's context, the
 # GL function pointers, the material wind) and is the base the reloadable editor DLL sits on.
@@ -352,7 +352,7 @@ if(TARTARUS_CORE_DLL)
   get_target_property(_exe_sources TartarusEngine SOURCES)
   set(_core_sources "")
   foreach(_s IN LISTS _exe_sources)
-    if(_s MATCHES "/src/(Core|Assets|Renderer|Scene|SceneRender|Physics|Audio)/"
+    if(_s MATCHES "/src/(Core|Assets|Animation|Renderer|Scene|SceneRender|Physics|Audio)/"
        OR _s MATCHES "/extern/glloader/"
        OR _s MATCHES "/extern/(stb_image_impl|stb_dxt_impl|miniaudio_impl)[.]cpp$"
        OR _s MATCHES "/enkits-src/"                     # one job system for every module
@@ -509,7 +509,7 @@ if(TARTARUS_CORE_DLL)
   # and one of these started last was the build's tail (EditorUiTests.cpp: 40 s alone at the end). Only an ordering
   # hint: a file missing from here or no longer slow just compiles in its usual place.
   set(_exe_slow_first
-    App/AnimBake.cpp Editor/EditorLayer_Inspector.cpp Tests/EditorUiTests.cpp Editor/EditorLayer_AssetBrowser.cpp
+    Tools/AnimBake.cpp Editor/EditorLayer_Inspector.cpp Tests/EditorUiTests.cpp Editor/EditorLayer_AssetBrowser.cpp
     Editor/EditorLayer_Hierarchy.cpp Editor/EditorLayer_Scene.cpp Editor/EditorLayer.cpp Editor/EditorLayer_Gizmos.cpp
     Host/Application.cpp Game/ComponentRegistryScene.cpp Editor/RestartState.cpp Editor/EditorLayer_AssetLibraryPanel.cpp
     Game/SceneAssetLibraryJson.cpp Game/Audio/GameAudio.cpp Editor/EditorLayer_PrefabMode.cpp

@@ -1,7 +1,5 @@
 #include "AnimPose.h"
 
-#include "Model.h"
-
 #include <algorithm>
 #include <cmath>
 
@@ -27,19 +25,6 @@ bool Skeleton::IsInSubtree(int node, int ancestor) const {
     for (int n = node; n >= 0 && n >= ancestor; n = Parents[(size_t)n])
         if (n == ancestor) return true;
     return false;
-}
-
-Skeleton Skeleton::FromModel(const Model& model) {
-    Skeleton s;
-    Pose bind;
-    model.BindLocalPose(bind);
-    const int n = model.NodeCount();
-    s.Names.reserve((size_t)n);
-    s.Parents.reserve((size_t)n);
-    s.Bind.reserve((size_t)n);
-    for (int i = 0; i < n; ++i)
-        s.AddBone(model.NodeName(i), model.NodeParent(i), i < (int)bind.size() ? bind[(size_t)i] : LocalTRS{});
-    return s;
 }
 
 void LocalToModel(const Skeleton& skel, const Pose& pose, std::vector<glm::mat4>& model) {

@@ -2,8 +2,7 @@
 // What the runtime needs from a clip, without depending on how clips are stored: a ClipSource samples a pose at a time
 // and carries its metadata (length, loop, measured speed, timed events, foot sync markers, foot contact windows, the
 // left-hand IK weight curve). Clips are found by string id through a ClipProvider the caller injects, so the state
-// machine never sees the bake format: the baked library, a Model's own imported clips (ModelClip) and synthetic test
-// clips (KeyedPoseClip) all plug in the same way.
+// machine never sees the bake format: the baked library and synthetic test clips (KeyedPoseClip) all plug in the same way.
 #include "AnimPose.h"
 #include "StringId.h"
 
@@ -15,8 +14,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-
-class Model;
 
 namespace Anim {
 
@@ -152,20 +149,6 @@ public:
 private:
     // The key pair around `seconds` and the fraction between them (b == a past the last key of a clip that doesn't loop).
     void Locate(float seconds, size_t& a, size_t& b, float& f) const;
-};
-
-// One of a Model's own imported clips (Model::SampleLocalPose) as a ClipSource; `Meta` filled from the model (length)
-// and whatever the caller adds (events, contacts).
-class ModelClip : public ClipSource {
-public:
-    ModelClip(const Model& model, int clip, bool loop);
-    ClipMeta M;
-    const ClipMeta& Meta() const override { return M; }
-    void Sample(float seconds, Pose& out) const override;
-
-private:
-    const Model* m_Model;
-    int m_Clip;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

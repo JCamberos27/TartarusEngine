@@ -8,7 +8,7 @@
 
 // Pose retargeting between humanoid skeletons that differ in proportions, rest poses, bone axes, naming and spine
 // counts: a UE4 mannequin, a MotusMan (HumanIK) rig or a UE5 mannequin pack onto Quantum's UE5 Manny core skeleton.
-// The bake tool (App/AnimBake) drives it frame by frame:
+// The bake tool (Tools/AnimBake) drives it frame by frame:
 //
 //   - Each matched bone takes the source's world-space turn from its rest, applied to the target's rest after the
 //     target bone is swung to point where the source's rest bone points (so A-pose vs T-pose and differing bone axes
