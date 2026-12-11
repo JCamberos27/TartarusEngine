@@ -1,5 +1,6 @@
 #pragma once
 #include "AudioEngine.h"
+#include "AudioSpace.h"
 #include "SoundBank.h"
 
 #include <glm/glm.hpp>
@@ -76,6 +77,7 @@ private:
         std::uint64_t Order = 0;
         std::vector<Voice> Voices;
         int Walls = 0;
+        std::uint64_t WallsTicket = AudioSpace::kNoTicket; // its occlusion ray, queued for the physics step's pass (answered a frame later)
         float OccGain = 1.0f, OccCutoff = 20000.0f; // smoothed toward the walls' target
     };
 

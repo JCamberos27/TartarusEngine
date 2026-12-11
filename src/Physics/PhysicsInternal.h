@@ -174,6 +174,25 @@ struct PhysicsCore {
     ~PhysicsCore(); // releases everything above in order (see PhysicsWorld.cpp)
 };
 
+// Phase 5k: the rays systems queued for the next pass (PhysicsWorld::QueueRaycast). Two batches: the one being filled and
+// the one the last pass answered. Fixed size: nothing allocates per frame.
+struct QueuedRay {
+    PxVec3      origin{0.0f}, dir{0.0f, 0.0f, 1.0f};
+    float       dist = 0.0f;
+    PxU32       mask = 0xFFFFFFFFu;
+    bool        triggers = true;
+    bool        count = false; // RaycastAll's count rather than the closest hit
+    RaycastHit  hit;
+    int         touches = 0;
+};
+struct QueryQueue {
+    static constexpr int kCap = 64;
+    QueuedRay     Batch[2][kCap];
+    int           Count[2] = {0, 0};
+    int           Fill = 0;            // the batch being filled
+    std::uint32_t FillGen = 0, DoneGen = 0; // the generations of the batch being filled and of the last one a pass ran
+};
+
 struct PhysicsState {
     ~PhysicsState(); // releases the scene (see PhysicsWorld.cpp)
     explicit PhysicsState(PhysicsCore& core)
@@ -242,6 +261,7 @@ struct PhysicsState {
     EntityMarkList   dirty;               // entities to look at in the next sync
     EntityMarkList   rebuild;             // of those, the ones whose actor is stale (a component changed): rebuilt
     EntityMarkList   moved;               // transform writes since the last kinematic update
+    QueryQueue       queries;             // Phase 5k
     std::vector<entt::entity> syncScratch; // the entities a sync builds (kept between frames)
     bool             fullSync = true;
     std::uint64_t    sceneLoads = 0;

@@ -1,4 +1,5 @@
 #include "PhysicsInternal.h"
+#include "Jobs.h"
 
 namespace PhysicsWorld {
 namespace {
@@ -270,4 +271,135 @@ int OverlapBox(const float center[3], const float halfExtents[3], const float ro
 
 } // namespace PhysicsWorld
 
+// ==================================================================================
+// Phase 5k - queued rays: filled by the systems that can wait a frame, answered in one pass (RunQueuedQueries)
+// ==================================================================================
+namespace PhysicsWorld {
+namespace {
+std::uint32_t g_QueryGenerations = 0; // across worlds: a ticket from a world that is gone never matches the next one's pass
 
+// A ray's answer, from nothing but the scene: the passes run it on any thread, concurrently with each other (PhysX's
+// scene queries read only) and with a simulate() in flight, never with fetchResults or a write to the scene.
+void ExecuteQueuedRay(PhysicsState& s, QueuedRay& q) {
+    q.hit = RaycastHit{};
+    q.touches = 0;
+    LayerQueryFilter lf;
+    lf.mask = q.mask;
+    lf.triggers = q.triggers;
+    lf.touchMode = q.count;
+    if (!q.count) {
+        PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER);
+        PxRaycastBuffer buf;
+        if (s.scene->raycast(q.origin, q.dir, q.dist, buf, PxHitFlag::eDEFAULT, fd, &lf) && buf.hasBlock) FillHit(buf.block, q.hit);
+        return;
+    }
+    static thread_local std::vector<PxRaycastHit> hits(256);
+    PxQueryFilterData fd(PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER | PxQueryFlag::eNO_BLOCK);
+    for (;;) { // grow until PhysX reports every hit
+        PxRaycastBuffer buf(hits.data(), (PxU32)hits.size());
+        s.scene->raycast(q.origin, q.dir, q.dist, buf, PxHitFlag::eDEFAULT, fd, &lf);
+        if (buf.getNbTouches() >= (PxU32)hits.size() && hits.size() < 4096) { hits.resize(hits.size() * 2); continue; }
+        q.touches = (int)buf.getNbTouches();
+        return;
+    }
+}
+
+QueryTicket QueueRay(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f, bool count) {
+    PhysicsState* s = g_State;
+    PxVec3 d;
+    if (!s || !s->scene || maxDistance <= 0.0f || !NormalizedDir(dir, d)) return kNoQuery;
+    QueryQueue& q = s->queries;
+    if (q.FillGen == 0) { // the first ray of this world: its generations start past every earlier world's
+        g_QueryGenerations += 2;
+        q.DoneGen = g_QueryGenerations - 1;
+        q.FillGen = g_QueryGenerations;
+    }
+    int& n = q.Count[q.Fill];
+    if (n >= QueryQueue::kCap) return kNoQuery;
+    QueuedRay& r = q.Batch[q.Fill][n];
+    r.origin = PxVec3(origin[0], origin[1], origin[2]);
+    r.dir = d;
+    r.dist = maxDistance;
+    r.mask = f.LayerMask;
+    r.triggers = f.HitTriggers != 0;
+    r.count = count;
+    return (QueryTicket(q.FillGen) << 32) | QueryTicket(n++);
+}
+
+// The ray a ticket names, once a pass has run it; null with the status why not.
+const QueuedRay* Answer(QueryTicket ticket, bool count, QueryStatus& status) {
+    PhysicsState* s = g_State;
+    status = QueryStatus::Lost;
+    if (ticket == kNoQuery || !s || s->queries.FillGen == 0) return nullptr;
+    const QueryQueue& q = s->queries;
+    const std::uint32_t gen = (std::uint32_t)(ticket >> 32), idx = (std::uint32_t)ticket;
+    if (gen == q.FillGen) { status = QueryStatus::Waiting; return nullptr; }
+    const int done = q.Fill ^ 1;
+    if (gen != q.DoneGen || idx >= (std::uint32_t)q.Count[done]) return nullptr;
+    const QueuedRay& r = q.Batch[done][idx];
+    if (r.count != count) return nullptr;
+    status = QueryStatus::Done;
+    return &r;
+}
+} // namespace
+
+QueryTicket QueueRaycast(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f) {
+    return QueueRay(origin, dir, maxDistance, f, false);
+}
+QueryTicket QueueRaycastCount(const float origin[3], const float dir[3], float maxDistance, const QueryFilter& f) {
+    return QueueRay(origin, dir, maxDistance, f, true);
+}
+
+QueryStatus QueuedRaycast(QueryTicket ticket, RaycastHit& outHit) {
+    QueryStatus st;
+    const QueuedRay* r = Answer(ticket, false, st);
+    outHit = r ? r->hit : RaycastHit{};
+    return st;
+}
+QueryStatus QueuedRaycastCount(QueryTicket ticket, int& outCount) {
+    QueryStatus st;
+    const QueuedRay* r = Answer(ticket, true, st);
+    outCount = r ? r->touches : 0;
+    return st;
+}
+
+void RunQueuedQueries() {
+    PhysicsState* s = g_State;
+    if (!s || !s->scene || s->queries.FillGen == 0) return;
+    QueryQueue& q = s->queries;
+    const int n = q.Count[q.Fill];
+    if (n == 0) return;
+    QueuedRay* batch = q.Batch[q.Fill];
+    // A handful of rays cost less than waking the workers for them: measured on 2,776 colliders (one ray ~1.5 us), the
+    // parallel pass takes ~50 us whatever the count (4 workers + this thread), the serial one 1.5 us a ray: level at ~32.
+    constexpr int kParallelFrom = 40;
+    if (n >= kParallelFrom && Jobs::Running()) {
+        // The query structure takes its pending updates (actors added since the last commit) under its own write lock at
+        // the first query, which would stall the other threads' queries: done here, on this thread, before they start.
+        s->scene->flushQueryUpdates();
+        Jobs::ParallelForRange((std::size_t)n, 4, [&](std::size_t begin, std::size_t end) {
+            for (std::size_t i = begin; i < end; ++i) ExecuteQueuedRay(*s, batch[i]);
+        });
+    } else {
+        for (int i = 0; i < n; ++i) ExecuteQueuedRay(*s, batch[i]);
+    }
+    if (g_QueryRecording) { // the debug draw's ring is not thread safe: filled here, from the answers
+        for (int i = 0; i < n; ++i) {
+            const QueuedRay& r = batch[i];
+            if (r.count) continue;
+            QueryRecord qr;
+            qr.kind = 0; qr.origin = r.origin; qr.dir = r.dir; qr.dist = r.dist;
+            if (r.hit.Hit) {
+                qr.hit = true; qr.dist = r.hit.Distance;
+                qr.hitPoint = PxVec3(r.hit.Point[0], r.hit.Point[1], r.hit.Point[2]);
+                qr.hitNormal = PxVec3(r.hit.Normal[0], r.hit.Normal[1], r.hit.Normal[2]);
+            }
+            RecordQuery(qr);
+        }
+    }
+    q.DoneGen = q.FillGen; // this batch is now the answered one; the other, whose answers are a pass old, is filled next
+    q.Fill ^= 1;
+    q.FillGen = ++g_QueryGenerations;
+    q.Count[q.Fill] = 0;
+}
+} // namespace PhysicsWorld

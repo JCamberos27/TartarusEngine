@@ -209,13 +209,21 @@ void ShellCasings::Update(World& world, float dt, const Camera& camera, const gl
     const bool crowded = (int)m_Cases.size() > m_Settings.SoftCap;
     int rays = m_Settings.OcclusionRaysPerFrame;
     for (std::size_t i = 0; i < m_Cases.size(); ++i) { // m_Cases is in spawn order: oldest first
-        const Case& c = m_Cases[i];
+        Case& c = m_Cases[i];
         LifeInput& in = life[i];
         in.Position = c.Position;
         in.Order = c.Order;
         const float reach = 0.5f * c.Length + c.Radius;
         in.Seen = InView(camera.Position, front, right, up, camera.Fov, m_Settings.ViewAspect, c.Position, reach);
         if (c.Position.y < -1000.0f) in.Seen = false; // fell out of the world: nobody is watching it there
+        // Last frame's line-of-sight ray, answered by the physics step's pass: behind something solid is out of view.
+        if (c.OccTicket != ~std::uint64_t(0)) {
+            RaycastHit seen;
+            const PhysicsWorld::QueryStatus st = PhysicsWorld::QueuedRaycast(c.OccTicket, seen);
+            if (st == PhysicsWorld::QueryStatus::Waiting) continue; // (its pass hasn't run: the game is paused) ask once at a time
+            c.OccTicket = ~std::uint64_t(0);
+            if (st == PhysicsWorld::QueryStatus::Done && seen.Hit && seen.Distance < c.OccDist - c.OccReach - 0.02f) in.Seen = false;
+        }
         if (!in.Seen || rays <= 0) continue;
         const glm::vec3 d = c.Position - player;
         if (!crowded && glm::dot(d, d) <= far2) continue;
@@ -226,9 +234,16 @@ void ShellCasings::Update(World& world, float dt, const Camera& camera, const gl
         --rays;
         const glm::vec3 dir = to / dist;
         const float o[3] = {camera.Position.x, camera.Position.y, camera.Position.z}, dd[3] = {dir.x, dir.y, dir.z};
-        RaycastHit hit;
         QueryFilter filter;
         filter.HitTriggers = 0;
+        const PhysicsWorld::QueryTicket ticket = PhysicsWorld::QueueRaycast(o, dd, dist, filter);
+        if (ticket != PhysicsWorld::kNoQuery) { // answered next frame (the pass at the end of the physics step)
+            c.OccTicket = ticket;
+            c.OccDist = dist;
+            c.OccReach = reach;
+            continue;
+        }
+        RaycastHit hit; // (no physics, or a full queue: cast at once)
         if (PhysicsWorld::RaycastFiltered(o, dd, dist, filter, hit) && hit.Hit && hit.Distance < dist - reach - 0.02f)
             in.Seen = false;
     }

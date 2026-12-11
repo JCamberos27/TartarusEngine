@@ -238,6 +238,12 @@ void EndStep() {
     if (!g_State || !g_State->stepPending) return;
     PhysicsState& s = *g_State;
     s.stepPending = false;
+    {
+        // Phase 5k: the rays the frame's systems queued, answered now, while the last substep is still simulating (a
+        // scene query may run then; none may run once fetchResults starts).
+        PROFILE_SCOPE("Physics Queued Queries");
+        RunQueuedQueries();
+    }
     const auto t0 = std::chrono::steady_clock::now();
     if (s.simulating) FinishSubstep(s, s.stepFixed);
     const int steps = s.stepSubsteps;

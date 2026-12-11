@@ -517,6 +517,65 @@ void TestPhysicsEventSync() {
     PhysicsWorld::Shutdown();
 }
 
+// Queued rays (Phase 5k) answer as the same query cast at once would, a pass later, and a ticket from an older pass is lost.
+void TestPhysicsQueuedQueries() {
+    World world;
+    const glm::vec3 zero(0.0f), one(1.0f);
+    ColliderComponent slab;
+    slab.Kind = ColliderComponent::Shape::Box;
+    slab.HalfExtents = glm::vec3(1.0f, 0.5f, 1.0f);
+    for (int i = 0; i < 3; ++i) { // three slabs one above the other
+        const entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f, 2.0f * (float)i, 0.0f), zero, one, "Slab");
+        world.Registry.emplace<ColliderComponent>(e, slab);
+    }
+    world.SyncActiveInHierarchy();
+    world.RebuildWorldTransformCache();
+    PhysicsWorld::Create(world);
+    CHECK(PhysicsWorld::IsActive());
+    if (!PhysicsWorld::IsActive()) return;
+    QueryFilter all;
+    const float down[3] = {0.0f, -1.0f, 0.0f}, from[3] = {0.0f, 10.0f, 0.0f}, aside[3] = {5.0f, 10.0f, 0.0f};
+    RaycastHit direct;
+    CHECK(PhysicsWorld::RaycastFiltered(from, down, 50.0f, all, direct) && direct.Hit);
+    const int walls = PhysicsWorld::RaycastAll(from, down, 50.0f, all, nullptr, 0);
+    CHECK(walls == 3);
+
+    const PhysicsWorld::QueryTicket hitT = PhysicsWorld::QueueRaycast(from, down, 50.0f, all);
+    const PhysicsWorld::QueryTicket missT = PhysicsWorld::QueueRaycast(aside, down, 50.0f, all);
+    const PhysicsWorld::QueryTicket countT = PhysicsWorld::QueueRaycastCount(from, down, 50.0f, all);
+    CHECK(hitT != PhysicsWorld::kNoQuery && missT != PhysicsWorld::kNoQuery && countT != PhysicsWorld::kNoQuery);
+    RaycastHit h;
+    int n = -1;
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Waiting); // no pass yet
+    PhysicsWorld::RunQueuedQueries();
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Done);
+    CHECK(h.Hit && std::abs(h.Distance - direct.Distance) < 1e-5f && h.Entity == direct.Entity);
+    CHECK(PhysicsWorld::QueuedRaycast(missT, h) == PhysicsWorld::QueryStatus::Done && !h.Hit);
+    CHECK(PhysicsWorld::QueuedRaycastCount(countT, n) == PhysicsWorld::QueryStatus::Done && n == walls);
+    CHECK(PhysicsWorld::QueuedRaycastCount(hitT, n) == PhysicsWorld::QueryStatus::Lost); // not a count ray
+    CHECK(PhysicsWorld::QueuedRaycast(PhysicsWorld::kNoQuery, h) == PhysicsWorld::QueryStatus::Lost);
+
+    // Past the queue's size the caller gets kNoQuery and casts the ray itself; a big batch runs in parallel and still agrees.
+    std::vector<PhysicsWorld::QueryTicket> tickets;
+    for (int i = 0; i < 200; ++i) {
+        const float o[3] = {0.0f, 10.0f, 0.0f};
+        const PhysicsWorld::QueryTicket t = PhysicsWorld::QueueRaycast(o, down, 50.0f, all);
+        if (t == PhysicsWorld::kNoQuery) break;
+        tickets.push_back(t);
+    }
+    CHECK(tickets.size() >= 32 && tickets.size() < 200);
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Done); // (this pass has not run yet: the old answers stand)
+    PhysicsWorld::RunQueuedQueries();
+    CHECK(PhysicsWorld::QueuedRaycast(hitT, h) == PhysicsWorld::QueryStatus::Lost); // overwritten by the pass after it
+    bool allAgree = !tickets.empty();
+    for (PhysicsWorld::QueryTicket t : tickets)
+        allAgree = allAgree && PhysicsWorld::QueuedRaycast(t, h) == PhysicsWorld::QueryStatus::Done && h.Hit &&
+                   std::abs(h.Distance - direct.Distance) < 1e-5f;
+    CHECK(allAgree);
+    PhysicsWorld::Destroy();
+    PhysicsWorld::Shutdown();
+}
+
 // --- AtomicFile ----------------------------------------------------------------------------
 void TestAtomicFile() {
     const auto path = TempDir() / "atomic.txt";
@@ -1063,4 +1122,5 @@ void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"PhysicsRefreshPhysicMaterial", TestPhysicsRefreshPhysicMaterial});
     tests.push_back({"PhysicsWorldSync", TestPhysicsWorldSync});
     tests.push_back({"PhysicsEventSync", TestPhysicsEventSync});
+    tests.push_back({"PhysicsQueuedQueries", TestPhysicsQueuedQueries});
 }

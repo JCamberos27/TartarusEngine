@@ -50,6 +50,13 @@ public:
 
     // Surfaces crossed between two points (0..maxWalls), one ray query. 0 without physics.
     static int WallsBetween(const glm::vec3& from, const glm::vec3& to, int maxWalls = 3);
+    // The same ray queued for the physics step's pass (PhysicsWorld::QueueRaycastCount) and its answer a frame later:
+    // QueueWalls is kNoTicket when it can't be queued (too short to count, no physics, a full queue: WallsBetween then, at
+    // once); TakeWalls is kWaiting until the pass has run it, kLost when a later pass has overwritten the answer, else the walls.
+    static constexpr std::uint64_t kNoTicket = ~std::uint64_t(0);
+    static constexpr int kWaiting = -1, kLost = -2;
+    static std::uint64_t QueueWalls(const glm::vec3& from, const glm::vec3& to);
+    static int TakeWalls(std::uint64_t ticket, int maxWalls = 3);
 
     struct Tap {
         glm::vec3 Point{0.0f};
@@ -84,4 +91,9 @@ private:
     struct Probe { bool Hit = false; glm::vec3 Point{0.0f}; };
     Probe m_Probes[kProbeDirs];
     int m_NextProbe = 0;
+    // The probes queued last frame (Update asks the physics step's pass for them and reads them next frame): the ticket
+    // and the direction it was for. kNoTicket: nothing waiting in that slot.
+    static constexpr int kQueuedProbes = 4;
+    std::uint64_t m_ProbeTicket[kQueuedProbes] = {kNoTicket, kNoTicket, kNoTicket, kNoTicket};
+    int m_ProbeDir[kQueuedProbes] = {0, 0, 0, 0};
 };
