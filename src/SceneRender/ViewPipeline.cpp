@@ -13,52 +13,45 @@
 #include "Camera.h"
 #include "DebugLineRenderer.h"
 #include "Components.h"
-#include "EditorSettings.h"
-#include "EditorTheme.h" // grid axis colours (GridColors)
 #include "Framebuffer.h"
 #include "Frustum.h"
 #include "GLStateCache.h"
 #include "gl.h"
-#include "Grid.h"
 #include "HdrTarget.h"
 #include "Model.h"
 #include "Profiler.h"
 #include "ProjectSettings.h"
 #include "RenderFrameContext.h"
-#include "SelectionOutline.h"
 #include "ShadowFrame.h"
 #include "Shader.h"
 #include "Ssao.h"
-#include "TintOverlayRenderer.h"
 #include "Upscaler.h"
 #include "Window.h"
 #include "World.h"
 
 namespace {
 
-// F8 (EditorSettings::PostFxOff): no post chain, fog or AO.
-bool PostFxOff() { return EditorSettings::Get().PostFxOff; }
-
-// The model shader's uDebugView for a view drawn with `shading`: F7's light views (EditorSettings::FRowLightDebug:
-// 1 Lighting, 2 Albedo, 3 Roughness / Metal, 4 Light complexity -> 4..7, 5 GI only -> 8) override Normals (1).
-int DebugViewFor(EditorLayer::ShadingMode shading) {
-    const int light = std::clamp(EditorSettings::Get().FRowLightDebug, 0, 5);
-    if (light == 5) return 8;
-    if (light != 0) return 3 + light;
-    return shading == EditorLayer::ShadingMode::Normals ? 1 : 0;
-}
-
 // The collider overlay's line list, rebuilt per draw (single GL thread); kept to reuse its capacity.
 std::vector<float> s_DebugLineVerts;
+} // namespace
 
-void DrawDebugLines(const ViewPipelineInputs& in, const World& world, const glm::mat4& view, const glm::mat4& proj,
+// F7's light views (1 Lighting, 2 Albedo, 3 Roughness / Metal, 4 Light complexity -> 4..7, 5 GI only -> 8) override
+// Normals (1).
+int ViewPipeline::DebugViewFor(const ViewRenderSettings& s) {
+    const int light = std::clamp(s.lightDebug, 0, 5);
+    if (light == 5) return 8;
+    if (light != 0) return 3 + light;
+    return s.shading == ViewShading::Normals ? 1 : 0;
+}
+
+void ViewPipeline::DrawDebugLines(const ViewPipelineInputs& in, const World& world, const glm::mat4& view, const glm::mat4& proj,
                     bool shapes, const std::function<bool(entt::entity)>* only) {
     if (!in.debugLines || !in.gatherDebugLines) return;
     in.gatherDebugLines(world, shapes, only, s_DebugLineVerts);
     in.debugLines->Draw(proj * view, s_DebugLineVerts.data(), s_DebugLineVerts.size());
 }
 // The skeletons of the models whose Show Skeleton is on (Model::SetShowSkeleton): bones yellow, to their parent.
-void DrawSkeletonLines(const ViewPipelineInputs& in, const World& world, const glm::mat4& view, const glm::mat4& proj) {
+void ViewPipeline::DrawSkeletonLines(const ViewPipelineInputs& in, const World& world, const glm::mat4& view, const glm::mat4& proj) {
     if (!in.debugLines) return;
     static std::vector<std::pair<glm::vec3, glm::vec3>> segments;
     static std::vector<float> verts;
@@ -72,11 +65,12 @@ void DrawSkeletonLines(const ViewPipelineInputs& in, const World& world, const g
     if (!verts.empty()) in.debugLines->Draw(proj * view, verts.data(), verts.size());
 }
 // #162 - the scene's post settings for the final tonemap pass.
-PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float bloomIntensity) {
+PostSettings ViewPipeline::MakePostSettings(const ViewPipelineInputs& in, unsigned int bloomTex, float bloomIntensity) {
+    const World& world = *in.world;
     PostSettings p;
     p.ExposureEV = world.Render.ExposureEV;
     p.Operator = world.Render.TonemapOperator;
-    if (PostFxOff()) return p; // F8: exposure and the tonemap only - no bloom or grade
+    if (in.settings.postFxOff) return p; // F8: exposure and the tonemap only - no bloom or grade
     p.BloomTexture = bloomTex;
     p.BloomIntensity = bloomIntensity;
     p.Temperature = world.Render.GradeTemperature;
@@ -86,7 +80,6 @@ PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float b
     for (int i = 0; i < 3; ++i) p.ColorFilter[i] = world.Render.GradeColorFilter[i];
     return p;
 }
-} // namespace
 
 // Shared by the Scene view, the game camera and the probe captures, so they can never silently
 // diverge. Editor-only visualization (selection outline/highlight, drag-preview
@@ -96,7 +89,7 @@ PostSettings MakePostSettings(const World& world, unsigned int bloomTex, float b
 // editor-only visibility filters — the per-layer visibility mask (#236 A1) and the
 // per-entity HiddenInSceneTag (#236 B). The running game and its Game view draw everything.
 void ViewPipeline::DrawScene(const ViewPipelineInputs& in, const RenderFrameContext& ctx,
-                             EditorLayer::RenderStats* outStats) {
+                             RenderStats* outStats) {
     World& world = *in.world;
     { PROFILE_SCOPE("LOD Select"); world.LodSmooth = !(ctx.GIBake && ctx.GIBakePinClocks); world.ApplyLod(ctx.ViewPos, ctx.Proj); } // #163 - this view's LOD levels (sun shadows too)
     in.sceneInputs->sunShadowsReady = in.shadowFrame->RenderSun(*in.shadowIn, ctx.View, ctx.Proj); // #109
@@ -191,7 +184,7 @@ bool ViewPipeline::SsaoPrepass(const ViewPipelineInputs& in, const ViewTargets& 
 
 // The world pass into the view's HDR target: ctx carries the view; this adds SSAO-from-prepass.
 void ViewPipeline::DrawWorld(const ViewPipelineInputs& in, const ViewTargets& t, RenderFrameContext& ctx,
-                             bool ssaoFromPrepass, EditorLayer::RenderStats* stats) {
+                             bool ssaoFromPrepass, RenderStats* stats) {
     if (ssaoFromPrepass) {
         Ssao* ssao = t.ssao;
         const glm::mat4 proj = ctx.Proj;
@@ -207,7 +200,7 @@ void ViewPipeline::ComputeBloom(const ViewPipelineInputs& in, const ViewTargets&
     World& world = *in.world;
     glowTex = 0u;
     glowIntensity = 0.0f;
-    if (!world.Render.BloomEnabled || PostFxOff()) return; // F8 off: no bloom
+    if (!world.Render.BloomEnabled || in.settings.postFxOff) return; // F8 off: no bloom
     PROFILE_GPU_SCOPE(scope);
     Bloom& bloom = *t.bloom;
     bloom.Resize(w, h);
@@ -224,218 +217,9 @@ void ViewPipeline::ComputeBloom(const ViewPipelineInputs& in, const ViewTargets&
     GLStateCache::Invalidate();
 }
 
-// --- Scene tab (editor viewport) offscreen pass -----------------------------------
-// Rendered into its own framebuffer rather than straight into the backbuffer, then
-// displayed via ImGui::Image inside the "Scene" window (see
-// EditorLayer::SetSceneTexture's comment for why the old raw-GL-underneath technique
-// broke once Scene became a real, named, tabbed window).
-void ViewPipeline::RenderSceneView(const ViewPipelineInputs& in) {
-    PROFILE_SCOPE("Scene View Render");
-    PROFILE_GPU_SCOPE("Scene View Render");
-    World& world = *in.world;
-    EditorLayer& editor = *in.editor;
-    Camera& editorCamera = *in.editorCamera;
-    const ViewTargets& t = in.scene;
-    HdrTarget& sceneHdr = *t.hdr;
-    Framebuffer& sceneFramebuffer = *in.sceneLdr;
-    const int windowW = in.window->GetWidth(), windowH = in.window->GetHeight();
-
-    glm::vec2 available = editor.GetLastSceneContentRegion();
-    if (available.x < 1.0f || available.y < 1.0f) {
-        available = {(float)windowW, (float)windowH};
-    }
-    int scW = std::max((int)available.x, 1);
-    int scH = std::max((int)available.y, 1);
-
-    sceneFramebuffer.Resize(scW, scH);
-    float sceneAspect = (float)scW / (float)scH;
-    glm::mat4 sceneViewMat = editorCamera.ViewMatrix();
-    glm::mat4 sceneProjMat = editorCamera.ProjectionMatrix(sceneAspect);
-    BeginView(in, t, scW, scH);
-
-    EditorLayer::ShadingMode shading = editor.GetShadingMode();
-    bool sceneWireframe = shading == EditorLayer::ShadingMode::Wireframe;
-    bool sceneUnlit = shading == EditorLayer::ShadingMode::Unlit;
-    const int sceneDebugView = DebugViewFor(shading); // model shader uDebugView
-    if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-
-    // Skipped in unlit/wireframe modes where SSAO has no visual effect.
-    const bool sceneSsaoFromPrepass = SsaoPrepass(in, t, world.Render.SsaoEnabled && !sceneUnlit && !sceneWireframe, scW, scH, sceneViewMat,
-                                                  sceneProjMat, /*editorView=*/true, "SSAO Depth Pre-pass");
-
-    EditorLayer::RenderStats sceneStats;
-    {
-        RenderFrameContext sceneCtx{ sceneViewMat, sceneProjMat, editorCamera.Position,
-                                     sceneUnlit, /*EditorView=*/true, /*DebugView=*/sceneDebugView,
-                                     &sceneHdr, t.ssao };
-        DrawWorld(in, t, sceneCtx, sceneSsaoFromPrepass, &sceneStats);
-    }
-
-    editor.SetRenderStats(sceneStats);
-
-    // #178 - Search in Scene: while the Hierarchy search is active, wash every visible
-    // object that doesn't match it in flat grey, so the matches stand out (Unity).
-    if (editor.SceneSearchActive() && !editor.OverlaysHidden()) {
-        PROFILE_SCOPE("Scene Search Wash");
-        PROFILE_GPU_SCOPE("Scene Search Wash");
-        if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        for (auto e : world.Registry.view<const TransformComponent, const RenderableComponent>()) {
-            if (world.Registry.any_of<InactiveTag, LodCulledTag, HiddenInSceneTag>(e)) continue;
-            if (editor.MatchesSceneSearch(world, e)) continue;
-            const auto& r = world.Registry.get<const RenderableComponent>(e);
-            if (!r.ModelRef || r.CastShadows == RenderableComponent::ShadowCasting::ShadowsOnly) continue;
-            in.tintOverlay->Render(*r.ModelRef, world.GetCachedWorldTransform(e), sceneViewMat, sceneProjMat,
-                                   glm::vec3(0.18f), 0.85f);
-        }
-        if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        GLStateCache::Invalidate();
-    }
-    // NB: in Wireframe mode the polygon mode stays GL_LINE through the selection
-    // passes below, so the inverted-hull "outline" draws as an enlarged orange
-    // wireframe over the object rather than a filled orange silhouette that buries
-    // its own wireframe (#13 P2). Reset to GL_FILL before the drag-preview ghost.
-
-    // Selection outline (Renderer/SelectionOutline): the hover pre-highlight and the selection's ring.
-    if (!editor.OverlaysHidden() && !editor.CleanShots()) {
-        SelectionOutlineInputs outlineIn;
-        outlineIn.world = &world;
-        const std::vector<entt::entity> selected = editor.GetSelectedItems();
-        outlineIn.selection = &selected;
-        if (!*in.playing) { // the hover pre-highlight: the mesh under the cursor (no pick in Play)
-            editor.UpdateHoverPick(world, editorCamera);
-            outlineIn.hovered = editor.HoveredEntity();
-        }
-        outlineIn.color = editor.SelectionOutlineColor(); // theme-driven
-        outlineIn.maskShader = in.outlineModelShader;
-        outlineIn.dilateShader = in.outlineDilateShader;
-        outlineIn.fsQuadVao = in.fsQuadVao;
-        outlineIn.target = &sceneHdr;
-        outlineIn.view = sceneViewMat;
-        outlineIn.proj = sceneProjMat;
-        outlineIn.width = scW;
-        outlineIn.height = scH;
-        outlineIn.wireframe = sceneWireframe;
-        PROFILE_SCOPE("Selection Outline");
-        PROFILE_GPU_SCOPE("Selection Outline");
-        in.selectionOutline->Render(outlineIn);
-    }
-
-    if (sceneWireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-
-    // "Drag from Asset Browser" placement preview: a translucent ghost at wherever
-    // the dragged model would land if released right now (raycast + grid-snap +
-    // bottom-alignment, computed each frame by EditorLayer::DrawViewportDropTarget
-    // while the drag is over the viewport) - see TintOverlayRenderer's own comment
-    // for why this is a flat tint rather than the real PBR material shader.
-    const EditorLayer::DragPreview& dragPreview = editor.GetDragPreview();
-    if (dragPreview.Active) {
-        PROFILE_GPU_SCOPE("Drag Preview");
-        const glm::mat4 pose = glm::translate(glm::mat4(1.0f), dragPreview.Position) *
-                               glm::mat4_cast(dragPreview.Rotation);
-        for (const auto& part : dragPreview.Parts)
-            if (part.ModelRef)
-                in.tintOverlay->Render(*part.ModelRef, pose * part.Local, sceneViewMat, sceneProjMat,
-                    glm::vec3(0.3f, 0.85f, 1.0f), dragPreview.Alpha);
-    }
-
-    // Resolve MSAA now, before the grid/axis-line and collider-wireframe overlays
-    // below — this snapshot is what Bloom reads. Editor-only overlays are never real
-    // scene lighting, so they must never bloom/glow; capturing the bloom source here,
-    // before they're drawn, guarantees that regardless of their color or opacity.
-    { PROFILE_GPU_SCOPE("MSAA Resolve"); sceneHdr.ResolveTo(); }
-
-    unsigned int bloomGlowTex  = 0u;
-    float        bloomIntensity = 0.0f;
-    ComputeBloom(in, t, sceneHdr.ResolvedColorTexture(), scW, scH, "Bloom", bloomGlowTex, bloomIntensity);
-
-    // The collider wireframe overlay — drawn AFTER the bloom source snapshot above so it
-    // never contributes to bloom. Bloom::Compute (when it ran) leaves FBO 0 bound, so the
-    // MSAA HDR target is rebound here; the overlay still depth-tests correctly against
-    // the real scene geometry already in that target's depth buffer.
-    sceneHdr.BindForRender();
-    bool overlayDrawn = false;
-    // Collider wireframe overlay (#185 PR 2) — depth-tested so scene geometry
-    // occludes it, no depth write so it never blocks anything drawn after. Also
-    // carries the physics visual debug-draw channels (#185 A), which have their own
-    // toggle, so it runs when either is on.
-    {
-        const bool showShapes = EditorSettings::Get().ShowColliders;
-        const bool showDebug  = EditorSettings::Get().PhysicsDebugDrawFlags != 0u;
-        if ((showShapes || showDebug) && !editor.OverlaysHidden() && !editor.CleanShots()) {
-            overlayDrawn = true;
-            PROFILE_SCOPE("Collider Overlay");
-            PROFILE_GPU_SCOPE("Collider Overlay");
-            glEnable(GL_DEPTH_TEST);
-            glDepthMask(GL_FALSE);
-            // Selected-only: just the selection's colliders and its descendants' (F3's Play overlay below shows all).
-            const std::function<bool(entt::entity)> inSelection = [&](entt::entity e) { return editor.InSelectionTree(world, e); };
-            DrawDebugLines(in, world, sceneViewMat, sceneProjMat, showShapes,
-                           EditorSettings::Get().CollidersSelectedOnly ? &inSelection : nullptr);
-            glDepthMask(GL_TRUE);
-        }
-    }
-    // Skeleton overlay (Mesh Renderer > Skeleton > Show Skeleton): drawn through the body, no depth test.
-    if (Model::SkeletonOverlays() > 0 && !editor.OverlaysHidden() && !editor.CleanShots()) {
-        PROFILE_SCOPE("Skeleton Overlay");
-        overlayDrawn = true;
-        glDisable(GL_DEPTH_TEST);
-        DrawSkeletonLines(in, world, sceneViewMat, sceneProjMat);
-        glEnable(GL_DEPTH_TEST);
-    }
-
-    // Resolve again now that the collider overlay is drawn, so the Scene tab
-    // still shows them — only the earlier, overlay-free resolve above ever reached
-    // Bloom. Tonemap the linear-HDR scene into the LDR texture the Scene tab displays
-    // (exposure -> curve -> gamma, once, in Tonemapper). Without the overlay the first resolve already holds it.
-    if (overlayDrawn) { PROFILE_GPU_SCOPE("MSAA Resolve"); sceneHdr.ResolveTo(); }
-    unsigned int sceneColorTex = sceneHdr.ResolvedColorTexture();
-    {
-    FullscreenPass post;
-    PROFILE_GPU_SCOPE("Tonemap");
-    in.tonemapper->Apply(sceneColorTex, sceneFramebuffer.Handle(), scW, scH,
-                         MakePostSettings(world, bloomGlowTex, bloomIntensity));
-    }
-
-    // Grid / axis lines — drawn AFTER the tonemap, straight into the LDR image the Scene
-    // tab shows, so their colours are the editor's own sRGB values (EditorTheme::Axis*,
-    // the traffic lights' family) rather than linear light pushed through exposure, the
-    // tonemap curve, grading and gamma, which washed them out toward white. Also keeps
-    // them out of bloom. The grid quad sits at a constant depth and
-    // never occluded against the scene, so no depth test is lost by drawing here.
-    sceneFramebuffer.Bind();
-    if (editor.ShowGrid() && !editor.OverlaysHidden()) {
-        PROFILE_GPU_SCOPE("Grid");
-        const GLboolean gridHadDepthTest = glIsEnabled(GL_DEPTH_TEST);
-        glDisable(GL_DEPTH_TEST);
-        // The grid shader fades lines by literal world-space distance from the
-        // camera. That distance is meaningless in orthographic mode — scroll-zoom
-        // there resizes OrthoHalfHeight without moving the camera (see
-        // UpdateEditorCamera), so "how zoomed in you are" and "how far the camera
-        // physically sits" are decoupled, and a fixed fade radius would fade the grid
-        // out at high zoom for no visual reason. Orthographic views don't need the
-        // radial fade anyway (no perspective depth cue to blend into), so just push
-        // it out far enough to never kick in.
-        const EditorSettings& gset = EditorSettings::Get();
-        float gridFade = editorCamera.Orthographic ? 100000.0f : gset.GridFadeDistance;
-        auto toVec3 = [](ImVec4 c) { return glm::vec3(c.x, c.y, c.z); };
-        GridColors gridColors;
-        gridColors.AxisX = toVec3(EditorTheme::AxisX);
-        gridColors.AxisY = toVec3(EditorTheme::AxisY);
-        gridColors.AxisZ = toVec3(EditorTheme::AxisZ);
-        in.grid->Draw(sceneViewMat, sceneProjMat, editorCamera.Position,
-                      gset.GridMinorSpacing, (float)gset.GridMajorEvery, gridFade,
-                      gset.GridOpacity, gset.GridShowAxisLines, gset.GridAxisThickness,
-                      gridColors);
-        if (gridHadDepthTest) glEnable(GL_DEPTH_TEST);
-    }
-
-    Framebuffer::BindDefault(windowW, windowH);
-    editor.SetSceneTexture(sceneFramebuffer.ColorTexture());
-}
-
 void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4& view, const glm::mat4& proj,
                                    const glm::vec3& eye, int rw, int rh, unsigned outFbo, int outW, int outH,
-                                   bool overlayInPlayOnly, EditorLayer::RenderStats& stats) {
+                                   bool overlayInPlayOnly, RenderStats& stats) {
     World& world = *in.world;
     const ViewTargets& t = in.game;
     HdrTarget& gameHdr = *t.hdr;
@@ -446,26 +230,26 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     const Model::ViewModelDepthScope viewModels;
     // SSAO depth pre-pass - the Game view's own Ssao instance/resolution, apart from the Scene view's (see the
     // gameSsao declaration). The two callers are mutually exclusive per frame, so no resize thrash.
-    const bool gameSsaoOn = world.Render.SsaoEnabled && !PostFxOff(); // F8
+    const bool gameSsaoOn = world.Render.SsaoEnabled && !in.settings.postFxOff; // F8
     const bool gameSsaoFromPrepass = SsaoPrepass(in, t, gameSsaoOn, rw, rh, view, proj, /*editorView=*/false,
                                                  "SSAO Depth Pre-pass (Game)");
 
     // F5's draw mode and F7's light view reach the game camera too.
-    const EditorLayer::ShadingMode gameShading = in.editor->GetShadingMode();
-    const bool gameWire = gameShading == EditorLayer::ShadingMode::Wireframe;
+    const ViewShading gameShading = in.settings.shading;
+    const bool gameWire = gameShading == ViewShading::Wireframe;
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     {
-        RenderFrameContext gameCtx{ view, proj, eye, /*Unlit=*/gameShading == EditorLayer::ShadingMode::Unlit,
-                                    /*EditorView=*/false, /*DebugView=*/DebugViewFor(gameShading),
+        RenderFrameContext gameCtx{ view, proj, eye, /*Unlit=*/gameShading == ViewShading::Unlit,
+                                    /*EditorView=*/false, /*DebugView=*/DebugViewFor(in.settings),
                                     &gameHdr, t.ssao };
         DrawWorld(in, t, gameCtx, gameSsaoFromPrepass, &stats);
     }
     if (gameWire) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
     // Physics debug overlay over the game view (#185, F6 Physics) - depth-tested, no depth write.
-    if ((playing || !overlayInPlayOnly) && EditorSettings::Get().PlayDebugOverlay) {
+    if ((playing || !overlayInPlayOnly) && in.settings.playDebugOverlay) {
         glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
-        DrawDebugLines(in, world, view, proj, EditorSettings::Get().ShowColliders, nullptr);
+        DrawDebugLines(in, world, view, proj, in.settings.showColliders, nullptr);
         glDepthMask(GL_TRUE);
     }
     // The player's stand-in body (third person, no character model yet).
@@ -490,7 +274,7 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     ComputeBloom(in, t, gameColorTex, rw, rh, "Bloom (Game)", bloomGlowTex, bloomGlowIntensity);
     {
     PROFILE_GPU_SCOPE("Tonemap");
-    const PostSettings post = MakePostSettings(world, bloomGlowTex, bloomGlowIntensity);
+    const PostSettings post = MakePostSettings(in, bloomGlowTex, bloomGlowIntensity);
     if (scaled) {
         in.gameLdr->Resize(rw, rh);
         in.tonemapper->Apply(gameColorTex, in.gameLdr->Handle(), rw, rh, post);
@@ -500,7 +284,7 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     }
     if (scaled) {
         PROFILE_GPU_SCOPE("Upscale");
-        in.upscaler->Apply(in.gameLdr->ColorTexture(), rw, rh, outFbo, 0, 0, outW, outH, EditorSettings::Get().RenderSharpness);
+        in.upscaler->Apply(in.gameLdr->ColorTexture(), rw, rh, outFbo, 0, 0, outW, outH, in.settings.renderSharpness);
     }
     }
 }

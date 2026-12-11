@@ -1,4 +1,4 @@
-#include "App/EditorCamera.h"
+#include "EditorCamera.h"
 
 #include "Camera.h"
 #include "EditorSettings.h"

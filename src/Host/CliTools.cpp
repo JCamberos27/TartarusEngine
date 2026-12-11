@@ -1,4 +1,4 @@
-#include "App/CliTools.h"
+#include "Host/CliTools.h"
 
 #include "App/AnimBake.h"
 #include "App/ImpostorBake.h"
@@ -6,19 +6,7 @@
 
 #include "CrashHandler.h"
 #include "Core/Paths.h"
-#include "AssetDatabase.h"
-#include "LayerRegistry.h"
-#include "ProjectSettings.h"
-#include "ShaderLibrary.h"
 #include "Tests/UnitTests.h"
-
-void InitProjectForTool(const char* argv0) {
-    EnginePaths::Init(argv0);
-    LayerRegistry::Load();
-    AssetDatabase::ScanProject();
-    ProjectSettings::Load();
-    ShaderLibrary::Init(EnginePaths::Resolve("assets/shaders")); // materials resolve engine:// shader refs
-}
 
 int RunEarlyCliTool(const LaunchOptions& opt, const char* argv0) {
     switch (opt.mode) {

@@ -12,7 +12,6 @@
 #include "AmmoBox.h"
 #include "WeaponPickup.h"
 #include "Components.h"
-#include "EditorSettings.h"
 #include "Env.h"
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
@@ -26,7 +25,7 @@
 #include "Model.h"
 #include "Openable.h"
 #include "PhysicsWorld.h"
-#include "PlaySession.h"
+#include "App/PlayState.h"
 #include "Player.h"
 #include "PlayerBody.h"
 #include "Profiler.h"
@@ -118,7 +117,7 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
             for (FirstPersonWeapon& w : m_Weapons) w.FillFromBox(caliber);
     }
     // G = explosion shockwave at the player. A physics debug/test tool, behind Gizmos > Physics debug input.
-    if (gameHasInput && playUsesPlayer && EditorSettings::Get().PhysicsDebugInput) {
+    if (gameHasInput && playUsesPlayer && in.physicsDebugInput) {
         if (Input::IsKeyPressed(GLFW_KEY_G)) {
             const float c[3] = {player.Feet.x, player.Feet.y, player.Feet.z};
             PhysicsWorld::AddExplosionForce(c, 7.0f, 22.0f, 0.4f);

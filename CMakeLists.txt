@@ -326,9 +326,8 @@ set_source_files_properties(${TARTARUS_VENDORED_SOURCES} PROPERTIES
 )
 
 # --- TartarusCore.dll (the engine core as its own module, a step toward hot reload) ---------
-# The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: Core, Renderer,
-# Physics, Audio, Assets, the scene data model they use (World, WorldLod, SkySettings,
-# TimeOfDay, PostProcessVolume, TerrainSystem), and the vendored code (glloader, stb,
+# The engine core builds as its own DLL, which the exe and TartarusEditor.dll link: the modules below
+# Game in tools/check_layering.py but Animation (Core, Assets, Renderer, Scene, Physics, Audio, SceneRender), and the vendored code (glloader, stb,
 # miniaudio, meshoptimizer, ImGui with its backends, ImGuizmo). ImViewGuizmo stays in the exe: its header keeps its state in an inline function's static
 # (GetContext), so the exe's inline calls and a core copy of the rest would each see their own. That leaves one copy of every global those layers share (ImGui's context, the
 # GL function pointers, the material wind) and is the base the reloadable editor DLL sits on.
@@ -348,9 +347,6 @@ if(TARTARUS_CORE_DLL)
       list(APPEND _core_sources ${_s})
     endif()
   endforeach()
-  # Renderer files that call into the editor/gameplay layer (outline/hover filters, the GI light
-  # switches). Nothing in the core calls them, so they stay in the exe.
-  list(FILTER _core_sources EXCLUDE REGEX "/src/SceneRender/ViewPipeline[.]cpp$")
   list(APPEND _core_sources ${IMGUI_SOURCES} ${MESHOPT_SOURCES})
   list(REMOVE_ITEM _exe_sources ${_core_sources} "$<TARGET_OBJECTS:tartarus_imgui_core>")
   set_property(TARGET TartarusEngine PROPERTY SOURCES ${_exe_sources})

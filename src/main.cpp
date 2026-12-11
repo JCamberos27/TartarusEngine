@@ -1,5 +1,5 @@
-#include "App/Application.h"
-#include "App/CliTools.h"
+#include "Host/Application.h"
+#include "Host/CliTools.h"
 #include "App/LaunchOptions.h"
 #include "CrashHandler.h"
 #include "Core/Profiler.h"
@@ -41,7 +41,7 @@ int main(int argc, char** argv) {
         std::cout << LaunchHelpText() << std::flush;
         return 0;
     }
-    // The tools that run and exit before anything is set up (App/CliTools.h): --unit-tests, --bake-impostors, ...
+    // The tools that run and exit before anything is set up (Host/CliTools.h): --unit-tests, --bake-impostors, ...
     if (const int code = RunEarlyCliTool(opt, argv[0]); code >= 0) return code;
     // The run itself: scratch profiles, paths, the window, the frame loop and shutdown (App/Application.h).
     Application app(opt, argv[0]);
