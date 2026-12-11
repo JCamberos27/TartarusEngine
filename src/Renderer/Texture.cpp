@@ -1,4 +1,5 @@
 #include "Texture.h"
+#include "Bindless.h"
 #include <mutex>
 #include <cstring>
 #include <unordered_map>
@@ -691,13 +692,12 @@ void ReleaseGl(unsigned int& id, uint64_t key) {
     if (key) {
         auto it = SharedGlMap().find(key);
         if (it != SharedGlMap().end() && it->second.Id == id) {
-            if (--it->second.Refs <= 0) { glDeleteTextures(1, &id); SharedGlMap().erase(it); }
+            if (--it->second.Refs <= 0) { Bindless::Retire(id); SharedGlMap().erase(it); }
             id = 0;
             return;
         }
     }
-    glDeleteTextures(1, &id);
-    id = 0;
+    Bindless::Retire(id); // a texture with a bindless handle waits out the frames that may still read it
 }
 }
 
