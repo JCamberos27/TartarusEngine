@@ -308,6 +308,15 @@ std::shared_ptr<Texture> AssetLibrary::LoadTexture(const std::string& path, Text
     auto it = FindAnySpelling(m_TextureCache, m_TextureKeys, m_KeyEpoch, path); // #132 - see LoadModel
     if (it != m_TextureCache.end()) return it->second;
 
+    const auto syncStart = std::chrono::steady_clock::now();
+    struct NoteSync { // a texture decoded and uploaded on the calling thread: what a preload should have asked for first
+        const std::string& Path;
+        std::chrono::steady_clock::time_point T0;
+        ~NoteSync() {
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+            FrameLoads::Note("texture load (sync)", Path, ms);
+        }
+    } noteSync{path, syncStart};
     ResolveTextureSettings(path, use);
     AdoptDiskFolder(path);
 

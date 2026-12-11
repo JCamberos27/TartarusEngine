@@ -295,6 +295,21 @@ std::shared_ptr<MaterialAsset> MissingPlaceholder(const std::string& path) {
 static std::shared_ptr<MaterialAsset> LoadMaterialFromJson(const json& j, const std::string& path, AssetLibrary* lib);
 
 namespace {
+// The cover layer's maps are colour / normal / raw values, not sRGB all (other custom maps keep the default).
+AssetLibrary::TextureUse CoverTexUse(const std::string& n) {
+    using U = AssetLibrary::TextureUse;
+    if (n.rfind("_Cover", 0) != 0) return U::Color;
+    return n.find("Normal") != std::string::npos ? U::Normal : n.find("Albedo") != std::string::npos ? U::Color : U::Data;
+}
+
+bool IsImageFileName(const std::string& name) {
+    std::string ext = std::filesystem::u8path(name).extension().u8string();
+    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" || ext == ".tif" || ext == ".tiff";
+}
+} // namespace
+
+namespace {
 
 // #132 - a .mat's texture references are paths (in "properties" for v2, at the top level for
 // v1) plus, since #132, a "textureGuids" object keyed the same way. A texture file is found
@@ -311,6 +326,7 @@ std::vector<std::pair<std::string, int>> MaterialAsset::TextureRefs() const {
     for (const Builtin& b : kBuiltins)
         if (b.Kind == BuiltinKind::Tex && !((*this).*b.Path).empty())
             out.emplace_back(AbsoluteAssetPath((*this).*b.Path), (int)b.Use);
+    out.insert(out.end(), ShaderTextureRefs.begin(), ShaderTextureRefs.end());
     return out;
 }
 
@@ -455,6 +471,12 @@ static std::shared_ptr<MaterialAsset> LoadMaterialFromJson(const json& j, const 
     const Reader r{propsJson, path};
 
     if (v2) {
+        // The custom shader properties' images (loaded below with the shader's properties when there is a library).
+        for (auto it = propsJson.begin(); it != propsJson.end(); ++it) {
+            if (!it->is_string() || MaterialAsset::IsBuiltinProp(it.key())) continue;
+            const std::string& value = it->get_ref<const std::string&>();
+            if (IsImageFileName(value)) ma->ShaderTextureRefs.emplace_back(AbsoluteAssetPath(value), (int)CoverTexUse(it.key()));
+        }
         ma->ShaderPath = top.Str("shader");
         // #208 - a project shader reference also carries the descriptor's GUID: if the .shader
         // was renamed or moved, follow it instead of falling back to the default shader.
@@ -496,12 +518,6 @@ static std::shared_ptr<MaterialAsset> LoadMaterialFromJson(const json& j, const 
             m.AlphaClip = ma->RenderQueue == Queue::AlphaTest;
         }
 
-        // The cover layer's maps are colour / normal / raw values, not sRGB all (other custom maps keep the default).
-        auto CoverTexUse = [](const std::string& n) {
-            using U = AssetLibrary::TextureUse;
-            if (n.rfind("_Cover", 0) != 0) return U::Color;
-            return n.find("Normal") != std::string::npos ? U::Normal : n.find("Albedo") != std::string::npos ? U::Color : U::Data;
-        };
         // Typed store for every linked-shader property that isn't a built-in Material field
         // (#354). Value comes from the .mat "properties" object; a missing key falls back to the
         // property's declared default. Needs the resolved shader for the type + default list.
