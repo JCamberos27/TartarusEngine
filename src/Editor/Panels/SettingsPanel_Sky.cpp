@@ -1,5 +1,6 @@
 // Lighting > Environment > Physical: the physical sky's settings (World::Sky, SkySettings.h).
 #include "EditorLayer.h"
+#include "Panels/SettingsPanel.h"
 #include "EditorLayerInternal.h"
 #include "EditorUIHelpers.h"
 #include "EditorUIPrimitives.h"
@@ -31,7 +32,7 @@ void FormatClock(float hours, char* out, size_t n) {
 }
 } // namespace
 
-void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
+void SettingsPanel::DrawPhysicalSkySettings(World& world, float w) {
     SkySettings& s = world.Render.Sky;
 
     // One slider row with the undo step taken when the drag starts (EditorUI::SliderFloat's
@@ -41,16 +42,16 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
         ImGui::SetNextItemWidth(w);
         bool activated = false;
         EditorUI::SliderFloat(label, v, lo, hi, fmt, flags, &activated);
-        if (activated) PushUndo(world, "Edit Sky");
+        if (activated) m_Ed.PushUndo(world, "Edit Sky");
         if (ImGui::IsItemHovered() && tip) EditorUI::SetTooltip("%s", tip);
     };
     auto checkbox = [&](const char* label, bool* v, const char* tip) {
-        if (EditorUIPrimitives::Checkbox(label, v)) PushUndo(world, "Edit Sky");
+        if (EditorUIPrimitives::Checkbox(label, v)) m_Ed.PushUndo(world, "Edit Sky");
         if (ImGui::IsItemHovered() && tip) EditorUI::SetTooltip("%s", tip);
     };
     auto color = [&](const char* label, glm::vec3* v, const char* tip) {
         EditorUI::ColorEditLinear(label, &v->x, ImGuiColorEditFlags_DisplayHex);
-        if (ImGui::IsItemActivated()) PushUndo(world, "Edit Sky");
+        if (ImGui::IsItemActivated()) m_Ed.PushUndo(world, "Edit Sky");
         if (ImGui::IsItemHovered() && tip) EditorUI::SetTooltip("%s", tip);
     };
     // Every section open by default the first time, remembered by ImGui after that.
@@ -67,7 +68,7 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
         if (ImGui::BeginCombo("Preset", preview)) {
             for (int i = 1; i < (int)SkyPreset::Count; ++i) {
                 if (ImGui::Selectable(SkyPresetName((SkyPreset)i), preset == i)) {
-                    PushUndo(world, std::string("Sky Preset: ") + SkyPresetName((SkyPreset)i));
+                    m_Ed.PushUndo(world, std::string("Sky Preset: ") + SkyPresetName((SkyPreset)i));
                     ApplySkyPreset(s, (SkyPreset)i);
                     preset = i;
                 }
@@ -109,9 +110,9 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
                 FormatClock(sunset, set, sizeof(set));
                 ImGui::TextDisabled("Sunrise %s, sunset %s", rise, set);
             }
-            if (m_SkyClockRunning) {
+            if (m_Ed.m_SkyClockRunning) {
                 char now[16];
-                FormatClock(m_SkyClockHours, now, sizeof(now));
+                FormatClock(m_Ed.m_SkyClockHours, now, sizeof(now));
                 ImGui::TextDisabled("Clock is running: %s", now);
             }
         }
@@ -228,7 +229,7 @@ void EditorLayer::DrawPhysicalSkySettings(World& world, float w) {
                 ImGui::SetNextItemWidth(w);
                 int q = std::clamp(s.CloudQuality, 0, 3);
                 if (ImGui::Combo("Quality", &q, kQualities, IM_ARRAYSIZE(kQualities))) {
-                    PushUndo(world, "Edit Sky");
+                    m_Ed.PushUndo(world, "Edit Sky");
                     s.CloudQuality = q;
                 }
                 if (ImGui::IsItemHovered())

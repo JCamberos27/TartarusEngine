@@ -44,6 +44,7 @@ class AssetLibrary;
 class ScreenBlur;
 class Framebuffer;
 class GameViewPanel;
+class SettingsPanel;
 class AssetBrowserPanel;
 class HierarchyPanel;
 class InspectorPanel;
@@ -107,6 +108,7 @@ class EditorLayer {
     friend struct EditorSmokeAccess_HotReload;
     friend struct EditorSmokeAccess_Settings;
     friend struct EditorSmokeAccess_Scenes;
+    friend class SettingsPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class AssetBrowserPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class HierarchyPanel; // a panel reaches the editor state it shares through its EditorLayer&
     friend class InspectorPanel; // a panel reaches the editor state it shares through its EditorLayer&
@@ -666,14 +668,6 @@ public:
         for (entt::entity e : m_ExtraSelection) result.push_back(e);
         return result;
     }
-
-    // Lights panel solo/mute (#140 phase 4). main.cpp's per-frame light gather skips a light
-    // this returns true for, but only while editing (Play mode always renders every light).
-    // Muted lights are always suppressed; if ANY light is soloed, every non-soloed one is too.
-    // #182 — keyed by the light's OrderComponent value (stable across undo / Play-Stop / reload,
-    // unique since #118), not its entt::entity id, which is recycled whenever the registry is
-    // rebuilt and used to move Mute / Solo onto other entities.
-    static int LightKey(const World& world, entt::entity e);
     bool IsLightSuppressed(const World& world, entt::entity e) const;
 
     // #110 — shadowed spot/point lights that lost the per-frame shadow-slot competition (4 spot,
@@ -1022,26 +1016,7 @@ private:
     void CheckSceneVersionWarning();
     void DrawSceneVersionWarningPopup();
     std::string m_SceneVersionWarning;
-
-    // Lighting panel (#236 R2) — one place for the environment / post-process / shadow controls
-    // that were split between Preferences ▸ Environment and Preferences ▸ Performance. The three
-    // section helpers are shared, so Preferences renders the same widgets.
-    void DrawLightingPanel(World& world);
-    void DrawEnvironmentSettings(World& world, float itemWidth);
-    void DrawPhysicalSkySettings(World& world, float itemWidth); // EditorLayer_Sky.cpp
-    void DrawPostProcessSettings(World& world, float itemWidth);
-    void DrawShadowSettings(World& world, float itemWidth);
-    // Phase 6 item 9 — the Solo/Mute mixer row list. m_SoloLights/m_MutedLights and
-    // IsLightSuppressed() (above) predate this UI and were already wired into main.cpp's per-frame
-    // light gather; this is the first and only place anything writes to either set.
-    void DrawLightsSection(World& world, float itemWidth);
     bool m_ShowLighting = false;
-    // Settings window (Ctrl+,) — #4 item 3 merged the old separate Preferences (per-user,
-    // editor_prefs.json) and Project Settings (#236 A4; project-scoped, project/settings.json +
-    // layers.json) windows into one searchable, dockable window with two category groups. Both
-    // groups' bodies are unchanged from their old separate windows — only the shell (Begin/sidebar/
-    // End) and the entry points (OpenPreferences/OpenProjectSettings above) are unified.
-    void DrawSettingsWindow(World& world);
     bool m_ShowPreferences = false;      // the whole Settings window's visibility, despite the name
     bool m_SettingsGroupIsProject = false; // which category group is showing: Editor or Project
     char m_SettingsSearch[64] = {};        // filters both groups' category list by substring
@@ -1051,12 +1026,7 @@ private:
     // Stage 0 waits for the first key; stage 1 holds that combo (in m_PrefsCapturePrefix) while
     // waiting for an Enter/click to confirm it or a second key to make it a G-then-S sequence.
     std::string m_PrefsCapturingId;
-    int m_PrefsCaptureStage = 0;
-    Shortcuts::Chord m_PrefsCapturePrefix;
-
-    void DrawProjectSettingsBody(World& world); // "THIS PROJECT" group's body, called from DrawSettingsWindow
     int m_ProjSettingsCategory = 0;
-    char m_NewTagBuf[48] = {};
 
     // Physics debug panel + Play HUD overlay (#185). Host-side (EditorLayer is in the exe), so
     // both call PhysicsWorld:: directly. Visibility persists in EditorSettings.
@@ -1991,4 +1961,7 @@ private:
 
 private:
     std::unique_ptr<AssetBrowserPanel> m_AssetBrowser; // a panel: owns its state and draws itself
+
+private:
+    std::unique_ptr<SettingsPanel> m_Settings; // a panel: owns its state and draws itself
 };
