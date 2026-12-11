@@ -1,6 +1,6 @@
 #include "UnitTestSupport.h"
 #include "../App/LaunchOptions.h"
-#include "../App/ScratchProfile.h"
+#include "Tests/ScratchProfile.h"
 #include "../Core/ModuleCopies.h"
 #include "../Core/Env.h"
 #include "../Core/Paths.h"

@@ -1,27 +1,2 @@
 # Layering violations that predate tools/check_layering.py (refactor Phase 1 removes them).
 # A ratchet: never add a line; delete one when its include is fixed.
-src/App/Application.cpp -> src/Editor/EditorLayer.h = pre-refactor
-src/App/Application.cpp -> src/Editor/EditorModuleAPI.h = pre-refactor
-src/App/Application.cpp -> src/Editor/EditorPanels.h = pre-refactor
-src/App/Application.cpp -> src/Editor/EditorRestart.h = pre-refactor
-src/App/Application.cpp -> src/Editor/EditorSettings.h = pre-refactor
-src/App/Application.cpp -> src/Editor/EditorTheme.h = pre-refactor
-src/App/Application.cpp -> src/Editor/GameViewPanel.h = pre-refactor
-src/App/Application.cpp -> src/Editor/HotReloadEditorModule.h = pre-refactor
-src/App/Application.cpp -> src/Editor/RestartState.h = pre-refactor
-src/App/Application.cpp -> src/Editor/Shortcuts.h = pre-refactor
-src/App/Application.cpp -> src/Tests/EditorShot.h = pre-refactor
-src/App/Application.cpp -> src/Tests/EditorUiTests.h = pre-refactor
-src/App/Application.cpp -> src/Tests/FrameCapture.h = pre-refactor
-src/App/Application.cpp -> src/Tests/SmokeHarness.h = pre-refactor
-src/App/CliTools.cpp -> src/Tests/UnitTests.h = pre-refactor
-src/App/EditorCamera.cpp -> src/Editor/EditorSettings.h = pre-refactor
-src/App/PlayFrame.cpp -> src/Editor/EditorSettings.h = pre-refactor
-src/App/PlaySession.cpp -> src/Editor/EditorLayer.h = pre-refactor
-src/App/PlaySession.cpp -> src/Editor/EditorModuleAPI.h = pre-refactor
-src/App/PlaySession.cpp -> src/Editor/GameViewPanel.h = pre-refactor
-src/App/PlaySession.cpp -> src/Editor/HotReloadEditorModule.h = pre-refactor
-src/App/ScratchProfile.cpp -> src/Tests/EditorUiTests.h = pre-refactor
-src/SceneRender/ViewPipeline.cpp -> src/Editor/EditorSettings.h = pre-refactor
-src/SceneRender/ViewPipeline.cpp -> src/Editor/EditorTheme.h = pre-refactor
-src/SceneRender/ViewPipeline.h -> src/Editor/EditorLayer.h = pre-refactor

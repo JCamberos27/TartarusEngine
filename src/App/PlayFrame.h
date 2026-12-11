@@ -29,8 +29,9 @@ struct PlayFrameInputs {
     bool simThisFrame = false;
     bool gameHasInput = false;
     bool devKeys = false;
+    bool physicsDebugInput = false; // the editor's physics-debug input pref (EditorSettings::PhysicsDebugInput)
     std::uint64_t frameIndex = 0;
-    PlayState* play = nullptr; // Play's state bits (App/PlaySession.h)
+    PlayState* play = nullptr; // Play's state bits (App/PlayState.h)
 
     World* world = nullptr;
     AssetLibrary* assets = nullptr;

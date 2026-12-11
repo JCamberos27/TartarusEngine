@@ -3,7 +3,7 @@
 #include "AssetDatabase.h"
 #include "AssetLibrary.h"
 #include "AtomicFile.h"
-#include "App/CliTools.h"
+#include "App/ToolInit.h"
 #include "Components.h"
 #include "Core/Paths.h"
 #include "GLStateCache.h"

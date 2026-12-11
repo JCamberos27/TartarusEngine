@@ -1,4 +1,4 @@
-#include "App/ScratchProfile.h"
+#include "Tests/ScratchProfile.h"
 
 #include "App/LaunchOptions.h"
 #include "Core/Env.h"

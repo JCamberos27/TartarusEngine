@@ -4,7 +4,7 @@ below it. The engine still builds with flat include paths (every src/ folder is 
 enforce this; this script does.
 
     Core < Assets < Renderer (GPU resources) < Scene (World, components) < Animation, Physics, Audio
-         < SceneRender (frame passes over a World) < Game < App < Editor < Tests
+         < SceneRender (frame passes over a World) < Game < App (runtime) < Editor < Tests < Host
 
 Each module's allowed dependencies are in ALLOWED below. An #include that crosses a boundary the wrong way fails,
 unless tools/layering_allowlist.txt lists it (`src/A/x.cpp -> src/B/y.h = reason`). The allowlist is a ratchet:
@@ -39,6 +39,10 @@ ALLOWED = {
     "App": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game"},
     "Editor": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App"},
     "Tests": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor"},
+    # The composition root: the editor session that wires App, Editor and the test harnesses together, and the
+    # command-line dispatch. Nothing includes it but main.cpp.
+    "Host": {"Core", "Assets", "Renderer", "Scene", "Animation", "Physics", "Audio", "SceneRender", "Game", "App", "Editor",
+             "Tests"},
 }
 SOURCE_EXT = (".h", ".hpp", ".inl", ".cpp")
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)

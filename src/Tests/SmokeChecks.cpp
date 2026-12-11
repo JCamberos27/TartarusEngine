@@ -10,7 +10,7 @@
 #include "Log.h"
 #include "Model.h"
 #include "PhysicsWorld.h"
-#include "App/ScratchProfile.h"
+#include "Tests/ScratchProfile.h"
 #include "Camera.h"
 #include "PhysicsTypes.h" // RaycastHit / QueryFilter
 #include "MaterialAsset.h"

@@ -1,4 +1,4 @@
-#include "App/Application.h"
+#include "Host/Application.h"
 #include "TerrainSystem.h"
 
 #include "Window.h"
@@ -28,7 +28,7 @@
 #include "Model.h"
 #include "SceneSerializer.h"
 #include "Grid.h"
-#include "DebugLineGather.h"   // #185 collider overlay lines (Physics / Game state)
+#include "App/DebugLineGather.h"   // #185 collider overlay lines (Physics / Game state)
 #include "DebugLineRenderer.h" // ...drawn by the Renderer
 #include "SkyAtmosphere.h"
 #include "TimeOfDay.h"
@@ -41,11 +41,11 @@
 #include "Upscaler.h"
 #include "Tests/EditorUiTests.h" // --editor-tests
 #include "App/LaunchOptions.h"
-#include "App/CliTools.h"
-#include "App/EditorCamera.h"
-#include "App/ScratchProfile.h"
+#include "Host/CliTools.h"
+#include "EditorCamera.h"
+#include "Tests/ScratchProfile.h"
 #include "App/SystemReport.h"
-#include "App/PlaySession.h"
+#include "PlaySession.h"
 #include "Tests/EditorShot.h"
 #include "Tests/FrameCapture.h"
 #include "Tests/SmokeHarness.h"
@@ -59,6 +59,7 @@
 #include "ShadowFrame.h"
 #include "SelectionOutline.h"
 #include "ViewPipeline.h"
+#include "SceneViewRender.h"
 #include "App/PlayFrame.h"
 #include "AudioEngine.h"
 #include "Game/Audio/GameAudio.h"
@@ -463,7 +464,7 @@ private:
     Player player;
     Flashlight flashlight;
     PlayerBody playerBody;      // the player's animated body in Play (Game/PlayerBody.h)
-    PlayState play; // Play's state bits (App/PlaySession.h); the locals named after them alias its fields
+    PlayState play; // Play's state bits (App/PlayState.h); the locals named after them alias its fields
     PlayFrame playFrame;        // Play's per-frame simulation step (App/PlayFrame.h)
     bool& playUsesPlayer = play.UsesPlayer;
     // Default spawn/editor-camera start: south of the Sandbox's Character Plaza, looking north
@@ -721,11 +722,11 @@ private:
     LightGather lightGather; // the frame's light SSBO + shadow slots (Renderer/LightGather)
     ShadowFrame shadowFrame; // the sun cascades and the cached spot/point maps (Renderer/ShadowFrame)
     SceneRenderer sceneRenderer;  // audit #359 pass 2 — the scene-draw pass, formerly a lambda here
-    ViewPipeline viewPipeline;    // the Scene and Game view render paths (Renderer/ViewPipeline)
+    ViewPipeline viewPipeline;    // the Scene and Game view render paths (SceneRender/ViewPipeline; the Scene tab: Editor/SceneViewRender)
 
     Camera editorCamera;
-    EditorCamera editorCam; // its fly/orbit input (App/EditorCamera.h)
-    // What Play's state bits mean: PlayState (App/PlaySession.h).
+    EditorCamera editorCam; // its fly/orbit input (Editor/EditorCamera.h)
+    // What Play's state bits mean: PlayState (App/PlayState.h).
     bool& editorUIVisible = play.EditorUIVisible;
     bool& playing = play.Playing;
     double lastFrameWorkMs = 0.0; // the last frame's work before SwapBuffers (the asset pump's headroom)
@@ -811,7 +812,7 @@ private:
     bool lastDirty = false;
     bool titleInitialized = false;
 
-    // Entering and leaving Play (App/PlaySession.h): snapshot on Play, restore on Stop.
+    // Entering and leaving Play (Editor/PlaySession.h): snapshot on Play, restore on Stop.
     int& errPauseSeen = play.ErrPauseSeen;
     PlaySession playSession{play, window, world, assets, editor, gameView, editorCamera, player, flashlight, playerBody};
     void startPlay() { playSession.Start(); }
@@ -1207,6 +1208,7 @@ bool AppSession::Frame() {
     playIn.simThisFrame = simThisFrame;
     playIn.gameHasInput = gameHasInput;
     playIn.frameIndex = frameIndex;
+    playIn.physicsDebugInput = EditorSettings::Get().PhysicsDebugInput;
     playIn.play = &play;
     playIn.world = &world;
     playIn.assets = &assets;
@@ -1453,12 +1455,11 @@ bool AppSession::Frame() {
     sceneInputs.postFxOff        = EditorSettings::Get().PostFxOff;
     sceneInputs.ssaoIntensity    = world.Render.SsaoIntensity;
     sceneInputs.layerVisibleMask = frameSettings.LayerVisibleMask;
-    // The Scene and Game view render paths (Renderer/ViewPipeline) and what they read this frame.
+    // The Scene and Game view render paths (SceneRender/ViewPipeline; the Scene tab: Editor/SceneViewRender) and what they read this frame.
     ViewPipelineInputs viewIn;
     viewIn.world = &world;
     viewIn.window = &window;
-    viewIn.editor = &editor;
-    viewIn.editorCamera = &editorCamera;
+    viewIn.settings = EditorViewSettings(editor);
     viewIn.playing = &playing;
     const Camera* gameViewCam = gameCam;
     viewIn.sceneRenderer = &sceneRenderer;
@@ -1572,7 +1573,8 @@ bool AppSession::Frame() {
     // per-frame render cost in the common case (editing in one tab or the other).
     // (The combat bench measures the game alone: no Scene view beside it.)
     if (editorUIVisible && editor.SceneImageWanted()) {
-        viewPipeline.RenderSceneView(viewIn); // Renderer/ViewPipeline
+        viewIn.settings = EditorViewSettings(editor);
+        RenderSceneView(viewPipeline, viewIn, editor, editorCamera); // Editor/SceneViewRender
     }
 
     {
@@ -1656,6 +1658,7 @@ bool AppSession::Frame() {
         const glm::mat4 gvProj = gameViewCam->ProjectionMatrix(gvAspect);
         const glm::vec3 gvEye = gameViewCam->Position;
         EditorLayer::RenderStats gvRenderStats;
+        viewIn.settings = EditorViewSettings(editor);
         viewPipeline.RenderGameFrame(viewIn, gvView, gvProj, gvEye, gvRw, gvRh, gameView.GetFramebuffer().Handle(), gvWidth, gvHeight,
                                          /*overlayInPlayOnly=*/true, gvRenderStats);
         // With the Scene view hidden (the Game tab in front), the Game view is the frame on
@@ -1775,6 +1778,7 @@ bool AppSession::Frame() {
         glm::mat4 view = gameViewCam->ViewMatrix();
         glm::mat4 proj = gameViewCam->ProjectionMatrix(aspect);
         EditorLayer::RenderStats stats;
+        viewIn.settings = EditorViewSettings(editor);
         viewPipeline.RenderGameFrame(viewIn, view, proj, gameViewCam->Position, mRw, mRh, 0, mw, mh, /*overlayInPlayOnly=*/false, stats);
         editor.SetRenderStats(stats);
     }
