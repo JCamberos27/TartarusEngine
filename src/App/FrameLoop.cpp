@@ -43,6 +43,9 @@ Clock Begin(double refreshPeriod) {
 }
 
 void Simulate(PlayFrame& frame, const PlayFrameInputs& in, GameHud& hud) {
+    // From here to PostSimulate's transform cache, every transform write is the game's and logged (World.h). In the
+    // harness runs the cache checks that; what the editor moved before this point is taken as logged.
+    in.world->BeginTrackedTransformWrites();
     WeaponPickup::HideSpares(*in.world); // the guns lying in the scene: no spare magazine floating beside them
     if (in.simThisFrame) frame.Simulate(in);
     if (!in.play->Playing) frame.EndPlay(*in.world); // the weapon's runtime rig leaves with Play
@@ -55,7 +58,6 @@ void Simulate(PlayFrame& frame, const PlayFrameInputs& in, GameHud& hud) {
     if (hud.OnSomething) hud.Prompt = frame.Hud().Prompt;
     else hud.Prompt.clear();
     hud.Blink = asPlayer ? in.player->View.Blink() : 0.0f;
-    frame.Advance(in); // the light flickers
 }
 
 void UpdateAudio(GameAudio& audio, World& world, const Camera& listener, bool playing, float dt,

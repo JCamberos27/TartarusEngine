@@ -158,6 +158,7 @@ void OpenableInWorld() {
     o.StartOpen = true;
     o.StartAjar = 0.3f;
     o.Started = false;
+    w.Registry.patch<OpenableComponent>(door); // (what raises the setup watch: SetupWatch.h)
     Openable::Update(w, eye, -ahead, false, 0.0f);
     CHECK(o.Target > 0.0f && o.Target < 0.5f && Near(w.Registry.get<TransformComponent>(door).Position, doorAt + glm::vec3(0.15f, 0.0f, 0.0f)));
     w.RebuildWorldTransformCache();

@@ -12,7 +12,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
-#include <deque>
+#include <array>
 #include <random>
 #include <string>
 #include <vector>
@@ -57,6 +57,8 @@ public:
     ImpactSurface LastSurface() const { return m_LastSurface; }
     void Seed(unsigned seed) { m_Rng.seed(seed); }
     bool MakeHoles = true; // tests: the burst alone
+    // Tests: the hole's maps are taken as written (no file is touched), so the pool of hole entities can be exercised anywhere.
+    void MapsReady() { m_MapsTried = m_MapsOk = true; }
 
 private:
     struct Particle {
@@ -69,11 +71,22 @@ private:
         bool Resting = false;
     };
     void AddHole(World& world, const WeaponHit& hit);
+    ImpactSurface SurfaceOf(const World& world, std::uint32_t entity);
     void Burst(const WeaponHit& hit, ImpactSurface surface);
     float Range(float lo, float hi);
     glm::vec3 Scatter(const glm::vec3& axis, float halfAngleDegrees);
 
-    std::deque<entt::entity> m_Holes;
+    // The holes: entities made as the pool fills (up to kMaxHoles), then the oldest is moved to each new hit in place
+    // (a ring: m_HoleHead is the oldest). Nothing is created or destroyed per shot once it is full.
+    std::vector<entt::entity> m_Holes;
+    std::size_t m_HoleHead = 0;
+    // The surface of the last few things struck (the name scan builds strings: once per thing, not per round).
+    struct SurfaceMemo {
+        std::uint32_t Entity = 0xFFFFFFFFu;
+        ImpactSurface Surface = ImpactSurface::Concrete;
+    };
+    std::array<SurfaceMemo, 16> m_Memo{};
+    std::size_t m_MemoNext = 0;
     std::vector<Particle> m_Particles;
     std::mt19937 m_Rng{0x1d9ac7};
     const World* m_World = nullptr;

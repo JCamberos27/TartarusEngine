@@ -35,6 +35,12 @@ inline void ParallelFor(std::size_t count, FunctionRef<void(std::size_t)> fn) {
     });
 }
 
+// fn(i) for every i in [0, count), one item a task, on the workers while the calling thread runs `alongside()`; then
+// the calling thread helps with what is left and returns once every fn(i) is done. For work split between what must
+// stay on the calling thread (GL, PhysX's scene, the window) and what may run anywhere: the scheduler's waves
+// (Scene/SystemScheduler). Until Init, and on a thread the system doesn't know: every fn(i) in order, then alongside().
+void ParallelForAlongside(std::size_t count, FunctionRef<void(std::size_t)> fn, FunctionRef<void()> alongside);
+
 // fn(ctx) once, on a worker, some time after this returns (fire and forget: nothing waits for it). For work another
 // system already tracks, such as PhysX's tasks. Runs fn(ctx) inline, before returning, when the system isn't running.
 void Submit(void (*fn)(void*), void* ctx);

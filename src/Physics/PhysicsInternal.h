@@ -221,6 +221,13 @@ struct PhysicsState {
     unsigned        frameIndex = 0;
     double          simClock = 0.0;
     float                stepAccumulator = 0.0f;
+    // Phase 3c - BeginStep to EndStep: the last substep simulating on PhysX's workers while the frame goes on.
+    bool                 stepPending = false; // BeginStep ran (with substeps or not); EndStep's write-back is owed
+    bool                 simulating = false;  // simulate() called, fetchResults() not yet
+    World*               stepWorld = nullptr;
+    int                  stepSubsteps = 0;
+    float                stepFixed = 0.0f;
+    float                stepMillis = 0.0f;   // BeginStep's own time; EndStep adds its wait for the results
 };
 
 // Whole world lives or dies as one unit between Create()/Destroy(), so a single owning pointer
@@ -326,6 +333,12 @@ void CollectPlayerTriggers(std::set<std::uint32_t>& out);
 // #185 debug — reject a NaN/inf simulated pose instead of poisoning the TransformComponent
 // (which then spreads through the world-transform cache and the renderer). Freezes the body.
 bool PoseIsFinite(const PxTransform& p);
+// Phase 3c: a step in flight (PhysicsWorld::BeginStep simulated, EndStep not called yet) ends here first. Every entry
+// point that touches an actor, the character or the scene's settings calls it, so nothing does while PhysX simulates
+// (a scene query may: it reads the query structures, which simulate() leaves alone).
+void FinishStep();
+// The same, without the write-back and the events (the world is going away): Create, Destroy.
+void AbandonStep();
 const PxRigidActor* PlayerActor();
 
 // --- The custom character mover ------------------------------------------------------------

@@ -44,8 +44,8 @@ bool GpuStarvedFrame(double frameMs, const std::vector<Profiler::Entry>& cpu) {
 // bucketed, so a nested name here is harmless: it just never matches a bucketed entry.
 struct BucketRule { const char* Scope; const char* Bucket; };
 constexpr BucketRule kCpuBuckets[] = {
-    {"Physics Step", "physics"},
-    {"Player Update", "sim"}, {"Light Flickers", "sim"}, {"Transform Cache", "sim"}, {"AI *", "sim"},
+    {"Physics Step", "physics"}, {"Physics Results", "physics"},
+    {"Player Update", "sim"}, {"Player Move", "sim"}, {"Light Flickers", "sim"}, {"Transform Cache", "sim"}, {"AI *", "sim"},
     {"Audio Update", "audio"}, {"Audio Listener", "audio"},
     {"Editor UI Build", "ui"}, {"Game View UI", "ui"}, {"ImGui Render", "ui"}, {"UI *", "ui"},
     {"Asset Pump", "assets"},

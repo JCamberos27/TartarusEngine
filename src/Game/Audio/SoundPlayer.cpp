@@ -38,7 +38,7 @@ void SoundPlayer::StopInstance(size_t index, float fadeMs) {
     m_Instances.erase(m_Instances.begin() + (std::ptrdiff_t)index);
 }
 
-void SoundPlayer::CapInstances(const std::string& capKey, int maxInstances) {
+void SoundPlayer::CapInstances(std::uint64_t capKey, int maxInstances) {
     if (maxInstances <= 0) return;
     for (;;) {
         int count = 0;
@@ -64,7 +64,7 @@ SoundPlayer::InstanceId SoundPlayer::Play(const std::string& eventId, const Para
     for (const SoundLayer& l : e->Layers)
         if (!l.Echo && !(l.Range == SoundRange::Near && nf.Near <= 0.001f) && !(l.Range == SoundRange::Far && nf.Far <= 0.001f)) ++wanted;
     if (wanted == 0) return kNone;
-    CapInstances(e->Id, e->MaxInstances);
+    CapInstances(CapKey(e->Id, false), e->MaxInstances);
     if (!MakeRoom(wanted, e->Priority)) {
         ++m_Dropped;
         return kNone;
@@ -81,7 +81,7 @@ SoundPlayer::InstanceId SoundPlayer::Play(const std::string& eventId, const Para
     in.Id = m_NextId++;
     if (m_NextId == kNone) m_NextId = 1;
     in.EventId = e->Id;
-    in.CapKey = e->Id;
+    in.CapKey = CapKey(e->Id, false);
     in.Priority = e->Priority;
     in.StealFadeMs = e->StealFadeMs;
     in.Spatial = spatial;
@@ -151,7 +151,7 @@ void SoundPlayer::StartEchoes(const SoundEvent& e, const glm::vec3& source, std:
     const int n = space->Reflections(source, m_Listener, taps, std::min(e.MaxReflections, AudioSpace::kProbeDirs));
     const SoundLayer& l = e.Layers[(size_t)echoLayer];
     const float rate = (float)AudioEngine::SampleRate();
-    const std::string capKey = e.Id + "#echo";
+    const std::uint64_t capKey = CapKey(e.Id, true);
     for (int i = 0; i < n; ++i) {
         CapInstances(capKey, e.MaxEchoInstances);
         if (!MakeRoom(1, e.Priority - 1)) return;

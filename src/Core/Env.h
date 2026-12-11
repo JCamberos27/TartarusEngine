@@ -65,6 +65,7 @@
     X(Weapon, "TARTARUS_WEAPON", Str, "Play with this weapon file (project-relative, e.g. weapons/remington870.weapon.json; unset: the starting weapon)")     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
+    X(VerifyTransformWrites, "TARTARUS_VERIFY_TRANSFORM_WRITES", Flag, "check every moved transform was logged (on in the harness runs)") \
     X(MicroBench, "TARTARUS_MICROBENCH", Flag, "unit tests: print opt-in micro-timings")                              \
     X(PumpTrace, "TARTARUS_PUMP_TRACE", Flag, "trace the asset library pump")                                         \
     X(ProbeLog, "TARTARUS_PROBE_LOG", Flag, "log reflection probe captures")                                          \

@@ -274,6 +274,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
                 t.Position = position;
                 applyRotation(t, s);
                 t.Scale = scale;
+                world.TransformChanged(rootE);
                 world.Registry.emplace_or_replace<NameComponent>(rootE, NameComponent{name});
             }
 

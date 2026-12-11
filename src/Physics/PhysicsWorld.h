@@ -56,6 +56,13 @@ int RefreshPhysicMaterial(const World& world, const std::string& absPath);
 // doesn't spiral). Before stepping, kinematic bodies are pushed from `world`'s
 // TransformComponents; after, dynamic bodies' simulated poses are written back into them.
 void Step(float dt, World& world);
+// Step in two halves (Phase 3c), so the frame's other work runs while PhysX simulates: BeginStep does all Step does up
+// to the last substep's simulate() and returns with it running on the job system's workers; EndStep waits for it, then
+// writes the bodies' poses back and raises the trigger events. Between the two only scene queries (Raycast*, *Cast,
+// OverlapBox) and the getters run concurrently with the simulation; any other call (a force, the character, a pose)
+// first finishes the step itself, as EndStep would.
+void BeginStep(float dt, World& world);
+void EndStep();
 
 // Closest hit of the ray `origin` + t*`dir` (dir need not be normalised) within `maxDistance`.
 // Returns true and fills `outHit` on a hit; false (with `outHit` left at defaults) on a miss

@@ -1,3 +1,4 @@
+#include "FrameUniforms.h"
 #include "MaterialPreviewRenderer.h"
 #include "Camera.h" // #202 - MakePerspective
 #include "DefaultTextures.h"
@@ -290,6 +291,21 @@ unsigned int MaterialPreviewRenderer::Render(const std::shared_ptr<MaterialAsset
     m_Lights.Bind(0);
 
     const bool transparent = material->RenderQueue == MaterialAsset::Queue::Transparent;
+    // The model programs read the camera and switches from the view block (FrameUniforms.h), the rest of `prepare` is
+    // what stays a uniform (or what a program without the blocks - a custom shader - reads as uniforms).
+    {
+        FrameUniforms::FrameBlock frameBlock;
+        FrameUniforms::ViewBlock viewBlock;
+        viewBlock.View = view;
+        viewBlock.Proj = proj;
+        viewBlock.ViewPos = eye;
+        viewBlock.ApplyTonemap = 1;
+        viewBlock.IBLEnabled = m_Ibl->IsValid() ? 1 : 0;
+        viewBlock.IBLIntensity = 1.0f;
+        viewBlock.IBLSpecularMaxLod = (float)(IblProbe::kSpecularMips - 1);
+        viewBlock.ScreenSize = glm::vec2((float)width, (float)height);
+        FrameUniforms::Upload(frameBlock, viewBlock);
+    }
     std::vector<Shader*> prepared;
     auto prepare = [&](Shader& p) {
         p.Bind();

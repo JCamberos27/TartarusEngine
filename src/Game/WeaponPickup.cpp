@@ -2,6 +2,7 @@
 #include "Components.h"
 #include "Log.h"
 #include "Model.h"
+#include "Interaction.h"
 #include "Openable.h"
 #include "Paths.h"
 #include "Weapons/WeaponDefinition.h"
@@ -25,13 +26,15 @@ entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, 
         if (!r.ModelRef || view.get<WeaponPickupComponent>(e).Weapon.empty()) continue;
         glm::vec3 lo, hi;
         r.ModelRef->PosedBounds(lo, hi);
-        const float d = Openable::RayBox(world.GetCachedWorldTransform(e), lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, dir);
+        const glm::mat4& xform = world.GetCachedWorldTransform(e);
+        if (!Interaction::MayReach(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, bestDist)) continue;
+        const float d = Openable::RayBox(xform, lo - glm::vec3(kGrab), hi + glm::vec3(kGrab), eye, dir);
         if (d >= 0.0f && d < bestDist) {
             best = e;
             bestDist = d;
         }
     }
-    if (best == entt::null || !Openable::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
+    if (best == entt::null || !Interaction::Unblocked(world, eye, dir, best, bestDist)) return entt::null;
     if (outDist) *outDist = bestDist;
     return best;
 }
@@ -73,6 +76,7 @@ WeaponPickupComponent Take(World& world, entt::entity e) {
     WeaponPickupComponent taken = *p;
     world.Registry.emplace_or_replace<DeactivatedTag>(e);
     world.SyncActiveInHierarchy();
+    Interaction::Invalidate(world); // its collider is gone with it
     Log::Info("[WeaponPickup] picked up " + taken.Weapon + (taken.Attachment.empty() ? "" : " (" + taken.Attachment + ")"));
     return taken;
 }

@@ -1,3 +1,4 @@
+#include "FrameUniforms.h"
 #include "ModelPreviewRenderer.h"
 #include "Profiler.h"
 #include "Camera.h" // #202 - MakePerspective
@@ -132,6 +133,16 @@ unsigned int ModelPreviewRenderer::Render(Model& model, float yaw, float pitch, 
     // This offscreen preview has no shared Tonemapper pass, so keep the baked Reinhard + gamma
     // in the model shader for it (the real scene sets this to 0 and tonemaps separately).
     m_Shader->SetInt("uApplyTonemap", 1);
+    // The model programs read the camera and switches from the view block (FrameUniforms.h); nothing else is on: no
+    // shadow pass, no IBL, no clusters (every other field's default).
+    FrameUniforms::FrameBlock frameBlock;
+    FrameUniforms::ViewBlock viewBlock;
+    viewBlock.View = view;
+    viewBlock.Proj = proj;
+    viewBlock.ViewPos = eye;
+    viewBlock.Unlit = shading == Shading::Unlit ? 1 : 0;
+    viewBlock.ApplyTonemap = 1;
+    FrameUniforms::Upload(frameBlock, viewBlock);
     m_Shader->SetInt("uShadowEnabled", 0); // preview has no shadow pass
     m_Shader->SetInt("uShadowCascadeCount", 0);
     m_Shader->SetInt("uSpotShadowCount", 0);
@@ -152,10 +163,14 @@ unsigned int ModelPreviewRenderer::Render(Model& model, float yaw, float pitch, 
         glEnable(kPolygonOffsetLine);
         glPolygonOffset(-1.0f, -1.0f);
         m_Shader->SetInt("uUnlit", 1);
+        viewBlock.Unlit = 1;
+        FrameUniforms::Upload(frameBlock, viewBlock);
         model.Draw(*m_Shader, wire);
         glDisable(kPolygonOffsetLine);
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // the editor draws filled everywhere else
         m_Shader->SetInt("uUnlit", 0);
+        viewBlock.Unlit = 0;
+        FrameUniforms::Upload(frameBlock, viewBlock);
     }
 
     if (!prevDepthTest) glDisable(GL_DEPTH_TEST);
