@@ -168,6 +168,7 @@ const json* CachedPrefabJson(const std::string& path) {
     if (!f.is_open()) return nullptr;
     json parsed;
     try { f >> parsed; } catch (...) { return nullptr; }
+    if (!SceneMigration::PrepareForRead(parsed, "Prefab '" + path + "'")) return nullptr;
     UpgradeLegacyBoxKeys(parsed); // #122
     return &(g_prefabPristineCache[path] = std::move(parsed));
 }
@@ -270,6 +271,7 @@ bool SceneSerializer::PrefabChangedSinceInstanced(const std::string& path) {
         if (!f.is_open()) return false;
         json now;
         try { f >> now; } catch (...) { return false; }
+        if (!SceneMigration::PrepareForRead(now, "Prefab '" + path + "'")) return false;
         UpgradeLegacyBoxKeys(now); // #122: cached the same way
         return now != cached;
     }
@@ -348,12 +350,12 @@ bool SceneSerializer::ApplyPrefabField(World& world, entt::entity entity,
     { std::ifstream f(std::filesystem::u8path(pi.SourcePath));
       if (!f.is_open()) return false;
       try { f >> prefab; } catch (...) { return false; } }
+    if (!SceneMigration::PrepareForRead(prefab, "Prefab '" + pi.SourcePath + "'")) return false;
     json* pe = PrefabEntityObjectMutable(prefab, idx);
     if (!pe) return false;
 
     if (std::strcmp(component, "Transform") == 0) {
         (*pe)[field] = value;
-        if (std::strcmp(field, "rotation") == 0) prefab["formatVersion"] = kSceneFormatVersion;
     }
     else if (std::strcmp(component, "Name") == 0)      (*pe)["name"] = value;
     else {
@@ -416,6 +418,7 @@ bool SceneSerializer::ApplyPrefabComponent(World& world, entt::entity entity, co
     { std::ifstream f(std::filesystem::u8path(pi.SourcePath));
       if (!f.is_open()) return false;
       try { f >> prefab; } catch (...) { return false; } }
+    if (!SceneMigration::PrepareForRead(prefab, "Prefab '" + pi.SourcePath + "'")) return false;
     json* pe = PrefabEntityObjectMutable(prefab, idx);
     if (!pe) return false;
 

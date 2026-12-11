@@ -5,12 +5,14 @@
 #include "Flashlight.h"
 #include "Player.h"
 #include "AssetLibrary.h"
+#include "Bindless.h"
 #include "AudioEngine.h"
 #include "Game/Audio/GameAudio.h"
 #include "GLStateCache.h"
 #include "InstanceBatch.h"
 #include "Log.h"
 #include "Material.h"
+#include "MaterialTable.h"
 #include "Model.h"
 #include "Profiler.h"
 #include "ProjectSettings.h"
@@ -124,6 +126,8 @@ double Present(const Clock& clock, const PresentIn& in) {
         PROFILE_SCOPE("Upload Fences");
         UploadStaging::EndFrame();
         InstanceBuffer::EndFrame();
+        Bindless::EndFrame(); // the textures retired kRetireFrames ago go
+        MaterialTable::EndFrame();
     }
     Log::Flush(); // the frame's log lines to the file, in one write
     { PROFILE_SCOPE("Frame Cap"); Time::LimitFps(in.FpsCap); }

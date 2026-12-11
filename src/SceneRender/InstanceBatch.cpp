@@ -173,7 +173,7 @@ bool MultiDrawEnabled() {
 }
 
 void BuildIndirectBatches(const std::vector<IndirectItem>& items, std::vector<IndirectCommand>& commands,
-                          std::vector<IndirectBatch>& batches) {
+                          std::vector<IndirectBatch>& batches, std::vector<std::uint32_t>* extras) {
     // Key -> batch, open addressing in a flat table kept between calls: an unordered_map here allocated a node per
     // distinct key every call, ~225 allocations a frame on the Forest (its clear() frees them all).
     struct Slot {
@@ -207,8 +207,10 @@ void BuildIndirectBatches(const std::vector<IndirectItem>& items, std::vector<In
         b.Count = 0;
     }
     commands.resize(items.size());
+    if (extras) extras->resize(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
         IndirectBatch& b = batches[itemBatch[i]];
+        if (extras) (*extras)[b.First + b.Count] = items[i].Extra;
         commands[b.First + b.Count++] = items[i].Cmd;
     }
 }

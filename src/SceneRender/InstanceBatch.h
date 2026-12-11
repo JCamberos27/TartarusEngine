@@ -125,15 +125,17 @@ struct IndirectItem {
     std::uint64_t Key;    // items with equal keys draw in one batch (the caller packs page, state and material in)
     std::uint32_t Tag;    // the caller's: what the batch binds from (its first item's)
     IndirectCommand Cmd;
+    std::uint32_t Extra = 0; // the caller's per command (BuildIndirectBatches' `extras`): the opaque pass's material record
 };
 struct IndirectBatch {
     std::uint64_t Key;
     std::uint32_t Tag;           // the batch's first item's
     std::uint32_t First, Count;  // its commands
 };
-// Batches in the order their keys first appear; commands keep their item order within a batch.
+// Batches in the order their keys first appear; commands keep their item order within a batch. `extras`: each
+// command's item's Extra, in command order.
 void BuildIndirectBatches(const std::vector<IndirectItem>& items, std::vector<IndirectCommand>& commands,
-                          std::vector<IndirectBatch>& batches);
+                          std::vector<IndirectBatch>& batches, std::vector<std::uint32_t>* extras = nullptr);
 namespace IndirectBuffer {
 // Uploads the commands into a fresh span of the instance ring (or, when it can't take them, a fresh data store) and
 // binds it as GL_DRAW_INDIRECT_BUFFER (draws issued before keep theirs).

@@ -414,7 +414,9 @@ jobs:
 
       # TartarusGame.exe, the standalone player: the play-controller scene for 120 frames, then a clean exit. It shares
       # no code path with --smoke-test's harness, so this is the player's own start-up, frame loop and shutdown.
-      - name: Player check (Mesa llvmpipe)
+      # TARTARUS_NO_BINDLESS: the smoke test above runs bindless wherever the driver has it, so this run keeps the other
+      # path (the maps bound per draw, one material per multi-draw) covered whatever llvmpipe offers.
+      - name: Player check, no bindless (Mesa llvmpipe)
         timeout-minutes: 10
         shell: pwsh
         env:
@@ -422,6 +424,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           MESA_GL_VERSION_OVERRIDE: "4.6"
           MESA_GLSL_VERSION_OVERRIDE: "460"
+          TARTARUS_NO_BINDLESS: "1"
         run: |
           $scene = Resolve-Path "build\Release\assets\test-scenes\smoke_play_controller.json"
           $p = Start-Process -FilePath "build\Release\TartarusGame.exe" -ArgumentList "$scene", "--frames", "120" -NoNewWindow -PassThru

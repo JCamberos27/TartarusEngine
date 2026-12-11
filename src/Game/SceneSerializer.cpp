@@ -115,11 +115,17 @@ bool SceneSerializer::Load(World& world, AssetLibrary& assets, const std::string
         return false;
     }
 
+    // A file from a newer build is refused before anything reads or writes (the asset-library half below writes .meta).
+    const int formatVersion = SceneMigration::VersionOf(root);
+    if (formatVersion > kSceneFormatVersion) {
+        SceneMigration::ReportTooNew(formatVersion, "'" + path + "'");
+        return false;
+    }
+
     // #9, Phase M item 1: one .bak of the whole file before a pre-v3 load mutates anything in
     // memory, per the review's Q13 "one backup" requirement. .json.bak is already in .gitignore.
     // Skipped when the caller won't persist the migration either (audit #77) — no write-back
     // coming means there's nothing for the backup to protect against.
-    const int formatVersion = root.value("formatVersion", 0);
     const bool migrating = formatVersion < kSceneFormatVersion;
     if (migrating && persistMigration) {
         std::error_code ec;
@@ -601,6 +607,8 @@ entt::entity SceneSerializer::InstantiatePrefab(World& world, AssetLibrary& asse
         Log::Error("Prefab: '" + path + "' could not be parsed: " + e.what());
         return entt::null;
     }
+    // Upgraded here, not left to ApplySceneJson, so the pristine copy cached below is the migrated one.
+    if (!SceneMigration::PrepareForRead(parsed, "Prefab '" + path + "'")) return entt::null;
 
     std::vector<entt::entity> created;
     if (!ApplySceneJson(world, assets, parsed, /*clearFirst=*/false, &created, nullptr) || created.empty()) {

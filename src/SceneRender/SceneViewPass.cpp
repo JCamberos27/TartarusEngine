@@ -18,6 +18,7 @@
 #include "HdrTarget.h"
 #include "Ssao.h"
 #include "MaterialAsset.h"
+#include "MaterialTable.h"
 #include "ShaderVariant.h"
 #include "ProjectSettings.h"
 #include "GrassRenderer.h"
@@ -27,6 +28,7 @@
 #include "gl.h"
 #include "Core/Profiler.h"
 #include "Core/Env.h"
+#include "Core/Jobs.h"
 #include "TimeService.h"
 
 #include <algorithm>
@@ -45,6 +47,17 @@ std::unordered_map<std::uint32_t, std::uint64_t> g_variantDrawCounts;
 bool g_countVariants = false; // set by ResetVariantDrawCounts: only a run that reads the tally pays for it
 
 bool Perspective(const glm::mat4& proj) { return std::abs(proj[3][3]) < 0.5f; }
+
+// Each opaque command's material record as MaterialTable.glsl's uDrawMaterial (binding 40): through the instance ring
+// like the commands, or (the ring can't take it) a buffer of its own, re-specified.
+void UploadDrawMaterials(const std::vector<std::uint32_t>& records) {
+    const std::size_t bytes = records.size() * sizeof(std::uint32_t);
+    if (InstanceBuffer::UploadRange(40, records.data(), bytes)) return;
+    static GLuint s_Buffer = 0;
+    if (!s_Buffer) glCreateBuffers(1, &s_Buffer);
+    glNamedBufferData(s_Buffer, (GLsizeiptr)bytes, records.data(), GL_STREAM_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 40, s_Buffer);
+}
 } // namespace
 
 namespace SceneRendererDebug {
@@ -234,80 +247,129 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
     GatherVisible(world, inView, m_S.Visible);
     {
         PROFILE_SCOPE("Scene: Classify Visible"); // per visible: cull, registry reads, draw items (P-42)
-        for (const VisibleRenderable& vis : m_S.Visible) {
-            const entt::entity entity = vis.Entity;
-            auto& renderable = *vis.Renderable;
-            const glm::mat4& model = vis.Xform;
+        // On the job workers, in chunks: the cull, the registry reads and the items. Only reads: the registry through
+        // its const storages (a non-const lookup may create a pool), no GL. The program and the material key, which
+        // fill lazy caches (a variant compiles on first use), are filled in after, on this thread.
+        const entt::registry& reg = world.Registry;
+        const auto* rigidbodies = reg.storage<RigidbodyComponent>();
+        const auto* staticTags = reg.storage<StaticTag>();
+        const auto* openables = reg.storage<OpenableComponent>();
+        const std::size_t visibleCount = m_S.Visible.size();
+        constexpr std::size_t kGrain = 256;
+        const std::size_t chunkCount =
+            std::max<std::size_t>(1, std::min<std::size_t>((visibleCount + kGrain - 1) / kGrain, Jobs::ThreadCount() + 1));
+        if (m_S.ClassifyChunks.size() < chunkCount) m_S.ClassifyChunks.resize(chunkCount);
+        const auto classify = [&](std::size_t chunk) {
+            SceneClassifyChunk& out = m_S.ClassifyChunks[chunk];
+            out.Opaque.clear();
+            out.Transparent.clear();
+            out.Culled = 0;
+            const std::size_t begin = visibleCount * chunk / chunkCount, end = visibleCount * (chunk + 1) / chunkCount;
+            for (std::size_t vi = begin; vi < end; ++vi) {
+                const VisibleRenderable& vis = m_S.Visible[vi];
+                const entt::entity entity = vis.Entity;
+                auto& renderable = *vis.Renderable;
+                const glm::mat4& model = vis.Xform;
 
-            // Frustum culling: skip the draw call entirely for anything outside the camera's view.
-            // An invalid (never-populated) bounds pair draws unconditionally.
-            const glm::vec3& boundsMin = vis.LocalMin; // (their centre also sorts the transparent draws)
-            const glm::vec3& boundsMax = vis.LocalMax;
-            const bool validBounds = vis.Bounded;
-            if (validBounds) {
-                if (!m_CamFrustum.Intersects(AABB{vis.WorldMin, vis.WorldMax})) {
-                    m_Stats.Culled++;
-                    continue;
+                // Frustum culling: skip the draw call entirely for anything outside the camera's view.
+                // An invalid (never-populated) bounds pair draws unconditionally.
+                const glm::vec3& boundsMin = vis.LocalMin; // (their centre also sorts the transparent draws)
+                const glm::vec3& boundsMax = vis.LocalMax;
+                const bool validBounds = vis.Bounded;
+                if (validBounds) {
+                    if (!m_CamFrustum.Intersects(AABB{vis.WorldMin, vis.WorldMax})) {
+                        out.Culled++;
+                        continue;
+                    }
+                }
+
+                // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
+                // A skinned model poses per placed copy (its own palette), so it is drawn on its own like a moving one.
+                const bool dynamicItem = renderable.ModelRef->IsSkinned() || (rigidbodies && rigidbodies->contains(entity));
+                const bool staticReceiver = !dynamicItem || (staticTags && staticTags->contains(entity)); // the tag only matters on a dynamic one
+                Model* m = renderable.ModelRef.get();
+                const auto& slots = renderable.Materials;
+                // PR9 / #112: classify per submesh — a model whose slot 1 is transparent used to draw
+                // entirely opaque because only slot 0's queue was checked (and vice versa). A model
+                // with both kinds is queued in both passes, each drawing only its own submeshes.
+                const int layerBit = (int)(1u << std::clamp(vis.Layer, 0, 31)); // #203 lighting layers (0 without a LayerComponent)
+                bool anyOpaque = false, anyTransparent = false;
+                int qi = 2000; // QueueIndex of the first transparent slot
+                for (int i = 0; i < m->MeshCount(); ++i) {
+                    const bool hasSlot = i < (int)slots.size() && slots[i];
+                    if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) {
+                        if (!anyTransparent) qi = slots[i]->QueueIndex;
+                        anyTransparent = true;
+                    } else {
+                        anyOpaque = true;
+                    }
+                }
+                const Model::MeshPass opaquePass = anyTransparent ? Model::MeshPass::Opaque : Model::MeshPass::All;
+                // #112 — depth from the world-space bounds centre, not the entity origin (a large mesh
+                // whose pivot sits at one end sorted as if it were all at that end).
+                const glm::vec3 centre = validBounds ? glm::vec3(model * glm::vec4((boundsMin + boundsMax) * 0.5f, 1.0f))
+                                                     : glm::vec3(model[3]);
+                const float viewDepth = -(ctx.View * glm::vec4(centre, 1.0f)).z;
+                const std::uint64_t giMask =
+                    m_In.giVolumes ? (validBounds ? m_In.giVolumes->MaskFor(vis.WorldMin, vis.WorldMax) : m_In.giVolumes->AllMask()) : 0ull;
+                // What both passes' items share; each pass then fills its own fields.
+                const auto makeItem = [&](int queueIndex, Model::MeshPass pass) {
+                    DrawItem item{ model, m, &slots, 0, nullptr, // MatKey and Prog: after the jobs
+                        m->MeshCount(), (int)m->TriangleCount(), (int)m->VertexCount(),
+                        queueIndex, viewDepth, centre, pass,
+                        renderable.ReceiveShadows, layerBit };
+                    item.StaticReceiver = staticReceiver;
+                    item.GIMask = giMask;
+                    if (openables && openables->contains(entity)) item.GIFlatL1 = openables->get(entity).IsLeaf();
+                    item.SortId = (std::uint32_t)entt::to_integral(entity);
+                    item.LodFade = world.LodFadeOf(entity);
+                    return item;
+                };
+                if (anyTransparent) {
+                    out.Transparent.push_back(makeItem(qi, Model::MeshPass::Transparent));
+                }
+                if (anyOpaque) {
+                    DrawItem item = makeItem(2000, opaquePass);
+                    item.Dynamic = dynamicItem;
+                    item.WorldMin = vis.WorldMin;
+                    item.WorldMax = vis.WorldMax;
+                    item.Bounded = validBounds;
+                    item.Normal = vis.Normal;
+                    item.Slot = vis.Slot;
+                    out.Opaque.push_back(item);
                 }
             }
-
-            // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
-            // A skinned model poses per placed copy (its own palette), so it is drawn on its own like a moving one.
-            const bool dynamicItem = renderable.ModelRef->IsSkinned() || world.Registry.all_of<RigidbodyComponent>(entity);
-            const bool staticReceiver = !dynamicItem || world.Registry.all_of<StaticTag>(entity); // the tag only matters on a dynamic one
-            Model* m = renderable.ModelRef.get();
-            const auto& slots = renderable.Materials;
-            const std::uint64_t matKey = (!slots.empty() && slots[0]) ? slots[0]->Mat.Hash() : m->MaterialSortKey();
-            std::uint32_t progKeyUnused = 0;
-            const Shader* prog = ProgramFor(!slots.empty() ? slots[0].get() : nullptr, progKeyUnused);
-            // PR9 / #112: classify per submesh — a model whose slot 1 is transparent used to draw
-            // entirely opaque because only slot 0's queue was checked (and vice versa). A model
-            // with both kinds is queued in both passes, each drawing only its own submeshes.
-            const int layerBit = (int)(1u << std::clamp(vis.Layer, 0, 31)); // #203 lighting layers (0 without a LayerComponent)
-            bool anyOpaque = false, anyTransparent = false;
-            int qi = 2000; // QueueIndex of the first transparent slot
-            for (int i = 0; i < m->MeshCount(); ++i) {
-                const bool hasSlot = i < (int)slots.size() && slots[i];
-                if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) {
-                    if (!anyTransparent) qi = slots[i]->QueueIndex;
-                    anyTransparent = true;
-                } else {
-                    anyOpaque = true;
-                }
+        };
+        if (chunkCount == 1) classify(0);
+        else Jobs::ParallelFor(chunkCount, classify); // Core/Jobs
+        // Joined in the visible list's order (the sort's last tie-break), with slot 0's program and material key. One
+        // model's items share them, and the list runs by model, so the last answer is usually the next one's too.
+        const std::vector<std::shared_ptr<MaterialAsset>>* lastSlots = nullptr;
+        const Model* lastModel = nullptr;
+        std::uint64_t lastKey = 0;
+        const Shader* lastProg = nullptr;
+        const auto fill = [&](DrawItem& item) {
+            if (item.Slots != lastSlots || item.Ref != lastModel) {
+                lastSlots = item.Slots;
+                lastModel = item.Ref;
+                const auto& slots = *item.Slots;
+                lastKey = (!slots.empty() && slots[0]) ? slots[0]->Mat.Hash() : item.Ref->MaterialSortKey();
+                std::uint32_t progKeyUnused = 0;
+                lastProg = ProgramFor(!slots.empty() ? slots[0].get() : nullptr, progKeyUnused);
             }
-            const Model::MeshPass opaquePass = anyTransparent ? Model::MeshPass::Opaque : Model::MeshPass::All;
-            // #112 — depth from the world-space bounds centre, not the entity origin (a large mesh
-            // whose pivot sits at one end sorted as if it were all at that end).
-            const glm::vec3 centre = validBounds ? glm::vec3(model * glm::vec4((boundsMin + boundsMax) * 0.5f, 1.0f))
-                                                 : glm::vec3(model[3]);
-            const float viewDepth = -(ctx.View * glm::vec4(centre, 1.0f)).z;
-            const std::uint64_t giMask =
-                m_In.giVolumes ? (validBounds ? m_In.giVolumes->MaskFor(vis.WorldMin, vis.WorldMax) : m_In.giVolumes->AllMask()) : 0ull;
-            // What both passes' items share; each pass then fills its own fields.
-            const auto makeItem = [&](int queueIndex, Model::MeshPass pass) {
-                DrawItem item{ model, m, &slots, matKey, prog,
-                    m->MeshCount(), (int)m->TriangleCount(), (int)m->VertexCount(),
-                    queueIndex, viewDepth, centre, pass,
-                    renderable.ReceiveShadows, layerBit };
-                item.StaticReceiver = staticReceiver;
-                item.GIMask = giMask;
-                if (const auto* openable = world.Registry.try_get<OpenableComponent>(entity)) item.GIFlatL1 = openable->IsLeaf();
-                item.SortId = (std::uint32_t)entt::to_integral(entity);
-                item.LodFade = world.LodFadeOf(entity);
-                return item;
-            };
-            if (anyTransparent) {
-                m_S.TransparentList.push_back(makeItem(qi, Model::MeshPass::Transparent));
-            }
-            if (anyOpaque) {
-                DrawItem item = makeItem(2000, opaquePass);
-                item.Dynamic = dynamicItem;
-                item.WorldMin = vis.WorldMin;
-                item.WorldMax = vis.WorldMax;
-                item.Bounded = validBounds;
-                item.Normal = vis.Normal;
-                item.Slot = vis.Slot;
+            item.MatKey = lastKey;
+            item.Prog = lastProg;
+        };
+        for (std::size_t c = 0; c < chunkCount; ++c) {
+            SceneClassifyChunk& chunk = m_S.ClassifyChunks[c];
+            m_Stats.Culled += chunk.Culled;
+            for (DrawItem& item : chunk.Opaque) {
+                fill(item);
                 m_S.DrawList.push_back(item);
+            }
+            for (DrawItem& item : chunk.Transparent) {
+                fill(item);
+                m_S.TransparentList.push_back(item);
             }
         }
     }
@@ -615,6 +677,8 @@ void SceneRenderer::ViewPass::BuildBatches() {
     // bind alike: the same program, material, render state and per-object state (probes, shadows, layer, SSAO). A
     // batch draws where its first group stood in the sorted list, so the static world still goes out first.
     const bool multiDraw = m_Instancing && MultiDrawEnabled();
+    const bool bindlessMaps = multiDraw && MaterialTable::MapsBindless();
+    m_BindlessMaps = bindlessMaps;
     m_S.GroupIndirect.assign(groups.Groups.size(), 0);
     m_S.OpaqueTags.clear();
     m_S.OpaqueItems.clear();
@@ -710,20 +774,33 @@ void SceneRenderer::ViewPass::BuildBatches() {
             const std::uint64_t state = lead.Ref->MeshStateKey(m, *lead.Slots, lead.DoubleSided);
             const bool alphaTest = mat.AlphaClip || (ma && ma->RenderQueue == MaterialAsset::Queue::AlphaTest);
             const std::uint64_t shaderId = ma ? (std::uint64_t)(std::uintptr_t)ma->Shader.get() : 1ull;
-            std::uint64_t matKey = mat.HashWithExtraProps();
+            // Bindless maps: each command reads its own material's record (uDrawBase + gl_DrawID), so a batch keys
+            // on what stays a per-draw uniform - the switches (MaterialTable::DrawsMerge) - instead of the material. The lobes with uniforms of their own (anisotropy, subsurface, cover) still key
+            // on it (MaterialTable::DrawsMerge).
+            std::uint32_t record = 0;
+            bool merges = false;
+            std::uint64_t switches = 0;
+            if (bindlessMaps) {
+                record = (std::uint32_t)MaterialTable::IndexFor(mat, ma && ma->Shader ? alphaTest : mat.AlphaClip);
+                merges = MaterialTable::DrawsMerge(ma, mat, switches);
+            }
+            const std::uint64_t materialKey = merges ? (0xB1D1E55ull ^ switches) * 0x9E3779B97F4A7C15ull
+                                                     : mat.HashWithExtraProps();
+            std::uint64_t matKey = materialKey;
             matKey ^= shaderId * 0x9E3779B97F4A7C15ull;
             matKey ^= alphaTest ? 0x5bd1e995ull : 0ull;
-            mix(mat.HashWithExtraProps());
+            mix(materialKey);
             mix(shaderId);
             mix(state);
             mix(r.Page);
             mix(alphaTest ? 1ull : 0ull);
             m_S.OpaqueTags.push_back({(std::uint32_t)g, (std::uint16_t)m, Prepassed(lead), prog, state, matKey, objectKey});
             m_S.OpaqueItems.push_back({key, (std::uint32_t)m_S.OpaqueTags.size() - 1,
-                                       {r.IndexCount, grp.Count, r.FirstIndex, (std::int32_t)r.BaseVertex, base}});
+                                       {r.IndexCount, grp.Count, r.FirstIndex, (std::int32_t)r.BaseVertex, base}, record});
         }
     }
-    if (!m_S.OpaqueItems.empty()) BuildIndirectBatches(m_S.OpaqueItems, m_S.OpaqueCommands, m_S.OpaqueBatches);
+    if (!m_S.OpaqueItems.empty())
+        BuildIndirectBatches(m_S.OpaqueItems, m_S.OpaqueCommands, m_S.OpaqueBatches, bindlessMaps ? &m_S.OpaqueMaterials : nullptr);
     for (std::size_t g = 0; g < groups.Groups.size(); ++g) {
         const auto& grp = groups.Groups[g];
         if (m_S.GroupIndirect[g] || grp.Count < 2) continue;
@@ -738,6 +815,7 @@ void SceneRenderer::ViewPass::BuildBatches() {
     InstanceBuffer::Upload();
     m_XformsOnScene = false; // the upload bound the ring at 27
     if (!m_S.OpaqueItems.empty()) IndirectBuffer::Upload(m_S.OpaqueCommands);
+    if (bindlessMaps && !m_S.OpaqueItems.empty()) UploadDrawMaterials(m_S.OpaqueMaterials); // 40, beside the commands
     // The slots as the multi-draw reads them (28) - unless the occlusion cull below writes 28 from them (its input, 25).
     const bool cullSlots = hiz && !m_S.OpaqueItems.empty() && !hizGroups.empty();
     if (m_SceneSlots && !m_S.OpaqueItems.empty()) GpuScene::Get().BindSlotList(cullSlots ? 25u : 28u, slotStaging);
@@ -818,7 +896,8 @@ void SceneRenderer::ViewPass::DrawOpaque() {
         m_PerDrawKey = t.Object ^ ((std::uint64_t)m_InstanceMode << 32) ^ ((std::uint64_t)m_SlotState << 40) ^ (m_SlotState ? 0ull : (std::uint64_t)lead.GIMask * 0x9E3779B97F4A7C15ull);
         m_PerDrawKeyed = true;
         if (lead.Ref->DrawMeshIndirect(m_ModelShader, t.Mesh, *lead.Slots, m_Select, m_PerDraw, lead.DoubleSided,
-                                       IndirectBuffer::Offset(b.First), (int)b.Count, &passState))
+                                       IndirectBuffer::Offset(b.First), (int)b.Count, &passState,
+                                       m_BindlessMaps ? (int)b.First : -1))
             ++m_Stats.DrawCalls;
         m_PerDrawKeyed = false;
     };
