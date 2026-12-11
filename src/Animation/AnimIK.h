@@ -10,8 +10,6 @@
 #include <string>
 #include <vector>
 
-struct TerrainGrid;
-
 namespace Anim {
 namespace IK {
 
@@ -98,13 +96,6 @@ public:
 class PlaneGround : public GroundQuery {
 public:
     glm::vec3 Point{0.0f}, Normal{0.0f, 1.0f, 0.0f};
-    bool Probe(float x, float z, float fromY, GroundHit& out) const override;
-};
-// A TerrainGrid placed in the world by `TerrainToWorld` (translation, yaw and uniform scale). Outside the grid: no hit.
-class TerrainGround : public GroundQuery {
-public:
-    const TerrainGrid* Grid = nullptr;
-    glm::mat4 TerrainToWorld{1.0f};
     bool Probe(float x, float z, float fromY, GroundHit& out) const override;
 };
 

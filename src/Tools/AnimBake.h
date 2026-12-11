@@ -1,7 +1,7 @@
 #pragma once
 
 // --bake-anims <config.json>: bakes third-person animation packs (FBX, three source skeleton families: UE4 mannequin,
-// MotusMan, UE5 mannequin) onto Quantum's core skeleton. Per clip: a packed .tanim (Renderer/AnimClipPack.h) under the
+// MotusMan, UE5 mannequin) onto Quantum's core skeleton. Per clip: a packed .tanim (Animation/AnimClipPack.h) under the
 // config's output folder (generated from licensed data: never committed) and an entry in the library manifest JSON
 // (measured contacts, footsteps, stride / cadence / speed, loop seam, the root velocity curve of the root-motion twin,
 // the left-hand IK weight and weapon event placeholders). With --spot-check only the config's spot-check clips are

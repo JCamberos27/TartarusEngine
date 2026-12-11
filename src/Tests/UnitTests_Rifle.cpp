@@ -619,7 +619,7 @@ const RifleRig* Rig() {
     std::string err;
     r.Body = Model::ImportDeferred(ProjectPaths::Resolve(body), ModelImportSettings{});
     if (!r.Body || !WeaponDefinition::LoadFile(ProjectPaths::Resolve("weapons/aks74u.weapon.json"), r.Ak, err)) return nullptr;
-    r.Skel = Skeleton::FromModel(*r.Body);
+    r.Skel = r.Body->MakeSkeleton();
     if (!r.Lib.Load(ProjectPaths::Resolve("animations/library.manifest.json"), ProjectPaths::Resolve("assets/Animations/Library"), r.Skel, &err))
         return nullptr;
     if (!r.Graph.LoadFile(ProjectPaths::Resolve("animations/graphs/quantum_armed.graph.json"), &err)) {

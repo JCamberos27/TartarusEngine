@@ -2,6 +2,7 @@
 // bone-palette ring buffer the skinned draws read (Skin.glsl, SSBO binding 1).
 
 #include "Model.h"
+#include "AnimPose.h"
 #include "Shader.h"
 #include "gl.h"
 
@@ -133,6 +134,19 @@ glm::mat4 Model::InverseBindMatrix(int boneId) const {
 void Model::BindLocalPose(std::vector<LocalTRS>& out) const {
     out.resize(m_D->Nodes.size());
     for (size_t i = 0; i < m_D->Nodes.size(); ++i) out[i] = m_D->Nodes[i].BindTRS;
+}
+
+Anim::Skeleton Model::MakeSkeleton() const {
+    Anim::Skeleton s;
+    Anim::Pose bind;
+    BindLocalPose(bind);
+    const int n = NodeCount();
+    s.Names.reserve((size_t)n);
+    s.Parents.reserve((size_t)n);
+    s.Bind.reserve((size_t)n);
+    for (int i = 0; i < n; ++i)
+        s.AddBone(NodeName(i), NodeParent(i), i < (int)bind.size() ? bind[(size_t)i] : LocalTRS{});
+    return s;
 }
 
 float Model::AnimationLength(int clip) const {

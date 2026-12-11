@@ -17,6 +17,8 @@ struct TerrainGrid; // Model::CreateTerrain
 #include "Material.h"
 #include "Animation.h"
 
+namespace Anim { struct Skeleton; }
+
 // The matrix that carries normals for the model matrix m: the inverse-transpose of its 3x3 part.
 inline glm::mat3 NormalMatrix(const glm::mat4& m) { return glm::transpose(glm::inverse(glm::mat3(m))); }
 
@@ -310,6 +312,8 @@ public:
     glm::mat4 InverseBindMatrix(int boneId) const;
     // The authored (bind) pose.
     void BindLocalPose(std::vector<LocalTRS>& out) const;
+    // The animation runtime's view of the node tree: names, parents first, the authored pose (anim::Skeleton).
+    Anim::Skeleton MakeSkeleton() const;
     // The file's clips (ImportSettings().ImportAnimations).
     int AnimationCount() const { return (int)m_D->Animations.size(); }
     const std::string& AnimationName(int clip) const { return m_D->Animations[clip].Name; }

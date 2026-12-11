@@ -1,7 +1,7 @@
 #include "Host/CliTools.h"
 #include "Jobs.h"
 
-#include "App/AnimBake.h"
+#include "Tools/AnimBake.h"
 #include "App/Engine.h"
 #include "App/ImpostorBake.h"
 #include "App/LaunchOptions.h"

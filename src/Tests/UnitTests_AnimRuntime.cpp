@@ -1119,7 +1119,7 @@ void TestQuantumHelperRules() {
     const auto model = Model::ImportDeferred(fbx, ModelImportSettings{});
     CHECK(model && model->IsSkinned());
     if (!model) return;
-    const Skeleton s = Skeleton::FromModel(*model);
+    const Skeleton s = model->MakeSkeleton();
     std::vector<std::string> problems;
     const int kept = h.Bind(s, &problems);
     for (const std::string& p : problems) std::printf("[UnitTest]   %s\n", p.c_str());

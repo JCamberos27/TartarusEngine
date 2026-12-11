@@ -32,11 +32,29 @@ glm::mat4 MixRigid(const glm::mat4& a, const glm::mat4& b, float s) {
     return m;
 }
 
+// A TerrainGrid placed in the world by `TerrainToWorld` (translation, yaw and uniform scale). Outside the grid: no hit.
+class TerrainGround final : public Anim::IK::GroundQuery {
+public:
+    const TerrainGrid* Grid = nullptr;
+    glm::mat4 TerrainToWorld{1.0f};
+    bool Probe(float x, float z, float /*fromY*/, Anim::IK::GroundHit& out) const override {
+        if (!Grid || !Grid->Valid()) return false;
+        const glm::vec4 local = glm::inverse(TerrainToWorld) * glm::vec4(x, 0.0f, z, 1.0f);
+        if (std::fabs(local.x) > 0.5f * Grid->SizeX || std::fabs(local.z) > 0.5f * Grid->SizeZ) return false;
+        const float h = Grid->Height(local.x, local.z);
+        const glm::vec3 world = glm::vec3(TerrainToWorld * glm::vec4(local.x, h, local.z, 1.0f));
+        out.Height = world.y;
+        const glm::mat3 normalMat = glm::transpose(glm::inverse(glm::mat3(TerrainToWorld)));
+        out.Normal = glm::normalize(normalMat * Grid->Normal(local.x, local.z));
+        return true;
+    }
+};
+
 // The ground under a foot: the terrain grid where there is one (smooth heights and normals), a physics ray down where
 // there isn't or where something stands on it higher up (a rock, a log, a floor).
 class PlayerGround final : public Anim::IK::GroundQuery {
 public:
-    Anim::IK::TerrainGround Terrain;
+    TerrainGround Terrain;
     bool HaveTerrain = false;
     bool Probe(float x, float z, float fromY, Anim::IK::GroundHit& out) const override {
         Anim::IK::GroundHit t;
@@ -107,7 +125,7 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
         if (!std::filesystem::exists(std::filesystem::u8path(p))) return fail("no " + p);
     m_Body = assets.InstantiateModel(body);
     if (!m_Body || !m_Body->IsSkinned()) return fail("the body didn't load as a skinned model");
-    m_Skel = Anim::Skeleton::FromModel(*m_Body);
+    m_Skel = m_Body->MakeSkeleton();
     std::string err;
     if (!m_Graph.LoadFile(graph, &err)) return fail("graph: " + err);
     // The library's clip files sit under the manifest's output folder (project-relative).
