@@ -96,7 +96,30 @@ std::shared_mutex g_Mutex;
 // Serialises the paths that register, move or rewrite things on disk (EnsureGuid's first sight of a file, NotifyMoved,
 // MergeMetaFields). The I/O of those happens under this one, not under g_Mutex, so lookups never wait for it. Every writer of
 // the maps holds it, which lets the slow path read the maps, do I/O, then write them without anyone slipping in between.
-std::mutex g_RegMutex;
+// First come, first served. std::mutex (an SRW lock on Windows) lets the thread that just released take it straight back, and
+// every holder here does disk I/O: a loader merging import settings in a loop starved a NotifyMoved on the main thread for
+// hundreds of milliseconds per move (the AssetMoveKeepsGuidUnderMerges test ran into CI's 5-minute timeout). With a ticket each
+// waiter is behind only those that asked before it. It is never taken on a lookup, so the condition variable costs nothing hot.
+class FifoMutex {
+public:
+    void lock() {
+        std::unique_lock<std::mutex> lk(m_Mutex);
+        const std::uint64_t ticket = m_Next++;
+        m_Turn.wait(lk, [&] { return m_Serving == ticket; });
+    }
+    void unlock() {
+        {
+            std::lock_guard<std::mutex> lk(m_Mutex);
+            ++m_Serving;
+        }
+        m_Turn.notify_all();
+    }
+private:
+    std::mutex m_Mutex;
+    std::condition_variable m_Turn;
+    std::uint64_t m_Next = 0, m_Serving = 0;
+};
+FifoMutex g_RegMutex;
 std::atomic<std::uint64_t> g_Revision{0};
 std::unordered_map<std::string, AssetGuid> g_PathToGuid;
 std::unordered_map<AssetGuid, std::string> g_GuidToPath;
@@ -484,7 +507,7 @@ AssetGuid EnsureGuid(const std::string& path) {
     if (const AssetGuid known = LookupKey(key); known.IsValid()) return known; // the usual case: a shared lock, no I/O
 
     // First sight of the file. Everything below reads or writes the disk, under g_RegMutex only: lookups never wait for it.
-    std::lock_guard<std::mutex> reg(g_RegMutex);
+    std::lock_guard<FifoMutex> reg(g_RegMutex);
     if (const AssetGuid known = LookupKey(key); known.IsValid()) return known; // registered while this waited
 
     // Asset type from the extension (fall back to "asset").
@@ -561,7 +584,7 @@ void NotifyMoved(const std::string& oldPath, const std::string& newPath) {
     WaitIfScanning();
 
     const std::string oldKey = Key(oldPath);
-    std::lock_guard<std::mutex> reg(g_RegMutex); // the .meta move below is disk I/O: not under g_Mutex
+    std::lock_guard<FifoMutex> reg(g_RegMutex); // the .meta move below is disk I/O: not under g_Mutex
     const AssetGuid guid = LookupKey(oldKey);    // under the lock: a path forgotten or moved while this waited is not moved twice
     if (!guid.IsValid()) return;
 
@@ -769,7 +792,7 @@ std::string FollowRef(const std::string& ref, const std::string& guid) {
 void ForgetPath(const std::string& path) {
     WaitIfScanning();
     const std::string key = Key(path);
-    std::lock_guard<std::mutex> reg(g_RegMutex);
+    std::lock_guard<FifoMutex> reg(g_RegMutex);
     std::unique_lock<std::shared_mutex> lk(g_Mutex);
     auto it = g_PathToGuid.find(key);
     if (it == g_PathToGuid.end()) return;
@@ -801,7 +824,7 @@ bool MergeMetaFields(const std::string& path, const std::string& fieldsJson) {
     // The read-merge-write of the sidecar is one step per file: g_RegMutex orders writers, g_Mutex is not held across the disk.
     // The GUID is looked up under it too: looked up before, a NotifyMoved that moved this .meta in between left the merge reading
     // a sidecar that was no longer there and writing a fresh one at the old path (an orphan carrying the moved asset's GUID).
-    std::lock_guard<std::mutex> reg(g_RegMutex);
+    std::lock_guard<FifoMutex> reg(g_RegMutex);
     const AssetGuid guid = LookupKey(Key(path));
     if (!guid.IsValid()) return false;
 
