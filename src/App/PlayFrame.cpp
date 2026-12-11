@@ -145,7 +145,7 @@ void PlayFrame::Interact() {
                 const auto* r = world.Registry.try_get<RenderableComponent>(boxHit);
                 const Model* rm = r ? world.ModelOf(*r) : nullptr;
                 const bool opens = rm && rm->AnimationCount() > 0 && b.Progress <= 0.0f && !b.Opening;
-                what = opens ? "Open" : "Take " + b.Caliber + " ammo";
+                what = opens ? "Open" : "Take " + b.Caliber.Text() + " ammo";
             } else if (doorFirst) {
                 what = world.Registry.get<OpenableComponent>(doorHit).Target > 0.5f ? "Close" : "Open";
             } else {
@@ -160,8 +160,9 @@ void PlayFrame::Interact() {
         const bool toGun = interact && gunFirst;
         if (toGun) {
             const WeaponPickupComponent got = WeaponPickup::Take(world, gunHit);
-            const bool ok = got.Attachment.empty() ? Give(got.Weapon) : GiveAttachment(got.Weapon, got.Attachment);
-            if (!ok) Log::Warn("[WeaponPickup] nothing takes " + got.Weapon + (got.Attachment.empty() ? "" : " " + got.Attachment));
+            const std::string& weapon = got.Weapon.Text();
+            const bool ok = got.Attachment.empty() ? Give(weapon) : GiveAttachment(weapon, got.Attachment.Text());
+            if (!ok) Log::Warn("[WeaponPickup] nothing takes " + weapon + (got.Attachment.empty() ? "" : " " + got.Attachment.Text()));
         }
         const bool toBox = interact && boxFirst;
         Openable::Update(world, eye, look, interact && !toBox && !toGun && doorAt <= switchAt, gameDt);
@@ -426,13 +427,13 @@ int PlayFrame::SlotOf(const std::string& file) {
 }
 
 std::string PlayFrame::PickupName(const WeaponPickupComponent& p) const {
-    const int slot = SlotOf(p.Weapon);
+    const int slot = SlotOf(p.Weapon.Text());
     if (slot < 0 || !m_Weapons[slot].Loaded()) return p.Attachment.empty() ? "gun" : "attachment";
     const WeaponDefinition& def = m_Weapons[slot].Definition();
     if (p.Attachment.empty()) return def.DisplayName;
     for (const WeaponAttachment& a : def.Attachments)
-        if (a.Id == p.Attachment) return a.Name;
-    return p.Attachment;
+        if (p.Attachment == a.Id) return a.Name;
+    return p.Attachment.Text();
 }
 
 bool PlayFrame::Give(const std::string& file) {

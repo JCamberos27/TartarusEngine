@@ -82,6 +82,7 @@ bool FieldCopyOrCompare(const RegisteredComponent& rc, const ReflectField& f, vo
         case ReflectFieldType::Color:    return CopyOrCompare<glm::vec3>(cur, def, copy);
         case ReflectFieldType::String:
         case ReflectFieldType::AssetRef: return CopyOrCompare<std::string>(cur, def, copy);
+        case ReflectFieldType::Name:     return CopyOrCompare<HashedName>(cur, def, copy);
     }
     return false;
 }

@@ -38,6 +38,7 @@ json ReflectFieldToJson(const ReflectField& f, const void* fp) {
             if (f.AssetPath) return AssetPathStringToJson(*static_cast<const std::string*>(fp)); // #132
             return *static_cast<const std::string*>(fp);
         case ReflectFieldType::AssetRef: return PathRef(*static_cast<const std::string*>(fp));
+        case ReflectFieldType::Name:   return ReflectText(f, fp);
         case ReflectFieldType::Enum: {
             const int v = *static_cast<const int*>(fp);
             // Round-trip the label text so a reordered EnumLabels list doesn't rewrite scenes;
@@ -62,6 +63,9 @@ void ReflectFieldFromJson(const ReflectField& f, void* fp, const json& v) {
         case ReflectFieldType::AssetRef:
             *static_cast<std::string*>(fp) = ResolveAssetRef(v); // handles both v1 plain string and v2 {path,pathGuid}
             break;
+        case ReflectFieldType::Name:
+            SetReflectText(f, fp, v.get<std::string>());
+            break;
         case ReflectFieldType::Enum:
             if      (v.is_string())         *static_cast<int*>(fp) = ReflectEnumIndex(f, v.get<std::string>().c_str());
             else if (v.is_number_integer()) *static_cast<int*>(fp) = v.get<int>();
@@ -84,6 +88,7 @@ bool ReflectJsonNearlyEqual(ReflectFieldType t, const json& a, const json& b) {
                     return false;
             return true;
         case ReflectFieldType::String:
+        case ReflectFieldType::Name:
         case ReflectFieldType::AssetRef: {
             // #132 - a path may be stored as a plain string (older files) or {"path","pathGuid"}:
             // the same path either way is the same value, not a prefab override.

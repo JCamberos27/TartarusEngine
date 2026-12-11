@@ -67,7 +67,7 @@ void GIVolumes::CircuitWeights(const World& world, CircuitWeightMap& w, std::vec
     hasLight.clear();
     auto lights = world.Registry.view<const LightCircuitComponent, const LightComponent>();
     for (auto e : lights) {
-        const StringId c{lights.get<const LightCircuitComponent>(e).Circuit};
+        const StringId c = lights.get<const LightCircuitComponent>(e).Circuit.Id();
         if (std::find(hasLight.begin(), hasLight.end(), c) == hasLight.end()) hasLight.push_back(c);
         const bool on = !world.Registry.any_of<DeactivatedTag, InactiveTag>(e);
         float& v = WeightOf(w, c, 0.0f);
@@ -77,7 +77,7 @@ void GIVolumes::CircuitWeights(const World& world, CircuitWeightMap& w, std::vec
     auto switches = world.Registry.view<const LightSwitchComponent>();
     for (auto e : switches) {
         const auto& s = switches.get<const LightSwitchComponent>(e);
-        const StringId c{s.Circuit};
+        const StringId c = s.Circuit.Id();
         if (std::find(hasLight.begin(), hasLight.end(), c) != hasLight.end()) continue;
         bool fresh = false;
         float& v = WeightOf(w, c, 0.0f, &fresh);

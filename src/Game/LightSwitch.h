@@ -3,7 +3,10 @@
 #include <glm/glm.hpp>
 #include <entt/entt.hpp>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "StringId.h"
 
 class World;
 
@@ -23,7 +26,9 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
 
 // Turns `circuit` on or off at once: its lights, its fittings' glow, every switch on it. False when no switch or
 // circuit piece by that name has started.
-bool Set(World& world, const std::string& circuit, bool on);
+bool Set(World& world, StringId circuit, bool on);
+inline bool Set(World& world, const std::string& circuit, bool on) { return Set(world, StringId(circuit), on); }
+inline bool Set(World& world, const char* circuit, bool on) { return Set(world, StringId(std::string_view(circuit)), on); }
 
 // Every circuit on or off, outside Play too (it starts what hasn't started; --bake-gi's passes).
 void SetAll(World& world, bool on);
@@ -33,6 +38,8 @@ void SetAll(World& world, bool on);
 void Stop(World& world);
 
 // Whether `circuit` is on (false for one that hasn't started).
-bool IsOn(World& world, const std::string& circuit);
+bool IsOn(World& world, StringId circuit);
+inline bool IsOn(World& world, const std::string& circuit) { return IsOn(world, StringId(circuit)); }
+inline bool IsOn(World& world, const char* circuit) { return IsOn(world, StringId(std::string_view(circuit))); }
 
 } // namespace LightSwitch

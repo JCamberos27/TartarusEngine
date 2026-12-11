@@ -1205,7 +1205,35 @@ static void Test_RenderAssets_InternCollectStale() {
     CHECK(b.Value != a.Value && !t.Get(a) && t.Get(b) == otherModel.get()); // ...even once the slot is reused
 }
 
+// A circuit, caliber or weapon name is text to the Inspector and the files but compared by its StringId at run time:
+// every generic write (JSON load, reset to default) keeps the id in step with the text.
+static void Test_HashedName_ReflectedWritesKeepId() {
+    HashedName n = "Hall";
+    CHECK(n.Id() == StringId("Hall") && n == "Hall" && n.Text() == "Hall" && n != HashedName("Den"));
+    n = std::string("Den");
+    CHECK(n.Id() == StringId("Den") && n == std::string("Den"));
+    if (ComponentRegistry::All().empty()) ComponentRegistry::RegisterEngineComponents();
+    const RegisteredComponent* sw = nullptr;
+    for (const RegisteredComponent& rc : ComponentRegistry::All())
+        if (std::string(rc.Meta.Name) == "Light Switch") sw = &rc;
+    CHECK(sw != nullptr);
+    if (!sw) return;
+    const ReflectField* field = nullptr;
+    for (const ReflectField& f : sw->Meta.Fields)
+        if (std::string(f.Name) == "Circuit") field = &f;
+    CHECK(field && field->Type == ReflectFieldType::Name);
+    if (!field) return;
+    LightSwitchComponent c;
+    SceneDetail::ReflectFieldFromJson(*field, field->Address(&c), json("Stairs"));
+    CHECK(c.Circuit.Id() == StringId("Stairs") && ReflectText(*field, field->Address(&c)) == "Stairs");
+    CHECK(SceneDetail::ReflectFieldToJson(*field, field->Address(&c)) == json("Stairs"));
+    CHECK(!ReflectFieldIsDefault(*sw, *field, &c));
+    ResetReflectFieldToDefault(*sw, *field, &c);
+    CHECK(c.Circuit.empty() && c.Circuit.Id().Empty());
+}
+
 void RegisterEngineTests(UnitTestSupport::TestList& tests) {
+    tests.push_back({"HashedName: reflected writes keep the id", Test_HashedName_ReflectedWritesKeepId});
     tests.push_back({"RenderAssets::InternCollectStale", Test_RenderAssets_InternCollectStale});
     tests.push_back({"HarnessView: any debug view pref is forced back to Shaded and lit", Test_HarnessView_ForcesLit});
     tests.push_back({"SceneSerializer::ReloadSameResult", Test_SceneReload_SameResult});

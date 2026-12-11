@@ -49,13 +49,13 @@ void HideSpares(World& world) {
         Model* rm = world.ModelOf(r);
         if (!rm || p.SparesHiddenOn == rm || !p.Attachment.empty() || p.Weapon.empty()) continue;
         p.SparesHiddenOn = rm;
-        auto it = s_Bones.find(p.Weapon);
+        auto it = s_Bones.find(p.Weapon.Text());
         if (it == s_Bones.end()) {
             WeaponDefinition def;
             std::string error;
             std::vector<std::string> bones;
-            if (WeaponDefinition::LoadFile(ProjectPaths::Resolve(p.Weapon), def, error)) bones = def.FirstPerson.SpareMagazineBones;
-            it = s_Bones.emplace(p.Weapon, std::move(bones)).first;
+            if (WeaponDefinition::LoadFile(ProjectPaths::Resolve(p.Weapon.Text()), def, error)) bones = def.FirstPerson.SpareMagazineBones;
+            it = s_Bones.emplace(p.Weapon.Text(), std::move(bones)).first;
         }
         Model& m = *rm;
         if (it->second.empty() || !m.IsSkinned()) continue;
@@ -79,7 +79,7 @@ WeaponPickupComponent Take(World& world, entt::entity e) {
     world.Registry.emplace_or_replace<DeactivatedTag>(e);
     world.SyncActiveInHierarchy();
     Interaction::Invalidate(world); // its collider is gone with it
-    Log::Info("[WeaponPickup] picked up " + taken.Weapon + (taken.Attachment.empty() ? "" : " (" + taken.Attachment + ")"));
+    Log::Info("[WeaponPickup] picked up " + taken.Weapon.Text() + (taken.Attachment.empty() ? "" : " (" + taken.Attachment.Text() + ")"));
     return taken;
 }
 

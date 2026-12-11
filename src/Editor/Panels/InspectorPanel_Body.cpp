@@ -1060,6 +1060,7 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
                     case ReflectFieldType::Color:  vals.emplace_back(*reinterpret_cast<glm::vec3*>(p)); break;
                     case ReflectFieldType::String:
                     case ReflectFieldType::AssetRef: vals.emplace_back(*reinterpret_cast<std::string*>(p)); break;
+                    case ReflectFieldType::Name:   vals.emplace_back(ReflectText(f, p)); break;
                 }
             }
             m_Ed.m_ComponentClipKind = rc.Meta.Name;
@@ -1082,6 +1083,7 @@ void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
                         case ReflectFieldType::Color:  *reinterpret_cast<glm::vec3*>(p) = std::get<glm::vec3>(v); break;
                         case ReflectFieldType::String:
                         case ReflectFieldType::AssetRef: *reinterpret_cast<std::string*>(p) = std::get<std::string>(v); break;
+                        case ReflectFieldType::Name:   SetReflectText(f, p, std::get<std::string>(v)); break;
                     }
                 }
             };

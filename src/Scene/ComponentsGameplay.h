@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
+#include "HashedName.h"
 #include "RenderAssets.h"
 
 struct MaterialAsset; // full definition in MaterialAsset.h; shared_ptr<MaterialAsset> is valid here
@@ -53,8 +54,8 @@ struct OpenableComponent {
 // A gun lying in the world: Interact (E) while playing picks it up (Game/WeaponPickup.h). The player starts with none;
 // this one goes to its slot and is drawn. The entity's model is what is seen (the gun's own model, as it lies).
 struct WeaponPickupComponent {
-    std::string Weapon;     // the weapon file, project-relative ("weapons/aks74u.weapon.json")
-    std::string Attachment; // set: not the gun but this attachment of it (its id: "pbs4"), which J then puts on and off
+    HashedName Weapon;      // the weapon file, project-relative ("weapons/aks74u.weapon.json")
+    HashedName Attachment;  // set: not the gun but this attachment of it (its id: "pbs4"), which J then puts on and off
 
     // Runtime, never serialized: the model instance whose spare magazine is hidden (WeaponPickup::HideSpares).
     const void* SparesHiddenOn = nullptr;
@@ -64,7 +65,7 @@ struct WeaponPickupComponent {
 // opening as a clip ("Open"): the first Interact plays it, the next takes the box. A shut box (no clip: the game's) is
 // taken with the first. Taken, it fills every gun of its caliber.
 struct AmmoBoxComponent {
-    std::string Caliber;   // the cartridge, as the weapons' "caliber" names it ("5.45x39", "9x18")
+    HashedName Caliber;    // the cartridge, as the weapons' "caliber" names it ("5.45x39", "9x18")
     float OpenTime = 1.0f; // seconds the opening takes
 
     // Runtime, never serialized.
@@ -76,7 +77,7 @@ struct AmmoBoxComponent {
 // A light, a fitting or a lamp on a circuit (Game/LightSwitch.h): every Light on the circuit goes dark and every model
 // on it loses its glow (its materials' emission) when the circuit is off. Play only; Play -> Stop restores the scene.
 struct LightCircuitComponent {
-    std::string Circuit;     // the circuit's name; a Light Switch with the same name works it
+    HashedName Circuit;      // the circuit's name; a Light Switch with the same name works it
     float Glow = 1.0f;       // models: the emission kept when on, x their materials' own (0 = leave them alone)
     bool GlowWhenOff = false; // models: glow while the circuit is OFF instead (a lit switch's toggle, found in the dark)
 
@@ -91,7 +92,7 @@ struct LightCircuitComponent {
 // Works a circuit with Interact (E): a wall switch (its Rocker child flips) or a lamp's own body. Every switch on the same
 // circuit flips together. Play only.
 struct LightSwitchComponent {
-    std::string Circuit;      // the circuit it works
+    HashedName Circuit;       // the circuit it works
     bool StartOn = false;     // the circuit's state when Play starts (the first switch on it found decides)
     std::string Rocker;       // a child's name that tips over when it flips (empty = none)
     float RockerAngle = 14.0f; // degrees the rocker tips either way, about its local Z (across the plate)

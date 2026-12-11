@@ -96,7 +96,7 @@ std::string Update(World& world, const glm::vec3& eye, const glm::vec3& forward,
             if (opens && b.Progress <= 0.0f && !b.Opening) {
                 b.Opening = true;
             } else if (!opens || b.Progress >= 1.0f) {
-                taken = b.Caliber;
+                taken = b.Caliber.Text();
                 world.Registry.emplace_or_replace<DeactivatedTag>(e);
                 world.SyncActiveInHierarchy();
                 Interaction::Invalidate(world); // its collider is gone with it

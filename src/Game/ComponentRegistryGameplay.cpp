@@ -42,7 +42,7 @@ void RegisterGameplayComponents() {
         m.Tooltip = "Puts this object on a light circuit that a Light Switch works while playing: a Light goes dark with "
                     "it, a fitting or lamp loses its glow (its materials' emission).";
         m.Fields = {
-            { "Circuit", T::String, TARTARUS_REFLECT_FIELD(LightCircuitComponent, Circuit), 0.0f,
+            { "Circuit", T::Name, TARTARUS_REFLECT_FIELD(LightCircuitComponent, Circuit), 0.0f,
               "The circuit's name. A Light Switch with the same name turns it on and off." },
             { "Glow", T::Float, TARTARUS_REFLECT_FIELD(LightCircuitComponent, Glow), 0.05f,
               "Models: their materials' emission when on, as a multiple of what the materials have (0 = leave the "
@@ -60,7 +60,7 @@ void RegisterGameplayComponents() {
         m.Tooltip = "Interact (E) on this object turns its light circuit on and off while playing: a wall switch, or a "
                     "lamp's own body. Every switch on the circuit flips together.";
         m.Fields = {
-            { "Circuit", T::String, TARTARUS_REFLECT_FIELD(LightSwitchComponent, Circuit), 0.0f,
+            { "Circuit", T::Name, TARTARUS_REFLECT_FIELD(LightSwitchComponent, Circuit), 0.0f,
               "The circuit it works (Light Circuit components with the same name)." },
             { "Start On", T::Bool, TARTARUS_REFLECT_FIELD(LightSwitchComponent, StartOn), 0.0f,
               "The circuit is on when Play starts." },
@@ -107,7 +107,7 @@ void RegisterGameplayComponents() {
         m.Tooltip = "A box of cartridges the player takes with Interact (E) while playing: every gun that fires its "
                     "caliber is filled. A model with an \"Open\" clip opens with the first Interact and is taken with the next.";
         m.Fields = {
-            { "Caliber", T::String, TARTARUS_REFLECT_FIELD(AmmoBoxComponent, Caliber), 0.0f,
+            { "Caliber", T::Name, TARTARUS_REFLECT_FIELD(AmmoBoxComponent, Caliber), 0.0f,
               "The cartridge, as a weapon's caliber names it (5.45x39, 9x18, .38 Special, 12 Gauge)." },
             { "Open Time", T::Float, TARTARUS_REFLECT_FIELD(AmmoBoxComponent, OpenTime), 0.05f,
               "Seconds the opening takes.", 0.1f, 10.0f },
@@ -121,9 +121,9 @@ void RegisterGameplayComponents() {
         m.Tooltip = "A gun the player picks up with Interact (E) while playing: it goes to its slot and is drawn. The "
                     "player starts unarmed. The entity's model is what is seen.";
         m.Fields = {
-            { "Weapon", T::String, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Weapon), 0.0f,
+            { "Weapon", T::Name, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Weapon), 0.0f,
               "The weapon file, project-relative (weapons/aks74u.weapon.json)." },
-            { "Attachment", T::String, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Attachment), 0.0f,
+            { "Attachment", T::Name, TARTARUS_REFLECT_FIELD(WeaponPickupComponent, Attachment), 0.0f,
               "Empty: the gun. Set: one of its attachments instead (its id in the weapon file: pbs4, pbs9), which "
               "Toggle Suppressor (J) then puts on and off; picked up with that gun in hand, it goes on at once." },
         };
