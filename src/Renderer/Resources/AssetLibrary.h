@@ -272,8 +272,7 @@ public:
     // instant cache hits. GL uploads happen in PumpAsync, a few milliseconds per frame. Main
     // thread only. Something already loaded gives a ticket that is ready at once. Dropping a
     // ticket doesn't cancel: the asset still lands in the cache, since it was wanted.
-    // A material's ticket covers its texture maps (not textures only a custom shader property
-    // names; those load when the material does).
+    // A material's ticket covers its texture maps, a custom shader property's image files included.
     class AsyncTicket;
     using AsyncHandle = std::shared_ptr<AsyncTicket>;
     AsyncHandle RequestModelAsync(const std::string& path);

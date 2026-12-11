@@ -86,6 +86,15 @@ void BeginFrame() {
     ++g_FrameCount;
 }
 
+void Restart() {
+    g_FrameStart = -1.0;
+    g_RealDelta = g_UnscaledDelta = g_Delta = 0.0f;
+    g_Time = g_UnscaledTime = 0.0;
+    g_FrameCount = 0;
+    g_Unpaced = 0.0;
+    g_AvgDelta = g_RefreshPeriod;
+}
+
 void SetRefreshPeriod(double seconds) {
     seconds = seconds > 0.0 ? seconds : 0.0;
     if (seconds != g_RefreshPeriod) {

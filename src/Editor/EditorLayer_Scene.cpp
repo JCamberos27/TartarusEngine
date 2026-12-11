@@ -1453,16 +1453,16 @@ void EditorLayer::NewScene(World& world, AssetLibrary& assets) {
     EnsureUndoScene(world);
 }
 
-void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::string& path,
+bool EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::string& path,
                             const SceneSerializer::ParsedSceneFile* parsed) {
     // #85 — no scene switching while Playing: Stop would restore the pre-Play snapshot of the
     // OLD scene under the NEW scene's path (and PhysicsWorld still holds actors keyed by the old
     // scene's recycled entity ids), so the next save wrote scene A's content into B's file.
     if (m_InPlayMode) {
         Log::Warn("Stop Play mode before opening another scene.");
-        return;
+        return false;
     }
-    if (path.empty() || !SceneSerializer::Load(world, assets, path, /*persistMigration=*/true, parsed)) return;
+    if (path.empty() || !SceneSerializer::Load(world, assets, path, /*persistMigration=*/true, parsed)) return false;
     m_LoadFailedScenePath.clear(); // #84 — a real scene is loaded now
     InvalidateModelThumbnail();
     ClearRecoverySnapshot(); // drop the outgoing scene's snapshot before switching away from it
@@ -1482,6 +1482,7 @@ void EditorLayer::OpenScene(World& world, AssetLibrary& assets, const std::strin
     m_AutoSaveTimer = 0.0f;
     Log::Info("Opened scene '" + path + "'.");
     EnsureUndoScene(world);
+    return true;
 }
 
 // Extract Materials for one model (Asset Browser context menu / Inspector). Undoable.
