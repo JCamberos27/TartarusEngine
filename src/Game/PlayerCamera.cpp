@@ -61,7 +61,31 @@ float PlayerCameraRig::AutoFollowYaw(const PlayerCameraSettings& s, float viewYa
 void PlayerCameraRig::Update(const PlayerCameraFrame& in) {
     const PlayerCameraSettings& s = Config;
     const float dt = std::max(0.0f, in.Dt);
-    const bool snap = m_Snap;
+    bool snap = m_Snap;
+    // The blink: closing, then the cut to the other view while shut (no dolly: it lands there), held, then opening.
+    m_BlinkCut = false;
+    if (snap) {
+        m_BlinkPhase = 0;
+        m_Lid = 0.0f;
+    } else if (dt > 0.0f && m_BlinkPhase != 0) {
+        if (m_BlinkPhase == 1) {
+            m_Lid = std::min(1.0f, m_Lid + dt / std::max(s.BlinkCloseTime, 1e-3f));
+            if (m_Lid >= 1.0f) {
+                m_WantThird = !m_WantThird;
+                m_BlinkCut = true;
+                m_BlinkPhase = 2;
+                m_BlinkHeld = 0.0f;
+                // Cut: landed in the other view this frame, as a snap does (the shoulder and aim where they are going).
+                snap = true;
+            }
+        } else if (m_BlinkPhase == 2) {
+            m_BlinkHeld += dt;
+            if (m_BlinkHeld >= s.BlinkHoldTime) m_BlinkPhase = 3;
+        } else if (m_BlinkPhase == 3) {
+            m_Lid = std::max(0.0f, m_Lid - dt / std::max(s.BlinkOpenTime, 1e-3f));
+            if (m_Lid <= 0.0f) m_BlinkPhase = 0;
+        }
+    }
     if (snap) {
         m_T = m_WantThird ? 1.0f : 0.0f;
         m_TRate = 0.0f;

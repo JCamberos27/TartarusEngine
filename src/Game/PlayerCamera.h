@@ -51,7 +51,13 @@ struct PlayerCameraSettings {
     // The vertical FOV in third person as a fraction of the first-person one, and the aim's zoom on top of that.
     float ThirdPersonFovScale = 1.0f;
     float AimFovScale = 0.85f;
-    float DollyTime = 0.6f;          // s, first <-> third person
+    float DollyTime = 0.6f;          // s, first <-> third person (the dolly: ToggleView)
+    // V's switch in play (Player): a blink rather than the dolly. The eyes close (BlinkCloseTime), the view cuts to the
+    // other at black and holds a moment (BlinkHoldTime), and they open on it (BlinkOpenTime).
+    bool BlinkSwitch = true;
+    float BlinkCloseTime = 0.09f;
+    float BlinkHoldTime = 0.05f;
+    float BlinkOpenTime = 0.18f;
     float AimBlendTime = 0.2f;       // s, into and out of the aim pull-in
     float ShoulderSwapTime = 0.25f;  // s, one shoulder to the other
     float ProbeRadius = 0.12f;       // m, the collision sphere (small, so interiors stay usable)
@@ -103,6 +109,14 @@ public:
     PlayerCameraSettings Config;
 
     void ToggleView() { m_WantThird = !m_WantThird; }
+    // The blink's switch: the eyes close, the view cuts to the other while they are shut, they open. Pressed again while
+    // they close (or are shut) it does nothing more; while they open, it closes them again for the next switch.
+    void BlinkToggle() {
+        if (m_BlinkPhase == 0 || m_BlinkPhase == 3) m_BlinkPhase = 1;
+    }
+    // How shut the eyes are (0 open .. 1 shut, eased) and whether the view cut this Update (it was shut).
+    float Blink() const { return m_Lid * m_Lid * (3.0f - 2.0f * m_Lid); }
+    bool BlinkCut() const { return m_BlinkCut; }
     void SetThirdPerson(bool on) { m_WantThird = on; }
     void SwapShoulder() { m_SideTarget = -m_SideTarget; }
     void SetShoulder(float side) { m_SideTarget = side < 0.0f ? -1.0f : 1.0f; }
@@ -155,6 +169,10 @@ public:
 private:
     bool m_WantThird = false;
     bool m_Snap = true;
+    int m_BlinkPhase = 0;     // 0 open, 1 closing, 2 shut (the cut made), 3 opening
+    float m_Lid = 0.0f;       // 0 open .. 1 shut (linear in time)
+    float m_BlinkHeld = 0.0f; // s shut so far
+    bool m_BlinkCut = false;
     float m_T = 0.0f;
     float m_TRate = 0.0f; // the dolly's rate now (t/s, signed): turned round mid-way, eased over kDollyTurnSeconds
     float m_SideTarget = 1.0f, m_SideLinear = 1.0f, m_Side = 1.0f;

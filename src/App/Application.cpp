@@ -1228,6 +1228,7 @@ bool AppSession::Frame() {
         hud.Crosshair = play.Playing && playUsesPlayer && !sights;
         hud.OnSomething = hud.Crosshair && playFrame.Hud().OnSomething;
         if (hud.OnSomething) hud.Prompt = playFrame.Hud().Prompt;
+        hud.Blink = play.Playing && playUsesPlayer ? player.View.Blink() : 0.0f;
         gameView.SetHud(hud);
         gameHud = hud;
     }

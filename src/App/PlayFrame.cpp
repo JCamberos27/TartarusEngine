@@ -140,6 +140,16 @@ void PlayFrame::Simulate(const PlayFrameInputs& in) {
         m_Shake.Remove(player.Cam);
         m_LocoView.Remove(player.Cam);
         player.Update(gameDt, gameHasInput);
+        // The blink's cut into first person, a gun in hand and nothing playing: it comes up from the holster (the draw),
+        // as the arms first show.
+        if (player.View.BlinkCut() && !player.View.WantsThirdPerson() && Armed() && !m_Loadout.Switching()) {
+            FirstPersonWeapon& w = Weapon();
+            WeaponController& c = w.Controller();
+            if (w.Spawned() && !c.Holstered() && !c.Timeline().Playing()) {
+                c.SetHolstered();
+                c.TryStart("draw");
+            }
+        }
         // The weapon's gameplay and the first-person rig's pose, then the body (its gun posed from that step; in first
         // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
         FirstPersonWeapon::Frame wf;

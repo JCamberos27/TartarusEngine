@@ -26,6 +26,7 @@ struct GameHud {
     bool Crosshair = false;
     bool OnSomething = false;
     std::string Prompt;
+    float Blink = 0.0f; // the view switch's blink: 0 the eyes open .. 1 shut (PlayerCameraRig::Blink)
 };
 
 // Unity-style Game View: a dockable panel showing the scene rendered to fill the panel, with a
