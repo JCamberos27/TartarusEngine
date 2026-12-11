@@ -1,6 +1,8 @@
 #include "UnitTestSupport.h"
 
+#include "../Audio/AudioAlloc.h"
 #include "../Audio/AudioEngine.h"
+#include "../Audio/AudioVoicePool.h"
 #include "../Audio/Convolution.h"
 #include "../Audio/ConvolutionReverb.h"
 #include "../Audio/LoudnessMeter.h"
@@ -28,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <vector>
 #include <map>
 #include <set>
 #include <thread>
@@ -1538,6 +1541,212 @@ void TestProjectAudioDataParses() {
 
 } // namespace
 
+namespace {
+// The voice pool's rules, without a device: the caps, what gives way for a new voice, and what doesn't.
+void TestVoicePoolCapsAndStealing() {
+    using namespace AudioVoicePool;
+    const float at[3] = {0.0f, 0.0f, 0.0f};
+    auto info = [](int bus, int priority, float gain) {
+        Info i;
+        i.Bus = (std::uint8_t)bus;
+        i.Priority = (std::uint8_t)priority;
+        i.Gain = gain;
+        return i;
+    };
+    auto add = [&](Pool& pool, const Info& i) {
+        const Pool::Decision d = pool.Decide(i, at);
+        CHECK(d.V == Pool::Verdict::Free);
+        return pool.Occupy(d.Slot, i) != 0 ? d.Slot : 0xFFFFFFFFu;
+    };
+
+    // The total cap: a full pool takes no more than its limit, and every slot is used once.
+    {
+        Pool pool;
+        Limits l;
+        l.Total = 8;
+        l.PerBus[0] = l.PerBus[1] = l.PerBus[2] = 8;
+        pool.SetLimits(l);
+        std::vector<std::uint32_t> slots;
+        for (int k = 0; k < 8; ++k) slots.push_back(add(pool, info(0, 100, 1.0f)));
+        std::sort(slots.begin(), slots.end());
+        CHECK(std::adjacent_find(slots.begin(), slots.end()) == slots.end() && pool.Active() == 8);
+        // Equal priority and a louder-or-equal newcomer: it takes a slot from the oldest of the quietest.
+        CHECK(pool.Decide(info(0, 100, 1.0f), at).V == Pool::Verdict::Steal);
+        // A newcomer that ranks below every voice is dropped.
+        CHECK(pool.Decide(info(0, 50, 1.0f), at).V == Pool::Verdict::Reject);
+        CHECK(pool.Decide(info(0, 100, 0.1f), at).V == Pool::Verdict::Reject); // (same priority, quieter than all of them)
+    }
+    // The order: lowest priority, then quietest, then oldest.
+    {
+        Pool pool;
+        Limits l;
+        l.Total = 4;
+        l.PerBus[0] = l.PerBus[1] = l.PerBus[2] = 4;
+        pool.SetLimits(l);
+        const std::uint32_t loudHigh = add(pool, info(0, 200, 1.0f));
+        const std::uint32_t quietLow = add(pool, info(0, 10, 0.2f));
+        const std::uint32_t loudLow = add(pool, info(0, 10, 0.9f));
+        const std::uint32_t oldLow = add(pool, info(0, 10, 0.9f));
+        (void)loudHigh;
+        (void)loudLow;
+        (void)oldLow;
+        Pool::Decision d = pool.Decide(info(0, 150, 0.5f), at);
+        CHECK(d.V == Pool::Verdict::Steal && d.Slot == quietLow); // lowest priority, and the quietest of those
+        pool.Release(d.Slot);
+        pool.Occupy(d.Slot, info(0, 150, 0.5f));
+        d = pool.Decide(info(0, 150, 0.5f), at);
+        CHECK(d.V == Pool::Verdict::Steal && d.Slot == loudLow); // the two left at priority 10 are equally loud: the older goes
+        pool.Release(d.Slot);
+        pool.Occupy(d.Slot, info(0, 150, 0.5f));
+        d = pool.Decide(info(0, 150, 0.5f), at);
+        CHECK(d.V == Pool::Verdict::Steal && d.Slot == oldLow);
+        pool.Release(d.Slot);
+        pool.Occupy(d.Slot, info(0, 150, 0.5f));
+        d = pool.Decide(info(0, 150, 0.5f), at);
+        CHECK(d.V == Pool::Verdict::Steal); // only 150s and a 200 left: an equal newcomer, as loud as they are, takes one
+        // A voice's distance counts as quietness: a far one gives way before a near one of the same priority.
+        Pool far;
+        far.SetLimits(l);
+        Info nearV = info(0, 80, 1.0f), farV = info(0, 80, 1.0f);
+        nearV.Spatial = farV.Spatial = true;
+        nearV.Position[0] = 2.0f;
+        farV.Position[0] = 30.0f;
+        add(far, nearV);
+        const std::uint32_t farSlot = add(far, farV);
+        add(far, info(0, 200, 1.0f));
+        add(far, info(0, 200, 1.0f));
+        const Pool::Decision fd = far.Decide(info(0, 80, 1.0f), at);
+        CHECK(fd.V == Pool::Verdict::Steal && fd.Slot == farSlot);
+    }
+    // A bus at its own cap evicts from its own bus only, however low the other buses' voices rank.
+    {
+        Pool pool;
+        Limits l;
+        l.Total = 16;
+        l.PerBus[0] = 2;
+        l.PerBus[1] = 16;
+        l.PerBus[2] = 16;
+        pool.SetLimits(l);
+        add(pool, info(1, 1, 0.01f)); // a voice on another bus that would be the cheapest victim overall
+        const std::uint32_t a = add(pool, info(0, 100, 1.0f));
+        add(pool, info(0, 120, 1.0f));
+        const Pool::Decision d = pool.Decide(info(0, 110, 1.0f), at);
+        CHECK(d.V == Pool::Verdict::Steal && d.Slot == a);
+        CHECK(pool.Decide(info(0, 90, 1.0f), at).V == Pool::Verdict::Reject);
+        CHECK(pool.Decide(info(1, 90, 1.0f), at).V == Pool::Verdict::Free);
+    }
+    // Generations: a released slot's old handle stops resolving, and the slot is reused.
+    {
+        Pool pool;
+        const Info i = info(2, 100, 1.0f);
+        const Pool::Decision d = pool.Decide(i, at);
+        const std::uint16_t g1 = pool.Occupy(d.Slot, i);
+        CHECK(pool.Used(d.Slot) && pool.Generation(d.Slot) == g1 && g1 != 0);
+        pool.Release(d.Slot);
+        CHECK(!pool.Used(d.Slot) && pool.Generation(d.Slot) != g1 && pool.Active() == 0);
+    }
+    // The pool never grows past kMaxVoices even when asked to.
+    {
+        Pool pool;
+        Limits l;
+        l.Total = 100000;
+        l.PerBus[0] = l.PerBus[1] = l.PerBus[2] = 100000;
+        pool.SetLimits(l);
+        CHECK(pool.GetLimits().Total == kMaxVoices);
+    }
+}
+
+// The engine: voices past the cap are stolen, never grow the pool, and Play (preloaded sounds, free slots and the steal path alike)
+// takes its memory from the allocator's lists, not the heap.
+void TestVoicePoolInEngine() {
+    namespace fs = std::filesystem;
+    AudioEngine::InitOffline(48000);
+    const fs::path tone = AudioTestDir() / "pool_tone.wav";
+    WriteWav16(tone, Clicks(48000, {0}), 48000);
+    CHECK(AudioEngine::Load(tone.string()));
+    const int cap = AudioEngine::GetVoiceStats().MaxVoices;
+    CHECK(cap > 0 && cap <= (int)AudioVoicePool::kMaxVoices);
+
+    AudioEngine::VoiceFx fx;
+    fx.Spatial = true;
+    fx.Position = {3.0f, 0.0f, 1.0f};
+    fx.Occlusion = true;
+    fx.Cutoff = 8000.0f;
+    fx.ReverbSend = 0.3f;
+    const std::uint64_t before = AudioAlloc::ThreadHeapBlocks();
+    std::vector<AudioEngine::SoundHandle> handles;
+    for (int i = 0; i < cap + 40; ++i) {
+        fx.Priority = i < cap ? 100 : 150; // the last 40 outrank them: each evicts one
+        handles.push_back(AudioEngine::Play(tone.string(), 0.5f, true, AudioEngine::Bus::Ambience, 0.0f, &fx));
+    }
+    CHECK(AudioAlloc::ThreadHeapBlocks() == before); // not one block from the heap, on the free-slot path or the steal path
+    const AudioEngine::VoiceStats st = AudioEngine::GetVoiceStats();
+    CHECK(AudioEngine::VoiceCount() <= cap);
+    CHECK(st.Stolen >= 1 && st.Active <= cap);
+    // The newest are alive, and the handles of the ones that were evicted no longer resolve.
+    CHECK(AudioEngine::IsPlaying(handles.back()));
+    int alive = 0;
+    for (AudioEngine::SoundHandle h : handles)
+        if (h != AudioEngine::InvalidHandle && AudioEngine::IsPlaying(h)) ++alive;
+    CHECK(alive <= cap && alive >= 1);
+    // A voice that ranks below all of them is dropped, not given a slot.
+    fx.Priority = 1;
+    const std::uint64_t rejected = AudioEngine::GetVoiceStats().Rejected;
+    CHECK(AudioEngine::Play(tone.string(), 0.5f, true, AudioEngine::Bus::Ambience, 0.0f, &fx) == AudioEngine::InvalidHandle);
+    CHECK(AudioEngine::GetVoiceStats().Rejected == rejected + 1);
+    for (int i = 0; i < 10; ++i) {
+        AudioEngine::RenderOffline(nullptr, 480);
+        AudioEngine::Update();
+    }
+    AudioEngine::StopAll();
+    AudioEngine::Update();
+    CHECK(AudioEngine::VoiceCount() == 0);
+    // And the engine starts voices again afterwards (nothing leaked, nothing stuck).
+    CHECK(AudioEngine::Play(tone.string(), 0.5f) != AudioEngine::InvalidHandle);
+    AudioEngine::Shutdown();
+}
+
+// A sound that isn't preloaded streams: its file is opened and decoded by the job system, and plays through once it is.
+void TestStreamedVoicePlaysFromAJob() {
+    namespace fs = std::filesystem;
+    AudioEngine::InitOffline(48000);
+    const fs::path file = AudioTestDir() / "stream_clicks.wav";
+    WriteWav16(file, Clicks(48000, {4800}), 48000); // not Load()ed: it streams
+    AudioEngine::EnableTaps(true);
+    std::vector<float> a, b, c;
+    AudioEngine::DrainTaps(a, b, c);
+    a.clear();
+    const AudioEngine::SoundHandle h = AudioEngine::Play(file.string(), 1.0f);
+    CHECK(h != AudioEngine::InvalidHandle);
+    CHECK(AudioEngine::GetVoiceStats().Streams == 1);
+    bool heard = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (AudioEngine::VoiceCount() > 0 && std::chrono::steady_clock::now() < deadline) { // (the job opens the file and fills the ring while Update runs)
+        AudioEngine::RenderOffline(nullptr, 480);
+        AudioEngine::Update();
+        AudioEngine::DrainTaps(a, b, c);
+        for (float x : a) heard = heard || std::fabs(x) > 0.05f;
+        a.clear();
+        std::this_thread::yield();
+    }
+    CHECK(heard);
+    CHECK(!AudioEngine::IsPlaying(h) && AudioEngine::GetVoiceStats().Streams == 0); // it ended, was reaped, its stream slot went back
+    // A file that isn't there ends its voice instead of hanging it.
+    const AudioEngine::SoundHandle bad = AudioEngine::Play((AudioTestDir() / "no_such_file.wav").string(), 1.0f);
+    const auto deadline2 = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (AudioEngine::VoiceCount() > 0 && std::chrono::steady_clock::now() < deadline2) {
+        AudioEngine::RenderOffline(nullptr, 480);
+        AudioEngine::Update();
+        std::this_thread::yield();
+    }
+    (void)bad;
+    CHECK(AudioEngine::VoiceCount() == 0);
+    AudioEngine::EnableTaps(false);
+    AudioEngine::Shutdown();
+}
+
+} // namespace
+
 void RegisterAudioTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Audio: AudioNonFiniteInputIsScrubbed", TestAudioNonFiniteInputIsScrubbed});
     tests.push_back({"Audio: ConvolutionReverbPreDelayAtHighRates", TestConvolutionReverbPreDelayAtHighRates});
@@ -1572,4 +1781,7 @@ void RegisterAudioTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Audio: WeaponSoundIdsAndTiming", TestWeaponSoundIdsAndTiming});
     tests.push_back({"Audio: SyncPointLandsOnTheCue", TestSyncPointLandsOnTheCue});
     tests.push_back({"Audio: ProjectAudioDataParses", TestProjectAudioDataParses});
+    tests.push_back({"Audio: VoicePoolCapsAndStealing", TestVoicePoolCapsAndStealing});
+    tests.push_back({"Audio: VoicePoolInEngine", TestVoicePoolInEngine});
+    tests.push_back({"Audio: StreamedVoicePlaysFromAJob", TestStreamedVoicePlaysFromAJob});
 }
