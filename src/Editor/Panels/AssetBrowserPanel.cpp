@@ -2,6 +2,7 @@
 // thumbnails, and asset delete/rename/duplicate. Split out of EditorLayer.cpp (#179).
 
 #include "EditorLayer.h"
+#include "Panels/AssetBrowserPanel.h"
 #include "EditorTheme.h"
 #include "EditorUIPrimitives.h"
 #include "EditorLayerInternal.h"
@@ -131,9 +132,9 @@ using EditorSearch::MatchesAssetSearch;
 
 // Rendered once per Model into its own small texture, then cached (see ModelThumb in
 // EditorLayer.h). Returns 0 until the thumbnail is ready - the caller falls back to the type glyph.
-unsigned int EditorLayer::ModelThumbnail(Model& model) {
+unsigned int AssetBrowserPanel::ModelThumbnail(Model& model) {
     const std::string& path = model.Path();
-    ModelThumb* e = m_ModelThumbnails.Find(path);
+    EditorLayer::ModelThumb* e = m_Ed.m_ModelThumbnails.Find(path);
     if (!e) {
         // First sight: the worker works out the cache key and loads the persisted PNG (Phase 5
         // item 9). #133 - the key covers the model file, its .meta import settings, every texture
@@ -147,25 +148,25 @@ unsigned int EditorLayer::ModelThumbnail(Model& model) {
                 if (*tex && std::find(deps.begin(), deps.end(), (*tex)->Path()) == deps.end())
                     deps.push_back((*tex)->Path());
         }
-        if (m_AssetsPtr)
-            for (const auto& [slotName, matPath] : m_AssetsPtr->MaterialRemap(path)) { (void)slotName; deps.push_back(ProjectPaths::Resolve(matPath)); }
-        ModelThumb fresh;
+        if (m_Ed.m_AssetsPtr)
+            for (const auto& [slotName, matPath] : m_Ed.m_AssetsPtr->MaterialRemap(path)) { (void)slotName; deps.push_back(ProjectPaths::Resolve(matPath)); }
+        EditorLayer::ModelThumb fresh;
         fresh.Ticket = m_NextModelThumbTicket++;
         m_ModelThumbProbe.Push(path, fresh.Ticket, kModelThumbSize, std::move(deps));
-        m_ModelThumbnails.Insert(path, fresh);
+        m_Ed.m_ModelThumbnails.Insert(path, fresh);
         // Bounded so browsing a large asset library over a session doesn't accumulate GL textures.
         // Retired, not deleted: a tile drawn earlier this frame may still use the evicted one.
-        m_ModelThumbnails.TrimTo(kMaxModelThumbnails, [this](ModelThumb& t) { if (t.Tex) m_RetiredThumbnailTextures.push_back(t.Tex); });
+        m_Ed.m_ModelThumbnails.TrimTo(kMaxModelThumbnails, [this](EditorLayer::ModelThumb& t) { if (t.Tex) m_RetiredThumbnailTextures.push_back(t.Tex); });
         return 0;
     }
-    if (e->St != ModelThumb::Stage::Render) return e->Tex; // ready, or 0 while the probe runs
-    if (m_ThumbnailBudgetThisFrame <= 0 || m_ThumbnailMsThisFrame >= kThumbnailFrameBudgetMs) return 0;
-    m_ThumbnailBudgetThisFrame--;
+    if (e->St != EditorLayer::ModelThumb::Stage::Render) return e->Tex; // ready, or 0 while the probe runs
+    if (m_Ed.m_ThumbnailBudgetThisFrame <= 0 || m_Ed.m_ThumbnailMsThisFrame >= kThumbnailFrameBudgetMs) return 0;
+    m_Ed.m_ThumbnailBudgetThisFrame--;
     const auto t0 = std::chrono::steady_clock::now();
 
     const float dist = ModelPreviewRenderer::ComputeFramingDistance(model);
     std::vector<std::shared_ptr<MaterialAsset>> slots;
-    if (m_AssetsPtr && !m_AssetsPtr->MaterialRemap(path).empty()) m_AssetsPtr->ApplyMaterialRemap(model, slots);
+    if (m_Ed.m_AssetsPtr && !m_Ed.m_AssetsPtr->MaterialRemap(path).empty()) m_Ed.m_AssetsPtr->ApplyMaterialRemap(model, slots);
     const unsigned int src = m_ThumbnailPreview.Render(model, 0.7f, 0.5f, dist, kModelThumbSize, kModelThumbSize, slots);
 
     // Copied out of the shared preview target (CopyPreviewTexture resyncs GLStateCache, audit
@@ -183,27 +184,27 @@ unsigned int EditorLayer::ModelThumbnail(Model& model) {
     }
     CopyPreviewTexture(src, e->Tex, kModelThumbSize, nullptr, pbo);
     m_ThumbReadbacks.push_back({pbo, (void*)glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0), path, e->Key});
-    e->St = ModelThumb::Stage::Ready;
-    m_ThumbnailMsThisFrame += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    e->St = EditorLayer::ModelThumb::Stage::Ready;
+    m_Ed.m_ThumbnailMsThisFrame += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return e->Tex;
 }
 
-void EditorLayer::PumpModelThumbnails() {
+void AssetBrowserPanel::PumpModelThumbnails() {
     constexpr size_t kBytes = (size_t)kModelThumbSize * kModelThumbSize * 4;
     // Probe results: a cache hit is a 64 KB upload; a miss waits for a frame with render budget.
     std::vector<ThumbnailCache::AsyncProbe::Result> done;
     m_ModelThumbProbe.Take(done, 16);
     bool uploaded = false;
     for (auto& r : done) {
-        ModelThumb* e = m_ModelThumbnails.Peek(r.Path);
-        if (!e || e->Ticket != r.Ticket || e->St != ModelThumb::Stage::Probing) continue; // evicted / invalidated since
+        EditorLayer::ModelThumb* e = m_Ed.m_ModelThumbnails.Peek(r.Path);
+        if (!e || e->Ticket != r.Ticket || e->St != EditorLayer::ModelThumb::Stage::Probing) continue; // evicted / invalidated since
         e->Key = r.Key;
         if (r.Pixels.size() == kBytes) {
             e->Tex = AssetThumbnailLoader::MakeTexture(kModelThumbSize, r.Pixels.data());
-            e->St = ModelThumb::Stage::Ready;
+            e->St = EditorLayer::ModelThumb::Stage::Ready;
             uploaded = true;
         } else {
-            e->St = ModelThumb::Stage::Render;
+            e->St = EditorLayer::ModelThumb::Stage::Render;
         }
     }
     if (uploaded) GLStateCache::Invalidate(); // raw glBindTexture
@@ -230,7 +231,7 @@ void EditorLayer::PumpModelThumbnails() {
     }
 }
 
-void EditorLayer::FreeModelThumbnailReadbacks() {
+void AssetBrowserPanel::FreeModelThumbnailReadbacks() {
     for (ThumbReadback& rb : m_ThumbReadbacks) {
         glDeleteSync((GLsync)rb.Fence);
         m_FreeThumbPbos.push_back(rb.Pbo);
@@ -240,13 +241,13 @@ void EditorLayer::FreeModelThumbnailReadbacks() {
     m_FreeThumbPbos.clear();
 }
 
-void EditorLayer::CopyPreviewTexture(unsigned int src, unsigned int& dst, int size, std::vector<unsigned char>* pixelsOut, unsigned int packPbo) {
+void AssetBrowserPanel::CopyPreviewTexture(unsigned int src, unsigned int& dst, int size, std::vector<unsigned char>* pixelsOut, unsigned int packPbo) {
     if (!dst) dst = AssetThumbnailLoader::MakeTexture(size, nullptr);
     GLint prevRead = 0, prevDraw = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevDraw);
-    if (!m_ThumbnailBlitFbo) glGenFramebuffers(1, &m_ThumbnailBlitFbo);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_ThumbnailBlitFbo);
+    if (!m_Ed.m_ThumbnailBlitFbo) glGenFramebuffers(1, &m_Ed.m_ThumbnailBlitFbo);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_Ed.m_ThumbnailBlitFbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, src, 0);
     glBindTexture(GL_TEXTURE_2D, dst);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, size, size);
@@ -266,7 +267,7 @@ void EditorLayer::CopyPreviewTexture(unsigned int src, unsigned int& dst, int si
 }
 
 // #107 - see MaterialThumb in EditorLayer.h.
-unsigned int EditorLayer::MaterialThumbnail(const std::shared_ptr<MaterialAsset>& ma) {
+unsigned int AssetBrowserPanel::MaterialThumbnail(const std::shared_ptr<MaterialAsset>& ma) {
     if (!ma || ma->Missing || ma->Path.empty()) return 0;
     const std::string& path = ma->Path;
     const int kSize = 128;
@@ -274,12 +275,12 @@ unsigned int EditorLayer::MaterialThumbnail(const std::shared_ptr<MaterialAsset>
 
     const MaterialThumb* cached = m_MaterialThumbs.Find(path);
     if (cached) {
-        if (cached->ContentKey == contentKey || m_ThumbnailBudgetThisFrame <= 0)
+        if (cached->ContentKey == contentKey || m_Ed.m_ThumbnailBudgetThisFrame <= 0)
             return cached->Tex; // current, or stale for a frame until there's budget
-    } else if (m_ThumbnailBudgetThisFrame <= 0) {
+    } else if (m_Ed.m_ThumbnailBudgetThisFrame <= 0) {
         return 0;
     }
-    m_ThumbnailBudgetThisFrame--;
+    m_Ed.m_ThumbnailBudgetThisFrame--;
 
     // The persistent cache is keyed by the .mat file and every texture file it uses.
     std::vector<std::string> deps;
@@ -325,85 +326,85 @@ unsigned int EditorLayer::MaterialThumbnail(const std::shared_ptr<MaterialAsset>
     return entry.Tex;
 }
 
-void EditorLayer::ClearMaterialThumbnails() {
+void AssetBrowserPanel::ClearMaterialThumbnails() {
     m_MaterialThumbs.ForEach([](MaterialThumb& t) { if (t.Tex) glDeleteTextures(1, &t.Tex); });
     m_MaterialThumbs.Clear();
 }
 
-void EditorLayer::InvalidateModelThumbnail(const std::string& path) {
+void AssetBrowserPanel::InvalidateModelThumbnail(const std::string& path) {
     if (path.empty()) { // clear all — a reimport can rebuild any model in place
-        m_ModelThumbnails.ForEach([this](ModelThumb& t) { if (t.Tex) m_RetiredThumbnailTextures.push_back(t.Tex); });
-        m_ModelThumbnails.Clear();
+        m_Ed.m_ModelThumbnails.ForEach([this](EditorLayer::ModelThumb& t) { if (t.Tex) m_RetiredThumbnailTextures.push_back(t.Tex); });
+        m_Ed.m_ModelThumbnails.Clear();
         return;
     }
-    m_ModelThumbnails.Erase(path, [this](ModelThumb& t) { if (t.Tex) m_RetiredThumbnailTextures.push_back(t.Tex); });
+    m_Ed.m_ModelThumbnails.Erase(path, [this](EditorLayer::ModelThumb& t) { if (t.Tex) m_RetiredThumbnailTextures.push_back(t.Tex); });
 }
-void EditorLayer::FreeRetiredThumbnailTextures() {
+void AssetBrowserPanel::FreeRetiredThumbnailTextures() {
     if (m_RetiredThumbnailTextures.empty()) return;
     glDeleteTextures((GLsizei)m_RetiredThumbnailTextures.size(), m_RetiredThumbnailTextures.data());
     m_RetiredThumbnailTextures.clear();
 }
-void EditorLayer::BeginRenameAsset(const std::string& key, bool isFolder, const std::string& currentName) {
-    m_RenamingAssetKey = key;
+void AssetBrowserPanel::BeginRenameAsset(const std::string& key, bool isFolder, const std::string& currentName) {
+    m_Ed.m_RenamingAssetKey = key;
     m_RenamingIsFolder = isFolder;
     m_RenamingJustStarted = true;
     snprintf(m_RenameBuffer, sizeof(m_RenameBuffer), "%s", currentName.c_str());
-    m_SelectedAssetKey = key;
-    m_SelectedAssetIsFolder = isFolder;
+    m_Ed.m_SelectedAssetKey = key;
+    m_Ed.m_SelectedAssetIsFolder = isFolder;
 }
 
-bool EditorLayer::IsAssetSelected(const std::string& key, bool isFolder) const {
-    if (m_SelectedAssetKey == key && m_SelectedAssetIsFolder == isFolder) return true;
+bool AssetBrowserPanel::IsAssetSelected(const std::string& key, bool isFolder) const {
+    if (m_Ed.m_SelectedAssetKey == key && m_Ed.m_SelectedAssetIsFolder == isFolder) return true;
     // Asked for every tile every frame: a scan of a big selection (Ctrl+A in a large folder) made that O(tiles x selected).
-    if (m_ExtraAssetSelection.size() <= 16) {
-        for (const auto& e : m_ExtraAssetSelection)
+    if (m_Ed.m_ExtraAssetSelection.size() <= 16) {
+        for (const auto& e : m_Ed.m_ExtraAssetSelection)
             if (e.Key == key && e.IsFolder == isFolder) return true;
         return false;
     }
     if (!m_ExtraAssetSelIndexValid) {
         m_ExtraAssetSelIndex.clear();
-        for (const auto& e : m_ExtraAssetSelection) m_ExtraAssetSelIndex.insert(e.Key + (e.IsFolder ? '\x01' : '\x02'));
+        for (const auto& e : m_Ed.m_ExtraAssetSelection) m_ExtraAssetSelIndex.insert(e.Key + (e.IsFolder ? '\x01' : '\x02'));
         m_ExtraAssetSelIndexValid = true;
     }
     return m_ExtraAssetSelIndex.count(key + (isFolder ? '\x01' : '\x02')) != 0;
 }
 
-void EditorLayer::ClearAssetSelection() {
-    m_SelectedAssetKey.clear();
+void AssetBrowserPanel::ClearAssetSelection() {
+    m_Ed.m_SelectedAssetKey.clear();
     ClearExtraAssetSelection();
 }
 
-void EditorLayer::AddExtraAssetSelection(const std::string& key, bool isFolder) {
-    m_ExtraAssetSelection.push_back({key, isFolder});
+void AssetBrowserPanel::AddExtraAssetSelection(const std::string& key, bool isFolder) {
+    m_Ed.m_ExtraAssetSelection.push_back({key, isFolder});
     m_ExtraAssetSelIndexValid = false;
 }
 
-void EditorLayer::ClearExtraAssetSelection() {
-    m_ExtraAssetSelection.clear();
+void AssetBrowserPanel::ClearExtraAssetSelection() {
+    m_Ed.m_ExtraAssetSelection.clear();
     m_ExtraAssetSelIndexValid = false;
 }
 
-void EditorLayer::ToggleAssetSelection(const std::string& key, bool isFolder) {
-    if (m_SelectedAssetKey.empty()) {
-        m_SelectedAssetKey = key;
-        m_SelectedAssetIsFolder = isFolder;
+void AssetBrowserPanel::ToggleAssetSelection(const std::string& key, bool isFolder) {
+    if (m_Ed.m_SelectedAssetKey.empty()) {
+        m_Ed.m_SelectedAssetKey = key;
+        m_Ed.m_SelectedAssetIsFolder = isFolder;
         return;
     }
-    if (m_SelectedAssetKey == key && m_SelectedAssetIsFolder == isFolder) {
+    if (m_Ed.m_SelectedAssetKey == key && m_Ed.m_SelectedAssetIsFolder == isFolder) {
         // Toggling off the primary — promote an extra selection to take its place, if any.
-        if (!m_ExtraAssetSelection.empty()) {
-            m_SelectedAssetKey = m_ExtraAssetSelection.back().Key;
-            m_SelectedAssetIsFolder = m_ExtraAssetSelection.back().IsFolder;
-            m_ExtraAssetSelection.pop_back();
+        if (!m_Ed.m_ExtraAssetSelection.empty()) {
+            m_Ed.m_SelectedAssetKey = m_Ed.m_ExtraAssetSelection.back().Key;
+            m_Ed.m_SelectedAssetIsFolder = m_Ed.m_ExtraAssetSelection.back().IsFolder;
+            m_Ed.m_ExtraAssetSelection.pop_back();
             m_ExtraAssetSelIndexValid = false;
         } else {
-            m_SelectedAssetKey.clear();
+            m_Ed.m_SelectedAssetKey.clear();
         }
         return;
     }
-    for (auto it = m_ExtraAssetSelection.begin(); it != m_ExtraAssetSelection.end(); ++it) {
+    for (auto it = m_Ed.m_ExtraAssetSelection.begin(); it != m_Ed.m_ExtraAssetSelection.end(); ++it) {
         if (it->Key == key && it->IsFolder == isFolder) {
-            m_ExtraAssetSelection.erase(it); // already co-selected — toggle it back off
+            m_Ed.m_ExtraAssetSelection.erase(it); // already co-selected — toggle it back off
             m_ExtraAssetSelIndexValid = false;
             return;
         }
@@ -471,8 +472,8 @@ std::vector<std::string> FindProjectReferences(const std::string& assetKey) {
 
 } // namespace
 
-void EditorLayer::RequestDeleteAssets(World& world, AssetLibrary& assets, const std::vector<AssetKeyRef>& requested, bool skipDialog) {
-    std::vector<AssetKeyRef> items;
+void AssetBrowserPanel::RequestDeleteAssets(World& world, AssetLibrary& assets, const std::vector<EditorLayer::AssetKeyRef>& requested, bool skipDialog) {
+    std::vector<EditorLayer::AssetKeyRef> items;
     for (const auto& item : requested) {
         if (!item.IsFolder && IsBuiltinShaderPath(item.Key)) {
             Log::Warn("Built-in shaders are part of the engine and can't be deleted: " + item.Key);
@@ -482,20 +483,20 @@ void EditorLayer::RequestDeleteAssets(World& world, AssetLibrary& assets, const 
     }
     if (items.empty()) return;
     if (skipDialog) {
-        m_DeleteError.clear();
-        PushUndo(world, items.size() == 1
+        m_Ed.m_DeleteError.clear();
+        m_Ed.PushUndo(world, items.size() == 1
             ? (items[0].IsFolder ? "Delete Folder" : "Delete Asset")
             : "Delete Assets");
         for (const auto& item : items) PerformAssetDelete(world, assets, item.Key, item.IsFolder);
         ClearAssetSelection();
-        if (!m_DeleteError.empty()) m_OpenDeleteErrorRequested = true;
+        if (!m_Ed.m_DeleteError.empty()) m_Ed.m_OpenDeleteErrorRequested = true;
         return;
     }
-    m_PendingDelete = items;
-    m_OpenDeleteConfirmRequested = true;
+    m_Ed.m_PendingDelete = items;
+    m_Ed.m_OpenDeleteConfirmRequested = true;
 }
 
-bool EditorLayer::PerformAssetDelete(World& world, AssetLibrary& assets, const std::string& key, bool isFolder) {
+bool AssetBrowserPanel::PerformAssetDelete(World& world, AssetLibrary& assets, const std::string& key, bool isFolder) {
     (void)world; // undo is now pushed once by the caller, covering the whole batch (#212)
     InvalidateModelThumbnail(); // a freed Model could be reallocated at the same address
     const std::string leaf = std::filesystem::path(key).filename().string();
@@ -505,8 +506,8 @@ bool EditorLayer::PerformAssetDelete(World& world, AssetLibrary& assets, const s
         // not NavigateAssetFolder (Phase 5 item 3) - this is a forced correction after the
         // current folder vanished out from under the user, not a real navigation they'd expect
         // Back to retrace.
-        if (m_CurrentAssetFolder == key || m_CurrentAssetFolder.rfind(key + "/", 0) == 0) {
-            m_CurrentAssetFolder = ParentFolderOf(key);
+        if (m_Ed.m_CurrentAssetFolder == key || m_Ed.m_CurrentAssetFolder.rfind(key + "/", 0) == 0) {
+            m_Ed.m_CurrentAssetFolder = ParentFolderOf(key);
         }
     } else {
         for (const auto& model : assets.Models()) {
@@ -529,17 +530,17 @@ bool EditorLayer::PerformAssetDelete(World& world, AssetLibrary& assets, const s
         if (isScene) {
             // Accumulate reasons so a batch delete reports every item that couldn't be removed.
             auto fail = [&](const std::string& msg) {
-                if (!m_DeleteError.empty()) m_DeleteError += "\n";
-                m_DeleteError += "\xE2\x80\xA2 " + msg; // "• "
+                if (!m_Ed.m_DeleteError.empty()) m_Ed.m_DeleteError += "\n";
+                m_Ed.m_DeleteError += "\xE2\x80\xA2 " + msg; // "• "
             };
-            if (key == m_CurrentScenePath) {
+            if (key == m_Ed.m_CurrentScenePath) {
                 fail("\"" + leaf + "\" is the scene you have open.");
                 return false;
             }
             std::string why;
             if (FileDialog::RecycleFile(key, why)) {
                 Log::Info("Sent scene file to Recycle Bin: " + leaf);
-                InvalidateScenesListing(); // (#175) scenes/ just lost a file
+                m_Ed.InvalidateScenesListing(); // (#175) scenes/ just lost a file
                 if (EditorSettings::Get().LastScenePath == key) {
                     EditorSettings::Get().LastScenePath.clear();
                     EditorSettings::Save();
@@ -552,26 +553,26 @@ bool EditorLayer::PerformAssetDelete(World& world, AssetLibrary& assets, const s
             }
         }
     }
-    if (m_SelectedAssetKey == key) m_SelectedAssetKey.clear();
+    if (m_Ed.m_SelectedAssetKey == key) m_Ed.m_SelectedAssetKey.clear();
     return true;
 }
 
-void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
+void AssetBrowserPanel::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
     const char* kPopupId = "Delete Asset?";
-    if (m_OpenDeleteConfirmRequested) {
+    if (m_Ed.m_OpenDeleteConfirmRequested) {
         ImGui::OpenPopup(kPopupId);
-        m_OpenDeleteConfirmRequested = false;
+        m_Ed.m_OpenDeleteConfirmRequested = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(340.0f * m_UIScale, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(340.0f * m_Ed.m_UIScale, 0.0f));
     if (ImGui::BeginPopupModal(kPopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f * m_UIScale);
-        if (m_PendingDelete.size() == 1) {
-            ImGui::Text("Delete \"%s\"?", LeafNameOf(m_PendingDelete[0].Key).c_str());
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f * m_Ed.m_UIScale);
+        if (m_Ed.m_PendingDelete.size() == 1) {
+            ImGui::Text("Delete \"%s\"?", LeafNameOf(m_Ed.m_PendingDelete[0].Key).c_str());
         } else {
-            ImGui::Text("Delete %d selected items?", (int)m_PendingDelete.size());
+            ImGui::Text("Delete %d selected items?", (int)m_Ed.m_PendingDelete.size());
         }
         bool anyNonEmptyFolder = false;
-        for (const auto& item : m_PendingDelete) {
+        for (const auto& item : m_Ed.m_PendingDelete) {
             if (item.IsFolder && !assets.CanDeleteFolder(item.Key)) { anyNonEmptyFolder = true; break; }
         }
         if (anyNonEmptyFolder) {
@@ -582,13 +583,13 @@ void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
         // erases the file (sent to the Recycle Bin, not the "Undoable" history the line below
         // promises for library assets). Say so explicitly rather than a blanket "Undoable" (#211).
         size_t realFileCount = 0;
-        for (const auto& item : m_PendingDelete) {
+        for (const auto& item : m_Ed.m_PendingDelete) {
             if (item.IsFolder) continue;
             std::string ext = std::filesystem::path(item.Key).extension().string();
             for (char& c : ext) c = (char)tolower((unsigned char)c);
             if (ext == ".json" || ext == ".png" || ext == ".jpg" || ext == ".jpeg") ++realFileCount;
         }
-        if (realFileCount == m_PendingDelete.size()) {
+        if (realFileCount == m_Ed.m_PendingDelete.size()) {
             ImGui::TextDisabled(realFileCount == 1
                 ? "This is a real file on disk, not a library asset - it will be sent to the Recycle Bin."
                 : "These are real files on disk, not library assets - they will be sent to the Recycle Bin.");
@@ -612,22 +613,22 @@ void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
 
         float buttonWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
         if (PrimaryButton("Cancel", ImVec2(buttonWidth, 0.0f)) || keyCancel) {
-            m_PendingDelete.clear();
+            m_Ed.m_PendingDelete.clear();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         bool deleteClicked;
         deleteClicked = PrimaryButton("Delete", ImVec2(buttonWidth, 0.0f));
         if (deleteClicked || keyConfirm) {
-            m_DeleteError.clear();
-            PushUndo(world, m_PendingDelete.size() == 1
-                ? (m_PendingDelete[0].IsFolder ? "Delete Folder" : "Delete Asset")
+            m_Ed.m_DeleteError.clear();
+            m_Ed.PushUndo(world, m_Ed.m_PendingDelete.size() == 1
+                ? (m_Ed.m_PendingDelete[0].IsFolder ? "Delete Folder" : "Delete Asset")
                 : "Delete Assets");
-            for (const auto& item : m_PendingDelete) PerformAssetDelete(world, assets, item.Key, item.IsFolder);
-            m_PendingDelete.clear();
+            for (const auto& item : m_Ed.m_PendingDelete) PerformAssetDelete(world, assets, item.Key, item.IsFolder);
+            m_Ed.m_PendingDelete.clear();
             ClearAssetSelection();
             ImGui::CloseCurrentPopup();
-            if (!m_DeleteError.empty()) m_OpenDeleteErrorRequested = true;
+            if (!m_Ed.m_DeleteError.empty()) m_Ed.m_OpenDeleteErrorRequested = true;
         }
         ImGui::EndPopup();
     }
@@ -635,40 +636,40 @@ void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
     // #129 - Delete from Disk confirmation: lists the project files that still reference the
     // asset(s), since those references break once the file is gone.
     const char* kDiskPopupId = "Delete from Disk?";
-    if (m_OpenDiskDeleteRequested) {
+    if (m_Ed.m_OpenDiskDeleteRequested) {
         ImGui::OpenPopup(kDiskPopupId);
-        m_OpenDiskDeleteRequested = false;
+        m_Ed.m_OpenDiskDeleteRequested = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(380.0f * m_UIScale, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(380.0f * m_Ed.m_UIScale, 0.0f));
     if (ImGui::BeginPopupModal(kDiskPopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 340.0f * m_UIScale);
-        if (m_PendingDiskDelete.size() == 1)
-            ImGui::Text("Move \"%s\" and its .meta to the Recycle Bin?", LeafNameOf(m_PendingDiskDelete[0]).c_str());
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 340.0f * m_Ed.m_UIScale);
+        if (m_Ed.m_PendingDiskDelete.size() == 1)
+            ImGui::Text("Move \"%s\" and its .meta to the Recycle Bin?", LeafNameOf(m_Ed.m_PendingDiskDelete[0]).c_str());
         else
-            ImGui::Text("Move %d files and their .meta files to the Recycle Bin?", (int)m_PendingDiskDelete.size());
+            ImGui::Text("Move %d files and their .meta files to the Recycle Bin?", (int)m_Ed.m_PendingDiskDelete.size());
         ImGui::TextDisabled("This can't be undone here - restore from the Recycle Bin if needed.");
-        if (!m_PendingDiskDeleteRefs.empty()) {
+        if (!m_Ed.m_PendingDiskDeleteRefs.empty()) {
             ImGui::Spacing();
             ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  Still referenced by:");
-            const size_t shown = std::min<size_t>(m_PendingDiskDeleteRefs.size(), 8);
-            for (size_t i = 0; i < shown; ++i) ImGui::BulletText("%s", m_PendingDiskDeleteRefs[i].c_str());
-            if (m_PendingDiskDeleteRefs.size() > shown)
-                ImGui::TextDisabled("...and %d more.", (int)(m_PendingDiskDeleteRefs.size() - shown));
+            const size_t shown = std::min<size_t>(m_Ed.m_PendingDiskDeleteRefs.size(), 8);
+            for (size_t i = 0; i < shown; ++i) ImGui::BulletText("%s", m_Ed.m_PendingDiskDeleteRefs[i].c_str());
+            if (m_Ed.m_PendingDiskDeleteRefs.size() > shown)
+                ImGui::TextDisabled("...and %d more.", (int)(m_Ed.m_PendingDiskDeleteRefs.size() - shown));
             ImGui::TextDisabled("Those references will be missing the next time they load.");
         }
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         const float bw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
         if (PrimaryButton("Cancel", ImVec2(bw, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-            m_PendingDiskDelete.clear();
+            m_Ed.m_PendingDiskDelete.clear();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         bool diskDeleteClicked;
         diskDeleteClicked = PrimaryButton("Delete", ImVec2(bw, 0.0f));
         if (diskDeleteClicked) {
-            m_DeleteError.clear();
-            for (const std::string& key : m_PendingDiskDelete) {
+            m_Ed.m_DeleteError.clear();
+            for (const std::string& key : m_Ed.m_PendingDiskDelete) {
                 const std::string leaf = LeafNameOf(key);
                 if (!PerformAssetDelete(world, assets, key, false)) continue; // e.g. the open scene
                 std::error_code ec;
@@ -677,51 +678,51 @@ void EditorLayer::DrawDeleteConfirmPopup(World& world, AssetLibrary& assets) {
                     std::string why;
                     if (!FileDialog::RecycleFile(path, why)) {
                         if (why.empty()) why = "the file may be open in another program or write-protected";
-                        if (!m_DeleteError.empty()) m_DeleteError += "\n";
-                        m_DeleteError += "\xE2\x80\xA2 \"" + LeafNameOf(path) + "\" - " + why + ".";
+                        if (!m_Ed.m_DeleteError.empty()) m_Ed.m_DeleteError += "\n";
+                        m_Ed.m_DeleteError += "\xE2\x80\xA2 \"" + LeafNameOf(path) + "\" - " + why + ".";
                     }
                 }
                 AssetDatabase::ForgetPath(key);
                 Log::Info("Sent to Recycle Bin: " + leaf);
             }
-            m_PendingDiskDelete.clear();
+            m_Ed.m_PendingDiskDelete.clear();
             ClearAssetSelection();
             ImGui::CloseCurrentPopup();
-            if (!m_DeleteError.empty()) m_OpenDeleteErrorRequested = true;
+            if (!m_Ed.m_DeleteError.empty()) m_Ed.m_OpenDeleteErrorRequested = true;
         }
         ImGui::EndPopup();
     }
 
     // Follow-up modal: something couldn't be deleted — explain why, OK to dismiss.
     const char* kErrPopupId = "Can't Delete";
-    if (m_OpenDeleteErrorRequested) {
+    if (m_Ed.m_OpenDeleteErrorRequested) {
         ImGui::OpenPopup(kErrPopupId);
-        m_OpenDeleteErrorRequested = false;
+        m_Ed.m_OpenDeleteErrorRequested = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(340.0f * m_UIScale, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(340.0f * m_Ed.m_UIScale, 0.0f));
     if (ImGui::BeginPopupModal(kErrPopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f * m_UIScale);
-        const bool several = m_DeleteError.find('\n') != std::string::npos;
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f * m_Ed.m_UIScale);
+        const bool several = m_Ed.m_DeleteError.find('\n') != std::string::npos;
         ImGui::TextUnformatted(several ? "Some items couldn't be deleted:" : "That item couldn't be deleted:");
         ImGui::Spacing();
-        ImGui::TextUnformatted(m_DeleteError.c_str());
+        ImGui::TextUnformatted(m_Ed.m_DeleteError.c_str());
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         const bool dismiss = ImGui::IsKeyPressed(ImGuiKey_Enter) ||
                              ImGui::IsKeyPressed(ImGuiKey_KeypadEnter) ||
                              ImGui::IsKeyPressed(ImGuiKey_Escape);
         if (PrimaryButton("OK", ImVec2(-FLT_MIN, 0.0f)) || dismiss) {
-            m_DeleteError.clear();
+            m_Ed.m_DeleteError.clear();
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }
 }
 
-void EditorLayer::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
-    std::vector<AssetKeyRef> targets;
-    if (!m_SelectedAssetKey.empty() && !m_SelectedAssetIsFolder) targets.push_back({m_SelectedAssetKey, false});
-    for (const auto& e : m_ExtraAssetSelection) {
+void AssetBrowserPanel::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
+    std::vector<EditorLayer::AssetKeyRef> targets;
+    if (!m_Ed.m_SelectedAssetKey.empty() && !m_Ed.m_SelectedAssetIsFolder) targets.push_back({m_Ed.m_SelectedAssetKey, false});
+    for (const auto& e : m_Ed.m_ExtraAssetSelection) {
         if (!e.IsFolder) targets.push_back(e); // folders aren't duplicable — silently skipped
     }
     if (targets.empty()) return;
@@ -762,7 +763,7 @@ void EditorLayer::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
         // create. Harmless if the extension happens to belong to something else entirely.
         std::string dupExt = candidate.extension().string();
         for (char& c : dupExt) c = (char)tolower((unsigned char)c);
-        if (dupExt == ".json") InvalidateScenesListing();
+        if (dupExt == ".json") m_Ed.InvalidateScenesListing();
 
         std::string newPath = candidate.generic_string();
         std::string folder = assets.AssetFolder(key);
@@ -798,7 +799,7 @@ void EditorLayer::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
         return newPath;
     };
 
-    PushUndo(world, targets.size() > 1 ? "Duplicate Assets" : "Duplicate Asset");
+    m_Ed.PushUndo(world, targets.size() > 1 ? "Duplicate Assets" : "Duplicate Asset");
     std::vector<std::string> newKeys;
     for (const auto& t : targets) {
         std::string newKey = duplicateOne(t.Key);
@@ -808,13 +809,13 @@ void EditorLayer::DuplicateSelectedAsset(World& world, AssetLibrary& assets) {
     // Select the duplicates afterward, same as Unity's own Ctrl+D.
     if (!newKeys.empty()) {
         ClearAssetSelection();
-        m_SelectedAssetKey = newKeys[0];
-        m_SelectedAssetIsFolder = false;
+        m_Ed.m_SelectedAssetKey = newKeys[0];
+        m_Ed.m_SelectedAssetIsFolder = false;
         for (size_t i = 1; i < newKeys.size(); ++i) AddExtraAssetSelection(newKeys[i], false);
     }
 }
 
-void EditorLayer::CommitRename(World& world, AssetLibrary& assets) {
+void AssetBrowserPanel::CommitRename(World& world, AssetLibrary& assets) {
     // Strip control/illegal-filename characters and reserved device names, trim, and cap length
     // (#38 B12) — these names get '/'-joined into virtual folder paths, so an un-sanitized '/'
     // or '\' would silently rewrite the hierarchy instead of just looking odd in a label.
@@ -829,56 +830,56 @@ void EditorLayer::CommitRename(World& world, AssetLibrary& assets) {
         return;
     }
     if (m_RenamingIsFolder) {
-        PushUndo(world, "Rename Folder");
-        std::string parent = ParentFolderOf(m_RenamingAssetKey);
+        m_Ed.PushUndo(world, "Rename Folder");
+        std::string parent = ParentFolderOf(m_Ed.m_RenamingAssetKey);
         std::string newPath = parent.empty() ? newName : (parent + "/" + newName);
-        assets.RenameFolder(m_RenamingAssetKey, newPath);
+        assets.RenameFolder(m_Ed.m_RenamingAssetKey, newPath);
         // Path-patching, not navigation (Phase 5 item 3's NavigateAssetFolder) - the user hasn't
         // gone anywhere, the folder they were already in just changed name out from under them.
         // Patch every history entry that pointed into the renamed subtree too, or Back could walk
         // to a path that no longer exists.
         auto patchRenamedPath = [&](std::string& path) {
-            if (path == m_RenamingAssetKey) path = newPath;
-            else if (path.rfind(m_RenamingAssetKey + "/", 0) == 0)
-                path = newPath + path.substr(m_RenamingAssetKey.size());
+            if (path == m_Ed.m_RenamingAssetKey) path = newPath;
+            else if (path.rfind(m_Ed.m_RenamingAssetKey + "/", 0) == 0)
+                path = newPath + path.substr(m_Ed.m_RenamingAssetKey.size());
         };
-        patchRenamedPath(m_CurrentAssetFolder);
-        for (std::string& histPath : m_AssetFolderHistory) patchRenamedPath(histPath);
-        if (m_SelectedAssetKey == m_RenamingAssetKey) m_SelectedAssetKey = newPath;
+        patchRenamedPath(m_Ed.m_CurrentAssetFolder);
+        for (std::string& histPath : m_Ed.m_AssetFolderHistory) patchRenamedPath(histPath);
+        if (m_Ed.m_SelectedAssetKey == m_Ed.m_RenamingAssetKey) m_Ed.m_SelectedAssetKey = newPath;
     } else {
         // #129 - a real file is renamed on disk (keeping its extension, .meta and GUID); only
         // things with no file of their own (built-in primitives) fall back to a display name.
-        const std::filesystem::path oldP(m_RenamingAssetKey);
+        const std::filesystem::path oldP(m_Ed.m_RenamingAssetKey);
         std::error_code ec;
-        const std::string oldAbs = oldP.is_absolute() ? m_RenamingAssetKey : ProjectPaths::Resolve(m_RenamingAssetKey);
-        if (!AssetDatabase::IsSynthetic(m_RenamingAssetKey) && std::filesystem::is_regular_file(oldAbs, ec)) {
+        const std::string oldAbs = oldP.is_absolute() ? m_Ed.m_RenamingAssetKey : ProjectPaths::Resolve(m_Ed.m_RenamingAssetKey);
+        if (!AssetDatabase::IsSynthetic(m_Ed.m_RenamingAssetKey) && std::filesystem::is_regular_file(oldAbs, ec)) {
             const std::string newKey = (oldP.parent_path() / (newName + oldP.extension().string())).generic_string();
             if (newKey != oldP.generic_string()) {
                 std::string why;
-                if (!RenameAssetFile(world, assets, m_RenamingAssetKey, newKey, why)) {
+                if (!m_Ed.RenameAssetFile(world, assets, m_Ed.m_RenamingAssetKey, newKey, why)) {
                     Log::Error("Couldn't rename '" + oldP.filename().string() + "': " + why + ".");
                     m_RenameRejectedFlash = 1.6f;
                     m_RenamingJustStarted = true; // Enter took focus off the field; give it back next frame
                     return;
                 }
-                if (m_SelectedAssetKey == m_RenamingAssetKey) m_SelectedAssetKey = newKey;
-                for (auto& e : m_ExtraAssetSelection) if (e.Key == m_RenamingAssetKey) e.Key = newKey;
-                m_RenamingAssetKey = newKey;
+                if (m_Ed.m_SelectedAssetKey == m_Ed.m_RenamingAssetKey) m_Ed.m_SelectedAssetKey = newKey;
+                for (auto& e : m_Ed.m_ExtraAssetSelection) if (e.Key == m_Ed.m_RenamingAssetKey) e.Key = newKey;
+                m_Ed.m_RenamingAssetKey = newKey;
             }
-            assets.SetDisplayName(m_RenamingAssetKey, ""); // the file name is the name now
+            assets.SetDisplayName(m_Ed.m_RenamingAssetKey, ""); // the file name is the name now
         } else {
-            PushUndo(world, "Rename Asset");
-            assets.SetDisplayName(m_RenamingAssetKey, newName);
+            m_Ed.PushUndo(world, "Rename Asset");
+            assets.SetDisplayName(m_Ed.m_RenamingAssetKey, newName);
         }
     }
-    m_RenamingAssetKey.clear();
+    m_Ed.m_RenamingAssetKey.clear();
     m_RenameRejectedFlash = 0.0f;
 }
 
 // Inline error for a rejected rename (#38 B12) - a tooltip pinned near the still-open rename
 // field, decaying on its own, rather than a modal the user has to dismiss. Both the grid and
 // list rename layouts call this right after their InputText.
-void EditorLayer::DrawRenameRejectedTooltip(ImVec2 fieldMin, ImVec2 fieldMax) {
+void AssetBrowserPanel::DrawRenameRejectedTooltip(ImVec2 fieldMin, ImVec2 fieldMax) {
     if (m_RenameRejectedFlash <= 0.0f) return;
     m_RenameRejectedFlash -= ImGui::GetIO().DeltaTime;
     // Pinned just below the rename field itself, matching the comment above — a bare
@@ -892,9 +893,9 @@ void EditorLayer::DrawRenameRejectedTooltip(ImVec2 fieldMin, ImVec2 fieldMax) {
     ImGui::EndTooltip();
 }
 
-void EditorLayer::SetFolderExpandedRecursive(AssetLibrary& assets, const std::string& folderPath, bool expand, bool recursive) {
-    if (expand) m_ExpandedAssetFolders.insert(folderPath);
-    else m_ExpandedAssetFolders.erase(folderPath);
+void AssetBrowserPanel::SetFolderExpandedRecursive(AssetLibrary& assets, const std::string& folderPath, bool expand, bool recursive) {
+    if (expand) m_Ed.m_ExpandedAssetFolders.insert(folderPath);
+    else m_Ed.m_ExpandedAssetFolders.erase(folderPath);
     if (!recursive) return;
     for (const auto& f : assets.Folders()) {
         if (ParentFolderOf(f) == folderPath) SetFolderExpandedRecursive(assets, f, expand, true);
@@ -1045,23 +1046,23 @@ void StatAssetGridCell(const AssetGridCell& c) {
 // Rescans scenes/ on disk into m_ScenesListingCache — only when the cache has been invalidated
 // (timer, Asset Browser focus regained, or an explicit create/delete/duplicate elsewhere in this
 // file). See the header for why this replaced a per-frame directory_iterator (#175).
-void EditorLayer::RefreshAssetBrowser() {
-    InvalidateScenesListing();
-    InvalidateShadersListing();
-    InvalidateProjectAssetIndex();
+void AssetBrowserPanel::RefreshAssetBrowser() {
+    m_Ed.InvalidateScenesListing();
+    m_Ed.InvalidateShadersListing();
+    m_Ed.InvalidateProjectAssetIndex();
     InvalidateModelThumbnail();          // clears every cached model thumbnail
-    m_AssetThumbs.Clear();
+    m_Ed.m_AssetThumbs.Clear();
     m_AssetListingRefreshTimer = 0.0f;
-    m_AssetRefreshFlash = 1.6f; // drives the module's brief "Assets refreshed" confirmation
-    m_LibraryIndex.Load(); // asset_library.json edits show on Refresh
-    ++m_LibraryIndexGen;
-    m_LibraryViewKey = (size_t)-1;
+    m_Ed.m_AssetRefreshFlash = 1.6f; // drives the module's brief "Assets refreshed" confirmation
+    m_Ed.m_LibraryIndex.Load(); // asset_library.json edits show on Refresh
+    ++m_Ed.m_LibraryIndexGen;
+    m_Ed.m_LibraryViewKey = (size_t)-1;
     Log::Info("Asset Browser refreshed - re-scanned the project folder, dropped thumbnail caches.");
 }
 
-void EditorLayer::RefreshScenesListingIfNeeded() {
-    if (m_ScenesListingCache.valid) return;
-    m_ScenesListingCache.paths.clear();
+void AssetBrowserPanel::RefreshScenesListingIfNeeded() {
+    if (m_Ed.m_ScenesListingCache.valid) return;
+    m_Ed.m_ScenesListingCache.paths.clear();
     std::error_code ec;
     // Under the project folder, alongside scene.json — not the working directory (see
     // Core/Paths.h), so saved scenes are tracked content rather than build output.
@@ -1069,29 +1070,29 @@ void EditorLayer::RefreshScenesListingIfNeeded() {
     std::filesystem::create_directory(scenesDir, ec);
     for (const auto& entry : std::filesystem::directory_iterator(scenesDir, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-        m_ScenesListingCache.paths.push_back(entry.path().generic_string());
+        m_Ed.m_ScenesListingCache.paths.push_back(entry.path().generic_string());
     }
-    m_ScenesListingCache.valid = true;
+    m_Ed.m_ScenesListingCache.valid = true;
 }
 
-void EditorLayer::RefreshLibraryView() {
-    const auto& files = m_ProjectAssetIndex.files;
-    const size_t key = std::hash<const void*>{}(files.data()) ^ (files.size() * 1315423911u + m_LibraryIndexGen);
-    if (key == m_LibraryViewKey) return;
-    m_LibraryViewKey = key;
+void AssetBrowserPanel::RefreshLibraryView() {
+    const auto& files = m_Ed.m_ProjectAssetIndex.files;
+    const size_t key = std::hash<const void*>{}(files.data()) ^ (files.size() * 1315423911u + m_Ed.m_LibraryIndexGen);
+    if (key == m_Ed.m_LibraryViewKey) return;
+    m_Ed.m_LibraryViewKey = key;
     m_LibraryItems.clear();
     // The scan grouped its files by the rules it started with; after a Refresh reloaded them mid-scan, group
     // here until the next scan lands (the glob rules cost ~30 ms over the project's ~2.8k placeables).
-    if (m_ProjectAssetIndex.filesLibraryGen != m_LibraryIndexGen) {
-        for (ProjectAssetFile& f : m_ProjectAssetIndex.files)
-            if (IsLibraryKind(f)) LibraryGroupOf(m_LibraryIndex, f);
-        m_ProjectAssetIndex.filesLibraryGen = m_LibraryIndexGen;
+    if (m_Ed.m_ProjectAssetIndex.filesLibraryGen != m_Ed.m_LibraryIndexGen) {
+        for (EditorLayer::ProjectAssetFile& f : m_Ed.m_ProjectAssetIndex.files)
+            if (IsLibraryKind(f)) LibraryGroupOf(m_Ed.m_LibraryIndex, f);
+        m_Ed.m_ProjectAssetIndex.filesLibraryGen = m_Ed.m_LibraryIndexGen;
     }
 
     // Each category's folder: its name under its parent's ("Asset Library/Architecture/Walls").
     std::unordered_map<std::string, std::string> catFolder;
     for (int pass = 0; pass < 3; ++pass) // parents are listed before children, but don't rely on it
-        for (const auto& c : m_LibraryIndex.Categories()) {
+        for (const auto& c : m_Ed.m_LibraryIndex.Categories()) {
             if (c.Parent.empty()) catFolder[c.Id] = AssetLibraryView::kRoot + "/" + c.Name;
             else if (auto p = catFolder.find(c.Parent); p != catFolder.end()) catFolder[c.Id] = p->second + "/" + c.Name;
         }
@@ -1104,7 +1105,7 @@ void EditorLayer::RefreshLibraryView() {
         folders.insert(ParentFolderOf(folder));
     }
     for (size_t i = 0; i < files.size(); ++i) {
-        const ProjectAssetFile& f = files[i];
+        const EditorLayer::ProjectAssetFile& f = files[i];
         if (!IsLibraryKind(f)) continue;
         const auto it = catFolder.find(f.LibraryCategory);
         const std::string folder = (it != catFolder.end() ? it->second : otherFolder) + "/" + f.LibraryPack;
@@ -1127,32 +1128,32 @@ void EditorLayer::RefreshLibraryView() {
 
 // Same idea for project/shaders/ (Phase 6 item 15's browsable Shaders folder) — see
 // RefreshScenesListingIfNeeded above.
-void EditorLayer::RefreshShadersListingIfNeeded() {
-    if (m_ShadersListingCache.valid) return;
-    m_ShadersListingCache.paths.clear();
+void AssetBrowserPanel::RefreshShadersListingIfNeeded() {
+    if (m_Ed.m_ShadersListingCache.valid) return;
+    m_Ed.m_ShadersListingCache.paths.clear();
     std::error_code ec;
     const std::string shadersDir = ProjectPaths::Resolve("shaders");
     std::filesystem::create_directory(shadersDir, ec);
     for (const auto& entry : std::filesystem::directory_iterator(shadersDir, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".shader") continue;
-        m_ShadersListingCache.paths.push_back(entry.path().generic_string());
+        m_Ed.m_ShadersListingCache.paths.push_back(entry.path().generic_string());
     }
     // #104 — plus the engine's built-in descriptors (Standard.shader), which materials reference
     // as engine://Name.shader; listed after the project's own, read-only.
     std::error_code engineEc;
     for (const auto& entry : std::filesystem::directory_iterator(ShaderLibrary::Dir(), engineEc)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".shader") continue;
-        m_ShadersListingCache.paths.push_back(entry.path().generic_string());
+        m_Ed.m_ShadersListingCache.paths.push_back(entry.path().generic_string());
     }
-    m_ShadersListingCache.valid = true;
+    m_Ed.m_ShadersListingCache.valid = true;
 }
 
-bool EditorLayer::IsLibraryKind(const ProjectAssetFile& f) {
+bool AssetBrowserPanel::IsLibraryKind(const EditorLayer::ProjectAssetFile& f) {
     return f.Kind == Cell::Kind::Prefab || f.Kind == Cell::Kind::Decal || f.Kind == Cell::Kind::Hdri;
 }
 
 // Any thread: `library` is only read.
-void EditorLayer::LibraryGroupOf(const AssetLibraryIndex& library, ProjectAssetFile& f) {
+void AssetBrowserPanel::LibraryGroupOf(const AssetLibraryIndex& library, EditorLayer::ProjectAssetFile& f) {
     const std::string rel = AssetLibraryIndex::ProjectRelative(f.Path);
     f.LibraryCategory = library.CategoryOf(rel);
     // Grouped by pack: the folder under assets/<Top>/ (a vendor pack, or a library's room set).
@@ -1168,10 +1169,10 @@ void EditorLayer::LibraryGroupOf(const AssetLibraryIndex& library, ProjectAssetF
 // Worker thread (m_ProjectAssetIndex): every model / texture / material / sound / prefab file
 // under `root`. Touches no editor or library state - the .meta's folder is read straight from the
 // file, and the main thread files each entry into the folder tree.
-EditorLayer::ProjectAssetScan EditorLayer::ScanProjectAssetFiles(const std::string& root, const AssetLibraryIndex& library) {
+EditorLayer::ProjectAssetScan AssetBrowserPanel::ScanProjectAssetFiles(const std::string& root, const AssetLibraryIndex& library) {
     namespace fs = std::filesystem;
-    const auto kindOf = [](ProjectAssetFile& f) { return ProjectAssetKindOf(f); };
-    ProjectAssetScan scan;
+    const auto kindOf = [](EditorLayer::ProjectAssetFile& f) { return AssetBrowserPanel::ProjectAssetKindOf(f); };
+    EditorLayer::ProjectAssetScan scan;
     std::vector<EditorLayer::ProjectAssetFile>& files = scan.files;
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
@@ -1235,7 +1236,7 @@ EditorLayer::ProjectAssetScan EditorLayer::ScanProjectAssetFiles(const std::stri
     return scan;
 }
 
-bool EditorLayer::ProjectAssetKindOf(ProjectAssetFile& f) {
+bool AssetBrowserPanel::ProjectAssetKindOf(EditorLayer::ProjectAssetFile& f) {
     const std::string type = AssetDatabase::AssetType(f.Path);
     if (type == "model") f.Kind = Cell::Kind::Model;
         else if (type == "texture") f.Kind = Cell::Kind::Texture;
@@ -1248,11 +1249,11 @@ bool EditorLayer::ProjectAssetKindOf(ProjectAssetFile& f) {
     return true;
 }
 
-void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
-    auto& index = m_ProjectAssetIndex;
+void AssetBrowserPanel::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
+    auto& index = m_Ed.m_ProjectAssetIndex;
     bool replaced = false;
     if (index.scan.valid() && index.scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        ProjectAssetScan landed = index.scan.get();
+        EditorLayer::ProjectAssetScan landed = index.scan.get();
         index.files = std::move(landed.files); // moves the buffer: the maps' views stay valid
         index.byKey = std::move(landed.byKey);
         index.byPath = std::move(landed.byPath);
@@ -1264,7 +1265,7 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
         std::unordered_map<std::string, std::string> resolved;
         std::string runFolder;
         const std::string* runResolved = nullptr;
-        for (ProjectAssetFile& f : index.files) {
+        for (EditorLayer::ProjectAssetFile& f : index.files) {
             if (!runResolved || f.Folder != runFolder) {
                 auto [it, added] = resolved.try_emplace(f.Folder);
                 if (added) it->second = assets.AddFolderPath(f.Folder);
@@ -1282,9 +1283,9 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
     if (!index.valid && !index.scan.valid()) {
         index.valid = true; // an invalidation while this runs starts another scan after it
         index.scanStarted = std::chrono::steady_clock::now();
-        index.scanLibraryGen = m_LibraryIndexGen;
+        index.scanLibraryGen = m_Ed.m_LibraryIndexGen;
         // The task gets its own copy of the rules.
-        index.scan = Jobs::Async([root = ProjectPaths::Root(), rules = m_LibraryIndex] { return ScanProjectAssetFiles(root, rules); });
+        index.scan = Jobs::Async([root = ProjectPaths::Root(), rules = m_Ed.m_LibraryIndex] { return ScanProjectAssetFiles(root, rules); });
     }
 
     // What the library lists, by PathKey - the index shows only the rest. Rebuilt when a list
@@ -1339,8 +1340,8 @@ void EditorLayer::RefreshProjectAssetIndexIfNeeded(AssetLibrary& assets) {
     }
 }
 
-std::string EditorLayer::NewAssetFolder(const std::string& fallback) const {
-    const std::string& f = m_CurrentAssetFolder;
+std::string AssetBrowserPanel::NewAssetFolder(const std::string& fallback) const {
+    const std::string& f = m_Ed.m_CurrentAssetFolder;
     // The virtual folders listing special directories are not places to create assets in.
     if (f.empty() || f == "Scenes" || f == "Shaders" ||
         f.find("..") != std::string::npos || f.find(':') != std::string::npos)
@@ -1352,7 +1353,7 @@ std::string EditorLayer::NewAssetFolder(const std::string& fallback) const {
     return std::filesystem::is_directory(ProjectPaths::Resolve(f), ec) ? f : fallback;
 }
 
-std::vector<EditorLayer::AssetRefChoice> EditorLayer::AssetRefChoices(AssetLibrary& assets, ReflectAssetKind kind) {
+std::vector<EditorLayer::AssetRefChoice> AssetBrowserPanel::AssetRefChoices(AssetLibrary& assets, ReflectAssetKind kind) {
     std::vector<std::string> paths;
     Cell::Kind cellKind;
     switch (kind) {
@@ -1368,7 +1369,7 @@ std::vector<EditorLayer::AssetRefChoice> EditorLayer::AssetRefChoices(AssetLibra
     std::unordered_set<std::string> have;
     for (const std::string& p : paths) have.insert(AssetDatabase::PathKey(p));
     RefreshProjectAssetIndexIfNeeded(assets);
-    for (const auto& f : m_ProjectAssetIndex.files)
+    for (const auto& f : m_Ed.m_ProjectAssetIndex.files)
         if (f.Kind == cellKind && have.insert(f.Key).second) paths.push_back(f.Path);
     // The lower-case file name is worked out once per entry (it was rebuilt twice per comparison),
     // and the path breaks ties so same-named files keep a stable order.
@@ -1385,7 +1386,7 @@ std::vector<EditorLayer::AssetRefChoice> EditorLayer::AssetRefChoices(AssetLibra
         if (a.Lower != b.Lower) return a.Lower < b.Lower;
         return paths[a.Index] < paths[b.Index];
     });
-    std::vector<AssetRefChoice> out;
+    std::vector<EditorLayer::AssetRefChoice> out;
     out.reserve(keyed.size());
     for (Keyed& k : keyed) {
         std::string label = std::move(k.Name);
@@ -1396,7 +1397,7 @@ std::vector<EditorLayer::AssetRefChoice> EditorLayer::AssetRefChoices(AssetLibra
     return out;
 }
 
-bool EditorLayer::LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell) {
+bool AssetBrowserPanel::LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell) {
     if (!cell.unloaded) return true;
     cell.unloaded = false;
     bool ok = true;
@@ -1419,38 +1420,38 @@ bool EditorLayer::LoadUnloadedAsset(AssetLibrary& assets, AssetGridCell& cell) {
 // picked the dialog's filter, so kind only ever chooses what the OS file picker shows/defaults
 // to). Opens the OS file dialog, then imports into the current folder — the host half of the
 // module's +Create/Import menu.
-void EditorLayer::AssetBrowserImportViaDialog(World& world, AssetLibrary& assets, int kind, const std::string& intoFolder) {
+void AssetBrowserPanel::AssetBrowserImportViaDialog(World& world, AssetLibrary& assets, int kind, const std::string& intoFolder) {
     const char* filter =
         kind == 0 ? "3D Models\0*.fbx;*.obj;*.gltf;*.glb\0All Files\0*.*\0" :
         kind == 1 ? "Images\0*.png;*.jpg;*.jpeg;*.tga;*.bmp\0All Files\0*.*\0" :
         kind == 2 ? "Audio\0*.wav;*.mp3;*.ogg;*.flac\0All Files\0*.*\0" :
                     "All Assets\0*.fbx;*.obj;*.gltf;*.glb;*.png;*.jpg;*.jpeg;*.tga;*.bmp;"
                     "*.wav;*.mp3;*.ogg;*.flac\0All Files\0*.*\0";
-    if (!m_EditorCameraPtr) return;
+    if (!m_Ed.m_EditorCameraPtr) return;
     (void)world; (void)assets;
-    EnqueueImports(FileDialog::OpenFiles(filter, m_Window), intoFolder); // #139 — multi-select
+    m_Ed.EnqueueImports(FileDialog::OpenFiles(filter, m_Ed.m_Window), intoFolder); // #139 — multi-select
 }
 
-void EditorLayer::SetAssetTreeWidthPx(float px, bool commit) {
-    m_AssetTreeWidth = std::clamp(px, 140.0f * m_UIScale, 460.0f * m_UIScale);
-    if (commit) { EditorSettings::Get().AssetBrowserTreeWidth = m_AssetTreeWidth; EditorSettings::Save(); }
+void AssetBrowserPanel::SetAssetTreeWidthPx(float px, bool commit) {
+    m_Ed.m_AssetTreeWidth = std::clamp(px, 140.0f * m_Ed.m_UIScale, 460.0f * m_Ed.m_UIScale);
+    if (commit) { EditorSettings::Get().AssetBrowserTreeWidth = m_Ed.m_AssetTreeWidth; EditorSettings::Save(); }
 }
 
-void EditorLayer::AssetBrowserCreateFolder(World& world, AssetLibrary& assets, const std::string& path) {
+void AssetBrowserPanel::AssetBrowserCreateFolder(World& world, AssetLibrary& assets, const std::string& path) {
     if (AssetLibraryView::IsLibraryFolder(path)) return; // the Library root is a view, not storage
-    PushUndo(world, "Create Folder");
+    m_Ed.PushUndo(world, "Create Folder");
     assets.CreateFolder(path);
 }
-void EditorLayer::AssetBrowserRenameFolder(World& world, AssetLibrary& assets,
+void AssetBrowserPanel::AssetBrowserRenameFolder(World& world, AssetLibrary& assets,
                                            const std::string& oldPath, const std::string& newPath) {
     if (AssetLibraryView::IsLibraryFolder(oldPath) || AssetLibraryView::IsLibraryFolder(newPath)) return;
-    PushUndo(world, "Move Folder");
+    m_Ed.PushUndo(world, "Move Folder");
     assets.RenameFolder(oldPath, newPath);
 }
-void EditorLayer::AssetBrowserMoveAssetToFolder(World& world, AssetLibrary& assets,
+void AssetBrowserPanel::AssetBrowserMoveAssetToFolder(World& world, AssetLibrary& assets,
                                                 const std::string& assetKey, const std::string& folder) {
     if (AssetLibraryView::IsLibraryFolder(folder)) return;
-    PushUndo(world, "Move Asset to Folder");
+    m_Ed.PushUndo(world, "Move Asset to Folder");
     assets.SetAssetFolder(assetKey, folder);
 }
 
@@ -1468,7 +1469,7 @@ bool IsUnder(const std::string& path, const std::string& dir) {
 // Phase 6 item 4 — Console click-to-navigate's asset half (see the header comment). Unlike the
 // Inspector's ping button, `path` here comes from parsed log-message text, so it might not be a
 // real path at all — the existence check is load-bearing, not a formality.
-bool EditorLayer::PingAssetPath(AssetLibrary& assets, const std::string& path) {
+bool AssetBrowserPanel::PingAssetPath(AssetLibrary& assets, const std::string& path) {
     std::error_code ec;
     if (path.empty() || !std::filesystem::exists(path, ec)) return false;
 
@@ -1480,9 +1481,9 @@ bool EditorLayer::PingAssetPath(AssetLibrary& assets, const std::string& path) {
     else if (IsUnder(path, ProjectPaths::Resolve("shaders"))) folder = "Shaders";
     else folder = assets.AssetFolder(path);
 
-    m_SelectedAssetKey = path;
-    m_SelectedAssetIsFolder = false;
-    NavigateAssetFolder(folder);
+    m_Ed.m_SelectedAssetKey = path;
+    m_Ed.m_SelectedAssetIsFolder = false;
+    m_Ed.NavigateAssetFolder(folder);
     return true;
 }
 
@@ -1492,26 +1493,26 @@ bool EditorLayer::PingAssetPath(AssetLibrary& assets, const std::string& path) {
 // elsewhere (a folder tile, a search hit, Backspace) — force its ancestors open and hand back the
 // folder that should scroll itself into view this frame ("" = none). m_AssetBrowserFocused is set
 // by the module through SetAssetBrowserFocused().
-std::string EditorLayer::AssetBrowserTreeFrameSetup(AssetLibrary& assets) {
+std::string AssetBrowserPanel::AssetBrowserTreeFrameSetup(AssetLibrary& assets) {
     constexpr float kAssetListingRefreshInterval = 1.5f; // seconds
-    const bool focusGained = m_AssetBrowserFocused && !m_AssetBrowserFocusedLastFrame;
-    m_AssetBrowserFocusedLastFrame = m_AssetBrowserFocused;
+    const bool focusGained = m_Ed.m_AssetBrowserFocused && !m_AssetBrowserFocusedLastFrame;
+    m_AssetBrowserFocusedLastFrame = m_Ed.m_AssetBrowserFocused;
     m_AssetListingRefreshTimer += ImGui::GetIO().DeltaTime;
     if (focusGained || m_AssetListingRefreshTimer >= kAssetListingRefreshInterval) {
         m_AssetListingRefreshTimer = 0.0f;
-        InvalidateScenesListing();
+        m_Ed.InvalidateScenesListing();
     }
     assets.CreateFolder("Scenes");
     RefreshProjectAssetIndexIfNeeded(assets); // registers the folders of files nothing has loaded yet
 
     std::string reveal;
-    if (m_CurrentAssetFolder != m_AssetFolderTreeRevealed) {
-        m_AssetFolderTreeRevealed = m_CurrentAssetFolder;
-        if (!m_CurrentAssetFolder.empty()) reveal = m_CurrentAssetFolder;
-        for (size_t s = 0; s < m_CurrentAssetFolder.size();) {
-            size_t slash = m_CurrentAssetFolder.find('/', s);
-            m_ExpandedAssetFolders.insert(m_CurrentAssetFolder.substr(
-                0, slash == std::string::npos ? m_CurrentAssetFolder.size() : slash));
+    if (m_Ed.m_CurrentAssetFolder != m_AssetFolderTreeRevealed) {
+        m_AssetFolderTreeRevealed = m_Ed.m_CurrentAssetFolder;
+        if (!m_Ed.m_CurrentAssetFolder.empty()) reveal = m_Ed.m_CurrentAssetFolder;
+        for (size_t s = 0; s < m_Ed.m_CurrentAssetFolder.size();) {
+            size_t slash = m_Ed.m_CurrentAssetFolder.find('/', s);
+            m_Ed.m_ExpandedAssetFolders.insert(m_Ed.m_CurrentAssetFolder.substr(
+                0, slash == std::string::npos ? m_Ed.m_CurrentAssetFolder.size() : slash));
             if (slash == std::string::npos) break;
             s = slash + 1;
         }
@@ -1524,7 +1525,7 @@ std::string EditorLayer::AssetBrowserTreeFrameSetup(AssetLibrary& assets) {
 // tree/splitter and its End(); `contentHeight` is the tree pane's height, computed module-side.
 // Rebuild the per-frame tile list and run the Ctrl+A "select every visible item" shortcut. The
 // module calls this right after ImGui::BeginChild("##AssetList") so IsWindowFocused is meaningful.
-bool EditorLayer::PlayUiThrottle() {
+bool AssetBrowserPanel::PlayUiThrottle() {
     static const bool on = !Env::Flag(Env::Var::NoUiThrottle);
     return on;
 }
@@ -1567,10 +1568,10 @@ void SortAssetGridCells(std::vector<Cell>& cells, int mode, bool desc) {
 }
 } // namespace
 
-void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
+void AssetBrowserPanel::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
     (void)world;
-    auto& cells = m_AssetGridCells;
-    const ParsedAssetSearch parsedSearch = ParseAssetSearch(m_AssetSearchFilter);
+    auto& cells = m_Ed.m_AssetGridCells;
+    const ParsedAssetSearch parsedSearch = ParseAssetSearch(m_Ed.m_AssetSearchFilter);
 
     // During Play the list is kept between frames: collecting and sorting it walks every folder and every asset in
     // the library (~3-5 ms with ~11k assets) while the game is what's being watched. A change the user makes - folder,
@@ -1583,7 +1584,7 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
     // (which also picks up what the key can't see: files edited on disk for the Date/Size sort, the Scenes listing).
     // Untracked views (Scenes/Shaders/Library, summaries not built yet) rebuild every frame in edit mode.
     constexpr int kPlayGridLibraryFrames = 30, kPlayGridRefreshFrames = 60, kEditGridRefreshFrames = 120;
-    std::uint64_t userKey = std::hash<std::string>{}(m_CurrentAssetFolder) * 31u + std::hash<std::string>{}(m_AssetSearchFilter);
+    std::uint64_t userKey = std::hash<std::string>{}(m_Ed.m_CurrentAssetFolder) * 31u + std::hash<std::string>{}(m_Ed.m_AssetSearchFilter);
     userKey ^= (((std::uint64_t)EditorSettings::Get().AssetSearchGlobal << 1) |
                 ((std::uint64_t)EditorSettings::Get().AssetSortDesc << 2) | ((std::uint64_t)EditorSettings::Get().AssetSortMode << 3)) *
                0x9E3779B97F4A7C15ull;
@@ -1594,12 +1595,12 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
     mixKey(assets.Materials().size());
     mixKey(assets.Prefabs().size());
     mixKey(assets.Folders().size());
-    mixKey(m_ProjectAssetIndex.files.size());
+    mixKey(m_Ed.m_ProjectAssetIndex.files.size());
     mixKey(m_ListedAssetKeys.size());
     const int gridFrame = ImGui::GetFrameCount();
     const int gridAge = gridFrame - m_AssetGridCellsFrame;
-    const bool listsFromDisk = m_CurrentAssetFolder == "Scenes" || m_CurrentAssetFolder == "Shaders" ||
-                               AssetLibraryView::IsLibraryFolder(m_CurrentAssetFolder);
+    const bool listsFromDisk = m_Ed.m_CurrentAssetFolder == "Scenes" || m_Ed.m_CurrentAssetFolder == "Shaders" ||
+                               AssetLibraryView::IsLibraryFolder(m_Ed.m_CurrentAssetFolder);
     std::uint64_t contentKey = 0;
     RefreshProjectAssetIndexIfNeeded(assets); // keys (and patches the summaries for) what streamed in since last frame
     if (!listsFromDisk) {
@@ -1609,17 +1610,17 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
         mixContent(assets.FolderMoveGeneration());
         mixContent(assets.MetadataGeneration());
         mixContent(assets.Folders().size());
-        mixContent(m_ProjectAssetIndex.files.size());
+        mixContent(m_Ed.m_ProjectAssetIndex.files.size());
         contentKey = k != 0 ? k : 1u; // never 0 (= not tracked)
     }
     const bool keysMatch = m_AssetGridCellsValid && userKey == m_AssetGridCellsUserKey;
-    m_ImportQueue.NoteGridWatching(gridFrame);
+    m_Ed.m_ImportQueue.NoteGridWatching(gridFrame);
     // A second caller this frame gets the same list, and the once-a-frame edges below (Ctrl+A) stay with the first.
     if (keysMatch && gridAge == 0 && gridKey == m_AssetGridCellsKey && contentKey == m_AssetGridCellsContentKey) return;
-    const bool playReuse = m_InPlayMode && PlayUiThrottle() &&
+    const bool playReuse = m_Ed.m_InPlayMode && PlayUiThrottle() &&
                            (contentKey != 0 ? contentKey == m_AssetGridCellsContentKey
                                     : gridKey == m_AssetGridCellsKey ? gridAge < kPlayGridRefreshFrames : gridAge < kPlayGridLibraryFrames);
-    const bool editReuse = !m_InPlayMode && contentKey != 0 && contentKey == m_AssetGridCellsContentKey &&
+    const bool editReuse = !m_Ed.m_InPlayMode && contentKey != 0 && contentKey == m_AssetGridCellsContentKey &&
                            gridKey == m_AssetGridCellsKey && gridAge < kEditGridRefreshFrames;
     if (!(keysMatch && (playReuse || editReuse))) {
         m_AssetGridCellsContentKey = contentKey;
@@ -1639,23 +1640,23 @@ void EditorLayer::AssetGridFrameBegin(World& world, AssetLibrary& assets) {
 
 // Fills m_AssetGridCells (unsorted) with what the current folder / search shows.
 // AssetGridFrameBegin has refreshed the project index this frame.
-void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetSearch& parsedSearch) {
-    auto& cells = m_AssetGridCells;
+void AssetBrowserPanel::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetSearch& parsedSearch) {
+    auto& cells = m_Ed.m_AssetGridCells;
     cells.clear();
     // A type/label filter still narrows results even inside a specific folder (not just while
     // searching by name) - e.g. "t:Texture" alone, browsing normally, should hide non-textures
     // right where they are rather than forcing a switch to whole-library search first.
     // "filtering" collects candidate cells from the WHOLE library (not just the current
     // folder): a search/type/label filter does that.
-    const bool filtering = !m_AssetSearchFilter.empty() || !parsedSearch.typeTerms.empty() || !parsedSearch.labelTerms.empty();
+    const bool filtering = !m_Ed.m_AssetSearchFilter.empty() || !parsedSearch.typeTerms.empty() || !parsedSearch.labelTerms.empty();
 
     // Search scope (#236 G): unless "whole project" is on, a filtered result must also live in
     // the current folder or one of its descendants. Browsing (no filter) is always folder-local.
     const bool scopeGlobal = EditorSettings::Get().AssetSearchGlobal;
     auto inSearchScope = [&](const std::string& assetFolder) {
-        if (scopeGlobal || m_CurrentAssetFolder.empty()) return true;
-        return assetFolder == m_CurrentAssetFolder ||
-               assetFolder.rfind(m_CurrentAssetFolder + "/", 0) == 0;
+        if (scopeGlobal || m_Ed.m_CurrentAssetFolder.empty()) return true;
+        return assetFolder == m_Ed.m_CurrentAssetFolder ||
+               assetFolder.rfind(m_Ed.m_CurrentAssetFolder + "/", 0) == 0;
     };
 
     // A special, filesystem-backed folder (not one of AssetLibrary's virtual reference
@@ -1663,9 +1664,9 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     // opened the same way models/textures/sounds are, instead of only via File > Open.
     static const std::string kScenesFolder = "Scenes";
     assets.CreateFolder(kScenesFolder);
-    if ((filtering && inSearchScope(kScenesFolder)) || m_CurrentAssetFolder == kScenesFolder) {
+    if ((filtering && inSearchScope(kScenesFolder)) || m_Ed.m_CurrentAssetFolder == kScenesFolder) {
         RefreshScenesListingIfNeeded(); // (#175) cached — see m_ScenesListingCache
-        for (const auto& path : m_ScenesListingCache.paths) {
+        for (const auto& path : m_Ed.m_ScenesListingCache.paths) {
             std::string name = std::filesystem::path(path).stem().string();
             if (!MatchesAssetSearch(parsedSearch, name, "scene", assets.Labels(path))) continue;
             cells.push_back({Cell::Kind::Scene, path, name, nullptr, nullptr});
@@ -1676,9 +1677,9 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     // shaders are browsable the same way scenes are, instead of invisible to the Asset Browser.
     static const std::string kShadersFolder = "Shaders";
     assets.CreateFolder(kShadersFolder);
-    if ((filtering && inSearchScope(kShadersFolder)) || m_CurrentAssetFolder == kShadersFolder) {
+    if ((filtering && inSearchScope(kShadersFolder)) || m_Ed.m_CurrentAssetFolder == kShadersFolder) {
         RefreshShadersListingIfNeeded();
-        for (const auto& path : m_ShadersListingCache.paths) {
+        for (const auto& path : m_Ed.m_ShadersListingCache.paths) {
             std::string name = std::filesystem::path(path).stem().string();
             if (!MatchesAssetSearch(parsedSearch, name, "shader", {})) continue;
             if (IsBuiltinShaderPath(path)) name += " (built-in)";
@@ -1691,8 +1692,8 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     // Always kept current (cheap: rebuilt only when the index changes) - the folder tree lists
     // the Library root from it before anyone has opened it.
     RefreshLibraryView();
-    if (AssetLibraryView::IsLibraryFolder(m_CurrentAssetFolder)) {
-        const std::string& cur = m_CurrentAssetFolder;
+    if (AssetLibraryView::IsLibraryFolder(m_Ed.m_CurrentAssetFolder)) {
+        const std::string& cur = m_Ed.m_CurrentAssetFolder;
         if (!filtering)
             for (const auto& folder : AssetLibraryView::Folders())
                 if (ParentFolderOf(folder) == cur)
@@ -1700,7 +1701,7 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
         for (const auto& [folder, items] : m_LibraryItems) {
             if (filtering ? (folder != cur && folder.rfind(cur + "/", 0) != 0) : folder != cur) continue;
             for (size_t i : items) {
-                const ProjectAssetFile& f = m_ProjectAssetIndex.files[i];
+                const EditorLayer::ProjectAssetFile& f = m_Ed.m_ProjectAssetIndex.files[i];
                 if (!MatchesAssetSearch(parsedSearch, f.Name, KindInfo(f.Kind).SearchName, assets.Labels(f.Path))) continue;
                 Cell c{f.Kind, f.Path, f.Name, nullptr, nullptr};
                 c.unloaded = f.Kind == Cell::Kind::Prefab && !f.Unfetched && !m_ListedAssetKeys.count(f.Key);
@@ -1713,14 +1714,14 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     for (const auto& folder : assets.Folders()) {
         bool show = filtering ? (MatchesAssetSearch(parsedSearch, LeafNameOf(folder), "folder", {})
                                  && inSearchScope(ParentFolderOf(folder)))
-            : (ParentFolderOf(folder) == m_CurrentAssetFolder);
+            : (ParentFolderOf(folder) == m_Ed.m_CurrentAssetFolder);
         if (show) cells.push_back({Cell::Kind::Folder, folder, LeafNameOf(folder), nullptr, nullptr});
     }
     // Where it's filed first (a lookup, no copies): browsing shows one folder of thousands of assets, so
     // the name, labels and search match are only worked out for the ones that can show.
     auto inView = [&](const std::string& path) {
         const std::string& folder = assets.AssetFolderRef(path);
-        return filtering ? inSearchScope(folder) : folder == m_CurrentAssetFolder;
+        return filtering ? inSearchScope(folder) : folder == m_Ed.m_CurrentAssetFolder;
     };
     for (const auto& model : assets.Models()) {
         const std::string& path = model->Path();
@@ -1753,9 +1754,9 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     // and the kinds that are never library entries.
     // Candidates first, by the scan folder (no lookup), plus the few files the library moved into view since
     // indexing; only those ask AssetFolderRef. Kept in index order, as the full walk listed them.
-    const auto& indexFiles = m_ProjectAssetIndex.files;
+    const auto& indexFiles = m_Ed.m_ProjectAssetIndex.files;
     auto inViewFolder = [&](const std::string& folder) {
-        return filtering ? inSearchScope(folder) : folder == m_CurrentAssetFolder;
+        return filtering ? inSearchScope(folder) : folder == m_Ed.m_CurrentAssetFolder;
     };
     std::vector<std::uint32_t> candidates;
     for (std::uint32_t i = 0; i < (std::uint32_t)indexFiles.size(); ++i)
@@ -1763,15 +1764,15 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
     const size_t scanCandidates = candidates.size();
     for (const auto& [path, folder] : assets.AssetFolders()) {
         if (folder.empty() || !inViewFolder(folder)) continue;
-        const auto it = m_ProjectAssetIndex.byPath.find(std::string_view(path));
-        if (it != m_ProjectAssetIndex.byPath.end() && !inViewFolder(indexFiles[it->second].Folder)) candidates.push_back(it->second);
+        const auto it = m_Ed.m_ProjectAssetIndex.byPath.find(std::string_view(path));
+        if (it != m_Ed.m_ProjectAssetIndex.byPath.end() && !inViewFolder(indexFiles[it->second].Folder)) candidates.push_back(it->second);
     }
     if (candidates.size() != scanCandidates) std::sort(candidates.begin(), candidates.end());
     for (const std::uint32_t i : candidates) {
-        const ProjectAssetFile& f = indexFiles[i];
+        const EditorLayer::ProjectAssetFile& f = indexFiles[i];
         const std::string& moved = assets.AssetFolderRef(f.Path); // filed elsewhere in the browser since indexing
         const std::string& folder = moved.empty() ? f.Folder : moved;
-        if (filtering ? !inSearchScope(folder) : folder != m_CurrentAssetFolder) continue;
+        if (filtering ? !inSearchScope(folder) : folder != m_Ed.m_CurrentAssetFolder) continue;
         if (m_ListedAssetKeys.count(f.Key)) continue;
         const AssetKindInfo& kind = KindInfo(f.Kind);
         // An HDRI is an image: both t:Hdri and t:Texture find it (like a screenshot).
@@ -1785,16 +1786,16 @@ void EditorLayer::CollectAssetGridCells(AssetLibrary& assets, const ParsedAssetS
 }
 
 // The grid's once-a-frame input edges (the first AssetGridFrameBegin caller of a frame only).
-void EditorLayer::AssetGridFrameEdges() {
-    const auto& cells = m_AssetGridCells;
+void AssetBrowserPanel::AssetGridFrameEdges() {
+    const auto& cells = m_Ed.m_AssetGridCells;
     // Ctrl+A - select every currently-visible item (respecting the active search/filter, same
     // as Unity's own "select all visible items in list"). Not while a text field (the search box,
     // the labels popup) has the keyboard: there Ctrl+A selects its text.
-    if (m_AssetBrowserFocused && m_RenamingAssetKey.empty() && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl
+    if (m_Ed.m_AssetBrowserFocused && m_Ed.m_RenamingAssetKey.empty() && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl
         && ImGui::IsKeyPressed(ImGuiKey_A) && !cells.empty()) {
         ClearAssetSelection();
-        m_SelectedAssetKey = cells[0].key;
-        m_SelectedAssetIsFolder = cells[0].kind == Cell::Kind::Folder;
+        m_Ed.m_SelectedAssetKey = cells[0].key;
+        m_Ed.m_SelectedAssetIsFolder = cells[0].kind == Cell::Kind::Folder;
         for (size_t i = 1; i < cells.size(); ++i) {
             AddExtraAssetSelection(cells[i].key, cells[i].kind == Cell::Kind::Folder);
         }
@@ -1850,7 +1851,7 @@ void AssetCellTooltip(const World& world, const Cell& cell) {
 } // namespace
 
 // What one tile shows, worked out once per cell and shared by its grid and list forms.
-struct EditorLayer::AssetCellLook {
+struct AssetBrowserPanel::AssetCellLook {
     // Tile image for a file that isn't loaded: a small decode of an image, the last cached render of a model / material.
     AssetThumbnailLoader::Thumb unloadedThumb;
     ImVec2 uv0, uv1;
@@ -1858,12 +1859,12 @@ struct EditorLayer::AssetCellLook {
     bool isFolder = false, isSelected = false, isRenaming = false;
 };
 
-void EditorLayer::BuildAssetCellLook(const AssetGridCell& cell, AssetCellLook& look) {
+void AssetBrowserPanel::BuildAssetCellLook(const AssetGridCell& cell, AssetCellLook& look) {
     if (cell.unfetched) {
         // no decode: there's no file to read
     } else if ((cell.unloaded && (cell.kind == Cell::Kind::Texture || cell.kind == Cell::Kind::Model || cell.kind == Cell::Kind::Material)) ||
                cell.kind == Cell::Kind::Hdri) { // never loaded here: a small tone-mapped decode (stb; .exr keeps the glyph)
-        look.unloadedThumb = m_AssetThumbs.Get(cell.key, cell.kind == Cell::Kind::Texture || cell.kind == Cell::Kind::Hdri
+        look.unloadedThumb = m_Ed.m_AssetThumbs.Get(cell.key, cell.kind == Cell::Kind::Texture || cell.kind == Cell::Kind::Hdri
             ? AssetThumbnailLoader::Source::Image : AssetThumbnailLoader::Source::Cached);
     }
     look.uv0 = ImVec2(0.0f, look.unloadedThumb.FlipV ? 1.0f : 0.0f);
@@ -1871,14 +1872,14 @@ void EditorLayer::BuildAssetCellLook(const AssetGridCell& cell, AssetCellLook& l
 
     look.isFolder = cell.kind == Cell::Kind::Folder;
     look.isSelected = IsAssetSelected(cell.key, look.isFolder);
-    look.isRenaming = m_RenamingAssetKey == cell.key && m_RenamingIsFolder == look.isFolder;
+    look.isRenaming = m_Ed.m_RenamingAssetKey == cell.key && m_RenamingIsFolder == look.isFolder;
     look.icon = KindInfo(cell.kind).Icon;
 }
 
 // One tile at the module's current cursor. `gridMode` false = the compact icon+name list row.
 // The module owns the per-row SameLine wrapping, so this never advances past its own cell.
-void EditorLayer::DrawAssetCell(World& world, AssetLibrary& assets, int index, float cellW, float cellH, bool gridMode) {
-    auto& cells = m_AssetGridCells;
+void AssetBrowserPanel::DrawAssetCell(World& world, AssetLibrary& assets, int index, float cellW, float cellH, bool gridMode) {
+    auto& cells = m_Ed.m_AssetGridCells;
     if (index < 0 || (size_t)index >= cells.size()) return;
     const size_t cellIndex = (size_t)index;
     if (cells[cellIndex].unloaded) {
@@ -1917,7 +1918,7 @@ void EditorLayer::DrawAssetCell(World& world, AssetLibrary& assets, int index, f
 }
 
 // The rename text field of the tile / row being renamed: Enter commits, Escape or clicking away cancels.
-void EditorLayer::DrawAssetRenameField(World& world, AssetLibrary& assets, float width) {
+void AssetBrowserPanel::DrawAssetRenameField(World& world, AssetLibrary& assets, float width) {
     ImGui::SetNextItemWidth(width);
     if (m_RenamingJustStarted) {
         ImGui::SetKeyboardFocusHere();
@@ -1930,13 +1931,13 @@ void EditorLayer::DrawAssetRenameField(World& world, AssetLibrary& assets, float
     const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape);
     const bool lostFocus = ImGui::IsItemDeactivated() && !done;
     if (done) CommitRename(world, assets);
-    else if (cancel || lostFocus) { m_RenamingAssetKey.clear(); m_RenameRejectedFlash = 0.0f; }
+    else if (cancel || lostFocus) { m_Ed.m_RenamingAssetKey.clear(); m_RenameRejectedFlash = 0.0f; }
     DrawRenameRejectedTooltip(renameFieldMin, renameFieldMax);
 }
 
 // Grid view: the tile's Selectable (a same-size Dummy while renaming) with its image or glyph,
 // type stripe and two-line label painted onto the draw list. Returns clicked.
-bool EditorLayer::DrawAssetTile(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look,
+bool AssetBrowserPanel::DrawAssetTile(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look,
                                 float cellWidth, float cellHeight) {
     constexpr float cellPadding = 8.0f;
     // The tile itself (Selectable for its background/hit-test, or a same-size Dummy
@@ -1972,25 +1973,25 @@ bool EditorLayer::DrawAssetTile(World& world, AssetLibrary& assets, const AssetG
     const unsigned int modelThumb = (cell.kind == Cell::Kind::Model && cell.model) ? ModelThumbnail(*cell.model)
                                   : (cell.kind == Cell::Kind::Material) ? MaterialThumbnail(cell.material) : 0u; // #107
     if (look.unloadedThumb.Tex) {
-        ImVec2 imgPos(tileMin.x + (cellWidth - m_AssetIconSize) * 0.5f, tileMin.y + cellPadding * 0.5f);
+        ImVec2 imgPos(tileMin.x + (cellWidth - m_Ed.m_AssetIconSize) * 0.5f, tileMin.y + cellPadding * 0.5f);
         dl->AddImage((ImTextureID)(intptr_t)look.unloadedThumb.Tex, imgPos,
-                     ImVec2(imgPos.x + m_AssetIconSize, imgPos.y + m_AssetIconSize), look.uv0, look.uv1);
+                     ImVec2(imgPos.x + m_Ed.m_AssetIconSize, imgPos.y + m_Ed.m_AssetIconSize), look.uv0, look.uv1);
     } else if (cell.texture && cell.kind == Cell::Kind::Texture) {
         float aspect = cell.texture->Height() > 0 ? (float)cell.texture->Width() / (float)cell.texture->Height() : 1.0f;
-        ImVec2 imgSize = aspect >= 1.0f ? ImVec2(m_AssetIconSize, m_AssetIconSize / aspect) : ImVec2(m_AssetIconSize * aspect, m_AssetIconSize);
-        ImVec2 imgPos(tileMin.x + (cellWidth - imgSize.x) * 0.5f, tileMin.y + cellPadding * 0.5f + (m_AssetIconSize - imgSize.y) * 0.5f);
+        ImVec2 imgSize = aspect >= 1.0f ? ImVec2(m_Ed.m_AssetIconSize, m_Ed.m_AssetIconSize / aspect) : ImVec2(m_Ed.m_AssetIconSize * aspect, m_Ed.m_AssetIconSize);
+        ImVec2 imgPos(tileMin.x + (cellWidth - imgSize.x) * 0.5f, tileMin.y + cellPadding * 0.5f + (m_Ed.m_AssetIconSize - imgSize.y) * 0.5f);
         dl->AddImage((ImTextureID)(intptr_t)cell.texture->GLHandle(), imgPos, ImVec2(imgPos.x + imgSize.x, imgPos.y + imgSize.y));
     } else if (modelThumb) {
-        ImVec2 imgSize(m_AssetIconSize, m_AssetIconSize);
+        ImVec2 imgSize(m_Ed.m_AssetIconSize, m_Ed.m_AssetIconSize);
         ImVec2 imgPos(tileMin.x + (cellWidth - imgSize.x) * 0.5f, tileMin.y + cellPadding * 0.5f);
         // GL render targets are bottom-up: flip V so the preview is upright.
         dl->AddImage((ImTextureID)(intptr_t)modelThumb, imgPos, ImVec2(imgPos.x + imgSize.x, imgPos.y + imgSize.y),
                      ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
     } else {
         ImFont* font = ImGui::GetFont();
-        ImVec2 glyphSize = font->CalcTextSizeA(m_AssetIconSize, FLT_MAX, 0.0f, look.icon);
-        ImVec2 glyphPos(tileMin.x + (cellWidth - glyphSize.x) * 0.5f, tileMin.y + cellPadding * 0.5f + (m_AssetIconSize - glyphSize.y) * 0.5f);
-        dl->AddText(font, m_AssetIconSize, glyphPos, textColor, look.icon);
+        ImVec2 glyphSize = font->CalcTextSizeA(m_Ed.m_AssetIconSize, FLT_MAX, 0.0f, look.icon);
+        ImVec2 glyphPos(tileMin.x + (cellWidth - glyphSize.x) * 0.5f, tileMin.y + cellPadding * 0.5f + (m_Ed.m_AssetIconSize - glyphSize.y) * 0.5f);
+        dl->AddText(font, m_Ed.m_AssetIconSize, glyphPos, textColor, look.icon);
     }
 
     if (!look.isRenaming) {
@@ -1999,14 +2000,14 @@ bool EditorLayer::DrawAssetTile(World& world, AssetLibrary& assets, const AssetG
         // DrawClampedGridLabel centres each line within this box.
         // Phase 5 item 4 — two lines instead of one, so a longer name (a common case once
         // the browser is re-rooted on the real project tree) doesn't truncate as eagerly.
-        ImVec2 labelPos(tileMin.x + 3.0f, tileMin.y + m_AssetIconSize + cellPadding);
+        ImVec2 labelPos(tileMin.x + 3.0f, tileMin.y + m_Ed.m_AssetIconSize + cellPadding);
         bool truncated = DrawClampedGridLabel(dl, labelPos, cellWidth - 6.0f,
             ImGui::GetTextLineHeightWithSpacing(), textColor, cell.display.c_str(), /*maxLines=*/2);
         if (truncated && ImGui::IsItemHovered()) {
             EditorUI::SetTooltip(cell.display.c_str());
         }
     } else {
-        ImGui::SetCursorScreenPos(ImVec2(tileMin.x + 2.0f, tileMin.y + m_AssetIconSize + cellPadding));
+        ImGui::SetCursorScreenPos(ImVec2(tileMin.x + 2.0f, tileMin.y + m_Ed.m_AssetIconSize + cellPadding));
         DrawAssetRenameField(world, assets, cellWidth - 4.0f);
         ImGui::SetCursorScreenPos(ImVec2(tileMin.x, tileMin.y + tileSize.y));
     }
@@ -2015,7 +2016,7 @@ bool EditorLayer::DrawAssetTile(World& world, AssetLibrary& assets, const AssetG
 
 // List / Details view: a small icon (real thumbnail for textures, a Font Awesome glyph otherwise)
 // then the name, mirroring how the Scene Hierarchy lists rows. Returns clicked.
-bool EditorLayer::DrawAssetRow(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look) {
+bool AssetBrowserPanel::DrawAssetRow(World& world, AssetLibrary& assets, const AssetGridCell& cell, const AssetCellLook& look) {
     // Details mode runs inside the module's ImGui table (EditorModuleAssetBrowser.cpp,
     // DrawDetailsTable): the module has already started this row, so the Type / Size /
     // Modified cells are filled first (columns 1-3), then the cursor returns to column 0 for
@@ -2061,16 +2062,16 @@ bool EditorLayer::DrawAssetRow(World& world, AssetLibrary& assets, const AssetGr
 }
 
 // A click on a tile / row: plain, Shift (range from the anchor) or Ctrl (toggle) selection.
-void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bool isFolder) {
-    const auto& cells = m_AssetGridCells;
+void AssetBrowserPanel::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bool isFolder) {
+    const auto& cells = m_Ed.m_AssetGridCells;
     // One selection context at a time: clicking an asset drops the scene-entity
     // selection, so the Inspector shows this asset's Import Settings instead of staying
     // on whatever object was selected (it otherwise always wins, so an asset click
     // right after e.g. a Hierarchy rename appeared to do nothing).
-    ClearSelection();
+    m_Ed.ClearSelection();
 
     ImGuiIO& assetIO = ImGui::GetIO();
-    if (assetIO.KeyShift && !m_SelectedAssetKey.empty()) {
+    if (assetIO.KeyShift && !m_Ed.m_SelectedAssetKey.empty()) {
         // Range-select from the anchor to here, replacing the current selection —
         // Unity/Explorer-standard Shift-click behavior. The anchor index is only
         // meaningful against this same, currently-visible `cells` list.
@@ -2080,7 +2081,7 @@ void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bo
         size_t hi = std::min(std::max(m_AssetSelectionAnchorIndex, cellIndex), cells.size() - 1);
         for (size_t i = lo; i <= hi; ++i) {
             bool f = cells[i].kind == Cell::Kind::Folder;
-            if (i == lo) { m_SelectedAssetKey = cells[i].key; m_SelectedAssetIsFolder = f; }
+            if (i == lo) { m_Ed.m_SelectedAssetKey = cells[i].key; m_Ed.m_SelectedAssetIsFolder = f; }
             else AddExtraAssetSelection(cells[i].key, f);
         }
         // Deliberately don't move the anchor, so repeated Shift-clicks keep extending
@@ -2090,32 +2091,32 @@ void EditorLayer::ClickAssetCell(const AssetGridCell& cell, size_t cellIndex, bo
         m_AssetSelectionAnchorIndex = cellIndex;
     } else {
         ClearAssetSelection();
-        m_SelectedAssetKey = cell.key;
-        m_SelectedAssetIsFolder = isFolder;
+        m_Ed.m_SelectedAssetKey = cell.key;
+        m_Ed.m_SelectedAssetIsFolder = isFolder;
         m_AssetSelectionAnchorIndex = cellIndex;
     }
 }
 
 // Double-click opens: a folder navigates, a scene loads, a prefab enters Prefab Mode, a shader or script opens externally.
-void EditorLayer::HandleAssetCellOpen(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
+void AssetBrowserPanel::HandleAssetCellOpen(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
     if (!ImGui::IsItemHovered() || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) return;
     switch (cell.kind) {
-        case Cell::Kind::Folder: NavigateAssetFolder(cell.key); break;
-        case Cell::Kind::Scene: RequestOpenScene(world, assets, cell.key); break;
+        case Cell::Kind::Folder: m_Ed.NavigateAssetFolder(cell.key); break;
+        case Cell::Kind::Scene: m_Ed.RequestOpenScene(world, assets, cell.key); break;
         case Cell::Kind::Shader:
         case Cell::Kind::Script:
             OsShell::OpenFile(cell.key);
             break;
         // #176 - double-click opens the prefab in Prefab Mode, like Unity (drag it into the scene,
         // or right-click > Place Instance, to place one).
-        case Cell::Kind::Prefab: EnterPrefabMode(world, assets, cell.key); break;
+        case Cell::Kind::Prefab: m_Ed.EnterPrefabMode(world, assets, cell.key); break;
         default: break;
     }
 }
 
 // Drag and drop: a folder is a drag source and takes dropped assets / folders (filed under it);
 // any other placeable asset is a drag source; an unfetched one only says why it can't be dragged.
-void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
+void AssetBrowserPanel::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
     if (isFolder) {
         if (ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload("ASSET_FOLDER_PATH", cell.key.c_str(), cell.key.size() + 1);
@@ -2128,13 +2129,13 @@ void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, co
             for (const char* type : {"ASSET_MODEL_PATH", "ASSET_TEXTURE_PATH", "ASSET_PREFAB_PATH",
                                      "ASSET_MATERIAL_PATH", "ASSET_FILE_PATH", "ASSET_DECAL_PATH"})
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(type)) {
-                    PushUndo(world, "Move Asset to Folder");
+                    m_Ed.PushUndo(world, "Move Asset to Folder");
                     assets.SetAssetFolder((const char*)p->Data, cell.key);
                 }
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("ASSET_FOLDER_PATH")) {
                 std::string src((const char*)p->Data);
                 if (src != cell.key && cell.key.rfind(src + "/", 0) != 0) {
-                    PushUndo(world, "Move Folder");
+                    m_Ed.PushUndo(world, "Move Folder");
                     assets.RenameFolder(src, cell.key + "/" + LeafNameOf(src));
                 }
             }
@@ -2167,29 +2168,29 @@ void EditorLayer::HandleAssetCellDragDrop(World& world, AssetLibrary& assets, co
 // Right-clicking an item already part of the selection keeps the whole selection (so the menu's
 // actions can act on all of it, Explorer-style); right-clicking an unselected item replaces the
 // selection with just this one.
-void EditorLayer::SelectForAssetContextMenu(const std::string& key, bool isFolder) {
+void AssetBrowserPanel::SelectForAssetContextMenu(const std::string& key, bool isFolder) {
     if (IsAssetSelected(key, isFolder)) return;
     ClearAssetSelection();
-    m_SelectedAssetKey = key;
-    m_SelectedAssetIsFolder = isFolder;
+    m_Ed.m_SelectedAssetKey = key;
+    m_Ed.m_SelectedAssetIsFolder = isFolder;
 }
 
 // Everything selected, primary first: what the menus' Delete / Remove act on.
-std::vector<EditorLayer::AssetKeyRef> EditorLayer::AssetSelectionForAction() const {
-    std::vector<AssetKeyRef> out;
-    out.push_back({m_SelectedAssetKey, m_SelectedAssetIsFolder});
-    for (const auto& e : m_ExtraAssetSelection) out.push_back(e);
+std::vector<EditorLayer::AssetKeyRef> AssetBrowserPanel::AssetSelectionForAction() const {
+    std::vector<EditorLayer::AssetKeyRef> out;
+    out.push_back({m_Ed.m_SelectedAssetKey, m_Ed.m_SelectedAssetIsFolder});
+    for (const auto& e : m_Ed.m_ExtraAssetSelection) out.push_back(e);
     return out;
 }
 
 // "Copy Path" (single selection only).
-void EditorLayer::CopyAssetPathMenuItem(const std::string& key) {
-    if (!m_ExtraAssetSelection.empty() || !ImGui::MenuItem(ICON_FA_COPY "  Copy Path")) return;
+void AssetBrowserPanel::CopyAssetPathMenuItem(const std::string& key) {
+    if (!m_Ed.m_ExtraAssetSelection.empty() || !ImGui::MenuItem(ICON_FA_COPY "  Copy Path")) return;
     ImGui::SetClipboardText(key.c_str());
     Log::Info("Copied path: " + key);
 }
 
-void EditorLayer::DrawAssetCellContextMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
+void AssetBrowserPanel::DrawAssetCellContextMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
     if (cell.kind == Cell::Kind::Scene) DrawSceneCellMenu(world, assets, cell);
     else if (cell.kind == Cell::Kind::Shader) DrawShaderCellMenu(world, assets, cell);
     else DrawAssetItemMenu(world, assets, cell, isFolder);
@@ -2197,18 +2198,18 @@ void EditorLayer::DrawAssetCellContextMenu(World& world, AssetLibrary& assets, c
 
 // Scenes aren't AssetLibrary entries (no rename / remove-from-library — they're real
 // .json files on disk), so they get their own short context menu: Open + Delete.
-void EditorLayer::DrawSceneCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
+void AssetBrowserPanel::DrawSceneCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
     if (!ImGui::BeginPopupContextItem()) return;
     SelectForAssetContextMenu(cell.key, false);
-    if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open")) RequestOpenScene(world, assets, cell.key);
+    if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Open")) m_Ed.RequestOpenScene(world, assets, cell.key);
     CopyAssetPathMenuItem(cell.key);
 
     // Act on the whole selection when the right-clicked scene is part of a
     // multi-selection, same as the generic asset menu.
-    const std::vector<AssetKeyRef> scenesForAction = AssetSelectionForAction();
+    const std::vector<EditorLayer::AssetKeyRef> scenesForAction = AssetSelectionForAction();
     const bool multi = scenesForAction.size() > 1;
     const bool anyOpen = std::any_of(scenesForAction.begin(), scenesForAction.end(),
-        [&](const AssetKeyRef& r) { return r.Key == m_CurrentScenePath; });
+        [&](const EditorLayer::AssetKeyRef& r) { return r.Key == m_Ed.m_CurrentScenePath; });
     ImGui::Separator();
     ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::DangerColor());
     if (ImGui::MenuItem(multi ? ICON_FA_TRASH "  Delete Selected" : ICON_FA_TRASH "  Delete",
@@ -2223,13 +2224,13 @@ void EditorLayer::DrawSceneCellMenu(World& world, AssetLibrary& assets, const As
 // Also a real file on disk, not a library asset (item 15): Open externally, Show in
 // folder, Copy Path, Delete — no rename, this isn't a placeable/reference
 // asset the rest of the browser's machinery (usages, drag-onto-model, etc.) applies to.
-void EditorLayer::DrawShaderCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
+void AssetBrowserPanel::DrawShaderCellMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell) {
     if (!ImGui::BeginPopupContextItem()) return;
     SelectForAssetContextMenu(cell.key, false);
     if (ImGui::MenuItem(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open Externally")) OsShell::OpenFile(cell.key);
     if (ImGui::MenuItem(ICON_FA_FOLDER_OPEN "  Show in folder")) OsShell::ShowInFolder(cell.key);
     CopyAssetPathMenuItem(cell.key);
-    const std::vector<AssetKeyRef> shadersForAction = AssetSelectionForAction();
+    const std::vector<EditorLayer::AssetKeyRef> shadersForAction = AssetSelectionForAction();
     const bool multi = shadersForAction.size() > 1;
     if (!IsBuiltinShaderPath(cell.key) || multi) {
         ImGui::Separator();
@@ -2242,7 +2243,7 @@ void EditorLayer::DrawShaderCellMenu(World& world, AssetLibrary& assets, const A
 }
 
 // "Edit Labels...": a nested popup with the comma-separated labels (searchable as l:label).
-void EditorLayer::EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, const std::string& key) {
+void AssetBrowserPanel::EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, const std::string& key) {
     // The labels popup opens nested in this context menu, so the menu has to stay open
     // for it (a MenuItem normally closes its popup, and the nested popup with it); Apply
     // closes both.
@@ -2261,7 +2262,7 @@ void EditorLayer::EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, co
     bool labelsApplied = false;
     if (ImGui::BeginPopup("##EditLabels")) {
         ImGui::TextDisabled("Comma-separated labels - searchable as l:label");
-        ImGui::SetNextItemWidth(240.0f * m_UIScale); // #37
+        ImGui::SetNextItemWidth(240.0f * m_Ed.m_UIScale); // #37
         bool enter = ImGui::InputText("##LabelsBuf", m_LabelsEditBuffer, sizeof(m_LabelsEditBuffer),
             ImGuiInputTextFlags_EnterReturnsTrue);
         bool apply = enter || EditorUIPrimitives::PrimaryButton("Apply");
@@ -2274,7 +2275,7 @@ void EditorLayer::EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, co
                 size_t e = part.find_last_not_of(" \t");
                 if (b != std::string::npos) labels.insert(part.substr(b, e - b + 1));
             }
-            PushUndo(world, "Edit Labels");
+            m_Ed.PushUndo(world, "Edit Labels");
             assets.SetLabels(key, labels);
             ImGui::CloseCurrentPopup();
             labelsApplied = true;
@@ -2287,7 +2288,7 @@ void EditorLayer::EditAssetLabelsMenuItem(World& world, AssetLibrary& assets, co
 // #178 - Unity's Find References In Scene: selects every object in the open scene that
 // uses this asset (as its mesh, a material slot, a texture in any of its materials,
 // its sound, or its prefab source).
-void EditorLayer::SelectSceneReferences(World& world, const AssetGridCell& cell) {
+void AssetBrowserPanel::SelectSceneReferences(World& world, const AssetGridCell& cell) {
     auto same = [](const std::string& a, const std::string& b) {
         if (a.empty() || b.empty()) return false;
         std::error_code ec;
@@ -2322,27 +2323,27 @@ void EditorLayer::SelectSceneReferences(World& world, const AssetGridCell& cell)
         if (!uses) if (const auto* p = world.Registry.try_get<PrefabInstanceComponent>(e)) uses = same(p->SourcePath, cell.key);
         if (uses) hits.push_back(e);
     }
-    ClearSelection();
-    for (entt::entity e : hits) AddToSelectionIfAbsent(e);
+    m_Ed.ClearSelection();
+    for (entt::entity e : hits) m_Ed.AddToSelectionIfAbsent(e);
     if (hits.empty()) Log::Info("No objects in this scene use '" + cell.display + "'.");
     else Log::Info("Selected " + std::to_string(hits.size()) + " object(s) using '" + cell.display + "'.");
 }
 
 // The context menu of every other tile: rename, labels, references,
 // reimport / extract / create decal, prefab open / place, remove from library, delete from disk.
-void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
+void AssetBrowserPanel::DrawAssetItemMenu(World& world, AssetLibrary& assets, const AssetGridCell& cell, bool isFolder) {
     if (!ImGui::BeginPopupContextItem()) return;
     SelectForAssetContextMenu(cell.key, isFolder);
     EditorUIPrimitives::SectionHeader(ICON_FA_PEN "  Edit");
-    if (ImGui::MenuItem(ICON_FA_PEN "  Rename (F2)", nullptr, false, m_ExtraAssetSelection.empty())) {
+    if (ImGui::MenuItem(ICON_FA_PEN "  Rename (F2)", nullptr, false, m_Ed.m_ExtraAssetSelection.empty())) {
         BeginRenameAsset(cell.key, isFolder, cell.display);
     }
     EditAssetLabelsMenuItem(world, assets, cell.key);
     CopyAssetPathMenuItem(cell.key);
 
-    if (!isFolder && m_ExtraAssetSelection.empty() && ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Find References in Scene"))
+    if (!isFolder && m_Ed.m_ExtraAssetSelection.empty() && ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Find References in Scene"))
         SelectSceneReferences(world, cell);
-    if (!isFolder && m_ExtraAssetSelection.empty() && ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Find References in Project")) {
+    if (!isFolder && m_Ed.m_ExtraAssetSelection.empty() && ImGui::MenuItem(ICON_FA_MAGNIFYING_GLASS "  Find References in Project")) {
         const std::vector<std::string> refs = FindProjectReferences(cell.key);
         if (refs.empty()) {
             Log::Info("No scene, prefab, material or controller in the project references '" + cell.display + "'.");
@@ -2354,23 +2355,23 @@ void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const As
     }
     // Reimport straight from the context menu instead of only via Import Settings >
     // Apply (#28 P17). Single selection, real imported assets only.
-    if (!isFolder && m_ExtraAssetSelection.empty() &&
+    if (!isFolder && m_Ed.m_ExtraAssetSelection.empty() &&
         (cell.kind == Cell::Kind::Model || cell.kind == Cell::Kind::Texture)) {
         EditorUIPrimitives::SectionHeader(ICON_FA_ROTATE "  Actions");
         if (ImGui::MenuItem(ICON_FA_ROTATE "  Reimport")) {
             if (cell.kind == Cell::Kind::Model) {
-                PushUndo(world, "Reimport Model");
-                if (ReimportModelAndCopies(world, assets, cell.key)) Log::Info("Reimported model '" + cell.key + "'.");
+                m_Ed.PushUndo(world, "Reimport Model");
+                if (m_Ed.ReimportModelAndCopies(world, assets, cell.key)) Log::Info("Reimported model '" + cell.key + "'.");
                 else Log::Error("Reimport failed for '" + cell.key + "' - see Console.");
                 InvalidateModelThumbnail();
             } else {
-                PushUndo(world, "Reimport Texture");
+                m_Ed.PushUndo(world, "Reimport Texture");
                 if (assets.ReimportTexture(cell.key)) Log::Info("Reimported texture '" + cell.key + "'.");
                 else Log::Error("Reimport failed for '" + cell.key + "' - see Console.");
             }
         }
         if (cell.kind == Cell::Kind::Model && ImGui::MenuItem(ICON_FA_DROPLET "  Extract Materials"))
-            ExtractMaterialsFor(world, assets, cell.key);
+            m_Ed.ExtractMaterialsFor(world, assets, cell.key);
         if (cell.kind == Cell::Kind::Model && ImGui::IsItemHovered())
             EditorUI::SetTooltip("Write one editable .mat per material this model uses (into the\n"
                                  "asset's Materials folder) and use them on its placed objects.");
@@ -2379,7 +2380,7 @@ void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const As
     // Everything currently selected, whenever the right-clicked item is part of a
     // multi-selection - so Delete/Remove from Library act on the whole group rather
     // than just the one cell that happened to receive the right-click.
-    const std::vector<AssetKeyRef> selectionForAction = AssetSelectionForAction();
+    const std::vector<EditorLayer::AssetKeyRef> selectionForAction = AssetSelectionForAction();
     if (isFolder) {
         ImGui::Separator();
         ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::DangerColor());
@@ -2388,14 +2389,14 @@ void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const As
         ImGui::PopStyleColor();
     } else {
         if (cell.kind == Cell::Kind::Prefab && selectionForAction.size() == 1 && ImGui::MenuItem(ICON_FA_PEN_TO_SQUARE "  Open Prefab")) {
-            EnterPrefabMode(world, assets, cell.key); // #176
+            m_Ed.EnterPrefabMode(world, assets, cell.key); // #176
         }
         if (cell.kind == Cell::Kind::Prefab && selectionForAction.size() == 1 && ImGui::MenuItem(ICON_FA_PLUS "  Place Instance")) {
-            PushUndo(world, "Place Prefab Instance");
+            m_Ed.PushUndo(world, "Place Prefab Instance");
             entt::entity spawned = SceneSerializer::InstantiatePrefab(world, assets, cell.key);
             if (spawned != entt::null) {
                 UniquifyName(world, spawned);
-                SelectItem(spawned, false);
+                m_Ed.SelectItem(spawned, false);
             }
         }
         const char* removeLabel = selectionForAction.size() > 1
@@ -2416,13 +2417,13 @@ void EditorLayer::DrawAssetItemMenu(World& world, AssetLibrary& assets, const As
         ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::DangerColor());
         if (!onDisk.empty() &&
             ImGui::MenuItem(onDisk.size() > 1 ? ICON_FA_TRASH "  Delete Selected from Disk..." : ICON_FA_TRASH "  Delete from Disk...")) {
-            m_PendingDiskDeleteRefs.clear();
+            m_Ed.m_PendingDiskDeleteRefs.clear();
             for (const std::string& k : onDisk)
                 for (std::string& r : FindProjectReferences(k))
-                    if (std::find(m_PendingDiskDeleteRefs.begin(), m_PendingDiskDeleteRefs.end(), r) == m_PendingDiskDeleteRefs.end())
-                        m_PendingDiskDeleteRefs.push_back(std::move(r));
-            m_PendingDiskDelete = onDisk;
-            m_OpenDiskDeleteRequested = true;
+                    if (std::find(m_Ed.m_PendingDiskDeleteRefs.begin(), m_Ed.m_PendingDiskDeleteRefs.end(), r) == m_Ed.m_PendingDiskDeleteRefs.end())
+                        m_Ed.m_PendingDiskDeleteRefs.push_back(std::move(r));
+            m_Ed.m_PendingDiskDelete = onDisk;
+            m_Ed.m_OpenDiskDeleteRequested = true;
         }
         ImGui::PopStyleColor();
     }
@@ -2447,7 +2448,7 @@ std::filesystem::path NewUniqueFile(const std::filesystem::path& dir, const std:
 
 // The empty-space click-to-clear + right-click "Create" popup, drawn by the module right
 // after the last DrawAssetCell (still inside its ##AssetList child).
-void EditorLayer::HandleAssetGridBackground(World& world, AssetLibrary& assets) {
+void AssetBrowserPanel::HandleAssetGridBackground(World& world, AssetLibrary& assets) {
     // ChildWindows: Details view's table scrolls in its own inner window inside ##AssetList.
     if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !ImGui::IsAnyItemHovered()) {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ClearAssetSelection();
@@ -2461,15 +2462,15 @@ void EditorLayer::HandleAssetGridBackground(World& world, AssetLibrary& assets) 
 
 // The background's right-click menu: New Folder and Create <asset>, each made in the folder being viewed
 // (NewAssetFolder: the kind's default folder when the view isn't a real project folder).
-void EditorLayer::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
+void AssetBrowserPanel::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
     namespace fs = std::filesystem;
     if (ImGui::MenuItem(ICON_FA_FOLDER_PLUS "  New Folder")) {
-        const std::string base = m_CurrentAssetFolder.empty() ? "New Folder" : (m_CurrentAssetFolder + "/New Folder");
+        const std::string base = m_Ed.m_CurrentAssetFolder.empty() ? "New Folder" : (m_Ed.m_CurrentAssetFolder + "/New Folder");
         const auto& folders = assets.Folders();
         std::string candidate = base;
         for (int n = 1; std::find(folders.begin(), folders.end(), candidate) != folders.end(); ++n)
             candidate = base + " (" + std::to_string(n) + ")";
-        PushUndo(world, "Create Folder");
+        m_Ed.PushUndo(world, "Create Folder");
         assets.CreateFolder(candidate);
         BeginRenameAsset(candidate, true, LeafNameOf(candidate));
     }
@@ -2479,10 +2480,10 @@ void EditorLayer::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
         // landed relative to the process CWD (usually build/Release/, wiped by a clean
         // build). Write it under the project, then file it into the Asset Browser folder the
         // user is looking at.
-        const std::string folder = m_CurrentAssetFolder;
+        const std::string folder = m_Ed.m_CurrentAssetFolder;
         const fs::path file = NewUniqueFile(fs::u8path(ProjectPaths::Resolve(NewAssetFolder("assets/Materials"))), "New Material", ".mat", true);
         const std::string candidate = file.generic_u8string();
-        PushUndo(world, "Create Material");
+        m_Ed.PushUndo(world, "Create Material");
         if (!file.empty() && MaterialAsset::CreateDefault(candidate)) {
             assets.LoadMaterial(candidate);
             if (!folder.empty()) assets.SetAssetFolder(candidate, folder);
@@ -2494,46 +2495,46 @@ void EditorLayer::DrawAssetGridCreateMenu(World& world, AssetLibrary& assets) {
 }
 
 // Footer text: "N items selected" / the selected item's display name / "".
-void EditorLayer::GetAssetSelectionSummary(AssetLibrary& assets, char* out, int n) const {
+void AssetBrowserPanel::GetAssetSelectionSummary(AssetLibrary& assets, char* out, int n) const {
     if (!out || n <= 0) return;
     std::string s;
-    if (!m_ExtraAssetSelection.empty())
-        s = std::to_string(m_ExtraAssetSelection.size() + 1) + " items selected";
-    else if (!m_SelectedAssetKey.empty())
-        s = m_SelectedAssetIsFolder ? m_SelectedAssetKey : assets.DisplayName(m_SelectedAssetKey);
+    if (!m_Ed.m_ExtraAssetSelection.empty())
+        s = std::to_string(m_Ed.m_ExtraAssetSelection.size() + 1) + " items selected";
+    else if (!m_Ed.m_SelectedAssetKey.empty())
+        s = m_Ed.m_SelectedAssetIsFolder ? m_Ed.m_SelectedAssetKey : assets.DisplayName(m_Ed.m_SelectedAssetKey);
     const int m = (int)s.size() < n - 1 ? (int)s.size() : n - 1;
     std::memcpy(out, s.data(), (size_t)m);
     out[m] = '\0';
 }
 
-void EditorLayer::SetAssetIconSize(float px, bool commit) {
-    m_AssetIconSize = std::clamp(px, kListViewIconSize * m_UIScale, 128.0f * m_UIScale);
-    if (commit) { EditorSettings::Get().AssetBrowserIconSize = m_AssetIconSize; EditorSettings::Save(); }
+void AssetBrowserPanel::SetAssetIconSize(float px, bool commit) {
+    m_Ed.m_AssetIconSize = std::clamp(px, m_Ed.kListViewIconSize * m_Ed.m_UIScale, 128.0f * m_Ed.m_UIScale);
+    if (commit) { EditorSettings::Get().AssetBrowserIconSize = m_Ed.m_AssetIconSize; EditorSettings::Save(); }
 }
 
 // Phase 5 item 4 — Grid/List (0/1) is still purely icon-size-derived (unchanged from item 3's
 // remainder); Details (2) is a separate persisted bool layered on top, so the icon-size slider
 // keeps meaning exactly what it always did within Grid/List and Details doesn't disturb it.
-int EditorLayer::GetAssetViewMode() const {
+int AssetBrowserPanel::GetAssetViewMode() const {
     if (EditorSettings::Get().AssetDetailsMode) return 2;
-    return (m_AssetIconSize > kListViewIconSize * m_UIScale) ? 0 : 1;
+    return (m_Ed.m_AssetIconSize > m_Ed.kListViewIconSize * m_Ed.m_UIScale) ? 0 : 1;
 }
 
-void EditorLayer::ToggleAssetViewMode() {
+void AssetBrowserPanel::ToggleAssetViewMode() {
     if (EditorSettings::Get().AssetDetailsMode) {
         // Details -> Grid, restoring whatever zoom Grid was left at.
         EditorSettings::Get().AssetDetailsMode = false;
         EditorSettings::Save();
-        const float restore = m_AssetGridIconSizeMemory > kListViewIconSize * m_UIScale
-            ? m_AssetGridIconSizeMemory : 64.0f * m_UIScale;
+        const float restore = m_AssetGridIconSizeMemory > m_Ed.kListViewIconSize * m_Ed.m_UIScale
+            ? m_AssetGridIconSizeMemory : 64.0f * m_Ed.m_UIScale;
         SetAssetIconSize(restore, /*commit=*/true);
         return;
     }
-    const bool gridMode = m_AssetIconSize > kListViewIconSize * m_UIScale;
+    const bool gridMode = m_Ed.m_AssetIconSize > m_Ed.kListViewIconSize * m_Ed.m_UIScale;
     if (gridMode) {
         // Grid -> List.
-        m_AssetGridIconSizeMemory = m_AssetIconSize;
-        SetAssetIconSize(kListViewIconSize * m_UIScale, /*commit=*/true);
+        m_AssetGridIconSizeMemory = m_Ed.m_AssetIconSize;
+        SetAssetIconSize(m_Ed.kListViewIconSize * m_Ed.m_UIScale, /*commit=*/true);
     } else {
         // List -> Details.
         EditorSettings::Get().AssetDetailsMode = true;

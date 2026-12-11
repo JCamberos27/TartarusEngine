@@ -4,6 +4,7 @@
 // and prefabs are placed by the drop targets themselves (DrawViewportDropTarget /
 // InstantiateAssetDropInHierarchy).
 #include "EditorLayer.h"
+#include "Panels/AssetBrowserPanel.h"
 #include "EditorLayerInternal.h"
 #include "AssetLibrary.h"
 #include "MaterialAsset.h"
@@ -51,7 +52,7 @@ std::string SlotLabel(const RenderableComponent& rc, int slot) {
 
 } // namespace
 
-std::string EditorLayer::AssetDropHint(World& world, entt::entity target, const std::string& payloadType,
+std::string AssetBrowserPanel::AssetDropHint(World& world, entt::entity target, const std::string& payloadType,
                                        const std::string& path, int slot) const {
     const std::string ext = LowerExt(path);
     const std::string file = FileName(path);
@@ -71,7 +72,7 @@ std::string EditorLayer::AssetDropHint(World& world, entt::entity target, const 
     return {};
 }
 
-bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entity target, const std::string& payloadType,
+bool AssetBrowserPanel::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entity target, const std::string& payloadType,
                                  const std::string& path, int slot, const glm::vec3& /*dropPosition*/) {
     const std::string ext = LowerExt(path);
     const std::string rel = ProjectPaths::Relativize(path);
@@ -84,7 +85,7 @@ bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entit
         if (!rc) return false;
         auto mat = assets.LoadMaterial(path);
         if (!mat || mat->Missing) { Log::Error("Couldn't load material '" + rel + "'."); return false; }
-        PushUndo(world, "Assign Material");
+        m_Ed.PushUndo(world, "Assign Material");
         if ((int)rc->Materials.size() <= slot) rc->Materials.resize(slot + 1);
         rc->Materials[slot] = mat;
         NoteRenderSettingsChanged();
@@ -96,7 +97,7 @@ bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entit
         if (!rc) return false;
         auto tex = assets.LoadTexture(path);
         if (!tex) return false;
-        PushUndo(world, "Set Albedo Map");
+        m_Ed.PushUndo(world, "Set Albedo Map");
         if ((int)rc->Materials.size() <= slot) rc->Materials.resize(slot + 1);
         auto& m = rc->Materials[slot];
         NoteRenderSettingsChanged();
@@ -123,7 +124,7 @@ bool EditorLayer::ApplyAssetDrop(World& world, AssetLibrary& assets, entt::entit
     if (payloadType == "ASSET_DECAL_PATH" && onObject) {
         auto* decal = world.Registry.try_get<DecalComponent>(target);
         if (!decal) return false;
-        PushUndo(world, "Swap Decal");
+        m_Ed.PushUndo(world, "Swap Decal");
         decal->AssetPath = path;
         return true;
     }

@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "Panels/AssetBrowserPanel.h"
 #include "Panels/HierarchyPanel.h"
 #include "Panels/InspectorPanel.h"
 #include "ThumbnailCache.h"
@@ -105,6 +106,7 @@
 using namespace EditorInternal;
 
 EditorLayer::EditorLayer() {
+    m_AssetBrowser = std::make_unique<AssetBrowserPanel>(*this);
     m_Hierarchy = std::make_unique<HierarchyPanel>(*this);
     m_Inspector = std::make_unique<InspectorPanel>(*this);
 }
@@ -516,11 +518,11 @@ void EditorLayer::FreeGpuResources() {
 
     m_ModelThumbnails.ForEach([](ModelThumb& t) { if (t.Tex) glDeleteTextures(1, &t.Tex); });
     m_ModelThumbnails.Clear();
-    FreeModelThumbnailReadbacks();
-    FreeRetiredThumbnailTextures();
-    ClearMaterialThumbnails(); // #107
+    m_AssetBrowser->FreeModelThumbnailReadbacks();
+    m_AssetBrowser->FreeRetiredThumbnailTextures();
+    m_AssetBrowser->ClearMaterialThumbnails(); // #107
     m_AssetThumbs.Clear();
-    ReleaseAssetLibraryPanelPreviews();
+    m_AssetBrowser->ReleaseAssetLibraryPanelPreviews();
     if (m_ThumbnailBlitFbo) { glDeleteFramebuffers(1, &m_ThumbnailBlitFbo); m_ThumbnailBlitFbo = 0; }
 }
 
@@ -2378,10 +2380,10 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     EditorModuleBuild::Poll();
     EditorRestart::Poll();
 
-    FreeRetiredThumbnailTextures(); // last frame's draw lists are rendered by now
+    m_AssetBrowser->FreeRetiredThumbnailTextures(); // last frame's draw lists are rendered by now
     m_ThumbnailBudgetThisFrame = 3; // at most this many new Asset Browser model thumbnails per frame
     m_ThumbnailMsThisFrame = 0.0;   // ... and model renders only while under kThumbnailFrameBudgetMs
-    PumpModelThumbnails();
+    m_AssetBrowser->PumpModelThumbnails();
     m_AssetThumbs.Pump(8); // unloaded assets' tiles, decoded off-thread: upload a few per frame
 
     if (m_AssetRefreshFlash > 0.0f) m_AssetRefreshFlash = std::max(0.0f, m_AssetRefreshFlash - dt); // #236 G
@@ -2397,7 +2399,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
     DrawRevertScenePrompt(world, assets);
     DrawSettingsWindow(world); // #4 item 3 — merged Preferences + Project Settings
     DrawLightingPanel(world); // #236 R2
-    DrawAssetLibraryPanel(world, assets);
+    m_AssetBrowser->DrawAssetLibraryPanel(world, assets);
     DrawPhysicsDebugWindow(world); // #185 debug tooling
     DrawSoundTestWindow(world);
     DrawPhysicsHud();             // #185 D
@@ -2912,7 +2914,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
             std::vector<AssetKeyRef> toDelete;
             toDelete.push_back({m_SelectedAssetKey, m_SelectedAssetIsFolder});
             for (const auto& e : m_ExtraAssetSelection) toDelete.push_back(e);
-            RequestDeleteAssets(world, assets, toDelete, io.KeyShift);
+            m_AssetBrowser->RequestDeleteAssets(world, assets, toDelete, io.KeyShift);
         }
         // The Asset Browser "owns" Ctrl+D / F / Delete only when it's focused AND actually has
         // an asset selected — otherwise those keys belong to the scene selection. Without the
@@ -2956,7 +2958,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
                 NavigateAssetFolder(assets.AssetFolder(m_SelectedAssetKey));
             }
             if (Shortcuts::Triggered("project.duplicate") && !m_SelectedAssetKey.empty()) {
-                DuplicateSelectedAsset(world, assets);
+                m_AssetBrowser->DuplicateSelectedAsset(world, assets);
             }
             if (ImGui::IsKeyPressed(ImGuiKey_Enter)) {
                 if (m_SelectedAssetIsFolder) NavigateAssetFolder(m_SelectedAssetKey);
@@ -3041,7 +3043,7 @@ void EditorLayer::Draw(World& world, AssetLibrary& assets, Camera& editorCamera,
                 m_Hierarchy->BeginRenameEntity(m_Selected);
             } else if (!m_SelectedAssetKey.empty() && m_RenamingAssetKey.empty() && m_ExtraAssetSelection.empty()) {
                 std::string currentName = m_SelectedAssetIsFolder ? LeafNameOf(m_SelectedAssetKey) : assets.DisplayName(m_SelectedAssetKey);
-                BeginRenameAsset(m_SelectedAssetKey, m_SelectedAssetIsFolder, currentName);
+                m_AssetBrowser->BeginRenameAsset(m_SelectedAssetKey, m_SelectedAssetIsFolder, currentName);
             }
         }
     }

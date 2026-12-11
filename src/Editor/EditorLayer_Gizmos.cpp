@@ -3,6 +3,7 @@
 // framing / look-through navigation they share. Split out of EditorLayer.cpp (#179).
 
 #include "EditorLayer.h"
+#include "Panels/AssetBrowserPanel.h"
 #include "EditorPanels.h"
 #include "EditorLayerInternal.h"
 #include "EditorTheme.h"
@@ -1053,7 +1054,7 @@ void EditorLayer::DrawViewportDropTarget(World& world, AssetLibrary& assets, Cam
     if (applyType && hoveringViewport) {
         const std::string path((const char*)peek->Data);
         applyTarget = ObjectUnderMouse(world, editorCamera, applySlot);
-        const std::string hint = AssetDropHint(world, applyTarget, applyType, path, applySlot);
+        const std::string hint = m_AssetBrowser->AssetDropHint(world, applyTarget, applyType, path, applySlot);
 
         auto& pv = m_MaterialDropPreview;
         const bool wantPreview = !hint.empty() && std::string(applyType) == "ASSET_MATERIAL_PATH";
