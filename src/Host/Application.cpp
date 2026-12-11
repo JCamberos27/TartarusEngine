@@ -7,6 +7,7 @@
 #include "Input.h"
 #include "InputMap.h"
 #include "TimeService.h"
+#include "FramePacing.h"
 #include "LiveReload.h"
 #include "CrashHandler.h"
 #include "Shader.h"
@@ -832,7 +833,7 @@ bool AppSession::Frame() {
     // (see Time::SetRefreshPeriod). Adaptive VSync tears late frames, so it is left as measured.
     {
         const int refreshHz = window.RefreshRate(); // cached in Window: re-read only when the window moves or monitors change
-        Time::SetRefreshPeriod(!headless && appliedVSyncMode == 1 && refreshHz >= 30 ? 1.0 / refreshHz : 0.0);
+        Time::SetRefreshPeriod(FramePacing::RefreshPeriod(appliedVSyncMode, refreshHz, !headless));
     }
     Time::BeginFrame();
     const auto frameWorkStart = std::chrono::steady_clock::now(); // to SwapBuffers: this frame's own work
@@ -1581,27 +1582,12 @@ bool AppSession::Frame() {
         // the one kHiddenFramesAhead frames back. Not for --editor-tests: its steps count frames while camera glides
         // run on real time, and unthrottled frames timed 7 of them out; it keeps presenting, as it always has.
         if (hiddenRun && opt.smokeTestMode) {
-            constexpr int kHiddenFramesAhead = 2;
-            static GLsync s_Pace[kHiddenFramesAhead] = {};
-            static int s_PaceAt = 0;
-            if (GLsync old = s_Pace[s_PaceAt]) {
-                // The GPU finishing the frame kHiddenFramesAhead back. A long one is GPU-side (the GPU still busy with
-                // that frame, or the driver holding it); logged with how it ended, since a hidden run has no present.
-                PROFILE_SCOPE("Pace Wait");
-                const auto waitStart = std::chrono::steady_clock::now();
-                const GLenum waited = glClientWaitSync(old, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull); // at most 1 s
-                const double waitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
-                if (waitMs > 50.0)
-                    Log::Info("Hidden pacing: frame " + std::to_string(frameIndex) + " waited " + std::to_string((int)waitMs) +
-                              " ms for the GPU (" + (waited == GL_TIMEOUT_EXPIRED ? "timed out" : waited == GL_WAIT_FAILED ? "failed" : "done") + ")");
-                glDeleteSync(old);
-            }
-            s_Pace[s_PaceAt] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-            s_PaceAt = (s_PaceAt + 1) % kHiddenFramesAhead;
+            FramePacing::LimitFramesAhead(FramePacing::kDefaultFramesAhead);
             PROFILE_SCOPE("Pace Flush"); // hands the frame to the driver; it can block when the driver's queue is full
             glFlush();
         } else {
             window.SwapBuffers();
+            FramePacing::LimitFramesAhead(FramePacing::kDefaultFramesAhead); // a frame of latency less than the driver's 3
         }
     }
     {

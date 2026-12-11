@@ -2,6 +2,7 @@
 #include "gl.h"
 #include "Log.h"
 #include "GLDebug.h"
+#include "FramePacing.h"
 #include <GLFW/glfw3.h>
 #include <stdexcept>
 #include <iostream>
@@ -263,6 +264,7 @@ void Window::ReleaseResources() {
     if (m_Handle) RemoveCustomFrame(m_Handle);
 #endif
     if (m_Handle) {
+        if (glfwGetCurrentContext() == m_Handle) FramePacing::Shutdown(); // its fences belong to this context
         glfwDestroyWindow(m_Handle);
         m_Handle = nullptr;
     }

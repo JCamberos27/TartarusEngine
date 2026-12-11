@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <future>
 #include "TimeService.h"
+#include "FramePacing.h"
 #include "UnitTestSupport.h"
 
 #include <set>
@@ -232,6 +233,12 @@ void TestFramePacing() {
     unpaced = 0.0;
     const double stall = Time::PaceDelta(0.0, p, unpaced) + Time::PaceDelta(0.1 + 0.4 * p, p, unpaced);
     CHECK(std::abs(stall + unpaced - (0.1 + 0.4 * p)) < 1e-9);
+    // The period the editor and the game step in: only synced to the display, on a shown window, at a sane rate.
+    CHECK(std::abs(FramePacing::RefreshPeriod(1, 144, true) - 1.0 / 144.0) < 1e-12);
+    CHECK(FramePacing::RefreshPeriod(0, 144, true) == 0.0);  // VSync off
+    CHECK(FramePacing::RefreshPeriod(-1, 144, true) == 0.0); // adaptive: late frames tear, so as measured
+    CHECK(FramePacing::RefreshPeriod(1, 144, false) == 0.0); // hidden
+    CHECK(FramePacing::RefreshPeriod(1, 0, true) == 0.0);    // no reported rate
 }
 
 // A hitch past the fixed step's catch-up cap is dropped, not carried: the hitch frame runs the cap's steps and the

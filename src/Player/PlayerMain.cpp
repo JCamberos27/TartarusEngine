@@ -34,6 +34,7 @@ const char* kUsage =
     "  --windowed        a maximized window instead of fullscreen (F11 toggles)\n"
     "  --render-height   the 3D resolution's height, upscaled to the window (default: native)\n"
     "  --fps <limit>     cap the frame rate (default: VSync only)\n"
+    "  --frames-ahead <n> most frames the CPU queues ahead of the GPU, 1-4 (0: the driver's own queue)\n"
     "  --frames <n>      run n frames, print their timing and quit (a check run: windowed, VSync off)\n"
     "  --shot <png>      with --frames: save the last frame\n";
 } // namespace
@@ -56,6 +57,7 @@ int main(int argc, char** argv) {
         else if (a == "--windowed") opt.windowed = true;
         else if (a == "--render-height") opt.renderHeight = std::atoi(value("--render-height"));
         else if (a == "--fps") opt.fpsLimit = std::atoi(value("--fps"));
+        else if (a == "--frames-ahead") opt.framesAhead = std::atoi(value("--frames-ahead"));
         else if (a == "--shot") opt.shot = value("--shot");
         else if (a == "--frames") { opt.frames = std::atoi(value("--frames")); opt.windowed = true; }
         else if (a == "--project") {

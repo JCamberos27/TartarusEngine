@@ -37,6 +37,7 @@
 #include "ShaderLibrary.h"
 #include "TerrainSystem.h"
 #include "TimeService.h"
+#include "FramePacing.h"
 #include "UploadStaging.h"
 #include "WeaponPickup.h"
 #include "Window.h"
@@ -126,6 +127,7 @@ private:
     std::uint64_t frameIndex = 0;
     std::vector<double> frameMs; // a check run's (--frames) frame times, after the first 60
     double lastFrameWorkMs = 0.0;
+    int vsyncMode = 1;
     bool firstFramePresented = false;
 };
 
@@ -173,7 +175,8 @@ bool Session::Start() {
     play.UsesPlayer = play.ControllerEntity != entt::null;
     if (!play.UsesPlayer) Log::Warn("Player: the scene has no First Person Controller; the camera stays at the origin.");
 
-    window.SetVSync(opt.frames > 0 ? 0 : 1); // a check run measures the frame, not the display
+    vsyncMode = opt.frames > 0 ? 0 : 1; // a check run measures the frame, not the display
+    window.SetVSync(vsyncMode);
     if (opt.windowed) window.Maximize();
     else window.ToggleFullscreen();
     window.SetCursorLocked(true);
@@ -187,6 +190,9 @@ bool Session::Frame() {
     }
     ++frameIndex;
     Time::SetMaximumDeltaTime(ProjectSettings::Time().MaximumDeltaTime);
+    // VSync on: the game steps in whole refreshes, as in the editor (the measured time between frames jitters by
+    // milliseconds around the refresh, and stepping by it moved the game unevenly on screen).
+    Time::SetRefreshPeriod(FramePacing::RefreshPeriod(vsyncMode, window.RefreshRate(), true));
     Time::BeginFrame();
     const auto frameWorkStart = std::chrono::steady_clock::now();
     const float dt = Time::UnscaledDeltaTime();
@@ -311,6 +317,7 @@ bool Session::Frame() {
     lastFrameWorkMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameWorkStart).count();
     Profiler::EndGpuFrame();
     { PROFILE_SCOPE("Swap Buffers"); window.SwapBuffers(); }
+    FramePacing::LimitFramesAhead(opt.framesAhead >= 0 ? opt.framesAhead : FramePacing::kDefaultFramesAhead);
     UploadStaging::EndFrame();
     InstanceBuffer::EndFrame();
     Log::Flush(); // the frame's log lines to the file, in one write
