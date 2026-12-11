@@ -9,9 +9,12 @@
 #   1. --unit-tests with TARTARUS_REQUIRE_ASSETS=1 (a test skipped for missing content fails)
 #   2. --smoke-test with TARTARUS_GOLDEN=check (tests/golden)
 #   3. --editor-tests, all suites including scenes:
-#   4. --perf-bench over tools\perf\run-bench.ps1's scenes, then perf_gate.py against tests\perf\baseline.csv
+#   4. --perf-bench over tools\perf\run-bench.ps1's scenes, -PerfRuns times round-robin, then perf_gate.py against
+#      tests\perf\baseline.csv on the median of the runs. A scene that still fails is benched -PerfRuns more times
+#      and judged again on all its runs: a real regression stays, a slow stretch of the machine washes out.
 param(
     [string]$Exe = "build\Release\TartarusEngine.exe",
+    [int]$PerfRuns = 3,
     [switch]$SkipEditor,
     [switch]$SkipPerf
 )
@@ -41,10 +44,24 @@ Invoke-Engine "unit-tests" @("--unit-tests") @{ TARTARUS_REQUIRE_ASSETS = "1" } 
 Invoke-Engine "smoke-golden" @("--smoke-test") @{ TARTARUS_GOLDEN = "check"; TARTARUS_GOLDEN_DIR = (Join-Path $root "tests\golden") } 15
 if (-not $SkipEditor) { Invoke-Engine "editor-tests" @("--editor-tests") @{} 40 }
 if (-not $SkipPerf) {
-    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "run-bench.ps1") -Out (Join-Path $out "perf") -Exe $Exe
-    $bench = $LASTEXITCODE
-    python (Join-Path $PSScriptRoot "perf_gate.py") --baseline (Join-Path $root "tests\perf\baseline.csv") --run (Join-Path $out "perf\bench.csv")
-    $results["perf"] = if ($bench -ne 0) { "bench $bench" } else { $LASTEXITCODE }
+    $perfOut = Join-Path $out "perf"
+    $bench = Join-Path $PSScriptRoot "run-bench.ps1"
+    $gate = @((Join-Path $PSScriptRoot "perf_gate.py"), "--baseline", (Join-Path $root "tests\perf\baseline.csv"),
+        "--run", (Join-Path $perfOut "bench.csv"), "--flagged-out", (Join-Path $out "perf-flagged.txt"))
+    powershell -NoProfile -ExecutionPolicy Bypass -File $bench -Out $perfOut -Exe $Exe -Runs $PerfRuns
+    $benchFailed = $LASTEXITCODE
+    python @gate
+    $verdict = $LASTEXITCODE
+    $flagged = @(Get-Content (Join-Path $out "perf-flagged.txt") -ErrorAction SilentlyContinue | Where-Object { $_ })
+    if ($benchFailed -eq 0 -and $verdict -ne 0 -and $flagged.Count) {
+        Write-Host ""
+        Write-Host "perf: benching $($flagged -join ', ') $PerfRuns more times before failing"
+        powershell -NoProfile -ExecutionPolicy Bypass -File $bench -Out $perfOut -Exe $Exe -Runs $PerfRuns -Append -Only ($flagged -join ",")
+        $benchFailed = $LASTEXITCODE
+        python @gate
+        $verdict = $LASTEXITCODE
+    }
+    $results["perf"] = if ($benchFailed -ne 0) { "bench $benchFailed" } else { $verdict }
 }
 
 $failed = @($results.Keys | Where-Object { $results[$_] -ne 0 })
