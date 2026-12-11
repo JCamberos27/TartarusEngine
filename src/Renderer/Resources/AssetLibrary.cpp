@@ -99,9 +99,9 @@ bool ParseModelImporter(const json& j, ModelImportSettings& s) {
 // Reads folder/displayName/labels from a .meta JSON object into the AssetLibrary maps (direct
 // map access — callers must not invoke Set* here to avoid recursive write-through).
 void ApplyMetaBrowserData(const json& j, const std::string& path,
-    std::map<std::string, std::string>& folders,
-    std::map<std::string, std::string>& displayNames,
-    std::map<std::string, std::set<std::string>>& labels,
+    std::unordered_map<std::string, std::string>& folders,
+    std::unordered_map<std::string, std::string>& displayNames,
+    std::unordered_map<std::string, std::set<std::string>>& labels,
     bool& labelsDirty)
 {
     if (j.contains("folder") && j["folder"].is_string()) {

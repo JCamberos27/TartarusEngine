@@ -11,12 +11,15 @@
 //   3. Flutter (leaf materials only, uWindFlutter > 0): a few cm along the leaf normal on a ~0.3 m wavelength field.
 // The fine layers fade with distance from the camera (2: 60-90 m, 3: 25-40 m); far plants only lean, like impostors.
 #include "WindCommon.glsl"
+#include "MaterialTable.glsl"
+#ifndef _MATERIAL_TABLE // else the material's record (MaterialTable.glsl)
 uniform int   uFoliage;
 uniform float uWindStrength;    // metres the top of uWindHeight leans in a mean gust (x the scene's uWindGlobal)
 uniform float uWindFrequency;   // the plant's own sway rate
 uniform float uWindFlutter;     // leaf flutter amount: 0 none (bark), 1 ~6 cm
 uniform float uWindHeight;      // metres of local Y that map to a full mask
 uniform int   uWindVertexMask;  // 1 = the mask is the vertex colour's red (painted: trunk 0, canopy tips 1)
+#endif
 
 // World-space offset for one vertex. lp / ln: the vertex position and normal in the mesh's own space; model: its
 // transform (the plant's base is model[3], so the whole plant shares one gust and one phase).

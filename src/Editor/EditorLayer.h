@@ -1733,10 +1733,7 @@ public:
         float Yaw = 0.0f, Pitch = 0.0f, Fov = 60.0f, OrthoHalfHeight = 0.0f;
         bool Ortho = false;
     };
-private:    // The editor camera as it was when Prefab Mode opened (it frames the prefab with a view transition);
-    // Back to Scene cancels any transition still running and puts it back.
-    CameraPose m_PrefabModeCamera;
-    bool m_HasPrefabModeCamera = false;
+private:
     // While looking through a light, flying the editor camera drives the light with it (fly it
     // into place / re-aim it from its own POV). One undo point is captured the first frame it
     // actually moves.

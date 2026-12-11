@@ -23,7 +23,9 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $root
 $out = Join-Path $root "build\gate"
 New-Item -ItemType Directory -Force $out | Out-Null
-if (Get-Process TartarusEngine -ErrorAction SilentlyContinue) { throw "close TartarusEngine first: the gate needs the GPU to itself" }
+# The perf steps need the GPU to themselves; the correctness steps share it. Another checkout's engine (a worktree's)
+# counts too: it competes for the same GPU.
+if (-not $SkipPerf -and (Get-Process TartarusEngine -ErrorAction SilentlyContinue)) { throw "close TartarusEngine first: the gate needs the GPU to itself" }
 
 $results = [ordered]@{}
 function Invoke-Engine([string]$name, [string[]]$arguments, [hashtable]$envVars, [int]$minutes) {

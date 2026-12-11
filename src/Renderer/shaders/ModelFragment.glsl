@@ -1,4 +1,11 @@
 #version 460 core
+#ifdef _MATERIAL_TABLE_AVAILABLE
+#define _MATERIAL_TABLE 1 // the material's parameters from its record (MaterialTable.glsl)
+#ifdef _MATERIAL_BINDLESS_AVAILABLE
+#extension GL_ARB_bindless_texture : require
+#define _MATERIAL_BINDLESS 1 // ...and its maps through bindless handles; a multi-draw mixes materials
+#endif
+#endif
 in vec3 vWorldPos;
 in vec3 vNormal;
 in vec2 vUV;
@@ -37,7 +44,9 @@ vec3 UnpackNormal(vec3 s) {
 // Clustered decals and the material's Grunge map (ApplyDecals, ApplyGrunge).
 #include "ModelDecals.glsl"
 
+#ifndef _MATERIAL_TABLE
 uniform int   uFoliageSurface; // Material::Foliage (ModelDraw.cpp)
+#endif
 
 #include "Noise.glsl" // Ign
 
@@ -54,6 +63,7 @@ vec3 ClampRoomSpec(vec3 c) {
 }
 
 void main() {
+    MATERIAL_LOAD();
     if (vHidden > 0.5) discard; // a camera-hidden bone's part (Model::SetCameraHiddenBones)
     if (uLodFade != 0.0) {
         // Interleaved gradient noise: a fine, even dither for the LOD dissolve.
