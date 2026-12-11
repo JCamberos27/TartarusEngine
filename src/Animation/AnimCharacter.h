@@ -269,4 +269,17 @@ private:
     std::vector<glm::mat4> m_OutGlobals;   // FK of m_Pose as Update ends
 };
 
+// One character's update for a frame: the character and the input to give it.
+struct CharacterUpdate {
+    AnimCharacter* Character = nullptr;
+    const AnimFrameInput* Input = nullptr;
+};
+// Calls Update on every character. A character's update reads its own state, its input and the shared (immutable)
+// skeleton, graph and clips, so those that touch nothing else run as parallel jobs (Core/Jobs, the calling thread
+// among the workers); a character grounded on a query that isn't ThreadSafe (a physics ray) runs on the calling thread
+// afterwards, in the order given. Every character ends exactly as a serial loop of Update would leave it. Returns once
+// all are done. A graph's OnEvent callback runs on whichever thread updates its character: it must touch only that
+// character's own state (or be absent). Nothing allocates per call.
+void UpdateCharacters(const CharacterUpdate* items, size_t count);
+
 } // namespace Anim

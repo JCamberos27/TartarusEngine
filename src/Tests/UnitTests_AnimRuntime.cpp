@@ -14,6 +14,7 @@
 #include "HelperBones.h"
 #include "Inertialization.h"
 #include "Core/Paths.h"
+#include "Jobs.h"
 #include "Model.h"
 #include "PlayerAnimParams.h"
 
@@ -1312,19 +1313,26 @@ void TestPipelineBenchmark() {
     CHECK(helpers.Bind(s, &problems) == 40);
     for (const std::string& p : problems) std::printf("[UnitTest]   %s\n", p.c_str());
     constexpr int kChars = 20;
-    std::vector<std::unique_ptr<AnimCharacter>> chars;
-    for (int i = 0; i < kChars; ++i) {
-        chars.push_back(std::make_unique<AnimCharacter>());
-        std::vector<std::string> missing;
-        CHECK(chars.back()->Init(s, def, clips, &helpers, &missing));
-        CHECK(missing.empty());
-    }
+    using CharSet = std::vector<std::unique_ptr<AnimCharacter>>;
+    auto makeSet = [&] {
+        CharSet set;
+        for (int i = 0; i < kChars; ++i) {
+            set.push_back(std::make_unique<AnimCharacter>());
+            std::vector<std::string> missing;
+            CHECK(set.back()->Init(s, def, clips, &helpers, &missing));
+            CHECK(missing.empty());
+        }
+        return set;
+    };
+    CharSet chars = makeSet();
     IK::PlaneGround ground;
     ground.Normal = glm::vec3(0.1f, 1.0f, 0.05f);
     const glm::mat4 grip = glm::translate(glm::mat4(1.0f), glm::vec3(0.1f, 1.25f, 0.35f));
-    auto frame = [&](int f) {
+    std::vector<AnimFrameInput> inputs((size_t)kChars);
+    std::vector<CharacterUpdate> updates((size_t)kChars);
+    auto fillInputs = [&](int f) {
         for (int i = 0; i < kChars; ++i) {
-            AnimFrameInput in;
+            AnimFrameInput& in = inputs[(size_t)i];
             in.Dt = 1.0f / 60.0f;
             const float t = (float)f / 60.0f + (float)i * 0.3f;
             in.Params.Speed = 2.0f + 1.5f * std::sin(t * 0.5f);
@@ -1336,8 +1344,11 @@ void TestPipelineBenchmark() {
             in.Ground = &ground;
             in.LeftHandIK = true;
             in.LeftHandTarget = grip;
-            chars[(size_t)i]->Update(in);
         }
+    };
+    auto frame = [&](int f) {
+        fillInputs(f);
+        for (int i = 0; i < kChars; ++i) chars[(size_t)i]->Update(inputs[(size_t)i]);
     };
     for (int f = 0; f < 120; ++f) frame(f); // warm-up: every buffer at its size, every blend seen
 #if TARTARUS_ANIM_ALLOC_HOOK
@@ -1370,6 +1381,39 @@ void TestPipelineBenchmark() {
     CHECK(chars[0]->Graph.LayerWeight(1) > 0.99f && chars[0]->Graph.LayerWeight(2) > 0.99f);
     std::printf("[UnitTest]   anim pipeline: %d characters (%d bones: %zu helpers), %.3f ms per 60 Hz frame (%.1f us each)\n",
                 kChars, s.Count(), helpers.Covered().size(), ms, ms * 1000.0 / kChars);
+    // The same characters as parallel jobs (UpdateCharacters): the same inputs from frame 0 on, so every one must end
+    // exactly where its serial twin did; then serial and parallel timed interleaved in rounds (same inputs, in lockstep).
+    {
+        CharSet par = makeSet();
+        auto parallelFrame = [&](int f) {
+            fillInputs(f);
+            for (int i = 0; i < kChars; ++i) updates[(size_t)i] = {par[(size_t)i].get(), &inputs[(size_t)i]};
+            UpdateCharacters(updates.data(), updates.size());
+        };
+        for (int f = 0; f < 120 + kFrames; ++f) parallelFrame(f);
+        bool same = true;
+        for (int i = 0; i < kChars; ++i)
+            same = same && par[(size_t)i]->OutputGlobals() == chars[(size_t)i]->OutputGlobals() &&
+                   par[(size_t)i]->GraphGlobals() == chars[(size_t)i]->GraphGlobals();
+        CHECK(same);
+        double serialMs = 0.0, parallelMs = 0.0;
+        constexpr int kRounds = 8, kRoundFrames = 60;
+        int f = 120 + kFrames;
+        for (int round = 0; round < kRounds; ++round) {
+            auto t1 = std::chrono::steady_clock::now();
+            for (int k = 0; k < kRoundFrames; ++k) frame(f + k);
+            serialMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+            auto t2 = std::chrono::steady_clock::now();
+            for (int k = 0; k < kRoundFrames; ++k) parallelFrame(f + k);
+            parallelMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count();
+            f += kRoundFrames;
+        }
+        for (int i = 0; i < kChars; ++i) same = same && par[(size_t)i]->Output().size() == chars[(size_t)i]->Output().size() &&
+                                              par[(size_t)i]->OutputGlobals() == chars[(size_t)i]->OutputGlobals();
+        CHECK(same);
+        std::printf("[UnitTest]   anim pipeline, %d characters, interleaved: serial %.3f ms, parallel jobs %.3f ms per frame (%u threads)\n",
+                    kChars, serialMs / (kRounds * kRoundFrames), parallelMs / (kRounds * kRoundFrames), Jobs::ThreadCount());
+    }
 #if defined(NDEBUG)
     CHECK(ms < 2.0); // the bar is well under 1 ms on the dev machine; 2 leaves room for a loaded CI runner
 #endif

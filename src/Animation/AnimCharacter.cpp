@@ -1,5 +1,7 @@
 #include "AnimCharacter.h"
 
+#include "Jobs.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -112,6 +114,27 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
     // The final pose's forward kinematics, once: the skinning palette, the foot meters and the bone queries all read it.
     LocalToModel(*m_Skel, m_Pose, m_OutGlobals);
+}
+
+namespace {
+bool OwnStateOnly(const CharacterUpdate& u) { return !u.Input->Ground || u.Input->Ground->ThreadSafe(); }
+} // namespace
+
+void UpdateCharacters(const CharacterUpdate* items, size_t count) {
+    // Under this many, the jobs cost more than they save (a character is ~50 us; handing out work is a few).
+    constexpr size_t kMinParallel = 4;
+    size_t parallel = 0;
+    for (size_t i = 0; i < count; ++i) parallel += OwnStateOnly(items[i]) ? 1 : 0;
+    if (parallel < kMinParallel || Jobs::ThreadCount() <= 1) {
+        for (size_t i = 0; i < count; ++i) items[i].Character->Update(*items[i].Input);
+        return;
+    }
+    Jobs::ParallelForRange(count, 2, [&](size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i)
+            if (OwnStateOnly(items[i])) items[i].Character->Update(*items[i].Input);
+    });
+    for (size_t i = 0; i < count; ++i)
+        if (!OwnStateOnly(items[i])) items[i].Character->Update(*items[i].Input);
 }
 
 float AnimCharacter::SpineLean() const {
