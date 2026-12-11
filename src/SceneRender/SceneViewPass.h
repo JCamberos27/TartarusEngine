@@ -80,8 +80,15 @@ struct SceneSortKey {
 
 // The scene pass's per-frame lists, reused across views and frames rather than reallocated each call. Owned by the
 // SceneRenderer; one view renders at a time.
+// One job's share of BuildDrawLists' classify loop: its items in the visible list's order, joined in chunk order.
+struct SceneClassifyChunk {
+    std::vector<SceneDrawItem> Opaque, Transparent;
+    int Culled = 0;
+};
+
 struct SceneViewScratch {
     std::vector<VisibleRenderable> Visible;
+    std::vector<SceneClassifyChunk> ClassifyChunks;
     std::vector<SceneDrawItem> DrawList, TransparentList;
     std::vector<Shader*> AppliedPrograms;
     std::vector<SceneSortKey> SortKeys;

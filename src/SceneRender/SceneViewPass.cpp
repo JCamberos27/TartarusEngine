@@ -28,6 +28,7 @@
 #include "gl.h"
 #include "Core/Profiler.h"
 #include "Core/Env.h"
+#include "Core/Jobs.h"
 #include "TimeService.h"
 
 #include <algorithm>
@@ -246,80 +247,129 @@ void SceneRenderer::ViewPass::BuildDrawLists() {
     GatherVisible(world, inView, m_S.Visible);
     {
         PROFILE_SCOPE("Scene: Classify Visible"); // per visible: cull, registry reads, draw items (P-42)
-        for (const VisibleRenderable& vis : m_S.Visible) {
-            const entt::entity entity = vis.Entity;
-            auto& renderable = *vis.Renderable;
-            const glm::mat4& model = vis.Xform;
+        // On the job workers, in chunks: the cull, the registry reads and the items. Only reads: the registry through
+        // its const storages (a non-const lookup may create a pool), no GL. The program and the material key, which
+        // fill lazy caches (a variant compiles on first use), are filled in after, on this thread.
+        const entt::registry& reg = world.Registry;
+        const auto* rigidbodies = reg.storage<RigidbodyComponent>();
+        const auto* staticTags = reg.storage<StaticTag>();
+        const auto* openables = reg.storage<OpenableComponent>();
+        const std::size_t visibleCount = m_S.Visible.size();
+        constexpr std::size_t kGrain = 256;
+        const std::size_t chunkCount =
+            std::max<std::size_t>(1, std::min<std::size_t>((visibleCount + kGrain - 1) / kGrain, Jobs::ThreadCount() + 1));
+        if (m_S.ClassifyChunks.size() < chunkCount) m_S.ClassifyChunks.resize(chunkCount);
+        const auto classify = [&](std::size_t chunk) {
+            SceneClassifyChunk& out = m_S.ClassifyChunks[chunk];
+            out.Opaque.clear();
+            out.Transparent.clear();
+            out.Culled = 0;
+            const std::size_t begin = visibleCount * chunk / chunkCount, end = visibleCount * (chunk + 1) / chunkCount;
+            for (std::size_t vi = begin; vi < end; ++vi) {
+                const VisibleRenderable& vis = m_S.Visible[vi];
+                const entt::entity entity = vis.Entity;
+                auto& renderable = *vis.Renderable;
+                const glm::mat4& model = vis.Xform;
 
-            // Frustum culling: skip the draw call entirely for anything outside the camera's view.
-            // An invalid (never-populated) bounds pair draws unconditionally.
-            const glm::vec3& boundsMin = vis.LocalMin; // (their centre also sorts the transparent draws)
-            const glm::vec3& boundsMax = vis.LocalMax;
-            const bool validBounds = vis.Bounded;
-            if (validBounds) {
-                if (!m_CamFrustum.Intersects(AABB{vis.WorldMin, vis.WorldMax})) {
-                    m_Stats.Culled++;
-                    continue;
+                // Frustum culling: skip the draw call entirely for anything outside the camera's view.
+                // An invalid (never-populated) bounds pair draws unconditionally.
+                const glm::vec3& boundsMin = vis.LocalMin; // (their centre also sorts the transparent draws)
+                const glm::vec3& boundsMax = vis.LocalMax;
+                const bool validBounds = vis.Bounded;
+                if (validBounds) {
+                    if (!m_CamFrustum.Intersects(AABB{vis.WorldMin, vis.WorldMax})) {
+                        out.Culled++;
+                        continue;
+                    }
+                }
+
+                // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
+                // A skinned model poses per placed copy (its own palette), so it is drawn on its own like a moving one.
+                const bool dynamicItem = renderable.ModelRef->IsSkinned() || (rigidbodies && rigidbodies->contains(entity));
+                const bool staticReceiver = !dynamicItem || (staticTags && staticTags->contains(entity)); // the tag only matters on a dynamic one
+                Model* m = renderable.ModelRef.get();
+                const auto& slots = renderable.Materials;
+                // PR9 / #112: classify per submesh — a model whose slot 1 is transparent used to draw
+                // entirely opaque because only slot 0's queue was checked (and vice versa). A model
+                // with both kinds is queued in both passes, each drawing only its own submeshes.
+                const int layerBit = (int)(1u << std::clamp(vis.Layer, 0, 31)); // #203 lighting layers (0 without a LayerComponent)
+                bool anyOpaque = false, anyTransparent = false;
+                int qi = 2000; // QueueIndex of the first transparent slot
+                for (int i = 0; i < m->MeshCount(); ++i) {
+                    const bool hasSlot = i < (int)slots.size() && slots[i];
+                    if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) {
+                        if (!anyTransparent) qi = slots[i]->QueueIndex;
+                        anyTransparent = true;
+                    } else {
+                        anyOpaque = true;
+                    }
+                }
+                const Model::MeshPass opaquePass = anyTransparent ? Model::MeshPass::Opaque : Model::MeshPass::All;
+                // #112 — depth from the world-space bounds centre, not the entity origin (a large mesh
+                // whose pivot sits at one end sorted as if it were all at that end).
+                const glm::vec3 centre = validBounds ? glm::vec3(model * glm::vec4((boundsMin + boundsMax) * 0.5f, 1.0f))
+                                                     : glm::vec3(model[3]);
+                const float viewDepth = -(ctx.View * glm::vec4(centre, 1.0f)).z;
+                const std::uint64_t giMask =
+                    m_In.giVolumes ? (validBounds ? m_In.giVolumes->MaskFor(vis.WorldMin, vis.WorldMax) : m_In.giVolumes->AllMask()) : 0ull;
+                // What both passes' items share; each pass then fills its own fields.
+                const auto makeItem = [&](int queueIndex, Model::MeshPass pass) {
+                    DrawItem item{ model, m, &slots, 0, nullptr, // MatKey and Prog: after the jobs
+                        m->MeshCount(), (int)m->TriangleCount(), (int)m->VertexCount(),
+                        queueIndex, viewDepth, centre, pass,
+                        renderable.ReceiveShadows, layerBit };
+                    item.StaticReceiver = staticReceiver;
+                    item.GIMask = giMask;
+                    if (openables && openables->contains(entity)) item.GIFlatL1 = openables->get(entity).IsLeaf();
+                    item.SortId = (std::uint32_t)entt::to_integral(entity);
+                    item.LodFade = world.LodFadeOf(entity);
+                    return item;
+                };
+                if (anyTransparent) {
+                    out.Transparent.push_back(makeItem(qi, Model::MeshPass::Transparent));
+                }
+                if (anyOpaque) {
+                    DrawItem item = makeItem(2000, opaquePass);
+                    item.Dynamic = dynamicItem;
+                    item.WorldMin = vis.WorldMin;
+                    item.WorldMax = vis.WorldMax;
+                    item.Bounded = validBounds;
+                    item.Normal = vis.Normal;
+                    item.Slot = vis.Slot;
+                    out.Opaque.push_back(item);
                 }
             }
-
-            // Registry reads only the drawn items need (after the cull: a culled one never pays for them).
-            // A skinned model poses per placed copy (its own palette), so it is drawn on its own like a moving one.
-            const bool dynamicItem = renderable.ModelRef->IsSkinned() || world.Registry.all_of<RigidbodyComponent>(entity);
-            const bool staticReceiver = !dynamicItem || world.Registry.all_of<StaticTag>(entity); // the tag only matters on a dynamic one
-            Model* m = renderable.ModelRef.get();
-            const auto& slots = renderable.Materials;
-            const std::uint64_t matKey = (!slots.empty() && slots[0]) ? slots[0]->Mat.Hash() : m->MaterialSortKey();
-            std::uint32_t progKeyUnused = 0;
-            const Shader* prog = ProgramFor(!slots.empty() ? slots[0].get() : nullptr, progKeyUnused);
-            // PR9 / #112: classify per submesh — a model whose slot 1 is transparent used to draw
-            // entirely opaque because only slot 0's queue was checked (and vice versa). A model
-            // with both kinds is queued in both passes, each drawing only its own submeshes.
-            const int layerBit = (int)(1u << std::clamp(vis.Layer, 0, 31)); // #203 lighting layers (0 without a LayerComponent)
-            bool anyOpaque = false, anyTransparent = false;
-            int qi = 2000; // QueueIndex of the first transparent slot
-            for (int i = 0; i < m->MeshCount(); ++i) {
-                const bool hasSlot = i < (int)slots.size() && slots[i];
-                if (hasSlot && slots[i]->RenderQueue == MaterialAsset::Queue::Transparent) {
-                    if (!anyTransparent) qi = slots[i]->QueueIndex;
-                    anyTransparent = true;
-                } else {
-                    anyOpaque = true;
-                }
+        };
+        if (chunkCount == 1) classify(0);
+        else Jobs::ParallelFor(chunkCount, classify); // Core/Jobs
+        // Joined in the visible list's order (the sort's last tie-break), with slot 0's program and material key. One
+        // model's items share them, and the list runs by model, so the last answer is usually the next one's too.
+        const std::vector<std::shared_ptr<MaterialAsset>>* lastSlots = nullptr;
+        const Model* lastModel = nullptr;
+        std::uint64_t lastKey = 0;
+        const Shader* lastProg = nullptr;
+        const auto fill = [&](DrawItem& item) {
+            if (item.Slots != lastSlots || item.Ref != lastModel) {
+                lastSlots = item.Slots;
+                lastModel = item.Ref;
+                const auto& slots = *item.Slots;
+                lastKey = (!slots.empty() && slots[0]) ? slots[0]->Mat.Hash() : item.Ref->MaterialSortKey();
+                std::uint32_t progKeyUnused = 0;
+                lastProg = ProgramFor(!slots.empty() ? slots[0].get() : nullptr, progKeyUnused);
             }
-            const Model::MeshPass opaquePass = anyTransparent ? Model::MeshPass::Opaque : Model::MeshPass::All;
-            // #112 — depth from the world-space bounds centre, not the entity origin (a large mesh
-            // whose pivot sits at one end sorted as if it were all at that end).
-            const glm::vec3 centre = validBounds ? glm::vec3(model * glm::vec4((boundsMin + boundsMax) * 0.5f, 1.0f))
-                                                 : glm::vec3(model[3]);
-            const float viewDepth = -(ctx.View * glm::vec4(centre, 1.0f)).z;
-            const std::uint64_t giMask =
-                m_In.giVolumes ? (validBounds ? m_In.giVolumes->MaskFor(vis.WorldMin, vis.WorldMax) : m_In.giVolumes->AllMask()) : 0ull;
-            // What both passes' items share; each pass then fills its own fields.
-            const auto makeItem = [&](int queueIndex, Model::MeshPass pass) {
-                DrawItem item{ model, m, &slots, matKey, prog,
-                    m->MeshCount(), (int)m->TriangleCount(), (int)m->VertexCount(),
-                    queueIndex, viewDepth, centre, pass,
-                    renderable.ReceiveShadows, layerBit };
-                item.StaticReceiver = staticReceiver;
-                item.GIMask = giMask;
-                if (const auto* openable = world.Registry.try_get<OpenableComponent>(entity)) item.GIFlatL1 = openable->IsLeaf();
-                item.SortId = (std::uint32_t)entt::to_integral(entity);
-                item.LodFade = world.LodFadeOf(entity);
-                return item;
-            };
-            if (anyTransparent) {
-                m_S.TransparentList.push_back(makeItem(qi, Model::MeshPass::Transparent));
-            }
-            if (anyOpaque) {
-                DrawItem item = makeItem(2000, opaquePass);
-                item.Dynamic = dynamicItem;
-                item.WorldMin = vis.WorldMin;
-                item.WorldMax = vis.WorldMax;
-                item.Bounded = validBounds;
-                item.Normal = vis.Normal;
-                item.Slot = vis.Slot;
+            item.MatKey = lastKey;
+            item.Prog = lastProg;
+        };
+        for (std::size_t c = 0; c < chunkCount; ++c) {
+            SceneClassifyChunk& chunk = m_S.ClassifyChunks[c];
+            m_Stats.Culled += chunk.Culled;
+            for (DrawItem& item : chunk.Opaque) {
+                fill(item);
                 m_S.DrawList.push_back(item);
+            }
+            for (DrawItem& item : chunk.Transparent) {
+                fill(item);
+                m_S.TransparentList.push_back(item);
             }
         }
     }
