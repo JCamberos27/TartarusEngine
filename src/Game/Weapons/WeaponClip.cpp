@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <mutex>
 
@@ -34,6 +35,12 @@ struct CacheEntry {
 };
 std::mutex g_CacheMutex;
 std::map<std::string, CacheEntry> g_Cache;
+// A file being read now (a Prefetch thread, or another caller): a second caller waits for that read, not a second one.
+struct Loaded {
+    std::shared_ptr<const WeaponClip> Clip;
+    std::string Error;
+};
+std::map<std::string, std::shared_future<Loaded>> g_Loading;
 
 // The global of every node for per-node locals (parents come first).
 void ComposeGlobals(const std::vector<AnimNode>& nodes, const std::vector<LocalTRS>& local, std::vector<glm::mat4>& out) {
@@ -54,11 +61,31 @@ std::shared_ptr<const WeaponClip> WeaponClip::Load(const std::string& absolutePa
         return nullptr;
     }
     const auto written = std::filesystem::last_write_time(p, ec);
+    std::promise<Loaded> reading;
     {
-        std::lock_guard<std::mutex> lock(g_CacheMutex);
+        std::unique_lock<std::mutex> lock(g_CacheMutex);
         auto it = g_Cache.find(absolutePath);
         if (it != g_Cache.end() && it->second.Size == size && it->second.Written == written) return it->second.Clip;
+        if (auto busy = g_Loading.find(absolutePath); busy != g_Loading.end()) {
+            const std::shared_future<Loaded> other = busy->second;
+            lock.unlock();
+            const Loaded& got = other.get();
+            if (!got.Clip) error = got.Error;
+            return got.Clip;
+        }
+        g_Loading.emplace(absolutePath, reading.get_future().share());
     }
+    Loaded got;
+    got.Clip = Read(absolutePath, got.Error);
+    std::lock_guard<std::mutex> lock(g_CacheMutex);
+    if (got.Clip) g_Cache[absolutePath] = CacheEntry{size, written, got.Clip};
+    else error = got.Error;
+    g_Loading.erase(absolutePath);
+    reading.set_value(got);
+    return got.Clip;
+}
+
+std::shared_ptr<const WeaponClip> WeaponClip::Read(const std::string& absolutePath, std::string& error) {
     // Model's import settings (ModelImport.cpp): the file's unit scale converted to metres, pivots folded into nodes.
     Assimp::Importer importer;
     importer.SetPropertyFloat(AI_CONFIG_GLOBAL_SCALE_FACTOR_KEY, 1.0f);
@@ -100,8 +127,6 @@ std::shared_ptr<const WeaponClip> WeaponClip::Load(const std::string& absolutePa
         c.Channels.push_back(std::move(bac));
     }
     clip->Index();
-    std::lock_guard<std::mutex> lock(g_CacheMutex);
-    g_Cache[absolutePath] = CacheEntry{size, written, clip};
     return clip;
 }
 

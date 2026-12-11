@@ -149,6 +149,8 @@ public:
     bool Load(const std::string& weaponFile, std::string& error);
     bool Loaded() const { return m_DefLoaded; }
     const WeaponDefinition& Definition() const { return m_Def; }
+    // Every animation file Spawn reads (absolute paths, those on disk): read ahead on a thread, Spawn finds them cached.
+    std::vector<std::string> ClipFiles() const;
 
     // Play started: makes the rig entities and binds the clips. False (logged once) when the models or clips are not
     // on disk (they are not in git): the weapon stays off, everything else plays on.

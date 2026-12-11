@@ -1,6 +1,7 @@
 #include "PlayFrame.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include <GLFW/glfw3.h>
@@ -16,6 +17,7 @@
 #include "Flashlight.h"
 #include "FxSpriteRenderer.h"
 #include "Game/Audio/GameAudio.h"
+#include "Game/Weapons/WeaponClip.h"
 #include "Input.h"
 #include "InputMap.h"
 #include "Log.h"
@@ -358,6 +360,22 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
                 }
         m_Loadout.Reset(kSlots, active);
         for (int slot = 0; slot < kSlots; ++slot) m_Owned[slot] = StartArmed;
+        // The guns not in hand at the start: their clips read ahead (one thread; a pickup mid-read waits for that file).
+        std::vector<std::string> files;
+        for (int slot = 0; slot < kSlots; ++slot)
+            if (!m_Owned[slot] && m_Weapons[slot].Loaded())
+                for (std::string& file : m_Weapons[slot].ClipFiles()) files.push_back(std::move(file));
+        if (!files.empty() && !m_ClipRead.joinable())
+            m_ClipRead = std::thread([this, files = std::move(files)] {
+                const auto start = std::chrono::steady_clock::now();
+                std::string error;
+                for (const std::string& file : files) {
+                    if (m_StopClipRead) return;
+                    WeaponClip::Load(file, error);
+                }
+                Log::Info("[Weapon] read the guns' " + std::to_string(files.size()) + " clips ahead in " +
+                          std::to_string((int)std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count()) + " s");
+            });
     }
     if (!in.assets) return false;
     // Every carried gun spawned; those not in hand put away (hidden: only the gun in hand presents). A gun not carried
