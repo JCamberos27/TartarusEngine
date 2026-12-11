@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "Panels/InspectorPanel.h"
 #include "ThumbnailCache.h"
 #include "AssetChangeHooks.h"
 #include "EditorUIPrimitives.h"
@@ -102,7 +103,9 @@
 
 using namespace EditorInternal;
 
-EditorLayer::EditorLayer() = default;
+EditorLayer::EditorLayer() {
+    m_Inspector = std::make_unique<InspectorPanel>(*this);
+}
 EditorLayer::~EditorLayer() {
     // RAII safety net: main() calls Shutdown() on the clean-exit path, but a throw mid-frame
     // unwinds this object (window still alive) without it, leaking the mark FBO, five readback

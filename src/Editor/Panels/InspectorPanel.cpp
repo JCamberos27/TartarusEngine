@@ -5,6 +5,7 @@
 #include "PhysicMaterialAsset.h" // #170
 #include "EditorUIPrimitives.h"
 #include "EditorLayer.h"
+#include "Panels/InspectorPanel.h"
 #include "EditorTestProbe.h" // --editor-tests widget names
 #include "EditorLayerInternal.h"
 #include "EditorTheme.h"
@@ -390,7 +391,7 @@ void PropertyLabel(const char* label, const char* tooltip, bool highlighted) {
 // are set and (comp, field) on `e` differs from the prefab, the label tints + gets the
 // right-click Revert/Apply menu. Defaulted-empty so non-Transform callers pass nothing.
 struct PrefabRowRef {
-    EditorLayer* self = nullptr;
+    InspectorPanel* self = nullptr;
     World* world = nullptr;
     entt::entity e = entt::null;
     const char* comp = nullptr;
@@ -401,7 +402,7 @@ struct PrefabRowRef {
 // ANY of them has (comp, field) overridden, and the right-click menu Reverts/Applies across the
 // selection. Defaulted-empty so non-prefab-aware callers pass nothing.
 struct PrefabMultiRef {
-    EditorLayer* self = nullptr;
+    InspectorPanel* self = nullptr;
     World* world = nullptr;
     const std::vector<entt::entity>* sel = nullptr;
     const char* comp = nullptr;
@@ -848,7 +849,7 @@ std::string LowerExt(const std::string& path) {
 // a .shader file selected in the Asset Browser. Deliberately not a text editor (out of scope per
 // the review's Q5 decision): "Open Externally" on the Asset Browser cell (double-click, or the
 // context menu) is the edit path; this is scan-and-diagnose only.
-void EditorLayer::DrawShaderPreviewInspector(AssetLibrary& assets, const std::string& key) {
+void InspectorPanel::DrawShaderPreviewInspector(AssetLibrary& assets, const std::string& key) {
     if (m_ShaderPreviewKey != key) {
         m_ShaderPreviewKey = key;
 
@@ -891,9 +892,9 @@ void EditorLayer::DrawShaderPreviewInspector(AssetLibrary& assets, const std::st
     ImGui::Spacing();
 
     EditorUIPrimitives::SectionHeader("Source");
-    ImGui::PushFont(GetMonoFont(), 0.0f);
+    ImGui::PushFont(m_Ed.GetMonoFont(), 0.0f);
     ImGui::InputTextMultiline("##shaderSrc", m_ShaderPreviewSource.data(), m_ShaderPreviewSource.size() + 1,
-        ImVec2(-FLT_MIN, 320.0f * m_UIScale), ImGuiInputTextFlags_ReadOnly);
+        ImVec2(-FLT_MIN, 320.0f * m_Ed.m_UIScale), ImGuiInputTextFlags_ReadOnly);
     ImGui::PopFont();
 }
 
@@ -901,7 +902,7 @@ void EditorLayer::DrawShaderPreviewInspector(AssetLibrary& assets, const std::st
 // scene entity) is selected in the Asset Browser. Only textures and models have any settings to
 // show — assets/Audio/prefabs/scenes just get a name/path readout, matching Unity (not every asset
 // type has an importer with configurable options).
-void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, const std::string& key) {
+void InspectorPanel::DrawAssetImportInspector(World& world, AssetLibrary& assets, const std::string& key) {
     std::string ext = LowerExt(key);
     bool isTexture = (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp");
     bool isModel = (ext == ".fbx" || ext == ".obj" || ext == ".gltf" || ext == ".glb");
@@ -982,7 +983,7 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
         AssetImporterInspector::DrawTextureSettings(m_PendingTextureSettings, m_ImportSettingsDirty);
         AssetImporterInspector::DrawApplyRevertFooter(m_ImportSettingsDirty,
             [&]() {
-                PushUndo(world, "Reimport Texture");
+                m_Ed.PushUndo(world, "Reimport Texture");
                 assets.SetTextureSettings(key, m_PendingTextureSettings);
                 if (assets.ReimportTexture(key)) Log::Info("Reimported texture '" + key + "'.");
                 else Log::Error("Reimport failed for '" + key + "' - see Console.");
@@ -1069,11 +1070,11 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
         AssetImporterInspector::DrawModelSettings(m_PendingModelSettings, m_ImportSettingsDirty);
         AssetImporterInspector::DrawApplyRevertFooter(m_ImportSettingsDirty,
             [&]() {
-                PushUndo(world, "Reimport Model");
+                m_Ed.PushUndo(world, "Reimport Model");
                 assets.SetModelSettings(key, m_PendingModelSettings);
-                if (ReimportModelAndCopies(world, assets, key)) Log::Info("Reimported model '" + key + "'.");
+                if (m_Ed.ReimportModelAndCopies(world, assets, key)) Log::Info("Reimported model '" + key + "'.");
                 else Log::Error("Reimport failed for '" + key + "' - see Console.");
-                InvalidateModelThumbnail(); // re-render the Asset Browser preview
+                m_Ed.InvalidateModelThumbnail(); // re-render the Asset Browser preview
                 m_ImportSettingsDirty = false;
             },
             [&]() {
@@ -1142,7 +1143,7 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
                              "Write one editable .mat per material into the asset's Materials folder\n"
                              "(existing ones are kept) and use them on this model's placed objects.",
                              false, ImVec2(-1.0f, 0.0f)))
-                ExtractMaterialsFor(world, assets, key);
+                m_Ed.ExtractMaterialsFor(world, assets, key);
         }
 
         // Sub-asset list (#236 G): the meshes this file imported to, with their geometry counts
@@ -1179,7 +1180,7 @@ void EditorLayer::DrawAssetImportInspector(World& world, AssetLibrary& assets, c
 // project, offered here as "Import from disk..."). Both list what's already registered in the
 // AssetLibrary (i.e. what the Asset Browser already shows) rather than re-scanning the project
 // folder, so a picker and the Asset Browser can never disagree about what counts as an asset.
-void EditorLayer::RefreshPickerRows(PickerRowCache& cache, const std::vector<std::string>& source, const std::string& needle,
+void InspectorPanel::RefreshPickerRows(PickerRowCache& cache, const std::vector<std::string>& source, const std::string& needle,
                                     const std::function<std::string(const std::string&)>& nameOf) {
     if (cache.SourceCount == source.size() && cache.Needle == needle) return;
     cache.SourceCount = source.size();
@@ -1195,9 +1196,9 @@ void EditorLayer::RefreshPickerRows(PickerRowCache& cache, const std::vector<std
     }
 }
 
-bool EditorLayer::TexturePickerPopup(const char* popupId, AssetLibrary& assets, std::string& outPath) {
+bool InspectorPanel::TexturePickerPopup(const char* popupId, AssetLibrary& assets, std::string& outPath) {
     bool picked = false;
-    ImGui::SetNextWindowSize(ImVec2(340.0f * m_UIScale, 380.0f * m_UIScale), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2(340.0f * m_Ed.m_UIScale, 380.0f * m_Ed.m_UIScale), ImGuiCond_Appearing);
     if (ImGui::BeginPopup(popupId)) {
         static char search[128] = "";
         ImGui::SetNextItemWidth(-FLT_MIN);
@@ -1241,7 +1242,7 @@ bool EditorLayer::TexturePickerPopup(const char* popupId, AssetLibrary& assets, 
         ImGui::Separator();
         if (EditorUIPrimitives::SecondaryButton("Import from disk...", ImVec2(-FLT_MIN, 0.0f))) {
             std::string diskPath = FileDialog::OpenFile(
-                "Images\0*.png;*.jpg;*.jpeg;*.tga;*.bmp\0All Files\0*.*\0", m_Window);
+                "Images\0*.png;*.jpg;*.jpeg;*.tga;*.bmp\0All Files\0*.*\0", m_Ed.m_Window);
             if (!diskPath.empty()) {
                 outPath = diskPath;
                 picked = true;
@@ -1253,9 +1254,9 @@ bool EditorLayer::TexturePickerPopup(const char* popupId, AssetLibrary& assets, 
     return picked;
 }
 
-bool EditorLayer::MaterialPickerPopup(const char* popupId, AssetLibrary& assets, std::string& outPath) {
+bool InspectorPanel::MaterialPickerPopup(const char* popupId, AssetLibrary& assets, std::string& outPath) {
     bool picked = false;
-    ImGui::SetNextWindowSize(ImVec2(340.0f * m_UIScale, 380.0f * m_UIScale), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2(340.0f * m_Ed.m_UIScale, 380.0f * m_Ed.m_UIScale), ImGuiCond_Appearing);
     if (ImGui::BeginPopup(popupId)) {
         static char search[128] = "";
         ImGui::SetNextItemWidth(-FLT_MIN);
@@ -1287,7 +1288,7 @@ bool EditorLayer::MaterialPickerPopup(const char* popupId, AssetLibrary& assets,
             }
             if (ImGui::IsItemHovered()) EditorUI::SetTooltip("%s", path.c_str());
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            const unsigned int thumb = MaterialThumbnail(assets.LoadMaterial(path));
+            const unsigned int thumb = m_Ed.MaterialThumbnail(assets.LoadMaterial(path));
             if (thumb) {
                 dl->AddImage((ImTextureID)(intptr_t)thumb, rowPos, ImVec2(rowPos.x + rowH, rowPos.y + rowH),
                              ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f)); // bottom-up render target
@@ -1305,7 +1306,7 @@ bool EditorLayer::MaterialPickerPopup(const char* popupId, AssetLibrary& assets,
 
         ImGui::Separator();
         if (EditorUIPrimitives::SecondaryButton("Import from disk...", ImVec2(-FLT_MIN, 0.0f))) {
-            std::string diskPath = FileDialog::OpenFile("Material\0*.mat\0All Files\0*.*\0", m_Window);
+            std::string diskPath = FileDialog::OpenFile("Material\0*.mat\0All Files\0*.*\0", m_Ed.m_Window);
             if (!diskPath.empty()) {
                 outPath = diskPath;
                 picked = true;
@@ -1324,7 +1325,7 @@ bool EditorLayer::MaterialPickerPopup(const char* popupId, AssetLibrary& assets,
 // lets a shared material be authored on its own, the same way Unity lets you click a .mat asset
 // and edit it directly. Every change saves straight to the .mat file; asset edits aren't part of
 // scene Undo/Redo, the same as a rename or a texture re-import elsewhere in the Asset Browser.
-void EditorLayer::DrawMaterialAssetEditor(World& world, AssetLibrary& assets, const std::string& matPath) {
+void InspectorPanel::DrawMaterialAssetEditor(World& world, AssetLibrary& assets, const std::string& matPath) {
     auto ma = assets.LoadMaterial(matPath);
     if (!ma) {
         ImGui::TextWrapped("Failed to load this material file.");
@@ -1353,7 +1354,7 @@ void EditorLayer::DrawMaterialAssetEditor(World& world, AssetLibrary& assets, co
 // #107 - the material preview section. The render is cached in m_MaterialPreviewTex and redone
 // only when the material's content, the shape, the orbit or the size changes, so an idle
 // Inspector costs nothing.
-void EditorLayer::DrawMaterialPreview(const std::shared_ptr<MaterialAsset>& ma, int slotCount) {
+void InspectorPanel::DrawMaterialPreview(const std::shared_ptr<MaterialAsset>& ma, int slotCount) {
     if (!ma) return;
     ImGui::Spacing();
     ImGui::SetNextItemOpen(m_MaterialPreviewOpen, ImGuiCond_Always);
@@ -1388,7 +1389,7 @@ void EditorLayer::DrawMaterialPreview(const std::shared_ptr<MaterialAsset>& ma, 
     }
 
     const float avail = ImGui::GetContentRegionAvail().x;
-    const float side = std::floor(std::clamp(avail, 64.0f, 320.0f * m_UIScale));
+    const float side = std::floor(std::clamp(avail, 64.0f, 320.0f * m_Ed.m_UIScale));
     const int px = std::max(64, (int)(side * 2.0f)); // 2x for a crisp image
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (avail - side) * 0.5f));
 
@@ -1466,7 +1467,7 @@ static std::string MaterialShaderLabel(const std::string& reference) {
 }
 
 // Selection only: the caller stages its own scene/asset undo before applying the result.
-std::vector<std::string> EditorLayer::ShaderChoices(AssetLibrary& assets) {
+std::vector<std::string> InspectorPanel::ShaderChoices(AssetLibrary& assets) {
     std::vector<std::string> out = {"engine://Standard.shader"};
     auto add = [&](std::string ref) {
         if (std::find(out.begin(), out.end(), ref) == out.end()) out.push_back(std::move(ref));
@@ -1481,13 +1482,13 @@ std::vector<std::string> EditorLayer::ShaderChoices(AssetLibrary& assets) {
         }
     };
     walk(engineDir, true); // the engine's own folder: a few files
-    RefreshProjectAssetIndexIfNeeded(assets);
-    if (m_ProjectAssetIndex.files.empty()) { // no scan has landed yet
+    m_Ed.RefreshProjectAssetIndexIfNeeded(assets);
+    if (m_Ed.m_ProjectAssetIndex.files.empty()) { // no scan has landed yet
         walk(ProjectPaths::Resolve("shaders"), false);
         walk(ProjectPaths::Resolve("assets"), false);
         return out;
     }
-    for (const auto& f : m_ProjectAssetIndex.files) {
+    for (const auto& f : m_Ed.m_ProjectAssetIndex.files) {
         if (f.Kind != AssetGridCell::Kind::Shader) continue;
         std::string ref = ProjectPaths::Relativize(f.Path);
         if (ref.rfind("shaders/", 0) == 0 || ref.rfind("assets/", 0) == 0) add(std::move(ref)); // the folders the walk covered
@@ -1520,7 +1521,7 @@ static bool MaterialShaderDropdown(const MaterialAsset& material, std::string& s
 // How a material property edit is recorded. Scene objects' materials (Save empty): a drag or
 // typed edit is one staged scene undo step, a one-click change pushes one first. A .mat file
 // (Save set): saved after each finished edit, which records its own file undo step.
-struct EditorLayer::MaterialEdits {
+struct InspectorPanel::MaterialEdits {
     EditorLayer& Layer;
     World& W;
     std::function<void()> Save;
@@ -1533,7 +1534,7 @@ struct EditorLayer::MaterialEdits {
     }
 };
 
-void EditorLayer::DrawMaterialAssetFields(World& world, AssetLibrary& assets, const std::shared_ptr<MaterialAsset>& ma,
+void InspectorPanel::DrawMaterialAssetFields(World& world, AssetLibrary& assets, const std::shared_ptr<MaterialAsset>& ma,
                                           const std::string& matPath) {
     Material& mat = ma->Mat;
 
@@ -1543,23 +1544,23 @@ void EditorLayer::DrawMaterialAssetFields(World& world, AssetLibrary& assets, co
     auto save = [&]() {
         // #107 — the file still holds the pre-edit contents here (edits only hit disk on
         // commit), so it's the undo state. Recorded only when the save actually changed it.
-        std::string before = ReadTextFile(matPath);
+        std::string before = m_Ed.ReadTextFile(matPath);
         ma->SyncTexturePathsFromMat();
         if (!ma->Save()) Log::Error("Couldn't save material '" + matPath + "' - the edit stays in memory only.");
-        if (ReadTextFile(matPath) != before)
-            PushAssetUndo(world, matPath, std::move(before), "Edit " + std::filesystem::path(matPath).stem().string());
+        if (m_Ed.ReadTextFile(matPath) != before)
+            m_Ed.PushAssetUndo(world, matPath, std::move(before), "Edit " + std::filesystem::path(matPath).stem().string());
     };
 
     std::string shaderSelection;
     if (MaterialShaderDropdown(*ma, shaderSelection, [&] { return ShaderChoices(assets); }) && ma->SetShader(shaderSelection, assets)) save();
     // (.mat asset edits save to disk; they aren't scene undo steps.)
-    DrawMaterialProperties(assets, {&mat}, {ma.get()}, ma->Shader.get(), MaterialEdits{*this, world, save});
+    DrawMaterialProperties(assets, {&mat}, {ma.get()}, ma->Shader.get(), MaterialEdits{m_Ed, world, save});
 }
 
 // The property rows for one or more materials: the shader's own Properties() when it has a linked
 // ShaderAsset, else the fixed PBR set. Several materials show "(mixed)" where they differ and an
 // edit applies to all of them.
-void EditorLayer::DrawMaterialProperties(AssetLibrary& assets, const std::vector<Material*>& mats,
+void InspectorPanel::DrawMaterialProperties(AssetLibrary& assets, const std::vector<Material*>& mats,
                                          const std::vector<MaterialAsset*>& matAssets, const ShaderAsset* shader,
                                          const MaterialEdits& edits) {
     if (mats.empty()) return;
@@ -1587,7 +1588,7 @@ void EditorLayer::DrawMaterialProperties(AssetLibrary& assets, const std::vector
         if (mixed) {
             float w = ImGui::GetContentRegionAvail().x -
                       ImGui::CalcTextSize(" (mixed)").x - ImGui::GetStyle().ItemSpacing.x;
-            ImGui::SetNextItemWidth(w > 40.0f * m_UIScale ? w : 40.0f * m_UIScale);
+            ImGui::SetNextItemWidth(w > 40.0f * m_Ed.m_UIScale ? w : 40.0f * m_Ed.m_UIScale);
         }
         glm::vec3 edit = shared;
         ImGui::PushID(label);
@@ -1673,7 +1674,7 @@ void EditorLayer::DrawMaterialProperties(AssetLibrary& assets, const std::vector
                     first->Path().c_str());
             } else if (!mixed && first) {
                 ImGui::BeginTooltip();
-                ImGui::Image((ImTextureID)(intptr_t)first->GLHandle(), ImVec2(96.0f * m_UIScale, 96.0f * m_UIScale)); // #37
+                ImGui::Image((ImTextureID)(intptr_t)first->GLHandle(), ImVec2(96.0f * m_Ed.m_UIScale, 96.0f * m_Ed.m_UIScale)); // #37
                 ImGui::TextUnformatted(first->Path().c_str());
                 ImGui::EndTooltip();
             } else {
@@ -1714,7 +1715,7 @@ void EditorLayer::DrawMaterialProperties(AssetLibrary& assets, const std::vector
 
 // Data-driven rows for materials with a linked ShaderAsset: its Properties() minus the Hidden
 // ones, one control per ShaderPropType. Visually equivalent to the fixed PBR rows for Standard.shader.
-void EditorLayer::DrawShaderPropertyRows(AssetLibrary& assets, const std::vector<Material*>& mats,
+void InspectorPanel::DrawShaderPropertyRows(AssetLibrary& assets, const std::vector<Material*>& mats,
                                          const ShaderAsset& sa, const MaterialEdits& edits) {
     const auto& props = sa.Properties();
     bool inTexSection = false;
@@ -1934,15 +1935,15 @@ void EditorLayer::DrawShaderPropertyRows(AssetLibrary& assets, const std::vector
 // inside that window scope. The whole body — every component editor, the PBR material editor,
 // add-component, per-field undo — stays here (EnTT + Components.h + material shared_ptr never
 // cross the DLL boundary).
-void EditorLayer::ToggleInspectorLock() {
+void InspectorPanel::ToggleInspectorLock() {
     // Called from the module's title-bar button before DrawInspectorBody() swaps in the locked
     // snapshot, so m_Selected / m_ExtraSelection still hold the live viewport selection here.
-    if (m_InspectorLocked) {
-        m_InspectorLocked = false;
-    } else if (m_Selected != entt::null) {
-        m_InspectorLocked = true;
-        m_InspLockSelected = m_Selected;
-        m_InspLockExtra = m_ExtraSelection;
+    if (m_Ed.m_InspectorLocked) {
+        m_Ed.m_InspectorLocked = false;
+    } else if (m_Ed.m_Selected != entt::null) {
+        m_Ed.m_InspectorLocked = true;
+        m_InspLockSelected = m_Ed.m_Selected;
+        m_InspLockExtra = m_Ed.m_ExtraSelection;
     }
 }
 
@@ -1983,7 +1984,7 @@ bool VariantMatches(const ReflectField& f, void* p, float v) {
 }
 } // namespace
 
-void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const RegisteredComponent& rc,
+void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, const RegisteredComponent& rc,
                                       const ReflectField& f, const std::vector<entt::entity>& sel) {
     auto fieldPtr = [&](entt::entity e) -> void* { return f.Address(rc.Get(world.Registry, e)); };
     auto forEach = [&](const std::function<void(entt::entity)>& fn) { for (entt::entity e : sel) fn(e); };
@@ -2014,9 +2015,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             });
             bool out = firstVal;
             if (MultiEditCheckbox(f.Name, anyOn, mixed, out, pf)) {
-                StageUndo(world);
+                m_Ed.StageUndo(world);
                 forEach([&](entt::entity e) { *reinterpret_cast<bool*>(fieldPtr(e)) = out; });
-                CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
             }
             break;
         }
@@ -2048,9 +2049,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             // Glows and rolls like every number field; an integer never coasts.
             const NumberDragResult nd = NumberDrag("##v", true, &edit, f.DragSpeed, f.Min, f.Max, fmt, /*inertia=*/false,
                                                    mixed && !editing);
-            if (nd.activated) StageUndo(world);
+            if (nd.activated) m_Ed.StageUndo(world);
             if (nd.changed) forEach([&](entt::entity e) { *reinterpret_cast<int*>(fieldPtr(e)) = edit; });
-            if (nd.committed) CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (nd.committed) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
             break;
         }
         case ReflectFieldType::Float: {
@@ -2065,9 +2066,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             // single-select-only switch this replaced (Defect #44).
             MultiEditResult r = MultiEditFloatRow(f.Name, edit, mixed, f.DragSpeed, f.Min, f.Max, f.Tooltip, pf,
                 f.Slider, f.Logarithmic, f.Format);
-            if (r.activated) StageUndo(world);
+            if (r.activated) m_Ed.StageUndo(world);
             if (r.changed) forEach([&](entt::entity e) { *reinterpret_cast<float*>(fieldPtr(e)) = edit; });
-            if (r.committed) CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (r.committed) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
             break;
         }
         case ReflectFieldType::Vec3: {
@@ -2080,12 +2081,12 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             glm::vec3 edit = shared;
             bool touched[3];
             MultiEditResult r = MultiEditVec3Row(f.Name, edit, mixedAxis, touched, f.DragSpeed, f.Min, f.Max, f.Tooltip, pf);
-            if (r.activated) StageUndo(world);
+            if (r.activated) m_Ed.StageUndo(world);
             if (r.changed) forEach([&](entt::entity e) {
                 glm::vec3& v = *reinterpret_cast<glm::vec3*>(fieldPtr(e));
                 for (int a = 0; a < 3; ++a) if (touched[a]) v[a] = edit[a];
             });
-            if (r.committed) CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (r.committed) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
             break;
         }
         case ReflectFieldType::String: {
@@ -2100,13 +2101,13 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
                 AssetPathPickerOptions opt; // any file
                 opt.AllowNone = !mixed;
                 if (mixed) opt.NoneLabel = "(multiple values)"; // the preview text; no clear entry while mixed
-                opt.Owner = m_Window;
+                opt.Owner = m_Ed.m_Window;
                 std::string picked = mixed ? std::string() : shared;
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 if (AssetPathPicker("##v", picked, opt)) {
-                    StageUndo(world);
+                    m_Ed.StageUndo(world);
                     forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = picked; });
-                    CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                    m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
                 }
                 break;
             }
@@ -2114,9 +2115,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             // mid UTF-8 sequence).
             std::string text = mixed ? std::string() : shared;
             bool changed = InputTextString("##v", mixed ? "(multiple values)" : "", text);
-            if (ImGui::IsItemActivated()) StageUndo(world);
+            if (ImGui::IsItemActivated()) m_Ed.StageUndo(world);
             if (changed) forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = text; });
-            if (ImGui::IsItemDeactivatedAfterEdit()) CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
             break;
         }
         case ReflectFieldType::AssetRef: {
@@ -2158,31 +2159,31 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             if (payloadType && ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(payloadType)) {
                     std::string path((const char*)p->Data);
-                    StageUndo(world);
+                    m_Ed.StageUndo(world);
                     forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = path; });
-                    CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                    m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
                 }
                 ImGui::EndDragDropTarget();
             }
             if (comboOpen) {
                 if (ImGui::Selectable("(none)", !mixed && shared.empty())) {
-                    StageUndo(world);
+                    m_Ed.StageUndo(world);
                     forEach([&](entt::entity e) { reinterpret_cast<std::string*>(fieldPtr(e))->clear(); });
-                    CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                    m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
                 }
                 // Built once when the combo opens (only one combo is open at a time), not every frame,
                 // and only the visible rows are submitted: Forest lists thousands of textures.
-                if (ImGui::IsWindowAppearing()) m_AssetRefChoiceCache = AssetRefChoices(assets, f.AssetKind);
-                const std::vector<AssetRefChoice>& choices = m_AssetRefChoiceCache;
+                if (ImGui::IsWindowAppearing()) m_AssetRefChoiceCache = m_Ed.AssetRefChoices(assets, f.AssetKind);
+                const std::vector<EditorLayer::AssetRefChoice>& choices = m_AssetRefChoiceCache;
                 ImGuiListClipper clipper;
                 clipper.Begin((int)choices.size());
                 while (clipper.Step())
                     for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
-                        const AssetRefChoice& a = choices[(size_t)i];
+                        const EditorLayer::AssetRefChoice& a = choices[(size_t)i];
                         if (ImGui::Selectable(a.Label.c_str(), !mixed && a.Path == shared)) {
-                            StageUndo(world);
+                            m_Ed.StageUndo(world);
                             forEach([&](entt::entity e) { *reinterpret_cast<std::string*>(fieldPtr(e)) = a.Path; });
-                            CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                            m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
                         }
                     }
                 ImGui::EndCombo();
@@ -2192,9 +2193,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             if (ActionButton(ICON_FA_MAGNIFYING_GLASS_LOCATION,
                              canPing ? "Show in Asset Browser" : "Show in Asset Browser (nothing to show)",
                              false, ImVec2(pingW, 0.0f)) && canPing) {
-                m_SelectedAssetKey = shared;
-                m_SelectedAssetIsFolder = false;
-                NavigateAssetFolder(assets.AssetFolder(shared));
+                m_Ed.m_SelectedAssetKey = shared;
+                m_Ed.m_SelectedAssetIsFolder = false;
+                m_Ed.NavigateAssetFolder(assets.AssetFolder(shared));
             }
             ImGui::EndDisabled();
             break;
@@ -2209,9 +2210,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             PrefabOverrideLabelMulti(world, sel, rc.Meta.Name, ReflectFieldKey(f), f.Name, f.Tooltip);
             glm::vec3 edit = shared;
             bool changed = EditorUI::ColorEditLinear("##v", &edit.x, ImGuiColorEditFlags_DisplayHex);
-            if (ImGui::IsItemActivated()) StageUndo(world);
+            if (ImGui::IsItemActivated()) m_Ed.StageUndo(world);
             if (changed) forEach([&](entt::entity e) { *reinterpret_cast<glm::vec3*>(fieldPtr(e)) = edit; });
-            if (ImGui::IsItemDeactivatedAfterEdit()) CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
             if (mixed) { ImGui::SameLine(); ImGui::TextDisabled("(mixed)"); }
             break;
         }
@@ -2227,9 +2228,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
             if (ImGui::BeginCombo("##v", preview)) {
                 for (int k = 0; k < f.EnumCount; ++k)
                     if (ImGui::Selectable(ReflectEnumLabel(f, k), !mixed && k == shared)) {
-                        StageUndo(world);
+                        m_Ed.StageUndo(world);
                         forEach([&](entt::entity e) { *reinterpret_cast<int*>(fieldPtr(e)) = k; });
-                        CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+                        m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
                     }
                 ImGui::EndCombo();
             }
@@ -2263,9 +2264,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
         }
         if (EditorUIPrimitives::Segmented("##variants", &current, ptrs, count) && current >= 0) {
             const float v = f.Variants[current];
-            StageUndo(world);
+            m_Ed.StageUndo(world);
             forEach([&](entt::entity e) { WriteVariant(f, fieldPtr(e), v); });
-            CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
+            m_Ed.CommitStagedUndo(world, std::string("Edit ") + rc.Meta.Name);
         }
         EditorTheme::PopFont();
     }
@@ -2282,9 +2283,9 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
         for (entt::entity e : sel) allDefault = allDefault && ReflectFieldIsDefault(rc, f, rc.GetConst(world.Registry, e));
         ImGui::TextDisabled("%s", f.Name);
         if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Reset to Default", nullptr, false, !allDefault)) {
-            StageUndo(world);
+            m_Ed.StageUndo(world);
             forEach([&](entt::entity e) { ResetReflectFieldToDefault(rc, f, rc.Get(world.Registry, e)); });
-            CommitStagedUndo(world, std::string("Reset ") + f.Name);
+            m_Ed.CommitStagedUndo(world, std::string("Reset ") + f.Name);
         }
         ImGui::EndPopup();
     }
@@ -2300,7 +2301,7 @@ void EditorLayer::DrawReflectedField(World& world, AssetLibrary& assets, const R
     }
 }
 
-void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
+void InspectorPanel::DrawInspectorBody(World& world, AssetLibrary& assets) {
     // Flat button language for the whole panel (#155/#156): no raised body at rest, a faint wash
     // on hover. Every ImGui::Button below inherits it; ActionButton / DangerIconButton push their
     // own on top. Popped before each early return (and the natural end) via InspectorEnd() — the
@@ -2315,23 +2316,23 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
 
     // Prune handles for objects deleted since the selection was made, so the multi/single
     // Inspector split below (and everything downstream) sees an accurate count.
-    m_ExtraSelection.erase(std::remove_if(m_ExtraSelection.begin(), m_ExtraSelection.end(),
-        [&](entt::entity e) { return !world.Registry.valid(e) || e == m_Selected; }),
-        m_ExtraSelection.end());
-    if (m_Selected != entt::null && !world.Registry.valid(m_Selected)) {
-        m_Selected = m_ExtraSelection.empty() ? entt::null : m_ExtraSelection.back();
-        if (!m_ExtraSelection.empty()) m_ExtraSelection.pop_back();
+    m_Ed.m_ExtraSelection.erase(std::remove_if(m_Ed.m_ExtraSelection.begin(), m_Ed.m_ExtraSelection.end(),
+        [&](entt::entity e) { return !world.Registry.valid(e) || e == m_Ed.m_Selected; }),
+        m_Ed.m_ExtraSelection.end());
+    if (m_Ed.m_Selected != entt::null && !world.Registry.valid(m_Ed.m_Selected)) {
+        m_Ed.m_Selected = m_Ed.m_ExtraSelection.empty() ? entt::null : m_Ed.m_ExtraSelection.back();
+        if (!m_Ed.m_ExtraSelection.empty()) m_Ed.m_ExtraSelection.pop_back();
     }
 
     // #236 C — Inspector lock. Swap the locked snapshot in for the body's duration (a scope
     // guard restores the live selection past every early return); the padlock button below
     // toggles it. Everything downstream — undo, multi-edit, Add Component — then targets the
     // locked objects, which is the point: edit this while the viewport selection is elsewhere.
-    const entt::entity     liveSelected = m_Selected;
-    std::vector<entt::entity> liveExtra  = m_ExtraSelection;
+    const entt::entity     liveSelected = m_Ed.m_Selected;
+    std::vector<entt::entity> liveExtra  = m_Ed.m_ExtraSelection;
     bool inspLockSwapped = false;
     auto restoreLiveSelection = [&] {
-        if (inspLockSwapped) { m_Selected = liveSelected; m_ExtraSelection = std::move(liveExtra); }
+        if (inspLockSwapped) { m_Ed.m_Selected = liveSelected; m_Ed.m_ExtraSelection = std::move(liveExtra); }
     };
     struct RestoreScope { std::function<void()> f; ~RestoreScope() { if (f) f(); } } _restore{restoreLiveSelection};
 
@@ -2342,9 +2343,9 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
     // lock was on, so an active lock permanently starved DrawAssetImportInspector/
     // DrawMaterialAssetEditor below — reproduced live (Defect #24 / #34): lock to an object,
     // click any asset in the Browser, Inspector never leaves the locked object.
-    const bool assetSelected = !m_SelectedAssetKey.empty() && !m_SelectedAssetIsFolder;
+    const bool assetSelected = !m_Ed.m_SelectedAssetKey.empty() && !m_Ed.m_SelectedAssetIsFolder;
 
-    if (m_InspectorLocked) {
+    if (m_Ed.m_InspectorLocked) {
         if (m_InspLockSelected != entt::null && !world.Registry.valid(m_InspLockSelected))
             m_InspLockSelected = entt::null;
         m_InspLockExtra.erase(std::remove_if(m_InspLockExtra.begin(), m_InspLockExtra.end(),
@@ -2355,10 +2356,10 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             m_InspLockExtra.pop_back();
         }
         if (m_InspLockSelected == entt::null && m_InspLockExtra.empty()) {
-            m_InspectorLocked = false; // everything it pointed at is gone
+            m_Ed.m_InspectorLocked = false; // everything it pointed at is gone
         } else if (!assetSelected) {
-            m_Selected = m_InspLockSelected;
-            m_ExtraSelection = m_InspLockExtra;
+            m_Ed.m_Selected = m_InspLockSelected;
+            m_Ed.m_ExtraSelection = m_InspLockExtra;
             inspLockSwapped = true;
         }
     }
@@ -2376,10 +2377,10 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             n > 1 ? (" +" + std::to_string(n - 1)).c_str() : "");
     }
 
-    if (HasGroupSelection()) {
+    if (m_Ed.HasGroupSelection()) {
         std::vector<entt::entity> sel;
-        sel.push_back(m_Selected);
-        for (entt::entity e : m_ExtraSelection) sel.push_back(e);
+        sel.push_back(m_Ed.m_Selected);
+        for (entt::entity e : m_Ed.m_ExtraSelection) sel.push_back(e);
         const int count = (int)sel.size();
         auto forEach = [&](const std::function<void(entt::entity)>& fn) { for (entt::entity e : sel) fn(e); };
 
@@ -2460,7 +2461,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             // entities, so a plain multi-select shows nothing.
             MultiEditResult res = MultiEditVec3Row(label, edit, mixed, touched, speed, minV, maxV, tip,
                 {this, &world, &sel, "Transform", pfField});
-            if (res.activated) StageUndo(world);
+            if (res.activated) m_Ed.StageUndo(world);
             if (res.changed) {
                 forEach([&](entt::entity e) {
                     auto& transform = world.Registry.get<TransformComponent>(e);
@@ -2469,7 +2470,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                     set(transform, target);
                 });
             }
-            if (res.committed) CommitStagedUndo(world, undoLabel);
+            if (res.committed) m_Ed.CommitStagedUndo(world, undoLabel);
         };
 
         // #218 — label the Position row "Local Position" only when every selected object is
@@ -2515,14 +2516,14 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         bool setVal = false;
         if (ActiveToggleRow("Active", nActive > 0, nActive != 0 && nActive != count, setVal,
                             "Active - inactive objects are not drawn and don't collide")) {
-            PushUndo(world, "Toggle Active");
+            m_Ed.PushUndo(world, "Toggle Active");
             forEach([&](entt::entity e) {
                 if (setVal) world.Registry.remove<DeactivatedTag>(e);
                 else        world.Registry.emplace_or_replace<DeactivatedTag>(e);
             });
         }
         if (MultiEditCheckbox("Static", nStatic > 0, nStatic != 0 && nStatic != count, setVal)) {
-            PushUndo(world, "Set Static");
+            m_Ed.PushUndo(world, "Set Static");
             forEach([&](entt::entity e) {
                 if (setVal) world.Registry.emplace_or_replace<StaticTag>(e);
                 else        world.Registry.remove<StaticTag>(e);
@@ -2552,7 +2553,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 for (const std::string& t : ProjectSettings::Tags()) tagChoices.insert(t); // #236 A4
                 for (const std::string& t : tagChoices) {
                     if (ImGui::Selectable(t.c_str(), !tagMixed && t == sharedTag)) {
-                        PushUndo(world, "Set Tag");
+                        m_Ed.PushUndo(world, "Set Tag");
                         forEach([&](entt::entity e) {
                             if (t == "Untagged") world.Registry.remove<TagComponent>(e);
                             else {
@@ -2581,7 +2582,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 for (int i = 0; i < LayerRegistry::kCount; ++i) {
                     if (!LayerRegistry::IsListed(i) && i != sharedLayer) continue; // #150: named layers only
                     if (ImGui::Selectable(LayerRegistry::DisplayName(i).c_str(), !layerMixed && i == sharedLayer)) {
-                        PushUndo(world, "Set Layer");
+                        m_Ed.PushUndo(world, "Set Layer");
                         forEach([&](entt::entity e) {
                             if (i == 0) world.Registry.remove<LayerComponent>(e);
                             else world.Registry.emplace_or_replace<LayerComponent>(e, LayerComponent{i});
@@ -2649,31 +2650,31 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
 
         ImGui::Spacing();
         // Compact, right-aligned, icon-only (#156) — names + shortcuts live in the tooltips.
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_UIScale, 2.0f * m_UIScale)); // #37
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_Ed.m_UIScale, 2.0f * m_Ed.m_UIScale)); // #37
         {
             const float bw = ImGui::GetFrameHeight() + 8.0f;
             ImGui::SameLine(ImGui::GetContentRegionMax().x - bw * 2.0f - ImGui::GetStyle().ItemSpacing.x);
             if (ActionButton(ICON_FA_CLONE, "Duplicate every selected object (Ctrl+D)", false, ImVec2(bw, 0.0f)))
-                DuplicateSelection(world, assets);
+                m_Ed.DuplicateSelection(world, assets);
             ImGui::SameLine();
             if (DangerIconButton(ICON_FA_TRASH, "Delete every selected object (Del)", ImVec2(bw, 0.0f)))
-                DeleteSelection(world);
+                m_Ed.DeleteSelection(world);
         }
         ImGui::PopStyleVar();
         InspectorEnd();
         return;
     }
 
-    bool selectionValid = m_Selected != entt::null && world.Registry.valid(m_Selected);
+    bool selectionValid = m_Ed.m_Selected != entt::null && world.Registry.valid(m_Ed.m_Selected);
     if (!selectionValid) {
         // No scene entity selected — fall back to whatever's selected in the Asset Browser, if
         // anything, and show its Import Settings instead of just an empty placeholder.
-        if (!m_SelectedAssetKey.empty() && !m_SelectedAssetIsFolder) {
-            ImGui::PushID(m_SelectedAssetKey.c_str());
-            if (LowerExt(m_SelectedAssetKey) == ".mat")
-                DrawMaterialAssetEditor(world, assets, m_SelectedAssetKey);
+        if (!m_Ed.m_SelectedAssetKey.empty() && !m_Ed.m_SelectedAssetIsFolder) {
+            ImGui::PushID(m_Ed.m_SelectedAssetKey.c_str());
+            if (LowerExt(m_Ed.m_SelectedAssetKey) == ".mat")
+                DrawMaterialAssetEditor(world, assets, m_Ed.m_SelectedAssetKey);
             else
-                DrawAssetImportInspector(world, assets, m_SelectedAssetKey);
+                DrawAssetImportInspector(world, assets, m_Ed.m_SelectedAssetKey);
             ImGui::PopID();
             InspectorEnd();
             return;
@@ -2692,7 +2693,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         return;
     }
 
-    entt::entity entity = m_Selected;
+    entt::entity entity = m_Ed.m_Selected;
     auto& registry = world.Registry;
     bool isLevelGeometry = registry.all_of<LevelGeometryTag>(entity);
     auto& transform = registry.get<TransformComponent>(entity);
@@ -2741,7 +2742,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         if (ActiveToggle("##hdractive", active, rowHovered,
                          "Active - inactive objects are not drawn and don't collide",
                          /*alignTop=*/false)) {
-            PushUndo(world, "Toggle Active");
+            m_Ed.PushUndo(world, "Toggle Active");
             if (active) registry.emplace<DeactivatedTag>(entity);   // was active, now hide
             else        registry.remove<DeactivatedTag>(entity);
         }
@@ -2772,21 +2773,21 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
     DrawNameField("##Name", name.Name, isLevelGeometry ? "Box" : "Object", activated);
     if (nameOverridden) DrawOverrideGutterBar();
     if (ImGui::IsItemHovered() && !ImGui::IsItemActive()) EditorUI::SetTooltip("Display name shown in the Hierarchy and here");
-    if (activated) PushUndo(world, "Rename");
+    if (activated) m_Ed.PushUndo(world, "Rename");
     if (nameOverridden) {
         ImGui::OpenPopupOnItemClick("##pf_name", ImGuiPopupFlags_MouseButtonRight);
         if (ImGui::BeginPopup("##pf_name")) { PrefabFieldMenu(world, entity, "Name", "name"); ImGui::EndPopup(); }
     }
     ImGui::SameLine();
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, m_InspectorLocked ? EditorTheme::Accent : EditorTheme::Secondary);
-        if (ActionButton(m_InspectorLocked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN,
-                         m_InspectorLocked ? "Inspector locked \xE2\x80\x94 click to unlock"
+        ImGui::PushStyleColor(ImGuiCol_Text, m_Ed.m_InspectorLocked ? EditorTheme::Accent : EditorTheme::Secondary);
+        if (ActionButton(m_Ed.m_InspectorLocked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN,
+                         m_Ed.m_InspectorLocked ? "Inspector locked \xE2\x80\x94 click to unlock"
                                            : "Lock the Inspector to the current selection",
-                         m_InspectorLocked, ImVec2(lockW, lockW))) {
+                         m_Ed.m_InspectorLocked, ImVec2(lockW, lockW))) {
             ToggleInspectorLock();
             // ToggleInspectorLock read the live selection; mirror the body swap for this frame.
-            if (m_InspectorLocked) { m_Selected = m_InspLockSelected; m_ExtraSelection = m_InspLockExtra; inspLockSwapped = true; }
+            if (m_Ed.m_InspectorLocked) { m_Ed.m_Selected = m_InspLockSelected; m_Ed.m_ExtraSelection = m_InspLockExtra; inspLockSwapped = true; }
         }
         ImGui::PopStyleColor();
     }
@@ -2802,13 +2803,13 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         if (objActionsClicked) ImGui::OpenPopup("##ObjectActionsMenu");
         if (ImGui::BeginPopup("##ObjectActionsMenu")) {
             if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate", "Ctrl+D"))
-                DuplicateSelection(world, assets);
+                m_Ed.DuplicateSelection(world, assets);
             if (ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Save as Prefab...")) {
-                std::string path = FileDialog::SaveFile("Prefab Files\0*.prefab\0All Files\0*.*\0", "prefab", m_Window);
+                std::string path = FileDialog::SaveFile("Prefab Files\0*.prefab\0All Files\0*.*\0", "prefab", m_Ed.m_Window);
                 if (!path.empty() && SceneSerializer::SavePrefab(world, entity, path)) assets.RegisterPrefab(path);
             }
             // Keep Changes After Play for the Transform and every preset-capable component.
-            if (m_InPlayMode) {
+            if (m_Ed.m_InPlayMode) {
                 if (const auto* oc = registry.try_get<OrderComponent>(entity)) {
                     if (ImGui::MenuItem(ICON_FA_THUMBTACK "  Keep All Changes After Play")) {
                         if (!IsKeptAfterPlay(oc->Value, KeepAfterPlay::kTransform))
@@ -2821,7 +2822,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             }
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_TRASH "  Delete", "Del"))
-                DeleteSelection(world);
+                m_Ed.DeleteSelection(world);
             ImGui::EndPopup();
         }
     }
@@ -2845,12 +2846,12 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                            : (isRoot ? "Prefab instance" : "Part of a prefab instance"));
             ImGui::PopStyleColor();
             ImGui::TextDisabled("%s", pi.SourcePath.c_str());
-            if (!pi.Missing && m_AssetsPtr && !m_InPlayMode) { // #176
+            if (!pi.Missing && m_Ed.m_AssetsPtr && !m_Ed.m_InPlayMode) { // #176
                 const std::string src = pi.SourcePath;
                 // Deferred to DrawPrefabModeBar, after every panel has drawn: entering here replaced
                 // the world mid-Inspector, and the early return left the ID / colour stacks unbalanced.
                 if (ActionButton(ICON_FA_PEN_TO_SQUARE " Open Prefab", "Edit the prefab itself in Prefab Mode; every instance picks up the changes"))
-                    m_InspectorRequestedPrefab = src;
+                    m_Ed.m_InspectorRequestedPrefab = src;
             }
             ImGui::TextDisabled(isRoot
                 ? "Transform / name / tag are kept per-instance; other fields track the prefab unless overridden."
@@ -2868,7 +2869,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         PropertyLabel("Tag", "Label for filtering/searching - e.g. search \"t:Enemy\" in the\nHierarchy to find every object tagged \"Enemy\".");
 
         auto setTag = [&](const std::string& t) {
-            PushUndo(world, "Edit Tag");
+            m_Ed.PushUndo(world, "Edit Tag");
             if (t.empty()) registry.remove<TagComponent>(entity);
             else registry.emplace_or_replace<TagComponent>(entity, t);
         };
@@ -2918,7 +2919,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         bool isStatic = registry.all_of<StaticTag>(entity);
         PropertyLabel("Static", kStaticTooltip);
         if (EditorUIPrimitives::Checkbox("##Static", &isStatic)) {
-            PushUndo(world, "Toggle Static");
+            m_Ed.PushUndo(world, "Toggle Static");
             if (isStatic) registry.emplace<StaticTag>(entity);
             else registry.remove<StaticTag>(entity);
         }
@@ -2939,7 +2940,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 if (!LayerRegistry::IsListed(i) && i != cur) continue; // #150: named layers only
                 if (ImGui::Selectable(LayerRegistry::DisplayName(i).c_str(), i == cur)) {
                     if (i != cur) {
-                        PushUndo(world, "Set Layer");
+                        m_Ed.PushUndo(world, "Set Layer");
                         if (i == 0) registry.remove<LayerComponent>(entity);
                         else registry.emplace_or_replace<LayerComponent>(entity, LayerComponent{i});
                     }
@@ -2973,22 +2974,22 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 ? "Position in units, relative to this object's parent. Drag a number to\nchange it, or click a colored letter to zero that axis."
                 : "World-space position in units. Drag a number to change it, or\nclick a colored letter to zero that axis.",
             {this, &world, entity, "Transform", "position"});
-        if (rowActive) StageUndo(world);
-        if (rowCommitted) CommitStagedUndo(world, "Move");
+        if (rowActive) m_Ed.StageUndo(world);
+        if (rowCommitted) m_Ed.CommitStagedUndo(world, "Move");
         glm::vec3 rotationEuler = transform.EulerDegrees();
         const glm::vec3 rotationBefore = rotationEuler;
         DrawVec3Row("Rotation", rotationEuler, 1.0f, 0.0f, 0.0f, rowActive, rowCommitted,
             "Rotation in degrees around each axis.", {this, &world, entity, "Transform", "rotation"});
         if (rotationEuler != rotationBefore) transform.SetRotationEuler(rotationEuler);
-        if (rowActive) StageUndo(world);
-        if (rowCommitted) CommitStagedUndo(world, "Rotate");
+        if (rowActive) m_Ed.StageUndo(world);
+        if (rowCommitted) m_Ed.CommitStagedUndo(world, "Rotate");
         // #128 — unclamped (was [0.01, 100]): negative mirrors, and large values match what the
         // Rect / Scale tools can already produce.
         DrawVec3Row("Scale", transform.Scale, isLevelGeometry ? 0.1f : 0.05f, 0.0f, 0.0f, rowActive, rowCommitted,
             "Size multiplier per axis - 1 is the original imported/created size.\nNegative mirrors the object.",
             {this, &world, entity, "Transform", "scale"});
-        if (rowActive) StageUndo(world);
-        if (rowCommitted) CommitStagedUndo(world, "Scale");
+        if (rowActive) m_Ed.StageUndo(world);
+        if (rowCommitted) m_Ed.CommitStagedUndo(world, "Scale");
 
         // Reset / Copy / Paste are in the title bar's ... menu, like every other component.
 
@@ -2997,12 +2998,12 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         EndComponentSection();
     }
     if (tfReset) {
-        PushUndo(world, "Reset Transform");
+        m_Ed.PushUndo(world, "Reset Transform");
         transform.Position = glm::vec3(0.0f);
         transform.SetRotationEuler(glm::vec3(0.0f));
         transform.Scale = glm::vec3(1.0f);
     }
-    if (tfCopy)  CopyComponentToClip("Transform", transform);
+    if (tfCopy)  m_Ed.CopyComponentToClip("Transform", transform);
     if (tfPaste) PasteComponentFromClip(world, entity);
 
     // --- Mesh Renderer ---------------------------------------------------------------------
@@ -3057,7 +3058,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             if (isLevelGeometry) {
                 PropertyLabel("Color", "Solid tint for this box's surface. Click the swatch\nfor the full color picker, or type a hex value.");
                 EditorUI::ColorEditLinear("##Color", &renderable->ModelRef->MeshMaterial(0).BaseColor.x, ImGuiColorEditFlags_DisplayHex);
-                if (ImGui::IsItemActivated()) PushUndo(world, "Edit Color");
+                if (ImGui::IsItemActivated()) m_Ed.PushUndo(world, "Edit Color");
             }
 
             // One row does everything: shows what's assigned, tells you its stats and full
@@ -3097,7 +3098,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_MODEL_PATH")) {
                     std::string path((const char*)payload->Data);
-                    PushUndo(world, "Change Mesh");
+                    m_Ed.PushUndo(world, "Change Mesh");
                     renderable->ModelRef = assets.InstantiateModel(path);
                     NoteRenderSettingsChanged();
                 }
@@ -3108,14 +3109,14 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             if (ActionButton(ICON_FA_MAGNIFYING_GLASS_LOCATION,
                              isPrimitive ? "Show in Asset Browser (nothing to show)" : "Show in Asset Browser",
                              false, ImVec2(meshPingW, 0.0f)) && !isPrimitive) {
-                m_SelectedAssetKey = modelPath;
-                m_SelectedAssetIsFolder = false;
-                NavigateAssetFolder(assets.AssetFolder(modelPath));
+                m_Ed.m_SelectedAssetKey = modelPath;
+                m_Ed.m_SelectedAssetIsFolder = false;
+                m_Ed.NavigateAssetFolder(assets.AssetFolder(modelPath));
             }
             ImGui::EndDisabled();
             if (ImGui::BeginPopup("##ChangeMesh")) {
                 auto pick = [&](const char* kind) {
-                    PushUndo(world, "Change Mesh");
+                    m_Ed.PushUndo(world, "Change Mesh");
                     renderable->ModelRef = assets.CreatePrimitive(kind);
                     NoteRenderSettingsChanged();
                 };
@@ -3143,7 +3144,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                 int cast = std::clamp((int)renderable->CastShadows, 0, 3);
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 if (ImGui::Combo("##CastShadows", &cast, kCastModes, IM_ARRAYSIZE(kCastModes))) {
-                    PushUndo(world, "Edit Cast Shadows");
+                    m_Ed.PushUndo(world, "Edit Cast Shadows");
                     renderable->CastShadows = (RenderableComponent::ShadowCasting)cast;
                     NoteRenderSettingsChanged();
                 }
@@ -3152,7 +3153,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             {
                 bool receive = renderable->ReceiveShadows;
                 if (EditorUIPrimitives::Checkbox("##ReceiveShadows", &receive)) {
-                    PushUndo(world, "Edit Receive Shadows");
+                    m_Ed.PushUndo(world, "Edit Receive Shadows");
                     renderable->ReceiveShadows = receive;
                 }
             }
@@ -3171,7 +3172,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             EndComponentSection();
         }
         if (removed) {
-            PushUndo(world, "Remove Renderer");
+            m_Ed.PushUndo(world, "Remove Renderer");
             // Keep the mesh on the entity (detached) so Add Component > Mesh Renderer can put
             // it back — otherwise re-adding gives a fresh cube and the original model is lost.
             registry.emplace_or_replace<DetachedMeshComponent>(entity, std::move(renderable->ModelRef));
@@ -3189,7 +3190,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         if (BeginComponentSection(ICON_FA_PALETTE, "Material", false, matRemoved,
                 "Surface appearance: color, metallic/roughness, emissive glow, and texture maps.",
                 nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, entity)) {
-            DrawMaterialEditor(world, assets, {m_Selected});
+            DrawMaterialEditor(world, assets, {m_Ed.m_Selected});
             EndComponentSection();
         }
     }
@@ -3236,12 +3237,12 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
         // file (RefreshPrefabInstances, at the next project sync).
         if (reflPfApply && SceneSerializer::ApplyPrefabComponent(world, entity, rc.Meta.Name))
             for (entt::entity cur = entity; cur != entt::null && registry.valid(cur);) {
-                if (const auto* pi = registry.try_get<PrefabInstanceComponent>(cur)) { QueuePrefabRefresh(pi->SourcePath, /*joinUndo*/true); break; }
+                if (const auto* pi = registry.try_get<PrefabInstanceComponent>(cur)) { m_Ed.QueuePrefabRefresh(pi->SourcePath, /*joinUndo*/true); break; }
                 const auto* h = registry.try_get<HierarchyComponent>(cur);
                 cur = h ? h->Parent : entt::null;
             }
         if (reflReset) {
-            PushUndo(world, std::string("Reset ") + rc.Meta.Name);
+            m_Ed.PushUndo(world, std::string("Reset ") + rc.Meta.Name);
             rc.Add(registry, entity); // emplace_or_replace -> back to default-constructed
         }
         if (reflSavePreset) SaveComponentPreset(world, entity, rc.Meta.Name); // #178 - reads only, no undo
@@ -3250,7 +3251,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             const std::string text = pf.is_open()
                 ? std::string((std::istreambuf_iterator<char>(pf)), std::istreambuf_iterator<char>())
                 : std::string();
-            PushUndo(world, std::string("Apply Preset to ") + rc.Meta.Name);
+            m_Ed.PushUndo(world, std::string("Apply Preset to ") + rc.Meta.Name);
             if (!SceneSerializer::ApplyComponentPresetJson(world, entity, text))
                 Log::Error("Preset: could not apply " + reflApplyPreset + ".");
         }
@@ -3272,10 +3273,10 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
                     case ReflectFieldType::AssetRef: vals.emplace_back(*reinterpret_cast<std::string*>(p)); break;
                 }
             }
-            m_ComponentClipKind = rc.Meta.Name;
+            m_Ed.m_ComponentClipKind = rc.Meta.Name;
             const RegisteredComponent* rcp = &rc; // ComponentRegistry::All() entries are stable for the run
             std::string compName = rc.Meta.Name;
-            m_ComponentClipApply = [rcp, vals, compName](EditorLayer& self, World& w, entt::entity e) {
+            m_Ed.m_ComponentClipApply = [rcp, vals, compName](EditorLayer& self, World& w, entt::entity e) {
                 self.PushUndo(w, "Paste " + compName);
                 if (!rcp->Has(w.Registry, e)) rcp->Add(w.Registry, e);
                 void* dst = rcp->Get(w.Registry, e);
@@ -3302,7 +3303,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
             EndComponentSection();
         }
         if (reflRemoved) {
-            PushUndo(world, std::string("Remove ") + rc.Meta.Name);
+            m_Ed.PushUndo(world, std::string("Remove ") + rc.Meta.Name);
             rc.Remove(registry, entity);
         }
     }
@@ -3314,7 +3315,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
     // Compact footer actions — smaller than the default so this row doesn't feel heavy. Duplicate/
     // Save-as-Prefab/Delete used to live here too (a second, orphaned icon row below this button);
     // #6 item 4 moved them into the header's "..." object-actions menu instead.
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_UIScale, 2.0f * m_UIScale)); // #37
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * m_Ed.m_UIScale, 2.0f * m_Ed.m_UIScale)); // #37
 
     DrawAddComponentMenu(world, assets, entity);
 
@@ -3327,7 +3328,7 @@ void EditorLayer::DrawInspectorBody(World& world, AssetLibrary& assets) {
 // The body of one reflected component for one entity: the Top extras, every visible field (grouped into TreeNodes, VisibleIf
 // honoured), then the Bottom extras. No header - the caller owns that (the Inspector's
 // BeginComponentSection, or a pinned component window's title bar).
-void EditorLayer::DrawReflectedComponentFields(World& world, AssetLibrary& assets, const RegisteredComponent& rc, entt::entity entity) {
+void InspectorPanel::DrawReflectedComponentFields(World& world, AssetLibrary& assets, const RegisteredComponent& rc, entt::entity entity) {
     void* fbase = rc.Get(world.Registry, entity);
     if (!fbase) return;
     DrawReflectedComponentExtra(rc.Meta.Name, world, entity, ReflectExtraPhase::Top);
@@ -3411,7 +3412,7 @@ void EditorLayer::DrawReflectedComponentFields(World& world, AssetLibrary& asset
             if (b.Color) ImGui::PopStyleColor();
             if (b.Tooltip && ImGui::IsItemHovered()) EditorUI::SetTooltip("%s", b.Tooltip);
             if (clicked && rc.Has(world.Registry, entity)) {
-                PushUndo(world, b.Label);
+                m_Ed.PushUndo(world, b.Label);
                 b.Invoke(world, entity, rc.Get(world.Registry, entity), b.Arg);
             }
             ImGui::PopID();
@@ -3420,8 +3421,8 @@ void EditorLayer::DrawReflectedComponentFields(World& world, AssetLibrary& asset
     DrawReflectedComponentExtra(rc.Meta.Name, world, entity, ReflectExtraPhase::Bottom);
 }
 
-void EditorLayer::PasteComponentFromClip(World& world, entt::entity entity) {
-    if (m_ComponentClipApply && world.Registry.valid(entity)) m_ComponentClipApply(*this, world, entity);
+void InspectorPanel::PasteComponentFromClip(World& world, entt::entity entity) {
+    if (m_Ed.m_ComponentClipApply && world.Registry.valid(entity)) m_Ed.m_ComponentClipApply(m_Ed, world, entity);
 }
 
 // --- #178 Preset assets ---------------------------------------------------------------------
@@ -3430,7 +3431,7 @@ void EditorLayer::PasteComponentFromClip(World& world, entt::entity entity) {
 // follows its GUID exactly like a scene reference does. Presets live in project/presets and are
 // ordinary assets: the Asset Browser lists them, Rename renames them, Delete from Disk removes
 // them.
-std::vector<std::pair<std::string, std::string>> EditorLayer::PresetsForComponent(const std::string& component) const {
+std::vector<std::pair<std::string, std::string>> InspectorPanel::PresetsForComponent(const std::string& component) const {
     std::vector<std::pair<std::string, std::string>> out;
     if (component.empty()) return out;
     std::error_code ec;
@@ -3450,7 +3451,7 @@ std::vector<std::pair<std::string, std::string>> EditorLayer::PresetsForComponen
     return out;
 }
 
-std::string EditorLayer::SaveComponentPreset(const World& world, entt::entity entity, const char* component) {
+std::string InspectorPanel::SaveComponentPreset(const World& world, entt::entity entity, const char* component) {
     const std::string name = component ? component : "";
     const std::string text = SceneSerializer::ComponentToPresetJson(world, entity, component);
     if (text.empty()) {
@@ -3502,19 +3503,19 @@ const ReflectField* FindEnabledField(const ReflectComponent& meta) {
 }
 } // namespace
 
-bool EditorLayer::IsKeptAfterPlay(int order, const char* component) const {
-    for (const auto& k : m_PlayKeep)
+bool InspectorPanel::IsKeptAfterPlay(int order, const char* component) const {
+    for (const auto& k : m_Ed.m_PlayKeep)
         if (k.Order == order && k.Component == component) return true;
     return false;
 }
 
-void EditorLayer::ToggleKeepAfterPlay(int order, const char* component) {
-    for (auto it = m_PlayKeep.begin(); it != m_PlayKeep.end(); ++it)
-        if (it->Order == order && it->Component == component) { m_PlayKeep.erase(it); return; }
-    m_PlayKeep.push_back(KeepAfterPlay::Request{order, component});
+void InspectorPanel::ToggleKeepAfterPlay(int order, const char* component) {
+    for (auto it = m_Ed.m_PlayKeep.begin(); it != m_Ed.m_PlayKeep.end(); ++it)
+        if (it->Order == order && it->Component == component) { m_Ed.m_PlayKeep.erase(it); return; }
+    m_Ed.m_PlayKeep.push_back(KeepAfterPlay::Request{order, component});
 }
 
-bool EditorLayer::BeginComponentSection(const char* icon,
+bool InspectorPanel::BeginComponentSection(const char* icon,
     const char* label, bool removable, bool& removedOut, const char* tooltip,
     bool* resetOut, bool* copyOut, bool* pasteOut, bool* prefabRevertOut, bool* prefabApplyOut,
     bool* savePresetOut, std::string* applyPresetOut, entt::entity entity) {
@@ -3538,7 +3539,7 @@ bool EditorLayer::BeginComponentSection(const char* icon,
     const bool keepableKind = (rc && rc->Meta.GenericSerialize) || isTransform;
     const auto* orderComp = objectCtx ? world->Registry.try_get<OrderComponent>(entity) : nullptr;
     const int order = orderComp ? orderComp->Value : -1;
-    const bool keepable = m_InPlayMode && order >= 0 && keepableKind;
+    const bool keepable = m_Ed.m_InPlayMode && order >= 0 && keepableKind;
     const bool kept = keepable && IsKeptAfterPlay(order, label);
     bool disabledComp = false; // an "Enabled" field that is off dims the header
     if (rc && rc->Has(world->Registry, entity))
@@ -3553,7 +3554,7 @@ bool EditorLayer::BeginComponentSection(const char* icon,
     // x buttons drawn on the same row receive their clicks.
     const ImGuiID headerId = ImGui::GetID(header.c_str());
     ImGuiStorage* storage = ImGui::GetStateStorage();
-    bool open = storage->GetInt(headerId, 0) != 0 || m_ExpandAllComponents;
+    bool open = storage->GetInt(headerId, 0) != 0 || m_Ed.m_ExpandAllComponents;
 
     const ImVec2 hp = ImGui::GetCursorScreenPos();
     const float hw = ImGui::GetContentRegionAvail().x;
@@ -3610,7 +3611,7 @@ bool EditorLayer::BeginComponentSection(const char* icon,
     // pinned to the header's top-left) where there is room.
     if (tooltip && headerHovered && es.ShowTooltips) {
         const ImVec2 headerMin = ImGui::GetItemRectMin();
-        if (headerMin.y > 60.0f * m_UIScale) {
+        if (headerMin.y > 60.0f * m_Ed.m_UIScale) {
             ImGui::SetNextWindowPos(headerMin, ImGuiCond_Always, ImVec2(0.0f, 1.0f));
             ImGui::BeginTooltip();
             ImGui::TextUnformatted(tooltip);
@@ -3656,7 +3657,7 @@ bool EditorLayer::BeginComponentSection(const char* icon,
         if (resetOut && ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Reset")) *resetOut = true;
         if (copyOut && ImGui::MenuItem(ICON_FA_COPY "  Copy Component")) *copyOut = true;
         if (pasteOut) {
-            const bool canPaste = m_ComponentClipKind == label;
+            const bool canPaste = m_Ed.m_ComponentClipKind == label;
             if (ImGui::MenuItem(ICON_FA_PASTE "  Paste Component Values", nullptr, false, canPaste))
                 *pasteOut = true;
         }
@@ -3710,7 +3711,7 @@ bool EditorLayer::BeginComponentSection(const char* icon,
         if (m_CurSectionAlpha) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.55f);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::Card);
         ImGui::PushStyleColor(ImGuiCol_Border,  EditorTheme::Hairline);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * m_UIScale, 8.0f * m_UIScale));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * m_Ed.m_UIScale, 8.0f * m_Ed.m_UIScale));
         ImGui::BeginChild(label, ImVec2(0.0f, 0.0f),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
         m_ComponentSectionIsCard = true;
@@ -3720,7 +3721,7 @@ bool EditorLayer::BeginComponentSection(const char* icon,
     return showBody; // callers must call EndComponentSection() whenever this returns true
 }
 
-void EditorLayer::EndComponentSection() {
+void InspectorPanel::EndComponentSection() {
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(2);
@@ -3748,18 +3749,18 @@ std::string ApplyPrefabFieldToInstances(World& world, entt::entity entity, const
 
 // #302 Part B — the body of the right-click override menu (caller has already Begun the popup).
 // Shared by the reflected-field labels, the Transform rows and the Name field.
-void EditorLayer::PrefabFieldMenu(World& world, entt::entity entity, const char* component,
+void InspectorPanel::PrefabFieldMenu(World& world, entt::entity entity, const char* component,
                                   const char* field) {
     ImGui::TextDisabled("Overridden from prefab");
     ImGui::Separator();
     if (ImGui::MenuItem(ICON_FA_ARROW_ROTATE_LEFT "  Revert to Prefab")) {
-        PushUndo(world, "Revert to Prefab");
-        if (m_AssetsPtr)
+        m_Ed.PushUndo(world, "Revert to Prefab");
+        if (m_Ed.m_AssetsPtr)
             SceneSerializer::RevertPrefabField(world, entity, component, field);
     }
     if (ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Apply to Prefab")) {
-        PushUndo(world, "Apply to Prefab"); // one step with the .prefab write, which the file journal joins
-        if (const std::string src = ApplyPrefabFieldToInstances(world, entity, component, field); !src.empty()) QueuePrefabRefresh(src, /*joinUndo*/true);
+        m_Ed.PushUndo(world, "Apply to Prefab"); // one step with the .prefab write, which the file journal joins
+        if (const std::string src = ApplyPrefabFieldToInstances(world, entity, component, field); !src.empty()) m_Ed.QueuePrefabRefresh(src, /*joinUndo*/true);
     }
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Write this value into the .prefab file. Other instances that\n"
@@ -3767,7 +3768,7 @@ void EditorLayer::PrefabFieldMenu(World& world, entt::entity entity, const char*
 }
 
 // #315 — multi-select counterparts of the helpers above.
-bool EditorLayer::AnyPrefabFieldOverridden(World& world, const std::vector<entt::entity>& sel,
+bool InspectorPanel::AnyPrefabFieldOverridden(World& world, const std::vector<entt::entity>& sel,
                                            const char* component, const char* field) {
     for (entt::entity e : sel)
         if (SceneSerializer::IsPrefabFieldOverridden(world, e, component, field))
@@ -3775,7 +3776,7 @@ bool EditorLayer::AnyPrefabFieldOverridden(World& world, const std::vector<entt:
     return false;
 }
 
-void EditorLayer::PrefabFieldMenuMulti(World& world, const std::vector<entt::entity>& sel,
+void InspectorPanel::PrefabFieldMenuMulti(World& world, const std::vector<entt::entity>& sel,
                                        const char* component, const char* field) {
     int n = 0;
     for (entt::entity e : sel)
@@ -3783,24 +3784,24 @@ void EditorLayer::PrefabFieldMenuMulti(World& world, const std::vector<entt::ent
     ImGui::TextDisabled("Overridden from prefab on %d of %d selected", n, (int)sel.size());
     ImGui::Separator();
     if (ImGui::MenuItem(ICON_FA_ARROW_ROTATE_LEFT "  Revert to Prefab")) {
-        PushUndo(world, "Revert to Prefab");
-        if (m_AssetsPtr)
+        m_Ed.PushUndo(world, "Revert to Prefab");
+        if (m_Ed.m_AssetsPtr)
             for (entt::entity e : sel)
                 if (SceneSerializer::IsPrefabFieldOverridden(world, e, component, field))
                     SceneSerializer::RevertPrefabField(world, e, component, field);
     }
     if (ImGui::MenuItem(ICON_FA_BOX_ARCHIVE "  Apply to Prefab")) {
-        PushUndo(world, "Apply to Prefab");
+        m_Ed.PushUndo(world, "Apply to Prefab");
         for (entt::entity e : sel)
             if (SceneSerializer::IsPrefabFieldOverridden(world, e, component, field))
-                if (const std::string src = ApplyPrefabFieldToInstances(world, e, component, field); !src.empty()) QueuePrefabRefresh(src, /*joinUndo*/true);
+                if (const std::string src = ApplyPrefabFieldToInstances(world, e, component, field); !src.empty()) m_Ed.QueuePrefabRefresh(src, /*joinUndo*/true);
     }
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Write each selected instance's value into its .prefab file.\n"
                              "Other instances that don't override it follow it. Undo puts the file back.");
 }
 
-void EditorLayer::PrefabOverrideLabelMulti(World& world, const std::vector<entt::entity>& sel,
+void InspectorPanel::PrefabOverrideLabelMulti(World& world, const std::vector<entt::entity>& sel,
                                            const char* component, const char* field,
                                            const char* label, const char* tooltip) {
     const bool overridden = AnyPrefabFieldOverridden(world, sel, component, field);
@@ -3819,7 +3820,7 @@ void EditorLayer::PrefabOverrideLabelMulti(World& world, const std::vector<entt:
     }
 }
 
-void EditorLayer::DrawRigidbodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
+void InspectorPanel::DrawRigidbodyExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
     if (phase != ReflectExtraPhase::Top) return;
     if (world.Registry.all_of<ColliderComponent>(entity)) return;
     ImGui::TextColored(EditorUIPrimitives::WarningColor(), ICON_FA_TRIANGLE_EXCLAMATION "  %s",
@@ -3827,7 +3828,7 @@ void EditorLayer::DrawRigidbodyExtra(World& world, entt::entity entity, ReflectE
 }
 
 // Reflection Probe: captures only redo on their own when a probe moves; lights and props moving don't.
-void EditorLayer::DrawReflectionProbeExtra(World& /*world*/, entt::entity /*entity*/, ReflectExtraPhase phase) {
+void InspectorPanel::DrawReflectionProbeExtra(World& /*world*/, entt::entity /*entity*/, ReflectExtraPhase phase) {
     if (phase != ReflectExtraPhase::Bottom) return;
     if (EditorUIPrimitives::SecondaryButton(ICON_FA_ROTATE "  Recapture Probes"))
         ReflectionProbeCapture::RequestRecapture();
@@ -3836,14 +3837,14 @@ void EditorLayer::DrawReflectionProbeExtra(World& /*world*/, entt::entity /*enti
                              "They capture at scene load and when a probe moves; after moving lights or props, press this.");
 }
 
-void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
+void InspectorPanel::DrawLightExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
     auto& registry = world.Registry;
     auto* light = registry.try_get<LightComponent>(entity);
     if (!light) return;
 
     // #110 — say so when this light's shadow isn't drawn because more important shadowed
     // lights took every slot (it used to silently lose its shadow).
-    if (phase == ReflectExtraPhase::Bottom && light->Shadow.Enabled && std::binary_search(m_ShadowOverBudget.begin(), m_ShadowOverBudget.end(), entity)) {
+    if (phase == ReflectExtraPhase::Bottom && light->Shadow.Enabled && std::binary_search(m_Ed.m_ShadowOverBudget.begin(), m_Ed.m_ShadowOverBudget.end(), entity)) {
         const bool spot = light->Kind == LightComponent::Type::Spot;
         ImGui::PushStyleColor(ImGuiCol_Text, EditorUIPrimitives::WarningColor());
         ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  Shadow not rendered: over budget");
@@ -3853,7 +3854,7 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
                                  "brightest from the camera win; this one lost, so it lights without a shadow.\n"
                                  "Raise Max %s shadows in Lighting > Shadows, move closer, raise its\n"
                                  "intensity/range, or turn shadows off on other lights.",
-                                 spot ? m_SpotShadowBudget : m_PointShadowBudget,
+                                 spot ? m_Ed.m_SpotShadowBudget : m_Ed.m_PointShadowBudget,
                                  spot ? "spot" : "point", spot ? "spot" : "point");
     }
 
@@ -3872,7 +3873,7 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo("##LightCullingMask", preview.c_str())) {
             auto setMask = [&](std::uint32_t m) {
-                PushUndo(world, "Edit Light Culling Mask");
+                m_Ed.PushUndo(world, "Edit Light Culling Mask");
                 light->CullingMask = (int)m;
             };
             if (ImGui::Selectable("Everything", on == LayerRegistry::kCount, ImGuiSelectableFlags_DontClosePopups)) setMask(0xFFFFFFFFu);
@@ -3898,11 +3899,11 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
         if (light->ColorTempK > 0.0f) {
             float k = light->ColorTempK;
             KelvinBarResult kr = KelvinBar("##LightKelvinBar", k);
-            if (kr.activated) PushUndo(world, "Edit Light");
+            if (kr.activated) m_Ed.PushUndo(world, "Edit Light");
             if (kr.changed) { light->ColorTempK = k; light->Color = KelvinToRGB(k); }
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
             if (ActionButton("RGB##LightKelvinOff", "Set the color directly (RGB)")) { // #19
-                PushUndo(world, "Edit Light"); light->ColorTempK = 0.0f;
+                m_Ed.PushUndo(world, "Edit Light"); light->ColorTempK = 0.0f;
             }
             if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Switch back to a custom RGB swatch.");
         } else {
@@ -3939,10 +3940,10 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
             ImGui::SetNextItemWidth(colorEditW);
             EditorUI::ColorEditLinear("##LightColor", &light->Color.x,
                                       ImGuiColorEditFlags_DisplayHex | (colorEditW < hexNeedW ? ImGuiColorEditFlags_NoInputs : 0));
-            if (ImGui::IsItemActivated()) PushUndo(world, "Edit Light");
+            if (ImGui::IsItemActivated()) m_Ed.PushUndo(world, "Edit Light");
             ImGui::SameLine(kBtnX);
             if (ActionButton("K##LightKelvinOn", "Drive the color from a temperature (Kelvin)")) { // #19
-                PushUndo(world, "Edit Light");
+                m_Ed.PushUndo(world, "Edit Light");
                 light->ColorTempK = 6500.0f;
                 light->Color = KelvinToRGB(6500.0f);
             }
@@ -3954,11 +3955,11 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
     // Bottom: viewport workflow buttons (#140 phase 4).
     ImGui::Spacing();
     if (EditorUIPrimitives::SecondaryButton(ICON_FA_EYE "  Look through", ImVec2(-FLT_MIN, 0.0f)))
-        m_PendingLookThrough = entity;
+        m_Ed.m_PendingLookThrough = entity;
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("View from this light's POV. Fly the camera to move / re-aim the\nlight from there. Spot uses its cone angle for FOV; Esc restores the camera.");
     if (EditorUIPrimitives::SecondaryButton(ICON_FA_DOWN_LONG "  Drop to surface", ImVec2(-FLT_MIN, 0.0f))) {
-        if (!DropLightToSurface(world, entity))
+        if (!m_Ed.DropLightToSurface(world, entity))
             Log::Info("Drop to surface: nothing directly below this light.");
     }
     if (ImGui::IsItemHovered())
@@ -3972,7 +3973,7 @@ void EditorLayer::DrawLightExtra(World& world, entt::entity entity, ReflectExtra
 // #170 - Physic Material asset: pick / create a shared .physicmaterial and edit it in place
 // (saved straight to the file). Its values replace this
 // collider's own surface fields below when the PhysX shape is built.
-void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
+void InspectorPanel::DrawColliderExtra(World& world, entt::entity entity, ReflectExtraPhase phase) {
     auto& registry = world.Registry;
     if (phase == ReflectExtraPhase::Bottom) { // the shape's size rows
         auto* collider = registry.try_get<ColliderComponent>(entity);
@@ -3982,15 +3983,15 @@ void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectEx
         auto scalarRow = [&](const char* label, float& v, const char* tip) {
             PropertyLabel(label, tip);
             ImGui::DragFloat((std::string("##col_") + label).c_str(), &v, 0.05f, 0.0f, 1e5f, "%.3f");
-            if (ImGui::IsItemActivated()) StageUndo(world);
-            if (ImGui::IsItemDeactivatedAfterEdit()) CommitStagedUndo(world, "Resize Collider");
+            if (ImGui::IsItemActivated()) m_Ed.StageUndo(world);
+            if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.CommitStagedUndo(world, "Resize Collider");
         };
         switch (collider->Kind) {
             case Shape::Box:
                 DrawVec3Row("Half Extents", collider->HalfExtents, 0.05f, 0.0f, 0.0f, colRowActive, colRowCommitted,
                     "Half-size on each local axis. All zero = auto-fit an axis-aligned box to the mesh bounds.");
-                if (colRowActive) StageUndo(world);
-                if (colRowCommitted) CommitStagedUndo(world, "Resize Collider");
+                if (colRowActive) m_Ed.StageUndo(world);
+                if (colRowCommitted) m_Ed.CommitStagedUndo(world, "Resize Collider");
                 break;
             case Shape::Sphere:
                 scalarRow("Radius", collider->HalfExtents.x, "Sphere radius, local units. 0 = auto-fit to the mesh bounds.");
@@ -4017,7 +4018,7 @@ void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectEx
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - newW - ImGui::GetStyle().ItemSpacing.x);
     if (ImGui::BeginCombo("##physmat", col->Material.empty() ? "(none - values below)" : col->Material.c_str())) {
         if (ImGui::Selectable("(none - values below)", col->Material.empty())) {
-            PushUndo(world, "Set Physic Material");
+            m_Ed.PushUndo(world, "Set Physic Material");
             col->Material.clear();
         }
         // Listed once as the popup opens: the lookup walks the whole project folder.
@@ -4025,7 +4026,7 @@ void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectEx
         if (ImGui::IsWindowAppearing()) s_PhysicMaterials = FindPhysicMaterials();
         for (const std::string& path : s_PhysicMaterials)
             if (ImGui::Selectable(path.c_str(), path == col->Material)) {
-                PushUndo(world, "Set Physic Material");
+                m_Ed.PushUndo(world, "Set Physic Material");
                 col->Material = path;
             }
         ImGui::EndCombo();
@@ -4051,7 +4052,7 @@ void EditorLayer::DrawColliderExtra(World& world, entt::entity entity, ReflectEx
         pm.BounceCombine = col->BounceCombine;
         if (pm.SaveFile(ProjectPaths::Resolve(rel))) {
             EditorFileStat::Refresh(std::filesystem::u8path(ProjectPaths::Resolve(rel))); // no stale "missing" for it
-            PushUndo(world, "New Physic Material");
+            m_Ed.PushUndo(world, "New Physic Material");
             col->Material = rel;
             Log::Info("Created Physic Material " + rel + ".");
         } else {
@@ -4125,14 +4126,14 @@ static void CheckExtraNames(const std::unordered_map<std::string_view, Fn>& tabl
     }
 }
 
-void EditorLayer::DrawReflectedComponentExtra(const char* componentName, World& world,
+void InspectorPanel::DrawReflectedComponentExtra(const char* componentName, World& world,
                                               entt::entity entity, ReflectExtraPhase phase) {
-    using ExtraFn = void (EditorLayer::*)(World&, entt::entity, ReflectExtraPhase);
+    using ExtraFn = void (InspectorPanel::*)(World&, entt::entity, ReflectExtraPhase);
     static const std::unordered_map<std::string_view, ExtraFn> kExtras = {
-        {"Rigidbody", &EditorLayer::DrawRigidbodyExtra},
-        {"Reflection Probe", &EditorLayer::DrawReflectionProbeExtra},
-        {"Light", &EditorLayer::DrawLightExtra},
-        {"Collider", &EditorLayer::DrawColliderExtra},
+        {"Rigidbody", &InspectorPanel::DrawRigidbodyExtra},
+        {"Reflection Probe", &InspectorPanel::DrawReflectionProbeExtra},
+        {"Light", &InspectorPanel::DrawLightExtra},
+        {"Collider", &InspectorPanel::DrawColliderExtra},
     };
     static const bool s_Checked = (CheckExtraNames(kExtras, "Inspector extras"), true);
     (void)s_Checked;
@@ -4141,7 +4142,7 @@ void EditorLayer::DrawReflectedComponentExtra(const char* componentName, World& 
 }
 
 // #128: how many of the selected Rigidbodies have no Collider (they won't simulate).
-void EditorLayer::DrawRigidbodyExtraMulti(World& world, const std::vector<entt::entity>& sel, ReflectExtraPhase phase) {
+void InspectorPanel::DrawRigidbodyExtraMulti(World& world, const std::vector<entt::entity>& sel, ReflectExtraPhase phase) {
     if (phase != ReflectExtraPhase::Top) return;
     int missing = 0;
     for (entt::entity e : sel) if (!world.Registry.all_of<ColliderComponent>(e)) ++missing;
@@ -4152,7 +4153,7 @@ void EditorLayer::DrawRigidbodyExtraMulti(World& world, const std::vector<entt::
 
 // The shared colour / Kelvin control for a multi-light selection (the reflected Color field is
 // EditorHidden). Ported from the old hand-coded multi-light block.
-void EditorLayer::DrawLightExtraMulti(World& world, const std::vector<entt::entity>& sel, ReflectExtraPhase phase) {
+void InspectorPanel::DrawLightExtraMulti(World& world, const std::vector<entt::entity>& sel, ReflectExtraPhase phase) {
     if (phase != ReflectExtraPhase::Top) return;
 
     const int count = (int)sel.size();
@@ -4171,12 +4172,12 @@ void EditorLayer::DrawLightExtraMulti(World& world, const std::vector<entt::enti
     if (nKelvin == count) {
         float k = (!kMixed && kShared > 0.0f) ? kShared : 6500.0f;
         KelvinBarResult kr = KelvinBar("##mlKelvin", k, kMixed);
-        if (kr.activated) StageUndo(world);
+        if (kr.activated) m_Ed.StageUndo(world);
         if (kr.changed) forEach([&](entt::entity e) { L(e).ColorTempK = k; L(e).Color = KelvinToRGB(k); });
-        if (kr.deactivated) CommitStagedUndo(world, "Set Light Color Temperature"); // #19
+        if (kr.deactivated) m_Ed.CommitStagedUndo(world, "Set Light Color Temperature"); // #19
         ImGui::SameLine(0.0f, innerSp);
         if (ActionButton("RGB##mlKelvinOff", "Switch this selection to a direct RGB color")) { // #19
-            PushUndo(world, "Set Light Color"); // #19
+            m_Ed.PushUndo(world, "Set Light Color"); // #19
             forEach([&](entt::entity e) { L(e).ColorTempK = 0.0f; });
         }
     } else {
@@ -4188,12 +4189,12 @@ void EditorLayer::DrawLightExtraMulti(World& world, const std::vector<entt::enti
         });
         glm::vec3 colEdit = col;
         bool colChanged = EditorUI::ColorEditLinear("##mlcol", &colEdit.x, ImGuiColorEditFlags_NoInputs);
-        if (ImGui::IsItemActivated()) StageUndo(world);
+        if (ImGui::IsItemActivated()) m_Ed.StageUndo(world);
         if (colChanged) forEach([&](entt::entity e) { L(e).Color = colEdit; });
-        if (ImGui::IsItemDeactivatedAfterEdit()) CommitStagedUndo(world, "Set Light Color");
+        if (ImGui::IsItemDeactivatedAfterEdit()) m_Ed.CommitStagedUndo(world, "Set Light Color");
         ImGui::SameLine(0.0f, innerSp);
         if (ActionButton("K##mlKelvinOn", "Drive this selection's color from a temperature (Kelvin)")) { // #19
-            PushUndo(world, "Set Light Color Temperature"); // #19
+            m_Ed.PushUndo(world, "Set Light Color Temperature"); // #19
             forEach([&](entt::entity e) { L(e).ColorTempK = 6500.0f; L(e).Color = KelvinToRGB(6500.0f); });
         }
         if (colMixed) { ImGui::SameLine(); ImGui::TextDisabled("(mixed)"); }
@@ -4201,13 +4202,13 @@ void EditorLayer::DrawLightExtraMulti(World& world, const std::vector<entt::enti
 }
 
 // Multi-select counterpart: `sel` is every selected entity that has the component.
-void EditorLayer::DrawReflectedComponentExtraMulti(const char* componentName, World& world,
+void InspectorPanel::DrawReflectedComponentExtraMulti(const char* componentName, World& world,
                                                    const std::vector<entt::entity>& sel,
                                                    ReflectExtraPhase phase) {
-    using ExtraFn = void (EditorLayer::*)(World&, const std::vector<entt::entity>&, ReflectExtraPhase);
+    using ExtraFn = void (InspectorPanel::*)(World&, const std::vector<entt::entity>&, ReflectExtraPhase);
     static const std::unordered_map<std::string_view, ExtraFn> kExtras = {
-        {"Rigidbody", &EditorLayer::DrawRigidbodyExtraMulti},
-        {"Light", &EditorLayer::DrawLightExtraMulti},
+        {"Rigidbody", &InspectorPanel::DrawRigidbodyExtraMulti},
+        {"Light", &InspectorPanel::DrawLightExtraMulti},
     };
     static const bool s_Checked = (CheckExtraNames(kExtras, "Inspector multi-select extras"), true);
     (void)s_Checked;
@@ -4215,7 +4216,7 @@ void EditorLayer::DrawReflectedComponentExtraMulti(const char* componentName, Wo
     if (it != kExtras.end()) (this->*it->second)(world, sel, phase);
 }
 
-void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt::entity entity) {
+void InspectorPanel::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt::entity entity) {
     ImGui::Dummy(ImVec2(0.0f, EditorTheme::Px(4.0f)));
     if (SecondaryButton(ICON_FA_PLUS "  Add Component", ImVec2(-FLT_MIN, ImGui::GetFrameHeight() + EditorTheme::Px(4.0f)))) {
         m_AddComponentFilter[0] = '\0';
@@ -4227,7 +4228,7 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
     // Type-to-filter (#236). Focused on open; Esc clears it before it closes the popup.
     if (m_AddComponentFilterFocus) { ImGui::SetKeyboardFocusHere(); m_AddComponentFilterFocus = false; }
     SearchField("##AddComponentFilter", m_AddComponentFilter, sizeof(m_AddComponentFilter), "Search components",
-                260.0f * m_UIScale);
+                260.0f * m_Ed.m_UIScale);
     if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape)) m_AddComponentFilter[0] = '\0';
     ImGui::Separator();
     const std::string filter = m_AddComponentFilter;
@@ -4239,7 +4240,7 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
         if (!filter.empty() && !MatchesFilter(filter, label)) return;
         std::string text = std::string(icon) + "  " + label;
         if (ImGui::MenuItem(text.c_str(), nullptr, false, !alreadyHas)) {
-            PushUndo(world, std::string("Add ") + label);
+            m_Ed.PushUndo(world, std::string("Add ") + label);
             add();
         }
     };
@@ -4308,7 +4309,7 @@ void EditorLayer::DrawAddComponentMenu(World& world, AssetLibrary& assets, entt:
 // Material slot UI (PR6) — single-select shows a row per submesh; multi-select shows slot 0
 // with tri-state "Use Custom Material" handling. The PBR property editor below the slot rows
 // is shared by both paths and operates on a vector<Material*> so mixed-value dashes work.
-void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
+void InspectorPanel::DrawMaterialEditor(World& world, AssetLibrary& assets,
                                      const std::vector<entt::entity>& sel) {
     std::vector<RenderableComponent*> rcs;
     for (entt::entity e : sel) {
@@ -4335,7 +4336,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
         return ma;
     };
 
-    const MaterialEdits sceneEdits{*this, world, nullptr};
+    const MaterialEdits sceneEdits{m_Ed, world, nullptr};
 
     // -------------------------------------------------------------------------
     // Single-select: per-slot rows for every submesh
@@ -4346,7 +4347,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
 
         // Helper: assign a .mat path to slot i, resizing the vector as needed.
         auto AssignSlot = [&](int i, const std::string& matPath) {
-            PushUndo(world, "Set Material Slot");
+            m_Ed.PushUndo(world, "Set Material Slot");
             auto ma = assets.LoadMaterial(matPath);
             if (i >= (int)rc->Materials.size()) rc->Materials.resize(i + 1);
             rc->Materials[i] = ma;
@@ -4416,7 +4417,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 ImGui::SameLine();
                 if (ActionButton(ICON_FA_PEN, "Customize - make an editable copy of the imported material", false,
                                  ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
-                    PushUndo(world, "Edit Material");
+                    m_Ed.PushUndo(world, "Edit Material");
                     if (i >= (int)rc->Materials.size()) rc->Materials.resize(i + 1);
                     rc->Materials[i] = MakeEmbeddedFromImported(rc, i);
                     NoteRenderSettingsChanged();
@@ -4428,7 +4429,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 ImGui::SameLine();
                 if (EditorUIPrimitives::PrimaryButton("Save")) {
                     std::string path = FileDialog::SaveFile(
-                        "Material\0*.mat\0", "mat", m_Window);
+                        "Material\0*.mat\0", "mat", m_Ed.m_Window);
                     if (!path.empty()) {
                         // Write a copy first: the slot only becomes file-backed once the file exists
                         // (a failed write used to leave it pointing at a missing .mat).
@@ -4437,7 +4438,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
                         saved.Name = std::filesystem::path(path).stem().string();
                         saved.SyncTexturePathsFromMat();
                         if (saved.Save()) {
-                            PushUndo(world, "Save Material as Asset");
+                            m_Ed.PushUndo(world, "Save Material as Asset");
                             *slot = std::move(saved);
                             assets.LoadMaterial(path); // register with the library
                         } else {
@@ -4454,7 +4455,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
                 ImGui::SameLine();
                 if (ActionButton(ICON_FA_XMARK, "Remove override — restore imported material", false,
                                  ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
-                    PushUndo(world, "Clear Material Slot");
+                    m_Ed.PushUndo(world, "Clear Material Slot");
                     if (i < (int)rc->Materials.size()) rc->Materials[i] = nullptr;
                     NoteRenderSettingsChanged();
                 }
@@ -4479,7 +4480,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
             matAssets.assign(1, slot.get());
             std::string shaderSelection;
             if (MaterialShaderDropdown(*slot, shaderSelection, [&] { return ShaderChoices(assets); })) {
-                PushUndo(world, "Change Material Shader");
+                m_Ed.PushUndo(world, "Change Material Shader");
                 slot->SetShader(shaderSelection, assets);
             }
             DrawMaterialProperties(assets, mats, matAssets, slot->Shader.get(), sceneEdits);
@@ -4541,7 +4542,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
         {
             std::string path;
             if (MaterialPickerPopup("##matPicker", assets, path)) {
-                PushUndo(world, "Set Material Slot");
+                m_Ed.PushUndo(world, "Set Material Slot");
                 auto ma = assets.LoadMaterial(path);
                 for (RenderableComponent* rc : rcs) {
                     if (rc->Materials.empty()) rc->Materials.push_back(ma);
@@ -4557,7 +4558,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("ASSET_MATERIAL_PATH")) {
                 std::string path((const char*)p->Data);
-                PushUndo(world, "Set Material Slot");
+                m_Ed.PushUndo(world, "Set Material Slot");
                 auto ma = assets.LoadMaterial(path);
                 for (RenderableComponent* rc : rcs) {
                     if (rc->Materials.empty()) rc->Materials.push_back(ma);
@@ -4573,7 +4574,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
             ImGui::SameLine();
             if (ActionButton(ICON_FA_XMARK, "Remove material override from all selected", false,
                              ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
-                PushUndo(world, "Clear Material Slot");
+                m_Ed.PushUndo(world, "Clear Material Slot");
                 for (RenderableComponent* rc : rcs)
                     if (!rc->Materials.empty()) rc->Materials[0] = nullptr;
                 NoteRenderSettingsChanged();
@@ -4591,7 +4592,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
         if (customMixed) ImGui::PopItemFlag();
         if (clicked) {
             bool enable = customMixed ? true : value;
-            PushUndo(world, "Edit Material");
+            m_Ed.PushUndo(world, "Edit Material");
             for (RenderableComponent* rc : rcs) {
                 bool hasCustom = !rc->Materials.empty() && rc->Materials[0];
                 if (enable && !hasCustom) {
@@ -4633,7 +4634,7 @@ void EditorLayer::DrawMaterialEditor(World& world, AssetLibrary& assets,
         if (material->ShaderPath != matAssets.front()->ShaderPath) mixedShaders = true;
     std::string shaderSelection;
     if (MaterialShaderDropdown(*matAssets.front(), shaderSelection, [&] { return ShaderChoices(assets); }, mixedShaders)) {
-        PushUndo(world, "Change Material Shader");
+        m_Ed.PushUndo(world, "Change Material Shader");
         for (auto* material : matAssets) material->SetShader(shaderSelection, assets);
         mixedShaders = false;
     }
