@@ -688,6 +688,7 @@ private:
     }};
 
     GameViewPanel gameView;
+    GameHud gameHud; // the crosshair this frame (maximized play draws it over the window)
     Step step69{[&] {
         editor.SetGameViewPanel(&gameView); // the unified viewport draws it in Game mode
     }};
@@ -1217,6 +1218,17 @@ bool AppSession::Frame() {
     playFrame.StartArmed = startArmed;
     if (simThisFrame) playFrame.Simulate(playIn);
     if (!play.Playing) playFrame.EndPlay(world); // the weapon's runtime rig leaves with Play
+    {
+        // The crosshair: playing as the player, not looking down the sights in first person (the sights are the
+        // crosshair there).
+        GameHud hud;
+        const bool sights = playFrame.Armed() && !player.View.WantsThirdPerson() && playFrame.Weapon().AimWeight() > 0.5f;
+        hud.Crosshair = play.Playing && playUsesPlayer && !sights;
+        hud.OnSomething = hud.Crosshair && playFrame.Hud().OnSomething;
+        if (hud.OnSomething) hud.Prompt = playFrame.Hud().Prompt;
+        gameView.SetHud(hud);
+        gameHud = hud;
+    }
 
     playFrame.Advance(playIn);
     {
@@ -1568,6 +1580,8 @@ bool AppSession::Frame() {
         if (editorShot.Active()) editorShot.BeforeUi(editor, world);
         if (editorUIVisible) { PROFILE_SCOPE("UI Editor Draw"); editor.Draw(world, assets, editorCamera, dt); }
         else if (playing && devKeys) editor.DrawPlayModeOverlays(world); // #185 — physics panel + HUD over maximized play
+        // Maximized play: the game fills the window, the crosshair over it.
+        if (playing && playMaximized) GameViewPanel::DrawHud(ImGui::GetBackgroundDrawList(), ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, gameHud);
         // One coalesced, atomic prefs write per frame for however many preference
         // controls changed this frame (audit CPP-206 / PERF-211).
         EditorSettings::Flush();
