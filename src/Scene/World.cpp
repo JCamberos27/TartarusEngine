@@ -24,7 +24,33 @@
 // through this constructor, so anything spawned here would show up whether they wanted it or
 // not. Add starter content, if ever wanted again, as an explicit opt-in action instead (e.g. a
 // "New Scene from template" menu item), not as constructor side effects.
-World::World() {}
+World::World() : m_WriteLog(std::make_unique<TransformWriteLog>()) {
+    // Bound to the log on the heap, which moves with the registry when a World is moved (world = World()).
+    Registry.on_construct<TransformComponent>().connect<&TransformWriteLog::Construct>(*m_WriteLog);
+    Registry.on_update<TransformComponent>().connect<&TransformWriteLog::Touch>(*m_WriteLog);
+    Registry.on_destroy<TransformComponent>().connect<&TransformWriteLog::Destroy>(*m_WriteLog);
+}
+
+namespace {
+World::TransformWrites s_TransformWriteMode = World::TransformWrites::Scan; // set once, at startup, by the host
+} // namespace
+
+void World::SetTransformWriteMode(TransformWrites mode) { s_TransformWriteMode = mode; }
+World::TransformWrites World::TransformWriteMode() { return s_TransformWriteMode; }
+
+void World::TransformWriteLog::Touch(entt::registry&, entt::entity e) {
+    const size_t i = (size_t)entt::to_entity(e);
+    if (i >= Marked.size()) Marked.resize(std::max(i + 1, Marked.size() * 2), entt::entity{entt::null});
+    if (Marked[i] == e) return;
+    Marked[i] = e;
+    List.push_back(e);
+}
+
+void World::TransformWriteLog::Clear() {
+    for (entt::entity e : List) Marked[(size_t)entt::to_entity(e)] = entt::null;
+    List.clear();
+    Destroyed = false;
+}
 
 std::string World::NextPrimitivePath() {
     return "primitive://levelgeometry/" + std::to_string(m_NextPrimitiveId++);
@@ -187,6 +213,8 @@ void World::RebuildWorldTransformCache() {
     m_PrevTransformCacheStamp = m_TransformCacheStamp;
     m_TransformCacheStamp = ++s_Stamps;
     RebuildTransformsOnly();
+    m_WriteLog->Clear(); // what it logged is in the cache now, whichever way the rebuild found it
+    m_VerifyArmed = false;
     // Active-in-hierarchy only changes with the hierarchy, the Deactivated set or someone else's InactiveTag edits (all
     // in the signature): re-derived only then. A destroy-and-create of an unparented entity leaves it out, which is fine
     // - a fresh root without DeactivatedTag is active, which is what it starts as. After the transforms (nothing there
@@ -474,6 +502,38 @@ void World::EnsureTransformSlots(size_t n) {
     m_RebuildChanged.resize(n, 0);
 }
 
+void World::BeginTrackedTransformWrites() {
+    if (s_TransformWriteMode != TransformWrites::Verify) return;
+    // What moved since the last rebuild moved before the game step (the editor's edits, a load): taken as logged.
+    const auto& pool = Registry.storage<TransformComponent>();
+    const auto comps = pool.cbegin();
+    const auto ents = static_cast<const entt::sparse_set&>(pool).begin();
+    for (size_t i = 0, n = pool.size(); i < n; ++i) {
+        const entt::entity e = ents[(std::ptrdiff_t)i];
+        const size_t s = (size_t)entt::to_entity(e);
+        if (s < m_WorldTransformKeys.size() && m_WorldTransformKeys[s] == e && m_LocalHashes[s] != LocalHash(comps[(std::ptrdiff_t)i]))
+            m_WriteLog->Touch(Registry, e);
+    }
+    m_VerifyArmed = true;
+}
+
+void World::CheckTransformWriteLog(const std::vector<entt::entity>& found) {
+    const auto& pool = Registry.storage<TransformComponent>();
+    int logged = 0;
+    for (entt::entity e : found) {
+        const size_t s = (size_t)entt::to_entity(e);
+        if (s >= m_WorldTransformKeys.size() || m_WorldTransformKeys[s] != e || !m_LocalSnapshots[s].HasTransform) continue;
+        if (!pool.contains(e) || m_LocalHashes[s] == LocalHash(pool.get(e))) continue; // re-parented, not moved
+        if (m_WriteLog->Has(e)) continue;
+        ++m_TransformWritesMissed;
+        if (++logged <= 8) // one bad site moves many entities: the first few name them
+            Log::Error("Transform cache: " + EntityLogRef(Registry, e) +
+                           " moved without World::TransformChanged (or Registry.patch); a build that trusts the log "
+                           "would leave it where it was",
+                       EntityLogContext(Registry, e));
+    }
+}
+
 // The common frame: the hierarchy is as the last rebuild left it and the same entities have transforms, so each
 // slot's recorded parent still holds. One linear pass over the transforms finds the ones whose local values moved;
 // only those and their descendants are recomposed (parents first), everything else keeps its matrix.
@@ -489,6 +549,23 @@ bool World::RebuildChangedTransformsOnly() {
     const bool reparents = !std::equal(structure, structure + 3, m_TransformStructure);
     std::vector<entt::entity>& dirty = m_DirtyScratch;
     dirty.clear();
+    // Trust: what moved is what the log holds, when the frame only moved things. Anything new to the cache, or a
+    // transform given to a cached Transform-less ancestor, is the scan's (its structure step handles it).
+    if (s_TransformWriteMode == TransformWrites::Trust && !reparents && !m_WriteLog->Destroyed) {
+        const auto& pool = Registry.storage<TransformComponent>();
+        bool trusted = true;
+        for (entt::entity e : m_WriteLog->List) {
+            if (!pool.contains(e)) continue; // destroyed since (which also scans, via Destroyed)
+            const size_t s = (size_t)entt::to_entity(e);
+            if (s >= m_WorldTransformKeys.size() || m_WorldTransformKeys[s] != e || !m_LocalSnapshots[s].HasTransform) {
+                trusted = false;
+                break;
+            }
+            if (m_LocalHashes[s] != LocalHash(pool.get(e))) dirty.push_back(e); // patched but unchanged: nothing to do
+        }
+        if (trusted) return RecomposeDirtyTransforms(dirty);
+        dirty.clear();
+    }
     // The parent the full walk would use: none, or a destroyed parent's, read as a root.
     const auto& hierarchy = Registry.storage<HierarchyComponent>();
     const auto parentOf = [&](entt::entity e) {
@@ -533,7 +610,14 @@ bool World::RebuildChangedTransformsOnly() {
     const bool structural = reparents || newToCache ||
                             std::accumulate(s_ChunkKept.begin(), s_ChunkKept.end(), size_t(0)) != m_KeyedWithTransform;
     for (size_t c = 0; c < chunks; ++c) dirty.insert(dirty.end(), s_ChunkDirty[c].begin(), s_ChunkDirty[c].end());
+    if (m_VerifyArmed) CheckTransformWriteLog(dirty);
     if (structural && !ApplyTransformStructureChanges(dirty)) return false;
+    return RecomposeDirtyTransforms(dirty);
+}
+
+// The incremental pass's second half: `dirty` (moved, new or re-parented, the cache's keys and parents already up to
+// date) and everything under them recomposed, parents first. False on a parent cycle (the full walk then).
+bool World::RecomposeDirtyTransforms(const std::vector<entt::entity>& dirty) {
     if (dirty.empty()) return true;
 
     const std::uint32_t gen = ++m_RebuildGeneration;
@@ -609,12 +693,13 @@ void World::SetWorldPose(entt::entity entity, const glm::vec3& worldPosition, co
     if (!hier || hier->Parent == entt::null) {
         tc->Position = worldPosition;
         tc->SetRotationQuaternion(worldRotation);
-        return;
+    } else {
+        const glm::mat4 world = glm::translate(glm::mat4(1.0f), worldPosition) * glm::mat4_cast(worldRotation);
+        const glm::mat4 local = glm::inverse(ComposeWorldTransform(hier->Parent)) * world;
+        tc->Position = glm::vec3(local[3]);
+        tc->SetRotationQuaternion(QuaternionFromMatrix(local));
     }
-    const glm::mat4 world = glm::translate(glm::mat4(1.0f), worldPosition) * glm::mat4_cast(worldRotation);
-    const glm::mat4 local = glm::inverse(ComposeWorldTransform(hier->Parent)) * world;
-    tc->Position = glm::vec3(local[3]);
-    tc->SetRotationQuaternion(QuaternionFromMatrix(local));
+    TransformChanged(entity);
 }
 
 glm::mat4 World::GetCachedWorldTransform(entt::entity entity) const {
@@ -701,6 +786,7 @@ bool World::SetParent(entt::entity child, entt::entity parent) {
     t.Position = pos;
     t.Scale = scale;
     t.SetRotationQuaternion(rot);
+    TransformChanged(child);
     return true;
 }
 

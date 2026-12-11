@@ -91,6 +91,7 @@ void PoseRocker(World& world, LightSwitchComponent& s) {
     auto* t = world.Registry.try_get<TransformComponent>(s.RockerEntity);
     if (!t) return;
     t->Rotation = s.RockerBase * glm::angleAxis(glm::radians(s.On ? -s.RockerAngle : s.RockerAngle), glm::vec3(0, 0, 1));
+    world.TransformChanged(s.RockerEntity);
 }
 
 // Starts whatever hasn't started; a circuit's first-found switch decides the state it starts in. True when it started
@@ -267,7 +268,10 @@ void Stop(World& world) {
         auto& s = world.Registry.get<LightSwitchComponent>(e);
         if (!s.Started) continue;
         if (s.RockerEntity != entt::null && world.Registry.valid(s.RockerEntity))
-            if (auto* t = world.Registry.try_get<TransformComponent>(s.RockerEntity)) t->Rotation = s.RockerBase;
+            if (auto* t = world.Registry.try_get<TransformComponent>(s.RockerEntity)) {
+                t->Rotation = s.RockerBase;
+                world.TransformChanged(s.RockerEntity);
+            }
         s.Started = false;
         s.On = false;
         s.RockerEntity = entt::null;

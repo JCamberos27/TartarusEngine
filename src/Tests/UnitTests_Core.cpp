@@ -546,8 +546,11 @@ void TestFrameLoads() {
 // re-parent, destroy a subtree, a destroy straight through the registry (also with a create the same frame), a
 // transform removed and added back): every
 // frame's cached matrices match a fresh compose, each moved or new one is reported changed, membership changes are
-// flagged, and none of these frames takes the full walk.
-void TestTransformCacheStructureChanges() {
+// flagged, and none of these frames takes the full walk. Under both ways of finding what moved: the scan, and the
+// standalone game's trust in the write log (each of these frames still scans there: they change the structure).
+void TransformCacheStructureChangesIn(World::TransformWrites mode) {
+    const World::TransformWrites before = World::TransformWriteMode();
+    World::SetTransformWriteMode(mode);
     World world;
     std::uint32_t rng = 12345;
     auto rand = [&](std::uint32_t n) { rng = rng * 1664525u + 1013904223u; return (rng >> 8) % n; };
@@ -625,10 +628,88 @@ void TestTransformCacheStructureChanges() {
             break;
         }
         }
-        world.Registry.get_or_emplace<TransformComponent>(pick()).Position += glm::vec3(0.5f, 0.0f, 0.0f); // and one moves
+        const entt::entity mover = pick();
+        world.Registry.get_or_emplace<TransformComponent>(mover).Position += glm::vec3(0.5f, 0.0f, 0.0f); // and one moves
+        world.TransformChanged(mover);
         check(membership);
     }
     CHECK(world.TransformCacheFullWalks() == fullAfterLoad);
+    World::SetTransformWriteMode(before);
+}
+
+void TestTransformCacheStructureChanges() {
+    TransformCacheStructureChangesIn(World::TransformWrites::Scan);
+    TransformCacheStructureChangesIn(World::TransformWrites::Trust);
+}
+
+// The transform write log (refactor Phase 3d). Trust recomposes what was logged and only that (a patch that changes
+// nothing recomposes nothing; an unlogged write stays put until logged), and a frame that creates and destroys scans.
+// Verify counts an unlogged write made after BeginTrackedTransformWrites, not one before it (the editor's) or one
+// outside the window. A World moved into another keeps a working log.
+void TestTransformWriteLog() {
+    const World::TransformWrites before = World::TransformWriteMode();
+    auto near = [](const glm::mat4& a, const glm::mat4& b) {
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r)
+                if (std::abs(a[c][r] - b[c][r]) > 1e-4f) return false;
+        return true;
+    };
+    const glm::vec3 zero(0.0f), one(1.0f);
+    const glm::quat none(1.0f, 0.0f, 0.0f, 0.0f);
+    World world;
+    auto cached = [&](entt::entity e) { return near(world.GetCachedWorldTransform(e), world.ComposeWorldTransform(e)); };
+    const entt::entity a = world.CreateEmptyEntity(glm::vec3(1.0f, 0.0f, 0.0f), zero, one, "A");
+    const entt::entity b = world.CreateEmptyEntity(glm::vec3(0.0f, 2.0f, 0.0f), zero, one, "B");
+    const entt::entity c = world.CreateEmptyEntity(glm::vec3(0.0f, 0.0f, 3.0f), zero, one, "C");
+    world.AttachChildRaw(b, a);
+    world.RebuildWorldTransformCache();
+    const std::uint64_t walks = world.TransformCacheFullWalks();
+
+    World::SetTransformWriteMode(World::TransformWrites::Trust);
+    world.SetWorldPose(a, glm::vec3(5.0f, 0.0f, 0.0f), none); // logged; its child follows
+    world.TransformChanged(c);                                 // logged, unchanged
+    world.RebuildWorldTransformCache();
+    CHECK(cached(a) && cached(b));
+    CHECK(world.ChangedWorldTransforms().size() == 2);
+    world.Registry.get<TransformComponent>(c).Position.x += 1.0f; // not logged: Trust doesn't see it
+    world.RebuildWorldTransformCache();
+    CHECK(world.ChangedWorldTransforms().empty());
+    CHECK(!cached(c));
+    world.TransformChanged(c);
+    world.RebuildWorldTransformCache();
+    CHECK(cached(c));
+    world.Registry.destroy(c); // a destroy and a create in one frame (the counts balance): the scan takes it
+    const entt::entity d = world.CreateEmptyEntity(glm::vec3(7.0f, 0.0f, 0.0f), zero, one, "D");
+    world.Registry.get<TransformComponent>(a).Position.y = 1.0f; // unlogged, but the scan finds it
+    world.RebuildWorldTransformCache();
+    CHECK(cached(a) && cached(b) && cached(d));
+    CHECK(world.TransformCacheFullWalks() == walks);
+
+    World::SetTransformWriteMode(World::TransformWrites::Verify);
+    world.Registry.get<TransformComponent>(d).Position.z = 2.0f; // before the window: the editor's, taken as logged
+    world.BeginTrackedTransformWrites();
+    world.SetWorldPose(a, glm::vec3(6.0f, 0.0f, 0.0f), none);
+    world.RebuildWorldTransformCache();
+    CHECK(world.TransformWritesMissed() == 0);
+    CHECK(cached(a) && cached(b) && cached(d));
+    Log::Info("TransformWriteLog: the next error is expected (an unlogged write, counted by Verify)");
+    world.BeginTrackedTransformWrites();
+    world.Registry.get<TransformComponent>(d).Position.z = 3.0f; // in the window, unlogged: a miss
+    world.RebuildWorldTransformCache();
+    CHECK(world.TransformWritesMissed() == 1);
+    CHECK(cached(d)); // the scan still has it
+    world.Registry.get<TransformComponent>(d).Position.z = 4.0f; // outside the window: not checked
+    world.RebuildWorldTransformCache();
+    CHECK(world.TransformWritesMissed() == 1);
+
+    world = World(); // the registry and its log move together
+    const entt::entity e = world.CreateEmptyEntity(glm::vec3(1.0f), zero, one, "E");
+    world.RebuildWorldTransformCache();
+    World::SetTransformWriteMode(World::TransformWrites::Trust);
+    world.SetWorldPose(e, glm::vec3(9.0f, 0.0f, 0.0f), none);
+    world.RebuildWorldTransformCache();
+    CHECK(cached(e));
+    World::SetTransformWriteMode(before);
 }
 
 // Active-in-hierarchy patched from the transform cache's structure delta (pieces created under deactivated and active
@@ -877,6 +958,7 @@ void RegisterCoreTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"SystemScheduler", TestSystemScheduler});
     tests.push_back({"ActiveInHierarchyPatch", TestActiveInHierarchyPatch});
     tests.push_back({"TransformCacheStructureChanges", TestTransformCacheStructureChanges});
+    tests.push_back({"TransformWriteLog", TestTransformWriteLog});
     tests.push_back({"InputMap", TestInputMap});
     tests.push_back({"LogStackTrace", TestLogStackTrace});
     tests.push_back({"FramePacing", TestFramePacing});
