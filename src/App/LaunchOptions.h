@@ -18,6 +18,7 @@ enum class LaunchMode {
     BakeImpostors, // --bake-impostors <scene.json>... --out <dir> [--match <text>]
     BakeGI,       // --bake-gi <scene.json> [--gi-only <name>] [--bake-gi-doors start|open|shut|hidden]
     BakeAnims,    // --bake-anims <config.json|file.fbx> [--spot-check] [--match <text>] [--out <dir>]
+    UpgradeAssets, // --upgrade-assets [--dry-run]: re-save every scene and prefab in the project in the current format
     Help,         // --help
 };
 
@@ -50,6 +51,7 @@ struct LaunchOptions {
     int perfResW = 0, perfResH = 0;
     std::string outPath;          // --out <dir> (bake-impostors: the output folder; bake-anims: the report folder)
     std::string bakeMatch;        // --match <text> (bake-impostors: the model path the LOD 0s must draw; bake-anims: the clips)
+    bool dryRun = false;          // --dry-run (upgrade-assets): count what would be upgraded, write nothing
     bool spotCheck = false;       // --spot-check (bake-anims): only the config's spot-check clips, and the report
     std::string bakeGiOnly;       // --gi-only <name> (bake-gi): only the volumes whose name contains it
     std::string bakeGiDoors = "start"; // --bake-gi-doors start|open|shut|hidden (bake-gi): the doors in the captures

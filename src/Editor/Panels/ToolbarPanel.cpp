@@ -18,6 +18,7 @@
 #include "Material.h"
 #include "OsShell.h"
 #include "SceneSerializer.h"
+#include "SceneMigration.h"
 #include "AABB.h"
 #include "Log.h"
 #include "EditorSettings.h"
@@ -614,6 +615,21 @@ void ToolbarPanel::DrawFileMenuBody(World& world, AssetLibrary& assets) {
                 if (ImGui::IsItemHovered()) EditorUI::SetTooltip("WAV / MP3 / OGG / FLAC");
                 ImGui::EndMenu();
             }
+            // Scenes and prefabs are upgraded to the current file format when they are loaded, but stay as they
+            // were on disk until saved: this re-saves the whole project's in one pass (the same function as
+            // --upgrade-assets). Not while there are unsaved edits or Play is running: the open scene's file may be
+            // among the ones rewritten.
+            if (ImGui::MenuItem(ICON_FA_FILE_CIRCLE_CHECK "  Upgrade Scenes && Prefabs", nullptr, false,
+                                !m_InPlayMode && !m_Dirty)) {
+                const SceneMigration::UpgradeReport r = SceneMigration::UpgradeProject(ProjectPaths::Root());
+                SceneSerializer::ClearPrefabPristineCache();
+                const std::string summary = std::to_string(r.Upgraded) + " upgraded, " + std::to_string(r.AlreadyCurrent) +
+                    " already current, " + std::to_string(r.TooNew) + " newer than this build, " + std::to_string(r.Failed) + " failed";
+                if (r.Failed || r.TooNew) Log::Warn("Upgrade Scenes & Prefabs: " + summary + ".");
+                else Log::Info("Upgrade Scenes & Prefabs: " + summary + ".");
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                EditorUI::SetTooltip("Re-save every scene and prefab of the project in the current file format (older ones upgrade when loaded anyway).");
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_FA_CODE "  Rebuild Editor Module", nullptr, false,
                                 EditorModuleBuild::CanRebuild() && !EditorModuleBuild::Running()))

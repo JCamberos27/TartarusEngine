@@ -240,7 +240,8 @@ public:
     };
     bool DrawMeshIndirect(Shader& fallback, int index, const std::vector<std::shared_ptr<MaterialAsset>>& slots,
                           const ProgramSelector& selectProgram, const std::function<void(Shader&)>& onProgramBound,
-                          bool forceDoubleSided, const void* indirect, int drawCount, DrawPassState* passState = nullptr);
+                          bool forceDoubleSided, const void* indirect, int drawCount, DrawPassState* passState = nullptr,
+                          int drawBase = -1);
 
     int MeshCount() const { return (int)m_D->Meshes.size(); }
     // Sub-mesh `index`'s triangle indices, local to it (ModelMesh::LocalIndices).

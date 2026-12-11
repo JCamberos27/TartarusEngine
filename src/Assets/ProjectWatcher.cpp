@@ -298,4 +298,131 @@ std::vector<Change> Drain(int settleMs, bool& overflowed) {
     return out;
 }
 
+// --- FolderWatch ------------------------------------------------------------------------------------------------------
+
+struct FolderWatch::Impl {
+    std::mutex Lock;
+    std::unordered_map<std::string, Clock::time_point> Pending; // absolute path -> last event
+    std::thread Thread;
+    std::atomic<bool> Running{false};
+    std::string Root;
+#ifdef _WIN32
+    HANDLE StopEvent = nullptr;
+    HANDLE ReadyEvent = nullptr;
+
+    void Main(std::wstring rootW) {
+        HANDLE dir = CreateFileW(rootW.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                 OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
+        if (dir == INVALID_HANDLE_VALUE) {
+            Running = false;
+            SetEvent(ReadyEvent);
+            return;
+        }
+        OVERLAPPED ov{};
+        ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        std::vector<BYTE> buffer(64 * 1024), events;
+        const DWORD filter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE;
+        const fs::path root(Root);
+        auto arm = [&] {
+            ResetEvent(ov.hEvent);
+            return ReadDirectoryChangesW(dir, buffer.data(), (DWORD)buffer.size(), TRUE, filter, nullptr, &ov, nullptr) != FALSE;
+        };
+        bool armed = arm();
+        SetEvent(ReadyEvent);
+        while (Running && armed) {
+            HANDLE waits[2] = {ov.hEvent, StopEvent};
+            if (WaitForMultipleObjects(2, waits, FALSE, INFINITE) != WAIT_OBJECT_0) {
+                CancelIoEx(dir, &ov);
+                DWORD cancelled = 0;
+                GetOverlappedResult(dir, &ov, &cancelled, TRUE);
+                break;
+            }
+            DWORD bytes = 0;
+            if (!GetOverlappedResult(dir, &ov, &bytes, FALSE)) {
+                armed = arm();
+                continue;
+            }
+            events.assign(buffer.begin(), buffer.begin() + bytes);
+            armed = arm();
+            if (bytes == 0) continue; // the journal overflowed; a cache that cares re-reads on its own schedule
+            std::lock_guard<std::mutex> lk(Lock);
+            const auto now = Clock::now();
+            for (auto* info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(events.data());;) {
+                const bool wrote = info->Action == FILE_ACTION_ADDED || info->Action == FILE_ACTION_MODIFIED ||
+                                   info->Action == FILE_ACTION_RENAMED_NEW_NAME;
+                if (wrote) {
+                    const fs::path rel(std::wstring(info->FileName, info->FileNameLength / sizeof(WCHAR)));
+                    Pending[(root / rel).lexically_normal().string()] = now;
+                }
+                if (info->NextEntryOffset == 0) break;
+                info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(reinterpret_cast<BYTE*>(info) + info->NextEntryOffset);
+            }
+        }
+        CloseHandle(ov.hEvent);
+        CloseHandle(dir);
+    }
+#endif
+};
+
+FolderWatch::FolderWatch() : m_Impl(std::make_unique<Impl>()) {}
+FolderWatch::~FolderWatch() { Stop(); }
+
+bool FolderWatch::Start(const std::string& root) {
+#ifdef _WIN32
+    Stop();
+    std::error_code ec;
+    if (!fs::is_directory(root, ec)) return false;
+    Impl& d = *m_Impl;
+    d.Root = fs::absolute(root, ec).lexically_normal().string();
+    d.StopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    d.ReadyEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    d.Running = true;
+    d.Thread = std::thread([&d, w = fs::path(d.Root).wstring()] { d.Main(w); });
+    WaitForSingleObject(d.ReadyEvent, 5000); // live when Start returns: nothing after it is missed
+    if (!d.Running) {
+        Stop();
+        return false;
+    }
+    return true;
+#else
+    (void)root;
+    return false;
+#endif
+}
+
+void FolderWatch::Stop() {
+#ifdef _WIN32
+    Impl& d = *m_Impl;
+    if (d.Thread.joinable()) {
+        d.Running = false;
+        SetEvent(d.StopEvent);
+        d.Thread.join();
+    }
+    if (d.StopEvent) CloseHandle(d.StopEvent);
+    if (d.ReadyEvent) CloseHandle(d.ReadyEvent);
+    d.StopEvent = d.ReadyEvent = nullptr;
+    d.Running = false;
+    std::lock_guard<std::mutex> lk(d.Lock);
+    d.Pending.clear();
+#endif
+}
+
+bool FolderWatch::IsRunning() const { return m_Impl->Running; }
+const std::string& FolderWatch::Root() const { return m_Impl->Root; }
+
+void FolderWatch::TakeSettled(int settleMs, std::vector<std::string>& out) {
+    Impl& d = *m_Impl;
+    const auto now = Clock::now();
+    const auto settle = std::chrono::milliseconds(settleMs);
+    std::lock_guard<std::mutex> lk(d.Lock);
+    for (auto it = d.Pending.begin(); it != d.Pending.end();) {
+        if (now - it->second < settle) {
+            ++it;
+            continue;
+        }
+        out.push_back(it->first);
+        it = d.Pending.erase(it);
+    }
+}
+
 } // namespace ProjectWatcher

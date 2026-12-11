@@ -25,6 +25,14 @@ struct MaterialLocs {
     // a material bind does no name lookups at all (a forest binds a few thousand a frame).
     int normalStrength, normalFlipY, doubleSided, useVertexColor, noSpecularHighlights, noGlossyReflections;
     int parallaxScale, detailTiling, grungeStrength, grungeScale, receiveDecals, foliageSurface;
+    int materialIndex; // MaterialTable.glsl uMaterialIndex: -1 when no stage reads the material table
+    // Some stage still declares the scalar uniforms (a project fragment stage beside ModelVertex's table read): they
+    // are set as well as the index.
+    bool scalarUniforms;
+    // The maps are bindless handles in the table (MaterialTable::MapsBindless and every stage on the table): BindMaterial
+    // binds none. uDrawBase: a multi-draw's first command, for its per-command records (-1: a single draw).
+    bool bindlessMaps;
+    int drawBase;
     int materialSubstrate, foliage, windVertexMask, translucency, windStrength, windFrequency, windFlutter, windHeight;
     int opacity, clothInterior, model, normalMatrix;
     // Skin.glsl: 0 static / 1 skinned / 2 skinned with camera-hidden bones, and the hidden bones' bits.

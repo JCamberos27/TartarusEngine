@@ -192,6 +192,30 @@ struct Material {
         m_VariantOwner = shader;
     }
 
+    // MaterialTable::IndexFor's per-frame slot: this material's record for one cutout, stamped with the table's frame
+    // (never 0). The opaque pass asks per sub-mesh copy group; working the content key out each time (the hash, eleven
+    // map names, the substrate) cost the Forest 0.1 ms.
+    bool CachedTableIndex(std::uint32_t frame, bool alphaClip, int& index) const {
+        if (m_TableCache.Frame != frame || ((m_TableCache.Value >> 32) & 1u) != (alphaClip ? 1u : 0u)) return false;
+        index = (int)(std::uint32_t)m_TableCache.Value;
+        return true;
+    }
+    void StoreTableIndex(std::uint32_t frame, bool alphaClip, int index) const {
+        m_TableCache.Value = (std::uint64_t)(std::uint32_t)index | (alphaClip ? (1ull << 32) : 0ull);
+        m_TableCache.Frame = frame;
+    }
+
+    // MaterialTable::DrawsMerge's answer, cached the same way (a string compare and a property lookup per sub-mesh).
+    bool CachedDrawsMerge(std::uint32_t frame, std::uint64_t& value) const {
+        if (m_MergeCache.Frame != frame) return false;
+        value = m_MergeCache.Value;
+        return true;
+    }
+    void StoreDrawsMerge(std::uint32_t frame, std::uint64_t value) const {
+        m_MergeCache.Value = value;
+        m_MergeCache.Frame = frame;
+    }
+
     // Hash() folded with every ExtraProp (BindMaterialDataDriven's redundant-bind key, #99), cached per frame
     // like Hash(): hashing each custom property's name and values ran per mesh per pass.
     std::uint64_t HashWithExtraProps() const {
@@ -274,6 +298,8 @@ private:
     mutable HashCache m_HashCache;
     mutable HashCache m_ExtraHashCache;
     mutable HashCache m_VariantCache; // a copy drops it (HashCache), so the owner below needs no reset
+    mutable HashCache m_TableCache;   // MaterialTable's record (Value: the index, bit 32 the cutout)
+    mutable HashCache m_MergeCache;   // MaterialTable::DrawsMerge
     // Static spot/point shadow maps stay valid while nothing reports a change (RenderSettingsEpoch.h), but most
     // material edits write the fields in place: the Inspector's sliders, a texture swap, AssetLibrary::ReloadMaterial's
     // copy into the same object. So the first Hash() of each frame also checks DepthKey() against the one this object

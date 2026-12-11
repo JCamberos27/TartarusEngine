@@ -33,6 +33,7 @@ bool InitImpl(bool offline, int rate) {
         // the speaker that much sooner. The device may grant something else; the line below says what.
         cfg.periodSizeInFrames = 256;
     }
+    cfg.allocationCallbacks = *AudioAlloc::Callbacks(); // every block of every voice comes from the pooled allocator
     if (ma_engine_init(&cfg, &g_Audio.Engine) != MA_SUCCESS) {
         Log::Error("Audio: failed to initialize the audio engine.");
         return false;
@@ -123,6 +124,8 @@ bool InitImpl(bool offline, int rate) {
         UpdateReturnGains();
     }
     ApplyMasterVolume(g_Audio.Engine); // again, now that the limiter it applies to exists
+    g_Audio.Pool.Reset();
+    PrewarmVoices();
     if (!capture.empty()) AudioEngine::StartCapture(capture);
     return true;
 }
@@ -152,8 +155,8 @@ void AudioEngine::Shutdown() {
     if (!g_Audio.Initialized) return;
     StopCapture();
     StopAll();
-    g_Audio.Voices.clear();
-    g_Audio.FreeSlots.clear();
+    StreamShutdown();
+    g_Audio.Pool.Reset();
     g_Audio.Preloaded.clear();
     g_Audio.LoadFailed.clear();
     g_Audio.Paused = false;
@@ -187,6 +190,7 @@ void AudioEngine::Shutdown() {
     g_Audio.ReverbInit = false;
     g_Audio.IrCache.clear();
     ma_engine_uninit(&g_Audio.Engine);
+    AudioAlloc::Trim();
     g_Audio.Taps.store(nullptr);
     g_Audio.TapStorage.reset();
     g_Audio.Initialized = false;
@@ -199,13 +203,28 @@ void AudioEngine::Update() {
     // Reap one-shots that have run to their end (#200: nothing used to free these, so every
     // Play leaked a ma_sound plus its open streaming file handle for the life of the process).
     // Looping voices never end on their own — they only leave via Stop()/StopAll().
-    for (uint32_t i = 0; i < g_Audio.Voices.size(); ++i) {
+    StreamUpdate(); // opens and refills the streamed voices' files on the job system
+    for (uint32_t i = 0; i < AudioVoicePool::kMaxVoices; ++i) {
         Voice& voice = g_Audio.Voices[i];
         // A paused voice is stopped too, but it's waiting to resume, not finished.
         if (!voice.Sound || voice.Paused) continue;
+        // A streamed voice's fade over its last milliseconds, once its file is open and measured: from now, over what is left to play.
+        if (voice.PendingFadeOutMs > 0.0f && voice.Stream && voice.Stream->Phase.load(std::memory_order_acquire) == StreamPlaying) {
+            const ma_uint64 length = voice.Stream->LengthFrames.load(std::memory_order_relaxed);
+            if (length > 0) {
+                const double rate = ma_engine_get_sample_rate(&g_Audio.Engine);
+                const ma_uint64 played = voice.Stream->Delivered.load(std::memory_order_relaxed) +
+                                         (ma_uint64)(voice.Stream->StartOffsetSeconds * voice.Stream->Rate);
+                const double left = length > played ? (double)(length - played) / std::max(voice.Pitch, 0.01f) : 0.0;
+                const ma_uint64 now = ma_engine_get_time_in_pcm_frames(&g_Audio.Engine);
+                const ma_uint64 fade = std::min<ma_uint64>((ma_uint64)(voice.PendingFadeOutMs * 0.001 * rate), (ma_uint64)left);
+                ma_sound_set_stop_time_with_fade_in_pcm_frames(voice.Sound, now + (ma_uint64)left, fade);
+                voice.PendingFadeOutMs = 0.0f;
+            }
+        }
         if (voice.StartAt > ma_engine_get_time_in_pcm_frames(&g_Audio.Engine)) continue; // scheduled, not begun
         if (voice.Looping && !voice.Fading) continue;
-        if (ma_sound_at_end(voice.Sound.get()) || !ma_sound_is_playing(voice.Sound.get())) {
+        if (ma_sound_at_end(voice.Sound) || !ma_sound_is_playing(voice.Sound)) {
             FreeSlot(i);
         }
     }
@@ -227,12 +246,12 @@ void AudioEngine::SetPaused(bool paused) {
         if (paused) {
             // Only voices audible right now; ma_sound_stop keeps the cursor, so resuming
             // continues mid-clip. A one-shot that already ended is left for Update() to reap.
-            if (ma_sound_is_playing(voice.Sound.get()) && !ma_sound_at_end(voice.Sound.get())) {
-                ma_sound_stop(voice.Sound.get());
+            if (ma_sound_is_playing(voice.Sound) && !ma_sound_at_end(voice.Sound)) {
+                ma_sound_stop(voice.Sound);
                 voice.Paused = true;
             }
         } else if (voice.Paused) {
-            ma_sound_start(voice.Sound.get());
+            ma_sound_start(voice.Sound);
             voice.Paused = false;
         }
     }
