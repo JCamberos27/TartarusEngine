@@ -47,7 +47,10 @@ class World;
 class PlayerBody {
 public:
     // Project-relative assets.
-    static constexpr const char* kBody = "assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx";
+    // Quantum dressed from his own modular clothes: the leather jacket (over a black tee), classic black pants and shoes,
+    // and the Crime balaclava, merged on his skeleton with only the head and hands of the body (one skinned model, one
+    // skinning pass). Built by tools/assets/build_quantum_kit.py; the bare body is Models/European/Quantum_Body_Full.fbx.
+    static constexpr const char* kBody = "assets/Characters/Quantum/Models/Outfits/Quantum_LeatherJacket_Balaclava.fbx";
     static constexpr const char* kHelpers = "assets/Characters/Quantum/Rig/Quantum_Body.helpers.json";
     static constexpr const char* kManifest = "animations/library.manifest.json";
     static constexpr const char* kGraph = "animations/graphs/quantum_armed.graph.json";
