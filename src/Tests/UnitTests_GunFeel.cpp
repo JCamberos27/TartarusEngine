@@ -551,7 +551,7 @@ void TestShotImpacts() {
         CHECK(world.Registry.valid(hole));
         const DecalComponent& d = world.Registry.get<DecalComponent>(hole);
         // The procedural hole, 5 radii of the reference round wide, wider by the root of the calibre; on the world only.
-        const float span = ImpactTable::RefHoleRadius * 5.0f * std::sqrt(0.004f / ImpactTable::RefHoleRadius);
+        const float span = ImpactTable::RefHoleRadius * 5.0f * std::sqrt(std::sqrt(0.004f / ImpactTable::RefHoleRadius));
         CHECK(d.AssetPath == ShotImpacts::kHoleDecal && Near(d.Size.x, span) && Near(d.Size.z, 0.03f));
         CHECK(d.AffectStatic && !d.AffectDynamic);
         const glm::mat4 m = world.ComposeWorldTransform(hole);

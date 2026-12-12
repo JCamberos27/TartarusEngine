@@ -143,9 +143,10 @@ void ShotImpacts::AddHole(World& world, const WeaponHit& hit, const ImpactLook& 
     const float turn = Range(0.0f, 6.2831853f);
     const glm::vec3 t = t0 * std::cos(turn) + b0 * std::sin(turn), b = glm::cross(n, t);
     const glm::quat q = glm::quat_cast(glm::mat3(t, b, n));
-    // The surface's size for the reference round, wider for a bigger one by the root of the calibre (a 12 ga pellet's
-    // is smaller, a .38's a little bigger).
-    const float calibre = std::clamp(std::sqrt(hit.HoleRadius / ImpactTable::RefHoleRadius), 0.5f, 2.5f);
+    // The surface's size for the reference round, a little wider for a bigger one: by the fourth root of the calibre
+    // (a 9 mm or a .38 ~13% wider than the 5.45, a 00 buck pellet ~12%). The crater in a hard surface is the energy's
+    // more than the bore's, and a pistol round brings less of it, so the mark grows far slower than the hole.
+    const float calibre = std::clamp(std::sqrt(std::sqrt(hit.HoleRadius / ImpactTable::RefHoleRadius)), 0.7f, 1.6f);
     const float span = Range(look.DecalSize) * calibre;
     const glm::vec3 size(span, span, look.Depth);
     const int seed = (int)(m_Rng() & 0x7fffffff);
