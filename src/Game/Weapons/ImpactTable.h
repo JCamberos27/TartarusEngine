@@ -20,7 +20,7 @@
 struct ImpactLook {
     // Holes.
     std::vector<std::string> Decals; // project-relative .decal paths; empty: no hole
-    glm::vec2 DecalSize{0.08f, 0.11f}; // m, the decal's width for a round of RefHoleRadius
+    glm::vec2 DecalSize{0.045f, 0.06f}; // m, the decal's (whole atlas cell's) width for a round of RefHoleRadius
     float Depth = 0.04f;               // m the box projects either side of the surface
     glm::vec3 DecalTint{1.0f};
     int SortOrder = 50;

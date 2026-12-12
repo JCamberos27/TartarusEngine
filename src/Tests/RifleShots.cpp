@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <set>
 
 namespace {
 // shoulder: how far the camera sits off the shoulder (wide, it sees the gun side on past the back).
@@ -602,6 +603,65 @@ void LocomotionShots::BuildRifle() {
         if (f == 199 && m_Weapon) Log::Info("[LocoShots] kitchen ammo boxes: the gun holds " + std::to_string(m_Weapon->Controller().Ammo().Total()));
         Move(p, none, false, false, false, false);
     }, {{35, "ammobox_shut"}, {60, "ammobox_after_e"}, {160, "ammobox_taken"}});
+
+    // Bullet holes at their true size (TARTARUS_SHOTS_FROM="kitchen holes"): from ~1 m, first person, each gun in hand
+    // puts a round into the wood floor, the island's cabinet front and its granite top; each new hole's decal and width
+    // logged. A rifle round leaves a 3-4 cm mark in hard surfaces, a pistol's a little wider (Bullets.impacts).
+    seg("kitchen holes", 420, [=](Player& p, PlayerBody*, int f) {
+        static entt::entity s_Island = entt::null;
+        static std::set<entt::entity> s_Seen;
+        if (!m_World) return;
+        if (f == 0) {
+            s_Island = entt::null;
+            for (auto e : m_World->Registry.view<WeaponPickupComponent>())
+                if (const auto* h = m_World->Registry.try_get<HierarchyComponent>(e); h && h->Parent != entt::null) s_Island = h->Parent;
+            s_Seen.clear();
+            for (auto e : m_World->Registry.view<DecalComponent>()) s_Seen.insert(e);
+        }
+        if (s_Island == entt::null) return;
+        const glm::mat4 isl = m_World->GetCachedWorldTransform(s_Island);
+        auto at = [&](const glm::vec3& local) { return glm::vec3(isl * glm::vec4(local, 1.0f)); };
+        auto look = [&](const glm::vec3& w) {
+            const glm::vec3 c = w - p.Cam.Position;
+            p.Cam.Yaw = p.FacingYaw = glm::degrees(std::atan2(c.z, c.x));
+            p.Cam.Pitch = glm::degrees(std::atan2(c.y, glm::length(glm::vec2(c.x, c.z))));
+        };
+        // Two guns (slot 0, slot 1), three targets each, a round every 35 frames; each gun's holes a little apart.
+        const int gunIdx = f < 210 ? 0 : 1, local = f % 210;
+        const float dx = gunIdx == 0 ? -0.12f : 0.12f;
+        const glm::vec3 targets[3] = {at({0.2f + dx, 0.0f, 1.45f}), at({0.2f + dx, 0.5f, 0.67f}), at({0.2f + dx, 0.924f, 0.45f})};
+        if (local == 0) {
+            if (SelectWeapon) SelectWeapon(gunIdx);
+            glm::vec3 feet = at({0.2f, 0.0f, 1.75f});
+            feet.y += 0.05f;
+            PhysicsWorld::SetCharacterFootPosition(&feet.x);
+            p.Feet = feet;
+            p.Pivot = feet + glm::vec3(0.0f, p.EyeHeight, 0.0f);
+            p.Velocity = glm::vec3(0.0f);
+            p.View.SetThirdPerson(false);
+        }
+        if (local == 20) full();
+        if (local >= 60) {
+            const int k = std::min((local - 60) / 35, 2);
+            look(targets[k]);
+            p.View.Snap();
+            if (WeaponInput* w = gun(); w && (local - 60) % 35 == 10 && local < 170) {
+                mode(WeaponFireMode::Semi);
+                w->FirePressed = w->FireHeld = true;
+            }
+            if ((local - 60) % 35 == 30) {
+                for (auto e : m_World->Registry.view<DecalComponent>()) {
+                    if (!s_Seen.insert(e).second) continue;
+                    const DecalComponent* d = &m_World->Registry.get<DecalComponent>(e);
+                    Log::Info("[LocoShots] kitchen holes: " + (m_Weapon && m_Weapon->Spawned() ? m_Weapon->Definition().DisplayName : std::string("?")) +
+                              " target " + std::to_string(k) + ": " + d->AssetPath + " " + std::to_string(d->Size.x * 100.0f) + " x " +
+                              std::to_string(d->Size.y * 100.0f) + " cm");
+                }
+            }
+        }
+        Move(p, none, false, false, false, false);
+    }, {{89, "holes_a_floor"}, {124, "holes_a_cabinet"}, {159, "holes_a_counter"}, {299, "holes_b_floor"}, {334, "holes_b_cabinet"},
+        {369, "holes_b_counter"}});
 
     seg("tracers", 330, [=](Player& p, PlayerBody*, int f) {
         static float s_Ms = 0.0f;

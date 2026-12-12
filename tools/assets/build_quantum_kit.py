@@ -71,6 +71,11 @@ KITS = {
         # head slots never cut under the balaclava (the eyes and what sits on them, the teeth)
         'head_keep': {'MI_EyeRefractive_Inst', 'MI_EyeRefractive_Inst_4', 'M_EyeOcclusion', 'MI_lacrimal_fluid_Inst',
                       'MI_lacrimal_fluid_Inst_6', 'M_Teeth'},
+        # the sleeves stop at the wrist joint, weighted as the skin under them (not riding the hand)
+        'cuffs': {'end': 0.0, 'span': 0.12, 'radius': 0.09, 'blend': 0.05},
+        # the face hair under the balaclava (brows) goes; the lashes (cards at the eyes) stay
+        'face_hair': {'hair': {'M_FaceHair_Master'}, 'eyes': {'MI_EyeRefractive_Inst', 'MI_EyeRefractive_Inst_4'},
+                      'lash_reach': 0.01, 'cover_reach': 0.02},
         'balaclava_fit': {'hug_top': -0.01, 'hug_full': -0.05, 'hug': 0.003, 'under': 0.003, 'deepest': 0.006},
         'balaclava_mat': ('M_Balaclava_Crime', QMAT + 'Clothing/Balaclava/M_Balaclava_Crime_Black.mat'),
     },
@@ -78,6 +83,7 @@ KITS = {
 KIT = KITS[arg('--kit', 'LeatherJacket')]
 BODY = A(QM + 'European/Quantum_Body_Full.fbx')
 MAX_INFLUENCES = 8   # src/Renderer/ModelVertex.h MAX_BONE_INFLUENCE
+UV_NAME = 'DiffuseUV'  # the pack's UV map name; the engine reads the first UV layer
 
 
 def log(*a):
@@ -185,6 +191,13 @@ def assemble():
     b.parent = arm
     b.matrix_parent_inverse = arm.matrix_world.inverted()
     pieces['Balaclava'] = b
+    # one UV map name for every piece: the join merges UV layers by name, and a piece whose map is named differently (the
+    # balaclava's 'map1' against the pack's 'DiffuseUV') would land in a second layer, its first-layer UVs all zero
+    for o in pieces.values():
+        uvs = o.data.uv_layers
+        assert len(uvs) >= 1, o.name
+        while len(uvs) > 1: uvs.remove(uvs[-1])
+        uvs[0].name = UV_NAME
     slots = {}
     for p in KIT['body']:
         slots.update(remap_of(p))
@@ -369,6 +382,61 @@ def fit_balaclava(bala, head, arm, spec, covers=()):
     m = bala.modifiers.new('Armature', 'ARMATURE'); m.object = arm
 
 
+def fit_cuffs(sleeve, skin, arm, spec):
+    """The jacket's cuffs hang up to 5 cm past the wrist joint, skinned to the hand: as the wrist bends or the arm is seen
+    down its length (first person) they ride up over the back of the hand, a mitt of leather round the grip. Draw each
+    sleeve's end back so it stops spec['end'] from the wrist joint (the last spec['span'] of the sleeve compressed, its
+    height over the skin kept), and give the part within spec['blend'] of the end the skin's own weights under it (the
+    forearm's twist bones, the hand only where the skin itself bends), so it lies on the wrist instead of riding the hand."""
+    mw = arm.matrix_world
+    P = world_co(sleeve)
+    SW = weights_of(skin)
+    surf = Surface(skin)
+    W = weights_of(sleeve)
+    names = sorted(set(W) | set(SW))
+    for n in names: W.setdefault(n, np.zeros(len(P)))
+    moved = 0
+    for side in 'lr':
+        wrist = np.array(mw @ arm.data.bones['hand_' + side].head_local)
+        elbow = np.array(mw @ arm.data.bones['lowerarm_' + side].head_local)
+        ax = (wrist - elbow) / np.linalg.norm(wrist - elbow)
+        t = (P - wrist) @ ax
+        radial = P - wrist - np.outer(t, ax)
+        r = np.linalg.norm(radial, axis=1)
+        sel = np.nonzero((t > -spec['span']) & (t < 0.12) & (r < spec['radius']))[0]
+        if not len(sel): continue
+        tmax = t[sel].max()
+        t0 = -spec['span']
+        k = (spec['end'] - t0) / max(tmax - t0, 1e-6)
+        for i in sel:
+            if r[i] < 1e-6: continue
+            u = radial[i] / r[i]
+            # the skin's radius along this vertex's direction, where it is and where it goes
+            def skin_r(tt):
+                c = wrist + ax * tt
+                hit = surf.bvh.ray_cast(Vector(c), Vector(u), spec['radius'])
+                return hit[3] if hit[0] is not None else None
+            tn = t0 + (t[i] - t0) * k
+            ro, rn = skin_r(t[i]), skin_r(tn)
+            rr = r[i] + (rn - ro) if ro is not None and rn is not None else r[i]
+            P[i] = wrist + ax * tn + u * max(rr, 0.005)
+            moved += 1
+            b = smoothstep(spec['end'] - spec['blend'], spec['end'] - spec['blend'] * 0.4, tn)
+            if b > 0:
+                hit = surf.nearest(P[i])
+                if hit is not None:
+                    tri, bc = hit[2], hit[3]
+                    for n in names:
+                        sw = SW[n][tri] @ bc if n in SW else 0.0
+                        W[n][i] = W[n][i] * (1 - b) + sw * b
+        log('cuff %s: %d sleeve vertices, its end from %+.1f to %+.1f cm of the wrist joint' % (side, len(sel), tmax * 100, spec['end'] * 100))
+    W = {n: w for n, w in W.items() if w.max() > 1e-3}
+    set_weights(sleeve, W, MAX_INFLUENCES)
+    inv = np.array(sleeve.matrix_world.inverted())
+    sleeve.data.vertices.foreach_set('co', (P @ inv[:3, :3].T + inv[:3, 3]).ravel())
+    sleeve.data.update()
+
+
 def hide_under(o, covers, keep_materials, depth=0.0015, reach=0.03):
     """Delete o's faces the covers hide: every vertex at least `depth` behind a cover's surface (within `reach`). Faces of
     keep_materials (eyes, lashes, teeth...) always stay."""
@@ -390,6 +458,34 @@ def hide_under(o, covers, keep_materials, depth=0.0015, reach=0.03):
     bmesh.ops.delete(bm, geom=loose, context='VERTS')
     bm.to_mesh(o.data); bm.free()
     log('%s: %d of %d faces hidden under %s removed' % (o.name, len(gone), n, ' / '.join(c.name for c in covers)))
+
+
+def strip_hair_under(o, cover, spec):
+    """The face hair cards (brows, lashes) stand off the skin, so the skin cut leaves the brows poking out through a
+    balaclava's knit. Keep only the cards at the eyes (the lashes: centre within spec['lash_reach'] of an eyeball) and
+    drop the rest under the cover (within spec['cover_reach'] of it)."""
+    mats = [canonical(m.name) if m else '' for m in o.data.materials]
+    hair = {i for i, m in enumerate(mats) if m in spec['hair']}
+    eyes = {i for i, m in enumerate(mats) if m in spec['eyes']}
+    P = world_co(o)
+    eye_v = sorted({v for p in o.data.polygons if p.material_index in eyes for v in p.vertices})
+    from mathutils import kdtree
+    kd = kdtree.KDTree(len(eye_v))
+    for j, v in enumerate(eye_v): kd.insert(Vector(P[v]), j)
+    kd.balance()
+    surf = Surface(cover)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    gone = []
+    for f in bm.faces:
+        if f.material_index not in hair: continue
+        c = sum((Vector(P[v.index]) for v in f.verts), Vector()) / len(f.verts)
+        if kd.find(c)[2] < spec['lash_reach']: continue
+        if surf.bvh.find_nearest(c, spec['cover_reach'])[0] is not None: gone.append(f)
+    n = sum(1 for f in bm.faces if f.material_index in hair)
+    bmesh.ops.delete(bm, geom=gone, context='FACES_ONLY')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(o.data); bm.free()
+    log('%s: %d of %d face-hair faces under %s removed (the lashes kept)' % (o.name, len(gone), n, cover.name))
 
 
 def export(arm, top, pieces, slots, path):
@@ -420,6 +516,7 @@ def export(arm, top, pieces, slots, path):
     bpy.ops.object.select_all(action='DESELECT'); mesh.select_set(True); bpy.context.view_layer.objects.active = mesh
     bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=MAX_INFLUENCES)
     bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
+    assert [l.name for l in mesh.data.uv_layers] == [UV_NAME], [l.name for l in mesh.data.uv_layers]
     used = [canonical(m.name) for m in mesh.data.materials if m]
     for m in mesh.data.materials:
         if m: m.name = canonical(m.name)
@@ -451,7 +548,9 @@ def export(arm, top, pieces, slots, path):
 
 if __name__ == '__main__':
     arm, top, pieces, slots = assemble()
+    fit_cuffs(pieces['Jacket'], pieces['Wrist'], arm, KIT['cuffs'])
     fit_balaclava(pieces['Balaclava'], pieces['Head'], arm, KIT['balaclava_fit'], [pieces['Jacket']])
+    strip_hair_under(pieces['Head'], pieces['Balaclava'], KIT['face_hair'])
     hide_under(pieces['Head'], [pieces['Balaclava'], pieces['Jacket']], KIT['head_keep'])
     if 'shoes_black' in KIT and '--no-textures' not in ARGV:
         os.makedirs(os.path.dirname(A(KIT['shoes_black']['out'])), exist_ok=True)

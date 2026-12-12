@@ -240,8 +240,9 @@ plywood, bark, foliage, grass, dirt, mud, sand, metal, sheet metal, glass, water
   from the triangle under the hit (`Model::RaycastTriangles`). Nothing authored: a guess from the material, model
   and entity names. `SurfaceCache` memoises the last 32 entities. Footsteps use the same tags (`PlayerAudio`).
 - **What each surface does.** `project/assets/Effects/Impacts/Bullets.impacts` (`ImpactTable`, hot-reloaded once a
-  second in Play): per surface, the decals to pick from, their width for a 5.45 mm round (`decalSize`, scaled by the
-  root of the calibre), projection depth, tint and sort order, and the dust, chips and sparks of the burst. An entry
+  second in Play): per surface, the decals to pick from, their width for a 5.45 mm round (`decalSize`: the whole atlas
+  cell, the mark covering ~65-85% of it, sized so a rifle round leaves a 3-4 cm crater in concrete or dirt, ~2 cm in
+  painted metal; scaled by the fourth root of the calibre, so a pistol round or a buckshot pellet is ~12-15% wider), projection depth, tint and sort order, and the dust, chips and sparks of the burst. An entry
   may `inherit` another's and change a few keys, or name a `fallback`; a surface with no entry falls back to its
   family (plaster/tiles/bricks/asphalt -> concrete, plywood/bark -> wood, grass/mud/sand -> dirt, sheet metal ->
   metal). Foliage and water leave no hole. A hole on a moving body follows it and projects onto dynamic receivers
