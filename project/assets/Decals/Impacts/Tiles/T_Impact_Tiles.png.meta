@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Decals/Impacts/Tiles",
+  "guid": "cefb3557f1a24c55",
+  "importer": {
+    "anisoLevel": 8,
+    "compression": 1,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": true,
+    "maxTextureSize": 1024,
+    "textureType": 0,
+    "wrapMode": 1
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

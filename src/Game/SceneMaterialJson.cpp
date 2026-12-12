@@ -65,6 +65,7 @@ json MaterialSlotsToJson(const std::vector<std::shared_ptr<MaterialAsset>>& matS
             if (smat.GrungeStrength != 0.0f)       em["grungeStrength"] = smat.GrungeStrength;
             if (smat.GrungeScale != 0.5f)          em["grungeScale"] = smat.GrungeScale;
             if (!smat.ReceiveDecals)               em["receiveDecals"] = false;
+            if (smat.Surface != PhysicalSurface::Default) em["surface"] = PhysicalSurfaces::Name(smat.Surface);
             if (!smat.Substrate.Albedo.empty())
                 em["substrate"] = SubstrateJson::Write<json>(smat.Substrate, [](const std::string& p) { return PathRef(ProjectPaths::Resolve(p)); });
             if (smat.AlphaCutoff != 0.5f)          em["alphaCutoff"] = smat.AlphaCutoff;
@@ -122,6 +123,7 @@ std::shared_ptr<MaterialAsset> ReadEmbeddedMat(AssetLibrary& assets, const json&
         ma->Mat.GrungeStrength  = mj.value("grungeStrength", 0.0f);
         ma->Mat.GrungeScale     = mj.value("grungeScale", 0.5f);
         ma->Mat.ReceiveDecals   = mj.value("receiveDecals", true);
+        if (auto s = mj.find("surface"); s != mj.end() && s->is_string()) PhysicalSurfaces::Parse(s->get<std::string>(), ma->Mat.Surface);
         // Substrate (Substrate.h): {path, pathGuid} refs, kept project-relative in memory like a .decal's.
         if (auto sub = mj.find("substrate"); sub != mj.end())
             SubstrateJson::Read(*sub, ma->Mat.Substrate, [](const json& v) {

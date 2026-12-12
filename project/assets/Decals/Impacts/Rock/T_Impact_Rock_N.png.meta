@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Decals/Impacts/Rock",
+  "guid": "a46fe269ae6e6bce",
+  "importer": {
+    "anisoLevel": 8,
+    "compression": 1,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": false,
+    "maxTextureSize": 1024,
+    "textureType": 1,
+    "wrapMode": 1
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

@@ -28,6 +28,7 @@
   },
   "renderQueue": 1,
   "shader": "engine://Standard.shader",
+  "surface": "plywood",
   "textureGuids": {
     "_AlbedoMap": "5dee0b1d7875d44c",
     "_NormalMap": "d4b474353b3b7927"

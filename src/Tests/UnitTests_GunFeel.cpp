@@ -316,6 +316,49 @@ void TestMuzzleFx() {
     fx.PlaceLight();
     CHECK(fx.Live() == 0 && fx.LightIntensity() == 0.0f);
     r.BeginFrame();
+
+    // A suppressor: its own effects (smoke, no light) replace the gun's flash; the gun's chamber smoke still leaves the
+    // chamber, though the muzzle moved out 0.2 m along the bore; off again, the gun's flash is back.
+    MuzzleFxAsset::Burst chamber = smoke;
+    chamber.Anchor = MuzzleFxAsset::Burst::From::Chamber;
+    chamber.Count = 1;
+    chamber.Speed = 0.0f;
+    chamber.Offset = glm::vec3(0.0f, 0.0f, 0.25f);
+    a.Bursts = {flash, smoke, chamber};
+    MuzzleFxAsset can;
+    MuzzleFxAsset::Burst puff = smoke;
+    puff.Count = 1;
+    can.Bursts = {puff};
+    can.Flash.Intensity = 0.0f;
+    MuzzleFx sup;
+    sup.Load(a, nullptr);
+    const int device = sup.AddDevice(can, nullptr);
+    CHECK(device == 1);
+    sup.Fit(device, 0.1f, 0.2f);
+    const glm::mat4 bare(1.0f);
+    sup.Update(0.0f, bare);
+    sup.Fire(bare);
+    sup.PlaceLight();
+    CHECK(sup.Live() == 2 && sup.LightIntensity() == 0.0f); // the can's puff and the chamber's smoke: no flash, no light
+    sup.Update(0.05f, bare);
+    r.BeginFrame();
+    sup.Submit(r);
+    int additive = 0, atChamber = 0;
+    for (const FxSpriteRenderer::Sprite& s : r.Queue()) {
+        additive += s.Shade == FxSpriteRenderer::Mode::Additive;
+        atChamber += Near(s.Pos.z, 0.45f, 1e-3f); // 0.25 behind the bare muzzle, which is 0.2 behind this one
+    }
+    CHECK(additive == 0 && atChamber == 1);
+    sup.Fit(0, 1.0f, 0.0f);
+    sup.Update(2.0f, bare);
+    sup.Fire(bare);
+    sup.PlaceLight();
+    CHECK(sup.Live() == 4 && sup.LightIntensity() > 0.0f); // the gun's own: flash, two smokes, the chamber's
+    MuzzleFxAsset parsed;
+    CHECK(MuzzleFxAsset::FromJsonString("{\"bursts\": [{\"look\": \"smoke\", \"from\": \"chamber\"}]}", parsed) &&
+          parsed.Bursts[0].Anchor == MuzzleFxAsset::Burst::From::Chamber);
+    CHECK(!MuzzleFxAsset::FromJsonString("{\"bursts\": [{\"from\": \"barrel\"}]}", parsed));
+    r.BeginFrame();
 }
 
 // Pellets: every direction inside its cone, spread over it (not bunched on the axis or the rim); no spread is dead on.
@@ -391,12 +434,54 @@ void TestOldFraming() {
 // the burst (sparks off metal and none off wood, fewer per pellet, all gone after their lives); a hole is a hidden
 // runtime decal entity facing out of the surface, the oldest going past the cap, all gone on Clear.
 void TestShotImpacts() {
-    CHECK(ImpactSurfaceFromName("Steel_Grate_01") == ImpactSurface::Metal);
-    CHECK(ImpactSurfaceFromName("SM_Oak_Trunk") == ImpactSurface::Wood);
-    CHECK(ImpactSurfaceFromName("Terrain") == ImpactSurface::Dirt);
-    CHECK(ImpactSurfaceFromName("brick wall") == ImpactSurface::Rock);
-    CHECK(ImpactSurfaceFromName("Painting") == ImpactSurface::Concrete); // "tin" is not a word in the table
-    CHECK(ImpactSurfaceFromName("") == ImpactSurface::Concrete);
+    using PS = PhysicalSurface;
+    CHECK(SurfaceQuery::FromName("Steel_Grate_01") == PS::Metal);
+    CHECK(SurfaceQuery::FromName("SM_Oak_Trunk") == PS::Bark);
+    CHECK(SurfaceQuery::FromName("Terrain") == PS::Dirt);
+    CHECK(SurfaceQuery::FromName("brick wall") == PS::Bricks);
+    CHECK(SurfaceQuery::FromName("M_Plywood_Sheet") == PS::Plywood);
+    CHECK(SurfaceQuery::FromName("Corrugated roof") == PS::SheetMetal);
+    CHECK(SurfaceQuery::FromName("Painting") == PS::Default); // "tin" is not a word in the table
+    CHECK(SurfaceQuery::FromName("") == PS::Default);
+    PS parsed = PS::Default;
+    CHECK(PhysicalSurfaces::Parse("Sheet Metal", parsed) && parsed == PS::SheetMetal && !PhysicalSurfaces::Parse("lava", parsed));
+    for (size_t i = 0; i < (size_t)PS::Count; ++i) CHECK(PhysicalSurfaces::Parse(PhysicalSurfaces::Name((PS)i), parsed) && parsed == (PS)i);
+
+    // The table: built-in looks for every surface; a file's entry inherits another's and changes some of it; a surface
+    // without one falls back; a bad value keeps its default with a warning; Default resolves to Concrete.
+    {
+        ImpactTable t;
+        CHECK(t.Resolve(PS::Default) == PS::Concrete && t.Resolve(PS::Bark) == PS::Wood && t.Look(PS::Foliage).Decals.empty());
+        std::string warn;
+        CHECK(t.FromJsonString(R"({"version": 1, "surfaces": {
+            "wood": {"decals": ["a.decal", "b.decal"], "decalSize": [0.05, 0.07], "chips": {"count": 9}},
+            "bark": {"inherit": "wood", "tint": [0.5, 0.4, 0.3], "chips": {"color": [0.2, 0.1, 0.05]}},
+            "mud": {"fallback": "sand", "dust": {"alpha": "lots"}},
+            "lava": {}
+        }})", &warn));
+        CHECK(t.Resolve(PS::Bark) == PS::Bark && t.Look(PS::Bark).Decals.size() == 2 && t.Look(PS::Bark).Chips == 9 &&
+              Near(t.Look(PS::Bark).DecalTint.x, 0.5f) && Near(t.Look(PS::Bark).DecalSize.y, 0.07f));
+        CHECK(t.Resolve(PS::Plywood) == PS::Wood); // no entry: its built-in fallback
+        CHECK(t.Resolve(PS::Mud) == PS::Mud && warn.find("alpha") != std::string::npos && warn.find("lava") != std::string::npos);
+        CHECK(!t.FromJsonString("[1, 2]") && t.Look(PS::Bark).Chips == 9); // a broken file leaves the table as it was
+    }
+    // The project's table: every surface resolves, and every decal it names is a .decal of the project's.
+    {
+        ImpactTable t;
+        std::string warn;
+        const std::string file = ProjectPaths::Resolve(ImpactTable::kDefaultFile);
+        if (std::filesystem::exists(std::filesystem::u8path(file))) {
+            CHECK(t.Load(file, &warn) && warn.empty());
+            for (size_t i = 0; i < (size_t)PS::Count; ++i)
+                for (const std::string& d : t.Look((PS)i).Decals) {
+                    const bool there = std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(d)));
+                    CHECK(there);
+                    if (!there) std::printf("    missing decal %s\n", d.c_str());
+                }
+            CHECK(t.Look(PS::Foliage).Decals.empty() && t.Look(PS::Water).Decals.empty());
+            CHECK(!t.Look(PS::Concrete).Decals.empty() && !t.Look(PS::Wood).Decals.empty() && !t.Look(PS::Dirt).Decals.empty());
+        }
+    }
 
     std::vector<std::uint8_t> albedo, normal;
     HoleMaps::Bake(32, albedo, normal);
@@ -408,9 +493,24 @@ void TestShotImpacts() {
     CHECK(at(normal, 16, 16, 2) > 250 && std::abs(at(normal, 16 + 6, 16, 0) - 128) > 20); // flat in the bore, a lip at its edge
 
     World world;
+    // A tree as the Forest builds it: an empty LOD Group holding its meshes and a bare capsule child. The capsule has no
+    // model; its surface is the LOD0 sibling's (the trunk), not the first mesh child's (here the crown).
+    {
+        const entt::entity group = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Group");
+        const entt::entity crown = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "SM_Fir_Leaves_LOD1");
+        const entt::entity trunk = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "SM_Fir_Trunk_LOD0");
+        const entt::entity capsule = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Collider");
+        world.Registry.emplace<RenderableComponent>(crown);
+        world.Registry.emplace<RenderableComponent>(trunk);
+        for (entt::entity c : {crown, trunk, capsule}) world.SetParent(c, group);
+        CHECK(SurfaceQuery::OfEntity(world, (std::uint32_t)capsule) == PS::Bark);
+        CHECK(SurfaceQuery::OfEntity(world, (std::uint32_t)crown) == PS::Foliage);
+        world.DestroyEntityAndChildren(group);
+    }
     ShotImpacts fx;
     fx.Seed(3);
     fx.MakeHoles = false;
+    fx.PollTable = false; // the built-in looks (the old table's numbers), whatever the project's file says
     WeaponHit hit;
     hit.Point = glm::vec3(0.0f);
     hit.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
@@ -419,13 +519,13 @@ void TestShotImpacts() {
     const entt::entity log = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Wood Log");
     hit.Entity = (std::uint32_t)plate;
     fx.Hit(world, hit);
-    CHECK(fx.LastSurface() == ImpactSurface::Metal);
+    CHECK(fx.LastSurface() == PS::Metal);
     const int metal = fx.Live();
     CHECK(metal == 1 + 2 + 10); // dust, chips, sparks
     fx.Clear(world);
     hit.Entity = (std::uint32_t)log;
     fx.Hit(world, hit);
-    CHECK(fx.LastSurface() == ImpactSurface::Wood && fx.Live() == 1 + 7);
+    CHECK(fx.LastSurface() == PS::Wood && fx.Live() == 1 + 7);
     fx.Clear(world);
     hit.Pellets = 8;
     fx.Hit(world, hit);
@@ -450,7 +550,10 @@ void TestShotImpacts() {
         for (auto e : world.Registry.view<DecalComponent, HiddenInSceneTag, SceneLockedTag>()) hole = e;
         CHECK(world.Registry.valid(hole));
         const DecalComponent& d = world.Registry.get<DecalComponent>(hole);
-        CHECK(d.AssetPath == ShotImpacts::kHoleDecal && Near(d.Size.x, 0.02f) && Near(d.Size.z, ShotImpacts::kHoleDepth));
+        // The procedural hole, 5 radii of the reference round wide, wider by the root of the calibre; on the world only.
+        const float span = ImpactTable::RefHoleRadius * 5.0f * std::sqrt(0.004f / ImpactTable::RefHoleRadius);
+        CHECK(d.AssetPath == ShotImpacts::kHoleDecal && Near(d.Size.x, span) && Near(d.Size.z, 0.03f));
+        CHECK(d.AffectStatic && !d.AffectDynamic);
         const glm::mat4 m = world.ComposeWorldTransform(hole);
         CHECK(glm::dot(glm::normalize(glm::vec3(m[2])), glm::vec3(1.0f, 0.0f, 0.0f)) > 0.999f);
         for (int i = 0; i < ShotImpacts::kMaxHoles + 5; ++i) fx.Hit(world, hit);
@@ -476,6 +579,7 @@ void TestPooledEffects() {
         ShotImpacts fx;
         fx.Seed(5);
         fx.MapsReady();
+        fx.PollTable = false;
         const entt::entity plate = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Steel Plate");
         const entt::entity body = world.CreateEmptyEntity(glm::vec3(10.0f, 0.0f, 0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Crate");
         world.Registry.emplace<RigidbodyComponent>(body); // a body that moves: the first hole rides it
@@ -1259,6 +1363,10 @@ void TestTracers() {
     CHECK(r.Queued() >= 2);
     const FxSpriteRenderer::Sprite& head = r.Queue().back();
     CHECK(head.Pos.y > 50.0f && glm::length(head.Pos) > 400.0f);
+    // Seen at any distance: the renderer drops neither for distance nor for size (it used to past 150 m, and the streak's
+    // own width floor read as too small to draw, so a round into the sky went out long before its burn time).
+    for (const FxSpriteRenderer::Sprite& q : r.Queue()) CHECK(q.Distant);
+    CHECK(look.BurnTime >= 10.0f);
     CHECK(Near(r.Queue()[0].Size, glm::length(r.Queue()[0].Pos) * look.MinAngle, 0.01f)); // as wide as its floor, far off
     // Still up there just before its burn time (long enough to watch it fall), out just after.
     const int burnFrames = (int)std::ceil(look.BurnTime * 60.0f);
@@ -1316,11 +1424,16 @@ void TestSuppressors() {
         const WeaponAttachment* a = d.FindAttachmentInSlot("muzzle");
         CHECK(a != nullptr);
         if (!a) continue;
-        CHECK(!a->Models.empty() && !a->Bone.empty() && a->Exit.z > 0.05f && a->FlashScale < 0.5f && a->ShotSound == "shot.suppressed");
+        CHECK(!a->Models.empty() && !a->Bone.empty() && a->Exit.z > 0.05f && a->ShotSound == "shot.suppressed");
+        // Its own muzzle effects: smoke out of the can, no flash and no light.
+        MuzzleFxAsset can;
+        CHECK(MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(a->MuzzleFx), can, &why) && can.Flash.Intensity == 0.0f && !can.Bursts.empty());
+        for (const MuzzleFxAsset::Burst& b : can.Bursts) CHECK(b.Shade == MuzzleFxAsset::Burst::Look::Smoke);
         WeaponDefinition back;
         CHECK(WeaponDefinition::FromJsonString(d.ToJsonString(), back, why));
         CHECK(back.Attachments.size() == d.Attachments.size() && back.Attachments[0].Mount.Position == a->Mount.Position &&
-              back.Attachments[0].Exit == a->Exit && back.Attachments[0].HideBones == a->HideBones);
+              back.Attachments[0].Exit == a->Exit && back.Attachments[0].HideBones == a->HideBones &&
+              back.Attachments[0].MuzzleFx == a->MuzzleFx);
         CHECK(gun.Fitted() == -1 && gun.ShotSound().empty());
         CHECK(gun.ToggleSlot("muzzle") && gun.Fitted() == 0 && gun.ShotSound() == "shot.suppressed");
         CHECK(gun.ToggleSlot("muzzle") && gun.Fitted() == -1 && gun.ShotSound().empty());

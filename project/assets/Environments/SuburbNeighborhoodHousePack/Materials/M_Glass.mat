@@ -31,5 +31,6 @@
     "_TriplanarScale": 1.0
   },
   "renderQueue": 2,
-  "shader": "engine://Standard.shader"
+  "shader": "engine://Standard.shader",
+  "surface": "glass"
 }

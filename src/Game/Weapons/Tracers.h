@@ -71,7 +71,7 @@ private:
         bool HasEnd = false, Stopped = false;
         glm::vec3 End{0.0f};
         float EndDist = 0.0f, StopAge = 0.0f;
-        float Trail = 0.022f, Burn = 3.0f, Width = 0.012f, MinAngle = 0.0016f, HeadSize = 0.035f;
+        float Trail = 0.022f, Burn = 10.0f, Width = 0.012f, MinAngle = 0.0016f, HeadSize = 0.035f;
         glm::vec3 Color{1.0f};
         std::array<glm::vec4, kHistory> Hist{}; // (position, age), oldest first
         int HistN = 0;

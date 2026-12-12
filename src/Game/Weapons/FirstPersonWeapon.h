@@ -41,6 +41,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -393,6 +394,8 @@ private:
     WeaponAttachmentRig m_Attach;
     int m_Fitted = -1;
     void RefreshHiddenNodes();
+    // The muzzle effects for what is fitted: its own (a suppressor's smoke) or the gun's at its flash scale.
+    void FitMuzzleFx();
 
     bool m_Spawned = false;
     bool m_SpawnFailed = false;
@@ -490,6 +493,8 @@ private:
     CameraShakeState m_Shake;
     CameraEffectPose m_ShakePose;
     MuzzleFxAsset m_MuzzleData;
+    std::vector<std::optional<MuzzleFxAsset>> m_DeviceFx; // per attachment: its own muzzle effects, if it has them
+    std::vector<int> m_DeviceIndex;                       // ... as MuzzleFx::AddDevice numbered them (0 none)
     bool m_HasMuzzleFx = false;
     MuzzleFx m_MuzzleFx;
     Tracers m_Tracers;

@@ -34,7 +34,7 @@
       "smokeDensity": 0.97, "smokeNoiseScale": 3.0, "smokeTurbulence": 0.55, "smokeSoftness": 0.65, "smokeEvolution": 0.65
     },
     {
-      "name": "Chamber Smoke", "look": "smoke", "local": false, "offset": [0.0, 0.0148, 0.279], "direction": [0.199, 0.98, 0.006],
+      "name": "Chamber Smoke", "look": "smoke", "local": false, "from": "chamber", "offset": [0.0, 0.0148, 0.279], "direction": [0.199, 0.98, 0.006],
       "count": 1, "life": 1.0, "lifeRandom": 0.18, "startSize": 0.07, "endSize": 0.28, "sizeRandom": 0.18,
       "startColor": [0.62, 0.6, 0.58], "endColor": [0.55, 0.55, 0.55], "startAlpha": 0.06, "endAlpha": 0.0,
       "alpha": [[0.0, 0.0], [0.08, 1.0], [0.45, 0.8], [1.0, 0.0]], "rotation": 360.0, "spin": 20.0,

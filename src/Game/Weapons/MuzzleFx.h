@@ -10,6 +10,7 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <memory>
 #include <random>
 #include <string>
@@ -25,6 +26,11 @@ struct MuzzleFxAsset {
         std::string Name;
         enum class Look { Flash, Smoke };
         Look Shade = Look::Flash;
+        // Where it leaves from: the bore (out of the muzzle, or of the device on it: a suppressor's own effects replace
+        // these), or the chamber (the ejection port, a cylinder gap: the gun's own, whatever is on the muzzle; Offset is
+        // from the bare muzzle, so a device that moves the muzzle out leaves it where it was).
+        enum class From { Bore, Chamber };
+        From Anchor = From::Bore;
         // The frame it leaves from: the muzzle (bore along -Z, +Y up the gun). Offset and Direction are in it.
         glm::vec3 Offset{0.0f};
         glm::vec3 Direction{0.0f, 0.0f, -1.0f};
@@ -88,8 +94,14 @@ public:
 
     // The gun's view-model FOV stretch (Model::SetViewModelScale): the flash riding it is drawn with the same.
     float ViewModelScale = 1.0f;
-    // The rounds fired from now on: their sprites' size and the light's strength x this (a suppressor's small flash).
-    float FlashScale = 1.0f;
+    // A muzzle device's own effects (a suppressor's .muzzlefx, after Load and before Spawn): while it is fitted they play
+    // instead of the gun's bore bursts and light (the gun's chamber bursts still play). Returns its index for Fit (1..).
+    int AddDevice(const MuzzleFxAsset& device, AssetLibrary* assets);
+    // What is on the muzzle for the rounds fired from now on: `device` (0 the gun's own effects), `flashScale` (the gun's
+    // bore bursts' size and its light x this, for a device without effects of its own) and `advance` (m the device moves
+    // the muzzle out along the bore: the chamber bursts stay where they were).
+    void Fit(int device, float flashScale = 1.0f, float advance = 0.0f);
+    int Device() const { return m_Device; }
     int Live() const { return (int)m_Particles.size(); }
     float LightIntensity() const { return m_LightNow; }
     // Seeds the spread and the per-sprite randomness (tests and captures repeat exactly).
@@ -103,9 +115,15 @@ private:
         float Rot = 0.0f, Spin = 0.0f, SizeScale = 1.0f, Seed = 0.0f;
     };
     float Range(float lo, float hi);
+    const MuzzleFxAsset::Light& LightNow() const { return m_Lights[(size_t)std::min<int>(m_LightDevice, (int)m_Lights.size() - 1)]; }
+    void LoadTextures(size_t from, AssetLibrary* assets);
     static constexpr size_t kMaxParticles = 96; // sprites alive at once; the oldest is dropped past it (storage made once, in Load)
 
-    MuzzleFxAsset m_Asset;
+    MuzzleFxAsset m_Asset; // the gun's bursts, then each device's
+    std::vector<int> m_BurstDevice; // per burst: whose it is (0 the gun's)
+    std::vector<MuzzleFxAsset::Light> m_Lights{MuzzleFxAsset::Light{}}; // per device (0 the gun's)
+    int m_Device = 0, m_LightDevice = 0;
+    float m_FlashScale = 1.0f, m_Advance = 0.0f;
     std::vector<std::shared_ptr<Texture>> m_Textures; // per burst (null: none)
     std::vector<Particle> m_Particles;
     glm::mat4 m_Muzzle{1.0f};
@@ -113,7 +131,7 @@ private:
     std::mt19937 m_Rng{0x6d757a};
     float m_LightAge = 1e9f;
     float m_LightNow = 0.0f;
-    float m_LightScale = 1.0f; // FlashScale as the last round left
+    float m_LightScale = 1.0f; // the flash scale as the last round left
     World* m_World = nullptr; // the Play world the light lives in (Spawn .. Despawn)
     std::uint64_t m_SceneLoads = 0;
     entt::entity m_Light = entt::null;

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "light": { "intensity": 0.0 },
+  "bursts": [
+    {
+      "name": "Suppressor Puff", "look": "smoke", "local": false, "from": "bore", "direction": [0.0, 0.0, -1.0],
+      "count": 1, "life": 0.75, "lifeRandom": 0.2, "startSize": 0.035, "endSize": 0.26, "sizeRandom": 0.2,
+      "startColor": [0.66, 0.645, 0.63], "endColor": [0.58, 0.58, 0.58], "startAlpha": 0.075, "endAlpha": 0.0,
+      "alpha": [[0.0, 0.0], [0.05, 1.0], [0.4, 0.65], [1.0, 0.0]], "rotation": 360.0, "spin": 30.0,
+      "speed": 1.7, "speedRandom": 0.3, "spread": 9.0, "drag": 4.5,
+      "acceleration": [0.0, 0.1, 0.0], "velocityOverLife": [0.0, 0.06, 0.0],
+      "smokeDensity": 0.9, "smokeNoiseScale": 3.2, "smokeTurbulence": 0.6, "smokeSoftness": 0.7, "smokeEvolution": 0.75
+    },
+    {
+      "name": "Suppressor Wisp", "look": "smoke", "local": false, "from": "bore", "offset": [0.0, 0.0, 0.03], "direction": [0.0, 1.0, 0.0],
+      "count": 1, "life": 2.2, "lifeRandom": 0.25, "startSize": 0.03, "endSize": 0.17, "sizeRandom": 0.25,
+      "startColor": [0.72, 0.71, 0.7], "endColor": [0.62, 0.62, 0.62], "startAlpha": 0.04, "endAlpha": 0.0,
+      "alpha": [[0.0, 0.0], [0.12, 1.0], [0.55, 0.6], [1.0, 0.0]], "rotation": 360.0, "spin": 15.0,
+      "speed": 0.18, "speedRandom": 0.4, "spread": 25.0, "drag": 1.5,
+      "acceleration": [0.0, 0.12, 0.0], "velocityOverLife": [0.0, 0.1, 0.0],
+      "smokeDensity": 0.85, "smokeNoiseScale": 3.6, "smokeTurbulence": 0.78, "smokeSoftness": 0.8, "smokeEvolution": 0.95
+    }
+  ]
+}

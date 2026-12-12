@@ -23,6 +23,17 @@ void main() {
     vec2 c = kCorners[gl_VertexID];
     vec3 viewPos = (uView * vec4(s.PosSize.xyz, 1.0)).xyz;
     float h = s.PosSize.w;
+    // A distant sprite (a tracer) past the far plane: the whole quad scaled about the eye onto it. Every point keeps its
+    // place on screen and the sprite its size; it draws over the sky and behind anything nearer (perspective only).
+    if (s.Info.w == 1 && uProj[2][3] != 0.0) {
+        float farPlane = uProj[3][2] / (uProj[2][2] + 1.0);
+        float limit = 0.995 * farPlane, depth = -viewPos.z;
+        if (depth > limit) {
+            float k = limit / depth;
+            viewPos *= k;
+            h *= k;
+        }
+    }
     vec3 right, up; // view space, scaled to the half-extents
     float axisLen = length(s.AxisRot.xyz);
     if (axisLen > 1e-4) {

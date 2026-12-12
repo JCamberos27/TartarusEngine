@@ -598,9 +598,9 @@ def dress_walls(s, root, repo):
 
     sites = WALL_SITES
     lamps = s.empty('Wall Lamps', grp, (0, 0, 0), static=True)
-    housing = k.textured(repo, base=(0.05, 0.05, 0.05), roughness=0.5, metallic=0.8)
-    lens = k.textured(repo, base=(1.0, 0.62, 0.3), emissive=(1.0, 0.62, 0.3), strength=6.0)
-    dead_lens = k.textured(repo, base=(0.22, 0.17, 0.12), roughness=0.3)    # a blown lamp: the glass, unlit
+    housing = k.textured(repo, base=(0.05, 0.05, 0.05), roughness=0.5, metallic=0.8, surface='metal')
+    lens = k.textured(repo, base=(1.0, 0.62, 0.3), emissive=(1.0, 0.62, 0.3), strength=6.0, surface='glass')
+    dead_lens = k.textured(repo, base=(0.22, 0.17, 0.12), roughness=0.3, surface='glass')    # a blown lamp: the glass, unlit
     for side, i, kind in sites:
         u = -HALF + POST_EVERY * (i + 0.5)
         if kind == 'firefight':

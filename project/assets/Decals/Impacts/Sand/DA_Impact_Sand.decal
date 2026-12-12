@@ -1,0 +1,69 @@
+{
+  "decalVersion": 1,
+  "textures": {
+    "albedo": "assets/Decals/Impacts/Sand/T_Impact_Sand.png",
+    "normal": "assets/Decals/Impacts/Sand/T_Impact_Sand_N.png",
+    "surface": "assets/Decals/Impacts/Sand/T_Impact_Sand_S.png",
+    "aux": ""
+  },
+  "lumaMask": false,
+  "invertMask": false,
+  "tier": 1024,
+  "atlas": {
+    "cols": 2,
+    "rows": 2
+  },
+  "defaultSize": [
+    0.12,
+    0.12,
+    0.06
+  ],
+  "channels": {
+    "albedo": 1.0,
+    "normal": 1.0,
+    "roughness": 1.0,
+    "metal": 0.0,
+    "ao": 1.0,
+    "emissive": 0.0
+  },
+  "baseColor": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "roughness": 1.0,
+  "metal": 0.0,
+  "emissive": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "angleFade": [
+    0.3,
+    0.1
+  ],
+  "edgeFade": 0.05,
+  "heightBlend": 0.0,
+  "heightContrast": 4.0,
+  "paint": {
+    "enabled": false,
+    "roughness": 0.35,
+    "metal": 0.0,
+    "relief": 0.3,
+    "uv": false
+  },
+  "weathering": {
+    "fade": 0.0,
+    "bleach": 0.0,
+    "peel": 0.0,
+    "buff": 0.0,
+    "sceneGrading": false
+  },
+  "category": "Runtime/Bullet Impacts",
+  "tags": [
+    "runtime",
+    "bullet hole",
+    "impact",
+    "sand"
+  ]
+}

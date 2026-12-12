@@ -32,5 +32,6 @@
       2
     ]
   },
-  "shader": "engine://Standard.shader"
+  "shader": "engine://Standard.shader",
+  "surface": "plywood"
 }

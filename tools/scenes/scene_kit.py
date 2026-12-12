@@ -197,9 +197,11 @@ def light_flicker(Mode=0, MinInterval=4.0, MaxInterval=15.0, Depth=1.0, Seed=1):
 
 def from_mat(repo, mat_path, grunge=None, grunge_strength=0.0, grunge_scale=0.5, receive_decals=True, **overrides):
     """An embedded material copied from a .mat asset's properties (e.g. a lamp shade's, with its glow switched
-    off: emissive_strength=0). grunge* / receive_decals: see _decal_keys."""
+    off: emissive_strength=0), and its physical surface (what a bullet or a footstep hits: Core/PhysicalSurface.h;
+    surface='...' overrides it). grunge* / receive_decals: see _decal_keys."""
     with open(os.path.join(repo, 'project', mat_path), encoding='utf-8') as f:
-        p = json.load(f)['properties']
+        j = json.load(f)
+    p = j['properties']
 
     m = {'albedoMap': ref(repo, p.get('_AlbedoMap')), 'aoMap': ref(repo, p.get('_AOMap')), 'baseColor': p.get('_BaseColor', [1, 1, 1]),
          'emissiveColor': p.get('_EmissiveColor', [0, 0, 0]), 'emissiveMap': ref(repo, p.get('_EmissiveMap')),
@@ -208,6 +210,8 @@ def from_mat(repo, mat_path, grunge=None, grunge_strength=0.0, grunge_scale=0.5,
          'normalMap': ref(repo, p.get('_NormalMap')), 'roughness': p.get('_Roughness', 0.6),
          'roughnessMap': ref(repo, p.get('_RoughnessMap')), 'triplanar': False, 'triplanarScale': 1.0}
     m.update(_decal_keys(repo, grunge, grunge_strength, grunge_scale, receive_decals))
+    if j.get('surface'):
+        m['surface'] = j['surface']
     for key, value in overrides.items():
         m[{'emissive_strength': 'emissiveStrength'}.get(key, key)] = value
     return m
@@ -231,8 +235,9 @@ def _decal_keys(repo, grunge, grunge_strength, grunge_scale, receive_decals):
 
 def textured(repo, albedo=None, normal=None, rough=None, ao=None, base=(1.0, 1.0, 1.0), roughness=0.8, metallic=0.0,
              triplanar_scale=1.0, emissive=(0.0, 0.0, 0.0), strength=0.0, grunge=None, grunge_strength=0.0,
-             grunge_scale=0.5, receive_decals=True):
-    """An embedded box material over imported texture paths (project-relative), triplanar so boxes of any size tile."""
+             grunge_scale=0.5, receive_decals=True, surface=None):
+    """An embedded box material over imported texture paths (project-relative), triplanar so boxes of any size tile.
+    surface: its physical surface name (Core/PhysicalSurface.h), or None to leave it to the engine's name guess."""
     m = {'albedoMap': ref(repo, albedo), 'aoMap': ref(repo, ao), 'baseColor': list(base), 'emissiveColor': list(emissive),
          'emissiveMap': '', 'emissiveStrength': strength, 'factorsScaleMaps': True, 'metallic': metallic,
          'metallicMap': '', 'metallicRoughnessMap': '', 'normalMap': ref(repo, normal), 'roughness': roughness,

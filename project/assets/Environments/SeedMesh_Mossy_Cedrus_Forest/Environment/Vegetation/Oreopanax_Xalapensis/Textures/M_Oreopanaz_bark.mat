@@ -33,5 +33,6 @@
     "_WindStrength": 0.08,
     "_WindFrequency": 1.1
   },
-  "shader": "engine://Standard.shader"
+  "shader": "engine://Standard.shader",
+  "surface": "bark"
 }

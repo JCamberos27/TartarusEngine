@@ -279,6 +279,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Vec3(o, "exit", a.Exit, p);
                 r.Num(o, "flashScale", a.FlashScale, p, false);
                 r.Str(o, "shotSound", a.ShotSound, p, false);
+                r.Str(o, "muzzleFx", a.MuzzleFx, p, false);
                 for (const char* key : {"models", "hideBones"}) {
                     auto& list = std::string(key) == "models" ? a.Models : a.HideBones;
                     if (auto l = o.find(key); l != o.end()) {
@@ -715,6 +716,7 @@ std::string WeaponDefinition::ToJsonString() const {
             if (!a.HideBones.empty()) o["hideBones"] = a.HideBones;
             if (a.FlashScale != 1.0f) o["flashScale"] = a.FlashScale;
             if (!a.ShotSound.empty()) o["shotSound"] = a.ShotSound;
+            if (!a.MuzzleFx.empty()) o["muzzleFx"] = a.MuzzleFx;
             list.push_back(o);
         }
         j["attachments"] = list;

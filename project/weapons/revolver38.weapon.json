@@ -76,7 +76,7 @@
       "bone": "Root",
       "position": [0, 0.0528, 0.12205],
       "exit": [0, 0, 0.1041],
-      "flashScale": 0.15,
+      "muzzleFx": "assets/Weapons/Attachments/Muzzle/PBS9/PBS9.muzzlefx",
       "shotSound": "shot.suppressed"
     }
   ],

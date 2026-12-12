@@ -36,5 +36,6 @@
       3
     ]
   },
-  "shader": "engine://Standard.shader"
+  "shader": "engine://Standard.shader",
+  "surface": "concrete"
 }

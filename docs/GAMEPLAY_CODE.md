@@ -12,6 +12,9 @@ All gameplay is native C++ and builds into the engine executable.
 | Light switches and circuits | `src/Game/LightSwitch.{h,cpp}` |
 | Flickering lights | `src/Game/LightFlickerSystem.{h,cpp}` |
 | The Play-mode update that calls them | `src/App/PlayFrame.cpp` |
+| Bullet impacts: holes, dust, chips, sparks by physical surface (`docs/DECALS.md`, Bullet impacts) | `src/Game/Weapons/ShotImpacts.{h,cpp}`, `ImpactTable.{h,cpp}`, `src/Game/SurfaceQuery.{h,cpp}`, `project/assets/Effects/Impacts/Bullets.impacts` |
+| Muzzle flash, smoke and light; a muzzle device (suppressor) replaces the bore's bursts and light with its own `.muzzlefx` (`"muzzleFx"` on the attachment), the chamber's (`"from": "chamber"`) stay | `src/Game/Weapons/MuzzleFx.{h,cpp}`, `project/assets/Weapons/Attachments/Muzzle/*/*.muzzlefx` |
+| Tracers: burn 10 s, drawn as distant sprites (never culled by distance or size, pulled onto the far plane past it) | `src/Game/Weapons/Tracers.{h,cpp}`, `FxSpriteRenderer::Sprite::Distant` |
 
 ## Components
 

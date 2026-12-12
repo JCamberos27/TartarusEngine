@@ -129,6 +129,7 @@ void Tracers::Submit(FxSpriteRenderer& renderer, const glm::vec3* eye) const {
             if (!(len > 1e-3f)) return;
             FxSpriteRenderer::Sprite q;
             q.Shade = FxSpriteRenderer::Mode::Additive;
+            q.Distant = true; // a round seen over a kilometre off, past the far plane
             q.Pos = 0.5f * (a + b);
             q.Size = eye ? std::max(s.Width, glm::length(q.Pos - *eye) * s.MinAngle) : s.Width;
             q.Axis = d / len * (len / q.Size);
@@ -147,6 +148,7 @@ void Tracers::Submit(FxSpriteRenderer& renderer, const glm::vec3* eye) const {
         if (s.HeadSize > 0.0f && !s.Stopped) {
             FxSpriteRenderer::Sprite h;
             h.Shade = FxSpriteRenderer::Mode::Additive;
+            h.Distant = true;
             h.Pos = s.Pos;
             h.Size = eye ? std::max(s.HeadSize, glm::length(h.Pos - *eye) * s.MinAngle * 2.0f) : s.HeadSize;
             h.Color = glm::vec4(color * 0.8f, 1.0f);

@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Decals/Impacts/Metal",
+  "guid": "0e711eb4f4a3a752",
+  "importer": {
+    "anisoLevel": 8,
+    "compression": 1,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": false,
+    "maxTextureSize": 1024,
+    "textureType": 0,
+    "wrapMode": 1
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

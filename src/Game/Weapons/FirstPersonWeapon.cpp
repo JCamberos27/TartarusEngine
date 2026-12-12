@@ -65,6 +65,16 @@ bool FirstPersonWeapon::Load(const std::string& weaponFile, std::string& error) 
         m_HasMuzzleFx = MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(m_Def.Feel.MuzzleFx), m_MuzzleData, &why);
         if (!m_HasMuzzleFx) Log::Warn("[Weapon] " + m_Def.DisplayName + ": no muzzle fx, " + why);
     }
+    // The muzzle devices' own effects (a suppressor's smoke): played in place of the gun's bore bursts while fitted.
+    m_DeviceFx.assign(m_Def.Attachments.size(), std::nullopt);
+    for (size_t i = 0; i < m_Def.Attachments.size(); ++i) {
+        const WeaponAttachment& a = m_Def.Attachments[i];
+        if (a.MuzzleFx.empty()) continue;
+        std::string why;
+        MuzzleFxAsset fx;
+        if (MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(a.MuzzleFx), fx, &why)) m_DeviceFx[i] = std::move(fx);
+        else Log::Warn("[Weapon] " + m_Def.DisplayName + ": " + a.Name + " has no muzzle fx (the gun's, scaled), " + why);
+    }
     return true;
 }
 
@@ -322,7 +332,6 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_Attach.Spawn(world, assets, m_Def, *m_Weapon, ViewModelDepth);
     m_Attach.SetViewModelScale(m_ViewModelScale);
     if (m_Fitted >= (int)m_Def.Attachments.size()) m_Fitted = -1;
-    m_MuzzleFx.FlashScale = m_Attach.FlashScale(m_Fitted);
     RefreshHiddenNodes();
     m_SceneLoads = world.SceneLoads;
     m_Visible = false;
@@ -345,8 +354,12 @@ bool FirstPersonWeapon::Spawn(World& world, AssetLibrary& assets) {
     m_ShakePose = CameraEffectPose{};
     if (m_HasMuzzleFx) {
         m_MuzzleFx.Load(m_MuzzleData, &assets);
+        m_DeviceIndex.assign(m_DeviceFx.size(), 0);
+        for (size_t i = 0; i < m_DeviceFx.size(); ++i)
+            if (m_DeviceFx[i]) m_DeviceIndex[i] = m_MuzzleFx.AddDevice(*m_DeviceFx[i], &assets);
         m_MuzzleFx.Spawn(world);
     }
+    FitMuzzleFx();
     m_Shots.clear();
     m_Tracers.Clear();
     m_Hits.clear();
@@ -465,11 +478,16 @@ void FirstPersonWeapon::RefreshHiddenNodes() {
     m_Weapon->SetCameraHiddenNodes(nodes);
 }
 
+void FirstPersonWeapon::FitMuzzleFx() {
+    const bool on = m_Fitted >= 0 && m_Fitted < (int)m_DeviceIndex.size();
+    m_MuzzleFx.Fit(on ? m_DeviceIndex[(size_t)m_Fitted] : 0, m_Attach.FlashScale(m_Fitted), m_Attach.MuzzleAdvance(m_Fitted));
+}
+
 void FirstPersonWeapon::SetFitted(int index) {
     if (index < -1 || index >= (int)m_Def.Attachments.size()) index = -1;
     if (index == m_Fitted) return;
     m_Fitted = index;
-    m_MuzzleFx.FlashScale = m_Attach.FlashScale(m_Fitted);
+    FitMuzzleFx();
     RefreshHiddenNodes();
     Log::Info("[Weapon] " + m_Def.DisplayName + ": " +
               (m_Fitted < 0 ? std::string("nothing fitted") : m_Def.Attachments[(size_t)m_Fitted].Name + " on"));
