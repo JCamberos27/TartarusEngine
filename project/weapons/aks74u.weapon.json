@@ -32,7 +32,7 @@
       "position": [0, 0, 0.2884],
       "exit": [0, 0, 0.2166],
       "hideBones": ["booster"],
-      "flashScale": 0.12,
+      "muzzleFx": "assets/Weapons/Attachments/Muzzle/PBS4/PBS4.muzzlefx",
       "shotSound": "shot.suppressed"
     }
   ],

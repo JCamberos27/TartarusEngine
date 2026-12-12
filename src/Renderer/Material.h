@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 #include "ShaderPropType.h"
 #include "Substrate.h"
+#include "Core/PhysicalSurface.h"
 #include "TimeService.h"
 #include "../Core/CoreApi.h"
 
@@ -120,6 +121,9 @@ struct Material {
     // paint is gone it shows instead (colour, normal, roughness, AO), and peeling-paint decals on Auto
     // reveal it too. Its maps live in the decal texture arrays (uMaterialSubstrate), not on units.
     SubstrateDesc Substrate;
+    // What it is made of (Core/PhysicalSurface.h): what a round leaves in it and throws off it. Not a shader property;
+    // "surface" at the top of a .mat or a scene's embedded material. Default: guessed from the names.
+    PhysicalSurface Surface = PhysicalSurface::Default;
 
     // Values of a linked shader's custom (non-built-in) properties, keyed by property name
     // ("_Foo"), pushed as `u<Foo>` uniforms by BindMaterialDataDriven. Lives here rather than on

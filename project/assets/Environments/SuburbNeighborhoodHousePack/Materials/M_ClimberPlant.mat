@@ -36,5 +36,6 @@
     "_WindFrequency": 1.2
   },
   "renderQueue": 1,
-  "shader": "engine://Standard.shader"
+  "shader": "engine://Standard.shader",
+  "surface": "foliage"
 }

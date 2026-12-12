@@ -36,6 +36,9 @@ public:
         // front of the gun where it is in front of it, never behind the hand or sights the world-depth flash hid behind.
         float ViewModelDepth = 0.0f;
         float ViewModelScale = 1.0f; // and its FOV stretch, as the gun's (Model::SetViewModelScale)
+        // Seen at any distance (a tracer): never dropped as too far or too small (it keeps its own size floor), and past
+        // the far plane drawn on it, at the same place and size on screen (the quad scaled about the eye), as the sky is.
+        bool Distant = false;
         // Procedural smoke.
         glm::vec4 Smoke{1.0f, 3.0f, 0.5f, 0.65f}; // density, noise scale, turbulence, softness
         float Age = 0.0f, Seed = 0.0f, Evolution = 0.65f;

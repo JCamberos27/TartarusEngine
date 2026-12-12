@@ -72,7 +72,10 @@ struct WeaponAttachment {
     // Muzzle slot: where the bore leaves the part, in its own frame (shots, the flash and tracers start there instead).
     glm::vec3 Exit{0.0f};
     std::vector<std::string> HideBones; // the gun's parts it replaces (their skin is hidden while it is on)
-    float FlashScale = 1.0f;    // the muzzle flash's size while it is on
+    float FlashScale = 1.0f;    // the muzzle flash's size while it is on (a part without MuzzleFx of its own)
+    // A .muzzlefx: what leaves the bore while it is on, in place of the gun's own bore bursts and light (a suppressor's
+    // smoke and no flash). The gun's chamber bursts still play. Empty: the gun's own, at FlashScale.
+    std::string MuzzleFx;
     std::string ShotSound;      // the shot's sound event while it is on, after "weapon.<id>." (empty: the gun's own)
 };
 

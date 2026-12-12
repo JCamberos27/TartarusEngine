@@ -30,5 +30,6 @@
     "_TriplanarScale": 1.0
   },
   "renderQueue": 1,
-  "shader": "engine://Standard.shader"
+  "shader": "engine://Standard.shader",
+  "surface": "wood"
 }

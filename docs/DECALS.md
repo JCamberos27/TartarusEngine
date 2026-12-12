@@ -227,6 +227,32 @@ registration, the `.decal` round trip (every field, byte-stable), the forgiving 
 types, clamps, tier snapping, broken and missing files), and the Decal / Decal Grading scene
 round trip.
 
+## Bullet impacts
+
+A shot's hole is a pooled runtime decal (`ShotImpacts`, 128 at most, the oldest moved), chosen by the struck
+surface's **physical surface** (`src/Core/PhysicalSurface.h`: concrete, plaster, bricks, asphalt, tiles, rock, wood,
+plywood, bark, foliage, grass, dirt, mud, sand, metal, sheet metal, glass, water, fabric, plastic, flesh).
+
+- **Where the surface comes from.** A material's top-level `"surface"` (`.mat` and scene-embedded alike; an unknown
+  name warns and stays Default). `SurfaceQuery` (`src/Game/SurfaceQuery.*`) reads it off the struck entity's slots; a
+  collider without a model reads its parent's, or - a tree's capsule beside its meshes under an empty LOD Group - the
+  `*LOD0` sibling's. A model whose slots disagree (a wall: plaster inside, clapboard outside) is resolved per shot
+  from the triangle under the hit (`Model::RaycastTriangles`). Nothing authored: a guess from the material, model
+  and entity names. `SurfaceCache` memoises the last 32 entities. Footsteps use the same tags (`PlayerAudio`).
+- **What each surface does.** `project/assets/Effects/Impacts/Bullets.impacts` (`ImpactTable`, hot-reloaded once a
+  second in Play): per surface, the decals to pick from, their width for a 5.45 mm round (`decalSize`, scaled by the
+  root of the calibre), projection depth, tint and sort order, and the dust, chips and sparks of the burst. An entry
+  may `inherit` another's and change a few keys, or name a `fallback`; a surface with no entry falls back to its
+  family (plaster/tiles/bricks/asphalt -> concrete, plywood/bark -> wood, grass/mud/sand -> dirt, sheet metal ->
+  metal). Foliage and water leave no hole. A hole on a moving body follows it and projects onto dynamic receivers
+  only; on the world, static only.
+- **The decals.** `assets/Decals/Impacts/<Set>/DA_Impact_<Set>.decal`: 15 sets (Asphalt, Bricks, Concrete,
+  ConcreteChip, Dirt, Flesh, Glass, Metal, MetalSheet, Mud, Rock, Sand, Tiles, Wood, WoodSplinter), each a 2x2 atlas
+  of four variants at 1024 (one 1024 slot a set), cooked from Knife's *PRO Effects FPS Muzzle flashes & Impacts* by
+  `tools/assets/cook_impact_decals.py` (albedo + coverage, OpenGL normal, surface map with roughness from the pack's
+  smoothness, metal from its specular, height integrated from the normals and a cavity AO). The PNGs are external
+  payloads (`external_assets.csv`); the `.decal` / `.meta` files are in git.
+
 ## Forest wall
 
 The Forest's boundary (`project/scenes/Forest.json`) is a 4 m concrete wall with posts every 6 m: an outdoor decal test

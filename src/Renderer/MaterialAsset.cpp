@@ -453,6 +453,9 @@ static std::shared_ptr<MaterialAsset> LoadMaterialFromJson(const json& j, const 
 
     // Substrate (Substrate.h): a top-level block in both formats, plain project-relative paths.
     if (auto sub = j.find("substrate"); sub != j.end()) SubstrateJson::Read(*sub, m.Substrate, SubstrateJson::PlainPath);
+    // Its physical surface (Core/PhysicalSurface.h): a top-level name, both formats. An unknown name stays Default.
+    if (auto s = j.find("surface"); s != j.end() && s->is_string() && !PhysicalSurfaces::Parse(s->get<std::string>(), m.Surface))
+        Log::Warn("MaterialAsset: '" + path + "' has an unknown surface '" + s->get<std::string>() + "'", LogContext::Asset(path));
 
     // Queue / surface fields — both formats (#105: v1 used to drop them, so a transparent or
     // cutout v1 material reverted to opaque on reload). Opaque by default.
@@ -585,6 +588,7 @@ bool MaterialAsset::Save() const {
     j["factorsScaleMaps"] = true; // #102 — see UpgradeLegacyMapFactors
     if (!m.Substrate.Albedo.empty() || !m.Substrate.Preset.empty())
         j["substrate"] = SubstrateJson::Write<json>(m.Substrate, [](const std::string& p) { return ProjectPaths::Relativize(p); });
+    if (m.Surface != PhysicalSurface::Default) j["surface"] = PhysicalSurfaces::Name(m.Surface);
 
     if (!ShaderPath.empty()) {
         // v2 format: shader reference + properties map

@@ -19,7 +19,7 @@ struct GpuSprite { // std430, matches FxSpriteCommon.glsl
     glm::vec4 Color;
     glm::vec4 Smoke;
     glm::vec4 Motion; // age, seed, evolution, aspect
-    glm::ivec4 Info;  // texture slot, mode, red mask
+    glm::ivec4 Info;  // texture slot, mode, red mask, distant
     glm::vec4 Extra;  // view-model depth, view-model FOV stretch
 };
 static_assert(sizeof(GpuSprite) == 112, "std430 layout");
@@ -44,7 +44,7 @@ int FxSpriteRenderer::Draw(const glm::mat4& view, const glm::mat4& proj, const H
     for (const Sprite& s : m_Sprites) {
         const float depth = -(view * glm::vec4(s.Pos, 1.0f)).z;
         if (depth < 0.02f - s.Size) continue; // behind the eye
-        if (depth > 150.0f || s.Size / std::max(depth, 0.01f) < 0.002f) continue; // too far / too small to see
+        if (!s.Distant && (depth > 150.0f || s.Size / std::max(depth, 0.01f) < 0.002f)) continue; // too far / too small to see
         int slot = -1;
         if (s.Texture) {
             for (int i = 0; i < slotCount; ++i)
@@ -61,7 +61,7 @@ int FxSpriteRenderer::Draw(const glm::mat4& view, const glm::mat4& proj, const H
         g.Color = s.Color;
         g.Smoke = s.Smoke;
         g.Motion = glm::vec4(s.Age, s.Seed, s.Evolution, s.Aspect);
-        g.Info = glm::ivec4(slot, (int)s.Shade, s.RedMask ? 1 : 0, 0);
+        g.Info = glm::ivec4(slot, (int)s.Shade, s.RedMask ? 1 : 0, s.Distant ? 1 : 0);
         g.Extra = glm::vec4(s.ViewModelDepth, s.ViewModelScale, 0.0f, 0.0f);
         sorted.emplace_back(depth, g);
     }

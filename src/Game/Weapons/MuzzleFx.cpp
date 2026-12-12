@@ -92,6 +92,10 @@ bool MuzzleFxAsset::FromJsonString(const std::string& text, MuzzleFxAsset& out, 
             b.Texture = o.value("texture", std::string());
             b.RedMask = o.value("redMask", true);
             b.Local = o.value("local", b.Shade == Burst::Look::Flash);
+            const std::string from = o.value("from", std::string("bore"));
+            if (from == "bore") b.Anchor = Burst::From::Bore;
+            else if (from == "chamber") b.Anchor = Burst::From::Chamber;
+            else return Fail(error, "burst '" + b.Name + "': from must be bore or chamber");
             float count = 1.0f;
             const bool ok = number(o, "count", count, 0.0f, 16.0f) && vec3(o, "offset", b.Offset) && vec3(o, "direction", b.Direction) &&
                 number(o, "life", b.Life, 0.001f, 10.0f) && number(o, "lifeRandom", b.LifeRandom, 0.0f, 1.0f) &&
@@ -136,10 +140,38 @@ bool MuzzleFxAsset::LoadFile(const std::string& path, MuzzleFxAsset& out, std::s
 
 void MuzzleFx::Load(const MuzzleFxAsset& asset, AssetLibrary* assets) {
     m_Asset = asset;
+    m_BurstDevice.assign(m_Asset.Bursts.size(), 0);
+    m_Lights.assign(1, m_Asset.Flash);
+    m_Device = m_LightDevice = 0;
+    m_FlashScale = 1.0f;
+    m_Advance = 0.0f;
     m_Particles.reserve(kMaxParticles); // the sprites never outgrow it: a shot allocates nothing
-    m_Textures.assign(m_Asset.Bursts.size(), nullptr);
+    m_Textures.clear();
+    LoadTextures(0, assets);
+}
+
+int MuzzleFx::AddDevice(const MuzzleFxAsset& device, AssetLibrary* assets) {
+    const int index = (int)m_Lights.size();
+    const size_t first = m_Asset.Bursts.size();
+    for (const MuzzleFxAsset::Burst& b : device.Bursts) {
+        m_Asset.Bursts.push_back(b);
+        m_BurstDevice.push_back(index);
+    }
+    m_Lights.push_back(device.Flash);
+    LoadTextures(first, assets);
+    return index;
+}
+
+void MuzzleFx::Fit(int device, float flashScale, float advance) {
+    m_Device = device >= 0 && device < (int)m_Lights.size() ? device : 0;
+    m_FlashScale = std::max(0.0f, flashScale);
+    m_Advance = advance;
+}
+
+void MuzzleFx::LoadTextures(size_t from, AssetLibrary* assets) {
+    m_Textures.resize(m_Asset.Bursts.size());
     if (!assets) return;
-    for (size_t i = 0; i < m_Asset.Bursts.size(); ++i) {
+    for (size_t i = from; i < m_Asset.Bursts.size(); ++i) {
         const std::string& rel = m_Asset.Bursts[i].Texture;
         if (rel.empty()) continue;
         // A mask: its values are the shape, not a colour (linear, no sRGB decode).
@@ -151,7 +183,9 @@ void MuzzleFx::Load(const MuzzleFxAsset& asset, AssetLibrary* assets) {
 
 void MuzzleFx::Spawn(World& world) {
     Clear();
-    if (m_Asset.Flash.Intensity <= 0.0f) return;
+    // One light for the gun and its devices (a suppressor's has none): only when one of them flashes.
+    const auto flashes = [](const MuzzleFxAsset::Light& l) { return l.Intensity > 0.0f; };
+    if (std::none_of(m_Lights.begin(), m_Lights.end(), flashes)) return;
     m_Light = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Muzzle Light (runtime)");
     LightComponent lc;
     lc.Kind = LightComponent::Type::Point;
@@ -188,26 +222,34 @@ void MuzzleFx::Fire(const glm::mat4& muzzle, const glm::mat4* released) {
     m_Muzzle = muzzle;
     const glm::mat4& world = released ? *released : muzzle;
     m_LightAge = 0.0f;
-    m_LightScale = FlashScale;
+    m_LightDevice = m_Device;
+    m_LightScale = m_Device == 0 ? m_FlashScale : 1.0f;
     for (size_t bi = 0; bi < m_Asset.Bursts.size(); ++bi) {
         const MuzzleFxAsset::Burst& b = m_Asset.Bursts[bi];
+        const int owner = m_BurstDevice[bi];
+        const bool chamber = b.Anchor == MuzzleFxAsset::Burst::From::Chamber;
+        // The fitted device's bursts, or the gun's own; the gun's chamber bursts whatever is on the muzzle.
+        if (owner != m_Device && !(owner == 0 && chamber)) continue;
         if (!b.Texture.empty() && (!m_Textures[bi] || !m_Textures[bi]->GLHandle())) continue;
+        // A device's effects are authored at their size; the gun's bore bursts scale with a device that has none.
+        const float scale = owner == 0 && !chamber ? m_FlashScale : 1.0f;
+        const glm::vec3 offset = chamber ? b.Offset + glm::vec3(0.0f, 0.0f, m_Advance) : b.Offset;
         for (int n = 0; n < b.Count; ++n) {
             if (m_Particles.size() >= kMaxParticles) m_Particles.erase(m_Particles.begin());
             Particle p;
             p.Burst = (int)bi;
             p.Life = std::max(0.001f, b.Life * (1.0f + Range(-1.0f, 1.0f) * b.LifeRandom));
-            p.SizeScale = std::max(0.0f, 1.0f + Range(-1.0f, 1.0f) * b.SizeRandom) * FlashScale;
+            p.SizeScale = std::max(0.0f, 1.0f + Range(-1.0f, 1.0f) * b.SizeRandom) * scale;
             p.Rot = glm::radians(Range(0.0f, b.RotationMax));
             p.Spin = glm::radians(Range(-b.SpinMax, b.SpinMax));
             p.Seed = Range(0.0f, 1.0f);
             const glm::vec3 dir = b.Spread > 0.0f ? InCone(m_Rng, b.Direction, glm::radians(b.Spread)) : glm::normalize(b.Direction);
             const float speed = b.Speed * (1.0f + Range(-1.0f, 1.0f) * b.SpeedRandom);
             if (b.Local) {
-                p.Pos = b.Offset;
+                p.Pos = offset;
                 p.Vel = dir * speed;
             } else {
-                p.Pos = glm::vec3(world * glm::vec4(b.Offset, 1.0f));
+                p.Pos = glm::vec3(world * glm::vec4(offset, 1.0f));
                 p.Vel = glm::normalize(glm::mat3(world) * dir) * speed;
             }
             m_Particles.push_back(p);
@@ -237,12 +279,16 @@ void MuzzleFx::Update(float dt, const glm::mat4& muzzle, float viewModelDepth) {
 
 void MuzzleFx::PlaceLight() {
     // The peak at the shot, out with the square of the time left.
-    const MuzzleFxAsset::Light& l = m_Asset.Flash;
+    const MuzzleFxAsset::Light& l = LightNow();
     const float left = 1.0f - std::min(m_LightAge / std::max(l.FlashTime, 1e-4f), 1.0f);
     m_LightNow = l.Intensity * l.PlayerScale * m_LightScale * left * left;
     if (m_World && m_World->SceneLoads == m_SceneLoads && m_World->Registry.valid(m_Light)) {
         if (auto* lc = m_World->Registry.try_get<LightComponent>(m_Light)) {
             lc->Intensity = m_LightNow;
+            if (m_LightNow > 0.0f) {
+                lc->Color = l.Color;
+                lc->Range = l.Range;
+            }
             if (m_LightNow > 0.0f)
                 m_World->SetWorldPose(m_Light, glm::vec3(m_Muzzle * glm::vec4(l.Offset, 1.0f)), glm::quat(1, 0, 0, 0));
         }

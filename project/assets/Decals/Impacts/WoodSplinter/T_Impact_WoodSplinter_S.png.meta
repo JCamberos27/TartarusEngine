@@ -1,0 +1,16 @@
+{
+  "folder": "assets/Decals/Impacts/WoodSplinter",
+  "guid": "cb53fd1164f6d0c1",
+  "importer": {
+    "anisoLevel": 8,
+    "compression": 1,
+    "filterMode": 2,
+    "generateMipmaps": true,
+    "isSRGB": false,
+    "maxTextureSize": 1024,
+    "textureType": 0,
+    "wrapMode": 1
+  },
+  "metaVersion": 1,
+  "type": "texture"
+}

@@ -28,6 +28,7 @@
   },
   "renderQueue": 1,
   "shader": "engine://Standard.shader",
+  "surface": "foliage",
   "textureGuids": {
     "_AlbedoMap": "a8e260424cda76d8"
   }

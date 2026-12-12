@@ -59,9 +59,34 @@ FootSurface FootSurfaceFromName(const std::string& name) {
     return FootSurface::Concrete;
 }
 
+namespace {
+// An authored physical surface (Material::Surface) as the footsteps hear it.
+FootSurface FootOf(PhysicalSurface s) {
+    using P = PhysicalSurface;
+    switch (s) {
+    case P::Wood: case P::Plywood: case P::Bark: return FootSurface::Wood;
+    case P::Metal: case P::SheetMetal: return FootSurface::Metal;
+    case P::Fabric: return FootSurface::Carpet;
+    case P::Grass: case P::Foliage: return FootSurface::Grass;
+    case P::Dirt: case P::Mud: return FootSurface::Dirt;
+    case P::Sand: return FootSurface::Sand;
+    case P::Water: return FootSurface::Water;
+    default: return FootSurface::Concrete;
+    }
+}
+} // namespace
+
 FootSurface FootSurfaceOf(const World& world, std::uint32_t entity) {
     const auto e = static_cast<entt::entity>(entity);
     if (entity == 0xFFFFFFFFu || !world.Registry.valid(e)) return FootSurface::Concrete;
+    // What the material says it is, when authored (the impacts read the same); else the names.
+    if (const auto* r = world.Registry.try_get<RenderableComponent>(e)) {
+        for (const auto& m : world.MaterialsOf(*r))
+            if (m && m->Mat.Surface != PhysicalSurface::Default) return FootOf(m->Mat.Surface);
+        if (const Model* rm = world.ModelOf(*r))
+            for (int i = 0; i < rm->MeshCount(); ++i)
+                if (rm->MeshMaterial(i).Surface != PhysicalSurface::Default) return FootOf(rm->MeshMaterial(i).Surface);
+    }
     std::string name;
     if (const auto* t = world.Registry.try_get<TagComponent>(e)) name += t->Tag + " ";
     if (const auto* n = world.Registry.try_get<NameComponent>(e)) name += n->Name + " ";

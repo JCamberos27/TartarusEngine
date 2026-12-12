@@ -22,9 +22,11 @@ bool Collect(const std::string& weaponFile, List& out) {
     }
     for (const WeaponAttachment& a : def.Attachments)
         for (const std::string& m : a.Models) add(out.Models, m);
-    if (!def.Feel.MuzzleFx.empty()) {
+    std::vector<std::string> fxFiles{def.Feel.MuzzleFx};
+    for (const WeaponAttachment& a : def.Attachments) fxFiles.push_back(a.MuzzleFx);
+    for (const std::string& file : fxFiles) {
         MuzzleFxAsset fx;
-        if (MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(def.Feel.MuzzleFx), fx, nullptr))
+        if (!file.empty() && MuzzleFxAsset::LoadFile(ProjectPaths::Resolve(file), fx, nullptr))
             for (const MuzzleFxAsset::Burst& b : fx.Bursts) add(out.DataTextures, b.Texture);
     }
     return true;

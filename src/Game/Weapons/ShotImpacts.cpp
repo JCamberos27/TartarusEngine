@@ -19,55 +19,6 @@
 
 namespace fs = std::filesystem;
 
-// --- surfaces ------------------------------------------------------------------------------------------------------
-
-const char* ImpactSurfaceName(ImpactSurface s) {
-    switch (s) {
-    case ImpactSurface::Metal: return "metal";
-    case ImpactSurface::Wood: return "wood";
-    case ImpactSurface::Dirt: return "dirt";
-    case ImpactSurface::Rock: return "rock";
-    case ImpactSurface::Glass: return "glass";
-    default: return "concrete";
-    }
-}
-
-ImpactSurface ImpactSurfaceFromName(const std::string& name) {
-    std::string n = name;
-    std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-    // The old table, first match wins (metal before rock: "iron" in a rock name is rarer than "stone" in a metal one).
-    struct Row {
-        ImpactSurface S;
-        const char* Words[11];
-    };
-    static const Row kRows[] = {
-        {ImpactSurface::Metal, {"metal", "steel", "iron", "grate", "pipe", "alumin", "rail", nullptr}},
-        {ImpactSurface::Glass, {"glass", "window", nullptr}},
-        {ImpactSurface::Wood, {"wood", "plank", "timber", "log", "bark", "tree", "trunk", "crate", "fence", nullptr}},
-        {ImpactSurface::Dirt, {"mud", "dirt", "soil", "grass", "gravel", "sand", "terrain", "ground", "leaf", nullptr}},
-        {ImpactSurface::Rock, {"rock", "stone", "brick", "asphalt", "tile", "cliff", "boulder", nullptr}},
-        {ImpactSurface::Concrete, {"concrete", "cement", "plaster", "wall", nullptr}},
-    };
-    for (const Row& r : kRows)
-        for (const char* const* w = r.Words; *w; ++w)
-            if (n.find(*w) != std::string::npos) return r.S;
-    return ImpactSurface::Concrete;
-}
-
-ImpactSurface ImpactSurfaceOf(const World& world, std::uint32_t entity) {
-    const auto e = static_cast<entt::entity>(entity);
-    if (entity == 0xFFFFFFFFu || !world.Registry.valid(e)) return ImpactSurface::Concrete;
-    std::string name;
-    if (const auto* t = world.Registry.try_get<TagComponent>(e)) name += t->Tag + " ";
-    if (const auto* n = world.Registry.try_get<NameComponent>(e)) name += n->Name + " ";
-    if (const auto* r = world.Registry.try_get<RenderableComponent>(e)) {
-        for (const auto& m : world.MaterialsOf(*r))
-            if (m) name += m->Name + " ";
-        if (const Model* rm = world.ModelOf(*r)) name += fs::u8path(rm->Path()).stem().u8string();
-    }
-    return ImpactSurfaceFromName(name);
-}
-
 // --- the hole's maps -----------------------------------------------------------------------------------------------
 
 namespace HoleMaps {
@@ -154,37 +105,32 @@ void ShotImpacts::Hit(World& world, const WeaponHit& hit) {
     if (m_World != &world || world.SceneLoads != m_SceneLoads) { // another Play, or the world reloaded: the old holes are gone
         m_Holes.clear();
         m_HoleHead = 0;
-        m_Memo = {};
-        m_MemoNext = 0;
+        m_Surfaces.Clear();
         m_Particles.clear();
         m_World = &world;
         m_SceneLoads = world.SceneLoads;
     }
     if (!(glm::length(hit.Normal) > 0.5f)) return;
     if (m_Particles.capacity() < (std::size_t)kMaxParticles) m_Particles.reserve((std::size_t)kMaxParticles);
-    m_LastSurface = SurfaceOf(world, hit.Entity);
-    if (MakeHoles) AddHole(world, hit);
-    Burst(hit, m_LastSurface);
+    if (PollTable) m_Table.Poll();
+    m_LastSurface = m_Table.Resolve(m_Surfaces.At(world, hit.Entity, hit.Point, hit.Dir));
+    const ImpactLook& look = m_Table.Look(m_LastSurface);
+    if (MakeHoles) AddHole(world, hit, look);
+    Burst(hit, look);
 }
 
-ImpactSurface ShotImpacts::SurfaceOf(const World& world, std::uint32_t entity) {
-    if (entity == 0xFFFFFFFFu) return ImpactSurface::Concrete;
-    for (const SurfaceMemo& m : m_Memo)
-        if (m.Entity == entity) return m.Surface;
-    const ImpactSurface s = ImpactSurfaceOf(world, entity);
-    m_Memo[m_MemoNext] = {entity, s};
-    m_MemoNext = (m_MemoNext + 1) % m_Memo.size();
-    return s;
-}
-
-void ShotImpacts::AddHole(World& world, const WeaponHit& hit) {
-    if (!m_MapsTried) {
-        m_MapsTried = true;
-        std::string why;
-        m_MapsOk = HoleMaps::Ensure(&why);
-        if (!m_MapsOk) Log::Warn("[Impacts] no bullet holes: " + why);
+void ShotImpacts::AddHole(World& world, const WeaponHit& hit, const ImpactLook& look) {
+    if (look.Decals.empty() || !(hit.HoleRadius > 0.0f)) return;
+    const std::string& decal = look.Decals[look.Decals.size() == 1 ? 0 : (std::size_t)(m_Rng() % look.Decals.size())];
+    if (decal == kHoleDecal) { // the procedural hole's maps are made on this machine, once
+        if (!m_MapsTried) {
+            m_MapsTried = true;
+            std::string why;
+            m_MapsOk = HoleMaps::Ensure(&why);
+            if (!m_MapsOk) Log::Warn("[Impacts] no procedural bullet holes: " + why);
+        }
+        if (!m_MapsOk) return;
     }
-    if (!m_MapsOk || !(hit.HoleRadius > 0.0f)) return;
     if (m_Holes.capacity() < (std::size_t)kMaxHoles) m_Holes.reserve((std::size_t)kMaxHoles);
     // Full: the oldest hole is the one to move (unless a scene change took it, then it is made again).
     const bool full = (int)m_Holes.size() >= kMaxHoles;
@@ -197,35 +143,43 @@ void ShotImpacts::AddHole(World& world, const WeaponHit& hit) {
     const float turn = Range(0.0f, 6.2831853f);
     const glm::vec3 t = t0 * std::cos(turn) + b0 * std::sin(turn), b = glm::cross(n, t);
     const glm::quat q = glm::quat_cast(glm::mat3(t, b, n));
-    const float span = hit.HoleRadius * kHoleSpan;
-    const glm::vec3 size(span, span, kHoleDepth);
+    // The surface's size for the reference round, wider for a bigger one by the root of the calibre (a 12 ga pellet's
+    // is smaller, a .38's a little bigger).
+    const float calibre = std::clamp(std::sqrt(hit.HoleRadius / ImpactTable::RefHoleRadius), 0.5f, 2.5f);
+    const float span = Range(look.DecalSize) * calibre;
+    const glm::vec3 size(span, span, look.Depth);
     const int seed = (int)(m_Rng() & 0x7fffffff);
+    // On a body that moves, it rides it and marks only it; on the world, it never marks a character walking through.
+    const auto struck = static_cast<entt::entity>(hit.Entity);
+    const RigidbodyComponent* rb = hit.Entity != 0xFFFFFFFFu && world.Registry.valid(struck)
+                                       ? world.Registry.try_get<RigidbodyComponent>(struck) : nullptr;
+    const bool moving = rb && !rb->IsKinematic;
+    const auto fill = [&](DecalComponent& d) {
+        d.AssetPath = decal;
+        d.Size = size;
+        d.Seed = seed;
+        d.Frame = -1; // a cell of the atlas from the seed
+        d.Tint = look.DecalTint;
+        d.SortOrder = look.SortOrder;
+        d.AffectStatic = !moving;
+        d.AffectDynamic = moving;
+    };
     if (reuse) {
         // Off the body it rode (if any), then onto the new spot: the same entity, the same decal component.
         const auto* h = world.Registry.try_get<HierarchyComponent>(e);
         if (h && h->Parent != entt::null) world.SetParent(e, entt::null);
         world.SetWorldPose(e, hit.Point, q);
-        world.Registry.patch<DecalComponent>(e, [&](DecalComponent& d) {
-            d.Size = size;
-            d.Seed = seed;
-        });
+        world.Registry.patch<DecalComponent>(e, fill);
     } else {
         e = world.CreateEmptyEntity(hit.Point, glm::vec3(0.0f), glm::vec3(1.0f), "Bullet Hole (runtime)");
         world.SetWorldPose(e, hit.Point, q);
         DecalComponent d;
-        d.AssetPath = kHoleDecal;
-        d.Size = size;
-        d.Seed = seed;
-        d.Frame = -1; // one of the four from the seed
-        d.SortOrder = 50;
+        fill(d);
         world.Registry.emplace<DecalComponent>(e, d);
         world.Registry.emplace<HiddenInSceneTag>(e);
         world.Registry.emplace<SceneLockedTag>(e);
     }
-    // On a body that moves, it rides it.
-    const auto struck = static_cast<entt::entity>(hit.Entity);
-    if (hit.Entity != 0xFFFFFFFFu && world.Registry.valid(struck))
-        if (const auto* rb = world.Registry.try_get<RigidbodyComponent>(struck); rb && !rb->IsKinematic) world.SetParent(e, struck);
+    if (moving) world.SetParent(e, struck);
     if (full) {
         m_Holes[m_HoleHead] = e;
         m_HoleHead = (m_HoleHead + 1) % m_Holes.size();
@@ -234,38 +188,29 @@ void ShotImpacts::AddHole(World& world, const WeaponHit& hit) {
     }
 }
 
-void ShotImpacts::Burst(const WeaponHit& hit, ImpactSurface s) {
+void ShotImpacts::Burst(const WeaponHit& hit, const ImpactLook& look) {
     const glm::vec3 n = glm::normalize(hit.Normal);
     const glm::vec3 in = glm::length(hit.Dir) > 0.5f ? glm::normalize(hit.Dir) : -n;
     const glm::vec3 bounce = glm::normalize(glm::reflect(in, n) + n * 0.6f); // off the surface, leaning the round's way out
     // A shotgun's pellets each make a smaller burst (about the whole round's together).
     const float share = 1.0f / std::sqrt((float)std::max(1, hit.Pellets));
-    glm::vec3 dust(0.55f, 0.53f, 0.50f), chip(0.36f, 0.35f, 0.33f);
-    int chips = 6, sparks = 0;
-    float dustSize = 0.26f, dustAlpha = 0.85f;
-    switch (s) {
-    case ImpactSurface::Metal: dust = glm::vec3(0.35f); chip = glm::vec3(0.22f); chips = 2; sparks = 10; dustSize = 0.10f; dustAlpha = 0.3f; break;
-    case ImpactSurface::Wood: dust = glm::vec3(0.46f, 0.36f, 0.24f); chip = glm::vec3(0.42f, 0.30f, 0.18f); chips = 7; break;
-    case ImpactSurface::Dirt: dust = glm::vec3(0.30f, 0.24f, 0.17f); chip = glm::vec3(0.18f, 0.14f, 0.10f); chips = 8; dustSize = 0.28f; dustAlpha = 0.7f; break;
-    case ImpactSurface::Rock: dust = glm::vec3(0.50f, 0.48f, 0.45f); chip = glm::vec3(0.33f, 0.32f, 0.30f); sparks = 3; break;
-    case ImpactSurface::Glass: dust = glm::vec3(0.80f, 0.85f, 0.90f); chip = glm::vec3(0.70f, 0.78f, 0.82f); chips = 5; dustAlpha = 0.25f; dustSize = 0.10f; break;
-    default: sparks = 2; break;
-    }
-    chips = std::max(1, (int)std::lround(chips * share));
-    sparks = (int)std::lround(sparks * share);
+    const int chips = look.Chips > 0 ? std::max(1, (int)std::lround(look.Chips * share)) : 0;
+    const int sparks = (int)std::lround(look.Sparks * share);
+    const int puffs = look.DustCount > 0 ? std::max(1, (int)std::lround(look.DustCount * std::max(share, 0.5f))) : 0;
     auto room = [&] { return (int)m_Particles.size() < kMaxParticles; };
     const glm::vec3 at = hit.Point + n * 0.004f;
-    // The dust: one soft lit puff, out of the surface and slowing, then drifting up.
-    if (room()) {
+    // The dust: soft lit puffs, out of the surface and slowing, then drifting (up, or settling for heavy dust).
+    for (int i = 0; i < puffs && look.DustAlpha > 0.0f && room(); ++i) {
         Particle p;
         p.Type = Particle::Kind::Dust;
         p.Pos = at;
-        p.Vel = Scatter(n, 25.0f) * Range(0.5f, 0.9f);
-        p.Color = dust;
-        p.Life = Range(0.7f, 1.1f);
-        p.Size = dustSize * 0.3f * std::max(share, 0.5f);
-        p.EndSize = dustSize * std::max(share, 0.5f);
-        p.Alpha = dustAlpha;
+        p.Vel = Scatter(i == 0 ? n : bounce, 25.0f + 10.0f * (float)i) * Range(look.DustSpeed);
+        p.Color = look.DustColor * Range(0.92f, 1.06f);
+        p.Life = Range(look.DustLife);
+        p.Size = look.DustSize * 0.3f * std::max(share, 0.5f);
+        p.EndSize = look.DustSize * std::max(share, 0.5f) * Range(0.85f, 1.15f);
+        p.Alpha = look.DustAlpha;
+        p.Rise = look.DustRise;
         p.Rot = Range(0.0f, 6.2831853f);
         p.Spin = Range(-1.0f, 1.0f);
         p.Seed = Range(0.0f, 1.0f);
@@ -275,10 +220,10 @@ void ShotImpacts::Burst(const WeaponHit& hit, ImpactSurface s) {
         Particle p;
         p.Type = Particle::Kind::Chip;
         p.Pos = at;
-        p.Vel = Scatter(bounce, 40.0f) * Range(1.8f, 4.5f);
-        p.Color = chip * Range(0.8f, 1.15f);
-        p.Life = Range(0.6f, 1.2f);
-        p.Size = p.EndSize = Range(0.006f, 0.014f) * (s == ImpactSurface::Metal ? 0.6f : 1.0f);
+        p.Vel = Scatter(bounce, look.ChipSpread) * Range(look.ChipSpeed);
+        p.Color = look.ChipColor * Range(0.8f, 1.15f);
+        p.Life = Range(look.ChipLife);
+        p.Size = p.EndSize = Range(look.ChipSize);
         p.PlanePoint = hit.Point;
         p.PlaneNormal = n;
         p.Seed = Range(0.0f, 1.0f);
@@ -290,8 +235,8 @@ void ShotImpacts::Burst(const WeaponHit& hit, ImpactSurface s) {
         Particle p;
         p.Type = Particle::Kind::Spark;
         p.Pos = at;
-        p.Vel = Scatter(bounce, 50.0f) * Range(3.5f, 8.0f);
-        p.Color = glm::vec3(1.0f, 0.55f, 0.22f) * Range(5.0f, 9.0f);
+        p.Vel = Scatter(bounce, 50.0f) * Range(look.SparkSpeed);
+        p.Color = look.SparkColor * look.SparkIntensity * Range(0.7f, 1.3f);
         p.Life = Range(0.08f, 0.22f);
         p.Size = p.EndSize = 0.005f;
         m_Particles.push_back(p);
@@ -305,7 +250,7 @@ void ShotImpacts::Update(float dt) {
         p.Age += dt;
         switch (p.Type) {
         case Particle::Kind::Dust:
-            p.Vel = p.Vel * std::exp(-3.0f * dt) + glm::vec3(0.0f, 0.12f, 0.0f) * dt;
+            p.Vel = p.Vel * std::exp(-3.0f * dt) + glm::vec3(0.0f, p.Rise, 0.0f) * dt;
             p.Pos += p.Vel * dt;
             p.Rot += p.Spin * dt;
             break;
@@ -374,8 +319,7 @@ void ShotImpacts::Clear(World& world) {
             if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);
     m_Holes.clear();
     m_HoleHead = 0;
-    m_Memo = {};
-    m_MemoNext = 0;
+    m_Surfaces.Clear();
     m_Particles.clear();
     m_World = nullptr;
 }
