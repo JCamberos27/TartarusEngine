@@ -23,6 +23,9 @@ POSES = {
                 ('lowerarm_l', 'Y', -30), ('lowerarm_r', 'Y', 30)],
     'arms_forward': [('upperarm_l', 'X', -75), ('upperarm_r', 'X', -75), ('upperarm_l', 'Z', -20), ('upperarm_r', 'Z', 20),
                      ('lowerarm_l', 'X', -35), ('lowerarm_r', 'X', -35)],
+    # the pistol aimed: both arms out before the chest, the hands meeting (the cuffs right before the eyes)
+    'ads_hands': [('upperarm_l', 'X', -62), ('upperarm_r', 'X', -62), ('upperarm_l', 'Z', -40), ('upperarm_r', 'Z', 40),
+                  ('lowerarm_l', 'X', -8), ('lowerarm_r', 'X', -8), ('lowerarm_l', 'Z', -30), ('lowerarm_r', 'Z', 30)],
     'wrist_flex': [('hand_l', 'bZ', 45), ('hand_r', 'bZ', 45)],
     'wrist_pronate': [('lowerarm_twist_01_l', 'bY', 30), ('hand_l', 'bY', 60), ('lowerarm_twist_01_r', 'bY', -30), ('hand_r', 'bY', -60)],
     'neck_left': [('neck_01', 'Z', 25), ('neck_02', 'Z', 20), ('head', 'Z', 25)],
@@ -43,7 +46,7 @@ WRIST = {'wrist_l': ((6, -3, 1.1), (0.45, -0.12, 1.05), 0.45), 'wrist_r': ((-6, 
 ANKLE = {'ankles_front': ((0, -6, 0.15), (0, 0, 0.15), 0.6), 'ankles_side': ((6, 0, 0.15), (0, 0, 0.15), 0.6),
          'ankles_back': ((0, 6, 0.15), (0, 0, 0.15), 0.6)}
 SHOTS = {'bind': [FULL, NECK, WRIST, ANKLE], 'walk': [FULL, ANKLE], 'heel_strike': [ANKLE], 'crouch': [FULL, ANKLE],
-         'arms_up': [FULL, WRIST], 'arms_forward': [FULL, WRIST], 'wrist_flex': [WRIST], 'wrist_pronate': [WRIST]}
+         'arms_up': [FULL, WRIST], 'arms_forward': [FULL, WRIST], 'ads_hands': [FULL, WRIST], 'wrist_flex': [WRIST], 'wrist_pronate': [WRIST]}
 for _p in ('neck_left', 'neck_right', 'tilt_left', 'tilt_right', 'look_down', 'look_up', 'turn_tilt_down'):
     SHOTS[_p] = [NECK]
 CHECK = {'Head': (0.85, 0.62, 0.5), 'Wrist': (0.85, 0.62, 0.5), 'Balaclava': (0.15, 0.6, 0.2), 'Jacket': (0.2, 0.3, 0.85),
@@ -200,7 +203,7 @@ def render_all(arm, pieces, slots, outdir, project, poses=None):
                         loc, at = Vector(loc) + shift, Vector(at) + shift
                     shoot(sc, loc, at, scale, os.path.join(outdir, '%s_%s_%s.png' % (look, pose, cam)),
                           (700, 1000) if group is FULL else (700, 700))
-            if look == 'look' and pose in ('bind', 'walk', 'arms_forward'):
+            if look == 'look' and pose in ('bind', 'walk', 'arms_forward', 'ads_hands'):
                 # first person: from the eyes (7 cm over, 8 cm before the head joint, as PlayerBody) down each forearm,
                 # and down at the shoes
                 # (the head and balaclava hidden, as PlayerBody hides the head in first person)
@@ -210,6 +213,9 @@ def render_all(arm, pieces, slots, outdir, project, poses=None):
                 eye = mw @ arm.pose.bones['head'].head + Vector((0, -0.08, 0.07))
                 for sfx in ('_l', '_r'):
                     persp(sc, eye, mw @ arm.pose.bones['hand' + sfx].head, 24, os.path.join(outdir, 'fp_%s%s.png' % (pose, sfx)))
+                if pose == 'ads_hands':   # down the sights: between the hands
+                    hands = (mw @ arm.pose.bones['hand_l'].head + mw @ arm.pose.bones['hand_r'].head) / 2
+                    persp(sc, eye, hands, 30, os.path.join(outdir, 'fp_%s_sights.png' % pose))
                 feet = (mw @ arm.pose.bones['ball_l'].head + mw @ arm.pose.bones['ball_r'].head) / 2
                 persp(sc, eye, feet, 24, os.path.join(outdir, 'fp_%s_feet.png' % pose))
                 for o in hidden: o.hide_render = False

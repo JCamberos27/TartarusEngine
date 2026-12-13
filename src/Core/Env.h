@@ -30,6 +30,8 @@
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
     X(CameraShots, "TARTARUS_CAMERA_SHOTS", Str, "--smoke-test: Play each scene, capture the player camera's views as PNGs here") \
+    X(CameraShotsPitch, "TARTARUS_CAMERA_SHOTS_PITCH", Float, "--smoke-test with TARTARUS_CAMERA_SHOTS: the weapon shots look this many degrees up (negative: down, e.g. -50 to see the hands and cuffs with the sights up)") \
+    X(CameraShotsOrbit, "TARTARUS_CAMERA_SHOTS_ORBIT", Flag, "--smoke-test with TARTARUS_CAMERA_SHOTS: with the sights up, also film the hands and cuffs from eight sides (weapon_fp_ads_orbit_*)") \
     X(WeaponSoak, "TARTARUS_WEAPON_SOAK", Str, "--smoke-test: Play each scene with random moves and gun presses, report pops of the first-person gun (and capture them) here") \
     X(WeaponSoakFrames, "TARTARUS_WEAPON_SOAK_FRAMES", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: capture and trace every frame in this range (\"first-last\") to look at a pop") \
     X(WeaponSoakLook, "TARTARUS_WEAPON_SOAK_LOOK", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: 1 also looks around (down to the feet, turning), a separate script stream") \
