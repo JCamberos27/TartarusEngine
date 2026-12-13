@@ -11,7 +11,7 @@
       1.0,
       1.0
     ],
-    "_DoubleSided": false,
+    "_DoubleSided": true,
     "_EmissiveColor": [
       0.0,
       0.0,

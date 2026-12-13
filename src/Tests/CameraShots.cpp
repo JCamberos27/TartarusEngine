@@ -1,5 +1,7 @@
 #include "Tests/CameraShots.h"
 
+#include "Core/Env.h"
+
 #include "Game/Weapons/FirstPersonWeapon.h"
 #include "Log.h"
 #include "PhysicsTypes.h"
@@ -16,6 +18,25 @@ const char* const kNames[] = {"fp",          "tp_right",   "tp_left",         "t
                               "dolly_mid",   "tp_wall",    "weapon_fp_idle",  "weapon_fp_tac_reload_mag_out",
                               "weapon_fp_empty_reload", "weapon_fp_ads", "weapon_tp_shot", "weapon_fp_wall",
                               "weapon_fp_walk", "weapon_fp_sprint", "weapon_fp_ads_pump"};
+
+// TARTARUS_CAMERA_SHOTS_ORBIT: with the sights up (weapon_fp_ads), the hands and cuffs filmed from round them (and from
+// about the eye, down the backs of the hands, as first person sees the wrists) as well, on
+// frames of the shot's settled tail: side, up, forward (m, the body's frame) off a point between the eye and the muzzle.
+struct OrbitView {
+    const char* name;
+    glm::vec3 offset;
+};
+const OrbitView kOrbit[] = {{"left", {-0.45f, 0.05f, 0.0f}},  {"right", {0.45f, 0.05f, 0.0f}},
+                            {"below", {0.05f, -0.42f, 0.12f}}, {"front", {0.08f, 0.04f, 0.55f}},
+                            {"low_left", {-0.32f, -0.22f, 0.32f}}, {"over_shoulder", {0.18f, 0.3f, -0.3f}},
+                            {"eye", {0.0f, 0.1f, -0.42f}},     {"eye_low", {0.03f, 0.03f, -0.34f}}};
+constexpr int kOrbitFirst = 24, kOrbitStride = 2; // frames of the shot (its own capture is the last, 44)
+int OrbitIndex(int frame) {
+    if (frame < kOrbitFirst || (frame - kOrbitFirst) % kOrbitStride) return -1;
+    const int k = (frame - kOrbitFirst) / kOrbitStride;
+    return k < (int)(sizeof(kOrbit) / sizeof(kOrbit[0])) ? k : -1;
+}
+bool Orbiting() { return Env::Int(Env::Var::CameraShotsOrbit, 0) != 0; }
 
 // Mid-way between two of an action's events (its timeline seconds); 0 when the action or an event is missing.
 float Between(const FirstPersonWeapon& w, const char* action, const char* a, const char* b) {
@@ -42,7 +63,7 @@ void CameraShots::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     const bool weaponStep = m_Step >= kFirstWeaponStep;
     if (weaponStep && (!w || !w->Spawned())) return; // AfterFrame skips it
     if (m_Frame == 0 && weaponStep) {
-        p.Cam.Pitch = -4.0f;
+        p.Cam.Pitch = Env::Float(Env::Var::CameraShotsPitch, -4.0f);
         switch (m_Step) {
             case 6: Pose(p, false, 1.0f, false); w->Hold("", 0.0f, 0.0f); break;
             // The reloads: a magazine gun between mag out and in; a per-round gun with a shell at the loading port (just
@@ -115,6 +136,15 @@ void CameraShots::BeforeFrame(Player& p, FirstPersonWeapon* w) {
     }
     // The dolly shot: V pressed (no snap) once the first-person frame has settled; caught mid-way in AfterFrame.
     if (m_Step == 4 && m_Frame == 20) p.View.SetThirdPerson(true);
+    if (Orbiting()) {
+        p.Spectate = p.SpectateAtPoint = false;
+        if (const int k = m_Step == 9 && w ? OrbitIndex(m_Frame) : -1; k >= 0) {
+            const glm::vec3 eye = p.Cam.Position, muzzle(w->MuzzleWorld()[3]);
+            p.Spectate = p.SpectateAtPoint = true;
+            p.SpectatePoint = glm::mix(eye, muzzle, 0.55f) - glm::vec3(0.0f, 0.06f, 0.0f);
+            p.SpectateOffset = kOrbit[k].offset;
+        }
+    }
 }
 
 void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& capture) {
@@ -136,6 +166,12 @@ void CameraShots::AfterFrame(Player& p, FirstPersonWeapon* w, const Capture& cap
         }
     } else {
         shoot = frame + 1 == kFramesPerShot;
+    }
+    if (const int k = Orbiting() && m_Step == 9 && w ? OrbitIndex(frame) : -1; k >= 0) {
+        const std::string name = std::string(kNames[m_Step]) + "_orbit_" + kOrbit[k].name;
+        const bool ok = capture(m_Dir, name);
+        std::cout << "[CameraShots] " << name << (ok ? "" : " FAILED to capture") << std::endl;
+        if (!ok) ++m_Failures;
     }
     if (shoot) {
         char info[256];
