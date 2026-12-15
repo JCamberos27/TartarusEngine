@@ -4,8 +4,151 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <tuple>
 
 namespace Anim {
+
+void TorsoPoints::BuildClusters(const std::vector<glm::mat4>& bindGlobals, float cell, float slack) {
+    Clusters.clear();
+    // Each point's strongest joint and its cell there (at bind, in that joint's frame).
+    std::map<std::tuple<int, int, int, int>, std::vector<size_t>> cells;
+    for (size_t i = 0; i < Points.size(); ++i) {
+        const Point& p = Points[i];
+        const int b = p.Bone[0];
+        if (b < 0 || (size_t)b >= bindGlobals.size()) continue;
+        const glm::vec3 at = p.Local[0] / std::max(cell, 1e-3f);
+        cells[{b, (int)std::floor(at.x), (int)std::floor(at.y), (int)std::floor(at.z)}].push_back(i);
+    }
+    std::vector<Point> sorted;
+    sorted.reserve(Points.size());
+    for (const auto& [key, idx] : cells) {
+        Cluster c;
+        c.Bone = std::get<0>(key);
+        c.First = (std::uint32_t)sorted.size();
+        c.Count = (std::uint32_t)idx.size();
+        glm::vec3 mid(0.0f);
+        for (size_t i : idx) mid += Points[i].Local[0];
+        mid /= (float)idx.size();
+        float r = 0.0f;
+        for (size_t i : idx) r = std::max(r, glm::distance(Points[i].Local[0], mid));
+        c.Centre = mid;
+        c.Radius = r + slack;
+        for (size_t i : idx) sorted.push_back(Points[i]);
+        Clusters.push_back(c);
+    }
+    Points = std::move(sorted);
+}
+
+namespace {
+// An empty grid round `corners` (bone frame) in the unit `axes`.
+GunShape EmptyShape(const std::vector<glm::vec3>& corners, const glm::mat3& axes, float cell) {
+    GunShape s;
+    if (corners.empty()) return s;
+    for (int a = 0; a < 3; ++a)
+        s.Axes[a] = glm::length(axes[a]) > 1e-6f ? glm::normalize(axes[a]) : glm::vec3(a == 0, a == 1, a == 2);
+    s.Cell = std::max(cell, 0.001f);
+    const glm::mat3 to = glm::transpose(s.Axes);
+    glm::vec3 lo(1e9f), hi(-1e9f);
+    for (const glm::vec3& p : corners) {
+        const glm::vec3 q = to * p;
+        lo = glm::min(lo, q), hi = glm::max(hi, q);
+    }
+    s.Lo = lo, s.Hi = hi;
+    s.NY = std::max(1, (int)std::ceil((hi.y - lo.y) / s.Cell) + 1);
+    s.NZ = std::max(1, (int)std::ceil((hi.z - lo.z) / s.Cell) + 1);
+    s.Span.assign((size_t)s.NY * (size_t)s.NZ, glm::vec2(1e9f, -1e9f));
+    return s;
+}
+// One surface point (the shape's own coordinates) into its cell's span.
+void AddToShape(GunShape& s, const glm::vec3& q) {
+    const int y = std::clamp((int)((q.y - s.Lo.y) / s.Cell), 0, s.NY - 1), z = std::clamp((int)((q.z - s.Lo.z) / s.Cell), 0, s.NZ - 1);
+    glm::vec2& c = s.Span[(size_t)z * (size_t)s.NY + (size_t)y];
+    c.x = std::min(c.x, q.x), c.y = std::max(c.y, q.x);
+}
+} // namespace
+
+GunShape GunShape::FromPoints(const std::vector<glm::vec3>& points, const glm::mat3& axes, float cell) {
+    GunShape s = EmptyShape(points, axes, cell);
+    const glm::mat3 to = glm::transpose(s.Axes);
+    for (const glm::vec3& p : points) AddToShape(s, to * p);
+    return s;
+}
+
+GunShape GunShape::FromTriangles(const std::vector<glm::vec3>& corners, const std::vector<std::uint32_t>& tris, const glm::mat3& axes, float cell) {
+    GunShape s = EmptyShape(corners, axes, cell);
+    if (s.Empty()) return s;
+    const glm::mat3 to = glm::transpose(s.Axes);
+    const float step = s.Cell * (2.0f / 3.0f);
+    for (size_t t = 0; t + 2 < tris.size(); t += 3) {
+        if (tris[t] >= corners.size() || tris[t + 1] >= corners.size() || tris[t + 2] >= corners.size()) continue;
+        const glm::vec3 a = to * corners[tris[t]], b = to * corners[tris[t + 1]], c = to * corners[tris[t + 2]];
+        const float edge = std::max({glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
+        const int m = std::clamp((int)std::ceil(edge / step), 1, 2000);
+        for (int i = 0; i <= m; ++i)
+            for (int j = 0; i + j <= m; ++j) {
+                const float u = (float)i / (float)m, w = (float)j / (float)m;
+                AddToShape(s, a * (1.0f - u - w) + b * u + c * w);
+            }
+    }
+    return s;
+}
+
+bool GunShape::Inside(const glm::vec3& p, float margin) const {
+    if (Span.empty()) return false;
+    const glm::vec3 q = glm::transpose(Axes) * p;
+    // Grown by the margin across the bore and up too: the cells a margin off it, each way.
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dy = -1; dy <= 1; ++dy) {
+            const float fy = (q.y + (float)dy * margin - Lo.y) / Cell, fz = (q.z + (float)dz * margin - Lo.z) / Cell;
+            if (fy < 0.0f || fz < 0.0f) continue;
+            const int y = (int)fy, z = (int)fz;
+            if (y >= NY || z >= NZ) continue;
+            const glm::vec2& c = Span[(size_t)z * (size_t)NY + (size_t)y];
+            if (q.x >= c.x - margin && q.x <= c.y + margin) return true;
+            if (margin <= 0.0f) return false;
+        }
+    return false;
+}
+
+bool GunShape::InsideBy(const glm::vec3& p, float depth) const {
+    if (Span.empty()) return false;
+    const glm::vec3 q = glm::transpose(Axes) * p;
+    for (int k = 0; k < 5; ++k) { // the point's cell and the cells `depth` up, down, ahead and behind
+        const float y = q.y + (k == 1 ? depth : k == 2 ? -depth : 0.0f), z = q.z + (k == 3 ? depth : k == 4 ? -depth : 0.0f);
+        const float fy = (y - Lo.y) / Cell, fz = (z - Lo.z) / Cell;
+        if (fy < 0.0f || fz < 0.0f) return false;
+        const int iy = (int)fy, iz = (int)fz;
+        if (iy >= NY || iz >= NZ) return false;
+        const glm::vec2& c = Span[(size_t)iz * (size_t)NY + (size_t)iy];
+        if (q.x < c.x + depth || q.x > c.y - depth) return false;
+    }
+    return true;
+}
+
+float GunShape::BoxDistance(const glm::vec3& p) const {
+    const glm::vec3 q = glm::transpose(Axes) * p;
+    return glm::length(glm::max(glm::max(Lo - q, q - Hi), glm::vec3(0.0f)));
+}
+
+float GunShape::ExitAlong(const glm::vec3& p, const glm::vec3& dir, float margin, float most) const {
+    if (!Inside(p, margin)) return 0.0f;
+    // Out in steps a fifth of a cell, then the edge found between the last step in and the first out.
+    const float step = Cell * 0.2f;
+    float in = 0.0f;
+    for (float t = step;; t += step) {
+        if (t >= most) return most;
+        if (!Inside(p + dir * t, margin)) {
+            float a = in, b = t;
+            for (int i = 0; i < 6; ++i) {
+                const float m = 0.5f * (a + b);
+                (Inside(p + dir * m, margin) ? a : b) = m;
+            }
+            return b;
+        }
+        in = t;
+    }
+}
 
 // How straight a taken arm may get (IK::ClampReach's limit): past it the shoulder moves for the hand first.
 constexpr float kReachMost = 0.995f;
@@ -66,31 +209,27 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     if (Graph.CarryCount() > 0) Graph.ApplyCarries(m_Pose, m_Globals);
     RaiseGun(in);
     AimCorrect(in);
+    StockToShoulderHeld(in); // the butt into the shoulder pocket, then the cheek down onto the stock
+    m_GuardInfo = GuardInfo();
+    m_GuardTurnQ = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    if (in.GuardWeight <= 0.0f) m_GuardHeld[0] = m_GuardHeld[1] = m_GuardHeldTurn = m_GuardHeldElbow = 0.0f;
+    m_GuardSecond = false;
+    // (The pushes, like the turn, let go at most kGuardPushRelease a second.)
+    const float release = kGuardPushRelease * std::max(in.Dt, 0.0f);
+    m_GuardPush = m_GuardInfo.Pass[0] = GuardGun(in, 0.0f, m_GuardHeld[0] - release);
+    m_GuardHeld[0] = m_GuardPush;
+    m_GuardSecond = true; // the gun out of the torso: the weld then finds it where it stays
     CheekWeld(in); // after the gun is placed and before the hands: the upper chest may bend, the hands then go to the gun
-    m_ButtGap = in.ButtMeasure && RightArm.Valid() && in.CheekBone >= 0 && in.CheekBone < m_Skel->Count()
-                    ? glm::vec3(m_Globals[(size_t)in.CheekBone] * glm::vec4(in.ButtOnBone, 1.0f)) - Position(m_Globals[(size_t)RightArm.Upper])
-                    : glm::vec3(0.0f);
-    if (in.RightHandIK && RightArm.Valid() && in.RightHandTargetBone >= 0 && in.RightHandTargetBone < m_Skel->Count()) {
-        const float w = std::clamp(in.RightHandWeight, 0.0f, 1.0f);
-        glm::mat4 target = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandTargetOffset;
-        if (in.RightHandTargetMix > 0.0f && in.RightHandTargetBone2 >= 0 && in.RightHandTargetBone2 < m_Skel->Count()) {
-            const float s = std::min(in.RightHandTargetMix, 1.0f);
-            const glm::mat4 a = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandRoot1;
-            const glm::mat4 b = m_Globals[(size_t)in.RightHandTargetBone2] * in.RightHandRoot2;
-            glm::mat4 root = glm::mat4_cast(glm::slerp(Rotation(a), Rotation(b), s));
-            root[3] = glm::vec4(glm::mix(Position(a), Position(b), s), 1.0f);
-            target = root * in.RightHandGrip;
-        }
-        if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, RightArm, target, w);
+    m_GuardInfo.Pass[1] = GuardGun(in, m_GuardPush);
+    m_GuardPush += m_GuardInfo.Pass[1]; // (the weld bent the upper chest, and may have moved the gun to the eye)
+    {
+        const bool pocket = in.PocketBone >= 0 && in.PocketBone < m_Skel->Count();
+        const glm::vec3 base = pocket ? PocketAt(in) : (RightArm.Valid() ? Position(m_Globals[(size_t)RightArm.Upper]) : glm::vec3(0.0f));
+        m_ButtGap = in.ButtMeasure && (pocket || RightArm.Valid()) && in.CheekBone >= 0 && in.CheekBone < m_Skel->Count()
+                        ? glm::vec3(m_Globals[(size_t)in.CheekBone] * glm::vec4(in.ButtOnBone, 1.0f)) - base
+                        : glm::vec3(0.0f);
     }
-    if (in.LeftHandIK && LeftArm.Valid()) {
-        float w = std::clamp(in.LeftHandWeight, 0.0f, 1.0f);
-        if (in.LeftHandClipCurve) w *= Graph.LeftHandIKWeight();
-        const bool onBone = in.LeftHandTargetBone >= 0 && in.LeftHandTargetBone < m_Skel->Count();
-        const glm::mat4 target = onBone ? m_Globals[(size_t)in.LeftHandTargetBone] * in.LeftHandTargetOffset : in.LeftHandTarget;
-        if (w > 0.0f && in.LeftHandReachDegrees > 0.0f) ReachShoulder(LeftArm, Position(target), w, in.LeftHandReachDegrees);
-        if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, LeftArm, target, w);
-    }
+    HandsToGun(in, true);
     for (const AnimFrameInput::Fingers& fg : in.HandFingers) SetFingers(fg);
     m_TakenHandError[0] = m_TakenHandError[1] = m_TakenElbowError[0] = m_TakenElbowError[1] = -1.0f;
     m_ShoulderShift[0] = m_ShoulderShift[1] = -1.0f;
@@ -112,6 +251,21 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
         m_ReachLean = glm::degrees(SpineLean() - before);
     }
     if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
+    // The guard once more on the finished pose: the hands' reach moved the arm, and the chest's skin carries the arm's
+    // helpers (the pec, the upper arm's front), so where the stock lies on the pec it moved after the guard looked. What
+    // that left is pushed off, the hands go back to the gun and the helpers follow (twice at most: each round is smaller).
+    float after = 0.0f;
+    for (int round = 0; round < 2 && in.GuardWeight > 0.0f && in.GuardTorso && in.GuardGun; ++round) {
+        LocalToModel(*m_Skel, m_Pose, m_Globals);
+        const float more = GuardGun(in, m_GuardPush, round == 0 ? m_GuardHeld[1] - release : 0.0f);
+        after += more;
+        if (more <= 0.0f) break;
+        m_GuardPush += more;
+        m_GuardInfo.Pass[1] += more;
+        HandsToGun(in, false);
+        if (in.Helpers && m_Helpers) m_Helpers->Apply(*m_Skel, m_Pose);
+    }
+    m_GuardHeld[1] = after;
     // The final pose's forward kinematics, once: the skinning palette, the foot meters and the bone queries all read it.
     LocalToModel(*m_Skel, m_Pose, m_OutGlobals);
 }
@@ -147,20 +301,26 @@ void AnimCharacter::ReachShoulder(const IK::LimbChain& arm, const glm::vec3& tar
     const std::vector<int>& parents = m_Skel->Parents;
     const int clavicle = parents[(size_t)arm.Upper];
     if (clavicle < 0) return;
-    const glm::vec3 clav = Position(m_Globals[(size_t)clavicle]), shoulder = Position(m_Globals[(size_t)arm.Upper]);
-    const float reach = glm::length(Position(m_Globals[(size_t)arm.Lower]) - shoulder) +
-                        glm::length(Position(m_Globals[(size_t)arm.End]) - Position(m_Globals[(size_t)arm.Lower]));
-    const glm::vec3 d = target - shoulder;
-    const float len = glm::length(d);
-    const float miss = len - reach * 0.97f; // an arm just short of straight
-    if (miss <= 0.0f || len < 1e-6f) return;
-    const glm::vec3 from = shoulder - clav, to = shoulder + d / len * miss - clav;
-    if (glm::length(from) < 1e-4f || glm::length(to) < 1e-4f) return;
-    glm::quat turn = IK::RotationBetween(glm::normalize(from), glm::normalize(to));
-    if (turn.w < 0.0f) turn = -turn;
-    const float angle = 2.0f * std::acos(std::clamp(turn.w, -1.0f, 1.0f)), most = glm::radians(maxDegrees);
-    if (angle > most && angle > 1e-6f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, most / angle);
-    IK::TurnBone(m_Pose, parents, m_Globals, clavicle, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, weight));
+    // A few passes: the clavicle swings the shoulder on an arc, so one turn aimed along the miss comes up short of it (the
+    // 870's support hand was 8 mm off the pump for two frames as the gun rose back to aim, the turn far under its limit).
+    float left = glm::radians(maxDegrees);
+    for (int pass = 0; pass < 4 && left > 1e-5f; ++pass) {
+        const glm::vec3 clav = Position(m_Globals[(size_t)clavicle]), shoulder = Position(m_Globals[(size_t)arm.Upper]);
+        const float reach = glm::length(Position(m_Globals[(size_t)arm.Lower]) - shoulder) +
+                            glm::length(Position(m_Globals[(size_t)arm.End]) - Position(m_Globals[(size_t)arm.Lower]));
+        const glm::vec3 d = target - shoulder;
+        const float len = glm::length(d);
+        const float miss = len - reach * 0.97f; // an arm just short of straight
+        if (miss <= 1e-4f || len < 1e-6f) return;
+        const glm::vec3 from = shoulder - clav, to = shoulder + d / len * miss - clav;
+        if (glm::length(from) < 1e-4f || glm::length(to) < 1e-4f) return;
+        glm::quat turn = IK::RotationBetween(glm::normalize(from), glm::normalize(to));
+        if (turn.w < 0.0f) turn = -turn;
+        const float angle = 2.0f * std::acos(std::clamp(turn.w, -1.0f, 1.0f));
+        if (angle > left && angle > 1e-6f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, left / angle);
+        left -= std::min(angle, left);
+        IK::TurnBone(m_Pose, parents, m_Globals, clavicle, glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, weight));
+    }
 }
 
 void AnimCharacter::SetFingers(const AnimFrameInput::Fingers& fg) {
@@ -180,9 +340,552 @@ void AnimCharacter::SetFingers(const AnimFrameInput::Fingers& fg) {
     }
 }
 
+glm::vec3 AnimCharacter::PocketAt(const AnimFrameInput& in) const {
+    const glm::vec3 onClavicle(m_Globals[(size_t)in.PocketBone] * glm::vec4(in.PocketInBone, 1.0f));
+    if (in.PocketArmBone < 0 || in.PocketArmBone >= m_Skel->Count() || in.PocketArmShare <= 0.0f) return onClavicle;
+    const glm::vec3 onArm(m_Globals[(size_t)in.PocketArmBone] * glm::vec4(in.PocketInArm, 1.0f));
+    return glm::mix(onClavicle, onArm, std::clamp(in.PocketArmShare, 0.0f, 1.0f));
+}
+
+void AnimCharacter::HandsToGun(const AnimFrameInput& in, bool first) {
+    if (in.RightHandIK && RightArm.Valid() && in.RightHandTargetBone >= 0 && in.RightHandTargetBone < m_Skel->Count()) {
+        const float w = std::clamp(in.RightHandWeight, 0.0f, 1.0f);
+        glm::mat4 target = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandTargetOffset;
+        if (in.RightHandTargetMix > 0.0f && in.RightHandTargetBone2 >= 0 && in.RightHandTargetBone2 < m_Skel->Count()) {
+            const float s = std::min(in.RightHandTargetMix, 1.0f);
+            const glm::mat4 a = m_Globals[(size_t)in.RightHandTargetBone] * in.RightHandRoot1;
+            const glm::mat4 b = m_Globals[(size_t)in.RightHandTargetBone2] * in.RightHandRoot2;
+            glm::mat4 root = glm::mat4_cast(glm::slerp(Rotation(a), Rotation(b), s));
+            root[3] = glm::vec4(glm::mix(Position(a), Position(b), s), 1.0f);
+            target = root * in.RightHandGrip;
+        }
+        // The gun turned off the torso about the support hand: the elbow turned with it first (the forearm stays along
+        // the stock, which would otherwise swing into its inside), the reach then keeps that bend.
+        if (first && w > 0.0f && m_GuardTurnQ.w < 0.99999f) {
+            const glm::vec3 shoulder = Position(m_Globals[(size_t)RightArm.Upper]), elbow = Position(m_Globals[(size_t)RightArm.Lower]);
+            const glm::vec3 to = m_GuardTurnPivot + m_GuardTurnQ * (elbow - m_GuardTurnPivot);
+            if (glm::length(elbow - shoulder) > 1e-3f && glm::length(to - shoulder) > 1e-3f)
+                IK::TurnBone(m_Pose, m_Skel->Parents, m_Globals, RightArm.Upper,
+                             glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), IK::RotationBetween(glm::normalize(elbow - shoulder), glm::normalize(to - shoulder)), w));
+        }
+        if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, RightArm, target, w);
+        if (first) SteadyElbow(w > 0.0f, in.Dt, std::clamp(in.ElbowFollowPose, 0.0f, 1.0f));
+        if (first) {
+            const float release = glm::radians(kGuardElbowReleaseDegrees) * std::max(in.Dt, 0.0f);
+            m_GuardHeldElbow = w > 0.0f ? ElbowClear(in, m_GuardHeldElbow - release) : 0.0f;
+            m_GuardInfo.ElbowDegrees = glm::degrees(m_GuardHeldElbow);
+        } // (again after the last guard round, the reach keeps the elbow's swing: it is not looked for again)
+    } else if (first) {
+        m_GuardHeldElbow = 0.0f;
+    }
+    if (in.LeftHandIK && LeftArm.Valid()) {
+        float w = std::clamp(in.LeftHandWeight, 0.0f, 1.0f);
+        if (in.LeftHandClipCurve) w *= Graph.LeftHandIKWeight();
+        const bool onBone = in.LeftHandTargetBone >= 0 && in.LeftHandTargetBone < m_Skel->Count();
+        const glm::mat4 target = onBone ? m_Globals[(size_t)in.LeftHandTargetBone] * in.LeftHandTargetOffset : in.LeftHandTarget;
+        if (first && w > 0.0f && in.LeftHandReachDegrees > 0.0f) ReachShoulder(LeftArm, Position(target), w, in.LeftHandReachDegrees);
+        if (w > 0.0f) IK::SolveLimbToTarget(*m_Skel, m_Pose, m_Globals, LeftArm, target, w);
+    }
+}
+
+void AnimCharacter::SteadyElbow(bool solved, float dt, float followPose) {
+    // The right elbow's swing about the shoulder->wrist line, followed rather than taken: the reach keeps the bend plane
+    // the pose gives it, and a pose that swings it fast (a reload's layer fading out over the hold: 40 degrees, 16 cm, in
+    // one frame) swung the elbow as fast while the hand stayed on the grip. Up to kElbowFreeDegPerSec it is taken as it
+    // is (no lag on an authored swing); past that the rest is followed over kElbowFollowSeconds. The whole arm turns about
+    // the shoulder->wrist line, so the hand stays where the reach put it (its rotation is kept). By followPose (an
+    // action's clip at full weight, AnimFrameInput::ElbowFollowPose) the swing is the pose's own, with no lag.
+    if (!solved || !RightArm.Valid() || !(dt > 0.0f)) {
+        m_ElbowLive = false;
+        return;
+    }
+    const glm::vec3 a = Position(m_Globals[(size_t)RightArm.Upper]), b = Position(m_Globals[(size_t)RightArm.Lower]),
+                    c = Position(m_Globals[(size_t)RightArm.End]);
+    const glm::vec3 ac = c - a;
+    if (glm::length(ac) < 1e-4f) {
+        m_ElbowLive = false;
+        return;
+    }
+    const glm::vec3 u = glm::normalize(ac);
+    const glm::vec3 own = (b - a) - u * glm::dot(b - a, u);
+    if (glm::length(own) < 1e-4f) { // straight: no swing to keep
+        m_ElbowLive = false;
+        return;
+    }
+    const glm::vec3 side = glm::normalize(own);
+    const glm::vec3 was = m_ElbowSide - u * glm::dot(m_ElbowSide, u);
+    if (!m_ElbowLive || glm::length(was) < 0.2f) {
+        m_ElbowSide = side;
+        m_ElbowLive = true;
+        return;
+    }
+    const glm::vec3 prev = glm::normalize(was);
+    const float e = std::atan2(glm::dot(glm::cross(prev, side), u), glm::dot(prev, side)); // prev -> side about u
+    const float free = glm::radians(kElbowFreeDegPerSec) * dt;
+    const float taken = std::clamp(e, -free, free);
+    const float step = taken + (e - taken) * glm::mix(1.0f - std::exp(-dt / kElbowFollowSeconds), 1.0f, followPose);
+    m_ElbowSide = glm::angleAxis(step, u) * prev;
+    const float back = step - e; // from the pose's swing to the followed one
+    if (std::abs(back) < 1e-5f) return;
+    const glm::quat hand = Rotation(m_Globals[(size_t)RightArm.End]);
+    IK::TurnBone(m_Pose, m_Skel->Parents, m_Globals, RightArm.Upper, glm::angleAxis(back, u));
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, RightArm.End, Position(m_Globals[(size_t)RightArm.End]), hand);
+}
+
+float AnimCharacter::ElbowClear(const AnimFrameInput& in, float floor) {
+    const int n = m_Skel->Count();
+    const float w = std::clamp(in.GuardWeight, 0.0f, 1.0f);
+    if (w <= 0.0f || !in.GuardArm || !in.GuardGun || in.GuardGun->Empty() || in.GuardBone < 0 || in.GuardBone >= n || !RightArm.Valid() ||
+        in.GuardElbowMaxDegrees <= 0.0f)
+        return 0.0f;
+    const TorsoPoints& arm = *in.GuardArm;
+    const GunShape& gun = *in.GuardGun;
+    const glm::mat4 g = m_Globals[(size_t)in.GuardBone];
+    const glm::vec3 shoulder = Position(m_Globals[(size_t)RightArm.Upper]), elbow = Position(m_Globals[(size_t)RightArm.Lower]),
+                    wrist = Position(m_Globals[(size_t)RightArm.End]);
+    glm::vec3 axis = wrist - shoulder;
+    if (glm::length(axis) < 0.05f) return 0.0f;
+    axis = glm::normalize(axis);
+    // Which way the elbow swings: away from the gun's side it is on (the gun's lateral axis, square to the bore).
+    glm::vec3 radial = elbow - shoulder;
+    radial -= axis * glm::dot(radial, axis);
+    if (glm::length(radial) < 1e-3f) return 0.0f;
+    const glm::vec3 lateral = glm::normalize(Rotation(g) * gun.Axes[0]);
+    const glm::vec3 awayFromGun = lateral * (glm::dot(elbow - Position(g), lateral) >= 0.0f ? 1.0f : -1.0f);
+    // A swing still held keeps the side it took: the elbow crossing the gun's side plane under it (the AK reload's end)
+    // turned the whole held swing across in one frame (+19 to -19 degrees, the elbow 15 cm). A side is picked anew only
+    // once the swing has let go (it lets go at kGuardElbowReleaseDegrees a second, no faster, on the side it was).
+    const float picked = glm::dot(glm::cross(axis, radial), awayFromGun) >= 0.0f ? 1.0f : -1.0f;
+    const float sign = m_GuardHeldElbow > 0.0f && m_GuardElbowSign != 0.0f ? m_GuardElbowSign : picked;
+    // The arm's points near the gun, skinned, with the part of each that rides the arm (the rest stays with the chest).
+    std::vector<char> onArm((size_t)n, 0);
+    for (int b = 0; b < n; ++b)
+        for (int p = b; p >= 0; p = m_Skel->Parents[(size_t)p])
+            if (p == RightArm.Upper) {
+                onArm[(size_t)b] = 1;
+                break;
+            }
+    const glm::mat4 toGun = AffineInverse(g);
+    const float margin = std::max(in.GuardMargin, 0.0f);
+    const float most = glm::radians(in.GuardElbowMaxDegrees);
+    std::vector<std::pair<glm::vec3, float>> points; // (model position, the part on the arm)
+    for (const TorsoPoints::Cluster& c : arm.Clusters) {
+        if (c.Bone < 0 || c.Bone >= n) continue;
+        const glm::vec3 at(toGun * (m_Globals[(size_t)c.Bone] * glm::vec4(c.Centre, 1.0f)));
+        if (gun.BoxDistance(at) > c.Radius + margin + 0.02f) continue; // (the swing only takes points out)
+        for (std::uint32_t i = c.First; i < c.First + c.Count && i < arm.Points.size(); ++i) {
+            const TorsoPoints::Point& pt = arm.Points[i];
+            glm::vec3 p(0.0f);
+            float part = 0.0f;
+            for (int k = 0; k < TorsoPoints::kInfluences; ++k)
+                if (pt.Bone[k] >= 0 && pt.Bone[k] < n && pt.W[k] > 0.0f) {
+                    p += pt.W[k] * glm::vec3(m_Globals[(size_t)pt.Bone[k]] * glm::vec4(pt.Local[k], 1.0f));
+                    if (onArm[(size_t)pt.Bone[k]]) part += pt.W[k];
+                }
+            // (Not the cuff and the wrist: the hand is on the grip, and the swing barely moves what is near its line.)
+            if (part > 0.0f && glm::distance(p, wrist) > kElbowWristClear) points.emplace_back(p, part);
+        }
+    }
+    auto clear = [&](float a) {
+        for (const auto& [p, part] : points) {
+            const glm::quat q = glm::angleAxis(sign * a * part, axis);
+            if (gun.Inside(glm::vec3(toGun * glm::vec4(shoulder + q * (p - shoulder), 1.0f)), margin)) return false;
+        }
+        return true;
+    };
+    // The least swing that clears; none when no swing up to the most does (the clip's own arm through the gun, as in
+    // the draw, is not the guard's to rework).
+    const float step = glm::radians(1.0f);
+    float hi = 0.0f;
+    if (!points.empty() && !clear(0.0f))
+        for (float a = step; a < most + 0.5f * step; a += step)
+            if (clear(std::min(a, most))) {
+                hi = std::min(a, most);
+                float lo = a - step;
+                for (int i = 0; i < 4; ++i) {
+                    const float mid = 0.5f * (lo + hi);
+                    (clear(mid) ? hi : lo) = mid;
+                }
+                break;
+            }
+    // Into the swing at most kGuardElbowRiseDegrees a second, out of it no faster than the floor falls.
+    const float rise = glm::radians(kGuardElbowRiseDegrees) * std::max(in.Dt, 0.0f);
+    const float turn = std::min(std::max(std::min(hi * w, m_GuardHeldElbow + rise), floor), most);
+    if (turn <= 0.0f) return 0.0f;
+    // The arm turned about the shoulder-to-wrist line (the wrist on it stays), the hand put back as it was.
+    const glm::mat4 hand = m_Globals[(size_t)RightArm.End];
+    IK::TurnBone(m_Pose, m_Skel->Parents, m_Globals, RightArm.Upper, glm::angleAxis(sign * turn, axis));
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, RightArm.End, Position(hand), Rotation(hand));
+    m_GuardElbowSign = sign;
+    return turn;
+}
+
+float AnimCharacter::GuardTurn(const AnimFrameInput& in, const std::vector<glm::vec3>& points, float floor) {
+    const int n = m_Skel->Count();
+    // Whole until half way to aimed (the stock comes up past the pec), then out to none as the butt reaches the pocket.
+    const float wTurn = std::clamp(in.GuardWeight, 0.0f, 1.0f) * std::clamp(2.0f * (1.0f - std::clamp(in.GuardAlongBore, 0.0f, 1.0f)), 0.0f, 1.0f);
+    if (in.GuardWeight <= 0.0f || in.GuardTurnMaxDegrees <= 0.0f || !in.LeftHandIK || in.LeftHandTargetBone != in.GuardBone ||
+        in.ButtOnBone == glm::vec3(0.0f))
+        return 0.0f;
+    const TorsoPoints& torso = *in.GuardTorso;
+    const GunShape& gun = *in.GuardGun;
+    const glm::mat4 g = m_Globals[(size_t)in.GuardBone];
+    const glm::vec3 pivotOnBone(in.LeftHandTargetOffset[3]);
+    const glm::vec3 pivot(g * glm::vec4(pivotOnBone, 1.0f)), butt(g * glm::vec4(in.ButtOnBone, 1.0f));
+    glm::vec3 arm = butt - pivot;
+    if (glm::length(arm) < 0.05f) return 0.0f;
+    arm = glm::normalize(arm);
+    // The butt out to the chest's front and right (square to the gun's line from the grip).
+    const glm::quat chestRot = Rotation(m_Globals[(size_t)torso.ChestBone]);
+    glm::vec3 away = glm::normalize(chestRot * torso.OutInChest) + glm::normalize(chestRot * torso.ForwardInChest);
+    away -= arm * glm::dot(away, arm);
+    if (glm::length(away) < 1e-3f) return 0.0f;
+    away = glm::normalize(away);
+    const glm::vec3 axis = glm::normalize(glm::cross(arm, away)); // a turn by + about it moves the butt along `away`
+    // In the gun's frame: the points turned the other way about the grip.
+    const glm::mat4 toGun = AffineInverse(g);
+    const glm::vec3 axisG = glm::normalize(glm::vec3(toGun * glm::vec4(axis, 0.0f)));
+    std::vector<glm::vec3> local;
+    local.reserve(points.size());
+    for (const glm::vec3& p : points) local.emplace_back(toGun * glm::vec4(p, 1.0f));
+    const float margin = std::max(in.GuardMargin, 0.0f);
+    auto clear = [&](float a) {
+        const glm::quat q = glm::angleAxis(-a, axisG);
+        for (const glm::vec3& p : local)
+            if (gun.Inside(pivotOnBone + q * (p - pivotOnBone), margin)) return false;
+        return true;
+    };
+    // A degree at a time, then the edge found to a sixteenth of one.
+    const float most = glm::radians(in.GuardTurnMaxDegrees), step = glm::radians(1.0f);
+    float hi = wTurn <= 0.0f || local.empty() || clear(0.0f) ? 0.0f : most;
+    for (float a = step; hi > 0.0f && a < most + 0.5f * step; a += step)
+        if (clear(std::min(a, most))) {
+            hi = std::min(a, most);
+            float lo = a - step;
+            for (int i = 0; i < 4; ++i) {
+                const float mid = 0.5f * (lo + hi);
+                (clear(mid) ? hi : lo) = mid;
+            }
+            break;
+        }
+    const float turn = std::min(std::max(hi * wTurn, floor), most); // (let go no faster than the floor falls)
+    if (turn <= 0.0f) return 0.0f;
+    const glm::quat q = glm::angleAxis(turn, axis);
+    m_GuardTurnQ = q;
+    m_GuardTurnPivot = pivot;
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.GuardBone, pivot + q * (Position(g) - pivot), glm::normalize(q * Rotation(g)));
+    (void)n;
+    return turn;
+}
+
+float AnimCharacter::GuardGun(const AnimFrameInput& in, float before, float floor) {
+    const float w = std::clamp(in.GuardWeight, 0.0f, 1.0f);
+    const int n = m_Skel->Count();
+    if (w <= 0.0f || !in.GuardTorso || !in.GuardGun || in.GuardGun->Empty() || in.GuardBone < 0 || in.GuardBone >= n) return 0.0f;
+    const TorsoPoints& torso = *in.GuardTorso;
+    const GunShape& gun = *in.GuardGun;
+    if (torso.ChestBone < 0 || torso.ChestBone >= n) return 0.0f;
+    const float margin = std::max(in.GuardMargin, 0.0f);
+    const float most = std::max(in.GuardMaxPush, 0.0f) + 0.02f;
+    // The torso's points near the gun (within the farthest the turn or the push takes any of it), skinned.
+    m_GuardPoints.clear();
+    {
+        const glm::mat4 toGun0 = AffineInverse(m_Globals[(size_t)in.GuardBone]);
+        const float reach = most + 0.12f;
+        for (const TorsoPoints::Cluster& c : torso.Clusters) {
+            if (c.Bone < 0 || c.Bone >= n) continue;
+            const glm::vec3 at(toGun0 * (m_Globals[(size_t)c.Bone] * glm::vec4(c.Centre, 1.0f)));
+            if (gun.BoxDistance(at) > c.Radius + margin + reach) continue;
+            for (std::uint32_t i = c.First; i < c.First + c.Count && i < torso.Points.size(); ++i) {
+                const TorsoPoints::Point& pt = torso.Points[i];
+                glm::vec3 p(0.0f);
+                for (int k = 0; k < TorsoPoints::kInfluences; ++k)
+                    if (pt.Bone[k] >= 0 && pt.Bone[k] < n && pt.W[k] > 0.0f)
+                        p += pt.W[k] * glm::vec3(m_Globals[(size_t)pt.Bone[k]] * glm::vec4(pt.Local[k], 1.0f));
+                m_GuardPoints.push_back(p);
+            }
+        }
+    }
+    if (!m_GuardSecond) {
+        // Let go of the last frame's turn at most kGuardTurnRelease a second: what clears the torso can fall away in
+        // a frame (the stock past the pec's edge), and the gun would jump back by it.
+        const float turn = GuardTurn(in, m_GuardPoints, m_GuardHeldTurn - glm::radians(kGuardTurnReleaseDegrees) * std::max(in.Dt, 0.0f));
+        m_GuardHeldTurn = turn;
+        m_GuardInfo.TurnDegrees = glm::degrees(turn);
+    }
+    const glm::mat4 g = m_Globals[(size_t)in.GuardBone];
+    const glm::mat4 toGun = AffineInverse(g);
+    // The push's line. Aimed, along the bore (the butt off the shoulder to the jacket's face; the sights slide along
+    // their own line, the eye stays on them). At the hip, out to the side the gun is held on, square to the bore.
+    const glm::quat chestRot = Rotation(m_Globals[(size_t)torso.ChestBone]);
+    const glm::vec3 boreZ(glm::vec3((g * in.GuardBoreOffset)[2]));
+    if (glm::length(boreZ) < 1e-6f) return 0.0f;
+    const glm::vec3 bore = -glm::normalize(boreZ); // toward the muzzle
+    glm::vec3 out = chestRot * torso.OutInChest;
+    out -= bore * glm::dot(out, bore);
+    if (glm::length(out) < 1e-4f) out = chestRot * torso.ForwardInChest, out -= bore * glm::dot(out, bore);
+    if (glm::length(out) < 1e-4f) return 0.0f;
+    out = glm::normalize(out);
+    glm::vec3 fwd = out;
+    if (const float along = std::clamp(in.GuardAlongBore, 0.0f, 1.0f); along > 0.0f) fwd = glm::normalize(glm::mix(out, bore, along));
+    // In the gun's frame the torso's points go the other way.
+    glm::vec3 back = -glm::vec3(toGun * glm::vec4(fwd, 0.0f));
+    if (glm::length(back) < 1e-6f) return 0.0f;
+    back = glm::normalize(back);
+    std::vector<glm::vec3> local;
+    local.reserve(m_GuardPoints.size());
+    for (const glm::vec3& p : m_GuardPoints) local.emplace_back(toGun * glm::vec4(p, 1.0f));
+    // The least push that leaves no point inside: each inside point's way out, and again from there (the gun may move
+    // into points that were clear), until none is.
+    float push = 0.0f;
+    for (int round = 0; round < 8; ++round) {
+        float more = 0.0f;
+        for (const glm::vec3& q : local) {
+            const glm::vec3 at = q + back * push;
+            const float e = gun.ExitAlong(at, back, margin, most);
+            if (e <= 0.0f) continue;
+            if (round == 0 && !m_GuardSecond) ++m_GuardInfo.Inside;
+            if (e > more) {
+                more = e;
+                if (round == 0 && !m_GuardSecond) m_GuardInfo.Worst = glm::transpose(gun.Axes) * at, m_GuardInfo.WorstBone = -1;
+            }
+        }
+        if (more <= 0.0f) break;
+        push = std::min(push + more, most);
+        if (push >= most) break;
+    }
+    // After a first pass at part weight, what it left by its weight is not asked for again (only what is new since).
+    push = std::min(std::max(std::max(push - (1.0f - w) * before, 0.0f), floor), std::max(in.GuardMaxPush - before, 0.0f));
+    if (push > 0.0f) IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.GuardBone, Position(g) + fwd * (push * w), Rotation(g));
+    return push;
+}
+
+void AnimCharacter::StockToShoulderHeld(const AnimFrameInput& in) {
+    const int n = m_Skel->Count();
+    const float w = std::clamp(in.StockWeight, 0.0f, 1.0f);
+    const bool gunOk = in.CheekBone >= 0 && in.CheekBone < n;
+    if (in.StockHold && m_StockHeldW > 0.0f && w <= m_StockHeldW && gunOk) {
+        // Held: the last solve's turns and the gun's move, by the weight now against the weight then (eased out with it;
+        // coming back up past it, solved again).
+        const float k = std::clamp(w / m_StockHeldW, 0.0f, 1.0f);
+        if (k <= 0.0f) return;
+        const glm::quat id(1.0f, 0.0f, 0.0f, 0.0f);
+        int top = n;
+        for (const auto& [b, q] : m_StockTurns) {
+            m_Pose[(size_t)b].R = glm::normalize(m_Pose[(size_t)b].R * glm::slerp(id, q, k));
+            top = std::min(top, b);
+        }
+        if (top < n) IK::RefreshGlobals(m_Pose, m_Skel->Parents, m_Globals, 0);
+        const glm::mat4 g = m_Globals[(size_t)in.CheekBone];
+        IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.CheekBone, glm::vec3(g[3]) + m_StockGunMove * k,
+                      glm::normalize(glm::slerp(id, m_StockGunTurn, k) * Rotation(g)));
+        return;
+    }
+    m_StockHeldW = 0.0f;
+    m_StockTurns.clear();
+    if (w <= 0.0f || !gunOk) return;
+    m_StockBefore.resize((size_t)n);
+    for (int b = 0; b < n; ++b) m_StockBefore[(size_t)b] = m_Pose[(size_t)b].R;
+    const glm::mat4 gun0 = m_Globals[(size_t)in.CheekBone];
+    StockToShoulder(in);
+    // What it did, to hold (a turn under 0.01 degrees is none).
+    for (int b = 0; b < n; ++b) {
+        if (b == in.CheekBone) continue;
+        glm::quat q = glm::inverse(m_StockBefore[(size_t)b]) * m_Pose[(size_t)b].R;
+        if (q.w < 0.0f) q = -q;
+        if (q.w < 0.99999999f) m_StockTurns.emplace_back(b, glm::normalize(q));
+    }
+    const glm::mat4 gun1 = m_Globals[(size_t)in.CheekBone];
+    m_StockGunMove = glm::vec3(gun1[3]) - glm::vec3(gun0[3]);
+    m_StockGunTurn = glm::normalize(Rotation(gun1) * glm::inverse(Rotation(gun0)));
+    m_StockHeldW = w;
+}
+
+void AnimCharacter::StockToShoulder(const AnimFrameInput& in) {
+    const float w = std::clamp(in.StockWeight, 0.0f, 1.0f);
+    const int n = m_Skel->Count();
+    if (w <= 0.0f || in.CheekBone < 0 || in.CheekBone >= n || in.PocketBone < 0 || in.PocketBone >= n) return;
+    auto pocketAt = [&] { return PocketAt(in); };
+    const float lift = std::clamp(in.StockLiftWeight, 0.0f, 1.0f) * w;
+    // The gun's line as the aim correction left it: the torso turns below carry the gun with the hand, and a turn about
+    // a level axis tips a bore that points down (13 degrees off at 60 down); the gun keeps this line, only moving.
+    const glm::quat aimed = Rotation(m_Globals[(size_t)in.CheekBone]);
+    // Aimed, the upper body straightened: the aim clips crouch the chest well over the gun (a hunch, the head hung over
+    // the stock); up to StockUprightDegrees of that forward lean taken out, never below StockMinLeanDegrees. Before the
+    // gun goes to the pocket, so it rides up and back with the shoulder; the aim correction's line is kept.
+    const float upright = in.StockUprightWeight >= 0.0f ? std::clamp(in.StockUprightWeight, 0.0f, 1.0f) * w : lift;
+    if (upright > 0.0f && !m_Spine.empty() && !m_Neck.empty() && in.StockUprightDegrees > 0.0f) {
+        const glm::mat4 sight = m_Globals[(size_t)in.CheekBone] * in.CheekSightOffset;
+        glm::vec3 fwd = -glm::vec3(sight[2]);
+        fwd.y = 0.0f;
+        if (glm::length(fwd) > 1e-4f) {
+            fwd = glm::normalize(fwd);
+            const glm::vec3 up(0.0f, 1.0f, 0.0f);
+            float goal = 0.0f;
+            for (int pass = 0; pass < 3; ++pass) {
+                const glm::vec3 d = Position(m_Globals[(size_t)m_Neck.back()]) - Position(m_Globals[(size_t)m_Spine.front()]);
+                const float r = std::sqrt(glm::dot(d, fwd) * glm::dot(d, fwd) + d.y * d.y);
+                if (r < 1e-4f) break;
+                const float lean = std::atan2(glm::dot(d, fwd), d.y);
+                if (pass == 0)
+                    goal = lean - std::clamp(lean - glm::radians(in.StockMinLeanDegrees), 0.0f, glm::radians(in.StockUprightDegrees)) * upright;
+                if (std::abs(lean - goal) < 1e-4f) break;
+                const glm::vec3 side = d - fwd * glm::dot(d, fwd) - up * d.y; // kept
+                const glm::vec3 to = side + fwd * (r * std::sin(goal)) + up * (r * std::cos(goal));
+                const glm::quat q = IK::RotationBetween(glm::normalize(d), glm::normalize(to));
+                IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, q);
+                // The head stays down on the stock: the neck takes the turn back (the chest comes up, the face does
+                // not), so the eye moves only as the base of the neck does, about as the shoulder pocket under it.
+                IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Neck, glm::inverse(q));
+            }
+        }
+    }
+    // Aimed, the upper body leans into the gun (StockLeanDegrees about the sights' line, the head toward the stock side):
+    // the head travels farther than the shoulder, so the neck tilts less to bring the eye over the sights (35 degrees of
+    // head roll with the neck doing it alone).
+    if (lift > 0.0f && !m_Spine.empty() && in.StockLeanDegrees > 0.0f) {
+        const glm::mat4 sight = m_Globals[(size_t)in.CheekBone] * in.CheekSightOffset;
+        glm::vec3 fwd = -glm::vec3(sight[2]);
+        fwd.y = 0.0f;
+        const glm::vec3 base = Position(m_Globals[(size_t)m_Spine.front()]);
+        glm::vec3 side = pocketAt() - base;
+        if (glm::length(fwd) > 1e-4f) {
+            fwd = glm::normalize(fwd);
+            side -= fwd * glm::dot(side, fwd);
+            side.y = 0.0f;
+            if (glm::length(side) > 1e-3f) {
+                const glm::vec3 lean = glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)); // where +angle about fwd moves the top
+                const float sign = glm::dot(lean, side) > 0.0f ? 1.0f : -1.0f;
+                IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine,
+                              glm::angleAxis(sign * glm::radians(in.StockLeanDegrees) * lift, fwd));
+            }
+        }
+    }
+    if (in.StockKeepAimLine) {
+        const glm::vec3 at(m_Globals[(size_t)in.CheekBone][3]);
+        IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.CheekBone, at, aimed);
+    }
+    const glm::vec3 butt(m_Globals[(size_t)in.CheekBone] * glm::vec4(in.ButtOnBone, 1.0f));
+    // The shoulder into the stock (aimed): the clavicle turned toward the butt where the aim put it (up, forward and in
+    // toward the chin, as a shooter shrugs and rolls the shoulder into it), by at most StockLiftMaxDegrees.
+    if (lift > 0.0f) {
+        const glm::vec3 pivot = Position(m_Globals[(size_t)in.PocketBone]);
+        const glm::vec3 from = pocketAt() - pivot, to = butt - pivot;
+        const glm::vec3 axis = glm::cross(from, to);
+        if (glm::length(from) > 0.02f && glm::length(to) > 0.02f && glm::length(axis) > 1e-6f) {
+            const float most = std::acos(std::clamp(glm::dot(glm::normalize(from), glm::normalize(to)), -1.0f, 1.0f));
+            const float a = std::min(most, glm::radians(in.StockLiftMaxDegrees)) * lift;
+            IK::TurnBone(m_Pose, m_Skel->Parents, m_Globals, in.PocketBone, glm::angleAxis(a, glm::normalize(axis)));
+        }
+    }
+    glm::vec3 pocket = pocketAt();
+    glm::mat4 g = m_Globals[(size_t)in.CheekBone];
+    glm::vec3 pos = glm::vec3(g[3]) + (pocket - butt) * w;
+    glm::quat rot = Rotation(g);
+    // Aimed, the fore-end out of the support arm's reach (the butt brought back to the pocket): the torso bladed, the
+    // support shoulder forward, the gun carried with the pocket and its line kept (the aim correction's), by the least
+    // turn that brings the grip to StockReach of the arm (at most StockBladeMaxDegrees).
+    // (Through the aim stance: a hip shot's too, which has the chest upright without the lift.)
+    const float blade = std::max(lift, upright);
+    const glm::mat4& reachGrip = in.StockReachGripSet ? in.StockReachGrip : in.LeftHandTargetOffset;
+    if (blade > 0.0f && in.LeftHandIK && LeftArm.Valid() && in.LeftHandTargetBone == in.CheekBone && !m_Spine.empty()) {
+        const glm::vec3 up(0.0f, 1.0f, 0.0f);
+        const glm::vec3 o = Position(m_Globals[(size_t)m_Spine.front()]);
+        const glm::vec3 s = Position(m_Globals[(size_t)LeftArm.Upper]);
+        const float arm = glm::distance(s, Position(m_Globals[(size_t)LeftArm.Lower])) +
+                          glm::distance(Position(m_Globals[(size_t)LeftArm.Lower]), Position(m_Globals[(size_t)LeftArm.End]));
+        const float reach = std::clamp(in.StockAimReach > 0.0f ? in.StockAimReach : in.StockReach, 0.5f, 1.0f) * arm;
+        glm::mat4 placed = glm::mat4_cast(rot);
+        placed[3] = glm::vec4(pos, 1.0f);
+        const glm::vec3 grip = Position(placed * reachGrip);
+        auto gap = [&](float b) { // the torso turned rigidly about the spine's base by b, the gun riding the pocket
+            const glm::quat q = glm::angleAxis(b, up);
+            const glm::vec3 p2 = o + q * (pocket - o), s2 = o + q * (s - o);
+            return glm::distance(grip + (p2 - pocket), s2);
+        };
+        if (gap(0.0f) > reach) {
+            const float most = glm::radians(in.StockBladeMaxDegrees);
+            const float dir = gap(0.1f) < gap(-0.1f) ? 1.0f : -1.0f;
+            float lo = 0.0f, hi = most;
+            if (gap(dir * most) <= reach)
+                for (int i = 0; i < 20; ++i) {
+                    const float mid = 0.5f * (lo + hi);
+                    (gap(dir * mid) > reach ? lo : hi) = mid;
+                }
+            IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, glm::angleAxis(dir * hi * blade, up));
+            pos += (pocketAt() - pocket) * w;
+            pocket = pocketAt();
+        }
+        // Still past it (a long gun: the 870's pump, the arm locked straight): the support shoulder rolled forward toward
+        // the grip, the clavicle turned by the least that brings it within reach, at most StockSupportMaxDegrees.
+        const int clav = m_Skel->Parents[(size_t)LeftArm.Upper];
+        if (in.StockSupportMaxDegrees > 0.0f && clav >= 0) {
+            placed = glm::mat4_cast(rot);
+            placed[3] = glm::vec4(pos, 1.0f);
+            const glm::vec3 g2 = Position(placed * reachGrip);
+            const glm::vec3 pivot = Position(m_Globals[(size_t)clav]), s0 = Position(m_Globals[(size_t)LeftArm.Upper]);
+            const glm::vec3 axis = glm::cross(s0 - pivot, g2 - pivot);
+            if (glm::distance(g2, s0) > reach && glm::length(axis) > 1e-6f) {
+                const glm::vec3 ax = glm::normalize(axis);
+                auto at = [&](float a) { return glm::distance(g2, pivot + glm::angleAxis(a, ax) * (s0 - pivot)); };
+                float lo = 0.0f, hi = glm::radians(in.StockSupportMaxDegrees);
+                if (at(hi) <= reach)
+                    for (int i = 0; i < 20; ++i) {
+                        const float mid = 0.5f * (lo + hi);
+                        (at(mid) > reach ? lo : hi) = mid;
+                    }
+                IK::TurnBone(m_Pose, m_Skel->Parents, m_Globals, clav, glm::angleAxis(hi * blade, ax));
+            }
+        }
+    }
+    // The fore-end back within the support arm's reach (at the hip): the gun turned about the pocket toward the left
+    // shoulder, the least turn that brings the grip to StockReach of the arm's length.
+    const float swing = std::clamp(in.StockSwingWeight, 0.0f, 1.0f) * w;
+    if (swing > 0.0f && in.LeftHandIK && LeftArm.Valid() && in.LeftHandTargetBone == in.CheekBone) {
+        const glm::vec3 s = Position(m_Globals[(size_t)LeftArm.Upper]);
+        const float arm = glm::distance(s, Position(m_Globals[(size_t)LeftArm.Lower])) +
+                          glm::distance(Position(m_Globals[(size_t)LeftArm.Lower]), Position(m_Globals[(size_t)LeftArm.End]));
+        const float reach = std::clamp(in.StockReach, 0.5f, 1.0f) * arm;
+        glm::mat4 placed = glm::mat4_cast(rot);
+        placed[3] = glm::vec4(pos, 1.0f);
+        const glm::vec3 grip = Position(placed * reachGrip) - pocket, toS = s - pocket;
+        const glm::vec3 axis = glm::cross(grip, toS);
+        if (glm::distance(pocket + grip, s) > reach && glm::length(axis) > 1e-6f) {
+            const glm::vec3 turnAxis = glm::normalize(axis);
+            const float most = std::acos(std::clamp(glm::dot(glm::normalize(grip), glm::normalize(toS)), -1.0f, 1.0f));
+            float lo = 0.0f, hi = most;
+            for (int i = 0; i < 20; ++i) { // the distance falls as the turn grows (toward the shoulder's line)
+                const float mid = 0.5f * (lo + hi);
+                (glm::distance(pocket + glm::angleAxis(mid, turnAxis) * grip, s) > reach ? lo : hi) = mid;
+            }
+            // What is left after the aimed blade (none at full aim, all of it at the hip): by the whole weight, so a
+            // stance part way between the two does not leave the grip short by both halves.
+            const glm::quat q = glm::angleAxis(hi * w, turnAxis);
+            pos = pocket + q * (pos - pocket);
+            rot = glm::normalize(q * rot);
+            // The torso bladed into it (the support shoulder forward), carrying the gun back toward straight ahead by
+            // StockBlade of the turn's yaw: alone, the turn pointed it 40 degrees across the body.
+            const glm::vec3 up(0.0f, 1.0f, 0.0f);
+            glm::vec3 a = grip, b = q * grip;
+            a.y = b.y = 0.0f;
+            if (glm::length(a) > 1e-3f && glm::length(b) > 1e-3f && !m_Spine.empty()) {
+                a = glm::normalize(a);
+                b = glm::normalize(b);
+                const float yaw = std::atan2(glm::dot(glm::cross(a, b), up), glm::dot(a, b));
+                const glm::quat back = glm::angleAxis(-yaw * std::clamp(in.StockBlade, 0.0f, 1.0f), up);
+                IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, back);
+                rot = glm::normalize(back * rot);
+                const glm::vec3 butt2 = pos + rot * in.ButtOnBone;
+                pos += (pocketAt() - butt2) * w;
+            }
+        }
+    }
+    IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.CheekBone, pos, rot);
+}
+
 void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
     m_CheekGap[0] = m_CheekGap[1] = -1.0f;
-    m_CheekRoll = 0.0f;
+    m_CheekRoll = m_CheekRoll0 = m_CheekNeckTurn = 0.0f;
     const float w = std::clamp(in.CheekWeight, 0.0f, 1.0f);
     if (!in.CheekWeld || w <= 0.0f || m_NeckOnly.empty() || m_HeadOnly.empty() || in.CheekBone < 0 || in.CheekBone >= m_Skel->Count())
         return;
@@ -195,6 +898,23 @@ void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
     auto eye = [&] { return glm::vec3(m_Globals[(size_t)head] * glm::vec4(in.CheekEyeInHead, 1.0f)); };
     auto gap = [&](const glm::vec3& e) { glm::vec3 d = e - s; return glm::length(d - f * glm::dot(d, f)); };
     m_CheekGap[0] = gap(eye());
+    auto headRoll = [&] {
+        const glm::vec3 up = Rotation(m_Globals[(size_t)head]) * glm::inverse(m_HeadBindRot) * glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 a = up - f * glm::dot(up, f), b = glm::vec3(sight[1]) - f * glm::dot(glm::vec3(sight[1]), f);
+        if (glm::length(a) < 1e-4f || glm::length(b) < 1e-4f) return 0.0f;
+        return glm::degrees(std::atan2(glm::dot(glm::cross(glm::normalize(b), glm::normalize(a)), f), glm::dot(glm::normalize(b), glm::normalize(a))));
+    };
+    m_CheekRoll0 = headRoll();
+    // The head nearer upright on the sights first (the aim clips tilt it ~27 degrees onto a canted gun; with the gun
+    // levelled that read as a head lying on its side): the neck rolled about the sights' line to at most
+    // CheekRollMaxDegrees, then the weld below brings the eye back onto the line (the lean into the gun did the travel).
+    if (in.CheekRollMaxDegrees >= 0.0f) {
+        const float over = std::fabs(m_CheekRoll0) - in.CheekRollMaxDegrees;
+        if (over > 0.0f) {
+            const float sign = m_CheekRoll0 > 0.0f ? -1.0f : 1.0f;
+            IK::TurnChain(m_Pose, parents, m_Globals, m_NeckOnly, glm::angleAxis(sign * glm::radians(over) * w, f));
+        }
+    }
     {
         const glm::vec3 d = eye() - s;
         m_CheekVec = d - f * glm::dot(d, f);
@@ -255,13 +975,32 @@ void AnimCharacter::CheekWeld(const AnimFrameInput& in) {
         }
         IK::RefreshGlobals(m_Pose, parents, m_Globals, m_NeckOnly.front());
     }
-    m_CheekGap[1] = gap(eye());
-    {
-        const glm::vec3 up = Rotation(m_Globals[(size_t)head]) * glm::inverse(m_HeadBindRot) * glm::vec3(0.0f, 1.0f, 0.0f);
-        const glm::vec3 a = up - f * glm::dot(up, f), b = glm::vec3(sight[1]) - f * glm::dot(glm::vec3(sight[1]), f);
-        if (glm::length(a) > 1e-4f && glm::length(b) > 1e-4f)
-            m_CheekRoll = glm::degrees(std::atan2(glm::dot(glm::cross(glm::normalize(b), glm::normalize(a)), f), glm::dot(glm::normalize(b), glm::normalize(a))));
+    // The head rolled back toward upright on the sights (to CheekHeadRollMaxDegrees): the neck's bend that carried the
+    // eye across onto the line tips the head onto its side with it (28 degrees). The head alone rolls about the sights'
+    // line; that moves the eye off it a little (it sits in front of and above the joint), and the gun comes across
+    // to the face below for that.
+    if (in.CheekHeadRollMaxDegrees >= 0.0f) {
+        const float r = headRoll();
+        const float over = std::fabs(r) - in.CheekHeadRollMaxDegrees;
+        if (over > 0.0f)
+            IK::TurnChain(m_Pose, parents, m_Globals, m_HeadOnly, glm::angleAxis((r > 0.0f ? -1.0f : 1.0f) * glm::radians(over) * w, f));
     }
+    // What the neck couldn't take up, the gun comes the rest of the way to the face (at most CheekGunMaxMetres, across
+    // the sights' line only): a shooter brings the gun to the cheek as much as the cheek to the gun.
+    m_CheekGap[1] = gap(eye());
+    if (in.CheekGunMaxMetres > 0.0f) {
+        const glm::vec3 d = eye() - s;
+        const glm::vec3 across = d - f * glm::dot(d, f);
+        const float len = glm::length(across);
+        if (len > 1e-4f) {
+            const glm::vec3 move = across * (std::min(len, in.CheekGunMaxMetres) / len * w);
+            const glm::mat4& g = m_Globals[(size_t)in.CheekBone];
+            IK::SetGlobal(m_Pose, parents, m_Globals, in.CheekBone, glm::vec3(g[3]) + move, Rotation(g));
+            m_CheekGap[1] = glm::length(across - move);
+        }
+    }
+    m_CheekRoll = headRoll();
+    m_CheekNeckTurn = glm::degrees(angleOf(neckTurn)) * w;
 }
 
 void AnimCharacter::Straighten(const AnimFrameInput& in) {
@@ -295,11 +1034,18 @@ void AnimCharacter::HeadLook(const AnimFrameInput& in) {
     if (m_Neck.empty() || glm::length(in.HeadLookDir) < 1e-6f) return;
     const int head = m_Neck.back();
     const glm::vec3 face = Rotation(m_Globals[(size_t)head]) * glm::inverse(m_HeadBindRot) * glm::vec3(0.0f, 0.0f, 1.0f);
-    glm::quat turn = IK::RotationBetween(glm::normalize(face), glm::normalize(in.HeadLookDir));
+    glm::vec3 dir = in.HeadLookDir;
+    if (in.HeadLookAtPoint) {
+        dir = in.HeadLookPoint - Position(m_Globals[(size_t)head]);
+        if (glm::length(dir) < 1e-3f) return;
+    }
+    glm::quat turn = IK::RotationBetween(glm::normalize(face), glm::normalize(dir));
     if (turn.w < 0.0f) turn = -turn;
     const float angle = 2.0f * std::acos(std::clamp(turn.w, -1.0f, 1.0f));
     const float most = glm::radians(std::max(in.HeadLookMaxDegrees, 0.0f));
     if (angle > most && angle > 1e-6f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, most / angle);
+    const float w = std::clamp(in.HeadLookWeight, 0.0f, 1.0f);
+    if (w < 1.0f) turn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), turn, w);
     IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Neck, turn);
 }
 
@@ -554,6 +1300,7 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
     const float w = std::clamp(in.AimWeight, 0.0f, 1.0f);
     if (!in.AimCorrect || w <= 0.0f || m_Spine.empty() || hand < 0 || in.AimBone < 0 || in.AimBone >= m_Skel->Count()) {
         m_AimTurn = m_AimFull = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        m_AimRelease = 1.0f; // nothing held to ease out of
         return;
     }
     if (!in.AimHold) {
@@ -576,6 +1323,16 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
             IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, q);
             m_AimTurn = glm::normalize(q * m_AimTurn);
         }
+        // Just out of a hold: from the held turn into the solved one over kAimReleaseSeconds (the turn re-solved at
+        // once jumped by however far the pose had moved under the hold: the gun 27-58 mm in one step 1 s after a shot).
+        if (m_AimRelease < 1.0f) {
+            m_AimRelease = std::min(1.0f, m_AimRelease + std::max(in.Dt, 0.0f) / kAimReleaseSeconds);
+            const float s = m_AimRelease * m_AimRelease * (3.0f - 2.0f * m_AimRelease);
+            const glm::quat held = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), m_AimFull, w);
+            const glm::quat want = glm::normalize(glm::slerp(held, m_AimTurn, s));
+            IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, glm::normalize(want * glm::inverse(m_AimTurn)));
+            m_AimTurn = want;
+        }
         // The same turn at full weight (its angle / w about the same axis), for a hold to re-weight.
         const glm::quat t = m_AimTurn.w < 0.0f ? -m_AimTurn : m_AimTurn;
         const float angle = 2.0f * std::acos(std::clamp(t.w, -1.0f, 1.0f));
@@ -588,6 +1345,7 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
         // eases (the hands leaving the gun) eases the turn rather than dropping it on the frame it reaches 0.
         m_AimTurn = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), m_AimFull, w);
         IK::TurnChain(m_Pose, m_Skel->Parents, m_Globals, m_Spine, m_AimTurn);
+        m_AimRelease = 0.0f;
     }
     m_AimDegrees = glm::degrees(2.0f * std::acos(std::clamp(std::fabs(m_AimTurn.w), 0.0f, 1.0f)));
     if (Graph.CarryCount() > 0) Graph.ApplyCarries(m_Pose, m_Globals); // the gun back onto the hand the spine moved
@@ -595,12 +1353,27 @@ void AnimCharacter::AimCorrect(const AnimFrameInput& in) {
 }
 
 void AnimCharacter::FollowGun(const AnimFrameInput& in) {
-    float w = std::clamp(in.FollowWeight, 0.0f, 1.0f);
-    if (in.FollowLayer >= 0) w *= std::clamp(Graph.LayerWeight(in.FollowLayer), 0.0f, 1.0f);
+    const float over = in.FollowLayer >= 0 ? std::clamp(Graph.LayerWeight(in.FollowLayer), 0.0f, 1.0f) : 1.0f;
+    const float wAction = std::clamp(in.FollowWeight, 0.0f, 1.0f) * over;
+    float w = wAction;
+    if (in.FollowHoldLayer >= 0 && in.FollowHoldWeight > 0.0f)
+        w += (1.0f - (in.FollowLayer >= 0 ? over : 0.0f)) * std::clamp(in.FollowHoldWeight, 0.0f, 1.0f) *
+             std::clamp(Graph.LayerWeight(in.FollowHoldLayer), 0.0f, 1.0f);
+    w = std::min(w, 1.0f);
     const int n = m_Skel->Count();
     if (w <= 0.0f || in.FollowBone < 0 || in.FollowBone >= n || in.FollowTarget < 0 || in.FollowTarget >= n) return;
     const glm::mat4& g = m_Globals[(size_t)in.FollowBone];
-    const glm::mat4 to = m_Globals[(size_t)in.FollowTarget] * in.FollowOffset;
+    glm::mat4 to = m_Globals[(size_t)in.FollowTarget] * in.FollowOffset;
+    if (!in.FollowFreeze && wAction > 0.0f) {
+        m_FollowLast = to;
+        m_HaveFollowLast = true;
+    } else if (in.FollowFreeze && m_HaveFollowLast && wAction > 0.0f) {
+        // The action's part of the follow toward where it left the gun, the hold's (if any) toward the hand.
+        const float s = std::min(wAction / w, 1.0f);
+        glm::mat4 held = glm::mat4_cast(glm::slerp(Rotation(to), Rotation(m_FollowLast), s));
+        held[3] = glm::vec4(glm::mix(glm::vec3(to[3]), glm::vec3(m_FollowLast[3]), s), 1.0f);
+        to = held;
+    }
     IK::SetGlobal(m_Pose, m_Skel->Parents, m_Globals, in.FollowBone, glm::mix(glm::vec3(g[3]), glm::vec3(to[3]), w),
                   glm::slerp(Rotation(g), Rotation(to), w));
 }

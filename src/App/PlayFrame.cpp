@@ -298,6 +298,7 @@ void PlayFrame::PlayerStep() {
             bw.AimPoint = Weapon().AimPoint();
             bw.AimFrom = Weapon().AimFrom();
             bw.AimDir = Weapon().AimDir();
+            bw.FireWanted = Weapon().FireWanted();
             if (weapon && Weapon().BodyWearsArms && Weapon().RigLive()) bw.FirstPersonArms = &Weapon();
             // The body aims by the player's own view (its chest pitch, its turn), not the view's motion on it: a nod near
             // straight down would flip its yaw. Off for the body's update, then back.
@@ -604,6 +605,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     f.ViewCut = player.View.BlinkCut();
     f.Input.FirstPerson = f.FirstPersonView && !f.LeavingFirstPerson;
     f.BodyGunWorld = in.body && in.body->HandGunWorldNow(player, m_BodyGunWorld) ? &m_BodyGunWorld : nullptr;
+    f.HoldFire = in.body && in.body->Active() && in.body->FireHold(player, &gun.Controller());
     f.CameraWorld = glm::inverse(player.Cam.ViewMatrix());
     f.EyeWorld = glm::inverse(player.EyeCamera().ViewMatrix());
     f.LookDelta = player.LookDelta;

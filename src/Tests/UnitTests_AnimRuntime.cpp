@@ -164,6 +164,12 @@ void TestAdditiveIdentity() {
     Pose halfway = s.Bind;
     ApplyAdditive(halfway, delta, nullptr, 0.5f);
     CHECK(Near(AngleDeg(halfway[1].R, s.Bind[1].R), 17.5f, 0.05f));
+    // Past 1 it exaggerates (a state's additiveScale): 1.5x the angle about the same axis, 1.5x the translation.
+    Pose louder = s.Bind;
+    ApplyAdditive(louder, delta, nullptr, 1.5f);
+    CHECK(Near(AngleDeg(louder[1].R, s.Bind[1].R), 52.5f, 0.05f));
+    CHECK(SameRot(glm::slerp(s.Bind[1].R, louder[1].R, 2.0f / 3.0f), p[1].R, 1e-4f));
+    CHECK(Near(louder[2].T - s.Bind[2].T, 1.5f * (p[2].T - s.Bind[2].T)));
 }
 
 void TestMeshSpaceAdditive() {
@@ -706,6 +712,29 @@ void TestTwoBoneIK() {
     // for a target straight out along X it lands below it.
     solve(glm::vec3(1.6f, 0.0f, 0.0f), pose, g);
     CHECK(Position(g[(size_t)lower]).y < -0.5f);
+    // A pole: with the limb dead straight (no bend plane of its own) the middle joint bends toward it; with a real bend
+    // (the bind's 30 degrees) the pose's own side wins.
+    {
+        Skeleton st;
+        const int r0 = st.AddBone("root", -1, At(glm::vec3(0.0f)));
+        const int u0 = st.AddBone("upper", r0, At(glm::vec3(0.0f)));
+        const int l0 = st.AddBone("lower", u0, At(glm::vec3(1, 0, 0)));
+        const int e0 = st.AddBone("end", l0, At(glm::vec3(1, 0, 0)));
+        Pose ps = st.Bind;
+        std::vector<glm::mat4> gs;
+        LocalToModel(st, ps, gs);
+        const glm::vec3 down(0.0f, -1.0f, 0.0f), up(0.0f, 1.0f, 0.0f);
+        CHECK(IK::SolveTwoBone(ps, st.Parents, gs, u0, l0, e0, glm::vec3(1.6f, 0.0f, 0.0f), nullptr, 1.0f, 0.0f, &down));
+        CHECK(Position(gs[(size_t)l0]).y < -0.5f && Near(Position(gs[(size_t)e0]), glm::vec3(1.6f, 0, 0), 1e-4f));
+        ps = st.Bind;
+        LocalToModel(st, ps, gs);
+        CHECK(IK::SolveTwoBone(ps, st.Parents, gs, u0, l0, e0, glm::vec3(1.6f, 0.0f, 0.0f), nullptr, 1.0f, 0.0f, &up));
+        CHECK(Position(gs[(size_t)l0]).y > 0.5f);
+        pose = s.Bind; // bent 30 degrees (below the line for this target): the pose's side kept against an "up" pole
+        LocalToModel(s, pose, g);
+        CHECK(IK::SolveTwoBone(pose, s.Parents, g, upper, lower, end, glm::vec3(1.6f, 0.0f, 0.0f), nullptr, 1.0f, 0.0f, &up));
+        CHECK(Position(g[(size_t)lower]).y < -0.5f);
+    }
     // Out of reach: the chain straightens toward it, a hair short (no lock), the end on the root->target line.
     solve(glm::vec3(5.0f, 1.0f, 0.0f), pose, g);
     const glm::vec3 e = Position(g[(size_t)end]);
@@ -1611,10 +1640,10 @@ void TestCheekWeld() {
     // The sights `below` m under the eye and 2 cm to its side, 25 cm ahead, looking forward (-Z along the body's +z);
     // on the pelvis (a bone the bend doesn't move, as a carried gun's isn't). Returns the gaps before / after, and the pose.
     struct Run {
-        float Before = -1.0f, After = -1.0f;
+        float Before = -1.0f, After = -1.0f, Roll = 0.0f;
         std::vector<glm::mat4> G;
     };
-    auto run = [&](float below, float weight, bool on) {
+    auto run = [&](float below, float weight, bool on, float gunToFace = 0.0f, float headRollMost = -1.0f, float side = 0.02f) {
         Run r;
         AnimCharacter c;
         CHECK(c.Init(s, def, clips, nullptr));
@@ -1625,16 +1654,20 @@ void TestCheekWeld() {
         const glm::mat4 h = c.Globals()[(size_t)head];
         in.CheekEyeInHead = glm::vec3(glm::inverse(h) * glm::vec4(Position(h) + glm::vec3(0.0f, 0.07f, 0.08f), 1.0f));
         const glm::vec3 eye = glm::vec3(h * glm::vec4(in.CheekEyeInHead, 1.0f));
-        const glm::mat4 sight = glm::translate(glm::mat4(1.0f), eye + glm::vec3(0.02f, -below, 0.25f)) *
+        const glm::mat4 sight = glm::translate(glm::mat4(1.0f), eye + glm::vec3(side, -below, 0.25f)) *
                                 glm::mat4_cast(glm::angleAxis(glm::pi<float>(), glm::vec3(0, 1, 0)));
         in.CheekWeld = on;
         in.CheekBone = pelvis;
         in.CheekSightOffset = glm::inverse(c.Globals()[(size_t)pelvis]) * sight;
         in.CheekWeight = weight;
+        in.CheekRollMaxDegrees = -1.0f; // the weld alone (its upright and gun-to-face steps are checked below)
+        in.CheekGunMaxMetres = gunToFace;
+        in.CheekHeadRollMaxDegrees = headRollMost;
         in.Dt = 0.0f; // the same pose again: only the weld differs
         c.Update(in);
         r.Before = c.CheekGapBefore();
         r.After = c.CheekGapAfter();
+        r.Roll = c.CheekHeadRoll();
         LocalToModel(s, c.Output(), r.G);
         return r;
     };
@@ -1645,11 +1678,11 @@ void TestCheekWeld() {
     CHECK(full.Before > 0.02f && full.After < 0.003f);
     CHECK(half.After > full.After + 0.005f && half.After < full.Before - 0.005f);
     CHECK(far.After < far.Before - 0.01f && far.After > 0.05f);
-    // Within the caps: the head turned no more than the bend + the face (20 + 30 degrees) from where it stood.
+    // Within the caps: the head turned no more than the bend + the face (26 + 30 degrees) from where it stood.
     auto turned = [](const glm::mat4& a, const glm::mat4& b) {
         return glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(Rotation(a), Rotation(b))))));
     };
-    CHECK(turned(off.G[(size_t)head], far.G[(size_t)head]) <= 50.5f);
+    CHECK(turned(off.G[(size_t)head], far.G[(size_t)head]) <= 56.5f);
     // Nothing below the upper chest moved.
     float moved = 0.0f;
     for (int b : {spine4, pelvis, s.Find("thigh_l"), s.Find("foot_r")})
@@ -1663,6 +1696,17 @@ void TestCheekWeld() {
     const float faceOff = glm::degrees(std::acos(std::clamp(glm::normalize(face).z, -1.0f, 1.0f)));
     std::printf("[UnitTest]   cheek weld: the face %.1f degrees off the sights\n", faceOff);
     CHECK(faceOff < 11.0f);
+    // The gun the rest of the way to the face: past the neck's cap (30 cm below), it closes up to CheekGunMaxMetres
+    // more of the gap.
+    const Run farGun = run(0.30f, 1.0f, true, 0.03f);
+    CHECK(Near(farGun.After, far.After - 0.03f, 2e-3f));
+    // The head rolled back toward upright after the weld (a sight well to the side tips it onto its side): to the cap,
+    // the gun taking up what that moves the eye.
+    const Run tipped = run(0.10f, 1.0f, true, 0.0f, -1.0f, 0.12f), upright = run(0.10f, 1.0f, true, 0.06f, 8.0f, 0.12f);
+    std::printf("[UnitTest]   cheek weld: head roll %.1f -> %.1f degrees (capped at 8), eye %.1f mm off\n", tipped.Roll, upright.Roll,
+                upright.After * 1000.0f);
+    CHECK(std::fabs(tipped.Roll) > 9.0f);
+    CHECK(std::fabs(upright.Roll) <= 8.5f);
 }
 
 } // namespace

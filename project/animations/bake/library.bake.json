@@ -236,7 +236,8 @@
       "defaultMode": "Shotgun",
       "prefixTokens": ["Remington870", "A", "3P"],
       "loopTokens": ["Idle", "Walk", "Sprint"],
-      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"]
+      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"],
+      "repairs": [{"source": "Remington870_A_3P_Melee", "holdFirst": 2}]
     },
     {
       "name": "AK",
@@ -244,12 +245,41 @@
       "root": "project:assets/Weapons/AKS74U/ThirdPerson",
       "rest": "project:assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
       "boneMap": "animations/bake/bonemap_ue5.json",
-      "include": ["*_3P_Melee.fbx", "*_3P_Regrip.fbx"],
+      "include": ["*_3P_Melee.fbx", "*_3P_Regrip.fbx", "*_3P_Tac_Reload.fbx"],
       "inPlace": true,
       "defaultMode": "Rifle",
       "prefixTokens": ["AKS", "74U", "A", "3P"],
       "loopTokens": ["Idle", "Walk", "Sprint"],
-      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"]
+      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"],
+      "repairs": [{"source": "AKS-74U_A_3P_Melee", "holdFirst": 2}]
+    },
+    {
+      "name": "R38",
+      "title": ".38 revolver weapon set (third person: the pistol hold, aim, walk, sprint and every action)",
+      "root": "project:assets/Weapons/Revolver38/ThirdPerson",
+      "rest": "project:assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
+      "boneMap": "animations/bake/bonemap_ue5.json",
+      "include": ["*_3P_*.fbx"],
+      "inPlace": true,
+      "defaultMode": "Revolver",
+      "prefixTokens": ["Revolver38", "A", "3P"],
+      "loopTokens": ["Idle", "Walk", "Sprint"],
+      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"],
+      "repairs": [{"source": "Revolver38_A_3P_Melee", "holdFirst": 2}]
+    },
+    {
+      "name": "PM",
+      "title": "Makarov PM weapon set (third person: the pistol hold, aim, sprint and every action)",
+      "root": "project:assets/Weapons/MakarovPM/ThirdPerson",
+      "rest": "project:assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx",
+      "boneMap": "animations/bake/bonemap_ue5.json",
+      "include": ["*_3P_*.fbx"],
+      "inPlace": true,
+      "defaultMode": "Pistol",
+      "prefixTokens": ["MakarovPM", "A", "3P"],
+      "loopTokens": ["Idle", "Walk", "Sprint"],
+      "nonLoopTokens": ["To", "Reload", "Fire", "Pump", "Draw", "Holster", "Inspect", "Melee", "Regrip", "Mag", "Aim"],
+      "repairs": [{"source": "MakarovPM_A_3P_Reload", "bone": "clavicle_l", "pops": [28, 45, 145, 168], "window": 6}]
     }
   ],
   "spotCheck": [

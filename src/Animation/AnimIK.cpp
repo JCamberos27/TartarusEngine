@@ -138,7 +138,8 @@ void TurnChain(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat
 }
 
 bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int upper, int lower,
-                  int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel) {
+                  int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel,
+                  const glm::vec3* pole) {
     if (!ValidNode(pose, upper) || !ValidNode(pose, lower) || !ValidNode(pose, end)) return false;
     weight = std::clamp(weight, 0.0f, 1.0f);
     if (weight <= 0.0f) return true;
@@ -164,6 +165,20 @@ bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::
     const glm::vec3 acDir = glm::normalize(ac);
     glm::vec3 axis = glm::cross(ac, b - a);
     axis = glm::length(axis) > 1e-8f ? glm::normalize(axis) : Perpendicular(acDir);
+    if (pole) {
+        // Near straight, the bend toward the pole: the middle joint's side of the root->end line blended to the pole's
+        // (its part across that line) as the bend's sine falls from 0.26 (15 degrees) to 0.09 (5).
+        const glm::vec3 own = (b - a) - acDir * glm::dot(b - a, acDir);
+        const glm::vec3 want = *pole - acDir * glm::dot(*pole, acDir);
+        const float sine = glm::length(own) / lab;
+        if (glm::length(want) > 1e-6f && sine < 0.26f) {
+            const float s = std::clamp((sine - 0.09f) / (0.26f - 0.09f), 0.0f, 1.0f);
+            const float k = s * s * (3.0f - 2.0f * s);
+            const glm::vec3 side = glm::length(own) > 1e-8f ? glm::normalize(own) : glm::normalize(want);
+            const glm::vec3 mixed = side * k + glm::normalize(want) * (1.0f - k);
+            if (glm::length(mixed) > 1e-6f) axis = glm::normalize(glm::cross(acDir, glm::normalize(mixed)));
+        }
+    }
     const glm::quat ga = Rotation(globals[(size_t)upper]);
     const glm::quat gb = Rotation(globals[(size_t)lower]);
 
@@ -271,7 +286,9 @@ bool SolveLimbToTarget(const Skeleton& skel, Pose& pose, std::vector<glm::mat4>&
                        const glm::mat4& target, float weight) {
     if (!limb.Valid() || !(weight > 0.0f)) return false;
     const glm::quat rot = Rotation(target);
-    return SolveTwoBone(pose, skel.Parents, globals, limb.Upper, limb.Lower, limb.End, Position(target), &rot, weight);
+    // Arms: a near-straight elbow bends down (a gun held out at full reach), never up through the forearm.
+    const glm::vec3 pole(0.0f, -1.0f, 0.0f);
+    return SolveTwoBone(pose, skel.Parents, globals, limb.Upper, limb.Lower, limb.End, Position(target), &rot, weight, 0.0f, &pole);
 }
 
 // ---- ground ----

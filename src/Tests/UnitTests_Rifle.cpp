@@ -277,11 +277,11 @@ void TestAimCorrection() {
     in.AimTarget = ahead;
     ch.Update(in);
     CHECK(boreError(off) < 0.05f);
-    // Capped.
+    // Capped (out of the hold, the held turn eases into the solved one over the release: past it).
     in.AimHold = false;
     in.AimMaxDegrees = 5.0f;
     in.AimTarget = off;
-    ch.Update(in);
+    for (int k = 0; k < 20; ++k) ch.Update(in);
     CHECK(Near(ch.AimCorrectionDegrees(), 5.0f, 0.01f));
     // Off: no turn.
     in.AimCorrect = false;
@@ -913,6 +913,162 @@ void TestMuzzleBlocked() {
     CHECK(!FirstPersonWeapon::BlockedShot(glm::vec3(0.0f, 1.0f, 1.4f), glm::vec3(0.0f, 1.0f, 7.0f), at)); // no physics
 }
 
+
+// ---- synthetic: the gun kept out of the torso ---------------------------------------------------------------------------
+
+// A chest (spine_02, turned 20 degrees so its axes are not the model's) with two faces: its front, a plane at z 0.10 m,
+// and its right side, a plane at x -0.15 m; a gun bone (not under it) holding a box (6 x 10 x 40 cm, the bore along
+// its z, turned to point along the chest's forward). Aimed, the box's back end 2 cm into the front: the gun moves along
+// the bore by the depth and the margin. At the hip, the box beside the chest 2 cm into its side: the gun moves out to
+// that side, square to the bore, as far. Its rotation kept either way; clear, it stays; at half weight, half; a pushed
+// gun has no torso point left inside it.
+void TestGunTorsoGuard() {
+    Skeleton s;
+    const int root = s.AddBone("root", -1, At(glm::vec3(0.0f)));
+    const int s1 = s.AddBone("spine_01", root, At(glm::vec3(0, 1.0f, 0)));
+    const int chest = s.AddBone("spine_02", s1, At(glm::vec3(0, 0.4f, 0), Rot(20.0f, glm::vec3(0, 1, 0))));
+    const int gunBone = s.AddBone("ik_hand_gun", root, At(glm::vec3(0.0f)));
+    std::vector<glm::mat4> bind;
+    LocalToModel(s, s.Bind, bind);
+    const glm::quat turn = Rot(20.0f, glm::vec3(0, 1, 0));
+    const glm::vec3 fwd = turn * glm::vec3(0, 0, 1), out = turn * glm::vec3(-1, 0, 0);
+    auto plane = [&](bool side) {
+        TorsoPoints t;
+        t.ChestBone = chest;
+        t.ForwardInChest = glm::vec3(0, 0, 1);
+        t.OutInChest = glm::vec3(-1, 0, 0);
+        for (int i = -6; i <= 6; ++i)
+            for (int j = -6; j <= 18; ++j) {
+                if (!side && j > 6) continue;
+                TorsoPoints::Point pt;
+                pt.Bone[0] = chest;
+                pt.W[0] = 1.0f;
+                pt.Local[0] = side ? glm::vec3(-0.15f, 0.02f * (float)i, 0.02f * (float)j) : glm::vec3(0.02f * (float)i, 0.02f * (float)j, 0.10f);
+                t.Points.push_back(pt);
+            }
+        t.BuildClusters(bind);
+        return t;
+    };
+    const TorsoPoints front = plane(false), side = plane(true);
+    CHECK(front.Points.size() == 169 && side.Points.size() == 325 && !front.Clusters.empty());
+    // The box's surface sampled 2.5 mm apart, on the gun bone.
+    std::vector<glm::vec3> box;
+    for (int x = 0; x <= 24; ++x)
+        for (int y = 0; y <= 40; ++y)
+            for (int z = 0; z <= 160; ++z)
+                if (x == 0 || x == 24 || y == 0 || y == 40 || z == 0 || z == 160)
+                    box.push_back(glm::vec3(-0.03f + 0.0025f * (float)x, -0.05f + 0.0025f * (float)y, -0.30f + 0.0025f * (float)z));
+    const GunShape shape = GunShape::FromPoints(box, glm::mat3(1.0f));
+    CHECK(!shape.Empty() && shape.Inside(glm::vec3(0, 0, 0.09f), 0.0f) && !shape.Inside(glm::vec3(0, 0.08f, 0.0f), 0.0f) &&
+          !shape.Inside(glm::vec3(0.04f, 0.0f, 0.0f), 0.0f) && shape.Inside(glm::vec3(0.032f, 0.0f, 0.0f), 0.003f));
+    const float exit = shape.ExitAlong(glm::vec3(0.0f, 0.0f, 0.09f), glm::vec3(0, 0, 1), 0.0f);
+    CHECK(exit > 0.0095f && exit < 0.0135f); // (to the end, 1 cm; the cells 3 mm)
+    CHECK(shape.ExitAlong(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1, 0, 0), 0.0f) > 0.0299f &&
+          shape.ExitAlong(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(1, 0, 0), 0.0f) < 0.0301f);
+    const glm::vec3 chestAt(bind[(size_t)chest][3]);
+    Pose pose = s.Bind;
+    const glm::quat gunTurn = turn * Rot(180.0f, glm::vec3(0, 1, 0)); // the bore (-z) along the chest's forward
+    // Aimed: the box's back face (z +0.10 on the bone) `depth` behind the chest's front. Hip: the box's side `depth` into
+    // the chest's right side, ahead of the front.
+    auto place = [&](bool hip, float depth) {
+        pose[(size_t)gunBone] = hip ? At(chestAt + out * (0.18f - depth) + fwd * 0.25f, gunTurn) : At(chestAt + fwd * (0.20f - depth), gunTurn);
+    };
+    AnimGraphDef def;
+    std::string err;
+    CHECK(def.FromJson(R"({ "layers": [ { "name": "base", "entry": "Idle", "states": [ { "name": "Idle", "clip": "base" } ] } ] })", &err));
+    auto run = [&](bool hip, float depth, float weight, glm::vec3& moved, glm::quat& turned, float& push) {
+        place(hip, depth);
+        const TorsoPoints& torso = hip ? side : front;
+        MapClipProvider c;
+        c.Add("base", Keyed(1.0f, true, {pose, pose}));
+        AnimCharacter ch;
+        CHECK(ch.Init(s, def, c, nullptr));
+        AnimFrameInput in;
+        in.FootIK = false;
+        in.Helpers = false;
+        in.GuardTorso = &torso;
+        in.GuardGun = &shape;
+        in.GuardBone = gunBone;
+        in.GuardWeight = weight;
+        in.GuardMargin = 0.003f;
+        in.GuardAlongBore = hip ? 0.0f : 1.0f;
+        ch.Update(in);
+        std::vector<glm::mat4> g;
+        LocalToModel(s, pose, g);
+        moved = glm::vec3(ch.Globals()[(size_t)gunBone][3]) - glm::vec3(g[(size_t)gunBone][3]);
+        turned = Rotation(ch.Globals()[(size_t)gunBone]) * glm::inverse(Rotation(g[(size_t)gunBone]));
+        push = ch.GuardPush();
+        // No torso point left inside the gun.
+        bool left = false;
+        const glm::mat4 toGun = AffineInverse(ch.Globals()[(size_t)gunBone]);
+        for (const TorsoPoints::Point& pt : torso.Points)
+            left = left || shape.Inside(glm::vec3(toGun * (ch.Globals()[(size_t)chest] * glm::vec4(pt.Local[0], 1.0f))), 0.0f);
+        return left;
+    };
+    for (const bool hip : {false, true}) {
+        const glm::vec3 way = hip ? out : fwd;
+        glm::vec3 moved;
+        glm::quat turned;
+        float push = 0.0f;
+        const bool left = run(hip, 0.02f, 1.0f, moved, turned, push);
+        std::printf("[UnitTest]   torso guard (%s): 2 cm in -> pushed %.1f mm (moved %.1f mm, %.3f along the %s), %s left inside\n", hip ? "hip" : "aimed",
+                    push * 1000.0f, glm::length(moved) * 1000.0f, glm::length(moved) > 0.0f ? glm::dot(glm::normalize(moved), way) : 0.0f,
+                    hip ? "chest's side" : "bore", left ? "some" : "none");
+        CHECK(push > 0.0225f && push < 0.0265f); // the depth and the 3 mm margin (and under a cell)
+        CHECK(Near(glm::length(moved), push, 1e-5f) && glm::dot(glm::normalize(moved), way) > 0.9999f);
+        CHECK(std::fabs(turned.w) > 0.99999f); // its rotation kept
+        CHECK(!left);
+        run(hip, -0.01f, 1.0f, moved, turned, push); // 1 cm clear: untouched
+        CHECK(push == 0.0f && glm::length(moved) < 1e-6f);
+        float full = 0.0f;
+        run(hip, 0.02f, 1.0f, moved, turned, full);
+        run(hip, 0.02f, 0.5f, moved, turned, push); // half weight: half the way
+        CHECK(Near(glm::length(moved), 0.5f * full, 0.0005f));
+        run(hip, 0.02f, 0.0f, moved, turned, push); // off
+        CHECK(push == 0.0f && glm::length(moved) < 1e-6f);
+    }
+    // Let go at a rate: the torso clear of the gun in a frame (here the front's points traded for the side's, away from
+    // the aimed gun), the push falls by kGuardPushRelease a second, not at once; weight off lets go of it whole.
+    {
+        place(false, 0.02f);
+        MapClipProvider c;
+        c.Add("base", Keyed(1.0f, true, {pose, pose}));
+        AnimCharacter ch;
+        CHECK(ch.Init(s, def, c, nullptr));
+        AnimFrameInput in;
+        in.FootIK = false;
+        in.Helpers = false;
+        in.GuardTorso = &front;
+        in.GuardGun = &shape;
+        in.GuardBone = gunBone;
+        in.GuardWeight = 1.0f;
+        in.GuardAlongBore = 1.0f;
+        in.Dt = 0.1f;
+        ch.Update(in);
+        const float held = ch.GuardPush();
+        in.GuardTorso = &side;
+        ch.Update(in);
+        const float next = ch.GuardPush();
+        std::vector<glm::mat4> g;
+        LocalToModel(s, pose, g);
+        const float moved = glm::dot(glm::vec3(ch.Globals()[(size_t)gunBone][3]) - glm::vec3(g[(size_t)gunBone][3]), fwd);
+        std::printf("[UnitTest]   torso guard let go: %.1f mm, then clear -> %.1f mm a tenth of a second on\n", held * 1000.0f, next * 1000.0f);
+        CHECK(held > 0.0225f && Near(next, held - 0.008f, 1e-5f) && Near(moved, next, 1e-5f));
+        ch.Update(in);
+        CHECK(Near(ch.GuardPush(), next - 0.008f, 1e-5f));
+        for (int i = 0; i < 2; ++i) ch.Update(in);
+        CHECK(ch.GuardPush() == 0.0f);
+        in.GuardTorso = &front;
+        ch.Update(in);
+        CHECK(ch.GuardPush() > 0.0225f);
+        in.GuardWeight = 0.0f;
+        ch.Update(in);
+        in.GuardWeight = 1.0f;
+        in.GuardTorso = &side;
+        ch.Update(in); // weight off between: nothing held
+        CHECK(ch.GuardPush() == 0.0f);
+    }
+}
 } // namespace
 
 void RegisterRifleTests(UnitTestSupport::TestList& tests) {
@@ -929,4 +1085,5 @@ void RegisterRifleTests(UnitTestSupport::TestList& tests) {
     tests.emplace_back("Rifle: draw grab / holster release measured = data, inside the action", TestRifleDrawHolsterSwap);
     tests.emplace_back("Rifle: aim offset grid exact at its samples, sums to 1 across the range", TestRifleAimGrid);
     tests.emplace_back("Rifle: muzzle-blocked check against a collider", TestMuzzleBlocked);
+    tests.emplace_back("Rifle: a held gun kept out of the torso (aimed along the bore, at the hip out to its side; rotation kept; let go at a rate)", TestGunTorsoGuard);
 }

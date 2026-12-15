@@ -5,6 +5,7 @@
 
 #include "Renderer/Resources/AssetLibrary.h"
 #include "Components.h"
+#include "Core/Env.h"
 #include "Core/Paths.h"
 #include "Log.h"
 #include "PhysicsTypes.h"
@@ -59,6 +60,27 @@ void FirstPersonWeapon::Step(World& world, const Frame& f) {
     input.ModePressed |= ScriptInput.ModePressed;
     input.AimHeld |= ScriptInput.AimHeld;
     ScriptInput = WeaponInput{};
+    // The trigger held back while the body's gun comes onto the aim point (third person, Frame::HoldFire): the press
+    // waits, at most kFireHoldSeconds, and goes as the hold ends (a tap let go meanwhile still fires its round). A pull
+    // let go is never held again until the trigger is released, so a burst isn't cut by the gun drifting off.
+    // (TARTARUS_ANIM_TUNE firehold=0: no hold, for a before capture.)
+    static const bool noHold = Env::Str(Env::Var::AnimTune).find("firehold=0") != std::string::npos;
+    const bool pulling = input.FirePressed || input.FireHeld;
+    m_FireWanted = pulling || m_FirePending;
+    if (!m_FireWanted) {
+        m_FireHoldDone = false;
+        m_FireHeldBack = 0.0f;
+    } else if (!m_FireHoldDone) {
+        if (f.HoldFire && !noHold && m_FireHeldBack < kFireHoldSeconds) {
+            m_FireHeldBack += dt;
+            if (input.FirePressed) m_FirePending = true;
+            input.FirePressed = input.FireHeld = false;
+        } else {
+            m_FireHoldDone = true;
+            if (m_FirePending) input.FirePressed = input.FireHeld = true;
+            m_FirePending = false;
+        }
+    }
     m_Controller.Update(dt, input);
     for (const WeaponEventRecord& e : m_Controller.Events()) LogEvent(e);
     StepMechanics(input, dt);

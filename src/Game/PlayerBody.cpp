@@ -6,6 +6,7 @@
 #include "Model.h"
 #include "Animation.h"
 #include "Game/Weapons/FirstPersonWeapon.h"
+#include "Core/Env.h"
 #include "Core/Paths.h"
 #include "PhysicsTypes.h"
 #include "PhysicsWorld.h"
@@ -22,6 +23,9 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <set>
+#include <tuple>
+
 
 namespace {
 
@@ -87,6 +91,17 @@ public:
 glm::mat4 BodyToWorld(const glm::vec3& feet, float facingYawDeg);
 } // namespace
 
+bool PlayerBody::FireHold(const Player& player, const WeaponController* controller) {
+    if (!m_Active || !controller || controller->Holstered() || !HandGun().Spawned() || !HandGun().InHand()) return false;
+    if (player.ShowFirstPersonRig()) return false;
+    const WeaponAction* act = controller->Timeline().Action();
+    if (act && !act->Aimable) return false; // a reload's trigger is its own (a per-round reload stops for it)
+    // On target and settled there: the aim correction's turn down to kFireSettledDegrees (it peaks as the gun swings up and
+    // holds through the kick at what it was; frozen mid-swing it overshot the target 14 degrees once the pose caught up).
+    const bool settled = !m_Character || m_Character->AimCorrectionDegrees() <= kFireSettledDegrees;
+    return !(HandGun().OnTarget(kFireOnTargetDegrees) && settled);
+}
+
 bool PlayerBody::HandGunWorldNow(const Player& player, glm::mat4& out) const {
     if (!m_HandGunHeld || !Active()) return false;
     out = BodyToWorld(player.Feet, player.FacingYaw) * m_HandGunInBody; // the body stands at the feet (see Update)
@@ -118,7 +133,9 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
         return false;
     };
     m_Active = false;
-    const std::string body = ProjectPaths::Resolve(kBody);
+    // TARTARUS_PLAYER_BODY swaps the model (project-relative) for reviews: the bare body shows the pose the clothes hide.
+    const std::string bodyOverride = Env::Str(Env::Var::PlayerBody);
+    const std::string body = ProjectPaths::Resolve(bodyOverride.empty() ? std::string(kBody) : bodyOverride);
     const std::string manifest = ProjectPaths::Resolve(kManifest);
     const std::string graph = ProjectPaths::Resolve(kGraph);
     for (const std::string& p : {body, manifest, graph})
@@ -263,6 +280,8 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     player.Gaits = &m_Gaits;
     player.HoldIdleFacing = true;
     m_ActionLayer = m_Graph.FindLayer("action");
+    m_RecoilLayer = m_Graph.FindLayer("recoil");
+    m_HoldLayer = m_Graph.FindLayer("holdOnHand");
     m_AimStance = false;
     m_RelaxedIdle = false;
     m_HidingUpper = 0;
@@ -270,6 +289,129 @@ bool PlayerBody::Start(World& world, AssetLibrary& assets, Player& player, std::
     m_AirTime = 0.0f;
     m_Jumping = false;
     m_HeadBone = m_Skel.Find("head");
+    {
+        // The right shoulder pocket, on the clavicle (so it rises with the arm), from where it is at bind.
+        m_PocketBone = m_Skel.Find("clavicle_r");
+        const int ul = m_Skel.Find("upperarm_l"), ur = m_Skel.Find("upperarm_r");
+        if (m_PocketBone >= 0 && ul >= 0 && ur >= 0) {
+            glm::vec3 right = Anim::Position(m_Scratch[(size_t)ur]) - Anim::Position(m_Scratch[(size_t)ul]);
+            right.y = 0.0f;
+            right = glm::length(right) > 1e-4f ? glm::normalize(right) : glm::vec3(1.0f, 0.0f, 0.0f);
+            glm::vec3 at = Anim::Position(m_Scratch[(size_t)ur]) - right * PocketFromShoulderAtBind.x +
+                           glm::vec3(0.0f, PocketFromShoulderAtBind.y, PocketFromShoulderAtBind.z);
+            // Brought out for clothes: no deeper than PocketClearance into the outermost surface in front of it, from the
+            // model's own mesh at bind (the jacket's leather stands 6 cm off the shoulder; the bare pocket sits 1.6 cm
+            // into the skin, as a stock presses into the muscle). The stock presses into the leather that far.
+            if (m_Body) {
+                std::vector<glm::vec3> verts;
+                std::vector<unsigned int> tris;
+                m_Body->CollisionGeometry(verts, tris);
+                float front = -1e9f;
+                int near = 0;
+                for (const glm::vec3& v : verts) {
+                    const glm::vec2 off(v.x - at.x, v.y - at.y);
+                    if (glm::dot(off, off) < PocketProbeRadius * PocketProbeRadius && std::fabs(v.z - at.z) < 0.15f) {
+                        front = std::max(front, v.z);
+                        ++near;
+                    }
+                }
+                float clearance = PocketClearance;
+                {   // capture tuning: TARTARUS_ANIM_TUNE pocket=<m off the surface>
+                    const std::string t = Env::Str(Env::Var::AnimTune);
+                    if (const size_t k = t.find("pocket="); k != std::string::npos) clearance = std::strtof(t.c_str() + k + 7, nullptr);
+                }
+                const float fallback = at.z;
+                // At the hip the stock sits PocketCarryClearance into the leather; aimed, PocketClearance (deeper, the
+                // butt pressed in): HipPocketBlend eases between them by the aim stance.
+                glm::vec3 carry = at;
+                if (near > 0) carry.z = std::max(at.z, front + PocketCarryClearance);
+                if (near > 0) at.z = std::max(at.z, front + clearance);
+                m_PocketCarryInBone = glm::vec3(AffineInverse(m_Scratch[(size_t)m_PocketBone]) * glm::vec4(carry, 1.0f));
+                m_PocketCarryInArm = glm::vec3(AffineInverse(m_Scratch[(size_t)ur]) * glm::vec4(carry, 1.0f));
+                char b[240];
+                std::snprintf(b, sizeof(b), "[PlayerBody] shoulder pocket at (%.3f, %.3f, %.3f) (by the bind offset alone z %.3f): %d surface points near it, %zu in the mesh",
+                              at.x, at.y, at.z, fallback, near, verts.size());
+                Log::Info(b);
+            }
+            m_PocketInBone = glm::vec3(AffineInverse(m_Scratch[(size_t)m_PocketBone]) * glm::vec4(at, 1.0f));
+            m_PocketArmBone = ur;
+            m_PocketInArm = glm::vec3(AffineInverse(m_Scratch[(size_t)ur]) * glm::vec4(at, 1.0f));
+            if (!m_Body) { m_PocketCarryInBone = m_PocketInBone; m_PocketCarryInArm = m_PocketInArm; }
+        } else {
+            m_PocketBone = -1;
+        }
+    }
+    {
+        // The torso's surface (every vertex whose strongest joint is the pelvis, the spine or a clavicle: what the contact
+        // check calls the torso), skinned on its four strongest joints, a few millimetres apart: a held gun is kept out of it.
+        m_TorsoGuard = Anim::TorsoPoints();
+        m_TorsoGuard.ChestBone = m_Skel.Find("spine_04");
+        if (m_TorsoGuard.ChestBone < 0) m_TorsoGuard.ChestBone = m_Skel.Find("spine_03");
+        if (m_TorsoGuard.ChestBone >= 0)
+            m_TorsoGuard.ForwardInChest = glm::normalize(glm::inverse(Anim::Rotation(m_Scratch[(size_t)m_TorsoGuard.ChestBone])) * glm::vec3(0.0f, 0.0f, 1.0f));
+        // The gun's side (the right): from the left clavicle to the right one at bind, level.
+        if (const int cr = m_Skel.Find("clavicle_r"), cl = m_Skel.Find("clavicle_l"); m_TorsoGuard.ChestBone >= 0 && cr >= 0 && cl >= 0) {
+            glm::vec3 side = glm::vec3(m_Scratch[(size_t)cr][3]) - glm::vec3(m_Scratch[(size_t)cl][3]);
+            side.y = 0.0f;
+            if (glm::length(side) > 1e-4f)
+                m_TorsoGuard.OutInChest = glm::normalize(glm::inverse(Anim::Rotation(m_Scratch[(size_t)m_TorsoGuard.ChestBone])) * glm::normalize(side));
+        }
+        auto torso = [&](int node) {
+            if (node < 0 || node >= m_Skel.Count()) return false;
+            std::string n = m_Skel.Names[(size_t)node];
+            std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+            for (const char* k : {"spine", "pelvis", "clavicle", "root", "breast", "pec"})
+                if (n.rfind(k, 0) == 0) return true;
+            return false;
+        };
+        // And the right arm's (the upper arm, the forearm and their helpers; not the hand): the gun's arm kept off it.
+        auto rightArm = [&](int node) {
+            if (node < 0 || node >= m_Skel.Count()) return false;
+            std::string n = m_Skel.Names[(size_t)node];
+            std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+            return (n.rfind("upperarm", 0) == 0 || n.rfind("lowerarm", 0) == 0) && n.size() > 2 && n.compare(n.size() - 2, 2, "_r") == 0;
+        };
+        m_ArmGuard = Anim::TorsoPoints();
+        m_ArmGuard.ChestBone = m_TorsoGuard.ChestBone;
+        constexpr float kCell = 0.004f; // one point to a 4 mm cell (the seams' doubled vertices, the dense jacket)
+        std::set<std::tuple<int, int, int>> taken, takenArm;
+        for (int mi = 0; m_Body && mi < m_Body->MeshCount() && m_TorsoGuard.ChestBone >= 0; ++mi) {
+            const ModelMesh& mesh = m_Body->Mesh(mi);
+            const auto& pos = mesh.LocalPositions();
+            const auto& skin = mesh.Skin();
+            if (skin.size() != pos.size()) continue;
+            for (size_t v = 0; v < pos.size(); ++v) {
+                const SkinInfluence& inf = skin[v];
+                int order[MAX_BONE_INFLUENCE];
+                for (int k = 0; k < MAX_BONE_INFLUENCE; ++k) order[k] = k;
+                std::sort(order, order + MAX_BONE_INFLUENCE, [&](int a, int b) { return inf.Weights[a] > inf.Weights[b]; });
+                if (inf.Weights[order[0]] <= 0.0f) continue;
+                const int strongest = m_Body->BoneNode((int)inf.Bones[order[0]]);
+                const bool isTorso = torso(strongest);
+                if (!isTorso && !rightArm(strongest)) continue;
+                const glm::vec3 c = pos[v] / kCell;
+                if (!(isTorso ? taken : takenArm).insert({(int)std::floor(c.x), (int)std::floor(c.y), (int)std::floor(c.z)}).second) continue;
+                Anim::TorsoPoints::Point pt;
+                float sum = 0.0f;
+                for (int k = 0; k < Anim::TorsoPoints::kInfluences && k < MAX_BONE_INFLUENCE; ++k) {
+                    const int i = order[k];
+                    const int node = m_Body->BoneNode((int)inf.Bones[i]);
+                    if (inf.Weights[i] <= 0.0f || node < 0) break;
+                    pt.Bone[k] = node;
+                    pt.Local[k] = glm::vec3(m_Body->InverseBindMatrix((int)inf.Bones[i]) * glm::vec4(pos[v], 1.0f));
+                    pt.W[k] = inf.Weights[i];
+                    sum += inf.Weights[i];
+                }
+                for (float& w : pt.W) w /= std::max(sum, 1e-6f);
+                (isTorso ? m_TorsoGuard : m_ArmGuard).Points.push_back(pt);
+            }
+        }
+        m_TorsoGuard.BuildClusters(m_Scratch);
+        m_ArmGuard.BuildClusters(m_Scratch);
+        Log::Info("[PlayerBody] torso guard: " + std::to_string(m_TorsoGuard.Points.size()) + " points in " +
+                  std::to_string(m_TorsoGuard.Clusters.size()) + " clusters, out (" + std::to_string(m_TorsoGuard.OutInChest.x) + ", " +
+                  std::to_string(m_TorsoGuard.OutInChest.y) + ", " + std::to_string(m_TorsoGuard.OutInChest.z) + ") in the chest; right arm " + std::to_string(m_ArmGuard.Points.size()) + " points");
+    }
     if (m_HeadBone >= 0) { // the eyes in the head's frame, from where they are at bind (m_Scratch: the bind globals)
         const glm::mat4& head = m_Scratch[(size_t)m_HeadBone];
         m_EyeInHead = glm::vec3(AffineInverse(head) * glm::vec4(Anim::Position(head) + EyeFromHeadAtBind, 1.0f));
@@ -478,22 +620,49 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
     const bool armed = HandGun().Spawned() && weapon && weapon->Controller;
     const bool drawn = armed && !weapon->Controller->Holstered();
     const bool firstPerson = player.ShowFirstPersonRig() && !player.View.WantsThirdPerson();
-    m_AimStance = drawn && (player.Aiming || HandGun().ReadyHold() || (firstPerson && !player.Sprinting));
+    // A pull of the trigger at the hip brings the gun up at once (the shot waits for it: FireHold), not after the shot.
+    const bool ready = HandGun().ReadyHold() || weapon && weapon->FireWanted;
+    m_AimStance = drawn && (player.Aiming || ready || (firstPerson && !player.Sprinting));
     const Anim::LocomotionGaits& gaits = !drawn ? m_Gaits : m_AimStance ? m_AimGaits : m_RifleGaits;
     player.Gaits = &gaits;
-    player.HoldAim = drawn && HandGun().ReadyHold();
+    player.HoldAim = drawn && ready;
     Anim::AnimParams a = Anim::FromPlayerAnimParams(pa);
     // Stopped: the way it last moved, not straight ahead (stopped dead by a post mid-diagonal, the blend snapped to the
     // forward loop in one frame).
-    if (pa.Speed > 0.05f) m_LastDirection = a.Direction;
+    const bool movingNow = pa.Speed > 0.05f;
+    if (movingNow) m_LastDirection = a.Direction;
     else a.Direction = m_LastDirection;
+    // Armed, the move's heading is turned to, not snapped to: a reversal (strafing left, then right) flipped it 180
+    // degrees in one frame while the speed was still above the idle's, and the blend jumped from one strafe loop to the
+    // other (the whole body 28 cm). A critically damped follow the short way round (on through the back the way it
+    // already turns), quicker at speed; set at once on a start from standing (the idle has no heading to leave).
+    {
+        const float want = a.Direction;
+        if (!drawn || !m_DirLive || (movingNow && m_DirStill > kDirSnapStill)) {
+            m_DirNow = want;
+            m_DirRate = 0.0f;
+        } else if (dt > 0.0f) {
+            float err = WrapDegrees(want - m_DirNow);
+            if (std::fabs(err) > 150.0f && err * m_DirRate < 0.0f) err += err < 0.0f ? 360.0f : -360.0f;
+            const float smooth = glm::mix(kDirSmoothSlow, kDirSmoothFast, std::clamp(pa.Speed / kDirFastSpeed, 0.0f, 1.0f));
+            const float omega = 2.0f / smooth, x = omega * dt;
+            const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+            const float change = -err; // (now - want)
+            const float temp = (m_DirRate + omega * change) * dt;
+            m_DirRate = (m_DirRate - omega * temp) * decay;
+            m_DirNow = WrapDegrees(want + (change + temp) * decay);
+        }
+        m_DirLive = true;
+        m_DirStill = movingNow ? 0.0f : m_DirStill + std::max(dt, 0.0f);
+        a.Direction = m_DirNow;
+    }
     a.Grounded = !m_Jumping && (player.Grounded || m_AirTime < 0.12f);
     // First person standing still: the legs and body in the relaxed idle, as the aimed idle is a crouched combat stance
     // (knees bent, chest over the front foot); the chest still turns to the view (the aim layer). Moving keeps the aimed
     // set (it strafes under the view) and its speeds. A shot or the sights keep it too: the camera is the body's eyes,
     // and the combat crouch sits them 13 cm back, 9 cm lower and 4.5 cm right, so each shot pushed the view back and
     // the ready hold's end (1 s later) put it back. Third person: the aimed idle while aiming or just fired, as before.
-    const bool fpOnly = m_AimStance && (firstPerson || (!player.Aiming && !HandGun().ReadyHold()));
+    const bool fpOnly = m_AimStance && (firstPerson || (!player.Aiming && !ready));
     // Letting go on the ground counts as standing: the stop is then the relaxed set's and ends in the idle it stands in
     // (the aimed stop ended in the combat crouch, and the swap to the relaxed idle after it put the eyes ~15 cm forward
     // with no input).
@@ -537,6 +706,7 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.Controller = weapon->Controller;
         w.Crouched = crouched;
         w.Aiming = m_AimStance;
+        w.Shouldered = player.Aiming; // a hip shot points the gun from the pocket, the head up: no raise to the eye
         w.FirstPerson = player.ShowFirstPersonRig(); // the shoulder raise and cheek weld eased out (a cut popped the gun 28 cm)
         w.ActionLayerWeight = m_ActionLayer >= 0 ? ch.Graph.LayerWeight(m_ActionLayer) : 0.0f;
         w.BodyToWorld = toWorld;
@@ -545,8 +715,26 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         w.AimDir = weapon->AimDir;
         w.HaveAimFrom = true;
         HandGun().Drive(w, in.Params, in);
+        // A hip shot kicks less than the clips' shouldered one (the stock only in the pocket, no cheek on it: at full
+        // weight the 870's muzzle flew up 29 degrees at 11 cm a step).
+        static const float hipCut = [this] { // capture tuning: TARTARUS_ANIM_TUNE hiprecoil=<cut>
+            const std::string t = Env::Str(Env::Var::AnimTune);
+            const size_t k = t.find("hiprecoil=");
+            return k != std::string::npos ? std::strtof(t.c_str() + k + 10, nullptr) : HipRecoilCut;
+        }();
+        if (m_RecoilLayer >= 0) ch.Graph.SetLayerScale(m_RecoilLayer, 1.0f - hipCut * HandGun().HipAimWeight());
         in.FollowLayer = m_ActionLayer; // an onHand clip's gun follows its hand by the action layer's weight
+        in.FollowHoldLayer = m_HoldLayer; // and a holdOnHand gun's hold clip, under it
         in.CheekEyeInHead = m_AimEyeInHead;
+        in.PocketBone = m_PocketBone;
+        {   // the aimed pocket through the aim stance, the carry's at the hip (the hip carry's hands stay as they were)
+            const float stance = HandGun().AimStanceWeight();
+            in.PocketInBone = glm::mix(m_PocketCarryInBone, m_PocketInBone, stance);
+            in.PocketInArm = glm::mix(m_PocketCarryInArm, m_PocketInArm, stance);
+        }
+        in.PocketArmBone = m_PocketArmBone;
+        in.GuardTorso = m_TorsoGuard.Points.empty() ? nullptr : &m_TorsoGuard;
+        in.GuardArm = m_ArmGuard.Points.empty() ? nullptr : &m_ArmGuard;
     }
     // One body in first person: the arms take the first-person rig's pose (its gun is the one in these hands). Eased in
     // and out (FirstPersonWeapon::HandoverWeight's times): as the rig goes, the arms keep its last pose in the body's
@@ -750,6 +938,18 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         m_GripGunLive = true;
     }
     const glm::mat4* heldGun = m_GripGunLive ? &m_GripGunWorld : takeLive ? &weapon->FirstPersonArms->WeaponWorldNow() : &rigGunNow;
+    // A second slung gun lies over the first: out from the back only while a primary is slung under it (alone it lies on
+    // the back, where the 870 floated 5 cm off it).
+    bool primaryOnBack = false;
+    for (int slot = 0; slot < kGunSlots; ++slot)
+        if (m_Guns[slot].Spawned() && m_Guns[slot].Definition() && m_Guns[slot].Definition()->HolsterSlot == WeaponHolsterSlot::BackPrimary &&
+            (slot != m_Hand || !m_Guns[slot].InHand()))
+            primaryOnBack = true;
+    for (int slot = 0; slot < kGunSlots; ++slot)
+        if (m_Guns[slot].Spawned() && m_Guns[slot].Definition()) {
+            m_Guns[slot].SetSlingLayer(m_Guns[slot].Definition()->HolsterSlot == WeaponHolsterSlot::BackSecondary && primaryOnBack ? kSlingLayer : 0.0f, dt);
+            m_Guns[slot].SetGuardTorso(m_TorsoGuard.Points.empty() ? nullptr : &m_TorsoGuard);
+        }
     for (int slot = 0; slot < kGunSlots; ++slot)
         if (m_Guns[slot].Spawned() && (slot != m_Hand || armed))
             m_Guns[slot].Place(world, toWorld, ch.Globals(), player.HideThirdPersonHeadFromCamera(),
