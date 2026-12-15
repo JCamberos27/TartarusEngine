@@ -70,6 +70,21 @@ struct Reader {
         if (!it->is_boolean()) return Fail(path + key, "must be true or false");
         out = it->get<bool>();
     }
+    // A turn as [w, x, y, z] (normalised; must not be zero).
+    bool Quat(const json& v, glm::quat& out, const std::string& path) {
+        if (!v.is_array() || v.size() != 4 || !v[0].is_number() || !v[1].is_number() || !v[2].is_number() || !v[3].is_number()) {
+            Fail(path, "must be [w, x, y, z]");
+            return false;
+        }
+        const glm::quat q(v[0].get<float>(), v[1].get<float>(), v[2].get<float>(), v[3].get<float>());
+        const float len = glm::length(q);
+        if (!std::isfinite(len) || len < 1e-6f) {
+            Fail(path, "must be a non-zero, finite quaternion");
+            return false;
+        }
+        out = std::abs(len - 1.0f) > 1e-4f ? q / len : q; // (as written when unit: the file reads back as it was saved)
+        return true;
+    }
     void Vec3(const json& j, const char* key, glm::vec3& out, const std::string& path) {
         auto it = j.find(key);
         if (it == j.end()) return;
@@ -242,8 +257,41 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         r.Socket(*tp, "actionAttach", d.ThirdPersonActionAttach, "thirdPerson.", false);
         r.Vec3(*tp, "aimOffset", d.ThirdPersonAimOffset, "thirdPerson.");
         r.Bool(*tp, "cheekWeld", d.ThirdPersonCheekWeld, "thirdPerson.");
+        r.Num(*tp, "cheekLift", d.ThirdPersonCheekLift, "thirdPerson.", false);
+        r.Num(*tp, "crouchUpright", d.ThirdPersonCrouchUpright, "thirdPerson.", false);
         r.Vec3(*tp, "leftHandShift", d.ThirdPersonLeftHandShift, "thirdPerson.");
+        auto hand = [&](const char* key, WeaponDefinition::ThirdPersonHand& h) {
+            const json* lh = r.Obj(*tp, key, "thirdPerson.", false);
+            if (!lh) return;
+            const std::string p = std::string("thirdPerson.") + key + ".";
+            h = {};
+            h.HasPose = lh->contains("position");
+            r.Vec3(*lh, "position", h.Position, p);
+            bool ok = true;
+            if (auto it = lh->find("rotation"); it != lh->end()) ok = r.Quat(*it, h.Rotation, p + "rotation");
+            if (const json* fs = r.Obj(*lh, "fingers", p, false))
+                for (auto it = fs->begin(); it != fs->end(); ++it) {
+                    glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+                    if (!r.Quat(it.value(), q, p + "fingers." + it.key())) ok = false;
+                    h.Fingers.emplace_back(it.key(), q);
+                }
+            if (const json* fs = r.Obj(*lh, "aimFingers", p, false))
+                for (auto it = fs->begin(); it != fs->end(); ++it) {
+                    glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+                    if (!r.Quat(it.value(), q, p + "aimFingers." + it.key())) ok = false;
+                    h.AimFingers.emplace_back(it.key(), q);
+                }
+            h.Valid = ok;
+        };
+        hand("leftHand", d.ThirdPersonLeftHand);
+        hand("rightHand", d.ThirdPersonRightHand);
         r.Bool(*tp, "levelSights", d.ThirdPersonLevelSights, "thirdPerson.");
+        r.Bool(*tp, "holdOnHand", d.ThirdPersonHoldOnHand, "thirdPerson.");
+        r.Bool(*tp, "drawLeftEase", d.ThirdPersonDrawLeftEase, "thirdPerson.");
+        r.Bool(*tp, "stockToShoulder", d.ThirdPersonStockToShoulder, "thirdPerson.");
+        r.Bool(*tp, "stockInCarry", d.ThirdPersonStockInCarry, "thirdPerson.");
+        r.Bool(*tp, "torsoGuard", d.ThirdPersonTorsoGuard, "thirdPerson.");
+        r.Bool(*tp, "torsoGuardHip", d.ThirdPersonTorsoGuardHip, "thirdPerson.");
         r.Vec3(*tp, "butt", d.ThirdPersonButt, "thirdPerson.");
         if (const json* h = r.Obj(*tp, "holster", "thirdPerson.", true)) {
             std::string slot;
@@ -252,6 +300,15 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Fail("thirdPerson.holster.slot", "'" + slot + "' is not back_primary, back_secondary or hip");
             r.Str(*h, "bone", d.Holster.Bone, "thirdPerson.holster.", true);
             r.Trs(*h, d.Holster.Offset, "thirdPerson.holster.");
+            if (const json* sl = r.Obj(*h, "sling", "thirdPerson.holster.", false)) {
+                d.HolsterSling = true;
+                r.Vec3(*sl, "grip", d.HolsterSlingGrip, "thirdPerson.holster.sling.");
+                r.Num(*sl, "tilt", d.HolsterSlingTilt, "thirdPerson.holster.sling.", false);
+                if (const json* fo = r.Obj(*sl, "fold", "thirdPerson.holster.sling.", false)) {
+                    r.Str(*fo, "node", d.HolsterSlingFoldNode, "thirdPerson.holster.sling.fold.", true);
+                    r.Num(*fo, "side", d.HolsterSlingFoldSide, "thirdPerson.holster.sling.fold.", false);
+                }
+            }
         }
     }
     if (const json* s = r.Obj(root, "sockets", "", true)) {
@@ -512,6 +569,11 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
                 r.Num(*tp, "clipLength", act.ThirdPerson.Timing.Length, p + "thirdPerson.", false);
                 r.Events(*tp, "clipEvents", act.ThirdPerson.Timing.Events, p + "thirdPerson.");
                 r.Bool(*tp, "onHand", act.ThirdPerson.OnHand, p + "thirdPerson.");
+                if (const json* sh = r.Obj(*tp, "shellInHand", p + "thirdPerson.", false)) {
+                    r.Trs(*sh, act.ThirdPerson.ShellInHand, p + "thirdPerson.shellInHand.");
+                    act.ThirdPerson.HasShellInHand = true;
+                }
+                r.Bool(*tp, "leftHandOnGun", act.ThirdPerson.LeftHandOnGun, p + "thirdPerson.");
                 if (const json* c = r.Obj(*tp, "crouch", p + "thirdPerson.", false)) {
                     r.Str(*c, "body", act.ThirdPerson.CrouchBody, p + "thirdPerson.crouch.", true);
                     r.Num(*c, "clipLength", act.ThirdPerson.CrouchTiming.Length, p + "thirdPerson.crouch.", false);
@@ -685,14 +747,46 @@ std::string WeaponDefinition::ToJsonString() const {
     holster["slot"] = WeaponHolsterSlotName(HolsterSlot);
     holster["bone"] = Holster.Bone;
     holster = OTrs(Holster.Offset, holster);
+    if (HolsterSling) {
+        holster["sling"] = oj{{"grip", {HolsterSlingGrip.x, HolsterSlingGrip.y, HolsterSlingGrip.z}}, {"tilt", HolsterSlingTilt}};
+        if (!HolsterSlingFoldNode.empty()) holster["sling"]["fold"] = oj{{"node", HolsterSlingFoldNode}, {"side", HolsterSlingFoldSide}};
+    }
     j["thirdPerson"] = oj{{"attach", OSocket(ThirdPersonAttach)}, {"holster", holster}};
     if (ThirdPersonAimOffset != glm::vec3(0.0f))
         j["thirdPerson"]["aimOffset"] = {ThirdPersonAimOffset.x, ThirdPersonAimOffset.y, ThirdPersonAimOffset.z};
     if (ThirdPersonCheekWeld) j["thirdPerson"]["cheekWeld"] = true;
+    if (ThirdPersonCheekLift != 0.0f) j["thirdPerson"]["cheekLift"] = ThirdPersonCheekLift;
+    if (ThirdPersonCrouchUpright >= 0.0f) j["thirdPerson"]["crouchUpright"] = ThirdPersonCrouchUpright;
     if (ThirdPersonLevelSights) j["thirdPerson"]["levelSights"] = true;
+    if (ThirdPersonHoldOnHand) j["thirdPerson"]["holdOnHand"] = true;
+    if (ThirdPersonDrawLeftEase) j["thirdPerson"]["drawLeftEase"] = true;
+    if (ThirdPersonStockToShoulder) j["thirdPerson"]["stockToShoulder"] = true;
+    if (!ThirdPersonStockInCarry) j["thirdPerson"]["stockInCarry"] = false;
+    if (!ThirdPersonTorsoGuard) j["thirdPerson"]["torsoGuard"] = false;
+    if (!ThirdPersonTorsoGuardHip) j["thirdPerson"]["torsoGuardHip"] = false;
     if (ThirdPersonButt != glm::vec3(0.0f)) j["thirdPerson"]["butt"] = {ThirdPersonButt.x, ThirdPersonButt.y, ThirdPersonButt.z};
     if (ThirdPersonLeftHandShift != glm::vec3(0.0f))
         j["thirdPerson"]["leftHandShift"] = {ThirdPersonLeftHandShift.x, ThirdPersonLeftHandShift.y, ThirdPersonLeftHandShift.z};
+    const auto handOut = [&](const char* key, const ThirdPersonHand& h) {
+        if (!h.Valid) return;
+        const auto q4 = [](const glm::quat& q) { return oj::array({q.w, q.x, q.y, q.z}); };
+        oj lh = oj::object();
+        if (h.HasPose) {
+            lh["position"] = {h.Position.x, h.Position.y, h.Position.z};
+            lh["rotation"] = q4(h.Rotation);
+        }
+        oj fingers = oj::object();
+        for (const auto& [bone, q] : h.Fingers) fingers[bone] = q4(q);
+        lh["fingers"] = fingers;
+        if (!h.AimFingers.empty()) {
+            oj aim = oj::object();
+            for (const auto& [bone, q] : h.AimFingers) aim[bone] = q4(q);
+            lh["aimFingers"] = aim;
+        }
+        j["thirdPerson"][key] = lh;
+    };
+    handOut("leftHand", ThirdPersonLeftHand);
+    handOut("rightHand", ThirdPersonRightHand);
     if (!ThirdPersonActionAttach.Bone.empty()) j["thirdPerson"]["actionAttach"] = OSocket(ThirdPersonActionAttach);
     oj sockets;
     sockets["leftHandGrip"] = OSocket(LeftHandGrip);
@@ -871,6 +965,8 @@ std::string WeaponDefinition::ToJsonString() const {
             if (a.ThirdPerson.Timing.Length > 0.0f) t["clipLength"] = a.ThirdPerson.Timing.Length;
             if (!a.ThirdPerson.Timing.Events.empty()) t["clipEvents"] = OEvents(a.ThirdPerson.Timing.Events);
             if (a.ThirdPerson.OnHand) t["onHand"] = true;
+            if (a.ThirdPerson.HasShellInHand) t["shellInHand"] = OTrs(a.ThirdPerson.ShellInHand);
+            if (a.ThirdPerson.LeftHandOnGun) t["leftHandOnGun"] = true;
             if (!a.ThirdPerson.CrouchBody.empty()) {
                 oj c;
                 c["body"] = a.ThirdPerson.CrouchBody;

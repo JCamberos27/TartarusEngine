@@ -242933,6 +242933,330 @@
    "weaponEvents": []
   },
   {
+   "cadenceStepsPerMin": 60.0,
+   "contacts": {
+    "l": [
+     [
+      0.817,
+      1.0
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.433
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_CrouchShotgun_Static_N_DrawBack.tanim",
+   "flags": [
+    "bone map entries missing in source: 1"
+   ],
+   "footsteps": [
+    {
+     "foot": "l",
+     "t": 0.817
+    }
+   ],
+   "fps": 60.0,
+   "frames": 61,
+   "gait": "Static",
+   "id": "W870_CrouchShotgun_Static_N_DrawBack",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "DrawBack",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "length": 1.0,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 6.9,
+   "quality": {
+    "contactHeightMaxCm": 1.39,
+    "contactHeightMeanCm": 0.91,
+    "plantSlideMaxCmPerS": 40.26,
+    "plantSlideMeanCmPerS": 6.08,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.91,
+     "plantSlideMeanCmPerS": 6.08
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Crouch_Draw_Back.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "CrouchShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -29.6,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 51.4,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.683
+     ]
+    ],
+    "r": [
+     [
+      0.517,
+      1.167
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_CrouchShotgun_Static_N_HolsterBack.tanim",
+   "flags": [
+    "bone map entries missing in source: 1"
+   ],
+   "footsteps": [
+    {
+     "foot": "r",
+     "t": 0.517
+    }
+   ],
+   "fps": 60.0,
+   "frames": 71,
+   "gait": "Static",
+   "id": "W870_CrouchShotgun_Static_N_HolsterBack",
+   "ikHandGun": {
+    "driftDeg": 53.98,
+    "driftMm": 447.2,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 53.98,
+    "sourceDriftMm": 447.2
+   },
+   "inPlace": true,
+   "kind": "HolsterBack",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.1667,
+     0.0
+    ]
+   ],
+   "length": 1.1667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 9.2,
+   "quality": {
+    "contactHeightMaxCm": 1.37,
+    "contactHeightMeanCm": 0.71,
+    "plantSlideMaxCmPerS": 21.04,
+    "plantSlideMeanCmPerS": 2.78,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.71,
+     "plantSlideMeanCmPerS": 2.78
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Crouch_Holster_Back.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "CrouchShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 26.7,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 120.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      0.283
+     ],
+     [
+      0.45,
+      1.0
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.6
+     ],
+     [
+      0.75,
+      1.0
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_DrawBack.tanim",
+   "flags": [
+    "bone map entries missing in source: 1"
+   ],
+   "footsteps": [
+    {
+     "foot": "l",
+     "t": 0.45
+    },
+    {
+     "foot": "r",
+     "t": 0.75
+    }
+   ],
+   "fps": 60.0,
+   "frames": 61,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_DrawBack",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "DrawBack",
+   "leftHandIk": [
+    [
+     0.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "length": 1.0,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 6.28,
+   "quality": {
+    "contactHeightMaxCm": 1.05,
+    "contactHeightMeanCm": 0.7,
+    "plantSlideMaxCmPerS": 18.07,
+    "plantSlideMeanCmPerS": 2.18,
+    "plants": 4,
+    "source": {
+     "contactHeightMeanCm": 0.7,
+     "plantSlideMeanCmPerS": 2.18
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Draw_Back.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": -17.2,
+   "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 51.4,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      1.167
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      0.233
+     ],
+     [
+      0.433,
+      1.167
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "W870/W870_StandShotgun_Static_N_HolsterBack.tanim",
+   "flags": [
+    "bone map entries missing in source: 1"
+   ],
+   "footsteps": [
+    {
+     "foot": "r",
+     "t": 0.433
+    }
+   ],
+   "fps": 60.0,
+   "frames": 71,
+   "gait": "Static",
+   "id": "W870_StandShotgun_Static_N_HolsterBack",
+   "ikHandGun": {
+    "driftDeg": 72.96,
+    "driftMm": 402.4,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 72.96,
+    "sourceDriftMm": 402.4
+   },
+   "inPlace": true,
+   "kind": "HolsterBack",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.1667,
+     0.0
+    ]
+   ],
+   "length": 1.1667,
+   "loop": false,
+   "pack": "W870",
+   "pelvisDriftCm": 6.28,
+   "quality": {
+    "contactHeightMaxCm": 1.51,
+    "contactHeightMeanCm": 0.76,
+    "plantSlideMaxCmPerS": 61.75,
+    "plantSlideMeanCmPerS": 4.5,
+    "plants": 3,
+    "source": {
+     "contactHeightMeanCm": 0.76,
+     "plantSlideMeanCmPerS": 4.5
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "Remington870_A_3P_Holster_Back.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandShotgun",
+   "strideLength": 0.0,
+   "turnDeg": 13.5,
+   "weaponEvents": []
+  },
+  {
    "cadenceStepsPerMin": 0.0,
    "contacts": {
     "l": [
@@ -245701,6 +246025,78 @@
    "strideLength": 0.0,
    "turnDeg": 0.0,
    "weaponEvents": []
+  },
+  {
+   "cadenceStepsPerMin": 0.0,
+   "contacts": {
+    "l": [
+     [
+      0.0,
+      2.833
+     ]
+    ],
+    "r": [
+     [
+      0.0,
+      2.833
+     ]
+    ]
+   },
+   "dir": "N",
+   "file": "AK/AK_StandRifle_Static_N_TacReload.tanim",
+   "flags": [
+    "bone map entries missing in source: 1"
+   ],
+   "footsteps": [],
+   "fps": 60.0,
+   "frames": 171,
+   "gait": "Static",
+   "id": "AK_StandRifle_Static_N_TacReload",
+   "ikHandGun": {
+    "driftDeg": 0.0,
+    "driftMm": 0.0,
+    "frame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment",
+    "sourceDriftDeg": 0.0,
+    "sourceDriftMm": 0.0
+   },
+   "inPlace": true,
+   "kind": "TacReload",
+   "leftHandIk": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     2.8333,
+     0.0
+    ]
+   ],
+   "length": 2.8333,
+   "loop": false,
+   "pack": "AK",
+   "pelvisDriftCm": 0.0,
+   "quality": {
+    "contactHeightMaxCm": 1.03,
+    "contactHeightMeanCm": 0.99,
+    "plantSlideMaxCmPerS": 0.0,
+    "plantSlideMeanCmPerS": 0.0,
+    "plants": 2,
+    "source": {
+     "contactHeightMeanCm": 0.99,
+     "plantSlideMeanCmPerS": 0.0
+    }
+   },
+   "rootDriftCm": 0.0,
+   "rootMotionTwin": null,
+   "slideMeasuredOn": "clip",
+   "source": "AKS-74U_A_3P_Tac_Reload.fbx",
+   "sourceClip": "Scene",
+   "speed": 0.0,
+   "speedSource": "none",
+   "stance": "StandRifle",
+   "strideLength": 0.0,
+   "turnDeg": 0.0,
+   "weaponEvents": []
   }
  ],
  "config": "animations/bake/library.bake.json",
@@ -245847,7 +246243,7 @@
    "weaponFrame": "the pack's own ik_hand_gun (UE convention), retargeted with hand_r's alignment"
   },
   {
-   "baked": 2,
+   "baked": 3,
    "boneMap": "animations/bake/bonemap_ue5.json",
    "failed": 0,
    "family": "ue5",

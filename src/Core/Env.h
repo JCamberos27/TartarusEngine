@@ -42,7 +42,13 @@
     X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
     X(ShotsUntil, "TARTARUS_SHOTS_UNTIL", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: end the run after the segment of this name (a quick look at the early ones)") \
+    X(AnimTune, "TARTARUS_ANIM_TUNE", Str, "third-person gun pose tuning for captures: name=value pairs, comma-separated (lift, lean, upright, minlean, neck, gun, roll, reach, blade)") \
+    X(ShotsVideoCam, "TARTARUS_SHOTS_VIDEO_CAM", Str, "with the shot harnesses: film every frame not taken by a still's own camera from \"right up forward\" (m from the chest, the body's facing), looking at the chest") \
+    X(ShotsHandDump, "TARTARUS_SHOTS_HANDDUMP", Flag, "with the shot harnesses: write hand_dump.csv, each step's hand and finger bones in the gun root's frame (for checking the hands against the gun mesh offline)") \
+    X(ShotsContact, "TARTARUS_SHOTS_CONTACT", Flag, "with the shot harnesses: write contact_frames.bin and contact_model_*.bin, each step's skin palettes of the body and the third-person gun with their meshes (for checking the body, hands and props against the gun offline: tools/anim/contact_check.py)") \
+    X(ShotsVideo, "TARTARUS_SHOTS_VIDEO", Flag, "with TARTARUS_SHOTGUN_SHOTS: also capture video frames (every other step, into video/)") \
     X(ShotsFrom, "TARTARUS_SHOTS_FROM", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: after the first (setup) segment, skip ahead to the segment of this name") \
+    X(PlayerBody, "TARTARUS_PLAYER_BODY", Str, "the player's model (project-relative) instead of the outfit, e.g. assets/Characters/Quantum/Models/European/Quantum_Body_Full.fbx to review poses on the bare body") \
     X(RifleShots, "TARTARUS_RIFLE_SHOTS", Str, "--smoke-test: as TARTARUS_LOCO_SHOTS, the body armed: rifle stances, fire, reloads, draw / holster") \
     X(GripCloseups, "TARTARUS_GRIP_CLOSEUPS", Flag, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS: each still also gets three close-ups of the hands on the gun (right, left, front)") \
     X(FpShoulderHoldHip, "TARTARUS_FP_SHOULDER_HOLD_HIP", Str, "with TARTARUS_RIFLE_SHOTS: the body's shoulders follow the rig's this much at the hip (PlayerBody::FirstPersonShoulderHoldHip; empty: as built)") \

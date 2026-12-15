@@ -76,6 +76,64 @@ struct TakenArms {
     glm::mat4 LeftInRight{1.0f};
 };
 
+// A held gun kept out of the torso (AnimFrameInput::Guard*): the torso's own surface points, skinned as the GPU skins
+// them, against the gun's solid (its cross-sections across the bore, riding the gun bone); a point inside moves the gun
+// out, by the least along the push's line that clears every point. Both are measured once, from the meshes at bind.
+struct TorsoPoints {
+    // A point of the torso's mesh: in each of its (up to six) joints' frames, so posed it is sum W x globals[Bone] x Local.
+    // (Six: the chest's skin carries the arm's helpers, the pec and the upper arm's front, at a tenth to a fifth each.)
+    static constexpr int kInfluences = 6;
+    struct Point {
+        glm::vec3 Local[kInfluences]{};
+        int Bone[kInfluences] = {-1, -1, -1, -1, -1, -1};
+        float W[kInfluences] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    };
+    // Points near each other on one strongest joint: a sphere on that joint (Centre in its frame), wide enough for the
+    // blend's give, tested first so only the points near the gun are skinned.
+    struct Cluster {
+        int Bone = -1;
+        glm::vec3 Centre{0.0f};
+        float Radius = 0.0f;
+        std::uint32_t First = 0, Count = 0;
+    };
+    std::vector<Point> Points; // grouped by cluster
+    std::vector<Cluster> Clusters;
+    int ChestBone = -1;                          // the push's line comes from this bone's frame:
+    glm::vec3 ForwardInChest{0.0f, 0.0f, 1.0f};  // the model's +Z (forward) at bind, in its frame
+    glm::vec3 OutInChest{-1.0f, 0.0f, 0.0f};     // and the side the gun is held on (the model's -X, its right), likewise
+    // Groups Points into Clusters (cells of `cell` m on each point's strongest joint, the joints' globals at bind given),
+    // each sphere grown by `slack` m (how far the skin's blend takes a point off its strongest joint's rigid path).
+    void BuildClusters(const std::vector<glm::mat4>& bindGlobals, float cell = 0.06f, float slack = 0.05f);
+};
+// A gun's solid on its bone: in the gun's axes (Axes, unit columns, column 2 along the bore), a grid of cells `Cell` m
+// square across y (up) and z (the bore), each holding the gun's extent along x there (Span: lo, hi; lo > hi where the
+// gun is not). Inside: x within its cell's span. A long gun's cross-sections are one piece side to side (stock, receiver,
+// barrel, tube, fore-end), so this is the gun itself, not a hull round it.
+struct GunShape {
+    glm::mat3 Axes{1.0f};
+    glm::vec3 Lo{0.0f}, Hi{0.0f}; // the box round it (Axes' coordinates)
+    float Cell = 0.003f;
+    int NY = 0, NZ = 0;
+    std::vector<glm::vec2> Span; // NY x NZ, y fastest
+    bool Empty() const { return Span.empty(); }
+    // From points on the gun's surface in the bone's frame (its triangles sampled closer than `cell`), the gun's axes
+    // there.
+    static GunShape FromPoints(const std::vector<glm::vec3>& points, const glm::mat3& axes, float cell = 0.003f);
+    // From the gun's triangles (corners in the bone's frame, three indices a triangle), sampled two thirds of a cell apart.
+    static GunShape FromTriangles(const std::vector<glm::vec3>& corners, const std::vector<std::uint32_t>& tris, const glm::mat3& axes,
+                                  float cell = 0.003f);
+    // Whether a point (bone frame) is in the gun grown by `margin` m (each way; the margin under a cell).
+    bool Inside(const glm::vec3& p, float margin) const;
+    // Whether a point (bone frame) is in the gun by at least `depth` m every way (across, and up and along the bore its
+    // cells that far off it too): a point on the skin, or a cell off it, is not (a gun resting on a body is not in it).
+    bool InsideBy(const glm::vec3& p, float depth) const;
+    // How far from its box a point (bone frame) is (0 inside it).
+    float BoxDistance(const glm::vec3& p) const;
+    // How far a point (bone frame) must go along `dir` (unit, bone frame) to be out (0: not inside); `most` if it is not
+    // out by then.
+    float ExitAlong(const glm::vec3& p, const glm::vec3& dir, float margin, float most = 0.25f) const;
+};
+
 struct AnimFrameInput {
     float Dt = 1.0f / 60.0f;
     AnimParams Params;
@@ -90,6 +148,10 @@ struct AnimFrameInput {
     // Or a target on a bone as posed this frame (after grounding and carries): that bone's model matrix x the offset.
     int LeftHandTargetBone = -1;
     glm::mat4 LeftHandTargetOffset{1.0f};
+    // The fore-end grip the stock's reach (blade, swing) is measured to, on LeftHandTargetBone (StockReachGripSet; else
+    // LeftHandTargetOffset): the grip at rest, so a pump sliding the hand back and forth doesn't blade the torso with it.
+    bool StockReachGripSet = false;
+    glm::mat4 StockReachGrip{1.0f};
     float LeftHandWeight = 1.0f;         // x the clips' left-hand IK curve
     // A left-hand target past the arm's reach is reached for: the clavicle turns the shoulder toward it (up to this many
     // degrees; 0: no reach), as a shooter's support shoulder comes forward to a long gun's fore-end.
@@ -124,6 +186,14 @@ struct AnimFrameInput {
     float AimWeight = 1.0f;
     float AimMaxDegrees = 25.0f;
     bool AimHold = false;
+    // The stock's corrections (StockToShoulder: the pocket, the upright, the lean, the blade, the swing) not solved but
+    // held as last solved and faded by StockWeight against the weight then: an action's clip taking the gun (a draw, a
+    // holster) re-solved them on a gun swinging away, the spine turning 10 degrees in a step.
+    bool StockHold = false;
+    // The right elbow's swing about shoulder->wrist taken as the pose gives it (0..1; SteadyElbow's limit off at 1): an
+    // action's clip at full weight swings it as authored (the 870's draw and holster 20-27 degrees a step; followed, the
+    // upper arm lagged up to 25 degrees, 9-18 mm into the gun). The limit stays for the layer's fades.
+    float ElbowFollowPose = 0.0f;
     // A carried bone moved in its own frame by RaiseOnBone x RaiseWeight (a gun raised to the shoulder while aimed),
     // before the aim correction (which aims it raised) and again after its carries re-place it.
     int RaiseBone = -1;
@@ -135,6 +205,14 @@ struct AnimFrameInput {
     int FollowBone = -1, FollowTarget = -1, FollowLayer = -1;
     glm::mat4 FollowOffset{1.0f};
     float FollowWeight = 0.0f;
+    // The action is over and its layer fading out: the follow's part holds the gun where the action left it (model
+    // space) rather than on the hand, which blends joint by joint through an arc (the gun dipped 4-7 cm on its way back
+    // to the aim); the hand's IK then takes the hand to the gun.
+    bool FollowFreeze = false;
+    // The same follow from a layer under FollowLayer (the hold: a gun's own hip idle): FollowHoldWeight x its layer's
+    // weight, where FollowLayer's layer doesn't cover it (an action that carries the gun on the gun bone wins).
+    int FollowHoldLayer = -1;
+    float FollowHoldWeight = 0.0f;
     // The cheek on the stock (aiming a long gun): after the gun is placed and before the hands' IK, the upper chest and
     // neck bend (spine_05, neck_01, neck_02 sharing it; at most CheekNeckMaxDegrees in all) so the eye (CheekEyeInHead, in
     // the head bone's frame) comes onto the sights' line, and the head turns (at most CheekFaceMaxDegrees) so the face is
@@ -148,12 +226,70 @@ struct AnimFrameInput {
     // The sights levelled (aimed): after the raise, the gun bone (CheekBone) rolled about the sights' line (CheekSightOffset)
     // by LevelWeight of what puts their up under the model's up. The clips cant a gun as they hold it.
     float LevelWeight = 0.0f;
-    // Measured only (ButtGap): the butt (ButtOnBone, a point on CheekBone) from the right upper arm's joint, aimed.
+    // Measured (ButtGap): the butt (ButtOnBone, a point on CheekBone) from the shoulder pocket (or, with no pocket, the
+    // right upper arm's joint).
     glm::vec3 ButtOnBone{0.0f};
     bool ButtMeasure = false;
-    float CheekNeckMaxDegrees = 20.0f;   // a tilt onto the stock: the gun comes up to the face (aimRaise), not the head down to it
+    // The stock in the shoulder pocket: after the aim correction and before the cheek weld, the gun bone (CheekBone)
+    // moved, its rotation kept, by StockWeight of what puts the butt (ButtOnBone) on the pocket (PocketInBone, a point on
+    // PocketBone: the clavicle, so it rises as the arm comes up). The head then comes to the stock, not the stock to it.
+    float StockWeight = 0.0f;
+    int PocketBone = -1;
+    glm::vec3 PocketInBone{0.0f};
+    // The pocket rides the upper arm by PocketArmShare (the front of the deltoid bunches up as the arm comes up to the
+    // gun): PocketInArm, the same point at bind in PocketArmBone's frame.
+    int PocketArmBone = -1;
+    glm::vec3 PocketInArm{0.0f};
+    float PocketArmShare = 0.35f;
+    // Aimed (StockLiftWeight): first the shoulder into the stock, the clavicle turned by up to StockLiftMaxDegrees toward
+    // the butt (where the raise put the gun, under the eye), so the head need not come all the way down and over.
+    float StockLiftWeight = 0.0f;
+    float StockLiftMaxDegrees = 20.0f;
+    float StockLeanDegrees = 8.0f;
+    bool StockKeepAimLine = true;      // the gun keeps the aim correction's line through the torso turns below
+    float StockUprightDegrees = 6.0f; // aimed: of the chest's forward lean taken out (the clips hunch over the gun)...
+    float StockMinLeanDegrees = 12.0f; // ...never below this (a fighting stance leans into the gun)
+    // The weight of that straightening, negative: as the lift's (StockLiftWeight). A hip shot (the aim stance, not
+    // shouldered) straightens the chest without the shoulder lift.
+    float StockUprightWeight = -1.0f;
+    // At the hip (StockSwingWeight): then the gun swung about the pocket toward the support shoulder, the muzzle down
+    // and across, until the left hand's grip (LeftHandTargetOffset on CheekBone) is within StockReach of the arm's
+    // length: with the butt brought out of the chest to the pocket, the fore-end went past the arm's reach.
+    float StockSwingWeight = 0.0f;
+    float StockReach = 0.96f;
+    float StockBlade = 0.6f;            // of the hip swing's yaw taken back by the torso turning (bladed), the gun with it
+    float StockBladeMaxDegrees = 32.0f; // aimed: the most the torso blades to bring the fore-end into reach
+    float StockAimReach = -1.0f;        // aimed, the support arm's reach for that blade (negative: StockReach)
+    float StockSupportMaxDegrees = 0.0f; // aimed, then the support clavicle forward toward the grip by at most this (0: off)
+    float CheekNeckMaxDegrees = 26.0f;   // a tilt onto the stock: the gun comes up to the face (aimRaise), not the head down to it
     float CheekFaceMaxDegrees = 30.0f;
     float CheekFaceSlackDegrees = 10.0f;
+    float CheekHeadRollMaxDegrees = -1.0f; // after the weld, the head rolled back to this on the sights (negative: off)
+    float CheekRollMaxDegrees = 15.0f;   // the head's roll on the sights kept to this before the weld (negative: off)
+    float CheekGunMaxMetres = 0.035f;     // after the weld, the gun the rest of the way to the eye, at most this far
+    // The gun out of the torso (GuardWeight > 0): after the stock is placed and again after the cheek weld (it bends the
+    // upper chest), before the hands. GuardGun rides GuardBone; every GuardTorso point inside it (grown by GuardMargin)
+    // is cleared. At the hip (whole to GuardAlongBore 0.5, then out to none at 1), first turned about the support hand's grip (LeftHandTargetOffset,
+    // when the left hand goes to GuardBone), the butt out to the chest's front and right, by the least turn that clears
+    // the torso, at most GuardTurnMaxDegrees: the butt sits at the shoulder pocket and the hip swing points the gun across
+    // the body, so the stock lies along the pec, 6-11 cm of it inside; a turn lifts it off where a shift would carry the
+    // fore-end out of the support hand's reach. Then whatever is left by moving the gun, its rotation kept: aimed along
+    // the bore (the sights stay on the eye), at the hip out to the right, square to the bore; at most GuardMaxPush m.
+    const TorsoPoints* GuardTorso = nullptr;
+    const GunShape* GuardGun = nullptr;
+    int GuardBone = -1;
+    float GuardWeight = 0.0f;
+    float GuardMargin = 0.003f;
+    float GuardMaxPush = 0.08f;
+    float GuardTurnMaxDegrees = 14.0f;
+    float GuardAlongBore = 0.0f;
+    glm::mat4 GuardBoreOffset{1.0f}; // the bore's frame on GuardBone (-Z down it)
+    // The gun's hand's arm out of the gun (GuardArm set, the gun guarded): the stock, out of the torso, lies against the
+    // inside of the forearm and the elbow. After the right hand reaches the gun, its elbow swings out about the line from
+    // the shoulder to the wrist (the hand kept where and as it is) by the least turn that leaves no GuardArm point inside
+    // the gun, at most GuardElbowMaxDegrees, let go of at most kGuardElbowReleaseDegrees a second.
+    const TorsoPoints* GuardArm = nullptr;
+    float GuardElbowMaxDegrees = 30.0f;
     bool Helpers = true;
     const TakenArms* Arms = nullptr;     // one body in first person (null: the clips' arms)
     // The head looks along HeadLookDir (model space): the neck and head turn the rest of the way from where the pose
@@ -161,6 +297,9 @@ struct AnimFrameInput {
     bool HeadLook = false;
     glm::vec3 HeadLookDir{0.0f, 0.0f, 1.0f};
     float HeadLookMaxDegrees = 85.0f;
+    float HeadLookWeight = 1.0f;
+    bool HeadLookAtPoint = false;        // look at HeadLookPoint (model space) from the head instead of along HeadLookDir
+    glm::vec3 HeadLookPoint{0.0f};
     // The upper body straightened (first person): the spine turns so the line from its base to the head leans forward
     // at most UprightMaxLeanDegrees (in the model's up / forward plane, +z forward), less UprightReachLeanDegrees (what
     // the arms' reach will lean it after: ReachLeanDegrees, the caller's smoothed last), by UprightWeight. After the
@@ -197,8 +336,23 @@ public:
     const glm::vec3& CheekGapVector() const { return m_CheekVec; }
     // ...and the head's roll about the sights' line after it (degrees, + top toward the character's right).
     float CheekHeadRoll() const { return m_CheekRoll; }
+    float CheekHeadRollBefore() const { return m_CheekRoll0; } // the head's roll on the sights before the weld (the clip's)
+    float CheekNeckTurn() const { return m_CheekNeckTurn; }    // degrees the weld turned the neck
     // The butt from the right upper arm's joint (model space, m) after the cheek weld; 0 when not measured.
     const glm::vec3& ButtGap() const { return m_ButtGap; }
+    // How far (m) the gun was moved out of the torso this frame (the two passes' sum, before the weight; 0: clear).
+    float GuardPush() const { return m_GuardPush; }
+    // The guard's last frame: each pass's push (m), the points it found inside, and the one that set the push (in the
+    // gun's axes, m; its strongest joint).
+    struct GuardInfo {
+        float Pass[2] = {0.0f, 0.0f};
+        float TurnDegrees = 0.0f;
+        float ElbowDegrees = 0.0f;
+        int Inside = 0;
+        glm::vec3 Worst{0.0f};
+        int WorstBone = -1;
+    };
+    const GuardInfo& GuardLast() const { return m_GuardInfo; }
     // Taken arms this frame: how far (m) each hand and elbow ended from the other rig's ([0] left, [1] right); -1 when off.
     float TakenHandError(int side) const { return m_TakenHandError[side & 1]; }
     float TakenReachShift(int side) const { return m_TakenReachShift[side & 1]; } // m, the shoulder moved for the hand
@@ -226,6 +380,29 @@ private:
     void FollowGun(const AnimFrameInput& in);
     void LevelGun(const AnimFrameInput& in);
     void CheekWeld(const AnimFrameInput& in);
+    void StockToShoulder(const AnimFrameInput& in);
+    glm::vec3 PocketAt(const AnimFrameInput& in) const; // the shoulder pocket now (model space)
+    // The gun out of the torso; returns the push (m, before the weight) beyond `before` (an earlier pass's, this frame).
+    float GuardGun(const AnimFrameInput& in, float before, float floor = 0.0f);
+    float GuardTurn(const AnimFrameInput& in, const std::vector<glm::vec3>& points, float floor);
+    float ElbowClear(const AnimFrameInput& in, float floor);
+    void SteadyElbow(bool solved, float dt, float followPose); // the right elbow's swing about shoulder->wrist followed, not snapped (see .cpp)
+    static constexpr float kElbowFreeDegPerSec = 180.0f, kElbowFollowSeconds = 0.05f;
+    glm::vec3 m_ElbowSide{0.0f}; // the right elbow's side of the shoulder->wrist line last frame (model space, unit)
+    bool m_ElbowLive = false;
+    float m_GuardElbowSign = 0.0f; // the side the guard's held elbow swing took (+-1; 0 none yet), kept while it is held
+    static constexpr float kGuardElbowReleaseDegrees = 60.0f; // a second
+    static constexpr float kGuardElbowRiseDegrees = 180.0f;   // a second
+    static constexpr float kElbowWristClear = 0.08f;          // m: the arm's points nearer the wrist are not the swing's
+    float m_GuardHeldElbow = 0.0f;                            // (radians)
+    static constexpr float kGuardPushRelease = 0.08f;        // m a second
+    static constexpr float kGuardTurnReleaseDegrees = 40.0f; // a second
+    float m_GuardHeld[2] = {0.0f, 0.0f};                     // last frame's push before the hands, and after them
+    float m_GuardHeldTurn = 0.0f;                            // and turn (radians)
+    glm::quat m_GuardTurnQ{1.0f, 0.0f, 0.0f, 0.0f};          // the turn this frame (model space), about m_GuardTurnPivot
+    glm::vec3 m_GuardTurnPivot{0.0f};
+    void HandsToGun(const AnimFrameInput& in, bool first);
+    std::vector<glm::vec3> m_GuardPoints; // the torso's points near the gun (model space), this pass
     void TakeArms(const TakenArms& arms);
     void HeadLook(const AnimFrameInput& in);
     void Straighten(const AnimFrameInput& in);
@@ -243,8 +420,11 @@ private:
     std::vector<glm::quat> m_NeckSaved;  // those bones' local rotations before the cheek weld (blended back by weight)
     float m_CheekGap[2] = {-1.0f, -1.0f};
     glm::vec3 m_CheekVec{0.0f};
-    float m_CheekRoll = 0.0f;
+    float m_CheekRoll = 0.0f, m_CheekRoll0 = 0.0f, m_CheekNeckTurn = 0.0f;
     glm::vec3 m_ButtGap{0.0f};
+    float m_GuardPush = 0.0f;
+    GuardInfo m_GuardInfo;
+    bool m_GuardSecond = false;
     glm::quat m_HeadBindRot{1.0f, 0.0f, 0.0f, 0.0f}; // the head's model-space rotation at bind (its face along +Z)
     glm::mat4 m_HeadBeforeArms{1.0f};
     glm::vec3 m_ShouldersBeforeArms{0.0f};
@@ -252,6 +432,15 @@ private:
     float SpineLean() const; // the spine's base to the head against up (radians, forward +; model frame)
     glm::quat m_AimTurn{1.0f, 0.0f, 0.0f, 0.0f};
     glm::quat m_AimFull{1.0f, 0.0f, 0.0f, 0.0f}; // the turn at full weight, as last solved (a hold re-weights it)
+    float m_AimRelease = 1.0f; // 0..1 through kAimReleaseSeconds after a hold: the held turn eased into the solved one
+    // StockToShoulder as last solved (StockHold): each bone's local turn, the gun's move and turn, at weight m_StockHeldW.
+    void StockToShoulderHeld(const AnimFrameInput& in);
+    std::vector<std::pair<int, glm::quat>> m_StockTurns;
+    glm::vec3 m_StockGunMove{0.0f};
+    glm::quat m_StockGunTurn{1.0f, 0.0f, 0.0f, 0.0f};
+    float m_StockHeldW = 0.0f;
+    std::vector<glm::quat> m_StockBefore;
+    static constexpr float kAimReleaseSeconds = 0.2f;
     float m_AimDegrees = 0.0f;
     float m_TakenHandError[2] = {-1.0f, -1.0f}, m_TakenElbowError[2] = {-1.0f, -1.0f};
     float m_TakenReachShift[2] = {0.0f, 0.0f};
@@ -261,6 +450,8 @@ private:
     bool m_ShoulderRefValid[2][2] = {};
     std::uintptr_t m_ShoulderRefOwner = 0;
     float m_Dt = 1.0f / 60.0f;
+    glm::mat4 m_FollowLast{1.0f}; // the action follow's last live target (model space), held by FollowFreeze
+    bool m_HaveFollowLast = false;
     float m_FootWeight = -1.0f; // foot IK eased in and out (off the ground and back), never switched; < 0: not yet
     Pose m_Pose;
     Pose m_GraphPose;

@@ -91,9 +91,12 @@ void TestAkFile() {
         CHECK(a != nullptr);
         if (!a) continue;
         CHECK(!a->FirstPerson.Arms.empty());
-        // Every action but the inspect has a third-person clip from the Rifle pack; the inspect is first person only.
+        // Every action but the inspect has a third-person clip: the reloads the AK's own (AKS-74U 3P, keyed on
+        // Quantum), the rest from the Rifle pack; the inspect is first person only.
         const bool inspect = std::string(id) == "inspect";
-        CHECK(inspect ? a->ThirdPerson.Body.empty() : a->ThirdPerson.Body.rfind("RFL_", 0) == 0);
+        const bool reload = std::string(id).find("reload") != std::string::npos;
+        CHECK(inspect ? a->ThirdPerson.Body.empty()
+                      : a->ThirdPerson.Body.rfind(reload ? "AK_" : "RFL_", 0) == 0);
         CHECK(a->FirstPersonOnly == inspect);
     }
     const WeaponAction* tac = d.FindAction("tac_reload");
@@ -345,6 +348,46 @@ void TestTimeWarp() {
     CHECK(Near(w.ClipTime(0.5f), 0.4f));                                  // linear inside a segment
     CHECK(Near(w.RateAt(1.5f), 1.6f) && Near(w.RateAt(0.5f), 0.8f));
     CHECK(w.Knots().size() == 4); // start, the two shared events, end (clip_only and ammo_refill are not knots)
+    {
+        // Paced by the clip's motion: still over its first 0.4 s, fast after. The stretched first segment (0.8 clip s
+        // over 1.0 action s) spends its extra time in the still part; the events still land exactly.
+        WeaponTimeWarp p = w;
+        std::vector<float> speed;
+        for (int k = 0; k <= 96; ++k) speed.push_back(k < 12 ? 0.0f : 2.0f);
+        p.Pace(speed);
+        CHECK(Near(p.ClipTime(1.0f), 0.8f) && Near(p.ClipTime(2.0f), 2.4f) && Near(p.ClipTime(3.0f), 3.2f));
+        CHECK(p.RateAt(0.2f) < 0.78f && p.RateAt(0.9f) > 0.84f); // the still part slowed more than the moving (even: 0.8)
+        float last = -1.0f;
+        bool up = true;
+        for (float t = 0.0f; t <= 3.0f; t += 0.01f) {
+            up = up && p.ClipTime(t) >= last;
+            last = p.ClipTime(t);
+        }
+        CHECK(up);
+        // Squeezed (the second segment: 1.6 clip s in 1.0 action s), the speed-up goes to the slow frames too; nothing
+        // still means nothing to favour: it stays close to even.
+        CHECK(Near(p.RateAt(1.5f), 1.6f, 0.05f));
+    }
+    {
+        // A big stretch (the AK's tac reload: 0.37 clip s over 0.9 action s): no slow motion through the moves (none
+        // under 0.8x away from the pause), the rest one eased pause at the stillest moment (the clip's 0.2 s), and the
+        // event still exactly on its time.
+        WeaponTimeWarp big;
+        CHECK(WeaponTimeWarp::Build(1.5f, Ev({{"mag_out", 0.9f}}), 0.97f, Ev({{"mag_out", 0.37f}}), big, &err));
+        std::vector<float> speed;
+        for (int k = 0; k <= 30; ++k) speed.push_back(k == 6 ? 0.05f : 1.0f + 0.5f * (float)(k % 3));
+        big.Pace(speed);
+        CHECK(Near(big.ClipTime(0.9f), 0.37f) && Near(big.ClipTime(1.5f), 0.97f));
+        float slowest = 9.0f, slowestAway = 9.0f;
+        for (float t = 0.005f; t < 0.9f; t += 0.01f) {
+            const float r = big.RateAt(t);
+            slowest = std::min(slowest, r);
+            const float c = big.ClipTime(t);
+            if (c < 0.2f - 0.25f || c > 0.2f + 0.25f) slowestAway = std::min(slowestAway, r);
+        }
+        CHECK(slowest < 0.3f);       // a pause...
+        CHECK(slowestAway > 0.79f);  // ...and full-speed moves around it
+    }
     // Monotonic and invertible.
     float prev = -1.0f;
     bool rising = true, inverts = true;

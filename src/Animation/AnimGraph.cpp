@@ -1,4 +1,5 @@
 #include "AnimGraph.h"
+#include "Core/Env.h"
 
 #include <json.hpp>
 
@@ -22,6 +23,12 @@ float WrapDeg(float d) {
 float Smooth01(float x) {
     x = std::clamp(x, 0.0f, 1.0f);
     return x * x * (3.0f - 2.0f * x);
+}
+
+// Capture tuning (TARTARUS_ANIM_TUNE layerfade=0): the transitions' own layer fades off, every layer at its own (a before).
+bool LayerFadeOff() {
+    static const bool off = Env::Str(Env::Var::AnimTune).find("layerfade=0") != std::string::npos;
+    return off;
 }
 
 bool ParseOp(const std::string& s, CondOp& op) {
@@ -144,6 +151,11 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
             }
             layer.Weight = std::clamp(lj.value("weight", 1.0f), 0.0f, 1.0f);
             layer.FadeIn = lj.value("fadeIn", 0.15f);
+            {   // capture tuning: TARTARUS_ANIM_TUNE aimfadein=<s> (the aim layer's ease in, for a before)
+                const std::string t = Env::Str(Env::Var::AnimTune);
+                if (const size_t k = t.find("aimfadein="); k != std::string::npos && layer.Name == "aim")
+                    layer.FadeIn = std::strtof(t.c_str() + k + 10, nullptr);
+            }
             layer.FadeOut = lj.value("fadeOut", 0.2f);
             for (const json& sj : lj.value("states", json::array())) {
                 AnimStateDef s;
@@ -155,6 +167,7 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                 if (sj.contains("loop")) s.Loop = sj["loop"].get<bool>() ? 1 : 0;
                 s.AdditiveRef = sj.value("additiveRef", std::string());
                 s.AdditiveRefTime = sj.value("additiveRefTime", 0.0f);
+                s.AdditiveScale = std::clamp(sj.value("additiveScale", 1.0f), 0.0f, 4.0f);
                 if (sj.contains("time") && !ParseAnimParam(sj["time"].get<std::string>(), s.TimeParam))
                     Fail("state '" + s.Name + "': unknown time parameter");
                 if (sj.contains("blendSpace")) {
@@ -189,7 +202,9 @@ bool AnimGraphDef::FromJson(const std::string& text, std::string* error) {
                 t.MatchFoot = tj.value("matchFoot", false);
                 t.MatchSpeed = tj.value("matchSpeed", false);
                 t.MatchDistance = tj.value("matchDistance", false);
+                t.MatchReverse = tj.value("matchReverse", false);
                 t.BlendOut = tj.value("blendOut", 0.2f);
+                t.LayerFade = tj.value("layerFade", -1.0f);
                 if (tj.contains("angleParam") && !ParseAnimParam(tj["angleParam"].get<std::string>(), t.AngleParam))
                     Fail("transition: unknown angleParam");
                 for (const json& cj : tj.value("when", json::array())) {
@@ -402,7 +417,7 @@ const std::string& AnimGraphInstance::CurrentStateName(int layer) const {
 
 float AnimGraphInstance::LayerWeight(int layer) const {
     if (layer == 0) return 1.0f;
-    return m_Def->Layers[(size_t)layer].Weight * Smooth01(m_Layers[(size_t)layer].Fade);
+    return m_Def->Layers[(size_t)layer].Weight * m_Layers[(size_t)layer].Scale * Smooth01(m_Layers[(size_t)layer].Fade);
 }
 
 void AnimGraphInstance::ForceState(int layer, int state) {
@@ -448,10 +463,18 @@ void AnimGraphInstance::EnterState(int li, int state, const ClipSource* fromClip
     L.Override = nullptr;
     L.OverrideTime = 0.0f;
     L.OverrideMatchDistance = false;
+    L.OverrideReverse = false;
     L.LeadEnded = false;
     L.NormalizedTime = 0.0f;
     L.PlayCount = 0; // a new state: no play continues across (its first frame fires no events from before)
-    if (!m_Def->Layers[(size_t)li].States[(size_t)state].Empty) L.RefState = state;
+    if (!m_Def->Layers[(size_t)li].States[(size_t)state].Empty) {
+        if (state != L.RefState) {
+            L.PrevRef = L.RefState;
+            L.RefBlend = 0.0f;
+            L.RefBlendTime = 0.0f; // (the transition's StartBlend sets it; none: no ease)
+        }
+        L.RefState = state;
+    }
     PlaceTime(li, fromClip, fromTime, matchFoot);
 }
 
@@ -459,8 +482,10 @@ void AnimGraphInstance::StartBlend(LayerRt& L, float duration) {
     ++L.BlendStarts;
     if (L.Shown == 0 || L.Fade <= 0.01f || !(duration > 0.0f)) {
         L.Inert.Reset();
+        L.RefBlend = 1.0f;
         return;
     }
+    if (L.RefBlend < 1.0f) L.RefBlendTime = duration;
     L.Inert.Transition(L.Shown >= 2 ? L.Prev2 : L.Prev, L.Prev, L.LastDt, duration);
 }
 
@@ -782,15 +807,21 @@ void AnimGraphInstance::Advance(int li, float dt, const AnimParams& params) {
         if (t.Kind == TransitionKind::Clip) {
             const int choice = PickTransitionClip(li, (int)ti, params);
             const ClipSource* pick = choice >= 0 ? m_TransitionClips[(size_t)li][ti][(size_t)choice] : nullptr;
+            // A reverse cut in (MatchReverse): how far the playing one had got, before EnterState clears it.
+            const float cutAt = t.MatchReverse && L.Override && L.OverrideReverse && L.Override->Meta().Length > 1e-4f
+                                    ? std::clamp(L.OverrideTime / L.Override->Meta().Length, 0.0f, 1.0f)
+                                    : -1.0f;
             EnterState(li, t.To, fromClip, fromTime, false);
             if (pick) {
                 const ClipMeta& pm = pick->Meta();
                 float start = std::min(t.Clips[(size_t)choice].Start, pm.Length);
                 if (t.MatchSpeed) start = std::max(start, pm.SpeedMatchTime(params.Speed));
                 if (t.MatchDistance) start = std::max(start, pm.DistanceMatchTime(params.StopDistance));
+                if (cutAt >= 0.0f) start = std::max(start, (1.0f - cutAt) * pm.Length);
                 L.Override = pick;
                 L.OverrideTime = start;
                 L.OverrideMatchDistance = t.MatchDistance;
+                L.OverrideReverse = t.MatchReverse;
                 L.OverrideBlendOut = t.BlendOut;
                 L.OverrideMatchFoot = t.MatchFoot;
             } else {
@@ -800,16 +831,19 @@ void AnimGraphInstance::Advance(int li, float dt, const AnimParams& params) {
             EnterState(li, t.To, fromClip, fromTime, t.MatchFoot);
         }
         StartBlend(L, t.Duration);
+        L.FadeTime = t.LayerFade;
         BuildPlays(li, 0.0f, params, false);
         break;
     }
 
     // Layer fade: in while something plays, out over an empty state.
     const bool active = L.Override || !ld.States[(size_t)L.State].Empty;
+    const bool own = L.FadeTime > 0.0f && !LayerFadeOff();
     if (li == 0) L.Fade = 1.0f;
-    else if (active) L.Fade = std::min(1.0f, L.Fade + dt / std::max(1e-4f, ld.FadeIn));
-    else L.Fade = std::max(0.0f, L.Fade - dt / std::max(1e-4f, ld.FadeOut));
+    else if (active) L.Fade = std::min(1.0f, L.Fade + dt / std::max(1e-4f, own ? L.FadeTime : ld.FadeIn));
+    else L.Fade = std::max(0.0f, L.Fade - dt / std::max(1e-4f, own ? L.FadeTime : ld.FadeOut));
 
+    if (L.RefBlend < 1.0f) L.RefBlend = L.RefBlendTime > 0.0f ? std::min(1.0f, L.RefBlend + dt / L.RefBlendTime) : 1.0f;
     SampleLayer(li);
     L.Inert.Update(dt, L.Target, L.Out);
     std::swap(L.Prev2, L.Prev);
@@ -834,7 +868,45 @@ void AnimGraphInstance::Update(float dt, const AnimParams& params, Pose& out) {
         const BoneMask* mask = ld.Mask >= 0 ? &m_Masks[(size_t)ld.Mask] : nullptr;
         const StateRt& st = m_States[li][(size_t)L.RefState];
         const bool subset = !L.Bones.empty();
-        const Pose& ref = st.HaveRef ? st.RefPose : m_Skel->Bind;
+        const Pose* refp = st.HaveRef ? &st.RefPose : &m_Skel->Bind;
+        const std::vector<glm::quat>* refModel = &st.RefModel;
+        float addScale = ld.States[(size_t)L.RefState].AdditiveScale;
+        // Through a transition between two references: the one before eased into this one (see RefBlend).
+        if (L.RefBlend < 1.0f && L.PrevRef >= 0 && L.PrevRef != L.RefState && st.HaveRef &&
+            m_States[li][(size_t)L.PrevRef].HaveRef && (ld.Blend == LayerBlend::Additive || ld.Blend == LayerBlend::MeshAdditive)) {
+            const StateRt& was = m_States[li][(size_t)L.PrevRef];
+            const float s = Smooth01(L.RefBlend);
+            addScale = glm::mix(ld.States[(size_t)L.PrevRef].AdditiveScale, addScale, s);
+            const size_t nb = st.RefPose.size();
+            auto each = [&](auto&& fn) {
+                if (subset) for (int b : L.Bones) fn((size_t)b);
+                else for (size_t b = 0; b < nb; ++b) fn(b);
+            };
+            if (ld.Blend == LayerBlend::Additive && was.RefPose.size() == nb) {
+                L.RefMix.resize(nb);
+                each([&](size_t b) {
+                    const LocalTRS &a = was.RefPose[b], &z = st.RefPose[b];
+                    LocalTRS& m = L.RefMix[b];
+                    m.T = glm::mix(a.T, z.T, s);
+                    m.R = glm::normalize(glm::slerp(a.R, glm::dot(a.R, z.R) < 0.0f ? -z.R : z.R, s));
+                    m.S = glm::mix(a.S, z.S, s);
+                });
+                refp = &L.RefMix;
+            } else if (ld.Blend == LayerBlend::MeshAdditive && was.RefModel.size() == st.RefModel.size()) {
+                L.RefModelMix.resize(st.RefModel.size());
+                const size_t nm = st.RefModel.size();
+                auto eachM = [&](auto&& fn) {
+                    if (subset) { for (int b : L.Bones) if ((size_t)b < nm) fn((size_t)b); }
+                    else for (size_t b = 0; b < nm; ++b) fn(b);
+                };
+                eachM([&](size_t b) {
+                    const glm::quat a = was.RefModel[b], z = st.RefModel[b];
+                    L.RefModelMix[b] = glm::normalize(glm::slerp(a, glm::dot(a, z) < 0.0f ? -z : z, s));
+                });
+                refModel = &L.RefModelMix;
+            }
+        }
+        const Pose& ref = *refp;
         switch (ld.Blend) {
         case LayerBlend::Override:
             BlendMasked(out, L.Out, mask, w);
@@ -842,19 +914,24 @@ void AnimGraphInstance::Update(float dt, const AnimParams& params, Pose& out) {
         case LayerBlend::MeshOverride:
             BlendMaskedMeshSpace(*m_Skel, out, L.Out, mask, w, m_ScratchA, m_ScratchB);
             break;
-        case LayerBlend::Additive:
+        case LayerBlend::Additive: {
+            // The state's strength: the last one that played (held through the fade out, as its reference is).
+            // (capture tuning: TARTARUS_ANIM_TUNE addscale=0, every additive at its clip's own strength, for a before)
+            static const bool noScale = Env::Str(Env::Var::AnimTune).find("addscale=0") != std::string::npos;
+            const float aw = w * (noScale ? 1.0f : addScale);
             if (subset) {
                 MakeAdditive(L.Out, ref, L.Delta, L.Bones);
-                ApplyAdditive(out, L.Delta, mask, w, L.Bones);
+                ApplyAdditive(out, L.Delta, mask, aw, L.Bones);
             } else {
                 MakeAdditive(L.Out, ref, L.Delta);
-                ApplyAdditive(out, L.Delta, mask, w);
+                ApplyAdditive(out, L.Delta, mask, aw);
             }
             break;
+        }
         case LayerBlend::MeshAdditive:
             if (!st.HaveRef) break;
-            if (subset) MakeMeshSpaceAdditiveFromRef(*m_Skel, L.Out, st.RefModel, L.DeltaModel, L.Bones);
-            else MakeMeshSpaceAdditiveFromRef(*m_Skel, L.Out, st.RefModel, L.DeltaModel);
+            if (subset) MakeMeshSpaceAdditiveFromRef(*m_Skel, L.Out, *refModel, L.DeltaModel, L.Bones);
+            else MakeMeshSpaceAdditiveFromRef(*m_Skel, L.Out, *refModel, L.DeltaModel);
             ApplyMeshSpaceAdditive(*m_Skel, out, L.DeltaModel, mask, w, m_ScratchA, m_ScratchB);
             break;
         }

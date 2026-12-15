@@ -142,7 +142,12 @@ public:
         // The third-person gun in the body's hands as the body last held it (world, this frame): a gun coming into view
         // from third person starts there and moves to the rig's hold over the hand-over. Null when it isn't in hand.
         const glm::mat4* BodyGunWorld = nullptr;
+        // Third person, the body's gun not yet on the aim point (PlayerBody::FireHold): the trigger waits (up to
+        // kFireHoldSeconds) while the body brings it up, then the press goes. A shot from the low ready left 78 degrees
+        // off the crosshair, the body snapping onto the target after it.
+        bool HoldFire = false;
     };
+    static constexpr float kFireHoldSeconds = 0.4f;
 
     // Reads the weapon file (project-relative). False (and `error`) when it is missing or invalid.
     bool Load(const std::string& weaponFile, std::string& error);
@@ -340,6 +345,8 @@ public:
     void ScriptTrigger() { m_ScriptFire = true; }
     // Tests and the shot harnesses: added to the next step's input (each flag OR'd), then cleared.
     WeaponInput ScriptInput;
+    // The trigger was wanted this step (pressed, held, or a press waiting on Frame::HoldFire): the body brings the gun up.
+    bool FireWanted() const { return m_FireWanted; }
     // The world muzzle of the FP gun as last posed.
     const glm::mat4& MuzzleWorld() const { return m_MuzzleWorld; }
 
@@ -501,6 +508,10 @@ private:
     glm::mat4 RecoilKick(const glm::mat4& rigInCamera) const; // the gun-model kick, in the camera's frame
     bool m_Holding = false;
     bool m_ScriptFire = false;
+    bool m_FireWanted = false;   // see FireWanted
+    bool m_FirePending = false;  // a press held back by Frame::HoldFire, to go when the hold ends
+    bool m_FireHoldDone = false; // this pull of the trigger has been let go (or waited its limit): no hold again until released
+    float m_FireHeldBack = 0.0f; // s this pull has waited
     StringId m_HoldAction;
     float m_HoldTime = 0.0f, m_HoldAim = 0.0f;
 
