@@ -189,6 +189,9 @@ struct EditorSettings {
     // The model shader's light debug view (ViewPipeline): 0 Off, 1 Lighting, 2 Albedo, 3 Roughness/Metal,
     // 4 Light complexity, 5 GI only. Not saved: nothing in the editor sets it any more.
     int      FRowLightDebug        = 0;
+    // Live GI's voxel debug view over the Scene and Game views (VoxelScene::DrawDebug): -1 off, 0 albedo, 1 normals,
+    // 2 levels, 3 coverage. Session-only (not saved), set from Window > Lighting > Live GI.
+    int      VoxelDebugView        = -1;
     // --- Per-layer viewport mask (#236 A1). One bit per LayerRegistry slot (bit N = layer N).
     // LayerVisibleMask: a clear bit hides that layer's entities in the Scene viewport draw (they
     // stay in the scene, the Hierarchy, and every save). LayerPickLockMask: a set bit makes that

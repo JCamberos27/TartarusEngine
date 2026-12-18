@@ -78,6 +78,7 @@ GameRenderer::GameRenderer()
     m_View.bloomUpsampleShader = &m_BloomUpsampleShader;
     m_View.fsQuadVao = m_FsQuadVao;
     m_View.tonemapper = &m_Tonemapper;
+    m_View.voxelScene = &m_VoxelScene;
     m_View.debugLines = &m_DebugLines;
     m_View.gatherDebugLines = [gather = &m_DebugLineGather](const World& w, bool shapes,
                                                            const std::function<bool(entt::entity)>* only,
@@ -210,6 +211,9 @@ void GameRenderer::PrepareFrame(const FrameIn& in) {
         m_ProbeCapture.Sync(m_ProbeArray, m_Ibl.IsValid(), glfwGetTime());
         m_GiVolumes.Update(world);
     }
+    // Live GI (phase 1): the voxel scene follows the camera the user is mainly looking through and takes this frame's
+    // scene changes. After the local shadows' Sync, so the GPU scene is current.
+    m_VoxelScene.Update(world, viewCam.Position);
 
     // audit #359 pass 2: what every view's scene draw reads, gathered once the shadow / IBL / cluster prerequisites
     // above have run.

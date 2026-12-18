@@ -37,6 +37,7 @@ ViewRenderSettings EditorViewSettings(const EditorLayer& editor) {
         default:                                  s.shading = ViewShading::Shaded; break;
     }
     s.lightDebug = es.FRowLightDebug;
+    s.voxelDebug = es.VoxelDebugView;
     s.postFxOff = es.PostFxOff;
     s.playDebugOverlay = es.PlayDebugOverlay;
     s.showColliders = es.ShowColliders;

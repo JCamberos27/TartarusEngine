@@ -26,6 +26,7 @@
 #include "Shader.h"
 #include "Ssao.h"
 #include "Upscaler.h"
+#include "VoxelScene.h"
 #include "Window.h"
 #include "World.h"
 
@@ -191,6 +192,9 @@ void ViewPipeline::DrawWorld(const ViewPipelineInputs& in, const ViewTargets& t,
         ctx.SsaoFromPrepass = [this, &in, ssao, proj] { SsaoCompute(in, *ssao, proj); };
     }
     DrawScene(in, ctx, stats);
+    // Live GI's voxel debug view replaces the lit scene, in either view.
+    if (in.voxelScene && in.settings.voxelDebug >= 0 && !ctx.ProbeCapture && ctx.GIBake == 0)
+        in.voxelScene->DrawDebug(ctx.Proj * ctx.View, ctx.ViewPos, in.settings.voxelDebug);
 }
 
 // PR16: Bloom — soft-knee threshold + mip-pyramid blur before tonemapping.

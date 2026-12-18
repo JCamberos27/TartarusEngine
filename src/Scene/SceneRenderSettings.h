@@ -55,6 +55,12 @@ struct SceneRenderSettings {
     float VolumetricDistance{64.0f};       // metres from the camera the froxel grid reaches
     int   VolumetricQuality{1};            // 0 Low (128x72x48), 1 Medium (160x90x64), 2 High (240x135x96)
 
+    // Live GI (docs/LIVE_GI.md), in development: real-time bounce light from the scene as voxels. Phase 1 builds the
+    // voxel scene only (VoxelScene.h) - nothing it makes is lit or shown yet but in the voxel debug view. Off by
+    // default; saved only when changed, so older scenes load and save as before.
+    bool  LiveGIEnabled{false};
+    int   LiveGIQuality{1};                // 0 Low, 1 Medium, 2 High (VoxelGI::ConfigForQuality)
+
     bool  ShadowsEnabled{true};
     int   ShadowResolution{4096};
     int   ShadowCascades{4};

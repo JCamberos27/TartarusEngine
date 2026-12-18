@@ -70,6 +70,7 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests);    // UnitTests_Engi
 void RegisterCharacterMoverTests(UnitTestSupport::TestList& tests); // UnitTests_CharacterMover.cpp
 void RegisterLaunchOptionsTests(UnitTestSupport::TestList& tests); // UnitTests_LaunchOptions.cpp
 void RegisterRenderTests(UnitTestSupport::TestList& tests); // UnitTests_Render.cpp
+void RegisterVoxelGITests(UnitTestSupport::TestList& tests); // UnitTests_VoxelGI.cpp
 void RegisterGrassTests(UnitTestSupport::TestList& tests); // UnitTests_Grass.cpp
 void RegisterTerrainTests(UnitTestSupport::TestList& tests); // UnitTests_Terrain.cpp
 void RegisterOpenableTests(UnitTestSupport::TestList& tests); // UnitTests_Openable.cpp

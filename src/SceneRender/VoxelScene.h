@@ -1,0 +1,118 @@
+#pragma once
+
+#include "GpuScene.h"
+#include "VoxelClipmap.h"
+
+#include <glm/glm.hpp>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+class Shader;
+class World;
+
+// Live GI, phase 1 (docs/LIVE_GI.md): the scene as voxels around the camera, which phase 2 lights and phase 3's probes
+// trace against. A clipmap (VoxelClipmap.h) of albedo, normal and coverage in three r32ui 3D images (VoxelCommon.glsl
+// has the layout), kept in step with the scene incrementally:
+//
+//   - The camera moving exposes slabs at the levels' far sides: those are cleared at once and voxelized again.
+//   - A renderable that moves, appears, leaves or changes (the GPU scene's change log, read through a log of its own so
+//     the cached shadows still see every change) has the box it left and the box it now covers cleared and voxelized
+//     again, on every level. A door swinging open re-voxelizes the doorway and nothing else.
+//   - Anything bigger (the first frame, a scene load, a teleport) is queued and spread over the next frames within a
+//     triangle budget, coarse levels and all.
+//
+// What is voxelized: every live opaque renderable's static meshes, LOD groups at their last (cheapest) level - the
+// voxels are coarser than any level's detail - with the material's base colour times its albedo map (bindless, sampled
+// at about one voxel per texel; a cutout's alpha becomes partial coverage) times the vertex colour. Left out for now:
+// skinned meshes (characters: the voxelizer reads bind-pose vertices), transparent materials, the player's own body,
+// grass and impostors.
+//
+// Off unless the scene turns Live GI on (SceneRenderSettings::LiveGIEnabled): nothing is allocated, nothing runs.
+class VoxelScene {
+public:
+    VoxelScene();
+    ~VoxelScene();
+    VoxelScene(const VoxelScene&) = delete;
+    VoxelScene& operator=(const VoxelScene&) = delete;
+
+    // Once per frame, after the GPU scene and the world's transforms are up to date and before any pass reads the
+    // voxels: follows `eye` and folds in this frame's scene changes. GL.
+    void Update(World& world, const glm::vec3& eye);
+
+    // The voxels as seen from a camera, over whatever framebuffer is bound (the debug view): `mode` 0 albedo, 1 normal,
+    // 2 level, 3 coverage. No-op while there are no voxels. GL; leaves depth test and writes as it found them.
+    void DrawDebug(const glm::mat4& viewProj, const glm::vec3& eye, int mode);
+
+    // The voxel images on image units 0..2 and the layout uniforms on `program` (VoxelCommon.glsl), for a pass that
+    // reads them (phase 2's lighting, phase 3's probe tracing). False: no voxels.
+    bool BindForRead(Shader& program) const;
+
+    bool Active() const { return m_Albedo != 0; }
+    const VoxelGI::Clipmap& Clipmap() const { return m_Clipmap; }
+
+    struct Stats {
+        int Regions = 0;           // regions voxelized this frame
+        int Jobs = 0;              // mesh x region jobs dispatched this frame
+        std::uint64_t Triangles = 0; // triangles those jobs read
+        std::int64_t PendingVoxels = 0; // still queued after this frame
+        std::size_t Slots = 0;     // renderables the voxelizer tracks
+    };
+    const Stats& LastStats() const { return m_Stats; }
+
+    // Triangles read per frame before the rest of the queue waits for the next one (a GTX 1080 Ti reads a few million
+    // in well under a millisecond: most fall outside the region and stop at their bounds).
+    static constexpr std::uint64_t kTriangleBudget = 3000000;
+    // Most jobs in one frame.
+    static constexpr int kMaxJobs = 16384;
+
+    void Release();
+
+private:
+    struct SlotInfo {
+        bool Tracked = false; // in the grid: voxelized when a region overlaps it
+        glm::vec3 Min{0.0f}, Max{0.0f};
+    };
+    void EnsureResources(const VoxelGI::ClipmapConfig& cfg);
+    void RebuildSlots(World& world);
+    void RefreshSlot(World& world, std::uint32_t slot);
+    bool Eligible(World& world, std::uint32_t slot, glm::vec3& mn, glm::vec3& mx);
+    void ClearRegion(const VoxelGI::Region& r);
+    void SetLayoutUniforms(Shader& program) const;
+    void BindImages(bool write) const;
+    // Jobs for `r` (appended); the triangles they read.
+    std::uint64_t BuildJobs(World& world, const VoxelGI::Region& r);
+    void Dispatch();
+
+    VoxelGI::Clipmap m_Clipmap;
+    VoxelGI::SlotGrid m_Grid;
+    std::vector<SlotInfo> m_Slots;
+    std::vector<std::uint32_t> m_Query;
+    std::vector<std::uint32_t> m_WaitingUpload; // slots with a mesh not on the GPU yet: re-marked once it is
+    const World* m_World = nullptr;
+    int m_LogConsumer = -1;
+    GpuScene::ChangeLog m_Log;
+
+    struct Job {
+        std::uint32_t Draw[4];  // slot, first index, triangle count, base vertex
+        std::int32_t RegionMin[4]; // w: level
+        std::int32_t RegionMax[4]; // w: flags
+        float Color[4];         // a: triplanar scale
+        float UV[4];            // tiling, offset
+        std::uint32_t Map[4];   // bindless handle (lo, hi)
+    };
+    static_assert(sizeof(Job) == 96, "Voxelize.comp.glsl VoxJob is 96 bytes, std430");
+    struct JobKey {
+        unsigned Vbo = 0, Ebo = 0;
+    };
+    std::vector<Job> m_Jobs;
+    std::vector<JobKey> m_JobKeys;
+
+    unsigned m_Albedo = 0, m_Normal = 0, m_Coverage = 0;
+    unsigned m_JobBuffer = 0;
+    std::size_t m_JobCapacity = 0;
+    unsigned m_EmptyVao = 0;
+    VoxelGI::ClipmapConfig m_Cfg;
+    std::unique_ptr<Shader> m_ClearShader, m_VoxelizeShader, m_DebugShader;
+    Stats m_Stats;
+};

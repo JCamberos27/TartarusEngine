@@ -463,12 +463,44 @@ void SettingsPanel::DrawLightingPanel(World& world) {
     EditorUIPrimitives::SectionHeader("Shadows");
     DrawShadowSettings(world, w);
     ImGui::Spacing();
+    EditorUIPrimitives::SectionHeader("Live GI (in development)");
+    DrawLiveGISettings(world, w);
+    ImGui::Spacing();
     EditorUIPrimitives::SectionHeader("Lights");
     DrawLightsSection(world, w);
     ImGui::Spacing();
     HintText("Environment, post-processing and shadows are saved with the scene.\n"
                         "Solo/Mute are session-only - they reset when a scene loads.");
     ImGui::End();
+}
+
+void SettingsPanel::DrawLiveGISettings(World& world, float w) {
+    if (EditorUIPrimitives::Checkbox("Live GI", &world.Render.LiveGIEnabled)) m_Ed.PushUndo(world, "Toggle Live GI");
+    if (ImGui::IsItemHovered())
+        EditorUI::SetTooltip("Real-time bounce light, in development. So far it only builds the scene as voxels\n"
+                             "around the camera (see Voxel view below); the lighting itself is unchanged.");
+    if (!world.Render.LiveGIEnabled) return;
+    static const char* kQuality[] = {"Low", "Medium", "High"};
+    int quality = std::clamp(world.Render.LiveGIQuality, 0, 2);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::Combo("Quality##livegi", &quality, kQuality, IM_ARRAYSIZE(kQuality))) {
+        m_Ed.PushUndo(world, "Change Live GI Quality");
+        world.Render.LiveGIQuality = quality;
+    }
+    if (ImGui::IsItemHovered())
+        EditorUI::SetTooltip("Voxel clipmap size. Low: 4 levels of 64^3 from 25 cm voxels (128 m reach, 12 MB).\n"
+                             "Medium: 5 levels of 64^3 from 20 cm (205 m, 15 MB). High: 5 levels of 96^3 from 15 cm\n"
+                             "(230 m, 51 MB).");
+    // Session-only: a debug view, not part of the scene.
+    EditorSettings& prefs = EditorSettings::Get();
+    static const char* kViews[] = {"Off", "Albedo", "Normals", "Levels", "Coverage"};
+    int view = std::clamp(prefs.VoxelDebugView + 1, 0, 4);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::Combo("Voxel view", &view, kViews, IM_ARRAYSIZE(kViews))) prefs.VoxelDebugView = view - 1;
+    if (ImGui::IsItemHovered())
+        EditorUI::SetTooltip("Shows the voxels instead of the lit scene, in the Scene and Game views.\n"
+                             "Levels tints each clipmap level (finest red); Coverage shows how opaque each voxel is.\n"
+                             "Not saved.");
 }
 
 // The Performance category of the Preferences group.

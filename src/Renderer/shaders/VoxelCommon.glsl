@@ -1,0 +1,44 @@
+// Live GI, phase 1: the voxel clipmap's layout (VoxelScene.h, VoxelClipmap.h), shared by its passes.
+//
+// Each of the clipmap's uVoxLevels levels is a cube of uVoxRes^3 voxels, uVoxBase * 2^level metres each, whose min
+// corner is uVoxOrigin[level] (in that level's voxels). The levels are stacked along z in one 3D image per channel
+// (uVoxRes x uVoxRes x uVoxRes * levels), each stored toroidally: world voxel v of a level lives at texel v mod uVoxRes,
+// so a level that moves rewrites only the slabs it exposed.
+//
+// The channels, all r32ui:
+//   albedo   - RGBA8: the running average of the albedo voxelized into the voxel, alpha = how many samples (<= 255)
+//   normal   - RGBA8: the running average of their normals (xyz * 0.5 + 0.5), alpha = how many samples
+//   coverage - low 8 bits: how opaque the voxel is (0..255, the largest sample's: a leaf card's alpha coverage)
+// A voxel with coverage 0 is empty.
+
+uniform int uVoxRes;
+uniform int uVoxLevels;
+uniform float uVoxBase;
+uniform ivec4 uVoxOrigin[8]; // xyz: each level's min corner, in its voxels
+
+float VoxSize(int level) { return uVoxBase * float(1 << level); }
+
+// Any integer folded into [0, uVoxRes) (GLSL's % is undefined for negatives).
+ivec3 VoxWrap(ivec3 v) {
+    return v - uVoxRes * ivec3(floor(vec3(v) / float(uVoxRes)));
+}
+// The texel world voxel `v` of `level` lives at.
+ivec3 VoxTexel(int level, ivec3 v) {
+    const ivec3 w = VoxWrap(v);
+    return ivec3(w.x, w.y, w.z + level * uVoxRes);
+}
+// Whether world voxel `v` is inside `level`'s cube now.
+bool VoxInLevel(int level, ivec3 v) {
+    const ivec3 o = uVoxOrigin[level].xyz;
+    return all(greaterThanEqual(v, o)) && all(lessThan(v, o + ivec3(uVoxRes)));
+}
+// The finest level whose cube holds world point `p` (with `margin` voxels to spare), or -1.
+int VoxLevelOf(vec3 p, float margin) {
+    for (int l = 0; l < uVoxLevels; ++l) {
+        const float vs = VoxSize(l);
+        const vec3 lo = (vec3(uVoxOrigin[l].xyz) + margin) * vs;
+        const vec3 hi = (vec3(uVoxOrigin[l].xyz + ivec3(uVoxRes)) - margin) * vs;
+        if (all(greaterThanEqual(p, lo)) && all(lessThan(p, hi))) return l;
+    }
+    return -1;
+}

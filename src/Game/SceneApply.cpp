@@ -110,6 +110,9 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
                 world.Render.VolumetricAlbedo[i] = std::clamp(root["volAlbedo"][i].get<float>(), 0.0f, 1.0f);
     world.Render.VolumetricDistance      = std::clamp(root.value("volDistance", 64.0f), 4.0f, 1000.0f);
     world.Render.VolumetricQuality       = std::clamp(root.value("volQuality", 1), 0, 2);
+    // Live GI: absent in older scenes, which load with it off.
+    world.Render.LiveGIEnabled           = root.value("liveGIEnabled", false);
+    world.Render.LiveGIQuality           = std::clamp(root.value("liveGIQuality", 1), 0, 2);
             world.Render.ShadowsEnabled   = root.value("shadowsEnabled", true);
             world.Render.ShadowResolution = root.value("shadowResolution", 4096);
             world.Render.ShadowCascades   = root.value("shadowCascades", 4);

@@ -163,6 +163,10 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         root["volAlbedo"] = {world.Render.VolumetricAlbedo.r, world.Render.VolumetricAlbedo.g, world.Render.VolumetricAlbedo.b};
         root["volDistance"] = world.Render.VolumetricDistance;
         root["volQuality"] = world.Render.VolumetricQuality;
+        if (world.Render.LiveGIEnabled || world.Render.LiveGIQuality != 1) { // Live GI: only once a scene uses it
+            root["liveGIEnabled"] = world.Render.LiveGIEnabled;
+            root["liveGIQuality"] = world.Render.LiveGIQuality;
+        }
         root["shadowsEnabled"] = world.Render.ShadowsEnabled;
         root["shadowResolution"] = world.Render.ShadowResolution;
         root["shadowCascades"] = world.Render.ShadowCascades;

@@ -28,6 +28,7 @@
 #include "Ssao.h"
 #include "Tonemapper.h"
 #include "Upscaler.h"
+#include "VoxelScene.h"
 #include "ViewPipeline.h"
 
 #include "App/DebugLineGather.h"
@@ -99,6 +100,7 @@ public:
     IblProbe& Ibl() { return m_Ibl; }
     ReflectionProbeCapture& ProbeCapture() { return m_ProbeCapture; }
     GIVolumes& GiVolumes() { return m_GiVolumes; }
+    VoxelScene& Voxels() { return m_VoxelScene; }
     LightGather& LightGatherer() { return m_LightGather; }
     ClusterGrid& Clusters() { return m_Clusters; }
     DecalSystem& Decals() { return m_Decals; }
@@ -127,6 +129,7 @@ private:
     ReflectionProbeArray m_ProbeArray;
     ReflectionProbeCapture m_ProbeCapture;
     GIVolumes m_GiVolumes;
+    VoxelScene m_VoxelScene; // live GI, phase 1: the scene as voxels (off unless the scene turns Live GI on)
     Shader m_SsaoComputeShader;
     Shader m_SsaoBlurShader;
     Shader m_BloomThreshShader;
