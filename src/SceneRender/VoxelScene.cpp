@@ -164,6 +164,29 @@ void VoxelScene::ClearRegion(const Region& r) {
     m_ClearShader->DispatchCompute((unsigned)(size.x + 3) / 4, (unsigned)(size.y + 3) / 4, (unsigned)(size.z + 3) / 4);
 }
 
+namespace {
+// A material's colour map still on its way (decoded on a worker, uploaded later, or not handed to the material yet):
+// voxelizing now would bake the bare base colour (often white) for good, so the slot waits and is voxelized again.
+bool AlbedoMapWaiting(const Material& mat, const MaterialAsset* asset) {
+    if (mat.AlbedoMap) return mat.AlbedoMap->IsPendingUpload() || mat.AlbedoMap->GLHandle() == 0;
+    return asset && !asset->AlbedoMapPath.empty();
+}
+} // namespace
+
+// Everything a slot's voxels are built from is on the GPU: its meshes and their colour maps.
+bool VoxelScene::SlotReady(World& world, std::uint32_t slot) {
+    SceneSlot s;
+    if (!ReadSceneSlot(slot, s) || !s.Mesh || !s.Renderable) return true; // gone: nothing to wait for
+    const MaterialSlots& overrides = world.MaterialsOf(*s.Renderable);
+    for (int i = 0; i < s.Mesh->MeshCount(); ++i) {
+        const ModelMesh& mesh = s.Mesh->Mesh(i);
+        if (mesh.NeedsUpload()) return false;
+        const MaterialAsset* asset = i < (int)overrides.size() ? overrides[(std::size_t)i].get() : nullptr;
+        if (AlbedoMapWaiting(asset ? asset->Mat : mesh.Mat, asset)) return false;
+    }
+    return true;
+}
+
 std::uint64_t VoxelScene::BuildJobs(World& world, const Region& r) {
     const float vs = m_Clipmap.VoxelSize(r.Level);
     m_Grid.Query(glm::vec3(r.Min) * vs, glm::vec3(r.Max) * vs, m_Query);
@@ -184,6 +207,7 @@ std::uint64_t VoxelScene::BuildJobs(World& world, const Region& r) {
             const MaterialAsset* asset = i < (int)overrides.size() ? overrides[(std::size_t)i].get() : nullptr;
             if (asset && asset->RenderQueue == MaterialAsset::Queue::Transparent) continue;
             const Material& mat = asset ? asset->Mat : mesh.Mat;
+            if (AlbedoMapWaiting(mat, asset)) waiting = true; // voxelized now with what there is, again once it lands
             const MeshArena::Range& range = mesh.ArenaRange();
 
             Job job{};
@@ -310,17 +334,14 @@ void VoxelScene::Update(World& world, const glm::vec3& eye) {
             }
         }
     }
-    // Meshes that weren't on the GPU when their region was voxelized: their slot again, once they all are.
+    // Meshes or colour maps that weren't on the GPU when their region was voxelized: their slot again, once all are.
     for (std::size_t i = 0; i < m_WaitingUpload.size();) {
         const std::uint32_t slot = m_WaitingUpload[i];
-        SceneSlot s;
-        bool ready = ReadSceneSlot(slot, s) && s.Mesh;
-        for (int k = 0; ready && k < s.Mesh->MeshCount(); ++k) ready = !s.Mesh->Mesh(k).NeedsUpload();
-        if (!ready && s.Mesh) {
+        if (!SlotReady(world, slot)) {
             ++i;
             continue;
         }
-        if (ready && slot < m_Slots.size() && m_Slots[slot].Tracked)
+        if (slot < m_Slots.size() && m_Slots[slot].Tracked)
             m_Clipmap.MarkWorldBox(m_Slots[slot].Min, m_Slots[slot].Max);
         m_WaitingUpload[i] = m_WaitingUpload.back();
         m_WaitingUpload.pop_back();
@@ -351,6 +372,7 @@ void VoxelScene::Update(World& world, const glm::vec3& eye) {
     m_Stats.Jobs = (int)m_Jobs.size();
     m_Stats.Triangles = triangles;
     m_Stats.PendingVoxels = m_Clipmap.PendingVoxels();
+    m_Stats.WaitingSlots = m_WaitingUpload.size();
     m_Stats.Slots = m_Grid.Size();
 }
 

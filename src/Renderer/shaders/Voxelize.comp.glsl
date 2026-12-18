@@ -9,14 +9,15 @@
 // triangle really touches. Each such voxel gets the surface at the triangle's point nearest its centre: the material's
 // albedo (its map sampled at a mip about one voxel wide, so a leaf card's cutout averages into partial coverage),
 // normal and opacity, averaged with what other triangles wrote there (a compare-and-swap running mean).
-layout(local_size_x = 64) in;
-
+// NVIDIA's compiler wants every #extension before the first non-preprocessor token, so the layout comes after them.
 #ifdef _MATERIAL_BINDLESS_AVAILABLE
 #extension GL_ARB_bindless_texture : require
 #define VOX_BINDLESS 1
 #endif
 
 #include "VoxelCommon.glsl"
+
+layout(local_size_x = 64) in;
 
 layout(binding = 0, r32ui) uniform coherent volatile uimage3D uVoxAlbedo;
 layout(binding = 1, r32ui) uniform coherent volatile uimage3D uVoxNormal;

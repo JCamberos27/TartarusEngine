@@ -57,6 +57,7 @@ public:
         std::uint64_t Triangles = 0; // triangles those jobs read
         std::int64_t PendingVoxels = 0; // still queued after this frame
         std::size_t Slots = 0;     // renderables the voxelizer tracks
+        std::size_t WaitingSlots = 0; // voxelized before a mesh or colour map was on the GPU: again once it is
     };
     const Stats& LastStats() const { return m_Stats; }
 
@@ -77,6 +78,7 @@ private:
     void RebuildSlots(World& world);
     void RefreshSlot(World& world, std::uint32_t slot);
     bool Eligible(World& world, std::uint32_t slot, glm::vec3& mn, glm::vec3& mx);
+    bool SlotReady(World& world, std::uint32_t slot);
     void ClearRegion(const VoxelGI::Region& r);
     void SetLayoutUniforms(Shader& program) const;
     void BindImages(bool write) const;
@@ -88,7 +90,7 @@ private:
     VoxelGI::SlotGrid m_Grid;
     std::vector<SlotInfo> m_Slots;
     std::vector<std::uint32_t> m_Query;
-    std::vector<std::uint32_t> m_WaitingUpload; // slots with a mesh not on the GPU yet: re-marked once it is
+    std::vector<std::uint32_t> m_WaitingUpload; // slots with a mesh or colour map not on the GPU yet: re-marked once all are
     const World* m_World = nullptr;
     int m_LogConsumer = -1;
     GpuScene::ChangeLog m_Log;
