@@ -980,9 +980,8 @@ void TestComponentRegistry() {
 
 // Re-pinned for the physical sky as the only sky: its "sky" block is always written now (the fixture's default scene
 // used to omit it as Procedural), and the gradient sky, HDRI, classic fog, TAA / FXAA / DOF, auto exposure and
-// wetness keys are gone. Any other change to these numbers is a format change: say why.
-// Re-pinned for IES light profiles (the IES lighting branch): the scene's "photometricScale" and each Light's
-// profile keys are written now.
+// wetness keys are gone. Re-pinned again for IES light profiles: the scene's "photometricScale" and each light's
+// "Profile" / "Use Profile Brightness" keys. Any other change to these numbers is a format change: say why.
 static constexpr size_t kSnapshotBytes = 30464;
 static constexpr std::uint64_t kSnapshotHash = 0x9b644befff881fe6ull;
 // The scene snapshot (SaveToString: every undo step and the scene open take one) must keep its
