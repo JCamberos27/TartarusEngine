@@ -204,7 +204,7 @@ void LightSwitchStopRestores() {
     CHECK(w.MaterialsOf(w.Registry.get<RenderableComponent>(fitting)).at(0)->Mat.EmissiveStrength == 0.0f);
 }
 // Two switches on one circuit (a hall with a switch at each end): flipping either one flips the circuit, and both
-// switches always show the same state.
+// switches always report its state; like real 3-way switches, only the rocker you flip moves.
 void LightSwitchTwoSwitchesOneCircuit() {
     const std::string path = ProjectPaths::Resolve("assets/Test/UVTransform/uv_transform_quad.gltf");
     if (!std::filesystem::exists(path)) {
@@ -230,19 +230,84 @@ void LightSwitchTwoSwitchesOneCircuit() {
     const glm::vec3 mid = (model->BoundsMin() + model->BoundsMax()) * 0.5f;
     const glm::vec3 aimA = glm::normalize(atA + mid - eyeA), aimB = glm::normalize(atB + mid - eyeB);
     const auto on = [&](entt::entity e) { return w.Registry.get<LightSwitchComponent>(e).On; };
+    const auto up = [&](entt::entity e) { return w.Registry.get<LightSwitchComponent>(e).Up; };
     const auto lit = [&] { return !w.Registry.all_of<DeactivatedTag>(light); };
     LightSwitch::Update(w, eyeA, aimA, false); // starts: off (both say Start On = false)
     CHECK(!on(a) && !on(b) && !lit());
+    CHECK(!up(a) && !up(b)); // the rockers start as the circuit does
     CHECK(LightSwitch::Pick(w, eyeA, aimA) == a && LightSwitch::Pick(w, eyeB, aimB) == b);
     CHECK(LightSwitch::Pick(w, eyeA, glm::normalize(atB + mid - eyeA)) == entt::null); // the far switch: out of reach
     LightSwitch::Update(w, eyeA, aimA, true); // bottom: on
     CHECK(on(a) && on(b) && lit() && LightSwitch::IsOn(w, "Stairs"));
+    CHECK(up(a) && !up(b)); // only the bottom rocker moved
     LightSwitch::Update(w, eyeB, aimB, true); // top: off
     CHECK(!on(a) && !on(b) && !lit() && !LightSwitch::IsOn(w, "Stairs"));
+    CHECK(up(a) && up(b)); // off with both rockers up: a 3-way shows no on or off
     LightSwitch::Update(w, eyeB, aimB, true); // top: on
-    CHECK(on(a) && on(b) && lit());
+    CHECK(on(a) && on(b) && lit() && up(a) && !up(b));
     LightSwitch::Update(w, eyeA, aimA, true); // bottom: off
-    CHECK(!on(a) && !on(b) && !lit());
+    CHECK(!on(a) && !on(b) && !lit() && !up(a) && !up(b));
+    LightSwitch::Set(w, "Stairs", true); // from outside (a script): the circuit, not the rockers
+    CHECK(on(a) && on(b) && lit() && !up(a) && !up(b));
+}
+
+// A 2-gang plate: the plate is a model with no switch, and each gang is an empty with the Light Switch and its own
+// rocker model under it. Looking at a rocker picks that gang, never its neighbour, and each works its own circuit.
+void LightSwitchTwoGangPlate() {
+    const std::string path = ProjectPaths::Resolve("assets/Test/UVTransform/uv_transform_quad.gltf");
+    if (!std::filesystem::exists(path)) {
+        UnitTestSupport::Skip("no test model (assets/Test/UVTransform)");
+        return;
+    }
+    const auto model = Model::ImportDeferred(path, ModelImportSettings{});
+    CHECK(model != nullptr);
+    if (!model) return;
+    World w;
+    const auto bulb = [&](const char* circuit) {
+        const entt::entity l = w.CreateEmptyEntity(glm::vec3(0.0f, 2.0f, -3.0f), glm::vec3(0.0f), glm::vec3(1.0f), circuit);
+        w.Registry.emplace<LightComponent>(l);
+        w.Registry.emplace<LightCircuitComponent>(l).Circuit = circuit;
+        return l;
+    };
+    const entt::entity porch = bulb("Porch"), hall = bulb("Hall");
+    const glm::vec3 at(0.0f, 0.0f, -1.2f);
+    const entt::entity plate = w.CreateModelEntity(model, at, glm::vec3(0.0f), glm::vec3(0.02f), "Plate");
+    // The gangs side by side, 0.3 m apart; each rocker a small copy of the model at its gang.
+    const auto gang = [&](const char* circuit, float x) {
+        const entt::entity g = w.CreateEmptyEntity(at + glm::vec3(x, 0.0f, 0.01f), glm::vec3(0.0f), glm::vec3(1.0f), circuit);
+        w.SetParent(g, plate);
+        auto& s = w.Registry.emplace<LightSwitchComponent>(g);
+        s.Circuit = circuit;
+        s.StartOn = false;
+        s.Rocker = "Rocker";
+        const entt::entity r = w.CreateModelEntity(model, at + glm::vec3(x, 0.0f, 0.01f), glm::vec3(0.0f), glm::vec3(0.05f), "Rocker");
+        w.SetParent(r, g);
+        return std::make_pair(g, r);
+    };
+    const auto [gL, rL] = gang("Porch", -0.15f);
+    const auto [gR, rR] = gang("Hall", 0.15f);
+    w.RebuildWorldTransformCache();
+    LightSwitch::Update(w, glm::vec3(0.0f), glm::vec3(0, 0, -1), false); // starts: both off
+    w.RebuildWorldTransformCache();
+    CHECK(w.Registry.get<LightSwitchComponent>(gL).RockerEntity == rL);
+    CHECK(w.Registry.all_of<DeactivatedTag>(porch) && w.Registry.all_of<DeactivatedTag>(hall));
+
+    const glm::vec3 mid = (model->BoundsMin() + model->BoundsMax()) * 0.5f;
+    const auto aimAt = [&](entt::entity r) {
+        const glm::vec3 c = glm::vec3(w.GetCachedWorldTransform(r) * glm::vec4(mid, 1.0f));
+        return glm::normalize(c);
+    };
+    CHECK(LightSwitch::Pick(w, glm::vec3(0.0f), aimAt(rL)) == gL);
+    CHECK(LightSwitch::Pick(w, glm::vec3(0.0f), aimAt(rR)) == gR);
+    CHECK(LightSwitch::Pick(w, glm::vec3(0.0f), glm::vec3(0, 0, -1)) == entt::null); // the plate's middle, between them
+
+    LightSwitch::Update(w, glm::vec3(0.0f), aimAt(rR), true); // the right gang: the hall on, the porch untouched
+    w.RebuildWorldTransformCache();
+    CHECK(!w.Registry.all_of<DeactivatedTag>(hall) && w.Registry.all_of<DeactivatedTag>(porch));
+    CHECK(w.Registry.get<LightSwitchComponent>(gR).Up && !w.Registry.get<LightSwitchComponent>(gL).Up);
+    LightSwitch::Update(w, glm::vec3(0.0f), aimAt(rL), true); // the left gang: the porch on
+    w.RebuildWorldTransformCache();
+    CHECK(!w.Registry.all_of<DeactivatedTag>(porch) && LightSwitch::IsOn(w, "Hall"));
 }
 
 // Switches on one circuit that disagree on Start On: Play start warns once (for that circuit only), and
@@ -306,7 +371,8 @@ void LightSwitchStartRetakesProbes() {
 } // namespace
 
 void RegisterLightSwitchTests(UnitTestSupport::TestList& tests) {
-    tests.push_back({"LightSwitch: two switches on one circuit flip it together and stay in sync", LightSwitchTwoSwitchesOneCircuit});
+    tests.push_back({"LightSwitch: two switches on one circuit flip it together; only the flipped rocker moves", LightSwitchTwoSwitchesOneCircuit});
+    tests.push_back({"LightSwitch: a 2-gang plate's rockers each pick and work their own circuit", LightSwitchTwoGangPlate});
     tests.push_back({"LightSwitch: switches disagreeing on Start On are reported and warned once", LightSwitchStartOnDisagreement});
     tests.push_back({"LightSwitch: Stop puts what SetAll did back as authored (the GI bake)", LightSwitchStopRestores});
     tests.push_back({"LightSwitch: scene blocks load and save", LightSwitchSceneBlocks});
