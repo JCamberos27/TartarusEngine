@@ -258,7 +258,8 @@ void InspectorPanel::DrawReflectedField(World& world, AssetLibrary& assets, cons
             PrefabOverrideLabelMulti(world, sel, rc.Meta.Name, ReflectFieldKey(f), f.Name, f.Tooltip);
             // A file path is picked, never typed. One-shot edit like the AssetRef case below.
             if (f.AssetPath) {
-                AssetPathPickerOptions opt; // any file
+                AssetPathPickerOptions opt; // any file, unless the field names its extensions
+                opt.Extensions = f.AssetExtensions;
                 opt.AllowNone = !mixed;
                 if (mixed) opt.NoneLabel = "(multiple values)"; // the preview text; no clear entry while mixed
                 opt.Owner = m_Ed.m_Window;

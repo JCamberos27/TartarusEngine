@@ -119,6 +119,8 @@ TorchLight GameRenderer::TorchFor(const Flashlight& f) {
     torch.SpillIntensity = f.SpillIntensity * f.Brightness(); torch.SpillRange = f.SpillRange;
     torch.SpillOuterDeg = f.SpillOuterDeg; torch.SpillInnerDeg = f.SpillInnerDeg;
     torch.ShadowNear = f.ShadowNear;
+    torch.Profile = f.Profile ? f.Profile : "";
+    torch.ProfileLevel = f.ProfileDimmer * f.Brightness();
     return torch;
 }
 

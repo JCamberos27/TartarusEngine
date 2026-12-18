@@ -12,10 +12,30 @@
 #include "Camera.h"
 #include "Components.h"
 #include "LightBuffer.h"
+#include "LightProfiles.h"
 #include "World.h"
 
 namespace {
 const entt::entity kTorchSlotKey = static_cast<entt::entity>(0xFFFFFFF0u); // the flashlight's own key (not an entity)
+
+// A point / spot light's IES profile (Light > Profile), or nullptr: none, or it failed to load (logged once).
+const LightProfiles::Info* ProfileOf(const LightComponent& lc) {
+    if (lc.Kind == LightComponent::Type::Directional || lc.Profile.empty()) return nullptr;
+    return LightProfiles::Get(lc.Profile);
+}
+
+// The brightness the light is packed with: Intensity, or - for a profile that brings its own - the measured
+// peak candela x the scene's Photometric Scale, Intensity dimming it.
+float EffectiveIntensity(const World& world, const LightComponent& lc, const LightProfiles::Info* profile) {
+    if (profile && lc.ProfileBrightness) return lc.Intensity * profile->PeakCandela * std::max(world.Render.PhotometricScale, 0.0f);
+    return lc.Intensity;
+}
+
+// A spot's cone half-angle in degrees: Spot Angle, or with a profile the profile's own lit extent (it replaces
+// the cone; a spot can't reach past 89, so a fixture that also lights upward belongs on a point light).
+float SpotHalfAngleDeg(const LightComponent& lc, const LightProfiles::Info* profile) {
+    return profile ? std::clamp(profile->CutoffDeg, 1.0f, 89.0f) : lc.SpotAngleDegrees;
+}
 
 // The light's Bounds box (authored in its parent's space) into world space, on the light just added.
 void BoundLight(LightBuffer& buffer, World& world, entt::entity e, const LightComponent& lc) {
@@ -112,7 +132,7 @@ void LightGather::AssignShadowSlots(const LightGatherInputs& in, FrameLights& ou
         const float lightDist = glm::length(lpos - viewPos);
         if (LightBuffer::DistanceFade(lc.Range, lightDist, tanHalfFov) <= 0.0f) continue;
         const bool held = std::binary_search(m_PrevShadowed.begin(), m_PrevShadowed.end(), e);
-        const float score = S::Score(lc.Intensity, lc.Range, lightDist, m_Rooms.TierAt(lpos), held);
+        const float score = S::Score(EffectiveIntensity(world, lc, ProfileOf(lc)), lc.Range, lightDist, m_Rooms.TierAt(lpos), held);
         (lc.Kind == LightComponent::Type::Spot ? spots : points).emplace_back(score, e);
     }
     auto take = [&](std::vector<std::pair<float, entt::entity>>& v, size_t n, std::vector<std::uint32_t>& chosen,
@@ -194,13 +214,16 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
 
     if (const TorchLight* torch = in.torch) { // first in after Clear(): its two spots always fit
         const glm::vec3 pos = torch->Position, aim = torch->Aim;
+        // A measured beam: one spot, its cone the profile's lit extent (the hotspot, corona and spill all in it).
+        const LightProfiles::Info* beam = torch->Profile.empty() ? nullptr : LightProfiles::Get(torch->Profile);
+        const float beamHalfDeg = beam ? std::clamp(beam->CutoffDeg, 1.0f, 80.0f) : torch->SpillOuterDeg;
         int slot = -1;
         if (const auto it = FindSlot(m_SpotSlotOf, kTorchSlotKey); it != m_SpotSlotOf.end()) {
             slot = out.TorchShadowSlot = it->second;
             out.SpotLive[slot] = true;
             out.SpotCount = std::max(out.SpotCount, slot + 1);
             const glm::vec3 up = std::abs(aim.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-            const float fov = glm::radians(std::min(torch->SpillOuterDeg * 2.0f + 4.0f, 175.0f));
+            const float fov = glm::radians(std::min(beamHalfDeg * 2.0f + 4.0f, 175.0f));
             out.SpotFar[slot] = torch->HotRange;
             out.SpotPos[slot] = pos;
             out.SpotHalfTan[slot] = std::tan(0.5f * fov);
@@ -210,11 +233,19 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             out.SpotVP[slot] = MakePerspective(glm::degrees(fov), 1.0f, torch->ShadowNear, out.SpotFar[slot]) *
                                glm::lookAt(pos, pos + aim, up);
         }
-        // Both cones share the one shadow map (it spans the spill), so the spill's shadows match the hotspot's.
-        lightBuffer.AddSpot(pos, aim, torch->Color, torch->HotIntensity, torch->HotRange,
-                            std::cos(glm::radians(torch->HotOuterDeg)), std::cos(glm::radians(torch->HotInnerDeg)), slot, 0u);
-        lightBuffer.AddSpot(pos, aim, torch->Color, torch->SpillIntensity, torch->SpillRange,
-                            std::cos(glm::radians(torch->SpillOuterDeg)), std::cos(glm::radians(torch->SpillInnerDeg)), slot, 0u);
+        if (beam) {
+            const float cosOuter = std::cos(glm::radians(beamHalfDeg));
+            const float intensity = beam->PeakCandela * std::max(world.Render.PhotometricScale, 0.0f) * torch->ProfileLevel;
+            lightBuffer.AddSpot(pos, aim, torch->Color, intensity, torch->HotRange, cosOuter, cosOuter, slot, 0u);
+            const glm::vec3 side = std::abs(aim.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::normalize(glm::cross(glm::vec3(0, 1, 0), aim));
+            lightBuffer.ProfileLast(beam->Layer, aim, side, beam->SourceRadius);
+        } else {
+            // Both cones share the one shadow map (it spans the spill), so the spill's shadows match the hotspot's.
+            lightBuffer.AddSpot(pos, aim, torch->Color, torch->HotIntensity, torch->HotRange,
+                                std::cos(glm::radians(torch->HotOuterDeg)), std::cos(glm::radians(torch->HotInnerDeg)), slot, 0u);
+            lightBuffer.AddSpot(pos, aim, torch->Color, torch->SpillIntensity, torch->SpillRange,
+                                std::cos(glm::radians(torch->SpillOuterDeg)), std::cos(glm::radians(torch->SpillInnerDeg)), slot, 0u);
+        }
     }
     size_t xformAt = 0; // m_LightXforms is in this view's order and a subset of it
     for (auto e : world.Registry.view<TransformComponent, LightComponent>()) {
@@ -233,7 +264,8 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
         glm::vec3 pos = glm::vec3(m[3]);
         glm::vec3 aim = glm::normalize(glm::vec3(m * glm::vec4(0, 0, -1, 0)));
         // A point/spot light too small on screen to show fades out, then drops out (DistanceFade).
-        float localIntensity = lc.Intensity;
+        const LightProfiles::Info* profile = ProfileOf(lc);
+        float localIntensity = EffectiveIntensity(world, lc, profile);
         if (lc.Kind != LightComponent::Type::Directional) {
             const float fade = LightBuffer::DistanceFade(lc.Range, glm::length(pos - lightViewCam.Position), lightTanHalfFov);
             if (fade <= 0.0f) continue;
@@ -269,15 +301,16 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
                 out.HaveDirectional = true;
             }
         } else if (lc.Kind == LightComponent::Type::Spot) {
-            float cosOuter = cosf(glm::radians(lc.SpotAngleDegrees));
-            float cosInner = cosf(glm::radians(lc.SpotAngleDegrees * 0.9f));
+            const float halfAngle = SpotHalfAngleDeg(lc, profile);
+            float cosOuter = cosf(glm::radians(halfAngle));
+            float cosInner = cosf(glm::radians(halfAngle * 0.9f));
             int slot = -1;
             if (const auto it = FindSlot(m_SpotSlotOf, e); it != m_SpotSlotOf.end()) {
                 slot = it->second;
                 out.SpotLive[slot] = true;
                 out.SpotCount = std::max(out.SpotCount, slot + 1);
                 glm::vec3 up = std::abs(aim.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-                float fov = glm::radians(std::min(lc.SpotAngleDegrees * 2.0f + 4.0f, 175.0f));
+                float fov = glm::radians(std::min(halfAngle * 2.0f + 4.0f, 175.0f));
                 float nearP = std::max(lc.Shadow.NearPlane, 1e-3f);
                 out.SpotFar[slot] = std::max(lc.Range, 0.2f);
                 out.SpotPos[slot] = pos;
@@ -291,6 +324,7 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             }
             lightBuffer.AddSpot(pos, aim, lc.Color, localIntensity, lc.Range, cosOuter, cosInner, slot,
                                 ~(std::uint32_t)lc.CullingMask, lc.VolumetricIntensity); // #203
+            if (profile) lightBuffer.ProfileLast(profile->Layer, aim, glm::vec3(m * glm::vec4(1, 0, 0, 0)), profile->SourceRadius);
             if (lc.BoundsEnabled) BoundLight(lightBuffer, world, e, lc);
         } else {
             int slot = -1;
@@ -307,6 +341,7 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             }
             lightBuffer.AddPoint(pos, lc.Color, localIntensity, lc.Range, slot, ~(std::uint32_t)lc.CullingMask,
                                  lc.VolumetricIntensity); // #203
+            if (profile) lightBuffer.ProfileLast(profile->Layer, aim, glm::vec3(m * glm::vec4(1, 0, 0, 0)), profile->SourceRadius);
             if (lc.BoundsEnabled) BoundLight(lightBuffer, world, e, lc);
         }
     }

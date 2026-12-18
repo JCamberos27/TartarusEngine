@@ -39,6 +39,7 @@ struct LaunchOptions {
 
     // The mode's own value.
     std::string smokeScenesDirArg;  // --smoke-test / --perf-bench [dir|scene.json]
+    std::string smokeShotsDir;      // --smoke-shots <dir>: Scene-view PNGs from TARTARUS_SHOT_CAMERAS (tools/scenes)
     std::string editorTestsFilter;  // --editor-tests [filter]
     std::string editorShotDir;      // --editor-shot <dir>
     std::string unitTestsFilter;    // --unit-tests [filter]

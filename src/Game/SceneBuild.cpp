@@ -136,6 +136,7 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
     root["formatVersion"] = kSceneFormatVersion;
     if (!only) {
         root["skyAmbientIntensity"] = world.Render.SkyAmbientIntensity; // #196
+        root["photometricScale"] = world.Render.PhotometricScale; // IES lights' engine units per candela
         root["sky"] = SkySettingsToJson(world.Render.Sky); // the physical sky's settings
 
         // #9, Phase M item 1 — post-processing/shadow settings, scene-authored since v3.
