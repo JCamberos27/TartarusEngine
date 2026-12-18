@@ -5,6 +5,8 @@
 #include "Tests/PerfBench.h"
 #include "Tests/WeaponSoak.h"
 
+#include <glm/glm.hpp>
+
 #include <cstddef>
 #include <functional>
 #include <string>
@@ -87,6 +89,7 @@ private:
     void PerfFrame();
     void ScoreScene();
     void CheckGolden(); // TARTARUS_GOLDEN (Tests/GoldenImage.h)
+    void ShotCameraFrame(); // --smoke-shots with TARTARUS_SHOT_CAMERAS
 
     const LaunchOptions& m_Opt;
     SmokeContext m_Ctx;
@@ -135,4 +138,14 @@ private:
     bool m_ViewPlanted = false;   // smoke_min planted a bad view pref for the guard to undo
     std::string m_ViewNotLit;     // this scene drew a frame not Shaded and lit (HarnessView): what it was; fails the scene
     int m_PerfHold = 0;           // --perf-bench: frames the edit phase has waited for the scene to stream in
+
+    // --smoke-shots with TARTARUS_SHOT_CAMERAS: Scene-view poses, each held kShotCameraSettle frames, captured as
+    // <dir>/<scene>_<name>.png; the light circuits set at frame 1 (TARTARUS_LIGHTS_ON / TARTARUS_LIGHTS_ONLY).
+    struct ShotCamera { std::string Name; glm::vec3 Position; float Yaw, Pitch; };
+    std::vector<ShotCamera> m_ShotCameras;
+    int m_ShotCameraStart = 40;
+    static constexpr int kShotCameraSettle = 30;
+    int m_ShotHold = 0;           // frames the current capture has waited for textures to stream in
+    int m_LightsMode = -1;        // 1 every circuit on, 0 as the switches start, -1 untouched
+    std::string m_LightsOnly;     // these circuits on, every other off
 };
