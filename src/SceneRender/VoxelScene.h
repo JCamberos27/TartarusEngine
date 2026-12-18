@@ -57,13 +57,15 @@ public:
         std::uint64_t Triangles = 0; // triangles those jobs read
         std::int64_t PendingVoxels = 0; // still queued after this frame
         std::size_t Slots = 0;     // renderables the voxelizer tracks
+        int Changes = 0;           // scene changes that re-marked voxels this frame
+        int IgnoredChanges = 0;    // scene changes to slots outside the voxels (skipped)
         std::size_t WaitingSlots = 0; // voxelized before a mesh or colour map was on the GPU: again once it is
     };
     const Stats& LastStats() const { return m_Stats; }
 
     // Triangles read per frame before the rest of the queue waits for the next one (a GTX 1080 Ti reads a few million
     // in well under a millisecond: most fall outside the region and stop at their bounds).
-    static constexpr std::uint64_t kTriangleBudget = 3000000;
+    static constexpr std::uint64_t kTriangleBudget = 600000;
     // Most jobs in one frame.
     static constexpr int kMaxJobs = 16384;
 
@@ -101,9 +103,10 @@ private:
         std::int32_t RegionMax[4]; // w: flags
         float Color[4];         // a: triplanar scale
         float UV[4];            // tiling, offset
-        std::uint32_t Map[4];   // bindless handle (lo, hi)
+        std::uint32_t Map[4];   // bindless handles (lo, hi): albedo map, metallic map
+        float Surface[4];       // x: metallic factor
     };
-    static_assert(sizeof(Job) == 96, "Voxelize.comp.glsl VoxJob is 96 bytes, std430");
+    static_assert(sizeof(Job) == 112, "Voxelize.comp.glsl VoxJob is 112 bytes, std430");
     struct JobKey {
         unsigned Vbo = 0, Ebo = 0;
     };

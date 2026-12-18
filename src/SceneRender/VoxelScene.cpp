@@ -24,7 +24,8 @@
 using namespace VoxelGI;
 
 namespace {
-constexpr int kJobVertexColor = 1, kJobTriplanar = 2, kJobCutout = 4, kJobMap = 8; // Voxelize.comp.glsl
+constexpr int kJobVertexColor = 1, kJobTriplanar = 2, kJobCutout = 4, kJobMap = 8, // Voxelize.comp.glsl
+              kJobMetalMapB = 16, kJobMetalMapR = 32;
 constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44;
 } // namespace
 
@@ -114,6 +115,13 @@ bool VoxelScene::Eligible(World& world, std::uint32_t slot, glm::vec3& mn, glm::
     const entt::entity e = s.Entity;
     if (e == entt::null || !world.Registry.valid(e)) return false;
     if (world.Registry.any_of<PlayerBodyTag>(e)) return false;
+    // What blocks light for the shadows blocks it for GI: a renderable that casts no shadow (the first-person arms and
+    // gun, which follow the camera every frame) stays out of the voxels too.
+    if (s.Renderable->CastShadows == RenderableComponent::ShadowCasting::Off) return false;
+    // Only skinned meshes: nothing to voxelize (BuildJobs skips them), and their pose changes every frame.
+    bool anyRigid = false;
+    for (int i = 0; i < s.Mesh->MeshCount() && !anyRigid; ++i) anyRigid = !s.Mesh->Mesh(i).Skinned();
+    if (!anyRigid) return false;
     // A LOD group's levels are its first four children: only the last of them is voxelized (the voxels are coarser
     // than any level's detail, and one level keeps a tree from being voxelized four times over).
     if (const auto* h = world.Registry.try_get<HierarchyComponent>(e); h && h->Parent != entt::null &&
@@ -167,8 +175,10 @@ void VoxelScene::ClearRegion(const Region& r) {
 namespace {
 // A material's colour map still on its way (decoded on a worker, uploaded later, or not handed to the material yet):
 // voxelizing now would bake the bare base colour (often white) for good, so the slot waits and is voxelized again.
+bool MapWaiting(const Texture* t) { return t && (t->IsPendingUpload() || t->GLHandle() == 0); }
 bool AlbedoMapWaiting(const Material& mat, const MaterialAsset* asset) {
-    if (mat.AlbedoMap) return mat.AlbedoMap->IsPendingUpload() || mat.AlbedoMap->GLHandle() == 0;
+    if (MapWaiting(mat.MetallicRoughnessMap.get()) || MapWaiting(mat.MetallicMap.get())) return true;
+    if (mat.AlbedoMap) return MapWaiting(mat.AlbedoMap.get());
     return asset && !asset->AlbedoMapPath.empty();
 }
 } // namespace
@@ -232,6 +242,19 @@ std::uint64_t VoxelScene::BuildJobs(World& world, const Region& r) {
                     flags |= kJobMap;
                     job.Map[0] = (std::uint32_t)(handle & 0xffffffffu);
                     job.Map[1] = (std::uint32_t)(handle >> 32);
+                }
+            }
+            // GI bounces the diffuse part only: a metal's colour goes into its reflection, not into light it scatters.
+            job.Surface[0] = mat.Metallic;
+            {
+                const Texture* metal = mat.MetallicRoughnessMap ? mat.MetallicRoughnessMap.get() : mat.MetallicMap.get();
+                if (bindless && metal && metal->GLHandle() != 0) {
+                    const std::uint64_t handle = Bindless::HandleFor(metal->GLHandle());
+                    if (handle) {
+                        flags |= mat.MetallicRoughnessMap ? kJobMetalMapB : kJobMetalMapR;
+                        job.Map[2] = (std::uint32_t)(handle & 0xffffffffu);
+                        job.Map[3] = (std::uint32_t)(handle >> 32);
+                    }
                 }
             }
             job.RegionMax[3] = flags;
@@ -325,7 +348,15 @@ void VoxelScene::Update(World& world, const glm::vec3& eye) {
     } else {
         for (const GpuScene::SlotChange& c : m_Log.Changes) {
             // Where it was is in the change's box (GpuScene::LogChange joins before and after).
+            const bool wasTracked = c.Slot < m_Slots.size() && m_Slots[c.Slot].Tracked;
             RefreshSlot(world, c.Slot);
+            // Neither before nor now in the voxels (the player's body, a skinned character, a light's helper...):
+            // nothing to clear or redo. These moved every frame in Play and re-voxelized the area around the player.
+            if (!wasTracked && !m_Slots[c.Slot].Tracked) {
+                ++m_Stats.IgnoredChanges;
+                continue;
+            }
+            ++m_Stats.Changes;
             if (c.Bounded) {
                 m_Clipmap.MarkWorldBox(c.Min, c.Max, &clear);
             } else {

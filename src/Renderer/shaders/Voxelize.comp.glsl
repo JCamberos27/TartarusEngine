@@ -33,13 +33,16 @@ const int kJobVertexColor = 1;
 const int kJobTriplanar = 2;
 const int kJobCutout = 4;
 const int kJobMap = 8;
+const int kJobMetalMapB = 16; // Map.zw: a packed metallic-roughness map (metallic in b)
+const int kJobMetalMapR = 32; // Map.zw: a metallic map (r)
 struct VoxJob {
     uvec4 Draw;      // slot, first index, triangle count, base vertex
     ivec4 RegionMin; // xyz: the region's min voxel; w: the level
     ivec4 RegionMax; // xyz: one past its max voxel; w: kJob* flags
     vec4 Color;      // the material's base colour; a: the triplanar scale (tiles per metre)
     vec4 UV;         // the material's UV tiling (xy) and offset (zw)
-    uvec4 Map;       // xy: the albedo map's bindless handle (kJobMap)
+    uvec4 Map;       // xy: the albedo map's bindless handle (kJobMap); zw: the metallic map's (kJobMetalMap*)
+    vec4 Surface;    // x: the metallic factor (the map scales it)
 };
 layout(std430, binding = 44) readonly buffer VoxJobs { VoxJob Jobs[]; };
 uniform int uJobBase; // this dispatch's first job
@@ -199,6 +202,8 @@ void main() {
                     const vec3 bary = ClosestBarycentric(centre, p0, p1, p2);
                     vec3 albedo = job.Color.rgb;
                     float coverage = 1.0;
+                    float metallic = job.Surface.x;
+                    vec2 metalUv = (uv0 * bary.x + uv1 * bary.y + uv2 * bary.z) * job.UV.xy + job.UV.zw;
                     if ((flags & kJobVertexColor) != 0) albedo *= (col0 * bary.x + col1 * bary.y + col2 * bary.z).rgb;
 #ifdef VOX_BINDLESS
                     if ((flags & kJobMap) != 0) {
@@ -212,8 +217,15 @@ void main() {
                         const vec4 texel = textureLod(sampler2D(job.Map.xy), uv, mapLod);
                         albedo *= texel.rgb;
                         if ((flags & kJobCutout) != 0) coverage = texel.a;
+                        metalUv = uv;
+                    }
+                    if ((flags & (kJobMetalMapB | kJobMetalMapR)) != 0) {
+                        const vec4 m = textureLod(sampler2D(job.Map.zw), metalUv, mapLod);
+                        metallic *= (flags & kJobMetalMapB) != 0 ? m.b : m.r;
                     }
 #endif
+                    // What GI bounces is the diffuse colour: a metal scatters (almost) none.
+                    albedo *= 1.0 - clamp(metallic, 0.0, 1.0);
                     if (coverage < 1.0 / 255.0) continue;
                     vec3 normal = normalMat * (nrm0 * bary.x + nrm1 * bary.y + nrm2 * bary.z);
                     const float nl = length(normal);
