@@ -214,13 +214,16 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
 
     if (const TorchLight* torch = in.torch) { // first in after Clear(): its two spots always fit
         const glm::vec3 pos = torch->Position, aim = torch->Aim;
+        // A measured beam: one spot, its cone the profile's lit extent (the hotspot, corona and spill all in it).
+        const LightProfiles::Info* beam = torch->Profile.empty() ? nullptr : LightProfiles::Get(torch->Profile);
+        const float beamHalfDeg = beam ? std::clamp(beam->CutoffDeg, 1.0f, 80.0f) : torch->SpillOuterDeg;
         int slot = -1;
         if (const auto it = FindSlot(m_SpotSlotOf, kTorchSlotKey); it != m_SpotSlotOf.end()) {
             slot = out.TorchShadowSlot = it->second;
             out.SpotLive[slot] = true;
             out.SpotCount = std::max(out.SpotCount, slot + 1);
             const glm::vec3 up = std::abs(aim.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-            const float fov = glm::radians(std::min(torch->SpillOuterDeg * 2.0f + 4.0f, 175.0f));
+            const float fov = glm::radians(std::min(beamHalfDeg * 2.0f + 4.0f, 175.0f));
             out.SpotFar[slot] = torch->HotRange;
             out.SpotPos[slot] = pos;
             out.SpotHalfTan[slot] = std::tan(0.5f * fov);
@@ -230,11 +233,19 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             out.SpotVP[slot] = MakePerspective(glm::degrees(fov), 1.0f, torch->ShadowNear, out.SpotFar[slot]) *
                                glm::lookAt(pos, pos + aim, up);
         }
-        // Both cones share the one shadow map (it spans the spill), so the spill's shadows match the hotspot's.
-        lightBuffer.AddSpot(pos, aim, torch->Color, torch->HotIntensity, torch->HotRange,
-                            std::cos(glm::radians(torch->HotOuterDeg)), std::cos(glm::radians(torch->HotInnerDeg)), slot, 0u);
-        lightBuffer.AddSpot(pos, aim, torch->Color, torch->SpillIntensity, torch->SpillRange,
-                            std::cos(glm::radians(torch->SpillOuterDeg)), std::cos(glm::radians(torch->SpillInnerDeg)), slot, 0u);
+        if (beam) {
+            const float cosOuter = std::cos(glm::radians(beamHalfDeg));
+            const float intensity = beam->PeakCandela * std::max(world.Render.PhotometricScale, 0.0f) * torch->ProfileLevel;
+            lightBuffer.AddSpot(pos, aim, torch->Color, intensity, torch->HotRange, cosOuter, cosOuter, slot, 0u);
+            const glm::vec3 side = std::abs(aim.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::normalize(glm::cross(glm::vec3(0, 1, 0), aim));
+            lightBuffer.ProfileLast(beam->Layer, aim, side, beam->SourceRadius);
+        } else {
+            // Both cones share the one shadow map (it spans the spill), so the spill's shadows match the hotspot's.
+            lightBuffer.AddSpot(pos, aim, torch->Color, torch->HotIntensity, torch->HotRange,
+                                std::cos(glm::radians(torch->HotOuterDeg)), std::cos(glm::radians(torch->HotInnerDeg)), slot, 0u);
+            lightBuffer.AddSpot(pos, aim, torch->Color, torch->SpillIntensity, torch->SpillRange,
+                                std::cos(glm::radians(torch->SpillOuterDeg)), std::cos(glm::radians(torch->SpillInnerDeg)), slot, 0u);
+        }
     }
     size_t xformAt = 0; // m_LightXforms is in this view's order and a subset of it
     for (auto e : world.Registry.view<TransformComponent, LightComponent>()) {
