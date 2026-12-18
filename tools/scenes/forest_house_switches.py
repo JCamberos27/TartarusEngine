@@ -3,7 +3,7 @@
 #
 # The rules:
 #   - A room's switch is just inside it, on the latch side of its door (the side that opens), a hand's width past the
-#     trim, never behind the door's swing; an archway's is on the wall beside it on the side you come from.
+#     trim (beyond a sidelight if the door has one), never behind the door's swing; an archway's is on the wall beside it on the side you come from.
 #   - Every switch's centre is 1.22 m (48 in) above its floor.
 #   - Stairs have a switch at the bottom step and the top step; a room or hall with two ways in has one at each; they
 #     work the circuit together (3-way: the engine moves only the rocker you flip).
@@ -39,12 +39,12 @@ DOUBLE = MODELS + 'Light_Switch_Plate_Double.fbx'
 # face the plate). The point is slid onto the wall's face along the normal.
 SWITCHES = [
     ('Front door', 'ground', (0.29, 24.1), (0, 1), ['Hall', 'Porch']),
-    ('Stair foot', 'ground', (1.20, 31.5), (0, -1), ['Stairs', 'Hall']),
+    ('Stair foot', 'ground', (1.62, 31.5), (0, -1), ['Stairs', 'Hall']),          # just before the first riser
     ('Kitchen', 'ground', (-6.58, 28.7), (0, -1), ['Kitchen', 'Dining']),
     ('Living room', 'ground', (7.95, 27.48), (1, 0), ['Living room', 'Living chandeliers']),
-    ('Garden door', 'ground', (14.4, 25.31), (-1, 0), ['Living room', 'Living chandeliers']),
+    ('Garden door', 'ground', (14.3, 24.83), (-1, 0), ['Living room', 'Living chandeliers']),  # past the sidelight
     ('Downstairs bathroom', 'ground', (7.0, 26.8), (0, -1), ['Downstairs bathroom', 'Downstairs vanity']),
-    ('Storeroom', 'ground', (-2.05, 29.70), (-1, 0), ['Storeroom']),
+    ('Storeroom', 'ground', (-2.05, 29.64), (-1, 0), ['Storeroom']),
     ('Stair top', 'upstairs', (7.05, 31.5), (0, -1), ['Stairs', 'Den']),
     ('Landing', 'upstairs', (-6.6, 28.69), (1, 0), ['Den']),
     ('Master bedroom', 'upstairs', (-6.9, 28.69), (-1, 0), ['Master bedroom']),
@@ -52,7 +52,7 @@ SWITCHES = [
     ('Bathroom (bedroom door)', 'upstairs', (-6.6, 27.13), (1, 0), ['Upstairs bathroom', 'Upstairs vanity']),
     ('Upper hall', 'upstairs', (3.755, 27.75), (0, -1), ['Upper hall']),
     ("Child's bedroom", 'upstairs', (9.4, 27.765), (1, 0), ["Child's bedroom"]),
-    ('Walk-in closet', 'upstairs', (11.055, 29.2), (0, -1), ['Closet']),
+    ('Walk-in closet', 'upstairs', (10.99, 29.2), (0, -1), ['Closet']),
     ('Box room', 'upstairs', (-11.3, 28.075), (-1, 0), ['Box room']),
 ]
 # Lights changing circuit: (name prefix, old circuit, new circuit); their fittings (models on the old circuit within
