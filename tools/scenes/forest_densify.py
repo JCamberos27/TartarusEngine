@@ -178,6 +178,7 @@ def main():
         var = int(path.rsplit('_var', 1)[1].split('.')[0])
         if var in covers and cover_rng.random() < bf.TREE_COVER_SHARE:
             s.stamp(covers[var], tree, (0.0, 0.0, 0.0), lod=bf.LODS['tree'])
+            bf.cover_lod(next(e for e in reversed(s.empties) if 'LOD Group' in e and e['name'].startswith('CedrusPlants_cover')))
         new_trees.append((x, z, scale, path))
         trunks.add(x, z, 0.6 * scale)
         n_in, n_out = n_in + inner(x, z), n_out + (not inner(x, z))

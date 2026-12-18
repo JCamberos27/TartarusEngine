@@ -116,11 +116,33 @@ MUSHROOMS = ([SEEDMESH + f'Mushrooms/Prefabs/{n}_VMushroom.prefab'
 # pack's own dropped a 1 m fern at ~9 m: here each level holds out far enough that the swap happens in the fog
 # (World::LodSmooth cross-fades it), trees never vanish in view, and small plants stay to ~100 m.
 LODS = {
-    'tree': (1.2, 0.25, 0.09, 0.012),
+    # A 20 m cedar (the game camera's 75 deg FOV): LOD0 to ~16 m, LOD1 to ~35 m, then the pack's LOD3 mesh (LOD2 is
+    # off in the pack's prefabs) until the impostor takes over (impostors.json startDistance, 70 m). The old
+    # (1.2, 0.25, ...) held LOD1 - the heavy one - to ~52 m and dropped LOD0 at ~11 m, in plain view.
+    'tree': (0.8, 0.37, 0.05, 0.012),
     'plant': (0.45, 0.16, 0.05, 0.008),
     'small': (0.4, 0.14, 0.04, 0.012),
     'solid': (0.6, 0.22, 0.07, 0.01),
 }
+
+
+# The moss, fern and vine cover grown up a cedar's trunk is its own LOD Group with no impostor, so it must stop where
+# its tree turns into one: a fixed Size makes its switch points distances (screen height = Size * yScale / 2 / d,
+# yScale 1.303 at the camera's 75 deg FOV): LOD0 to 16 m, LOD1 to 35 m, LOD2 to 55 m, gone at the impostor start (70 m)
+# - in step with a 20 m cedar. (On its automatic size it drew its mesh out to 400 m over the tree's impostor card.)
+COVER_SIZE = 10.0
+COVER_DIST = (16.0, 35.0, 55.0, 70.0)
+
+
+def cover_lod(group):
+    """A CedrusPlants_cover group's LOD Group set to COVER_DIST (its last level ends at the impostor start)."""
+    lod = group['LOD Group']
+    n = sum(1 for i in range(4) if lod.get(f'LOD {i}', 0.0) > 0.0)
+    h = lambda d: round(COVER_SIZE * 1.303 / (2.0 * d), 4)  # noqa: E731
+    dists = list(COVER_DIST[:max(n - 1, 0)]) + [COVER_DIST[-1]]
+    for i in range(4):
+        lod[f'LOD {i}'] = h(dists[i]) if i < len(dists) else 0.0
+    lod['Size'] = COVER_SIZE
 
 
 def prefab_problem(p):
@@ -715,6 +737,7 @@ def build(repo):
         var = int(path.rsplit('_var', 1)[1].split('.')[0])
         if var in TREE_COVER and cover_rng.random() < TREE_COVER_SHARE and s.prefab(TREE_COVER[var]):
             s.stamp(TREE_COVER[var], tree, (0.0, 0.0, 0.0), lod=LODS['tree'])
+            cover_lod(next(e for e in reversed(s.empties) if 'LOD Group' in e and e['name'].startswith('CedrusPlants_cover')))
             covered += 1
     counts['cedars'], counts['tree covers'], counts['leaning'] = len(tree_pts), covered, leaning
 

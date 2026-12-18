@@ -15,7 +15,7 @@
 
 namespace {
 
-constexpr float kDefaultStartDistance = 40.0f; // chosen 2026-11-12: the probe's 40 m cut
+constexpr float kDefaultStartDistance = 70.0f; // 2026-12-18: 70 m (was 40). At 40 m a 20 m cedar stands ~480 px, past its 256 px frames: the card read soft and blobby beside the meshes
 
 struct State {
     bool Loaded = false;
