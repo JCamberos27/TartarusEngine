@@ -21,6 +21,11 @@ struct FirstPersonControllerComponent {
     // and to steer in the air. 0 = instant.
     float GroundAccelTime = 0.08f; // 90% of the asked speed in ~0.18 s (0.15: 0.35 s, the keys felt late)
     float GroundDecelTime = 0.06f;
+    // A body's limits on those (m/s^2; 0 = none): speeding up, braking on letting go, and cutting (turning, or the
+    // input reversed). About 0.9 g, 0.65 g and 1.4 g: a jog in ~0.45 s, a jog's stop in ~1 m, a run's in ~3.2 m.
+    float GroundMaxAccel = 9.0f;
+    float GroundMaxBrake = 6.5f;
+    float GroundMaxCut = 14.0f;
     float AirAccelTime = 0.0f;
     // Clipping a doorway's jamb while walking mostly into it eases the capsule sideways past it (0..1 of its radius;
     // 0 = off), when the jamb is met within this many degrees of head on.

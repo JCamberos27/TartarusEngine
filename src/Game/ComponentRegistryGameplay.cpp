@@ -157,6 +157,14 @@ void RegisterGameplayComponents() {
               "this reaches 90% of full speed). 0 = instantly.", 0.0f, 1.0f },
             { "Ground Decel Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GroundDecelTime), 0.005f,
               "... and slows down on letting go. 0 = stops dead.", 0.0f, 1.0f },
+            { "Ground Max Accel", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GroundMaxAccel), 0.1f,
+              "The most the feet can speed the body up, m/s^2 (9.8 = 1 g, about a sprinter's first step). Caps the\n"
+              "Accel Time's ease so starts move like a body and the start clips fit. 0 = no cap.", 0.0f, 100.0f },
+            { "Ground Max Brake", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GroundMaxBrake), 0.1f,
+              "The most the feet can brake on letting go, m/s^2: a jog stops in about v^2 / (2 x this). The stop clips are\n"
+              "fitted to it. 0 = no cap.", 0.0f, 100.0f },
+            { "Ground Max Cut", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, GroundMaxCut), 0.1f,
+              "The most the feet can turn the move (sideways, or planting to reverse it), m/s^2. 0 = no cap.", 0.0f, 100.0f },
             { "Air Accel Time", T::Float, TARTARUS_REFLECT_FIELD(FirstPersonControllerComponent, AirAccelTime), 0.005f,
               "How quickly the input steers the player in the air. Higher keeps more of the jump's momentum.\n"
               "0 = full air control.", 0.0f, 5.0f },

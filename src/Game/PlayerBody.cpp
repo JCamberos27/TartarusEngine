@@ -874,6 +874,37 @@ void PlayerBody::Update(World& world, Player& player, float dt, const WeaponFram
         m_SoleContact += std::clamp((onGround ? 1.0f : 0.0f) - m_SoleContact, -step, step);
         in.SoleContact = m_SoleContact * m_SoleContact * (3.0f - 2.0f * m_SoleContact);
     }
+    // The locomotion lean: the body into its acceleration (the speed's change and the turn's pull), in its own frame.
+    {
+        const glm::vec3 v(player.Velocity.x, 0.0f, player.Velocity.z);
+        const bool teleported = m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f;
+        glm::vec3 accel(0.0f);
+        if (m_LeanHaveVel && dt > 0.0f && !teleported) accel = (v - m_LeanPrevVel) / dt;
+        m_LeanPrevVel = v;
+        m_LeanHaveVel = true;
+        constexpr float kG = 9.81f;
+        if (glm::length(accel) > 2.0f * kG) accel *= 2.0f * kG / glm::length(accel); // a wall met head on, not a body's push
+        const glm::vec3 local = glm::transpose(glm::mat3(toWorld)) * accel; // model space (no scale in BodyToWorld)
+        static const bool off = Env::Flag(Env::Var::NoLocoLean);
+        float scale = off || firstPerson || !a.Grounded ? 0.0f : 1.0f;
+        if (m_AimStance) scale *= LeanAimScale;
+        if (crouched) scale *= LeanCrouchScale;
+        const float fwdDeg = local.z >= 0.0f ? std::min(glm::degrees(std::atan(local.z / kG)) * LeanForwardGain, LeanForwardMaxDegrees)
+                                             : std::max(glm::degrees(std::atan(local.z / kG)) * LeanBrakeGain, -LeanBrakeMaxDegrees);
+        const float sideDeg = std::clamp(glm::degrees(std::atan(local.x / kG)) * LeanSideGain, -LeanSideMaxDegrees, LeanSideMaxDegrees);
+        m_LeanGoal = glm::radians(glm::vec2(sideDeg, fwdDeg)) * scale;
+        if (teleported) m_Lean = m_LeanRate = glm::vec2(0.0f);
+        else if (dt > 0.0f) {
+            // Critically damped toward the goal (its halflife -> the spring's rate).
+            const float y = 2.0f * 0.6931472f / std::max(LeanHalflife, 1e-3f);
+            const glm::vec2 j0 = m_Lean - m_LeanGoal, j1 = m_LeanRate + j0 * y;
+            const float e = std::exp(-y * dt);
+            m_Lean = e * (j0 + j1 * dt) + m_LeanGoal;
+            m_LeanRate = e * (m_LeanRate - j1 * y * dt);
+        }
+        in.Lean = m_Lean;
+        in.LeanPelvisShare = LeanPelvisShare;
+    }
     m_LastParams = in.Params;
     // A teleport (a respawn, a test moving the player): the feet start over where they are (no locks dragged across).
     if (m_HaveCapsule && glm::length(player.Feet - m_PrevCapsule) > 1.0f) ch.Feet.Reset();
@@ -1148,6 +1179,8 @@ void PlayerBody::DrawDebugPanel() {
         ImGui::Text("%s foot: contact %.2f  lock %s  slide %.1f cm/s (anim %.1f)", f ? "right" : "left", ch.Graph.FootContact(f),
                     ch.Feet.Locked(f) ? "on " : "off", m_LastSlide[f], m_LastRawSlide[f]);
     ImGui::Text("ground slope %.1f deg; pelvis offset %.1f cm", m_GroundSlopeDeg, ch.Feet.PelvisOffset() * 100.0f);
+    ImGui::Text("lean: forward %.1f deg, side %.1f deg (goal %.1f, %.1f)", glm::degrees(m_Lean.y), glm::degrees(m_Lean.x),
+                glm::degrees(m_LeanGoal.y), glm::degrees(m_LeanGoal.x));
     ImGui::Text("slide, flat:  %.2f cm/s mean, %.1f max (anim %.2f) over %d", Slide[0].Mean(), Slide[0].Max, RawSlide[0].Mean(), Slide[0].Frames);
     ImGui::Text("slide, slope: %.2f cm/s mean, %.1f max (anim %.2f) over %d", Slide[1].Mean(), Slide[1].Max, RawSlide[1].Mean(), Slide[1].Frames);
     if (ImGui::Button("Reset meters")) ResetMeters();
