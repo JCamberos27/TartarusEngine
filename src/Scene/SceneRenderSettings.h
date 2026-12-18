@@ -12,6 +12,12 @@ struct SceneRenderSettings {
     // changing it does NOT rebake the probes.
     float SkyAmbientIntensity{1.0f};
 
+    // Engine light units per candela, for lights whose brightness comes from their IES profile (Light >
+    // Profile, "Use Profile Brightness"): such a light's intensity is its measured peak candela times this.
+    // One number for the whole scene, so a 1600 lm fixture is twice a 800 lm one, as in a real house; raise
+    // or lower it with the exposure. 0.002 sits measured house fixtures next to the hand-tuned lights.
+    float PhotometricScale{0.002f};
+
     // The physical sky (SkyAtmosphere): atmospheric scattering, volumetric clouds, sun, moon, stars and a
     // fixed time of day. The only sky a scene has.
     SkySettings Sky;

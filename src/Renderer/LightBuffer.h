@@ -24,7 +24,7 @@
 // non-directional ones by type (#188).
 class LightBuffer {
 public:
-    // Forward path cap. Raised once clustered culling is in; 256 * 160B = 40 KB, trivial.
+    // Forward path cap. Raised once clustered culling is in; 256 * 176B = 44 KB, trivial.
     static constexpr int kMaxLights = 256;
 
     enum class Type : int { Directional = 0, Point = 1, Spot = 2 };
@@ -78,6 +78,15 @@ public:
         return m_Lights.empty() ? glm::vec3(0.0f) : glm::vec3(pos ? m_Lights.back().BoxFadePos : m_Lights.back().BoxFadeNeg);
     }
 
+    // Gives the light just added (a point or spot) a measured IES profile (LightProfiles): `layer` its row in the
+    // profile texture, `aim` its nadir (world, the spot's aim; a point gets one here), `c0` its C0 axis (world,
+    // made perpendicular to the aim), `sourceRadius` metres, the near-field softening of its inverse square.
+    void ProfileLast(int layer, const glm::vec3& aim, const glm::vec3& c0, float sourceRadius);
+    // The Profile vec4 and source radius^2 ProfileLast stored on the last light, for tests.
+    glm::vec4 ProfileOfLast() const { return m_Lights.empty() ? glm::vec4(0.0f) : m_Lights.back().Profile; }
+    float SourceRadius2OfLast() const { return m_Lights.empty() ? 0.0f : m_Lights.back().BoxFadePos.w; }
+    glm::vec3 AimOfLast() const { return m_Lights.empty() ? glm::vec3(0.0f) : glm::vec3(m_Lights.back().DirCutoff); }
+
     // Orders the point/spot lights nearest-first (by the gap from `eye` to each light's range sphere), so a froxel
     // over the cluster cull's per-cluster cap (ClusterCull.comp.glsl MAX_PER_CLUSTER) keeps the near lights and
     // drops far ones. Directionals stay packed at the front. Insertion sort: no allocation, and the order barely
@@ -86,7 +95,8 @@ public:
 
     // (Lazily creates the SSBO on first call.) Uploads the current list.
     void Upload();
-    // glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, ...). Bind after Upload(), before draws.
+    // glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, ...), and the IES profile texture the lights read
+    // (LightProfiles::Bind). Bind after Upload(), before draws.
     void Bind(unsigned int binding = 0) const;
 
     int Count() const { return (int)m_Lights.size(); }
@@ -128,8 +138,10 @@ private:
         glm::vec4 BoxX, BoxY, BoxZ; // light bounds: rows world -> box (xyz = unit axis, w = -dot(axis, centre))
         glm::vec4 BoxHalf;          // xyz = half extents; w = fade metres (< 0: unbounded)
         glm::vec4 BoxFadeNeg;       // xyz = fade metres at the -x/-y/-z faces (BoundLast; unbounded: unused)
-        glm::vec4 BoxFadePos;       // xyz = fade metres at the +x/+y/+z faces
+        glm::vec4 BoxFadePos;       // xyz = fade metres at the +x/+y/+z faces; w = source radius^2 (falloff 1/(d^2+r^2))
+        glm::vec4 Profile;          // xyz = IES C0 axis (world, unit); w = LightProfiles layer (-1 = none)
     };
+    static_assert(sizeof(GpuLight) == 11 * 16, "GpuLight must match LightTypes.glsl's Light (std430)");
 
     std::vector<GpuLight> m_Lights;
     int m_DirectionalCount = 0; // how many of m_Lights' front entries are directional (#188)

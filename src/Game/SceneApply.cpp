@@ -70,6 +70,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     // consistent value) is the right default for them, same as a brand-new scene.
     if (clearFirst) {
         world.Render.SkyAmbientIntensity    = root.value("skyAmbientIntensity",    1.0f);
+        world.Render.PhotometricScale       = root.value("photometricScale",       0.002f);
         world.Render.Sky                    = SkySettingsFromJson(root.value("sky", json::object()));
         // #110 - local-light shadow budgets; absent in older scenes -> the old fixed caps.
         world.Render.MaxSpotShadows  = std::clamp(root.value("maxSpotShadows", 4), 0, SpotShadowMap::kMaxSpots);

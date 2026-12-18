@@ -122,11 +122,11 @@ vec3 PointSpotScatter(uint i, vec3 p, vec3 V) {
     if (dist2 > range * range) return vec3(0.0);
     float dist = sqrt(dist2);
     vec3 L = toLight / max(dist, 1e-4);
-    float atten = LightDistanceAtten(dist, range) * LightBoxFade(i, p);
+    float atten = LightDistanceAtten(i, dist) * LightBoxFade(i, p);
+    float shape = LightShapeAtten(i, L); // the spot's cone or the IES profile: its shafts take its shape
+    if (shape <= 0.0) return vec3(0.0);
+    atten *= shape;
     if (int(lt.PositionType.w) == 2) {
-        float cone = SpotConeAtten(i, L);
-        if (cone <= 0.0) return vec3(0.0);
-        atten *= cone;
         if (atten <= 0.0) return vec3(0.0);
         atten *= SpotShadow(int(lt.Params.y), p);
     } else {

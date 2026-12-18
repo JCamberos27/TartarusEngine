@@ -31,6 +31,9 @@
 #include "../Assets/AssetDatabase.h"
 #include "VolumetricFog.h"
 #include "../Renderer/LightBuffer.h"
+#include "../Renderer/IesProfile.h"
+#include "../Renderer/LightProfiles.h"
+#include "../Renderer/TextureUnits.h"
 #include "../Renderer/PointShadowMap.h"
 #include "../Renderer/SpotShadowMap.h"
 #include "ShadowFrame.h"
@@ -90,6 +93,66 @@ void LightBoundsFaceFade() {
     lb.BoundLast(glm::mat3(1.0f), glm::vec3(0.0f), half, 0.05f, glm::vec3(-1.0f, 0.3f, -1.0f), glm::vec3(0.0f, -1.0f, -1.0f));
     CHECK(lb.FaceFadeOfLast(false) == glm::vec3(0.05f, 0.3f, 0.05f));
     CHECK(lb.FaceFadeOfLast(true) == glm::vec3(1e-3f, 0.05f, 0.05f));
+}
+
+// IesProfile: the LM-63 reader. A Lambertian disc (cos falloff, 0-90 only: one plane) and a quadrant-symmetric file
+// with a TILT=INCLUDE table, commas and odd line breaks, as manufacturers' files have them.
+void IesProfileParse() {
+    const std::string disc =
+        "IESNA:LM-63-2002\r\n[TEST] unit\r\n[MANUFAC] Test Co\r\n[LUMINAIRE] Disc\r\n[LUMCAT] D-1\r\nTILT=NONE\r\n"
+        "1 -1 1.0 19 1 1 2 -0.15 -0.15 0.03\r\n1.0 1.0 10\r\n"
+        "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90\r\n0\r\n"
+        "100 99.62 98.48 96.59 93.97 90.63 86.60 81.92 76.60 70.71 64.28 57.36 50.00 42.26 34.20 25.88 17.36 8.72 0\r\n";
+    IesProfile p;
+    std::string err;
+    CHECK(p.Parse(disc, err));
+    CHECK(std::abs(p.PeakCandela - 100.0f) < 1e-3f);
+    CHECK(std::abs(p.Lumens - 314.16f) < 2.0f);           // pi x I0 for a Lambertian emitter
+    CHECK(std::abs(p.CutoffDeg - 90.0f) < 1.01f);
+    CHECK(p.Symmetric);
+    CHECK(std::abs(p.SourceRadius - 0.075f) < 1e-4f);     // 0.15 m round opening
+    CHECK(p.Manufacturer == "Test Co" && p.Luminaire == "Disc" && p.CatalogNumber == "D-1");
+    CHECK(std::abs(p.Candela(60.0f, 123.0f) - 50.0f) < 1e-3f);
+    CHECK(std::abs(p.Candela(62.5f, 0.0f) - 46.13f) < 1e-2f); // linear between 60 and 65
+    CHECK(p.Candela(120.0f, 0.0f) == 0.0f);                  // above the horizon: unmeasured, unlit
+    const std::vector<float> baked = p.Bake(LightProfiles::kWidth, LightProfiles::kHeight);
+    CHECK(baked.size() == (size_t)LightProfiles::kWidth * LightProfiles::kHeight);
+    CHECK(std::abs(baked[0] - 1.0f) < 1e-3f && baked[LightProfiles::kWidth - 1] == 0.0f);
+
+    const std::string quad =
+        "IESNA91\nTILT=INCLUDE\n1\n3\n0 45 90\n1, 0.9, 0.8\n"
+        "1 1000 2.0 3 3 1 1 1 4 0.5\n1 1 30\n0 45 90\n0 45\n90\n10 5 0\n20 10 0\n30,15,0\n";
+    CHECK(p.Parse(quad, err));
+    CHECK(!p.Symmetric);
+    CHECK(std::abs(p.PeakCandela - 60.0f) < 1e-3f);        // candela multiplier 2
+    CHECK(std::abs(p.SourceRadius - 0.6096f) < 1e-3f);     // 4 ft long, feet
+    CHECK(std::abs(p.Candela(0.0f, 0.0f) - 20.0f) < 1e-3f);
+    CHECK(std::abs(p.Candela(0.0f, 270.0f) - 60.0f) < 1e-3f); // the quadrant mirrored: 270 reads as 90
+    CHECK(std::abs(p.Candela(0.0f, 135.0f) - 40.0f) < 1e-3f); // and 135 as 45
+
+    CHECK(!p.Parse("not an ies file\n", err));
+    CHECK(!p.Parse("IESNA:LM-63-2002\nTILT=NONE\n1 -1 1 2 1 3 2 0 0 0\n1 1 1\n0 90\n0\n1 1\n", err)); // Type A
+}
+
+// LightBuffer::ProfileLast: the C0 axis is made perpendicular to the aim, a point gets the aim, the source radius
+// feeds the falloff (>= kMinSourceRadius), and a light without a profile keeps the 1 m legacy falloff.
+void LightBufferProfilePacking() {
+    LightBuffer lb;
+    lb.AddPoint(glm::vec3(0.0f), glm::vec3(1.0f), 1.0f, 5.0f);
+    CHECK(lb.ProfileOfLast().w == -1.0f);
+    CHECK(lb.SourceRadius2OfLast() == LightProfiles::kLegacySourceRadius * LightProfiles::kLegacySourceRadius);
+    lb.ProfileLast(3, glm::vec3(0, -2, 0), glm::vec3(1, 0.5f, 0), 0.0f);
+    const glm::vec4 pr = lb.ProfileOfLast();
+    CHECK(pr.w == 3.0f);
+    CHECK(glm::length(glm::vec3(pr) - glm::vec3(1, 0, 0)) < 1e-5f);
+    CHECK(glm::length(lb.AimOfLast() - glm::vec3(0, -1, 0)) < 1e-5f);
+    CHECK(std::abs(lb.SourceRadius2OfLast() - LightProfiles::kMinSourceRadius * LightProfiles::kMinSourceRadius) < 1e-7f);
+    // C0 along the aim: any perpendicular axis rather than a zero one.
+    lb.AddSpot(glm::vec3(0.0f), glm::vec3(0, 0, -1), glm::vec3(1.0f), 1.0f, 5.0f, 0.5f, 0.6f);
+    lb.ProfileLast(0, glm::vec3(0, 0, -1), glm::vec3(0, 0, 1), 0.2f);
+    CHECK(std::abs(glm::length(glm::vec3(lb.ProfileOfLast())) - 1.0f) < 1e-4f);
+    CHECK(std::abs(glm::dot(glm::vec3(lb.ProfileOfLast()), glm::vec3(0, 0, -1))) < 1e-4f);
+    CHECK(std::abs(lb.SourceRadius2OfLast() - 0.04f) < 1e-6f);
 }
 
 // LightBuffer::BoxWorldBounds (CPU mirror of ClusterCull.comp.glsl's light box): under a sheared parent the box rows
@@ -2156,6 +2219,11 @@ void ShaderConstantsMatch() {
     CHECK(has(shading, "float SpotShadow(int slot, vec3 worldPos, vec3 N, vec3 geoN) {"));
     CHECK(has(shading, "ShadowPlanePCF(1, slot, biasedPos - uSpotShadowPos[slot], d, geoN, texelW, kernel, biasW, far)"));
     CHECK(!has(shading, "kPoisson16[k] * radiusW")); // the equal-weight Poisson disk is gone from the point/spot PCF
+    // IES profiles: the sampler's unit is TextureUnits::LightProfiles, and every point/spot shading path takes the shape.
+    const std::string lights = src("LightBuffer.glsl");
+    CHECK(has(lights, "layout(binding = " + n(TextureUnits::LightProfiles) + ") uniform sampler2DArray uLightProfiles;"));
+    CHECK(has(shading, "float shape = LightShapeAtten(i, L);"));
+    CHECK(has(fog, "float shape = LightShapeAtten(i, L);"));
 }
 
 void GIVolumeLookup() {
@@ -3798,6 +3866,8 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Light distance fade: by projected size, smooth, then dropped", LightDistanceFade});
     tests.push_back({"Light bounds: per-face fade (Bounds Fade - / +), uniform = the old single fade", LightBoundsFaceFade});
     tests.push_back({"Light bounds: sheared box world bounds (cluster cull mirror)", LightBoundsShearedBox});
+    tests.push_back({"IES profiles: LM-63 parse, symmetry, flux, bake", IesProfileParse});
+    tests.push_back({"IES profiles: LightBuffer packing (C0 axis, aim, source radius)", LightBufferProfilePacking});
     tests.push_back({"GatherVisible: per-frame candidates, per-query filters, invalidation", GatherCache});
     tests.push_back({"GpuScene: the mirror matches the candidate list slot by slot, frame after frame", GpuSceneMirror});
     tests.push_back({"GpuScene: in-place render settings reach the slots (reported: next sync; unreported: within a sweep lap)", GpuSceneLiveEpoch});
