@@ -19,6 +19,7 @@
 #include "EditorSettings.h"
 #include "Tests/HarnessView.h"
 #include "LightSwitch.h"
+#include "VoxelScene.h"
 #include "Framebuffer.h"
 #include "GLDebug.h"
 #include "gl.h"
@@ -253,6 +254,18 @@ void SmokeHarness::LoadScene() {
     const unsigned long long loadsBefore = FrameLoads::Count();
     const ModelCache::Stats modelsBefore = ModelCache::GetStats();
     m_SceneLoadOk = SceneSerializer::Load(world, m_Ctx.assets, path, /*persistMigration=*/false);
+    if (m_SceneLoadOk) { // harness overrides for Live GI (TARTARUS_LIVE_GI / TARTARUS_VOXEL_VIEW)
+        if (Env::IsSet(Env::Var::LiveGI)) {
+            const int v = Env::Int(Env::Var::LiveGI, 0);
+            if (v >= 0) world.Render.LiveGIEnabled = v != 0;
+        }
+        if (Env::IsSet(Env::Var::VoxelView)) {
+            EditorSettings::Get().VoxelDebugView = Env::Int(Env::Var::VoxelView, -1);
+            if (EditorSettings::Get().VoxelDebugView >= 0) world.Render.LiveGIEnabled = true;
+        }
+        std::cout << "[SmokeTest] Live GI " << (world.Render.LiveGIEnabled ? "on" : "off") << ", voxel view "
+                  << EditorSettings::Get().VoxelDebugView << std::endl;
+    }
     const double loadedAt = glfwGetTime();
     m_Ctx.warmRenderResources(); // the editor does the same at startup, before its first frame
     const double warmedAt = glfwGetTime();
@@ -672,16 +685,44 @@ void SmokeHarness::ShotCameraFrame() {
     // Textures decode in the background and a LOD cross-fade caught mid-way shows as dither: each capture waits on the
     // same pose until they're done, up to kShotStreamHold frames per scene.
     if (m_FramesRendered == 1) m_ShotHold = 0;
+    // Live GI: the voxelizer catches up with the camera over several frames; hold the capture until its queue is empty
+    // (up to kVoxelHold frames per shot).
+    const VoxelScene* vox = m_Ctx.voxelScene;
+    const bool voxActive = vox && vox->Active();
+    const bool voxBusy = captureFrame && voxActive
+                         && (vox->LastStats().PendingVoxels > 0 || vox->LastStats().WaitingSlots > 0)
+                         && m_VoxelHold < kVoxelHold;
+    // Then Live GI's probes converge over time: once the voxels are settled, hold kProbeSettle more frames.
+    const bool probeBusy = captureFrame && voxActive && !voxBusy && m_ProbeHold < kProbeSettle;
+    if (voxBusy) {
+        ++m_VoxelHold;
+        --m_FramesRendered;
+    } else if (probeBusy) {
+        ++m_ProbeHold;
+        --m_FramesRendered;
+    }
     constexpr int kShotStreamHold = 3000;
     const bool busy = m_Ctx.decalSystem.Streaming() || m_Ctx.assets.AsyncInFlight() > 0 || m_Ctx.world.LodFadeActive();
-    const bool hold = captureFrame && busy && m_ShotHold < kShotStreamHold;
-    if (hold) {
+    const bool hold = !voxBusy && !probeBusy && captureFrame && busy && m_ShotHold < kShotStreamHold;
+    if (voxBusy || probeBusy) {
+    } else if (hold) {
         ++m_ShotHold;
         --m_FramesRendered; // this frame again next time round
     } else if (captureFrame && busy) {
         Log::Warn("Smoke shots: still streaming after " + std::to_string(kShotStreamHold) + " held frames - captured anyway.");
     }
-    if (captureFrame && !hold) {
+    if (captureFrame && !hold && !voxBusy && !probeBusy) {
+        if (voxActive) {
+            const std::int64_t left = vox->LastStats().PendingVoxels;
+            const std::size_t waiting = vox->LastStats().WaitingSlots;
+            std::cout << "[Shots] " << m_ShotCameras[shot].Name << ": voxels "
+                      << (left == 0 && waiting == 0
+                              ? "settled after " + std::to_string(m_VoxelHold) + " frames"
+                              : "NOT settled after " + std::to_string(m_VoxelHold) + " frames (" + std::to_string(left) + " voxels pending)")
+                      << " (waiting slots " << waiting << "), probes " << m_ProbeHold << " frames" << std::endl;
+        }
+        m_VoxelHold = 0;
+        m_ProbeHold = 0;
         const int w = sceneFramebuffer.Width(), h = sceneFramebuffer.Height();
         const std::string stem = std::filesystem::path(m_ScenePaths[m_SceneIndex]).stem().string();
         FrameCapture::WritePngTo(m_Opt.smokeShotsDir, stem + "_" + m_ShotCameras[shot].Name, w, h,
