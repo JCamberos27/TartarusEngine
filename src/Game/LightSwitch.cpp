@@ -18,6 +18,21 @@ namespace {
 
 // A switch plate is a few centimetres across: its box grows by this much each way, so a glance at it is enough.
 constexpr float kGrab = 0.04f;
+// One gang of a multi-gang plate (a switch with no model of its own, picked by its rocker): the rockers sit 45 mm
+// apart, so across the plate (the rocker's local Z) its box grows only to half the gap between them; up, down and out
+// of the wall as a single plate's.
+constexpr glm::vec3 kGangGrab(0.03f, 0.03f, 0.0085f);
+
+// How many started switches work `circuit`.
+int SwitchCount(World& world, StringId circuit) {
+    int n = 0;
+    auto v = world.Registry.view<LightSwitchComponent>();
+    for (auto e : v) {
+        const auto& s = v.get<LightSwitchComponent>(e);
+        if (s.Started && s.Circuit.Id() == circuit) ++n;
+    }
+    return n;
+}
 
 std::shared_ptr<MaterialAsset> WithGlow(const std::shared_ptr<MaterialAsset>& m, float glow) {
     if (!m || glow == 1.0f) return m;
@@ -94,7 +109,7 @@ void PoseRocker(World& world, LightSwitchComponent& s) {
     if (s.RockerEntity == entt::null || !world.Registry.valid(s.RockerEntity)) return;
     auto* t = world.Registry.try_get<TransformComponent>(s.RockerEntity);
     if (!t) return;
-    t->Rotation = s.RockerBase * glm::angleAxis(glm::radians(s.On ? -s.RockerAngle : s.RockerAngle), glm::vec3(0, 0, 1));
+    t->Rotation = s.RockerBase * glm::angleAxis(glm::radians(s.Up ? -s.RockerAngle : s.RockerAngle), glm::vec3(0, 0, 1));
     world.TransformChanged(s.RockerEntity);
 }
 
@@ -171,7 +186,7 @@ bool StartAll(World& world) {
     auto v = world.Registry.view<LightSwitchComponent>();
     for (auto e : v) {
         auto& s = v.get<LightSwitchComponent>(e);
-        s.On = IsOn(world, s.Circuit.Id());
+        s.On = s.Up = IsOn(world, s.Circuit.Id());
         PoseRocker(world, s);
     }
     return true;
@@ -194,13 +209,19 @@ bool Set(World& world, StringId circuit, bool on) {
             if (!on && !off) { world.Registry.emplace<DeactivatedTag>(e); changed = true; }
         }
     }
+    // A lone switch's rocker follows; a multi-way circuit's rockers stay where they are (the flipped one is moved by
+    // Update), since a 3-way's rocker shows no on or off.
+    const bool lone = SwitchCount(world, circuit) == 1;
     auto sv = world.Registry.view<LightSwitchComponent>();
     for (auto e : sv) {
         auto& s = sv.get<LightSwitchComponent>(e);
         if (!s.Started || s.Circuit.Id() != circuit) continue;
         found = true;
         s.On = on;
-        PoseRocker(world, s);
+        if (lone && s.Up != on) {
+            s.Up = on;
+            PoseRocker(world, s);
+        }
     }
     if (changed) world.SyncActiveInHierarchy();
     return found;
@@ -222,16 +243,27 @@ bool IsOn(World& world, StringId circuit) {
 }
 
 entt::entity Pick(World& world, const glm::vec3& eye, const glm::vec3& forward, float* outDist) {
-    auto view = world.Registry.view<LightSwitchComponent, RenderableComponent>(entt::exclude<InactiveTag>);
+    auto view = world.Registry.view<LightSwitchComponent>(entt::exclude<InactiveTag>);
     const glm::vec3 dir = glm::normalize(forward);
     entt::entity best = entt::null;
     float bestDist = Openable::kReach;
     for (auto e : view) {
-        const auto& r = view.get<RenderableComponent>(e);
-        const Model* rm = world.ModelOf(r);
-        if (!rm || !view.get<LightSwitchComponent>(e).Started) continue;
-        const glm::mat4& xform = world.GetCachedWorldTransform(e);
-        const glm::vec3 lo = rm->BoundsMin() - glm::vec3(kGrab), hi = rm->BoundsMax() + glm::vec3(kGrab);
+        const auto& s = view.get<LightSwitchComponent>(e);
+        if (!s.Started) continue;
+        // Its own model (a plate, a lamp); else, one gang of a multi-gang plate, its rocker's.
+        entt::entity shape = e;
+        glm::vec3 grab(kGrab);
+        const auto* r = world.Registry.try_get<RenderableComponent>(e);
+        const Model* rm = r ? world.ModelOf(*r) : nullptr;
+        if (!rm && s.RockerEntity != entt::null && world.Registry.valid(s.RockerEntity))
+            if (const auto* rr = world.Registry.try_get<RenderableComponent>(s.RockerEntity)) {
+                rm = world.ModelOf(*rr);
+                shape = s.RockerEntity;
+                grab = kGangGrab;
+            }
+        if (!rm) continue;
+        const glm::mat4& xform = world.GetCachedWorldTransform(shape);
+        const glm::vec3 lo = rm->BoundsMin() - grab, hi = rm->BoundsMax() + grab;
         if (!Interaction::MayReach(xform, lo, hi, eye, bestDist)) continue;
         const float d = Openable::RayBox(xform, lo, hi, eye, dir);
         if (d >= 0.0f && d < bestDist) {
@@ -255,6 +287,12 @@ void Update(World& world, const glm::vec3& eye, const glm::vec3& forward, bool i
     const bool on = !s.On;
     const StringId circuit = s.Circuit.Id();
     Set(world, circuit, on);
+    // On a multi-way circuit only the switch you flipped moves (Set left them all where they were).
+    if (SwitchCount(world, circuit) > 1) {
+        auto& flipped = world.Registry.get<LightSwitchComponent>(e);
+        flipped.Up = !flipped.Up;
+        PoseRocker(world, flipped);
+    }
     // The room's reflections were captured with the old lighting: retake the probes round the circuit's lights (spread
     // over a few frames, ~6 a probe), not every probe in the scene.
     bool any = false;
@@ -293,7 +331,7 @@ void Stop(World& world) {
                 world.TransformChanged(s.RockerEntity);
             }
         s.Started = false;
-        s.On = false;
+        s.On = s.Up = false;
         s.RockerEntity = entt::null;
     }
     if (changed) world.SyncActiveInHierarchy();

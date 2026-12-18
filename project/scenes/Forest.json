@@ -352151,7 +352151,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -352220,7 +352220,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -352496,7 +352496,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Living chandeliers",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -352565,7 +352565,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Living chandeliers",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -352818,7 +352818,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Downstairs bathroom",
+        "Circuit": "Downstairs vanity",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -353101,7 +353101,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Upstairs bathroom",
+        "Circuit": "Upstairs vanity",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -370280,7 +370280,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370325,7 +370325,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.30000001192092896,
@@ -370370,7 +370370,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370415,7 +370415,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370460,7 +370460,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370505,7 +370505,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370550,7 +370550,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370595,7 +370595,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370640,7 +370640,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370685,7 +370685,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Living room",
+        "Circuits": "Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370775,7 +370775,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen",
+        "Circuits": "Kitchen;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370820,7 +370820,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen",
+        "Circuits": "Kitchen;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.30000001192092896,
@@ -370865,7 +370865,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Lamp_wall_fluorescent 18",
+        "Circuits": "Kitchen;Lamp_wall_fluorescent 18;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370910,7 +370910,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Lamp_wall_fluorescent 18",
+        "Circuits": "Kitchen;Lamp_wall_fluorescent 18;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -370955,7 +370955,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Lamp_wall_fluorescent 18",
+        "Circuits": "Kitchen;Lamp_wall_fluorescent 18;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.30000001192092896,
@@ -371000,7 +371000,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Hall",
+        "Circuits": "Kitchen;Hall;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371045,7 +371045,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Hall",
+        "Circuits": "Kitchen;Hall;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371135,7 +371135,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Lamp_wall_fluorescent 18",
+        "Circuits": "Kitchen;Lamp_wall_fluorescent 18;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371270,7 +371270,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen;Hall",
+        "Circuits": "Kitchen;Hall;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371315,7 +371315,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Downstairs bathroom",
+        "Circuits": "Downstairs bathroom;Downstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371360,7 +371360,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Downstairs bathroom",
+        "Circuits": "Downstairs bathroom;Downstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371540,7 +371540,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Hall;Living room",
+        "Circuits": "Hall;Living room;Living chandeliers",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371585,7 +371585,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Hall;Living room",
+        "Circuits": "Hall;Living room;Living chandeliers",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -371630,7 +371630,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Hall;Kitchen",
+        "Circuits": "Hall;Kitchen;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.32499998807907104,
@@ -372125,7 +372125,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Upstairs bathroom",
+        "Circuits": "Upstairs bathroom;Upstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -372170,7 +372170,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Upstairs bathroom",
+        "Circuits": "Upstairs bathroom;Upstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -372215,7 +372215,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Upstairs bathroom",
+        "Circuits": "Upstairs bathroom;Upstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -372260,7 +372260,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Upstairs bathroom",
+        "Circuits": "Upstairs bathroom;Upstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -372305,7 +372305,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Upstairs bathroom",
+        "Circuits": "Upstairs bathroom;Upstairs vanity",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -372440,7 +372440,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Stairs;Living room",
+        "Circuits": "Stairs;Living room;Living chandeliers;Hall",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -372868,7 +372868,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -372937,7 +372937,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -373006,7 +373006,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -373075,7 +373075,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -373834,7 +373834,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Upstairs bathroom",
+        "Circuit": "Upstairs vanity",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -374317,7 +374317,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -374386,7 +374386,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -374938,7 +374938,7 @@
         "Volumetric Intensity": 0.0
       },
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.0,
         "Glow When Off": false
       },
@@ -374966,7 +374966,7 @@
     {
       "GI Volume": {
         "Bake File": "scenes/Forest.gi",
-        "Circuits": "Kitchen",
+        "Circuits": "Kitchen;Dining",
         "Fade": 0.10000000149011612,
         "Fade Max": [
           0.0,
@@ -375139,75 +375139,6 @@
         0.0,
         0.0,
         0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light": {
-        "Angular Size": 0.5299999713897705,
-        "Bounds": true,
-        "Bounds Center": [
-          -36.810001373291016,
-          4.947000026702881,
-          0.24150000512599945
-        ],
-        "Bounds Fade": 0.05000000074505806,
-        "Bounds Fade +": [
-          -1.0,
-          -1.0,
-          -1.0
-        ],
-        "Bounds Fade -": [
-          -1.0,
-          -1.0,
-          -1.0
-        ],
-        "Bounds Size": [
-          3.700000047683716,
-          2.815000057220459,
-          15.92300033569336
-        ],
-        "Cast Shadows": false,
-        "Color": [
-          1.0,
-          0.8600000143051147,
-          0.699999988079071
-        ],
-        "ColorTempK": 2900.0,
-        "Culling Mask": -1,
-        "Intensity": 0.4000000059604645,
-        "Range": 5.0,
-        "Shadow Bias": 1.0,
-        "Shadow Near Plane": 0.05000000074505806,
-        "Shadow Normal Bias": 1.0,
-        "Shadow Softness": 1.2999999523162842,
-        "Spot Angle": 30.0,
-        "Type": "Point",
-        "Volumetric Intensity": 0.0
-      },
-      "Light Circuit": {
-        "Circuit": "Den",
-        "Glow": 0.0,
-        "Glow When Off": false
-      },
-      "id": 36174,
-      "name": "Lamp_stand Den",
-      "order": 160008,
-      "parentId": 35379,
-      "position": [
-        -38.20000076293945,
-        4.789000034332275,
-        -0.4000000059604645
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
       ],
       "scale": [
         1.0,
@@ -560136,6 +560067,528 @@
         1.0,
         1.0
       ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Hall",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52407,
+      "name": "Gang Hall",
+      "order": 268806,
+      "parentId": 52406,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Porch",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52409,
+      "name": "Gang Porch",
+      "order": 268808,
+      "parentId": 52406,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Stairs",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52412,
+      "name": "Gang Stairs",
+      "order": 268811,
+      "parentId": 52411,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Hall",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52414,
+      "name": "Gang Hall",
+      "order": 268813,
+      "parentId": 52411,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Kitchen",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52417,
+      "name": "Gang Kitchen",
+      "order": 268816,
+      "parentId": 52416,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Dining",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52419,
+      "name": "Gang Dining",
+      "order": 268818,
+      "parentId": 52416,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Living room",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52422,
+      "name": "Gang Living room",
+      "order": 268821,
+      "parentId": 52421,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Living chandeliers",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52424,
+      "name": "Gang Living chandeliers",
+      "order": 268823,
+      "parentId": 52421,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Living room",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52427,
+      "name": "Gang Living room",
+      "order": 268826,
+      "parentId": 52426,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Living chandeliers",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52429,
+      "name": "Gang Living chandeliers",
+      "order": 268828,
+      "parentId": 52426,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Downstairs bathroom",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52432,
+      "name": "Gang Downstairs bathroom",
+      "order": 268831,
+      "parentId": 52431,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Downstairs vanity",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52434,
+      "name": "Gang Downstairs vanity",
+      "order": 268833,
+      "parentId": 52431,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Stairs",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52439,
+      "name": "Gang Stairs",
+      "order": 268838,
+      "parentId": 52438,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Den",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52441,
+      "name": "Gang Den",
+      "order": 268840,
+      "parentId": 52438,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Upstairs bathroom",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52448,
+      "name": "Gang Upstairs bathroom",
+      "order": 268847,
+      "parentId": 52447,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Upstairs vanity",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52450,
+      "name": "Gang Upstairs vanity",
+      "order": 268849,
+      "parentId": 52447,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Upstairs bathroom",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52453,
+      "name": "Gang Upstairs bathroom",
+      "order": 268852,
+      "parentId": 52452,
+      "position": [
+        0.0,
+        0.0,
+        0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Upstairs vanity",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "id": 52455,
+      "name": "Gang Upstairs vanity",
+      "order": 268854,
+      "parentId": 52452,
+      "position": [
+        0.0,
+        0.0,
+        -0.0224
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "static": false
     }
   ],
   "exposureEV": 1.7999999523162842,
@@ -1247174,7 +1247627,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.11999999731779099,
         "Glow When Off": false
       },
@@ -1247271,7 +1247724,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.11999999731779099,
         "Glow When Off": false
       },
@@ -1248162,7 +1248615,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.11999999731779099,
         "Glow When Off": false
       },
@@ -1248665,7 +1249118,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Downstairs bathroom",
+        "Circuit": "Downstairs vanity",
         "Glow": 0.15000000596046448,
         "Glow When Off": false
       },
@@ -1249281,7 +1249734,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Upstairs bathroom",
+        "Circuit": "Upstairs vanity",
         "Glow": 0.15000000596046448,
         "Glow When Off": false
       },
@@ -1250198,7 +1250651,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Living chandeliers",
         "Glow": 0.30000001192092896,
         "Glow When Off": false
       },
@@ -1250922,7 +1251375,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Kitchen",
+        "Circuit": "Dining",
         "Glow": 0.30000001192092896,
         "Glow When Off": false
       },
@@ -1252009,7 +1252462,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.2199999988079071,
         "Glow When Off": false
       },
@@ -1252161,7 +1252614,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Upstairs bathroom",
+        "Circuit": "Upstairs vanity",
         "Glow": 0.15000000596046448,
         "Glow When Off": false
       },
@@ -1252290,7 +1252743,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Living chandeliers",
         "Glow": 0.30000001192092896,
         "Glow When Off": false
       },
@@ -1252470,250 +1252923,6 @@
       "static": true
     },
     {
-      "Light Switch": {
-        "Circuit": "Kitchen",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21339,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Kitchen",
-      "order": 107468,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -35.959999084472656,
-        1.8300000429153442,
-        -7.857500076293945
-      ],
-      "rotation": [
-        0.0,
-        0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Kitchen",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21340,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107469,
-      "parentId": 21339,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Living room",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21341,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Living room",
-      "order": 107473,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -34.17599868774414,
-        1.8350000381469727,
-        3.686000108718872
-      ],
-      "rotation": [
-        0.0,
-        -1.0,
-        -0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Living room",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21342,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107474,
-      "parentId": 21341,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        -0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        -0.0,
-        -0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
       "Light Circuit": {
         "Circuit": "Hall",
         "Glow": 0.2199999988079071,
@@ -1252812,982 +1253021,6 @@
       ]
     },
     {
-      "Light Switch": {
-        "Circuit": "Hall",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21345,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Hall",
-      "order": 107482,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -31.229999542236328,
-        1.8350000381469727,
-        -0.7450000047683716
-      ],
-      "rotation": [
-        0.0,
-        -1.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Hall",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21346,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107483,
-      "parentId": 21345,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Downstairs bathroom",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21347,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Downstairs bathroom",
-      "order": 107485,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -33.849998474121094,
-        1.8350000381469727,
-        6.054999828338623
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Downstairs bathroom",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21348,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107486,
-      "parentId": 21347,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Master bedroom",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21349,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Master bedroom",
-      "order": 107489,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -35.654998779296875,
-        4.735000133514404,
-        -7.860000133514404
-      ],
-      "rotation": [
-        0.0,
-        0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Master bedroom",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21350,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107490,
-      "parentId": 21349,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Den",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21351,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Den",
-      "order": 107493,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -35.02000045776367,
-        4.735000133514404,
-        -0.12999999523162842
-      ],
-      "rotation": [
-        0.0,
-        -1.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Den",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21352,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107494,
-      "parentId": 21351,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Upstairs bathroom",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21353,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Upstairs bathroom",
-      "order": 107498,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -34.81999969482422,
-        4.735000133514404,
-        -4.614999771118164
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Upstairs bathroom",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21354,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107499,
-      "parentId": 21353,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Child's bedroom",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21355,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Child's bedroom",
-      "order": 107502,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -34.685001373291016,
-        4.735000133514404,
-        8.345000267028809
-      ],
-      "rotation": [
-        0.0,
-        -0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Child's bedroom",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21356,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107503,
-      "parentId": 21355,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Stairs",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21357,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Stairs",
-      "order": 107506,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -34.04999923706055,
-        1.8350000381469727,
-        0.2590000033378601
-      ],
-      "rotation": [
-        0.0,
-        -1.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Stairs",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21358,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107507,
-      "parentId": 21357,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Stairs",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21359,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Stairs",
-      "order": 107508,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -38.60749816894531,
-        4.739999771118164,
-        6.019999980926514
-      ],
-      "rotation": [
-        0.0,
-        -0.0,
-        -0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Stairs",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21360,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107509,
-      "parentId": 21359,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        -0.0,
-        -0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
       "Light Circuit": {
         "Circuit": "Porch",
         "Glow": 0.800000011920929,
@@ -1253832,128 +1253065,6 @@
         0.0,
         -0.0,
         0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Porch",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 21362,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Porch",
-      "order": 107531,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -31.229999542236328,
-        1.8350000381469727,
-        -0.8450000286102295
-      ],
-      "rotation": [
-        0.0,
-        -1.0,
-        -0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Porch",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 21363,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 107532,
-      "parentId": 21362,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        -0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        -0.0,
-        -0.0,
         1.0
       ],
       "scale": [
@@ -1284938,982 +1284049,6 @@
       ]
     },
     {
-      "Light Switch": {
-        "Circuit": "Hall",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22333,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Hall",
-      "order": 145791,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -33.849998474121094,
-        1.8350000381469727,
-        0.2590000033378601
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Hall",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22334,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145792,
-      "parentId": 22333,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Hall",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22335,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Hall",
-      "order": 145793,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -33.849998474121094,
-        1.8350000381469727,
-        -5.109000205993652
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Hall",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22336,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145794,
-      "parentId": 22335,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Storeroom",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22337,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Storeroom",
-      "order": 145795,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -36.625,
-        1.8350000381469727,
-        -3.009999990463257
-      ],
-      "rotation": [
-        0.0,
-        0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Storeroom",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22338,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145796,
-      "parentId": 22337,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Living room",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22339,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Living room",
-      "order": 145797,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -31.940000534057617,
-        1.8350000381469727,
-        13.383000373840332
-      ],
-      "rotation": [
-        0.0,
-        0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Living room",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22340,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145798,
-      "parentId": 22339,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Upper hall",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22341,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Upper hall",
-      "order": 145799,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -34.81999969482422,
-        4.735000133514404,
-        2.674999952316284
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Upper hall",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22342,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145800,
-      "parentId": 22341,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Upstairs bathroom",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22343,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Upstairs bathroom",
-      "order": 145801,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -34.185001373291016,
-        4.735000133514404,
-        -7.659999847412109
-      ],
-      "rotation": [
-        0.0,
-        -0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Upstairs bathroom",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22344,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145802,
-      "parentId": 22343,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Box room",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22345,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Box room",
-      "order": 145803,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -35.154998779296875,
-        4.735000133514404,
-        -12.225000381469727
-      ],
-      "rotation": [
-        0.0,
-        0.7071070075035095,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Box room",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22346,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145804,
-      "parentId": 22345,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Switch": {
-        "Circuit": "Closet",
-        "Rocker": "Rocker",
-        "Rocker Angle": 12.0,
-        "Start On": true
-      },
-      "castShadows": 0,
-      "collider": {
-        "center": [
-          0.004999999888241291,
-          0.0,
-          0.0
-        ],
-        "halfExtents": [
-          0.004999999888241291,
-          0.05700000002980232,
-          0.03500000014901161
-        ],
-        "isTrigger": false
-      },
-      "id": 22347,
-      "materials": [
-        {
-          "guid": "eadd7d2c70ee0323",
-          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
-        }
-      ],
-      "name": "Light Switch Closet",
-      "order": 145805,
-      "parentId": 35379,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
-      "pathGuid": "b728d9b29761e7a3",
-      "position": [
-        -36.474998474121094,
-        4.735000133514404,
-        9.958999633789062
-      ],
-      "rotation": [
-        0.0,
-        -1.0,
-        0.0,
-        0.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light Circuit": {
-        "Circuit": "Closet",
-        "Glow": 1.0,
-        "Glow When Off": true
-      },
-      "castShadows": 0,
-      "id": 22348,
-      "materials": [
-        {
-          "embedded": {
-            "albedoMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
-              "pathGuid": "7c641d5fd5757e19"
-            },
-            "aoMap": "",
-            "baseColor": [
-              1.0,
-              1.0,
-              1.0
-            ],
-            "emissiveColor": [
-              1.0,
-              0.33000001311302185,
-              0.07000000029802322
-            ],
-            "emissiveMap": "",
-            "emissiveStrength": 0.18000000715255737,
-            "factorsScaleMaps": true,
-            "metallic": 1.0,
-            "metallicMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
-              "pathGuid": "42d315d33a607413"
-            },
-            "metallicRoughnessMap": "",
-            "normalMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
-              "pathGuid": "afbb29b41c598802"
-            },
-            "roughness": 1.0,
-            "roughnessMap": {
-              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
-              "pathGuid": "e3ae94b188237842"
-            },
-            "surface": "plastic",
-            "triplanar": false,
-            "triplanarScale": 1.0
-          }
-        }
-      ],
-      "name": "Rocker",
-      "order": 145806,
-      "parentId": 22347,
-      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
-      "pathGuid": "db71fc6b96718fde",
-      "position": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "rotation": [
-        0.0,
-        0.0,
-        0.0,
-        1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
       "Light Circuit": {
         "Circuit": "Hall",
         "Glow": 0.2199999988079071,
@@ -1286023,7 +1284158,7 @@
     },
     {
       "Light Circuit": {
-        "Circuit": "Living room",
+        "Circuit": "Hall",
         "Glow": 0.2199999988079071,
         "Glow When Off": false
       },
@@ -1534083,6 +1532218,2552 @@
         0.0,
         -0.0,
         -0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52406,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Front door (Hall + Porch)",
+      "order": 268805,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -31.234,
+        1.895,
+        -0.71
+      ],
+      "rotation": [
+        0.0,
+        -1.000001,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Hall",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52408,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268807,
+      "parentId": 52407,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Porch",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52410,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268809,
+      "parentId": 52409,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52411,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Stair foot (Stairs + Hall)",
+      "order": 268810,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -38.606,
+        1.895,
+        0.62
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Stairs",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52413,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268812,
+      "parentId": 52412,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Hall",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52415,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268814,
+      "parentId": 52414,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52416,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Kitchen (Kitchen + Dining)",
+      "order": 268815,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -35.793,
+        1.895,
+        -7.58
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Kitchen",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52418,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268817,
+      "parentId": 52417,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Dining",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52420,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268819,
+      "parentId": 52419,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52421,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Living room (Living room + Living chandeliers)",
+      "order": 268820,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -34.48,
+        1.895,
+        6.888
+      ],
+      "rotation": [
+        0.0,
+        -0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Living room",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52423,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268822,
+      "parentId": 52422,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Living chandeliers",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52425,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268824,
+      "parentId": 52424,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52426,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Garden door (Living room + Living chandeliers)",
+      "order": 268825,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -31.7901,
+        1.895,
+        13.386
+      ],
+      "rotation": [
+        0.0,
+        0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Living room",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52428,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268827,
+      "parentId": 52427,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Living chandeliers",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52430,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268829,
+      "parentId": 52429,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52431,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Downstairs bathroom (Downstairs bathroom + Downstairs vanity)",
+      "order": 268830,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -33.852,
+        1.895,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Downstairs bathroom",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52433,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268832,
+      "parentId": 52432,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Downstairs vanity",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52435,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268834,
+      "parentId": 52434,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Storeroom",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52436,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Storeroom",
+      "order": 268835,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -36.64,
+        1.895,
+        -3.007
+      ],
+      "rotation": [
+        0.0,
+        0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Storeroom",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52437,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268836,
+      "parentId": 52436,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52438,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Stair top (Stairs + Den)",
+      "order": 268837,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -38.6051,
+        4.805,
+        6.05
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Stairs",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52440,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268839,
+      "parentId": 52439,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Den",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52442,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268841,
+      "parentId": 52441,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Den",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52443,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Den",
+      "order": 268842,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -35.69,
+        4.805,
+        -7.663
+      ],
+      "rotation": [
+        0.0,
+        -0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Den",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52444,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268843,
+      "parentId": 52443,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Master bedroom",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52445,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Master bedroom",
+      "order": 268844,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -35.69,
+        4.805,
+        -7.858
+      ],
+      "rotation": [
+        0.0,
+        0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Master bedroom",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52446,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268845,
+      "parentId": 52445,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52447,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Bathroom (landing door) (Upstairs bathroom + Upstairs vanity)",
+      "order": 268846,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -34.823,
+        4.805,
+        -4.67
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Upstairs bathroom",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52449,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268848,
+      "parentId": 52448,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Upstairs vanity",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52451,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268850,
+      "parentId": 52450,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.005,
+          0.057,
+          0.0575
+        ],
+        "isTrigger": false
+      },
+      "id": 52452,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Bathroom (bedroom door) (Upstairs bathroom + Upstairs vanity)",
+      "order": 268851,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate_Double.fbx",
+      "pathGuid": "b99601f8dbd1e3fb",
+      "position": [
+        -34.13,
+        4.805,
+        -7.663
+      ],
+      "rotation": [
+        0.0,
+        -0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Upstairs bathroom",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52454,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268853,
+      "parentId": 52453,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Upstairs vanity",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52456,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268855,
+      "parentId": 52455,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Upper hall",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52457,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Upper hall",
+      "order": 268856,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -34.822,
+        4.805,
+        2.755
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Upper hall",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52458,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268857,
+      "parentId": 52457,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Child's bedroom",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52459,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Child's bedroom",
+      "order": 268858,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -34.765,
+        4.805,
+        8.343
+      ],
+      "rotation": [
+        0.0,
+        -0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Child's bedroom",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52460,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268859,
+      "parentId": 52459,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Closet",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52461,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Closet",
+      "order": 268860,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -36.2771,
+        4.805,
+        9.99
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.000001
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Closet",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52462,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268861,
+      "parentId": 52461,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Switch": {
+        "Circuit": "Box room",
+        "Rocker": "Rocker",
+        "Rocker Angle": 12.0,
+        "Start On": true
+      },
+      "castShadows": 0,
+      "collider": {
+        "center": [
+          0.004999999888241291,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          0.004999999888241291,
+          0.05700000002980232,
+          0.03500000014901161
+        ],
+        "isTrigger": false
+      },
+      "id": 52463,
+      "materials": [
+        {
+          "guid": "eadd7d2c70ee0323",
+          "path": "assets/Props/Electrical/Materials/M_Light_Switch_White.mat"
+        }
+      ],
+      "name": "Light Switch Box room",
+      "order": 268862,
+      "parentId": 35379,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Plate.fbx",
+      "pathGuid": "b728d9b29761e7a3",
+      "position": [
+        -35.075,
+        4.805,
+        -12.223
+      ],
+      "rotation": [
+        0.0,
+        0.707107,
+        0.0,
+        0.707107
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "Light Circuit": {
+        "Circuit": "Box room",
+        "Glow": 1.0,
+        "Glow When Off": true
+      },
+      "castShadows": 0,
+      "id": 52464,
+      "materials": [
+        {
+          "embedded": {
+            "albedoMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Base_Color.png",
+              "pathGuid": "7c641d5fd5757e19"
+            },
+            "aoMap": "",
+            "baseColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissiveColor": [
+              1.0,
+              0.33000001311302185,
+              0.07000000029802322
+            ],
+            "emissiveMap": "",
+            "emissiveStrength": 0.18000000715255737,
+            "factorsScaleMaps": true,
+            "metallic": 1.0,
+            "metallicMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Metallic.png",
+              "pathGuid": "42d315d33a607413"
+            },
+            "metallicRoughnessMap": "",
+            "normalMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Normal.png",
+              "pathGuid": "afbb29b41c598802"
+            },
+            "roughness": 1.0,
+            "roughnessMap": {
+              "path": "assets/Props/Electrical/Textures/Light_Switch_White/Light_Switches_Light_Switches_White_Roughness.png",
+              "pathGuid": "e3ae94b188237842"
+            },
+            "surface": "plastic",
+            "triplanar": false,
+            "triplanarScale": 1.0
+          }
+        }
+      ],
+      "name": "Rocker",
+      "order": 268863,
+      "parentId": 52463,
+      "path": "assets/Props/Electrical/Models/Light_Switch_Rocker.fbx",
+      "pathGuid": "db71fc6b96718fde",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
         1.0
       ],
       "scale": [
