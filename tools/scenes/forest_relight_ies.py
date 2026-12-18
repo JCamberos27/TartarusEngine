@@ -207,11 +207,10 @@ def main():
         parent = by_id.get(e.get('parentId'))
         if e['name'] == WALL_PACK_NAME and parent and parent['name'] == 'Wall Lamp':
             short, on_wall = 'wall_pack', True
-            r, _ = xform(e)
-            aim = [-c for c in col(rot_only(r), 2)]
-            # build_forest tipped it out from the wall; run on the scene before a relight (a relit one aims straight down).
-            assert math.hypot(aim[0], aim[2]) > 0.05, 'wall pack already relit: run this on the scene from before the relight'
-            out_dir = norm([aim[0], 0.0, aim[2]])
+            # Out of the wall: the light sits in front of its housing (build_forest puts it +0.25 m out along the
+            # lamp's +Z). The legacy spot was pitched back down the wall face, so its aim can't be used for this.
+            pp = xform(parent)[1]
+            out_dir = norm([pos[0] - pp[0], 0.0, pos[2] - pp[2]])
             fit_rot = rot_only(xform(parent)[0])
         else:
             best = None
@@ -258,7 +257,8 @@ def main():
         kind = 'Spot' if prof['cutoff'] <= 90.0 and short not in flips else 'Point'
         warm = light.get('ColorTempK', 0) > 0 or min(light.get('Color', [1, 1, 1])) > 0.3
         peak = prof['peak'] * scale * counts.get(short, 1.0)
-        rng = min(max(math.sqrt(peak / emin), 3.0), 14.0)
+        # Wall packs throw their peak ~72 deg off nadir, landing 3-4 mounting heights out: give them the reach.
+        rng = min(max(math.sqrt(peak / emin), 3.0), 24.0 if short == 'wall_pack' else 14.0)
         new = dict(light)
         new.update({
             'Type': kind,
