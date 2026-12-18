@@ -110,7 +110,7 @@ def kelvin_rgb(k):
 
 # --- IES: just what the relight needs (the engine's IesProfile reads the rest) -----------------------------------
 def ies_summary(path):
-    """(peak candela, widest lit vertical angle) of an LM-63 file, Type C."""
+    """(peak candela, widest lit vertical angle, horizontal angle of the peak) of an LM-63 file, Type C."""
     text = open(path, encoding='latin-1').read()
     # The TILT= line itself, not an earlier header keyword that contains the word (Signify's files have one).
     m = re.search(r'^[ \t]*TILT', text, re.IGNORECASE | re.MULTILINE)
@@ -126,15 +126,19 @@ def ies_summary(path):
     ballast, blf = nums[i + 10], nums[i + 11]
     i += 13
     v_ang = nums[i:i + n_v]
+    h_ang = nums[i + n_v:i + n_v + n_h]
     i += n_v + n_h
     vals = [c * mult * (ballast or 1) * (blf or 1) for c in nums[i:i + n_v * n_h]]
     peak = max(vals)
+    at = vals.index(peak)
+    # The side the fixture throws to: the horizontal angle of the peak, unless the peak is (near) straight down.
+    peak_h = h_ang[at // n_v] if v_ang[at % n_v] > 10.0 else 90.0
     cutoff = 0.0
     for h in range(n_h):
         for j in range(n_v):
             if vals[h * n_v + j] > 1e-3 * peak:
                 cutoff = max(cutoff, v_ang[j])
-    return peak, cutoff
+    return peak, cutoff, peak_h
 
 
 def main():
@@ -156,8 +160,9 @@ def main():
             path = os.path.join(project, IES_DIR, stem + '.ies')
             if not os.path.exists(path):
                 continue
-            peak, cutoff = ies_summary(path)
-            profiles[stem] = dict(rel=f'{IES_DIR}/{stem}.ies', cct=float(row.get('cct_k') or 2700), peak=peak, cutoff=cutoff)
+            peak, cutoff, peak_h = ies_summary(path)
+            profiles[stem] = dict(rel=f'{IES_DIR}/{stem}.ies', cct=float(row.get('cct_k') or 2700), peak=peak,
+                                  cutoff=cutoff, peak_h=peak_h)
     print('profiles:', ', '.join(f"{k} ({v['peak']:.0f} cd, to {v['cutoff']:.0f} deg, {v['cct']:.0f} K)" for k, v in profiles.items()))
 
     with open(scene_path, encoding='utf-8') as f:
@@ -204,7 +209,9 @@ def main():
             short, on_wall = 'wall_pack', True
             r, _ = xform(e)
             aim = [-c for c in col(rot_only(r), 2)]
-            out_dir = norm([aim[0], 0.0, aim[2]])        # build_forest tipped it out from the wall
+            # build_forest tipped it out from the wall; run on the scene before a relight (a relit one aims straight down).
+            assert math.hypot(aim[0], aim[2]) > 0.05, 'wall pack already relit: run this on the scene from before the relight'
+            out_dir = norm([aim[0], 0.0, aim[2]])
             fit_rot = rot_only(xform(parent)[0])
         else:
             best = None
@@ -229,12 +236,16 @@ def main():
             print(f"  {e['id']} {e['name']}: no '{short}' profile yet, left as it is")
             continue
 
-        # Orientation: -Z (nadir) straight down. Wall fittings: +Y (C90) out of the wall. Others: +X (C0) along the
+        # Orientation: -Z (nadir) straight down. Wall fittings: the profile's brightest side (the horizontal angle of its
+        # peak: C90 in some files, C0 in others, e.g. Lithonia's wall packs) out of the wall. Others: +X (C0) along the
         # fitting's own +X, so a linear profile runs along its fitting.
         z_axis = [0.0, -1.0, 0.0] if short in flips else [0.0, 1.0, 0.0]
         if on_wall:
-            y_axis = out_dir
-            x_axis = cross(y_axis, z_axis)
+            # direction(phi) = cos(phi) X + sin(phi) Y must be out_dir at phi = the peak's angle; X x Y = Z.
+            phi = math.radians(prof['peak_h'])
+            t = cross(z_axis, out_dir)
+            x_axis = [math.cos(phi) * o - math.sin(phi) * tt for o, tt in zip(out_dir, t)]
+            y_axis = [math.sin(phi) * o + math.cos(phi) * tt for o, tt in zip(out_dir, t)]
         else:
             fx = col(fit_rot, 0)
             x_axis = norm([fx[0], 0.0, fx[2]]) if math.hypot(fx[0], fx[2]) > 1e-3 else [1.0, 0.0, 0.0]
@@ -261,7 +272,7 @@ def main():
             new['ColorTempK'] = prof['cct']
             new['Color'] = kelvin_rgb(prof['cct'])
         print(f"  {e['id']:6d} {e['name'][:36]:36s} -> {short:13s} {kind:5s} range {rng:4.1f} m"
-              f"{'' if warm else ' (colour kept)'}{' wall' if on_wall else ''}")
+              f"{'' if warm else ' (colour kept)'}{' wall, peak C%.0f out' % prof['peak_h'] if on_wall else ''}")
         if not dry:
             e['Light'] = new
             e['rotation'] = [round(c, 6) for c in q]
