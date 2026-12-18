@@ -134,6 +134,32 @@ void IesProfileParse() {
     CHECK(!p.Parse("IESNA:LM-63-2002\nTILT=NONE\n1 -1 1 2 1 3 2 0 0 0\n1 1 1\n0 90\n0\n1 1\n", err)); // Type A
 }
 
+// The project's measured fixture library (assets/Lighting/IES, listed in SOURCES.csv): every file loads as Type C and
+// has light. Prints each file's integrated lumens, peak candela, cutoff and source radius (what the Light inspector shows).
+void IesProjectLibrary() {
+    namespace fs = std::filesystem;
+    const fs::path dir = ProjectPaths::Resolve("assets/Lighting/IES");
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) { std::printf("[UnitTest]   (no %s, skipped)\n", dir.string().c_str()); return; }
+    int files = 0;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        std::string ext = e.path().extension().string();
+        for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+        if (ext != ".ies") continue;
+        ++files;
+        IesProfile p;
+        std::string err;
+        const bool ok = p.Load(e.path().string(), err);
+        CHECK(ok);
+        if (!ok) { std::printf("[UnitTest]   %s: %s\n", e.path().filename().string().c_str(), err.c_str()); continue; }
+        CHECK(p.PeakCandela > 0.0f && p.Lumens > 10.0f);
+        std::printf("[UnitTest]   %-18s %7.0f lm  peak %7.0f cd  cutoff %5.1f deg  %s  r %.3f m\n",
+                    e.path().filename().string().c_str(), p.Lumens, p.PeakCandela, p.CutoffDeg,
+                    p.Symmetric ? "round" : "shaped", p.SourceRadius);
+    }
+    CHECK(files > 0);
+}
+
 // LightBuffer::ProfileLast: the C0 axis is made perpendicular to the aim, a point gets the aim, the source radius
 // feeds the falloff (>= kMinSourceRadius), and a light without a profile keeps the 1 m legacy falloff.
 void LightBufferProfilePacking() {
@@ -3867,6 +3893,7 @@ void RegisterRenderTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Light bounds: per-face fade (Bounds Fade - / +), uniform = the old single fade", LightBoundsFaceFade});
     tests.push_back({"Light bounds: sheared box world bounds (cluster cull mirror)", LightBoundsShearedBox});
     tests.push_back({"IES profiles: LM-63 parse, symmetry, flux, bake", IesProfileParse});
+    tests.push_back({"IES profiles: the project's fixture library loads (assets/Lighting/IES)", IesProjectLibrary});
     tests.push_back({"IES profiles: LightBuffer packing (C0 axis, aim, source radius)", LightBufferProfilePacking});
     tests.push_back({"GatherVisible: per-frame candidates, per-query filters, invalidation", GatherCache});
     tests.push_back({"GpuScene: the mirror matches the candidate list slot by slot, frame after frame", GpuSceneMirror});
