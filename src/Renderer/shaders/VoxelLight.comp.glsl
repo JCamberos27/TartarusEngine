@@ -10,7 +10,7 @@
 // lets through what each voxel's coverage doesn't stop.
 //
 // Amortized: a frame lights 1 in uPhaseCount voxels of a level (a fixed checkerboard of 2x2x2 phases), so a level is
-// relit in full every uPhaseCount frames.
+// relit in full every uPhaseCount frames. Each level loops over only the lights that reach it (VoxelLightCull).
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
 #include "VoxelCommon.glsl"
@@ -24,6 +24,11 @@ layout(binding = 3, r32ui) uniform readonly uimage3D uVoxEmissive;
 layout(binding = 4, rgba16f) uniform writeonly image3D uVoxRadiance;
 
 uniform int uLevel;
+const int kMaxLevelLights = 256; // VoxelLightCull.comp.glsl
+layout(std430, binding = 46) readonly buffer VoxLevelLights {
+    uint uLevelLightCount[8];
+    uint uLevelLights[];
+};
 uniform int uPhase;       // which of the uPhaseCount voxels in each 2x2x2 block this frame lights
 uniform int uPhaseCount;  // 1 (every voxel), 2, 4 or 8
 uniform float uEmissiveScale;
@@ -77,7 +82,9 @@ void main() {
     const vec3 p = centre + (twoSided ? vec3(0.0) : n * vs * 0.75);
 
     vec3 irradiance = vec3(0.0);
-    for (uint i = 0u; i < uLightCount; ++i) {
+    const uint count = min(uLevelLightCount[uLevel], uint(kMaxLevelLights));
+    for (uint k = 0u; k < count; ++k) {
+        const uint i = uLevelLights[uLevel * kMaxLevelLights + int(k)];
         const Light lt = uLights[i];
         vec3 L;
         float atten;

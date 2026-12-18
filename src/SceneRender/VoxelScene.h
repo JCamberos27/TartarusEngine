@@ -78,7 +78,10 @@ public:
     // Most jobs in one frame.
     static constexpr int kMaxJobs = 16384;
     // Phase 2: emitted light's weight in the voxels' radiance, and how many voxels a shadow ray walks at most.
-    static constexpr float kEmissiveScale = 1.0f;
+    // 0 like the bake (GIBaker's Emissive): a fitting's glow stands in for the lamp its Light already is, so counting
+    // it again doubled the warm light in every lit room. Emissive voxels are still written (a screen, a fire later).
+    static constexpr float kEmissiveScale = 0.0f;
+    static constexpr int kMaxLevelLights = 256; // VoxelLightCull.comp.glsl
     static constexpr int kMaxShadowSteps = 96;
     // Phase 3: probes traced a frame near the camera (volumes within kNearProbeMetres of it) and elsewhere, the steps a
     // probe ray walks at most, and the old value's weight in each update (DDGI's hysteresis).
@@ -129,7 +132,8 @@ private:
     std::size_t m_ProbeVolumeCount = 0;
     unsigned m_ProbeBuffer = 0;
     std::size_t m_ProbeCapacity = 0;
-    std::unique_ptr<Shader> m_ProbeShader;
+    std::unique_ptr<Shader> m_ProbeShader, m_LightCullShader;
+    unsigned m_LevelLightBuffer = 0;
     std::uint32_t m_Rng = 0x9E3779B9u;
 
     VoxelGI::Clipmap m_Clipmap;

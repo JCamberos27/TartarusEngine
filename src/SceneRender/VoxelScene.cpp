@@ -32,7 +32,8 @@ using namespace VoxelGI;
 namespace {
 constexpr int kJobVertexColor = 1, kJobTriplanar = 2, kJobCutout = 4, kJobMap = 8, // Voxelize.comp.glsl
               kJobMetalMapB = 16, kJobMetalMapR = 32, kJobEmissive = 64, kJobEmissiveMap = 128;
-constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44, kBindProbes = 45;
+constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44, kBindProbes = 45,
+                   kBindLevelLights = 46;
 } // namespace
 
 VoxelScene::VoxelScene() = default;
@@ -44,6 +45,8 @@ void VoxelScene::Release() {
     m_Albedo = m_Normal = m_Coverage = m_Emissive = m_Radiance = 0;
     if (m_JobBuffer) glDeleteBuffers(1, &m_JobBuffer);
     if (m_ProbeBuffer) glDeleteBuffers(1, &m_ProbeBuffer);
+    if (m_LevelLightBuffer) glDeleteBuffers(1, &m_LevelLightBuffer);
+    m_LevelLightBuffer = 0;
     m_ProbeBuffer = 0;
     m_ProbeCapacity = 0;
     m_Probes.clear();
@@ -64,6 +67,7 @@ void VoxelScene::EnsureResources(const ClipmapConfig& cfg) {
     if (!m_ClearShader) {
         m_ClearShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelClear.comp.glsl"), "VoxelClear");
         m_VoxelizeShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("Voxelize.comp.glsl"), "Voxelize");
+        m_LightCullShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelLightCull.comp.glsl"), "VoxelLightCull");
         m_ProbeShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("GIProbeTrace.comp.glsl"), "GIProbeTrace");
         m_LightShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelLight.comp.glsl"), "VoxelLight");
         m_DebugShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("Fullscreen.vert.glsl"),
@@ -477,9 +481,28 @@ void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights, GIVo
     } else {
         sh.SetInt("uGIEnabled", 0);
     }
+    // The lights each level can see (VoxelLightCull.comp.glsl), into binding 46.
+    {
+        const std::size_t bytes = sizeof(std::uint32_t) * (8 + (std::size_t)kMaxLevels * kMaxLevelLights);
+        if (!m_LevelLightBuffer) {
+            glCreateBuffers(1, &m_LevelLightBuffer);
+            glNamedBufferData(m_LevelLightBuffer, (GLsizeiptr)bytes, nullptr, GL_DYNAMIC_DRAW);
+        }
+        const std::uint32_t zero = 0;
+        glClearNamedBufferSubData(m_LevelLightBuffer, GL_R32UI, 0, 8 * sizeof(std::uint32_t), GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBindLevelLights, m_LevelLightBuffer);
+        Shader& cull = *m_LightCullShader;
+        cull.Bind();
+        SetLayoutUniforms(cull);
+        if (lights.Count() > 0) cull.DispatchCompute((unsigned)(lights.Count() + 63) / 64, 1, 1);
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+    }
+    sh.Bind();
     const unsigned groups = (unsigned)(m_Cfg.Resolution + 3) / 4;
     for (int l = 0; l < m_Cfg.Levels; ++l) {
-        const int phases = l < 2 ? 2 : 4;
+        // Near levels a quarter of their voxels a frame, the coarse ones an eighth: light rarely changes faster than
+        // the probes' own hysteresis follows.
+        const int phases = l < 2 ? 4 : 8;
         sh.SetInt("uLevel", l);
         sh.SetInt("uPhaseCount", phases);
         sh.SetInt("uPhase", (int)(m_LightFrame % (std::uint32_t)phases));

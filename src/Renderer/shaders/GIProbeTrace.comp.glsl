@@ -64,8 +64,10 @@ vec3 TraceRadiance(vec3 origin, vec3 dir) {
         const float coverage = float(imageLoad(uVoxCoverage, texel).r & 255u) / 255.0;
         if (coverage > 0.0) {
             const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, texel).r).rgb * 2.0 - 1.0;
-            // A back face (its normal along the ray): passed through, see above.
-            if (dot(nRaw, dir) < 0.25 * length(nRaw)) {
+            // A back face (its normal along the ray): passed through, see above. A voxel whose normals cancelled (both
+            // faces of a thin wall in one voxel) is solid from both sides: passing it would leak the next room in.
+            const float nLen = length(nRaw);
+            if (nLen < 0.35 || dot(nRaw, dir) < 0.25 * nLen) {
                 sum += transmit * coverage * imageLoad(uVoxRadiance, texel).rgb;
                 transmit *= 1.0 - coverage;
                 if (transmit < 0.02) return sum;
