@@ -63,6 +63,18 @@ public:
     // nullptr = normal (circuit state).
     void SetSolo(const std::string* circuit) { m_SoloOn = circuit != nullptr; m_Solo = circuit ? *circuit : std::string(); }
 
+    // --- Live GI (phase 3, VoxelScene::UpdateProbes) ---
+    // On: every GI Volume gets a brick whether baked or not, cleared to black; the live probes write them (one mixed
+    // layer, always lit, carrying the sky's light itself). Off: the bakes, as before. Set before Update.
+    void SetLive(bool live) { m_Live = live; }
+    bool Live() const { return m_Live; }
+    // The baker owns the volumes (bake overrides, or bounce one's GI off): live GI stays out of the way.
+    bool Baking() const { return m_Override != nullptr || !m_Enabled; }
+    unsigned int Atlas() const { return m_Atlas; }
+    glm::ivec3 BrickOrigin(std::size_t volume) const { return volume < m_BrickOrigin.size() ? m_BrickOrigin[volume] : glm::ivec3(0); }
+    // Bumped whenever the atlas is rebuilt (the live probes' list and history go with it).
+    std::uint32_t AtlasGeneration() const { return m_AtlasGeneration; }
+
     // --- Pure helpers (unit tested) ---
     // Each circuit's weight from its lights: 1 if any of its Lights is active (not Deactivated or Inactive), 0 if it has
     // lights and none is; a circuit with no Light at all follows its switch (LightSwitch), else counts as on.
@@ -125,6 +137,8 @@ private:
     glm::vec3 m_AllMin{0.0f}, m_AllMax{0.0f};  // every volume's AABB together (the shader's quick reject)
     std::shared_ptr<const GI::BakeFile> m_Override;
     bool m_Enabled = true;
+    bool m_Live = false;
+    std::uint32_t m_AtlasGeneration = 0;
     bool m_SoloOn = false;
     std::string m_Solo;
     CircuitWeightMap m_Weights;            // Gather's scratch: this frame's circuit weights

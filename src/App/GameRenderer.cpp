@@ -211,11 +211,13 @@ void GameRenderer::PrepareFrame(const FrameIn& in) {
         PROFILE_SCOPE("Probe Gather");
         m_ProbeArray.Update(world);
         m_ProbeCapture.Sync(m_ProbeArray, m_Ibl.IsValid(), glfwGetTime());
+        // Live GI (phase 3) writes the volumes' bricks itself while it runs; the baker keeps them.
+        m_GiVolumes.SetLive(world.Render.LiveGIEnabled && GpuScene::Enabled() && !m_GiVolumes.Baking());
         m_GiVolumes.Update(world);
     }
     // Live GI (phase 1): the voxel scene follows the camera the user is mainly looking through and takes this frame's
     // scene changes. After the local shadows' Sync, so the GPU scene is current.
-    m_VoxelScene.Update(world, viewCam.Position, &m_LightBuffer);
+    m_VoxelScene.Update(world, viewCam.Position, &m_LightBuffer, &m_GiVolumes, &m_Ibl);
 
     // audit #359 pass 2: what every view's scene draw reads, gathered once the shadow / IBL / cluster prerequisites
     // above have run.

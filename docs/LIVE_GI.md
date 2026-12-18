@@ -84,3 +84,19 @@ coarse levels over-occlude thin geometry far from the camera.
 
 Cost control: levels 0-1 relight half their voxels a frame, coarser levels a quarter (2x2x2 checkerboard phases).
 Voxel view "Lit" (mode 4) shows the radiance at the scene's exposure.
+
+## Phase 3: live probes (in progress)
+
+With Live GI on, GIVolumes runs live (`SetLive`): every GI Volume gets an atlas brick whether baked or not, cleared to
+black, marked lit and sky-replacing; Remix (the bake's circuit mix) stays off. VoxelScene::UpdateProbes traces the
+volumes' own probe grids (face probes nudged 0.1 m inward like the baker's) through the voxel radiance
+(`GIProbeTrace.comp.glsl`, 64 rays a probe, randomly rotated Fibonacci set, front-to-back through the finest level
+holding each step, back faces passed through, sky irradiance cube on a miss) and writes cosine-convolved L1 SH in the
+bake's units straight into the brick with hysteresis 0.92 (down to 0.5 where the light changed a lot). Every shader
+that reads baked GI (SampleGI) therefore reads live GI, with no new sampler in the model shader.
+
+Budget: 768 probes a frame in volumes within 8 m of the camera, 256 elsewhere, round robin. VoxelLight adds the
+probes' light at each voxel x its albedo, so light bounces again each frame (infinite bounces, converging).
+
+Checked on llvmpipe: a probe with only sky (radiance 1) reads DC 1, no linear band; a probe over sunlit green ground
+reads DC = (sky + ground) / 2 and the linear band 2 x mean(L dir) to 3 decimals.

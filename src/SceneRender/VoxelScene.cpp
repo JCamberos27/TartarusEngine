@@ -17,6 +17,10 @@
 #include "Texture.h"
 #include "World.h"
 #include "LightBuffer.h"
+#include "GIVolumes.h"
+#include "GIData.h"
+#include "IblProbe.h"
+#include <glm/gtc/quaternion.hpp>
 #include "gl.h"
 
 #include <algorithm>
@@ -28,7 +32,7 @@ using namespace VoxelGI;
 namespace {
 constexpr int kJobVertexColor = 1, kJobTriplanar = 2, kJobCutout = 4, kJobMap = 8, // Voxelize.comp.glsl
               kJobMetalMapB = 16, kJobMetalMapR = 32, kJobEmissive = 64, kJobEmissiveMap = 128;
-constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44;
+constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44, kBindProbes = 45;
 } // namespace
 
 VoxelScene::VoxelScene() = default;
@@ -39,6 +43,12 @@ void VoxelScene::Release() {
     if (m_Albedo) glDeleteTextures(5, textures);
     m_Albedo = m_Normal = m_Coverage = m_Emissive = m_Radiance = 0;
     if (m_JobBuffer) glDeleteBuffers(1, &m_JobBuffer);
+    if (m_ProbeBuffer) glDeleteBuffers(1, &m_ProbeBuffer);
+    m_ProbeBuffer = 0;
+    m_ProbeCapacity = 0;
+    m_Probes.clear();
+    m_ProbeTraced.clear();
+    m_ProbeGeneration = ~0u;
     m_JobBuffer = 0;
     m_JobCapacity = 0;
     if (m_EmptyVao) glDeleteVertexArrays(1, &m_EmptyVao);
@@ -54,6 +64,7 @@ void VoxelScene::EnsureResources(const ClipmapConfig& cfg) {
     if (!m_ClearShader) {
         m_ClearShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelClear.comp.glsl"), "VoxelClear");
         m_VoxelizeShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("Voxelize.comp.glsl"), "Voxelize");
+        m_ProbeShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("GIProbeTrace.comp.glsl"), "GIProbeTrace");
         m_LightShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelLight.comp.glsl"), "VoxelLight");
         m_DebugShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("Fullscreen.vert.glsl"),
                                                  ShaderLibrary::ReadFileRequired("VoxelDebug.frag.glsl"), "VoxelDebug");
@@ -347,7 +358,8 @@ void VoxelScene::Dispatch() {
     }
 }
 
-void VoxelScene::Update(World& world, const glm::vec3& eye, const LightBuffer* lights) {
+void VoxelScene::Update(World& world, const glm::vec3& eye, const LightBuffer* lights, GIVolumes* gi,
+                        const IblProbe* ibl) {
     m_Stats = {};
     const bool want = world.Render.LiveGIEnabled && GpuScene::Enabled();
     if (!want) {
@@ -438,12 +450,13 @@ void VoxelScene::Update(World& world, const glm::vec3& eye, const LightBuffer* l
     m_Stats.WaitingSlots = m_WaitingUpload.size();
     m_Stats.Slots = m_Grid.Size();
 
-    if (lights) LightVoxels(world, *lights);
+    if (lights) LightVoxels(world, *lights, gi);
+    if (gi && gi->Live()) UpdateProbes(world, eye, *gi, ibl);
 }
 
 // Phase 2: the light each voxel sends back out (VoxelLight.comp.glsl). Levels 0 and 1, where the player is, relight
 // half their voxels a frame (a moving flashlight's bounce lags a frame); the coarser ones a quarter.
-void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights) {
+void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights, GIVolumes* gi) {
     if (!m_Clipmap.Placed()) return;
     PROFILE_GPU_SCOPE("Live GI Voxel Light");
     m_DebugExposure = std::pow(2.0f, world.Render.ExposureEV);
@@ -455,6 +468,15 @@ void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights) {
     BindImages(false);
     sh.SetFloat("uEmissiveScale", kEmissiveScale);
     sh.SetInt("uMaxShadowSteps", kMaxShadowSteps);
+    // More bounces: the probes' light at each voxel (last frame's, phase 3) x its albedo.
+    const bool bounce = gi && gi->Live() && gi->Atlas() != 0;
+    sh.SetFloat("uBounceScale", bounce ? kBounceScale : 0.0f);
+    if (bounce) {
+        gi->SetProgramUniforms(sh);
+        gi->BindResources();
+    } else {
+        sh.SetInt("uGIEnabled", 0);
+    }
     const unsigned groups = (unsigned)(m_Cfg.Resolution + 3) / 4;
     for (int l = 0; l < m_Cfg.Levels; ++l) {
         const int phases = l < 2 ? 2 : 4;
@@ -490,4 +512,105 @@ void VoxelScene::DrawDebug(const glm::mat4& viewProj, const glm::vec3& eye, int 
     if (depthTest) glEnable(GL_DEPTH_TEST);
     glDepthMask(depthWrite);
     GLStateCache::Invalidate();
+}
+
+// Phase 3: the GI Volumes' probes, traced through the lit voxels into the volumes' atlas bricks (GIProbeTrace.comp.glsl).
+// Probes in volumes near the camera are traced most (kNearProbesPerFrame a frame, round robin), the rest a few a frame.
+void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolumes& gi, const IblProbe* ibl) {
+    if (!m_Clipmap.Placed() || !gi.Atlas()) return;
+    PROFILE_GPU_SCOPE("Live GI Probes");
+    const auto& vols = gi.Volumes();
+    if (gi.AtlasGeneration() != m_ProbeGeneration || vols.size() != m_ProbeVolumeCount) {
+        m_ProbeGeneration = gi.AtlasGeneration();
+        m_ProbeVolumeCount = vols.size();
+        m_Probes.clear();
+        for (std::size_t v = 0; v < vols.size(); ++v) {
+            const GIVolumes::Volume& vol = vols[v];
+            const glm::ivec3 o = gi.BrickOrigin(v);
+            for (int z = 0; z < vol.Dims.z; ++z)
+                for (int y = 0; y < vol.Dims.y; ++y)
+                    for (int x = 0; x < vol.Dims.x; ++x) {
+                        const glm::ivec3 ijk(x, y, z);
+                        // Face probes a little inside, in open air (the baker's nudge, without its furniture test).
+                        const glm::vec3 local = GI::ProbeLocal(ijk, vol.Dims, vol.Bounds.Half) +
+                                                GI::FaceProbeNudge(ijk, vol.Dims, vol.Bounds.Half, 0.1f);
+                        m_Probes.push_back({vol.Bounds.ToWorld(local), o + ijk, vol.Dims.z, (int)v});
+                    }
+        }
+        m_ProbeTraced.assign(m_Probes.size(), 0);
+        m_NearCursor = m_FarCursor = 0;
+    }
+    if (m_Probes.empty()) return;
+
+    // This frame's batch: the next probes of near volumes, then of the rest.
+    std::vector<std::uint8_t> nearVol(vols.size(), 0);
+    for (std::size_t v = 0; v < vols.size(); ++v) {
+        const glm::vec3 c = glm::clamp(eye, vols[v].WorldMin, vols[v].WorldMax);
+        nearVol[v] = glm::distance(c, eye) <= kNearProbeMetres ? 1 : 0;
+    }
+    m_ProbeBatch.clear();
+    auto take = [&](std::size_t& cursor, bool wantNear, int budget) {
+        const std::size_t n = m_Probes.size();
+        for (std::size_t seen = 0; seen < n && budget > 0; ++seen) {
+            const std::size_t i = cursor;
+            cursor = (cursor + 1) % n;
+            const ProbeRef& p = m_Probes[i];
+            if ((nearVol[(std::size_t)p.Volume] != 0) != wantNear) continue;
+            LiveProbe lp{};
+            lp.Position[0] = p.Position.x;
+            lp.Position[1] = p.Position.y;
+            lp.Position[2] = p.Position.z;
+            lp.Position[3] = m_ProbeTraced[i] ? 0.0f : 1.0f;
+            m_ProbeTraced[i] = 1;
+            lp.Texel[0] = p.Texel.x;
+            lp.Texel[1] = p.Texel.y;
+            lp.Texel[2] = p.Texel.z;
+            lp.Texel[3] = p.Depth;
+            m_ProbeBatch.push_back(lp);
+            --budget;
+        }
+    };
+    take(m_NearCursor, true, kNearProbesPerFrame);
+    take(m_FarCursor, false, kFarProbesPerFrame);
+    if (m_ProbeBatch.empty()) return;
+
+    const std::size_t bytes = m_ProbeBatch.size() * sizeof(LiveProbe);
+    if (!m_ProbeBuffer) glCreateBuffers(1, &m_ProbeBuffer);
+    if (bytes > m_ProbeCapacity) {
+        m_ProbeCapacity = std::max(bytes, m_ProbeCapacity * 2);
+        glNamedBufferData(m_ProbeBuffer, (GLsizeiptr)m_ProbeCapacity, nullptr, GL_STREAM_DRAW);
+    }
+    glNamedBufferSubData(m_ProbeBuffer, 0, (GLsizeiptr)bytes, m_ProbeBatch.data());
+
+    // A random turn of the ray set each frame: over a probe's updates its 64 rays cover the sphere.
+    auto rnd = [this] {
+        m_Rng ^= m_Rng << 13;
+        m_Rng ^= m_Rng >> 17;
+        m_Rng ^= m_Rng << 5;
+        return (float)(m_Rng & 0xffffff) / 16777216.0f;
+    };
+    const float u1 = rnd(), u2 = rnd() * 6.2831853f, u3 = rnd() * 6.2831853f;
+    const glm::quat q(std::sqrt(u1) * std::cos(u3), std::sqrt(1.0f - u1) * std::sin(u2), std::sqrt(1.0f - u1) * std::cos(u2),
+                      std::sqrt(u1) * std::sin(u3));
+    const glm::mat3 rot = glm::mat3_cast(glm::normalize(q));
+
+    Shader& sh = *m_ProbeShader;
+    sh.Bind();
+    SetLayoutUniforms(sh);
+    BindImages(false);
+    glBindImageTexture(5, gi.Atlas(), 0, GL_TRUE, 0, GL_READ_WRITE, GL_RGBA16F);
+    const bool sky = ibl && ibl->IsValid() && ibl->IrradianceMap() != 0;
+    glBindTextureUnit(11, sky ? ibl->IrradianceMap() : 0);
+    sh.SetFloat("uSkyScale", sky ? std::max(world.Render.SkyAmbientIntensity, 0.0f) : 0.0f);
+    sh.SetMat4("uRayRotation", glm::mat4(rot));
+    sh.SetFloat("uHysteresis", kProbeHysteresis);
+    sh.SetInt("uMaxSteps", kMaxProbeSteps);
+    sh.SetInt("uProbeBase", 0);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBindProbes, m_ProbeBuffer);
+    sh.DispatchCompute((unsigned)m_ProbeBatch.size(), 1, 1);
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
+    glBindImageTexture(5, 0, 0, GL_TRUE, 0, GL_READ_WRITE, GL_RGBA16F);
+    GLStateCache::Invalidate();
+    m_Stats.ProbesTraced = (int)m_ProbeBatch.size();
+    m_Stats.ProbesTotal = m_Probes.size();
 }

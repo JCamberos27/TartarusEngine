@@ -15,6 +15,7 @@ layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
 #include "VoxelCommon.glsl"
 #include "LightBuffer.glsl"
+#include "GIVolumes.glsl"
 
 layout(binding = 0, r32ui) uniform readonly uimage3D uVoxAlbedo;
 layout(binding = 1, r32ui) uniform readonly uimage3D uVoxNormal;
@@ -27,6 +28,7 @@ uniform int uPhase;       // which of the uPhaseCount voxels in each 2x2x2 block
 uniform int uPhaseCount;  // 1 (every voxel), 2, 4 or 8
 uniform float uEmissiveScale;
 uniform int uMaxShadowSteps;
+uniform float uBounceScale; // > 0: add the live probes' light at the voxel x its albedo (more bounces, phase 3)
 
 const float PI = 3.14159265359;
 
@@ -104,6 +106,12 @@ void main() {
     }
 
     vec3 radiance = albedo * (1.0 / PI) * irradiance;
+    if (uBounceScale > 0.0) {
+        // The probes hold E / pi: x albedo is the light this voxel sends back out of what reached it indirectly.
+        float fade, replaceSky;
+        const vec3 gi = SampleGI(centre, twoSided ? vec3(0.0, 1.0, 0.0) : n, fade, replaceSky);
+        radiance += albedo * gi * uBounceScale;
+    }
     const vec3 em = unpackUnorm4x8(imageLoad(uVoxEmissive, texel).r).rgb;
     radiance += em / max(vec3(1.0) - em, vec3(1.0 / 255.0)) * uEmissiveScale;
     imageStore(uVoxRadiance, texel, vec4(radiance, coverage));

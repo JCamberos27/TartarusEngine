@@ -11,6 +11,8 @@
 class Shader;
 class World;
 class LightBuffer;
+class GIVolumes;
+class IblProbe;
 
 // Live GI, phase 1 (docs/LIVE_GI.md): the scene as voxels around the camera, which phase 2 lights and phase 3's probes
 // trace against. A clipmap (VoxelClipmap.h) of albedo, normal and coverage in three r32ui 3D images (VoxelCommon.glsl
@@ -40,7 +42,10 @@ public:
     // Once per frame, after the GPU scene and the world's transforms are up to date and before any pass reads the
     // voxels: follows `eye` and folds in this frame's scene changes, then (phase 2) lights the voxels with `lights`,
     // this frame's LightBuffer, already uploaded (null: no lighting pass). GL.
-    void Update(World& world, const glm::vec3& eye, const LightBuffer* lights = nullptr);
+    // Phase 3: with `gi` live (GIVolumes::SetLive), its probes are traced through the lit voxels into its atlas; `ibl`
+    // gives the sky a ray that leaves the voxels sees.
+    void Update(World& world, const glm::vec3& eye, const LightBuffer* lights = nullptr, GIVolumes* gi = nullptr,
+                const IblProbe* ibl = nullptr);
 
     // The voxels as seen from a camera, over whatever framebuffer is bound (the debug view): `mode` 0 albedo, 1 normal,
     // 2 level, 3 coverage. No-op while there are no voxels. GL; leaves depth test and writes as it found them.
@@ -59,6 +64,8 @@ public:
         std::uint64_t Triangles = 0; // triangles those jobs read
         std::int64_t PendingVoxels = 0; // still queued after this frame
         std::size_t Slots = 0;     // renderables the voxelizer tracks
+        int ProbesTraced = 0;      // phase 3: GI Volume probes traced this frame
+        std::size_t ProbesTotal = 0;
         int Changes = 0;           // scene changes that re-marked voxels this frame
         int IgnoredChanges = 0;    // scene changes to slots outside the voxels (skipped)
         std::size_t WaitingSlots = 0; // voxelized before a mesh or colour map was on the GPU: again once it is
@@ -73,6 +80,15 @@ public:
     // Phase 2: emitted light's weight in the voxels' radiance, and how many voxels a shadow ray walks at most.
     static constexpr float kEmissiveScale = 1.0f;
     static constexpr int kMaxShadowSteps = 96;
+    // Phase 3: probes traced a frame near the camera (volumes within kNearProbeMetres of it) and elsewhere, the steps a
+    // probe ray walks at most, and the old value's weight in each update (DDGI's hysteresis).
+    static constexpr int kNearProbesPerFrame = 768;
+    static constexpr int kFarProbesPerFrame = 256;
+    static constexpr float kNearProbeMetres = 8.0f;
+    static constexpr int kMaxProbeSteps = 128;
+    static constexpr float kProbeHysteresis = 0.92f;
+    // Each voxel's light also takes the probes' bounce at it (x its albedo): light bounces again every frame.
+    static constexpr float kBounceScale = 1.0f;
 
     void Release();
 
@@ -92,7 +108,29 @@ private:
     // Jobs for `r` (appended); the triangles they read.
     std::uint64_t BuildJobs(World& world, const VoxelGI::Region& r);
     void Dispatch();
-    void LightVoxels(const World& world, const LightBuffer& lights);
+    void LightVoxels(const World& world, const LightBuffer& lights, GIVolumes* gi);
+    void UpdateProbes(const World& world, const glm::vec3& eye, GIVolumes& gi, const IblProbe* ibl);
+    struct LiveProbe {
+        float Position[4]; // w: 1 = first trace
+        std::int32_t Texel[4];
+    };
+    static_assert(sizeof(LiveProbe) == 32, "GIProbeTrace.comp.glsl LiveProbe is 32 bytes, std430");
+    struct ProbeRef {
+        glm::vec3 Position;
+        glm::ivec3 Texel;
+        int Depth = 0;
+        int Volume = 0;
+    };
+    std::vector<ProbeRef> m_Probes;      // every GI Volume probe, by volume
+    std::vector<std::uint8_t> m_ProbeTraced;
+    std::vector<LiveProbe> m_ProbeBatch;
+    std::size_t m_NearCursor = 0, m_FarCursor = 0;
+    std::uint32_t m_ProbeGeneration = ~0u;
+    std::size_t m_ProbeVolumeCount = 0;
+    unsigned m_ProbeBuffer = 0;
+    std::size_t m_ProbeCapacity = 0;
+    std::unique_ptr<Shader> m_ProbeShader;
+    std::uint32_t m_Rng = 0x9E3779B9u;
 
     VoxelGI::Clipmap m_Clipmap;
     VoxelGI::SlotGrid m_Grid;
