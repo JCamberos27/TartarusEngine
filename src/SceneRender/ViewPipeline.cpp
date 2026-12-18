@@ -69,6 +69,13 @@ void ViewPipeline::DrawSkeletonLines(const ViewPipelineInputs& in, const World& 
 PostSettings ViewPipeline::MakePostSettings(const ViewPipelineInputs& in, unsigned int bloomTex, float bloomIntensity) {
     const World& world = *in.world;
     PostSettings p;
+    // Live GI's voxel view shows stored albedo / normals: no exposure, bloom, grade or tone curve on top, or a night
+    // scene's exposure washes them out to white.
+    if (in.voxelScene && in.settings.voxelDebug >= 0) {
+        p.Operator = (int)Tonemapper::Operator::None;
+        p.Dither = false;
+        return p;
+    }
     p.ExposureEV = world.Render.ExposureEV;
     p.Operator = world.Render.TonemapOperator;
     if (in.settings.postFxOff) return p; // F8: exposure and the tonemap only - no bloom or grade

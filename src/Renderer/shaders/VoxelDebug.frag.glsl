@@ -40,8 +40,9 @@ void main() {
             const float nl = length(normalRaw);
             const vec3 normal = nl > 1e-3 ? normalRaw / nl : -dir;
             vec3 c;
-            if (uMode == 1) c = normal * 0.5 + 0.5;
-            else if (uMode == 3) c = vec3(coverage);
+            // Normals and coverage are display values: to linear, so the tonemapper's sRGB step gives them back as is.
+            if (uMode == 1) c = pow(normal * 0.5 + 0.5, vec3(2.2));
+            else if (uMode == 3) c = vec3(pow(coverage, 2.2));
             else {
                 const float lit = 0.35 + 0.65 * max(dot(normal, normalize(vec3(0.35, 1.0, 0.25))), 0.0);
                 c = albedo * lit;
