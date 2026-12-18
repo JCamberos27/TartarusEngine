@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -419,6 +420,19 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
             p.Spectate = true;
             p.SpectateAtPoint = false;
             p.SpectateOffset = glm::vec3(2.4f, -0.25f, 0.6f);
+        }
+    // *_cs / *_q34: close on the chest (the whole body in frame), from the body's right in profile or its front right
+    // three-quarters on.
+    for (const Shot& shot : s.Shots)
+        if (shot.Frame == m_Frame) {
+            const auto ends = [&](const char* t) {
+                const size_t n = std::strlen(t);
+                return shot.Name.size() > n && shot.Name.compare(shot.Name.size() - n, n, t) == 0;
+            };
+            if (!ends("_cs") && !ends("_q34")) continue;
+            p.Spectate = p.SpectateAtPoint = true;
+            p.SpectatePoint = p.Feet + glm::vec3(0.0f, 0.95f, 0.0f);
+            p.SpectateOffset = ends("_cs") ? glm::vec3(2.9f, 0.1f, 0.3f) : glm::vec3(2.05f, 0.15f, 2.05f);
         }
     // *_feetR / *_feetL: the feet close, from the body's right or left, just over the floor (heel and toes in profile).
     for (const Shot& shot : s.Shots)

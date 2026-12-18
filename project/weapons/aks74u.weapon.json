@@ -36,6 +36,7 @@
     "cheekWeld": true,
     "stockToShoulder": true,
     "stockInCarry": false,
+    "holdOnGrip": true,
     "levelSights": true,
     "butt": [0, -0.11, 0.19],
     "holster": { "slot": "back_primary", "bone": "spine_03", "position": [0.3152, 0.2171, 0.1185], "rotation": [62.01, 158.12, -178.27], "sling": { "grip": [0.12, 1.41, -0.15], "tilt": 35, "fold": { "node": "stock", "side": 0.0045 } } }

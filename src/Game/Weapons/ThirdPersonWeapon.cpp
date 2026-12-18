@@ -828,6 +828,13 @@ void ThirdPersonWeapon::Drive(const Input& in, Anim::AnimParams& p, Anim::AnimFr
     f.FollowFreeze = m_FollowHand && !clip; // its clip over, its layer fading: the gun eases straight back (see FollowFreeze)
     // The gun's own hold clips carry it on the same hand (by the hold layer's weight, the body sets the layer).
     f.FollowHoldWeight = m_Def->ThirdPersonHoldOnHand && m_ActionBone >= 0 && m_InHand ? 1.0f : 0.0f;
+    // ...or on the right hand at the gun's own grip (thirdPerson.holdOnGrip: the AK's sprint carry), while no action
+    // carries it on its own target.
+    if (m_Def->ThirdPersonHoldOnGrip && m_InHand && m_HandR >= 0 && f.FollowWeight <= 0.0f) {
+        f.FollowTarget = m_HandR;
+        f.FollowOffset = AffineInverse(m_Attach * m_GripR);
+        f.FollowHoldWeight = 1.0f;
+    }
 
     // The hands.
     f.RightHandIK = m_HandBlend > 0.0f;

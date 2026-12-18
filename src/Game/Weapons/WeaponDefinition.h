@@ -352,6 +352,10 @@ struct WeaponDefinition {
     // The body's hold layer (the gun's own set's hip idle and sprint carry) carries the gun on actionAttach, as the
     // onHand actions do: that set's gun bone doesn't hold this gun (the 870's put it across the chest, the arms after it).
     bool ThirdPersonHoldOnHand = false;
+    // The body's hold layer carries the gun on the right hand at the gun's own grip (thirdPerson.rightHand), for a hold
+    // clip from a pack whose gun bone doesn't follow its hands (the AK's sprint carry: EPC's ik_hand_gun drifts 31 cm off
+    // the hand). An action that carries the gun itself still wins.
+    bool ThirdPersonHoldOnGrip = false;
     // thirdPerson.drawLeftEase: the draw's left hand eased onto the gun after its clip hands over, from wherever the clip
     // left it (false: onto the grip in the step the clip ends, unless an ease was already under way). The rifle's equip
     // take ends with the left hand free under the receiver: on the 870's pump it went 11 cm in one step.

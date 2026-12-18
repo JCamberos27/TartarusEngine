@@ -158,6 +158,42 @@ void LocomotionShots::BuildRifle() {
     seg("rifle jog", 180, [=](Player& p, PlayerBody*, int) { Move(p, right); }, {{14, "rifle_relaxed_jog_start"}, {160, "rifle_relaxed_jog"}});
     seg("rifle run", 180, [=](Player& p, PlayerBody*, int) { Move(p, right, false, true); }, {{160, "rifle_relaxed_run"}});
     seg("rifle stop", 100, [=](Player& p, PlayerBody*, int) { Move(p, none); }, {{20, "rifle_relaxed_stop"}, {90, "rifle_relaxed_stopped"}});
+    // Third-person gaits with any gun (TARTARUS_SHOTS_FROM / _UNTIL "tp gaits", TARTARUS_WEAPON the gun): walk, jog and
+    // sprint, each from home, from the side and the front right (*_q34); then from standing into a sprint (still every 6
+    // steps through the hold's sprint start) and let go to a stop (through its sprint stop); and one settled sprint cycle.
+    {
+        std::vector<Shot> shots;
+        for (const auto& [at, gait] : {std::pair{150, "walk"}, std::pair{310, "jog"}, std::pair{470, "sprint"}}) {
+            shots.push_back({at, std::string("tp_") + gait + "_cs"});
+            shots.push_back({at + 4, std::string("tp_") + gait + "_q34"});
+        }
+        for (int k = 0; k <= 60; k += 6) {
+            char n[48];
+            std::snprintf(n, sizeof(n), "tp_tosprint_%02d_cs", k);
+            shots.push_back({560 + k, n});
+            std::snprintf(n, sizeof(n), "tp_tostop_%02d_cs", k);
+            shots.push_back({700 + k, n});
+        }
+        for (int k = 0; k <= 72; k += 8) { // one whole sprint cycle, settled
+            char n[48];
+            std::snprintf(n, sizeof(n), "tp_sprintcyc_%02d_cs", k);
+            shots.push_back({400 + k, n});
+        }
+        seg("tp gaits", 820, [=](Player& p, PlayerBody*, int f) {
+            if (f == 0 || f == 160 || f == 320 || f == 480) {
+                GoHome(p);
+                p.View.SetThirdPerson(true);
+                p.View.SetShoulder(1.0f);
+                Boom(p, 3.4f, -8.0f);
+                p.View.Snap();
+            }
+            if (f < 160) Move(p, right, true);
+            else if (f < 320) Move(p, right);
+            else if (f < 480) Move(p, right, false, true);
+            else Move(p, f >= 560 && f < 700 ? right : none, false, f >= 560 && f < 700);
+        }, std::move(shots));
+        m_Segs.back().Video = false;
+    }
 
     // ---- Aim ----
     seg("aim idle", 200, [=](Player& p, PlayerBody*, int f) {

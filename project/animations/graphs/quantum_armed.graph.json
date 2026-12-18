@@ -47,6 +47,62 @@
     "weight": 1.0
    }
   ],
+  "holdBody": [
+   {
+    "bone": "spine_01",
+    "weight": 0.15,
+    "descendants": false
+   },
+   {
+    "bone": "spine_02",
+    "weight": 0.35,
+    "descendants": false
+   },
+   {
+    "bone": "spine_03",
+    "weight": 0.6,
+    "descendants": false
+   },
+   {
+    "bone": "spine_04",
+    "weight": 0.8,
+    "descendants": false
+   },
+   {
+    "bone": "spine_05",
+    "weight": 1.0
+   },
+   {
+    "bone": "ik_hand_root",
+    "weight": 1.0
+   }
+  ],
+  "holdBodyNoGun": [
+   {
+    "bone": "spine_01",
+    "weight": 0.15,
+    "descendants": false
+   },
+   {
+    "bone": "spine_02",
+    "weight": 0.35,
+    "descendants": false
+   },
+   {
+    "bone": "spine_03",
+    "weight": 0.6,
+    "descendants": false
+   },
+   {
+    "bone": "spine_04",
+    "weight": 0.8,
+    "descendants": false
+   },
+   {
+    "bone": "spine_05",
+    "weight": 1.0
+   }
+  ],
   "aimChain": [
    {
     "bone": "spine_01",
@@ -5125,7 +5181,7 @@
   {
    "name": "hold",
    "blend": "override",
-   "mask": "upperBody",
+   "mask": "holdBody",
    "fadeIn": 0.15,
    "fadeOut": 0.2,
    "entry": "None",
@@ -5226,10 +5282,7 @@
      ]
     },
     {
-     "from": [
-      "None",
-      "PistolHip"
-     ],
+     "from": "None",
      "to": "PistolSprint",
      "duration": 0.25,
      "when": [
@@ -5249,19 +5302,21 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": ">",
-       "value": 2.6
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
       }
      ]
     },
     {
-     "from": [
-      "None",
-      "PistolAim"
-     ],
-     "to": "PistolHip",
-     "duration": 0.2,
+     "from": "PistolHip",
+     "to": "PistolSprint",
+     "duration": 0.12,
      "when": [
       {
        "param": "weaponClass",
@@ -5279,16 +5334,124 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
+       "op": ">",
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
+      }
+     ],
+     "kind": "clip",
+     "blendOut": 0.2,
+     "clips": [
+      {
+       "clip": "R38_StandRevolver_Static_N_IdleToSprint",
+       "angle": 0
+      }
+     ]
+    },
+    {
+     "to": "PistolHip",
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "!=",
+       "value": "makarov"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "wishGait",
        "op": "<",
-       "value": 2.6
+       "value": 2.5
+      }
+     ],
+     "from": [
+      "None",
+      "PistolAim"
+     ],
+     "duration": 0.2
+    },
+    {
+     "to": "PistolHip",
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "!=",
+       "value": "makarov"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "wishSpeed",
+       "op": "<",
+       "value": 0.1
+      }
+     ],
+     "from": [
+      "None",
+      "PistolAim"
+     ],
+     "duration": 0.2
+    },
+    {
+     "from": "PistolSprint",
+     "to": "PistolHip",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "!=",
+       "value": "makarov"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "wishGait",
+       "op": "<",
+       "value": 2.5
+      }
+     ],
+     "kind": "clip",
+     "blendOut": 0.25,
+     "clips": [
+      {
+       "clip": "R38_StandRevolver_Static_N_SprintToIdle",
+       "angle": 0
       }
      ]
     },
     {
      "from": "PistolSprint",
      "to": "PistolHip",
-     "duration": 0.3,
+     "duration": 0.15,
      "when": [
       {
        "param": "weaponClass",
@@ -5306,9 +5469,17 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishSpeed",
        "op": "<",
-       "value": 2.4
+       "value": 0.1
+      }
+     ],
+     "kind": "clip",
+     "blendOut": 0.25,
+     "clips": [
+      {
+       "clip": "R38_StandRevolver_Static_N_SprintToIdle",
+       "angle": 0
       }
      ]
     },
@@ -5333,9 +5504,14 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": ">",
-       "value": 2.6
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
       }
      ]
     },
@@ -5387,10 +5563,7 @@
      ]
     },
     {
-     "from": [
-      "None",
-      "PMHip"
-     ],
+     "from": "None",
      "to": "PMSprint",
      "duration": 0.25,
      "when": [
@@ -5410,19 +5583,21 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": ">",
-       "value": 2.6
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
       }
      ]
     },
     {
-     "from": [
-      "None",
-      "PMAim"
-     ],
-     "to": "PMHip",
-     "duration": 0.2,
+     "from": "PMHip",
+     "to": "PMSprint",
+     "duration": 0.25,
      "when": [
       {
        "param": "weaponClass",
@@ -5440,9 +5615,101 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
+       "op": ">",
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
+      }
+     ]
+    },
+    {
+     "to": "PMHip",
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "==",
+       "value": "makarov"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "wishGait",
        "op": "<",
-       "value": 2.6
+       "value": 2.5
+      }
+     ],
+     "from": [
+      "None",
+      "PMAim"
+     ],
+     "duration": 0.2
+    },
+    {
+     "to": "PMHip",
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "==",
+       "value": "makarov"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "wishSpeed",
+       "op": "<",
+       "value": 0.1
+      }
+     ],
+     "from": [
+      "None",
+      "PMAim"
+     ],
+     "duration": 0.2
+    },
+    {
+     "from": "PMSprint",
+     "to": "PMHip",
+     "duration": 0.3,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "pistol"
+      },
+      {
+       "param": "weapon",
+       "op": "==",
+       "value": "makarov"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "wishGait",
+       "op": "<",
+       "value": 2.5
       }
      ]
     },
@@ -5467,9 +5734,9 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishSpeed",
        "op": "<",
-       "value": 2.4
+       "value": 0.1
       }
      ]
     },
@@ -5494,9 +5761,14 @@
        "value": "relaxed"
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": ">",
-       "value": 2.6
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
       }
      ]
     }
@@ -5505,7 +5777,7 @@
   {
    "name": "holdOnHand",
    "blend": "override",
-   "mask": "upperBodyNoGun",
+   "mask": "holdBodyNoGun",
    "fadeIn": 0.15,
    "fadeOut": 0.2,
    "entry": "None",
@@ -5523,9 +5795,120 @@
      "name": "ShotgunSprint",
      "clip": "W870_StandShotgun_Sprint_N_Loop",
      "loop": true
+    },
+    {
+     "name": "RifleSprint",
+     "clip": "EPC_StandHip_Sprint_F_Rifle",
+     "loop": true,
+     "rate": 0.85
     }
    ],
    "transitions": [
+    {
+     "from": "RifleSprint",
+     "to": "None",
+     "duration": 0.2,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "!=",
+       "value": "rifle"
+      }
+     ]
+    },
+    {
+     "from": "RifleSprint",
+     "to": "None",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "aim"
+      }
+     ]
+    },
+    {
+     "from": "RifleSprint",
+     "to": "None",
+     "duration": 0.15,
+     "when": [
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": true
+      }
+     ]
+    },
+    {
+     "from": "None",
+     "to": "RifleSprint",
+     "duration": 0.3,
+     "layerFade": 0.3,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": false
+      },
+      {
+       "param": "wishGait",
+       "op": ">",
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
+      }
+     ]
+    },
+    {
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "wishGait",
+       "op": "<",
+       "value": 2.5
+      }
+     ],
+     "from": "RifleSprint",
+     "to": "None",
+     "duration": 0.3,
+     "layerFade": 0.3
+    },
+    {
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "rifle"
+      },
+      {
+       "param": "wishSpeed",
+       "op": "<",
+       "value": 0.1
+      }
+     ],
+     "from": "RifleSprint",
+     "to": "None",
+     "duration": 0.3,
+     "layerFade": 0.3
+    },
     {
      "from": [
       "ShotgunHip",
@@ -5592,17 +5975,18 @@
        "value": false
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": ">",
-       "value": 2.6
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
       }
      ]
     },
     {
-     "from": "None",
-     "to": "ShotgunHip",
-     "duration": 0.35,
-     "layerFade": 0.35,
      "when": [
       {
        "param": "weaponClass",
@@ -5620,16 +6004,50 @@
        "value": false
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": "<",
-       "value": 2.6
+       "value": 2.5
       }
-     ]
+     ],
+     "from": "None",
+     "to": "ShotgunHip",
+     "duration": 0.35,
+     "layerFade": 0.35
+    },
+    {
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "shotgun"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": false
+      },
+      {
+       "param": "wishSpeed",
+       "op": "<",
+       "value": 0.1
+      }
+     ],
+     "from": "None",
+     "to": "ShotgunHip",
+     "duration": 0.35,
+     "layerFade": 0.35
     },
     {
      "from": "ShotgunHip",
      "to": "ShotgunSprint",
-     "duration": 0.25,
+     "kind": "clip",
+     "duration": 0.12,
+     "blendOut": 0.2,
      "when": [
       {
        "param": "weaponClass",
@@ -5647,16 +6065,29 @@
        "value": false
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": ">",
-       "value": 2.6
+       "value": 2.5
+      },
+      {
+       "param": "wishSpeed",
+       "op": ">",
+       "value": 0.1
+      }
+     ],
+     "clips": [
+      {
+       "clip": "W870_StandShotgun_Static_N_IdleToSprint",
+       "angle": 0
       }
      ]
     },
     {
      "from": "ShotgunSprint",
      "to": "ShotgunHip",
-     "duration": 0.3,
+     "kind": "clip",
+     "duration": 0.15,
+     "blendOut": 0.25,
      "when": [
       {
        "param": "weaponClass",
@@ -5674,9 +6105,50 @@
        "value": false
       },
       {
-       "param": "gaitSpeed",
+       "param": "wishGait",
        "op": "<",
-       "value": 2.4
+       "value": 2.5
+      }
+     ],
+     "clips": [
+      {
+       "clip": "W870_StandShotgun_Static_N_SprintToIdle",
+       "angle": 0
+      }
+     ]
+    },
+    {
+     "from": "ShotgunSprint",
+     "to": "ShotgunHip",
+     "kind": "clip",
+     "duration": 0.15,
+     "blendOut": 0.25,
+     "when": [
+      {
+       "param": "weaponClass",
+       "op": "==",
+       "value": "shotgun"
+      },
+      {
+       "param": "stance",
+       "op": "==",
+       "value": "relaxed"
+      },
+      {
+       "param": "upperAim",
+       "op": "==",
+       "value": false
+      },
+      {
+       "param": "wishSpeed",
+       "op": "<",
+       "value": 0.1
+      }
+     ],
+     "clips": [
+      {
+       "clip": "W870_StandShotgun_Static_N_SprintToIdle",
+       "angle": 0
       }
      ]
     }

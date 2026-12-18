@@ -287,6 +287,7 @@ bool WeaponDefinition::FromJsonString(const std::string& text, WeaponDefinition&
         hand("rightHand", d.ThirdPersonRightHand);
         r.Bool(*tp, "levelSights", d.ThirdPersonLevelSights, "thirdPerson.");
         r.Bool(*tp, "holdOnHand", d.ThirdPersonHoldOnHand, "thirdPerson.");
+        r.Bool(*tp, "holdOnGrip", d.ThirdPersonHoldOnGrip, "thirdPerson.");
         r.Bool(*tp, "drawLeftEase", d.ThirdPersonDrawLeftEase, "thirdPerson.");
         r.Bool(*tp, "stockToShoulder", d.ThirdPersonStockToShoulder, "thirdPerson.");
         r.Bool(*tp, "stockInCarry", d.ThirdPersonStockInCarry, "thirdPerson.");
@@ -759,6 +760,7 @@ std::string WeaponDefinition::ToJsonString() const {
     if (ThirdPersonCrouchUpright >= 0.0f) j["thirdPerson"]["crouchUpright"] = ThirdPersonCrouchUpright;
     if (ThirdPersonLevelSights) j["thirdPerson"]["levelSights"] = true;
     if (ThirdPersonHoldOnHand) j["thirdPerson"]["holdOnHand"] = true;
+    if (ThirdPersonHoldOnGrip) j["thirdPerson"]["holdOnGrip"] = true;
     if (ThirdPersonDrawLeftEase) j["thirdPerson"]["drawLeftEase"] = true;
     if (ThirdPersonStockToShoulder) j["thirdPerson"]["stockToShoulder"] = true;
     if (!ThirdPersonStockInCarry) j["thirdPerson"]["stockInCarry"] = false;

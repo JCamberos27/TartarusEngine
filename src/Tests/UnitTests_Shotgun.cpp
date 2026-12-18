@@ -164,11 +164,37 @@ void TestShotgunGraphStates() {
             CHECK(!m.Empty() && m.At(gun) == 0.0f && m.At(r->Skel.Find("hand_r")) == 1.0f);
         }
     }
-    p.GaitSpeed = 3.5f;
+    // The sprint carry follows the sprint key (moving), not the speed the body has reached: in through its own
+    // IdleToSprint take, out through SprintToIdle when the key or the stick is let go.
+    const int hl = r->Graph.FindLayer("holdOnHand");
+    auto takeIs = [&](int l, const char* id) { return g.TransitionClip(l) && g.TransitionClip(l) == r->Lib.FindClip(id); };
+    p.WishSpeed = 6.0f;
+    p.WishGait = 3.0f;
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "ShotgunSprint" && takeIs(hl, "W870_StandShotgun_Static_N_IdleToSprint"));
     settle(0.5f);
-    CHECK(layer("holdOnHand") == "ShotgunSprint");
-    p.GaitSpeed = 0.0f;
+    CHECK(layer("holdOnHand") == "ShotgunSprint" && !g.PlayingTransitionClip(hl));
+    p.WishGait = 2.0f; // the key let go, still moving
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "ShotgunHip" && takeIs(hl, "W870_StandShotgun_Static_N_SprintToIdle"));
+    settle(0.8f);
+    p.WishGait = 3.0f;
     settle(0.5f);
+    p.WishSpeed = 0.0f; // the stick let go, the key held
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "ShotgunHip" && takeIs(hl, "W870_StandShotgun_Static_N_SprintToIdle"));
+    // Aimed in the middle of the start take: straight out to the Rifle pack's aim.
+    settle(0.8f);
+    p.WishSpeed = 6.0f;
+    g.Update(1.0f / 60.0f, p, out);
+    settle(0.05f);
+    CHECK(g.PlayingTransitionClip(hl));
+    p.Stance = AnimStance::Aim;
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "None");
+    p.Stance = AnimStance::Relaxed;
+    p.WishSpeed = p.WishGait = 0.0f;
+    settle(0.8f);
     CHECK(layer("holdOnHand") == "ShotgunHip");
     p.UpperAim = true;
     settle(0.3f);

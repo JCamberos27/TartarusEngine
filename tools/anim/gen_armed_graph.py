@@ -404,6 +404,22 @@ cycle_T = [
 hold_states = [{'name': 'None', 'empty': True}]
 RELAXED = cond('stance', '==', 'relaxed')
 hold_T = [{'from': '*', 'to': 'None', 'duration': 0.2, 'when': [NOT_PISTOL]}]
+# The sprint's start and stop: a set's own IdleToSprint / SprintToIdle take played on the way (the gun swung up into the
+# carry and back down to the hip; a 0.25 / 0.3 s crossfade slid one pose into the other). The layer is in the target
+# state while the take plays, so its transitions (the aim) cut in at once. A set without its own takes borrows another's
+# where it fits the gun (SPRINT_TAKES), else keeps the crossfade.
+SPRINT_IN, SPRINT_IN_OUT = 0.12, 0.2    # into the IdleToSprint take, and from its end into the loop
+SPRINT_STOP, SPRINT_STOP_OUT = 0.15, 0.25
+def sprint_clip(base, take):
+    return need(base + take) if base else None
+SPRINT_TAKES = {'Pistol': 'R38_StandRevolver_Static_N_', 'PM': None}
+# The carry follows the sprint key, not the speed (the body takes ~0.6 s to reach a sprint's gait and ~0.9 s to brake
+# out of it): in when sprinting is asked for while moving, out when it no longer is (the key let go, or the stick).
+SPRINT_WANTED = [cond('wishGait', '>', 2.5), cond('wishSpeed', '>', 0.1)]
+SPRINT_DROPPED = ([cond('wishGait', '<', 2.5)], [cond('wishSpeed', '<', 0.1)])
+def sprint_out(t):
+    # one transition per way the sprint is let go (conditions are all-of)
+    return [dict(t, when=t['when'] + d) for d in SPRINT_DROPPED]
 for prefix, cset, aim_pose, which in PISTOL_SETS:
     hip, aim, sprint = prefix + 'Hip', prefix + 'Aim', prefix + 'Sprint'
     hold_states += [{'name': hip, 'clip': need(cset + 'Idle_N_Loop'), 'loop': True},
@@ -411,13 +427,21 @@ for prefix, cset, aim_pose, which in PISTOL_SETS:
                     {'name': sprint, 'clip': need(cset + 'Sprint_N_Loop'), 'loop': True}]
     others = [q + w for q, _, _, _ in PISTOL_SETS if q != prefix for w in ('Hip', 'Aim', 'Sprint')]
     G = [PISTOL, which]
+    takes = SPRINT_TAKES.get(prefix)
+    to_sprint = {'from': hip, 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED] + SPRINT_WANTED}
+    to_hip = {'from': sprint, 'to': hip, 'duration': 0.3, 'when': G + [RELAXED]}
+    if takes:
+        to_sprint.update({'kind': 'clip', 'duration': SPRINT_IN, 'blendOut': SPRINT_IN_OUT,
+                          'clips': [{'clip': sprint_clip(takes, 'IdleToSprint'), 'angle': 0}]})
+        to_hip.update({'kind': 'clip', 'duration': SPRINT_STOP, 'blendOut': SPRINT_STOP_OUT,
+                       'clips': [{'clip': sprint_clip(takes, 'SprintToIdle'), 'angle': 0}]})
     hold_T += [
         {'from': others, 'to': 'None', 'duration': 0.2, 'when': G},
         {'from': ['None', hip, sprint], 'to': aim, 'duration': 0.15, 'when': G + [cond('stance', '==', 'aim')]},
-        {'from': ['None', hip], 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED, cond('gaitSpeed', '>', 2.6)]},
-        {'from': ['None', aim], 'to': hip, 'duration': 0.2, 'when': G + [RELAXED, cond('gaitSpeed', '<', 2.6)]},
-        {'from': sprint, 'to': hip, 'duration': 0.3, 'when': G + [RELAXED, cond('gaitSpeed', '<', 2.4)]},
-        {'from': aim, 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED, cond('gaitSpeed', '>', 2.6)]},
+        {'from': 'None', 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED] + SPRINT_WANTED},
+        to_sprint,
+    ] + [dict(t, **{'from': ['None', aim]}, duration=0.2) for t in sprint_out({'to': hip, 'when': G + [RELAXED]})] + sprint_out(to_hip) + [
+        {'from': aim, 'to': sprint, 'duration': 0.25, 'when': G + [RELAXED] + SPRINT_WANTED},
     ]
 
 # The 870 at the hip: its own set's idle, and its sprint carry (upper body, over the Rifle pack's relaxed legs). The
@@ -435,11 +459,36 @@ gun_hold_T = [
     {'from': [SG_HIP, SG_SPRINT], 'to': 'None', 'duration': 0.2, 'when': [cond('weaponClass', '!=', 'shotgun')]},
     {'from': [SG_HIP, SG_SPRINT], 'to': 'None', 'duration': 0.15, 'when': [cond('stance', '==', 'aim')]},
     {'from': [SG_HIP, SG_SPRINT], 'to': 'None', 'duration': 0.15, 'when': [cond('upperAim', '==', True)]},
-    {'from': 'None', 'to': SG_SPRINT, 'duration': 0.25, 'when': SG_RELAXED + [cond('gaitSpeed', '>', 2.6)]},
-    {'from': 'None', 'to': SG_HIP, 'duration': AIM_OUT, 'layerFade': AIM_OUT, 'when': SG_RELAXED + [cond('gaitSpeed', '<', 2.6)]},
-    {'from': SG_HIP, 'to': SG_SPRINT, 'duration': 0.25, 'when': SG_RELAXED + [cond('gaitSpeed', '>', 2.6)]},
-    {'from': SG_SPRINT, 'to': SG_HIP, 'duration': 0.3, 'when': SG_RELAXED + [cond('gaitSpeed', '<', 2.4)]},
-]
+    {'from': 'None', 'to': SG_SPRINT, 'duration': 0.25, 'when': SG_RELAXED + SPRINT_WANTED},
+] + [dict(t, **{'from': 'None', 'to': SG_HIP, 'duration': AIM_OUT, 'layerFade': AIM_OUT}) for t in sprint_out({'when': SG_RELAXED})] + [
+    # Its own sprint start and stop takes (as the pistols').
+    {'from': SG_HIP, 'to': SG_SPRINT, 'kind': 'clip', 'duration': SPRINT_IN, 'blendOut': SPRINT_IN_OUT,
+     'when': SG_RELAXED + SPRINT_WANTED, 'clips': [{'clip': need(W870 + 'IdleToSprint'), 'angle': 0}]},
+] + sprint_out({'from': SG_SPRINT, 'to': SG_HIP, 'kind': 'clip', 'duration': SPRINT_STOP, 'blendOut': SPRINT_STOP_OUT,
+                'when': SG_RELAXED, 'clips': [{'clip': need(W870 + 'SprintToIdle'), 'angle': 0}]})
+
+# The AK's sprint carry: EPC's rifle sprint (the gun across the chest, both hands on), its upper body over the Rifle
+# pack's run. On the same layer as the 870's (no gun bone in its mask): EPC's ik_hand_gun drifts 31 cm off the hand, so
+# the weapon carries the gun on the right hand at its own grip (thirdPerson.holdOnGrip) and the left hand reaches the
+# handguard. Its steps come every 0.25 s, the run's every 0.3 s: played slower to the run's beat.
+RF_SPRINT = 'RifleSprint'
+gun_hold_states.append({'name': RF_SPRINT, 'clip': need('EPC_StandHip_Sprint_F_Rifle'), 'loop': True, 'rate': 0.85})
+RF_RELAXED = [RIFLE, RELAXED, cond('upperAim', '==', False)]
+RF_SPRINT_FADE = 0.3
+gun_hold_T = [
+    {'from': RF_SPRINT, 'to': 'None', 'duration': 0.2, 'when': [cond('weaponClass', '!=', 'rifle')]},
+    {'from': RF_SPRINT, 'to': 'None', 'duration': 0.15, 'when': [cond('stance', '==', 'aim')]},
+    {'from': RF_SPRINT, 'to': 'None', 'duration': 0.15, 'when': [cond('upperAim', '==', True)]},
+    {'from': 'None', 'to': RF_SPRINT, 'duration': RF_SPRINT_FADE, 'layerFade': RF_SPRINT_FADE, 'when': RF_RELAXED + SPRINT_WANTED},
+] + [dict(t, **{'from': RF_SPRINT, 'to': 'None', 'duration': RF_SPRINT_FADE, 'layerFade': RF_SPRINT_FADE}) for t in sprint_out({'when': [RIFLE]})] + gun_hold_T
+
+# The hold layers' masks: the legs' stride carried up the spine, fading out toward the shoulders (the old hard step at
+# spine_02 put a still chest over running legs); the upper chest, shoulders, arms, neck and head are the hold's own. The
+# action layer keeps upperBody (a reload's own chest).
+TORSO_FADE = [('spine_01', 0.15), ('spine_02', 0.35), ('spine_03', 0.6), ('spine_04', 0.8)]
+def hold_mask(gun):
+    m = [{'bone': b, 'weight': w, 'descendants': False} for b, w in TORSO_FADE] + [{'bone': 'spine_05', 'weight': 1.0}]
+    return m + ([{'bone': 'ik_hand_root', 'weight': 1.0}] if gun else [])
 
 graph = {
     'eventWeightThreshold': 0.3, 'playRateDeviation': 0.1,
@@ -448,6 +497,8 @@ graph = {
         'upperBody': [{'bone': 'spine_01', 'weight': 0.5, 'descendants': False}, {'bone': 'spine_02', 'weight': 1.0},
                       {'bone': 'ik_hand_root', 'weight': 1.0}],
         'upperBodyNoGun': [{'bone': 'spine_01', 'weight': 0.5, 'descendants': False}, {'bone': 'spine_02', 'weight': 1.0}],
+        'holdBody': hold_mask(True),
+        'holdBodyNoGun': hold_mask(False),
         'aimChain': [{'bone': 'spine_01', 'weight': 1.0}],
         'recoil': [{'bone': 'spine_03', 'weight': 1.0}],
         # The pump: the left arm works the slide, the right holds the gun (the take's right arm rocked the gun 8-10
@@ -463,9 +514,9 @@ graph = {
         {'name': 'locomotion', 'entry': 'Idle', 'states': mob['states'] + r_states + a_states, 'transitions': SW + mob['transitions'] + r_T + a_T},
         {'name': 'cycle', 'blend': 'additive', 'mask': 'pump', 'fadeIn': 0.08, 'fadeOut': 0.15, 'entry': 'None',
          'states': cycle_states, 'transitions': cycle_T},
-        {'name': 'hold', 'blend': 'override', 'mask': 'upperBody', 'fadeIn': 0.15, 'fadeOut': 0.2, 'entry': 'None',
+        {'name': 'hold', 'blend': 'override', 'mask': 'holdBody', 'fadeIn': 0.15, 'fadeOut': 0.2, 'entry': 'None',
          'states': hold_states, 'transitions': hold_T},
-        {'name': 'holdOnHand', 'blend': 'override', 'mask': 'upperBodyNoGun', 'fadeIn': 0.15, 'fadeOut': 0.2, 'entry': 'None',
+        {'name': 'holdOnHand', 'blend': 'override', 'mask': 'holdBodyNoGun', 'fadeIn': 0.15, 'fadeOut': 0.2, 'entry': 'None',
          'states': gun_hold_states, 'transitions': gun_hold_T},
         {'name': 'action', 'blend': 'override', 'mask': 'upperBody', 'fadeIn': 0.15, 'fadeOut': 0.25, 'entry': 'None',
          'states': action_states, 'transitions': action_T},
