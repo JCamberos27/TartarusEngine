@@ -20,6 +20,7 @@ import csv
 import json
 import math
 import os
+import re
 import sys
 
 IES_DIR = 'assets/Lighting/IES'
@@ -111,7 +112,9 @@ def kelvin_rgb(k):
 def ies_summary(path):
     """(peak candela, widest lit vertical angle) of an LM-63 file, Type C."""
     text = open(path, encoding='latin-1').read()
-    at = text.upper().find('TILT')
+    # The TILT= line itself, not an earlier header keyword that contains the word (Signify's files have one).
+    m = re.search(r'^[ \t]*TILT', text, re.IGNORECASE | re.MULTILINE)
+    at = m.start() if m else text.upper().find('TILT')
     rest = text[text.find('\n', at) + 1:]
     nums = [float(x) for x in rest.replace(',', ' ').split()]
     tilt = text[at:text.find('\n', at)].split('=', 1)[1].strip().upper()
