@@ -124,6 +124,18 @@ void SettingsPanel::DrawEnvironmentSettings(World& world, float w) {
         "Strength of the image-based ambient light and reflections baked from the sky " // #19
         "above. 1.0 is physically consistent; 0 disables environment lighting entirely.");
 
+    ImGui::SetNextItemWidth(w);
+    {
+        bool activated = false;
+        EditorUI::SliderFloat("Photometric scale", &world.Render.PhotometricScale, 0.0001f, 0.05f, "%.4f",
+                              ImGuiSliderFlags_Logarithmic, &activated);
+        if (activated) m_Ed.PushUndo(world, "Edit Photometric Scale");
+    }
+    if (ImGui::IsItemHovered()) EditorUI::SetTooltip(
+        "Engine light units per candela, for every light that takes its brightness from its IES profile\n"
+        "(Light > Use Profile Brightness). Scales all measured fixtures together, so their real\n"
+        "brightness ratios stay; tune it with Exposure.");
+
     // Decal Grading (docs/DECALS.md): the scene's first Decal Grading component ages every decal
     // at once. A scene without one gets a "Decal Grading" object the first time a slider moves.
     {

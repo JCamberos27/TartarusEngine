@@ -18,6 +18,7 @@
 #include "EditorLayer.h"
 #include "EditorSettings.h"
 #include "Tests/HarnessView.h"
+#include "LightSwitch.h"
 #include "Framebuffer.h"
 #include "GLDebug.h"
 #include "gl.h"
@@ -128,6 +129,7 @@ void Start() {
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
+#include <sstream>
 
 SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
     : m_Opt(opt), m_Ctx(ctx), m_Shots(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::CameraShots)),
@@ -138,7 +140,27 @@ SmokeHarness::SmokeHarness(const LaunchOptions& opt, const SmokeContext& ctx)
              !opt.perfBenchMode && Env::IsSet(Env::Var::RifleShots), !opt.perfBenchMode && Env::IsSet(Env::Var::ShotgunShots)),
       m_Soak(opt.perfBenchMode ? std::string() : Env::Str(Env::Var::WeaponSoak)) {
     m_PerfPlays = std::clamp(Env::Int(Env::Var::PerfPlays, 1), 1, 8);
-    m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames : 100;
+    if (const std::string cams = Env::Str(Env::Var::ShotCameras); !cams.empty() && !opt.smokeShotsDir.empty()) {
+        std::stringstream all(cams);
+        std::string item;
+        while (std::getline(all, item, ';')) {
+            const size_t colon = item.find(':');
+            if (colon == std::string::npos) continue;
+            ShotCamera c{item.substr(0, colon), glm::vec3(0.0f), 0.0f, 0.0f};
+#pragma warning(suppress : 4996)
+            if (std::sscanf(item.c_str() + colon + 1, "%f,%f,%f,%f,%f", &c.Position.x, &c.Position.y, &c.Position.z,
+                            &c.Yaw, &c.Pitch) == 5)
+                m_ShotCameras.push_back(c);
+        }
+        if (m_ShotCameras.empty()) m_SetupError += "TARTARUS_SHOT_CAMERAS has no 'name:x,y,z,yaw,pitch' pose; ";
+    } else if (!opt.smokeShotsDir.empty()) {
+        m_SetupError += "--smoke-shots needs TARTARUS_SHOT_CAMERAS; ";
+    }
+    m_ShotCameraStart = Env::IsSet(Env::Var::ShotStart) ? std::max(1, Env::Int(Env::Var::ShotStart, 0)) : 40;
+    m_LightsMode = Env::IsSet(Env::Var::LightsOn) ? (Env::Flag(Env::Var::LightsOn) ? 1 : 0) : -1;
+    m_LightsOnly = Env::Str(Env::Var::LightsOnly);
+    m_FrameBudget = opt.perfBenchMode ? (2 + m_PerfPlays) * PerfBench::kPhaseFrames
+                  : !m_ShotCameras.empty() ? m_ShotCameraStart + kShotCameraSettle * (int)m_ShotCameras.size() + 1 : 100;
     if (opt.smokeTestMode && !opt.perfBenchMode) {
         const std::string golden = Env::Str(Env::Var::Golden);
         m_GoldenMode = golden == "check" ? 1 : golden == "update" ? 2 : 0;
@@ -591,6 +613,7 @@ void SmokeHarness::EndFrame() {
     }
     if (glfwGetWindowAttrib(m_Ctx.window.Handle(), GLFW_FOCUSED) == 0) ++m_UnfocusedFrames;
     PerfFrame();
+    if (!m_ShotCameras.empty() && !m_Opt.perfBenchMode) ShotCameraFrame();
     if (m_GoldenMode && m_FramesRendered == kGoldenFrame) CheckGolden();
     if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
@@ -625,4 +648,51 @@ bool SmokeHarness::Summary() const {
               << (allPassed ? "ALL PASSED" : "FAILURES DETECTED") << std::endl;
     stall_watch::g_ExitCode = allPassed ? 0 : 1; // Finish() returns the same code
     return allPassed;
+}
+
+// --smoke-shots with TARTARUS_SHOT_CAMERAS: each camera's capture, and the pose for the next frame.
+void SmokeHarness::ShotCameraFrame() {
+    Camera& editorCamera = m_Ctx.editorCamera;
+    Framebuffer& sceneFramebuffer = m_Ctx.sceneFramebuffer;
+    if (m_FramesRendered == 1 && !m_LightsOnly.empty()) {
+        LightSwitch::SetAll(m_Ctx.world, false);
+        std::stringstream names(m_LightsOnly);
+        std::string circuit;
+        while (std::getline(names, circuit, ';'))
+            if (!circuit.empty() && !LightSwitch::Set(m_Ctx.world, circuit, true))
+                Log::Warn("Smoke shots: no light circuit '" + circuit + "'");
+    } else if (m_FramesRendered == 1 && m_LightsMode >= 0) {
+        if (m_LightsMode == 1) LightSwitch::SetAll(m_Ctx.world, true);
+        else LightSwitch::Update(m_Ctx.world, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f), false);
+    }
+    const int shot = (m_FramesRendered - m_ShotCameraStart) / kShotCameraSettle;
+    const bool captureFrame = m_FramesRendered >= m_ShotCameraStart &&
+                              (m_FramesRendered - m_ShotCameraStart) % kShotCameraSettle == 0 &&
+                              shot < (int)m_ShotCameras.size() && sceneFramebuffer.IsValid();
+    // Textures decode in the background and a LOD cross-fade caught mid-way shows as dither: each capture waits on the
+    // same pose until they're done, up to kShotStreamHold frames per scene.
+    if (m_FramesRendered == 1) m_ShotHold = 0;
+    constexpr int kShotStreamHold = 3000;
+    const bool busy = m_Ctx.decalSystem.Streaming() || m_Ctx.assets.AsyncInFlight() > 0 || m_Ctx.world.LodFadeActive();
+    const bool hold = captureFrame && busy && m_ShotHold < kShotStreamHold;
+    if (hold) {
+        ++m_ShotHold;
+        --m_FramesRendered; // this frame again next time round
+    } else if (captureFrame && busy) {
+        Log::Warn("Smoke shots: still streaming after " + std::to_string(kShotStreamHold) + " held frames - captured anyway.");
+    }
+    if (captureFrame && !hold) {
+        const int w = sceneFramebuffer.Width(), h = sceneFramebuffer.Height();
+        const std::string stem = std::filesystem::path(m_ScenePaths[m_SceneIndex]).stem().string();
+        FrameCapture::WritePngTo(m_Opt.smokeShotsDir, stem + "_" + m_ShotCameras[shot].Name, w, h,
+                                 FrameCapture::GrabTopDown(sceneFramebuffer.Handle(), w, h));
+    }
+    // The pose for the NEXT frame: each camera holds from the previous capture up to its own.
+    const int next = m_FramesRendered + 1;
+    const int pose = std::clamp((next - 1 - m_ShotCameraStart) / kShotCameraSettle + (next > m_ShotCameraStart ? 1 : 0), 0,
+                                (int)m_ShotCameras.size() - 1);
+    editorCamera.Position = m_ShotCameras[pose].Position;
+    editorCamera.Yaw = m_ShotCameras[pose].Yaw;
+    editorCamera.Pitch = m_ShotCameras[pose].Pitch;
+    if (Env::IsSet(Env::Var::ShotFov)) editorCamera.Fov = Env::Float(Env::Var::ShotFov, editorCamera.Fov);
 }

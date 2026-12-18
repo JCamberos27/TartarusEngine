@@ -21,6 +21,10 @@ struct Flashlight {
     float HotIntensity = 16.0f, HotRange = 19.0f, HotOuterDeg = 18.0f, HotInnerDeg = 10.0f;
     float SpillIntensity = 1.8f, SpillRange = 10.5f, SpillOuterDeg = 32.0f, SpillInnerDeg = 13.0f;
     float ShadowNear = 0.25f;                          // (the player's own body and gun cast none in it: PlayerBodyTag)
+    // The beam as measured (an .ies, LightProfiles): a single spot with the real hotspot, corona and spill replaces the
+    // two cones above, at the profile's candela x the scene's Photometric Scale x ProfileDimmer. Empty = the two cones.
+    const char* Profile = "assets/Lighting/IES/flashlight.ies";
+    float ProfileDimmer = 1.0f;
     glm::vec3 Offset{0.17f, -0.14f, 0.12f};            // camera right / up / forward, metres
     float Follow = 20.0f;                              // per second: how fast the beam catches up with the view
     // Where the beam crosses the view's line: the crosshair's hit, between these (nearer would swing it across the
