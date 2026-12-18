@@ -22,6 +22,8 @@ layout(local_size_x = 64) in;
 layout(binding = 0, r32ui) uniform coherent volatile uimage3D uVoxAlbedo;
 layout(binding = 1, r32ui) uniform coherent volatile uimage3D uVoxNormal;
 layout(binding = 2, r32ui) uniform coherent volatile uimage3D uVoxCoverage;
+// Emitted light (phase 2): an emissive surface's colour x strength, stored as e / (1 + e) so RGBA8 holds HDR.
+layout(binding = 3, r32ui) uniform coherent volatile uimage3D uVoxEmissive;
 
 // ModelVertex (ModelVertex.h), 16 floats: position 0-2, normal 3-5, uv 6-7, tangent 8-11, colour 12-15.
 layout(std430, binding = 41) readonly buffer VoxVertices { float VoxV[]; };
@@ -35,6 +37,8 @@ const int kJobCutout = 4;
 const int kJobMap = 8;
 const int kJobMetalMapB = 16; // Map.zw: a packed metallic-roughness map (metallic in b)
 const int kJobMetalMapR = 32; // Map.zw: a metallic map (r)
+const int kJobEmissive = 64;  // Emissive.rgb is lit (colour x strength)
+const int kJobEmissiveMap = 128; // Map2.xy: its emissive map's bindless handle
 struct VoxJob {
     uvec4 Draw;      // slot, first index, triangle count, base vertex
     ivec4 RegionMin; // xyz: the region's min voxel; w: the level
@@ -43,6 +47,8 @@ struct VoxJob {
     vec4 UV;         // the material's UV tiling (xy) and offset (zw)
     uvec4 Map;       // xy: the albedo map's bindless handle (kJobMap); zw: the metallic map's (kJobMetalMap*)
     vec4 Surface;    // x: the metallic factor (the map scales it)
+    vec4 Emissive;   // rgb: emissive colour x strength (kJobEmissive)
+    uvec4 Map2;      // xy: the emissive map's bindless handle (kJobEmissiveMap)
 };
 layout(std430, binding = 44) readonly buffer VoxJobs { VoxJob Jobs[]; };
 uniform int uJobBase; // this dispatch's first job
@@ -203,6 +209,7 @@ void main() {
                     vec3 albedo = job.Color.rgb;
                     float coverage = 1.0;
                     float metallic = job.Surface.x;
+                    vec3 emissive = job.Emissive.rgb;
                     vec2 metalUv = (uv0 * bary.x + uv1 * bary.y + uv2 * bary.z) * job.UV.xy + job.UV.zw;
                     if ((flags & kJobVertexColor) != 0) albedo *= (col0 * bary.x + col1 * bary.y + col2 * bary.z).rgb;
 #ifdef VOX_BINDLESS
@@ -219,6 +226,8 @@ void main() {
                         if ((flags & kJobCutout) != 0) coverage = texel.a;
                         metalUv = uv;
                     }
+                    if ((flags & kJobEmissiveMap) != 0)
+                        emissive *= textureLod(sampler2D(job.Map2.xy), metalUv, mapLod).rgb;
                     if ((flags & (kJobMetalMapB | kJobMetalMapR)) != 0) {
                         const vec4 m = textureLod(sampler2D(job.Map.zw), metalUv, mapLod);
                         metallic *= (flags & kJobMetalMapB) != 0 ? m.b : m.r;
@@ -235,6 +244,10 @@ void main() {
                     VOX_ATOMIC_AVERAGE(uVoxAlbedo, texel, clamp(albedo, 0.0, 1.0));
                     VOX_ATOMIC_AVERAGE(uVoxNormal, texel, normal * 0.5 + 0.5);
                     imageAtomicMax(uVoxCoverage, texel, uint(clamp(coverage, 0.0, 1.0) * 255.0 + 0.5));
+                    if ((flags & kJobEmissive) != 0) {
+                        const vec3 e = max(emissive, vec3(0.0));
+                        VOX_ATOMIC_AVERAGE(uVoxEmissive, texel, e / (1.0 + e));
+                    }
                 }
             }
         }

@@ -10,6 +10,7 @@
 
 class Shader;
 class World;
+class LightBuffer;
 
 // Live GI, phase 1 (docs/LIVE_GI.md): the scene as voxels around the camera, which phase 2 lights and phase 3's probes
 // trace against. A clipmap (VoxelClipmap.h) of albedo, normal and coverage in three r32ui 3D images (VoxelCommon.glsl
@@ -37,8 +38,9 @@ public:
     VoxelScene& operator=(const VoxelScene&) = delete;
 
     // Once per frame, after the GPU scene and the world's transforms are up to date and before any pass reads the
-    // voxels: follows `eye` and folds in this frame's scene changes. GL.
-    void Update(World& world, const glm::vec3& eye);
+    // voxels: follows `eye` and folds in this frame's scene changes, then (phase 2) lights the voxels with `lights`,
+    // this frame's LightBuffer, already uploaded (null: no lighting pass). GL.
+    void Update(World& world, const glm::vec3& eye, const LightBuffer* lights = nullptr);
 
     // The voxels as seen from a camera, over whatever framebuffer is bound (the debug view): `mode` 0 albedo, 1 normal,
     // 2 level, 3 coverage. No-op while there are no voxels. GL; leaves depth test and writes as it found them.
@@ -68,6 +70,9 @@ public:
     static constexpr std::uint64_t kTriangleBudget = 600000;
     // Most jobs in one frame.
     static constexpr int kMaxJobs = 16384;
+    // Phase 2: emitted light's weight in the voxels' radiance, and how many voxels a shadow ray walks at most.
+    static constexpr float kEmissiveScale = 1.0f;
+    static constexpr int kMaxShadowSteps = 96;
 
     void Release();
 
@@ -87,6 +92,7 @@ private:
     // Jobs for `r` (appended); the triangles they read.
     std::uint64_t BuildJobs(World& world, const VoxelGI::Region& r);
     void Dispatch();
+    void LightVoxels(const World& world, const LightBuffer& lights);
 
     VoxelGI::Clipmap m_Clipmap;
     VoxelGI::SlotGrid m_Grid;
@@ -105,19 +111,23 @@ private:
         float UV[4];            // tiling, offset
         std::uint32_t Map[4];   // bindless handles (lo, hi): albedo map, metallic map
         float Surface[4];       // x: metallic factor
+        float Emissive[4];      // rgb: emissive colour x strength
+        std::uint32_t Map2[4];  // bindless handle (lo, hi): emissive map
     };
-    static_assert(sizeof(Job) == 112, "Voxelize.comp.glsl VoxJob is 112 bytes, std430");
+    static_assert(sizeof(Job) == 144, "Voxelize.comp.glsl VoxJob is 144 bytes, std430");
     struct JobKey {
         unsigned Vbo = 0, Ebo = 0;
     };
     std::vector<Job> m_Jobs;
     std::vector<JobKey> m_JobKeys;
 
-    unsigned m_Albedo = 0, m_Normal = 0, m_Coverage = 0;
+    unsigned m_Albedo = 0, m_Normal = 0, m_Coverage = 0, m_Emissive = 0, m_Radiance = 0;
+    std::uint32_t m_LightFrame = 0;
+    float m_DebugExposure = 1.0f;
     unsigned m_JobBuffer = 0;
     std::size_t m_JobCapacity = 0;
     unsigned m_EmptyVao = 0;
     VoxelGI::ClipmapConfig m_Cfg;
-    std::unique_ptr<Shader> m_ClearShader, m_VoxelizeShader, m_DebugShader;
+    std::unique_ptr<Shader> m_ClearShader, m_VoxelizeShader, m_LightShader, m_DebugShader;
     Stats m_Stats;
 };

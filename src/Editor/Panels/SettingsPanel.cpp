@@ -505,13 +505,14 @@ void SettingsPanel::DrawLiveGISettings(World& world, float w) {
                              "(230 m, 51 MB).");
     // Session-only: a debug view, not part of the scene.
     EditorSettings& prefs = EditorSettings::Get();
-    static const char* kViews[] = {"Off", "Albedo", "Normals", "Levels", "Coverage"};
-    int view = std::clamp(prefs.VoxelDebugView + 1, 0, 4);
+    static const char* kViews[] = {"Off", "Albedo", "Normals", "Levels", "Coverage", "Lit"};
+    int view = std::clamp(prefs.VoxelDebugView + 1, 0, 5);
     ImGui::SetNextItemWidth(w);
     if (ImGui::Combo("Voxel view", &view, kViews, IM_ARRAYSIZE(kViews))) prefs.VoxelDebugView = view - 1;
     if (ImGui::IsItemHovered())
         EditorUI::SetTooltip("Shows the voxels instead of the lit scene, in the Scene and Game views.\n"
-                             "Levels tints each clipmap level (finest red); Coverage shows how opaque each voxel is.\n"
+                             "Levels tints each clipmap level (finest red); Coverage shows how opaque each voxel is;\n"
+                             "Lit shows the light each voxel sends back out (what GI bounces).\n"
                              "Not saved.");
 }
 

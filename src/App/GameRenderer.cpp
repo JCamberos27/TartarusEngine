@@ -215,7 +215,7 @@ void GameRenderer::PrepareFrame(const FrameIn& in) {
     }
     // Live GI (phase 1): the voxel scene follows the camera the user is mainly looking through and takes this frame's
     // scene changes. After the local shadows' Sync, so the GPU scene is current.
-    m_VoxelScene.Update(world, viewCam.Position);
+    m_VoxelScene.Update(world, viewCam.Position, &m_LightBuffer);
 
     // audit #359 pass 2: what every view's scene draw reads, gathered once the shadow / IBL / cluster prerequisites
     // above have run.

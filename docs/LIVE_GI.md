@@ -68,3 +68,19 @@ only. Emissive goes in with phase 2's lighting.
 
 **Debug view.** Window > Lighting > Live GI > Voxel view: Albedo, Normals, Levels (finest red, then yellow, green, cyan,
 blue) or Coverage, drawn instead of the lit scene in the Scene and Game views. Session-only.
+
+## Phase 2: lighting the voxels (in progress)
+
+`VoxelLight.comp.glsl` (VoxelScene::LightVoxels) writes each voxel's outgoing radiance into an RGBA16F clipmap
+(`m_Radiance`, image unit 4): albedo / pi x the irradiance from every light in this frame's LightBuffer (the shading
+model's own falloff, IES profile or spot cone, and light bounds from LightBuffer.glsl, so the flashlight's profile and
+every fixture's IES shape reach GI), plus emitted light (Voxelize writes `colour x strength x map` into a fourth
+channel, stored as e / (1 + e)). Albedo is the diffuse part: albedo x (1 - metallic).
+
+Shadows are traced through the voxels rather than read from the shadow maps, which follow the camera (cascades,
+nearest local-light slots): a voxel behind the camera would otherwise be lit through walls. Rays start 3/4 voxel off
+the surface and step a voxel of the finest level holding each point. Known limit: coverage is the max per voxel, so
+coarse levels over-occlude thin geometry far from the camera.
+
+Cost control: levels 0-1 relight half their voxels a frame, coarser levels a quarter (2x2x2 checkerboard phases).
+Voxel view "Lit" (mode 4) shows the radiance at the scene's exposure.

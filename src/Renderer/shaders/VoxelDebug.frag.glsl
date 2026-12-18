@@ -2,7 +2,8 @@
 // Live GI, phase 1: the voxel scene seen from the camera (F7 "Voxels", VoxelScene::DrawDebug). A ray per pixel walks
 // the clipmap voxel by voxel, always in the finest level that holds it, and stops at the first voxel opaque enough.
 // Mode 0: its albedo, lit by a fixed light from above so the shapes read; 1: its normal; 2: its level (finest red,
-// then yellow, green, cyan, blue...) over the albedo; 3: its coverage (white opaque, dark a thin leaf voxel).
+// then yellow, green, cyan, blue...) over the albedo; 3: its coverage (white opaque, dark a thin leaf voxel);
+// 4: the light it sends back out (phase 2, VoxelLight.comp.glsl), at the scene's exposure.
 in vec2 vUV;
 layout(location = 0) out vec4 FragColor;
 
@@ -11,6 +12,8 @@ layout(location = 0) out vec4 FragColor;
 layout(binding = 0, r32ui) uniform readonly uimage3D uVoxAlbedo;
 layout(binding = 1, r32ui) uniform readonly uimage3D uVoxNormal;
 layout(binding = 2, r32ui) uniform readonly uimage3D uVoxCoverage;
+layout(binding = 4, rgba16f) uniform readonly image3D uVoxRadiance;
+uniform float uExposure; // mode 4: 2^EV, as the tonemapper would
 
 uniform mat4 uInvViewProj;
 uniform vec3 uEye;
@@ -43,6 +46,10 @@ void main() {
             // Normals and coverage are display values: to linear, so the tonemapper's sRGB step gives them back as is.
             if (uMode == 1) c = pow(normal * 0.5 + 0.5, vec3(2.2));
             else if (uMode == 3) c = vec3(pow(coverage, 2.2));
+            else if (uMode == 4) {
+                const vec3 r = imageLoad(uVoxRadiance, texel).rgb * uExposure;
+                c = r / (1.0 + r); // Reinhard: the voxel view skips the tone curve (linear out, sRGB on the way)
+            }
             else {
                 const float lit = 0.35 + 0.65 * max(dot(normal, normalize(vec3(0.35, 1.0, 0.25))), 0.0);
                 c = albedo * lit;

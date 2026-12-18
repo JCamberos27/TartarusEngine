@@ -16,16 +16,18 @@
 #include "ShaderLibrary.h"
 #include "Texture.h"
 #include "World.h"
+#include "LightBuffer.h"
 #include "gl.h"
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 using namespace VoxelGI;
 
 namespace {
 constexpr int kJobVertexColor = 1, kJobTriplanar = 2, kJobCutout = 4, kJobMap = 8, // Voxelize.comp.glsl
-              kJobMetalMapB = 16, kJobMetalMapR = 32;
+              kJobMetalMapB = 16, kJobMetalMapR = 32, kJobEmissive = 64, kJobEmissiveMap = 128;
 constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44;
 } // namespace
 
@@ -33,9 +35,9 @@ VoxelScene::VoxelScene() = default;
 VoxelScene::~VoxelScene() { Release(); }
 
 void VoxelScene::Release() {
-    const unsigned textures[3] = {m_Albedo, m_Normal, m_Coverage};
-    if (m_Albedo) glDeleteTextures(3, textures);
-    m_Albedo = m_Normal = m_Coverage = 0;
+    const unsigned textures[5] = {m_Albedo, m_Normal, m_Coverage, m_Emissive, m_Radiance};
+    if (m_Albedo) glDeleteTextures(5, textures);
+    m_Albedo = m_Normal = m_Coverage = m_Emissive = m_Radiance = 0;
     if (m_JobBuffer) glDeleteBuffers(1, &m_JobBuffer);
     m_JobBuffer = 0;
     m_JobCapacity = 0;
@@ -52,6 +54,7 @@ void VoxelScene::EnsureResources(const ClipmapConfig& cfg) {
     if (!m_ClearShader) {
         m_ClearShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelClear.comp.glsl"), "VoxelClear");
         m_VoxelizeShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("Voxelize.comp.glsl"), "Voxelize");
+        m_LightShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("VoxelLight.comp.glsl"), "VoxelLight");
         m_DebugShader = std::make_unique<Shader>(ShaderLibrary::ReadFileRequired("Fullscreen.vert.glsl"),
                                                  ShaderLibrary::ReadFileRequired("VoxelDebug.frag.glsl"), "VoxelDebug");
     }
@@ -60,8 +63,8 @@ void VoxelScene::EnsureResources(const ClipmapConfig& cfg) {
     m_Clipmap.Configure(cfg);
     m_Cfg = m_Clipmap.Config(); // as clamped
     const int r = m_Cfg.Resolution;
-    unsigned textures[3] = {0, 0, 0};
-    glCreateTextures(GL_TEXTURE_3D, 3, textures);
+    unsigned textures[4] = {0, 0, 0, 0};
+    glCreateTextures(GL_TEXTURE_3D, 4, textures);
     for (unsigned t : textures) {
         glTextureStorage3D(t, 1, GL_R32UI, r, r, r * m_Cfg.Levels);
         const unsigned zero = 0;
@@ -70,9 +73,17 @@ void VoxelScene::EnsureResources(const ClipmapConfig& cfg) {
     m_Albedo = textures[0];
     m_Normal = textures[1];
     m_Coverage = textures[2];
+    m_Emissive = textures[3];
+    // Phase 2: the light each voxel sends back out (VoxelLight.comp.glsl), HDR; a: its coverage.
+    glCreateTextures(GL_TEXTURE_3D, 1, &m_Radiance);
+    glTextureStorage3D(m_Radiance, 1, GL_RGBA16F, r, r, r * m_Cfg.Levels);
+    {
+        const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glClearTexImage(m_Radiance, 0, GL_RGBA, GL_FLOAT, zero);
+    }
     glCreateBuffers(1, &m_JobBuffer);
     glCreateVertexArrays(1, &m_EmptyVao);
-    const double mb = (double)r * r * r * m_Cfg.Levels * 12.0 / (1024.0 * 1024.0);
+    const double mb = (double)r * r * r * m_Cfg.Levels * 24.0 / (1024.0 * 1024.0);
     Log::Info("[Live GI] voxel clipmap: " + std::to_string(m_Cfg.Levels) + " levels of " + std::to_string(r) + "^3, " +
               std::to_string(m_Cfg.BaseVoxel) + " m voxels at level 0, " + std::to_string((int)(mb + 0.5)) + " MB");
 }
@@ -97,6 +108,8 @@ void VoxelScene::BindImages(bool write) const {
     glBindImageTexture(0, m_Albedo, 0, GL_TRUE, 0, access, GL_R32UI);
     glBindImageTexture(1, m_Normal, 0, GL_TRUE, 0, access, GL_R32UI);
     glBindImageTexture(2, m_Coverage, 0, GL_TRUE, 0, access, GL_R32UI);
+    glBindImageTexture(3, m_Emissive, 0, GL_TRUE, 0, access, GL_R32UI);
+    glBindImageTexture(4, m_Radiance, 0, GL_TRUE, 0, GL_READ_WRITE, GL_RGBA16F);
 }
 
 bool VoxelScene::BindForRead(Shader& program) const {
@@ -257,6 +270,25 @@ std::uint64_t VoxelScene::BuildJobs(World& world, const Region& r) {
                     }
                 }
             }
+            // Phase 2: what it emits (colour x strength, the map scaling it).
+            {
+                const glm::vec3 e = mat.EmissiveColor * mat.EmissiveStrength;
+                const bool emits = glm::max(e.x, glm::max(e.y, e.z)) > 1e-4f;
+                if (emits) {
+                    flags |= kJobEmissive;
+                    job.Emissive[0] = e.x;
+                    job.Emissive[1] = e.y;
+                    job.Emissive[2] = e.z;
+                    if (bindless && mat.EmissiveMap && mat.EmissiveMap->GLHandle() != 0) {
+                        const std::uint64_t handle = Bindless::HandleFor(mat.EmissiveMap->GLHandle());
+                        if (handle) {
+                            flags |= kJobEmissiveMap;
+                            job.Map2[0] = (std::uint32_t)(handle & 0xffffffffu);
+                            job.Map2[1] = (std::uint32_t)(handle >> 32);
+                        }
+                    }
+                }
+            }
             job.RegionMax[3] = flags;
             job.Color[0] = mat.BaseColor.r;
             job.Color[1] = mat.BaseColor.g;
@@ -315,7 +347,7 @@ void VoxelScene::Dispatch() {
     }
 }
 
-void VoxelScene::Update(World& world, const glm::vec3& eye) {
+void VoxelScene::Update(World& world, const glm::vec3& eye, const LightBuffer* lights) {
     m_Stats = {};
     const bool want = world.Render.LiveGIEnabled && GpuScene::Enabled();
     if (!want) {
@@ -405,6 +437,34 @@ void VoxelScene::Update(World& world, const glm::vec3& eye) {
     m_Stats.PendingVoxels = m_Clipmap.PendingVoxels();
     m_Stats.WaitingSlots = m_WaitingUpload.size();
     m_Stats.Slots = m_Grid.Size();
+
+    if (lights) LightVoxels(world, *lights);
+}
+
+// Phase 2: the light each voxel sends back out (VoxelLight.comp.glsl). Levels 0 and 1, where the player is, relight
+// half their voxels a frame (a moving flashlight's bounce lags a frame); the coarser ones a quarter.
+void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights) {
+    if (!m_Clipmap.Placed()) return;
+    PROFILE_GPU_SCOPE("Live GI Voxel Light");
+    m_DebugExposure = std::pow(2.0f, world.Render.ExposureEV);
+    ++m_LightFrame;
+    lights.Bind(0); // the lights (0) and their IES profiles (14)
+    Shader& sh = *m_LightShader;
+    sh.Bind();
+    SetLayoutUniforms(sh);
+    BindImages(false);
+    sh.SetFloat("uEmissiveScale", kEmissiveScale);
+    sh.SetInt("uMaxShadowSteps", kMaxShadowSteps);
+    const unsigned groups = (unsigned)(m_Cfg.Resolution + 3) / 4;
+    for (int l = 0; l < m_Cfg.Levels; ++l) {
+        const int phases = l < 2 ? 2 : 4;
+        sh.SetInt("uLevel", l);
+        sh.SetInt("uPhaseCount", phases);
+        sh.SetInt("uPhase", (int)(m_LightFrame % (std::uint32_t)phases));
+        sh.DispatchCompute(groups, groups, groups);
+    }
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
+    GLStateCache::Invalidate();
 }
 
 void VoxelScene::DrawDebug(const glm::mat4& viewProj, const glm::vec3& eye, int mode) {
@@ -423,6 +483,7 @@ void VoxelScene::DrawDebug(const glm::mat4& viewProj, const glm::vec3& eye, int 
     sh.SetVec3("uEye", eye);
     sh.SetInt("uMode", mode);
     sh.SetFloat("uMinCoverage", 0.3f);
+    sh.SetFloat("uExposure", m_DebugExposure);
     glBindVertexArray(m_EmptyVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
