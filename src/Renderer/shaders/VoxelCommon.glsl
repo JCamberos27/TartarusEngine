@@ -48,8 +48,11 @@ int VoxLevelOf(vec3 p, float margin) {
 // trace, the voxel lighting's shadow rays) keep kVoxStableMargin voxels off every level's faces but the coarsest's,
 // where the next level out holds the same place settled, and fade into that level over kVoxBlendBand voxels so the
 // fine and coarse levels' differences (finer walls, thinner leaks) don't show as a hard edge that moves with the eye.
-const float kVoxStableMargin = 8.0;
-const float kVoxBlendBand = 6.0;
+// One snap (VoxelClipmap kSnap): the slab a move exposes. Its refill and relight take a few frames, less than walking
+// another snap takes. 8 + 6 (437b3276) took the den's far half off the fine level: it settled 10% brighter (the
+// coarse levels leak more) and walking in, the whole room arrived 11% bright and took 2-3 s to settle.
+const float kVoxStableMargin = 4.0;
+const float kVoxBlendBand = 3.0;
 // The finest level that holds `p` clear of its moving edge, or -1; `coarser`: the next level's weight there (0..1).
 int VoxLevelStable(vec3 p, out float coarser) {
     coarser = 0.0;
