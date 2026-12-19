@@ -584,6 +584,23 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
         const glm::vec3 c = glm::clamp(eye, vols[v].WorldMin, vols[v].WorldMax);
         nearVol[v] = glm::distance(c, eye) <= kNearProbeMetres ? 1 : 0;
     }
+    // The eye moved into another volume: the clipmap's fine levels now cover the rooms around it, whose probes had
+    // traced them through coarser, flatter levels. Their next trace mostly replaces their history (w 2 below):
+    // otherwise a room came up ~20% too bright for a second after walking in (round 12).
+    int eyeVolume = -1;
+    for (std::size_t v = 0; v < vols.size(); ++v)
+        if (glm::all(glm::greaterThanEqual(eye, vols[v].WorldMin)) && glm::all(glm::lessThanEqual(eye, vols[v].WorldMax))) {
+            eyeVolume = (int)v;
+            break;
+        }
+    if (eyeVolume != m_EyeVolume) {
+        m_EyeVolume = eyeVolume;
+        for (std::size_t i = 0; i < m_Probes.size(); ++i) {
+            const GIVolumes::Volume& vol = vols[(std::size_t)m_Probes[i].Volume];
+            const glm::vec3 c = glm::clamp(eye, vol.WorldMin, vol.WorldMax);
+            if (m_ProbeTraced[i] == 2 && glm::distance(c, eye) <= kRefreshMetres) m_ProbeTraced[i] = 1;
+        }
+    }
     m_ProbeBatch.clear();
     auto take = [&](std::size_t& cursor, bool wantNear, int budget) {
         const std::size_t n = m_Probes.size();

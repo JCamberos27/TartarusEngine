@@ -129,6 +129,8 @@ private:
     };
     std::vector<ProbeRef> m_Probes;      // every GI Volume probe, by volume
     std::vector<std::uint8_t> m_ProbeTraced;
+    int m_EyeVolume = -1;                              // the GI volume the eye was in last frame
+    static constexpr float kRefreshMetres = 4.0f;      // volumes this close refresh their history when it changes
     std::vector<LiveProbe> m_ProbeBatch;
     std::size_t m_NearCursor = 0, m_FarCursor = 0;
     std::uint32_t m_ProbeGeneration = ~0u;
