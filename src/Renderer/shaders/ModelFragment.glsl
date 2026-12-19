@@ -360,9 +360,15 @@ void main() {
 
     // PR15 — SSAO: sample the blurred occlusion map at this fragment's screen position.
     // ssaoFactor == 1.0 when SSAO is off (uSSAOEnabled == 0, the GL default) — no change.
-    float ssaoFactor = uSSAOEnabled == 1
-        ? pow(texture(uSSAOMap, gl_FragCoord.xy / uScreenSize).r, uSSAOIntensity > 0.0 ? uSSAOIntensity : 1.0)
+    // uSSAOEnabled 2: the map also holds the screen-space GI (Ssao::SetSsgi): RGB the near-field bounce, A the occlusion.
+    vec4 ssaoSample = uSSAOEnabled >= 1 ? texture(uSSAOMap, gl_FragCoord.xy / uScreenSize) : vec4(1.0);
+    float ssaoFactor = uSSAOEnabled >= 1
+        ? pow(uSSAOEnabled == 2 ? ssaoSample.a : ssaoSample.r, uSSAOIntensity > 0.0 ? uSSAOIntensity : 1.0)
         : 1.0;
+    // The bounce from what is on screen nearby. It replaces the probes' light on the rays that hit something (A has
+    // already taken those out), so it is added after the occlusion, never under it.
+    const vec3 ssgi = uSSAOEnabled == 2 ? ssaoSample.rgb : vec3(0.0);
+    vec3 ssgiDiffuse = vec3(0.0); // kD * albedo * ssgi * ao, set with the IBL ambient below
 
     // Ambient. With IBL probes bound (#196) this is the standard split-sum approximation:
     // a direction-dependent diffuse term from the cosine-convolved irradiance cube, plus a
@@ -476,7 +482,7 @@ void main() {
             if (giFade > 0.0) irradiance = mix(irradiance, skyIrradiance * (1.0 - giSky) + gi, giFade);
 #ifndef _ENGINE_NO_DEBUG_VIEW
             if (uDebugView == 8) { // GI only: the baked bounce on flat grey, with its SSAO
-                FragColor = vec4(gi * giFade * 0.75 * ssaoFactor, 1.0);
+                FragColor = vec4((gi * giFade * ssaoFactor + ssgi) * 0.75, 1.0);
                 return;
             }
 #endif
@@ -498,10 +504,11 @@ void main() {
         vec3 diffuseIBL = irradiance * albedo; // already in Ambient-intensity terms (see above)
         const float specIntensity = mix(uIBLIntensity, 1.0, clamp(roomSpecW, 0.0, 1.0)); // the sky's share keeps Ambient intensity
         ambient = (kD * diffuseIBL + specularIBL * specIntensity) * ao;
+        ssgiDiffuse = kD * albedo * ssgi * ao;
     } else {
         ambient = vec3(0.03) * albedo * ao;
     }
-    ambient *= ssaoFactor;
+    ambient = ambient * ssaoFactor + ssgiDiffuse;
     vec3 emissive = emissiveEarly;
     if (uGIBake == 1) emissive *= uGIBakeEmissive;
 

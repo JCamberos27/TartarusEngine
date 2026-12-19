@@ -156,8 +156,9 @@ void main() {
             vec3 toL = uLights[li].PositionType.xyz - vWorld;
             float d = length(toL);
             // A spot (the flashlight) lights only inside its cone: without it the light stopped at the clusters' edges.
-            float cone = int(uLights[li].PositionType.w) == 2 ? SpotConeAtten(li, toL / max(d, 1e-4)) : 1.0;
-            lit += albedo * uLights[li].ColorRange.rgb * (cone * LightDistanceAtten(d, uLights[li].ColorRange.a) * LightBoxFade(li, vWorld)) * 0.5 / PI;
+            // A profiled light, in its measured shape.
+            float cone = LightShapeAtten(li, toL / max(d, 1e-4));
+            lit += albedo * uLights[li].ColorRange.rgb * (cone * LightDistanceAtten(li, d) * LightBoxFade(li, vWorld)) * 0.5 / PI;
         }
     }
     lit += albedo * (uIBLEnabled == 1 ? texture(uIrradianceMap, vec3(0.0, 1.0, 0.0)).rgb * uIBLIntensity : vec3(0.03));

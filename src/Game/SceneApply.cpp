@@ -70,6 +70,7 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     // consistent value) is the right default for them, same as a brand-new scene.
     if (clearFirst) {
         world.Render.SkyAmbientIntensity    = root.value("skyAmbientIntensity",    1.0f);
+        world.Render.PhotometricScale       = root.value("photometricScale",       0.002f);
         world.Render.Sky                    = SkySettingsFromJson(root.value("sky", json::object()));
         // #110 - local-light shadow budgets; absent in older scenes -> the old fixed caps.
         world.Render.MaxSpotShadows  = std::clamp(root.value("maxSpotShadows", 4), 0, SpotShadowMap::kMaxSpots);
@@ -110,6 +111,12 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
                 world.Render.VolumetricAlbedo[i] = std::clamp(root["volAlbedo"][i].get<float>(), 0.0f, 1.0f);
     world.Render.VolumetricDistance      = std::clamp(root.value("volDistance", 64.0f), 4.0f, 1000.0f);
     world.Render.VolumetricQuality       = std::clamp(root.value("volQuality", 1), 0, 2);
+    // Live GI: absent in older scenes, which load with it off.
+    world.Render.LiveGIEnabled           = root.value("liveGIEnabled", false);
+    world.Render.LiveGIQuality           = std::clamp(root.value("liveGIQuality", 1), 0, 2);
+    world.Render.SsgiEnabled             = root.value("ssgiEnabled", false);
+    world.Render.SsgiRadius              = std::clamp(root.value("ssgiRadius", 3.0f), 0.25f, 10.0f);
+    world.Render.SsgiIntensity           = std::clamp(root.value("ssgiIntensity", 1.0f), 0.0f, 4.0f);
             world.Render.ShadowsEnabled   = root.value("shadowsEnabled", true);
             world.Render.ShadowResolution = root.value("shadowResolution", 4096);
             world.Render.ShadowCascades   = root.value("shadowCascades", 4);

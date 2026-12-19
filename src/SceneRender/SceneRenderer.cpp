@@ -81,6 +81,7 @@ FrameState SceneRenderer::GatherFrameState(World& world, const RenderFrameContex
     fs.sunShadowsOn = fs.shadowsOn && in.sunShadowsReady;
     fs.iblOn        = in.iblProbe->IsValid() && !ctx.Unlit;
     fs.ssaoOn       = in.ssaoEnabled && !in.postFxOff && ctx.SsaoSrc && ctx.SsaoSrc->IsValid() && !ctx.Unlit;
+    fs.ssaoMode     = fs.ssaoOn ? ctx.SsaoSrc->Mode() : 0;
     fs.ssaoIntensity = in.ssaoIntensity;
     fs.spotCountForView  = fs.shadowsOn ? in.spotShadowCount  : 0;
     fs.pointCountForView = fs.shadowsOn ? in.pointShadowCount : 0;
@@ -875,7 +876,7 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
     if (fs.frameUbo && program.FrameBlockOnly()) {
         // The frame and view blocks hold everything but what a draw overrides: the SSAO switch (a draw can opt out), the
         // GI volumes' mask and bounds and the nearest probes (per draw, from the object's own place).
-        program.SetInt("uSSAOEnabled", fs.ssaoOn ? 1 : 0);
+        program.SetInt("uSSAOEnabled", fs.ssaoMode);
         probeArray.Bind(program, ctx.ViewPos);
         if (in.giVolumes && !ctx.Unlit) in.giVolumes->SetProgramUniforms(program);
         else program.SetInt("uGIEnabled", 0);
@@ -980,7 +981,7 @@ void SceneRenderer::ApplyFrameState(Shader& program, const FrameState& fs) const
         program.SetInt("uSSAOMap", 15);
         program.SetVec2("uScreenSize", glm::vec2((float)fs.vp[2], (float)fs.vp[3]));
     }
-    program.SetInt("uSSAOEnabled", fs.ssaoOn ? 1 : 0);
+    program.SetInt("uSSAOEnabled", fs.ssaoMode);
     program.SetFloat("uSSAOIntensity", fs.ssaoIntensity);
 
     // Clustered-forward light lists (#120). The cull dispatch itself runs once in RenderScene;

@@ -779,7 +779,7 @@ private:
                               [this](const std::string& dir, const std::string& name) { return CaptureGameView(dir, name); },
                               [this](bool on) { flashlight.On = on; }, &playerBody,
                               [this]() { return &playFrame.Weapon(); }, [this](int slot) { playFrame.ScriptSelect = slot; },
-                              &playFrame.Motion()};
+                              &playFrame.Motion(), &renderer.Voxels()};
     SmokeHarness smoke{opt, smokeContext};
     // The Game view's framebuffer as last rendered (it outlives the frame's present) to dir/name.png.
     bool CaptureGameView(const std::string& dir, const std::string& name) {

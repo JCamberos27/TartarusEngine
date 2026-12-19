@@ -341,8 +341,8 @@ uniform vec2 uScreenSize;
 // PR15 — Screen-space ambient occlusion. uSSAOEnabled == 0 (the GL default) = no occlusion.
 // Fixed on unit 15 like the other frame maps: left at the GL default (unit 0) with SSAO off, it shared unit 0 with the
 // impostors' sampler2DArray atlas (ImpostorSurface.glsl), and every ImpostorLit draw failed GL_INVALID_OPERATION.
-layout(binding = 15) uniform sampler2D uSSAOMap;   // blurred R8 occlusion; only read when uSSAOEnabled == 1
-uniform int       uSSAOEnabled;
+layout(binding = 15) uniform sampler2D uSSAOMap;   // blurred occlusion; only read when uSSAOEnabled >= 1
+uniform int       uSSAOEnabled;   // 0 off, 1 R8 occlusion, 2 RGBA16F: SSGI bounce (rgb) + occlusion (a), Ssao::Mode
 #ifndef _FRAME_UBO
 uniform float     uSSAOIntensity; // #160 — exponent on the occlusion; <= 0 (unset) means 1
 #endif
@@ -703,12 +703,12 @@ bool PointSpotLight(uint i, vec3 N, vec3 geoN, out vec3 L, out vec3 radiance) {
     float dist = sqrt(dist2);
     L = toLight / max(dist, 1e-4);
 
-    float atten = LightDistanceAtten(dist, range) * boxFade;
+    float atten = LightDistanceAtten(i, dist) * boxFade;
+    float shape = LightShapeAtten(i, L); // the spot's cone or the IES profile
+    if (shape <= 0.0) return false;
+    atten *= shape;
 
     if (type == 2) {
-        float cone = SpotConeAtten(i, L);
-        if (cone <= 0.0) return false;
-        atten *= cone;
         // Early-out before the shadow-map sample, not just before shading (#191) — a fragment at
         // the far edge of the cone/range falloff is already at atten==0 here, so this skips a
         // full shadow-array texture fetch that would just get multiplied away.

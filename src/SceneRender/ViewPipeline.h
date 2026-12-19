@@ -20,6 +20,7 @@ class Ssao;
 class Bloom;
 class Tonemapper;
 class Upscaler;
+class VoxelScene;
 class Grid;
 class DebugLineRenderer;
 class TintOverlayRenderer;
@@ -40,6 +41,7 @@ struct ViewRenderSettings {
     bool playDebugOverlay = false;  // the physics overlay over the game view
     bool showColliders = false;     // that overlay's collider shapes
     float renderSharpness = 0.5f;   // RCAS strength for the upscale, 0..1
+    int voxelDebug = -1;            // live GI: the voxel scene over the view (VoxelScene::DrawDebug's mode), -1 off
 };
 
 // One view's offscreen targets: the Scene tab and the game camera each keep their own, sized independently
@@ -79,6 +81,7 @@ struct ViewPipelineInputs {
     // Shared passes
     Tonemapper* tonemapper = nullptr;
     DebugLineRenderer* debugLines = nullptr;
+    VoxelScene* voxelScene = nullptr; // live GI's voxels (settings.voxelDebug draws them)
     // Fills the collider overlay's line list (world, draw collider shapes, optional entity filter, out). The App
     // wires it to its DebugLineGather, which reads Physics / Game state the Renderer doesn't include.
     std::function<void(const World&, bool, const std::function<bool(entt::entity)>*, std::vector<float>&)>

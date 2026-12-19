@@ -12,6 +12,10 @@ layout(std430, binding = 0) readonly buffer LightBuffer {
 layout(std430, binding = 3) readonly buffer ClusterCounts { ClusterRange uClusterRange[]; };
 layout(std430, binding = 4) readonly buffer ClusterIndex  { uint uClusterLightIndices[]; };
 
+// Measured IES distributions (LightProfiles.h): a layer per profile, x = vertical angle / 180 from nadir (the
+// light's aim), y = horizontal angle / 360 from its C0 axis, value 1 in the brightest direction.
+layout(binding = 14) uniform sampler2DArray uLightProfiles; // TextureUnits::LightProfiles
+
 // The falloff every point/spot light shares, wherever it is shaded (surfaces, fog).
 
 // The light's bounds (Light component > Bounds) at world point p: 1 well inside the box, falling to 0 at its faces.
@@ -25,11 +29,19 @@ float LightBoxFade(uint i, vec3 p) {
     vec3 w = clamp((h.xyz - abs(q)) / f, 0.0, 1.0);
     return min(w.x, min(w.y, w.z));
 }
-// Windowed inverse-square: the contribution reaches exactly zero at range, no hard clip.
-float LightDistanceAtten(float dist, float range) {
+// Windowed inverse-square: the contribution reaches exactly zero at range, no hard clip. `r2` softens the near
+// field: 1 / (d^2 + r^2), the light's source radius squared.
+float LightDistanceAtten(float dist, float range, float r2) {
     float t = dist / max(range, 1e-4);
     float window = clamp(1.0 - t * t * t * t, 0.0, 1.0);
-    return window * window / (1.0 + dist * dist);
+    return window * window / (r2 + dist * dist);
+}
+// The engine's original falloff, 1 / (1 + d^2): a 1 m source.
+float LightDistanceAtten(float dist, float range) { return LightDistanceAtten(dist, range, 1.0); }
+// Light i's own falloff: a profiled light's physical inverse square past its luminous opening, the 1 m source
+// for the rest (LightBuffer packs the radius).
+float LightDistanceAtten(uint i, float dist) {
+    return LightDistanceAtten(dist, uLights[i].ColorRange.a, uLights[i].BoxFadePos.w);
 }
 // A spot light's cone toward L (unit, surface -> light): 0 outside the outer cone, 1 inside the inner one.
 float SpotConeAtten(uint i, vec3 L) {
@@ -37,4 +49,28 @@ float SpotConeAtten(uint i, vec3 L) {
     float outerCos = uLights[i].DirCutoff.w;
     if (cosAngle < outerCos) return 0.0;
     return smoothstep(outerCos, max(uLights[i].Params.x, outerCos + 1e-3), cosAngle);
+}
+// Light i's IES profile toward L (unit, surface -> light): its measured brightness in that direction, 1 at the
+// peak. One texture fetch. Nadir is the aim; the horizontal angle turns counter-clockwise seen from above (from
+// behind the aim), C0 toward C90, as LM-63 has it.
+float LightProfileAtten(uint i, vec3 L) {
+    vec4 pr = uLights[i].Profile;
+    vec3 d = -L;                                   // light -> surface
+    vec3 n = uLights[i].DirCutoff.xyz;             // nadir
+    vec3 x = pr.xyz;                               // C0
+    vec3 y = cross(x, n);                          // C90: +X turned toward +Y about the light's up (-aim)
+    float v = acos(clamp(dot(d, n), -1.0, 1.0)) * (1.0 / 3.14159265);
+    float h = atan(dot(d, y), dot(d, x)) * (0.5 / 3.14159265);
+    return texture(uLightProfiles, vec3(v, h, pr.w)).r;
+}
+// Light i's directional shape toward L: its profile when it has one (which replaces a spot's cone), else a spot's
+// cone, else 1. 0 = this direction gets nothing.
+float LightShapeAtten(uint i, vec3 L) {
+    if (uLights[i].Profile.w >= 0.0) {
+        // A spot's cone still bounds it (set to the profile's lit extent on the CPU): the cluster cull keeps the
+        // light only inside it, so outside it the light must end here too.
+        if (int(uLights[i].PositionType.w) == 2 && dot(-uLights[i].DirCutoff.xyz, L) < uLights[i].DirCutoff.w) return 0.0;
+        return LightProfileAtten(i, L);
+    }
+    return int(uLights[i].PositionType.w) == 2 ? SpotConeAtten(i, L) : 1.0;
 }

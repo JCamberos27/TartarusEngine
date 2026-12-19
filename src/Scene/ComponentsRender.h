@@ -79,6 +79,17 @@ struct LightComponent {
     // the raw swatch until you hit "Custom RGB", which zeroes this again.
     float ColorTempK = 0.0f;
 
+    // Point/Spot: a measured light distribution (an IES .ies file, project-relative; LightProfiles): how bright the
+    // fixture is in each direction - the shade's dark band, the bright pool under a downlight, the scallops a
+    // sconce throws up a wall. Its nadir (straight down in the file) follows the entity's -Z, like a spot's aim,
+    // and its C0 plane the entity's +X. Empty = even in every direction (point) or a plain cone (spot). On a spot
+    // the profile replaces the cone: Spot Angle is ignored and the cone is the profile's own lit extent.
+    std::string Profile;
+    // With a Profile: take the brightness from the file (its peak candela times the scene's Photometric Scale,
+    // Lighting panel), Intensity then a dimmer on it (1 = as measured). Off: the profile only shapes the light
+    // and Intensity sets the brightness as for any light.
+    bool ProfileBrightness = true;
+
     // #203 - Unity's Culling Mask: bit N set = objects on layer N (Layer component) receive this
     // light. -1 (all bits) = everything, the default. Shadows are unaffected.
     int CullingMask = -1;

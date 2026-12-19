@@ -78,6 +78,7 @@ GameRenderer::GameRenderer()
     m_View.bloomUpsampleShader = &m_BloomUpsampleShader;
     m_View.fsQuadVao = m_FsQuadVao;
     m_View.tonemapper = &m_Tonemapper;
+    m_View.voxelScene = &m_VoxelScene;
     m_View.debugLines = &m_DebugLines;
     m_View.gatherDebugLines = [gather = &m_DebugLineGather](const World& w, bool shapes,
                                                            const std::function<bool(entt::entity)>* only,
@@ -118,6 +119,8 @@ TorchLight GameRenderer::TorchFor(const Flashlight& f) {
     torch.SpillIntensity = f.SpillIntensity * f.Brightness(); torch.SpillRange = f.SpillRange;
     torch.SpillOuterDeg = f.SpillOuterDeg; torch.SpillInnerDeg = f.SpillInnerDeg;
     torch.ShadowNear = f.ShadowNear;
+    torch.Profile = f.Profile ? f.Profile : "";
+    torch.ProfileLevel = f.ProfileDimmer * f.Brightness();
     return torch;
 }
 
@@ -208,8 +211,13 @@ void GameRenderer::PrepareFrame(const FrameIn& in) {
         PROFILE_SCOPE("Probe Gather");
         m_ProbeArray.Update(world);
         m_ProbeCapture.Sync(m_ProbeArray, m_Ibl.IsValid(), glfwGetTime());
+        // Live GI (phase 3) writes the volumes' bricks itself while it runs; the baker keeps them.
+        m_GiVolumes.SetLive(world.Render.LiveGIEnabled && GpuScene::Enabled() && !m_GiVolumes.Baking());
         m_GiVolumes.Update(world);
     }
+    // Live GI (phase 1): the voxel scene follows the camera the user is mainly looking through and takes this frame's
+    // scene changes. After the local shadows' Sync, so the GPU scene is current.
+    m_VoxelScene.Update(world, viewCam.Position, &m_LightBuffer, &m_GiVolumes, &m_Ibl);
 
     // audit #359 pass 2: what every view's scene draw reads, gathered once the shadow / IBL / cluster prerequisites
     // above have run.

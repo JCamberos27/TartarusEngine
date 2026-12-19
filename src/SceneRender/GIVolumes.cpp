@@ -131,7 +131,7 @@ void GIVolumes::Update(const World& world) {
         key[i].Name.assign(v.Name);
         key[i].Bake = v.Bake;
         key[i].Dims = v.Dims;
-        key[i].Layers = v.Layers.size();
+        key[i].Layers = v.Layers.size() + (m_Live ? 1000 : 0); // live and baked bricks never share an atlas
     }
     if (key != m_AtlasKey) {
         m_AtlasKey.swap(key);
@@ -175,14 +175,21 @@ void GIVolumes::Gather(const World& world) {
         v.Intensity = std::max(gv.Intensity, 0.0f);
         v.File = m_Override ? m_Override
                             : (gv.BakeFile.empty() ? nullptr : GI::Cached(ResolvedBake(gv.BakeFile)));
-        v.Bake = v.File ? v.File->Find(v.Name) : nullptr;
-        if (!v.Bake || v.Bake->Dims != v.Dims) continue; // not baked, or baked for another grid: re-bake
         v.Layers.clear();
         v.Weights.clear();
         v.ReplacesSky = false;
-        for (int l = 0; l < (int)v.Bake->Layers.size() && (int)v.Layers.size() < kMaxLayers; ++l) {
-            v.Layers.push_back(l);
-            if (v.Bake->Layers[l].Circuit.empty()) v.ReplacesSky = true;
+        if (m_Live) {
+            // Live GI writes the brick itself: no bake needed, and its probes see the sky through the windows.
+            v.File = nullptr;
+            v.Bake = nullptr;
+            v.ReplacesSky = true;
+        } else {
+            v.Bake = v.File ? v.File->Find(v.Name) : nullptr;
+            if (!v.Bake || v.Bake->Dims != v.Dims) continue; // not baked, or baked for another grid: re-bake
+            for (int l = 0; l < (int)v.Bake->Layers.size() && (int)v.Layers.size() < kMaxLayers; ++l) {
+                v.Layers.push_back(l);
+                if (v.Bake->Layers[l].Circuit.empty()) v.ReplacesSky = true;
+            }
         }
         v.WorldMin = glm::vec3(1e30f);
         v.WorldMax = glm::vec3(-1e30f);
@@ -266,6 +273,11 @@ void GIVolumes::Rebuild() {
     m_Mixed.assign(m_Volumes.size(), {});
     glCreateTextures(GL_TEXTURE_3D, 1, &m_Atlas);
     glTextureStorage3D(m_Atlas, 1, GL_RGBA16F, m_AtlasSize.x, m_AtlasSize.y, m_AtlasSize.z);
+    {
+        const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glClearTexImage(m_Atlas, 0, GL_RGBA, GL_FLOAT, zero); // live bricks start black; baked ones are all written
+    }
+    ++m_AtlasGeneration;
     glTextureParameteri(m_Atlas, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTextureParameteri(m_Atlas, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTextureParameteri(m_Atlas, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -276,7 +288,7 @@ void GIVolumes::Rebuild() {
 }
 
 void GIVolumes::Remix() {
-    if (!m_Atlas || m_Mixed.size() != m_Volumes.size()) return;
+    if (m_Live || !m_Atlas || m_Mixed.size() != m_Volumes.size()) return; // live bricks are the probes' to write
     std::vector<std::uint16_t> buf;
     for (std::size_t i = 0; i < m_Volumes.size(); ++i) {
         const Volume& v = m_Volumes[i];
@@ -319,6 +331,7 @@ void GIVolumes::WriteUbo() {
         g.FadeHi = glm::vec4(v.FadeHi, 0.0f);
         bool lit = false; // every layer dark (a room with its lights off and no Outside): the volume adds nothing
         for (float w : v.Weights) lit = lit || w > 0.0f;
+        lit = lit || m_Live;
         g.Dims = glm::vec4(glm::vec3(v.Dims), lit ? 1.0f : 0.0f); // the layers are mixed into one brick
         g.Params = glm::vec4(v.Intensity, v.ReplacesSky ? 1.0f : 0.0f, 0.25f * v.Spacing, 0.0f);
         const glm::ivec3 o = i < m_BrickOrigin.size() ? m_BrickOrigin[i] : glm::ivec3(0);
