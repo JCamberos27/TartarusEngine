@@ -1535000,5 +1535000,10 @@
   "volDistance": 64.0,
   "volHeightFalloff": 0.0,
   "volQuality": 1,
+  "liveGIEnabled": true,
+  "liveGIQuality": 1,
+  "ssgiEnabled": true,
+  "ssgiRadius": 3.0,
+  "ssgiIntensity": 1.0,
   "volumetricEnabled": true
 }
