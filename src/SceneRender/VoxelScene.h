@@ -97,8 +97,9 @@ public:
     // Each voxel's light also takes the probes' bounce at it (x its albedo): light bounces again every frame.
     // The probes' light fed back into the voxels (bounces past the first) at 0.85. Unscaled (with lights leaking
     // through walls into the voxels, since fixed) unlit rooms filled 1.2-1.3x the bake with a flat warm glow; at 0.7 lit
-    // rooms fell to 0.65-0.8x (round 10).
-    static constexpr float kBounceScale = 0.85f;
+    // rooms fell to 0.65-0.8x (round 10). 0.75 since the voxels reflect their specular share too (VoxelLight
+    // kSpecularShare), which brightens every bounce: at 0.85 the light rooms would overshoot (living room was 1.14x).
+    static constexpr float kBounceScale = 0.75f;
 
     void Release();
 

@@ -45,6 +45,9 @@ const float PI = 3.14159265359;
 // position don't count: the fitting is the light's business (its IES profile already shapes it).
 const float kFixtureRadius = 0.3;
 
+// The specular lobe's share of what a dielectric surface reflects, averaged over the hemisphere (see VoxelRadiance).
+const float kSpecularShare = 0.06;
+
 // How much of the light leaving p toward `dir` gets `maxDist` metres without a voxel stopping it. Samples within
 // `skipRadius` of `skipCentre` (the light's fitting) are passed through.
 float TraceVisibility(vec3 p, vec3 dir, float maxDist, float startVoxel, vec3 skipCentre, float skipRadius) {
@@ -116,7 +119,13 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         irradiance += e * vis;
     }
 
-    vec3 radiance = albedo * (1.0 / PI) * irradiance;
+    // What a surface sends back is its diffuse part AND its specular lobe: a dielectric's Fresnel reflection (F0 0.04,
+    // ~6% over the hemisphere at everyday roughness) leaves uncoloured and is lit and seen like the rest. The screen
+    // and the bake (whose probe captures render the full BRDF) both have it; diffuse-only voxels dropped it, which
+    // costs a dark surface most: the closet's red wallpaper bounced 0.61x the bake's light, 1.35x as red (round 17).
+    // Spread evenly (no voxel roughness or view), its energy joins the diffuse share.
+    const vec3 reflectance = albedo * (1.0 - kSpecularShare) + vec3(kSpecularShare);
+    vec3 radiance = reflectance * (1.0 / PI) * irradiance;
     if (uBounceScale > 0.0) {
         // The probes hold E / pi: x albedo is the light this voxel sends back out of what reached it indirectly.
         float fade, replaceSky;
@@ -125,7 +134,8 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         // the albedo again, and beige walls over a red wood floor went peach-orange after a few frames (at 40% the
         // landing's red/blue was still 6.8 against the bake's 4.2, round 13). The first bounce (direct light x albedo
         // above) keeps the full colour bleed.
-        const vec3 bounceAlbedo = mix(vec3(dot(albedo, vec3(0.2126, 0.7152, 0.0722))), albedo, 0.35);
+        const vec3 bounceAlbedo = mix(vec3(dot(albedo, vec3(0.2126, 0.7152, 0.0722))), albedo, 0.35) * (1.0 - kSpecularShare)
+                                + vec3(kSpecularShare);
         radiance += bounceAlbedo * gi * uBounceScale;
     }
     return radiance;
