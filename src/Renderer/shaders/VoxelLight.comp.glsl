@@ -57,7 +57,8 @@ float TraceVisibility(vec3 p, vec3 dir, float maxDist, float startVoxel, vec3 sk
         const vec3 q = p + dir * t;
         if (skipRadius > 0.0 && distance(q, skipCentre) < skipRadius) break; // at the fitting: nothing past it counts
 
-        const int level = VoxLevelOf(q, 0.0);
+        float unused;
+        const int level = VoxLevelStable(q, unused); // clear of the levels' moving edges (VoxelCommon)
         if (level < 0) break; // left the clipmap: open sky as far as the voxels know
         const float vs = VoxSize(level);
         const float c = float(imageLoad(uVoxCoverage, VoxTexel(level, ivec3(floor(q / vs)))).r & 255u) / 255.0;

@@ -50,40 +50,47 @@ vec3 FibonacciDir(int i) {
     return vec3(r * cos(phi), r * sin(phi), z);
 }
 
+// What the ray meets in one voxel of `level` at q: rgb its light x coverage, a how much it stops the ray.
+vec4 VoxelHit(int level, vec3 q, vec3 dir) {
+    const float vs = VoxSize(level);
+    const ivec3 texel = VoxTexel(level, ivec3(floor(q / vs)));
+    const uint covWord = imageLoad(uVoxCoverage, texel).r;
+    const float coverage = float(covWord & 255u) / 255.0;
+    if (coverage <= 0.0) return vec4(0.0);
+    const int wallAxis = VoxFaceAxis(covWord);
+    if (wallAxis >= 0) {
+        // A thin wall: solid from both sides, showing the ray the side that faces it (VoxelLight lit each alone).
+        const vec3 side = dir[wallAxis] < 0.0 ? imageLoad(uVoxRadiance, texel).rgb : imageLoad(uVoxRadianceNeg, texel).rgb;
+        return vec4(coverage * side, coverage);
+    }
+    const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, texel).r).rgb * 2.0 - 1.0;
+    // A back face (its normal along the ray): passed through, see above. A voxel whose normals cancelled (both
+    // faces of a thin wall in one voxel) is solid from both sides: passing it would leak the next room in.
+    const float nLen = length(nRaw);
+    if (nLen < 0.35 || dot(nRaw, dir) < 0.25 * nLen) return vec4(coverage * imageLoad(uVoxRadiance, texel).rgb, coverage);
+    return vec4(0.0);
+}
+
 vec3 TraceRadiance(vec3 origin, vec3 dir) {
     vec3 sum = vec3(0.0);
     float transmit = 1.0;
     float t = 0.5 * uVoxBase;
     for (int i = 0; i < uMaxSteps; ++i) {
         const vec3 q = origin + dir * t;
-        const int level = VoxLevelOf(q, 0.0);
+        float coarser;
+        const int level = VoxLevelStable(q, coarser);
         if (level < 0) {
             sum += transmit * textureLod(uSkyIrradiance, dir, 0.0).rgb * uSkyScale;
             return sum;
         }
-        const float vs = VoxSize(level);
-        const ivec3 texel = VoxTexel(level, ivec3(floor(q / vs)));
-        const uint covWord = imageLoad(uVoxCoverage, texel).r;
-        const float coverage = float(covWord & 255u) / 255.0;
-        const int wallAxis = coverage > 0.0 ? VoxFaceAxis(covWord) : -1;
-        if (wallAxis >= 0) {
-            // A thin wall: solid from both sides, showing the ray the side that faces it (VoxelLight lit each alone).
-            const vec3 side = dir[wallAxis] < 0.0 ? imageLoad(uVoxRadiance, texel).rgb : imageLoad(uVoxRadianceNeg, texel).rgb;
-            sum += transmit * coverage * side;
-            transmit *= 1.0 - coverage;
+        vec4 hit = VoxelHit(level, q, dir);
+        if (coarser > 0.0) hit = mix(hit, VoxelHit(level + 1, q, dir), coarser);
+        if (hit.a > 0.0) {
+            sum += transmit * hit.rgb;
+            transmit *= 1.0 - hit.a;
             if (transmit < 0.02) return sum;
-        } else if (coverage > 0.0) {
-            const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, texel).r).rgb * 2.0 - 1.0;
-            // A back face (its normal along the ray): passed through, see above. A voxel whose normals cancelled (both
-            // faces of a thin wall in one voxel) is solid from both sides: passing it would leak the next room in.
-            const float nLen = length(nRaw);
-            if (nLen < 0.35 || dot(nRaw, dir) < 0.25 * nLen) {
-                sum += transmit * coverage * imageLoad(uVoxRadiance, texel).rgb;
-                transmit *= 1.0 - coverage;
-                if (transmit < 0.02) return sum;
-            }
         }
-        t += vs;
+        t += VoxSize(level);
     }
     return sum; // ran out of steps inside the clipmap: what was found (no sky)
 }
@@ -96,7 +103,8 @@ vec3 TraceRadiance(vec3 origin, vec3 dir) {
 vec3 Relocate(vec3 p, vec3 inward, float maxMove) {
     float moved = 0.0;
     for (int k = 0; k < 4; ++k) {
-        const int level = VoxLevelOf(p, 0.0);
+        float unused;
+        const int level = VoxLevelStable(p, unused);
         if (level < 0) return p;
         const float vs = VoxSize(level);
         const ivec3 texel = VoxTexel(level, ivec3(floor(p / vs)));
@@ -135,10 +143,12 @@ void main() {
     sh *= 1.0 / float(kRays);
     const ivec3 texel = probe.Texel.xyz + ivec3(0, 0, ray * probe.Texel.w);
     const vec4 old = imageLoad(uGIAtlasImage, texel);
-    // Faster where the light changed a lot (a switch, a door): up to half the old value goes in one frame.
+    // Faster where the light changed a lot (a switch, a door): up to half the old value goes in one frame. Only past
+    // what 64 rays' own noise reaches: a probe that sees a small bright patch (a lamp's splash) swings 20-40% trace to
+    // trace, and from 25% (as before) that noise sped its blend up and the walls shimmered in probe-sized blotches.
     const float change = abs(sh.x - old.x) / max(max(sh.x, old.x), 1e-3);
     const float keep = probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
                      : probe.Position.w > 0.5 ? 0.0
-                     : mix(uHysteresis, min(uHysteresis, 0.5), clamp(change * 2.0 - 0.5, 0.0, 1.0));
+                     : mix(uHysteresis, min(uHysteresis, 0.5), clamp((change - 0.45) * 2.5, 0.0, 1.0));
     imageStore(uGIAtlasImage, texel, mix(sh, old, keep));
 }

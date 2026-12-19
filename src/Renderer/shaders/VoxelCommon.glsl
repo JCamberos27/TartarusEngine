@@ -42,6 +42,33 @@ int VoxLevelOf(vec3 p, float margin) {
     }
     return -1;
 }
+// A level's outer slabs are where it moves: kSnap (4) voxels at a time, cleared at once, then voxelized and relit over
+// the next frames. Read there, a probe ray saw unlit walls or none (the next room's light, the sky) in a band that
+// travelled with the camera: blotches that came and went while walking. Readers that must be stable (the probe
+// trace, the voxel lighting's shadow rays) keep kVoxStableMargin voxels off every level's faces but the coarsest's,
+// where the next level out holds the same place settled, and fade into that level over kVoxBlendBand voxels so the
+// fine and coarse levels' differences (finer walls, thinner leaks) don't show as a hard edge that moves with the eye.
+const float kVoxStableMargin = 8.0;
+const float kVoxBlendBand = 6.0;
+// The finest level that holds `p` clear of its moving edge, or -1; `coarser`: the next level's weight there (0..1).
+int VoxLevelStable(vec3 p, out float coarser) {
+    coarser = 0.0;
+    for (int l = 0; l < uVoxLevels; ++l) {
+        const bool last = l == uVoxLevels - 1;
+        const float m = last ? 0.0 : kVoxStableMargin;
+        const float vs = VoxSize(l);
+        const vec3 lo = (vec3(uVoxOrigin[l].xyz) + m) * vs;
+        const vec3 hi = (vec3(uVoxOrigin[l].xyz + ivec3(uVoxRes)) - m) * vs;
+        if (all(greaterThanEqual(p, lo)) && all(lessThan(p, hi))) {
+            if (!last) {
+                const vec3 d = min(p - lo, hi - p) / vs;
+                coarser = clamp(1.0 - min(d.x, min(d.y, d.z)) / kVoxBlendBand, 0.0, 1.0);
+            }
+            return l;
+        }
+    }
+    return -1;
+}
 // A thin wall: the axis (0 X, 1 Y, 2 Z) along which the voxel holds faces looking both ways (Voxelize's coverage bits
 // 8-13), or -1. Such a voxel is lit and seen per side: its + side's light in uVoxRadiance, its - side's in
 // uVoxRadianceNeg (VoxelLight), so the room on one side of a wall never sees the light of the room on the other.

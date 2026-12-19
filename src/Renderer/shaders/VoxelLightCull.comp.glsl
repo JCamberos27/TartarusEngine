@@ -23,7 +23,8 @@ layout(binding = 2, r32ui) uniform readonly uimage3D uVoxCoverage;
 // out of a covered voxel along that voxel's normal (down from a ceiling, out from a wall), a voxel and a quarter, so
 // the ray ends in the open air under the fitting.
 vec3 ShadowTarget(vec3 lightPos) {
-    const int level = VoxLevelOf(lightPos, 0.0);
+    float unused;
+    const int level = VoxLevelStable(lightPos, unused); // the level the shadow rays read there (VoxelLight)
     if (level < 0) return lightPos;
     const float lvs = VoxSize(level);
     const ivec3 t = VoxTexel(level, ivec3(floor(lightPos / lvs)));
