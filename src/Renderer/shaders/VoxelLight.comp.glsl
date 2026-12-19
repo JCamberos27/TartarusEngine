@@ -39,12 +39,21 @@ uniform float uBounceScale; // > 0: add the live probes' light at the voxel x it
 
 const float PI = 3.14159265359;
 
-// How much of the light leaving p toward `dir` gets `maxDist` metres without a voxel stopping it.
-float TraceVisibility(vec3 p, vec3 dir, float maxDist, float startVoxel) {
+// A lamp's own shade, a sconce's cup, a pendant's glass: at 0.2 m a voxel can't hold the opening the light comes out
+// of, so the fitting around the bulb is a solid block in the voxels and shadowed most of what its light should reach
+// (the wall splash under a sconce, the pool under a shaded lamp). Occluders this close to a point or spot light's own
+// position don't count: the fitting is the light's business (its IES profile already shapes it).
+const float kFixtureRadius = 0.3;
+
+// How much of the light leaving p toward `dir` gets `maxDist` metres without a voxel stopping it. Samples within
+// `skipRadius` of `skipCentre` (the light's fitting) are passed through.
+float TraceVisibility(vec3 p, vec3 dir, float maxDist, float startVoxel, vec3 skipCentre, float skipRadius) {
     float vis = 1.0;
     float t = startVoxel;
     for (int i = 0; i < uMaxShadowSteps && t < maxDist; ++i) {
         const vec3 q = p + dir * t;
+        if (skipRadius > 0.0 && distance(q, skipCentre) < skipRadius) break; // at the fitting: nothing past it counts
+
         const int level = VoxLevelOf(q, 0.0);
         if (level < 0) break; // left the clipmap: open sky as far as the voxels know
         const float vs = VoxSize(level);
@@ -96,11 +105,12 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         const vec4 target = uShadowTargets[i]; // VoxelLightCull: w 1 traced, xyz where to (clear of the fitting)
         if (target.w > 0.5) {
             if (i < uDirectionalCount) {
-                vis = TraceVisibility(p, L, maxDist, vs);
+                vis = TraceVisibility(p, L, maxDist, vs, vec3(0.0), 0.0);
             } else {
                 const vec3 toTarget = target.xyz - p;
                 const float targetDist = length(toTarget);
-                vis = TraceVisibility(p, toTarget / max(targetDist, 1e-4), max(targetDist - vs, 0.0), vs);
+                vis = TraceVisibility(p, toTarget / max(targetDist, 1e-4), max(targetDist - vs, 0.0), vs,
+                                      lt.PositionType.xyz, kFixtureRadius);
             }
         }
         irradiance += e * vis;
