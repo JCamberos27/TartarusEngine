@@ -118,3 +118,11 @@ saved only when changed). It rides on SSAO's depth pre-pass and blur, so it need
   the probes' light, RGB adds the near-field bounce on top (kD * albedo * ssgi * ao).
 - `SsgiCapture.frag.glsl` keeps this frame's colour and view z at half resolution after the MSAA resolve (Game and
   Scene views), before the editor overlays.
+
+### Thin walls (round 7 fix)
+
+A wall thinner than a voxel puts both its faces in one voxel. Lit as one surface it took light from both rooms, and
+each room's probes saw the other's light on it: dark rooms beside lit ones filled with an even warm glow, and lit rooms
+lost light into them. Voxelize now records which faces a voxel holds (coverage bits 8-13, by the normal's main axis);
+VoxelLight lights a voxel with faces both ways along one axis once per side (the + side into the radiance image, the
+- side into a second one on image unit 6), each with its own room's GI; GIProbeTrace shows a ray the side facing it.

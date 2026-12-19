@@ -243,7 +243,22 @@ void main() {
                     const ivec3 texel = VoxTexel(level, voxel);
                     VOX_ATOMIC_AVERAGE(uVoxAlbedo, texel, clamp(albedo, 0.0, 1.0));
                     VOX_ATOMIC_AVERAGE(uVoxNormal, texel, normal * 0.5 + 0.5);
-                    imageAtomicMax(uVoxCoverage, texel, uint(clamp(coverage, 0.0, 1.0) * 255.0 + 0.5));
+                    // Coverage (bits 0-7, the most any surface in the voxel covers) and which faces it holds (bits
+                    // 8-13: +X -X +Y -Y +Z -Z by the normal's main axis), so a thin wall with both faces in one voxel
+                    // can be lit per side (VoxelLight, VoxFaceAxis).
+                    {
+                        const vec3 an = abs(normal);
+                        const int axis = an.x >= an.y && an.x >= an.z ? 0 : (an.y >= an.z ? 1 : 2);
+                        const uint faceBit = 1u << (8u + uint(axis) * 2u + (normal[axis] >= 0.0 ? 0u : 1u));
+                        const uint cov = uint(clamp(coverage, 0.0, 1.0) * 255.0 + 0.5);
+                        uint prev = 0u;
+                        for (int it = 0; it < 32; ++it) {
+                            const uint next = max(prev & 255u, cov) | (prev & ~255u) | faceBit;
+                            const uint cur = imageAtomicCompSwap(uVoxCoverage, texel, prev, next);
+                            if (cur == prev) break;
+                            prev = cur;
+                        }
+                    }
                     if ((flags & kJobEmissive) != 0) {
                         const vec3 e = max(emissive, vec3(0.0));
                         VOX_ATOMIC_AVERAGE(uVoxEmissive, texel, e / (1.0 + e));

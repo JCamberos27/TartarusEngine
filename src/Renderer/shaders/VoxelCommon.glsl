@@ -42,3 +42,12 @@ int VoxLevelOf(vec3 p, float margin) {
     }
     return -1;
 }
+// A thin wall: the axis (0 X, 1 Y, 2 Z) along which the voxel holds faces looking both ways (Voxelize's coverage bits
+// 8-13), or -1. Such a voxel is lit and seen per side: its + side's light in uVoxRadiance, its - side's in
+// uVoxRadianceNeg (VoxelLight), so the room on one side of a wall never sees the light of the room on the other.
+int VoxFaceAxis(uint coverageWord) {
+    const uint f = coverageWord >> 8u;
+    for (int a = 0; a < 3; ++a)
+        if (((f >> uint(2 * a)) & 3u) == 3u) return a;
+    return -1;
+}

@@ -163,7 +163,7 @@ private:
     std::vector<Job> m_Jobs;
     std::vector<JobKey> m_JobKeys;
 
-    unsigned m_Albedo = 0, m_Normal = 0, m_Coverage = 0, m_Emissive = 0, m_Radiance = 0;
+    unsigned m_Albedo = 0, m_Normal = 0, m_Coverage = 0, m_Emissive = 0, m_Radiance = 0, m_RadianceNeg = 0;
     std::uint32_t m_LightFrame = 0;
     float m_DebugExposure = 1.0f;
     unsigned m_JobBuffer = 0;

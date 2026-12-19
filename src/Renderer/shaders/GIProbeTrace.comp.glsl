@@ -19,6 +19,7 @@ layout(local_size_x = 64) in;
 layout(binding = 2, r32ui) uniform readonly uimage3D uVoxCoverage;
 layout(binding = 1, r32ui) uniform readonly uimage3D uVoxNormal;
 layout(binding = 4, rgba16f) uniform readonly image3D uVoxRadiance;
+layout(binding = 6, rgba16f) uniform readonly image3D uVoxRadianceNeg; // a thin wall's - side (VoxFaceAxis)
 layout(binding = 5, rgba16f) uniform image3D uGIAtlasImage;   // the GI Volumes' atlas (GIVolumes::Atlas)
 layout(binding = 11) uniform samplerCube uSkyIrradiance;       // IblProbe::IrradianceMap
 
@@ -61,8 +62,16 @@ vec3 TraceRadiance(vec3 origin, vec3 dir) {
         }
         const float vs = VoxSize(level);
         const ivec3 texel = VoxTexel(level, ivec3(floor(q / vs)));
-        const float coverage = float(imageLoad(uVoxCoverage, texel).r & 255u) / 255.0;
-        if (coverage > 0.0) {
+        const uint covWord = imageLoad(uVoxCoverage, texel).r;
+        const float coverage = float(covWord & 255u) / 255.0;
+        const int wallAxis = coverage > 0.0 ? VoxFaceAxis(covWord) : -1;
+        if (wallAxis >= 0) {
+            // A thin wall: solid from both sides, showing the ray the side that faces it (VoxelLight lit each alone).
+            const vec3 side = dir[wallAxis] < 0.0 ? imageLoad(uVoxRadiance, texel).rgb : imageLoad(uVoxRadianceNeg, texel).rgb;
+            sum += transmit * coverage * side;
+            transmit *= 1.0 - coverage;
+            if (transmit < 0.02) return sum;
+        } else if (coverage > 0.0) {
             const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, texel).r).rgb * 2.0 - 1.0;
             // A back face (its normal along the ray): passed through, see above. A voxel whose normals cancelled (both
             // faces of a thin wall in one voxel) is solid from both sides: passing it would leak the next room in.

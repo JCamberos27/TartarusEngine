@@ -40,9 +40,9 @@ VoxelScene::VoxelScene() = default;
 VoxelScene::~VoxelScene() { Release(); }
 
 void VoxelScene::Release() {
-    const unsigned textures[5] = {m_Albedo, m_Normal, m_Coverage, m_Emissive, m_Radiance};
-    if (m_Albedo) glDeleteTextures(5, textures);
-    m_Albedo = m_Normal = m_Coverage = m_Emissive = m_Radiance = 0;
+    const unsigned textures[6] = {m_Albedo, m_Normal, m_Coverage, m_Emissive, m_Radiance, m_RadianceNeg};
+    if (m_Albedo) glDeleteTextures(6, textures);
+    m_Albedo = m_Normal = m_Coverage = m_Emissive = m_Radiance = m_RadianceNeg = 0;
     if (m_JobBuffer) glDeleteBuffers(1, &m_JobBuffer);
     if (m_ProbeBuffer) glDeleteBuffers(1, &m_ProbeBuffer);
     if (m_LevelLightBuffer) glDeleteBuffers(1, &m_LevelLightBuffer);
@@ -92,13 +92,17 @@ void VoxelScene::EnsureResources(const ClipmapConfig& cfg) {
     // Phase 2: the light each voxel sends back out (VoxelLight.comp.glsl), HDR; a: its coverage.
     glCreateTextures(GL_TEXTURE_3D, 1, &m_Radiance);
     glTextureStorage3D(m_Radiance, 1, GL_RGBA16F, r, r, r * m_Cfg.Levels);
+    // A thin wall's other side (its - side along VoxFaceAxis; the + side is in m_Radiance), read only for such voxels.
+    glCreateTextures(GL_TEXTURE_3D, 1, &m_RadianceNeg);
+    glTextureStorage3D(m_RadianceNeg, 1, GL_RGBA16F, r, r, r * m_Cfg.Levels);
     {
         const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         glClearTexImage(m_Radiance, 0, GL_RGBA, GL_FLOAT, zero);
+        glClearTexImage(m_RadianceNeg, 0, GL_RGBA, GL_FLOAT, zero);
     }
     glCreateBuffers(1, &m_JobBuffer);
     glCreateVertexArrays(1, &m_EmptyVao);
-    const double mb = (double)r * r * r * m_Cfg.Levels * 24.0 / (1024.0 * 1024.0);
+    const double mb = (double)r * r * r * m_Cfg.Levels * 32.0 / (1024.0 * 1024.0);
     Log::Info("[Live GI] voxel clipmap: " + std::to_string(m_Cfg.Levels) + " levels of " + std::to_string(r) + "^3, " +
               std::to_string(m_Cfg.BaseVoxel) + " m voxels at level 0, " + std::to_string((int)(mb + 0.5)) + " MB");
 }
@@ -125,6 +129,7 @@ void VoxelScene::BindImages(bool write) const {
     glBindImageTexture(2, m_Coverage, 0, GL_TRUE, 0, access, GL_R32UI);
     glBindImageTexture(3, m_Emissive, 0, GL_TRUE, 0, access, GL_R32UI);
     glBindImageTexture(4, m_Radiance, 0, GL_TRUE, 0, GL_READ_WRITE, GL_RGBA16F);
+    glBindImageTexture(6, m_RadianceNeg, 0, GL_TRUE, 0, GL_READ_WRITE, GL_RGBA16F);
 }
 
 bool VoxelScene::BindForRead(Shader& program) const {
