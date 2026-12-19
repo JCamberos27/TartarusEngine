@@ -90,6 +90,10 @@ public:
     static constexpr float kNearProbeMetres = 8.0f;
     static constexpr int kMaxProbeSteps = 128;
     static constexpr float kProbeHysteresis = 0.85f; // with 64 rays a trace, ~400 rays of memory
+    // A probe still in a covered voxel (a face probe in its wall slab, which sees only that wall, or one in furniture)
+    // is stepped out of it, a voxel at a time, by at most this much (GIProbeTrace.comp.glsl). Small rooms are mostly
+    // face probes: without it the closet traced pitch black and the small bedrooms 0.7-0.8x the bake (round 13).
+    static constexpr float kProbeRelocateMetres = 0.4f;
     // Each voxel's light also takes the probes' bounce at it (x its albedo): light bounces again every frame.
     // The probes' light fed back into the voxels (bounces past the first) at 0.85. Unscaled (with lights leaking
     // through walls into the voxels, since fixed) unlit rooms filled 1.2-1.3x the bake with a flat warm glow; at 0.7 lit
@@ -119,10 +123,12 @@ private:
     struct LiveProbe {
         float Position[4]; // w: 1 = first trace
         std::int32_t Texel[4];
+        float Inward[4];   // xyz: a face probe's way into its box (world, unit), zero inside; w: max move, metres
     };
-    static_assert(sizeof(LiveProbe) == 32, "GIProbeTrace.comp.glsl LiveProbe is 32 bytes, std430");
+    static_assert(sizeof(LiveProbe) == 48, "GIProbeTrace.comp.glsl LiveProbe is 48 bytes, std430");
     struct ProbeRef {
         glm::vec3 Position;
+        glm::vec3 Inward{0.0f};
         glm::ivec3 Texel;
         int Depth = 0;
         int Volume = 0;

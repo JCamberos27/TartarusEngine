@@ -26,6 +26,7 @@ layout(binding = 11) uniform samplerCube uSkyIrradiance;       // IblProbe::Irra
 struct LiveProbe {
     vec4 Position; // xyz: world; w: 1 the first trace (no history), 2 the first near trace after far ones, 0 else
     ivec4 Texel;   // xyz: the probe's R texel in the atlas; w: the brick's z depth (the G and B slabs follow at +w, +2w)
+    vec4 Inward;   // xyz: a face probe's way into its box (unit, world), zero inside; w: the most it may be moved, metres
 };
 layout(std430, binding = 45) readonly buffer LiveProbes { LiveProbe uProbes[]; };
 
@@ -87,12 +88,41 @@ vec3 TraceRadiance(vec3 origin, vec3 dir) {
     return sum; // ran out of steps inside the clipmap: what was found (no sky)
 }
 
+// A probe in a covered voxel traces only that voxel: a face probe still in its wall slab (the box faces sit a few cm
+// in the walls and the 0.1 m nudge often stays in the wall's 0.2 m voxel) sees the wall in every direction, and a
+// thin wall's far side on half of them. Small rooms are mostly face probes, so they went dark (the closet black).
+// Step it out a voxel at a time: a face probe into its box (the room), a probe in furniture along the voxel's normal.
+// An interior probe in a thin wall has no side to choose and stays (the baker's FillInvalid case).
+vec3 Relocate(vec3 p, vec3 inward, float maxMove) {
+    float moved = 0.0;
+    for (int k = 0; k < 4; ++k) {
+        const int level = VoxLevelOf(p, 0.0);
+        if (level < 0) return p;
+        const float vs = VoxSize(level);
+        const ivec3 texel = VoxTexel(level, ivec3(floor(p / vs)));
+        const uint covWord = imageLoad(uVoxCoverage, texel).r;
+        if ((covWord & 255u) == 0u) return p;
+        vec3 d = inward;
+        if (dot(d, d) < 0.5) {
+            if (VoxFaceAxis(covWord) >= 0) return p;
+            const vec3 n = unpackUnorm4x8(imageLoad(uVoxNormal, texel).r).rgb * 2.0 - 1.0;
+            if (length(n) < 0.35) return p;
+            d = normalize(n);
+        }
+        const float stepLen = min(vs, maxMove - moved);
+        if (stepLen <= 1e-3) return p;
+        p += d * stepLen;
+        moved += stepLen;
+    }
+    return p;
+}
+
 void main() {
     const LiveProbe probe = uProbes[uProbeBase + int(gl_WorkGroupID.x)];
     const int ray = int(gl_LocalInvocationID.x);
     const vec3 dir = normalize(mat3(uRayRotation) * FibonacciDir(ray));
     sDir[ray] = dir;
-    sRadiance[ray] = TraceRadiance(probe.Position.xyz, dir);
+    sRadiance[ray] = TraceRadiance(Relocate(probe.Position.xyz, probe.Inward.xyz, probe.Inward.w), dir);
     barrier();
     if (ray >= 3) return;
 
