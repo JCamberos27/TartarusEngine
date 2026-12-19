@@ -570,11 +570,11 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
                         // Face probes a little inside, in open air (the baker's nudge, without its furniture test).
                         const glm::vec3 nudge = GI::FaceProbeNudge(ijk, vol.Dims, vol.Bounds.Half, 0.1f);
                         const glm::vec3 local = GI::ProbeLocal(ijk, vol.Dims, vol.Bounds.Half) + nudge;
-                        const glm::vec3 world = vol.Bounds.ToWorld(local);
+                        const glm::vec3 pos = vol.Bounds.ToWorld(local);
                         // The way into the box, for the shader to step a probe still in its wall's voxel out of it.
-                        const glm::vec3 in = world - vol.Bounds.ToWorld(local - nudge);
+                        const glm::vec3 in = pos - vol.Bounds.ToWorld(local - nudge);
                         const float inLen = glm::length(in);
-                        ProbeRef ref{world, inLen > 1e-5f ? in / inLen : glm::vec3(0.0f), o + ijk, vol.Dims.z, (int)v};
+                        ProbeRef ref{pos, inLen > 1e-5f ? in / inLen : glm::vec3(0.0f), o + ijk, vol.Dims.z, (int)v};
                         m_Probes.push_back(ref);
                     }
         }
