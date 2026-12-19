@@ -596,8 +596,12 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
             lp.Position[0] = p.Position.x;
             lp.Position[1] = p.Position.y;
             lp.Position[2] = p.Position.z;
-            lp.Position[3] = m_ProbeTraced[i] ? 0.0f : 1.0f;
-            m_ProbeTraced[i] = 1;
+            // w: 1 never traced (no history), 2 near now but last traced from afar, through the coarse levels (its
+            // history mostly replaced: walking into a room, its probes held the coarse levels' flatter, brighter light
+            // and the room came up 16-21% too bright for half a second, round 11), 0 history as usual.
+            const std::uint8_t was = m_ProbeTraced[i];
+            lp.Position[3] = was == 0 ? 1.0f : (wantNear && was == 1 ? 2.0f : 0.0f);
+            m_ProbeTraced[i] = wantNear ? 2 : 1; // 1 far, 2 near
             lp.Texel[0] = p.Texel.x;
             lp.Texel[1] = p.Texel.y;
             lp.Texel[2] = p.Texel.z;

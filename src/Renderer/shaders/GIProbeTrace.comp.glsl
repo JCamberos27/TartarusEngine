@@ -24,7 +24,7 @@ layout(binding = 5, rgba16f) uniform image3D uGIAtlasImage;   // the GI Volumes'
 layout(binding = 11) uniform samplerCube uSkyIrradiance;       // IblProbe::IrradianceMap
 
 struct LiveProbe {
-    vec4 Position; // xyz: world; w: 1 the first trace since the atlas was made (no history to blend with)
+    vec4 Position; // xyz: world; w: 1 the first trace (no history), 2 the first near trace after far ones, 0 else
     ivec4 Texel;   // xyz: the probe's R texel in the atlas; w: the brick's z depth (the G and B slabs follow at +w, +2w)
 };
 layout(std430, binding = 45) readonly buffer LiveProbes { LiveProbe uProbes[]; };
@@ -107,6 +107,8 @@ void main() {
     const vec4 old = imageLoad(uGIAtlasImage, texel);
     // Faster where the light changed a lot (a switch, a door): up to half the old value goes in one frame.
     const float change = abs(sh.x - old.x) / max(max(sh.x, old.x), 1e-3);
-    const float keep = probe.Position.w > 0.5 ? 0.0 : mix(uHysteresis, min(uHysteresis, 0.5), clamp(change * 2.0 - 0.5, 0.0, 1.0));
+    const float keep = probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
+                     : probe.Position.w > 0.5 ? 0.0
+                     : mix(uHysteresis, min(uHysteresis, 0.5), clamp(change * 2.0 - 0.5, 0.0, 1.0));
     imageStore(uGIAtlasImage, texel, mix(sh, old, keep));
 }
