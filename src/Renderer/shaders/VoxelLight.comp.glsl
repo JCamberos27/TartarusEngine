@@ -30,6 +30,7 @@ layout(std430, binding = 46) readonly buffer VoxLevelLights {
     uint uLevelLightCount[8];
     uint uLevelLights[];
 };
+layout(std430, binding = 47) readonly buffer VoxLightTargets { vec4 uShadowTargets[]; }; // VoxelLightCull
 uniform int uPhase;       // which of the uPhaseCount voxels in each 2x2x2 block this frame lights
 uniform int uPhaseCount;  // 1 (every voxel), 2, 4 or 8
 uniform float uEmissiveScale;
@@ -53,22 +54,6 @@ float TraceVisibility(vec3 p, vec3 dir, float maxDist, float startVoxel) {
         t += vs;
     }
     return vis;
-}
-
-// Where a shadow ray aims for a point or spot light. A downlight 5 cm under the ceiling sits inside the ceiling's
-// voxels, and every ray to it from across the room then ran through that solid layer the last stretch: the room went
-// dark exactly where its lights are. Pushed out of a covered voxel along that voxel's normal (down from a ceiling, out
-// from a wall), a voxel and a bit, so the ray ends in the open air under the fitting.
-vec3 ShadowTarget(vec3 lightPos) {
-    const int level = VoxLevelOf(lightPos, 0.0);
-    if (level < 0) return lightPos;
-    const float lvs = VoxSize(level);
-    const ivec3 t = VoxTexel(level, ivec3(floor(lightPos / lvs)));
-    if ((imageLoad(uVoxCoverage, t).r & 255u) == 0u) return lightPos;
-    const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, t).r).rgb * 2.0 - 1.0;
-    const float nLen = length(nRaw);
-    const vec3 n = nLen > 0.35 ? nRaw / nLen : vec3(0.0, -1.0, 0.0);
-    return lightPos + n * lvs * 1.25;
 }
 
 // The light a voxel surface with normal `n` (or, `twoSided`, every way at half) sends back out: direct light from the
@@ -108,14 +93,15 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         const vec3 e = lt.ColorRange.rgb * (atten * nl);
         if (max(e.r, max(e.g, e.b)) < 1e-4) continue;
         float vis = 1.0;
-        if (i < uDirectionalCount) {
-            vis = TraceVisibility(p, L, maxDist, vs);
-        } else if (int(lt.Params.y) >= 0) {
-            // Only a light with a shadow map is shadowed here, as on screen: one without lights its whole range (its
-            // bounds box keeps it in its room), and the bake, which rendered what the screen shows, saw it unshadowed.
-            const vec3 toTarget = ShadowTarget(lt.PositionType.xyz) - p;
-            const float targetDist = length(toTarget);
-            vis = TraceVisibility(p, toTarget / max(targetDist, 1e-4), max(targetDist - vs, 0.0), vs);
+        const vec4 target = uShadowTargets[i]; // VoxelLightCull: w 1 traced, xyz where to (clear of the fitting)
+        if (target.w > 0.5) {
+            if (i < uDirectionalCount) {
+                vis = TraceVisibility(p, L, maxDist, vs);
+            } else {
+                const vec3 toTarget = target.xyz - p;
+                const float targetDist = length(toTarget);
+                vis = TraceVisibility(p, toTarget / max(targetDist, 1e-4), max(targetDist - vs, 0.0), vs);
+            }
         }
         irradiance += e * vis;
     }

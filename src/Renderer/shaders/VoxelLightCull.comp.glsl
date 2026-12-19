@@ -12,10 +12,39 @@ layout(std430, binding = 46) buffer VoxLevelLights {
     uint uLevelLightCount[8];
     uint uLevelLights[]; // level l's lights at [l * kMaxLevelLights, ...)
 };
+// Per light: where VoxelLight's shadow rays aim (xyz) and whether they are traced at all (w 1). Once a light here
+// instead of once a light per voxel.
+layout(std430, binding = 47) writeonly buffer VoxLightTargets { vec4 uShadowTargets[]; };
+layout(binding = 1, r32ui) uniform readonly uimage3D uVoxNormal;
+layout(binding = 2, r32ui) uniform readonly uimage3D uVoxCoverage;
+
+// A downlight 5 cm under the ceiling sits inside the ceiling's voxels, and every shadow ray to it from across the room
+// ran through that solid layer the last stretch: the room went dark exactly where its lights are. The target is pushed
+// out of a covered voxel along that voxel's normal (down from a ceiling, out from a wall), a voxel and a quarter, so
+// the ray ends in the open air under the fitting.
+vec3 ShadowTarget(vec3 lightPos) {
+    const int level = VoxLevelOf(lightPos, 0.0);
+    if (level < 0) return lightPos;
+    const float lvs = VoxSize(level);
+    const ivec3 t = VoxTexel(level, ivec3(floor(lightPos / lvs)));
+    if ((imageLoad(uVoxCoverage, t).r & 255u) == 0u) return lightPos;
+    const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, t).r).rgb * 2.0 - 1.0;
+    const float nLen = length(nRaw);
+    const vec3 n = nLen > 0.35 ? nRaw / nLen : vec3(0.0, -1.0, 0.0);
+    return lightPos + n * lvs * 1.25;
+}
 
 void main() {
     const uint i = gl_GlobalInvocationID.x;
     if (i >= uLightCount) return;
+    // Shadowed in the voxels: the sun and moon, and every point or spot light set to cast shadows, whether or not it
+    // holds a shadow map this frame (Params.y >= 0, or -2 for one that wants a map but is past the slots: LightGather).
+    // Going by the slot alone, the light walking in and out of the nearest few changed the GI as the camera moved.
+    // A light that casts no shadow lights its range unshadowed, as on screen and in the bake.
+    const float slot = uLights[i].Params.y;
+    const bool shadowed = i < uDirectionalCount || slot > -0.5 || slot < -1.5;
+    uShadowTargets[i] = vec4(i < uDirectionalCount ? vec3(0.0) : ShadowTarget(uLights[i].PositionType.xyz),
+                             shadowed ? 1.0 : 0.0);
     for (int l = 0; l < uVoxLevels; ++l) {
         if (i >= uDirectionalCount) {
             const float vs = VoxSize(l);

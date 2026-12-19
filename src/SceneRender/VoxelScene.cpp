@@ -33,7 +33,7 @@ namespace {
 constexpr int kJobVertexColor = 1, kJobTriplanar = 2, kJobCutout = 4, kJobMap = 8, // Voxelize.comp.glsl
               kJobMetalMapB = 16, kJobMetalMapR = 32, kJobEmissive = 64, kJobEmissiveMap = 128;
 constexpr unsigned kBindVertices = 41, kBindIndices = 42, kBindXforms = 43, kBindJobs = 44, kBindProbes = 45,
-                   kBindLevelLights = 46;
+                   kBindLevelLights = 46, kBindLightTargets = 47;
 } // namespace
 
 VoxelScene::VoxelScene() = default;
@@ -47,6 +47,8 @@ void VoxelScene::Release() {
     if (m_ProbeBuffer) glDeleteBuffers(1, &m_ProbeBuffer);
     if (m_LevelLightBuffer) glDeleteBuffers(1, &m_LevelLightBuffer);
     m_LevelLightBuffer = 0;
+    if (m_LightTargetBuffer) glDeleteBuffers(1, &m_LightTargetBuffer);
+    m_LightTargetBuffer = 0;
     m_ProbeBuffer = 0;
     m_ProbeCapacity = 0;
     m_Probes.clear();
@@ -496,6 +498,12 @@ void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights, GIVo
         const std::uint32_t zero = 0;
         glClearNamedBufferSubData(m_LevelLightBuffer, GL_R32UI, 0, 8 * sizeof(std::uint32_t), GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBindLevelLights, m_LevelLightBuffer);
+        if (!m_LightTargetBuffer) {
+            glCreateBuffers(1, &m_LightTargetBuffer);
+            glNamedBufferData(m_LightTargetBuffer, (GLsizeiptr)(sizeof(float) * 4 * LightBuffer::kMaxLights), nullptr,
+                              GL_DYNAMIC_DRAW);
+        }
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBindLightTargets, m_LightTargetBuffer);
         Shader& cull = *m_LightCullShader;
         cull.Bind();
         SetLayoutUniforms(cull);

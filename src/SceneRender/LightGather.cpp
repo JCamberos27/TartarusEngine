@@ -304,7 +304,9 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             const float halfAngle = SpotHalfAngleDeg(lc, profile);
             float cosOuter = cosf(glm::radians(halfAngle));
             float cosInner = cosf(glm::radians(halfAngle * 0.9f));
-            int slot = -1;
+            // -2: casts shadows but holds no map this frame (past the slots). Unshadowed on screen like -1; Live GI's
+            // voxels still shadow it (VoxelLightCull), so the bounce doesn't change as lights take and lose slots.
+            int slot = lc.Shadow.Enabled ? -2 : -1;
             if (const auto it = FindSlot(m_SpotSlotOf, e); it != m_SpotSlotOf.end()) {
                 slot = it->second;
                 out.SpotLive[slot] = true;
@@ -327,7 +329,7 @@ void LightGather::Gather(const LightGatherInputs& in, FrameLights& out) {
             if (profile) lightBuffer.ProfileLast(profile->Layer, aim, glm::vec3(m * glm::vec4(1, 0, 0, 0)), profile->SourceRadius);
             if (lc.BoundsEnabled) BoundLight(lightBuffer, world, e, lc);
         } else {
-            int slot = -1;
+            int slot = lc.Shadow.Enabled ? -2 : -1; // -2: see the spot case above
             if (const auto it = FindSlot(m_PointSlotOf, e); it != m_PointSlotOf.end()) {
                 slot = it->second;
                 out.PointLive[slot] = true;

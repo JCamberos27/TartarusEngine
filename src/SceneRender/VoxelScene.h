@@ -91,7 +91,11 @@ public:
     static constexpr int kMaxProbeSteps = 128;
     static constexpr float kProbeHysteresis = 0.92f;
     // Each voxel's light also takes the probes' bounce at it (x its albedo): light bounces again every frame.
-    static constexpr float kBounceScale = 1.0f;
+    // The probes' light fed back into the voxels (bounces past the first) at 0.7: the first bounce is exact, and later
+    // ones are scaled so their sum matches the 2-bounce bake's energy on the house's ~0.5 albedo walls (a / (1 - 0.7a)
+    // = 0.77 against the bake's a + a^2 = 0.75; unscaled it is 1.0). Unscaled, unlit rooms filled up 1.2-1.3x the bake
+    // with a flat warm glow, the colour of the walls multiplied in over and over.
+    static constexpr float kBounceScale = 0.7f;
 
     void Release();
 
@@ -134,6 +138,7 @@ private:
     std::size_t m_ProbeCapacity = 0;
     std::unique_ptr<Shader> m_ProbeShader, m_LightCullShader;
     unsigned m_LevelLightBuffer = 0;
+    unsigned m_LightTargetBuffer = 0; // VoxelLightCull: each light's shadow-ray target and whether it is traced
     std::uint32_t m_Rng = 0x9E3779B9u;
 
     VoxelGI::Clipmap m_Clipmap;
