@@ -111,10 +111,10 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         // The probes hold E / pi: x albedo is the light this voxel sends back out of what reached it indirectly.
         float fade, replaceSky;
         const vec3 gi = SampleGI(p, twoSided ? vec3(0.0, 1.0, 0.0) : n, fade, replaceSky);
-        // Later bounces with the colour a quarter washed out: each pass through the probes multiplies by the albedo
+        // Later bounces with 40% of the colour washed out: each pass through the probes multiplies by the albedo
         // again, and beige walls over a red wood floor otherwise went peach-orange after a few frames. The first
         // bounce (direct light x albedo above) keeps the full colour bleed.
-        const vec3 bounceAlbedo = mix(vec3(dot(albedo, vec3(0.2126, 0.7152, 0.0722))), albedo, 0.75);
+        const vec3 bounceAlbedo = mix(vec3(dot(albedo, vec3(0.2126, 0.7152, 0.0722))), albedo, 0.6);
         radiance += bounceAlbedo * gi * uBounceScale;
     }
     return radiance;
