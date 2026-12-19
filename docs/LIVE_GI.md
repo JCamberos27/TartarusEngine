@@ -11,11 +11,11 @@ near-field detail layer.
 
 | Phase | What | GPU estimate (1080p, 1080 Ti) | Status |
 |---|---|---|---|
-| 1 | **Voxel scene**: a clipmap around the camera, static geometry cached, moving objects re-voxelized, debug view | 0.3-0.8 ms | this change |
-| 2 | **Lit voxels**: inject the sun cascades, clustered lights and their shadow maps (and emissive) into the voxels | 0.3-0.6 ms | |
-| 3 | **Live probes**: the house volumes plus a camera-following grid, traced against the lit voxels, amortized, into the GI volume atlas the model shader already reads; behind a toggle beside the baked GI, validated with GI_VALIDATION.md's tour | 0.8-1.2 ms | |
-| 4 | **SSGI near field** (technique from github.com/Saurav280191/OpenGL-SSGI, MIT, notice kept with any ported shader) | 1-1.5 ms trimmed, budget permitting | |
-| 5 | Retire the baker once the live probes pass validation | | |
+| 1 | **Voxel scene**: a clipmap around the camera, static geometry cached, moving objects re-voxelized, debug view | 0.3-0.8 ms | done |
+| 2 | **Lit voxels**: inject the sun cascades, clustered lights and their shadow maps (and emissive) into the voxels | 0.3-0.6 ms | done (voxel-traced shadows, not shadow maps) |
+| 3 | **Live probes**: the house volumes plus a camera-following grid, traced against the lit voxels, amortized, into the GI volume atlas the model shader already reads; behind a toggle beside the baked GI, validated with GI_VALIDATION.md's tour | 0.8-1.2 ms | done (house volumes only) |
+| 4 | **SSGI near field** (technique from github.com/Saurav280191/OpenGL-SSGI, MIT, notice kept with any ported shader) | 1-1.5 ms trimmed, budget permitting | done |
+| 5 | Retire the baker once the live probes pass validation | | Forest runs live GI by default; the baker and Forest.gi stay as a reference (the --smoke-shots tour compares against them) and as the fallback where GpuScene is off |
 
 Why not SSGI alone: it only knows what is on screen, so a room's bounce fades as its lamp or lit wall leaves the view,
 which fails GI_VALIDATION's walk-stability rules by a wide margin; close third-person cameras give its rays little to
@@ -126,3 +126,14 @@ each room's probes saw the other's light on it: dark rooms beside lit ones fille
 lost light into them. Voxelize now records which faces a voxel holds (coverage bits 8-13, by the normal's main axis);
 VoxelLight lights a voxel with faces both ways along one axis once per side (the + side into the radiance image, the
 - side into a second one on image unit 6), each with its own room's GI; GIProbeTrace shows a ray the side facing it.
+
+## Matching the bake (Dec 2026 tuning)
+
+- Voxels reflect a 6% uncoloured specular share on top of their diffuse albedo (VoxelLight `kSpecularShare`). The
+  bake's probe captures render the full BRDF; diffuse-only voxels left dark rooms (red wallpaper) 0.6-0.7x the bake's
+  bounce and too orange. Later bounces: 65% of the albedo's colour washed out, bounce scale 0.75.
+- Per-room differences that no global constant fixes are trimmed with the GI Volume's existing `Intensity` (Forest:
+  closet 2.3, child's bedroom 2.15, den 2.15, upstairs hall 1.75, living room 1.8, bathrooms 1.75/1.8, master
+  bedroom 1.85, the rest 2.0). Live GI feeds its probes back into the voxel bounce, so an Intensity change acts about
+  twice as strongly as on the bake: use half-size steps. Intensity scales the bake too.
+- After round 21 every room of the tour is 0.93-1.07x the bake.

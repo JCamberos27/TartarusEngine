@@ -71,6 +71,7 @@ void main() {
 
     vec3 sum = vec3(0.0);
     float misses = 0.0;
+    float unknown = 0.0; // hits whose surface last frame never saw (a camera cut, a screen edge): occluded, colour unknown
     for (int i = 0; i < kRays; ++i) {
         // Cosine-weighted direction: the mean of the hits' radiance is then irradiance / pi.
         float e0 = fract(n0 + float(i) * 0.618034);
@@ -78,7 +79,7 @@ void main() {
         float sr = sqrt(e0), phi = 2.0 * PI * e1;
         vec3 dir = normalize(T * (sr * cos(phi)) + B * (sr * sin(phi)) + N * sqrt(max(1.0 - e0, 0.0)));
 
-        bool hit = false;
+        bool hit = false, blocked = false;
         vec3 radiance = vec3(0.0);
         float jitter = fract(n0 * 7.31 + float(i) * 0.37);
         for (int s = 0; s < kSteps; ++s) {
@@ -105,12 +106,20 @@ void main() {
                     float lum = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
                     if (lum > uMaxRadiance) radiance *= uMaxRadiance / lum;
                     hit = true;
+                } else {
+                    blocked = true;
                 }
-                break; // occluded either way; last frame never saw it if it reprojected off screen (a miss)
+                break; // occluded either way
             }
         }
         if (hit) sum += max(radiance, vec3(0.0));
+        else if (blocked) unknown += 1.0;
         else misses += 1.0;
     }
+    // A hit last frame never saw still blocks the sky and the probes' light: counted as a miss it lifted the whole
+    // frame after a camera cut (every hit unknown: +15% for one frame, round 14) and the screen edges while turning.
+    // It takes the mean colour of this pixel's known hits, or none when there are none (a cut: one frame a little dark).
+    const float known = float(kRays) - misses - unknown;
+    if (known > 0.0) sum *= (known + unknown) / known;
     FragColor = vec4(sum / float(kRays), misses / float(kRays));
 }
