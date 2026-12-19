@@ -22,6 +22,7 @@
 #include "Profiler.h"
 #include "RenderFrameContext.h"
 #include "SelectionOutline.h"
+#include "Ssao.h"
 #include "TintOverlayRenderer.h"
 #include "Tonemapper.h"
 #include "Window.h"
