@@ -178,7 +178,12 @@ void ViewPipeline::BeginView(const ViewPipelineInputs& in, const ViewTargets& t,
 bool ViewPipeline::SsaoPrepass(const ViewPipelineInputs& in, const ViewTargets& t, bool ssaoOn, int w, int h,
                                const glm::mat4& view, const glm::mat4& proj, bool editorView, const char* scope) {
     Ssao& ssao = *t.ssao;
-    if (ssaoOn) ssao.Resize(w, h);
+    if (ssaoOn) {
+        const SceneRenderSettings& r = in.world->Render;
+        ssao.SetSsgi(r.SsgiEnabled, r.SsgiRadius, r.SsgiIntensity); // before Resize: it picks the occlusion format
+        ssao.Resize(w, h);
+        ssao.SetView(view);
+    }
     const bool fromPrepass = ssaoOn && ssao.IsValid() && ProjectSettings::Quality().DepthPrepass;
     if (ssaoOn && ssao.IsValid() && !fromPrepass) {
         PROFILE_SCOPE(scope);
@@ -275,6 +280,7 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     }
 
     gameHdr.ResolveTo();
+    if (gameSsaoOn) { PROFILE_GPU_SCOPE("SSGI Capture (Game)"); t.ssao->CaptureLit(gameHdr.ResolvedColorTexture()); }
     {
     FullscreenPass postChain; // bloom, tonemap, upscale: one state save/restore for the chain
     unsigned int gameColorTex = gameHdr.ResolvedColorTexture();

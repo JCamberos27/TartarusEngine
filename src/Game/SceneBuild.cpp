@@ -168,6 +168,11 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
             root["liveGIEnabled"] = world.Render.LiveGIEnabled;
             root["liveGIQuality"] = world.Render.LiveGIQuality;
         }
+        if (world.Render.SsgiEnabled || world.Render.SsgiRadius != 3.0f || world.Render.SsgiIntensity != 1.0f) {
+            root["ssgiEnabled"] = world.Render.SsgiEnabled;
+            root["ssgiRadius"] = world.Render.SsgiRadius;
+            root["ssgiIntensity"] = world.Render.SsgiIntensity;
+        }
         root["shadowsEnabled"] = world.Render.ShadowsEnabled;
         root["shadowResolution"] = world.Render.ShadowResolution;
         root["shadowCascades"] = world.Render.ShadowCascades;

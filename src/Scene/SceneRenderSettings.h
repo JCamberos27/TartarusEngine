@@ -66,6 +66,11 @@ struct SceneRenderSettings {
     // default; saved only when changed, so older scenes load and save as before.
     bool  LiveGIEnabled{false};
     int   LiveGIQuality{1};                // 0 Low, 1 Medium, 2 High (VoxelGI::ConfigForQuality)
+    // Screen-space GI (phase 4): the near-field bounce from what is on screen, over the probes. Rides on SSAO (its
+    // depth pre-pass and blur), so it needs SSAO on. Saved only when changed, like Live GI.
+    bool  SsgiEnabled{false};
+    float SsgiRadius{3.0f};                // metres a ray may travel
+    float SsgiIntensity{1.0f};             // 1 = physically matched to the probes; an artistic trim
 
     bool  ShadowsEnabled{true};
     int   ShadowResolution{4096};

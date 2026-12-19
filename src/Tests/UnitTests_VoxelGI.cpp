@@ -391,6 +391,30 @@ void LiveGISettingsRoundTrip() {
     }
 }
 
+// Screen-space GI's settings (phase 4) likewise: absent until a scene changes them, then saved and clamped on load.
+void SsgiSettingsRoundTrip() {
+    AssetLibrary assets;
+    {
+        World world;
+        const nlohmann::json j = nlohmann::json::parse(SceneSerializer::SaveToString(world));
+        CHECK(!j.contains("ssgiEnabled") && !j.contains("ssgiRadius") && !j.contains("ssgiIntensity"));
+    }
+    World world;
+    world.Render.SsgiEnabled = true;
+    world.Render.SsgiRadius = 2.5f;
+    world.Render.SsgiIntensity = 0.75f;
+    const std::string saved = SceneSerializer::SaveToString(world);
+    World reloaded;
+    CHECK(SceneSerializer::LoadFromString(reloaded, assets, saved));
+    CHECK(reloaded.Render.SsgiEnabled && reloaded.Render.SsgiRadius == 2.5f && reloaded.Render.SsgiIntensity == 0.75f);
+    nlohmann::json j = nlohmann::json::parse(saved);
+    j["ssgiRadius"] = 100.0f;
+    j["ssgiIntensity"] = -3.0f;
+    World clamped;
+    CHECK(SceneSerializer::LoadFromString(clamped, assets, j.dump()));
+    CHECK(clamped.Render.SsgiRadius == 10.0f && clamped.Render.SsgiIntensity == 0.0f);
+}
+
 } // namespace
 
 void RegisterVoxelGITests(UnitTestSupport::TestList& tests) {
@@ -405,4 +429,5 @@ void RegisterVoxelGITests(UnitTestSupport::TestList& tests) {
     tests.push_back({"Live GI voxels: quality presets fit the reach and memory targets", VoxelQualityConfigs});
     tests.push_back({"GPU scene: two change log readers each see every change", GpuSceneChangeLogConsumers});
     tests.push_back({"Live GI: scene settings round-trip; unused, they write nothing", LiveGISettingsRoundTrip});
+    tests.push_back({"SSGI: scene settings round-trip; unused, they write nothing", SsgiSettingsRoundTrip});
 }

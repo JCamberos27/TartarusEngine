@@ -69,7 +69,7 @@ only. Emissive goes in with phase 2's lighting.
 **Debug view.** Window > Lighting > Live GI > Voxel view: Albedo, Normals, Levels (finest red, then yellow, green, cyan,
 blue) or Coverage, drawn instead of the lit scene in the Scene and Game views. Session-only.
 
-## Phase 2: lighting the voxels (in progress)
+## Phase 2: lighting the voxels
 
 `VoxelLight.comp.glsl` (VoxelScene::LightVoxels) writes each voxel's outgoing radiance into an RGBA16F clipmap
 (`m_Radiance`, image unit 4): albedo / pi x the irradiance from every light in this frame's LightBuffer (the shading
@@ -85,7 +85,7 @@ coarse levels over-occlude thin geometry far from the camera.
 Cost control: levels 0-1 relight half their voxels a frame, coarser levels a quarter (2x2x2 checkerboard phases).
 Voxel view "Lit" (mode 4) shows the radiance at the scene's exposure.
 
-## Phase 3: live probes (in progress)
+## Phase 3: live probes
 
 With Live GI on, GIVolumes runs live (`SetLive`): every GI Volume gets an atlas brick whether baked or not, cleared to
 black, marked lit and sky-replacing; Remix (the bake's circuit mix) stays off. VoxelScene::UpdateProbes traces the
@@ -100,3 +100,21 @@ probes' light at each voxel x its albedo, so light bounces again each frame (inf
 
 Checked on llvmpipe: a probe with only sky (radiance 1) reads DC 1, no linear band; a probe over sunlit green ground
 reads DC = (sky + ground) / 2 and the linear band 2 x mean(L dir) to 3 decimals.
+
+## Phase 4: screen-space GI, near field (in progress)
+
+Settings > Post-processing > SSAO > Screen-space GI (scene setting `ssgiEnabled`, with `ssgiRadius` and `ssgiIntensity`;
+saved only when changed). It rides on SSAO's depth pre-pass and blur, so it needs SSAO on.
+
+- Technique after OpenGL-SSGI by Saurav Sikarwar (MIT, github.com/Saurav280191/OpenGL-SSGI): cosine-weighted rays from
+  each pixel marched against the depth buffer, each hit lit by the previous frame's colour. Rewritten for this forward
+  renderer (no G-buffer): normals from the depth pre-pass, radiance from the last frame's resolved HDR, reprojected.
+- `SsgiTrace.frag.glsl`: half resolution, 4 rays x 12 steps, radius 3 m. RGB = mean hit radiance (E/pi units, like
+  SampleGI), A = share of rays that missed. A hit's radiance is clamped to luminance 2 (Ssao::kSsgiMaxRadiance) so a
+  lamp's glowing shade is not counted as a light (the bake's emissive scale is 0 for the same reason).
+- `SsgiTemporal.frag.glsl`: reprojected history, blend 0.1, dropped where last frame's view z disagrees.
+- `SsaoBlur.frag.glsl` upsamples it with the occlusion into one RGBA16F map on unit 15 (no new sampler: the heaviest
+  model variant is at 32). `uSSAOEnabled` 2 tells the model and impostor shaders: A = min(SSAO, miss share) occludes
+  the probes' light, RGB adds the near-field bounce on top (kD * albedo * ssgi * ao).
+- `SsgiCapture.frag.glsl` keeps this frame's colour and view z at half resolution after the MSAA resolve (Game and
+  Scene views), before the editor overlays.

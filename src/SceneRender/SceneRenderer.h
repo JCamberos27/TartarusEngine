@@ -230,6 +230,7 @@ struct FrameState {
 
     bool shadowsOn = false, sunShadowsOn = false;
     bool iblOn = false, ssaoOn = false, clusterOn = false;
+    int  ssaoMode = 0;          // uSSAOEnabled when on: 1 occlusion, 2 occlusion + screen-space GI (Ssao::Mode)
     bool volOn = false; // this view builds and applies the volumetric fog (VolumetricFog::WantedFor)
     float ssaoIntensity = 1.0f; // #160
     int  spotCountForView = 0, pointCountForView = 0;

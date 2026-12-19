@@ -195,6 +195,16 @@ void SettingsPanel::DrawPostProcessSettings(World& world, float w) {
                    "Darkens (above 1) or lightens (below 1) the occlusion.");
         ssaoSlider("SSAO bias", &world.Render.SsaoBias, 0.0f, 0.2f, "%.3f", "Edit SSAO Bias",
                    "Depth tolerance against self-occlusion. Raise it if flat surfaces show blotchy darkening.");
+        if (EditorUIPrimitives::Checkbox("Screen-space GI", &world.Render.SsgiEnabled)) m_Ed.PushUndo(world, "Toggle SSGI");
+        if (ImGui::IsItemHovered())
+            EditorUI::SetTooltip("Near-field bounce light from what is on screen (SSGI): colour bleeding and contact\n"
+                                 "darkening finer than the GI probes, lit by the last frame. Off screen, the probes light it.");
+        if (world.Render.SsgiEnabled) {
+            ssaoSlider("SSGI radius", &world.Render.SsgiRadius, 0.25f, 10.0f, "%.2f m", "Edit SSGI Radius",
+                       "How far each ray looks for a surface to take light from. Further costs more and leaks more.");
+            ssaoSlider("SSGI intensity", &world.Render.SsgiIntensity, 0.0f, 4.0f, "%.2f", "Edit SSGI Intensity",
+                       "1 matches the probes' bounce. An artistic trim.");
+        }
     }
 
     if (EditorUIPrimitives::Checkbox("Bloom", &world.Render.BloomEnabled)) m_Ed.PushUndo(world, "Toggle Bloom");
@@ -489,8 +499,8 @@ void SettingsPanel::DrawLightingPanel(World& world) {
 void SettingsPanel::DrawLiveGISettings(World& world, float w) {
     if (EditorUIPrimitives::Checkbox("Live GI", &world.Render.LiveGIEnabled)) m_Ed.PushUndo(world, "Toggle Live GI");
     if (ImGui::IsItemHovered())
-        EditorUI::SetTooltip("Real-time bounce light, in development. So far it only builds the scene as voxels\n"
-                             "around the camera (see Voxel view below); the lighting itself is unchanged.");
+        EditorUI::SetTooltip("Real-time bounce light: the scene as voxels around the camera, lit by every light, feeds the\n"
+                             "GI volumes' probes each frame instead of the bake. Moving lights and opening doors update it.");
     if (!world.Render.LiveGIEnabled) return;
     static const char* kQuality[] = {"Low", "Medium", "High"};
     int quality = std::clamp(world.Render.LiveGIQuality, 0, 2);

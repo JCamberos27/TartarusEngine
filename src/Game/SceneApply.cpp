@@ -114,6 +114,9 @@ bool ApplySceneJsonImpl(World& world, AssetLibrary& assets, const json& root,
     // Live GI: absent in older scenes, which load with it off.
     world.Render.LiveGIEnabled           = root.value("liveGIEnabled", false);
     world.Render.LiveGIQuality           = std::clamp(root.value("liveGIQuality", 1), 0, 2);
+    world.Render.SsgiEnabled             = root.value("ssgiEnabled", false);
+    world.Render.SsgiRadius              = std::clamp(root.value("ssgiRadius", 3.0f), 0.25f, 10.0f);
+    world.Render.SsgiIntensity           = std::clamp(root.value("ssgiIntensity", 1.0f), 0.0f, 4.0f);
             world.Render.ShadowsEnabled   = root.value("shadowsEnabled", true);
             world.Render.ShadowResolution = root.value("shadowResolution", 4096);
             world.Render.ShadowCascades   = root.value("shadowCascades", 4);
