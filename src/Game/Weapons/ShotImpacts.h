@@ -42,6 +42,10 @@ public:
 
     // One round (or pellet) striking something.
     void Hit(World& world, const WeaponHit& hit);
+    // Ahead of the first hit (Play's start): the table read, the procedural hole's maps made if they are missing, and
+    // every .decal the table can put down returned (project-relative), for the decal system to load before a round
+    // lands. Otherwise the first hit did all of it in the frame it struck.
+    std::vector<std::string> Warm();
     void Update(float dt);
     void Submit(FxSpriteRenderer& renderer) const;
     // Play is over (or the world reloaded): the holes go, the burst with them.

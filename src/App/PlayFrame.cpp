@@ -31,6 +31,10 @@
 #include "Player.h"
 #include "PlayerBody.h"
 #include "Profiler.h"
+#include "DecalSystem.h"
+#include "SceneRenderer.h"
+#include "Renderer/MaterialAsset.h"
+#include "Core/Paths.h"
 #include "SystemScheduler.h"
 #include "World.h"
 
@@ -230,7 +234,11 @@ void PlayFrame::PlayerStep() {
         // The weapon's gameplay and the first-person rig's pose, then the body (its gun posed from that step; in first
         // person its arms take the rig's pose: one body), then the shots (from the body's muzzle as placed this frame).
         FirstPersonWeapon::Frame wf;
-        const bool weapon = StepWeapon(in, wf);
+        bool weapon;
+        {
+            PROFILE_SCOPE("Weapon Step");
+            weapon = StepWeapon(in, wf);
+        }
         if (!weapon) player.LookScale = 1.0f;
         // The guns' sounds: the one in hand from its step, the others' begun actions (a holster on a switch).
         const bool armed = weapon && !Weapon().Controller().Holstered();
@@ -323,7 +331,10 @@ void PlayFrame::PlayerStep() {
             if (gameHasInput && Input::IsKeyPressed(GLFW_KEY_F7)) in.body->DebugOpen = !in.body->DebugOpen;
         }
         if (weapon) {
-            Weapon().PresentShots(wf);
+            {
+                PROFILE_SCOPE("Weapon Shots");
+                Weapon().PresentShots(wf);
+            }
             // The sights' zoom (the rig sets Fov every Update), and the mouse slowed by as much (next frame's look).
             // Each faded by how first person the view is (none of it left at the crossover).
             const float baseFov = player.Cam.Fov, fpw = wf.FirstPersonWeight;
@@ -350,11 +361,15 @@ void PlayFrame::PlayerStep() {
             m_ViewMotion.UpdateAction(am);
             if (am.On) m_ActionView = ApplyCameraEffect(player.Cam, ScaledEffect(m_ViewMotion.Action(), wf.FirstPersonWeight));
             // Where this step's rounds struck (every gun: one put away mid-burst still lands its last).
-            for (FirstPersonWeapon& w : m_Weapons)
-                for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);
-            m_Impacts.Update(gameDt);
-            m_Impacts.Submit(Renderer::Get().Fx());
+            {
+                PROFILE_SCOPE("Shot Impacts");
+                for (FirstPersonWeapon& w : m_Weapons)
+                    for (const WeaponHit& h : w.TakeHits()) m_Impacts.Hit(world, h);
+                m_Impacts.Update(gameDt);
+                m_Impacts.Submit(Renderer::Get().Fx());
+            }
             // The spent cases: out of the port at the player's own speed plus the throw; they lie where they land.
+            PROFILE_SCOPE("Shell Casings");
             for (FirstPersonWeapon& w : m_Weapons)
                 for (CasingSpawn c : w.TakeEjections()) {
                     c.Velocity += player.Velocity;
@@ -362,6 +377,7 @@ void PlayFrame::PlayerStep() {
                 }
             m_Casings.Update(world, gameDt, player.Cam, player.Pivot);
             // The muzzle effects: the gun in hand's; a gun put away leaves its smoke (and its light) behind.
+            PROFILE_SCOPE("Muzzle Fx");
             for (int slot = 0; slot < kSlots; ++slot) {
                 FirstPersonWeapon& w = m_Weapons[slot];
                 if (slot == m_Loadout.Active()) w.SubmitFx(Renderer::Get().Fx(), &player.Cam.Position);
@@ -481,6 +497,61 @@ void PlayFrame::Select(int slot) {
     m_Loadout.Select(slot);
 }
 
+// A gun's first shot used to load half of what it shows in the frame it fired: the spent case's mesh read from disk, its
+// material's shader programs compiled for the frame's light and decal state (and again for each new state: the muzzle
+// flash lights the next shot, the first hole adds decals), the hole's .decal read and its maps decoded and uploaded,
+// the impact table read, and the scene's own programs drawn for the first time with lights and decals in. 25-60 ms on
+// the first shot and again on the second (the 74U in the Test Range), against ~2.5 ms for a later one. All of it from
+// Play's start instead, once a Play, for every gun loaded (a pickup is one too). A shot before the cases land loads
+// its case as before.
+void PlayFrame::WarmFirstShot(const PlayFrameInputs& in) {
+    m_FirstShotWarm = true;
+    PROFILE_SCOPE("Warm First Shot");
+    const auto start = std::chrono::steady_clock::now();
+    m_CaseWarm.clear();
+    m_CasePrograms = 0;
+    m_CaseCompileMs = 0.0;
+    for (FirstPersonWeapon& w : m_Weapons) {
+        if (!w.Loaded() || !w.Definition().Eject.Enabled) continue;
+        const WeaponEject& eject = w.Definition().Eject;
+        for (const std::string* model : {&eject.Model, &eject.LiveModel}) {
+            if (model->empty() || std::any_of(m_CaseWarm.begin(), m_CaseWarm.end(), [&](const CaseWarm& c) {
+                    return c.Model == *model && c.Material == eject.Material;
+                }))
+                continue;
+            CaseWarm c;
+            c.Model = *model;
+            c.Material = eject.Material;
+            c.MeshLoad = in.assets->RequestModelAsync(ProjectPaths::Resolve(c.Model));
+            if (!c.Material.empty()) c.MaterialLoad = in.assets->RequestMaterialAsync(ProjectPaths::Resolve(c.Material));
+            m_CaseWarm.push_back(std::move(c));
+        }
+    }
+    const std::vector<std::string> decals = m_Impacts.Warm();
+    if (DecalSystem* ds = DecalSystem::Current())
+        for (const std::string& decal : decals) ds->Prewarm(decal);
+    SceneRenderer::DrawFullVariants(3); // the guns spawn below: their first frames draw too
+    Log::Info("[Weapon] first shot warming: " + std::to_string(m_CaseWarm.size()) + " cases loading, " + std::to_string(decals.size()) +
+              " impact decals queued (" + std::to_string((int)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()) +
+              " ms)");
+}
+
+void PlayFrame::WarmCases(AssetLibrary& assets) {
+    const auto landed = std::find_if(m_CaseWarm.begin(), m_CaseWarm.end(), [](const CaseWarm& c) {
+        return AssetLibrary::IsReady(c.MeshLoad) && AssetLibrary::IsReady(c.MaterialLoad);
+    });
+    if (landed == m_CaseWarm.end()) return;
+    PROFILE_SCOPE("Warm Case");
+    const auto start = std::chrono::steady_clock::now();
+    if (std::shared_ptr<MaterialAsset> material = m_Casings.Preload(assets, landed->Model, landed->Material)) // cache hits now
+        m_CasePrograms += SceneRenderer::WarmShaderVariants(MaterialSlots{material});
+    m_CaseCompileMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    m_CaseWarm.erase(landed);
+    if (m_CaseWarm.empty())
+        Log::Info("[Weapon] first shot warmed: the cases in, " + std::to_string(m_CasePrograms) + " of their programs (" +
+                  std::to_string((int)m_CaseCompileMs) + " ms on the main thread)");
+}
+
 bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f) {
     if (!m_WeaponLoadTried) {
         m_WeaponLoadTried = true;
@@ -518,6 +589,8 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
             });
     }
     if (!in.assets) return false;
+    if (!m_FirstShotWarm) WarmFirstShot(in);
+    if (!m_CaseWarm.empty()) WarmCases(*in.assets);
     // Every carried gun spawned; those not in hand put away (hidden: only the gun in hand presents). A gun not carried
     // is not spawned: not in the hands, not on the body.
     for (int slot = 0; slot < kSlots; ++slot) {

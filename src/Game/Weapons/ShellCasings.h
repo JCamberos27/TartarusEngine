@@ -69,6 +69,10 @@ public:
                        float fovDegrees, float aspect, const glm::vec3& point, float radius);
 
     void Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn);
+    // Loads a gun's case (its mesh and material) ahead of its first shot, which would otherwise read the mesh from disk
+    // in the frame it fires. Returns the material (null: none named, or it didn't load) for the caller to warm its
+    // shader programs. Clear() forgets it with the rest.
+    std::shared_ptr<MaterialAsset> Preload(AssetLibrary& assets, std::string_view model, std::string_view material);
     // The same for a mesh already loaded (spawn.Model is not read).
     void Spawn(World& world, const std::shared_ptr<Model>& mesh, const std::shared_ptr<MaterialAsset>& material, const CasingSpawn& spawn);
     // Moves the cases, then removes the ones the rules let go of.

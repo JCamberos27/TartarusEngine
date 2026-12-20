@@ -101,6 +101,21 @@ glm::vec3 ShotImpacts::Scatter(const glm::vec3& axis, float halfAngleDegrees) {
     return PelletDirection(axis, halfAngleDegrees, Range(0.0f, 1.0f), Range(0.0f, 1.0f));
 }
 
+std::vector<std::string> ShotImpacts::Warm() {
+    if (PollTable) m_Table.Poll();
+    std::vector<std::string> decals;
+    for (int s = 0; s < (int)PhysicalSurface::Count; ++s)
+        for (const std::string& d : m_Table.Look((PhysicalSurface)s).Decals)
+            if (std::find(decals.begin(), decals.end(), d) == decals.end()) decals.push_back(d);
+    if (MakeHoles && !m_MapsTried && std::find(decals.begin(), decals.end(), kHoleDecal) != decals.end()) {
+        m_MapsTried = true;
+        std::string why;
+        m_MapsOk = HoleMaps::Ensure(&why);
+        if (!m_MapsOk) Log::Warn("[Impacts] no procedural bullet holes: " + why);
+    }
+    return decals;
+}
+
 void ShotImpacts::Hit(World& world, const WeaponHit& hit) {
     if (m_World != &world || world.SceneLoads != m_SceneLoads) { // another Play, or the world reloaded: the old holes are gone
         m_Holes.clear();

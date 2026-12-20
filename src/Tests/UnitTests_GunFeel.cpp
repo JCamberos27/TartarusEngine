@@ -11,6 +11,7 @@
 #include "SceneRender/Renderer.h"
 #include "../Game/Weapons/ShotImpacts.h"
 #include "../Game/Weapons/ShellCasings.h"
+#include "Renderer/Resources/AssetLibrary.h"
 #include "../Renderer/Model.h"
 #include "Components.h"
 #include "World.h"
@@ -506,6 +507,19 @@ void TestShotImpacts() {
         CHECK(SurfaceQuery::OfEntity(world, (std::uint32_t)capsule) == PS::Bark);
         CHECK(SurfaceQuery::OfEntity(world, (std::uint32_t)crown) == PS::Foliage);
         world.DestroyEntityAndChildren(group);
+    }
+    { // Ahead of the first hit: every .decal the table can put down, each once, the procedural hole among them.
+        ShotImpacts warm;
+        warm.MapsReady(); // no file touched
+        warm.PollTable = false;
+        const std::vector<std::string> decals = warm.Warm();
+        CHECK(std::count(decals.begin(), decals.end(), std::string(ShotImpacts::kHoleDecal)) == 1);
+        for (const std::string& d : decals) CHECK(std::count(decals.begin(), decals.end(), d) == 1);
+    }
+    { // A case model that isn't there gives no material to warm (and nothing is thrown later either).
+        AssetLibrary assets;
+        ShellCasings cs;
+        CHECK(cs.Preload(assets, "assets/NoSuchCase.glb", "") == nullptr);
     }
     ShotImpacts fx;
     fx.Seed(3);

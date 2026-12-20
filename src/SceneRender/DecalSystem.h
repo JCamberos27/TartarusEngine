@@ -61,6 +61,10 @@ public:
     // A .decal whose files were just rewritten (saved in the editor): re-reads it and re-decodes only its
     // textures now, instead of waiting for the hot-reload poll.
     void Refresh(const std::string& path);
+    // A decal that may be put down mid-Play (a bullet hole): its .decal read now and its maps (and its substrate's)
+    // decoded and uploaded over the next frames, as if it were in view, so the frame it first appears costs what any
+    // other does. Given up on after ~10 s (maps that won't decode, a budget that can't take them).
+    void Prewarm(const std::string& path);
     // The one the renderer uses (main.cpp owns it): the editor reaches it for Refresh.
     // Null before it exists or after it's gone.
     static DecalSystem* Current();
@@ -129,6 +133,13 @@ private:
     std::uint32_t m_AssetGen = 1;
     AssetEntry* Asset(const std::string& path);
     void Reload(AssetEntry& a);
+    // Prewarm's decals still on their way in, and the frame each is given up at.
+    struct Warming {
+        AssetEntry* Entry = nullptr;
+        std::uint64_t Until = 0;
+    };
+    std::vector<Warming> m_Warming;
+    void PumpWarming();
 
     // DecalComponents, cached by entity (StaticDecal), and their draw order (rebuilt when the set or a
     // key changes).

@@ -110,6 +110,15 @@ ShellCasings::Kind* ShellCasings::FindKind(AssetLibrary& assets, const CasingSpa
     return &kind;
 }
 
+std::shared_ptr<MaterialAsset> ShellCasings::Preload(AssetLibrary& assets, std::string_view model, std::string_view material) {
+    if (model.empty()) return nullptr;
+    CasingSpawn spawn;
+    spawn.Model = model;
+    spawn.Material = material;
+    const Kind* kind = FindKind(assets, spawn);
+    return kind ? kind->Material : nullptr;
+}
+
 void ShellCasings::Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn) {
     if (spawn.Model.empty()) return;
     if (Kind* kind = FindKind(assets, spawn)) Place(world, *kind, spawn);

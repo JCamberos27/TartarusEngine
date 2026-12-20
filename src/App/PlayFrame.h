@@ -13,8 +13,8 @@
 #include "Game/ViewMotion.h"
 #include "Game/Audio/PlayerAudio.h"
 #include "Game/Audio/WeaponAudio.h"
+#include "Renderer/Resources/AssetLibrary.h" // AsyncHandle
 
-class AssetLibrary;
 struct Flashlight;
 class Player;
 class PlayerBody;
@@ -82,6 +82,8 @@ public:
         m_Impacts.Clear(world); // the holes and what is still flying
         m_PlayerAudio.Reset();
         m_Casings.Clear(world);
+        m_FirstShotWarm = false;
+        m_CaseWarm.clear();
         Renderer::Get().Fx().BeginFrame(); // no muzzle smoke left hanging in the editor
     }
 
@@ -148,6 +150,18 @@ private:
     // Loads the weapons (once), spawns them, runs a switch and the gun in hand's gameplay step; false when there is no
     // weapon in hand.
     bool StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& f);
+    // What a gun's first shot would load in its own frame, loaded at Play's start instead (WarmFirstShot).
+    // The spent cases' meshes and materials come in on the loader's threads: each case's programs are compiled the
+    // frame both land (WarmCases), one case a frame.
+    void WarmFirstShot(const PlayFrameInputs& in);
+    void WarmCases(AssetLibrary& assets);
+    struct CaseWarm {
+        std::string Model, Material;
+        AssetLibrary::AsyncHandle MeshLoad, MaterialLoad;
+    };
+    std::vector<CaseWarm> m_CaseWarm;
+    int m_CasePrograms = 0;
+    double m_CaseCompileMs = 0.0;
     void Select(int slot);
     // A pickup as the player sees it: the gun's or the attachment's display name.
     std::string PickupName(const WeaponPickupComponent& p) const;
@@ -161,6 +175,7 @@ private:
     WeaponAudio m_WeaponAudio;   // the guns' events as sounds (Game/Audio/WeaponAudio.h)
     ShellCasings m_Casings;
     bool m_WeaponLoadTried = false;
+    bool m_FirstShotWarm = false; // this Play's WarmFirstShot has run (EndPlay clears it)
     // The guns not carried at the start: their animation files read on this thread once Play starts (~1.2 s a gun), so
     // a pickup only binds them (it read them on the spot: a 1-1.4 s hitch).
     Jobs::Task<void> m_ClipRead; // on the background lane

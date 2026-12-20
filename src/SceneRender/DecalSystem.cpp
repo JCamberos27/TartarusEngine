@@ -609,10 +609,35 @@ void DecalSystem::BeginFrame() {
     }
     m_Textures->BeginFrame();
     ++m_FrameNo;
+    PumpWarming();
     // Substrates used in the last ~10 s stay pinned: a few slots shared by whole walls, which would
     // otherwise pop off and back on as the view turns away and the decals' textures make room.
     for (uint32_t i = 0; i < (uint32_t)m_Subs.size(); ++i)
         if (m_FrameNo - m_Subs[i].Used < 600) RefreshSubstrate(i);
+}
+
+void DecalSystem::Prewarm(const std::string& path) {
+    AssetEntry* a = Asset(path);
+    if (!a->Usable) return;
+    for (const Warming& w : m_Warming)
+        if (w.Entry == a) return;
+    m_Warming.push_back({a, m_FrameNo + 600});
+}
+
+void DecalSystem::PumpWarming() {
+    // Asked for each frame until resident, as a decal in view is (each ask also pins it in the LRU for that frame);
+    // the decode limit turns some away for a frame or two.
+    for (size_t i = 0; i < m_Warming.size();) {
+        AssetEntry& a = *m_Warming[i].Entry;
+        bool done = !a.Usable || m_FrameNo > m_Warming[i].Until;
+        if (!done) {
+            const bool maps = m_Textures->Request(a.Src.Key, a.Src) != nullptr;
+            const bool sub = !a.Asset->Substrate.Enabled() || SubstrateIndex(a.Asset->Substrate) != 0;
+            done = maps && sub;
+        }
+        if (done) m_Warming.erase(m_Warming.begin() + (std::ptrdiff_t)i);
+        else ++i;
+    }
 }
 
 void DecalSystem::RefreshStatic(World& world) {
