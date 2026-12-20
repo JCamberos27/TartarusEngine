@@ -41,7 +41,10 @@ uniform float uGIBakeEmissive;
 // volumes holding p, each faded at its faces like a light's Bounds. `fade` = how much of p is inside volumes (0-1);
 // `replaceSky` = how much of that is in volumes with an Outside layer (they carry the sky's light themselves).
 // Overlapping volumes (a doorway) blend by their fades.
-vec3 SampleGI(vec3 p, vec3 n, out float fade, out float replaceSky) {
+// offsetN: the normal p is pushed off the surface along. ModelFragment passes the geometric one: pushed along the
+// normal-mapped one, a bumpy ceiling's texels sampled the probe grid at points scattered over ~10 cm, and where the grid
+// steps from a dark probe to one lit by the landing that showed as specks that flickered with the probes (round 24).
+vec3 SampleGIOffset(vec3 p, vec3 n, vec3 offsetN, out float fade, out float replaceSky) {
     vec3 sum = vec3(0.0);
     float wSum = 0.0, skySum = 0.0;
     fade = 0.0;
@@ -57,7 +60,7 @@ vec3 SampleGI(vec3 p, vec3 n, out float fade, out float replaceSky) {
         else { v = 32 + findLSB(hi); hi &= hi - 1u; }
         if (v >= uGICount.x) break;
         // A little off the surface along its normal: a wall's own probes sit in or behind it.
-        vec3 pb = p + n * uGIVolumes[v].Params.z;
+        vec3 pb = p + offsetN * uGIVolumes[v].Params.z;
         vec3 q = vec3(dot(uGIVolumes[v].BoxX.xyz, pb) + uGIVolumes[v].BoxX.w,
                       dot(uGIVolumes[v].BoxY.xyz, pb) + uGIVolumes[v].BoxY.w,
                       dot(uGIVolumes[v].BoxZ.xyz, pb) + uGIVolumes[v].BoxZ.w);
@@ -89,3 +92,5 @@ vec3 SampleGI(vec3 p, vec3 n, out float fade, out float replaceSky) {
     replaceSky = skySum / wSum;
     return wSum > 1.0 ? sum / wSum : sum;
 }
+
+vec3 SampleGI(vec3 p, vec3 n, out float fade, out float replaceSky) { return SampleGIOffset(p, n, n, fade, replaceSky); }

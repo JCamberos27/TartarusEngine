@@ -478,7 +478,7 @@ void main() {
         // an Outside layer (moon, sun and sky baked through the windows), replaces that too. Faded at the box faces.
         {
             float giFade, giSky;
-            vec3 gi = SampleGI(vWorldPos, N, giFade, giSky);
+            vec3 gi = SampleGIOffset(vWorldPos, N, geoN, giFade, giSky);
             if (giFade > 0.0) irradiance = mix(irradiance, skyIrradiance * (1.0 - giSky) + gi, giFade);
 #ifndef _ENGINE_NO_DEBUG_VIEW
             if (uDebugView == 8) { // GI only: the baked bounce on flat grey, with its SSAO
