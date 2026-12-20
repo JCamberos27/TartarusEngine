@@ -46,12 +46,16 @@ public:
     // every .decal the table can put down returned (project-relative), for the decal system to load before a round
     // lands. Otherwise the first hit did all of it in the frame it struck.
     std::vector<std::string> Warm();
+    // The kMaxHoles hole entities made now (Play's start), blank (no decal) until a hit takes one: in a big scene each
+    // entity made in the frame a round lands costs a few ms (the editor's hierarchy, the transform cache and the
+    // renderer's lists each take it in), a shotgun's pellets several at once.
+    void Reserve(World& world);
     void Update(float dt);
     void Submit(FxSpriteRenderer& renderer) const;
     // Play is over (or the world reloaded): the holes go, the burst with them.
     void Clear(World& world);
 
-    int Holes() const { return (int)m_Holes.size(); }
+    int Holes() const { return (int)m_Holes.size() - m_Blank; }
     int Live() const { return (int)m_Particles.size(); }
     // The surface the last round struck, as the table resolved it (a surface without an entry falls back).
     PhysicalSurface LastSurface() const { return m_LastSurface; }
@@ -84,6 +88,8 @@ private:
     // (a ring: m_HoleHead is the oldest).
     std::vector<entt::entity> m_Holes;
     std::size_t m_HoleHead = 0;
+    int m_Blank = 0; // the ring's reserved entities no hit has taken yet (from m_HoleHead on)
+    void Forget(World& world); // another Play or a reloaded world: the old entities are gone
     SurfaceCache m_Surfaces;
     ImpactTable m_Table;
     std::vector<Particle> m_Particles;

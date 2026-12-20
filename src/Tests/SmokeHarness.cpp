@@ -615,7 +615,7 @@ void SmokeHarness::EndFrame() {
     if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
     if (m_SoakScene && m_Ctx.playing && m_FramesRendered > 21) m_Soak.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.body, m_Ctx.captureGameView);
-    if (m_FirstShotScene && m_Ctx.playing && m_FramesRendered > 21) m_FirstShot.AfterFrame(m_Ctx.Weapon());
+    if (m_FirstShotScene && m_Ctx.playing && m_FramesRendered > 21) m_FirstShot.AfterFrame(m_Ctx.Weapon(), m_Ctx.captureGameView);
     const bool shooting = (m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded()) ||
                           (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded()) ||
                           (m_SoakScene && !m_Soak.Done() && m_FramesRendered < 60 + WeaponSoak::kFrames) ||

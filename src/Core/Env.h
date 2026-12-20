@@ -40,6 +40,7 @@
     X(WeaponSoakSpectate, "TARTARUS_WEAPON_SOAK_SPECTATE", Str, "--smoke-test with TARTARUS_WEAPON_SOAK: \"side up forward\" (m, the body's frame) film the captured range from there, looking at the chest") \
     X(FpArmsView, "TARTARUS_FP_ARMS_VIEW", Str, "first person, one body: body (default) | rig: the first-person rig's own arms drawn, the body's off the camera (the reference to compare with) | both") \
     X(FirstShotProbe, "TARTARUS_FIRST_SHOT_PROBE", Int, "--smoke-test: 1 Plays each scene, fires single shots from both guns and logs the frames around each (a first shot costing more than its later ones)") \
+    X(FirstShotCaptures, "TARTARUS_FIRST_SHOT_CAPTURES", Str, "--smoke-test with TARTARUS_FIRST_SHOT_PROBE: capture the Game view of each shot's frame as PNGs here") \
     X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
     X(ShotsUntil, "TARTARUS_SHOTS_UNTIL", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: end the run after the segment of this name (a quick look at the early ones)") \

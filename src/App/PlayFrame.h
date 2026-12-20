@@ -90,6 +90,7 @@ public:
     // The guns the player carries (Game/Weapons), one slot each: the AK, the 870, the .38, the Makarov. TARTARUS_WEAPON
     // picks the one in hand at the start (a file not in the loadout takes the first slot).
     static constexpr int kSlots = 4;
+    static constexpr int kReservedCases = 32; // per kind of case, made at Play's start (past a magazine: the pile's own reuse takes over)
     // The view switch's blink: how far the body is run on while the eyes are shut (s), in this many steps.
     static constexpr float kBlinkSettleSeconds = 0.5f;
     static constexpr int kBlinkSettleSteps = 10;
@@ -154,13 +155,13 @@ private:
     // The spent cases' meshes and materials come in on the loader's threads: each case's programs are compiled the
     // frame both land (WarmCases), one case a frame.
     void WarmFirstShot(const PlayFrameInputs& in);
-    void WarmCases(AssetLibrary& assets);
+    void WarmCases(World& world, AssetLibrary& assets);
     struct CaseWarm {
         std::string Model, Material;
         AssetLibrary::AsyncHandle MeshLoad, MaterialLoad;
     };
     std::vector<CaseWarm> m_CaseWarm;
-    int m_CasePrograms = 0;
+    int m_CasePrograms = 0, m_CasesMade = 0;
     double m_CaseCompileMs = 0.0;
     void Select(int slot);
     // A pickup as the player sees it: the gun's or the attachment's display name.

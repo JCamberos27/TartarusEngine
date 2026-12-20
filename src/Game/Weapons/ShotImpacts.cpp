@@ -116,15 +116,33 @@ std::vector<std::string> ShotImpacts::Warm() {
     return decals;
 }
 
-void ShotImpacts::Hit(World& world, const WeaponHit& hit) {
-    if (m_World != &world || world.SceneLoads != m_SceneLoads) { // another Play, or the world reloaded: the old holes are gone
-        m_Holes.clear();
-        m_HoleHead = 0;
-        m_Surfaces.Clear();
-        m_Particles.clear();
-        m_World = &world;
-        m_SceneLoads = world.SceneLoads;
+void ShotImpacts::Forget(World& world) {
+    m_Holes.clear();
+    m_HoleHead = 0;
+    m_Blank = 0;
+    m_Surfaces.Clear();
+    m_Particles.clear();
+    m_World = &world;
+    m_SceneLoads = world.SceneLoads;
+}
+
+void ShotImpacts::Reserve(World& world) {
+    if (m_World != &world || world.SceneLoads != m_SceneLoads) Forget(world);
+    if (!MakeHoles || !m_Holes.empty()) return;
+    m_Holes.reserve((std::size_t)kMaxHoles);
+    for (int i = 0; i < kMaxHoles; ++i) {
+        const entt::entity e = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Bullet Hole (runtime)");
+        world.Registry.emplace<DecalComponent>(e); // no .decal named: drawn by nothing until a hit fills it in
+        world.Registry.emplace<HiddenInSceneTag>(e);
+        world.Registry.emplace<SceneLockedTag>(e);
+        m_Holes.push_back(e);
     }
+    m_HoleHead = 0;
+    m_Blank = kMaxHoles;
+}
+
+void ShotImpacts::Hit(World& world, const WeaponHit& hit) {
+    if (m_World != &world || world.SceneLoads != m_SceneLoads) Forget(world); // another Play, or the world reloaded
     if (!(glm::length(hit.Normal) > 0.5f)) return;
     if (m_Particles.capacity() < (std::size_t)kMaxParticles) m_Particles.reserve((std::size_t)kMaxParticles);
     if (PollTable) m_Table.Poll();
@@ -199,6 +217,7 @@ void ShotImpacts::AddHole(World& world, const WeaponHit& hit, const ImpactLook& 
     if (full) {
         m_Holes[m_HoleHead] = e;
         m_HoleHead = (m_HoleHead + 1) % m_Holes.size();
+        if (m_Blank > 0) --m_Blank;
     } else {
         m_Holes.push_back(e);
     }
@@ -335,6 +354,7 @@ void ShotImpacts::Clear(World& world) {
             if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);
     m_Holes.clear();
     m_HoleHead = 0;
+    m_Blank = 0;
     m_Surfaces.Clear();
     m_Particles.clear();
     m_World = nullptr;

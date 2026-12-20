@@ -509,8 +509,9 @@ void PlayFrame::WarmFirstShot(const PlayFrameInputs& in) {
     PROFILE_SCOPE("Warm First Shot");
     const auto start = std::chrono::steady_clock::now();
     m_CaseWarm.clear();
-    m_CasePrograms = 0;
+    m_CasePrograms = m_CasesMade = 0;
     m_CaseCompileMs = 0.0;
+    if (in.world) m_Impacts.Reserve(*in.world);
     for (FirstPersonWeapon& w : m_Weapons) {
         if (!w.Loaded() || !w.Definition().Eject.Enabled) continue;
         const WeaponEject& eject = w.Definition().Eject;
@@ -536,7 +537,7 @@ void PlayFrame::WarmFirstShot(const PlayFrameInputs& in) {
               " ms)");
 }
 
-void PlayFrame::WarmCases(AssetLibrary& assets) {
+void PlayFrame::WarmCases(World& world, AssetLibrary& assets) {
     const auto landed = std::find_if(m_CaseWarm.begin(), m_CaseWarm.end(), [](const CaseWarm& c) {
         return AssetLibrary::IsReady(c.MeshLoad) && AssetLibrary::IsReady(c.MaterialLoad);
     });
@@ -545,10 +546,11 @@ void PlayFrame::WarmCases(AssetLibrary& assets) {
     const auto start = std::chrono::steady_clock::now();
     if (std::shared_ptr<MaterialAsset> material = m_Casings.Preload(assets, landed->Model, landed->Material)) // cache hits now
         m_CasePrograms += SceneRenderer::WarmShaderVariants(MaterialSlots{material});
+    m_CasesMade += m_Casings.Reserve(world, assets, landed->Model, landed->Material, kReservedCases);
     m_CaseCompileMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     m_CaseWarm.erase(landed);
     if (m_CaseWarm.empty())
-        Log::Info("[Weapon] first shot warmed: the cases in, " + std::to_string(m_CasePrograms) + " of their programs (" +
+        Log::Info("[Weapon] first shot warmed: the cases in, " + std::to_string(m_CasesMade) + " made ahead, " + std::to_string(m_CasePrograms) + " of their programs (" +
                   std::to_string((int)m_CaseCompileMs) + " ms on the main thread)");
 }
 
@@ -590,7 +592,7 @@ bool PlayFrame::StepWeapon(const PlayFrameInputs& in, FirstPersonWeapon::Frame& 
     }
     if (!in.assets) return false;
     if (!m_FirstShotWarm) WarmFirstShot(in);
-    if (!m_CaseWarm.empty()) WarmCases(*in.assets);
+    if (!m_CaseWarm.empty() && in.world) WarmCases(*in.world, *in.assets);
     // Every carried gun spawned; those not in hand put away (hidden: only the gun in hand presents). A gun not carried
     // is not spawned: not in the hands, not on the body.
     for (int slot = 0; slot < kSlots; ++slot) {

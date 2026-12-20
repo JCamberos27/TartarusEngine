@@ -520,6 +520,7 @@ void TestShotImpacts() {
         AssetLibrary assets;
         ShellCasings cs;
         CHECK(cs.Preload(assets, "assets/NoSuchCase.glb", "") == nullptr);
+        CHECK(cs.Reserve(world, assets, "assets/NoSuchCase.glb", "", 8) == 0 && cs.Parked() == 0);
     }
     ShotImpacts fx;
     fx.Seed(3);
@@ -636,6 +637,46 @@ void TestPooledEffects() {
         CHECK(world.Registry.storage<entt::entity>().size() == entities);   // none made or freed on the way
         fx.Clear(world);
         CHECK(holeEntities().empty());
+    }
+    // Holes made ahead (Play's start): blank until hit, and no hit ever makes an entity - the first one included.
+    {
+        World world;
+        ShotImpacts fx;
+        fx.Seed(6);
+        fx.MapsReady();
+        fx.PollTable = false;
+        const entt::entity plate = world.CreateEmptyEntity(glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f), "Steel Plate");
+        fx.Reserve(world);
+        CHECK(fx.Holes() == 0);
+        int blank = 0;
+        for (auto [e, d] : world.Registry.view<DecalComponent>().each()) blank += d.AssetPath.empty() ? 1 : 0;
+        CHECK(blank == ShotImpacts::kMaxHoles);
+        const std::size_t entities = world.Registry.storage<entt::entity>().size();
+        fx.Reserve(world); // twice: nothing more
+        CHECK(world.Registry.storage<entt::entity>().size() == entities);
+        WeaponHit hit;
+        hit.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+        hit.Dir = glm::vec3(0.0f, -1.0f, 0.0f);
+        hit.Entity = (std::uint32_t)plate;
+        hit.Point = glm::vec3(1.0f, 0.0f, 2.0f);
+        fx.Hit(world, hit);
+        CHECK(fx.Holes() == 1);
+        CHECK(world.Registry.storage<entt::entity>().size() == entities);
+        int filled = 0;
+        for (auto [e, d] : world.Registry.view<DecalComponent>().each())
+            if (!d.AssetPath.empty()) {
+                ++filled;
+                CHECK(glm::length(glm::vec3(world.ComposeWorldTransform(e)[3]) - hit.Point) < 1e-4f);
+            }
+        CHECK(filled == 1);
+        for (int i = 0; i < ShotImpacts::kMaxHoles + 20; ++i) {
+            hit.Point = glm::vec3((float)(i % 40) * 0.1f, 0.0f, 0.0f);
+            fx.Hit(world, hit);
+        }
+        CHECK(fx.Holes() == ShotImpacts::kMaxHoles);
+        CHECK(world.Registry.storage<entt::entity>().size() == entities);
+        fx.Clear(world);
+        CHECK(world.Registry.view<DecalComponent>().size() == 0);
     }
     // Cases: past the soft cap the oldest unseen case of the kind is thrown again; one in view is never taken.
     {
