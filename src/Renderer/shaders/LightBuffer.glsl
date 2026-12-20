@@ -29,6 +29,19 @@ float LightBoxFade(uint i, vec3 p) {
     vec3 w = clamp((h.xyz - abs(q)) / f, 0.0, 1.0);
     return min(w.x, min(w.y, w.z));
 }
+// How far a light holding a shadow map shines past its Bounds box (out of an open door: its shadows are the walls),
+// fading to nothing there. Unlimited (the box simply off), the bathroom, storeroom and stair lights shaded every
+// living-room pixel and voxel in their 8 m reach: +3.1 ms. Mirrored in ClusterCull.comp.glsl.
+const float kLightSpillMetres = 2.5;
+// 1 inside light i's box, falling to 0 kLightSpillMetres past its faces (unbounded: 1).
+float LightBoxSpill(uint i, vec3 p) {
+    vec4 h = uLights[i].BoxHalf;
+    if (h.w < 0.0) return 1.0;
+    vec3 q = vec3(dot(uLights[i].BoxX.xyz, p) + uLights[i].BoxX.w, dot(uLights[i].BoxY.xyz, p) + uLights[i].BoxY.w,
+                  dot(uLights[i].BoxZ.xyz, p) + uLights[i].BoxZ.w);
+    vec3 d = abs(q) - h.xyz;
+    return clamp(1.0 - max(max(d.x, d.y), d.z) / kLightSpillMetres, 0.0, 1.0);
+}
 // Windowed inverse-square: the contribution reaches exactly zero at range, no hard clip. `r2` softens the near
 // field: 1 / (d^2 + r^2), the light's source radius squared.
 float LightDistanceAtten(float dist, float range, float r2) {

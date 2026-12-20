@@ -88,7 +88,8 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         vec3 L;
         float atten;
         float maxDist;
-        float box = 1.0; // the light's Bounds at this voxel (1 inside, 0 outside)
+        float box = 1.0;   // the light's Bounds at this voxel (1 inside, 0 outside)
+        float spill = 1.0; // how far past them it may still go, traced (LightBoxSpill)
         if (i < uDirectionalCount) {
             L = normalize(-lt.DirCutoff.xyz);
             atten = 1.0;
@@ -102,9 +103,11 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
             L = toLight / max(dist, 1e-4);
             // A room light's Bounds stand in for the walls on screen, where most lights cast no shadow; the box can't
             // know a door is open, so no light reached the hall through one. In the voxels the walls and doors are
-            // there: past its box a light goes on, traced through them like a shadow (an open door lets it out, a
-            // shut one or a wall stops it), so its bounce spills out of the room as the door opens.
+            // there: past its box a light goes on for kLightSpillMetres, traced through them like a shadow (an open
+            // door lets it out, a shut one or a wall stops it), so its bounce spills out of the room as the door opens.
             box = LightBoxFade(i, centre);
+            spill = LightBoxSpill(i, centre);
+            if (spill <= 0.0) continue;
             atten = LightDistanceAtten(i, dist) * LightShapeAtten(i, L);
             maxDist = max(dist - vs, 0.0);
         }
@@ -126,7 +129,7 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
                                       lt.PositionType.xyz, kFixtureRadius);
             }
         }
-        irradiance += e * (target.w > 0.5 ? vis : box + (1.0 - box) * vis);
+        irradiance += e * (target.w > 0.5 ? spill * vis : box + (spill - box) * vis);
     }
 
     // What a surface sends back is its diffuse part AND its specular lobe: a dielectric's Fresnel reflection (F0 0.04,
