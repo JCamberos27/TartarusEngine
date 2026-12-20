@@ -136,17 +136,24 @@ void main() {
 
     // Thread c (0, 1, 2) projects colour channel c.
     vec4 sh = vec4(0.0);
+    float sumSq = 0.0;
     for (int i = 0; i < kRays; ++i) {
         const float L = sRadiance[i][ray];
         sh += vec4(L, 2.0 * L * sDir[i]);
+        sumSq += L * L;
     }
     sh *= 1.0 / float(kRays);
+    // This trace's own noise: the standard error of the 64 rays' mean.
+    const float noise = sqrt(max(sumSq / float(kRays) - sh.x * sh.x, 0.0) / float(kRays));
     const ivec3 texel = probe.Texel.xyz + ivec3(0, 0, ray * probe.Texel.w);
     const vec4 old = imageLoad(uGIAtlasImage, texel);
     // Faster where the light changed a lot (a switch, a door): up to half the old value goes in one frame. Only past
     // what 64 rays' own noise reaches: a probe that sees a small bright patch (a lamp's splash) swings 20-40% trace to
     // trace, and from 25% (as before) that noise sped its blend up and the walls shimmered in probe-sized blotches.
-    const float change = abs(sh.x - old.x) / max(max(sh.x, old.x), 1e-3);
+    // Only the part of the change past 3 standard errors counts: in a dark hall lit by a sliver of the bright
+    // landing upstairs, a few rays more or less hitting it swung the mean 50-100% and fast-blended that noise in, so
+    // probes lit up at random while walking (round 22).
+    const float change = max(abs(sh.x - old.x) - 3.0 * noise, 0.0) / max(max(sh.x, old.x), 1e-3);
     const float keep = probe.Position.w > 2.5 ? 0.5  // the trace after that: half again (VoxelScene::UpdateProbes)
                      : probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
                      : probe.Position.w > 0.5 ? 0.0
