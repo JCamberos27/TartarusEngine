@@ -88,6 +88,7 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         vec3 L;
         float atten;
         float maxDist;
+        float box = 1.0; // the light's Bounds at this voxel (1 inside, 0 outside)
         if (i < uDirectionalCount) {
             L = normalize(-lt.DirCutoff.xyz);
             atten = 1.0;
@@ -99,9 +100,12 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
             if (dist2 > range * range) continue;
             const float dist = sqrt(dist2);
             L = toLight / max(dist, 1e-4);
-            atten = LightDistanceAtten(i, dist) * LightBoxFade(i, centre);
-            if (atten <= 0.0) continue;
-            atten *= LightShapeAtten(i, L);
+            // A room light's Bounds stand in for the walls on screen, where most lights cast no shadow; the box can't
+            // know a door is open, so no light reached the hall through one. In the voxels the walls and doors are
+            // there: past its box a light goes on, traced through them like a shadow (an open door lets it out, a
+            // shut one or a wall stops it), so its bounce spills out of the room as the door opens.
+            box = LightBoxFade(i, centre);
+            atten = LightDistanceAtten(i, dist) * LightShapeAtten(i, L);
             maxDist = max(dist - vs, 0.0);
         }
         const float nl = twoSided ? 0.5 : dot(n, L);
@@ -110,7 +114,9 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         if (max(e.r, max(e.g, e.b)) < 1e-4) continue;
         float vis = 1.0;
         const vec4 target = uShadowTargets[i]; // VoxelLightCull: w 1 traced, xyz where to (clear of the fitting)
-        if (target.w > 0.5) {
+        // Unshadowed inside its box (as on screen); past it, only what the trace lets through (see above).
+        const bool traced = target.w > 0.5 || box < 1.0;
+        if (traced) {
             if (i < uDirectionalCount) {
                 vis = TraceVisibility(p, L, maxDist, vs, vec3(0.0), 0.0);
             } else {
@@ -120,7 +126,7 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
                                       lt.PositionType.xyz, kFixtureRadius);
             }
         }
-        irradiance += e * vis;
+        irradiance += e * (target.w > 0.5 ? vis : box + (1.0 - box) * vis);
     }
 
     // What a surface sends back is its diffuse part AND its specular lobe: a dielectric's Fresnel reflection (F0 0.04,
