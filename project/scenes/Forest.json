@@ -352896,7 +352896,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -32.97999954223633,
           4.947000026702881,
@@ -352974,7 +352974,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -36.810001373291016,
           4.947000026702881,
@@ -353045,7 +353045,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -32.29999923706055,
           4.947000026702881,
@@ -353187,7 +353187,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -33.826,
           4.947000026702881,
@@ -372832,7 +372832,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -37.29650115966797,
           2.0380001068115234,
@@ -373187,7 +373187,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -32.5645,
           2.0380001068115234,
@@ -373329,7 +373329,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -35.84149932861328,
           4.947000026702881,
@@ -373400,7 +373400,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -37.53900146484375,
           4.947000026702881,
@@ -375033,7 +375033,7 @@
     {
       "Light": {
         "Angular Size": 0.5299999713897705,
-        "Bounds": false,
+        "Bounds": true,
         "Bounds Center": [
           -36.349998474121094,
           2.0380001068115234,
