@@ -3,6 +3,7 @@
 #include "Tests/CameraShots.h"
 #include "Tests/LocomotionShots.h"
 #include "Tests/PerfBench.h"
+#include "Tests/FirstShotProbe.h"
 #include "Tests/WeaponSoak.h"
 
 #include <glm/glm.hpp>
@@ -128,6 +129,8 @@ private:
     LocomotionShots m_Loco;
     WeaponSoak m_Soak;
     bool m_SoakScene = false;
+    FirstShotProbe m_FirstShot;
+    bool m_FirstShotScene = false;
     bool m_LocoScene = false;
 
     // Across scenes, as the function-local statics they came from were.

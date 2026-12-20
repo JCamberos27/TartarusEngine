@@ -1089,6 +1089,11 @@ int SceneRenderer::WarmShaderVariants(World& world) {
     return built;
 }
 
+int SceneRenderer::WarmShaderVariants(const MaterialSlots& slots) {
+    WarmedVariants done;
+    return WarmMaterials(slots, done);
+}
+
 int SceneRenderer::WarmShaderVariants(World& world, entt::entity root) {
     WarmedVariants done;
     int built = 0;

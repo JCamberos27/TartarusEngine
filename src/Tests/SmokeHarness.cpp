@@ -321,6 +321,9 @@ void SmokeHarness::LoadScene() {
     m_SoakScene = m_Soak.Enabled() && !m_PlayScene && m_Ctx.player && m_Ctx.captureGameView;
     if (m_SoakScene) m_ShotScene = m_LocoScene = false;
     m_Soak.Reset();
+    m_FirstShotScene = m_FirstShot.Enabled() && !m_SoakScene && !m_PlayScene && m_Ctx.player;
+    if (m_FirstShotScene) m_ShotScene = m_LocoScene = false;
+    m_FirstShot.Reset();
 }
 
 void SmokeHarness::BeginFrame() {
@@ -413,6 +416,23 @@ void SmokeHarness::BeginFrame() {
             } else {
                 m_Soak.SelectWeapon = m_Ctx.selectWeapon;
                 m_Soak.BeforeFrame(*m_Ctx.player, m_Ctx.Weapon());
+            }
+        }
+    }
+
+    // TARTARUS_FIRST_SHOT_PROBE: Play at frame 20 (60 Hz steps), then single shots from each gun, timed.
+    if (m_SceneActive && m_FirstShotScene) {
+        if (m_FramesRendered == 20 && !m_Ctx.playing) {
+            std::cout << "[SmokeTest]   -> Play (first shot probe, 60 Hz frames)" << std::endl;
+            Time::SetFixedFrameDelta(1.0f / 60.0f);
+            m_Ctx.togglePlay();
+        } else if (m_FramesRendered > 20 && m_Ctx.playing) {
+            if (!m_Ctx.playUsesPlayer) {
+                Log::Error("[FirstShot] the scene has no First Person Controller: nothing to drive");
+                m_FirstShotScene = false;
+            } else {
+                m_FirstShot.SelectWeapon = m_Ctx.selectWeapon;
+                m_FirstShot.BeforeFrame(*m_Ctx.player, m_Ctx.Weapon());
             }
         }
     }
@@ -631,9 +651,11 @@ void SmokeHarness::EndFrame() {
     if (m_ShotScene && m_Ctx.playing && m_FramesRendered > 21) m_Shots.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.captureGameView);
     if (m_LocoScene && m_Ctx.playing && m_FramesRendered > 21) m_Loco.AfterFrame(*m_Ctx.player, m_Ctx.body, m_Ctx.captureGameView);
     if (m_SoakScene && m_Ctx.playing && m_FramesRendered > 21) m_Soak.AfterFrame(*m_Ctx.player, m_Ctx.Weapon(), m_Ctx.body, m_Ctx.captureGameView);
+    if (m_FirstShotScene && m_Ctx.playing && m_FramesRendered > 21) m_FirstShot.AfterFrame(m_Ctx.Weapon(), m_Ctx.captureGameView);
     const bool shooting = (m_ShotScene && !m_Shots.Done() && m_FramesRendered < 30 + CameraShots::FramesNeeded()) ||
                           (m_LocoScene && !m_Loco.Done() && m_FramesRendered < 30 + m_Loco.FramesNeeded()) ||
-                          (m_SoakScene && !m_Soak.Done() && m_FramesRendered < 60 + WeaponSoak::kFrames);
+                          (m_SoakScene && !m_Soak.Done() && m_FramesRendered < 60 + WeaponSoak::kFrames) ||
+                          (m_FirstShotScene && !m_FirstShot.Done() && m_FramesRendered < 60 + FirstShotProbe::FramesNeeded());
     if (m_FramesRendered >= m_FrameBudget && !shooting) ScoreScene();
 }
 

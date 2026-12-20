@@ -31,6 +31,10 @@ glm::quat Between(const glm::vec3& from, const glm::vec3& to) {
     return glm::normalize(glm::quat(1.0f + d, c.x, c.y, c.z));
 }
 
+// Where a reserved case waits: far below anything, out of every view (a runtime case sits in the renderer's
+// member-by-member cell, so it stretches no cell's bounds down here).
+constexpr glm::vec3 kParked(0.0f, -10000.0f, 0.0f);
+
 // `rot` turned the least it takes to lay `longAxis` (model space) flat: a case at rest on its side.
 glm::quat LyingFlat(const glm::quat& rot, const glm::vec3& longAxis) {
     const glm::vec3 a = rot * longAxis;
@@ -110,6 +114,48 @@ ShellCasings::Kind* ShellCasings::FindKind(AssetLibrary& assets, const CasingSpa
     return &kind;
 }
 
+std::shared_ptr<MaterialAsset> ShellCasings::Preload(AssetLibrary& assets, std::string_view model, std::string_view material) {
+    if (model.empty()) return nullptr;
+    CasingSpawn spawn;
+    spawn.Model = model;
+    spawn.Material = material;
+    const Kind* kind = FindKind(assets, spawn);
+    return kind ? kind->Material : nullptr;
+}
+
+int ShellCasings::Reserve(World& world, AssetLibrary& assets, std::string_view model, std::string_view material, int count) {
+    if (model.empty()) return 0;
+    CasingSpawn spawn;
+    spawn.Model = model;
+    spawn.Material = material;
+    Kind* kind = FindKind(assets, spawn);
+    if (!kind || kind->Mesh->MeshCount() == 0) return 0; // (a model that didn't import is an empty one)
+    std::vector<entt::entity>& spare = m_Spare[kind];
+    int made = 0;
+    for (; (int)spare.size() < count; ++made) spare.push_back(Make(world, *kind, kParked, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)));
+    return made;
+}
+
+int ShellCasings::Parked() const {
+    int n = 0;
+    for (const auto& [kind, spare] : m_Spare) n += (int)spare.size();
+    return n;
+}
+
+entt::entity ShellCasings::Make(World& world, Kind& kind, const glm::vec3& position, const glm::quat& rotation) {
+    const entt::entity e = world.CreateModelEntity(kind.Mesh->CreateInstance(), position, glm::vec3(0.0f), glm::vec3(1.0f),
+                                                   "[Runtime] Casing");
+    world.Registry.emplace_or_replace<HiddenInSceneTag>(e);
+    world.Registry.emplace_or_replace<SceneLockedTag>(e);
+    auto& renderable = world.Registry.get<RenderableComponent>(e);
+    // A few centimetres of brass: its shadow is a speck that would cost a shadow draw per cascade.
+    renderable.CastShadows = RenderableComponent::ShadowCasting::Off;
+    if (kind.Material)
+        world.SetMaterials(renderable, MaterialSlots((std::size_t)std::max(1, world.ModelOf(renderable)->MeshCount()), kind.Material));
+    world.SetWorldPose(e, position, rotation);
+    return e;
+}
+
 void ShellCasings::Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn) {
     if (spawn.Model.empty()) return;
     if (Kind* kind = FindKind(assets, spawn)) Place(world, *kind, spawn);
@@ -163,16 +209,16 @@ void ShellCasings::Place(World& world, Kind& kind, const CasingSpawn& spawn) {
         std::rotate(m_Cases.begin() + (std::ptrdiff_t)victim, m_Cases.begin() + (std::ptrdiff_t)victim + 1, m_Cases.end()); // newest last
         return;
     }
-    c.Entity = world.CreateModelEntity(kind.Mesh->CreateInstance(), c.Position, glm::vec3(0.0f), glm::vec3(1.0f),
-                                       "[Runtime] Casing");
-    world.Registry.emplace_or_replace<HiddenInSceneTag>(c.Entity);
-    world.Registry.emplace_or_replace<SceneLockedTag>(c.Entity);
-    auto& renderable = world.Registry.get<RenderableComponent>(c.Entity);
-    // A few centimetres of brass: its shadow is a speck that would cost a shadow draw per cascade.
-    renderable.CastShadows = RenderableComponent::ShadowCasting::Off;
-    if (kind.Material)
-        world.SetMaterials(renderable, MaterialSlots((std::size_t)std::max(1, world.ModelOf(renderable)->MeshCount()), kind.Material));
-    world.SetWorldPose(c.Entity, c.Position, c.Rotation);
+    // A reserved one moved up, else a new one.
+    c.Entity = entt::null;
+    if (auto spare = m_Spare.find(&kind); spare != m_Spare.end())
+        while (!spare->second.empty() && c.Entity == entt::null) {
+            const entt::entity e = spare->second.back();
+            spare->second.pop_back();
+            if (world.Registry.valid(e) && world.Registry.all_of<RenderableComponent>(e)) c.Entity = e;
+        }
+    if (c.Entity == entt::null) c.Entity = Make(world, kind, c.Position, c.Rotation);
+    else world.SetWorldPose(c.Entity, c.Position, c.Rotation);
     m_Cases.push_back(c);
 }
 
@@ -315,6 +361,10 @@ void ShellCasings::Clear(World& world) {
     for (const Case& c : m_Cases)
         if (world.Registry.valid(c.Entity)) world.DestroyEntityAndChildren(c.Entity);
     m_Cases.clear();
+    for (const auto& [kind, spare] : m_Spare)
+        for (entt::entity e : spare)
+            if (world.Registry.valid(e)) world.DestroyEntityAndChildren(e);
+    m_Spare.clear();
     m_Kinds.clear();
     m_Direct.clear();
     m_LastKind = nullptr;
