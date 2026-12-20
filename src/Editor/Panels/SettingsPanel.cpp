@@ -124,6 +124,18 @@ void SettingsPanel::DrawEnvironmentSettings(World& world, float w) {
         "Strength of the image-based ambient light and reflections baked from the sky " // #19
         "above. 1.0 is physically consistent; 0 disables environment lighting entirely.");
 
+    ImGui::SetNextItemWidth(w);
+    {
+        bool activated = false;
+        EditorUI::SliderFloat("Photometric scale", &world.Render.PhotometricScale, 0.0001f, 0.05f, "%.4f",
+                              ImGuiSliderFlags_Logarithmic, &activated);
+        if (activated) m_Ed.PushUndo(world, "Edit Photometric Scale");
+    }
+    if (ImGui::IsItemHovered()) EditorUI::SetTooltip(
+        "Engine light units per candela, for every light that takes its brightness from its IES profile\n"
+        "(Light > Use Profile Brightness). Scales all measured fixtures together, so their real\n"
+        "brightness ratios stay; tune it with Exposure.");
+
     // Decal Grading (docs/DECALS.md): the scene's first Decal Grading component ages every decal
     // at once. A scene without one gets a "Decal Grading" object the first time a slider moves.
     {
@@ -183,6 +195,16 @@ void SettingsPanel::DrawPostProcessSettings(World& world, float w) {
                    "Darkens (above 1) or lightens (below 1) the occlusion.");
         ssaoSlider("SSAO bias", &world.Render.SsaoBias, 0.0f, 0.2f, "%.3f", "Edit SSAO Bias",
                    "Depth tolerance against self-occlusion. Raise it if flat surfaces show blotchy darkening.");
+        if (EditorUIPrimitives::Checkbox("Screen-space GI", &world.Render.SsgiEnabled)) m_Ed.PushUndo(world, "Toggle SSGI");
+        if (ImGui::IsItemHovered())
+            EditorUI::SetTooltip("Near-field bounce light from what is on screen (SSGI): colour bleeding and contact\n"
+                                 "darkening finer than the GI probes, lit by the last frame. Off screen, the probes light it.");
+        if (world.Render.SsgiEnabled) {
+            ssaoSlider("SSGI radius", &world.Render.SsgiRadius, 0.25f, 10.0f, "%.2f m", "Edit SSGI Radius",
+                       "How far each ray looks for a surface to take light from. Further costs more and leaks more.");
+            ssaoSlider("SSGI intensity", &world.Render.SsgiIntensity, 0.0f, 4.0f, "%.2f", "Edit SSGI Intensity",
+                       "1 matches the probes' bounce. An artistic trim.");
+        }
     }
 
     if (EditorUIPrimitives::Checkbox("Bloom", &world.Render.BloomEnabled)) m_Ed.PushUndo(world, "Toggle Bloom");
@@ -463,12 +485,45 @@ void SettingsPanel::DrawLightingPanel(World& world) {
     EditorUIPrimitives::SectionHeader("Shadows");
     DrawShadowSettings(world, w);
     ImGui::Spacing();
+    EditorUIPrimitives::SectionHeader("Live GI (in development)");
+    DrawLiveGISettings(world, w);
+    ImGui::Spacing();
     EditorUIPrimitives::SectionHeader("Lights");
     DrawLightsSection(world, w);
     ImGui::Spacing();
     HintText("Environment, post-processing and shadows are saved with the scene.\n"
                         "Solo/Mute are session-only - they reset when a scene loads.");
     ImGui::End();
+}
+
+void SettingsPanel::DrawLiveGISettings(World& world, float w) {
+    if (EditorUIPrimitives::Checkbox("Live GI", &world.Render.LiveGIEnabled)) m_Ed.PushUndo(world, "Toggle Live GI");
+    if (ImGui::IsItemHovered())
+        EditorUI::SetTooltip("Real-time bounce light: the scene as voxels around the camera, lit by every light, feeds the\n"
+                             "GI volumes' probes each frame instead of the bake. Moving lights and opening doors update it.");
+    if (!world.Render.LiveGIEnabled) return;
+    static const char* kQuality[] = {"Low", "Medium", "High"};
+    int quality = std::clamp(world.Render.LiveGIQuality, 0, 2);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::Combo("Quality##livegi", &quality, kQuality, IM_ARRAYSIZE(kQuality))) {
+        m_Ed.PushUndo(world, "Change Live GI Quality");
+        world.Render.LiveGIQuality = quality;
+    }
+    if (ImGui::IsItemHovered())
+        EditorUI::SetTooltip("Voxel clipmap size. Low: 4 levels of 64^3 from 25 cm voxels (128 m reach, 12 MB).\n"
+                             "Medium: 5 levels of 64^3 from 20 cm (205 m, 15 MB). High: 5 levels of 96^3 from 15 cm\n"
+                             "(230 m, 51 MB).");
+    // Session-only: a debug view, not part of the scene.
+    EditorSettings& prefs = EditorSettings::Get();
+    static const char* kViews[] = {"Off", "Albedo", "Normals", "Levels", "Coverage", "Lit"};
+    int view = std::clamp(prefs.VoxelDebugView + 1, 0, 5);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::Combo("Voxel view", &view, kViews, IM_ARRAYSIZE(kViews))) prefs.VoxelDebugView = view - 1;
+    if (ImGui::IsItemHovered())
+        EditorUI::SetTooltip("Shows the voxels instead of the lit scene, in the Scene and Game views.\n"
+                             "Levels tints each clipmap level (finest red); Coverage shows how opaque each voxel is;\n"
+                             "Lit shows the light each voxel sends back out (what GI bounces).\n"
+                             "Not saved.");
 }
 
 // The Performance category of the Preferences group.

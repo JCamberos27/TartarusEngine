@@ -8,6 +8,7 @@
 #include <entt/entity/fwd.hpp>
 #include "RenderStats.h"
 #include "FrameUniforms.h"
+#include "RenderAssets.h" // MaterialSlots
 
 struct SceneViewScratch; // SceneViewPass.h
 
@@ -230,6 +231,7 @@ struct FrameState {
 
     bool shadowsOn = false, sunShadowsOn = false;
     bool iblOn = false, ssaoOn = false, clusterOn = false;
+    int  ssaoMode = 0;          // uSSAOEnabled when on: 1 occlusion, 2 occlusion + screen-space GI (Ssao::Mode)
     bool volOn = false; // this view builds and applies the volumetric fog (VolumetricFog::WantedFor)
     float ssaoIntensity = 1.0f; // #160
     int  spotCountForView = 0, pointCountForView = 0;
@@ -258,8 +260,14 @@ public:
     // The same for one entity and everything under it: a prefab spawned mid-play would
     // otherwise compile its new variants on the frame that first draws it.
     static int WarmShaderVariants(World& world, entt::entity root);
+    // The same for materials not on any entity yet (a gun's spent cases, made on its first shot).
+    static int WarmShaderVariants(const MaterialSlots& slots);
     // The grass and impostor programs compiled now: each used to compile on its first use.
     static void WarmEffects(const World& world);
+    // The next `frames` frames draw through the programs with point and spot lights and decals in, whether or not the
+    // view has any (they then add nothing). A warmed program is linked but not yet drawn: the driver finishes it for
+    // the GL state of its first draw, a few ms - the first muzzle flash or bullet hole would otherwise pay that.
+    static void DrawFullVariants(int frames);
 
     // Draws sky + the opaque and transparent scene geometry for one viewport. `ctx` carries the
     // per-view params (see RenderFrameContext.h and its GL state contract); `in` carries the

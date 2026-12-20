@@ -697,6 +697,8 @@ typedef void (__stdcall* PFNGLDRAWARRAYSINSTANCEDPROC)(GLenum, GLint, GLsizei, G
 typedef void* (__stdcall* PFNGLMAPBUFFERRANGEPROC)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
 typedef GLboolean (__stdcall* PFNGLUNMAPBUFFERPROC)(GLenum);
 typedef void (__stdcall* PFNGLUNIFORM1UIPROC)(GLint, GLuint);
+typedef void (__stdcall* PFNGLUNIFORM4IVPROC)(GLint, GLsizei, const GLint*);
+typedef void (__stdcall* PFNGLCLEARTEXIMAGEPROC)(GLuint, GLint, GLenum, GLenum, const void*);
 extern TARTARUS_CORE_API PFNGLTEXSTORAGE2DPROC glTexStorage2D;
 extern TARTARUS_CORE_API PFNGLCLEARBUFFERFVPROC glClearBufferfv;
 extern TARTARUS_CORE_API PFNGLVERTEXATTRIBDIVISORPROC glVertexAttribDivisor;
@@ -705,6 +707,8 @@ extern TARTARUS_CORE_API PFNGLDRAWARRAYSINSTANCEDPROC glDrawArraysInstanced;
 extern TARTARUS_CORE_API PFNGLMAPBUFFERRANGEPROC glMapBufferRange;
 extern TARTARUS_CORE_API PFNGLUNMAPBUFFERPROC glUnmapBuffer;
 extern TARTARUS_CORE_API PFNGLUNIFORM1UIPROC glUniform1ui;
+extern TARTARUS_CORE_API PFNGLUNIFORM4IVPROC glUniform4iv;     // the live GI's voxel clipmap origins
+extern TARTARUS_CORE_API PFNGLCLEARTEXIMAGEPROC glClearTexImage; // GL 4.4: the live GI's voxel volumes start empty
 
 // Call once after a GL context is current (e.g. right after glfwMakeContextCurrent).
 bool GLLoader_Init();

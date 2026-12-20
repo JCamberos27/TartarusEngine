@@ -29,7 +29,8 @@ struct PostSettings {
 // every 3D pass now outputs linear HDR and the mapping happens exactly once, here.
 class Tonemapper {
 public:
-    enum class Operator { Reinhard = 0, ACES = 1, AgX = 2 };
+    enum class Operator { Reinhard = 0, ACES = 1, AgX = 2,
+                          None = 3 }; // None: clamp only, for debug views that show stored values (not a scene option)
 
     Tonemapper();
     ~Tonemapper();

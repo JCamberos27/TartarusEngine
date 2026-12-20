@@ -26,6 +26,7 @@
 #include "Shader.h"
 #include "Ssao.h"
 #include "Upscaler.h"
+#include "VoxelScene.h"
 #include "Window.h"
 #include "World.h"
 
@@ -68,6 +69,13 @@ void ViewPipeline::DrawSkeletonLines(const ViewPipelineInputs& in, const World& 
 PostSettings ViewPipeline::MakePostSettings(const ViewPipelineInputs& in, unsigned int bloomTex, float bloomIntensity) {
     const World& world = *in.world;
     PostSettings p;
+    // Live GI's voxel view shows stored albedo / normals: no exposure, bloom, grade or tone curve on top, or a night
+    // scene's exposure washes them out to white.
+    if (in.voxelScene && in.settings.voxelDebug >= 0) {
+        p.Operator = (int)Tonemapper::Operator::None;
+        p.Dither = false;
+        return p;
+    }
     p.ExposureEV = world.Render.ExposureEV;
     p.Operator = world.Render.TonemapOperator;
     if (in.settings.postFxOff) return p; // F8: exposure and the tonemap only - no bloom or grade
@@ -170,7 +178,12 @@ void ViewPipeline::BeginView(const ViewPipelineInputs& in, const ViewTargets& t,
 bool ViewPipeline::SsaoPrepass(const ViewPipelineInputs& in, const ViewTargets& t, bool ssaoOn, int w, int h,
                                const glm::mat4& view, const glm::mat4& proj, bool editorView, const char* scope) {
     Ssao& ssao = *t.ssao;
-    if (ssaoOn) ssao.Resize(w, h);
+    if (ssaoOn) {
+        const SceneRenderSettings& r = in.world->Render;
+        ssao.SetSsgi(r.SsgiEnabled, r.SsgiRadius, r.SsgiIntensity); // before Resize: it picks the occlusion format
+        ssao.Resize(w, h);
+        ssao.SetView(view);
+    }
     const bool fromPrepass = ssaoOn && ssao.IsValid() && ProjectSettings::Quality().DepthPrepass;
     if (ssaoOn && ssao.IsValid() && !fromPrepass) {
         PROFILE_SCOPE(scope);
@@ -191,6 +204,9 @@ void ViewPipeline::DrawWorld(const ViewPipelineInputs& in, const ViewTargets& t,
         ctx.SsaoFromPrepass = [this, &in, ssao, proj] { SsaoCompute(in, *ssao, proj); };
     }
     DrawScene(in, ctx, stats);
+    // Live GI's voxel debug view replaces the lit scene, in either view.
+    if (in.voxelScene && in.settings.voxelDebug >= 0 && !ctx.ProbeCapture && ctx.GIBake == 0)
+        in.voxelScene->DrawDebug(ctx.Proj * ctx.View, ctx.ViewPos, in.settings.voxelDebug);
 }
 
 // PR16: Bloom — soft-knee threshold + mip-pyramid blur before tonemapping.
@@ -264,6 +280,7 @@ void ViewPipeline::RenderGameFrame(const ViewPipelineInputs& in, const glm::mat4
     }
 
     gameHdr.ResolveTo();
+    if (gameSsaoOn) { PROFILE_GPU_SCOPE("SSGI Capture (Game)"); t.ssao->CaptureLit(gameHdr.ResolvedColorTexture()); }
     {
     FullscreenPass postChain; // bloom, tonemap, upscale: one state save/restore for the chain
     unsigned int gameColorTex = gameHdr.ResolvedColorTexture();

@@ -81,8 +81,9 @@ void main() {
         Lo += ShadeLight(N, V, L, radiance, albedo, F0, metallic, roughness);
     }
 
-    float ssaoFactor = uSSAOEnabled == 1
-        ? pow(texture(uSSAOMap, gl_FragCoord.xy / uScreenSize).r, uSSAOIntensity > 0.0 ? uSSAOIntensity : 1.0)
+    vec4 ssaoSample = uSSAOEnabled >= 1 ? texture(uSSAOMap, gl_FragCoord.xy / uScreenSize) : vec4(1.0);
+    float ssaoFactor = uSSAOEnabled >= 1 // 2: the map holds SSGI too, its occlusion in A (Ssao::Mode)
+        ? pow(uSSAOEnabled == 2 ? ssaoSample.a : ssaoSample.r, uSSAOIntensity > 0.0 ? uSSAOIntensity : 1.0)
         : 1.0;
     vec3 ambient;
     if (uIBLEnabled == 1) {

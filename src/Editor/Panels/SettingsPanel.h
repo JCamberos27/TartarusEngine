@@ -31,6 +31,8 @@ public:
     void DrawPhysicalSkySettings(World& world, float itemWidth); // EditorLayer_Sky.cpp
     void DrawPostProcessSettings(World& world, float itemWidth);
     void DrawShadowSettings(World& world, float itemWidth);
+    // Live GI (docs/LIVE_GI.md), in development: the scene's switch and quality, and the session's voxel debug view.
+    void DrawLiveGISettings(World& world, float itemWidth);
     // Phase 6 item 9 — the Solo/Mute mixer row list. m_SoloLights/m_MutedLights and
     // IsLightSuppressed() (above) predate this UI and were already wired into main.cpp's per-frame
     // light gather; this is the first and only place anything writes to either set.

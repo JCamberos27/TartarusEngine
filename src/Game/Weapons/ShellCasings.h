@@ -69,6 +69,16 @@ public:
                        float fovDegrees, float aspect, const glm::vec3& point, float radius);
 
     void Spawn(World& world, AssetLibrary& assets, const CasingSpawn& spawn);
+    // Loads a gun's case (its mesh and material) ahead of its first shot, which would otherwise read the mesh from disk
+    // in the frame it fires. Returns the material (null: none named, or it didn't load) for the caller to warm its
+    // shader programs. Clear() forgets it with the rest.
+    std::shared_ptr<MaterialAsset> Preload(AssetLibrary& assets, std::string_view model, std::string_view material);
+    // Makes `count` cases of that kind now (Play's start) and parks them out of sight: a shot then moves one to the
+    // muzzle instead of creating an entity, which in a big scene costs a few ms in the frame it fires (the editor's
+    // hierarchy, the renderer's candidate list and the transform cache each take the new entity in). Returns how many
+    // were made (0: the case didn't load).
+    int Reserve(World& world, AssetLibrary& assets, std::string_view model, std::string_view material, int count);
+    int Parked() const;
     // The same for a mesh already loaded (spawn.Model is not read).
     void Spawn(World& world, const std::shared_ptr<Model>& mesh, const std::shared_ptr<MaterialAsset>& material, const CasingSpawn& spawn);
     // Moves the cases, then removes the ones the rules let go of.
@@ -105,12 +115,14 @@ private:
     };
     void Step(Case& c, float dt);
     void Place(World& world, Kind& kind, const CasingSpawn& spawn);
+    entt::entity Make(World& world, Kind& kind, const glm::vec3& position, const glm::quat& rotation);
     Kind* FindKind(AssetLibrary& assets, const CasingSpawn& spawn);
 
     Settings m_Settings;
     std::vector<Case> m_Cases;
     std::map<std::string, Kind> m_Kinds; // by model + material
     std::map<const Model*, Kind> m_Direct; // meshes handed in already loaded
+    std::map<const Kind*, std::vector<entt::entity>> m_Spare; // Reserve's cases, parked until a shot takes one
     // The kind of the last case: a gun throws the same one every shot, so it is found without building its key.
     Kind* m_LastKind = nullptr;
     std::string m_LastModel, m_LastMaterial;

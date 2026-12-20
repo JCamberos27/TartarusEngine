@@ -34,7 +34,6 @@
   {"glob": "**/*.hdr", "category": "skies"},
   {"glob": "assets/Decals/Graffiti/**", "category": "decals.graffiti"},
   {"glob": "assets/Decals/Grime/**", "category": "decals.grime"},
-  {"glob": "assets/Decals/Stains/**", "category": "decals.grime"},
   {"glob": "assets/Decals/**", "category": "decals.misc"},
   {"glob": "assets/Test/Decals/**", "category": "decals.misc"},
   {"glob": "**/Prefabs_Decals/**", "category": "decals.misc"},

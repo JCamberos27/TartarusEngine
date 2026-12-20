@@ -57,7 +57,7 @@ void Tonemapper::Apply(unsigned int srcHdrTexture, unsigned int dstFbo, int dstW
     GLStateCache::BindTexture2D(0, srcHdrTexture);
     m_Shader->SetInt("uHdr", 0);
     m_Shader->SetFloat("uExposure", std::pow(2.0f, post.ExposureEV));
-    m_Shader->SetInt("uOperator", std::clamp(post.Operator, 0, 2));
+    m_Shader->SetInt("uOperator", std::clamp(post.Operator, 0, 3));
 
     // PR16 - bloom: glow texture on unit 1; the shader adds it before the tone curve.
     const bool bloomOn = post.BloomTexture != 0 && post.BloomIntensity > 0.0f;

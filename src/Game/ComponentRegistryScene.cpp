@@ -36,6 +36,12 @@ void RegisterSceneComponents() {
             { "ColorTempK", T::Float, TARTARUS_REFLECT_FIELD(LightComponent, ColorTempK) },
             { "Intensity", T::Float, TARTARUS_REFLECT_FIELD(LightComponent, Intensity), 0.05f,
               "Brightness multiplier - higher is brighter.", 0.0f, 100.0f },
+            { "Profile", T::String, TARTARUS_REFLECT_FIELD(LightComponent, Profile), 0.0f,
+              "A measured IES light profile (.ies): the fixture's real brightness in every direction.\n"
+              "Its downward axis follows the object's -Z (aim it like a spot). On a spot it replaces the cone." },
+            { "Use Profile Brightness", T::Bool, TARTARUS_REFLECT_FIELD(LightComponent, ProfileBrightness), 0.0f,
+              "Brightness from the profile: its measured candela x the scene's Photometric Scale (Lighting panel).\n"
+              "Intensity is then a dimmer on it (1 = as measured). Off: Intensity sets the brightness." },
             { "Range", T::Float, TARTARUS_REFLECT_FIELD(LightComponent, Range), 0.1f,
               "Distance (in world units) at which the light's effect fades to zero.", 0.1f, 200.0f },
             { "Spot Angle", T::Float, TARTARUS_REFLECT_FIELD(LightComponent, SpotAngleDegrees), 0.5f,
@@ -90,6 +96,11 @@ void RegisterSceneComponents() {
         F("Intensity").Slider = true; F("Intensity").Logarithmic = true; F("Intensity").Format = "%.2f";
         F("Range").Slider = true; F("Range").Logarithmic = true; F("Range").Format = "%.1f";
         F("Range").VisibleIfField = "Type"; F("Range").VisibleIfValue = 2; F("Range").VisibleIfNot = true;
+        F("Profile").AssetPath = true;
+        { static const char* const kIes[] = {".ies", nullptr}; F("Profile").AssetExtensions = kIes; }
+        for (const char* p : { "Profile", "Use Profile Brightness" }) {
+            F(p).VisibleIfField = "Type"; F(p).VisibleIfValue = 2; F(p).VisibleIfNot = true;
+        }
         F("Spot Angle").Slider = true; F("Spot Angle").Format = "%.0f deg";
         F("Spot Angle").VisibleIfField = "Type"; F("Spot Angle").VisibleIfValue = 1;
         F("Angular Size").Slider = true; F("Angular Size").Format = "%.2f deg";

@@ -3,7 +3,10 @@
 #include "Tests/CameraShots.h"
 #include "Tests/LocomotionShots.h"
 #include "Tests/PerfBench.h"
+#include "Tests/FirstShotProbe.h"
 #include "Tests/WeaponSoak.h"
+
+#include <glm/glm.hpp>
 
 #include <cstddef>
 #include <functional>
@@ -26,6 +29,7 @@ class World;
 // What the harness reads and drives of main's frame loop: references to main's own objects (so every frame sees their
 // current state), and the callbacks for the few things only main can do.
 class ViewMotion;
+class VoxelScene;
 
 struct SmokeContext {
     World& world;
@@ -56,6 +60,8 @@ struct SmokeContext {
     FirstPersonWeapon* Weapon() const { return weaponInHand ? weaponInHand() : nullptr; }
     // The first-person view's own motion (PlayFrame): its meters.
     ViewMotion* viewMotion = nullptr;
+    // Live GI's voxel scene (GameRenderer::Voxels): --smoke-shots waits for it to finish voxelizing before a capture.
+    VoxelScene* voxelScene = nullptr;
 };
 
 // --smoke-test (audit #187), and --perf-bench, which rides on it. Deliberately driven from
@@ -87,6 +93,7 @@ private:
     void PerfFrame();
     void ScoreScene();
     void CheckGolden(); // TARTARUS_GOLDEN (Tests/GoldenImage.h)
+    void ShotCameraFrame(); // --smoke-shots with TARTARUS_SHOT_CAMERAS
 
     const LaunchOptions& m_Opt;
     SmokeContext m_Ctx;
@@ -122,6 +129,8 @@ private:
     LocomotionShots m_Loco;
     WeaponSoak m_Soak;
     bool m_SoakScene = false;
+    FirstShotProbe m_FirstShot;
+    bool m_FirstShotScene = false;
     bool m_LocoScene = false;
 
     // Across scenes, as the function-local statics they came from were.
@@ -135,4 +144,18 @@ private:
     bool m_ViewPlanted = false;   // smoke_min planted a bad view pref for the guard to undo
     std::string m_ViewNotLit;     // this scene drew a frame not Shaded and lit (HarnessView): what it was; fails the scene
     int m_PerfHold = 0;           // --perf-bench: frames the edit phase has waited for the scene to stream in
+
+    // --smoke-shots with TARTARUS_SHOT_CAMERAS: Scene-view poses, each held kShotCameraSettle frames, captured as
+    // <dir>/<scene>_<name>.png; the light circuits set at frame 1 (TARTARUS_LIGHTS_ON / TARTARUS_LIGHTS_ONLY).
+    struct ShotCamera { std::string Name; glm::vec3 Position; float Yaw, Pitch; };
+    std::vector<ShotCamera> m_ShotCameras;
+    int m_ShotCameraStart = 40;
+    static constexpr int kShotCameraSettle = 30;
+    int m_ShotHold = 0;           // frames the current capture has waited for textures to stream in
+    int m_VoxelHold = 0;          // frames the current capture has waited for Live GI's voxelizer (cap kVoxelHold)
+    static constexpr int kVoxelHold = 600;
+    int m_ProbeHold = 0;          // frames the current capture has waited, after the voxels settled, for Live GI's probes
+    static constexpr int kProbeSettle = 240;
+    int m_LightsMode = -1;        // 1 every circuit on, 0 as the switches start, -1 untouched
+    std::string m_LightsOnly;     // these circuits on, every other off
 };

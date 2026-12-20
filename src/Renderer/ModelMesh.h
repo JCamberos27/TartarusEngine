@@ -29,6 +29,10 @@ public:
     // Where the mesh sits in the shared arena (Page 0: its own buffers). An arena mesh draws at its base vertex and
     // first index of the page's buffers, which one indirect draw can share with other meshes (InstanceBatch.h).
     const MeshArena::Range& ArenaRange() const { return m_Range; }
+    // The vertex (ModelVertex) and 32-bit index buffers the mesh draws from - its arena page's (at ArenaRange()'s base
+    // vertex and first index) or, outside the arena, its own - for the live GI's voxelizer to read. 0 until uploaded.
+    unsigned int VertexBuffer() const { return m_VBO; }
+    unsigned int IndexBuffer() const { return m_EBO; }
     void FinishUpload();
     // One step of a deferred upload through UploadStaging (`stage` false: straight from memory, as FinishUpload).
     UploadStaging::Step UploadStep(bool stage);

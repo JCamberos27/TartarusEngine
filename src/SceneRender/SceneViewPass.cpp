@@ -189,11 +189,20 @@ void SceneRenderer::ViewPass::SetUpPrograms() {
 
 // The code this view's programs can leave out (ShaderVariant.h engine bits): no point or spot light this frame,
 // no clustered decal in the view, no debug mode. m_ActiveFs is the pass's own state.
+namespace {
+std::uint64_t g_FullVariantsUntil = 0; // Time::FrameCount() the full programs are drawn up to (DrawFullVariants)
+}
+
+void SceneRenderer::DrawFullVariants(int frames) {
+    g_FullVariantsUntil = std::max(g_FullVariantsUntil, Time::FrameCount() + (std::uint64_t)std::max(frames, 0));
+}
+
 std::uint32_t SceneRenderer::ViewPass::FrameVariantBits() const {
     if (!EngineVariantsEnabled()) return 0u;
     std::uint32_t bits = 0u;
-    if (m_NoLocalLights) bits |= kVariantNoLocalLights;
-    if (m_ActiveFs->decalCount == 0) bits |= kVariantNoDecals;
+    const bool full = Time::FrameCount() < g_FullVariantsUntil;
+    if (m_NoLocalLights && !full) bits |= kVariantNoLocalLights;
+    if (m_ActiveFs->decalCount == 0 && !full) bits |= kVariantNoDecals;
     if (m_Ctx.DebugView == 0) bits |= kVariantNoDebugView;
     return bits;
 }
@@ -466,7 +475,7 @@ void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
     prog.SetInt("uObjectLayerBit", it.LayerBit); // #203
     prog.SetInt("uDecalStatic", it.StaticReceiver ? 1 : 0);
     prog.SetFloat("uLodFade", it.LodFade);
-    prog.SetInt("uSSAOEnabled", m_ActiveFs->ssaoOn && !it.NoSsao ? 1 : 0);
+    prog.SetInt("uSSAOEnabled", !it.NoSsao ? m_ActiveFs->ssaoMode : 0);
 }
 
 // Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing moving (Dynamic) or

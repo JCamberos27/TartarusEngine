@@ -155,6 +155,8 @@ PFNGLDRAWARRAYSINSTANCEDPROC glDrawArraysInstanced = nullptr;
 PFNGLMAPBUFFERRANGEPROC glMapBufferRange = nullptr;
 PFNGLUNMAPBUFFERPROC glUnmapBuffer = nullptr;
 PFNGLUNIFORM1UIPROC glUniform1ui = nullptr;
+PFNGLUNIFORM4IVPROC glUniform4iv = nullptr;
+PFNGLCLEARTEXIMAGEPROC glClearTexImage = nullptr;
 
 namespace {
 void* LoadGLFunc(const char* name) {
@@ -319,6 +321,8 @@ bool GLLoader_Init() {
     LOAD(PFNGLMAPBUFFERRANGEPROC, glMapBufferRange)
     LOAD(PFNGLUNMAPBUFFERPROC, glUnmapBuffer)
     LOAD(PFNGLUNIFORM1UIPROC, glUniform1ui)
+    LOAD(PFNGLUNIFORM4IVPROC, glUniform4iv)
+    LOAD(PFNGLCLEARTEXIMAGEPROC, glClearTexImage)
 #undef LOAD
     // Optional: a context without them just compiles every program (ProgramBinaryCache checks for null).
     glGetProgramBinary = (PFNGLGETPROGRAMBINARYPROC)LoadGLFunc("glGetProgramBinary");

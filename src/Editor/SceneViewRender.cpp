@@ -22,6 +22,7 @@
 #include "Profiler.h"
 #include "RenderFrameContext.h"
 #include "SelectionOutline.h"
+#include "Ssao.h"
 #include "TintOverlayRenderer.h"
 #include "Tonemapper.h"
 #include "Window.h"
@@ -37,6 +38,7 @@ ViewRenderSettings EditorViewSettings(const EditorLayer& editor) {
         default:                                  s.shading = ViewShading::Shaded; break;
     }
     s.lightDebug = es.FRowLightDebug;
+    s.voxelDebug = es.VoxelDebugView;
     s.postFxOff = es.PostFxOff;
     s.playDebugOverlay = es.PlayDebugOverlay;
     s.showColliders = es.ShowColliders;
@@ -160,6 +162,11 @@ void RenderSceneView(ViewPipeline& pipe, const ViewPipelineInputs& in, EditorLay
     // scene lighting, so they must never bloom/glow; capturing the bloom source here,
     // before they're drawn, guarantees that regardless of their color or opacity.
     { PROFILE_GPU_SCOPE("MSAA Resolve"); sceneHdr.ResolveTo(); }
+    // Screen-space GI lights next frame's rays with this frame's colour: before the editor overlays below.
+    if (world.Render.SsaoEnabled && !sceneUnlit && !sceneWireframe) {
+        PROFILE_GPU_SCOPE("SSGI Capture");
+        t.ssao->CaptureLit(sceneHdr.ResolvedColorTexture());
+    }
 
     unsigned int bloomGlowTex  = 0u;
     float        bloomIntensity = 0.0f;

@@ -136,6 +136,7 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
     root["formatVersion"] = kSceneFormatVersion;
     if (!only) {
         root["skyAmbientIntensity"] = world.Render.SkyAmbientIntensity; // #196
+        root["photometricScale"] = world.Render.PhotometricScale; // IES lights' engine units per candela
         root["sky"] = SkySettingsToJson(world.Render.Sky); // the physical sky's settings
 
         // #9, Phase M item 1 — post-processing/shadow settings, scene-authored since v3.
@@ -163,6 +164,15 @@ json BuildSceneJson(const World& world, const std::set<entt::entity>* only,
         root["volAlbedo"] = {world.Render.VolumetricAlbedo.r, world.Render.VolumetricAlbedo.g, world.Render.VolumetricAlbedo.b};
         root["volDistance"] = world.Render.VolumetricDistance;
         root["volQuality"] = world.Render.VolumetricQuality;
+        if (world.Render.LiveGIEnabled || world.Render.LiveGIQuality != 1) { // Live GI: only once a scene uses it
+            root["liveGIEnabled"] = world.Render.LiveGIEnabled;
+            root["liveGIQuality"] = world.Render.LiveGIQuality;
+        }
+        if (world.Render.SsgiEnabled || world.Render.SsgiRadius != 3.0f || world.Render.SsgiIntensity != 1.0f) {
+            root["ssgiEnabled"] = world.Render.SsgiEnabled;
+            root["ssgiRadius"] = world.Render.SsgiRadius;
+            root["ssgiIntensity"] = world.Render.SsgiIntensity;
+        }
         root["shadowsEnabled"] = world.Render.ShadowsEnabled;
         root["shadowResolution"] = world.Render.ShadowResolution;
         root["shadowCascades"] = world.Render.ShadowCascades;

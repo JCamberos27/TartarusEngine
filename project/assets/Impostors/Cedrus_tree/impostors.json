@@ -4007,5 +4007,6 @@
    "windHeight": 20.0
   }
  },
- "layout": "hemi-octahedral; frame (i, j) at p = (i, j) / (frames - 1) * 2 - 1 (ImpostorCommon.glsl), spanning its frameExtents"
+ "layout": "hemi-octahedral; frame (i, j) at p = (i, j) / (frames - 1) * 2 - 1 (ImpostorCommon.glsl), spanning its frameExtents",
+ "startDistance": 70.0
 }
