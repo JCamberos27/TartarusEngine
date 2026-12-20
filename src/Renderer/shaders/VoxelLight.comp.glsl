@@ -45,6 +45,9 @@ const float PI = 3.14159265359;
 // position don't count: the fitting is the light's business (its IES profile already shapes it).
 const float kFixtureRadius = 0.3;
 
+// Fine-level voxels from each face of the next finer level inside which this level isn't lit (main).
+const float kSkipInsideFiner = 16.0;
+
 // The specular lobe's share of what a dielectric surface reflects, averaged over the hemisphere (see VoxelRadiance).
 const float kSpecularShare = 0.06;
 
@@ -151,6 +154,19 @@ void main() {
     const ivec3 parity = voxel & 1;
     const int phaseIndex = parity.x + 2 * parity.y + 4 * parity.z + 8 * ((voxel.x >> 1) & 1); // 16 phases
     if (uPhaseCount > 1 && (phaseIndex % uPhaseCount) != uPhase) return;
+
+    // Deep inside the next finer level nothing reads this level's light: probe rays and shadow rays take the finest
+    // level that holds a point clear of its edge (VoxLevelStable: 4 voxels plus a 3-voxel fade). The coarse levels
+    // shaded the whole house there with every light in it (66-72 of 72). Skipped 16 fine voxels in: the ring between
+    // stays lit, two snaps of walking ahead of where it is needed, and a skipped voxel keeps its last light.
+    if (uLevel > 0) {
+        const float fvs = VoxSize(uLevel - 1);
+        const vec3 c = (vec3(voxel) + 0.5) * VoxSize(uLevel);
+        const vec3 lo = (vec3(uVoxOrigin[uLevel - 1].xyz) + kSkipInsideFiner) * fvs;
+        const vec3 hi = (vec3(uVoxOrigin[uLevel - 1].xyz + ivec3(uVoxRes)) - kSkipInsideFiner) * fvs;
+        const float h = 0.5 * VoxSize(uLevel); // the whole coarse voxel inside
+        if (all(greaterThanEqual(c - h, lo)) && all(lessThanEqual(c + h, hi))) return;
+    }
 
     const ivec3 texel = VoxTexel(uLevel, voxel);
     const uint covWord = imageLoad(uVoxCoverage, texel).r;
