@@ -94,6 +94,11 @@ public:
     // is stepped out of it, a voxel at a time, by at most this much (GIProbeTrace.comp.glsl). Small rooms are mostly
     // face probes: without it the closet traced pitch black and the small bedrooms 0.7-0.8x the bake (round 13).
     static constexpr float kProbeRelocateMetres = 0.4f;
+    // The eye's own GI volume is traced whole every frame, up to this many probes (UpdateProbes).
+    static constexpr int kEyeProbesPerFrame = 4096;
+    // Their history weight per (every-frame) trace: 64 rays' noise averaged over ~10 frames, the loop through the
+    // voxels' bounce settling ~3x faster than at kProbeHysteresis every ~5 frames.
+    static constexpr float kEyeProbeHysteresis = 0.9f;
     // Each voxel's light also takes the probes' bounce at it (x its albedo): light bounces again every frame.
     // The probes' light fed back into the voxels (bounces past the first) at 0.85. Unscaled (with lights leaking
     // through walls into the voxels, since fixed) unlit rooms filled 1.2-1.3x the bake with a flat warm glow; at 0.7 lit

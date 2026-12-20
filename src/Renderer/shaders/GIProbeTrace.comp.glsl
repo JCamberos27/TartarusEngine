@@ -34,6 +34,7 @@ uniform int uProbeBase;
 uniform mat4 uRayRotation; // a rotation (upper 3x3)
 uniform float uSkyScale;      // world.Render.SkyAmbientIntensity (0 = no IBL)
 uniform float uHysteresis;    // the old value's weight, 0..1
+uniform float uEyeHysteresis; // the same for the eye's own volume, traced every frame (Position.w + 10)
 uniform int uMaxSteps;
 
 const float PI = 3.14159265359;
@@ -126,7 +127,10 @@ vec3 Relocate(vec3 p, vec3 inward, float maxMove) {
 }
 
 void main() {
-    const LiveProbe probe = uProbes[uProbeBase + int(gl_WorkGroupID.x)];
+    LiveProbe probe = uProbes[uProbeBase + int(gl_WorkGroupID.x)];
+    const bool eyeVolume = probe.Position.w > 9.5;
+    if (eyeVolume) probe.Position.w -= 10.0;
+    const float hysteresis = eyeVolume ? uEyeHysteresis : uHysteresis;
     const int ray = int(gl_LocalInvocationID.x);
     const vec3 dir = normalize(mat3(uRayRotation) * FibonacciDir(ray));
     sDir[ray] = dir;
@@ -150,6 +154,6 @@ void main() {
     const float keep = probe.Position.w > 2.5 ? 0.5  // the trace after that: half again (VoxelScene::UpdateProbes)
                      : probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
                      : probe.Position.w > 0.5 ? 0.0
-                     : mix(uHysteresis, min(uHysteresis, 0.5), clamp((change - 0.45) * 2.5, 0.0, 1.0));
+                     : mix(hysteresis, min(hysteresis, 0.5), clamp((change - 0.45) * 2.5, 0.0, 1.0));
     imageStore(uGIAtlasImage, texel, mix(sh, old, keep));
 }
