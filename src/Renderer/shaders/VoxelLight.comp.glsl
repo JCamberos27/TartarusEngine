@@ -9,7 +9,7 @@
 // from just off the surface toward the light, in the finest level that holds each step, a step a voxel long, and
 // lets through what each voxel's coverage doesn't stop.
 //
-// Amortized: a frame lights 1 in uPhaseCount voxels of a level (a fixed checkerboard of 2x2x2 phases), so a level is
+// Amortized: a frame lights 1 in uPhaseCount voxels of a level (a fixed checkerboard of 2x2x2 phases, 4x2x2 for 16), so a level is
 // relit in full every uPhaseCount frames. Each level loops over only the lights that reach it (VoxelLightCull).
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
@@ -32,7 +32,7 @@ layout(std430, binding = 46) readonly buffer VoxLevelLights {
 };
 layout(std430, binding = 47) readonly buffer VoxLightTargets { vec4 uShadowTargets[]; }; // VoxelLightCull
 uniform int uPhase;       // which of the uPhaseCount voxels in each 2x2x2 block this frame lights
-uniform int uPhaseCount;  // 1 (every voxel), 2, 4 or 8
+uniform int uPhaseCount;  // 1 (every voxel), 2, 4, 8 or 16
 uniform float uEmissiveScale;
 uniform int uMaxShadowSteps;
 uniform float uBounceScale; // > 0: add the live probes' light at the voxel x its albedo (more bounces, phase 3)
@@ -149,7 +149,8 @@ void main() {
     const ivec3 origin = uVoxOrigin[uLevel].xyz;
     const ivec3 voxel = origin + VoxWrap(local - origin);
     const ivec3 parity = voxel & 1;
-    if (uPhaseCount > 1 && ((parity.x + 2 * parity.y + 4 * parity.z) % uPhaseCount) != uPhase) return;
+    const int phaseIndex = parity.x + 2 * parity.y + 4 * parity.z + 8 * ((voxel.x >> 1) & 1); // 16 phases
+    if (uPhaseCount > 1 && (phaseIndex % uPhaseCount) != uPhase) return;
 
     const ivec3 texel = VoxTexel(uLevel, voxel);
     const uint covWord = imageLoad(uVoxCoverage, texel).r;
