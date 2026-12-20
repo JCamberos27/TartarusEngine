@@ -106,7 +106,9 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
             // there: past its box a light goes on for kLightSpillMetres, traced through them like a shadow (an open
             // door lets it out, a shut one or a wall stops it), so its bounce spills out of the room as the door opens.
             box = LightBoxFade(i, centre);
-            spill = LightBoxSpill(i, centre);
+            // Only a light traced in the voxels anyway (it casts shadows: the doored rooms' main lights) goes past its
+            // box: tracing every bounded light's 2.5 m shell cost +0.66 ms at the living room, for rooms with no door.
+            spill = uShadowTargets[i].w > 0.5 ? LightBoxSpill(i, centre) : box;
             if (spill <= 0.0) continue;
             atten = LightDistanceAtten(i, dist) * LightShapeAtten(i, L);
             maxDist = max(dist - vs, 0.0);
@@ -118,7 +120,7 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
         float vis = 1.0;
         const vec4 target = uShadowTargets[i]; // VoxelLightCull: w 1 traced, xyz where to (clear of the fitting)
         // Unshadowed inside its box (as on screen); past it, only what the trace lets through (see above).
-        const bool traced = target.w > 0.5 || box < 1.0;
+        const bool traced = target.w > 0.5;
         if (traced) {
             if (i < uDirectionalCount) {
                 vis = TraceVisibility(p, L, maxDist, vs, vec3(0.0), 0.0);
@@ -129,7 +131,7 @@ vec3 VoxelRadiance(vec3 centre, vec3 n, bool twoSided, float vs, vec3 albedo) {
                                       lt.PositionType.xyz, kFixtureRadius);
             }
         }
-        irradiance += e * (target.w > 0.5 ? spill * vis : box + (spill - box) * vis);
+        irradiance += e * (target.w > 0.5 ? spill * vis : box);
     }
 
     // What a surface sends back is its diffuse part AND its specular lobe: a dielectric's Fresnel reflection (F0 0.04,
