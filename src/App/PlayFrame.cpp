@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <system_error>
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -520,6 +522,10 @@ void PlayFrame::WarmFirstShot(const PlayFrameInputs& in) {
                     return c.Model == *model && c.Material == eject.Material;
                 }))
                 continue;
+            // A case that isn't on this machine (the gun assets live outside the repo: CI, a fresh clone) is not asked
+            // for: the import would only log an error. Its shot warns once, as it always did.
+            std::error_code ec;
+            if (!std::filesystem::exists(std::filesystem::u8path(ProjectPaths::Resolve(*model)), ec)) continue;
             CaseWarm c;
             c.Model = *model;
             c.Material = eject.Material;
