@@ -115,7 +115,7 @@ void main() {
                                      : vec4(0.0, 0.0, 0.0, 2.0);
             vec4 h = uLights[i].BoxHalf;
             sBoxE[lid] = vec4(0.0, 0.0, 0.0, -1.0);
-            if (h.w >= 0.0) {
+            if (h.w >= 0.0 && uLights[i].Params.y < 0.0) { // a shadow-mapped light ignores its box (ModelShading)
                 // World box: q = A p + w, A's rows the unit axes (not orthogonal under a sheared parent), so
                 // p = inverse(A) (q - w): centre at q = 0, world half extents |inverse(A)| h. Then its view-space
                 // bounding box. LightBuffer::BoxWorldBounds is the CPU mirror. Degenerate axes: left unbounded.

@@ -698,7 +698,10 @@ bool PointSpotLight(uint i, vec3 N, vec3 geoN, out vec3 L, out vec3 radiance) {
     float range = lt.ColorRange.a;
     float dist2 = dot(toLight, toLight);
     if (dist2 > range * range) return false; // out of reach: before the square root
-    float boxFade = LightBoxFade(i, vWorldPos); // outside its room: before the shadow fetch
+    // Outside its room: before the shadow fetch. A light holding a shadow map this frame needs no box (its shadows
+    // are the walls, and an open door lets it out); without one (none set, or the slots are full: Params.y < 0) the
+    // box keeps it from leaking through the walls.
+    float boxFade = lt.Params.y >= 0.0 ? 1.0 : LightBoxFade(i, vWorldPos);
     if (boxFade <= 0.0) return false;
     float dist = sqrt(dist2);
     L = toLight / max(dist, 1e-4);
