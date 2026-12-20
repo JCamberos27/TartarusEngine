@@ -608,8 +608,13 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
         }
     }
     m_ProbeBatch.clear();
-    auto add = [&](std::size_t i, bool wantNear, bool eyeVol = false) {
+    auto take = [&](std::size_t& cursor, bool wantNear, int budget) {
+        const std::size_t n = m_Probes.size();
+        for (std::size_t seen = 0; seen < n && budget > 0; ++seen) {
+            const std::size_t i = cursor;
+            cursor = (cursor + 1) % n;
             const ProbeRef& p = m_Probes[i];
+            if ((nearVol[(std::size_t)p.Volume] != 0) != wantNear) continue;
             LiveProbe lp{};
             lp.Position[0] = p.Position.x;
             lp.Position[1] = p.Position.y;
@@ -622,7 +627,6 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
             const std::uint8_t was = m_ProbeTraced[i];
             lp.Position[3] = was == 0 ? 1.0f : (wantNear && was == 1 ? 2.0f : (wantNear && was == 3 ? 3.0f : 0.0f));
             m_ProbeTraced[i] = !wantNear ? 1 : (was == 1 ? 3 : 2); // 1 far, 2 near, 3 near after one refresh trace
-            if (eyeVol) lp.Position[3] += 10.0f; // traced every frame: GIProbeTrace blends it with uEyeHysteresis
             lp.Texel[0] = p.Texel.x;
             lp.Texel[1] = p.Texel.y;
             lp.Texel[2] = p.Texel.z;
@@ -632,28 +636,6 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
             lp.Inward[2] = p.Inward.z;
             lp.Inward[3] = kProbeRelocateMetres;
             m_ProbeBatch.push_back(lp);
-    };
-    // The volume the eye is in: every probe, every frame (~1-2k, a few hundredths of a ms). Its light loops through
-    // the voxels' bounce, and traced every ~5 frames behind the hysteresis that loop took ~2 s to settle after
-    // walking in (the den arrived 5-6% bright, motion capture); every frame it settles in a fraction of that, and
-    // the room you stand in, the one you look at most, gets the most rays.
-    int eyeTaken = 0;
-    if (eyeVolume >= 0) {
-        for (std::size_t i = 0; i < m_Probes.size() && eyeTaken < kEyeProbesPerFrame; ++i)
-            if (m_Probes[i].Volume == eyeVolume) {
-                add(i, true, true);
-                ++eyeTaken;
-            }
-    }
-    auto take = [&](std::size_t& cursor, bool wantNear, int budget) {
-        const std::size_t n = m_Probes.size();
-        for (std::size_t seen = 0; seen < n && budget > 0; ++seen) {
-            const std::size_t i = cursor;
-            cursor = (cursor + 1) % n;
-            const ProbeRef& p = m_Probes[i];
-            if ((nearVol[(std::size_t)p.Volume] != 0) != wantNear) continue;
-            if (eyeTaken > 0 && p.Volume == eyeVolume) continue; // traced above
-            add(i, wantNear);
             --budget;
         }
     };
@@ -691,7 +673,6 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
     sh.SetFloat("uSkyScale", sky ? std::max(world.Render.SkyAmbientIntensity, 0.0f) : 0.0f);
     sh.SetMat4("uRayRotation", glm::mat4(rot));
     sh.SetFloat("uHysteresis", kProbeHysteresis);
-    sh.SetFloat("uEyeHysteresis", kEyeProbeHysteresis);
     sh.SetInt("uMaxSteps", kMaxProbeSteps);
     sh.SetInt("uProbeBase", 0);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, kBindProbes, m_ProbeBuffer);
