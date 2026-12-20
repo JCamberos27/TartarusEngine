@@ -8467,7 +8467,7 @@
         "Shadow Softness": 0.05000000074505806,
         "Spot Angle": 35.0,
         "Type": "Directional",
-        "Volumetric Intensity": 4.0
+        "Volumetric Intensity": 2.0
       },
       "id": 22360,
       "name": "Moon",
@@ -352233,7 +352233,7 @@
           2.815000057220459,
           7.717
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6538037791548482,
@@ -353138,7 +353138,7 @@
           2.815000057220459,
           5.677
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -353280,7 +353280,7 @@
           2.945000171661377,
           6.414999961853027
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -353422,7 +353422,7 @@
           2.815000057220459,
           5.362
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -353493,7 +353493,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.8071224490015071,
@@ -372712,7 +372712,7 @@
           2.815000057220459,
           13.000999450683594
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -372783,7 +372783,7 @@
           2.815000057220459,
           6.362
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -372925,7 +372925,7 @@
           2.815000057220459,
           2.842
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -372996,7 +372996,7 @@
           2.815000057220459,
           3.103
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373067,7 +373067,7 @@
           2.815000057220459,
           2.5
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373138,7 +373138,7 @@
           2.815000057220459,
           2.5
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373209,7 +373209,7 @@
           2.815000057220459,
           4.475000381469727
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373280,7 +373280,7 @@
           2.815000057220459,
           4.559
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.0,
@@ -373493,7 +373493,7 @@
           2.815000057220459,
           4.559
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.0,
@@ -373564,7 +373564,7 @@
           2.815000057220459,
           4.559
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.0,
@@ -373635,7 +373635,7 @@
           2.945000171661377,
           6.414999961853027
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373706,7 +373706,7 @@
           2.945000171661377,
           6.414999961853027
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373777,7 +373777,7 @@
           2.945000171661377,
           6.414999961853027
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373919,7 +373919,7 @@
           2.815000057220459,
           5.677
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -373990,7 +373990,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374061,7 +374061,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374132,7 +374132,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374203,7 +374203,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374274,7 +374274,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374345,7 +374345,7 @@
           2.815000057220459,
           7.599999904632568
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374416,7 +374416,7 @@
           2.815000057220459,
           7.717
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6538037791548482,
@@ -374487,7 +374487,7 @@
           2.815000057220459,
           7.717
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6538037791548482,
@@ -374558,7 +374558,7 @@
           2.815000057220459,
           5.800000190734863
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374629,7 +374629,7 @@
           2.815000057220459,
           6.050000190734863
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374700,7 +374700,7 @@
           2.7644999027252197,
           4.83
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374771,7 +374771,7 @@
           2.7645,
           1.16
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374842,7 +374842,7 @@
           2.815000057220459,
           5.800000190734863
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374913,7 +374913,7 @@
           2.7644999027252197,
           4.83
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -374984,7 +374984,7 @@
           2.7645,
           1.16
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6949029745186629,
@@ -375055,7 +375055,7 @@
           2.815000057220459,
           7.697999954223633
         ],
-        "Cast Shadows": false,
+        "Cast Shadows": true,
         "Color": [
           1.0,
           0.6538037791548482,
@@ -375139,144 +375139,6 @@
         0.0,
         0.0,
         1.0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light": {
-        "Angular Size": 0.5299999713897705,
-        "Bounds": true,
-        "Bounds Center": [
-          -32.5435,
-          2.0380001068115234,
-          -2.184000015258789
-        ],
-        "Bounds Fade": 0.05000000074505806,
-        "Bounds Fade +": [
-          -1.0,
-          -1.0,
-          -1.0
-        ],
-        "Bounds Fade -": [
-          -1.0,
-          -1.0,
-          -1.0
-        ],
-        "Bounds Size": [
-          3.007,
-          2.815000057220459,
-          11.067999839782715
-        ],
-        "Cast Shadows": false,
-        "Color": [
-          1.0,
-          0.8600000143051147,
-          0.699999988079071
-        ],
-        "ColorTempK": 3000.0,
-        "Culling Mask": -1,
-        "Intensity": 0.5,
-        "Range": 5.0,
-        "Shadow Bias": 1.0,
-        "Shadow Near Plane": 0.05000000074505806,
-        "Shadow Normal Bias": 1.0,
-        "Shadow Softness": 2.5,
-        "Spot Angle": 80.0,
-        "Type": "Point",
-        "Volumetric Intensity": 0.0
-      },
-      "Light Circuit": {
-        "Circuit": "Hall",
-        "Glow": 0.0,
-        "Glow When Off": false
-      },
-      "id": 36172,
-      "name": "Ceiling Hall fill",
-      "order": 160005,
-      "parentId": 35379,
-      "position": [
-        -33.0,
-        3.3450000286102295,
-        -4.0
-      ],
-      "rotation": [
-        -0.7071070075035095,
-        0.0,
-        0.0,
-        0.7071070075035095
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "Light": {
-        "Angular Size": 0.5299999713897705,
-        "Bounds": true,
-        "Bounds Center": [
-          -32.5435,
-          2.0380001068115234,
-          -2.184000015258789
-        ],
-        "Bounds Fade": 0.05000000074505806,
-        "Bounds Fade +": [
-          -1.0,
-          -1.0,
-          -1.0
-        ],
-        "Bounds Fade -": [
-          -1.0,
-          -1.0,
-          -1.0
-        ],
-        "Bounds Size": [
-          3.007,
-          2.815000057220459,
-          11.067999839782715
-        ],
-        "Cast Shadows": false,
-        "Color": [
-          1.0,
-          0.8600000143051147,
-          0.699999988079071
-        ],
-        "ColorTempK": 3000.0,
-        "Culling Mask": -1,
-        "Intensity": 0.5,
-        "Range": 5.0,
-        "Shadow Bias": 1.0,
-        "Shadow Near Plane": 0.05000000074505806,
-        "Shadow Normal Bias": 1.0,
-        "Shadow Softness": 2.5,
-        "Spot Angle": 80.0,
-        "Type": "Point",
-        "Volumetric Intensity": 0.0
-      },
-      "Light Circuit": {
-        "Circuit": "Hall",
-        "Glow": 0.0,
-        "Glow When Off": false
-      },
-      "id": 36173,
-      "name": "Ceiling Hall fill",
-      "order": 160006,
-      "parentId": 35379,
-      "position": [
-        -33.0,
-        3.3450000286102295,
-        1.2000000476837158
-      ],
-      "rotation": [
-        -0.7071070075035095,
-        0.0,
-        0.0,
-        0.7071070075035095
       ],
       "scale": [
         1.0,
@@ -561387,6 +561249,8 @@
     }
   ],
   "libraryPrefabs": [],
+  "liveGIEnabled": true,
+  "liveGIQuality": 1,
   "maxPointShadows": 12,
   "maxSpotShadows": 8,
   "models": [
@@ -1534988,6 +1534852,9 @@
   "ssaoEnabled": true,
   "ssaoIntensity": 1.25,
   "ssaoRadius": 0.44999998807907104,
+  "ssgiEnabled": true,
+  "ssgiIntensity": 1.0,
+  "ssgiRadius": 3.0,
   "tonemapOperator": 1,
   "volAlbedo": [
     0.8999999761581421,
@@ -1534995,15 +1534862,10 @@
     0.8999999761581421
   ],
   "volAnisotropy": 0.5,
-  "volBaseHeight": 0.0,
+  "volBaseHeight": 0.3,
   "volDensity": 0.016,
   "volDistance": 64.0,
-  "volHeightFalloff": 0.0,
+  "volHeightFalloff": 0.15,
   "volQuality": 1,
-  "liveGIEnabled": true,
-  "liveGIQuality": 1,
-  "ssgiEnabled": true,
-  "ssgiRadius": 3.0,
-  "ssgiIntensity": 1.0,
   "volumetricEnabled": true
 }
