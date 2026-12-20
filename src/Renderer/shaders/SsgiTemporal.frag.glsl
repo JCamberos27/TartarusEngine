@@ -35,7 +35,7 @@ void main() {
     vec4 n[8];
     float nl[8];
     int count = 0;
-    float max1 = 0.0, max2 = 0.0; // the brightest and second brightest neighbour
+    float max1 = 0.0, max2 = 0.0, max3 = 0.0; // the three brightest neighbours
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x) {
             if (x == 0 && y == 0) continue;
@@ -46,17 +46,23 @@ void main() {
             if (abs(qv.z / qv.w - P.z) > 0.05 * abs(P.z)) continue;
             n[count] = texelFetch(uCurrent, q, 0);
             nl[count] = Lum(n[count].rgb);
-            if (nl[count] > max1) { max2 = max1; max1 = nl[count]; } else max2 = max(max2, nl[count]);
+            if (nl[count] > max1) { max3 = max2; max2 = max1; max1 = nl[count]; }
+            else if (nl[count] > max2) { max3 = max2; max2 = nl[count]; }
+            else max3 = max(max3, nl[count]);
             ++count;
         }
     if (count >= 2) {
+        // Cut to the brightest neighbour, and to twice the third brightest once there are enough neighbours: a
+        // cluster of two or three bright texels (a lamp's shade caught by neighbouring rays) passed the first cut and,
+        // spread by the blur's 4x4 upsample, showed as small square blobs beside door frames (round 23).
+        float capLum = count >= 5 ? min(max1, 2.0 * max3 + 0.01) : max1;
         float lum = Lum(cur.rgb);
-        if (lum > max1 && lum > 1e-4) cur.rgb *= max1 / lum;
+        if (lum > capLum && lum > 1e-4) cur.rgb *= capLum / lum;
     }
     // No history: start from the surface's local mean, each neighbour cut to the second brightest so one speck
     // does not spread over its neighbours either.
     vec4 fresh = cur;
-    float cap = max(max2, Lum(cur.rgb));
+    float cap = max(count >= 5 ? min(max2, 2.0 * max3 + 0.01) : max2, Lum(cur.rgb));
     for (int i = 0; i < count; ++i) {
         vec4 c = n[i];
         if (nl[i] > cap && nl[i] > 1e-4) c.rgb *= cap / nl[i];
