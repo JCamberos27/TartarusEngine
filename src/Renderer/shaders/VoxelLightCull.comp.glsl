@@ -46,6 +46,8 @@ void main() {
     const bool shadowed = i < uDirectionalCount || slot > -0.5 || slot < -1.5;
     uShadowTargets[i] = vec4(i < uDirectionalCount ? vec3(0.0) : ShadowTarget(uLights[i].PositionType.xyz),
                              shadowed ? 1.0 : 0.0);
+    // A light that is off (its circuit switched off, colour or intensity 0) lights nothing: no level shades it.
+    if (max(uLights[i].ColorRange.r, max(uLights[i].ColorRange.g, uLights[i].ColorRange.b)) <= 0.0) return;
     for (int l = 0; l < uVoxLevels; ++l) {
         if (i >= uDirectionalCount) {
             const float vs = VoxSize(l);

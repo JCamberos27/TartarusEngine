@@ -513,9 +513,10 @@ void VoxelScene::LightVoxels(const World& world, const LightBuffer& lights, GIVo
     sh.Bind();
     const unsigned groups = (unsigned)(m_Cfg.Resolution + 3) / 4;
     for (int l = 0; l < m_Cfg.Levels; ++l) {
-        // Near levels a quarter of their voxels a frame, the coarse ones an eighth: light rarely changes faster than
-        // the probes' own hysteresis follows.
-        const int phases = l < 2 ? 4 : 8;
+        // Near levels a quarter of their voxels a frame, level 2 an eighth, the coarse ones (the whole house, every
+        // light in it: 66-72 of 72 at the living room) a sixteenth: they light what is 6+ m away, which the probes
+        // only take in through their hysteresis anyway (voxel light was 1.4 ms there).
+        const int phases = l < 2 ? 4 : (l == 2 ? 8 : 16);
         sh.SetInt("uLevel", l);
         sh.SetInt("uPhaseCount", phases);
         sh.SetInt("uPhase", (int)(m_LightFrame % (std::uint32_t)phases));
