@@ -12,6 +12,12 @@ struct SceneRenderSettings {
     // changing it does NOT rebake the probes.
     float SkyAmbientIntensity{1.0f};
 
+    // Engine light units per candela, for lights whose brightness comes from their IES profile (Light >
+    // Profile, "Use Profile Brightness"): such a light's intensity is its measured peak candela times this.
+    // One number for the whole scene, so a 1600 lm fixture is twice a 800 lm one, as in a real house; raise
+    // or lower it with the exposure. 0.002 sits measured house fixtures next to the hand-tuned lights.
+    float PhotometricScale{0.002f};
+
     // The physical sky (SkyAtmosphere): atmospheric scattering, volumetric clouds, sun, moon, stars and a
     // fixed time of day. The only sky a scene has.
     SkySettings Sky;
@@ -54,6 +60,17 @@ struct SceneRenderSettings {
     glm::vec3 VolumetricAlbedo{0.9f};      // how much of what it absorbs it scatters, per channel
     float VolumetricDistance{64.0f};       // metres from the camera the froxel grid reaches
     int   VolumetricQuality{1};            // 0 Low (128x72x48), 1 Medium (160x90x64), 2 High (240x135x96)
+
+    // Live GI (docs/LIVE_GI.md), in development: real-time bounce light from the scene as voxels. Phase 1 builds the
+    // voxel scene only (VoxelScene.h) - nothing it makes is lit or shown yet but in the voxel debug view. Off by
+    // default; saved only when changed, so older scenes load and save as before.
+    bool  LiveGIEnabled{false};
+    int   LiveGIQuality{1};                // 0 Low, 1 Medium, 2 High (VoxelGI::ConfigForQuality)
+    // Screen-space GI (phase 4): the near-field bounce from what is on screen, over the probes. Rides on SSAO (its
+    // depth pre-pass and blur), so it needs SSAO on. Saved only when changed, like Live GI.
+    bool  SsgiEnabled{false};
+    float SsgiRadius{3.0f};                // metres a ray may travel
+    float SsgiIntensity{1.0f};             // 1 = physically matched to the probes; an artistic trim
 
     bool  ShadowsEnabled{true};
     int   ShadowResolution{4096};

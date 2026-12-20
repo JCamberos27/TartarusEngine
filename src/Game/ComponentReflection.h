@@ -121,6 +121,8 @@ struct ReflectField {
     // on load a path that no longer exists follows the GUID to the file's new location. A plain
     // string (older scenes, or a value that isn't a file, e.g. an own clip name) still loads.
     bool AssetPath = false;
+    // With AssetPath: the lower-case extensions the picker lists ({".ies", nullptr}); nullptr = any file.
+    const char* const* AssetExtensions = nullptr;
 
     // --- vInspector attributes ---------------------------------
     // Appended last so every positional brace-init above keeps compiling. Set them at the

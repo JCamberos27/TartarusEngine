@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 #include "gl.h"
+#include "LightProfiles.h"
 
 #include <cstdint>
 
@@ -45,7 +46,8 @@ LightBuffer::GpuLight LightBuffer::Pack(const glm::vec4& positionType, const glm
     l.BoxZ = glm::vec4(0, 0, 1, 0);
     l.BoxHalf = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
     l.BoxFadeNeg = glm::vec4(1.0f);
-    l.BoxFadePos = glm::vec4(1.0f);
+    l.BoxFadePos = glm::vec4(1.0f, 1.0f, 1.0f, LightProfiles::kLegacySourceRadius * LightProfiles::kLegacySourceRadius);
+    l.Profile = glm::vec4(1.0f, 0.0f, 0.0f, -1.0f);
     return l;
 }
 
@@ -96,6 +98,18 @@ void LightBuffer::BoundLast(const glm::mat3& axes, const glm::vec3& centre, cons
         l.BoxFadeNeg[i] = fadeNeg[i] < 0.0f ? f : std::max(fadeNeg[i], 1e-3f);
         l.BoxFadePos[i] = fadePos[i] < 0.0f ? f : std::max(fadePos[i], 1e-3f);
     }
+}
+
+void LightBuffer::ProfileLast(int layer, const glm::vec3& aim, const glm::vec3& c0, float sourceRadius) {
+    if ((int)m_Lights.size() <= m_DirectionalCount || layer < 0) return;
+    GpuLight& l = m_Lights.back();
+    const glm::vec3 n = glm::length(aim) > 1e-8f ? glm::normalize(aim) : glm::vec3(0, -1, 0);
+    glm::vec3 x = c0 - n * glm::dot(c0, n); // C0 lies in the plane across the aim
+    if (glm::length(x) < 1e-4f) x = std::abs(n.y) < 0.9f ? glm::cross(glm::vec3(0, 1, 0), n) : glm::cross(glm::vec3(1, 0, 0), n);
+    l.DirCutoff = glm::vec4(n, l.DirCutoff.w);
+    l.Profile = glm::vec4(glm::normalize(x), (float)layer);
+    const float r = std::max(sourceRadius, LightProfiles::kMinSourceRadius);
+    l.BoxFadePos.w = r * r;
 }
 
 bool LightBuffer::BoxWorldBounds(const glm::vec4& rowX, const glm::vec4& rowY, const glm::vec4& rowZ, const glm::vec3& half,
@@ -149,4 +163,6 @@ void LightBuffer::Upload() {
 
 void LightBuffer::Bind(unsigned int binding) const {
     if (m_Ssbo) glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, m_Ssbo);
+    LightProfiles::Bind(); // every pass that reads the lights may read their profiles
+
 }

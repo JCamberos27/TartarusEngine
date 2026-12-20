@@ -118,8 +118,12 @@ public:
         std::vector<SlotChange> Changes;
     };
     static constexpr std::size_t kMaxLoggedChanges = 4096; // past this, All (a rebuild's worth of work anyway)
-    // Hands out the log for `world` and starts a new one. The first call turns logging on (and is All).
-    void TakeChangeLog(const World& world, ChangeLog& out);
+    // Each consumer keeps a log of its own, so one taking its changes doesn't hide them from another. Consumer 0 is
+    // the cached local shadows (ShadowFrame); another pass asks for an id once (the live GI's voxel scene does).
+    int AddChangeLogConsumer();
+    // Hands out `consumer`'s log for `world` and starts a new one. Its first call turns its logging on (and is All).
+    // An id AddChangeLogConsumer never gave is All every time.
+    void TakeChangeLog(const World& world, ChangeLog& out, int consumer = 0);
 
     // GL: reads both buffers back and compares them slot by slot with the candidate list (SceneRenderer.h ReadSceneSlot).
     // False with the first mismatch in `why`. For the smoke run; it stalls the pipeline.
@@ -149,10 +153,15 @@ private:
     const World* m_OnceWorld = nullptr; // the last Sync's world and what it saw (UpToDateFor)
     std::uint64_t m_OnceStamp = 0;
     std::size_t m_OnceRenderables = 0;
-    // TakeChangeLog's log: on once asked; the world its slots belong to; each skinned slot's pose when last logged.
+    // TakeChangeLog's logs: each consumer's, on once it asked; whether any is on; the world the slots belong to; each
+    // skinned slot's pose when last logged.
+    struct ConsumerLog {
+        bool On = false;
+        ChangeLog Log;
+    };
+    std::vector<ConsumerLog> m_Logs = std::vector<ConsumerLog>(1); // [0]: the cached local shadows
     bool m_LogOn = false;
     const World* m_LogWorld = nullptr;
-    ChangeLog m_Log;
     std::vector<std::uint64_t> m_Pose; // by slot (0: static)
     // G-MB object state: the mirror (by slot), the slots changed since the last upload, and its GL buffer.
     std::vector<ObjectState> m_StateCpu;

@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -22,6 +23,10 @@ struct TorchLight {
     float HotIntensity = 0.0f, HotRange = 0.0f, HotOuterDeg = 0.0f, HotInnerDeg = 0.0f;
     float SpillIntensity = 0.0f, SpillRange = 0.0f, SpillOuterDeg = 0.0f, SpillInnerDeg = 0.0f;
     float ShadowNear = 0.25f;
+    // A measured beam (Flashlight::Profile, an .ies): one spot shaped by it replaces the two cones, its brightness the
+    // profile's peak candela x the scene's Photometric Scale x ProfileLevel. Empty or unreadable = the two cones.
+    std::string Profile;
+    float ProfileLevel = 0.0f;
 };
 
 // One frame's lights: the sun, the shadow slots handed to spot / point lights, and the light count in the SSBO.

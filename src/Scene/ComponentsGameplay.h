@@ -99,7 +99,9 @@ struct LightSwitchComponent {
 
     // Runtime, never serialized.
     bool Started = false;
-    bool On = false;
+    bool On = false;          // its circuit's state
+    bool Up = false;          // where its rocker sits: a lone switch's follows the circuit; on a multi-way circuit (a
+                              // stair's 3-way pair) only the switch you flip moves, as real 3-way switches do
     entt::entity RockerEntity = entt::null;
     glm::quat RockerBase{1.0f, 0.0f, 0.0f, 0.0f};
 };

@@ -10,6 +10,7 @@
 #include "EditorLayerInternal.h"
 #include "EditorTheme.h"
 #include "AssetPathPicker.h"
+#include "LightProfiles.h"
 #include "FileDialog.h"
 #include "AssetLibrary.h"
 #include "World.h"
@@ -205,6 +206,24 @@ void InspectorPanel::DrawLightExtra(World& world, entt::entity entity, ReflectEx
             if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Drive the color from a temperature in Kelvin (1500-15000).");
         }
         return;
+    }
+
+    // Bottom: what the IES profile is (Light > Profile), from the file itself.
+    if (!light->Profile.empty() && light->Kind != LightComponent::Type::Directional) {
+        if (const LightProfiles::Info* p = LightProfiles::Get(light->Profile)) {
+            char line[256];
+            std::snprintf(line, sizeof line, "%.0f lm, peak %.0f cd, lit to %.0f deg%s", p->Lumens, p->PeakCandela,
+                          p->CutoffDeg, p->Symmetric ? "" : ", asymmetric");
+            ImGui::TextDisabled("%s", line);
+            if (!p->Description.empty()) ImGui::TextDisabled("%s", p->Description.c_str());
+            if (ImGui::IsItemHovered())
+                EditorUI::SetTooltip("Measured photometry from the .ies file. Its brightest direction is the peak;\n"
+                                     "with Use Profile Brightness the light shines at peak x Photometric Scale x Intensity.");
+        } else {
+            ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.3f, 1.0f), ICON_FA_TRIANGLE_EXCLAMATION "  The profile didn't load (see the Console).");
+        }
+        if (EditorUIPrimitives::SecondaryButton(ICON_FA_ROTATE "  Reload profiles", ImVec2(-FLT_MIN, 0.0f))) LightProfiles::Reset();
+        if (ImGui::IsItemHovered()) EditorUI::SetTooltip("Read every .ies file again (after editing or replacing one).");
     }
 
     // Bottom: viewport workflow buttons (#140 phase 4).

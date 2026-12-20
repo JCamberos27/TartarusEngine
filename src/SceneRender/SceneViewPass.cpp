@@ -466,7 +466,7 @@ void SceneRenderer::ViewPass::PerDraw(Shader& prog) {
     prog.SetInt("uObjectLayerBit", it.LayerBit); // #203
     prog.SetInt("uDecalStatic", it.StaticReceiver ? 1 : 0);
     prog.SetFloat("uLodFade", it.LodFade);
-    prog.SetInt("uSSAOEnabled", m_ActiveFs->ssaoOn && !it.NoSsao ? 1 : 0);
+    prog.SetInt("uSSAOEnabled", !it.NoSsao ? m_ActiveFs->ssaoMode : 0);
 }
 
 // Depth pre-pass (Project Settings > Quality): only what draws whole is in it: nothing moving (Dynamic) or

@@ -96,6 +96,7 @@ int RunUnitTests(const char* filter) {
     RegisterEditorTests(tests);
     RegisterUndoCommandTests(tests);
     RegisterRenderTests(tests); // UnitTests_Render.cpp
+    RegisterVoxelGITests(tests); // UnitTests_VoxelGI.cpp
     RegisterGrassTests(tests); // UnitTests_Grass.cpp
     RegisterTerrainTests(tests); // UnitTests_Terrain.cpp
     RegisterOpenableTests(tests); // UnitTests_Openable.cpp

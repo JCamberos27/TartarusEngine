@@ -20,7 +20,7 @@ constexpr int PointShadow    = 10;
 constexpr int Irradiance     = 11;
 constexpr int Prefiltered    = 12;
 constexpr int BrdfLut        = 13;
-// 14: free (was the opaque colour copy)
+constexpr int LightProfiles  = 14; // LightProfiles: the IES profile array (LightBuffer.glsl), bound with the lights
 constexpr int Ssao           = 15;
 constexpr int MaterialResume = 16; // ... then 16..20
 constexpr int Grunge         = 21; // Decals::UNIT_GRUNGE

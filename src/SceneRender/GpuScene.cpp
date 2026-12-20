@@ -160,17 +160,15 @@ void GpuScene::Sync(World& world, bool upload) {
 }
 
 void GpuScene::LogAll() {
-    m_Log.All = true;
-    m_Log.Changes.clear();
+    for (ConsumerLog& l : m_Logs) {
+        if (!l.On) continue;
+        l.Log.All = true;
+        l.Log.Changes.clear();
+    }
 }
 
 void GpuScene::LogChange(std::uint32_t slot, const glm::vec4 before[2], bool hadBefore, const SceneSlot& now) {
-    if (m_Log.All) return; // everything is already in
-    if (m_Log.Changes.size() >= kMaxLoggedChanges) {
-        LogAll();
-        return;
-    }
-    SlotChange& c = m_Log.Changes.emplace_back();
+    SlotChange c;
     c.Slot = slot;
     c.Min = now.WorldMin;
     c.Max = now.WorldMax;
@@ -180,22 +178,42 @@ void GpuScene::LogChange(std::uint32_t slot, const glm::vec4 before[2], bool had
         c.Min = glm::min(c.Min, glm::vec3(before[0]));
         c.Max = glm::max(c.Max, glm::vec3(before[1]));
     }
+    for (ConsumerLog& l : m_Logs) {
+        if (!l.On || l.Log.All) continue; // off, or everything is already in
+        if (l.Log.Changes.size() >= kMaxLoggedChanges) {
+            l.Log.All = true;
+            l.Log.Changes.clear();
+            continue;
+        }
+        l.Log.Changes.push_back(c);
+    }
 }
 
-void GpuScene::TakeChangeLog(const World& world, ChangeLog& out) {
+int GpuScene::AddChangeLogConsumer() {
+    m_Logs.emplace_back();
+    return (int)m_Logs.size() - 1;
+}
+
+void GpuScene::TakeChangeLog(const World& world, ChangeLog& out, int consumer) {
     out.Changes.clear();
-    if (!m_LogOn || !Enabled()) { // logging starts now: nothing before it is known
-        m_LogOn = Enabled();
-        m_LogWorld = m_OnceWorld;
-        m_Log.All = false;
-        m_Log.Changes.clear();
+    if (consumer < 0 || consumer >= (int)m_Logs.size()) { // not a consumer: nothing is known
         out.All = true;
         return;
     }
-    out.All = m_Log.All || m_LogWorld != &world;
-    if (!out.All) out.Changes.swap(m_Log.Changes);
-    m_Log.Changes.clear();
-    m_Log.All = false;
+    ConsumerLog& l = m_Logs[(std::size_t)consumer];
+    if (!l.On || !Enabled()) { // logging starts now for this consumer: nothing before it is known
+        l.On = Enabled();
+        if (!m_LogOn) m_LogWorld = m_OnceWorld; // the first consumer on: the slots are the last Sync's world's
+        m_LogOn = m_LogOn || l.On;
+        l.Log.All = false;
+        l.Log.Changes.clear();
+        out.All = true;
+        return;
+    }
+    out.All = l.Log.All || m_LogWorld != &world;
+    if (!out.All) out.Changes.swap(l.Log.Changes);
+    l.Log.Changes.clear();
+    l.Log.All = false;
 }
 
 bool GpuScene::SyncOnce(World& world) {

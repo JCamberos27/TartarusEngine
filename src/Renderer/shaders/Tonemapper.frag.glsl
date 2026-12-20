@@ -4,7 +4,7 @@ out vec4 FragColor;
 
 uniform sampler2D uHdr;
 uniform float uExposure;      // linear multiplier (already 2^EV on the CPU)
-uniform int uOperator;        // 0 Reinhard, 1 ACES, 2 AgX
+uniform int uOperator;        // 0 Reinhard, 1 ACES, 2 AgX, 3 none (debug views: clamp only)
 
 // PR16 — bloom: blurred half-res glow added to linear HDR before the tone curve.
 uniform sampler2D uBloom;
@@ -92,6 +92,7 @@ void main() {
     vec3 mapped;
     if (uOperator == 1)      mapped = TonemapACES(hdr);
     else if (uOperator == 2) mapped = TonemapAgX(hdr);
+    else if (uOperator == 3) mapped = clamp(hdr, 0.0, 1.0);
     else                     mapped = hdr / (hdr + vec3(1.0)); // Reinhard
 
     vec3 display = LinearToSrgb(mapped);

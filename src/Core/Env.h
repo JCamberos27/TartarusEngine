@@ -29,6 +29,13 @@
     X(TexturePruneAfterOpenMb, "TARTARUS_TEXTURE_PRUNE_AFTER_OPEN_MB", Int,                                           \
       "smoke: prune Library/Textures to N MB once a scene opens; evicts every other entry (later scenes re-decode)")  \
     X(PerfTurn, "TARTARUS_PERF_TURN", Float, "--perf-bench: the player view turns this many degrees a second in Play") \
+    X(LightsOn, "TARTARUS_LIGHTS_ON", Flag, "--smoke-shots: 1 = every light circuit on, 0 = as the switches start")     \
+    X(LightsOnly, "TARTARUS_LIGHTS_ONLY", Str, "--smoke-shots: only these ';'-separated light circuits on (leak checks)") \
+    X(ShotCameras, "TARTARUS_SHOT_CAMERAS", Str, "--smoke-shots: 'name:x,y,z,yaw,pitch;...' Scene-view poses to capture") \
+    X(ShotStart, "TARTARUS_SHOT_START", Int, "--smoke-shots: frame of the first shot-camera capture (default 40)")    \
+    X(ShotFov, "TARTARUS_SHOT_FOV", Float, "--smoke-shots: Scene-view FOV for the shot cameras")                      \
+    X(LiveGI, "TARTARUS_LIVE_GI", Int, "harness: -1 leave the scene's Live GI setting, 0 off, 1 on")                \
+    X(VoxelView, "TARTARUS_VOXEL_VIEW", Int, "harness: draw Live GI's voxel scene over the view (0 albedo, 1 normals, 2 levels, 3 coverage, 4 lit)") \
     X(CameraShots, "TARTARUS_CAMERA_SHOTS", Str, "--smoke-test: Play each scene, capture the player camera's views as PNGs here") \
     X(CameraShotsPitch, "TARTARUS_CAMERA_SHOTS_PITCH", Float, "--smoke-test with TARTARUS_CAMERA_SHOTS: the weapon shots look this many degrees up (negative: down, e.g. -50 to see the hands and cuffs with the sights up)") \
     X(CameraShotsOrbit, "TARTARUS_CAMERA_SHOTS_ORBIT", Flag, "--smoke-test with TARTARUS_CAMERA_SHOTS: with the sights up, also film the hands and cuffs from eight sides (weapon_fp_ads_orbit_*)") \
