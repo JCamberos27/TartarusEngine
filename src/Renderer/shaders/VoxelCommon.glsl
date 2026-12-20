@@ -75,9 +75,12 @@ int VoxLevelStable(vec3 p, out float coarser) {
 // A thin wall: the axis (0 X, 1 Y, 2 Z) along which the voxel holds faces looking both ways (Voxelize's coverage bits
 // 8-13), or -1. Such a voxel is lit and seen per side: its + side's light in uVoxRadiance, its - side's in
 // uVoxRadianceNeg (VoxelLight), so the room on one side of a wall never sees the light of the room on the other.
+// Y first: a coarse voxel holding a floor slab and a wall's two faces (a wall meeting the ceiling) was split along X,
+// so a ray up from the room below saw the upstairs floor's light half the time (round 26, light through the floor).
 int VoxFaceAxis(uint coverageWord) {
     const uint f = coverageWord >> 8u;
-    for (int a = 0; a < 3; ++a)
-        if (((f >> uint(2 * a)) & 3u) == 3u) return a;
+    if (((f >> 2u) & 3u) == 3u) return 1;
+    if ((f & 3u) == 3u) return 0;
+    if (((f >> 4u) & 3u) == 3u) return 2;
     return -1;
 }

@@ -51,7 +51,7 @@ vec3 FibonacciDir(int i) {
 }
 
 // What the ray meets in one voxel of `level` at q: rgb its light x coverage, a how much it stops the ray.
-vec4 VoxelHit(int level, vec3 q, vec3 dir) {
+vec4 VoxelHit(int level, vec3 q, vec3 dir, vec3 origin) {
     const float vs = VoxSize(level);
     const ivec3 texel = VoxTexel(level, ivec3(floor(q / vs)));
     const uint covWord = imageLoad(uVoxCoverage, texel).r;
@@ -59,8 +59,11 @@ vec4 VoxelHit(int level, vec3 q, vec3 dir) {
     if (coverage <= 0.0) return vec4(0.0);
     const int wallAxis = VoxFaceAxis(covWord);
     if (wallAxis >= 0) {
-        // A thin wall: solid from both sides, showing the ray the side that faces it (VoxelLight lit each alone).
-        const vec3 side = dir[wallAxis] < 0.0 ? imageLoad(uVoxRadiance, texel).rgb : imageLoad(uVoxRadianceNeg, texel).rgb;
+        // A thin wall: solid from both sides, showing the ray the side it came from (VoxelLight lit each alone). By the
+        // ray's origin, not its direction: a probe inside the slab's coarse voxel, or a ray grazing along the slab,
+        // took the upstairs floor's side by the sign of a near-zero component (round 26).
+        const float centre = (floor(q[wallAxis] / vs) + 0.5) * vs;
+        const vec3 side = origin[wallAxis] >= centre ? imageLoad(uVoxRadiance, texel).rgb : imageLoad(uVoxRadianceNeg, texel).rgb;
         return vec4(coverage * side, coverage);
     }
     const vec3 nRaw = unpackUnorm4x8(imageLoad(uVoxNormal, texel).r).rgb * 2.0 - 1.0;
@@ -83,8 +86,8 @@ vec3 TraceRadiance(vec3 origin, vec3 dir) {
             sum += transmit * textureLod(uSkyIrradiance, dir, 0.0).rgb * uSkyScale;
             return sum;
         }
-        vec4 hit = VoxelHit(level, q, dir);
-        if (coarser > 0.0) hit = mix(hit, VoxelHit(level + 1, q, dir), coarser);
+        vec4 hit = VoxelHit(level, q, dir, origin);
+        if (coarser > 0.0) hit = mix(hit, VoxelHit(level + 1, q, dir, origin), coarser);
         if (hit.a > 0.0) {
             sum += transmit * hit.rgb;
             transmit *= 1.0 - hit.a;
