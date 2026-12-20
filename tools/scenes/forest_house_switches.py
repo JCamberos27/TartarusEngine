@@ -42,7 +42,7 @@ SWITCHES = [
     ('Stair foot', 'ground', (1.62, 31.5), (0, -1), ['Stairs', 'Hall']),          # just before the first riser
     ('Kitchen', 'ground', (-6.58, 28.7), (0, -1), ['Kitchen', 'Dining']),
     ('Living room', 'ground', (7.95, 27.48), (1, 0), ['Living room', 'Living chandeliers']),
-    ('Garden door', 'ground', (14.3, 24.83), (-1, 0), ['Living room', 'Living chandeliers']),  # past the sidelight
+    ('Garden door', 'ground', (14.3, 24.79), (-1, 0), ['Living room', 'Living chandeliers']),  # past the sidelight
     ('Downstairs bathroom', 'ground', (7.0, 26.8), (0, -1), ['Downstairs bathroom', 'Downstairs vanity']),
     ('Storeroom', 'ground', (-2.05, 29.64), (-1, 0), ['Storeroom']),
     ('Stair top', 'upstairs', (7.05, 31.5), (0, -1), ['Stairs', 'Den']),
