@@ -131,32 +131,47 @@ void main() {
     const vec3 dir = normalize(mat3(uRayRotation) * FibonacciDir(ray));
     sDir[ray] = dir;
     sRadiance[ray] = TraceRadiance(Relocate(probe.Position.xyz, probe.Inward.xyz, probe.Inward.w), dir);
+    // Last trace's luminance, read before the barrier: past it threads 0-2 write their channels.
+    const ivec3 t0 = probe.Texel.xyz;
+    const float oldLum = ray >= 3 ? 0.0 : dot(vec3(imageLoad(uGIAtlasImage, t0).x,
+                                                   imageLoad(uGIAtlasImage, t0 + ivec3(0, 0, probe.Texel.w)).x,
+                                                   imageLoad(uGIAtlasImage, t0 + ivec3(0, 0, 2 * probe.Texel.w)).x),
+                                              vec3(0.2126, 0.7152, 0.0722));
     barrier();
     if (ray >= 3) return;
 
     // Thread c (0, 1, 2) projects colour channel c.
     vec4 sh = vec4(0.0);
-    float sumSq = 0.0;
+    float lumSum = 0.0, lumSq = 0.0; // every thread the same: one blend weight for all three channels (no tint)
     for (int i = 0; i < kRays; ++i) {
         const float L = sRadiance[i][ray];
         sh += vec4(L, 2.0 * L * sDir[i]);
-        sumSq += L * L;
+        const float Y = dot(sRadiance[i], vec3(0.2126, 0.7152, 0.0722));
+        lumSum += Y;
+        lumSq += Y * Y;
     }
     sh *= 1.0 / float(kRays);
-    // This trace's own noise: the standard error of the 64 rays' mean.
-    const float noise = sqrt(max(sumSq / float(kRays) - sh.x * sh.x, 0.0) / float(kRays));
+    const float lumMean = lumSum / float(kRays);
+    // This trace's own noise: the standard error of the 64 rays' mean luminance.
+    const float noise = sqrt(max(lumSq / float(kRays) - lumMean * lumMean, 0.0) / float(kRays));
     const ivec3 texel = probe.Texel.xyz + ivec3(0, 0, ray * probe.Texel.w);
     const vec4 old = imageLoad(uGIAtlasImage, texel);
-    // Faster where the light changed a lot (a switch, a door): up to half the old value goes in one frame. Only past
-    // what 64 rays' own noise reaches: a probe that sees a small bright patch (a lamp's splash) swings 20-40% trace to
-    // trace, and from 25% (as before) that noise sped its blend up and the walls shimmered in probe-sized blotches.
-    // Only the part of the change past 3 standard errors counts: in a dark hall lit by a sliver of the bright
-    // landing upstairs, a few rays more or less hitting it swung the mean 50-100% and fast-blended that noise in, so
-    // probes lit up at random while walking (round 22).
-    const float change = max(abs(sh.x - old.x) - 3.0 * noise, 0.0) / max(max(sh.x, old.x), 1e-3);
-    const float keep = probe.Position.w > 2.5 ? 0.5  // the trace after that: half again (VoxelScene::UpdateProbes)
-                     : probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
+    const float scale = max(max(lumMean, oldLum), 1e-3);
+    const float relNoise = noise / scale;
+    // Faster where the light changed a lot (a switch, a door): up to half the old value goes in one frame. Only the
+    // part of the change past 3 standard errors counts: in a dark hall lit by a sliver of the bright landing upstairs,
+    // a few rays more or less hitting it swung the mean 50-100% and that noise went in fast, so patches of wall lit up
+    // at random while walking (round 22).
+    const float change = max(abs(lumMean - oldLum) - 3.0 * noise, 0.0) / scale;
+    // A noisy probe (most of its light from a few rays: a lamp's splash, a lit room seen through a door) averages
+    // more traces: up to 0.97, ~30 traces, where 0.85 kept its 64 rays' noise shimmering on the walls (round 22).
+    const float steady = mix(uHysteresis, 0.97, clamp((relNoise - 0.08) * 2.5, 0.0, 1.0));
+    // The refresh traces (w 2, 3) replace history on walking into a room; a noisy probe keeps some of it, else one
+    // trace's noise showed as blotches popping in as the walk crossed rooms.
+    const float refreshFloor = clamp((relNoise - 0.1) * 1.5, 0.0, 0.75);
+    const float keep = probe.Position.w > 2.5 ? max(0.5, refreshFloor)  // the trace after that: half again
+                     : probe.Position.w > 1.5 ? max(0.25, refreshFloor) // near again after far traces
                      : probe.Position.w > 0.5 ? 0.0
-                     : mix(uHysteresis, min(uHysteresis, 0.5), clamp((change - 0.45) * 2.5, 0.0, 1.0));
+                     : mix(steady, min(steady, 0.5), clamp((change - 0.45) * 2.5, 0.0, 1.0));
     imageStore(uGIAtlasImage, texel, mix(sh, old, keep));
 }
