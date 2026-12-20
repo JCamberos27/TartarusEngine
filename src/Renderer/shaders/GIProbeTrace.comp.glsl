@@ -24,7 +24,7 @@ layout(binding = 5, rgba16f) uniform image3D uGIAtlasImage;   // the GI Volumes'
 layout(binding = 11) uniform samplerCube uSkyIrradiance;       // IblProbe::IrradianceMap
 
 struct LiveProbe {
-    vec4 Position; // xyz: world; w: 1 the first trace (no history), 2 the first near trace after far ones, 0 else
+    vec4 Position; // xyz: world; w: 1 the first trace (no history), 2 the first near trace after far ones, 3 the next, 0 else
     ivec4 Texel;   // xyz: the probe's R texel in the atlas; w: the brick's z depth (the G and B slabs follow at +w, +2w)
     vec4 Inward;   // xyz: a face probe's way into its box (unit, world), zero inside; w: the most it may be moved, metres
 };
@@ -147,7 +147,8 @@ void main() {
     // what 64 rays' own noise reaches: a probe that sees a small bright patch (a lamp's splash) swings 20-40% trace to
     // trace, and from 25% (as before) that noise sped its blend up and the walls shimmered in probe-sized blotches.
     const float change = abs(sh.x - old.x) / max(max(sh.x, old.x), 1e-3);
-    const float keep = probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
+    const float keep = probe.Position.w > 2.5 ? 0.5  // the trace after that: half again (VoxelScene::UpdateProbes)
+                     : probe.Position.w > 1.5 ? 0.25 // near again after far traces: mostly the fine levels' light now
                      : probe.Position.w > 0.5 ? 0.0
                      : mix(uHysteresis, min(uHysteresis, 0.5), clamp((change - 0.45) * 2.5, 0.0, 1.0));
     imageStore(uGIAtlasImage, texel, mix(sh, old, keep));

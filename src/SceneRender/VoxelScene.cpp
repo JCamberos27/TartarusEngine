@@ -603,7 +603,7 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
         for (std::size_t i = 0; i < m_Probes.size(); ++i) {
             const GIVolumes::Volume& vol = vols[(std::size_t)m_Probes[i].Volume];
             const glm::vec3 c = glm::clamp(eye, vol.WorldMin, vol.WorldMax);
-            if (m_ProbeTraced[i] == 2 && glm::distance(c, eye) <= kRefreshMetres) m_ProbeTraced[i] = 1;
+            if (m_ProbeTraced[i] >= 2 && glm::distance(c, eye) <= kRefreshMetres) m_ProbeTraced[i] = 1;
         }
     }
     m_ProbeBatch.clear();
@@ -621,9 +621,11 @@ void VoxelScene::UpdateProbes(const World& world, const glm::vec3& eye, GIVolume
             // w: 1 never traced (no history), 2 near now but last traced from afar, through the coarse levels (its
             // history mostly replaced: walking into a room, its probes held the coarse levels' flatter, brighter light
             // and the room came up 16-21% too bright for half a second, round 11), 0 history as usual.
+            // 3: the trace after that, half its history replaced too: one 75% step left the room ~6% off for 2 s
+            // (the walk into the den), and replacing it all in one trace shows 64 rays' noise as blotches.
             const std::uint8_t was = m_ProbeTraced[i];
-            lp.Position[3] = was == 0 ? 1.0f : (wantNear && was == 1 ? 2.0f : 0.0f);
-            m_ProbeTraced[i] = wantNear ? 2 : 1; // 1 far, 2 near
+            lp.Position[3] = was == 0 ? 1.0f : (wantNear && was == 1 ? 2.0f : (wantNear && was == 3 ? 3.0f : 0.0f));
+            m_ProbeTraced[i] = !wantNear ? 1 : (was == 1 ? 3 : 2); // 1 far, 2 near, 3 near after one refresh trace
             lp.Texel[0] = p.Texel.x;
             lp.Texel[1] = p.Texel.y;
             lp.Texel[2] = p.Texel.z;
