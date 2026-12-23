@@ -27,6 +27,7 @@
 //                    next round from the tube), and the trigger on an empty chamber pumps
 // Rotations are Euler degrees applied Y, then X, then Z (the engine's TransformComponent convention).
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include "Tracers.h"
 
 #include <string>
@@ -119,6 +120,15 @@ struct WeaponThirdPersonClips {
     // The clip carries the gun on thirdPerson.actionAttach (a hand), not on the attach bone: a set authored for this gun
     // on its own hand (the 870's reloads), played over clips that carry it on ik_hand_gun.
     bool OnHand = false;
+    // The round in the body's left hand (a hand frame, m), where the body's own clip holds it otherwise than the
+    // first-person clip does (firstPerson.shellInHand): the round rides the hand by it, and the hand isn't taken onto the
+    // first-person round's path into the gun (the body's clip carries the round in itself).
+    bool HasShellInHand = false;
+    WeaponTRS ShellInHand;
+    // The body's clip has the left hand where it belongs on the gun all through (authored on this gun: the 870's
+    // reloads): the hand is held to the clip's own hand in the gun's frame, not let go to the body's clip where it nears
+    // the grip (the body's gun is not where the clip's is: the clip's hand then cuts through it), and the clip's fingers.
+    bool LeftHandOnGun = false;
     const std::string& BodyFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchBody : Body; }
     const WeaponClipTiming& TimingFor(bool crouched) const { return crouched && !CrouchBody.empty() ? CrouchTiming : Timing; }
 };
@@ -309,16 +319,73 @@ struct WeaponDefinition {
     // Aimed, the cheek comes down onto the stock (the head and upper chest bend so the eye is on the sights). Only for
     // clips that shoulder the gun: a hold at the chest leaves the sights out of the neck's reach.
     bool ThirdPersonCheekWeld = false;
+    // The welded eye held this far (m) over the sights' line (thirdPerson.cheekLift): the 870's line sits low over its comb,
+    // and an eye pulled onto it took the jaw 10-25 mm into the stock.
+    float ThirdPersonCheekLift = 0.0f;
+    // Crouched and aimed, the chest straightened up to this many degrees (thirdPerson.crouchUpright; < 0: the standing
+    // cap). The 870 crouched at the full cap pushed its butt 47 mm out of the pocket.
+    float ThirdPersonCrouchUpright = -1.0f;
     // The third-person left hand moved on its grip, in the gun root's frame (m): the first-person grip holds a long fore-end
     // where the view wants it (the 870's pump at its front end), past where the body's arm reaches it bent.
     glm::vec3 ThirdPersonLeftHandShift{0.0f};
+    // The body's left hand on its grip (thirdPerson.leftHand), fitted to the body's own hand mesh on this gun: the hand in
+    // the grip bone's frame (m) and each finger's turn in the hand's frame. Replaces the first-person grip's hand and
+    // fingers on the body (the arms rig's hand is another size: its grip closed the body's fingers 5 mm into the 870's
+    // fore-end), and leftHandShift with it.
+    struct ThirdPersonHand {
+        bool Valid = false;
+        bool HasPose = false; // position given (else the first-person grip's hand, the fingers only)
+        glm::vec3 Position{0.0f};
+        glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+        std::vector<std::pair<std::string, glm::quat>> Fingers; // bone, turn in the hand's frame
+        // Aimed (the gun shouldered), these fingers (of Fingers) blended to these turns instead: the index into the
+        // trigger guard on a gun whose hip grip lays it along the receiver.
+        std::vector<std::pair<std::string, glm::quat>> AimFingers;
+    };
+    ThirdPersonHand ThirdPersonLeftHand;
+    // The body's right hand on this gun (thirdPerson.rightHand): its move off the first-person grip's place, in the hand's
+    // own frame (m, and a turn), and its fingers' turns over that grip's (made on the arms rig's smaller hand, the grip
+    // closed the body's palm and thumb 12-17 mm into the guns' grips).
+    ThirdPersonHand ThirdPersonRightHand;
     // Aimed, the gun rolled about its sights' line so they are level (the clips hold it canted).
     bool ThirdPersonLevelSights = false;
+    // The body's hold layer (the gun's own set's hip idle and sprint carry) carries the gun on actionAttach, as the
+    // onHand actions do: that set's gun bone doesn't hold this gun (the 870's put it across the chest, the arms after it).
+    bool ThirdPersonHoldOnHand = false;
+    // thirdPerson.drawLeftEase: the draw's left hand eased onto the gun after its clip hands over, from wherever the clip
+    // left it (false: onto the grip in the step the clip ends, unless an ease was already under way). The rifle's equip
+    // take ends with the left hand free under the receiver: on the 870's pump it went 11 cm in one step.
+    bool ThirdPersonDrawLeftEase = false;
+    // The butt (thirdPerson.butt) kept in the body's shoulder pocket whenever the gun is in hand, at the hip and aimed
+    // (eased out through an action with its own hold of the gun): the clips held it on the chest, under the face.
+    bool ThirdPersonStockToShoulder = false;
+    // thirdPerson.stockInCarry: the stock kept in the pocket through the relaxed carry too (false: only in the aim stance,
+    // aimed or a hip shot; the carry is the clip's own, so the draw hands over to it with nothing moving after).
+    bool ThirdPersonStockInCarry = true;
+    // The gun kept out of the body's torso while in hand (thirdPerson.torsoGuard; on unless false): moved out along the
+    // chest's forward by what its shape (from its mesh) overlaps the torso's skinned surface.
+    bool ThirdPersonTorsoGuard = true;
+    // The guard at the hip too (thirdPerson.torsoGuardHip; on unless false). Off, it comes in only as the gun is raised
+    // (with the shoulder weight): a gun whose hip clip buries the stock in the body (the 870's) would have to be moved
+    // so far (an 8 cm push, or a turn that bends the right wrist 25-30 degrees off its grip) that the hold reads wrong.
+    bool ThirdPersonTorsoGuardHip = true;
     // The butt pad's middle in the sights' frame (m: right, up, back; 0 = not given). Measured against the shoulder only
     // (rifle_frames.csv), to place the gun with aimOffset.
     glm::vec3 ThirdPersonButt{0.0f};
     WeaponHolsterSlot HolsterSlot = WeaponHolsterSlot::BackPrimary;
     WeaponSocket Holster; // the body bone it rides holstered, and its offset there
+    // thirdPerson.holster.sling: slung flat across the back instead (the offset is worked out at spawn, from the body's
+    // bind pose): the gun on its side against the back, the muzzle down and toward the left at HolsterSlingTilt degrees
+    // from straight down, the pistol grip toward the right hip, the right hand's grip at HolsterSlingGrip (m, the body's
+    // right / up / forward from its origin at bind).
+    bool HolsterSling = false;
+    glm::vec3 HolsterSlingGrip{0.0f};
+    float HolsterSlingTilt = 35.0f;
+    // Slung, a folding stock folded (thirdPerson.holster.sling.fold): the node turned 180 degrees about the sights' up
+    // around a hinge HolsterSlingFoldSide m to the gun's left of its origin, so it lies along the left of the receiver
+    // (it stood up over the shoulder, unfolded). Eased over the holster and the draw.
+    std::string HolsterSlingFoldNode;
+    float HolsterSlingFoldSide = 0.025f;
     // Sockets on the weapon rig.
     WeaponSocket LeftHandGrip;
     WeaponSocket Muzzle;  // the muzzle point; the bore leaves along the socket frame's -Z axis

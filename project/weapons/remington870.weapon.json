@@ -11,12 +11,18 @@
   "thirdPerson": {
     "attach": { "bone": "ik_hand_gun", "position": [-0.0404, 0.0303, 0.0681], "rotation": [39.36, -4.8, -126.63] },
     "actionAttach": { "bone": "hand_r", "position": [-0.1895, -0.0305, 0.0236], "rotation": [-14.93, -6.35, -90.23] },
-    "aimOffset": [0.10, 0.15, -0.10],
+    "aimOffset": [0.125, 0.175, -0.10],
     "leftHandShift": [0, 0.02, 0],
+    "torsoGuardHip": false,
+    "holdOnHand": true,
+    "drawLeftEase": true,
     "cheekWeld": true,
+    "cheekLift": 0.045,
+    "crouchUpright": 15,
+    "stockToShoulder": true,
     "levelSights": true,
     "butt": [0, -0.135, 0.20],
-    "holster": { "slot": "back_secondary", "bone": "spine_03", "position": [0.3093, 0.2657, 0.0988], "rotation": [27.97, -23.84, -90.92] }
+    "holster": { "slot": "back_secondary", "bone": "spine_03", "position": [0.3093, 0.2657, 0.0988], "rotation": [27.97, -23.84, -90.92], "sling": { "grip": [0.12, 1.34, -0.15], "tilt": 42 } }
   },
   "sockets": {
     "leftHandGrip": { "bone": "Pump", "position": [-0.0272, -0.1617, -0.0157], "rotation": [12.13, 112.19, 111.85] },
@@ -90,7 +96,7 @@
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_Start.fbx",
         "clipLength": 0.5
       },
-      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadStart", "onHand": true }
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadStart", "onHand": true, "leftHandOnGun": true }
     },
     "reload_start_empty": {
       "duration": 2.6667,
@@ -103,7 +109,7 @@
         "clipLength": 2.6667,
         "clipEvents": { "pump_back": 0.1667, "round_in": 1.9667 }
       },
-      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadStartEmpty", "onHand": true, "clipLength": 2.6667, "clipEvents": { "pump_back": 0.1667, "round_in": 1.9667 } }
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadStartEmpty", "onHand": true, "leftHandOnGun": true, "shellInHand": { "position": [0.0890, 0.0475, -0.0425], "rotation": [-36.62, -5.84, -103.33] }, "clipLength": 2.6667, "clipEvents": { "pump_back": 0.1667, "shell_grab": 0.7, "shell_in": 1.35, "round_in": 1.9667 } }
     },
     "reload_loop": {
       "duration": 1.1667,
@@ -116,7 +122,7 @@
         "clipLength": 1.1667,
         "clipEvents": { "round_in": 0.6667 }
       },
-      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadLoop", "onHand": true, "clipLength": 1.1667, "clipEvents": { "round_in": 0.6667 } }
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadLoop", "onHand": true, "leftHandOnGun": true, "shellInHand": { "position": [0.0933, 0.0531, -0.0437], "rotation": [-31.56, 8.22, -99.02] }, "clipLength": 1.1667, "clipEvents": { "round_in": 0.6667 } }
     },
     "reload_loop_end": {
       "duration": 1.6333,
@@ -129,7 +135,7 @@
         "clipLength": 1.6333,
         "clipEvents": { "round_in": 0.6667 }
       },
-      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadLoopEnd", "onHand": true, "clipLength": 1.6333, "clipEvents": { "round_in": 0.6667 } }
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadLoopEnd", "onHand": true, "leftHandOnGun": true, "shellInHand": { "position": [0.0933, 0.0531, -0.0437], "rotation": [-31.56, 8.22, -99.02] }, "clipLength": 1.6333, "clipEvents": { "round_in": 0.6667 } }
     },
     "reload_end": {
       "duration": 0.8333,
@@ -139,7 +145,7 @@
         "weapon": "assets/Weapons/Remington870/Weapon/Remington870_A_W_Reload_End.fbx",
         "clipLength": 0.8333
       },
-      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadEnd", "onHand": true }
+      "thirdPerson": { "body": "W870_StandShotgun_Static_N_ReloadEnd", "onHand": true, "leftHandOnGun": true }
     },
     "draw": {
       "duration": 0.7667,

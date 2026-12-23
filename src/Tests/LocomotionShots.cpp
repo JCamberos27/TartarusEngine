@@ -12,11 +12,14 @@
 #include "PlayerBody.h"
 #include "World.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <vector>
 
 namespace {
 // The third-person boom for these shots (aiming too): further back than play's over-the-shoulder view, so the whole body
@@ -394,12 +397,19 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
         p.View.Config.AutoFollow = follow && d.AutoFollow;
         p.View.Config.FollowMaxLag = follow ? d.FollowMaxLag : 0.0f;
     }
+    // The last frame was filmed from outside (Spectate): the player's own camera back before the segment drives, or a
+    // yaw or pitch it sets would land on the filming camera and the frame's restore would throw it away.
+    if (p.SpectateSwapped) {
+        p.Cam = p.SpectateSaved;
+        p.SpectateSwapped = false;
+    }
     s.Drive(p, body, m_Frame);
     PlaceFill(world, p);
-    // The close-ups: the three frames after a still, looking at the gun's root from its right, its left and in front.
+    // The close-ups: the four frames after a still, looking at the gun's root from its right, its left, in front and
+    // from below (the fingers under the grip and the pump).
     p.Spectate = p.SpectateAtPoint = false;
     if (const int k = m_CloseUps && body && body->Gun().InHand() ? CloseUp(s, nullptr) : 0) {
-        static const glm::vec3 kViews[3] = {{0.75f, 0.12f, 0.2f}, {-0.75f, 0.12f, 0.2f}, {0.2f, 0.3f, 0.75f}};
+        static const glm::vec3 kViews[4] = {{0.75f, 0.12f, 0.2f}, {-0.75f, 0.12f, 0.2f}, {0.2f, 0.3f, 0.75f}, {0.3f, -0.6f, 0.35f}};
         p.Spectate = p.SpectateAtPoint = true;
         p.SpectatePoint = glm::vec3(body->Gun().GunWorld()[3]);
         p.SpectateOffset = kViews[k - 1];
@@ -411,6 +421,19 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
             p.SpectateAtPoint = false;
             p.SpectateOffset = glm::vec3(2.4f, -0.25f, 0.6f);
         }
+    // *_cs / *_q34: close on the chest (the whole body in frame), from the body's right in profile or its front right
+    // three-quarters on.
+    for (const Shot& shot : s.Shots)
+        if (shot.Frame == m_Frame) {
+            const auto ends = [&](const char* t) {
+                const size_t n = std::strlen(t);
+                return shot.Name.size() > n && shot.Name.compare(shot.Name.size() - n, n, t) == 0;
+            };
+            if (!ends("_cs") && !ends("_q34")) continue;
+            p.Spectate = p.SpectateAtPoint = true;
+            p.SpectatePoint = p.Feet + glm::vec3(0.0f, 0.95f, 0.0f);
+            p.SpectateOffset = ends("_cs") ? glm::vec3(2.9f, 0.1f, 0.3f) : glm::vec3(2.05f, 0.15f, 2.05f);
+        }
     // *_feetR / *_feetL: the feet close, from the body's right or left, just over the floor (heel and toes in profile).
     for (const Shot& shot : s.Shots)
         if (shot.Frame == m_Frame && shot.Name.size() > 6) {
@@ -420,16 +443,52 @@ void LocomotionShots::BeforeFrame(World& world, Player& p, PlayerBody* body, Fir
             p.SpectatePoint = p.Feet + glm::vec3(0.0f, 0.06f, 0.0f);
             p.SpectateOffset = glm::vec3(tail == "_feetR" ? 0.9f : -0.9f, 0.08f, 0.15f);
         }
+    // TARTARUS_SHOTS_VIDEO_CAM: a fixed camera on the body for the video frames (the follow camera sees the back).
+    static const std::string videoCam = Env::Str(Env::Var::ShotsVideoCam);
+    if (!p.Spectate && !videoCam.empty()) {
+        glm::vec3 o(1.4f, 0.0f, 1.4f);
+        char* at = const_cast<char*>(videoCam.c_str());
+        for (int k = 0; k < 3; ++k) o[k] = std::strtof(at, &at);
+        // an optional fourth number, 1: the camera comes down with the body as it crouches (by the pelvis's drop below
+        // its standing height), so a crouched segment stays framed; standing, the frame is the same as without it
+        const bool followCrouch = std::strtof(at, &at) > 0.5f;
+        float drop = 0.0f;
+        if (followCrouch && body && body->Character()) {
+            const int pelvis = body->BoneIndex("pelvis");
+            const Anim::AnimCharacter* ch = body->Character();
+            if (pelvis >= 0 && (size_t)pelvis < ch->Globals().size())
+                drop = std::max(0.0f, 0.88f - (glm::vec3(body->ModelToWorld() * ch->Globals()[(size_t)pelvis][3]).y - p.Feet.y));
+        }
+        p.Spectate = p.SpectateAtPoint = true;
+        p.SpectatePoint = p.Feet + glm::vec3(0.0f, 1.3f - drop, 0.0f); // the chest
+        p.SpectateOffset = o;
+    }
 }
 
 int LocomotionShots::CloseUp(const Segment& s, std::string* name) const {
-    static const char* kNames[3] = {"_close_right", "_close_left", "_close_front"};
+    static const char* kNames[4] = {"_close_right", "_close_left", "_close_front", "_close_below"};
+    // A still's four close-ups take the frames just after it. One that would land on another still's frame (stills four
+    // frames apart, like the hip fire's before and kick) or on a frame an earlier close-up took goes to the free frame
+    // just before its still instead, so every still keeps its own frame and all four of its views.
+    const auto isShot = [&](int f) {
+        for (const Shot& shot : s.Shots)
+            if (shot.Frame == f) return true;
+        return false;
+    };
+    std::vector<int> taken;
+    const auto isTaken = [&](int f) { return std::find(taken.begin(), taken.end(), f) != taken.end(); };
     for (const Shot& shot : s.Shots)
-        for (int k = 1; k <= 3; ++k)
-            if (m_Frame == shot.Frame + k && shot.Frame + k < s.Frames) {
+        for (int k = 1; k <= 4; ++k) {
+            int f = shot.Frame + k;
+            if (isShot(f) || isTaken(f))
+                for (f = shot.Frame - 1; f >= 0 && (isShot(f) || isTaken(f));) --f;
+            if (f < 0 || f >= s.Frames) continue;
+            taken.push_back(f);
+            if (f == m_Frame) {
                 if (name) *name = shot.Name + kNames[k - 1];
                 return k;
             }
+        }
     return 0;
 }
 
@@ -515,8 +574,14 @@ void LocomotionShots::AfterFrame(Player& p, PlayerBody* body, const Capture& cap
                 std::ofstream rifle(std::filesystem::u8path(m_Dir + "/rifle_frames.csv"));
                 rifle << "step,segment,frame,state,action_state,aim_state,recoil_state,action_clip,clip_time,speed,facing,cam_yaw,"
                          "cam_pitch,aim_stance,aim_yaw,aim_pitch,aim_err,grip_r_mm,grip_l_mm,left_w,on_mag,part_on_hand,in_hand,"
-                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm,gun_x,gun_y,gun_z,cheek0_mm,cheek_mm,cheek_x_mm,cheek_y_mm,cheek_z_mm,bore_yaw,bore_vs_cam,cant,butt_x_mm,butt_y_mm,butt_z_mm,head_roll,rig_cam_x,rig_cam_y,rig_cam_z,rig_cam_yaw,rig_cam_pitch,anchor_mm,hand_l_mm,hand_r_mm,elbow_l_mm,elbow_r_mm,body_hl_x,body_hl_y,body_hl_z,rig_hl_x,rig_hl_y,rig_hl_z,kick_x_mm,kick_y_mm,kick_back_mm,kick_pitch,kick_yaw,kick_roll,shake_pitch,shake_yaw,shake_roll,shake_mm,fx_live,fx_queued,fx_light,muzzle_cam_x,muzzle_cam_y,muzzle_cam_z,fx_gpu_ms,fx_resolve_ms,frame_gpu_ms,fp_slip_l_mm,fp_slip_r_mm,fp_off_l_mm,fp_off_r_mm,reach_l,reach_r,lean,lean_before_reach,heel_l_mm,heel_r_mm,heel_l_clip_mm,heel_r_clip_mm,pelvis_drop_mm,plant_l,plant_r,sole_heel_l_mm,sole_toe_l_mm,sole_heel_r_mm,sole_toe_r_mm,aim_layer,relaxed_idle,eye_x_mm,eye_y_mm,eye_z_mm,elbow_l_cx,elbow_l_cy,elbow_l_cz,elbow_r_cx,elbow_r_cy,elbow_r_cz,hand_r_cx,hand_r_cy,hand_r_cz,sh_l_cx,sh_l_cy,sh_l_cz,sh_r_cx,sh_r_cy,sh_r_cz,rsh_l_cx,rsh_l_cy,rsh_l_cz,rsh_r_cx,rsh_r_cy,rsh_r_cz,sh_shift_l_mm,sh_shift_r_mm,sh_miss_l_cx,sh_miss_l_cy,sh_miss_l_cz,sh_miss_r_cx,sh_miss_r_cy,sh_miss_r_cz,ads_walk,ads_walk_grip_mm,fp_move_clip,fp_move_time,fp_move_weight,stride_phase,stride_rate,foot_contact_l,foot_contact_r,ads_walk_time,reach_shift_l_mm,reach_shift_r_mm,view_loco_pitch,view_loco_roll,view_land_mm,view_act_pitch,view_act_yaw,view_act_roll,act_gun_w,gun_in_hand_x,gun_in_hand_y,gun_in_hand_z,gun_in_hand_deg,gun_vs_rig_mm,slide_open,trigger_pull,finger_curl,finger_off_mm,hammer_deg,cylinder_deg,dolly,fp_weight,handover,arms_w,cam_fov,cam_d,shown_gun,shown_sx,shown_sy,shown_mm,cam_wx,cam_wy,cam_wz,hand_to_holster_mm,lhand_gun_x,lhand_gun_y,lhand_gun_z,rhand_gun_x,rhand_gun_y,rhand_gun_z\n";
+                         "drawn,first_person,blocked,ammo,tl_action,tl_time,events,slideL,slideR,crouched,aim_fix,drift_r_mm,drift_l_mm,gun_x,gun_y,gun_z,cheek0_mm,cheek_mm,cheek_x_mm,cheek_y_mm,cheek_z_mm,bore_yaw,bore_vs_cam,cant,butt_x_mm,butt_y_mm,butt_z_mm,head_roll,rig_cam_x,rig_cam_y,rig_cam_z,rig_cam_yaw,rig_cam_pitch,anchor_mm,hand_l_mm,hand_r_mm,elbow_l_mm,elbow_r_mm,body_hl_x,body_hl_y,body_hl_z,rig_hl_x,rig_hl_y,rig_hl_z,kick_x_mm,kick_y_mm,kick_back_mm,kick_pitch,kick_yaw,kick_roll,shake_pitch,shake_yaw,shake_roll,shake_mm,fx_live,fx_queued,fx_light,muzzle_cam_x,muzzle_cam_y,muzzle_cam_z,fx_gpu_ms,fx_resolve_ms,frame_gpu_ms,fp_slip_l_mm,fp_slip_r_mm,fp_off_l_mm,fp_off_r_mm,reach_l,reach_r,lean,lean_before_reach,heel_l_mm,heel_r_mm,heel_l_clip_mm,heel_r_clip_mm,pelvis_drop_mm,plant_l,plant_r,sole_heel_l_mm,sole_toe_l_mm,sole_heel_r_mm,sole_toe_r_mm,aim_layer,relaxed_idle,eye_x_mm,eye_y_mm,eye_z_mm,elbow_l_cx,elbow_l_cy,elbow_l_cz,elbow_r_cx,elbow_r_cy,elbow_r_cz,hand_r_cx,hand_r_cy,hand_r_cz,sh_l_cx,sh_l_cy,sh_l_cz,sh_r_cx,sh_r_cy,sh_r_cz,rsh_l_cx,rsh_l_cy,rsh_l_cz,rsh_r_cx,rsh_r_cy,rsh_r_cz,sh_shift_l_mm,sh_shift_r_mm,sh_miss_l_cx,sh_miss_l_cy,sh_miss_l_cz,sh_miss_r_cx,sh_miss_r_cy,sh_miss_r_cz,ads_walk,ads_walk_grip_mm,fp_move_clip,fp_move_time,fp_move_weight,stride_phase,stride_rate,foot_contact_l,foot_contact_r,ads_walk_time,reach_shift_l_mm,reach_shift_r_mm,view_loco_pitch,view_loco_roll,view_land_mm,view_act_pitch,view_act_yaw,view_act_roll,act_gun_w,gun_in_hand_x,gun_in_hand_y,gun_in_hand_z,gun_in_hand_deg,gun_vs_rig_mm,slide_open,trigger_pull,finger_curl,finger_off_mm,hammer_deg,cylinder_deg,dolly,fp_weight,handover,arms_w,cam_fov,cam_d,shown_gun,shown_sx,shown_sy,shown_mm,cam_wx,cam_wy,cam_wz,hand_to_holster_mm,lhand_gun_x,lhand_gun_y,lhand_gun_z,rhand_gun_x,rhand_gun_y,rhand_gun_z,head_roll0,neck_turn,torso_push_mm,guard_p1_mm,guard_p2_mm,guard_in,guard_wx,guard_wy,guard_wz,guard_wbone,guard_turn_deg,guard_elbow_deg,transit_deg,grip_r_deg,wrist_r_deg\n";
                 for (const std::string& l : m_RifleLog) rifle << l << "\n";
+            }
+            if (!m_HandLog.empty()) {
+                // video_frame,segment,tl_action,tl_time, then 16 floats (column-major, metres) per matrix: the pump node, then
+                // each bone of kHandDumpBones, all in the gun root's frame
+                std::ofstream hands(std::filesystem::u8path(m_Dir + "/hand_dump.csv"));
+                for (const std::string& l : m_HandLog) hands << l << "\n";
             }
             std::cout << "[LocoShots] done: " << m_VideoFrames << " video frames" << std::endl;
         }

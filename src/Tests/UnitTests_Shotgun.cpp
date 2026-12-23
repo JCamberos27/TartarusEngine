@@ -148,14 +148,74 @@ void TestShotgunGraphStates() {
     p.WeaponClass = AnimHash("shotgun");
     settle(1.5f);
     CHECK(layer("locomotion").rfind("RIdle", 0) == 0);
-    CHECK(r->Graph.FindLayer("shotgun") < 0); // held and aimed as the rifle is: no layer of its own
+    CHECK(r->Graph.FindLayer("shotgun") < 0); // aimed as the rifle is: no layer of its own
+    // At the hip, its own set's hold (the Rifle pack's put the long stock through the right forearm); sprinting, its
+    // own carry; shouldered (or the upper body aiming), the Rifle pack's aim.
+    CHECK(layer("holdOnHand") == "ShotgunHip");
+    CHECK(layer("hold") == "None"); // the pistols' hold layer moves the gun bone; the 870's own leaves it alone
+    {
+        // Its layer's mask never covers the gun bone: the gun rides the right hand, and the set's own gun bone (a high
+        // port) blended into its place through every fade.
+        const int L = r->Graph.FindLayer("holdOnHand");
+        const int gun = r->Skel.Find("ik_hand_gun");
+        CHECK(L >= 0 && gun >= 0 && r->Graph.Layers[(size_t)L].Mask >= 0);
+        if (L >= 0 && gun >= 0 && r->Graph.Layers[(size_t)L].Mask >= 0) {
+            const BoneMask m = BuildMask(r->Skel, r->Graph.Masks[(size_t)r->Graph.Layers[(size_t)L].Mask]);
+            CHECK(!m.Empty() && m.At(gun) == 0.0f && m.At(r->Skel.Find("hand_r")) == 1.0f);
+        }
+    }
+    // The sprint carry follows the sprint key (moving), not the speed the body has reached: in through its own
+    // IdleToSprint take, out through SprintToIdle when the key or the stick is let go.
+    const int hl = r->Graph.FindLayer("holdOnHand");
+    auto takeIs = [&](int l, const char* id) { return g.TransitionClip(l) && g.TransitionClip(l) == r->Lib.FindClip(id); };
+    p.WishSpeed = 6.0f;
+    p.WishGait = 3.0f;
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "ShotgunSprint" && takeIs(hl, "W870_StandShotgun_Static_N_IdleToSprint"));
+    settle(0.5f);
+    CHECK(layer("holdOnHand") == "ShotgunSprint" && !g.PlayingTransitionClip(hl));
+    p.WishGait = 2.0f; // the key let go, still moving
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "ShotgunHip" && takeIs(hl, "W870_StandShotgun_Static_N_SprintToIdle"));
+    settle(0.8f);
+    p.WishGait = 3.0f;
+    settle(0.5f);
+    p.WishSpeed = 0.0f; // the stick let go, the key held
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "ShotgunHip" && takeIs(hl, "W870_StandShotgun_Static_N_SprintToIdle"));
+    // Aimed in the middle of the start take: straight out to the Rifle pack's aim.
+    settle(0.8f);
+    p.WishSpeed = 6.0f;
+    g.Update(1.0f / 60.0f, p, out);
+    settle(0.05f);
+    CHECK(g.PlayingTransitionClip(hl));
+    p.Stance = AnimStance::Aim;
+    g.Update(1.0f / 60.0f, p, out);
+    CHECK(layer("holdOnHand") == "None");
+    p.Stance = AnimStance::Relaxed;
+    p.WishSpeed = p.WishGait = 0.0f;
+    settle(0.8f);
+    CHECK(layer("holdOnHand") == "ShotgunHip");
+    p.UpperAim = true;
+    settle(0.3f);
+    CHECK(layer("holdOnHand") == "None");
+    p.UpperAim = false;
+    settle(0.3f);
+    CHECK(layer("holdOnHand") == "ShotgunHip");
     p.Stance = AnimStance::Aim;
     settle(1.0f);
+    CHECK(layer("holdOnHand") == "None");
     CHECK(layer("locomotion").rfind("AIdle", 0) == 0);
     CHECK(layer("aim") == "Stand");
     p.Fire = AnimFire::Single;
     settle(0.2f);
     CHECK(layer("recoil") == "Shotgun");
+    // Crouched, the crouched take's kick (braced on the knee).
+    p.Posture = AnimPosture::Crouch;
+    settle(0.1f);
+    CHECK(layer("recoil") == "CrouchShotgun");
+    p.Posture = AnimPosture::Stand;
+    settle(0.1f);
     p.Fire = AnimFire::None;
     p.Action = AnimAction::Pump;
     settle(0.2f);
@@ -164,7 +224,7 @@ void TestShotgunGraphStates() {
         {AnimAction::ReloadStart, "ShotgunReloadStart"}, {AnimAction::ReloadStartEmpty, "ShotgunReloadStartEmpty"},
         {AnimAction::ReloadLoop, "ShotgunReloadLoop"},   {AnimAction::ReloadLoopEnd, "ShotgunReloadLoopEnd"},
         {AnimAction::ReloadEnd, "ShotgunReloadEnd"},
-        {AnimAction::Draw, "Draw"},                      {AnimAction::Holster, "Holster"},
+        {AnimAction::Draw, "Draw"},                      {AnimAction::Holster, "Holster"}, // the rifle's equip takes, as the AK
         {AnimAction::Melee, "ShotgunMelee"},
         {AnimAction::Regrip, "ShotgunRegrip"}};
     for (const auto& part : parts) {
@@ -172,6 +232,7 @@ void TestShotgunGraphStates() {
         settle(0.2f);
         CHECK(layer("action") == part.state);
         CHECK(layer("cycle") == "None");
+        CHECK(layer("aim") == "None"); // the reload's own pose, not bent by the aim offset
     }
     // The rifle's reload is the rifle's: a shotgun asking for it gets nothing.
     p.Action = AnimAction::Reload;
@@ -216,6 +277,17 @@ void TestShotgunGraphStates() {
         settle(0.2f);
         CHECK(layer("action") == "None");
     }
+    // Each pistol kicks with its own set's Fire clip, not the rifle's.
+    p.Action = AnimAction::None;
+    for (const auto& [weapon, state] : {std::pair{"revolver38", "PistolFire"}, std::pair{"makarov", "PMFire"}}) {
+        p.Weapon = AnimHash(weapon);
+        p.Fire = AnimFire::None;
+        settle(0.4f);
+        p.Fire = AnimFire::Single;
+        settle(0.1f);
+        CHECK(layer("recoil") == state);
+    }
+    p.Fire = AnimFire::None;
 }
 
 // The weapon file's third-person numbers, against the clips: the gun rides the right hand as the 870's clips carry it;
@@ -335,11 +407,16 @@ void TestShotgunThirdPersonData() {
     }
     r->Gun->SetLocalPose(bind);
 
-    // The holster: the gun where the standing draw's grab has it, 4 cm further off the back (spine_03's +Y).
+    // The holster: the gun where the standing draw's grab has it, 4 cm further off the back (spine_03's +Y). Slung
+    // (thirdPerson.holster.sling), the holster's position / rotation are not used: the third-person gun places it from
+    // the sling (ThirdPersonWeapon::SlingOffset, from the spawned gun's sights and grip), which needs the gun spawned (a
+    // GPU model: not here, it crashed the run). So slung, there is nothing of the data's to compare.
+    const glm::mat4 holster = d.Holster.Offset.Matrix();
+    if (d.HolsterSling) std::printf("[UnitTest]   870 holster: slung (SlingOffset at spawn), holster.position / rotation unused: not compared\n");
     const WeaponAction* draw = d.FindAction("draw");
     CHECK(draw != nullptr);
     const int spine = r->Skel.Find(d.Holster.Bone);
-    if (draw && spine >= 0) {
+    if (draw && spine >= 0 && !d.HolsterSling) {
         float grab = -1.0f;
         for (const WeaponEvent& e : draw->ThirdPerson.TimingFor(false).Events)
             if (e.Name == "grab") grab = e.Time;
@@ -349,7 +426,6 @@ void TestShotgunThirdPersonData() {
             c->Sample(grab, pose);
             LocalToModel(r->Skel, pose, g);
             const glm::mat4 atGrab = glm::inverse(g[(size_t)spine]) * g[(size_t)ikg] * d.ThirdPersonAttach.Offset.Matrix();
-            const glm::mat4 holster = d.Holster.Offset.Matrix();
             const glm::vec3 off = glm::vec3(holster[3]) - glm::vec3(atGrab[3]);
             std::printf("[UnitTest]   870 holster vs the grab: (%.3f %.3f %.3f) m, %.2f deg\n", off.x, off.y, off.z,
                         AngleDeg(glm::quat_cast(glm::mat3(holster)), glm::quat_cast(glm::mat3(atGrab))));
@@ -448,7 +524,47 @@ void TestShotgunGraphContinuity() {
     CHECK(jumps == 0);
 }
 
+// The weapon sets' own takes, as baked (the bake config's repairs): no hand teleports in a frame. The Makarov's reload
+// jumped its left hand 12-14 cm four times; the melees snapped out of a stray first pose (up to 58 cm a frame).
+void TestWeaponClipsNoTeleports() {
+    const ShotgunRig* r = nullptr;
+    if (RigAbsent(r)) return;
+    const int bones[] = {r->Skel.Find("hand_l"), r->Skel.Find("hand_r"), r->Skel.Find("ik_hand_gun")};
+    const char* names[] = {"hand_l", "hand_r", "ik_hand_gun"};
+    Pose pose;
+    std::vector<glm::mat4> g;
+    for (const char* id : {"PM_StandPistol_Static_N_Reload", "AK_StandRifle_Static_N_Melee", "W870_StandShotgun_Static_N_Melee",
+                           "R38_StandRevolver_Static_N_Melee"}) {
+        const ClipSource* c = r->Lib.FindClip(id);
+        CHECK(c != nullptr);
+        if (!c) continue;
+        // Each bone's step per 30 Hz frame. A teleport is a step over 5 cm and 2.5x both steps beside it (a strike is
+        // fast too, but it builds up and slows down).
+        std::vector<glm::vec3> at[3];
+        const int frames = (int)std::lround(c->Meta().Length * 30.0f);
+        for (int f = 0; f <= frames; ++f) {
+            c->Sample((float)f / 30.0f, pose);
+            LocalToModel(r->Skel, pose, g);
+            for (int b = 0; b < 3; ++b) at[b].push_back(glm::vec3(g[(size_t)bones[b]][3]));
+        }
+        int jumps = 0;
+        for (int b = 0; b < 3; ++b)
+            for (size_t f = 1; f < at[b].size(); ++f) {
+                const float d = glm::length(at[b][f] - at[b][f - 1]);
+                const float before = f >= 2 ? glm::length(at[b][f - 1] - at[b][f - 2]) : 0.0f;
+                const float after = f + 1 < at[b].size() ? glm::length(at[b][f + 1] - at[b][f]) : 0.0f;
+                if (d > 0.05f && d > 2.5f * std::max(before, after)) {
+                    ++jumps;
+                    std::printf("[UnitTest]   %s: %s jumps %.1f cm at frame %zu (beside it %.1f / %.1f)\n", id, names[b],
+                                d * 100.0f, f, before * 100.0f, after * 100.0f);
+                }
+            }
+        CHECK(jumps == 0);
+    }
+}
+
 void RegisterShotgunTests(UnitTestSupport::TestList& tests) {
+    tests.emplace_back("Weapon sets: baked takes have no hand teleports (Makarov reload, melees)", TestWeaponClipsNoTeleports);
     tests.emplace_back("Shotgun: 870 graph pose has no one-frame jumps through fire, pump, reload, holster, draw", TestShotgunGraphContinuity);
     tests.emplace_back("Shotgun: model-space override keeps the layer's orientation over a turned parent", TestMeshSpaceOverride);
     tests.emplace_back("Shotgun: armed graph's 870 hold, aim, per-round reload parts, pump and recoil states", TestShotgunGraphStates);

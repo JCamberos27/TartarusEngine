@@ -62,6 +62,7 @@ public:
     void Stop(Player& player);
     // The guns the body carries: one in hand (driven by the weapon's gameplay), the others on their holster slots.
     static constexpr int kGunSlots = 4;
+    static constexpr float kSlingLayer = 0.05f; // a secondary slung over a primary: this far out from it
     // A gun on the body (after Start) in `slot`: its model, the third-person clips measured. False (that slot stays
     // empty) when the weapon's assets are missing; `why` says which. A slot other than the one in hand starts stowed.
     bool Arm(World& world, AssetLibrary& assets, const WeaponDefinition& weapon, std::string* why = nullptr, int slot = 0,
@@ -80,7 +81,13 @@ public:
         glm::vec3 AimFrom{0.0f}; // the crosshair ray's start
         glm::vec3 AimDir{0.0f};  // and its direction
         const FirstPersonWeapon* FirstPersonArms = nullptr; // first person, one body: the rig whose arms the body takes
+        bool FireWanted = false; // the trigger pulled (or a press held back: FireHold): the gun comes up to the aim point
     };
+    // Third person, the gun in hand and nothing playing but an aimable action, and its bore not yet within
+    // kFireOnTargetDegrees of the aim point: the trigger waits (FirstPersonWeapon::Frame::HoldFire) as the gun comes up.
+    bool FireHold(const Player& player, const WeaponController* controller);
+    static constexpr float kFireOnTargetDegrees = 6.0f;
+    static constexpr float kFireSettledDegrees = 3.0f;
     // The gun in hand where the body last held it in its own hands (not the first-person rig's), moved with the body to
     // where the player is now: where a gun coming into first person starts from. False when it isn't in hand.
     bool HandGunWorldNow(const Player& player, glm::mat4& out) const;
@@ -179,6 +186,14 @@ public:
     // Where the eyes are, from the head joint, in the body's model frame at bind (y up, +z forward); measured off the
     // mesh (the eyes' centre is 7 cm over the joint and 8 cm in front of it).
     glm::vec3 EyeFromHeadAtBind{0.0f, 0.069f, 0.078f};
+    // The right shoulder pocket (where a long gun's butt sits: the hollow inside the deltoid, under the collarbone) from
+    // the right shoulder joint at bind (m): in toward the chest, up, forward (to the skin, and 1 cm for the jacket).
+    // Measured on Quantum_Body_Full, 12 cm out from the sternum (where the user marked it on the body).
+    glm::vec3 PocketFromShoulderAtBind{0.07f, -0.046f, 0.124f}; // (z: a fallback; the mesh's surface sets it)
+    float PocketProbeRadius = 0.03f; // the surface in front of the pocket: the mesh's points within this of its line
+    float HipRecoilCut = 0.5f;       // of the recoil layer taken off for a hip shot (ThirdPersonWeapon::HipAimWeight)
+    float PocketCarryClearance = -0.03f; // at the hip (the carry's own; PocketClearance is the aim stance's)
+    float PocketClearance = -0.06f;  // the butt at most this far off that surface (negative: pressed into it; the jacket's leather gives)
     // The aiming eye (the right) from the eyes' centre, toward the right shoulder (m): the one the cheek weld puts on the sights.
     float AimingEyeFromCentre = 0.032f;
 
@@ -208,6 +223,7 @@ public:
     // Read-only views for tests and the harness.
     const Anim::AnimCharacter* Character() const { return m_Character.get(); }
     int BoneIndex(const std::string& name) const { return m_Skel.Find(name); } // -1: no such bone
+    const Model* BodyModel() const { return m_Body.get(); } // the shown body (the capture harness's contact dump)
     const Anim::LocomotionGaits& Gaits() const { return m_Gaits; }            // unarmed
     const Anim::LocomotionGaits& RifleGaits(bool aim) const { return aim ? m_AimGaits : m_RifleGaits; }
     const Anim::LibraryClipProvider& Clips() const { return m_Clips; }
@@ -244,6 +260,8 @@ private:
     glm::mat4 m_ToWorld{1.0f};
     ThirdPersonWeapon& HandGun() { return m_Guns[m_Hand]; }
     int m_ActionLayer = -1;
+    int m_RecoilLayer = -1;
+    int m_HoldLayer = -1; // "holdOnHand": a gun's own hip idle, the gun on the right hand by its weight
     bool m_AimStance = false;
     bool m_RelaxedIdle = false; // first person standing still: the relaxed idle under the aimed chest
     std::unique_ptr<Anim::AnimCharacter> m_Character;
@@ -270,6 +288,13 @@ private:
     int m_HeadBone = -1;
     glm::vec3 m_EyeInHead{0.0f};
     glm::vec3 m_AimEyeInHead{0.0f}; // the right eye, in the head bone's frame
+    int m_PocketBone = -1;          // clavicle_r: the shoulder pocket rides it
+    glm::vec3 m_PocketInBone{0.0f}; // the pocket in its frame
+    int m_PocketArmBone = -1;       // upperarm_r: the pocket rides it in part
+    glm::vec3 m_PocketInArm{0.0f};
+    glm::vec3 m_PocketCarryInBone{0.0f}, m_PocketCarryInArm{0.0f}; // the hip carry's pocket (PocketCarryClearance)
+    Anim::TorsoPoints m_TorsoGuard; // the torso's surface, for keeping a held gun out of it (AnimFrameInput::GuardTorso)
+    Anim::TorsoPoints m_ArmGuard;   // the right arm's, for keeping the gun's arm off it (AnimFrameInput::GuardArm)
     glm::vec3 m_EyeOffset{0.0f};
     bool m_HaveEye = false;
     // Taken arms: the body's arm bones matched by name to a first-person rig's (built once per rig model).
@@ -292,6 +317,13 @@ private:
     Anim::TakenArms m_Taken;
     void MapArms(const Model& fp);
     float m_LastDirection = 0.0f; // the move direction while it moved (held through a stop)
+    // The heading the armed blend spaces are given: followed, not snapped (see Update).
+    static constexpr float kDirSmoothSlow = 0.15f; // s, the follow's smooth time near standing (a reversal sweeps ~0.4 s)
+    static constexpr float kDirSmoothFast = 0.08f; // s, at kDirFastSpeed and over
+    static constexpr float kDirFastSpeed = 2.5f;   // m/s
+    static constexpr float kDirSnapStill = 0.25f;  // s standing before a start takes its heading at once
+    float m_DirNow = 0.0f, m_DirRate = 0.0f, m_DirStill = 0.0f; // degrees, degrees/s, s
+    bool m_DirLive = false;
     struct PendingStep {
         int Foot = 0;
     };

@@ -48,6 +48,7 @@
 //                   { "name": "Move", "blendSpace": "move", "speedMatch": true, "rate": 1 },
 //                   { "name": "None", "empty": true },
 //                   { "name": "Aim", "blendSpace": "aimOffset", "additiveRef": "Aim_C", "additiveRefTime": 0 },
+//                   { "name": "Kick", "clip": "Fire", "additiveScale": 1.5 },   (additive layers only)
 //                   { "name": "Reload", "clip": "Reload", "time": "actionTime" } ],
 //       "transitions": [
 //         { "from": "Idle", "to": "Move", "kind": "clip", "angleParam": "direction", "blendOut": 0.2,
@@ -78,6 +79,7 @@
 #include "AnimParams.h"
 #include "Inertialization.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -116,9 +118,16 @@ struct AnimTransitionDef {
     bool MatchFoot = false;
     bool MatchSpeed = false; // clip: start the clip where its root speed meets the current speed
     bool MatchDistance = false; // clip: its time follows the brake's distance left; it never moves the body
+    // clip: taken while another matchReverse transition's clip still plays (a stand-up cut short by a crouch), it starts
+    // as far in as that one had left to go, not from its start (the to-crouch clip from standing: the head went back up
+    // 38 cm in 8 steps, 62 mm a step, before it came down).
+    bool MatchReverse = false;
     std::vector<TransitionClipDef> Clips;
     AnimParamId AngleParam = AnimParamId::Direction;
     float BlendOut = 0.2f;   // s, the dead blend from the transition clip into the target state
+    // s, the layer's own fade (in, from its empty state; out, into it) for this transition instead of the layer's
+    // FadeIn / FadeOut (<= 0: the layer's). A reload eases in over longer than a melee.
+    float LayerFade = -1.0f;
 };
 
 struct AnimStateDef {
@@ -131,6 +140,7 @@ struct AnimStateDef {
     int Loop = -1;           // -1: as the clip says, 0 / 1: forced
     std::string AdditiveRef; // additive layers: the reference clip (default: the state's own clip / first sample)
     float AdditiveRefTime = 0.0f;
+    float AdditiveScale = 1.0f; // additive layers: the delta's strength (past 1 exaggerates it: a heavier kick)
     AnimParamId TimeParam = AnimParamId::Count; // driven time (Count: advanced by dt)
 };
 
@@ -196,6 +206,7 @@ public:
     std::function<void(const AnimEventOut&)> OnEvent;
 
     int LayerCount() const { return (int)m_Layers.size(); }
+    const AnimGraphDef* Def() const { return m_Def; } // the graph it plays (null before Bind)
     int CurrentState(int layer) const { return m_Layers[(size_t)layer].State; }
     const std::string& CurrentStateName(int layer) const;
     float StateTime(int layer) const { return m_Layers[(size_t)layer].StateTime; }
@@ -217,6 +228,10 @@ public:
     float PlayTime(int layer, int k) const; // the clip's time (wrapped)
     float LeadClipTime(int layer) const;
     float LayerWeight(int layer) const; // the layer's effective weight now
+    // A layer's weight scaled by the caller (1: as authored), for this and later frames: a hip shot's lighter kick.
+    void SetLayerScale(int layer, float scale) {
+        if (layer > 0 && layer < (int)m_Layers.size()) m_Layers[(size_t)layer].Scale = std::clamp(scale, 0.0f, 1.0f);
+    }
     int BlendStarts(int layer) const { return m_Layers[(size_t)layer].BlendStarts; } // diagnostics: blends begun so far
     bool Inertializing(int layer) const { return m_Layers[(size_t)layer].Inert.Blending(); }
     // Sets a layer's state directly (no transition, no blend): tests and tools.
@@ -259,6 +274,13 @@ private:
         int State = 0;
         int BlendStarts = 0; // transitions blended in since the start (diagnostics)
         int RefState = 0; // the last state that wasn't empty (additive reference while fading out)
+        // The reference before RefState's, eased into RefState's over the transition (RefBlend 0..1 over RefBlendTime):
+        // the layer's pose blends over it, so its delta against a reference switched at once jumped (aimed crouch ->
+        // stand: the crouched aim pose against the standing reference dropped the chest and lunged it 17-27 cm a step).
+        int PrevRef = -1;
+        float RefBlend = 1.0f, RefBlendTime = 0.0f;
+        Pose RefMix;
+        std::vector<glm::quat> RefModelMix;
         float StateTime = 0.0f;
         float Time = 0.0f; // single clip: unwrapped seconds
         float Sync = 0.0f; // blend space: markers [0, M) or phase [0, 1)
@@ -269,12 +291,15 @@ private:
         float OverrideBlendOut = 0.2f;
         bool OverrideMatchFoot = false;
         bool OverrideMatchDistance = false;
+        bool OverrideReverse = false; // the playing transition clip is a matchReverse one
         bool LeadEnded = false; // the leading clip reached its end (a loop: a cycle's end) this frame
         float NormalizedTime = 0.0f;
         Play Plays[4];
         int PlayCount = 0;
         int Lead = -1;
         float Fade = 0.0f;
+        float FadeTime = -1.0f; // the last transition's LayerFade (<= 0: the layer's FadeIn / FadeOut)
+        float Scale = 1.0f;     // SetLayerScale
         bool LeadLoops = true;
         int Shown = 0; // frames shown since Bind (an inertialization needs one, its velocity two)
         Pose Target, Out, Prev, Prev2, Delta;

@@ -30,6 +30,7 @@ void BlendMaskedMeshSpace(const Skeleton& skel, Pose& base, const Pose& layer, c
 // ApplyAdditive puts weight x mask of it on base (R: base * slerp(identity, delta)). An additive of a pose against
 // itself is the identity, and applying it changes nothing.
 void MakeAdditive(const Pose& pose, const Pose& ref, Pose& delta);
+// A weight past 1 exaggerates the delta (translation and rotation angle scaled; scale held at 1x).
 void ApplyAdditive(Pose& base, const Pose& delta, const BoneMask* mask, float weight);
 // Both over `bones` only (a masked layer's bones; `delta` must have the poses' size).
 void MakeAdditive(const Pose& pose, const Pose& ref, Pose& delta, const std::vector<int>& bones);
