@@ -369,7 +369,12 @@ glm::vec3 GIVolumes::SampleCPU(const glm::vec3& p, const glm::vec3& n, float* fa
     if (m_Enabled)
         for (const auto& v : m_Volumes) {
             const glm::vec3 pb = p + n * (0.25f * v.Spacing);
-            const float f = v.Bounds.FadeFaces(pb, v.FadeLo, v.FadeHi);
+            // The fade lies outside the box, from its face out (GIVolumes.glsl's SampleGIOffset): a box grown by the
+            // fade, faded over the same widths.
+            GI::Box grown = v.Bounds;
+            const glm::vec3 lq = v.Bounds.ToLocal(pb);
+            for (int a = 0; a < 3; ++a) grown.Half[a] += lq[a] < 0.0f ? v.FadeLo[a] : v.FadeHi[a];
+            const float f = grown.FadeFaces(pb, v.FadeLo, v.FadeHi);
             if (f <= 0.0f) continue;
             const glm::vec3 q = v.Bounds.ToLocal(pb);
             glm::vec3 e(0.0f); // the SH is in world axes: evaluated with the world normal

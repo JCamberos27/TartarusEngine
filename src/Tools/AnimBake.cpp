@@ -271,6 +271,16 @@ struct Pack {
     // Takes told apart by a name token or a folder rather than by what they do (another performer, a mirrored take, a
     // second recording session): the token is left out of the parse and its label added to the kind.
     std::vector<std::pair<std::string, std::string>> VariantTokens, VariantFolders;
+    // Repairs to a source take's own faults ("repairs": [{ "source": file stem, "bone": subtree root, "pops": [frame,
+    // ...], "window": frames, "holdFirst": frames }]): `holdFirst` replaces the first frames with the one after them
+    // (a take that snaps out of a stray first pose); each pop (the frame a one-frame jump lands on, found within 2
+    // frames of the one given) is split over `window` frames either side in the bone's subtree, as a loop seam is.
+    struct Repair {
+        std::string Source, Bone;
+        std::vector<int> Pops;
+        int Window = 4, HoldFirst = 0;
+    };
+    std::vector<Repair> Repairs;
     BoneMap Map;
 };
 
@@ -371,6 +381,20 @@ bool LoadConfig(const std::string& path, Config& c, std::string& error) {
         p.TwinFolders = Strings(pj, "rootMotionFolders");
         p.InPlaceSuffix = pj.value("inPlaceSuffix", "");
         p.AllInPlace = pj.value("inPlace", false);
+        for (const json& rj : pj.value("repairs", json::array())) {
+            Pack::Repair r;
+            r.Source = rj.value("source", "");
+            r.Bone = rj.value("bone", "");
+            r.Window = std::max(1, rj.value("window", 4));
+            r.HoldFirst = std::max(0, rj.value("holdFirst", 0));
+            for (const json& f : rj.value("pops", json::array()))
+                if (f.is_number_integer()) r.Pops.push_back(f.get<int>());
+            if (r.Source.empty() || (!r.Pops.empty() && r.Bone.empty())) {
+                error = "config: pack '" + p.Name + "': a repair needs source, and bone with pops";
+                return false;
+            }
+            p.Repairs.push_back(r);
+        }
         for (const char* key : {"variantTokens", "variantFolders"})
             if (pj.contains(key) && pj[key].is_object())
                 for (auto it = pj[key].begin(); it != pj[key].end(); ++it)
@@ -891,6 +915,77 @@ float LoopSeamOf(const std::vector<std::vector<glm::vec3>>& tracks, bool& closed
 // without its horizontal travel, the gun bone kept where it sits in the right hand and the ik bones copied again
 // afterwards. A few blend windows and both jump readings are tried; the one leaving the smallest seam is kept, and
 // the take is left as it was when none beats it. Returns the seam before (m).
+// The pack's repairs for this take (see Pack::Repair), on the retargeted motion. Returns what was done, for the
+// manifest ("" nothing).
+std::string RepairMotion(Motion& m, const Target& t, const Pack::Repair& r) {
+    std::string done;
+    const size_t nodes = t.Skel.Nodes.size();
+    if (r.HoldFirst > 0 && r.HoldFirst < m.Frames) {
+        for (int f = 0; f < r.HoldFirst; ++f) m.G[(size_t)f] = m.G[(size_t)r.HoldFirst];
+        done += "held the first " + std::to_string(r.HoldFirst) + " frame(s) on frame " + std::to_string(r.HoldFirst) + "; ";
+    }
+    const int root = r.Bone.empty() ? -1 : t.Skel.Find(r.Bone);
+    if (r.Pops.empty() || root < 0) return done;
+    std::vector<bool> in(nodes, false);
+    for (size_t n = 0; n < nodes; ++n)
+        for (int p = (int)n; p >= 0 && !in[n]; p = t.Skel.Nodes[(size_t)p].Parent) in[n] = p == root;
+    for (const auto& c : t.IkCopies) in[(size_t)c.first] = false; // re-copied below
+    if (t.Gun >= 0) in[(size_t)t.Gun] = false;
+    auto pos = [](const glm::mat4& g) { return glm::vec3(g[3]); };
+    const int w = r.Window;
+    for (int given : r.Pops) {
+        // The frame the jump lands on: the biggest one-frame step of the subtree within 2 frames of the one given.
+        int k = -1;
+        float worst = 0.0f;
+        for (int f = std::max(1, given - 2); f <= std::min(m.Frames - 1, given + 2); ++f)
+            for (size_t n = 0; n < nodes; ++n)
+                if (in[n]) {
+                    const float d = glm::length(pos(m.G[(size_t)f][n]) - pos(m.G[(size_t)f - 1][n]));
+                    if (d > worst) worst = d, k = f;
+                }
+        if (k < 0 || k - w - 1 < 0 || k + w + 1 >= m.Frames) continue;
+        // As a loop seam: frames k .. k+w+1 then k-w-1 .. k-1, the wrap between them the jump.
+        std::vector<int> order;
+        for (int f = k; f <= k + w + 1; ++f) order.push_back(f);
+        for (int f = k - w - 1; f <= k - 1; ++f) order.push_back(f);
+        std::vector<std::vector<LocalTRS>> locals(order.size(), std::vector<LocalTRS>(nodes));
+        std::vector<glm::mat4> gunInHand(order.size(), glm::mat4(1.0f));
+        for (size_t i = 0; i < order.size(); ++i) {
+            const std::vector<glm::mat4>& g = m.G[(size_t)order[i]];
+            for (size_t n = 0; n < nodes; ++n) {
+                const int p = t.Skel.Nodes[n].Parent;
+                locals[i][n] = LocalTRS::FromMatrix(p >= 0 ? AffineInverse(g[(size_t)p]) * g[n] : g[n]);
+            }
+            if (t.Gun >= 0 && t.HandR >= 0) gunInHand[i] = AffineInverse(g[(size_t)t.HandR]) * g[(size_t)t.Gun];
+        }
+        std::vector<LoopCloseMode> modes(nodes, LoopCloseMode::Skip);
+        for (size_t n = 0; n < nodes; ++n)
+            if (in[n]) modes[n] = LoopCloseMode::Full;
+        CloseLoop(locals, modes, w);
+        for (size_t i = 0; i < order.size(); ++i) {
+            std::vector<glm::mat4>& g = m.G[(size_t)order[i]];
+            for (size_t n = 0; n < nodes; ++n) {
+                if (!in[n]) {
+                    // Untouched, but under a moved bone it goes where its parent went.
+                    const int p = t.Skel.Nodes[n].Parent;
+                    if (p >= 0 && in[(size_t)p]) g[n] = g[(size_t)p] * locals[i][n].ToMatrix();
+                    continue;
+                }
+                const int p = t.Skel.Nodes[n].Parent;
+                const glm::mat4 l = locals[i][n].ToMatrix();
+                g[n] = p >= 0 ? g[(size_t)p] * l : l;
+            }
+            if (t.Gun >= 0 && t.HandR >= 0 && in[(size_t)t.HandR]) g[(size_t)t.Gun] = g[(size_t)t.HandR] * gunInHand[i];
+            for (const auto& [ik, from] : t.IkCopies) g[(size_t)ik] = g[(size_t)from];
+        }
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s pop at frame %d (%.1f cm) split over %d frames; ", r.Bone.c_str(), k,
+                      worst * 100.0f, 2 * w);
+        done += buf;
+    }
+    return done;
+}
+
 float CloseMotionLoop(Motion& m, const Target& t) {
     bool closed = false;
     const float before = LoopSeamOf(SeamTracksOf(m, t), closed);
@@ -1031,6 +1126,9 @@ Result BakeOne(const Job& job, const Config& cfg, const Target& t) {
     const float fps = ClipKeyRate(clip);
     Motion m;
     Retarget(file, clip, *rig, t, *job.PS, fps, m);
+    std::string repaired;
+    for (const Pack::Repair& r : pack.Repairs)
+        if (Lower(r.Source) == Lower(stem)) repaired += RepairMotion(m, t, r);
 
     const std::vector<std::string> tokens = Tokens(stem);
     bool loop = false;
@@ -1194,6 +1292,7 @@ Result BakeOne(const Job& job, const Config& cfg, const Target& t) {
         e["loopSeamBone"] = seamWorst >= 0 ? seamNames[seamWorst] : "";
     }
     e["inPlace"] = name.InPlace;
+    if (!repaired.empty()) e["repaired"] = repaired.substr(0, repaired.size() - 2);
     e["rootDriftCm"] = R(rootDrift * 100.0, 0.01);
     e["pelvisDriftCm"] = R(pelvisDrift * 100.0, 0.01);
     json contacts = json::object();

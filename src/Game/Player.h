@@ -77,8 +77,17 @@ public:
     // the air: the time constant (seconds) of an exponential approach, so about 2.3x this reaches 90%.
     // 0 = instantly (the move is the input).
     float GroundAccelTime = 0.08f;
-    // Letting go brakes hard (a sprint stops in ~0.4 m): the input alone moves the body, and the stop clips fit to it.
+    // ... and slowing down (letting go, or turning to a slower move).
     float GroundDecelTime = 0.06f;
+    // A body's limits on top of those times (m/s^2; 0 = none: the times alone). How hard the feet can push the body up
+    // to speed, brake it on letting go, and cut it sideways or back round when the input turns. A person tops out near
+    // 1 g speeding up (an elite sprinter's first step) and brakes a jog in about a metre; the times alone reached a jog
+    // at 4.6 g and stopped it in 21 cm, so a start was a blend into the middle of a loop and the stop clips (fitted to
+    // the distance left, ~1.5 m from a jog as captured) had 20 cm to play. The times still shape the ends: the first
+    // steps answer the keys at once (the cap, not a slow ease), and the last few cm/s come in as before.
+    float GroundMaxAccel = 9.0f;
+    float GroundMaxBrake = 6.5f;
+    float GroundMaxCut = 14.0f;
     float AirAccelTime = 0.0f;
     float DoorwayAssist = 0.5f;          // the custom mover's nudge past a clipped jamb (FirstPersonControllerComponent)
     float DoorwayAssistMaxAngle = 35.0f;
@@ -137,12 +146,9 @@ public:
     bool HoldAim = false;
     // Out, per Update: what the input asks (the animation reads these).
     float WishSpeed = 0.0f;     // m/s
-    // How far the body still slides braking with no move input on the ground (the decel's exponential: speed x its
-    // time constant); 0 otherwise. The stop clips are fitted to it.
-    float StopDistance() const {
-        if (!Grounded || WishSpeed >= 0.1f) return 0.0f;
-        return glm::length(glm::vec2(Velocity.x, Velocity.z)) * std::max(0.0f, GroundDecelTime);
-    }
+    // How far the body still slides braking with no move input on the ground (PlayerBrakeDistance: the capped brake,
+    // then the decel's exponential tail); 0 otherwise. The stop clips are fitted to it.
+    float StopDistance() const;
     float WishDirection = 0.0f; // the input's heading relative to the facing, degrees (+ right)
     float FacingError = 0.0f;
     bool Strafing = false;      // the facing is held to the camera (aim, first person)
@@ -172,3 +178,18 @@ private:
 // accelTime (speeding up) or decelTime (slowing down or turning away), so it is the same at any frame
 // rate. A time of 0 snaps to the target.
 glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& target, float dt, float accelTime, float decelTime);
+
+// A body's limits on that approach (m/s^2; 0 = none). Accel: speeding up along the way it moves. Brake: slowing along it.
+// Cut: sideways (the move turning), and slowing when the input points back the other way (a plant to reverse).
+struct PlayerAccelLimits {
+    float Accel = 0.0f, Brake = 0.0f, Cut = 0.0f;
+    bool Any() const { return Accel > 0.0f || Brake > 0.0f || Cut > 0.0f; }
+};
+// The approach above with the change in velocity held within the limits: split along the current motion (speeding up,
+// slowing) and across it (turning), each capped. Still the same at any frame rate (the capped part is a constant
+// acceleration). No limits: exactly the approach above.
+glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& target, float dt, float accelTime, float decelTime,
+                                 const PlayerAccelLimits& limits);
+// How far a body at `speed` slides to a stop under that approach with no input: the capped brake down to where the
+// exponential takes over (maxBrake x decelTime), then the exponential's own speed x time constant.
+float PlayerBrakeDistance(float speed, float decelTime, float maxBrake);

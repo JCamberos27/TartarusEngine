@@ -111,8 +111,11 @@ void Player::Update(float dt, bool readInput) {
         target = wish * ((sprint ? SprintSpeed : MoveSpeed) * (Crouched ? CrouchSpeedMultiplier : 1.0f));
     }
     WishSpeed = glm::length(target);
+    PlayerAccelLimits limits;
+    if (Grounded) limits = {GroundMaxAccel, GroundMaxBrake, GroundMaxCut};
     glm::vec3 horizontal = PlayerApproachVelocity(glm::vec3(Velocity.x, 0.0f, Velocity.z), target, dt,
-                                                  Grounded ? GroundAccelTime : AirAccelTime, Grounded ? GroundDecelTime : AirAccelTime);
+                                                  Grounded ? GroundAccelTime : AirAccelTime, Grounded ? GroundDecelTime : AirAccelTime,
+                                                  limits);
     if (BodyMotion.Active && Grounded) horizontal = glm::vec3(BodyMotion.Velocity.x, 0.0f, BodyMotion.Velocity.z);
     Velocity.x = horizontal.x; Velocity.z = horizontal.z;
     const bool wasGrounded = Grounded;
@@ -240,4 +243,47 @@ glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& targ
     if (!(t > 0.0f) || !(dt > 0.0f)) return target;
     const glm::vec3 next = current + (target - current) * (1.0f - std::exp(-dt / t));
     return glm::length(target - next) < kPlayerArriveSnap ? target : next; // arrive, rather than creep for ever
+}
+
+glm::vec3 PlayerApproachVelocity(const glm::vec3& current, const glm::vec3& target, float dt, float accelTime, float decelTime,
+                                 const PlayerAccelLimits& limits) {
+    const glm::vec3 next = PlayerApproachVelocity(current, target, dt, accelTime, decelTime);
+    if (!limits.Any() || !(dt > 0.0f)) return next;
+    const float cs = glm::length(current), ts = glm::length(target);
+    // The frame: along the way it moves (from standing, the way it is asked to go) and across it.
+    const glm::vec3 along = cs > 1e-3f ? current / cs : ts > 1e-3f ? target / ts : glm::vec3(0.0f);
+    if (glm::dot(along, along) < 0.5f) return next;
+    const glm::vec3 dv = next - current;
+    float lon = glm::dot(dv, along);
+    glm::vec3 lat = dv - along * lon;
+    if (lon > 0.0f) {
+        if (limits.Accel > 0.0f) lon = std::min(lon, limits.Accel * dt);
+    } else {
+        // Letting go brakes; the input pointing back the other way is a plant, as hard as a cut.
+        const float back = ts > 1e-3f ? std::clamp(-glm::dot(target / ts, along), 0.0f, 1.0f) : 0.0f;
+        float cap = limits.Brake;
+        if (limits.Cut > 0.0f && back > 0.0f) cap = cap > 0.0f ? glm::mix(cap, std::max(cap, limits.Cut), back) : limits.Cut;
+        if (cap > 0.0f) lon = std::max(lon, -cap * dt);
+    }
+    // Across: a cut once it moves; from (near) standing it is the start's push, not a cut.
+    float latCap = limits.Cut;
+    if (limits.Accel > 0.0f) latCap = latCap > 0.0f ? glm::mix(limits.Accel, latCap, std::clamp(cs, 0.0f, 1.0f)) : 0.0f;
+    if (latCap > 0.0f) {
+        const float l = glm::length(lat);
+        if (l > latCap * dt) lat *= latCap * dt / l;
+    }
+    const glm::vec3 out = current + along * lon + lat;
+    return glm::length(target - out) < kPlayerArriveSnap ? target : out;
+}
+
+float PlayerBrakeDistance(float speed, float decelTime, float maxBrake) {
+    if (!(speed > 0.0f) || !(decelTime > 0.0f)) return 0.0f;
+    if (!(maxBrake > 0.0f) || speed <= maxBrake * decelTime) return speed * decelTime;
+    const float vc = maxBrake * decelTime; // where the exponential's own brake falls under the cap
+    return (speed * speed - vc * vc) / (2.0f * maxBrake) + vc * decelTime;
+}
+
+float Player::StopDistance() const {
+    if (!Grounded || WishSpeed >= 0.1f) return 0.0f;
+    return PlayerBrakeDistance(glm::length(glm::vec2(Velocity.x, Velocity.z)), std::max(0.0f, GroundDecelTime), GroundMaxBrake);
 }

@@ -440,6 +440,16 @@ void main() {
                 float fa = max(min(min(rbminmax.x, rbminmax.y), rbminmax.z), 0.0);
                 vec3 intersect = vWorldPos + R * fa;
                 vec3 correctedR = normalize(intersect - probeCenter[pi]);
+                // Lagarde's box projection holds only for a point inside the box. Outside it (the porch, outside the House
+                // probe) the far-slab distance flips between a real hit and 0 where R crosses an axis plane, and for a
+                // floor, ceiling or wall that is where the view ray is parallel to it: a hard shade line through the
+                // camera's own position that followed the player along the porch. Fade to the plain R over the box's
+                // outer 15% so the correction is continuous everywhere and gone outside.
+                {
+                    vec3 qb = abs(vWorldPos - probeCenter[pi]) / max(probeHalfSize[pi], vec3(1e-3));
+                    vec3 m = mix(R, correctedR, 1.0 - smoothstep(0.85, 1.0, max(qb.x, max(qb.y, qb.z))));
+                    correctedR = dot(m, m) > 1e-6 ? normalize(m) : R;
+                }
                 // A captured room's cube only lights a surface that faces INTO the room: the siding outside a probe's box
                 // (or inside its core, as the front wall inside the House probe) looks away from the probe's centre and keeps
                 // the sky's - the room's lit interior is not what an exterior wall sees. roomFace is 1 facing the centre, 0

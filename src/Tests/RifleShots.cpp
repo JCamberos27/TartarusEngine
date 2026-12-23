@@ -16,12 +16,15 @@
 #include "Player.h"
 #include "PlayerBody.h"
 #include "Renderer/Model.h"
+#include "Renderer/ModelMesh.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <set>
 
@@ -127,7 +130,7 @@ void LocomotionShots::BuildRifle() {
     };
 
     // ---- Relaxed, from the side ----
-    seg("rifle setup", 90, [=](Player& p, PlayerBody* b, int f) {
+    seg("rifle setup", 140, [=](Player& p, PlayerBody* b, int f) {
         if (f == 0) {
             p.View.SetThirdPerson(true);
             p.View.SetShoulder(1.0f);
@@ -150,11 +153,47 @@ void LocomotionShots::BuildRifle() {
             if (WeaponInput* w = gun()) w->HolsterPressed = true; // draw
         if (f == 2) full();
         Move(p, none);
-    }, {{80, "rifle_relaxed_idle"}});
+    }, {{130, "rifle_relaxed_idle"}});
     seg("rifle walk", 210, [=](Player& p, PlayerBody*, int) { Move(p, right, true); }, {{190, "rifle_relaxed_walk"}});
     seg("rifle jog", 180, [=](Player& p, PlayerBody*, int) { Move(p, right); }, {{14, "rifle_relaxed_jog_start"}, {160, "rifle_relaxed_jog"}});
     seg("rifle run", 180, [=](Player& p, PlayerBody*, int) { Move(p, right, false, true); }, {{160, "rifle_relaxed_run"}});
     seg("rifle stop", 100, [=](Player& p, PlayerBody*, int) { Move(p, none); }, {{20, "rifle_relaxed_stop"}, {90, "rifle_relaxed_stopped"}});
+    // Third-person gaits with any gun (TARTARUS_SHOTS_FROM / _UNTIL "tp gaits", TARTARUS_WEAPON the gun): walk, jog and
+    // sprint, each from home, from the side and the front right (*_q34); then from standing into a sprint (still every 6
+    // steps through the hold's sprint start) and let go to a stop (through its sprint stop); and one settled sprint cycle.
+    {
+        std::vector<Shot> shots;
+        for (const auto& [at, gait] : {std::pair{150, "walk"}, std::pair{310, "jog"}, std::pair{470, "sprint"}}) {
+            shots.push_back({at, std::string("tp_") + gait + "_cs"});
+            shots.push_back({at + 4, std::string("tp_") + gait + "_q34"});
+        }
+        for (int k = 0; k <= 60; k += 6) {
+            char n[48];
+            std::snprintf(n, sizeof(n), "tp_tosprint_%02d_cs", k);
+            shots.push_back({560 + k, n});
+            std::snprintf(n, sizeof(n), "tp_tostop_%02d_cs", k);
+            shots.push_back({700 + k, n});
+        }
+        for (int k = 0; k <= 72; k += 8) { // one whole sprint cycle, settled
+            char n[48];
+            std::snprintf(n, sizeof(n), "tp_sprintcyc_%02d_cs", k);
+            shots.push_back({400 + k, n});
+        }
+        seg("tp gaits", 820, [=](Player& p, PlayerBody*, int f) {
+            if (f == 0 || f == 160 || f == 320 || f == 480) {
+                GoHome(p);
+                p.View.SetThirdPerson(true);
+                p.View.SetShoulder(1.0f);
+                Boom(p, 3.4f, -8.0f);
+                p.View.Snap();
+            }
+            if (f < 160) Move(p, right, true);
+            else if (f < 320) Move(p, right);
+            else if (f < 480) Move(p, right, false, true);
+            else Move(p, f >= 560 && f < 700 ? right : none, false, f >= 560 && f < 700);
+        }, std::move(shots));
+        m_Segs.back().Video = false;
+    }
 
     // ---- Aim ----
     seg("aim idle", 200, [=](Player& p, PlayerBody*, int f) {
@@ -208,14 +247,14 @@ void LocomotionShots::BuildRifle() {
         }
         Move(p, none, false, false, false, true);
     }, {{50, "rifle_fire_auto"}, {79, "rifle_fire_auto_end"}});
-    seg("fire auto from the hip", 160, [=](Player& p, PlayerBody*, int f) {
+    seg("fire auto from the hip", 230, [=](Player& p, PlayerBody*, int f) { // (to the gun lowered: kReadySeconds after the last shot)
         if (f == 0) full();
         if (WeaponInput* w = gun(); w && f >= 30 && f < 80) {
             w->FireHeld = true;
             w->FirePressed = f == 30;
         }
         Move(p, none); // no Aim: the shot brings the gun up for a second
-    }, {{20, "rifle_hip_before_fire"}, {55, "rifle_fire_from_hip"}, {150, "rifle_hip_after_hold"}});
+    }, {{20, "rifle_hip_before_fire"}, {55, "rifle_fire_from_hip"}, {220, "rifle_hip_after_hold"}});
     seg("fire jogging", 240, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             downRunway(p, 3.4f, -8.0f);
@@ -326,6 +365,49 @@ void LocomotionShots::BuildRifle() {
         if (WeaponInput* w = gun(); w && f == 20 && !drawn()) w->HolsterPressed = true;
         Move(p, none);
     }, {{20 + 12, "rifle_draw_reach"}, {20 + 26, "rifle_draw_grab"}, {20 + 46, "rifle_draw_end"}, {20 + 90, "rifle_draw_settled"}});
+    seg("draw and idle", 360, [=](Player& p, PlayerBody*, int f) { // holstered at 1, drawn at 100, then 3 s standing still
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading;
+            Boom(p, 3.4f, -10.0f);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && ((f == 1 && drawn()) || (f == 100 && !drawn()))) w->HolsterPressed = true;
+        Move(p, none);
+    }, {{100 + 30, "rifle_drawidle_grab"}, {100 + 70, "rifle_drawidle_end"}, {100 + 120, "rifle_drawidle_1s"}, {355, "rifle_drawidle_3s"}});
+    // Crouched: the holster pressed once the crouch has settled (the body still lowers for over a second after it starts),
+    // the draw from the crouch, and a crouch mid-holster / stand mid-draw. From behind and to the right, lower and wider.
+    seg("crouched holster", 170, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 45.0f;
+            Boom(p, 2.8f, -20.0f);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && f == 100 && drawn()) w->HolsterPressed = true;
+        Move(p, none, false, false, true);
+    }, {{100 + 14, "rifle_crouch_holster_reach"}, {100 + 28, "rifle_crouch_holster_release"}, {166, "rifle_crouch_on_back"}});
+    seg("crouched draw", 170, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 45.0f;
+            Boom(p, 2.8f, -20.0f);
+            p.View.Snap();
+        }
+        if (WeaponInput* w = gun(); w && f == 20 && !drawn()) w->HolsterPressed = true;
+        Move(p, none, false, false, true);
+    }, {{20 + 18, "rifle_crouch_draw_grab"}, {20 + 46, "rifle_crouch_draw_end"}, {20 + 120, "rifle_crouch_draw_settled"}});
+    seg("crouch mid-holster, stand mid-draw", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            GoHome(p);
+            p.Cam.Yaw = p.FacingYaw = m_Heading + 45.0f;
+            Boom(p, 2.8f, -20.0f);
+            p.View.Snap();
+        }
+        // standing holster at 20, crouch at 32 (mid-holster); crouched draw at 120, stand at 140 (mid-draw)
+        if (WeaponInput* w = gun(); w && ((f == 20 && drawn()) || (f == 120 && !drawn()))) w->HolsterPressed = true;
+        Move(p, none, false, false, (f >= 32 && f < 140));
+    }, {{40, "rifle_crouch_mid_holster"}, {150, "rifle_stand_mid_draw"}, {250, "rifle_mid_settled"}});
     seg("holster and draw walking", 260, [=](Player& p, PlayerBody*, int f) {
         if (f == 0) {
             GoHome(p);
@@ -336,6 +418,63 @@ void LocomotionShots::BuildRifle() {
         if (WeaponInput* w = gun(); w && (f == 30 || f == 140)) w->HolsterPressed = true;
         Move(p, f < 240 ? right : none, true);
     }, {{30 + 30, "rifle_holster_walking"}, {140 + 30, "rifle_draw_walking"}});
+
+    // ---- Transitions: walking fire, turns in place, stand <-> crouch, sprint -> aim ----
+    // Walking aimed (strafing right) from 20: a single at 40, an auto burst 100-130, walking on after it, stopped at 160
+    // while the recoil still fades (it holds a second past the last shot), the aim held to the end.
+    seg("aim walk fire", 260, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) {
+            downRunway(p, 3.0f, -8.0f);
+            full();
+        }
+        if (f == 1) mode(WeaponFireMode::Semi);
+        if (f == 90) mode(WeaponFireMode::Auto);
+        if (WeaponInput* w = gun()) {
+            if (f == 40) w->FirePressed = w->FireHeld = true;
+            if (f >= 100 && f <= 130) {
+                w->FireHeld = true;
+                w->FirePressed = f == 100;
+            }
+        }
+        Move(p, f >= 20 && f < 160 ? right : none, true, false, false, true);
+    }, {{42, "rifle_aimwalk_single_kick"}, {115, "rifle_aimwalk_auto"}, {175, "rifle_aimwalk_stopped"}});
+    // Turns in place, standing then crouched. Relaxed, the facing holds while the view swings (third person relaxed has
+    // no turn in place): the view goes 110 degrees right at 20-40, aim is pressed at 70 (the body turns to it from a
+    // still stance) and let go at 150; then 110 left at 170-190, aim at 220, let go at 300.
+    for (int crouch = 0; crouch < 2; ++crouch) {
+        const bool c = crouch == 1;
+        seg(c ? "relaxed turn, crouched" : "relaxed turn", 330, [=](Player& p, PlayerBody*, int f) {
+            if (f == 0) downRunway(p, 3.0f, -8.0f);
+            if (f >= 20 && f < 40) p.Cam.Yaw += 110.0f / 20.0f;
+            if (f >= 170 && f < 190) p.Cam.Yaw -= 110.0f / 20.0f;
+            Move(p, none, false, false, c, (f >= 70 && f < 150) || (f >= 220 && f < 300));
+        }, {{c ? 90 : 88, c ? "rifle_relturn_c_right" : "rifle_relturn_right"}, {c ? 240 : 238, c ? "rifle_relturn_c_left" : "rifle_relturn_left"}});
+        // Aimed: the view 110 degrees right at 20-40 (the body turns in place after it), back left at 150-170.
+        seg(c ? "aim turn right, crouched" : "aim turn right", 260, [=](Player& p, PlayerBody*, int f) {
+            if (f == 0) downRunway(p, 3.0f, -8.0f);
+            if (f >= 20 && f < 40) p.Cam.Yaw += 110.0f / 20.0f;
+            if (f >= 150 && f < 170) p.Cam.Yaw -= 110.0f / 20.0f;
+            Move(p, none, false, false, c, true);
+        }, {{c ? 62 : 60, c ? "rifle_aimturn_c_right" : "rifle_aimturn_right"}});
+    }
+    // Stand <-> crouch in place: relaxed (down at 30, up at 110, down at 190, up at 250), then the same aimed.
+    for (int aimed = 0; aimed < 2; ++aimed) {
+        const bool a = aimed == 1;
+        seg(a ? "aimed stand crouch" : "relaxed stand crouch", 320, [=](Player& p, PlayerBody*, int f) {
+            if (f == 0) downRunway(p, 3.0f, -8.0f);
+            Move(p, none, false, false, (f >= 30 && f < 110) || (f >= 190 && f < 250), a);
+        }, {{a ? 50 : 48, a ? "rifle_aim_crouch_down" : "rifle_rel_crouch_down"}, {a ? 130 : 128, a ? "rifle_aim_crouch_up" : "rifle_rel_crouch_up"}});
+    }
+    // Sprint -> aim: sprinting from 20, aim pressed at 100 (jogging on aimed), stopped at 160, aim let go at 200.
+    seg("sprint to aim", 230, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) downRunway(p, 3.4f, -8.0f);
+        Move(p, f >= 20 && f < 160 ? fwd : none, false, f < 100, false, f >= 100 && f < 200);
+    }, {{106, "rifle_sprint_to_aim"}});
+    // Sprinting, then aim and the key let go together at 100 (aimed to a stop), aim let go at 170.
+    seg("sprint to aim, stopping", 200, [=](Player& p, PlayerBody*, int f) {
+        if (f == 0) downRunway(p, 3.4f, -8.0f);
+        Move(p, f >= 20 && f < 100 ? fwd : none, false, f < 100, false, f >= 100 && f < 170);
+    }, {{110, "rifle_sprint_to_aim_stop"}});
 
     // ---- Views and the shot ----
     seg("first / third person dolly", 260, [=](Player& p, PlayerBody*, int f) {
@@ -863,7 +1002,9 @@ void LocomotionShots::BuildRifle() {
             Boom(p, 2.0f, -12.0f);
             p.View.Snap();
             if (m_Weapon)
-                m_Weapon->Controller().SetAmmo(f == 0 ? WeaponAmmo{m_Weapon->Definition().Fire.Magazine, false} : WeaponAmmo{2, false});
+                // A round in the chamber where the gun has one (the Makarov's shot needs it; the .38's cylinder has none).
+                m_Weapon->Controller().SetAmmo(f == 0 ? WeaponAmmo{m_Weapon->Definition().Fire.Magazine, m_Weapon->Definition().Fire.Chamber}
+                                                      : WeaponAmmo{2, false});
         }
         if (f == 80) {
             p.Cam.Yaw = p.FacingYaw = m_Heading + 90.0f;
@@ -1307,6 +1448,12 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     auto layer = [&](int l) {
         return ch && l < ch->Graph.LayerCount() ? ch->Graph.CurrentStateName(l) : std::string("-");
     };
+    // By name: the columns are named for these layers (by index they drifted as layers were added: the "action" column
+    // was the pump's layer, "aim" the hold's).
+    auto named = [&](const char* name) {
+        const int l = ch && ch->Graph.Def() ? ch->Graph.Def()->FindLayer(name) : -1;
+        return l >= 0 ? layer(l) : std::string("-");
+    };
     std::string events;
     std::string tlAction = "-";
     float tlTime = 0.0f;
@@ -1368,7 +1515,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     char line[1300];
     std::snprintf(line, sizeof(line),
                   "%d,%s,%d,%s,%s,%s,%s,%s,%.4f,%.3f,%.2f,%.2f,%.2f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.3f,%d,%d,%d,%d,%d,%d,%d,%s,%.4f,%s,%.2f,%.2f,%d,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.2f,%.1f,%.1f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",
-                  m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), layer(1).c_str(), layer(2).c_str(), layer(3).c_str(),
+                  m_TotalFrames, s.Name.c_str(), m_Frame, layer(0).c_str(), named("action").c_str(), named("aim").c_str(), named("recoil").c_str(),
                   g && !g->ActionClip.empty() ? g->ActionClip.c_str() : "-", g ? g->ActionClipTime : -1.0f,
                   std::hypot(p.Velocity.x, p.Velocity.z), p.FacingYaw, p.Cam.Yaw, p.Cam.Pitch, body ? (int)body->AimStance() : 0,
                   a.AimYaw, a.AimPitch, g ? g->AimErrorDeg : 0.0f, g ? g->RightGripErrorMm : -1.0f, g ? g->LeftGripErrorMm : -1.0f,
@@ -1467,7 +1614,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
     // The aim layer's state (the armed graph's fifth layer), whether first person stands in the relaxed idle, and the
     // camera's eyes from the pivot (mm): the view rides the head, so a stance change moves it.
     char st[200];
-    std::snprintf(st, sizeof(st), ",%s,%d,%.1f,%.1f,%.1f", layer(4).c_str(), body ? (int)body->RelaxedIdle() : 0,
+    std::snprintf(st, sizeof(st), ",%s,%d,%.1f,%.1f,%.1f", named("aim").c_str(), body ? (int)body->RelaxedIdle() : 0,
                   1000.0f * p.HeadEyeOffset.x, 1000.0f * p.HeadEyeOffset.y, 1000.0f * p.HeadEyeOffset.z);
     // The body's elbows and right hand against the camera (mm; x right, y up, z back): with the hands held on the gun,
     // an elbow moving here is the forearm swinging on screen.
@@ -1541,7 +1688,7 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                   shBody[1].x, shBody[1].y, shBody[1].z, shRig[0].x, shRig[0].y, shRig[0].z, shRig[1].x, shRig[1].y, shRig[1].z);
     // The view between first and third person, and the gun as it shows on screen (whichever of the two is drawn): the
     // muzzle's direction off the view's centre (degrees, the view model's FOV scale in), and its distance (mm).
-    char vx[400];
+    char vx[640];
     {
         const float fovScaleNow = m_Weapon && m_Weapon->Visible() ? m_Weapon->ViewModelScale() : 1.0f;
         int shown = 0;
@@ -1570,8 +1717,122 @@ void LocomotionShots::LogRifle(const Player& p, const PlayerBody* body) {
                 if (const int b = body->BoneIndex(names[k]); b >= 0) inGun[k] = glm::vec3(toGun * ch->Globals()[(size_t)b][3]) * 1000.0f;
         }
         const size_t used2 = std::strlen(vx);
-        std::snprintf(vx + used2, sizeof(vx) - used2, ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", inGun[0].x, inGun[0].y, inGun[0].z,
-                      inGun[1].x, inGun[1].y, inGun[1].z);
+        std::snprintf(vx + used2, sizeof(vx) - used2, ",%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f", inGun[0].x, inGun[0].y, inGun[0].z,
+                      inGun[1].x, inGun[1].y, inGun[1].z, ch ? ch->CheekHeadRollBefore() : 0.0f, ch ? ch->CheekNeckTurn() : 0.0f);
+        const size_t used3 = std::strlen(vx);
+        const Anim::AnimCharacter::GuardInfo gi = ch ? ch->GuardLast() : Anim::AnimCharacter::GuardInfo();
+        std::snprintf(vx + used3, sizeof(vx) - used3, ",%.1f,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%d", ch ? ch->GuardPush() * 1000.0f : 0.0f, gi.Pass[0] * 1000.0f,
+                      gi.Pass[1] * 1000.0f, gi.Inside, gi.Worst.x * 1000.0f, gi.Worst.y * 1000.0f, gi.Worst.z * 1000.0f, gi.WorstBone);
+        const size_t used4 = std::strlen(vx);
+        std::snprintf(vx + used4, sizeof(vx) - used4, ",%.2f,%.2f,%.2f,%.2f,%.2f", gi.TurnDegrees, gi.ElbowDegrees, g ? g->TransitTurnDegrees : 0.0f,
+                      g ? g->RightGripErrorDeg : -1.0f, g ? g->RightWristDeg : 0.0f);
     }
     m_RifleLog.push_back(std::string(line) + recoil + shake + fb + hb + st + ec + sh + ss + aw + gh + vx);
+
+    // The hands in the gun root's frame, for an offline check of the hand mesh against the gun mesh.
+    static const bool dump = Env::Flag(Env::Var::ShotsHandDump);
+    if (dump && body && ch && g && g->InHand() && g->Definition()) {
+        glm::mat4 rootModel(1.0f), pump(1.0f);
+        if (g->NodeModel(g->Definition()->FirstPerson.WeaponRoot, rootModel)) {
+            const glm::mat4 rootInBody = glm::inverse(body->ModelToWorld()) * g->GunWorld() * rootModel;
+            const glm::mat4 toRoot = glm::inverse(rootInBody);
+            std::string row = std::to_string(m_VideoFrames) + "," + s.Name + "," + tlAction + "," + std::to_string(tlTime);
+            auto put = [&](const glm::mat4& m) {
+                char b[16 * 16];
+                std::snprintf(b, sizeof(b), ",%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f",
+                              m[0][0], m[0][1], m[0][2], m[0][3], m[1][0], m[1][1], m[1][2], m[1][3], m[2][0], m[2][1], m[2][2],
+                              m[2][3], m[3][0], m[3][1], m[3][2], m[3][3]);
+                row += b;
+            };
+            put(g->NodeModel("Pump", pump) ? glm::inverse(rootModel) * pump : glm::mat4(1.0f));
+            static const char* kHandDumpBones[] = {"hand_l", "lowerarm_l", "upperarm_l", "thumb_01_l", "thumb_02_l", "thumb_03_l",
+                "index_01_l", "index_02_l", "index_03_l", "middle_01_l", "middle_02_l", "middle_03_l", "ring_01_l", "ring_02_l",
+                "ring_03_l", "pinky_01_l", "pinky_02_l", "pinky_03_l", "hand_r", "lowerarm_r", "upperarm_r", "clavicle_r",
+                "clavicle_l", "spine_05", "spine_03", "pelvis", "head", "ik_hand_gun"};
+            for (const char* name : kHandDumpBones) {
+                const int b = body->BoneIndex(name);
+                put(b >= 0 ? toRoot * ch->Globals()[(size_t)b] : glm::mat4(0.0f));
+            }
+            // the same bones as the graph posed them (before the IK and the gun's own moves), in the body's frame, then
+            // the gun root in the body's frame
+            for (const char* name : kHandDumpBones) {
+                const int b = body->BoneIndex(name);
+                put(b >= 0 && (size_t)b < ch->GraphGlobals().size() ? ch->GraphGlobals()[(size_t)b] : glm::mat4(0.0f));
+            }
+            put(rootInBody);
+            // then (after a T) the left hand's target in the gun root's frame, the hand's weight, the clip's time, the
+            // action layer's weight and how far the hand is on the pump
+            row += ",T";
+            put(g->LeftTargetInRoot);
+            row += "," + std::to_string(g->LeftHandWeight) + "," + std::to_string(g->LeftClipTime) + "," +
+                   std::to_string(g->LeftLayerWeight) + "," + std::to_string(g->LeftOnPump);
+            m_HandLog.push_back(row);
+        }
+    }
+
+    // TARTARUS_SHOTS_CONTACT: the skin palettes of the body and the third-person gun as drawn this step (model space at
+    // bind -> posed), with each model's meshes written once, so tools/anim/contact_check.py can skin both exactly as the
+    // GPU does and test every body vertex against the gun and its props (the shell, the magazine) on every step.
+    static const bool contact = Env::Flag(Env::Var::ShotsContact);
+    if (contact && body && g && g->InHand() && g->Definition() && body->BodyModel() && g->GunModel()) {
+        auto str = [](std::ofstream& o, const std::string& v) {
+            const std::uint16_t n = (std::uint16_t)std::min<size_t>(v.size(), 65535);
+            o.write((const char*)&n, 2);
+            o.write(v.data(), n);
+        };
+        auto i32 = [](std::ofstream& o, std::int32_t v) { o.write((const char*)&v, 4); };
+        // contact_model_<tag>.bin: "TCM1", the bone names by bone id, then per mesh: skinned, vertices (model space at
+        // bind), the 8 influences per vertex (when skinned), the triangle indices; then the inverse bind matrices
+        static std::set<std::string> written;
+        auto model = [&](const Model& m, const std::string& tag) {
+            if (!written.insert(tag).second) return;
+            std::ofstream o(std::filesystem::u8path(m_Dir + "/contact_model_" + tag + ".bin"), std::ios::binary);
+            o.write("TCM1", 4);
+            i32(o, m.BoneCount());
+            for (int b = 0; b < m.BoneCount(); ++b) str(o, m.BoneNode(b) >= 0 ? m.NodeName(m.BoneNode(b)) : std::string());
+            i32(o, m.MeshCount());
+            for (int k = 0; k < m.MeshCount(); ++k) {
+                const ModelMesh& mesh = m.Mesh(k);
+                const std::uint8_t skinned = mesh.Skinned() ? 1 : 0;
+                o.write((const char*)&skinned, 1);
+                str(o, mesh.Mat.Name);
+                i32(o, (std::int32_t)mesh.LocalPositions().size());
+                o.write((const char*)mesh.LocalPositions().data(), (std::streamsize)(mesh.LocalPositions().size() * sizeof(glm::vec3)));
+                if (skinned) o.write((const char*)mesh.Skin().data(), (std::streamsize)(mesh.Skin().size() * sizeof(SkinInfluence)));
+                i32(o, (std::int32_t)mesh.LocalIndices().size());
+                o.write((const char*)mesh.LocalIndices().data(), (std::streamsize)(mesh.LocalIndices().size() * sizeof(unsigned int)));
+            }
+            // then the inverse bind matrix by bone id (palette * its inverse = the bone's posed model transform)
+            i32(o, m.BoneCount());
+            for (int b = 0; b < m.BoneCount(); ++b) {
+                const glm::mat4 ibm = m.InverseBindMatrix(b);
+                o.write((const char*)&ibm[0][0], 64);
+            }
+        };
+        const std::string gunTag = g->Definition()->Id;
+        model(*body->BodyModel(), "body");
+        model(*g->GunModel(), gunTag);
+        // contact_frames.bin, one record per step: video frame, segment, action, time, gun tag, flags (1 shell on the hand,
+        // 2 magazine on the hand, 4 left hand on the magazine / round, 8 first person), the first-person weight, body model
+        // -> world, gun model -> world, the body's palette, the gun's palette
+        static std::ofstream frames(std::filesystem::u8path(m_Dir + "/contact_frames.bin"), std::ios::binary);
+        i32(frames, m_VideoFrames);
+        str(frames, s.Name);
+        str(frames, tlAction);
+        frames.write((const char*)&tlTime, 4);
+        str(frames, gunTag);
+        const float fpw = p.View.FirstPersonWeight();
+        const std::uint8_t flags = (std::uint8_t)((g->ShellOnHand ? 1 : 0) | (g->MagazineOnHand ? 2 : 0) |
+                                                  (g->LeftOnMagazine ? 4 : 0) | (fpw > 0.5f ? 8 : 0));
+        frames.write((const char*)&flags, 1);
+        frames.write((const char*)&fpw, 4);
+        frames.write((const char*)&body->ModelToWorld()[0][0], 64);
+        frames.write((const char*)&g->GunWorld()[0][0], 64);
+        for (const Model* m : {body->BodyModel(), g->GunModel()}) {
+            const std::vector<glm::mat4>& pal = m->SkinPalette();
+            i32(frames, (std::int32_t)pal.size());
+            frames.write((const char*)pal.data(), (std::streamsize)(pal.size() * sizeof(glm::mat4)));
+        }
+        frames.flush();
+    }
 }

@@ -112,10 +112,21 @@ inline void AdditiveBone(const LocalTRS& pose, const LocalTRS& ref, LocalTRS& de
     delta.R = glm::normalize(glm::conjugate(ref.R) * pose.R);
     delta.S = pose.S / glm::max(glm::abs(ref.S), glm::vec3(1e-6f)) * glm::sign(ref.S + glm::vec3(1e-12f));
 }
+// delta.R taken w of the way round (w > 1 goes past it: the same axis, w times the angle).
+inline glm::quat ScaledRotation(const glm::quat& r, float w) {
+    if (w == 1.0f) return r;
+    if (w < 1.0f) return glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), r, w);
+    const glm::quat q = r.w < 0.0f ? -r : r; // the short way round
+    const float s = std::sqrt(std::max(0.0f, 1.0f - q.w * q.w));
+    if (s < 1e-6f) return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    const float half = std::acos(std::clamp(q.w, -1.0f, 1.0f)) * w;
+    const glm::vec3 axis = glm::vec3(q.x, q.y, q.z) / s;
+    return glm::quat(std::cos(half), axis * std::sin(half));
+}
 inline void ApplyAdditiveBone(LocalTRS& base, const LocalTRS& delta, float w) {
     base.T += delta.T * w;
-    base.R = glm::normalize(base.R * (w >= 1.0f ? delta.R : glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), delta.R, w)));
-    base.S *= glm::mix(glm::vec3(1.0f), delta.S, w);
+    base.R = glm::normalize(base.R * ScaledRotation(delta.R, w));
+    base.S *= glm::mix(glm::vec3(1.0f), delta.S, std::min(w, 1.0f));
 }
 } // namespace
 

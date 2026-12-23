@@ -24,6 +24,12 @@ public:
     static bool Build(float actionDuration, const std::vector<WeaponEvent>& actionEvents, float clipLength,
                       const std::vector<WeaponEvent>& clipEvents, WeaponTimeWarp& out, std::string* error = nullptr);
 
+    // Re-paces each segment by the clip's motion, its knots (the shared events) kept exactly: the time a segment gains
+    // or loses goes mostly to its slow frames (a hand at rest, a held pose), so a stretched take isn't slow motion
+    // through its fast moves and a squeezed one doesn't blur them. `clipSpeed` the clip's motion per 1/`rate` s (any
+    // unit: only its shape counts); empty or still, nothing changes.
+    void Pace(const std::vector<float>& clipSpeed, float rate = 30.0f);
+
     // Clip time for an action time (clamped to the ends), and its inverse.
     float ClipTime(float actionTime) const;
     float ActionTime(float clipTime) const;

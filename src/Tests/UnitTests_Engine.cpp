@@ -811,6 +811,47 @@ void TestPlayerAcceleration() {
     CHECK(down > up);
 }
 
+// A body's limits on the approach: a start no harder than the cap, a stop as long as PlayerBrakeDistance says (the
+// stop clips are fitted to it), a plant to reverse quicker than a brake, the same at any frame rate, and no limits =
+// the plain approach.
+void TestPlayerAccelLimits() {
+    const glm::vec3 jog(0.0f, 0.0f, 3.582f), run(0.0f, 0.0f, 6.516f);
+    const PlayerAccelLimits lim{9.0f, 6.5f, 14.0f};
+    CHECK(PlayerApproachVelocity(glm::vec3(1.0f, 0.0f, 0.0f), jog, 1.0f / 60.0f, 0.08f, 0.06f, PlayerAccelLimits{}) ==
+          PlayerApproachVelocity(glm::vec3(1.0f, 0.0f, 0.0f), jog, 1.0f / 60.0f, 0.08f, 0.06f));
+    struct Run { float Seconds95 = -1.0f, Distance = 0.0f, MaxAccel = 0.0f; };
+    auto drive = [&](float hz, glm::vec3 from, glm::vec3 to, float seconds) {
+        Run r;
+        glm::vec3 v = from;
+        const float dt = 1.0f / hz;
+        for (int i = 0, n = (int)std::lround(seconds * hz); i < n; ++i) {
+            const glm::vec3 next = PlayerApproachVelocity(v, to, dt, 0.08f, 0.06f, lim);
+            r.MaxAccel = std::max(r.MaxAccel, glm::length(next - v) / dt);
+            r.Distance += 0.5f * (glm::length(v) + glm::length(next)) * dt;
+            v = next;
+            if (r.Seconds95 < 0.0f && glm::length(to) > 0.0f && glm::dot(v, to) >= 0.95f * glm::dot(to, to)) r.Seconds95 = (float)(i + 1) * dt;
+        }
+        return r;
+    };
+    // A start: capped at 9 m/s^2 (within a frame's rounding), a jog in 0.35-0.55 s, a run in 0.6-0.9 s.
+    const Run startJog = drive(60.0f, glm::vec3(0.0f), jog, 2.0f), startRun = drive(60.0f, glm::vec3(0.0f), run, 2.0f);
+    CHECK(startJog.MaxAccel <= 9.0f * 1.001f && startRun.MaxAccel <= 9.0f * 1.001f);
+    CHECK(startJog.Seconds95 > 0.35f && startJog.Seconds95 < 0.55f);
+    CHECK(startRun.Seconds95 > 0.6f && startRun.Seconds95 < 0.9f);
+    // A stop: about a metre from a jog, about 3.2 m from a run, as PlayerBrakeDistance predicts (within 3%), at 30 to 144 Hz.
+    for (float hz : {30.0f, 60.0f, 144.0f}) {
+        const float j = drive(hz, jog, glm::vec3(0.0f), 3.0f).Distance, r = drive(hz, run, glm::vec3(0.0f), 3.0f).Distance;
+        CHECK(std::abs(j - PlayerBrakeDistance(3.582f, 0.06f, 6.5f)) < 0.03f * j);
+        CHECK(std::abs(r - PlayerBrakeDistance(6.516f, 0.06f, 6.5f)) < 0.03f * r);
+    }
+    CHECK(PlayerBrakeDistance(3.582f, 0.06f, 6.5f) > 0.9f && PlayerBrakeDistance(3.582f, 0.06f, 6.5f) < 1.1f);
+    CHECK(std::abs(PlayerBrakeDistance(3.582f, 0.06f, 0.0f) - 3.582f * 0.06f) < 1e-5f); // no cap: the old exponential's
+    // A reversal plants harder than a brake (the cut), but no harder than the cut.
+    const Run back = drive(60.0f, jog, -jog, 2.0f);
+    CHECK(back.MaxAccel <= 14.0f * 1.001f && back.MaxAccel > 9.0f);
+    CHECK(back.Seconds95 > 0.45f && back.Seconds95 < 0.9f);
+}
+
 // Component presets: save one component's fields, apply them to another entity (adding the component), leave
 // fields the preset doesn't mention alone, and reject malformed presets without writing anything.
 void TestComponentPreset() {
@@ -1259,6 +1300,7 @@ void RegisterEngineTests(UnitTestSupport::TestList& tests) {
     tests.push_back({"HierarchyCycleRepair", TestHierarchyCycleRepair});
     tests.push_back({"ActiveInHierarchy", TestActiveInHierarchy});
     tests.push_back({"PlayerAcceleration", TestPlayerAcceleration});
+    tests.push_back({"PlayerAccelLimits", TestPlayerAccelLimits});
     tests.push_back({"NearestEuler", TestNearestEuler});
     tests.push_back({"QuaternionTransformStorage", TestQuaternionTransformStorage});
     tests.push_back({"UndoSnapshotSkipsUnchangedAssetMeta", TestUndoSnapshotSkipsUnchangedAssetMeta});

@@ -35,9 +35,12 @@ void TurnChain(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat
 // bend plane the pose already has (the animated elbow is the pole). Out-of-reach targets are reached for along the
 // straightened chain. With `targetRot`, the end bone's model-space rotation is set too (else it keeps its model-space
 // rotation). `weight` blends from the input pose (0) to the solved one (1). `swivel` (radians) turns the solved limb about
-// the root->target line. Returns false when the chain is degenerate (zero-length bones) or invalid.
+// the root->target line. With `pole`, the side the middle joint bends toward (model space) takes over from the pose's
+// own as the limb nears straight (bent under ~15 degrees), where the pose's bend plane is noise and flips the elbow.
+// Returns false when the chain is degenerate (zero-length bones) or invalid.
 bool SolveTwoBone(Pose& pose, const std::vector<int>& parents, std::vector<glm::mat4>& globals, int upper, int lower,
-                  int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel = 0.0f);
+                  int end, const glm::vec3& targetPos, const glm::quat* targetRot, float weight, float swivel = 0.0f,
+                  const glm::vec3* pole = nullptr);
 
 // A goal never asked for more than `most` x `length` from `root` (a two-bone chain asked past its reach snaps straight
 // and its knee flips): up to `knee` x length it is left alone, past that it is drawn in along the root->target line,

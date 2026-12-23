@@ -67,7 +67,11 @@ vec3 SampleGIOffset(vec3 p, vec3 n, vec3 offsetN, out float fade, out float repl
         vec4 hf = uGIVolumes[v].HalfFade;
         vec3 in3 = hf.xyz - abs(q);
         // A fade per face (GI::Box::FadeFaces): the face a point is nearest on its side of the centre; 0 = a hard edge.
+        // The fade lies outside the box, from its face out: the faces sit in the walls and ceilings, so a fade inside
+        // dimmed the top 10 cm of every wall towards the ambient, a thin glow along the ceiling line in a dark room
+        // (round 26). Neighbouring boxes still blend across a doorway (sum / wSum below).
         vec3 fd = mix(uGIVolumes[v].FadeLo.xyz, uGIVolumes[v].FadeHi.xyz, step(vec3(0.0), q));
+        in3 += fd;
         vec3 fv = mix(vec3(greaterThanEqual(in3, vec3(0.0))), clamp(in3 / max(fd, vec3(1e-6)), 0.0, 1.0), greaterThan(fd, vec3(0.0)));
         float f = min(fv.x, min(fv.y, fv.z));
         if (f <= 0.0) continue;
@@ -78,9 +82,26 @@ vec3 SampleGIOffset(vec3 p, vec3 n, vec3 offsetN, out float fade, out float repl
         if (uGIVolumes[v].Dims.w > 0.0) {
             vec4 nb = vec4(1.0, uGIFlatL1 == 1 ? n * GI_FLAT_L1_SCALE : n);
             vec3 t = uGIVolumes[v].Brick.xyz + g;
-            vec4 cr = texture(uGIAtlas, t * uGIAtlasInv.xyz);
-            vec4 cg = texture(uGIAtlas, (t + vec3(0.0, 0.0, dims.z)) * uGIAtlasInv.xyz);
-            vec4 cb = texture(uGIAtlas, (t + vec3(0.0, 0.0, 2.0 * dims.z)) * uGIAtlasInv.xyz);
+            // The probe layers below and above, each filtered in X/Z by the hardware, weighed in Y by the trilinear
+            // weight and by whether the surface faces them (DDGI's normal weight, on the vertical): a box spanning two
+            // storeys (the stairwell) put probes over the upstairs floor ~0.5 m above the hall ceiling, and the
+            // ceiling under it took ~20% of their light, a lit square that faded with the landing's lamp (round 26).
+            float y0 = floor(g.y - 0.5) + 0.5;
+            float fy = clamp(g.y - y0, 0.0, 1.0);
+            y0 = clamp(y0, 0.5, dims.y - 0.5);
+            float y1 = min(y0 + 1.0, dims.y - 0.5);
+            float up = (n.y + 1.0) * 0.5; // facing the layer above
+            float w0 = (1.0 - fy) * max((1.0 - up) * (1.0 - up), 0.02);
+            float w1 = fy * max(up * up, 0.02);
+            float wn = 1.0 / max(w0 + w1, 1e-5);
+            w0 *= wn;
+            w1 *= wn;
+            vec3 t0 = vec3(t.x, uGIVolumes[v].Brick.y + y0, t.z), t1 = vec3(t.x, uGIVolumes[v].Brick.y + y1, t.z);
+            vec3 dz = vec3(0.0, 0.0, dims.z) * uGIAtlasInv.xyz;
+            vec3 a0 = t0 * uGIAtlasInv.xyz, a1 = t1 * uGIAtlasInv.xyz;
+            vec4 cr = texture(uGIAtlas, a0) * w0 + texture(uGIAtlas, a1) * w1;
+            vec4 cg = texture(uGIAtlas, a0 + dz) * w0 + texture(uGIAtlas, a1 + dz) * w1;
+            vec4 cb = texture(uGIAtlas, a0 + 2.0 * dz) * w0 + texture(uGIAtlas, a1 + 2.0 * dz) * w1;
             e = max(vec3(dot(cr, nb), dot(cg, nb), dot(cb, nb)), vec3(0.0));
         }
         sum += e * uGIVolumes[v].Params.x * f;
