@@ -467,21 +467,6 @@ gun_hold_T = [
 ] + sprint_out({'from': SG_SPRINT, 'to': SG_HIP, 'kind': 'clip', 'duration': SPRINT_STOP, 'blendOut': SPRINT_STOP_OUT,
                 'when': SG_RELAXED, 'clips': [{'clip': need(W870 + 'SprintToIdle'), 'angle': 0}]})
 
-# The AK's sprint carry: EPC's rifle sprint (the gun across the chest, both hands on), its upper body over the Rifle
-# pack's run. On the same layer as the 870's (no gun bone in its mask): EPC's ik_hand_gun drifts 31 cm off the hand, so
-# the weapon carries the gun on the right hand at its own grip (thirdPerson.holdOnGrip) and the left hand reaches the
-# handguard. Its steps come every 0.25 s, the run's every 0.3 s: played slower to the run's beat.
-RF_SPRINT = 'RifleSprint'
-gun_hold_states.append({'name': RF_SPRINT, 'clip': need('EPC_StandHip_Sprint_F_Rifle'), 'loop': True, 'rate': 0.85})
-RF_RELAXED = [RIFLE, RELAXED, cond('upperAim', '==', False)]
-RF_SPRINT_FADE = 0.3
-gun_hold_T = [
-    {'from': RF_SPRINT, 'to': 'None', 'duration': 0.2, 'when': [cond('weaponClass', '!=', 'rifle')]},
-    {'from': RF_SPRINT, 'to': 'None', 'duration': 0.15, 'when': [cond('stance', '==', 'aim')]},
-    {'from': RF_SPRINT, 'to': 'None', 'duration': 0.15, 'when': [cond('upperAim', '==', True)]},
-    {'from': 'None', 'to': RF_SPRINT, 'duration': RF_SPRINT_FADE, 'layerFade': RF_SPRINT_FADE, 'when': RF_RELAXED + SPRINT_WANTED},
-] + [dict(t, **{'from': RF_SPRINT, 'to': 'None', 'duration': RF_SPRINT_FADE, 'layerFade': RF_SPRINT_FADE}) for t in sprint_out({'when': [RIFLE]})] + gun_hold_T
-
 # The hold layers' masks: the legs' stride carried up the spine, fading out toward the shoulders (the old hard step at
 # spine_02 put a still chest over running legs); the upper chest, shoulders, arms, neck and head are the hold's own. The
 # action layer keeps upperBody (a reload's own chest).
