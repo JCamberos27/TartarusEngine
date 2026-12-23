@@ -61,15 +61,27 @@ entt::entity SpawnPlayer(World& world, AssetLibrary& assets, Player& player, Fla
         player.CoyoteTime = fp.CoyoteTime;
         player.GroundAccelTime = fp.GroundAccelTime;
         player.GroundDecelTime = fp.GroundDecelTime;
-        if (Env::IsSet(Env::Var::GroundAccel)) { // TARTARUS_GROUND_ACCEL=accel,decel: the A/B recordings
-            const std::string times = Env::Str(Env::Var::GroundAccel);
-            char* rest = nullptr;
-            const float accelS = std::strtof(times.c_str(), &rest);
-            const float decelS = rest && *rest == ',' ? std::strtof(rest + 1, nullptr) : 0.0f;
-            if (accelS > 0.0f && decelS > 0.0f) {
-                player.GroundAccelTime = accelS;
-                player.GroundDecelTime = decelS;
+        player.GroundMaxAccel = fp.GroundMaxAccel;
+        player.GroundMaxBrake = fp.GroundMaxBrake;
+        player.GroundMaxCut = fp.GroundMaxCut;
+        // TARTARUS_GROUND_ACCEL=accel,decel[,maxAccel,maxBrake,maxCut]: the A/B recordings (times in s, limits in
+        // m/s^2, 0 = none; "0.08,0.06,0,0,0" is the old uncapped move).
+        if (Env::IsSet(Env::Var::GroundAccel)) {
+            const std::string text = Env::Str(Env::Var::GroundAccel);
+            float v[5] = {0.0f, 0.0f, -1.0f, -1.0f, -1.0f};
+            const char* at = text.c_str();
+            for (int i = 0; i < 5 && at && *at; ++i) {
+                char* rest = nullptr;
+                v[i] = std::strtof(at, &rest);
+                at = rest && *rest == ',' ? rest + 1 : nullptr;
             }
+            if (v[0] > 0.0f && v[1] > 0.0f) {
+                player.GroundAccelTime = v[0];
+                player.GroundDecelTime = v[1];
+            }
+            if (v[2] >= 0.0f) player.GroundMaxAccel = v[2];
+            if (v[3] >= 0.0f) player.GroundMaxBrake = v[3];
+            if (v[4] >= 0.0f) player.GroundMaxCut = v[4];
         }
         player.AirAccelTime = fp.AirAccelTime;
         player.DoorwayAssist = fp.DoorwayAssist;

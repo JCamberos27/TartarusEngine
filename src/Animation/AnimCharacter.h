@@ -307,6 +307,13 @@ struct AnimFrameInput {
     float UprightMaxLeanDegrees = 10.0f;
     float UprightReachLeanDegrees = 0.0f;
     float UprightWeight = 0.0f;
+    // Locomotion lean (model space, the ground's x / z): the body tilted over its feet toward Lean's way by its length
+    // (radians), as a runner leans into a start, back against a stop and into a turn. The pelvis takes LeanPelvisShare
+    // of it, turned about the ground under it (the legs IK'd back onto the feet as the clips put them), and the spine
+    // the rest, bending the chest further over. Right after the graph: the foot grounding then plants the feet, the
+    // carries and the hands' IK put the gun back in the hands. Zero: off. The caller works it out (and smooths it).
+    glm::vec2 Lean{0.0f};
+    float LeanPelvisShare = 0.65f;
 };
 
 class AnimCharacter {
@@ -375,6 +382,7 @@ public:
     IK::LimbChain LeftArm, RightArm;
 
 private:
+    void ApplyLean(const AnimFrameInput& in);
     void AimCorrect(const AnimFrameInput& in);
     void RaiseGun(const AnimFrameInput& in);
     void FollowGun(const AnimFrameInput& in);

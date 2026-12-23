@@ -150,6 +150,17 @@ public:
     // combat stance). The chest still turns to the view; moving plays the aimed set as before.
     bool FirstPersonRelaxedIdle = true;
     float UprightFadeTime = 0.25f;
+    // Third person on the ground: the body leans into its acceleration (Anim::AnimFrameInput::Lean), as a runner leans
+    // into a start, back against a stop and into a turn: atan(a / g) x the gain, capped (degrees). The stop clips lean
+    // back on their own (they now play their whole brake), so braking takes a smaller share. Followed with a critically
+    // damped spring of LeanHalflife (s): the mover's frame-to-frame acceleration is noisy. Aiming x LeanAimScale,
+    // crouched x LeanCrouchScale; none in the air or first person (the camera is in the head).
+    float LeanForwardGain = 0.25f, LeanForwardMaxDegrees = 10.0f;
+    float LeanBrakeGain = 0.1f, LeanBrakeMaxDegrees = 4.0f;
+    float LeanSideGain = 0.3f, LeanSideMaxDegrees = 12.0f;
+    float LeanHalflife = 0.12f;
+    float LeanAimScale = 0.4f, LeanCrouchScale = 0.6f;
+    float LeanPelvisShare = 0.65f;
     // Standing still (grounded, not crouched): the idles' raised heels (the aimed idle's back heel 4 cm up: on tiptoe)
     // planted flat by the foot IK, eased in and out over HeelPlantFadeTime (s) as the body stops and starts. A foot that
     // steps (turning in place) is left alone while its ball is up.
@@ -324,6 +335,11 @@ private:
     static constexpr float kDirSnapStill = 0.25f;  // s standing before a start takes its heading at once
     float m_DirNow = 0.0f, m_DirRate = 0.0f, m_DirStill = 0.0f; // degrees, degrees/s, s
     bool m_DirLive = false;
+    // The locomotion lean (LocomotionLean): last step's horizontal velocity, and the lean (model x / z, radians) and its
+    // rate, a critically damped follow of what the acceleration asks.
+    glm::vec3 m_LeanPrevVel{0.0f};
+    bool m_LeanHaveVel = false;
+    glm::vec2 m_Lean{0.0f}, m_LeanRate{0.0f}, m_LeanGoal{0.0f};
     struct PendingStep {
         int Foot = 0;
     };

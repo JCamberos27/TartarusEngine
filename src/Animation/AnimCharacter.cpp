@@ -187,6 +187,7 @@ void AnimCharacter::Update(const AnimFrameInput& in) {
     m_GraphPose = m_Pose;
     LocalToModel(*m_Skel, m_Pose, m_Globals);
     m_GraphGlobals = m_Globals; // (assigned into the buffer Init sized: no allocation)
+    ApplyLean(in);
     // Foot IK eases out as the feet leave the ground and back in on landing: the pelvis drop held on a rock's rim or a
     // slope would otherwise vanish in one frame (the whole body and the gun jumping with it).
     constexpr float kFootFadeSeconds = 0.15f;
@@ -289,6 +290,49 @@ void UpdateCharacters(const CharacterUpdate* items, size_t count) {
     });
     for (size_t i = 0; i < count; ++i)
         if (!OwnStateOnly(items[i])) items[i].Character->Update(*items[i].Input);
+}
+
+void AnimCharacter::ApplyLean(const AnimFrameInput& in) {
+    const float angle = glm::length(in.Lean);
+    if (!(angle > 1e-4f) || !m_HaveFeet || Feet.Pelvis < 0 || Feet.Pelvis >= m_Skel->Count()) return;
+    const std::vector<int>& parents = m_Skel->Parents;
+    // The top toward Lean's way: about the horizontal axis square to it (up x way turns up toward the way).
+    const glm::vec3 way(in.Lean.x / angle, 0.0f, in.Lean.y / angle);
+    const glm::vec3 axis = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), way));
+    const float share = std::clamp(in.LeanPelvisShare, 0.0f, 1.0f);
+    // The feet as the clips put them (model space), for the legs to reach back to.
+    glm::vec3 footPos[2];
+    glm::quat footRot[2];
+    bool haveLeg[2];
+    for (int f = 0; f < 2; ++f) {
+        const IK::LegChain& leg = Feet.Legs[f];
+        haveLeg[f] = leg.Valid();
+        if (!haveLeg[f]) continue;
+        const glm::mat4& m = m_Globals[(size_t)leg.Foot];
+        footPos[f] = Position(m);
+        footRot[f] = Rotation(m);
+    }
+    // The pelvis about the ground under it: the whole body above the feet goes over (its height drops by the cosine).
+    if (share > 0.0f) {
+        const glm::quat q = glm::angleAxis(angle * share, axis);
+        const glm::mat4& pm = m_Globals[(size_t)Feet.Pelvis];
+        const glm::vec3 p = Position(pm);
+        const glm::vec3 pivot(p.x, 0.0f, p.z);
+        const glm::quat r = Rotation(pm);
+        IK::SetGlobal(m_Pose, parents, m_Globals, Feet.Pelvis, pivot + q * (p - pivot), glm::normalize(q * r));
+    }
+    // The spine bends the rest of the way (spread over its bones, each about its own joint).
+    if (share < 1.0f && !m_Spine.empty()) IK::TurnChain(m_Pose, parents, m_Globals, m_Spine, glm::angleAxis(angle * (1.0f - share), axis));
+    // The legs back onto the feet (drawn in short of straight: a lean away from a foot lengthens the reach to it).
+    for (int f = 0; f < 2; ++f) {
+        if (!haveLeg[f]) continue;
+        const IK::LegChain& leg = Feet.Legs[f];
+        const glm::vec3 hip = Position(m_Globals[(size_t)leg.Thigh]);
+        const float len = glm::length(Position(m_Globals[(size_t)leg.Calf]) - hip) +
+                          glm::length(Position(m_Globals[(size_t)leg.Foot]) - Position(m_Globals[(size_t)leg.Calf]));
+        const glm::vec3 goal = IK::ClampReach(hip, footPos[f], len);
+        IK::SolveTwoBone(m_Pose, parents, m_Globals, leg.Thigh, leg.Calf, leg.Foot, goal, &footRot[f], 1.0f);
+    }
 }
 
 float AnimCharacter::SpineLean() const {

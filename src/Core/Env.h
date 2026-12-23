@@ -50,6 +50,7 @@
     X(FirstShotCaptures, "TARTARUS_FIRST_SHOT_CAPTURES", Str, "--smoke-test with TARTARUS_FIRST_SHOT_PROBE: capture the Game view of each shot's frame as PNGs here") \
     X(WeaponSoakSeed, "TARTARUS_WEAPON_SOAK_SEED", Int, "--smoke-test with TARTARUS_WEAPON_SOAK: the script's seed (another run of presses)") \
     X(LocoShots, "TARTARUS_LOCO_SHOTS", Str, "--smoke-test: Play each scene, drive the player body through its locomotion and capture stills + video frames here") \
+    X(NoLocoLean, "TARTARUS_NO_LOCO_LEAN", Flag, "the player's body without its locomotion lean (A/B recordings)")       \
     X(ShotsUntil, "TARTARUS_SHOTS_UNTIL", Str, "with TARTARUS_RIFLE_SHOTS / TARTARUS_SHOTGUN_SHOTS / TARTARUS_LOCO_SHOTS: end the run after the segment of this name (a quick look at the early ones)") \
     X(AnimTune, "TARTARUS_ANIM_TUNE", Str, "third-person gun pose tuning for captures: name=value pairs, comma-separated (lift, lean, upright, minlean, neck, gun, roll, reach, blade)") \
     X(ShotsVideoCam, "TARTARUS_SHOTS_VIDEO_CAM", Str, "with the shot harnesses: film every frame not taken by a still's own camera from \"right up forward\" (m from the chest, the body's facing), looking at the chest") \
@@ -79,7 +80,7 @@
     /* Player tuning */                                                                                                                            \
     X(StartUnarmed, "TARTARUS_START_UNARMED", Flag, "Play starts unarmed even under a harness (guns picked up from Weapon Pickups), as the game does") \
     X(NoPlayerBody, "TARTARUS_NO_PLAYER_BODY", Flag, "Play without the player's animated body (the bodiless walker)") \
-    X(Weapon, "TARTARUS_WEAPON", Str, "Play with this weapon file (project-relative, e.g. weapons/remington870.weapon.json; unset: the starting weapon)")     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's Ground Accel / Decel Time for this run, 'accel,decel' in s (unset: the controller's)") \
+    X(Weapon, "TARTARUS_WEAPON", Str, "Play with this weapon file (project-relative, e.g. weapons/remington870.weapon.json; unset: the starting weapon)")     X(GroundAccel, "TARTARUS_GROUND_ACCEL", Str, "the player's ground move for this run, 'accelTime,decelTime[,maxAccel,maxBrake,maxCut]' (s, m/s^2; unset: the controller's)") \
     /* Traces and probes */                                                                                             \
     X(MoverTrace, "MOVER_TRACE", Flag, "unit tests: trace the character mover")                                       \
     X(VerifyTransformWrites, "TARTARUS_VERIFY_TRANSFORM_WRITES", Flag, "check every moved transform was logged (on in the harness runs)") \
